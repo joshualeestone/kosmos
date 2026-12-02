@@ -25,6 +25,7 @@
  */
 // Browser-check-surface: patchBoardHtml setGridHtml ALIST_HTML ALIST_PARTS GRID_PARTS paintAgentListNow
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -91,7 +92,7 @@ const say = (n, cond, note) => {
   p.on('pageerror', (e) => say('no page error', false, e.message));
   try {
     await p.goto(BASE + '/', { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.waitForTimeout(6000);   // the first polls settle the board before anything is marked
 
     const statusPolls = [];

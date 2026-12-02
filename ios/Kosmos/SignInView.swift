@@ -581,7 +581,7 @@ struct SignInView: View {
                 link("Sign in with your company's account", action: useWeb).disabled(model.busy)
                 if let useWebNote { OpensOnBoardNote(words: useWebNote) }
             }
-            footnote("New to Kosmos+? Make your account on your computer.")
+            newHere   // kosmos#9615
         case .code(let email):
             title("Check your email")
             VStack(alignment: .leading, spacing: 2) {
@@ -598,6 +598,11 @@ struct SignInView: View {
                 if model.companyURL != nil && !model.fixedEmail { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
                 link("Send the code again", action: model.sendCode).disabled(model.busy)
                 if !model.fixedEmail { link("Use a different email", action: model.differentEmail) }
+            }
+            // kosmos#9615: the same for every address, so it says nothing about whether this one has an account.
+            if !model.fixedEmail {
+                footnote(SignIn.noCodeWithoutAccount)
+                newHere
             }
         case .password:
             title("Sign in with a password")
@@ -748,6 +753,17 @@ struct SignInView: View {
                 .onAppear { UIAccessibility.post(notification: .announcement, argument: error) }
         }
     }
+    // kosmos#9615: the way out for a person with no account (SignIn.newHere says why it is useWeb). The note is read
+    // once, as the line after the button, in the app's hand-off note (#8957), so the button carries no hint repeating
+    // it. Only where useWeb opens a page: a caller says so by passing useWebNote, and one whose useWeb only closes a
+    // sheet passes none, so it never shows this.
+    @ViewBuilder private var newHere: some View {
+        if useWebNote != nil {
+            link(SignIn.newHere, action: useWeb).disabled(model.busy)
+            OpensOnBoardNote(words: SignIn.newHereNote)
+        }
+    }
+
     /// A tappable line: the link colour, no underline, leading-aligned, a 44pt row (Mona Lisa's review).
     private func link(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {

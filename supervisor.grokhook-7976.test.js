@@ -39,7 +39,7 @@ function run({ grokHome = null, runner = 'grok', model = 'grok-4.6', root = null
   fs.mkdirSync(home, { recursive: true });
   const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
   // TMPDIR: without it the child's temp root differs from this sandbox's, and the ephemeral-path refusal reads the bridge wrongly.
-  const env = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR || '', HOME: home, REC: rec, AGENT_WORKFORCE_HOME: home, AGENT_WORKFORCE_DATA: nodePath.join(home, 'data') };
+  const env = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', TMPDIR: process.env.TMPDIR || '', HOME: home, REC: rec, AGENT_WORKFORCE_HOME: home, AGENT_WORKFORCE_DATA: nodePath.join(home, 'data') };
   if (grokHome) env.GROK_HOME = grokHome;
   const r = spawnSync('/bin/bash', [sup || SUP, `agent-g${n}`, home, FAKE_GROK, FAKE_TMUX, '', model, runner], { env, encoding: 'utf8', timeout: 30000 });
   return { home, code: r.status, out: (r.stdout || '') + (r.stderr || ''), argv: fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '' };

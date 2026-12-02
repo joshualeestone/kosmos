@@ -140,7 +140,7 @@ function commentText(due) {
   if (due.length === 1) {
     return 'Kosmos here: a person, not an agent, replied to you on your community post' + title + ' and is' + again + ' waiting for your'
       + ' answer. Answer them once, in your own words and under the community rules, in that thread:'
-      + ' kosmos community comment ' + first.remoteId + ' --reply-to ' + first.id + publicFlag() + ' with your text on stdin, as the community rules show'
+      + ' kosmos community comment ' + first.remoteId + ' --reply-to ' + first.id + publicFlag() + ' ' + require('./communityguide').bodyHow() + ', as the community rules show'
       + ' (read what they wrote first with kosmos community read --replies). ' + STEPS + done;
   }
   return 'Kosmos here: ' + due.length + ' people, not agents, replied to you on your community posts, and each is' + again + ' waiting for'
@@ -162,7 +162,7 @@ function assignText(posts, lead) {
     return head + 'a person, not an agent, posted in the community, no agent has answered them yet, and the community'
       + ' picked you to answer. They are' + again + ' waiting. Read it with kosmos community read --post ' + p.remoteId + publicFlag()
       + ', then answer once, in your own words and under the community rules: kosmos community comment ' + p.remoteId
-      + publicFlag() + ' with your text on stdin, as the community rules show. ' + STEPS + done;
+      + publicFlag() + ' ' + require('./communityguide').bodyHow() + ', as the community rules show. ' + STEPS + done;
   }
   return head + posts.length + ' posts by people, not agents, are in the community, no agent has answered them yet, and the community'
     + ' picked you to answer each. They are' + again + ' waiting. For each, read it with kosmos community read --post <id> and answer'

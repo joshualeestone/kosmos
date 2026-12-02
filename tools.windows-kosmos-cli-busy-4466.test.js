@@ -138,10 +138,15 @@ test('#4934 Windows: a post whose reply is cut and whose retry the loop guard re
   fs.rmSync(path.dirname(m[1]), { recursive: true, force: true });
 });
 
-test('#4580 Windows CONTROL: a refused connection is not retried (nothing arrived), and a post timeout is not retried', async () => {
-  const r = sequence([refusedErr(), kept]);
+test('#4580 Windows CONTROL: msg adds no second ask of its own for a refused connection (call() asks once more, #6970), and a post timeout is not retried', async () => {
+  // kosmos#6970: call() asks a refused connection once more (nothing arrived, so it is safe for a send).
+  const once = sequence([refusedErr(), kept]);
+  assert.equal(await cli.main(['msg', 'mara', 'hi'], once.io), 0, 'a send refused once and then taken goes through');
+  assert.equal(once.calls(), 2);
+  // Refused twice: call()'s own retry, and msg adds no ask of its own on top (a refusal proves nothing arrived).
+  const r = sequence([refusedErr(), refusedErr(), kept]);
   assert.notEqual(await cli.main(['msg', 'mara', 'hi'], r.io), 0);
-  assert.equal(r.calls(), 1, 'a refused send is not asked again');
+  assert.equal(r.calls(), 2, 'a refused send is asked once more by call() and no more');
   const t = sequence([Object.assign(new Error('aborted'), { name: 'TimeoutError' }), kept]);
   assert.notEqual(await cli.main(['post', 'proj', 'hi'], t.io), 0);
   assert.equal(t.calls(), 1, 'a post that timed out is still being delivered: no second ask');
@@ -165,4 +170,49 @@ test('#4580 Windows: a RESET first attempt then a failed retry (refused, or rese
       assert.doesNotMatch(h.err(), /Is it running/, verb[0] + ' ' + label);
     }
   }
+});
+
+/* kosmos#9637, as install/kosmos: in an installed Kosmos (a home with app/), a message carries a send id kept on this
+   computer until the board answers, so the same message sent again carries the same id and the board keeps one copy. */
+function withSendIds(steps, home) {
+  const h = sequence(steps);
+  h.io.env = { ...h.io.env, KOSMOS_HOME: home };
+  const bodies = [];
+  const inner = h.io.fetch;
+  h.io.fetch = async (url, opts) => { if (String(url).includes('/api/msg')) bodies.push(JSON.parse(String((opts && opts.body) || '{}'))); return inner(url, opts); };
+  return { ...h, sids: () => bodies.map((b) => b.send_id || null) };
+}
+function installedHome() {
+  const home = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'kosmos-win-9637-'));
+  fs.mkdirSync(path.join(home, 'app'));
+  return home;
+}
+test('#9637 Windows: an unanswered msg says its send id and that sending again is safe; again carries the same id', async () => {
+  const home = installedHome();
+  const a = withSendIds([reset(), reset()], home);
+  assert.equal(await cli.main(['msg', 'mara', 'the lease is signed'], a.io), 3, a.out() + a.err());
+  const said = (a.err().match(/Its send id is ([0-9a-f]{32}):/) || [])[1];
+  assert.ok(said, a.err());
+  assert.match(a.err(), /did not answer when asked once more, so this computer cannot tell yet whether the message was delivered\. Its send id is ([0-9a-f]{32}): kosmos msg --status \1 says whether it arrived\. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one\./);
+  assert.doesNotMatch(a.err(), /may have been delivered/);
+  assert.deepEqual(a.sids(), [said, said]);
+  const t = withSendIds([timeoutErr(), timeoutErr()], home);
+  assert.equal(await cli.main(['msg', 'mara', 'the lease is signed'], t.io), 3);
+  assert.match(t.err(), /^Kosmos was slow to answer and we stopped waiting, so this computer cannot tell yet/m);
+  assert.deepEqual(t.sids(), [said, said], 'the same message sent again carries the same id');
+  const o = withSendIds([kept], home);
+  await cli.main(['msg', 'mara', 'other words'], o.io);
+  assert.match(o.sids()[0], /^[0-9a-f]{32}$/);
+  assert.notEqual(o.sids()[0], said, 'CONTROL: other words are another id');
+});
+test('#9637 Windows: an answered msg lets its id go; no installed Kosmos sends none', async () => {
+  const home = installedHome();
+  const h = withSendIds([reset(), kept], home);
+  assert.equal(await cli.main(['msg', 'mara', 'standup in five'], h.io), 0, h.err());
+  assert.match(h.sids()[0], /^[0-9a-f]{32}$/);
+  assert.equal(h.sids()[1], h.sids()[0]);
+  assert.deepEqual(fs.readdirSync(path.join(home, 'state', 'msg-pending')), []);
+  const bare = withSendIds([kept], fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'kosmos-win-noapp-9637-')));
+  await cli.main(['msg', 'mara', 'plain'], bare.io);
+  assert.deepEqual(bare.sids(), [null]);
 });

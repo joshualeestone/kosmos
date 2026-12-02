@@ -17,7 +17,7 @@
  * (GET /api/tasks?state=), so the rows are the board's, never filtered here.
  */
 
-const { localStamp } = require('./localstamp');
+const { localStamp, dayPassed } = require('./localstamp');
 
 /** The flags, and the board group each asks for. */
 const COMPACT = { open: 'open', blocked: 'held', built: 'built' };
@@ -105,7 +105,8 @@ function builtWaitWords(x) {
 }
 /**
  * kosmos#7057 (feedback: in a mature project the history buries the open items, and there was no way to look across
- * projects or for what had gone quiet): the same compact lines across EVERY project (`--all`, the board's all=1), and
+ * projects or for what had gone quiet): the same compact lines across projects (`--all`, the board's all=1: an agent's own, or
+ * every one with `--every-project`, kosmos#9477), and
  * the open tasks with no activity for `days` days (`--stale`, the board's quietDays), quietest first, for one project
  * or all. `flag` is open, blocked, built or stale; `opts` is { project, days, now } (project empty for every project;
  * now in ms, for tests). Every project's line starts with the project's id, so a line is enough to act on.
@@ -192,7 +193,13 @@ function builtWaitPhrase(x) {
 }
 function nextWords(x, now) {
   if (!x || !Object.prototype.hasOwnProperty.call(x, 'lastActivityAt')) return '';
-  return '  (' + [activityWords(x.lastActivityAt, now), waitsWords(x, now)].filter(Boolean).join('; ') + ')';
+  return '  (' + [activityWords(x.lastActivityAt, now), waitsWords(x, now), dueWords(x, now)].filter(Boolean).join('; ') + ')';
+}
+/* kosmos#9436 item 2 (feedback: a task whose date had gone by still read as live): on an open task whose due date has
+   passed on this computer's calendar (localstamp.dayPassed), "due <date>, passed"; '' otherwise, so a row with no due
+   date or one still to come prints as before. */
+function dueWords(x, now = Date.now()) {
+  return x && !x.isClosed && dayPassed(x.dueDate, now) ? 'due ' + one(x.dueDate) + ', passed' : '';
 }
 /* kosmos#7151: ", left under closed task #N" for a task the board offers for retiring. */
 const leftWords = (x) => (Number.isSafeInteger(x.leftUnder) ? ', left under closed task #' + x.leftUnder : '');
@@ -214,19 +221,26 @@ function acrossLines(body, flag, opts = {}) {
   /* kosmos#7992: --mine keeps the caller's own tasks; a board that ignored mine=1 sent everyone's, never shown as mine. */
   const mine = opts.mine === true;
   if (mine && body.mine !== true) return older('--mine');
+  /* kosmos#9477: --every-project marks the projects the caller is not on; a board from before it sent them unmarked. */
+  if (opts.every === true && body.every !== true) return older('--every-project');
   if (stale && body.quietDays !== days) return older('--stale');
   if (body.listState !== group) return older('--' + flag);
   const label = stale ? 'open' : flag;
   const lines = tasks.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + label
     + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + ')' : '')
-    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (group === 'built' ? seenWords(x) : ''));   // kosmos#8867: one project's own rows read as --mine's
+    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (group === 'built' ? seenWords(x) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
   const n = tasks.length;
   const what = n + ' ' + label + ' task' + (n === 1 ? '' : 's') + (mine ? ' of yours' : '') + (stale ? ' quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more' : '');
   if (every) {
     const p = new Set(tasks.map((x) => x.projectId)).size;
-    lines.push(n ? what + (stale ? ',' : '') + ' across ' + p + ' project' + (p === 1 ? '' : 's') + '.'
+    // An empty list of an agent's own projects is not "nothing open anywhere": it says how to look wider.
+    const elsewhere = body.member === true && opts.every !== true ? ' Every project: kosmos task list --every-project' : '';
+    const on = body.member === true ? ' you are on' : '';   // kosmos#9477: the board kept the caller's own projects
+    lines.push(n ? what + (stale ? ',' : '') + ' across ' + p + ' project' + (p === 1 ? '' : 's') + on + '.'
       : mine ? (stale ? 'No open task of yours has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks of yours in any project.')
-        : (stale ? 'No open task in any project has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks in any project.'));
+        : (stale ? 'No open task in any project' + on + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' + elsewhere : 'No ' + label + ' tasks in any project' + on + '.' + elsewhere));
+    // Review 2: on an agent's own token alone the board reads no further, so the list never passes for every project.
+    if (opts.every === true && body.member === true) lines.push('The projects you are not on are not listed: your token reads only your own.');
   } else {
     lines.push(n ? what + ' in ' + one(opts.project) + '.'
       : mine ? (stale ? 'No open task of yours in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.'
@@ -339,6 +353,19 @@ function showLines(body, num, project) {
   // Review 6: an agent holding an open part who is no longer on the project is named as such, as the page does.
   const off = Array.isArray(x.offProject) ? x.offProject.map((w) => String(w).trim()) : [];
   field('Held by', ownerOf(x) + (off.length ? ' (not on this project: ' + off.map(q).join(', ') + ')' : ''));
+  /* kosmos#9515 (feedback: who a message would tell was said only after it was sent): who `kosmos task message` tells, by
+     its own rule: every agent named on the task (a finished part's too) that is still on the project and not switched off
+     in it, less the sender. The board says who has left only for open parts, so an agent with only finished parts is
+     named with an "if". An open task only. An agent out of usage is told later, which the send says. */
+  if (!x.isClosed && Array.isArray(x.whoNames)) {
+    const parts = Array.isArray(x.parts) ? x.parts : [];
+    const quiet = Array.isArray(x.switchedOff) ? x.switchedOff.map((w) => String(w).trim()) : [];
+    const onlyFinished = (w) => { const own = parts.filter((p) => p && typeof p.who === 'string' && p.who.trim() === w); return own.length > 0 && own.every((p) => p.closedAt); };
+    const told = [...new Set(x.whoNames.map((w) => String(w).trim()))].filter((w) => w && !off.includes(w) && !quiet.includes(w))
+      .map((w) => q(w) + (onlyFinished(w) ? ' (if still on this project)' : ''));
+    field('A message here tells', (told.length ? told.join(', ') + '; never its sender, and others only with --to' : 'nobody, unless it names an agent with --to')
+      + (quiet.length ? ' (switched off in this project: ' + quiet.map(q).join(', ') + ')' : ''));
+  }
   // Review 1: who holds which part, when there is more than one (the card's "who holds which part").
   if (Array.isArray(x.parts) && x.parts.length > 1) {
     const finishedNames = x.whoIsLeft && Array.isArray(x.whoIsLeft.finished) ? x.whoIsLeft.finished.map((w) => String(w).trim()) : null;
@@ -402,6 +429,8 @@ function showLines(body, num, project) {
     for (const m of here) lines.push('    check ' + m.check + ' of task ' + m.from + ', reported not met there' + (m.words ? ': "' + m.words + '"' : ''));   // another task's words: quoted, as q() quotes them
   }
   if (!x.isClosed && x.repeatWords) field('Repeats', one(x.repeatWords) + (x.repeatNextWords ? ', next ' + one(x.repeatNextWords) : ''));
+  // kosmos#9655: the runs that did not happen, said from the last run (taskrepeat.missedLine). Only here: the page keeps its own count line.
+  if (!x.isClosed && typeof x.repeatMissedLine === 'string' && x.repeatMissedLine) field('Missed', one(x.repeatMissedLine));
   /* kosmos#8669: what the task waits for (kosmos task wake), or what it woke on and who was told, in the board's words. */
   if (!x.isClosed && x.wakeWords) field('Wake', one(x.wakeWords) + (x.wakeProblem ? ' (not checked just now: ' + one(x.wakeProblem) + ')' : ''));
   if (!x.isClosed && x.wakeMetWords) {
@@ -480,7 +509,7 @@ function showLines(body, num, project) {
       + (x.landedBy ? ', recorded by ' + q(x.landedBy) : '') + (whenWords(x.landedAt) ? ' at ' + whenWords(x.landedAt) : ''));
   }
   field('Added', [whenWords(x.createdAt), x.addedVia === 'process' && x.addedBy ? 'by ' + q(x.addedBy) : x.addedVia === 'screen' ? 'by the person' : webhook ? 'by the webhook' : null].filter(Boolean).join(', '));
-  if (typeof x.dueDate === 'string' && x.dueDate) field('Due', one(x.dueDate));
+  if (typeof x.dueDate === 'string' && x.dueDate) field('Due', one(x.dueDate) + (dueWords(x) ? ' (the date has passed and the task is still open)' : ''));
   if (x.isClosed) {
     // Review 2: a task closed by all its parts finishing has no closedAt of its own: the latest part's, as the board's
     // closedAtOf reads it.
@@ -818,13 +847,13 @@ function filesLines(body, opts = {}) {
 }
 
 /* `node tasklist.js compact <state> <project>` and (kosmos#7057) `node tasklist.js across <flag> <project or ""> [days]
-   [mine]` (kosmos#7992: a last word `mine` for --mine), the board's JSON on stdin (install/kosmos). */
+   [mine]` (kosmos#7992: a last word `mine` for --mine; kosmos#9477: `every` for --every-project), the board's JSON on stdin (install/kosmos). */
 if (require.main === module) {
   const [verb, state, project, daysArg, mineArg] = process.argv.slice(2);
   if (verb === 'across' && (COMPACT[state] || state === 'stale')) {
     let body = null;
     try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
-    const out = acrossLines(body, state, { project: project || '', days: daysArg ? Number(daysArg) : undefined, mine: mineArg === 'mine' });
+    const out = acrossLines(body, state, { project: project || '', days: daysArg ? Number(daysArg) : undefined, mine: mineArg === 'mine', every: mineArg === 'every' });
     (out.rc ? process.stderr : process.stdout).write(out.lines.join('\n') + '\n');
     process.exit(out.rc);
   }

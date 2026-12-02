@@ -30,7 +30,11 @@ const stalledCard = (session, deliveryStall) => ({ ...fleet.install([fleet.agent
 
 const T0 = Date.parse('2026-11-02T10:00:00Z');
 const MIN = 60 * 1000;
-const FAIL = { state: 'could_not', inputHeld: true };
+/* kosmos#8021: a REAL verdict note() counts: chat.js's refusal while a menu is up (its shape, as returned). The old
+   { could_not, inputHeld } matched no real one: the input-held delivery verdict also carries busy: true (chat.js), which
+   note() skips, and the stuck-input sweep's pass carries swept: true; a full box reaches a stall only through those passes
+   (fullboxstall-8021). The tests below pin those two and this one, so the fixture cannot drift back to a shape nothing returns. */
+const FAIL = { state: 'could_not', because: 'a menu is up', at: '2026-11-02T10:00:00.000Z', paneState: null, paneNote: null };
 const PLACED = { state: 'placed' };
 
 /* A streak of `n` failures a minute apart from T0, said by stallsToSay at `sayAt`. */
@@ -108,7 +112,7 @@ test('a second short streak ending before the sweep does not replace the said on
 
 test('the board asks for ends before stallsToSay forgets them, inside the sweep', () => {
   const src = require('node:fs').readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const at = src.indexOf('const sayStalls = () => {');
+  const at = src.search(/const sayStalls = (?:async )?\(\) => \{/)   // kosmos#9486: async since the roster read is awaited;
   assert.ok(at > 0, 'CONTROL: the sweep is found');
   const body = src.slice(at, src.indexOf('} catch { /* said next minute */ }', at));
   const settled = body.indexOf('for (const c of r) ds.settleFor(c);');
@@ -228,4 +232,27 @@ test('pushed counts only this streak\'s own stall push, and not one taken back',
   ds.tellStalls([stalledCard('k2', ds.stallOf('k2', { now: T0 + 40 * MIN }))], { now: T0 + 40 * MIN, file: null, send: () => true });
   ds.note('k2', PLACED, T0 + 50 * MIN);
   assert.equal(ds.endsToSay(said3)[0].pushed, true);
+});
+
+/* kosmos#8021: the two real shapes of "its box holds text", and what each does to a streak. */
+test('kosmos#8021: the input-held delivery verdict (busy) adds nothing; the stuck-input pass (swept) starts a streak of passes only', () => {
+  ds.resetForTests();
+  const held = { state: 'could_not', because: 'its input box holds text', inputHeld: true, busy: true, at: 'x', paneState: null, paneNote: null };
+  for (let i = 0; i < 5; i += 1) ds.note('h1', held, T0 + i * MIN);
+  assert.equal(ds.stallsToSay(['h1'], new Map(), { now: T0 + 60 * MIN }).length, 0, 'a busy input-held verdict built a stall');
+  ds.note('h2', { state: 'could_not', inputHeld: true, swept: true }, T0);   // server.js's noteHeld, as written there
+  assert.deepEqual([ds.failCount('h2'), ds.sweptForTests('h2')], [0, 1], 'a pass counted as a real try, or was not counted at all');
+  assert.equal(ds.failCount('h1'), 0, 'the busy verdict was counted as a failure');
+  // CONTROL: the fixture above is counted, so a stall test built on it can say a stall.
+  for (let i = 0; i < 4; i += 1) ds.note('c1', FAIL, T0 + i * MIN);
+  assert.equal(ds.stallsToSay(['c1'], new Map(), { now: T0 + 40 * MIN }).length, 1, 'the fixture is not counted');
+});
+
+test('kosmos#8021: chat.js still returns the input-held verdict with busy, and server.js notes the sweep pass with swept', () => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const chat = fs.readFileSync(path.join(__dirname, 'chat.js'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(chat, /return \{ state: DELIVERY\.COULD_NOT, because: NOT_OURS_BECAUSE, inputHeld: true, busy: true,/, 'the input-held verdict changed shape: restate this test and the fixture');
+  assert.match(server, /note\(session, \{ state: 'could_not', inputHeld: true, swept: true \}, now\)/, 'the sweep pass changed shape');
+  assert.match(chat, /if \(menu\) return \{ state: DELIVERY\.COULD_NOT, because: menu, at, paneState: null, paneNote: null \}/, 'the fixture\'s real verdict changed shape');
 });

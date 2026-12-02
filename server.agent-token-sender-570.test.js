@@ -210,7 +210,13 @@ test('msg, post and react: never exempt for a network peer or with NO credential
      POST /api/heavy, a WRITE whose handler names the caller with processCaller, as POST /api/agent/reply-channel does:
      a token exactly, else the pane the body gives (as given), so a local caller that can name an agent's pane can
      record or end a job as that agent, as it can set that agent's reply channel. server.heavy-9217.test.js has the arms. */
-  assert.deepEqual(routes, ['GET /api/agents/list', 'GET /api/community/read', 'GET /api/connections/found', 'GET /api/heavy', 'GET /api/project-file/who', 'GET /api/projects/overview', 'GET /api/roles', 'GET /api/tasks', 'GET /api/tasks/mine', 'POST /api/agent/reply-channel', 'POST /api/connections/found', 'POST /api/heavy', 'POST /api/msg', 'POST /api/msg/status', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/undo/keep', 'POST /api/whoami'],
+  /* kosmos#9488 added GET /api/find, a READ of file names and places: its handler names a token-only caller
+     (agentTokenOnlyCaller) and gives it only its own Files and the projects it is on (tokenOnlyOnProject), refuses one
+     it cannot name, and is closed to remote sessions and other sites; measured in server.find-9488.test.js. */
+  /* kosmos#9496 added POST /api/agents/check, a WRITE that sends each other running agent one FYI in the caller's own name,
+     and POST /api/agents/check/status, a READ for that caller only: the handler resolves the caller with resolveAgentSender,
+     token first; measured in server.agent-check-9496.test.js. */
+  assert.deepEqual(routes, ['GET /api/agents/list', 'GET /api/community/read', 'GET /api/connections/found', 'GET /api/find', 'GET /api/heavy', 'GET /api/project-file/who', 'GET /api/projects/overview', 'GET /api/roles', 'GET /api/tasks', 'GET /api/tasks/mine', 'POST /api/agent/reply-channel', 'POST /api/agents/check', 'POST /api/agents/check/status', 'POST /api/connections/found', 'POST /api/heavy', 'POST /api/msg', 'POST /api/msg/status', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/undo/keep', 'POST /api/whoami'],
     'AGENT_TOKEN_ROUTES changed: every write added here must be checked to identify its caller from the header token');
   /* #4491 slice 3: the parameterized routes, pinned exactly like the set. */
   const patterns = (src.match(/const AGENT_TOKEN_ROUTE_PATTERNS = \[[^\n]*\];/) || [''])[0];
@@ -242,9 +248,9 @@ test('msg, post and react: never exempt for a network peer or with NO credential
   assert.match(src, /const agentTokenRoute = \(key\) => AGENT_TOKEN_ROUTES\.has\(key\) \|\| AGENT_TOKEN_ROUTE_PATTERNS\.some\(/, 'the route check no longer reads the set and the patterns');
   assert.match(src, /agentTokenRoute\([^)]*\) && agentTokenOk\(req\)/, 'the agent-token exemption no longer requires a valid token');
   /* Slice 4: both narrowed reads ask who came through on a token alone; #4475 added the removal route as a third, and
-     #5874 the task activity read as a fourth, #6994 the records read as a fifth. Five call sites, so dropping one is an
-     edit here. */
-  assert.equal((src.match(/const tokenOnly = agentTokenOnlyCaller\(req\);/g) || []).length, 5, 'the room, task list, task activity and records reads and the removal no longer all narrow a token-only caller');
+     #5874 the task activity read as a fourth, #6994 the records read as a fifth, #9488 the find read as a sixth. Six call sites, so dropping one is
+     an edit here. */
+  assert.equal((src.match(/const tokenOnly = agentTokenOnlyCaller\(req\);/g) || []).length, 6, 'the room, task list, task activity, records and find reads and the removal no longer all narrow a token-only caller');
   /* #4491 slice 3: a network peer stays refused on the pattern routes too: remoteWriteGuard reads only the exact
      REMOTE_AGENT_ROUTES set, never the agent-token set or its patterns, and that set names no task route. */
   const guard = (src.match(/function remoteWriteGuard\([^)]*\) \{[\s\S]*?\n\}/) || [''])[0];

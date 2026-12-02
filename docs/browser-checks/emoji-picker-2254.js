@@ -15,6 +15,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/emoji-picker-2254.js
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -60,7 +61,7 @@ const say = (n, cond, note) => (cond ? ok(n, note) : bad(n, note || 'assertion f
 
   try {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.evaluate(async () => {
       const r = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: 'Emoji Room' }) });

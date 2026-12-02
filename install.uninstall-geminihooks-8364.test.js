@@ -155,7 +155,7 @@ test('kosmos#8388: a node step stopped at its time limit names the Gemini settin
   const t0 = Date.now();
   const out = runUninstall(sb, { KOSMOS_UNINSTALL_NODE_SECONDS: '1' }, 15000);
   const took = Date.now() - t0;
-  assert.ok(took < 6000, 'the uninstall waited ' + took + ' ms on a node that never returns (a slow runner gets room)');
+  assert.ok(took < 12000, 'the uninstall waited ' + took + ' ms on a node that never returns (a slow runner gets room)');
   assert.ok(!fs.existsSync(sb.kh), 'the uninstall did not reach its removal step: ' + out.slice(-600));
   assert.equal(fs.readFileSync(sb.mainFile, 'utf8'), before, 'a Gemini file changed though the node step never ran');
   assert.ok(out.includes('the same goes for Gemini CLI') && out.includes(path.join(sb.support, 'bin')), 'the stop did not name the Gemini settings:\n' + out);

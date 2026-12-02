@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-surface: d-file-btn d-file d-img d-msg d-untied d-withdrawn cropmodal crop-go
+// Browser-check-surface: d-file-btn d-file d-img d-msg d-untied d-withdrawn cropmodal crop-go avatarKey
 
 /**
  * #4038 (Josh, 2026-09-26: "Change picture for an agent doesn't seem to be working"). A sandboxed board:
@@ -124,6 +124,62 @@ function solidPng(r, g, b) {
   await page.waitForTimeout(1200);
   const back = await page.evaluate(() => ({ btn: document.getElementById('d-file-btn').disabled, desc: document.getElementById('d-file-btn').getAttribute('aria-describedby') }));
   chk(back.btn === false && back.desc === null, 'back on a tied agent the button is live and names no stale reason', JSON.stringify(back));
+
+  /* kosmos#9672: the agent page picture is now asked for by version (?v=) and the browser may keep it, so a DIFFERENT
+     picture must still reach the page (the red rounds above cannot tell a refreshed picture from a stale one), and so
+     must one whose save-time poll failed: tick swallows the failure, and the page redraws the picture on a later poll. */
+  const isBlue = (c) => !!c && c[2] > 180 && c[0] < 80 && c[1] < 80;
+  const isGreen = (c) => !!c && c[1] > 180 && c[0] < 80 && c[2] < 80;
+  const blue = path.join(SANDBOX, 'blue.png'); fs.writeFileSync(blue, solidPng(20, 20, 220));
+  const green = path.join(SANDBOX, 'green.png'); fs.writeFileSync(green, solidPng(20, 200, 20));
+  const pickAndSave = async (file) => {
+    const [ch] = await Promise.all([page.waitForEvent('filechooser', { timeout: 4000 }), page.click('#d-file-btn')]);
+    await ch.setFiles(file);
+    if (await page.waitForSelector('#cropmodal:not([hidden])', { timeout: 5000 }).then(() => true, () => false)) await page.click('#crop-go');
+    await page.waitForFunction(() => /Saved\./.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+    const m = await page.evaluate(() => document.getElementById('d-msg').textContent);
+    await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });
+    return m;
+  };
+  chk(isRed(await colourOf('#d-img')), 'CONTROL (#9672): April\'s page shows the red picture before the blue one');
+  const redSrc = await page.evaluate(() => document.getElementById('d-img').getAttribute('src'));
+  chk(await pickAndSave(blue) === 'Saved.', '(#9672) a different picture is saved');
+  /* "Saved." is written before the save's own poll, so wait for the ADDRESS to change and that picture to load. */
+  await page.waitForFunction((old) => { const i = document.getElementById('d-img'); return i.getAttribute('src') !== old && i.complete && i.naturalWidth > 0; }, redSrc, { timeout: 8000 }).catch(() => {});
+  const blueColour = await colourOf('#d-img');
+  chk(isBlue(blueColour), '(#9672) a different picture reaches April\'s page', JSON.stringify(blueColour));
+  const pageSrc = await page.evaluate(() => document.getElementById('d-img').getAttribute('src'));
+  chk(/\/avatar\?v=\d+$/.test(pageSrc || ''), '(#9672) the page picture is asked for by version, not a fresh ?t=', JSON.stringify(pageSrc));
+  /* What the change is for: the browser KEPT that answer, so a reopen costs no request (a remote board pays a tunnel
+     round trip for each). only-if-cached answers from the HTTP cache or fails; a no-store answer is never in it. */
+  const cachedOnly = (u) => page.evaluate(async (x) => { try { const r = await fetch(x, { cache: 'only-if-cached', mode: 'same-origin' }); return r.status; } catch (e) { return 'not cached: ' + e.message; } }, u);
+  const kept = await cachedOnly(pageSrc);
+  /* A time that is a whole second is never kept, by design (a disk that records only seconds; server.js), about one
+     save in a thousand: then the expected answer is "not cached", so the check does not go red on correct code. */
+  const wholeSecond = Number((/[?&]v=(\d+)/.exec(pageSrc || '') || [])[1]) % 1000 === 0;
+  chk(wholeSecond ? kept !== 200 : kept === 200, '(#9672) the browser kept the page picture (a fetch that may only use the cache gets it)'
+    + (wholeSecond ? ' [whole-second time this run: expected NOT kept]' : ''), JSON.stringify(kept));
+  /* CONTROL: the bare address, answered no-store, actually fetched by the browser, and then not in the cache. */
+  const bareUrl = pageSrc.replace(/\?v=\d+$/, '');
+  await page.evaluate(async (x) => { await (await fetch(x)).arrayBuffer(); }, bareUrl);
+  const bare = await cachedOnly(bareUrl);
+  chk(bare !== 200, 'CONTROL (#9672): the same picture fetched at its unversioned (no-store) address is not kept', JSON.stringify(bare));
+  /* Every status poll from the page fails while __fail9672 is set (window.fetch, so a service worker cannot hide it). */
+  await page.evaluate(() => {
+    window.__fail9672 = true;
+    const real = window.fetch;
+    window.fetch = function (u, o) {
+      if (window.__fail9672 && /\/api\/status(\?|$)/.test(String(u && u.url ? u.url : u))) return Promise.reject(new TypeError('kosmos#9672 check: this poll fails'));
+      return real.call(this, u, o);
+    };
+  });
+  chk(await pickAndSave(green) === 'Saved.', '(#9672) a picture saved while every poll fails still says Saved.');
+  await page.waitForTimeout(1500);
+  chk(isBlue(await colourOf('#d-img')), 'CONTROL (#9672): with the save\'s own poll failed, the page still shows the old (blue) picture');
+  await page.evaluate(() => { window.__fail9672 = false; });
+  let greenColour = null;
+  for (let i = 0; i < 30 && !isGreen(greenColour); i++) { await page.waitForTimeout(500); greenColour = await colourOf('#d-img'); }
+  chk(isGreen(greenColour), '(#9672) once polls answer again, the new picture reaches April\'s page without reopening it', JSON.stringify(greenColour));
 
   /* Withdrawn, driven live: April leaves the board while her page is open, then comes back. */
   const btnState = () => page.evaluate(() => ({ btn: document.getElementById('d-file-btn').disabled,

@@ -136,9 +136,10 @@ test('#2909: msg --stdin sends the piped text as written; refusals send nothing;
 });
 
 test('an unreachable board is exit 1 with the url; a TIMEOUT is exit 3, because the board may already have acted', async () => {
-  const down = await run(['msg', 'mara', 'hi'], refusedWith(Object.assign(new Error('ECONNREFUSED'), { name: 'TypeError' })));
+  const down = await run(['msg', 'mara', 'hi'], refusedWith(Object.assign(new Error('ECONNREFUSED'), { name: 'TypeError' })), { KOSMOS_AGENT_TOKEN: AGENT, KOSMOS_RETRY_PAUSE_MS: '0' });   // #6970: no 1 s pause
   assert.equal(down.code, 1);
-  assert.match(down.err, /could not reach Kosmos .*127\.0\.0\.1:1/);
+  assert.match(down.err, /did not send that and nothing was sent/);   // kosmos#6970: a refusal is a passing problem, not "is it running?"
+  assert.doesNotMatch(down.err, /Is it running/);
   const slow = await run(['msg', 'mara', 'hi'], refusedWith(Object.assign(new Error('timeout'), { name: 'TimeoutError' })));
   assert.equal(slow.code, 3);
 });
@@ -793,7 +794,7 @@ test('room reopen: POST .../room/reopen with no body and no agent token; 2xx -> 
 test('feedback verbs call the engine and send nothing to the board', async () => {
   const written = [];
   const engine = {
-    feedback: { write: (b) => { written.push(b); return { ok: true }; }, today: () => '2026-09-12', isDateKey: require('./engine/feedback').isDateKey, readBody: (d) => (d === '2026-09-12' ? 'today\'s note\n' : null), noReportWords: (d) => 'words from the engine for ' + d, list: () => ['2026-09-12', '2026-09-11'] },
+    feedback: { write: (b) => { written.push(b); return { ok: true }; }, today: () => '2026-09-12', showArgs: (a) => (a.length ? require('./engine/feedback').showArgs(a) : { date: '2026-09-12', all: false }), showText: (d) => (d === '2026-09-12' ? 'today\'s note\n' : 'words from the engine for ' + d + '\n'), list: () => ['2026-09-12', '2026-09-11'] },
     feedbackpull: { pull: async () => ({ ok: false, because: 'the collected-feedback token is not filed yet' }) },
   };
   const go = async (argv, stdin) => {
@@ -828,7 +829,7 @@ test('#1674: `kosmos reply --help` prints the usage and SENDS NOTHING (it used t
     const r = await run(argv, () => { throw new Error('--help sent a request'); });
     assert.equal(r.calls.length, 0, argv.join(' '));
     assert.equal(r.code, 0, argv.join(' '));
-    assert.equal(r.out, (argv[0] === 'reply' ? cli.helpFor(argv[0]) : cli.USAGE[argv[0]]));   // #6726: the other verbs' real text; reply's is pinned in tools.windows-kosmos-cli-reply-file-6726 (helpFor here is routing)
+    assert.equal(r.out, cli.helpFor(argv[0]));   // #6726: the other verbs' real text; reply's is pinned in tools.windows-kosmos-cli-reply-file-6726 (helpFor here is routing)
   }
   const mention = await run(['reply', 'use --help next time'], () => ({ body: { kept: true } }));
   assert.equal(mention.calls.length, 1, 'a message that only MENTIONS --help must still be sent');

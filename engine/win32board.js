@@ -92,6 +92,38 @@ const HELPER_FLAG = '--kosmos-board-restart';
 let runFn = null;
 function setRunner(fn) { runFn = typeof fn === 'function' ? fn : null; }
 
+/* 🛑 kosmos#9557: A SANDBOXED BOARD ACTS ONLY ON A BOARD OR WATCHDOG TASK IT CREATED. `Kosmos\board` and
+   `Kosmos\board-watchdog` are fixed, machine-wide names, so a board started with its own AGENT_WORKFORCE_DATA (a test's
+   or a check's) could switch off, end, delete or OVERWRITE the person's real board's startup. The rule is #9549's, through
+   win32job.foreignTaskRefusal: the task is this board's only if its line runs this sandbox's own anchored file
+   (board-boot.js, board-watchdog.js); absent is fine for an act on an existing task (nothing of anyone's to reach), but
+   the two registrations refuse it (review 1: they are the person's singletons); anything else is refused with a
+   sentence. The product, in any world, never reads anything here. Skipped where nothing could reach Task Scheduler (a
+   stand-in runner, or a test run), unless a test turns it on with setSandboxGuard(true). */
+let sandboxGuardForced = false;
+function setSandboxGuard(on) { sandboxGuardForced = on === true; }
+function boardGuardActive() {
+  return sandboxGuardForced || (!runFn && win32job.schtasksMayRunInThisProcess());
+}
+/* `creating` (install, installWatchdog: a /Create /F): a sandbox registers neither singleton even when it is missing
+   (review 1, W2), so only a task the sandbox ITSELF registered earlier is ever refreshed by it. */
+function boardTaskRefusal(tn, fileName, kind, creating) {
+  if (!boardGuardActive()) return null;
+  const expected = win32job.sandboxAnchoredPath(fileName);
+  if (expected === null) return null;
+  return win32job.foreignTaskRefusal({
+    tn, expected, kind, query: (args) => run(args), ask: (args) => run(args),
+    absentRefused: creating ? 'it would start this sandbox\'s ' + kind + ' at the person\'s next sign-in' : null,
+  });
+}
+/* Review 1, W1: a sandbox isolated by AGENT_WORKFORCE_HOME alone has the PERSON's anchor (anchorDir builds it from the
+   account's own AppData\Local), so anchoring or writing a startup file there rewrites the person's real pointer and
+   shims before any schtasks act is refused. Such a board writes nothing to the anchor at all. Null when it may go on. */
+function anchorWriteRefusal(what) {
+  if (!boardGuardActive() || win32job.sandboxAnchoredPath(BOOT_NAME) !== '') return null;
+  return { ok: false, refused: 'sandbox', because: 'this board runs in a sandbox whose startup files cannot be told from the person\'s own, so it leaves ' + what + ' alone' };
+}
+
 /* How long one schtasks call may take before it is abandoned. Every call is a
    synchronous spawn, so this also bounds how long the hand-off can be stuck in one:
    engine/win32handoff.js derives the launcher's unreadable-table fallback from it.
@@ -541,6 +573,8 @@ function anchorBundle(opts) {
   if ((o.platform || process.platform) !== 'win32') return { ok: true, action: 'skipped' };
   const root = bundleRoot(o);
   if (!root || !isKosmosBuildRoot(root, o)) return { ok: true, action: 'skipped' };
+  const homeOnly = anchorWriteRefusal("the person's startup files");   // kosmos#9557 review 1, W1
+  if (homeOnly) return { ...homeOnly, action: 'refused' };
   /* Round 2, finding 1: the real anchorer rewrites %LOCALAPPDATA%\Kosmos, so it is never reached
      from a test (engine/win32relocate.js anchorTo's rule), and only once production armed live
      execution (server.js arms it before ensureInstalled runs). An injected anchorer is a seam.
@@ -603,6 +637,10 @@ function anchorDirFor(opts) {
  */
 function install(spec) {
   const s = spec || {};
+  /* kosmos#9557: asked FIRST, before the anchor or the boot shim is written (review 1, W1): a refused install leaves
+     every file as it was, not only the task. */
+  const refused = anchorWriteRefusal("the person's startup files") || boardTaskRefusal(TASK_NAME, BOOT_NAME, 'board', true);
+  if (refused) return refused;
   const env = machineEnv(s);   // #2628: the launch env, never a named world's
   const anchor = anchorFor({
     platform: s.platform, home: s.home, env,
@@ -666,6 +704,9 @@ function install(spec) {
 function installWatchdog(spec) {
   const s = spec || {};
   if (!s.dir || !s.node) return { ok: false, because: 'we did not know where Kosmos keeps its startup files' };
+  /* kosmos#9557: asked before the watchdog's shim is written (review 1, W1). */
+  const refused = anchorWriteRefusal("the person's startup files") || boardTaskRefusal(WATCHDOG_TASK_NAME, WATCH_NAME, 'board check', true);
+  if (refused) return refused;
   const watchAt = path.join(s.dir, WATCH_NAME);
   try {
     win32swap.writeFileAtomic(watchAt, WATCH_JS);
@@ -706,6 +747,8 @@ function installWatchdog(spec) {
 
 /** #2988: remove the watchdog's task. A task that is not there is already removed. */
 function removeWatchdog() {
+  const refused = boardTaskRefusal(WATCHDOG_TASK_NAME, WATCH_NAME, 'board check');   // kosmos#9557
+  if (refused) return refused;
   const r = run(['/Delete', '/F', '/TN', WATCHDOG_TASK_NAME]);
   if (!r.ok && !/cannot find|does not exist/i.test(r.out || '')) {
     return { ok: false, because: 'we could not remove the job that restarts the board if it stops (' + (r.out || '').trim().split('\n')[0] + ')' };
@@ -853,12 +896,16 @@ function status(opts) {
 }
 
 function disable() {
+  const refused = boardTaskRefusal(TASK_NAME, BOOT_NAME, 'board');   // kosmos#9557
+  if (refused) return refused;
   const r = run(['/Change', '/TN', TASK_NAME, '/DISABLE']);
   if (!r.ok) return { ok: false, because: 'we could not stop the board starting at logon (' + (r.out || '').trim().split('\n')[0] + ')' };
   return { ok: true };
 }
 
 function enable() {
+  const refused = boardTaskRefusal(TASK_NAME, BOOT_NAME, 'board');   // kosmos#9557
+  if (refused) return refused;
   const r = run(['/Change', '/TN', TASK_NAME, '/ENABLE']);
   if (!r.ok) return { ok: false, because: 'we could not set the board to start at logon again (' + (r.out || '').trim().split('\n')[0] + ')' };
   return { ok: true };
@@ -983,6 +1030,8 @@ function ensureWatchdog(opts) {
 
 /** End the running board. This KILLS THE CALLER when the caller is that board. */
 function end() {
+  const refused = boardTaskRefusal(TASK_NAME, BOOT_NAME, 'board');   // kosmos#9557
+  if (refused) return refused;
   const r = run(['/End', '/TN', TASK_NAME]);
   if (!r.ok && !/not running|cannot find|does not exist/i.test(r.out || '')) {
     return { ok: false, because: 'we could not stop the board (' + (r.out || '').trim().split('\n')[0] + ')' };
@@ -993,6 +1042,8 @@ function end() {
 /** Start the board now, without waiting for a logon. See taskXml on why the exit
     code of this is NOT proof that a board started. */
 function runNow() {
+  const refused = boardTaskRefusal(TASK_NAME, BOOT_NAME, 'board');   // kosmos#9557
+  if (refused) return refused;
   const r = run(['/Run', '/TN', TASK_NAME]);
   if (!r.ok) return { ok: false, because: 'we could not start the board (' + (r.out || '').trim().split('\n')[0] + ')' };
   return { ok: true };
@@ -1002,6 +1053,9 @@ function runNow() {
     register again from a clean slate. #2988: the watchdog goes FIRST, so no check
     can start the board between the two deletes. */
 function remove(opts) {
+  /* kosmos#9557: first, so a refused removal touches nothing (not the claim, not the watchdog). */
+  const refused = boardTaskRefusal(TASK_NAME, BOOT_NAME, 'board');
+  if (refused) return Object.assign({}, refused, { boardRemoved: false });
   const dir = anchorDirFor(opts);
   if (dir) { try { fs.unlinkSync(path.join(dir, CLAIM_NAME)); } catch { /* never claimed is ordinary */ } }
   const watchdog = removeWatchdog();
@@ -1319,6 +1373,7 @@ module.exports = {
   /* #2988: WATCHDOG_TASK_NAME and removeWatchdog are the uninstall's; WATCH_NAME, WATCH_JS and
      watchdogTaskXml mirror BOOT_NAME, BOOT_JS and taskXml (the definitions a suite runs and reads). */
   WATCHDOG_TASK_NAME, WATCH_NAME, WATCH_JS,
+  setSandboxGuard /* kosmos#9557 */,
   taskExec, taskXml, watchdogTaskXml, bundleRoot, runningFromUpdateWork, anchorBundle, install, ensureInstalled, status, describe,
   disable, enable, setStartAtSignIn, ensureWatchdog, end, runNow, remove, removeWatchdog, restart, startedByTask,
   claimed, claim, restartHelperMain, pidGone,

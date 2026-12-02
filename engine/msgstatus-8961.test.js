@@ -277,3 +277,42 @@ test('no sentence holds a straight quote or a backslash (the bash CLI lifts it w
   for (const h of hists) assert.doesNotMatch(sentence(run([sent()], h)), /["\\]/);
   assert.doesNotMatch(sentence(run([sent({ state: 'held' })], [])), /["\\]/);
 });
+
+/* kosmos#9637 slice 2: --status by the send id a CLI printed when it could not tell whether a message arrived. The
+   id is the sender's own, so it resolves only among the asker's rows, and an unknown one says the message has not
+   arrived. */
+test('#9637: a send id resolves to the asker\'s own message with it, and the sentence names that message', () => {
+  const SID = 'a'.repeat(32);
+  const rows = [sent({ send_id: SID })];
+  const s = status(SID, { rows, history: () => [start(2), end(9)], sessionOf: (n) => n, asker: 'leo' });
+  assert.equal(s.found, true);
+  assert.equal(s.id, 'm10');
+  assert.equal(s.sendId, SID);
+  assert.equal(s.status, STATUS.READ_NO_ANSWER);
+  assert.match(sentence(s), new RegExp('^Send id ' + SID + ' is message m10\\. mara started a turn'));
+  // CONTROL: asked by its message id, the same message says nothing about a send id.
+  assert.doesNotMatch(sentence(status('m10', { rows, history: () => [start(2), end(9)], sessionOf: (n) => n, asker: 'leo' })), /Send id/);
+});
+
+test('#9637: another agent\'s send id, an unknown one, or one asked with no asker is not found', () => {
+  const SID = 'b'.repeat(32);
+  const rows = [sent({ send_id: SID })];
+  const other = status(SID, { rows, history: () => [], sessionOf: (n) => n, asker: 'kai' });
+  assert.equal(other.found, false);
+  assert.match(other.because, /no message from you with send id b{32}, so it has not arrived/);
+  // The same refusal for a send id nobody used: another agent's id cannot be told from a missing one.
+  const none = status('c'.repeat(32), { rows, history: () => [], sessionOf: (n) => n, asker: 'leo' });
+  assert.equal(none.found, false);
+  assert.equal(none.because, other.because.replace(SID, 'c'.repeat(32)));
+  assert.equal(status(SID, { rows, history: () => [] }).found, false);
+  // Not a send id: 31 characters, or upper case, is refused as a malformed id.
+  assert.match(status('a'.repeat(31), { rows, asker: 'leo' }).because, /not a message id/);
+  assert.match(status('A'.repeat(32), { rows, asker: 'leo' }).because, /not a message id/);
+});
+
+test('#9637: with the same send id twice (a restart mid-send), the newest row is the message', () => {
+  const SID = 'd'.repeat(32);
+  const rows = [sent({ send_id: SID }), sent({ id: 'm11', send_id: SID, at: at(5) })];
+  const s = status(SID, { rows, history: () => [], sessionOf: (n) => n, asker: 'leo' });
+  assert.equal(s.id, 'm11');
+});

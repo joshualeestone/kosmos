@@ -1705,6 +1705,30 @@ function trackInFlight(key, pending) {
   pending.then(clear, clear);
   return pending;
 }
+/* kosmos#9637: a send id is 32 lowercase hex characters, made by the sender's CLI for one message (the same message
+   sent again carries the same one). */
+function sendIdOk(v) { return typeof v === 'string' && /^[0-9a-f]{32}$/.test(v); }
+/* kosmos#9637: the newest message row this sender wrote with this send id, or null. Kept as an index over the reader's
+   rows, extended by the rows appended since (as lastPostAt is), so a send pays for the new rows, never the whole log. */
+let SEND_IDS = null; // { rows, n, map }
+function sentWithId(from, sid) {
+  const got = record();
+  if (!got.ok) return null;
+  const rows = READ_CACHE ? READ_CACHE.rows : [];
+  if (!SEND_IDS || SEND_IDS.rows !== rows || SEND_IDS.n > rows.length) SEND_IDS = { rows, n: 0, map: new Map() };
+  const note = (map, r) => { if (r && r.kind === 'message' && typeof r.from === 'string' && sendIdOk(r.send_id)) map.set(r.from + '\u0000' + r.send_id, r); };
+  for (; SEND_IDS.n < rows.length; SEND_IDS.n++) note(SEND_IDS.map, rows[SEND_IDS.n]);
+  const key = from + '\u0000' + sid;
+  // A half-appended last line is read for this answer only, as record() and lastPostAt do.
+  if (READ_CACHE && READ_CACHE.fragment) {
+    const fragRows = [];
+    parseLinesInto(READ_CACHE.fragment, fragRows, []);
+    const tail = new Map();
+    for (const r of fragRows) note(tail, r);
+    if (tail.has(key)) return tail.get(key);
+  }
+  return SEND_IDS.map.get(key) || null;
+}
 function recentSameSend(log, atIso, isSame) {
   const now = Date.parse(atIso);
   if (!Number.isFinite(now)) return null;
@@ -1721,7 +1745,7 @@ function recentSameSend(log, atIso, isSame) {
   return null;
 }
 
-function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected }, roster, deliverToPane) {
+function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId }, roster, deliverToPane) {
   const at = new Date().toISOString();
   /* #570: a route that already resolved the sender from an AGENT TOKEN passes it
      here (a Windows agent has no pane to derive one from). Without one, the pane
@@ -1838,6 +1862,25 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     replyTo = wanted;
   }
 
+  /* kosmos#9637: a send id the sender's CLI made for this message (sendIdOk). The same id again from the same sender is
+     that send: answered with its own receipt, before anything is delivered, at any age and across a board restart (read
+     from the log, not from memory as the fold below is). Only for a row already written; one still being delivered is
+     the in-flight twin's, below, since the CLI sends the same words with the same id. */
+  const sid = sendIdOk(sendId) ? sendId : null;
+  const sameId = sid ? sentWithId(from, sid) : null;
+  /* A kept copy (an agent out of usage, #5805) is left to the kept-copy folds below, which answer with its held receipt
+     at any age; the same id always comes with the same words, so they find it. */
+  if (sameId && sameId.state !== HELD_STATE) {
+    return { state: sameId.state, because: sameId.state === chat.DELIVERY.UNCONFIRMED ? FOLDED_UNCONFIRMED : null,
+      id: sameId.id, at: sameId.at, duplicate: true, ...(sameId.queued === true ? { queued: true } : {}) };
+  }
+  /* kosmos#9637 review 1: a kept copy already TYPED (held-delivered) is that delivery, at any age: the kept-copy folds
+     below find it only while it is still queued or within the five-minute fold, and the same id can come back a day
+     later. Still kept: left to those folds. Dropped: nothing reached them, so it goes as new, as below. */
+  if (sameId && sameId.state === HELD_STATE) {
+    const typed = log.find((r) => r && r.kind === 'held-delivered' && r.of === sameId.id);
+    if (typed) return { state: typed.state, because: typed.state === chat.DELIVERY.UNCONFIRMED ? FOLDED_UNCONFIRMED : null, id: sameId.id, at: sameId.at, duplicate: true };
+  }
   /* #4580: the same send again (sender, recipient, text and the message it answers) is folded into the first,
      BEFORE the pair valve: a retry must never be refused at the cap its own first copy reached. Only agents reach
      this function (the sender is always an agent's card: /api/msg and the outbox drain), so no person guard is
@@ -1985,6 +2028,10 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   // Its own day counts from now (limitReset is the drop clock): a reset inherited from the backlog could drop it at once.
   // A queue that cannot be read now may hold a backlog: never typed ahead of it (keeping it then fails, and says so).
   if (!limitHold && (waiting.length || !queued.ok)) limitHold = { limitReset: at, behind: true };
+  if (limitHold && neverHold === true) {   // kosmos#9496: an answer check is about now; typed hours later it only costs a turn
+    unspill(spillFile);
+    return refuse(toName, toName + ' ' + (limitHold.behind ? 'still has earlier messages waiting to be typed' : limitHold.heldFor === 'signin' ? 'is signed out' : 'is out of usage'));
+  }
   if (limitHold) {
     const limitqueue = require('./limitqueue');
     /* The drop clock: the printed reset, or now when that is already past (a limit menu left up overnight would
@@ -2005,7 +2052,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     }
     // The printed reset while it is ahead; past it (the card still reads capped) no time is promised.
     const until = Date.parse(limitHold.limitReset) > Date.parse(at) ? limitHold.limitReset : null;
-    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, at, state: HELD_STATE, heldUntil: until });
+    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), at, state: HELD_STATE, heldUntil: until });
     return heldReceipt(toName, id, at, until, false, limitHold.behind === true, limitHold.heldFor === 'signin',
       { behindInput: limitHold.behind === true && waiting.some((e) => e.input === true) });   // the same rule as the flag
   }
@@ -2014,11 +2061,11 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     /* #6774: refused because its input box holds text not yet sent (#6249, before anything was typed): kept, and typed
        by the minute sweep once the box reads empty, so the sender need not notice and send it again. Could not keep it
        (a cap, the queue unreadable): refused as before, with that reason added. */
-    if (sent && sent.state === chat.DELIVERY.COULD_NOT && sent.inputHeld === true) {
+    if (sent && sent.state === chat.DELIVERY.COULD_NOT && sent.inputHeld === true && neverHold !== true) {
       const limitqueue = require('./limitqueue');
       const why = limitqueue.addOrWhy(qName, { id, from, envelope, at, reset: at, key: msgKey, spill: spillFile, input: true });
       if (!why) {
-        appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, at, state: HELD_STATE, heldUntil: null });
+        appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), at, state: HELD_STATE, heldUntil: null });
         return heldReceipt(toName, id, at, null, false, false, false, { input: true });
       }
       unspill(spillFile);
@@ -2042,7 +2089,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     const isQueued = sent.queued === true;
     /* #6249: a line the board saw left in the recipient's input box, unsent, says so in the log and the answer. */
     const unsent = sent.unsubmitted === true ? { unsubmitted: true } : {};
-    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, at, state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent });
+    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), at, state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent });
     if (sent.unsubmitted === true && Number.isInteger(sent.unsentSeq)) noteUnsent(sent.unsentSeq, { id, from, to: toName });   // #6256 item 2
     return { state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent, ...(sent.paneNote ? { paneNote: sent.paneNote } : {}), because: sent.because || null, id, at };
   };
@@ -2063,22 +2110,57 @@ function send(input, roster) {
 /* #5805 slice 2a: a `kosmos msg` message kept for an agent out of usage. Its row's state, and the sender's answer:
    nothing was typed (could_not), it is held (the chat held shape, heldBy 'limit'), and when it will be typed. */
 const HELD_STATE = 'held';
+/* kosmos#9656: the stored zone, else null (the machine's), as `kosmos room` shows times. */
+function storedZone() {
+  try { return (store.readSettings() || {}).timezone || null; } catch { return null; }
+}
+/* kosmos#9656: an instant as HH:MM in `zone`, with " tomorrow" when it falls on the day after `now` there (the times
+   said here are at most 2 hours ahead). '--:--' when unreadable, as roomClock. */
+function heldClock(ms, zone, now) {
+  if (!Number.isFinite(ms) || !Number.isFinite(now)) return '--:--';
+  const iso = new Date(ms).toISOString();
+  const day = roomDay(iso, zone, now);
+  const today = roomDay(new Date(now).toISOString(), zone, now);
+  return roomClock(iso, zone) + (day && today && day !== today && ms > now ? ' tomorrow' : '');
+}
+/* kosmos#9656: a message held on its recipient's input box gives, at once, clock times from the message's own time:
+   when Kosmos found the box full, and the earliest time of the drop (limitqueue's sweep decides the real one, which can
+   be later). null, and the words read as before, when the time cannot be read, when
+   its drop time has already passed (a repeat folded onto a copy kept longer), or when it is on an earlier day there.
+   `now` is for tests. */
+function heldClocks(at, now) {
+  const t = Date.parse(at);
+  if (!Number.isFinite(t)) return null;
+  const zone = storedZone();
+  const lq = require('./limitqueue');
+  if (!Number.isFinite(now)) now = Date.now();
+  if (t + lq.INPUT_DROP_AFTER_MS <= now) return null;
+  const dayOf = (ms) => roomDay(new Date(ms).toISOString(), zone, now);
+  if (!dayOf(t) || dayOf(t) !== dayOf(now)) return null;
+  const clock = (ms) => heldClock(ms, zone, now);
+  const out = { found: clock(t), drop: clock(t + lq.INPUT_DROP_AFTER_MS) };
+  return Object.values(out).some((v) => v.startsWith('--:--')) ? null : out;
+}
 /* #6774: `more.input`, kept because its input box held text not yet sent; `more.behindInput`, kept behind messages any
    of which were kept for that reason (so the sentence names the real one). */
 function heldReceipt(toName, id, at, heldUntil, duplicate, behind, signin, more) {
   more = more || {};   // no default in the signature: web.task-say-outcome-5842.test.js reads this body from its first brace
   const input = more.input === true && !behind;
+  const clocks = input ? heldClocks(at) : null;   // kosmos#9656
   return {
     state: chat.DELIVERY.COULD_NOT, held: true, heldBy: 'limit', heldUntil: (!behind && !signin && !input && heldUntil) || null, id, at,
     because: behind
       ? 'held: ' + toName + (more.behindInput === true ? ' still has messages kept while its input box held text not yet sent'
         : ' still has messages kept from while it was out of usage') + '; Kosmos types this one after them'
         + (more.behindInput === true && more.task !== true ? ', or, after 2 hours with the box still full, drops it and tells you' : '')   // kosmos#7936 review 1
-      : input ? 'held: ' + toName + "'s input box holds text not yet sent; Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you"   // #6774, #7936
+      : input ? 'held: ' + toName + "'s input box holds text not yet sent" + (clocks ? ' (found full at ' + clocks.found + ')' : '')
+        + '; Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you'
+        + (clocks ? ' (not before ' + clocks.drop + ')' : '')   // #6774, #7936, kosmos#9656
       : signin ? 'held: ' + toName + ' is signed out; Kosmos types it once it is signed in again'   // #5948
       : 'held: ' + toName + ' is out of usage' + (heldUntil ? ' until ' + heldUntil : '') + '; Kosmos types it after the reset',
     ...(!behind && signin ? { heldFor: 'signin' } : {}),
     ...(input ? { heldFor: 'input' } : {}),
+    ...(clocks ? { foundClock: clocks.found, dropClock: clocks.drop } : {}),   // kosmos#9656
     ...(behind && more.behindInput === true ? { behindFor: 'input' } : {}),
     ...(behind ? { behind: true } : {}),
     ...(duplicate ? { duplicate: true } : {}),
@@ -2110,6 +2192,9 @@ async function tellHeldDropped(entry, roster, short) {
 /* kosmos#7936: a `kosmos msg` kept behind its recipient's input box, STILL_HELD_TELL_MS on: its sender learns, in its own
    pane, that it has not arrived, why, and when it is dropped, while the round it belongs to is still open. */
 async function tellHeldStill(entry, roster, dropAt) {
+  // kosmos#9656: the drop time as a clock time in the stored zone, as the at-once line says it; a raw value when unreadable.
+  const shown = heldClock(Date.parse(dropAt), storedZone(), Date.now());
+  if (!shown.startsWith('--:--')) dropAt = shown;
   const line = '[from Kosmos] Your message ' + entry.id + ' to ' + entry.to + ' is still held: ' + entry.to + "'s input box"
     + ' holds text not yet sent. Kosmos types it once the box is clear, or drops it at ' + dropAt + ' if the box is still full then, and tells you.'
     + ' Do not re-send; if it cannot wait, reach someone else.';
@@ -2625,7 +2710,7 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
    . ' - and single spaces, one to three words). The caller asks only when the post woke no member, and not in a room
    shared with another computer or for a person's post. Never throws; '' when there is nothing to say. */
 const UNMATCHED_SHOWN_MAX = 8;
-function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys) {
+function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reachHint) {
   try {
     const nameKey = require('./agentnames').nameKey;
     const members = (Array.isArray(recipients) ? recipients : []).filter((m) => typeof m === 'string' && m);
@@ -2666,7 +2751,11 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys) {
     const names = joined.charAt(0).toUpperCase() + joined.slice(1);   // it starts the sentence
     return (unmatched.length === 1 ? names + ' is not the name of any member of this project, so this post woke no one by it'
       : names + ' are not names of any member of this project, so this post woke no one by them')
-      + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '');
+      + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '')
+      /* kosmos#8699: the name may be the person's, unsaved in About you, and a room never reaches them. Review 1: only when
+         About you has no name (with one saved, a name that is not it is someone else) and the post did not name the
+         person (personNote then says it), so the pointer is given once. */
+      + (reachHint ? ' The person who runs this computer is never a member of a room: to reach them, use kosmos reply.' : '');
   } catch { return ''; }
 }
 
@@ -2699,6 +2788,10 @@ function personKeysNow(roster) {
   return keys;
 }
 
+/* kosmos#8699 review 1: whether personKeysNow found an About-you name (beyond the room's own word, operator). */
+function personNameSaved(personKeys) {
+  return personKeys instanceof Set && [...personKeys].some((k) => k !== 'operator');
+}
 function isPersonWord(word, personKeys) {
   const k = require('./agentnames').nameKey(String(word || '').replace(/'s$/i, ''));
   return k.length >= 2 && personKeys instanceof Set && personKeys.has(k);
@@ -2739,12 +2832,18 @@ function personNamed(cleaned, roster, from, raw, personKeys) {
   } catch { return null; }
 }
 
-/* What the sender of a post that woke no member, but named the person, is told. It claims nothing about the phone:
-   whether a notice goes depends on the route, the person's settings and a cooldown, none of which this sees. No double
-   quote: kosmos post reads the note out of the JSON with sed up to the first one. */
-function personNote(word) {
+/* What the sender of a post that names the person is told. The person is never a member of a room (members are agents),
+   so a room's @-name is not how to reach them; kosmos reply is (kosmos#8699, a second install's report on 12-01: the
+   room-post guide says to @-name whoever you need, so it read as if the post would reach them). `wokeNone`: the post
+   woke no agent either. It claims nothing about the phone: whether a notice goes depends on the route, the person's
+   settings and a cooldown, none of which this sees. No double quote: kosmos post reads the note out of the JSON with
+   sed up to the first one. */
+const PERSON_REACH = 'To reach them, use kosmos reply.';
+function personNote(word, wokeNone) {
   const w = printableName(String(word || '').slice(0, 40)) || 'the person';
-  return 'This post names ' + w + ', the person who runs this computer, who sees every post here; it woke no agent.';
+  return wokeNone
+    ? 'This post names ' + w + ', the person who runs this computer, who is not a member of this room, so it woke no one; they see it when they read the room. ' + PERSON_REACH
+    : 'This post names ' + w + ', the person who runs this computer, who is not a member of this room; they see it when they read the room. ' + PERSON_REACH;
 }
 
 function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
@@ -3102,6 +3201,11 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       // but it is still the post this reply answers, so the guard must find it, as the reply path does).
       ((rows) => (answered && answered.pending === true && !rows.includes(answered) ? rows.concat([answered]) : rows))(withPending(log, projectId)),
       projectId, recipients).length === 0;
+  /* B: a reply wakes its author only when the post it answers asked someone something (a person's post, or a post that
+     addressed at least one member), so an acknowledgement of a post that asked nothing wakes no one. */
+  /* Round 1: asked THIS replier (the person's post, or one that addressed the sender), so a bystander's +1 wakes no one. */
+  const answeredAddressed = answered && Array.isArray(answered.addressed) ? answered.addressed : (answered && Array.isArray(answered.mentioned) ? answered.mentioned : []);   // rows before slice 2 have no `addressed`
+  const answeredAsked = Boolean(answered && (answered.operator === true || answeredAddressed.includes(from)));
   /* kosmos#8699: an agent's post that names the person. Not in a room shared with another computer, where the name may
      be the other side's person; and a person's own post never names themself. */
   const personOff = operator === true || federated === true;
@@ -3117,20 +3221,17 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     // Only for a post that woke no member at all, which is when nothing else tells the poster why: no @-name, header
     // name or @all reached anyone, and it is not a reply (a reply can wake the author it answers; skipping every reply
     // is broader than that rule, the quiet side). Not in a room with no member but the poster, where there is no one.
-    quietRoom ? '' : unmatchedNote(cleaned, recipients, roster, from, text, personKeys),
-    // kosmos#8699: and, for that same post, that it named the person (so the sender knows where it went).
-    quietRoom || !personWord ? '' : personNote(personWord)].filter(Boolean).join(' ');
+    quietRoom ? '' : unmatchedNote(cleaned, recipients, roster, from, text, personKeys, !personWord && !personNameSaved(personKeys)),
+    /* kosmos#8699: any agent post that names the person, whatever else it woke (12-01: the sender must learn at once that
+       the room does not reach them, and how to). Not a reply to the person's own post: that one reaches them as the
+       names-you notice a reply gets (repliesToPerson). personWord is null when personOff. */
+    !personWord || (answered && answered.operator === true) ? '' : personNote(personWord, mentioned.size === 0 && !answeredAsked)].filter(Boolean).join(' ');
   const projectsMod = require('./projects');   // lazy: projects requires this module
   const offInProject = projectsMod.swarmOffSet(projectId);
   /* #3564: a swarm switched OFF in this project is not woken by the room, unless the
      post @-names it. It stays a member, but a post it was not sent is not logged as
      sent to it, so an @-name later tells it what it missed. */
   const offHere = new Set(recipients.filter((n) => !namedHere.has(n) && offInProject.has(String(n))));
-  /* B: a reply wakes its author only when the post it answers asked someone something (a person's post, or a post that
-     addressed at least one member), so an acknowledgement of a post that asked nothing wakes no one. */
-  /* Round 1: asked THIS replier (the person's post, or one that addressed the sender), so a bystander's +1 wakes no one. */
-  const answeredAddressed = answered && Array.isArray(answered.addressed) ? answered.addressed : (answered && Array.isArray(answered.mentioned) ? answered.mentioned : []);   // rows before slice 2 have no `addressed`
-  const answeredAsked = Boolean(answered && (answered.operator === true || answeredAddressed.includes(from)));
   /* C, decided once per post (round 1): the whole post is quiet or none of it, so an @all never stops partway. */
   const loopPaused = operator !== true && require('./roomloop').paused(projectId);
   const asksMember = (name) => mentioned.has(name) || Boolean(answeredAsked && answered.operator !== true && answered.from === name);
@@ -3473,6 +3574,9 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   /* #4588 PR B review 2 (W2): when each quota-held member's post will be told (ISO), beside its HELD outcome, so a
      reader can say "held until <time>" rather than read HELD as delivered. Present only when something was held. */
   const heldUntil = {};   // #4588 ask 3: for a Gemini cap hold this is the next look (a minute ahead), not a release time
+  /* kosmos#9656: the members whose own input box held the post (unsent text in it), so the sender learns at once that
+     one copy waits on that box. Present only when one was held so. */
+  const heldInput = [];
   let reached = 0;
   let loopPausedHere = false;
   const typingStarted = new Set();   // #4926 review 2: members whose typing path was entered (a throw there may have pasted)
@@ -3658,7 +3762,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
           if (typeof sent.heldUntil === 'string') heldUntil[name] = sent.heldUntil;
           // #5805: for withoutStale's day rule, every ask this arrival put back, not only the new post.
           if (sent.heldBy === 'limit') roomhold.noteLimit(name, projectId, [...(asksIt ? [id] : []), ...heldIds.filter(roomhold.isAddressed)], sent.limitReset);
-          if (sent.heldBy === 'input') roomhold.noteInput(name, projectId, id);   // #6256 item 1: told once its box reads empty
+          if (sent.heldBy === 'input') { roomhold.noteInput(name, projectId, id); heldInput.push(name); }   // #6256 item 1: told once its box reads empty; kosmos#9656
           // kosmos#7406: told once the per-account cap frees. Review 4: the older held posts restored above are noted too, so
           // a retry that read the file while they were taken out cannot have dropped their notes for good.
           if (sent.heldBy === 'cap' && !roomhold.agyCard(name, roster)) for (const x of [id, ...heldIds]) roomhold.noteCap(name, projectId, x);
@@ -3809,7 +3913,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     else if (holdAnswered.length) require('./holdtold').markAnswered(holdAnswered, at, (h) => outcomes[h] === chat.DELIVERY.PLACED || outcomes[h] === chat.DELIVERY.UNCONFIRMED);
   } catch (err) {
     try { process.stderr.write('room post ' + id + ': delivered but not recorded (' + String((err && err.message) || err).split('\n')[0].slice(0, 80) + ')\n'); } catch { /* never breaks the post */ }
-    const unrecorded = { state: chat.DELIVERY.UNCONFIRMED, because: 'it reached the room but could not be recorded', unrecorded: true, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), from, text: stored };
+    const unrecorded = { state: chat.DELIVERY.UNCONFIRMED, because: 'it reached the room but could not be recorded', unrecorded: true, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), ...(heldInput.length ? { heldInput } : {}), from, text: stored };
     // kosmos#8165 review 6: still citable (its members hold the id), but the room never shows it, so it is no longer a
     // source for a later post's quote tag or claim line.
     if (PENDING_POSTS.has(id)) PENDING_POSTS.get(id).unrecorded = true;
@@ -3828,7 +3932,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const state = aggregateState(outcomes);
   // `text` is the form the room stored, so a federated room can send out
   // exactly what this room shows (#3311).
-    return { state, because: loopPausedHere ? require('./roomloop').senderNote(projectId, Date.now(), quietCtx || {}) : null, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), from, text: stored,
+    return { state, because: loopPausedHere ? require('./roomloop').senderNote(projectId, Date.now(), quietCtx || {}) : null, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), ...(heldInput.length ? { heldInput } : {}), from, text: stored,
       ...(closing ? { closing: true } : {}),   // #6920: landed as this member's one post through a held room
       /* #6254: whether this post answers one the PERSON wrote (operator), the one signal the phone-notify
          `posted` seam needs from here (the route has no other way
@@ -5303,6 +5407,7 @@ module.exports = {
   staleHeld, memberAfter, HELD_TELL_MAX_MS, HELD_ASKED_MAX_MS, ROOM_READ_ROWS, ROOM_READ_KINDS,
   CLOSING_POST_MIN,   // #6925: the room's text view states it
   SEND_DEDUP_WINDOW_MS,
+  sendIdOk,   // kosmos#9637: server.js refuses a malformed send_id with it
   // #4580: test seams, so a test can hold a delivery open and send the same thing again meanwhile.
   _sendWithDelivery: sendWithDelivery,
   _nextIdForTests: nextIdForTests, // #4888
@@ -5325,7 +5430,7 @@ module.exports = {
   react, reactionsFor, normalizeReactionEmoji, claimOf, claimMembers, claimAge, isClaimEmoji, freeClaim,
   messageIdOf, // #4631
   answeredIds, // kosmos#9422
-  operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock, roomDay,
+  operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock, roomDay, heldClocks, heldClock,
   START, END, blockBody,
   LOG,
   unanswered, sweepUnanswered, setUnansweredAfterForTests,

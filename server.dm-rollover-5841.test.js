@@ -81,12 +81,22 @@ const request = (method, p, body) => new Promise((resolve, reject) => {
 const get = (p) => request('GET', p);
 const texts = (j) => (j && Array.isArray(j.messages) ? j.messages.map((m) => m.text) : null);
 const post = (p, body) => request('POST', p, body || {});
-const fill = (who, n, from) => {
+/* kosmos#9574: filling a thread to the cap is SETUP, and fsync is 7.3 of its 9.9 s (1000 appends, each flushed to disk
+   by securewrite). No test here can observe a flush (nothing crashes the machine between two writes), so the fills skip
+   it; the append each test is ABOUT (the one that rolls over, or reads after) still flushes for real, which the
+   rollover test checks. The real fsync is put back in a finally, so a failed fill cannot leak the stub. */
+const REAL_FSYNC = fs.fsyncSync;   // taken before any test runs, so a stub that leaked is told apart from the real one
+const withoutFsync = (fn) => {
+  const real = fs.fsyncSync;
+  fs.fsyncSync = () => {};
+  try { return fn(); } finally { fs.fsyncSync = real; }
+};
+const fill = (who, n, from) => withoutFsync(() => {
   for (let i = 0; i < n; i += 1) {
     const r = chat.appendMessage(chat.DIRECT, who, { text: 'message ' + (from + i) });
     assert.equal(r.recorded, true, r.because);
   }
-};
+});
 const asides = (who) => {
   const dir = path.dirname(chat.threadFile(chat.DIRECT, who));
   const baseName = path.basename(chat.threadFile(chat.DIRECT, who));
@@ -97,8 +107,14 @@ test('#5841 the message past the cap is recorded, not refused: the full file is 
   fill(AGENT, CAP, 0);
   assert.equal(chat.readThread(chat.DIRECT, AGENT).messages.length, CAP, 'premise: the thread is at the cap');
   assert.equal(asides(AGENT).length, 0, 'premise: nothing set aside yet');
-  const r = chat.appendMessage(chat.DIRECT, AGENT, { text: 'message ' + CAP });
+  assert.equal(fs.fsyncSync, REAL_FSYNC, 'kosmos#9574: a setup fill left fsync stubbed');
+  const realFsync = fs.fsyncSync;
+  let flushes = 0;
+  fs.fsyncSync = (fd) => { flushes += 1; return realFsync(fd); };
+  let r;
+  try { r = chat.appendMessage(chat.DIRECT, AGENT, { text: 'message ' + CAP }); } finally { fs.fsyncSync = realFsync; }
   assert.equal(r.recorded, true, 'the message past the cap was refused: ' + r.because);
+  assert.ok(flushes > 0, 'kosmos#9574: the rollover append must flush for real; only the setup fills skip fsync');
   const now = chat.readThread(chat.DIRECT, AGENT);
   const set = asides(AGENT);
   assert.equal(set.length, 1, 'exactly one file set aside');
@@ -110,7 +126,7 @@ test('#5841 the message past the cap is recorded, not refused: the full file is 
   const kept = JSON.parse(fs.readFileSync(path.join(path.dirname(chat.threadFile(chat.DIRECT, AGENT)), set[0]), 'utf8'));
   assert.equal(kept.messages.length, CAP, 'the full file was kept whole (nothing deleted)');
   assert.equal(kept.messages[0].text, 'message 0');
-  fill(AGENT, 1, CAP + 1);
+  assert.equal(chat.appendMessage(chat.DIRECT, AGENT, { text: 'message ' + (CAP + 1) }).recorded, true);   // the append under test: flushed for real, not through fill
   const later = chat.readThread(chat.DIRECT, AGENT);
   assert.deepEqual([later.continues, later.carried], [set[0], 200], 'a later write dropped the link or the carried count');
 });
@@ -140,7 +156,7 @@ test('#5841 a second rollover chains: positions stay put and every file is reach
   const cur = chat.readThread(chat.DIRECT, AGENT).messages.length;
   fill(AGENT, CAP - cur, 1002);   // fills the current file to the cap: its last row is message (1002 + CAP - cur - 1)
   const lastBefore = 1002 + CAP - cur - 1;
-  fill(AGENT, 1, lastBefore + 1);   // rolls over again
+  assert.equal(chat.appendMessage(chat.DIRECT, AGENT, { text: 'message ' + (lastBefore + 1) }).recorded, true);   // the append under test: flushed for real, not through fill   // rolls over again
   assert.equal(asides(AGENT).length, 2, 'premise: two files set aside');
   const t = await get(`/api/agent/${AGENT}/thread`);
   const shown = texts(t.json).filter((x) => /^message \d+$/.test(x));
@@ -184,7 +200,7 @@ test('#5841 a lost current file (a crash after the rename) reattaches to the new
 
 test('#5841 a reaction on a row that lives only in an earlier file says so, rather than that there is no such message', () => {
   const who = 'reactbot';
-  for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, who, { from: who, at: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, i)).toISOString(), text: 'r' + i }).recorded, true);
+  withoutFsync(() => { for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, who, { from: who, at: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, i)).toISOString(), text: 'r' + i }).recorded, true); });
   assert.equal(chat.appendMessage(chat.DIRECT, who, { text: 'rolls it over' }).recorded, true);
   const old = new Date(Date.UTC(2026, 0, 1, 0, 0, 0, 5)).toISOString();   // r5: not among the 200 carried
   const r = chat.reactDirect(who, old, '\u{1F44D}');
@@ -218,7 +234,8 @@ test('#5841 a project deleted and re-created under its name does NOT inherit the
   const P = 'proj-reborn';
   const B1 = '2026-01-01T00:00:00.000Z';
   const B2 = '2026-02-01T00:00:00.000Z';
-  for (let i = 0; i <= CAP; i += 1) assert.equal(chat.appendMessage(P, AGENT, { text: 'old ' + i }, B1).recorded, true);
+  withoutFsync(() => { for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(P, AGENT, { text: 'old ' + i }, B1).recorded, true); });
+  assert.equal(chat.appendMessage(P, AGENT, { text: 'old ' + CAP }, B1).recorded, true);   // the rollover, flushed for real
   const old = chat.readThread(P, AGENT, B1);
   assert.ok(old.continues, 'premise: the first project rolled over');
   const r = chat.appendMessage(P, AGENT, { text: 'the new project speaks' }, B2);
@@ -258,7 +275,8 @@ test('#5841 a project thread that rolled over counts its earlier file', async ()
   assert.equal(made.status, 200, JSON.stringify(made.json));
   const project = made.json.project;
   assert.equal((await post(`/api/project/${project.id}/agent/${AGENT}`)).status, 200);
-  for (let i = 0; i <= CAP; i += 1) assert.equal(chat.appendMessage(project.id, AGENT, { text: 'p' + i }, project.createdAt).recorded, true);
+  withoutFsync(() => { for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(project.id, AGENT, { text: 'p' + i }, project.createdAt).recorded, true); });
+  assert.equal(chat.appendMessage(project.id, AGENT, { text: 'p' + CAP }, project.createdAt).recorded, true);   // the rollover, flushed for real
   assert.ok(chat.readThread(project.id, AGENT, project.createdAt).continues, 'premise: the project thread rolled over');
   const t = await get(`/api/project/${project.id}/thread/${AGENT}`);
   assert.equal(t.status, 200, JSON.stringify(t.json));
@@ -325,7 +343,7 @@ test('#5841 a damaged current file in a rolled-over conversation keeps its chain
   assert.equal(chat.readThread(chat.DIRECT, AGENT).continues, before, 'a damaged current file orphaned the earlier files');
   // Write failure right after a rollover's rename.
   const who = 'writefail';
-  for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, who, { text: 'w' + i }).recorded, true);
+  withoutFsync(() => { for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, who, { text: 'w' + i }).recorded, true); });
   const store = require('./engine/store');
   const was = store.saveFlushed;
   store.saveFlushed = () => { throw new Error('ENOSPC'); };
@@ -354,7 +372,7 @@ test('#5841 the thread file is never missing during a rollover, and a filesystem
   const store = require('./engine/store');
   const real = store.saveFlushed;
   for (const [who, linkWorks] of [['linkbot', true], ['nolinkbot', false]]) {
-    for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, who, { text: 'k' + i }).recorded, true);
+    withoutFsync(() => { for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, who, { text: 'k' + i }).recorded, true); });
     const file = chat.threadFile(chat.DIRECT, who);
     let presentAtWrite = null;
     const wasLink = fs.linkSync;
@@ -373,7 +391,7 @@ test('#5841 the thread file is never missing during a rollover, and a filesystem
 });
 
 test('#5841 when the newest full file is gone, the count stops at the current file, carried rows included', async () => {
-  for (let i = 0; i < CAP + 300; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, BROKEN, { text: 'b' + i }).recorded, true);
+  withoutFsync(() => { for (let i = 0; i < CAP + 300; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, BROKEN, { text: 'b' + i }).recorded, true); });
   const cur = chat.readThread(chat.DIRECT, BROKEN);
   assert.deepEqual([cur.carried, cur.messages.length], [200, 500], 'premise: 200 carried, 300 its own');
   for (const n of asides(BROKEN)) fs.rmSync(path.join(path.dirname(chat.threadFile(chat.DIRECT, BROKEN)), n));
@@ -390,7 +408,7 @@ test('#5841 with no link, a failed write puts the renamed full file back; a name
   const realSave = store.saveFlushed;
   const realLink = fs.linkSync;
   const who = 'nolinkfail';
-  for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, who, { text: 'n' + i }).recorded, true);
+  withoutFsync(() => { for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, who, { text: 'n' + i }).recorded, true); });
   let r;
   fs.linkSync = () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); };
   store.saveFlushed = () => { throw new Error('ENOSPC'); };
@@ -413,7 +431,7 @@ test('#5841 a save that fails AFTER replacing the file never takes the full file
   const store = require('./engine/store');
   const real = store.saveFlushed;
   const who = 'latefail';
-  for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, who, { text: 'l' + i }).recorded, true);
+  withoutFsync(() => { for (let i = 0; i < CAP; i += 1) assert.equal(chat.appendMessage(chat.DIRECT, who, { text: 'l' + i }).recorded, true); });
   const file = chat.threadFile(chat.DIRECT, who);
   store.saveFlushed = (f, body) => { const out = real(f, body); if (f === file) throw new Error('a check after the write'); return out; };
   let r;

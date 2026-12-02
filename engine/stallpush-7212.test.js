@@ -101,7 +101,7 @@ test('review 2: odd records and names do not break the gate', () => {
 
 test('the board tells every card carrying a stall, through phonenotify, each minute (server.js sayStalls)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const at = src.indexOf('const sayStalls = () => {');
+  const at = src.search(/const sayStalls = (?:async )?\(\) => \{/)   // kosmos#9486: async since the roster read is awaited;
   assert.ok(at > 0, 'CONTROL: sayStalls is found');
   const body = src.slice(at, src.indexOf('} catch { /* said next minute */ }', at));
   assert.match(body, /try \{ ds\.tellStalls\(r, \{ file: path\.join\(store\.ROOT, ds\.PUSH_FILE\), send: \(ev\) => phonenotify\.happened\(ev\), ownBound: \(c\) => ownBoundTold\(c\) \}\); \}/, 'the board does not hand its whole roster to tellStalls, in its own try, with the data root read each sweep and own-bounds asked');
@@ -123,7 +123,7 @@ test('review 3: the record is read once per sweep, not once per stalled card, wh
 
 test('review 3: the board tells the stalls after it has settled the cards, inside the sweep', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const at = src.indexOf('const sayStalls = () => {');
+  const at = src.search(/const sayStalls = (?:async )?\(\) => \{/)   // kosmos#9486: async since the roster read is awaited;
   const body = src.slice(at, src.indexOf('} catch { /* said next minute */ }', at));
   const settled = body.indexOf('for (const c of r) ds.settleFor(c);');
   const shown = body.indexOf('const shown = names.filter(');

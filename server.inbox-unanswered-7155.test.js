@@ -112,7 +112,8 @@ test('#7155: --since together with --unanswered narrows both ways', async () => 
 });
 
 test('#7155: a time that is not a date with a clock time is refused, with how to write one', async () => {
-  for (const bad of ['yesterday', '2026-10-25', '2026-10-25T25:99', '', '10:00', '2026-02-30T05:22:00Z', '2026-02-29T05:22', '2026-10-25T24:00', '2026-10-25T05:60', '0050-02-29T00:00Z']) {
+  // kosmos#9601: a bare clock time ('10:00') is now today at that time; server.inbox-clocktime-9601.test.js pins it.
+  for (const bad of ['yesterday', '2026-10-25', '2026-10-25T25:99', '', '2026-02-30T05:22:00Z', '2026-02-29T05:22', '2026-10-25T24:00', '2026-10-25T05:60', '0050-02-29T00:00Z']) {
     const r = await get('/api/inbox?as=text&since=' + encodeURIComponent(bad));
     assert.equal(r.code, 400, JSON.stringify(bad) + ' was accepted: ' + r.text);
     assert.match(r.text, /--since takes a date and a clock time/);

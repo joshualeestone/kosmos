@@ -624,7 +624,6 @@ function setClaudeLaunchForTest(fn) {
    Resolves { ok, structured } or { ok:false, because }. Replaceable for tests (setModelRunner). */
 function defaultModelRunner(line, signal) {
   const { execFile } = require('node:child_process');
-  const fs = require('node:fs');
   const os = require('node:os');
   const path = require('node:path');
   let bin = null;
@@ -633,8 +632,9 @@ function defaultModelRunner(line, signal) {
   if (!bin) return Promise.resolve({ ok: false, unavailable: true, because: 'no Claude connection on this computer' });
   /* One fixed, empty working folder: the file goes inline, so claude never needs to read anything here, and
      a fixed name means Claude Code keeps at most one (empty) project folder for it rather than one per read. */
-  const dir = path.join(os.tmpdir(), 'kosmos-orgchart-read');
-  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { /* execFile reports a missing cwd */ }
+  // A folder of ours only (engine/privatedir.js): claude never runs in one that is not.
+  const dir = require('./privatedir').ownedDir(path.join(os.tmpdir(), 'kosmos-orgchart-read'));
+  if (!dir) return Promise.resolve({ ok: false, unavailable: true, because: 'Kosmos could not set up its private working folder on this computer' });
   return new Promise((resolve) => {
     const env = { ...process.env };
     /* Which sign-in claude reads is decided by whether CLAUDE_CONFIG_DIR is SET, not by its path: the default

@@ -414,6 +414,74 @@ test('#3939 slice 3: /api/muse is off with AGENT_WORKFORCE_MUSE=0; on, the sign-
   } finally { signin.resetForTests(); delete process.env.AGENT_WORKFORCE_MUSE; delete process.env.AGENT_WORKFORCE_MUSE_BIN; if (xdg !== undefined) process.env.XDG_CONFIG_HOME = xdg; }
 });
 
+/* kosmos#5953 slice 4: on Windows the sign-in route drives engine/win32musesignin.js (a pipe, no tmux); everywhere
+   else, engine/musesignin.js. Both share NOT_ON's words, so the driver is told apart by which one's spawn seam a start
+   reaches. On a Mac the Windows driver must never be reached (the control); on Windows CI it must be. */
+test('kosmos#5953 slice 4: /api/muse/signin uses the Windows driver on Windows and only there', { skip: !['darwin', 'win32'].includes(process.platform) && 'a Mac or Windows host' }, async () => {
+  const win = require('./engine/win32musesignin');
+  const mac = require('./engine/musesignin');
+  const gate = require('./engine/live-execution');
+  const spawned = [];
+  const tmuxed = [];
+  win.setForTests({ enabled: () => true, museBin: () => ({ installed: true, bin: 'C:\\K\\muse.exe' }),
+    spawn: (bin, args) => { spawned.push(args.join(' ')); throw Object.assign(new Error('no'), { code: 'ENOENT' }); } });
+  mac.setForTests({ tmux: (args) => { tmuxed.push(args.join(' ')); throw new Error('none'); } });
+  const was = process.env.AGENT_WORKFORCE_MUSE; process.env.AGENT_WORKFORCE_MUSE = '0';   // the Mac driver refuses at once
+  gate.allowLiveExecution();
+  try {
+    const r = await req('/api/muse/signin', { method: 'POST' });
+    assert.equal(r.status, 400, r.body);
+    if (process.platform === 'win32') {
+      assert.deepEqual(spawned, ['login'], 'the route did not start `muse login` through the Windows driver');
+      assert.equal(json(r).error, win.COULD_NOT_START);
+      assert.equal(json(await req('/api/muse/signin')).state, 'failed', 'GET did not read the Windows driver');
+    } else {
+      assert.deepEqual(spawned, [], 'the Windows driver was reached on a Mac');
+      assert.equal(json(r).error, mac.NOT_ON, 'CONTROL: the Mac driver did not answer');
+    }
+  } finally {
+    win.resetForTests(); mac.resetForTests(); gate.resetForTests();
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_MUSE; else process.env.AGENT_WORKFORCE_MUSE = was;
+  }
+});
+
+/* kosmos#5953 slice 4: not installed, /api/muse says whether an install is under way (the page then says "being
+   installed") and, on Windows only, the download's size (said before the press). Installed, neither is said. */
+test('kosmos#5953 slice 4: /api/muse says an install is under way, and the Windows download size, only while not installed', { skip: !['darwin', 'win32'].includes(process.platform) && 'a Mac or Windows host' }, async () => {
+  const musestatus = require('./engine/musestatus');
+  const museinstall = require('./engine/museinstall');
+  const real = { enabled: musestatus.enabled, installed: musestatus.installed };
+  let here = false;
+  musestatus.enabled = () => true;
+  musestatus.installed = () => (here ? { installed: true, bin: 'x', because: null } : { installed: false, bin: null, because: musestatus.NOT_INSTALLED_BECAUSE });
+  let finish;
+  museinstall.setPlatformForTests('darwin');
+  museinstall.allowSandboxInstallForTests(true);
+  museinstall.setInstallerForTests((done) => { finish = () => { here = true; done(null); }; });
+  const about = process.platform === 'win32' && process.arch === 'x64' ? { downloadAbout: museinstall.WIN32_DOWNLOAD_ABOUT } : {};
+  const pinned = process.env.AGENT_WORKFORCE_MUSE_BIN; delete process.env.AGENT_WORKFORCE_MUSE_BIN;
+  try {
+    const base = { enabled: true, installed: false, because: musestatus.NOT_INSTALLED_BECAUSE, signedIn: false };
+    assert.deepEqual(json(await req('/api/muse')), { ...base, ...about }, 'CONTROL: no install under way');
+    const run = museinstall.install();
+    assert.deepEqual(json(await req('/api/muse')), { ...base, installing: true, ...about }, 'an install under way was not said');
+    finish();
+    await run;
+    // Review 1: a pinned copy (the press refuses) is told no size.
+    here = false;
+    process.env.AGENT_WORKFORCE_MUSE_BIN = 'C:\\elsewhere\\muse.exe';
+    assert.deepEqual(json(await req('/api/muse')), base, 'a pinned copy was told a download size');
+    delete process.env.AGENT_WORKFORCE_MUSE_BIN;
+    here = true;
+    assert.deepEqual(json(await req('/api/muse')), { enabled: true, installed: true, because: null, signedIn: false }, 'installed, it still spoke of installing');
+  } finally {
+    if (pinned === undefined) delete process.env.AGENT_WORKFORCE_MUSE_BIN; else process.env.AGENT_WORKFORCE_MUSE_BIN = pinned;
+    if (finish) finish();   // a failed assertion must not leave the run pending (it held the file open until killed)
+    musestatus.enabled = real.enabled; musestatus.installed = real.installed;
+    museinstall.resetForTests();
+  }
+});
+
 test('#3939 3c-2 / #4569: /api/accounts lists Meta Muse only when it is on and installed: green once seen working, red Not connected after a refusal', { skip: process.platform !== 'darwin' && 'the Muse flag is Mac only' }, async () => {
   const musestatus = require('./engine/musestatus');
   const dir = path.join(SANDBOX, 'museacct'); fs.mkdirSync(dir, { recursive: true });

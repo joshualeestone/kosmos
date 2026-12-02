@@ -85,7 +85,11 @@ test('#7936: an input-held message: its sender is told once, ten minutes in, tha
     assert.equal(lines.length, 1, 'the sender was not told it is still held');
     const dropAt = new Date(at + limitqueue.INPUT_DROP_AFTER_MS).toISOString();
     assert.match(lines[0], /Your message m7936 to casey is still held: casey's input box holds text not yet sent\./);
-    assert.ok(lines[0].includes('drops it at ' + dropAt + ' if the box is still full then, and tells you.'), lines[0]);
+    // kosmos#9656: said as a clock time in the stored zone (else the machine's), never the raw ISO instant.
+    const shownAt = messages.roomClock(dropAt, (store.readSettings() || {}).timezone || null);
+    assert.match(shownAt, /^\d\d:\d\d$/);
+    assert.match(lines[0], new RegExp('drops it at ' + shownAt + '( tomorrow)? if the box is still full then, and tells you\\.'));
+    assert.ok(!lines[0].includes(dropAt), lines[0]);
     await sweep(board, at + limitqueue.STILL_HELD_TELL_MS + 5 * MIN);
     assert.equal(tmux.pastedTo('leo').length, 1, 'told twice');
     assert.deepEqual(limitqueue.list('casey').map((e) => e.id), ['m7936'], 'still kept after the notice');
@@ -233,7 +237,7 @@ test('#7936 review 2: after a limit ends, the 2 hours count from when the box be
     assert.deepEqual(limitqueue.list('casey').map((e) => e.id), ['m7943'], 'dropped though the box has been the only reason for 30 minutes');
     const lines = tmux.pastedTo('leo');
     assert.equal(lines.length, 1, 'the sender was not told once the box was the only reason for 10 minutes');
-    assert.ok(lines[0].includes('drops it at ' + new Date(limitEnd + limitqueue.INPUT_DROP_AFTER_MS).toISOString()), lines[0]);
+    assert.ok(lines[0].includes('drops it at ' + messages.roomClock(new Date(limitEnd + limitqueue.INPUT_DROP_AFTER_MS).toISOString(), (store.readSettings() || {}).timezone || null) + ' '), lines[0]);   // kosmos#9656
     await sweep(board, limitEnd + limitqueue.INPUT_DROP_AFTER_MS + MIN, { boxIsReason: () => true });
     assert.deepEqual(limitqueue.list('casey'), [], 'CONTROL: 2 hours after the limit ended it drops');
   });

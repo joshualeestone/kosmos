@@ -55,6 +55,11 @@ function pane(opts = {}) {
     if (args[0] === 'set-buffer') { state.buffer = args[args.length - 1]; return ok(); }
     if (args[0] === 'paste-buffer') {
       state.pasted += state.buffer;
+      if (opts.multiChunk) {   // kosmos#8333: under load, each chunk folds into its own several-lines chip
+        state.chipNo += 1;
+        state.shown += `[Pasted text #${state.chipNo} +4 lines]`;
+        return ok();
+      }
       if (state.pasted.length > fold) {
         if (!/^\[Pasted text #\d+\]$/.test(state.shown)) { state.chipNo += 1; }
         state.shown = `[Pasted text #${state.chipNo}]`;
@@ -180,7 +185,7 @@ test('kosmos#6717 CONTROL: our chip taken out and a person\'s chip in its place 
 test('kosmos#6717: which chips count as ours', () => {
   const h = chat.composerHolds;
   assert.equal(h('[Pasted text #3]', 'x'.repeat(2000), true), 'ours', 'right after our paste, a one-line chip is ours');
-  assert.equal(h('[Pasted text #3 +12 lines]', 'x'.repeat(2000), true), 'other', 'never several lines: ours is one line');
+  assert.equal(h('[Pasted text #3 +12 lines]', 'x'.repeat(2000), true), 'other', 'one several-lines chip for an 8-chunk message is not ours (kosmos#8333: one chip per chunk)');
   assert.equal(h('[Pasted text #3]', 'x'.repeat(2000), '[Pastedtext#3]'), 'ours', 'the chip we left, same number');
   assert.equal(h('[Pasted text #4]', 'x'.repeat(2000), '[Pastedtext#3]'), 'other', 'another number is another paste');
   assert.equal(h('[Pasted text #3]', 'x'.repeat(2000)), 'other', 'with nothing tying it to our paste: not ours');
@@ -279,4 +284,66 @@ test('kosmos#6717: a kept chip whose pane pid could not be read is never pressed
   const v = chat.deliver('al', 'next', roster);
   assert.equal(v.inputHeld, true, 'refused: nothing ties the chip to a process');
   assert.equal(p.state.enters, 0);
+}));
+
+/* kosmos#8333: measured on this Mac's board 11-30 16:41Z under load 77, a 478-character room post (two 256-byte chunks)
+   read before the Enter as exactly two several-lines chips, nothing else. Ours only in that strict shape. */
+const TWO_CHUNKS = '[message from your colleague monalisa · m7610 · project Fleet Builders] ' + 'w'.repeat(405);
+
+test('kosmos#8333 PRECONDITION: the fixture message is two paste chunks, as the measured one was', () => {
+  assert.equal(chat.chunkUtf8(TWO_CHUNKS, chat.PASTE_CHUNK_BYTES).length, 2);
+  assert.equal(chat.chunkUtf8('x'.repeat(200), chat.PASTE_CHUNK_BYTES).length, 1);
+});
+
+test('kosmos#8333: whole several-lines chips, one per chunk, numbered in a row, in a box empty before: ours', () => {
+  const h = chat.composerHolds;
+  assert.equal(h('[Pasted text #12 +4 lines][Pasted text #13 +4 lines]', TWO_CHUNKS, true), 'ours', 'the measured shape');
+  assert.equal(h('[Pasted text #12 +4 lines]\n  [Pasted text #13 +3 lines]', TWO_CHUNKS, true), 'ours', 'wrapped onto two rows');
+  assert.equal(h('[Pasted text #12 +4 lines][Pasted text #13 +4 lines]', TWO_CHUNKS, '[Pastedtext#12+4lines][Pastedtext#13+4lines]'), 'ours', 'the pinned form, same numbers');
+});
+
+test('kosmos#8333 MUTANTS: every other several-lines box stays other', () => {
+  const h = chat.composerHolds;
+  const two = '[Pasted text #12 +4 lines][Pasted text #13 +4 lines]';
+  assert.equal(h(two, TWO_CHUNKS), 'other', 'nothing ties it to our paste (box not read empty before)');
+  assert.equal(h(two, TWO_CHUNKS, '[Pastedtext#11+4lines][Pastedtext#12+4lines]'), 'other', 'pinned to other numbers');
+  assert.equal(h('hi ' + two, TWO_CHUNKS, true), 'other', 'a person typed before the chips');
+  assert.equal(h(two + ' ok', TWO_CHUNKS, true), 'other', 'a person typed after the chips');
+  assert.equal(h('[Pasted text #12 +4 lines]ok[Pasted text #13 +4 lines]', TWO_CHUNKS, true), 'other', 'typed between the chips');
+  assert.equal(h('[Pasted text #12 +4 lines]', TWO_CHUNKS, true), 'other', 'one chip for two chunks');
+  assert.equal(h(two + '[Pasted text #14 +4 lines]', TWO_CHUNKS, true), 'other', 'three chips for two chunks');
+  assert.equal(h('[Pasted text #12 +4 lines][Pasted text #14 +4 lines]', TWO_CHUNKS, true), 'other', 'numbers not in a row');
+  assert.equal(h('[Pasted text #13 +4 lines][Pasted text #12 +4 lines]', TWO_CHUNKS, true), 'other', 'numbers going down');
+  assert.equal(h('[Pasted text #12][Pasted text #13 +4 lines]', TWO_CHUNKS, true), 'other', 'a one-line chip beside a several-lines one');
+  assert.equal(h('[Pasted text #12 +4 lines]', 'x'.repeat(200), true), 'other', 'a one-chunk message: a lone chip is what a person\'s paste looks like');
+  assert.equal(h('[Pasted text #12]', 'x'.repeat(500), true), 'other', 'a one-line chip on a message under 800 characters keeps its old floor');
+});
+
+test('kosmos#8333: a two-chunk message that lands as two several-lines chips is pressed once and placed', () => withAgent((roster) => {
+  const p = pane({ multiChunk: true });
+  const v = chat.deliver('al', TWO_CHUNKS, roster);
+  assert.equal(pastedCount(p), 2, 'PRECONDITION: pasted in two chunks');
+  assert.equal(v.state, chat.DELIVERY.PLACED, v.because);
+  assert.equal(p.state.enters, 1, 'one Enter');
+  assert.equal(p.state.sent[0], TWO_CHUNKS, 'what went is what we pasted');
+}));
+
+test('kosmos#8333 CONTROL: the same box with a person\'s word after it is never pressed', () => withAgent((roster) => {
+  const p = pane({ multiChunk: true, onBeforeEnter: () => {} });
+  chat.setRunner((args) => {
+    const r = p(args);
+    if (args[0] === 'paste-buffer' && pastedCount(p) === 2) p.state.shown += ' ok';
+    return r;
+  });
+  const v = chat.deliver('al', TWO_CHUNKS, roster);
+  assert.equal(p.state.enters, 0, 'not pressed');
+  assert.equal(v.unsubmitted, true, 'said as left unsent');
+}));
+
+test('kosmos#8333 (review 1): text before the Enter, two several-lines chips after it that did not submit: never said as sent', () => withAgent((roster) => {
+  const p = pane({ fold: 100000, enterTakes: false, onBeforeEnter: (s) => { s.chipNo = 12; s.shown = '[Pasted text #12 +4 lines][Pasted text #13 +4 lines]'; } });
+  const v = chat.deliver('al', TWO_CHUNKS, roster);
+  assert.equal(p.state.enters >= 1, true, 'PRECONDITION: the box read as our text before the Enter, so it was pressed');
+  assert.notEqual(v.state, chat.DELIVERY.PLACED, 'not said as sent: ' + v.because);
+  assert.equal(v.unsubmitted, true, 'said as left unsent');
 }));

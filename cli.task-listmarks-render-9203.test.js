@@ -80,6 +80,7 @@ const FP = 'sha256:' + 'a'.repeat(64);
 const FIXTURES = [
   {},                                                                   // open, nobody on it
   { whoNames: ['otto'] },
+  { whoNames: ['otto'], notMember: true },                           // kosmos#9477: --every-project
   { whoNames: ['otto', 'mara'], addedVia: 'process', addedBy: 'ruth' },
   { addedVia: 'process', addedBy: 'mara' },
   { ownerNames: ['mara'], ownerFrom: 3 },
@@ -110,6 +111,7 @@ const FIXTURES = [
   { whoNames: ['otto', 'mara'], whoIsLeft: { left: ['otto'], finished: ['mara'] } },
   { lastActivityAt: '2026-11-20T10:00:00.000Z', leftUnder: 5 },
   { lastActivityAt: null },
+  { dueDate: '2020-01-01', whoNames: ['otto'] },   // kosmos#9436: an open task past its due date (--all and --mine say so)
   // Every row has a last activity (unless it says otherwise), so the --all and --mine rows print what each waits on.
 ].map((f, i) => ({ number: i + 1, sentence: T, projectId: 'p', lastActivityAt: '2026-11-26T10:00:00.000Z', ...f }));
 

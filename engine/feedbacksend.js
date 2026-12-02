@@ -174,6 +174,33 @@ function setOn(on) {
 // must never throw -- the same fail-soft the module's send layer keeps.
 const NAME_MINLEN = 4; // shorter than this, a name is too likely a common word to redact safely
 const NAME_STOP = new Set(['kosmos']); // the product is the report's SUBJECT, never identifying
+/* kosmos#9652: a profile whose folder was inside a temp folder and is gone is a test's leftover in the live data, not
+   one of this person's agents, so its words are not names ("kept" was redacted out of an ordinary sentence). Both
+   conditions, so an agent whose folder is gone elsewhere, or a temp folder that still exists, keeps its names. On a
+   Mac or Linux the temp roots are the fixed ones sandboxed() below also uses, never os.tmpdir(): it follows TMPDIR,
+   which is often pointed at a folder that persists (create.js tempRoots() refuses it for the same reason), and a
+   TMPDIR of ~/work would make every removed agent there a leftover. Windows has no fixed list, so there os.tmpdir()
+   is the root, but never a drive root and never the home folder or a folder above it. */
+const LEFTOVER_ROOTS = ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'];
+function leftoverRoots(platform = process.platform, tmp, home) {
+  if (platform !== 'win32') return LEFTOVER_ROOTS.slice();
+  // Review 7: read only here, never as default parameters, so a Mac or Linux never asks for a home folder it may not have.
+  if (tmp === undefined) tmp = os.tmpdir();
+  if (home === undefined) home = os.homedir();
+  const w = path.win32;
+  const t = w.resolve(tmp);
+  const rel = w.relative(t, w.resolve(home));
+  const homeOrAbove = !(rel === '..' || rel.startsWith('..' + w.sep)) && !w.isAbsolute(rel);   // home is t or below it ('' when equal)
+  return w.parse(t).root === t || homeOrAbove ? [] : [t];
+}
+function testLeftover(dir) {
+  if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
+  const inside = (root) => { const rel = path.relative(root, path.resolve(dir)); return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); };
+  // Review 6: the path test first, so only a temp-root folder is ever stat'ed (a real agent on a hung share never stalls a send).
+  // Review 7: anything that throws (no home folder, say) keeps the name, never ends the loop that reads every profile.
+  try { if (!leftoverRoots().some(inside)) return false; } catch { return false; }
+  try { fs.statSync(dir); return false; } catch (e) { return !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'); }
+}
 function installNames() {
   const names = new Set();
   const add = (v) => {
@@ -181,13 +208,18 @@ function installNames() {
     const t = v.trim();
     if (t.length >= NAME_MINLEN && !NAME_STOP.has(t.toLowerCase())) names.add(t);
   };
-  // Agents: every profile's display name and its on-disk key.
+  // Agents: every profile's display name and its on-disk key, except a test's leftover (kosmos#9652).
   try {
     for (const f of fs.readdirSync(store.PROFILES)) {
       if (!f.endsWith('.json')) continue;
+      // One unreadable/garbled profile must not lose the display names of the rest, and still gives its key.
+      let profile = null;
+      try { profile = JSON.parse(fs.readFileSync(path.join(store.PROFILES, f), 'utf8')); } catch { profile = null; }
+      // Review 5: an agent a person connected by hand records connectedAs (registerOnly, since #8112), and connect accepts
+      // a temp folder, so such an agent is never a leftover even once its folder is wiped. A test's leftover has none.
+      if (profile && !profile.connectedAs && testLeftover(profile.dir)) continue;
       add(f.slice(0, -5));
-      // One unreadable/garbled profile must not lose the display names of the rest.
-      try { add(JSON.parse(fs.readFileSync(path.join(store.PROFILES, f), 'utf8')).displayName); } catch { /* skip this one */ }
+      if (profile) add(profile.displayName);
     }
   } catch { /* no profiles dir yet: nothing to add */ }
   // Agents, also by their on-disk worker folder, so an agent whose profile write
@@ -677,7 +709,7 @@ const RETRY_MIN_MS = 60 * 1000;
 function sandboxed() {
   if (underTest()) return true;
   try {
-    const roots = ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].map((r) => { try { return fs.realpathSync(r); } catch { return r; } });
+    const roots = LEFTOVER_ROOTS.map((r) => { try { return fs.realpathSync(r); } catch { return r; } });
     let base = BASE; try { base = fs.realpathSync(BASE); } catch { /* not created yet: compare as given */ }
     return roots.some((r) => base === r || base.startsWith(r.endsWith(path.sep) ? r : r + path.sep));
   } catch { return false; }
@@ -817,6 +849,7 @@ module.exports = {
   sweepTick,
   FILE, read, setOn, write, scrub, payload, maybeSend, sendDailyOnce, markSent,
   setSender, underTest, DEFAULT_ENDPOINT, CONSENT_VERSION,
+  leftoverRoots,   // kosmos#9652
   sendNow, writeMessage, WRITE_MESSAGES, loopback, sandboxed, RETRY_MIN_MS,   // kosmos#5294
   noteMessage, NOTE_MESSAGES, noteEarlierDay, queueCorrection, drainCorrections, PENDING_MAX, PENDING_TRIES, OFFERED_MAX,   // kosmos#8896, #8900
 };

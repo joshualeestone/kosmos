@@ -25,7 +25,7 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { start, server, taskFinalWordHint } = require('./server');
+const { start, server, taskFinalWordHint, taskReviewHint } = require('./server');
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
 const fleet = require('./test-support/fleet');
@@ -134,4 +134,59 @@ test('review 1: nothing while the task is on hold or waits on the person (someth
   assert.equal(taskFinalWordHint({ ...t, waitingOnPerson: true }, 'rev', 'p-1'), '');
   assert.equal(tasks.taskState({ ...t, onHold: true }), 'held', 'fixture: onHold does not make the task held');
   assert.equal(taskFinalWordHint({ ...t, onHold: true }, 'rev', 'p-1'), '');
+});
+
+/* kosmos#9515: a reviewer that accepted in words left the task reading "waiting on a review". */
+const REVIEW = /It is waiting on a review\. If this was the review and you accept it, kosmos task built (\S+) (\d+) 'what you checked' records that; a message alone leaves it waiting\.$/;
+/* As the route calls it for an agent it identified (a pane here does not resolve to one without tmux). */
+const mark = (n, by, more = {}) => { const out = tasks.setBuilt(projectId, n, { by, note: 'Done: ' + by, ...more }); assert.equal(out.ok, true, JSON.stringify(out)); };
+const stored = (n) => (projects.readAll().find((p) => p.id === projectId).tasks || []).find((t) => t.number === n);
+
+test('#9515: a reviewer writing in a task that waits on a review is told how to record an acceptance, and that ends the wait', async () => {
+  const work = tasks.create(projectId, { sentence: 'Draft the notes', who: 'lead' }, roster);
+  const before = await say(work.number, { text: 'Reading along.', from_pane: target('rev') });
+  assert.doesNotMatch(before.summary, REVIEW, 'told before it was marked built');
+  mark(work.number, 'lead', { waitingOn: 'review' });
+  assert.equal(stored(work.number).builtWaitingOn, 'review', 'fixture');
+  const own = await say(work.number, { text: 'Ready.', from_pane: target('lead') });
+  assert.doesNotMatch(own.summary, REVIEW, 'the agent that marked it was told to review it');
+  const out = await say(work.number, { text: 'Accepted.', from_pane: target('rev') });
+  const m = REVIEW.exec(out.summary);
+  assert.ok(m, 'no review line: ' + out.summary);
+  assert.equal(m[1], projectId);
+  assert.equal(Number(m[2]), work.number);
+  assert.doesNotMatch(out.summary, /["\\<>]/);
+  assert.equal(stored(work.number).builtWaitingOn, 'review', 'CONTROL: the message alone leaves it waiting, as the line says');
+  mark(work.number, 'rev');
+  assert.equal(stored(work.number).builtWaitingOn, undefined, 'the command the line names did not end the wait');
+  const after = await say(work.number, { text: 'Thanks.', from_pane: target('lead') });
+  assert.doesNotMatch(after.summary, REVIEW, 'told of a review that is done');
+});
+
+test('#9515: the review line is for a task waiting on a review, and never for an agent whose file is delivered', () => {
+  const t = { number: 7, who: 'lead', sentence: 'x', builtAt: new Date().toISOString(), builtBy: 'lead', builtWaitingOn: 'review' };
+  assert.match(taskReviewHint(t, 'rev', 'p-1'), REVIEW, 'CONTROL');
+  assert.equal(taskReviewHint({ ...t, builtWaitingOn: 'person' }, 'rev', 'p-1'), '');
+  assert.equal(taskReviewHint({ ...t, builtWaitingOn: undefined }, 'rev', 'p-1'), '');
+  assert.equal(taskReviewHint({ ...t, builtBy: null }, 'rev', 'p-1'), '', 'a marker nobody could name may be the sender');
+  assert.equal(taskReviewHint({ ...t, builtByPerson: true }, 'rev', 'p-1'), '');
+  assert.equal(taskReviewHint({ ...t, closedAt: new Date().toISOString() }, 'rev', 'p-1'), '');
+  assert.equal(taskReviewHint({ ...t, onHold: true, onHoldAt: new Date().toISOString() }, 'rev', 'p-1'), '');
+  assert.equal(taskReviewHint({ ...t, repeat: { every: 'daily' } }, 'rev', 'p-1'), '');
+  assert.equal(taskReviewHint(t, 'lead', 'p-1'), '');
+  assert.equal(taskReviewHint(t, '', 'p-1'), '');
+  // Review 1: another holder whose own part is open and unreported would report that part finished with its mark.
+  const shared = { ...t, builtWho: ['lead'], parts: [{ id: 1, who: 'lead' }, { id: 2, who: 'rev' }] };
+  assert.equal(taskReviewHint(shared, 'rev', 'p-1'), '');
+  assert.match(taskReviewHint(shared, 'third', 'p-1'), REVIEW, 'CONTROL: someone holding no part of it');
+  assert.match(taskReviewHint({ ...shared, builtWho: ['lead', 'rev'] }, 'rev', 'p-1'), REVIEW, 'CONTROL: its part is reported');
+  assert.match(taskReviewHint({ ...shared, parts: [{ id: 1, who: 'lead' }, { id: 2, who: 'rev', closedAt: t.builtAt }] }, 'rev', 'p-1'), REVIEW, 'CONTROL: its part is finished');
+  // A paneless sender is stored by its key: the marker by another spelling is still the marker.
+  assert.equal(taskReviewHint({ ...t, builtBy: 'Rev' }, 'rev', 'p-1', true), '');
+  assert.match(taskReviewHint({ ...t, builtBy: 'Rev' }, 'rev', 'p-1', false), REVIEW, 'CONTROL: by exact name they differ');
+  const print = { fingerprint: 'sha256:' + 'ab'.repeat(32), checkedBy: [] };
+  const files = (by) => ({ ...t, builtFilesAt: t.builtAt, builtFiles: [{ name: 'a.md', by: 'lead', ...print }, { name: 'b.md', by, ...print }] });
+  assert.match(taskReviewHint(files('lead'), 'rev', 'p-1'), REVIEW, 'CONTROL: the files are others\'');
+  assert.equal(taskReviewHint(files('rev'), 'rev', 'p-1'), '', 'a plain mark would take its own file off');
+  assert.doesNotMatch(taskReviewHint(t, 'rev', 'p"1\\x'), /["\\]/);
 });

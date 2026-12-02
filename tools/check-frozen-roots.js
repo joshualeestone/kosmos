@@ -50,11 +50,63 @@ const SOURCES = ['os.homedir()', 'os.tmpdir()'];
    design here is that it shrinks to nothing.
    ⚠️ AND REMOVING IT IS WHAT MAKES THE FIX ENFORCED. While the entry stood,
    re-freezing that root would have been SKIPPED BY NAME. Now it fails here. */
+/* kosmos#9592: the two win32job.js FOLDER_MEMO entries from #9564 are gone, because the reader now stops at a
+   statement's end before a trailing comment (firstLineEnd). Removing them is what makes that fix enforced. */
 const KNOWN = new Map([]);
 
 /* A declaration that is an arrow function is LAZY and fine: `const T = () => …`
    resolves per call. This is the distinction the whole check turns on. */
 const isLazy = (init) => /^\s*(\(\s*\)|\([^)]*\))\s*=>/.test(init) || /^\s*function\b/.test(init);
+
+/* kosmos#9592: where a declaration's FIRST line ends its statement before a trailing comment, or -1.
+   `const FOLDER_MEMO = { at: null };   // note` ends at its `;`, but the old rule (a line ending in `;`) did
+   not see that, ran on into the next function, and flagged a plain literal. This reads the line once,
+   skipping ' and " strings (with backslash escapes), and answers only when all of these hold:
+     - no backtick sits outside a string before the comment (a template literal's ${ } is not read, so a
+       line with one there is left to the old rule);
+     - a `//` or `/*` starts outside any quote, and no other `/` comes before it (a regex literal can hold a
+       quote, a bracket or a `;`, which this does not read, so a line with one is left to the old rule);
+     - a `/*` there either never closes on the line, or only whitespace follows its close;
+     - the code before it, trimmed, ends in `;`;
+     - the brackets in that code balance.
+   Anything else answers -1 and the old rule decides. */
+function firstLineEnd(line) {
+  let quote = null;
+  let depth = 0;
+  for (let k = 0; k < line.length; k += 1) {
+    const ch = line[k];
+    if (quote) {
+      if (ch === '\\') k += 1;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '`') return -1;   // a template's ${ } can hold quotes and backticks, which this does not read
+    if (ch === '\'' || ch === '"') { quote = ch; continue; }
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
+    else if (ch === '/' && line[k + 1] !== '/' && line[k + 1] !== '*') return -1;   // a regex (or division): unread
+    else if (ch === '/') {
+      const rest = line.slice(k);
+      if (rest.startsWith('/*') && /\*\/\s*\S/.test(rest)) return -1;
+      const code = line.slice(0, k).trimEnd();
+      if (depth !== 0 || !code.endsWith(';')) return -1;
+      return code.length - 1;
+    }
+  }
+  return -1;
+}
+
+/* The rule before kosmos#9592, used for every declaration firstLineEnd does not answer: continue until a line
+   ends in `;`, at most 12 more lines. */
+function initToLineEndSemicolon(lines, i, first) {
+  let init = first;
+  let j = i;
+  while (!/;\s*$/.test(lines[j]) && j - i < 12 && j + 1 < lines.length) {
+    j += 1;
+    init += '\n' + lines[j];
+  }
+  return init;
+}
 
 function declarations(src) {
   /* Multi-line aware, and LINEAR rather than a regex.
@@ -68,14 +120,10 @@ function declarations(src) {
   for (let i = 0; i < lines.length; i += 1) {
     const m = /^const ([A-Za-z_][A-Za-z0-9_]*) =(.*)$/.exec(lines[i]);
     if (!m) continue;
-    let init = m[2];
-    let j = i;
-    /* Continue while the declaration has not been terminated. A cap keeps a
-       missing semicolon from swallowing the rest of the file. */
-    while (!/;\s*$/.test(lines[j]) && j - i < 12 && j + 1 < lines.length) {
-      j += 1;
-      init += '\n' + lines[j];
-    }
+    const cut = firstLineEnd(lines[i]);
+    const init = cut >= 0
+      ? m[2].slice(0, cut + 1 - (lines[i].length - m[2].length))   // to the `;`, without the trailing comment
+      : initToLineEndSemicolon(lines, i, m[2]);
     out.push({ name: m[1], init, line: i + 1 });
   }
   return out;

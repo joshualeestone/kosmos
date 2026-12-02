@@ -1092,7 +1092,8 @@ function antigravityEnabled() {
   // Off by 0, false or off (review round 7: an operator writing false meant off); anything else is on.
   return !/^(0|false|off|no)$/i.test(String(process.env.AGENT_WORKFORCE_ANTIGRAVITY || '').trim());
 }
-/* #3939 slice 3c-3a: Meta Muse agents. On a Mac only, and only while Muse is on (on by default since 2026-10-12)
+/* #3939 slice 3c-3a: Meta Muse agents. On a Mac (on by default since 2026-10-12) and, behind its own switch, on Windows
+   (kosmos#5953 slice 5), only while Muse is on
    (engine/musestatus.enabled decides, the same switch the sign-in and the Settings row read). Switching an
    existing agent to Meta (setProvider) is not offered yet, so that route refuses 'meta' as it always has. */
 function museEnabled(platform) {
@@ -6194,7 +6195,7 @@ function createAgentInner(opts) {
   if (provider !== 'anthropic' && provider !== 'openai' && provider !== 'google' && provider !== 'xai' && provider !== 'alibaba'
     && !compatVendor
     && !(provider === 'antigravity' && antigravityEnabled())   // #3568: behind its flag
-    && !(provider === 'meta' && museEnabled(opts && opts.platform))) { // #3939: behind its flag, Mac only
+    && !(provider === 'meta' && museEnabled(opts && opts.platform))) { // #3939: behind its flag (a Mac; Windows with its switch, kosmos#5953)
     return { outcome: OUTCOME.REFUSED, because: REFUSE_PROVIDER, steps };
   }
   // #5534 (Enterprise E0.5): a company policy in force on this board may not allow this provider or model. Refused

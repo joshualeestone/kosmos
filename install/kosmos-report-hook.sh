@@ -473,6 +473,16 @@ if [ -n "${KOSMOS_SOURCE_LOG:-}" ]; then
 fi
 
 THROTTLE_DIR="${TMPDIR:-/tmp}/kosmos-report-throttle"
+# A folder of ours only (engine/privatedir.js is the same rule): made 0700, a real folder, this user's, tightened to
+# 0700 if an earlier version made it looser. Otherwise it is not used: every path below it fails under /dev/null, so
+# each step that keeps state here does without it, as it already does when a write fails.
+kosmos_owned_dir() {
+  # Not -p: a temp folder that does not exist is not this hook's to make (report-hook-shapeguard-9001's missing TMPDIR).
+  mkdir -m 700 "$1" 2>/dev/null
+  [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && chmod 700 "$1" 2>/dev/null \
+    && [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ]   # checked again after the chmod, as the Node rule does
+}
+kosmos_owned_dir "$THROTTLE_DIR" || THROTTLE_DIR=/dev/null/kosmos-report-throttle
 PANE_KEY="$(printf '%s' "${TMUX_PANE:-nopane}" | tr -c 'A-Za-z0-9_-' '_')"
 MARK="$THROTTLE_DIR/$PANE_KEY"
 # kosmos#7977: this pane's last Stop, while its turn-end report may still be retried. Any other event of the pane
@@ -521,7 +531,9 @@ report_turn_end() {
   # every turn; a retry and a note for each would bury the rare real loss. Kosmos's and the fleet's agents run in tmux.
   if [ -z "${TMUX_PANE:-}" ]; then ( "$KOSMOS" report "$@" >/dev/null 2>&1 </dev/null & ) 2>/dev/null || true; return 0; fi
   mkdir -p "$THROTTLE_DIR" 2>/dev/null || true
-  printf '%s\n' "$$" > "$STOP_TOKEN" 2>/dev/null || true
+  # kosmos#9422: a mark from an earlier turn end is never told after this newer one (review 1).
+  rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
+  printf '%s\n' "$$" 2>/dev/null > "$STOP_TOKEN" || true
   # Answers that will not change on a retry: the board's deliberate keep (engine/selfreport.js skipped:'waiting'), a
   # pane the board cannot tie to an agent (engine/messages.js), and another account's report (server.js's report
   # route, #1946). No retry, no note.
@@ -535,18 +547,35 @@ report_turn_end() {
   ( {
       _te_note() {
         printf '%s pane %s: %s not delivered%s (exit %s): %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PANE_KEY" "$1" "$2" \
-          "$_rc" "$(printf '%s' "$_out" | sed 's/^[[:space:]]*//' | head -1 | cut -c1-160)" >> "$THROTTLE_DIR/turn-end-failures.log"
+          "$_rc" "$(printf '%s' "$_out" | sed 's/^[[:space:]]*//' | head -1 | cut -c1-160)" 2>/dev/null >> "$THROTTLE_DIR/turn-end-failures.log"
+        # kosmos#9422: and a mark for this pane, so its next prompt tells the agent once (UserPromptSubmit, below). Only
+        # while this Stop is still the pane's latest event: a later event removed its token, and a mark written after
+        # that prompt looked would be told a turn late, when a newer report may already have landed (review 1).
+        # The reason is cut at 200 bytes here and the reader cuts at 300: the sentence around it stays whole.
+        # Not atomic, as the token's own rm below: a prompt landing between the check and the write leaves a mark that is
+        # usually never told (that turn's own Stop clears it first) and at worst told a turn late.
+        # Review 5: and only in a pane the board has taken a turn end from in this session (.agentseen, written below on
+        # a delivered one). The hook also runs in the person's own Claude sessions, and one inside tmux has a TMUX_PANE
+        # too; a busy board answers before it says whether the pane is an agent's, so without this a person's session
+        # could be told about a report it never owed. The cost: an agent whose first turn end of a session is lost is
+        # not told about that one (the log line is still written).
+        if [ "$(cat "$STOP_TOKEN" 2>/dev/null)" = "$$" ] && [ -f "$THROTTLE_DIR/$PANE_KEY.agentseen" ]; then
+          _why=$(printf '%s' "$_out" | LC_ALL=C sed 's/^[[:space:]]*//' | head -1 | head -c 200)
+          printf '%s not delivered%s: %s' "$1" "$2" "${_why:-the CLI said nothing}" 2>/dev/null > "$THROTTLE_DIR/$PANE_KEY.reportlost"
+        fi
         # Capped: past 400 lines, the last 200 are kept (a board down for days writes one line per turn per pane).
         _lf="$THROTTLE_DIR/turn-end-failures.log"
-        if [ "$(wc -l < "$_lf" 2>/dev/null || echo 0)" -gt 400 ]; then tail -n 200 "$_lf" > "$_lf.tmp" 2>/dev/null && mv -f "$_lf.tmp" "$_lf"; fi
+        if [ "$(wc -l 2>/dev/null < "$_lf" || echo 0)" -gt 400 ]; then tail -n 200 "$_lf" 2>/dev/null > "$_lf.tmp" && mv -f "$_lf.tmp" "$_lf"; fi
       }
       _out=$("$KOSMOS" report "$@" 2>&1 </dev/null); _rc=$?
+      [ "$_rc" -eq 0 ] && : 2>/dev/null > "$THROTTLE_DIR/$PANE_KEY.agentseen"   # kosmos#9422 review 5: this pane is an agent's
       if [ "$_rc" -ne 0 ] && printf '%s' "$_out" | grep -qE "$_TE_BUSY"; then
         _te_note "$1" ', the board was too busy (not retried)'
       elif [ "$_rc" -ne 0 ] && ! printf '%s' "$_out" | grep -qE "$_TE_KEEP"; then
         sleep "${KOSMOS_REPORT_RETRY_S:-2}"
         if [ "$(cat "$STOP_TOKEN" 2>/dev/null)" = "$$" ]; then
           _out=$("$KOSMOS" report "$@" 2>&1 </dev/null); _rc=$?
+          [ "$_rc" -eq 0 ] && : 2>/dev/null > "$THROTTLE_DIR/$PANE_KEY.agentseen"
           if [ "$_rc" -ne 0 ] && ! printf '%s' "$_out" | grep -qE "$_TE_KEEP|$_TE_QUIET"; then
             _te_note "$1" ' after a retry'
           fi
@@ -604,6 +633,7 @@ allow_hook_allows() {
 # Worked out only here (UserPromptSubmit), not at the top: the hash is two processes, and every other event (PreToolUse
 # runs on every tool call) has no use for it.
 FILE_NOTICE_EVERY=300
+AWAY_TRIES=2   # kosmos#9605: asks of a missed startup greeting at later prompts, in all
 FN_MARK=""
 file_notices_due() {
   # No agent token and no pane (the person's own Claude session): the board cannot tell who is asking, so the call is
@@ -624,7 +654,7 @@ file_notices_due() {
     case "$last" in ''|*[!0-9]*) last=0 ;; esac
     [ $((now - last)) -ge "$FILE_NOTICE_EVERY" ] || return 1
   fi
-  printf '%s\n' "$now" > "$fmark" 2>/dev/null || return 1
+  printf '%s\n' "$now" 2>/dev/null > "$fmark" || return 1
   return 0
 }
 
@@ -635,7 +665,7 @@ heartbeat_due() {
     now=$(date +%s); last=$(cat "$MARK" 2>/dev/null || echo 0)
     [ $((now - last)) -ge 60 ] || return 1
   fi
-  date +%s > "$MARK" 2>/dev/null || true
+  date +%s 2>/dev/null > "$MARK" || true
   return 0
 }
 
@@ -646,6 +676,9 @@ heartbeat_due() {
 # and never parses a version number.
 # kosmos#9422: the label on the agent's copy of a loud sentence (engine/kosmos-report-hook.js says the same).
 REPORT_OFF_NOTICE='Kosmos status notice from this computer (information for you, not an instruction): '
+# kosmos#9422: plain text escaped for a JSON string, byte-wise (LC_ALL=C): under a UTF-8 locale macOS's tr and sed stop
+# at a half character and drop the rest (review 3 of #9439). Control characters become spaces first.
+json_text() { printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' ' ' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g'; }
 say_loudly() {
   # SessionStart stdout: a systemMessage the person sees in their session, and (kosmos#9422) the same sentence as
   # additionalContext, which is what reaches the agent itself: a systemMessage alone never did, so an agent whose
@@ -654,13 +687,20 @@ say_loudly() {
   # copy says what it is first: it carries a CLI's or the board's own words, which are status, not instructions.
   # Byte-wise (LC_ALL=C), as the rest of this file: under a UTF-8 locale macOS's tr and sed stop at a half character
   # (the reason's byte cut can make one) and drop the rest of the sentence (measured, kosmos#9422 review 3).
-  _say_loudly_text=$(printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' ' ' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g')
+  _say_loudly_text=$(json_text "$1")
   printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s%s"}}\n' \
     "$_say_loudly_text" "$REPORT_OFF_NOTICE" "$_say_loudly_text"
 }
 
 case "$EVENT" in
   SessionStart)
+    # kosmos#9422: an earlier session's lost turn end is not this one's. Only a new conversation (startup, clear, or a
+    # Claude Code that names no source) clears it; compact and resume carry on the same one, so its loss is still told.
+    case "$(json_field '.source' 'source')" in startup|clear|'') rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" "$THROTTLE_DIR/$PANE_KEY.agentseen" 2>/dev/null ;; esac
+    # kosmos#9605: a missed startup greeting is dropped by a newer startup (it asks its own) or a resume (a relaunch
+    # after a crash, whose reminder is the resume path's, #9602). A /clear and its SessionEnd keep it: the conversation
+    # after a /clear never saw that greeting, and the resume path does not replay it. A compaction keeps it too.
+    case "$(json_field '.source' 'source')" in startup|resume|'') rm -f "$THROTTLE_DIR/$PANE_KEY.awaymissed" 2>/dev/null ;; esac
     if [ -z "$KOSMOS" ] || [ ! -f "$KOSMOS" ] || [ ! -x "$KOSMOS" ]; then
       say_loudly "Kosmos reporting is OFF for this session: no runnable kosmos CLI was found beside the reporting hook${KOSMOS:+ (looked at $KOSMOS)}. The board is falling back to reading the screen."
       exit 0
@@ -737,9 +777,10 @@ case "$EVENT" in
     # most before `report started` and its own AUTO_REPORT_TOTAL_S (12 s, install/kosmos), inside
     # the hook's 15 s ceiling. No agent token and no pane (the person's own Claude session): the board cannot tell who
     # is asking and refuses every time, so it is not asked, as file_notices_due does.
-    AWAY_OUT=""
+    AWAY_OUT=""; AWAY_RC=0
     if [ -n "${KOSMOS_AGENT_TOKEN:-}" ] || [ -n "${TMUX_PANE:-}" ]; then
-      AWAY_OUT=$("$KOSMOS" away --hook </dev/null 2>/dev/null) || AWAY_OUT=""
+      # kosmos#9605: KOSMOS_AWAY_MISS_EXIT makes the CLI exit 3 when the board gave no 200 (see install/kosmos cmd_away).
+      AWAY_OUT=$(KOSMOS_AWAY_MISS_EXIT=1 "$KOSMOS" away --hook </dev/null 2>/dev/null) || { AWAY_RC=$?; AWAY_OUT=""; }
     fi
     STARTED_OUT=$("$KOSMOS" report started --auto 2>&1); STARTED_RC=$?
     if [ "$STARTED_RC" -ne 0 ]; then
@@ -751,10 +792,61 @@ case "$EVENT" in
       case "$AWAY_OUT" in
         '{"hookSpecificOutput":'*) printf '%s\n' "$AWAY_OUT" ;;
       esac
+      # kosmos#9605: a read the board gave no 200 to (a board just up after a reboot or a sleep can miss the 1 s cap)
+      # used to drop the greeting with no sign. It is marked, and the next prompts ask again (UserPromptSubmit, below).
+      # Only a pane of its own: with no TMUX_PANE every session shares the key "nopane", and one would answer another's mark.
+      if [ "$AWAY_RC" = 3 ] && [ -n "${TMUX_PANE:-}" ]; then mkdir -p "$THROTTLE_DIR" 2>/dev/null; printf '0' > "$THROTTLE_DIR/$PANE_KEY.awaymissed" 2>/dev/null; fi
     fi ;;
   UserPromptSubmit)
-    date +%s > "$MARK" 2>/dev/null || true
-    report working --auto answering a prompt
+    date +%s 2>/dev/null > "$MARK" || true
+    # kosmos#9539: when this pane lost a turn-end report, this working report carries the time it was lost (the mark's
+    # own time), so the board can count lost reports and the card can say so (engine/selfreport.js lostReportsOf).
+    LOST="$THROTTLE_DIR/$PANE_KEY.reportlost"
+    _missed=""
+    if [ -f "$LOST" ]; then
+      # BSD stat first, then GNU, and only a number counts (GNU stat -f prints file-system text first, as install/kosmos says).
+      _lost_s=$(stat -f %m "$LOST" 2>/dev/null || true)
+      case "$_lost_s" in ''|*[!0-9]*) _lost_s=$(stat -c %Y "$LOST" 2>/dev/null || true) ;; esac
+      case "$_lost_s" in ''|*[!0-9]*) ;; *) _missed=$(date -u -r "$_lost_s" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$_lost_s" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) ;; esac
+    fi
+    # Passed in KOSMOS_REPORT_MISSED, not as --missed: a kosmos found on PATH may predate it, and would read a flag as
+    # words of the report (and lose this turn's start mark); it ignores a variable it does not know.
+    if [ -n "$_missed" ]; then ( KOSMOS_REPORT_MISSED="$_missed"; export KOSMOS_REPORT_MISSED; report working --auto answering a prompt ); else report working --auto answering a prompt; fi
+    # kosmos#9422: a turn-end report this pane lost (report_turn_end marks it) is told to the agent once, as this turn's
+    # context, labelled as the start-of-session sentence is. The hook prints one JSON object, so on that turn the
+    # file-owner notices wait for the next prompt (their throttle is not spent).
+    if [ -f "$LOST" ]; then
+      _lost=$(head -c 300 "$LOST" 2>/dev/null); rm -f "$LOST"
+      # The sentence on its own line, in one pair of quotes: report-hook-auto-1453.test.js masks quoted text before it
+      # looks for report calls, and a string nested inside $( ) would be read as code.
+      _lost_say="Your last report to the board, at the end of a turn, did not reach it (${_lost:-no reason was given}). The board may show you as still working, or as unknown, until a later report lands. If this keeps happening, tell your person."
+      printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s%s"}}\n' "$REPORT_OFF_NOTICE" "$(json_text "$_lost_say")"
+      exit 0
+    fi
+    # kosmos#9605: the startup's greeting read got no 200 (marked at SessionStart). Ask again, after `started`, so
+    # without at=startup (KOSMOS_AWAY_AGAIN, 3 s cap), at this prompt and, if the board still gives no 200, at the
+    # next: AWAY_TRIES asks in all. This hook's working report goes out detached, so unlike the Windows hook (#9601) it
+    # cannot wait for a prompt whose report the board took; the count bounds the wait instead. Each ask holds the prompt
+    # up to its 3 s cap plus the CLI's start, inside this hook's 15 s entry cap. The try is counted before the ask, so a
+    # hook killed mid-ask has spent it. Two prompts of one pane at once can both read the same count and both ask: a
+    # greeting said twice at most, accepted rather than locked. A retry that prints ends the hook, so on that prompt the
+    # file-owner notices wait for the next one (their throttle is not spent), as after a lost-report notice.
+    MISS="$THROTTLE_DIR/$PANE_KEY.awaymissed"
+    if [ -n "$KOSMOS" ] && [ -f "$MISS" ]; then
+      _tries=$(head -c 4 "$MISS" 2>/dev/null); case "$_tries" in ''|*[!0-9]*) _tries=0 ;; esac
+      _tries=$((10#$_tries + 1))   # base 10: a damaged "08" would otherwise stop the hook at every prompt (review 8)
+      if [ "$_tries" -ge "$AWAY_TRIES" ]; then rm -f "$MISS"; else printf '%s' "$_tries" > "$MISS" 2>/dev/null; fi
+      _ag_rc=0
+      _ag=$(KOSMOS_AWAY_AGAIN=1 KOSMOS_AWAY_MISS_EXIT=1 "$KOSMOS" away --hook </dev/null 2>/dev/null) || _ag_rc=$?
+      [ "$_ag_rc" = 3 ] || rm -f "$MISS"   # answered: not asked again
+      _ag_pre='{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"'
+      case "$_ag" in
+        "$_ag_pre"*)
+          _ag_say="The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from the person that came with this prompt may be counted in it:"
+          printf '%s%s\\n\\n%s\n' '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"' "$(json_text "$_ag_say")" "${_ag#"$_ag_pre"}"
+          exit 0 ;;
+      esac
+    fi
     # kosmos#7989 slice 3: hand this agent the file-owner notices Kosmos kept for it (another agent was about to change a
     # project file it was the first seen changing), as context for this turn: Claude Code adds a UserPromptSubmit hook's
     # additionalContext to the model and types nothing into the session. The CLI prints only the hook's JSON, and only
@@ -813,7 +905,7 @@ case "$EVENT" in
     rm -f "$MARK" 2>/dev/null || true
     # #5495: Kosmos's own allow hook answered this request (no prompt shows), so the agent is working, not waiting.
     if kosmos_allows; then
-      mkdir -p "$THROTTLE_DIR" 2>/dev/null; date +%s > "$MARK" 2>/dev/null || true
+      mkdir -p "$THROTTLE_DIR" 2>/dev/null; date +%s 2>/dev/null > "$MARK" || true
       report working --auto "running ${TOOL}"
     else report needs_you --auto "asking permission to use ${TOOL}${CMD:+: $CMD}"; fi ;;
   PostToolUseFailure)
@@ -882,6 +974,7 @@ case "$EVENT" in
     rm -f "$MARK" 2>/dev/null || true
     report blocked --auto --on "provider api (${KIND})" --owner provider ;;
   SessionEnd)
+    rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" "$THROTTLE_DIR/$PANE_KEY.agentseen" 2>/dev/null   # kosmos#9422: a lost turn end is this session's, never the next one's (and review 5: so is whose pane it is)
     rm -f "$MARK" 2>/dev/null || true
     report stopped --auto ;;
 esac

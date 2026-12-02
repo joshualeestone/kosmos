@@ -1181,9 +1181,14 @@ struct RoomView: View {
                 }
                 .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 4)
             } else {
+                // kosmos#9424 review 1: the other answered posts loaded here, found once per bubble.
+                let alsoLoaded: [Board.RoomRow] = row.alsoAnswers.isEmpty ? [] : row.alsoAnswers.compactMap { id in rows.first { $0.id == id && $0.kind != .kosmos } }
                 RoomBubble(row: row, first: first, last: last, name: displayName(row), picture: store.picture(row.from),
                            // A post or an outside message, never a Kosmos line (a reply answers a post; review 1).
                            replied: row.replyTo.flatMap { id in rows.first { $0.id == id && $0.kind != .kosmos } },
+                           alsoReplied: alsoLoaded,
+                           alsoAway: row.alsoAnswers.count - alsoLoaded.count,
+                           jumpAlso: { id in jumpTo = id },
                            // Only once the whole room is loaded can an original be said to be gone; before that it may
                            // simply be on an older page.
                            roomComplete: (archiveShown.map { $0.older.cursor } ?? store.older[project.id]?.cursor) == nil,
@@ -1278,7 +1283,7 @@ struct RoomView: View {
 
     private func pendingView(_ p: RoomStore.Pending) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            BubbleText(text: p.text, mine: true, tail: true, widthShare: 0.78, faded: true)
+            BubbleText(text: p.text, mine: true, tail: true, widthShare: 0.78, faded: true, room: true)
             Text(p.line ?? "Sending…").font(.caption2).foregroundColor(p.line == nil ? Palette.tertiary : Palette.dangerWord)
             if p.line != nil {
                 Button("Delete") { store.discard(p.id, in: project.id) }.font(.caption2).frame(minHeight: 44)
@@ -1368,7 +1373,7 @@ struct RoomView: View {
                     .padding(.horizontal, 6)
                 }
                 ForEach(attachedHere) { a in
-                    FileChip(name: a.name, preview: client.attachedPreviews[a.id]?.small, open: { previewing = OpenPicture(a, client.attachedPreviews[a.id]) },
+                    FileChip(name: a.name, incomplete: a.incomplete, preview: client.attachedPreviews[a.id]?.small, open: { previewing = OpenPicture(a, client.attachedPreviews[a.id]) },
                              remove: { client.unattach(a.id, for: attachKey) })
                 }
             }
@@ -1708,6 +1713,10 @@ struct RoomBubble: View {
     let name: String
     let picture: UIImage?
     let replied: Board.RoomRow?
+    // kosmos#9424: the other posts a combined reply answers that are loaded here, how many are not, and a jump to each.
+    var alsoReplied: [Board.RoomRow] = []
+    var alsoAway = 0
+    var jumpAlso: (String) -> Void = { _ in }
     let roomComplete: Bool
     var mayBeArchived = false   // kosmos#7365 slice 3c review 1: the original may be in the archive
     let nameOf: (Board.RoomRow) -> String
@@ -1765,7 +1774,9 @@ struct RoomBubble: View {
         .accessibilityElement(children: .combine)
         // kosmos#7101 review 2: a reply's double-tap goes to the post it answers, as its label says. Only on a reply,
         // so every other post keeps the double-tap it had.
-        .modifier(ReplyJumpDefault(on: replied != nil, jump: jump, hasPreview: row.preview != nil))
+        // kosmos#9424 review 2: a post whose only loaded answers are the others gets the do-nothing default too, so a
+        // double-tap never lands on one of their buttons by position; each is its own action instead.
+        .modifier(ReplyJumpDefault(on: replied != nil, jump: jump, hasPreview: row.preview != nil || !alsoReplied.isEmpty))
         .accessibilityActions {
             if answerable {
                 // React, Reply, Copy (the spec): each reaction pill is merged into the post, so each one is an action.
@@ -1780,7 +1791,17 @@ struct RoomBubble: View {
             Button("Copy") { UIPasteboard.general.string = Board.roomWords(row) }   // kosmos#7419 review 3: the words shown, as the sheet
             if replied != nil {
                 Button(Board.replyJumpAction, action: jump)
-                // The double-tap goes, as the label says (review 2); the agent's chat, which the avatar gave it, stays.
+            }
+            // kosmos#9424 review 1: each other post a combined reply answers is its own action, as the page's buttons are.
+            ForEach(alsoReplied, id: \.id) { other in
+                // Review 2: with the gist, so two posts by one sender are told apart; the person's own is "your post".
+                let who = nameOf(other)
+                let gist = Board.replyGist(other, shownName: who)
+                Button(Board.alsoJumpAction(who: who, byPerson: other.byPerson, gist: gist)) { jumpAlso(other.id) }
+            }
+            // The double-tap goes, as the label says (review 2); the agent's chat, which the avatar gave it, stays. Also
+            // where only the other answered posts are loaded: their do-nothing default took it (kosmos#9424 review 3).
+            if replied != nil || !alsoReplied.isEmpty {
                 if !mine && last && row.kind != .external { Button("Open \(name)'s chat", action: openAgent) }
             }
             // The post is read as one element and its cards are not buttons in it, so each file is an action on it
@@ -1834,9 +1855,38 @@ struct RoomBubble: View {
                 .accessibilityRepresentation { Text(Board.replyJumpLabel(who: nameOf(replied), gist: gist)) }
             } else if row.replyTo != nil && roomComplete {
                 Text(mayBeArchived ? Board.Archive.originalMayBe : "Original message unavailable").font(.footnote).foregroundColor(Palette.tertiary)
+            } else if row.replyTo != nil && !row.alsoAnswers.isEmpty {
+                // kosmos#9424 review 4: the first one is on a page not read yet. A reply to one post says nothing then, but
+                // "Also answers" needs a first: the page's words.
+                Text("Original message is further back").font(.footnote).foregroundColor(Palette.tertiary)
+            }
+            // kosmos#9424: the page's "Also answers" line, then each loaded one as the same kind of jump, and the rest counted.
+            if let also = Board.alsoAnswersWords(loaded: alsoReplied.count, away: alsoAway) {
+                Text(also.label).font(.caption).foregroundColor(Palette.tertiary)
+                ForEach(alsoReplied, id: \.id) { other in
+                    let gist = Board.replyGist(other, shownName: nameOf(other))
+                    Button(action: { jumpAlso(other.id) }) {
+                        Text("\(nameOf(other)): \(gist)")
+                            .font(.footnote).foregroundColor(Palette.secondary).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .padding(.leading, 8).overlay(Rectangle().fill(Palette.separator).frame(width: 2), alignment: .leading)
+                            .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    // Read as words in the post (the bubble is one element); each jump is an action on it (below).
+                    .accessibilityRepresentation { Text(Board.alsoJumpLabel(who: nameOf(other), gist: gist)) }
+                }
+                if let away = also.away { Text(away).font(.footnote).foregroundColor(Palette.tertiary) }
             }
             if !words.isEmpty || row.attachments.isEmpty {
-                Text(row.kind == .external ? AttributedString(words) : Self.withMentions(Board.messageText(words), mentioned: row.mentioned, names: mentionNames))
+                Group {
+                    if row.kind == .external {
+                        Text(AttributedString(words))
+                    } else {
+                        // kosmos#9619: a Markdown table draws as a table; the text around it keeps its mention marks.
+                        MessageBody(text: words, prose: { Self.withMentions(Board.messageTextKept($0), mentioned: row.mentioned, names: mentionNames) }, room: true)
+                    }
+                }
                     .font(.body).foregroundColor(Palette.primary).tint(Palette.link)
                     .fixedSize(horizontal: false, vertical: true)
             }

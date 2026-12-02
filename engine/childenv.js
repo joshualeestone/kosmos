@@ -126,23 +126,43 @@ const PERSON_ENV_SCRIPT = [
   "[ordered]@{ sys = @(rows 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'); vol = $vol; user = @(rows 'HKCU:\\Environment') } | ConvertTo-Json -Depth 4 -Compress",
 ].join('\n');
 
+/* kosmos#9440: how long an open waits for the registry read. 8 s for a person's open (it falls back to the list after,
+   and the browser still opens); a test of the real registry on a loaded CI runner gives it longer, since a cold
+   PowerShell there once took past 8 s and the arm read the list (run 46322339617). lastPersonEnvRead says how the last
+   read went (ok, how long it took, why it failed), so such a red names its cause. */
+let personEnvReadMs = 8000;
+let lastPersonEnvRead = null;
+/* kosmos#9444: the open stops WAITING at personEnvReadMs, but the read itself runs on, up to this cap, and fills the
+   cache when it ends: on a computer whose PowerShell always starts slower than 8 s, the first open uses the list and
+   the next ones the registry. Before, the read was killed at 8 s every time and the registry was never read there. */
+const PERSON_ENV_READ_CAP_MS = 60 * 1000;
+const readCapMs = () => Math.max(PERSON_ENV_READ_CAP_MS, personEnvReadMs);
+/* The one read running, as { gen, waitedOut }: an open never starts a second, and once one open has waited the limit on
+   it (waitedOut), later opens do not wait on it again (review 1: a sign-in awaits twice, and a hung PowerShell would
+   otherwise cost every open its full wait). gen is bumped by the test seams, so a read they abandoned writes nothing. */
+let personEnvSlot = null;
+let personEnvGen = 0;
+let registryRead = null;   // a test's stand-in for the PowerShell read itself (setPersonEnvRegistryReadForTests)
 function readPersonEnvRegistry(src) {
   /* Asynchronous, never spawnSync: the board's event loop must not wait on a PowerShell start (1 to 3 s, measured on
      GitHub's Windows runner); a synchronous read once made a second sign-in open look like a first. */
   const rootKey = Object.keys(src || {}).find((k) => k.toLowerCase() === 'systemroot');
   const root = (rootKey && src[rootKey]) || 'C:\\Windows';
   const ps = require('node:path').win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const t0 = Date.now();
   return new Promise((resolve) => {
     try {
       require('node:child_process').execFile(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
         '-EncodedCommand', Buffer.from(PERSON_ENV_SCRIPT, 'utf16le').toString('base64')],
       /* Its own environment is inherited, not narrowed to the list: without PSModulePath PowerShell cannot load
          ConvertTo-Json and every read failed on the Windows runner. It runs briefly and prints only registry rows. */
-      { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
-        if (err) return resolve(null);
-        try { resolve(JSON.parse(String(stdout || '').trim())); } catch { resolve(null); }
+      { encoding: 'utf8', timeout: readCapMs(), windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+        const took = Date.now() - t0;
+        if (err) { lastPersonEnvRead = { ok: false, took, why: err.killed ? 'timed out after ' + readCapMs() + ' ms' : String(err.code || err.message) + ': ' + String(stderr || '').trim().split(/\r?\n/)[0].slice(0, 200) }; return resolve(null); }
+        try { const v = JSON.parse(String(stdout || '').trim()); lastPersonEnvRead = { ok: true, took }; resolve(v); }
+        catch { lastPersonEnvRead = { ok: false, took, why: 'its output was not JSON' }; resolve(null); }
       });
-    } catch { resolve(null); }
+    } catch (e) { lastPersonEnvRead = { ok: false, took: 0, why: String(e && e.message) }; resolve(null); }
   });
 }
 /* The last good read, for PERSON_ENV_TTL_MS: the registry environment changes when a person sets a variable, rarely,
@@ -201,15 +221,40 @@ function winPersonEnv(src = process.env) {
 /* winPersonEnv after making sure the registry has been read (on Windows, when the cache is empty or old): what the
    openers call. It never rejects; a failed read leaves the cache as it was and the answer is the list. */
 async function winPersonEnvAsync(src = process.env) {
-  if (!personEnvReader && process.platform === 'win32' && !(personEnvCache && Date.now() - personEnvCache.at < PERSON_ENV_TTL_MS)) {
-    const reg = await readPersonEnvRegistry(src);
-    /* A failed read is remembered too, for a minute, so a PowerShell that is blocked or slow costs one wait, not one
-       per open (winPersonEnv then gives the list). */
-    personEnvCache = reg && typeof reg === 'object' ? { at: Date.now(), reg } : { at: Date.now() - PERSON_ENV_TTL_MS + 60 * 1000, reg: null };
+  if (!personEnvReader && (registryRead || process.platform === 'win32') && !(personEnvCache && Date.now() - personEnvCache.at < PERSON_ENV_TTL_MS)) {
+    if (!personEnvSlot) {
+      const read = registryRead || readPersonEnvRegistry;
+      const slot = { gen: personEnvGen, waitedOut: false, p: null };
+      /* A failed read is remembered too, for a minute (winPersonEnv then gives the list). A read that never settles is
+         dropped at the cap, so the cache can be read again later. */
+      const done = (reg) => {
+        if (slot.gen !== personEnvGen || personEnvSlot !== slot) return;
+        personEnvCache = reg && typeof reg === 'object' ? { at: Date.now(), reg } : { at: Date.now() - PERSON_ENV_TTL_MS + 60 * 1000, reg: null };
+        personEnvSlot = null;
+      };
+      const cap = setTimeout(() => done(null), readCapMs() + 5000);
+      if (cap.unref) cap.unref();
+      slot.p = Promise.resolve().then(() => read(src)).catch(() => null).then((reg) => { clearTimeout(cap); done(reg); });
+      personEnvSlot = slot;
+    }
+    const slot = personEnvSlot;
+    if (!slot.waitedOut) {
+      let timer = null;
+      const waited = new Promise((resolve) => { timer = setTimeout(resolve, personEnvReadMs); if (timer.unref) timer.unref(); });
+      await Promise.race([slot.p, waited]);
+      clearTimeout(timer);
+      if (personEnvSlot === slot) {
+        slot.waitedOut = true;
+        lastPersonEnvRead = { ok: false, took: personEnvReadMs, why: 'still running after ' + personEnvReadMs + ' ms; it fills the cache when it ends' };
+      }
+    }
   }
   return winPersonEnv(src);
 }
-function setPersonEnvReaderForTests(fn) { personEnvReader = typeof fn === 'function' ? fn : null; personEnvCache = null; }
+function setPersonEnvReaderForTests(fn) { personEnvReader = typeof fn === 'function' ? fn : null; personEnvCache = null; personEnvSlot = null; personEnvGen++; }
+function setPersonEnvReadTimeoutForTests(ms) { personEnvReadMs = Number.isFinite(ms) && ms > 0 ? ms : 8000; personEnvCache = null; personEnvSlot = null; personEnvGen++; }
+function setPersonEnvRegistryReadForTests(fn) { registryRead = typeof fn === 'function' ? fn : null; personEnvCache = null; personEnvSlot = null; personEnvGen++; }
+function lastPersonEnvReadForTests() { return lastPersonEnvRead; }
 
 /* kosmos#5895: how Windows opens a URL in the default browser, the one form both Windows openers use (remote.js
    runCompanyOpener and win32signin.js browserOpenCommand): [command, args]. rundll32 by its absolute System32 path,
@@ -225,4 +270,4 @@ function hasDesktop(env = process.env) {
   return Boolean(env.DISPLAY || env.WAYLAND_DISPLAY || env.WSL_DISTRO_NAME || (env.BROWSER && env.VSCODE_IPC_HOOK_CLI));
 }
 
-module.exports = { OPENER_KEYS, openerEnv, WIN_OPENER_KEYS, winOpenerEnv, winPersonEnv, winPersonEnvAsync, setPersonEnvReaderForTests, expandWinVars, winUrlOpener, hasDesktop };
+module.exports = { OPENER_KEYS, openerEnv, WIN_OPENER_KEYS, winOpenerEnv, winPersonEnv, winPersonEnvAsync, setPersonEnvReaderForTests, setPersonEnvReadTimeoutForTests, setPersonEnvRegistryReadForTests, lastPersonEnvReadForTests, expandWinVars, winUrlOpener, hasDesktop };

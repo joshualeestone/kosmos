@@ -950,8 +950,9 @@ const squash = (s) => String(s == null ? '' : s).replace(/[\s ]+/g, '');
 /* kosmos#6717: Claude Code folds a long paste into a chip: "[Pasted text #N]" for one line, "[Pasted text #N +K lines]"
    for several (measured on 2.1.305; N rises through the session and is not reused after the box is cleared). The words
    are then not on screen, so a box showing only a chip cannot be compared with what was pasted. A message from Kosmos
-   is always one line (cleanMessage), so only the one-line form (squashed: "[Pastedtext#N]") can be ours, alone or, since
-   #6249, several of them with runs of ours between (foldedFromOurs). A chip counts as ours only when something ties it
+   is always one line (cleanMessage), so the one-line form (squashed: "[Pastedtext#N]") is the usual fold, alone or, since
+   #6249, several of them with runs of ours between (foldedFromOurs); under load a chunk can fold to the multi-line form too,
+   ours only as whole chips, exactly one per chunk (multiLineFoldOfOurs, kosmos#8333). A chip counts as ours only when something ties it
    to our own paste (`chip` below); otherwise it is someone else's text, never pressed, never read as "ours went". */
 /* Measured on 2.1.305: a paste of 800 characters stays as text, one of 1,000 folds. A line shorter than this can never
    come back as a chip, so a chip after it is never ours. */
@@ -981,12 +982,14 @@ function isChipBox(text, wire = '') {
   const w = squash(wire);
   return (t.match(ANY_CHIP) || []).some((c) => !w.includes(c));
 }
-/* #6249: a squashed chip box that our own paste, folded, could be: only one-line chips (ours is one line), at least one,
+/* #6249: a squashed chip box that our own paste, folded, could be: one-line chips (several-lines chips go to
+   multiLineFoldOfOurs, kosmos#8333), at least one,
    with any text in it being runs of our line in order: a piece before the first chip is our start, one after the last
    is our end, and one between two chips is a run of ours after the piece before it. Text a person adds after ours is
    not our end, so it never passes. */
 function foldedFromOurs(t, wire) {
-  if (/\[Pastedtext#\d+\+\d+lines\]/.test(t)) return false;
+  if (/\[Pastedtext#\d+\+\d+lines\]/.test(t)) return multiLineFoldOfOurs(t, wire);
+  if (String(wire).length < CHIP_MIN_CHARS) return false;   // kosmos#8333: the one-line rule as before (the tie used to hold this floor)
   const chips = t.match(ONE_LINE_CHIP_ANY);
   if (!chips) return false;
   const pieces = t.split(ONE_LINE_CHIP_ANY);
@@ -1007,10 +1010,28 @@ function foldedFromOurs(t, wire) {
   }
   return w.length - pieces[last].length - at >= gap * CHIP_HIDES_MIN;
 }
+/* kosmos#8333: our one-line message can still show as MULTI-line chips. Measured on this Mac's board 11-30 16:41Z, under
+   load 77: a 478-character room post (two 256-byte paste chunks) was read before the Enter as exactly two
+   "[Pasted text #N +K lines]" chips and nothing else, in a box read empty before the paste; the same post reached its
+   recipients' transcripts a second later. Not reproduced at idle (Claude Code 2.1.333, 80 columns: the same two chunks
+   stay text), so the fold is taken as load-dependent. Ours only in the strictest shape: the box is whole multi-line
+   chips and nothing else (no typed text, no one-line chip beside them), exactly one chip per paste chunk we sent, for
+   a message of two chunks or more (each chunk is one paste; a lone chip on a one-chunk message is what a person's paste in
+   the gap looks like, so it stays other, as does any other count), and their numbers consecutive (N rises per paste in a session,
+   so our chunks fold to N, N+1, ...). The caller still requires the box read empty before our paste (chip === true),
+   or the exact pinned form. */
+function multiLineFoldOfOurs(t, wire) {
+  const chips = t.match(/\[Pastedtext#\d+\+\d+lines\]/g);
+  if (!chips || chips.join('') !== t) return false;
+  const chunks = chunkUtf8(String(wire || ''), PASTE_CHUNK_BYTES).length;
+  if (chunks < 2 || chips.length !== chunks) return false;
+  const nums = chips.map((c) => Number(/#(\d+)/.exec(c)[1]));
+  return nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+}
 /* 'empty', 'ours' (what is there is a piece of what we pasted, and nothing else), or 'other'. `chip` ties a chip to our
    paste: true for a box read right after we pasted into it while it was empty (the delivery holds the pane, so no
    other delivery pastes meanwhile, and the before-paste read found nothing), where one-line chips with runs of ours
-   between them are ours (foldedFromOurs, #6249); or the exact squashed form recorded when our line was left there (a
+   between them are ours (foldedFromOurs, #6249), or whole several-lines chips, one per paste chunk (multiLineFoldOfOurs, kosmos#8333); or the exact squashed form recorded when our line was left there (a
    retry), where only that form, same numbers, is ours. Anything else that is a chip box is 'other'. */
 function composerHolds(text, wire, chip = null) {
   const t = squash(text);
@@ -1134,12 +1155,57 @@ function turnTaken(name) {
   try { return require('./selfreport').turnTakenOf(name); } catch { return null; }
 }
 const neverTurned = (name) => turnTaken(name) === false;
-/* kosmos#9398 slice 2: one board-log line for what a watch found. Only the agent's name and the line's own time: never
-   any text of the box (review rounds of slice 1). */
-function noteSentWatch(kept, what) {
+/* kosmos#9398 slice 3: what a box that is not only our line looks like, in fixed words and size BANDS, never its text and
+   never an exact length (it can hold a person's). Spaces are not counted. Folded pastes our own line does not mention
+   are counted apart, one-line ones (one could be our own line, folded) and ones of several lines (ours never is). A fold is
+   kept as a break in the text (so our line with one inside it is not whole) and is in no size. A part of our line counts
+   from WATCH_PIECE_MIN characters. Only for the log: nothing
+   decides on it. */
+const WATCH_PIECE_MIN = 8;
+function sizeBand(n) { return n === 0 ? 'none' : n < 10 ? 'under 10' : n < 50 ? '10 to 49' : n < 200 ? '50 to 199' : '200 or more'; }
+function watchedBoxShape(text, wire, rows) {
+  const all = squash(text); const w = squash(wire);
+  const chips = (all.match(ANY_CHIP) || []).filter((c) => !w.includes(c));
+  const many = chips.filter((c) => c.includes('+')).length;
+  const t = chips.reduce((left, c) => left.replace(c, () => '\u0000'), all);
+  const size = (piece) => sizeBand(piece.split('\u0000').join('').length);
+  const copies = w ? t.split(w) : [t];
+  let ours;
+  if (copies.length > 1) {
+    ours = 'our whole line is in it ' + (copies.length - 1) + ' time(s); other characters before it: ' + size(copies[0])
+      + ', between copies: ' + size(copies.slice(1, -1).join('')) + ', after it: ' + size(copies[copies.length - 1]);
+  } else {
+    // Halved, not stepped: a piece that is there has every shorter one there too, and a box and a line can be long.
+    const longest = (piece) => {
+      let yes = 0; let no = Math.min(w.length, t.length) + 1;
+      while (no - yes > 1) { const n = (yes + no) >> 1; if (t.includes(piece(n))) yes = n; else no = n; }
+      return yes >= WATCH_PIECE_MIN ? yes : 0;
+    };
+    const start = longest((n) => w.slice(0, n));
+    const end = longest((n) => w.slice(w.length - n));
+    const spans = [];
+    if (start) { const i = t.indexOf(w.slice(0, start)); spans.push([i, i + start]); }
+    if (end) { const i = t.lastIndexOf(w.slice(w.length - end)); spans.push([i, i + end]); }
+    if (!spans.length) ours = 'neither end of our line is readable in it; other characters: ' + size(t);
+    else {
+      spans.sort((x, y) => x[0] - y[0]);
+      const gap = spans.length === 2 ? t.slice(spans[0][1], Math.max(spans[0][1], spans[1][0])) : '';
+      ours = 'our line is not whole in it: its start ' + sizeBand(start) + ', its end ' + sizeBand(end) + '; other characters before those: '
+        + size(t.slice(0, spans[0][0])) + ', between: ' + size(gap) + ', after: ' + size(t.slice(Math.max(...spans.map((x) => x[1]))));
+    }
+  }
+  const height = rows >= SCROLLED_ROWS ? 'tall enough to have scrolled' : rows > 1 ? 'several rows' : 'one row';
+  return height + '; folded pastes: ' + (chips.length - many) + ' of one line, ' + many + ' of several; ' + ours;
+}
+/* kosmos#9398 slice 2: one board-log line for what a watch found. Only the agent's name, the line's own time and (slice
+   3) the box's shape above: never any text of the box (review rounds of slice 1). `shape` is a function, so that
+   nothing it does can break the look, or cost the line what it already said. */
+function noteSentWatch(kept, what, shape) {
   try {
+    let said = what;
+    if (shape) { try { said += '; ' + shape(); } catch { said += '; its shape could not be worked out'; } }
     const when = typeof kept.lineAt === 'string' && kept.lineAt ? ' (the line at ' + kept.lineAt + ')' : '';
-    process.stderr.write('delivery: ' + kept.name + when + ' read as sent to an agent that had never taken a turn; ' + what + ' (kosmos#9398)\n');
+    process.stderr.write('delivery: ' + kept.name + when + ' read as sent to an agent that had never taken a turn; ' + said + ' (kosmos#9398)\n');
   } catch { /* a log line never breaks anything */ }
 }
 function noteUnreadAfterEnter(target, card, at) {
@@ -1257,12 +1323,12 @@ function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SET
     if (holds === 'other') {
       /* #6249: a chip pinned as ours still in the box means ours did not go, whatever else is there now. A lone chip
          hides its words, as before. Several chips and nothing else may be ours only when nothing was pinned (with a pin,
-         none of whose chips is there, they are not ours) and our line is long enough to fold. Anything else is judged
+         none of whose chips is there, they are not ours) and our line is long enough to fold (or is two paste chunks or more, kosmos#8333). Anything else is judged
          by our end. */
       const shown = squash(box.text);
       const pinned = pin ? pin.match(ANY_CHIP) || [] : [];
       const shownChips = new Set(shown.match(ANY_CHIP) || []);
-      const couldBeOurFold = !pin && !shown.replace(ANY_CHIP, '') && String(wire).length >= CHIP_MIN_CHARS;   // the tie's own test
+      const couldBeOurFold = !pin && !shown.replace(ANY_CHIP, '') && (String(wire).length >= CHIP_MIN_CHARS || chunkUtf8(String(wire), PASTE_CHUNK_BYTES).length >= 2);   // the tie's own test (kosmos#8333: two chunks too)
       if (isLoneChip(box.text) || couldBeOurFold || pinned.some((c) => shownChips.has(c))) return { outcome: 'other', retried };
       if (!stillHoldsOurEnd(box.text, wire)) return { outcome: 'sent', retried };
       return { outcome: 'other', retried, ...(seesOurs(box.text, wire) ? { ours: true } : {}) };   // #6249: `ours` is kept by settle
@@ -1338,9 +1404,7 @@ async function pressRememberedNow(target, card, wide = false) {
   /* Wide only while the box is over STUCK_ROWS_MAX, at each read: a box cut down meanwhile is no longer ours. */
   const wideAt = (b) => wide && (b.rows || 0) > STUCK_ROWS_MAX;
   if (!rememberedShows(box.text, kept, !wideAt(box), box.rows)) {
-    if (kept.sentWatch) noteSentWatch(kept, seesOurs(box.text, kept.wire) || isChipBox(box.text, kept.wire)
-      ? 'its input box shows some of its words beside other text, or a folded paste, so it was left as it is'
-      : 'its input box holds other text, so it was left as it is');
+    if (kept.sentWatch) noteSentWatch(kept, 'its input box does not hold our line alone, so it was left as it is', () => watchedBoxShape(box.text, kept.wire, box.rows));
     return 'changed';
   }
   /* Every hold an automatic sender passes (a menu up, a usage limit or sign-out, a quota) and every gate a delivery
@@ -2840,11 +2904,13 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
     emptyBefore = box.ok && !box.text;
   }
   /* kosmos#6717: what may count as our own paste chip (since #6249, chips: several, or chips with runs of ours between
-     them): only when the box was read empty just before our paste and our line is long enough to fold, and only a chip
+     them): only when the box was read empty just before our paste and our line is long enough to fold (or is two paste chunks or more, kosmos#8333), and only a chip
      seen BEFORE our Enter (our fold happens while we paste; the Enter then submits what is there). That chip is pinned
      (ourChip) for the watch after the Enter and its retry. A chip seen for the first time after our Enter is never
      ours: nothing ties it to our paste. */
-  const chipTie = emptyBefore && String(wire).length >= CHIP_MIN_CHARS ? true : null;
+  /* kosmos#8333: or two paste chunks or more, which under load can fold one chip per chunk (multiLineFoldOfOurs); the one-line
+     rule keeps its own CHIP_MIN_CHARS floor in foldedFromOurs. */
+  const chipTie = emptyBefore && (String(wire).length >= CHIP_MIN_CHARS || chunkUtf8(String(wire), PASTE_CHUNK_BYTES).length >= 2) ? true : null;
   let ourChip = null;
 
   // ⚠️ TWO STEPS, in this order, never one: put the text in, THEN a SEPARATE
@@ -2961,8 +3027,9 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
     const before = readComposer(target);
     /* kosmos#6717, #6249: our fold here (one chip, several, or chips with runs of ours between them) is our own paste:
        the box was read empty before it, under this pane's delivery lock, within the gap (chip: true). A person's paste
-       in that same second is the one case it cannot tell from ours; a multi-line chip never is ours (our line is one
-       line). The whole folded form is what is pinned. */
+       in that same second is the one case it cannot tell from ours; a multi-line chip is ours only as whole chips, exactly
+       one per paste chunk (two or more), numbered in a row (multiLineFoldOfOurs, kosmos#8333). The whole folded form is what is
+       pinned. */
     let box = before;
     if (box.ok && chipTie && isChipBox(box.text, wire)) {
       /* #6249: a fold can still be drawing (one chip showing of several), so the form is pinned once two reads a look
@@ -3052,7 +3119,8 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       seq = unsentSeq;
       /* kosmos#6717: left there as a chip: its exact text (the number) is what a later look must find to press it. */
       /* #6249: a chip box is 'ours' in submitConfirmSteps only as the exact pinned form, so a chip box here is that form
-         (never a several-lines chip: foldedFromOurs refuses those, so none is ever pinned). */
+         (since kosmos#8333 that can be a several-lines form, pinned only as multiLineFoldOfOurs allows; a later look needs the
+         exact form and the same pane pid, as for one-line chips). */
       const chipSeen = isChipBox(result.text, wire) ? squash(result.text) : '';
       rememberUnsent(target, { wire, at: Date.now(), seq, seen: chipSeen ? '' : endSeen(result.text),
         ...(chipSeen ? { chip: chipSeen, chipPid: panePidOf(target) } : {}) });

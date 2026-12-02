@@ -45,7 +45,8 @@ const fleet = require('./test-support/fleet');
 const { WORLD_HEADER } = require('./engine/launchidentity');
 
 const TOK = 'BOARDTOKEN_1704_0123456789abcdef';
-const AGENT_ROUTES = ['/api/report', '/api/reply', '/api/msg', '/api/post', '/api/react'];
+const AGENT_ROUTES = ['/api/report', '/api/reply', '/api/msg', '/api/post', '/api/react',
+  '/api/agents/check', '/api/agents/check/status'];   // kosmos#9496
 
 let base;
 const realBooted = worldenv.bootedWorld;
@@ -270,3 +271,17 @@ test('drain: a live legacy Discord agent with no profile and no token is kept fr
   assert.ok(chat.readThread(chat.DIRECT, 'bo').messages.some((m) => m.text === 'from a legacy bot'));
   assert.deepEqual(outbox.list(), []);
 }));
+
+/* kosmos#9637 review 1: a kept msg's send id goes with it on drain, so a repeat of the same command after the drain is
+   folded into the drained message and --status by that id finds it. This board runs dry, so the drain cannot place a
+   msg here; the pin reads deliverMsg's own call (the fold itself is engine/messages.test.js's #9637 tests). */
+test('#9637 drain: deliverMsg passes the kept request\'s send id to messages.send', () => {
+  const src = fs.readFileSync(require.resolve('./server'), 'utf8');
+  const start = src.indexOf('    deliverMsg: (entry) => {');
+  const end = src.indexOf('    deliverPost: (entry) => {', start);
+  assert.ok(start > 0 && end > start, 'deliverMsg found');
+  const body = src.slice(start, end);
+  assert.match(body, /^\s*sendId: entry\.body\.send_id,/m);
+  // CONTROL: the same pattern does not match deliverPost, which has no send id.
+  assert.doesNotMatch(src.slice(end, end + 1200), /sendId: entry\.body\.send_id/);
+});

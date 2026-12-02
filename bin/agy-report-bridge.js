@@ -132,7 +132,28 @@ function throttleKey(env, ppid) {
 function markerFile(env, ppid) {
   const os = require('node:os');
   const path = require('node:path');
-  return path.join(os.tmpdir(), 'kosmos-agy-throttle', throttleKey(env, ppid).replace(/[^A-Za-z0-9_-]/g, '_'));
+  // A folder of ours only; otherwise a path under this file, which fails everywhere, and every repeat is sent, as when a write fails.
+  const dir = ownedDir(path.join(os.tmpdir(), 'kosmos-agy-throttle')) || path.join(__filename, 'kosmos-agy-throttle');
+  return path.join(dir, throttleKey(env, ppid).replace(/[^A-Za-z0-9_-]/g, '_'));
+}
+
+/* engine/privatedir.js's ownedDir, kept here because this bridge runs without the engine; engine/privatedir.test.js holds
+   the two to the same answers. Made 0700, used only when a real folder (never a link) of this user's, tightened to 0700
+   if looser; anything else is refused (null), never removed or replaced. */
+function ownedDir(dir) {
+  const fs = require('node:fs');
+  if (typeof dir !== 'string' || !dir) return null;
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (e) { if (!e || e.code !== 'EEXIST') return null; }
+  let st;
+  try { st = fs.lstatSync(dir); } catch { return null; }
+  if (st.isSymbolicLink() || !st.isDirectory()) return null;
+  if (process.platform === 'win32') return dir;
+  if (typeof process.getuid === 'function' && st.uid !== process.getuid()) return null;
+  if ((st.mode & 0o777) !== 0o700) {
+    try { fs.chmodSync(dir, 0o700); st = fs.lstatSync(dir); } catch { return null; }
+    if (st.isSymbolicLink() || !st.isDirectory() || (st.mode & 0o777) !== 0o700) return null;
+  }
+  return dir;
 }
 
 /* Whether this report should be sent: always for a change of state, and for a repeated `working`
@@ -429,4 +450,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { keepRequestFor, postKeep, KEEP_TOOLS, KEEP_TIMEOUT_MS, STATE_FOR_EVENT, LAUNCH_EVENT, ASK_TOOL, ALLOW, ASK, answerFor, throttleKey, TIMEOUT_MS, STDIN_TIMEOUT_MS, THROTTLE_MS, markerFile, shouldSend, quotaResetMs, reportFor, buildBody, engineDir, holdStdioFds };
+module.exports = { keepRequestFor, postKeep, KEEP_TOOLS, KEEP_TIMEOUT_MS, STATE_FOR_EVENT, LAUNCH_EVENT, ASK_TOOL, ALLOW, ASK, answerFor, throttleKey, TIMEOUT_MS, STDIN_TIMEOUT_MS, THROTTLE_MS, markerFile, ownedDir, shouldSend, quotaResetMs, reportFor, buildBody, engineDir, holdStdioFds };

@@ -371,10 +371,32 @@ function chk(ok, label, extra) {
           `[${theme}] the window fills the page height (#2012), past the old 560px cap`, term.cap);
       }
 
-      // Narrow: the nav becomes a row above the content, and nothing overflows.
+      // kosmos#9608 2b: a phone is narrow AND touch. At 420 px with a mouse this page is a narrow desktop window: the rail
+      // stays (the nav beside the section) and nothing overflows.
       await page.setViewportSize({ width: 420, height: 900 });
       await page.waitForTimeout(300);
-      const narrow = await page.evaluate(() => {
+      const desk = await page.evaluate(() => {
+        const nav = document.getElementById('d-nav').getBoundingClientRect();
+        const sec = document.querySelector('#panel-detail .dsec:not([hidden])').getBoundingClientRect();
+        return { navRight: nav.right, secLeft: sec.left, overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+      });
+      chk(desk.navRight <= desk.secLeft + 1, `[${theme}] at 420px with a mouse the nav is the rail beside the section (kosmos#9608)`, JSON.stringify(desk));
+      chk(!desk.overflow, `[${theme}] at 420px with a mouse the page does not scroll sideways`);
+
+      // Narrow on a phone (touch): the nav becomes a row above the content, and nothing overflows.
+      const phone = await browser.newPage({ viewport: { width: 420, height: 900 }, colorScheme: theme, hasTouch: true });
+      phone.on('pageerror', (e) => errs.push(e.message));
+      await phone.goto(URL, { waitUntil: 'networkidle' });
+      if (await phone.$('#firstrun:not([hidden])')) { await phone.keyboard.press('Escape'); await phone.waitForTimeout(400); }
+      await phone.waitForSelector('[data-agent="april"]', { timeout: 8000 });
+      await phone.click('[data-agent="april"]');
+      await phone.waitForSelector('#panel-detail:not([hidden])');
+      await phone.waitForTimeout(800);
+      // The same section the arm above measured on the wide page (Terminal, under AI Settings): in Talk the phone's chat
+      // shell folds the nav pack into the row on purpose (display: contents, #718), so Talk is not this arm's subject.
+      await phone.evaluate(() => detailGo('term'));
+      await phone.waitForTimeout(300);
+      const narrow = await phone.evaluate(() => {
         const nav = document.getElementById('d-nav').getBoundingClientRect();
         const sec = document.querySelector('#panel-detail .dsec:not([hidden])').getBoundingClientRect();
         const packEl = document.querySelector('#d-nav .dnav-pack');
@@ -382,13 +404,14 @@ function chk(ok, label, extra) {
         const packTracks = getComputedStyle(packEl).gridTemplateColumns.trim().split(/\s+/).length;
         return { navBottom: nav.bottom, secTop: sec.top, packDisplay, packTracks, overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };
       });
-      chk(narrow.navBottom <= narrow.secTop + 1, `[${theme}] at 420px the nav sits above the section`, JSON.stringify(narrow));
-      chk(!narrow.overflow, `[${theme}] at 420px the page does not scroll sideways`);
+      chk(narrow.navBottom <= narrow.secTop + 1, `[${theme}] on a 420px phone the nav sits above the section`, JSON.stringify(narrow));
+      chk(!narrow.overflow, `[${theme}] on a 420px phone the page does not scroll sideways`);
       // #4550 (Josh: "two side-by-side buttons"): the pair stays side by side when the panel reflows
       // narrow (the #3500 four-pack dropped to one column here; two tiles fit). Still a GRID with two
       // tracks, not flex (which computes gridTemplateColumns:"none").
-      chk(narrow.packDisplay === 'grid' && narrow.packTracks === 2, `[${theme}] at 420px Profile and AI Settings are still side by side`, 'display=' + narrow.packDisplay + ' tracks=' + narrow.packTracks);
-      await page.screenshot({ path: path.join(OUT, `${theme}-narrow.png`), fullPage: false });
+      chk(narrow.packDisplay === 'grid' && narrow.packTracks === 2, `[${theme}] on a 420px phone Profile and AI Settings are still side by side`, 'display=' + narrow.packDisplay + ' tracks=' + narrow.packTracks);
+      await phone.screenshot({ path: path.join(OUT, `${theme}-narrow.png`), fullPage: false });
+      await phone.close();
 
       // An agent Kosmos cannot tie to its name has no window box; the Terminal
       // pill must still open onto a sentence, never onto nothing.

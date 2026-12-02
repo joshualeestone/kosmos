@@ -199,6 +199,28 @@ test('#5786 a desktop browser is told its code is in that browser, in the tab wh
   assert.doesNotMatch(JS, /showing in ' \+ deskBrowser\[2\]/);
 });
 
+/* kosmos#9670 (the shared look, card comment 7332824265): a request named exactly "iPhone" gets the iPhone line. Run,
+   not grepped: the page's own `say` statement, with the page's own escaper. */
+test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this code."; every other device keeps its line', () => {
+  const at = JS.indexOf('const say = d.joining_computer');
+  assert.ok(at > -1, 'the say sentence moved; re-anchor');
+  const end = JS.indexOf("'Allow only if this is the device in your hand.';", at);
+  assert.ok(end > at, 'the say sentence lost its last line; re-anchor');
+  const stmt = JS.slice(at, end + "'Allow only if this is the device in your hand.';".length);
+  const e0 = JS.indexOf('function askEsc(');
+  assert.ok(e0 > -1, 'askEsc moved out of the Allow block; re-anchor');
+  const esc = new Function(JS.slice(e0, JS.indexOf('\n', e0)) + '\nreturn askEsc;')();   // one line on the page
+  assert.equal(esc('<b>'), '&lt;b&gt;', 'CONTROL: the escaper lifted is the page\'s own');
+  const say = new Function('d', 'deskBrowser', 'askEsc', stmt + '\nreturn say;');
+  assert.equal(say({ name: 'iPhone', code: 'QR-RX' }, null, esc), 'Allow only if your iPhone shows this code.');
+  // Controls: the exact name only (a device names itself), and no code keeps the no-code line.
+  for (const name of ['iPhone · Safari', 'iphone', 'iPhone ', 'Android phone', 'iPad', 'Unknown device']) {
+    assert.equal(say({ name, code: 'QR-RX' }, null, esc), 'Allow only if this code is showing on the device in your hand.', name);
+  }
+  assert.equal(say({ name: 'iPhone' }, null, esc), 'Allow only if this is the device in your hand.', 'no code: nothing to match');
+  assert.equal(say({ name: 'iPhone', code: 'QR-RX', cloud: true }, null, esc).startsWith('Allow if you just started'), true, 'a cloud machine keeps its own line');
+});
+
 test('kosmos#6666: while Kosmos+ is paused for maintenance the Plus section says why no request shows', () => {
   // The line exists once, inside the requests section, and starts hidden.
   const line = PAGE.match(/<p class="plus-paused" id="plus-paused" hidden>([^<]+)<\/p>/);

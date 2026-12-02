@@ -40,6 +40,10 @@ const COULD_NOT_RUN = 'Kosmos could not run Muse Code just now';
 const TIMED_OUT = 'Muse Code did not finish the turn in time';
 const NOT_WIRED_UP = 'Muse Code is not wired up on this computer yet';
 const STOPPED = 'Stopped before Muse Code finished';
+/* A turn Meta refused for want of a sign-in. kosmos#5953: engine/win32muse.js reads this exact answer to say so on Windows.
+   Muse Code 1.4.25 (Homer, 12-01) words it "missing meta credentials: run `muse login` or set META_API_KEY, ...", which the
+   match below still reads by its first words. */
+const NOT_SIGNED_IN = 'Muse Code is not signed in on this computer';
 /* The session is still held by a turn that is ending (#4569: the front retries a stop note on this). */
 const BUSY = 'Muse Code is still working on this agent\'s last turn';
 /* kosmos#7615 item 4 (Josh's 0.7.75 report): Meta's "429 Subscription quota exhausted", with its reset time, reached the
@@ -246,18 +250,28 @@ let runMuse = (bin, args, opts, done) => {
   /* Round 1: its own process group (detached), so a timeout stops the launcher AND anything it started
      (a launcher that does not exec its binary would otherwise leave Muse editing the folder); input
      closed, as in every research run; output capped. The environment passes through untouched. */
+  /* kosmos#5953 (Homer's 10-12 build): Windows has no process groups to signal. There the turn is an ordinary child with
+     its window hidden, run in the environment the Windows supervisor built (opts.env: the agent's token, its `kosmos` on
+     PATH, Muse's config folder and credential store), and a stop ends its whole TREE through taskkill (Muse runs
+     PowerShell children), as an Antigravity turn's does (engine/win32agy.killTree). The Mac is unchanged. */
+  const windows = platform === 'win32';
   let child;
-  try { child = spawn(bin, args, { cwd: opts.cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
+  try {
+    child = windows
+      ? spawn(bin, args, { cwd: opts.cwd, env: opts.env || process.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+      : spawn(bin, args, { cwd: opts.cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  }
   catch (e) { done(e); return () => {}; }
   const outChunks = []; const errChunks = []; let bytes = 0; let over = false; let killed = false; let finished = false; let exited = false;
   /* Round 3: once the launcher has exited, its group number is no longer ours to signal. A helper that
      left the group can still hold the output open, and by then the number may have been reused by
      some other process on this shared Mac. So after the exit, stopping means dropping the output
-     (which ends the turn), never a signal to -pid. (POSIX; runTurn refuses anything but a Mac.) */
+     (which ends the turn), never a signal to -pid. (POSIX; on Windows the stop is a tree kill instead, kosmos#5953.) */
   child.on('exit', () => { exited = true; });
   const killGroup = () => {
     killed = true;
     if (exited) { try { child.stdout.destroy(); child.stderr.destroy(); } catch { /* gone */ } return; }
+    if (windows) { try { treeKill(child); } catch { /* gone */ } return; }
     try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch { /* gone */ } }
   };
   const timer = setTimeout(killGroup, turnTimeoutMs);
@@ -311,8 +325,10 @@ function runTurn(input) {
       catch { /* a caller that throws here does not get to stop the turn */ }
     }
     try {
-      // Round 3: the AGENT_WORKFORCE_MUSE_BIN override is honoured on any platform, and the stop above is POSIX.
-      if (platform !== 'darwin') { fail(NOT_WIRED_UP); return; }
+      // Round 3: the AGENT_WORKFORCE_MUSE_BIN override is honoured on any platform; the stop is POSIX on a Mac.
+      // kosmos#5953: and Windows, whose stop is a tree kill (runMuse). Nothing reaches a Windows turn until a Muse agent
+      // can be made there (musestatus.enabled('win32'), which needs the Windows switch; off by default).
+      if (platform !== 'darwin' && platform !== 'win32') { fail(NOT_WIRED_UP); return; }
       const inst = musestatus.installed();
       if (!inst.installed) { fail(inst.because); return; }
       const t = turnArgs(input);
@@ -320,7 +336,10 @@ function runTurn(input) {
       // #3939 3c-1: when this turn began, so a refusal does not undo a sign-in made while it ran.
       const startedAt = Date.now();
       const atStart = musestatus.fileAtStart();   // the credential this turn begins with (round 5)
-      stop = runMuse(inst.bin, t.args, { cwd: t.workspace, onOut: modelWatcher(onModel) }, (err, stdout, stderr) => {
+      /* kosmos#5953: `env` is the Windows supervisor's turn environment (engine/win32muse.js); the Mac front passes none,
+         and there the environment passes through untouched, as before. */
+      const env = input && input.env && typeof input.env === 'object' ? input.env : undefined;
+      stop = runMuse(inst.bin, t.args, { cwd: t.workspace, env, onOut: modelWatcher(onModel) }, (err, stdout, stderr) => {
         const parsed = parseEvents(stdout);
         const exitCode = err ? (typeof err.code === 'number' ? err.code : null) : 0;
         let because = null;
@@ -330,7 +349,7 @@ function runTurn(input) {
         else if (err && /already in use/.test(String(stderr || ''))) because = BUSY;
         // Singular and plural both appear in the captures (round 1).
         else if (err && /missing meta credential/.test(String(stderr || ''))) {
-          because = 'Muse Code is not signed in on this computer';
+          because = NOT_SIGNED_IN;
           // #3939 slice 3c-1: from now on GET /api/muse says so too, until a sign-in or a completed
           // turn after this. It never throws, and the turn's answer does not depend on it.
           musestatus.markSignedOut(startedAt, atStart, Date.now());
@@ -356,6 +375,9 @@ let turnTimeoutMs = TURN_TIMEOUT_MS;
 let hardCapMs = TURN_HARD_CAP_MS;
 let maxBytes = TURN_MAX_BUFFER;
 let platform = process.platform;
+/* kosmos#5953: how a Windows turn's tree is ended (runMuse); a seam so a test sees the kill without killing anything. */
+const REAL_TREE_KILL = (child) => require('./win32agy').killTree(child);
+let treeKill = REAL_TREE_KILL;
 const REAL = { runMuse };
 function setForTests(o) {
   if (o && o.runMuse) runMuse = o.runMuse;
@@ -363,7 +385,8 @@ function setForTests(o) {
   if (o && o.hardCapMs) hardCapMs = o.hardCapMs;
   if (o && o.maxBytes) maxBytes = o.maxBytes;
   if (o && o.platform) platform = o.platform;
+  if (o && o.treeKill) treeKill = o.treeKill;
 }
-function resetForTests() { runMuse = REAL.runMuse; turnTimeoutMs = TURN_TIMEOUT_MS; hardCapMs = TURN_HARD_CAP_MS; maxBytes = TURN_MAX_BUFFER; platform = process.platform; }
+function resetForTests() { runMuse = REAL.runMuse; turnTimeoutMs = TURN_TIMEOUT_MS; hardCapMs = TURN_HARD_CAP_MS; maxBytes = TURN_MAX_BUFFER; platform = process.platform; treeKill = REAL_TREE_KILL; }
 
-module.exports = { turnArgs, parseEvents, modelWatcher, runTurn, quotaLine, failureWords, quotaRefusal, QUOTA_HEAD, APPROVAL_MODES, TURN_TIMEOUT_MS, TURN_HARD_CAP_MS, TIMED_OUT, COULD_NOT_RUN, NOT_WIRED_UP, STOPPED, BUSY, setForTests, resetForTests };
+module.exports = { turnArgs, parseEvents, modelWatcher, runTurn, quotaLine, failureWords, quotaRefusal, QUOTA_HEAD, APPROVAL_MODES, TURN_TIMEOUT_MS, TURN_HARD_CAP_MS, TIMED_OUT, COULD_NOT_RUN, NOT_WIRED_UP, NOT_SIGNED_IN, STOPPED, BUSY, setForTests, resetForTests };

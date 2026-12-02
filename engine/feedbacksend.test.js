@@ -482,7 +482,8 @@ test('#4766 review: a clock set back still needs a changed report to send', asyn
 
 test('#2037 scrub redacts agent, project and account names, keeping the product name', () => {
   // agent: both the display name and its on-disk key are identifying
-  store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: '/tmp/x' });
+  // kosmos#9652: a folder outside the temp folder, so this real-agent fixture is never read as a test's leftover.
+  store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: nodePath.resolve('/opt/kosmos-test-absent/quibblebot') });
   // projects: a real project name is redacted; the product name is NOT (subject)
   projects.writeAll([{ id: 'k', name: 'Kosmos' }, { id: 'flim', name: 'Flimwaddle' }]);
   const user = os.userInfo().username;
@@ -1076,4 +1077,144 @@ test('#5317 review 3: when the new day\'s mark cannot be saved, the day before i
     for (const h of ['00:10', '00:20', '00:30']) await feedbacksend.sendNow('2026-11-06', at('2026-11-06T' + h + ':00'));
   } finally { unlock(); }
   assert.deepEqual(sent, ['2026-11-05'], 'an unsaved mark still posted the day before');
+});
+
+test('kosmos#9652: a test\'s leftover profile (a temp folder that is gone) is not a name; real agents still are', () => {
+  // Off Windows the temp roots are a fixed list and never follow TMPDIR, so the fixtures sit under a literal /tmp:
+  // built from os.tmpdir(), a runner with its own TMPDIR would make both arms below test nothing (round 4).
+  const tmpBase = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+  assert.ok(feedbacksend.leftoverRoots().includes(tmpBase), 'PRECONDITION: the fixtures sit under a temp root');
+  const gone = nodePath.join(tmpBase, 'aw-discover-gone-' + process.pid, 'work', 'kept');   // never created
+  store.writeProfile('kept', { displayName: 'Kept', dir: gone });
+  store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: nodePath.resolve('/opt/kosmos-test-absent/quibblebot') });
+  const body = 'the default chat list kept going blank, and Zorptastic saw it.';
+  const out = feedbacksend.scrub(body);
+  assert.ok(out.includes('the default chat list kept going blank'), out);
+  assert.ok(!out.includes('Zorptastic'), 'CONTROL: a real agent\'s name is still redacted: ' + out);
+
+  // CONTROL: the same name with a temp folder that still exists is still treated as a name.
+  const live = fs.mkdtempSync(nodePath.join(tmpBase, 'kosmos-9652-live-'));
+  try {
+    store.writeProfile('kept', { displayName: 'Kept', dir: live });
+    assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a live temp-folder agent lost its redaction');
+  } finally { fs.rmSync(live, { recursive: true, force: true }); }
+  // CONTROL: a folder that is gone but was never a temp folder (a removed agent) keeps its redaction too.
+  store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.resolve('/opt/kosmos-test-absent/kept') });
+  assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a removed agent outside the temp folder lost its redaction');
+  // A profile with no folder at all is read as before (writeProfile merges, so the file is removed first).
+  fs.rmSync(nodePath.join(store.PROFILES, 'kept.json'), { force: true });
+  store.writeProfile('kept', { displayName: 'Kept' });
+  assert.equal(store.readProfile('kept').dir, undefined, 'PRECONDITION: no dir');
+  assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a profile with no dir lost its redaction');
+});
+
+test('kosmos#9652 review 5: a gone temp folder that cannot be judged, or is not absolute, or was connected by hand, keeps its name', () => {
+  const tmpBase = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+  assert.ok(feedbacksend.leftoverRoots().includes(tmpBase), 'PRECONDITION: the fixtures sit under a temp root');
+  const body = 'the default chat list kept going blank.';
+  const gone = nodePath.join(tmpBase, 'aw-discover-gone-r5-' + process.pid, 'work', 'kept');   // never created
+  const fresh = (fields) => { fs.rmSync(nodePath.join(store.PROFILES, 'kept.json'), { force: true }); store.writeProfile('kept', fields); };
+  // CONTROL: the plain leftover is skipped, so each arm below is a real contrast.
+  fresh({ displayName: 'Kept', dir: gone });
+  assert.ok(feedbacksend.scrub(body).includes(' kept '), 'CONTROL: the plain leftover was still read as a name');
+  // A person connected this agent to a temp folder that has since been wiped: still a name.
+  fresh({ displayName: 'Kept', dir: gone, connectedAs: 'Kept' });
+  assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a connected agent lost its redaction when its temp folder went');
+  // A folder that cannot be read (a permission refusal, not gone) is not judged a leftover.
+  fresh({ displayName: 'Kept', dir: gone });
+  const orig = fs.statSync;
+  const target = nodePath.resolve(gone);
+  fs.statSync = function statSync(p) {
+    if (nodePath.resolve(String(p)) === target) throw Object.assign(new Error('EACCES: permission denied, stat (kosmos#9652 review 5)'), { code: 'EACCES' });
+    return orig.apply(this, arguments);
+  };
+  try { assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a folder that could not be read was judged gone'); }
+  finally { fs.statSync = orig; }
+  // A relative folder is never judged against wherever the board happens to run: run from inside the temp root, where
+  // a relative path WOULD resolve to a gone temp folder, so dropping the absolute check turns this red.
+  fresh({ displayName: 'Kept', dir: nodePath.join('aw-discover-gone-r5', 'work', 'kept') });
+  const cwd = process.cwd();
+  process.chdir(tmpBase);
+  try { assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a relative folder was judged a leftover'); }
+  finally { process.chdir(cwd); }
+  fs.rmSync(nodePath.join(store.PROFILES, 'kept.json'), { force: true });
+});
+
+test('kosmos#9652 review 6: a folder outside the temp roots is never read from disk (a hung share cannot stall a send)', () => {
+  const far = nodePath.resolve('/opt/kosmos-test-absent/quibblebot');
+  store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: far });
+  const orig = fs.statSync;
+  const asked = [];
+  fs.statSync = function statSync(p) { if (nodePath.resolve(String(p)) === far) asked.push(p); return orig.apply(this, arguments); };
+  let out;
+  try { out = feedbacksend.scrub('Zorptastic saw it.'); } finally { fs.statSync = orig; }
+  assert.ok(!out.includes('Zorptastic'), 'PRECONDITION: the name is still redacted: ' + out);
+  assert.deepEqual(asked, [], 'a folder outside the temp roots was stat\'ed');
+});
+
+test('kosmos#9652 review 7: when the home folder cannot be read, every real agent is still redacted', () => {
+  store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: nodePath.resolve('/opt/kosmos-test-absent/quibblebot') });
+  const tmpBase = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+  const live = fs.mkdtempSync(nodePath.join(tmpBase, 'kosmos-9652-r7-live-'));   // exists: a live agent in a temp folder
+  store.writeProfile('plinkster', { displayName: 'Wobblequark', dir: live });
+  // The store reads its data folder without asking for a home folder when AGENT_WORKFORCE_HOME is set: that is the
+  // setup where only the scrubber's own call could throw. Same value as the real home, so the data folder is unchanged.
+  const orig = { homedir: os.homedir, tmpdir: os.tmpdir, awHome: process.env.AGENT_WORKFORCE_HOME };
+  const profilesBefore = store.PROFILES;
+  process.env.AGENT_WORKFORCE_HOME = os.homedir();
+  let out;
+  let profilesDuring;
+  os.homedir = () => { throw Object.assign(new Error('no home folder (kosmos#9652 review 7)'), { code: 'ENOENT' }); };
+  os.tmpdir = () => { throw new Error('no temp folder (kosmos#9652 review 7)'); };
+  try {
+    profilesDuring = store.PROFILES;
+    out = feedbacksend.scrub('Zorptastic and Wobblequark saw it.');
+  } finally {
+    os.homedir = orig.homedir; os.tmpdir = orig.tmpdir;
+    if (orig.awHome === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = orig.awHome;
+    fs.rmSync(live, { recursive: true, force: true });
+  }
+  assert.equal(profilesDuring, profilesBefore, 'PRECONDITION: the store still reads the same profiles folder');
+  assert.ok(!out.includes('Zorptastic'), 'a real agent outside the temp roots leaked: ' + out);
+  assert.ok(!out.includes('Wobblequark'), 'an agent in a temp folder leaked: ' + out);
+});
+
+test('kosmos#9652: TMPDIR set to / never turns a gone folder outside the temp roots into a leftover', { skip: process.platform === 'win32' && 'TMPDIR does not steer the temp folder on Windows' }, () => {
+  const before = process.env.TMPDIR;
+  process.env.TMPDIR = '/';
+  try {
+    assert.equal(os.tmpdir(), '/', 'PRECONDITION: the temp folder follows TMPDIR');
+    store.writeProfile('kept', { displayName: 'Kept', dir: '/opt/kosmos-test-absent/kept' });
+    assert.ok(!feedbacksend.scrub('the list kept going blank').includes(' kept '), 'a removed agent lost its redaction under TMPDIR=/');
+  } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
+});
+
+test('kosmos#9652: a leftover recorded under the resolved temp path (/private/var/folders on a Mac) is a leftover too', { skip: process.platform !== 'darwin' && 'only a Mac resolves its temp folder through /private' }, (t) => {
+  const real = fs.realpathSync(os.tmpdir());
+  if (real === os.tmpdir() || !real.startsWith('/private/var/folders/')) { t.skip('this temp folder does not resolve through /private/var/folders'); return; }
+  store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.join(real, 'aw-gone-' + process.pid, 'work', 'kept') });
+  assert.ok(feedbacksend.scrub('the list kept going blank').includes(' kept '), 'a /private leftover was still read as a name');
+});
+
+test('kosmos#9652: on a Mac or Linux a TMPDIR pointed at a lasting folder is never a temp root', { skip: process.platform === 'win32' && 'TMPDIR does not steer the temp folder on Windows' }, () => {
+  const before = process.env.TMPDIR;
+  const lasting = nodePath.join(os.homedir(), 'kosmos-9652-work');   // a folder that persists, below home; never created
+  try {
+    process.env.TMPDIR = lasting;
+    assert.equal(os.tmpdir(), lasting, 'PRECONDITION: the temp folder follows TMPDIR');
+    store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.join(lasting, 'kept') });
+    assert.ok(!feedbacksend.scrub('the list kept going blank').includes(' kept '), 'a removed agent under TMPDIR lost its redaction');
+  } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
+});
+
+test('kosmos#9652: the Windows temp root is the temp folder, never a drive root, the home folder or above it', () => {
+  const home = 'C:\\Users\\ann';
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'C:\\Users\\ann\\AppData\\Local\\Temp', home), ['C:\\Users\\ann\\AppData\\Local\\Temp']);
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'D:\\', home), [], 'a drive root');
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'C:\\', home), [], 'the home drive root');
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'C:\\Users', home), [], 'a folder above home');
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'C:\\Users\\ann', home), [], 'the home folder');
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'C:\\Users\\ann\\', home), [], 'the home folder, trailing separator');
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'D:\\Temp', home), ['D:\\Temp'], 'a temp folder on another drive');
+  assert.deepEqual(feedbacksend.leftoverRoots('darwin', '/Users/ann/work', '/Users/ann'), ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'], 'POSIX ignores TMPDIR');
 });

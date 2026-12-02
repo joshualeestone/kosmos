@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import CryptoKit
 import ImageIO
 import CoreGraphics
@@ -1996,6 +1997,11 @@ do {
     check(res(200, #"{"attachment":{"id":"\#(id)","name":"deck (1).pdf"}}"#) == .added(Board.Attached(id: id, name: "deck (1).pdf")),
           "added: the Mac's id and the name it kept")
     check(res(200, #"{"attachment":{"id":"\#(id)"}}"#) == .added(Board.Attached(id: id, name: "deck.pdf")), "no name back: the one sent")
+    check(res(200, #"{"attachment":{"id":"\#(id)","name":"deck.xlsx","incomplete":true}}"#)
+            == .added(Board.Attached(id: id, name: "deck.xlsx", incomplete: true)),
+          "kosmos#9016: an upload the Mac found cut short waits marked incomplete")
+    check(res(200, #"{"attachment":{"id":"\#(id)","name":"deck.xlsx","incomplete":1}}"#)
+            == .added(Board.Attached(id: id, name: "deck.xlsx")), "kosmos#9016: only a real true marks it (a number 1 does not)")
     check(res(200, #"{"attachment":{"id":"../../x"}}"#) == .refused("We could not add that file (status 200)."),
           "an id that is not the Mac's shape is never sent on (control for the shape check)")
     check(res(200, "{}") == .refused("We could not add that file (status 200)."), "a 200 with no attachment is not added")
@@ -6187,6 +6193,42 @@ do {
         check(fresh.string(forKey: Board.agentSortKey) == nil && fresh.bool(forKey: Board.agentSortResetKey), "a phone with nothing saved is only marked")
         d.removePersistentDomain(forName: "kosmos-logic-7684"); fresh.removePersistentDomain(forName: "kosmos-logic-7684b")
     }
+    // kosmos#9471: a first launch after an install signs out; an update, a later launch and an unclear phone do not.
+    do {
+        let names = ["a", "b", "c", "d", "e", "f"].map { "kosmos-logic-9471" + $0 }
+        func suite(_ i: Int) -> UserDefaults { let d = UserDefaults(suiteName: names[i])!; d.removePersistentDomain(forName: names[i]); return d }
+        final class Kept { var held: FreshInstall.Held = .present; var deletes = 0; var stuck = false
+            var item: (held: () -> FreshInstall.Held, delete: () -> Void) { (held: { self.held }, delete: { self.deletes += 1; if !self.stuck { self.held = .absent } }) } }
+        func run(_ d: UserDefaults, _ file: Bool, _ k: [Kept]) -> FreshInstall.Outcome { FreshInstall.check(d, preferencesFile: file, items: k.map(\.item)) }
+
+        let fresh = suite(0), one = Kept(), two = Kept()
+        for unclear in 0...1 {
+            (unclear == 0 ? one : two).held = .unknown
+            check(run(fresh, false, [one, two]) == .locked && one.deletes + two.deletes == 0 && !fresh.bool(forKey: FreshInstall.key),
+                  "item \(unclear) the keychain cannot answer for: nothing is deleted, no flag")
+            (unclear == 0 ? one : two).held = .present
+        }
+        check(run(fresh, false, [one, two]) == .cleared && one.held == .absent && two.held == .absent && fresh.bool(forKey: FreshInstall.key),
+              "a reinstalled app forgets both items, and is marked")
+        one.held = .present; two.held = .present
+        check(run(fresh, false, [one, two]) == .existing && one.held == .present && two.held == .present, "the next launch keeps the new sign-in")
+
+        let update = suite(1), held = Kept()
+        Board.resetOldAgentSort(update)   // what every build since 10-31 leaves there
+        check(run(update, false, [held]) == .existing && held.deletes == 0 && update.bool(forKey: FreshInstall.key), "an update over an installed app stays signed in, and is marked")
+        let emptyRead = suite(2)          // UserDefaults read empty, but the preferences file is there
+        check(run(emptyRead, true, [held]) == .existing && held.deletes == 0, "preferences that read empty beside their own file are not a fresh install")
+
+        let stuck = suite(3), kept = Kept(); kept.stuck = true
+        check(run(stuck, false, [kept]) == .stillThere && kept.deletes == 1 && !stuck.bool(forKey: FreshInstall.key), "a delete that did not take sets no flag")
+        let first = suite(4), none = Kept(); none.held = .absent
+        check(run(first, false, [none]) == .cleared && first.bool(forKey: FreshInstall.key), "a first install with nothing kept is marked")
+        check(FreshInstall.held(status: errSecSuccess) == .present && FreshInstall.held(status: errSecItemNotFound) == .absent, "the keychain's two clear answers")
+        for s in [errSecInteractionNotAllowed, errSecNotAvailable, errSecInternalComponent, errSecMissingEntitlement] {
+            check(FreshInstall.held(status: s) == .unknown, "keychain answer \(s) is unknown, never absent")
+        }
+        names.forEach { UserDefaults.standard.removePersistentDomain(forName: $0) }
+    }
     // kosmos#7420: where an empty chat's scroll sits against its content.
     check(Board.scrollPlace(offset: 400, content: 2000, view: 700, insetTop: 0, insetBottom: 80) == ("within", 0, 1380), "a scroll inside the content is within; its end counts the bottom inset")
     check(Board.scrollPlace(offset: 1380, content: 2000, view: 700, insetTop: 0, insetBottom: 80).place == "within", "at the end exactly is within")
@@ -6289,6 +6331,16 @@ do {
     check(Board.rowsAgainstScreen([5], showing: nil) == "row tops 5 to 5, screen unread", "no scroll view says so")
     check(Board.rowsAgainstScreen([100, 200], showing: (top: 250, bottom: 500), ends: [150, 300]).hasSuffix(", 1 reach the screen"), "a tall last row whose top is above the screen still reaches it")
     check(Board.rowsAgainstScreen([100, 200], showing: (top: 250, bottom: 500), ends: [150, 240]).hasSuffix(", 0 reach the screen"), "CONTROL: every row above the screen")
+    // kosmos#7420 (12-01): a blank capture says the newest rows' last measured heights, so a tall reply the list never drew shows.
+    check(Board.newestHeights(["a", "b", "c"], heights: ["a": 88.4, "c": 2310]) == "newest rows, height as last recorded (oldest first): 88 pt, no height recorded, 2310 pt", "each newest row: its height, or that none was recorded")
+    check(Board.newestHeights(["a"], heights: ["a": 140]) != Board.newestHeights(["a"], heights: [:]), "CONTROL: a drawn row and an undrawn one read differently")
+    check(Board.newestHeights([], heights: ["a": 1]) == "newest rows: none", "an empty chat claims no rows")
+    check(Board.newestHeights(["a"], heights: ["a": 140], kept: false) == "newest rows: heights not recorded (keyboard hold off)", "nothing recording is never reported as a row with no height")
+    check(Board.newestHeights(["a"], heights: ["a": .infinity]) == "newest rows, height as last recorded (oldest first): no height recorded", "a height that is not a number is not claimed")
+    let dayAndRows = [Board.ChatItem(id: "d1", kind: .day("Today")), Board.ChatItem(id: "m1", kind: .row(Board.ChatRow(id: "m1", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true)),
+                      Board.ChatItem(id: "d2", kind: .day("Now")), Board.ChatItem(id: "m2", kind: .row(Board.ChatRow(id: "m2", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true))]
+    check(Board.newestRowIds(dayAndRows) == ["m1", "m2"], "the newest rows are message rows: a day line takes no place")
+    check(Board.newestRowIds(dayAndRows, count: 1) == ["m2"], "CONTROL: the count bounds it, newest kept")
     check(Board.rowsAgainstScreen([100], showing: (top: 0, bottom: 500), ends: []) == "row tops 100 to 100, screen shows 0 to 500", "CONTROL: no ends read, the line as before")
     check(!Board.rowsAgainstScreen([100, 200], showing: (top: 0, bottom: 500), ends: [150]).contains("reach"), "ends that do not match the rows say nothing")
     check(Board.rowsAgainstScreen([5, .nan, .infinity], showing: (top: .nan, bottom: 1)) == "row tops 5 to 5, screen unread", "a broken number never traps a report about a broken scroll")

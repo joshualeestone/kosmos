@@ -24,16 +24,32 @@ function noAgentsView() {
 test('kosmos#8783: the empty Agents tab offers "Make an agent", which opens the BOARD\'s New agent form', () => {
   const view = noAgentsView();
   assert.match(view, /accessibilityIdentifier\("agents-empty"\)/, 'CONTROL: this is the empty state');
-  assert.match(view, /Button \{ createOnBoard\(\) \} label: \{\s*if creatingFirst \{ WorkingDots\(color: Palette\.card\)[^}]*\} else \{ Text\("Make an agent"\)/, 'no button that makes an agent');
-  assert.match(view, /\.disabled\(creatingFirst\)/, 'kosmos#8954 review 1: a second tap while the computer is read is not ignored');
+  assert.match(view, /Button \{ createOnBoard\(\) \} label: \{\s*Text\("Make an agent"\)\.foregroundColor\(Palette\.card\)\.opacity\(creatingFirst \? 0 : 1\)\s*\.overlay \{ if creatingFirst \{ WorkingDots\(color: Palette\.card\) \} \}/,
+    'no button that makes an agent (the words keep the width while the dots show, 12-01 design review)');
+  assert.match(view, /\.allowsHitTesting\(!creatingFirst\)/, 'kosmos#8954 review 1: a second tap while the computer is read is not ignored');
+  assert.match(view, /\.tint\(Palette\.primary\.opacity\(creatingFirst \? 0\.6 : 1\)\)/, 'the reading button is the same pill, its fill dimmed');
+  // Design review 12-01: an opacity on the whole button dims the dots too (1.87:1 on the fill); only the fill dims. A
+  // modifier on its own line, so the tint's own .opacity above is not mistaken for it.
+  assert.doesNotMatch(view, /^\s*\.opacity\(creatingFirst/m, 'the whole button must not be dimmed, only its fill');
+  // 12-01 design review: VoiceOver reads a stand-in that is disabled while reading, so it is spoken as dimmed.
+  assert.match(view, /\.accessibilityRepresentation \{\s*Button\(creatingFirst \? "Checking your computer" : "Make an agent"\) \{ createOnBoard\(\) \}\s*\.disabled\(creatingFirst\)\s*\}/,
+    'what VoiceOver reads must be disabled while the computer is read');
+  // 12-01 design review: a disabled bordered button draws a pale grey pill that read as the button gone.
+  assert.doesNotMatch(view.replace(/\.accessibilityRepresentation \{[\s\S]*?\n\s*\}\n/, ''), /\.disabled\(/, 'the reading button must not be DRAWN disabled (any .disabled outside its accessibility stand-in, review 3)');
+  assert.match(fs.readFileSync(path.join(__dirname, 'ios', 'Kosmos', 'ContentView.swift'), 'utf8'),
+    /private func makeFirstAgent\(\) \{\s*guard !firstAgentBusy else \{ return \}/, 'a tap during the read must be refused by makeFirstAgent too');
   const content = fs.readFileSync(path.join(__dirname, 'ios', 'Kosmos', 'ContentView.swift'), 'utf8');
   // kosmos#8954 (Mona Lisa, 11-23): native only when the computer is connected AND has an AI account; otherwise the board's
   // form and its first-run setup, as this card wants for a person not yet set up.
   assert.match(content, /createOnBoard: \{ makeFirstAgent\(\) \}/, 'the empty-state button does not go through makeFirstAgent');
-  assert.match(content, /guard board\.macURL != nil else \{ openCreate\(\.agent\); return \}/, 'not connected must open the board form');
+  assert.match(content, /guard firstAgentConnected else \{ openCreate\(\.agent\); return \}/, 'not connected must open the board form');
+  // kosmos#8954 sample hold: "connected" is board.macURL outside a Debug build's KOSMOS_SAMPLE_FIRSTAGENT shots, whose
+  // only other answer sits inside #if DEBUG.
+  assert.match(content, /private var firstAgentConnected: Bool \{\s*#if DEBUG\s*if NewAgentPicker\.sampleFirstAgent != nil \{ return true \}\s*#endif\s*return board\.macURL != nil\s*\}/,
+    'connected must be board.macURL, with the sample computer only in a Debug build');
   assert.match(content, /return NewAgentPicker\.emptyStateGoesNative\(connected: board\.macURL != nil, firstRunDone: done, accounts: rows\)/,
     'native only when the rule says so (first-run done and an account)');
-  assert.match(content, /guard NewAgentPicker\.tapAnswerStands\(epochAtTap: epoch, epochNow: board\.chatEpoch, unlocked: isUnlocked\) else \{ return \}\s*firstAgentGen \+= 1; firstAgentNative = native[^\n]*\n(\s*\/\/[^\n]*\n)?\s*if native && board\.macURL != nil \{ newAgentOpen = true \} else \{ openCreate\(\.agent\) \}/,
+  assert.match(content, /guard NewAgentPicker\.tapAnswerStands\(epochAtTap: epoch, epochNow: board\.chatEpoch, unlocked: isUnlocked\) else \{ return \}\s*firstAgentGen \+= 1; firstAgentNative = native[^\n]*\n(\s*\/\/[^\n]*\n)?\s*if native && firstAgentConnected \{ newAgentOpen = true \} else \{ openCreate\(\.agent\) \}/,
     'review 1: a late answer must not open anything after a switch or the lock');
   // Review 2: the busy flag is reset BEFORE the late-answer gate, so a refused answer can never leave the button stuck.
   assert.match(content, /firstAgentBusy = false\s*guard NewAgentPicker\.tapAnswerStands/, 'the busy flag is not reset before the gate');

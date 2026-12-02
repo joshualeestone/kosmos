@@ -57,6 +57,7 @@ const HOLDS = {
   'board-alive.json': 'the last time Kosmos was running and, when known, which agents were up then',
   'board-restart-note.json': 'the note about this computer restarting while Kosmos was running, and what Kosmos checked afterwards',
   'board-restart-history.json': 'the dates of recent restarts that Kosmos noted',
+  'board-up.json': 'the times Kosmos was not running, so a repeating task can say a missed run was due then',   // kosmos#9655
 };
 // Store folders, one level deep, and what one file in each holds.
 const FOLDERS = {

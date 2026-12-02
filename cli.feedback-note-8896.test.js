@@ -46,7 +46,7 @@ test('feedback note adds a line to today\'s report, after "Added later (... UTC)
   assert.doesNotMatch(n.out, /kosmos feedback write/, 'a note was told to write the report again, which would replace it');
   assert.doesNotMatch(n.both, /SAVED/, 'the save line leaked into what the agent reads');
   const s = await run(['feedback', 'show'], h);
-  assert.match(s.out, /^The \+ button did nothing\.\n\nAdded later \(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\):\nIt works after a restart\.\n$/, s.out);
+  assert.match(s.out, /^Every product-feedback report on this computer for \d{4}-\d{2}-\d{2}:\n\n## From this computer\n\nThe \+ button did nothing\.\n\nAdded later \(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\):\nIt works after a restart\.\n$/, s.out);
 });
 
 test('the note text can be piped in, or given with --body-file', async () => {
@@ -74,7 +74,7 @@ test('an earlier day: --date adds to that day\'s report; with nothing ever sent 
   assert.equal(n.code, 0, n.both);
   // Nothing was ever sent from this fresh store, so the note stays here (engine/feedbacksend-note-8896 covers the sends).
   assert.match(n.out, /^\s*Added the note to your report of 2026-11-05, on this computer\. Kosmos has no record of sending that day, so this note stays on this computer\./);
-  assert.match((await run(['feedback', 'show', '2026-11-05'], h)).out, /^old report\n\nAdded later \(.*UTC\):\na correction\n$/);
+  assert.match((await run(['feedback', 'show', '2026-11-05'], h)).out, /^Every product-feedback report on this computer for 2026-11-05:\n\n## From this computer\n\nold report\n\nAdded later \(.*UTC\):\na correction\n$/);
 });
 
 test('refusals save nothing and say why', async () => {

@@ -100,6 +100,10 @@ const START_DEADLINE_MS = 5 * 60 * 1000;
 /* kosmos#8951 review 1: a report of messages not started is kept at least this long once a later turn opens, so the
    board's minute sweep shows it on the card and tells the person at least once. */
 const REPORT_HOLD_MS = 2 * 60 * 1000;
+/** kosmos#9649: how long after a turn's result a message queued behind it can still be the next one taken. Claude Code
+    takes it 33 to 50 ms after the result (Homer 12-01; 2.1.334 measured here); 2 s allows a slow box forty times over.
+    Later than this, a message written behind that turn was folded into it and ran. */
+const QUEUE_TAKE_MS = 2000;
 /* kosmos#8951 review 3: a process that ends this soon after a write is taken to have stopped ON that message (11-23: 0.6 s
    each time), and said so. Ended later (a Restart, a stop) with messages still waiting, they are carried as never started,
    not as what stopped it. */
@@ -780,6 +784,8 @@ function publisher(name, opts) {
   /* kosmos#8951: what the process that just ended had taken in and never run ({ since, count }), carried to the next one
      (on 11-23 each delivery killed the agent and the resume came back without the message). */
   let lostOnStop = null;
+  let writeSeq = 0;   // kosmos#9649 half 1: wrote()'s key for each message, unique for this publisher's life
+  const LOST_KEYS_MAX = 50;   // kosmos#9649 review 3: the most lost keys carried to the next process (the supervisor keeps 50 headers)
   /* kosmos#8979: the restart to put on the next process's record ({ why }, and `at` when it is one kept from a
      process that was itself a restart and never had a good turn); and that ended process's own record, which only a
      restarting({ keepEarlier: true }) puts forward, so a deliberate stop carries nothing. */
@@ -810,6 +816,7 @@ function publisher(name, opts) {
       const left = current.msgs.filter((m) => m.reported === true && m.startedAt === null);
       if (left.length) {
         current.unstarted = { since: left.map((m) => m.since).sort()[0], count: left.length };
+        current.lostKeys = [];   // kosmos#9649 (review 2): the carried messages are over; this process's own are in msgs
         current.needsWrite = false;
         current.wroteAfterReport = false;
         current.clearArmedFor = null;
@@ -847,13 +854,16 @@ function publisher(name, opts) {
   }
   /* kosmos#8951 review 13: over the cap, the oldest records go. Turns start messages oldest first and the deadline
      reports the oldest waiting, so finished records (started or reported) are always the oldest: they go before any
-     message still waiting. */
+     message still waiting. kosmos#9649: an unstarted `behind` record can sit before later writes until the next turn
+     opens (it leaves or starts then); started records are filtered at each result, so the list grows only within a turn,
+     plus reported records until their report ends. */
   function trimMsgs() {
     current.msgs.splice(0, current.msgs.length - MSGS_MAX);
   }
   /* Review 5: every field of a report goes together, so none is left behind to change how the next report ends. */
   function endReport() {
     current.unstarted = null;
+    current.lostKeys = [];   // kosmos#9649 (review 2): a report that ended carries no messages on
     /* Review 13: messages this report covered that never started leave with it, so they cannot hold a later report open. */
     current.msgs = current.msgs.filter((m) => !(m.reported === true && m.startedAt === null));
     current.reportAt = null;
@@ -924,6 +934,8 @@ function publisher(name, opts) {
        again and none of them can count as a later write. */
     /* Review 13: kept in the list, marked reported, so a late start is matched to them and not credited to a newer
        message; never counted again at a stop (they are in the report). */
+    /* kosmos#9649: a message written behind a turn is never reported here (see `behind` at the result); it leaves. */
+    current.msgs = current.msgs.filter((m) => !(m.startedAt === null && m.behind === true));
     const waiting = current.msgs.filter((m) => m.startedAt === null && m.reported !== true);
     for (const m of waiting) m.reported = true;
     current.mainTurnOpen = false;   // it reads idle now: the next main event opens a turn
@@ -954,7 +966,7 @@ function publisher(name, opts) {
         if (was) clear(was.pid);
         return;
       }
-      current = { pid, sessionId, startedAt: new Date(nowMs()).toISOString(), state: IDLE, limit: null, auth: null, reachedModel: false, step: null, stepSince: null, queued: 0, open: new Map(), startDue: null, unstarted: null, reportAt: null, wroteAfterReport: false, opened: false, needsWrite: false, reportRan: false, clearArmedFor: null, msgs: [], mainTurnOpen: false, restarted: null };
+      current = { pid, sessionId, startedAt: new Date(nowMs()).toISOString(), state: IDLE, limit: null, auth: null, reachedModel: false, step: null, stepSince: null, queued: 0, open: new Map(), startDue: null, unstarted: null, reportAt: null, wroteAfterReport: false, opened: false, needsWrite: false, reportRan: false, clearArmedFor: null, msgs: [], mainTurnOpen: false, lastResultAt: null /* kosmos#9649: this process's own */, restarted: null };
       /* kosmos#8979: a restart the supervisor said it was making is this process's record until a turn ends well. */
       if (restartOnStop) { current.restarted = { at: restartOnStop.at || current.startedAt, why: restartOnStop.why }; restartOnStop = null; }
       /* kosmos#8951: messages the previous process took in and never ran are this agent's still: said on the new
@@ -968,6 +980,12 @@ function publisher(name, opts) {
       }
       flush();
       if (lost && lost.fresh) { try { onUnstarted({ since: lost.since, count: lost.count, lost: lost.lost }); } catch { /* the record is on disk; the log line is extra */ } }
+      /* kosmos#9649 half 1: which messages the processes before this one took in and never ran, BY KEY (the value
+         wrote() returned for each), for the supervisor to tell the new session about (win32supervisor tellLost). Carried
+         ones too, not only a fresh loss: one the deadline reported before the process died was never told to anyone.
+         The supervisor keeps which keys it has told; the count on the card is unchanged. */
+      current.lostKeys = lost && Array.isArray(lost.keys) ? lost.keys : [];
+      return lost && Array.isArray(lost.keys) && lost.keys.length ? { since: lost.since, lost: lost.lost === true, keys: lost.keys.slice() } : null;
     },
     /** One parsed stream event. */
     event(e) {
@@ -996,11 +1014,35 @@ function publisher(name, opts) {
            never batched. The rest start at their own turn, or join this one when its calls return.  A wake-up opens on none. */
         if (opens && !current.mainTurnOpen) {
           current.mainTurnOpen = true;
+          /* kosmos#9649 half 1 (review 2): the first turn after the supervisor's told line is that line's, written first
+             into a fresh process, so it credits no message: a message written while the process was still starting
+             would otherwise be marked started by it, and lost unsaid if it then died in its own turn. */
+          if (current.toldPending === true) { current.toldPending = false; current.inToldTurn = true; }
+          else {
           /* Review 15: a message not yet reported comes first (a resend's own turn is the resend's: the 11-23 agent ran the
              next message normally); a reported one is credited only when no other is ready (a late start). */
+          /* kosmos#9649: Claude Code takes messages in write order, and a message written behind a turn is either the next
+             queued one (taken 33 to 50 ms after the result) or was folded into that turn. The `behind` ones leave as folded
+             when a message was written since the last result (fresh: a queued one would have been taken before it), or
+             when this turn opens more than QUEUE_TAKE_MS after that result. The turn is then credited to the first message
+             in the list not yet started, `behind` or not: the list is in write order (review 4: no clock is compared, so
+             a clock stepped back cannot reorder or hide a write). */
+          const fresh = current.msgs.some((x) => x.startedAt === null && x.behind !== true && x.ready === true
+            && x.reported !== true && x.preResult !== true);
+          const late = !Number.isFinite(current.lastResultAt) || nowMs() - current.lastResultAt > QUEUE_TAKE_MS;
+          if (fresh || late) current.msgs = current.msgs.filter((x) => !(x.startedAt === null && x.behind === true));
           const first = current.msgs.find((x) => x.startedAt === null && x.ready === true && x.reported !== true)
-            || current.msgs.find((x) => x.startedAt === null && x.ready === true);
+            || current.msgs.find((x) => x.startedAt === null && x.ready === true);   // a reported one, late (review 15)
           if (first) startMsgs([first]);
+          /* Reviews 5 and 6: every other message not yet started now waits behind THIS turn, as one written behind it:
+             Claude Code's queue holds them while it runs, and each is then either folded into it or taken after it, in
+             write order. Marked `queued`: a death in this turn counts them; they do NOT join it at its tool results (review
+             18 of #8951 measured that one written before a turn opens runs as its own turn); at its result they are
+             `behind` (never reported; credited only to a turn opening within QUEUE_TAKE_MS with no fresh write). Reported
+             ones keep their report. Retires #8951's rule that a back-to-back second write whose own turn never opens is
+             reported: a fold of it the reader did not see then took a later message's credit (review 6's probe). */
+          for (const x of current.msgs) if (x !== first && x.startedAt === null && x.reported !== true) { x.behind = false; x.queued = true; }
+          }
         }
         reportRan();
       }
@@ -1032,11 +1074,21 @@ function publisher(name, opts) {
         current.open.clear(); current.queued = 0;
         /* kosmos#8951 review 10: the messages this turn ran are done; any still waiting are taken at this boundary and must
            open a turn of their own by the deadline (review 1 W1). A result before any turn opened (B1) changes nothing. */
+        current.toldPending = false;   // kosmos#9649 review 3 N1: a told line answered without a turn opening leaves no mark
         if (current.opened === true) {
+          const closedTurn = current.mainTurnOpen === true;   // kosmos#9649 review 7: a stray result with no turn open marks nothing
           current.mainTurnOpen = false;   // review 13
           current.msgs = current.msgs.filter((m) => m.startedAt === null);
-          for (const m of current.msgs) m.ready = true;
-          if (current.msgs.some((m) => m.reported !== true)) armStart();   // reported ones are already said
+          /* kosmos#9649: one written behind this turn and not taken by it is either the next turn's (Claude Code dequeues a
+             message queued behind a turn 33 to 50 ms after the turn ends: Homer 12-01, and measured on 2.1.334) or was
+             folded into this turn at a point this reader did not see (Homer 18:01, a queue `remove` with no turn of its
+             own). Marked `behind`: it is never reported as not started, and leaves at the next turn opening if a fresh message
+             shows it was folded or that turn opens past QUEUE_TAKE_MS, or at the deadline (missedStart). Before, it stayed an ordinary ready message, took the credit for the NEXT message's turn,
+             and that message was reported as never started and paged the person (Homer, 18:11). */
+          if (closedTurn) current.lastResultAt = nowMs();
+          // preResult is permanent per record: it only says the message was written before some result (so never fresh).
+          for (const m of current.msgs) { if ((m.ready !== true || m.queued === true) && m.reported !== true) m.behind = true; m.queued = false; m.ready = true; if (closedTurn) m.preResult = true; }
+          if (current.msgs.some((m) => m.reported !== true && m.behind !== true)) armStart();   // reported and behind ones: not said
         }
       }
       /* kosmos#7368 (review 1): ANY event while busy is activity, so the step clock is the last sign of life, not the
@@ -1049,7 +1101,12 @@ function publisher(name, opts) {
          not reach the model, so it does not count; then even a result without is_error cannot clear the limit. */
       const apiError = e && (e.is_api_error_message === true || e.isApiErrorMessage === true
         || (e.message && typeof e.message === 'object' && (e.message.is_api_error_message === true || e.message.isApiErrorMessage === true)));
-      if (e && e.type === 'assistant' && !apiError) current.reachedModel = true;
+      if (e && e.type === 'assistant' && !apiError) {
+        current.reachedModel = true;
+        /* kosmos#9649 review 5: the told turn's own reach, which a message written during it (wrote() resets reachedModel)
+           does not undo: the session read the told line either way. */
+        if (current.inToldTurn === true) current.toldReached = true;
+      }
       /* #7369 review 4: the shape the installed Claude Code sends when signed out (captured): the refused assistant
          message carries `error: "authentication_failed"`, and the result `api_error_status` (401, or null for "Not
          logged in"). The flag is this turn's, reset when the next message is written. */
@@ -1091,6 +1148,14 @@ function publisher(name, opts) {
       }
       /* kosmos#8979: a turn on the restarted process that reached the model and ended without an error (the rule that
          clears the sign-in and the limit above) ends the restart's story. */
+      /* kosmos#9649 review 4: the told turn reached the model and ended well: the session read the told line, so its
+         messages are told; a later death before any real message runs does not tell them again. The card's report
+         stays until a real later message, as decided (review 2 S3). */
+      if (current.inToldTurn === true && e && e.type === 'result') {
+        current.inToldTurn = false;
+        if (e.is_error !== true && !e.api_error && current.toldReached === true && !(typeof e.subtype === 'string' && /^error/.test(e.subtype))) current.lostKeys = [];
+        current.toldReached = false;
+      }
       let restartCleared = false;
       if (current.restarted && e && e.type === 'result' && e.is_error !== true && !e.api_error && current.reachedModel === true
         && !(typeof e.subtype === 'string' && /^error/.test(e.subtype))) {   // an `error...` subtype is an error, as restartWhy reads it
@@ -1098,6 +1163,12 @@ function publisher(name, opts) {
         restartCleared = true;
       }
       if (next || lim !== undefined || current.limit || authChanged || stepChanged || restartCleared) flush();
+    },
+    /** kosmos#9649 half 1: the supervisor wrote its told line (not a message): the next turn this process opens is that
+        line's and credits no message. Nothing is counted, reported or kept. */
+    wroteUntracked() {
+      if (!current || current.mainTurnOpen === true) return;
+      current.toldPending = true;
     },
     /** A message reached the agent's stdin. */
     wrote() {
@@ -1109,7 +1180,12 @@ function publisher(name, opts) {
          no main turn open). Review 18: a turn that opened just before this write's callback is NOT taken to be this message's:
          that guess could lose a message queued behind a wake-up, and its absence can only over-report (the plan's rule). */
       const open = current.mainTurnOpen === true;
-      const m = { since: new Date(nowMs()).toISOString(), ready: !open, startedAt: null, afterReport: !!current.unstarted };
+      writeSeq += 1;   // kosmos#9649 half 1: this message's identity, returned below, never on disk
+      /* kosmos#9649, ruled by Splinter 12-01 18:21 (April's read): one written behind the supervisor's told line is ready, as
+         any written while no turn is open: #8951 review 18's measured rule, a message written before a turn opens runs as
+         its own turn. The told turn credits nothing (toldPending), and a ready message never joins at a tool boundary, so it
+         opens and is credited by the next turn. (Review 7 made it not ready, to join the told turn; that is reverted.) */
+      const m = { since: new Date(nowMs()).toISOString(), ready: !open, startedAt: null, afterReport: !!current.unstarted, key: writeSeq };
       current.msgs.push(m);
       if (current.msgs.length > MSGS_MAX) trimMsgs();
       current.lastWriteAt = nowMs();   // review 3: whether a death soon after is this message's doing
@@ -1122,6 +1198,7 @@ function publisher(name, opts) {
       current.reachedModel = false;
       current.authRefused = false;   // #7369
       flush();
+      return m.key;
     },
     /** The agent process is gone. */
     stopped() {
@@ -1138,7 +1215,10 @@ function publisher(name, opts) {
         const now = nowMs();
         /* Review 13: reported ones are in the carried report already, so they are not counted here. */
         const died = was.msgs.filter((m) => m.startedAt !== null && now - m.startedAt <= LOST_WINDOW_MS);   // review 15: reported or not (a started one left the count)
-        const notRun = was.msgs.filter((m) => m.reported !== true && m.startedAt === null);
+        /* kosmos#9649: one behind the last turn counts only within QUEUE_TAKE_MS of that turn's result: later, it was
+           folded into that turn and ran (a queued one is taken 33 to 50 ms after the result). */
+        const notRun = was.msgs.filter((m) => m.reported !== true && m.startedAt === null
+          && !(m.behind === true && !(Number.isFinite(was.lastResultAt) && now - was.lastResultAt <= QUEUE_TAKE_MS)));
         const mine = died.concat(notRun);
         const t = died.length ? died : null;
         const w = notRun.length ? notRun : null;
@@ -1149,7 +1229,14 @@ function publisher(name, opts) {
         /* `lost`: the process ended with them (review 1 W4: said differently, since the message may be what ended it);
            `fresh`: some of them are newly lost now (the task log says those; a report carried as it was is not said again). */
         lostOnStop = { since, count: ((a && a.count) || 0) + ((b && b.count) || 0), lost: !!t || (!!w && Number.isFinite(was.lastWriteAt) && nowMs() - was.lastWriteAt <= LOST_WINDOW_MS) || !!(a && a.lost), fresh: !!b,
-          reportAt: !b && a && Number.isFinite(was.reportAt) ? was.reportAt : nowMs() };   // review 4: a fresh loss gets a fresh hold
+          reportAt: !b && a && Number.isFinite(was.reportAt) ? was.reportAt : nowMs(),   // review 4: a fresh loss gets a fresh hold
+          /* kosmos#9649 half 1: by identity, the messages that never ran: those carried in (unless their report ran) and
+             this process's own that never started or died with it, reported ones included. Not the count's arithmetic:
+             a reported message can be credited late, out of order (review 13), so position cannot say which. */
+          keys: (a && Array.isArray(was.lostKeys) ? was.lostKeys : [])
+            .concat(was.msgs.filter((m) => Number.isInteger(m.key) && (m.startedAt === null || now - m.startedAt <= LOST_WINDOW_MS)).map((m) => m.key))
+            .filter((k, i, all) => all.indexOf(k) === i)
+            .slice(-LOST_KEYS_MAX) };   // review 3 S1: bounded, newest kept, so the supervisor's tell count is never evicted under it
         }
       }
       generation += 1;

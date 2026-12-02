@@ -29,6 +29,7 @@
  * screenshot, so it is mode-independent.
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -79,7 +80,7 @@ const bad = (n, why) => { ran++; failures++; console.log('FAIL  ' + n + '  --  '
       p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FILE_NOT_FOUND|favicon/.test(m.text())) errs.push(m.text()); });
 
       await p.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
-      if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+      await pastFirstRun(p);
 
       /* ---- Layer 1: the shipped pjBody/pjProse, called in the page. ---- */
       const r = await p.evaluate(() => {

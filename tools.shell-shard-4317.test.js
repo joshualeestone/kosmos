@@ -14,6 +14,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const cp = require('node:child_process');
 const sh = require('./tools/shell-shard');
+const { NODE_SHARDS } = require('./tools/node-shard');
 
 const ROOT = __dirname;
 const WF = path.join(ROOT, '.github', 'workflows', 'test.yml');
@@ -237,31 +238,79 @@ test('#5907: the real clock: a command that sleeps is timed at least as long as 
   assert.ok(Number(m[1]) >= 0.3, `timed ${m[1]} s`);
 });
 
+/* kosmos#9526: the same proof for the node files, on the real list run-tests.sh globs and through the real command. */
+test('#9526: every test file is in exactly one node shard, in order, and a file\'s shard depends on it alone', () => {
+  const list = (d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.test.js')).map((f) => (d === '.' ? f : d + '/' + f));
+  const files = [...list('engine').sort(), ...list('.').sort()];
+  assert.ok(files.length > 2000, 'CONTROL: the real list: ' + files.length);
+  const run = (i, n, input) => cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), String(i), String(n)], { input: input.join('\n') + '\n', encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const shards = Array.from({ length: NODE_SHARDS }, (_, k) => run(k + 1, NODE_SHARDS, files));
+  for (const s of shards) assert.equal(s.status, 0, s.stderr);
+  const got = shards.map((s) => s.stdout.split('\n').filter(Boolean));
+  assert.equal(got.flat().length, files.length, 'no file in two shards');
+  assert.deepEqual(new Set(got.flat()), new Set(files), 'no file in none');
+  for (const g of got) {
+    assert.deepEqual(g, files.filter((f) => g.includes(f)), 'a shard keeps the order it was given');
+    assert.ok(g.length > files.length / NODE_SHARDS * 0.8, 'a shard far under its share: ' + got.map((x) => x.length).join(', '));
+  }
+  assert.deepEqual(run(1, NODE_SHARDS, files.slice(5)).stdout.split('\n').filter(Boolean), got[0].filter((f) => files.indexOf(f) >= 5));
+  for (const [i, n] of [['0', '3'], ['4', '3'], ['x', '3'], ['1', '']]) assert.equal(run(i, n, files).status, 2, i + '/' + n);
+});
+
+/* run-tests.sh's own shard step, cut from its text and run on a made-up list; where it sits is pinned below. */
+test('#9526: run-tests.sh\'s shard step keeps exactly its shard, says so, and refuses an empty one', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'tools', 'run-tests.sh'), 'utf8');
+  const from = src.indexOf('# kosmos#9526: this job\'s share of the files');
+  const block = src.slice(from, src.indexOf('\nfi\n', from) + 4);
+  assert.ok(from > 0 && /KOSMOS_TEST_FILES=\(\)/.test(block), 'CONTROL: the block was found');
+  const go = (shard, files) => cp.spawnSync('bash', ['-c', 'set -uo pipefail; REPO="$1"; _RT_NODE_SHARD="$2"; shift 2; KOSMOS_TEST_FILES=("$@"); _considered=$#\n' + block + '\nprintf "%s\\n" "${KOSMOS_TEST_FILES[@]}"', 'x', ROOT, shard, ...files], { encoding: 'utf8' });
+  const files = Array.from({ length: 30 }, (_, k) => 'f ' + k + '.test.js');
+  const all = [1, 2, 3].map((i) => go(i + '/3', files));
+  for (const r of all) { assert.equal(r.status, 0, r.stderr); assert.match(r.stderr, /node shard \d\/3: \d+ of 30 test files/); }
+  assert.deepEqual(all.flatMap((r) => r.stdout.trim().split('\n')).sort(), [...files].sort());
+  assert.deepEqual(go('', files).stdout.trim().split('\n'), files, 'no shard: every file');
+  const empty = [1, 2, 3].map((i) => go(i + '/3', ['only.test.js']));
+  assert.deepEqual(empty.map((r) => r.status).sort(), [0, 2, 2], 'an empty shard refuses');
+  assert.equal(go('9/3', files).status, 2);
+  // Between the coverage count and the one node --test line, with no assignment to the list after it: the kept files
+  // are the ones node gets.
+  const nodeAt = src.indexOf('\nnode --test --require');
+  assert.ok(src.indexOf('COVERAGE MISMATCH') < from && from < nodeAt, 'the shard step moved');
+  assert.doesNotMatch(src.slice(from + block.length, nodeAt), /KOSMOS_TEST_FILES(?:\+)?=/, 'the list is set again after the shard step');
+  assert.match(src.slice(nodeAt).split('\n')[1], /"\$\{KOSMOS_TEST_FILES\[@\]\}" "\$@"$/);
+  assert.match(src, /_RT_NODE_SHARD="\$\{KOSMOS_NODE_SHARD:-\}"; unset KOSMOS_NODE_SHARD/, 'a test that starts run-tests.sh must not inherit the shard');
+});
+
 test('a bad shard is refused, not read as a subset', () => {
   for (const [i, n] of [[0, 2], [3, 2], ['x', 2], [1, 0], [1.5, 2]]) assert.throws(() => sh.parseShard(i, n), /shard must be/);
   assert.deepEqual(sh.parseShard('2', '2'), [2, 2]);
   assert.throws(() => sh.commands({ scripts: {} }), /no test:shell commands/);
 });
 
-test('test.yml runs the node part once and every shell shard once, and `test` needs them all', NEEDS_RUBY, () => {
+test('test.yml runs every node shard and every shell shard once, and `test` needs them all', NEEDS_RUBY, () => {
   const wf = workflow();
   const suite = wf.jobs.suite;
   assert.ok(suite, 'test.yml has no suite job');
   const include = suite.strategy.matrix.include;
-  assert.deepEqual(include.filter((m) => m.part === 'node').length, 1, 'the node part must run exactly once');
+  // kosmos#9526: the node files in shards 1..NODE_SHARDS, each once, and never under the shell shard's key.
+  const node = include.filter((m) => m.part === 'node');
+  assert.deepEqual(node.map((m) => m.node_shard).sort(), Array.from({ length: NODE_SHARDS }, (_, k) => `${k + 1}/${NODE_SHARDS}`).sort(), 'the matrix must run node shards 1..NODE_SHARDS of NODE_SHARDS, each once');
+  assert.ok(node.every((m) => m.shard === '' && m.platform === undefined), 'a node shard takes no shell shard and no platform');
+  assert.ok(include.every((m) => m.part === 'node' || m.node_shard === undefined), 'a shell job takes no node shard');
   // #6791: the Linux-safe commands in shards 1..SHELL_SHARDS, and the macOS-only ones in one job of their own.
   const shards = include.filter((m) => m.part === 'shell' && m.platform === 'linux').map((m) => m.shard).sort();
   const want = Array.from({ length: sh.SHELL_SHARDS }, (_, k) => `${k + 1}/${sh.SHELL_SHARDS}`).sort();
   assert.deepEqual(shards, want, 'the matrix must run linux shards 1..SHELL_SHARDS of SHELL_SHARDS, each once');
   assert.deepEqual(include.filter((m) => m.part === 'shell' && m.platform === 'mac').map((m) => m.shard), ['1/1'], 'the macOS-only commands run in exactly one job, whole');
-  assert.equal(include.length, 2 + sh.SHELL_SHARDS, 'nothing else in the matrix');
-  assert.equal(include.find((m) => m.part === 'node').platform, undefined, 'the node part takes no platform');
+  assert.equal(include.length, 1 + NODE_SHARDS + sh.SHELL_SHARDS, 'nothing else in the matrix');
   assert.equal(suite.strategy['fail-fast'], false, 'one red shard must not cancel the others');
   const run = suite.steps.find((s) => /run-tests\.sh/.test(String(s.run || '')));
   assert.ok(run, 'the suite job runs tools/run-tests.sh');
   assert.equal(run.env.KOSMOS_TEST_PART, '${{ matrix.part }}');
   assert.equal(run.env.KOSMOS_SHELL_SHARD, '${{ matrix.shard }}');
+  assert.equal(run.env.KOSMOS_NODE_SHARD, '${{ matrix.node_shard }}');
   assert.equal(run.env.KOSMOS_SHELL_PLATFORM, '${{ matrix.platform }}');
+  assert.match(suite.name, /matrix\.node_shard && format\(' \{0\}', matrix\.node_shard\)/, 'two node jobs must not share a name');
   const agg = wf.jobs.test;
   assert.ok(agg, 'the check named test is gone');
   // #5488: `test` also needs `scope`, which may name a green run whose verdict a plans-only push reuses.
@@ -333,7 +382,7 @@ test('run-tests.sh refuses a bad part, a bad or misplaced shard, and node argume
   // Windows names the variable Path; one PATH only, since two spellings in one environment are ambiguous there.
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
   Object.assign(base, { PATH: stub + path.delimiter + (process.env.PATH || ''), GITHUB_ACTIONS: 'true' });
-  delete base.KOSMOS_TEST_PART; delete base.KOSMOS_SHELL_SHARD; delete base.KOSMOS_TEST_PART_LOCAL; delete base.KOSMOS_SHELL_PLATFORM;
+  delete base.KOSMOS_TEST_PART; delete base.KOSMOS_SHELL_SHARD; delete base.KOSMOS_NODE_SHARD; delete base.KOSMOS_TEST_PART_LOCAL; delete base.KOSMOS_SHELL_PLATFORM;
   t.after(() => fs.rmSync(stub, { recursive: true, force: true }));
   const cases = [
     [{ KOSMOS_TEST_PART: 'bogus' }, [], /KOSMOS_TEST_PART must be all, node or shell/],
@@ -344,6 +393,11 @@ test('run-tests.sh refuses a bad part, a bad or misplaced shard, and node argume
     /* #6791: a platform only with a shard, and only linux or mac. */
     [{ KOSMOS_TEST_PART: 'shell', KOSMOS_SHELL_PLATFORM: 'linux' }, [], /KOSMOS_SHELL_PLATFORM must be linux or mac and only with KOSMOS_SHELL_SHARD/],
     [{ KOSMOS_TEST_PART: 'shell', KOSMOS_SHELL_SHARD: '1/2', KOSMOS_SHELL_PLATFORM: 'bsd' }, [], /KOSMOS_SHELL_PLATFORM must be linux or mac/],
+    /* kosmos#9526: a node shard only with the node part, and only i/n. */
+    [{ KOSMOS_NODE_SHARD: '1/3' }, [], /KOSMOS_NODE_SHARD must be i\/n and only with KOSMOS_TEST_PART=node/],
+    [{ KOSMOS_TEST_PART: 'shell', KOSMOS_NODE_SHARD: '1/3' }, [], /only with KOSMOS_TEST_PART=node/],
+    [{ KOSMOS_TEST_PART: 'node', KOSMOS_NODE_SHARD: '2' }, [], /must be i\/n/],
+    [{ KOSMOS_TEST_PART: 'node', KOSMOS_NODE_SHARD: 'x/3' }, [], /must be i\/n/],
     [{ KOSMOS_TEST_PART: 'shell' }, ['engine/store.test.js'], /takes no node --test arguments/],
     /* Outside CI, an inherited part must not narrow a cut's or a validation's `yarn test`. */
     [{ GITHUB_ACTIONS: '', KOSMOS_TEST_PART: 'node' }, [], /outside CI, set KOSMOS_TEST_PART_LOCAL=1/],

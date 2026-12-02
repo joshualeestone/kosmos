@@ -82,6 +82,7 @@
  * allow-card screen stubs one phone asking to connect (see it below).
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts (the board below also gets its own roots)
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -486,7 +487,7 @@ async function openConsAgents(page) {
     const p = document.getElementById('panel-cons-agents'); const sw = document.querySelector('#panel-cons-agents .cons-agents-lay');
     return !!(p && !p.hidden && p.getClientRects().length && sw && sw.getClientRects().length);
   });
-  if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');   // the reload can bring it back
+  await pastFirstRun(page);   // the reload can bring it back
   // Stable = open on 4 samples in a row, 250 ms apart: a signal, not a fixed sleep.
   const stable = async () => { for (let i = 0; i < 4; i++) { if (!(await shown())) return false; await page.waitForTimeout(250); } return true; };
   let last = null;
@@ -1805,6 +1806,31 @@ const SCREENS = [
     await page.evaluate(() => { const t = document.querySelector('#pj-room .mdtable'); if (t) t.scrollIntoView({ block: 'center' }); });
     await page.waitForTimeout(150);
   } },
+  // kosmos#9424: a reply that answers several posts at once (kosmos#9422's alsoAnswers): the room read gets one more post
+  // whose replyTo is the room's newest post and whose alsoAnswers names an older one and one that is not here.
+  { name: 'room-alsoanswers-9424', owner: 'April', noServiceWorker: true, go: async (page, data) => {
+    await page.route(/\/api\/project\/[^/]+\/room(\?[^#]*)?$/, async (r) => {
+      try {
+        if (r.request().method() !== 'GET') { await r.continue(); return; }
+        const res = await r.fetch();
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!body || typeof body !== 'object') { await r.fulfill({ response: res }); return; }
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+        const posts = rows.filter((x) => x && x.kind === 'post' && /^m\d+$/.test(String(x.id)));
+        if (posts.length >= 2) {
+          rows.push({ kind: 'post', id: 'm9424001', from: data.chatAgent, fromKind: 'agent', at: new Date().toISOString(), to: [], outcomes: {},
+            text: 'One answer for both: the proofs go to the printer on Friday, and the price list is final.',
+            replyTo: posts[posts.length - 1].id, alsoAnswers: [posts[0].id, 'm9424999'] });
+        }
+        body.rows = rows;
+        await r.fulfill({ response: res, body: JSON.stringify(body) });
+      } catch { /* the page closed at teardown (#6022) */ }
+    });
+    await SCREENS.find((s) => s.name === 'project-room').go(page, data);
+    await page.waitForSelector('#pj-room .msg-alsoans', { state: 'attached', timeout: 8000 });
+    await page.evaluate(() => { const t = document.querySelector('#pj-room .msg-alsoans'); if (t) t.scrollIntoView({ block: 'center' }); });
+  } },
   /* kosmos#7614 (Mona Lisa): the compact message bar ("..." last) and Delete message. The room the board serves gets an
      agent's post and one of the person's own added on the way to the page, from chatAgent; nothing is written to the
      board, and the Delete dialog is shot open, never pressed. msgbar shows the agent post's bar (hovered on a computer,
@@ -2674,6 +2700,27 @@ const SCREENS = [
       sel.closest('.acct-box').scrollIntoView({ block: 'center' });
     }, data.chatAgent);
     await page.waitForFunction(() => { const w = document.querySelector('#set-accounts .acct-box[data-acct-dir="/home/.claude-work"] .acct-move-warn'); return w && /cannot run there/.test(w.textContent); }, null, { timeout: 5000 });
+    await page.mouse.move(1, 1);
+  } },
+  /* kosmos#8048 slice B: AI Models, the auto-balance row when agents here were not started by Kosmos: the count, and how
+     many sit on the account that is running out. Only the account list is stubbed (example.com accounts). */
+  { name: 'settings-autobalance-outside-8048', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
+    const H = 3600000, now = Date.now();
+    const row = (email, dir, extra) => ({ provider: 'anthropic', providerName: 'Anthropic / Claude', email, label: email, dir,
+      organization: null, isDefault: false, keyTail: null, memoryShared: true, offerable: true, apiKey: false, bulkTargetable: true,
+      connection: { state: 'connected', badge: 'working', checkedLive: true, plan: null }, agentsHere: { names: [], complete: true }, ...extra });
+    const accounts = [
+      row('work@example.com', '/home/.claude-work', { weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 7, outsideUnread: 7 } }),
+      row('spare@example.com', '/home/.claude-spare', { weekly: { usedPct: 30, resetsAt: now + 90 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 4, outsideUnread: 7 } }),
+    ];
+    const autobalance = { on: true, ok: true, eligible: 2, moves: [], held: [], short: [], recent: [], recording: true, moving: true, armed: true,
+      atRisk: [{ from: '/home/.claude-work', why: 'it has used 84% of its weekly limit and does not reset for 2 days', kind: 'usage' }],
+      outside: { count: 18, on: { '/home/.claude-work': 7, '/home/.claude-spare': 4 }, unread: 7 } };
+    await page.route((u) => new URL(u).pathname === '/api/accounts', (route) => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ accounts, autobalance }) }));
+    await at(page, '?tab=settings&sec=accounts');
+    await page.waitForFunction(() => { const l = document.getElementById('ab-lines'); const o = document.getElementById('ab-outside'); return l && o && /not started by Kosmos/.test(o.textContent); }, null, { timeout: 12000 });
+    await page.evaluate(() => document.getElementById('ab-row').scrollIntoView({ block: 'center' }));
     await page.mouse.move(1, 1);
   } },
   /* #5977: Add a provider, Qwen picked: the address and model fields (labelled), and the panel for Qwen on this
@@ -3859,7 +3906,45 @@ const SCREENS = [
     await page.waitForSelector('#plus-waiting [data-wait="ctack"]', { state: 'visible', timeout: 8000 });
     await page.evaluate(() => { const el = document.getElementById('plus-waiting'); if (el) el.scrollIntoView({ block: 'start' }); });
   } },
+  /* kosmos#9468: Settings > Text Size as it opens, and with the largest step chosen in the preview and not saved. */
+  { name: 'settings-text', owner: 'PigeonPete', go: async (page) => {
+    await at(page, '?tab=settings&sec=text');
+    await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });
+  } },
+  { name: 'settings-text-chosen', owner: 'PigeonPete', go: async (page) => {
+    await at(page, '?tab=settings&sec=text');
+    await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });
+    for (let i = 0; i < 3; i++) await page.click('#tsz-up', { timeout: 3000 });
+    await page.waitForFunction(() => document.getElementById('tsz-val').textContent === '137.5%', null, { timeout: 5000 });
+  } },
 ];
+/* kosmos#9468: the room as a person finds it (project-room scrolls its thread to the top of the shot). */
+SCREENS.push({ name: 'project-room-open', owner: 'PigeonPete', go: async (page, data) => {
+  await openTab(page, 'projects');
+  await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+  await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
+  await page.waitForTimeout(600);
+} });
+/* kosmos#9468: the screens a person spends their time on, at the smallest and the largest saved text size. The board's
+   own setting is never written: each read of it answers this size, as a board with it saved would. */
+for (const base of ['home', 'agents-list', 'agent-chat', 'project-room', 'project-room-open', 'projects', 'settings', 'settings-text', 'settings-advanced', 'nav-menu', 'nl-home', 'nl-project-room']) {
+  const b = SCREENS.find((s) => s.name === base);
+  for (const [tag, pct] of [['small', 87.5], ['large', 137.5]]) {
+    SCREENS.push({ ...b, name: base + '-text-' + tag, owner: 'PigeonPete', go: async (page, data) => {
+      await page.route('**/api/settings', async (route) => {
+        try {
+          if (route.request().method() !== 'GET') { await route.continue(); return; }
+          const r = await route.fetch();
+          await route.fulfill({ response: r, json: { ...(await r.json()), textSize: pct } });
+        } catch { /* #6022: the page closed while this was in flight */ }
+      });
+      await at(page, '');
+      await page.waitForFunction((p) => document.documentElement.style.getPropertyValue('--text-scale') === String(p / 100), pct, { timeout: 8000 });
+      await b.go(page, data);
+      await page.waitForFunction((p) => document.documentElement.style.getPropertyValue('--text-scale') === String(p / 100), pct, { timeout: 8000 });
+    }, noServiceWorker: true });
+  }
+}
 
 /* ------------------------------------------------------------------ args */
 function parseArgs(argv) {
@@ -4771,7 +4856,7 @@ async function run() {
               try {
                 await page.goto((args.remote ? REMOTE_BASE : board.base) + '/', { waitUntil: 'load' });
                 await page.waitForTimeout(900);
-                if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');
+                await pastFirstRun(page);
                 await sc.go(page, ctxData);
                 await page.waitForTimeout(250);
                 const leaks = await leaksOn(page);

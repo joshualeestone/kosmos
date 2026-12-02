@@ -239,7 +239,8 @@ struct TaskPageView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let detail = p.detail {
-                Text(Board.messageText(detail)).font(.body).foregroundColor(Palette.primary).tint(Palette.link)
+                // kosmos#9619 review 4: the board draws a task's detail with pjRich, so a table in it draws as a table.
+                MessageBody(text: detail).font(.body).foregroundColor(Palette.primary).tint(Palette.link)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // kosmos#8958 slice B1: the board's "Edit title or detail", on every task (closed ones too, as the board).
@@ -845,6 +846,11 @@ struct TaskPageView: View {
                 }), displayedComponents: .date)
                     .labelsHidden()
                     .disabled(model.dueSaving)
+            }
+            // kosmos#9436: the stored date has gone by while the task is open, as the board's task page says it.
+            if case .stored(let d) = controls, Board.duePassed(d, closed: p.closed) {
+                Text("This date has passed and the task is still open.")
+                    .font(.footnote).foregroundColor(Palette.dangerWord).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 12) {
                 switch controls {

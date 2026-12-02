@@ -867,14 +867,15 @@ fi
 # KOSMOS_TEST_PART_LOCAL=1 (#4317). Step 3's `yarn test` inherits this shell, so both left exported (or KOSMOS_TEST_PART
 # alone beside a leftover GITHUB_ACTIONS=true) would let a cut pass on half a suite, said only on stderr in a log
 # nobody reads while the cut is green. KOSMOS_TEST_PART=all (the whole suite) is allowed; anything else, an empty
-# value included, is refused, and so is KOSMOS_TEST_PART_LOCAL. So is KOSMOS_SHELL_SHARD, CI's shard of the shell part:
+# value included, is refused, and so is KOSMOS_TEST_PART_LOCAL. So are KOSMOS_SHELL_SHARD and KOSMOS_NODE_SHARD (#9526),
+# CI's shards of the two parts:
 # run-tests.sh refuses a non-empty one beside a whole suite, so a leftover one would stop the cut at step 3, after the
 # bump. An empty one is refused too, as the other two are, though run-tests.sh would ignore it. #6791: and so is
 # KOSMOS_SHELL_PLATFORM (CI's linux or mac share of the shell part), which run-tests.sh refuses without a shard.
 # #7100: and KOSMOS_SHELL_PARALLEL other than 1: an invalid value would stop the cut at step 3 after the bump, and a
 # valid one would run the cut's shell part as shards at once, which a cut does not do.
-if { [ -n "${KOSMOS_TEST_PART+x}" ] && [ "$KOSMOS_TEST_PART" != all ]; } || [ -n "${KOSMOS_TEST_PART_LOCAL+x}" ] || [ -n "${KOSMOS_SHELL_SHARD+x}" ] || [ -n "${KOSMOS_SHELL_PLATFORM+x}" ] || { [ -n "${KOSMOS_SHELL_PARALLEL+x}" ] && [ "$KOSMOS_SHELL_PARALLEL" != 1 ]; }; then
-  echo "KOSMOS_TEST_PART, KOSMOS_TEST_PART_LOCAL, KOSMOS_SHELL_SHARD, KOSMOS_SHELL_PLATFORM or KOSMOS_SHELL_PARALLEL is set in this shell (parallel '${KOSMOS_SHELL_PARALLEL-}', part '${KOSMOS_TEST_PART-}', local '${KOSMOS_TEST_PART_LOCAL-}', shard '${KOSMOS_SHELL_SHARD-}', platform '${KOSMOS_SHELL_PLATFORM-}'). A cut always tests the whole suite (#5934): unset them and run again."; exit 1
+if { [ -n "${KOSMOS_TEST_PART+x}" ] && [ "$KOSMOS_TEST_PART" != all ]; } || [ -n "${KOSMOS_TEST_PART_LOCAL+x}" ] || [ -n "${KOSMOS_SHELL_SHARD+x}" ] || [ -n "${KOSMOS_NODE_SHARD+x}" ] || [ -n "${KOSMOS_SHELL_PLATFORM+x}" ] || { [ -n "${KOSMOS_SHELL_PARALLEL+x}" ] && [ "$KOSMOS_SHELL_PARALLEL" != 1 ]; }; then
+  echo "KOSMOS_TEST_PART, KOSMOS_TEST_PART_LOCAL, KOSMOS_SHELL_SHARD, KOSMOS_NODE_SHARD, KOSMOS_SHELL_PLATFORM or KOSMOS_SHELL_PARALLEL is set in this shell (parallel '${KOSMOS_SHELL_PARALLEL-}', part '${KOSMOS_TEST_PART-}', local '${KOSMOS_TEST_PART_LOCAL-}', shard '${KOSMOS_SHELL_SHARD-}', node shard '${KOSMOS_NODE_SHARD-}', platform '${KOSMOS_SHELL_PLATFORM-}'). A cut always tests the whole suite (#5934): unset them and run again."; exit 1
 fi
 # #7100: a plain local run-tests.sh now defaults to 4 shards at once; a cut's step 3 stays one at a time. Changing
 # that is the release gate's own decision, so the cut says 1 for every gate run it starts.
@@ -994,7 +995,15 @@ step "== 1e. no browser-check quarantine expires at $V (#4160) =="
 # expiring quarantine refuses before the bump rather than aborting the cut after it.
 # Captured once, and the assignment carries its status through `&& ||`, so `set -e` cannot end
 # the script before the message below prints (review round 4).
-_q_out="$( cd "$REPO" && KOSMOS_QUARANTINE_AT_VERSION="$V" node --test "$REPO/browser-checks-quarantine-guard.test.js" 2>&1 )" && _q_rc=0 || _q_rc=$?
+# #9120: strip NODE_TEST_CONTEXT for this node --test child. node --test sets it in each per-file
+# child, so when release.sh runs under node --test (its release-gate arms spawn it, and step 3's yarn
+# test reaches those arms) step 1e's own node --test child would inherit it -- and a node --test whose
+# file throws at LOAD prints nothing and EXITS 0, so step 1e read green while checking nothing (the
+# masking #9104's review measured). `env -u` clears it for this invocation, so a load failure is rc 1
+# and step 1e refuses. Scoped to this invocation, not unset script-wide, so every other node child
+# keeps the test-process marker engine/store.js reads. A real cut runs from an ordinary shell and
+# never has the var set, so this is a no-op there.
+_q_out="$( cd "$REPO" && KOSMOS_QUARANTINE_AT_VERSION="$V" env -u NODE_TEST_CONTEXT node --test "$REPO/browser-checks-quarantine-guard.test.js" 2>&1 )" && _q_rc=0 || _q_rc=$?
 if [ "$_q_rc" -ne 0 ]; then
   echo "a browser-check quarantine expires at $V, or a check says PASS and exits before its browser starts:"
   # The failing tests by name (a node --test ✖ line) and the problems they report, so a failure
@@ -1020,7 +1029,7 @@ if [ "$CUT_CHANNEL" = staging ]; then
 fi
 
 step "== 1g. no files left in the site checkout by an earlier, aborted cut of $V (kosmos#8562) =="
-# The versioned files are gitignored, and the trap below removes them only when THIS cut wrote them and had not finished
+# The versioned files are gitignored, and the trap below moves them out of the site (kosmos#9685) only when THIS cut wrote them and had not finished
 # step 8, so they outlive a cut killed before its trap ran, and they outlived the 0.8.05 attempt of 11-13 (before
 # kosmos#8494 made step 8 finish only on a served build); step 4b would then refuse two hours in. Here, before
 # anything is built: a marker step 8 writes once a cut of $V is seen served, else the served host with a control
@@ -2035,10 +2044,20 @@ site_deploy_export "$SITE" "$_site_export" "$SITE_SHA" || { echo "could not expo
 if [ "$CUT_CHANNEL" = staging ]; then
   # The served Kosmos.pkg is read AGAIN here: a promote deployed from another box during this cut's long gates moves
   # it, and an export pinned to the 3c reading would then roll the Download button BACK to the older installer.
-  _pkg_now="$(curl -fsSL -m 30 -H 'Cache-Control: no-cache' "${HOST:-https://installkosmos.com}/dist/$PKG_PROD_NAME.sha256" 2>/dev/null)" || _pkg_now=""
-  _pkg_now="${_pkg_now%%[[:space:]]*}"
-  [ "$_pkg_now" = "$PKG_PROD_SERVED_SHA" ] \
-    || { echo "the served $PKG_PROD_NAME is now ${_pkg_now:-unreadable} (${PKG_PROD_SERVED_SHA:0:12} at step 3c): it moved during this cut, a promote deployed elsewhere, or it could not be read. Deploying now would put the older one back; nothing was deployed. Re-run the cut (kosmos#8167)"; exit 1; }
+  # kosmos#9685: a function, because step 8 asks again before each retry of the deploy.
+  # An UNREADABLE answer is asked again (3 reads, 10 s apart: a retry follows a network error); a different sha refuses at once.
+  _vdep_pkg_check() {
+    local _pkg_now="" _pkg_i
+    for _pkg_i in 1 2 3; do
+      _pkg_now="$(curl -fsSL -m 30 -H 'Cache-Control: no-cache' "${HOST:-https://installkosmos.com}/dist/$PKG_PROD_NAME.sha256" 2>/dev/null)" || _pkg_now=""
+      _pkg_now="${_pkg_now%%[[:space:]]*}"
+      [ -z "$_pkg_now" ] && [ "$_pkg_i" -lt 3 ] && { sleep 10; continue; }
+      break
+    done
+    [ "$_pkg_now" = "$PKG_PROD_SERVED_SHA" ] \
+      || { echo "the served $PKG_PROD_NAME is now ${_pkg_now:-unreadable} (${PKG_PROD_SERVED_SHA:0:12} at step 3c): it moved during this cut, a promote deployed elsewhere, or it could not be read. Deploying now would put the older one back; nothing was deployed. Re-run the cut (kosmos#8167)"; exit 1; }
+  }
+  _vdep_pkg_check
   _pkg_exp="$(pkg_triple_check "$_site_export/dist" "$PKG_PROD_NAME")" \
     || { echo "the site export has no whole $PKG_PROD_NAME triple (above), so this staging cut would drop or break the Download button's installer; nothing was deployed (kosmos#8167)"; exit 1; }
   [ "$_pkg_exp" = "$PKG_PROD_SERVED_SHA" ] \
@@ -2065,7 +2084,7 @@ fi
 # #5471: refuse a mistyped landed-check override now, while nothing has been deployed.
 site_deploy_landed_args_ok "${KOSMOS_DEPLOY_LANDED_TRIES:-24}" "${KOSMOS_DEPLOY_LANDED_WAIT_S:-15}" || { echo "nothing was deployed"; exit 1; }
 # #5471: the record, BEFORE deploying, so it is in the log on every path (a Ctrl-C reaches this shell's
-# own INT trap as well as vercel, and the trap deletes the local copy).
+# own INT trap as well as vercel, and the trap moves the local copy out of the site, kosmos#9685).
 _my_sha="$(awk 'NR==1 {print $1}' "$SITE/dist/kosmos-$V-arm64.tar.gz.sha256" 2>/dev/null || true)"   # set -e: a missing file must not end the cut here
 echo "   (#5471 record) THIS cut's build is sha256 ${_my_sha:-<unreadable>}; once deployed it is served as ${HOST:-https://installkosmos.com}/dist/kosmos-$V-arm64.tar.gz.sha256 (equal: this cut landed; different: another build of $V is served)."
 # kosmos#6620: the push itself refused a frozen tip; this asks origin/main again, just before vercel, so a freeze pushed
@@ -2086,10 +2105,15 @@ _vdep_freeze_check
 # kosmos#8562: and again here, just before vercel (and before each retry, below): a build of $V that went live since 7b
 # asked is not published over. Defined at 7b.
 _vdep_served_check 8
-_vdep_before_retry() { _vdep_freeze_check; _vdep_served_check 8; }
+# kosmos#9685: before a retry the helper runs these in a subshell, so a refusal there ends the retries, not the cut: its
+# exit 1 comes back and the #5471 landed check below still asks whether the failed try went live late. And the
+# helper first asks _vdep_landed_now, so a failed try that is already served is never deployed again.
+# ⚠️ In that subshell set -e is off (it is the left side of a ||), so every refusal in these checks must be an explicit exit.
+_vdep_before_retry() { _vdep_freeze_check; _vdep_served_check 8; [ "$CUT_CHANNEL" != staging ] || _vdep_pkg_check; }
+_vdep_landed_now() { [ -n "$_my_sha" ] && site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$SITE/dist/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; }
 _vdep_rc=0
 _vdep_once() { ( cd "$_site_export" && vercel deploy --prod --yes ); }
-KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_TMP="${BUILD_ROOT:-}" site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?
+KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_LANDED_IF=_vdep_landed_now KOSMOS_VERCEL_RETRY_FETCH_FAILED=1 KOSMOS_VERCEL_TMP="${BUILD_ROOT:-}" site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?
 if [ "$_vdep_rc" != 0 ]; then
   # #5471: the CLI's own failure is not the answer; what is served is. LANDED means the served
   # kosmos-$V-arm64.tar.gz.sha256 is the one this cut wrote. Only a deploy carrying this cut's files can serve it: an
@@ -2118,9 +2142,10 @@ if [ "$_vdep_rc" != 0 ]; then
   else
     # 10# is safe here only because step 1 and step 8 validated the value (site_deploy_landed_args_ok).
     echo "vercel deploy exited $_vdep_rc and this cut's $V build was not seen served after $((10#${KOSMOS_DEPLOY_LANDED_TRIES:-24})) checks. It may still land."
-    echo "   Before any revert or re-cut: compare the served .sha256 with this cut's sha, printed above ($_my_sha). The local copy is about to be removed."
+    [ -z "${SITE_VERCEL_RETRY_REFUSED:-}" ] || echo "   The cause: a check before the retry refused, printed above, so no retry was made (kosmos#9685)."
+    echo "   Before any revert or re-cut: compare the served .sha256 with this cut's sha, printed above ($_my_sha). The local copy is about to be moved aside, out of the site (kosmos#9685)."
     echo "   If it did land: do not revert or re-cut; before any promote, fast-forward $SITE to origin and fetch the served tarball pair back into its dist (docs/releasing.md, after a failed cut)."
-    echo "   This cut now restores the site checkout and removes its local tarball if it created it, as on any failure before step 8 finished; its \"removed: ... (this cut created it and never served it ...)\" lines mean \"not seen served\"."
+    echo "   This cut now restores the site checkout and moves its local tarball aside if it created it, as on any failure before step 8 finished; its \"moved aside: ... (this cut created it and never served it ...)\" lines (or \"removed: ...\", when the move failed) mean \"not seen served\". A build kept there is the one this cut tested (kosmos#9685)."
     exit "$_vdep_rc"
   fi
 else
@@ -2135,9 +2160,9 @@ else
     echo "   vercel deploy exited 0 and this cut's build is served (kosmos#8494): the served kosmos-$V-arm64.tar.gz.sha256 is this cut's."
   else
     echo "vercel deploy exited 0, but no deployment of this cut's $V build was seen served after $((10#${KOSMOS_DEPLOY_LANDED_TRIES:-24})) checks (kosmos#8494): the upload may not have become a deployment, or it may still land."
-    echo "   Before any revert or re-cut: compare the served .sha256 with this cut's sha, printed above ($_my_sha). The local copy is about to be removed if this cut created it."
+    echo "   Before any revert or re-cut: compare the served .sha256 with this cut's sha, printed above ($_my_sha). The local copy is about to be moved aside, out of the site, if this cut created it (kosmos#9685)."
     echo "   If it did land: do not revert or re-cut; before any promote, fast-forward $SITE to origin and fetch the served tarball pair back into its dist (docs/releasing.md, after a failed cut)."
-    echo "   This cut now restores the site checkout and removes its local tarball if it created it, as on any failure before step 8 finished; its \"removed: ... (this cut created it and never served it ...)\" lines mean \"not seen served\"."
+    echo "   This cut now restores the site checkout and moves its local tarball aside if it created it, as on any failure before step 8 finished; its \"moved aside: ... (this cut created it and never served it ...)\" lines (or \"removed: ...\", when the move failed) mean \"not seen served\". A build kept there is the one this cut tested (kosmos#9685)."
     exit 1
   fi
 fi

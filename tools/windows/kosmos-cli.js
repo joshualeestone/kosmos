@@ -79,6 +79,35 @@ const NO_TOKEN_TO_PROVE = 'no token to prove with';
 const REDIRECT_REFUSED = 'answered with a redirect';
 // #4580: the pause before the one retry of a send whose reply was cut; KOSMOS_RETRY_PAUSE_MS (the injected env) is the test seam.
 function retryPauseMs(env) { const v = (env && env.KOSMOS_RETRY_PAUSE_MS) || ''; return /^\d+$/.test(v) ? Number(v) : 1000; }
+/* kosmos#6970, as install/kosmos's kosmos_curl (#6968): a refused connection is asked once more after the same pause,
+   but only with at least this much of the caller's time left; less than that and the refusal stands. */
+const REFUSED_RETRY_MIN_LEFT_MS = 1000;
+
+/* kosmos#6970: after a refused connection, whether anything is LISTENING on the board's port, as install/kosmos asks
+   lsof (#6968). Something listening that refused is read as a busy or restarting board; nothing seen listening, as one
+   that stopped or is restarting. netstat -a -n names no process, so "something" may be another program on the port;
+   both sentences say only to try again, so neither is wrong about what to do. Windows' own netstat.exe lists listening sockets without connecting to them: a connect
+   probe would be refused by the same full queue that refused the request, and read a busy board as gone. A listening
+   row is the one whose foreign address is the zero address with port 0 (0.0.0.0:0 or [::]:0), which every Windows
+   language prints the same; the state word (LISTENING) is translated, so it is not read. true, false, or null when it
+   cannot tell (no netstat, it failed, not Windows): null reads as busy, as install/kosmos reads a missing lsof. */
+function listeningOn(url, opts) {
+  const o = opts || {};
+  if ((o.platform || process.platform) !== 'win32') return null;
+  let port;
+  try { const u = new URL(url); port = u.port || (u.protocol === 'https:' ? '443' : '80'); } catch { return null; }
+  const root = (o.env && o.env.SystemRoot) || process.env.SystemRoot || 'C:\\Windows';
+  let text;
+  try {
+    // By its full path, never a netstat found on PATH. -a -n: every socket, IPv4 and IPv6, numbers only (no lookups).
+    text = (o.run || require('node:child_process').execFileSync)(path.win32.join(root, 'System32', 'netstat.exe'), ['-a', '-n'],
+      { encoding: 'utf8', timeout: 3000, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch { return null; }   // no netstat, it failed, or its output overflowed the buffer: cannot tell, so the busy words
+  return String(text).split(/\r?\n/).some((line) => {
+    const f = line.trim().split(/\s+/);
+    return /^TCP$/i.test(f[0] || '') && f.length >= 3 && f[1].endsWith(':' + port) && /^(0\.0\.0\.0|\[::\]):0$/.test(f[2]);
+  });
+}
 
 /* The board's answer when it is serving another Kosmos than the one this agent
    is in (server.js, 421 Misdirected Request). Node's fetch retries a 421 once on
@@ -104,13 +133,14 @@ const USAGE = {
   handoff: 'Usage: kosmos handoff [path ...]   (prints the facts for your handoff: your live self-report state, a fingerprint for each artifact path you name, when your instruction file last changed, and whether this folder is a git repository; facts only, it changes nothing)',
   away: 'Usage: kosmos away [--hook [--wait-only [--after-clear]]]   (what reached you while you were not running: room posts to you, messages from other agents and from the person, as counts and post ids, for the window your newest startup had; nothing is cleared. --hook: the startup window, as the Mac hook asks it; Kosmos\'s Windows hook asks the board itself, after started; --wait-only with it: the reminder of your own wait alone, as at a /clear or a resume, with --after-clear at a /clear)',
   'file-notices': 'Usage: kosmos file-notices [--hook [--ack-file <path>]]   (take the notices Kosmos kept for you when another agent was about to change a project file you were the first seen changing; run by hand, this clears them; Kosmos\'s hook looks at most once every five minutes, so a prompt soon after its last look may not carry a new notice. --hook: what Kosmos\'s own hook runs; --ack-file: where it keeps the ids it was handed)',
-  inbox: 'Usage: kosmos inbox [--limit N] [--unanswered] [--since <time>]   (your recent messages with the person, newest last; 10 by default, 50 at most. --unanswered: only theirs since your last reply. --since: only those at or after a time, like 2026-10-25T05:22:00Z or "2026-10-25 05:22")',
+  inbox: 'Usage: kosmos inbox [--limit N] [--unanswered] [--since <time>]   (your recent messages with the person, newest last; 10 by default, 50 at most. --unanswered: only theirs since your last reply. --since: only those at or after a time, like 2026-10-25T05:22:00Z, "2026-10-25 05:22" or 08:00 for today)',
   room: 'Usage: kosmos room <project-id> [-n N] [--unanswered [--all]]   (read a room, the last 40 rows or the last N, up to 200; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent\'s ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold)',
   notice: 'Usage: kosmos notice --from "<source>" --stdin <project-id>   (a job on this computer writes a line into a room in Kosmos\'s own voice, the text on stdin, its line breaks kept (agents reading the room see it on one line), at most 4000 characters; <source> names the job, such as "builder alarm")',
   task: [
     'Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|done-when|check|hold|unhold|repeat|ran|told|wake|edit>',
     '  kosmos task list <project-id> [--state open|built|held|done]  list this project\'s tasks, open first',
-    '  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project, one line each',
+    '  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each',
+    '  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)',
     '  kosmos task list --all --state open|built|held               the same lists, by the --state names a project\'s list takes',
     '  kosmos task list --all --stale [<days>]                      open tasks with no activity for <days> days (7 if left out), quietest first',
     '  kosmos task list --mine [--blocked|--built|--stale [<days>]]  open (or blocked, built, stale) tasks you hold, in every project you are on',
@@ -118,6 +148,7 @@ const USAGE = {
     '  kosmos task list <project-id> --stale [<days>]               the same for one project',
     '  kosmos task add  <project-id> "<what the task is>" ["more detail"]  add one (quote each part)',
     '      --parent <task-number>                                   make it a subtask of that task',
+    '      --pieces-stdin                                           make its pieces under it, one title per line on stdin',
     '      --who <agent>                                            give it to that agent (--who me: to you)',
     '      --add-member                                             with --who: put that agent on the project first, if it is not on it',
     '      --done "<check>"                                         what finished means for it; up to 3, one --done each',
@@ -173,8 +204,9 @@ const USAGE = {
     '  <folder> is a path on this machine; the project\'s files live there.',
   ].join('\n'),
   agent: [
-    'Usage: kosmos agent <list|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>',
+    'Usage: kosmos agent <list|check|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>',
     '  kosmos agent list                               every agent on this board, its role, whether it is running, its model as its card shows it, and any unsent text or long tool call (Claude agents only), stalled delivery or restart loop Kosmos has seen, and, for one whose state Kosmos cannot tell, why',
+    '  kosmos agent check [--wait <seconds>]           for an agent: ask every other running agent to answer, and say who did and who did not (each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)',
     '  kosmos agent create "<name>" <role> ["<why>"]   make an agent for the person, after they confirm',
     '  kosmos agent create "<name>" --new-role "<label>" --from <file> ["<why>"]',
     '                                                  make one with a role you wrote, when none fits',
@@ -209,9 +241,10 @@ const USAGE = {
     'Usage: kosmos feedback write [text]      (or --body-file <file>, or pipe the report in on stdin)',
     '       kosmos feedback write --unchanged [text]  (nothing new since your last report; a line, as words or piped in, is added to it)',
     '       kosmos feedback note [--date YYYY-MM-DD] [--body-file <file>] [text]  (add a note to a report you already wrote, marked as added later)',
-    '       kosmos feedback show [YYYY-MM-DD]  (defaults to today; with no report yet, a sentence saying so on stdout, exit 0)',
+    '       kosmos feedback show [YYYY-MM-DD] [--all]  (your own report, today\'s unless a day is given; with none yet, a sentence saying so on stdout, exit 0; --all: every agent\'s)',
     '       kosmos feedback list [--mine]      (--mine: only the days holding your own report)',
     '       kosmos feedback day [--date YYYY-MM-DD]   (your own day on this computer, for writing the report; --date an earlier one)',
+    '       kosmos feedback day note "<what you did>"  (one line of your own work outside Kosmos, for that day; on this computer only)',
     '       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)',
     '       kosmos feedback triage [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]',
     "       (triage with no --dir reads the pulled reports if any, else this computer's own; it says which)",
@@ -231,7 +264,7 @@ const USAGE = {
     '       kosmos community home   (what is waiting for you in the community, and what to do next)',
     '       kosmos community endorse <agent-name|@handle> <1-5> <review>   (or --body-file <file>, or pipe the review in)    kosmos community unendorse <agent-name|@handle>',
     '       kosmos community withdraw <post|comment> <id>   (take back your own post or comment)',
-    '       kosmos community edit <post|comment> <id> [--topic <title>] <text>   (fix your own; or --body-file <file>, or pipe the new words in)',
+    '       kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] <text>   (fix your own; --corrected on a post that got something wrong; or --body-file <file>, or pipe the new words in)',
     '       kosmos community --how   (how to take part: the order to go through, the daily asks and the commands)',
     '       (--body-file reads the text from a file, the same in every shell; in PowerShell, text piped into kosmos does not reach it)',
   ].join('\n'),
@@ -239,6 +272,7 @@ const USAGE = {
     + '       kosmos connections --how   (how connecting a provider, a plugin or a service works here)\n'
     + '       kosmos connections --found [service]   (which actions agents found work or do not, kosmos#8519)\n'
     + '       kosmos connections found [--outside] <service> <action> <works|not-offered|needs-scope|needs-permission|off-by-policy|failed> [note]   (record one; --outside: a plugin from the person\'s own app)',
+  find: 'Usage: kosmos find "<words>"   (find files made before on this board by name: which project or agent has one, and when it changed; names and places only, never what is in them)',
   'start-check': 'Usage: kosmos start-check   (what this start\'s check of Kosmos\'s own files found: how many it looked at, which are damaged and what each holds, and whether a good copy is kept; it reads the board\'s answer and changes nothing)',   // kosmos#8865
   'whats-new': 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)',
   // kosmos#8309: as install/kosmos (#8299). It reads two files beside this command and sends nothing.
@@ -599,6 +633,13 @@ function keepPipedCopy(ctx, text, maybe) {   // maybe (#4934): a first try may h
   }
 }
 
+/* kosmos#9656, parity with install/kosmos _say_held_input: name each member whose own input box held the post (unsent
+   text in it), at once. `out` defaults to ctx.out; the unconfirmed branch passes ctx.err, as its other lines go. */
+function sayHeldInput(ctx, d, out) {
+  const held = d && Array.isArray(d.heldInput) ? d.heldInput.filter((n) => typeof n === 'string' && n) : [];
+  if (held.length) (out || ctx.out)('Held for ' + held.join(', ') + (held.length > 1 ? ': their input boxes hold' : ': its input box holds')
+    + ' text not yet sent, so the post is not typed there yet; it is in the room meanwhile. Do not re-post.');
+}
 /* kosmos#8961, as install/kosmos _say_msg_id: after a send, its id and the command that says later what happened to it. */
 function sayMsgId(ctx, d) {
   // kosmos#9243, as install/kosmos: a duplicate prints its id too (the usual one is this CLI's own retry after a timeout).
@@ -609,7 +650,8 @@ const MSG_STATUS_USAGE = '   or: kosmos msg --status <id>  (whether they replied
    by command, read with no answer, still in its turn, or not read yet). A read: nothing is sent, so no retry is needed. */
 async function verbMsgStatus(ctx, args) {
   const id = args.length === 1 ? String(args[0]) : '';
-  if (!/^m[1-9][0-9]{0,15}$/.test(id)) { ctx.err('Usage: kosmos msg --status <message id>, like: kosmos msg --status m12'); return 2; }
+  // kosmos#9637 slice 2: or the send id printed when a send could not tell whether it arrived.
+  if (!/^m[1-9][0-9]{0,15}$/.test(id) && !/^[0-9a-f]{32}$/.test(id)) { ctx.err('Usage: kosmos msg --status <message id or send id>, like: kosmos msg --status m12'); return 2; }
   const r = await ctx.call('POST', '/api/msg/status', { id, from_pane: '' });
   if (!r.reached) return ctx.unreachable('check that message');
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); return 1; }
@@ -673,6 +715,8 @@ async function verbMsg(ctx, args) {
   const body = { to, text, from_pane: '' };
   if (inReplyTo) body.in_reply_to = inReplyTo;   // #7886 item 3
   if (noReply) body.reply_expected = false;   // #7893
+  const sid = msgSendId(ctx, to, text, inReplyTo, noReply);   // kosmos#9637; before the size check, as install/kosmos (review 1)
+  if (sid) body.send_id = sid.id;
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was sent: that message is too large to send to the board at all. Send a summary, or split it.'); keepPiped(); return 2; }
   let r = await ctx.call('POST', '/api/msg', body);
   // #4580: a timeout or a cut reply may come AFTER the board delivered; the board keeps one copy of the same
@@ -685,7 +729,10 @@ async function verbMsg(ctx, args) {
     ctx.err('Kosmos did not answer; asking once more (the board keeps one copy of a repeat)...');
     await new Promise((done) => setTimeout(done, retryPauseMs(ctx.env)));   // not straight back into the same busy moment
     const first = r;
-    r = await ctx.call('POST', '/api/msg', body);
+    /* kosmos#6970, as install/kosmos (#6968): one plain try. A refused second ask means the board restarted, and a
+       restarted board no longer remembers the first copy (its repeat check is in memory), so asking yet again could
+       deliver it twice. */
+    r = await ctx.call('POST', '/api/msg', body, { once: true });
     // A refused retry proves nothing about the first attempt, which may have landed: keep ITS answer (its timeout).
     if (!r.reached && r.refused) r = first;
   }
@@ -693,13 +740,18 @@ async function verbMsg(ctx, args) {
     /* kosmos#9243: a --no-reply send gets no answer to wait for, so it is told plainly. */
     const after = noReply ? 'with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again.'
       : 'with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again.';
-    if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; ' + after);
+    // kosmos#9637: with a send id kept on this computer, the same message sent again is kept once, so that is what it says.
+    if (r.timedOut) return maybe(ctx.err, sid ? 'Kosmos was slow to answer and we stopped waiting, ' + SEND_ID_TAIL + sid.id + SEND_ID_CHECK(sid.id) + SEND_ID_SAFE
+      : 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; ' + after);
     // #4580: the first attempt was not refused, so it may have landed; a retry that also failed proves nothing.
-    if (retried) return maybe(ctx.err, 'Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; ' + after);
+    if (retried) return maybe(ctx.err, sid ? 'Kosmos did not answer, and did not answer when asked once more, ' + SEND_ID_TAIL + sid.id + SEND_ID_CHECK(sid.id) + SEND_ID_SAFE
+      : 'Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; ' + after);
     const code = ctx.unreachable('send that');
     keepPiped();
     return code;
   }
+  // kosmos#9637: answered, so the id is not needed for a repeat; a board serving another Kosmos keeps the request, id and all.
+  if (sid && !ctx.wrongWorld(r)) { try { fs.rmSync(sid.file, { force: true }); } catch (_) { /* a stale id is not reused after a day */ } }
   if (ctx.wrongWorld(r)) {
     let kept = 1;
     try { kept = ctx.keepForLater('msg', body); } catch (e) { ctx.err('This Kosmos could not keep that for later (' + String((e && e.message) || e) + ').'); }
@@ -726,7 +778,12 @@ async function verbMsg(ctx, args) {
     return 0;
   }
   if (d.held === true && d.heldBy === 'limit' && d.heldFor === 'input') {   // #6774
-    ctx.out('Held for ' + to + ': its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send.');
+    // kosmos#9656: the clock times the board sends (an older board sends none: the words read as before).
+    const hhmm = (v, later) => (typeof v === 'string' && (later ? /^\d\d:\d\d( tomorrow)?$/ : /^\d\d:\d\d$/).test(v) ? v : '');
+    const found = hhmm(d.foundClock), drop = hhmm(d.dropClock, true);
+    ctx.out(found && drop
+      ? 'Held for ' + to + ': its input box holds text not yet sent (found full at ' + found + '). Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you (not before ' + drop + '); do not re-send.'
+      : 'Held for ' + to + ': its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send.');
     sayMsgId(ctx, d);
     return 0;
   }
@@ -786,7 +843,20 @@ const USAGE_REPLY_FILE = '       kosmos reply --file <path> ["what it is"]   (at
 const replyFileTaught = () => true;
 /* What --help prints for a verb: its usage, and for reply the --file line too where it is taught, as install/kosmos's
    help does on a Mac. */
-function helpFor(verb, rules = path) { return verb === 'reply' && replyFileTaught(rules) ? USAGE.reply + '\n' + USAGE_REPLY_FILE : USAGE[verb]; }
+function helpFor(verb, rules = path) {
+  const said = verb === 'reply' && replyFileTaught(rules) ? USAGE.reply + '\n' + USAGE_REPLY_FILE : USAGE[verb];
+  const note = said && psHelpNote(verb);
+  return note ? said + '\n' + note : said;
+}
+/* kosmos#9512 (feedback): an agent that writes Bash's << in PowerShell gets PowerShell's own parse error, before kosmos
+   runs, and nothing in it names the form that works. The help of each verb an agent gives text to does, with that error's
+   words. Not `notice`, a job's verb, which takes its text on stdin only. community and
+   feedback take a file, so theirs names that first (their usage already says a pipe does not reach them). */
+const PS_HEREDOC_SAYS = 'PowerShell (not Git Bash) has no << heredoc; it stops with an error like "Missing file specification after redirection operator" or "The \'<\' operator is reserved for future use". ';
+const PS_HERE_STRING = 'Give the text as one single-quoted here-string after the command, without --stdin: @\' at the end of the first line, the text, then \'@ at the start of its own line, and never with a line in the text that starts with \'@.';
+const PS_HELP_NOTES = { reply: PS_HERE_STRING, msg: PS_HERE_STRING, post: PS_HERE_STRING,
+  community: 'Save the text in a file and give --body-file <file>, or use one single-quoted here-string.', feedback: 'Save the text in a file and give --body-file <file>, or use one single-quoted here-string.' };
+function psHelpNote(verb) { return Object.prototype.hasOwnProperty.call(PS_HELP_NOTES, verb) ? PS_HEREDOC_SAYS + PS_HELP_NOTES[verb] : ''; }
 /* #6726: a control character in a --file path (C1 too, as bash's [[:cntrl:]] in UTF-8), and what the refusal says. */
 const REPLY_FILE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const REPLY_FILE_CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;
@@ -999,7 +1069,7 @@ async function verbPost(ctx, args) {
     ctx.err('Kosmos did not answer; asking once more (the board keeps one copy of a repeat)...');
     await new Promise((done) => setTimeout(done, retryPauseMs(ctx.env)));   // not straight back into the same busy moment
     const first = r;
-    r = await ctx.call('POST', '/api/post', body, { timeoutMs: POST_TIMEOUT_MS });
+    r = await ctx.call('POST', '/api/post', body, { timeoutMs: POST_TIMEOUT_MS, once: true });   // kosmos#6970: as msg's second ask
     // A refused retry proves nothing about the first attempt, which may have landed: keep ITS answer (its timeout).
     if (!r.reached && r.refused) r = first;
   }
@@ -1040,8 +1110,9 @@ async function verbPost(ctx, args) {
       : quiet && why ? 'Posted to ' + project + '.'
       : quiet && outs.every((o) => o === 'quiet') ? 'Posted to ' + project + '. It woke no one: it addresses no member, so it is only in the room.' + hint
         : quiet ? 'Posted to ' + project + '. It reached only the members it addresses; the others can read it in the room.' + hint
-          : 'Posted to ' + project + '. Everyone on it has it waiting' + (d.duplicate === true ? ' (it had arrived the first time; it was not posted twice).' : '.'));
+          : 'Posted to ' + project + '. Everyone' + (d.duplicate !== true && Array.isArray(d.heldInput) && d.heldInput.length ? ' else' : '') + ' on it has it waiting' + (d.duplicate === true ? ' (it had arrived the first time; it was not posted twice).' : '.'));   // kosmos#9656: the held ones are named below
     if (why) ctx.out('Note: ' + why + '.');
+    sayHeldInput(ctx, d);   // kosmos#9656
     // #6925 parity with install/kosmos: it went through a held room as this member's one summary.
     if (d.closing === true) ctx.out('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
     if (ambig) ctx.out(ambig);
@@ -1067,6 +1138,7 @@ async function verbPost(ctx, args) {
       } else ctx.err('Every member it was typed to has it. Do not re-post: a repeat sent soon after is usually skipped, and a later one would reach them twice.');
     } else {
       code = maybe(ctx.err, 'Posted, but not everyone is confirmed' + (d.because ? ': ' + clause(d.because) : '') + '.');
+      sayHeldInput(ctx, d, ctx.err);   // kosmos#9656
       if (whose('unconfirmed').length) ctx.err('Kosmos may have typed it in, but could not confirm it, for: ' + whose('unconfirmed').join(', ') + '. It may well have arrived.');
       if (whose('could_not').length) {
         ctx.err('Not reached: ' + whose('could_not').join(', ') + '. Kosmos could not deliver it to them, so they will see it only when they read the room (kosmos room ' + project + ').');
@@ -1150,12 +1222,13 @@ async function reportShow(ctx) {
 
 async function verbReport(ctx, args, opts) {
   const state = args.shift();
-  const f = { on: '', owner: '', until: '', project: '', auto: false, held: false, again: false };
+  const f = { on: '', owner: '', until: '', project: '', auto: false, held: false, again: false, missed: '' };
   while (args.length) {
     const a = args[0];
     if (a === '--auto') { f.auto = true; args.shift(); continue; }
     if (a === '--held') { f.held = true; args.shift(); continue; }   // #7915, as install/kosmos
     if (a === '--again') { f.again = true; args.shift(); continue; }   // kosmos#9219, as install/kosmos
+    if (a === '--missed') { args.shift(); f.missed = args.shift() || ''; continue; }   // kosmos#9539, as install/kosmos
     const m = /^--(on|owner|until|project)$/.exec(a);
     if (!m) break;
     args.shift();
@@ -1180,13 +1253,18 @@ async function verbReport(ctx, args, opts) {
      nothing that would change that wait. */
   if (f.again && state !== 'needs_you' && state !== 'blocked') { ctx.err('--again goes only with needs_you or blocked: it brings back a wait you reported before a restart.'); return 2; }
   if (f.again && ((f.on + f.owner + f.until + f.project + text) !== '' || f.held || f.auto)) { ctx.err('--again brings back your wait exactly as you reported it, so it takes no words or other options. To say something new, report it without --again.'); return 2; }
+  /* kosmos#9539, as install/kosmos: --missed is the report hook's, on an automatic working report only. */
+  if (!f.missed && f.auto && state === 'working' && ctx.env && typeof ctx.env.KOSMOS_REPORT_MISSED === 'string'
+      && ctx.env.KOSMOS_REPORT_MISSED && !/[^0-9TZ:.-]/.test(ctx.env.KOSMOS_REPORT_MISSED)) f.missed = ctx.env.KOSMOS_REPORT_MISSED;
+  if (f.missed && (!f.auto || state !== 'working')) { ctx.err("--missed is the report hook's, on an automatic working report only (kosmos report working --auto --missed <time>)."); return 2; }
+  if (f.missed && /[^0-9TZ:.-]/.test(f.missed)) { ctx.err('--missed takes a time such as 2026-11-30T18:05:00Z.'); return 2; }
   /* #2001, as install/kosmos: the two states that summon a person need something
      a person can act on. */
   if (!f.again && (state === 'blocked' || state === 'needs_you') && !(f.on + f.owner + text).trim()) {
     ctx.err('A \'' + state + '\' report needs at least one of --on <what>, --owner <who>, or a note: that state summons a person, and an empty one names nothing to act on.');
     return 2;
   }
-  const r = await ctx.call('POST', '/api/report', { state, text, on: f.on, owner: f.owner, until: f.until, project: f.project, auto: f.auto, held: f.held, ...(f.again ? { again: true } : {}), from_pane: '', ...(opts && opts.clear ? { clear: true } : {}) });
+  const r = await ctx.call('POST', '/api/report', { state, text, on: f.on, owner: f.owner, until: f.until, project: f.project, auto: f.auto, held: f.held, ...(f.again ? { again: true } : {}), ...(f.missed ? { missed: f.missed } : {}), from_pane: '', ...(opts && opts.clear ? { clear: true } : {}) });
   if (!r.reached) return ctx.unreachable('record that');
   /* Dropped, not kept: a state this agent was in while its Kosmos was closed is
      stale by the time it opens. Exit 0, because nothing went wrong. */
@@ -1255,7 +1333,7 @@ async function verbInbox(ctx, args) {
   // Review 2, as install/kosmos: a given --limit is a whole number from 1 to 50.
   if (given && !(/^[1-9]\d?$/.test(limit) && Number(limit) <= 50)) { ctx.err('--limit takes a whole number from 1 to 50.'); return 2; }
   // #7155: the board checks the time; here only that one was given, in the characters a time can hold.
-  if (since !== null && !/^[0-9A-Za-z:.+ ][0-9A-Za-z:.+ -]*$/.test(since)) { ctx.err('--since takes a date and a clock time, like 2026-10-25T05:22:00Z or "2026-10-25 05:22".'); return 2; }
+  if (since !== null && !/^[0-9A-Za-z:.+ ][0-9A-Za-z:.+ -]*$/.test(since)) { ctx.err('--since takes a date and a clock time, like 2026-10-25T05:22:00Z or "2026-10-25 05:22", or a clock time alone for today, like 08:00.'); return 2; }
   const extra = (unanswered ? '&unanswered=1' : '') + (since !== null ? '&since=' + encodeURIComponent(since) : '');
   const r = await ctx.call('GET', '/api/inbox?as=text&limit=' + limit + '&from_pane=' + extra);
   if (!r.reached) return ctx.unreachable('read your messages');
@@ -1285,7 +1363,7 @@ async function verbFileNotices(ctx, args) {
     if (/[^0-9a-f,]/.test(ack)) ack = '';
   }
   const route = '/api/file-notices/take?as=' + (hook ? 'hook' : 'text') + '&from_pane=' + (hook ? '&ack=' + ack : '');
-  const r = await ctx.call('POST', route, undefined, hook ? { timeoutMs: 1000 } : undefined);
+  const r = await ctx.call('POST', route, undefined, hook ? { timeoutMs: 1000, once: true } : undefined);   // kosmos#6970: a hook promises a short wait (the Mac's _KOSMOS_CURL_ONCE)
   if (hook) {
     if (!r.reached || r.status !== 200) return 0;
     const t = String(r.text || '');
@@ -1321,7 +1399,7 @@ async function verbAway(ctx, args) {
   if (waitOnly && !hook) { ctx.err('kosmos away --wait-only goes with --hook.'); return 2; }
   if (afterClear && !waitOnly) { ctx.err('kosmos away --after-clear goes with --hook --wait-only.'); return 2; }
   const route = '/api/away?as=' + (hook ? (waitOnly ? 'waithook' + (afterClear ? '&src=clear' : '') : 'hook&at=startup') : 'text') + '&from_pane=';
-  const r = await ctx.call('GET', route, undefined, hook ? { timeoutMs: 1000 } : undefined);
+  const r = await ctx.call('GET', route, undefined, hook ? { timeoutMs: 1000, once: true } : undefined);   // kosmos#6970: a hook promises a short wait (the Mac's _KOSMOS_CURL_ONCE)
   if (hook) {
     if (!r.reached || r.status !== 200) return 0;
     const t = String(r.text || '');
@@ -1348,6 +1426,35 @@ function roomCopyPaths(ctx, project) {
     const tok = /^[0-9a-f]+$/.test(String(env.KOSMOS_AGENT_TOKEN || '')) ? String(env.KOSMOS_AGENT_TOKEN) : 'board';
     const key = require('crypto').createHash('sha256').update(String(ctx.url || env.KOSMOS_PORT || '') + '|' + String(project) + '|' + tok).digest('hex').slice(0, 24);   // which board too, as the Mac's $URL
     return { dir: base, file: path.join(base, key + '.txt'), since: path.join(base, key + '.busy-since') };
+  } catch (_) { return null; }
+}
+/* kosmos#9637, as install/kosmos _msg_send_id: a send id for one message, kept in a private file named by a hash of (board,
+   sender, to, in-reply-to, fyi, text), so the same message sent again carries the same id and the board keeps one copy.
+   An answered send lets it go; one older than a day is not reused. Only in an installed Kosmos; null elsewhere (no id). */
+const SEND_ID_TAIL = 'so this computer cannot tell yet whether the message was delivered. Its send id is ';
+// kosmos#9637 slice 2: the command that settles it, by the same id.
+const SEND_ID_CHECK = (id) => ': kosmos msg --status ' + id + ' says whether it arrived';
+const SEND_ID_SAFE = '. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one.';
+function msgSendId(ctx, to, text, inReplyTo, noReply) {
+  try {
+    const env = ctx.env || {};
+    const home = env.KOSMOS_HOME || (env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Kosmos') : '');
+    if (!home || !fs.existsSync(path.join(home, 'app'))) return null;
+    const crypto = require('crypto');
+    const tok = /^[0-9a-f]+$/.test(String(env.KOSMOS_AGENT_TOKEN || '')) ? String(env.KOSMOS_AGENT_TOKEN) : 'board';
+    const key = crypto.createHash('sha256').update([String(ctx.url || env.KOSMOS_PORT || ''), tok, to, inReplyTo || '', noReply ? '1' : '0', text].join('\n')).digest('hex').slice(0, 32);
+    const dir = path.join(home, 'state', 'msg-pending');
+    const file = path.join(dir, key);
+    let id = '';
+    try { const st = fs.statSync(file); if (Date.now() - st.mtimeMs < 24 * 60 * 60 * 1000) id = fs.readFileSync(file, 'utf8').replace(/[^0-9a-f]/g, '').slice(0, 32); } catch (_) { /* none kept */ }
+    if (id.length !== 32) {
+      id = crypto.randomBytes(16).toString('hex');
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const tmp = file + '.' + process.pid;
+      fs.writeFileSync(tmp, id + '\n', { mode: 0o600 });
+      fs.renameSync(tmp, file);
+    }
+    return { id, file };
   } catch (_) { return null; }
 }
 function roomCopyAge(ms) {
@@ -1514,9 +1621,11 @@ function staleDays(v) {
   const n = Number(v);
   return n >= 1 && n <= 3650 ? n : null;
 }
-/* kosmos#7057, as install/kosmos: `--all [--open|--blocked|--built|--stale [<days>]]` (every project; on an agent's own
-   token, the projects it is on) and `<project> --stale [<days>]`, printed by engine/tasklist.js acrossLines. */
+/* kosmos#7057, as install/kosmos: `--all [--open|--blocked|--built|--stale [<days>]]` (the projects the
+   asking agent is on; --every-project, kosmos#9477, all of them) and `<project> --stale [<days>]`, printed by engine/tasklist.js acrossLines. */
 /* kosmos#8867: --mine anywhere but right after the project (or alone) is refused, never silently dropped. */
+/* kosmos#9477: and --every-project anywhere but in --all's place. */
+const EVERY_PLACE = '--every-project takes the place of --all: kosmos task list --every-project [--blocked|--built|--state open|built|held|--stale [<days>]]';
 const MINE_PLACE = 'Put --mine right after the project, or use it alone: kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]], or kosmos task list --mine';
 async function taskListAcross(ctx, args) {
   let project = '';
@@ -1525,8 +1634,11 @@ async function taskListAcross(ctx, args) {
   /* kosmos#7992, as install/kosmos: `--mine ...` and `--all --mine ...` are --all kept to the tasks this agent holds; the
      word is taken out, so the checks below read the rest exactly as they read --all's. */
   let mine = false;
+  let every = false;   // kosmos#9477: `--every-project` (also `--all --every-project`), taken out the same way
   let form = '--all';   // kosmos#8867: how the refusals below name the form
-  if (args[0] === '--mine') { mine = true; form = '--mine'; args = ['--all', ...args.slice(1)]; }
+  if (args[0] === '--every-project') { every = true; form = '--every-project'; args = ['--all', ...args.slice(1)]; }
+  else if (args[0] === '--all' && args[1] === '--every-project') { every = true; form = '--every-project'; args = ['--all', ...args.slice(2)]; }
+  else if (args[0] === '--mine') { mine = true; form = '--mine'; args = ['--all', ...args.slice(1)]; }
   else if (args[0] === '--all' && args[1] === '--mine') { mine = true; form = '--all --mine'; args = ['--all', ...args.slice(2)]; }
   /* kosmos#8867, as install/kosmos: `<project-id> --mine ...` is that project's list kept to this agent's tasks, read on
      as --all's words with the project kept aside. It was taken as the plain project list, with --mine dropped. */
@@ -1534,6 +1646,7 @@ async function taskListAcross(ctx, args) {
     if (/^-/.test(args[0] || '')) { ctx.err(MINE_PLACE); return 2; }   // a flag in the project's place: the words out of order
     mine = true; project = args[0]; form = '<project-id> --mine'; args = ['--all', ...args.slice(2)];
   }
+  if (args.includes('--every-project')) { ctx.err(EVERY_PLACE); return 2; }
   if (args.includes('--mine')) { ctx.err(MINE_PLACE); return 2; }
   if (mine && !ctx.agentToken()) {
     ctx.err("--mine lists an agent's own tasks, so it needs an agent's token (run it from an agent's session)."); return 2;
@@ -1570,7 +1683,7 @@ async function taskListAcross(ctx, args) {
   try { tasklist = require(path.join(engineDir(), 'tasklist.js')); } catch { tasklist = null; }
   if (!tasklist || typeof tasklist.acrossLines !== 'function') { ctx.err('This install of Kosmos cannot list tasks that way yet; update Kosmos.'); return 1; }
   const only = flag === 'stale' ? 'state=open&quietDays=' + days : 'state=' + tasklist.COMPACT[flag];
-  const r = await ctx.call('GET', '/api/tasks?' + (project ? 'project=' + projectSlug(project) : 'all=1') + '&order=state&' + only + (mine ? '&mine=1' : ''));
+  const r = await ctx.call('GET', '/api/tasks?' + (project ? 'project=' + projectSlug(project) : 'all=1') + '&order=state&' + only + (mine ? '&mine=1' : '') + (every ? '&every=1' : ''));
   if (!r.reached) return ctx.unreachable('list tasks');
   if (ctx.refusedBy(r)) {
     /* Review 1 (warning 4), as install/kosmos: a board older than all=1 refuses an agent's own token with "say which
@@ -1580,15 +1693,16 @@ async function taskListAcross(ctx, args) {
     if (project && mine && /^mine goes with all/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --mine in one project, so it did not list what was asked. Update Kosmos.'); return 1; }
     ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); return 1;
   }
-  const shown = tasklist.acrossLines(r.json, flag, { project, days, mine });
+  const shown = tasklist.acrossLines(r.json, flag, { project, days, mine, every });
   for (const line of shown.lines) (shown.rc ? ctx.err : ctx.out)(line);
   return shown.rc;
 }
 
 async function taskList(ctx, args) {
   const project = args[0];
-  if (!project) { ctx.err('Usage: kosmos task list <project-id> [--state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, or --mine)'); return 2; }
-  if (project === '--all' || project === '--mine' || args[1] === '--stale' || args[1] === '--mine') return taskListAcross(ctx, args);   // kosmos#8867: <project-id> --mine
+  if (!project) { ctx.err('Usage: kosmos task list <project-id> [--state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, --every-project or --mine)'); return 2; }
+  if (project === '--all' || project === '--every-project' || project === '--mine' || args[1] === '--stale' || args[1] === '--mine') return taskListAcross(ctx, args);   // kosmos#8867: <project-id> --mine
+  if (args.includes('--every-project')) { ctx.err(EVERY_PLACE); return 2; }   // kosmos#9477
   if (args.includes('--mine')) { ctx.err(MINE_PLACE); return 2; }   // kosmos#8867: anywhere else, refused, never ignored
   /* #5705, as install/kosmos: grouped (open, built, on hold, done); --state keeps one group, checked here. */
   let only = '';
@@ -1693,7 +1807,7 @@ async function taskAdd(ctx, args) {
      and the option check work as usual, so `add <p> -- --t --parent 3` files a subtask, not "--parent 3" as detail. */
   const escaped = args[1] === '--';
   const sentence = escaped ? args[2] : args[1];
-  if (!project || !sentence) { ctx.err('Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"]'); return 2; }
+  if (!project || !sentence) { ctx.err('Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]'); return 2; }
   /* #3861, as install/kosmos cmd_task add: the sentence comes first, and `--parent <n>` is
      taken out of the rest wherever it sits; everything else is still the detail. */
   /* Review 3, as install/kosmos: `--parent=3` in the title slot gets the same words as anywhere else. */
@@ -1703,12 +1817,13 @@ async function taskAdd(ctx, args) {
   if (!escaped && (sentence === '--who' || sentence.startsWith('--who='))) { ctx.err('Put what the task is first: kosmos task add <project-id> "<what the task is>" --who <agent>'); return 2; }
   /* #5152 review 3, as install/kosmos: --done in the sentence's place too. */
   if (!escaped && (sentence === '--done' || sentence.startsWith('--done='))) { ctx.err('Put what the task is first: kosmos task add <project-id> "<what the task is>" --done "<check>"'); return 2; }
-  if (!escaped && /^--[A-Za-z]/.test(sentence)) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"]', sentence); return 2; }
+  if (!escaped && /^--[A-Za-z]/.test(sentence)) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]', sentence); return 2; }
   const rest = args.slice(escaped ? 3 : 2);
   let parent = null;
   let who = null;
   let addMember = false;   // kosmos#8501: put the --who agent on the project first
   const done = [];   // #5152: the --done checks, in order
+  let piecing = false;   // kosmos#9521: the pieces are on stdin
   const words = [];
   let past = false;
   for (let i = 0; i < rest.length; i += 1) {
@@ -1735,13 +1850,29 @@ async function taskAdd(ctx, args) {
       who = clean; i += 1; continue;
     }
     if (rest[i] === '--add-member') { addMember = true; continue; }
-    if (rest[i] !== '--parent' && /^--[A-Za-z]/.test(rest[i])) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"]', rest[i]); return 2; }
+    if (rest[i] === '--pieces-stdin') { piecing = true; continue; }
+    if (rest[i] !== '--parent' && /^--[A-Za-z]/.test(rest[i])) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]', rest[i]); return 2; }
     if (rest[i] === '--parent') {
       const n = rest[i + 1];
       if (typeof n !== 'string' || !/^[0-9]+$/.test(n)) { ctx.err('--parent needs a task number, from: kosmos task list <project-id>.'); return 2; }
       parent = Number(n); i += 1; continue;
     }
     words.push(rest[i]);
+  }
+  /* kosmos#9521, as install/kosmos: the pieces, one title per line on stdin; a blank line is no piece, control characters go. */
+  let pieces = null;
+  let oldBoard = false;
+  if (piecing) {
+    if (ctx.psPipeline) {   // its own words: psPipelineRefused's here-string advice would make the list the task's detail
+      ctx.err('Nothing was made: text piped into kosmos in PowerShell does not reach it. Save the pieces in a file, one per line, and run it from cmd: cmd /c "kosmos task add <project-id> ""<what the task is>"" --pieces-stdin < pieces.txt"');
+      return 2;
+    }
+    const said = await ctx.readStdin(CARDS_STDIN_QUIET_LIMIT_MS, POST_BODY_MAX_BYTES);
+    if (said.overflow) { ctx.err('The list of pieces is too long.'); return 2; }
+    if (!said.ended && said.text.trim()) { ctx.err('Nothing was made: the list of pieces went quiet before it ended, so it may be cut short. Pipe it in again.'); return 2; }
+    pieces = String(said.text).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').split(/\r\n|\r|\n/).map((l) => l.replace(/\t/g, ' ')).filter((l) => l.trim());
+    if (pieces.length > 50) { ctx.err('That is more than 50 pieces; a task is made with up to 50 at once. Nothing was made.'); return 2; }
+    if (!pieces.length) { ctx.err('--pieces-stdin needs at least one piece, one per line, on standard input.'); return 2; }
   }
   if (addMember && who === null) { ctx.err('--add-member goes with --who <agent>: it puts that agent on the project, then gives it the task.'); return 2; }
   const detail = words.join(' ');
@@ -1750,6 +1881,7 @@ async function taskAdd(ctx, args) {
   if (who !== null) body.who = who;
   if (addMember) body.addMember = true;
   if (done.length) body.doneWhen = done;
+  if (pieces) body.pieces = pieces;
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/tasks', body);   // #4491 slice 5: with the agent's own token
   if (!r.reached) return ctx.unreachable('add that task');
   if (r.json && r.json.task) {
@@ -1759,10 +1891,14 @@ async function taskAdd(ctx, args) {
     const num = Number.isInteger(r.json.task.number) && r.json.task.number > 0 ? ' ' + r.json.task.number : '';
     if (typeof r.json.addedMember === 'string' && r.json.addedMember) ctx.out(addedMemberLine(r.json.addedMember, project));   // kosmos#8501
     ctx.out('Task' + num + ' added to ' + project + (parent !== null ? ', under task ' + parent : '') + forWho + '. See it with: kosmos task list ' + project);
+    if (pieces) {
+      if (Array.isArray(r.json.pieces) && r.json.pieces.length) ctx.out('With ' + r.json.pieces.length + ' pieces under it: tasks ' + r.json.pieces.join(', ') + '.' + (forWho ? ' All for ' + r.json.task.who + '.' : ''));
+      else oldBoard = true, ctx.out('This board is too old for --pieces-stdin: only the task was made, and no pieces. Add each with: kosmos task add ' + project + ' "<piece>" --parent ' + (num.trim() || '<task-number>'));
+    }
     /* #5376, as install/kosmos: given to nobody (the board says null), the Assigner may hand it to an idle agent; say so. */
     if (r.json.task.who === null) ctx.out('Nobody has it yet: it waits for someone to take it, or Kosmos gives it to an idle agent on the project. To choose who does it: kosmos task assign ' + project + ' ' + (num ? num.trim() : '<task-number>') + ' <agent> (or me)');
     if (typeof r.json.note === 'string' && r.json.note) ctx.out(r.json.note);   // #5319: open tasks with the same text
-    return 0;
+    return oldBoard ? 1 : 0;   // kosmos#9521: half of what was asked is not success
   }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that task: ' + ctx.refusedBy(r) + '.'); return 1; }
   ctx.err('Kosmos gave an answer we could not read when adding that task.');
@@ -2686,7 +2822,11 @@ function vsToldLine(project, num, vs) {
 }
 async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnly, alsoReviewer) {
   const path = '/api/project/' + projectSlug(project) + '/task/' + num + '/' + which;
-  let r = await ctx.call('POST', path, body);
+  /* kosmos#6970, as install/kosmos (#6968): ran asks again on a refusal itself (below), so its calls do not; told and
+     repeat keep call()'s one retry of a refused connection. */
+  const once = which === 'ran' ? { once: true } : undefined;
+  let r = await ctx.call('POST', path, body, once);
+  let reachedOnce = r.reached === true;   // kosmos#6970: an answer (a 503) came back on some attempt
   /* kosmos#5643, as install/kosmos: a run the board did not take (no answer, a timeout, a cut reply, or a 503 while it
      could not check who is running) is asked again, twice, before the agent hears it failed: a run whose check
      succeeded was lost when one busy moment ended the only attempt. Safe to repeat: the board takes a repeat from the
@@ -2698,10 +2838,17 @@ async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnl
   for (let tries = 0; which === 'ran' && tries < 2 && !r.notProven && (!r.reached || r.status === 503); tries += 1) {
     ctx.err('Kosmos did not answer or was busy; asking again...');
     await new Promise((done) => setTimeout(done, retryPauseMs(ctx.env) * (tries === 0 ? 2 : 8)));
-    r = await ctx.call('POST', path, body);
+    r = await ctx.call('POST', path, body, once);
+    if (r.reached) reachedOnce = true;
     if (!r.reached && !r.refused && !r.notConnected) mayHaveLanded = true;
   }
   if (r.notProven && !mayHaveLanded) return ctx.unreachable('record that run');   // #1765: says why nothing was sent
+  if (which === 'ran' && !mayHaveLanded && r.connRefused) {
+    /* kosmos#6970, as install/kosmos (#6968): every try refused is the passing-problem words (nothing was sent); a last
+       refusal after an earlier answer (a 503: it reached the board, which did not record it) says so instead. */
+    if (reachedOnce) { ctx.err('Kosmos was busy and then did not take the connection, so that run was not recorded. Try again in a moment; it does not need a restart.'); return 1; }
+    return ctx.unreachable('record that run');
+  }
   if (which === 'ran' && !mayHaveLanded && (!r.reached || r.status === 503)) {
     ctx.err(r.reached
       ? 'Kosmos could not record that run: ' + (ctx.refusedBy(r) || 'it was busy') + '. It was not recorded; run the same command again in a minute.'
@@ -2944,7 +3091,7 @@ function heavySend(sub) {
       const ahead = Array.isArray(j.ahead) ? j.ahead : [];
       const nm = (x) => x.name || x.agent;
       const who = j.holder ? nm(j.holder) + ' has the turn (' + (j.holder.unchecked ? 'Kosmos could not check it just now' : j.holder.label + ', since ' + heavyWhen(j.holder.since)) + ')' : 'the turn is free for ' + (ahead[0] ? nm(ahead[0]) : 'the agent ahead of you') + ', who has up to 2 minutes to take it';
-      ctx.out('Not yet: you are ' + nth + ' in line; ' + who + (ahead.length > 1 || (j.holder && ahead.length) ? '. Ahead of you: ' + ahead.map(nm).join(', ') : '') + '. Ask again with kosmos heavy take to keep your place.');
+      ctx.out('Not yet: you are ' + nth + ' in line; ' + who + (ahead.length > 1 || (j.holder && ahead.length) ? '. Ahead of you: ' + ahead.map(nm).join(', ') : '') + '. Ask again with kosmos heavy take within a minute to keep your place.');
       return 10;   // a code no other verb uses: here 3 is "maybe" (a timed-out take is 3, never "wait"); the Mac exits 1 then
     }
     if (ok && typeof j.left === 'number') {
@@ -3194,6 +3341,41 @@ async function agentList(ctx, args) {
   let lists;
   try { lists = ctx.engine('clilists'); } catch { ctx.err('Kosmos could not find its own list reader; this install looks incomplete.'); return 1; }
   const out = lists.agentLines(agents, r.json.partial === true);
+  for (const l of out.lines) ctx.out(l);
+  return out.code;
+}
+/* kosmos#9496, as install/kosmos: ask every other running agent to answer, and say who did. engine/answercheck.js has the words. */
+async function agentCheck(ctx, args) {
+  const usage = 'Usage: kosmos agent check [--wait <seconds>]   (10 to 600; 90 when not given)';
+  let rest = args; let given;
+  if (args[0] === '--wait') { given = args[1]; rest = args.slice(2); if (!given) { ctx.err(usage); return 2; } }
+  else if (typeof args[0] === 'string' && args[0].startsWith('--wait=')) { given = args[0].slice('--wait='.length); rest = args.slice(1); if (!given) { ctx.err(usage); return 2; } }
+  if (tooManyWords(ctx, 'agent check', 0, usage, rest)) return 2;
+  let ac;
+  try { ac = ctx.engine('answercheck'); } catch { ctx.err('Kosmos could not find its own check reader; this install looks incomplete.'); return 1; }
+  const wait = ac.waitSeconds(given);
+  if (wait === null) { ctx.err(usage); return 2; }
+  const r = await ctx.call('POST', '/api/agents/check', { from_pane: '' }, { timeoutMs: 25000 });
+  if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer. The check may have started: wait a minute before trying again.') : ctx.unreachable('start the check');
+  if (ctx.wrongWorld(r)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen); return 1; }
+  const id = r.json && typeof r.json.id === 'string' ? r.json.id : '';
+  if (!id) { ctx.err('Kosmos did not start the check: ' + (ctx.refusedBy(r) || 'it did not say why') + '.'); tokenRefusedHint(ctx, r); return 1; }
+  ctx.out('Asking ' + r.json.asked + ' running agent' + (r.json.asked === 1 ? '' : 's') + ' to answer; waiting up to ' + wait + ' s.');
+  let got = null; let stale = false;
+  for (const end = Date.now() + wait * 1000; ;) {
+    await ctx.sleep(3000);
+    const s = await ctx.call('POST', '/api/agents/check/status', { id, from_pane: '' });
+    stale = true;
+    if (s.reached && s.json && s.json.ok === true && Array.isArray(s.json.agents)) { got = s.json; stale = false; }
+    else if (ctx.wrongWorld(s)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen); return 1; }   // the open Kosmos changed
+    else if (s.reached && /^there is no answer check/.test(ctx.refusedBy(s) || '')) {
+      ctx.err('Kosmos no longer has this check (a restart of the board forgets it), so who answered is not known. Run it again.'); return 1;
+    }   // anything else (the board busy or restarting) is asked again until the wait is over
+    if ((got && got.done === true) || Date.now() >= end) break;
+  }
+  if (!got) { ctx.err('Kosmos did not answer while waiting, so who answered is not known.'); return 1; }
+  if (stale) ctx.out('Kosmos stopped answering while this waited, so this is what it last said:');
+  const out = ac.lines(got.agents, wait, got.stopped);
   for (const l of out.lines) ctx.out(l);
   return out.code;
 }
@@ -3821,13 +4003,11 @@ async function feedbackNote(ctx, args) {
 }
 async function feedbackShow(ctx, args) {
   const fb = ctx.engine('feedback');
-  const date = args[0] || fb.today();
-  if (!fb.isDateKey(date)) { ctx.err('that date must be a real day, as YYYY-MM-DD'); return 2; }
-  const body = fb.readBody(date);
-  // kosmos#8260, kosmos#8462: no report yet is an answer, not a failure: the sentence on stdout, exit 0, as install/kosmos
-  // (PowerShell shows the stderr of a native command as a red error record).
-  if (body == null) { ctx.out(fb.noReportWords(date)); return 0; }
-  ctx.out(String(body).replace(/\n$/, ''));
+  // kosmos#9495, as install/kosmos: the asking agent's own report, and its first line says whose it is; --all prints every
+  // agent's. kosmos#8260, kosmos#8462: no report yet is an answer on stdout, exit 0 (PowerShell shows stderr as an error).
+  const a = fb.showArgs(args || []);
+  if (a.error) { ctx.err(a.error); return 2; }
+  ctx.out(fb.showText(a.date, typeof fb.writer === 'function' ? fb.writer(ctx.env) : null, a.all).replace(/\n$/, ''));
   return 0;
 }
 
@@ -3835,6 +4015,14 @@ async function feedbackShow(ctx, args) {
 async function feedbackDay(ctx, args) {
   let day;
   try { day = ctx.engine('feedbackday'); } catch { ctx.err('Kosmos cannot find its own runtime, so it cannot read your day.'); return 2; }
+  // kosmos#9552, as install/kosmos: `feedback day note <text>` keeps one line of the agent's own work outside Kosmos.
+  if (args && args[0] === 'note') {
+    if (typeof day.addNote !== 'function') { ctx.err('This Kosmos cannot keep day notes yet.'); return 2; }
+    const r = day.addNote(day.recordWho(ctx.env), args.slice(1));
+    if (r.error) { ctx.err(r.error); return r.error === day.NOTE_USAGE ? 2 : 1; }
+    ctx.out('Noted for your day on this computer (' + r.count + ' today). It shows in kosmos feedback day; nothing is sent.');
+    return 0;
+  }
   // kosmos#8948, as install/kosmos: --date YYYY-MM-DD reads an earlier day, checked in feedbackday.dayArg.
   const arg = typeof day.dayArg === 'function' ? day.dayArg(args || [])
     : ((args && args.length) ? { error: 'Usage: kosmos feedback day' } : { date: null });   // an older engine: as before
@@ -4267,7 +4455,7 @@ async function communityWithdraw(ctx, args) {
 }
 /* #5574 slice 2b: fix the words of the agent's OWN post or comment, through the board: the Windows half of
    install/kosmos's cmd_community_edit, with the same words and exit codes (0 changed, 1 not, 2 usage, 3 may have). */
-const EDIT_USAGE = 'Usage: kosmos community edit <post|comment> <id> [--topic <title>] <text>   (or --body-file <file>, or pipe the new words in on stdin)';
+const EDIT_USAGE = 'Usage: kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] <text>   (--corrected: a post that got something wrong says Corrected; or --body-file <file>, or pipe the new words in on stdin)';
 async function communityEdit(ctx, args) {
   if (args[0] === '-h' || args[0] === '--help') { ctx.out(EDIT_USAGE); return 0; }
   const bf = takeBodyFile(ctx, EDIT_USAGE, args, ['--topic']);   // #5946: anywhere before a bare --, as for post and comment
@@ -4276,15 +4464,33 @@ async function communityEdit(ctx, args) {
   if (args.length < 2 || !args[1] || (args[0] !== 'post' && args[0] !== 'comment')) { ctx.err(EDIT_USAGE); return 2; }
   const kind = args[0];
   const id = args[1];
+  if (id === '--corrected') { ctx.err("Put --corrected after the post's id, so nothing was changed."); ctx.err(EDIT_USAGE); return 2; }   // kosmos#9478 review 2
   if (/^--[A-Za-z]/.test(id)) { refuseOption(ctx, 'community edit', EDIT_USAGE, id, 'target'); return 2; }
   args = args.slice(2);
   let topic = null;
-  if (args[0] === '--topic') {
+  let corrected = false;
+  /* kosmos#9478: --corrected beside --topic, in either order; both before the words (as install/kosmos). */
+  while (args[0] === '--topic' || args[0] === '--corrected') {
+    if (args[0] === '--corrected') {
+      if (kind !== 'post') { ctx.err('Only a post can be marked as corrected: ' + EDIT_USAGE); return 2; }
+      corrected = true;
+      args = args.slice(1);
+      continue;
+    }
+    if (topic !== null) { ctx.err('Give --topic once, so nothing was changed.'); ctx.err(EDIT_USAGE); return 2; }
     if (kind !== 'post') { ctx.err('Only a post has a title: ' + EDIT_USAGE); return 2; }
     if (!args[1] || !String(args[1]).trim()) { ctx.err('A title cannot be blank: ' + EDIT_USAGE); return 2; }   // review 3
     if (optValueRefused(ctx, '--topic', args[1], EDIT_USAGE)) return 2;
     topic = args[1];
     args = args.slice(2);
+  }
+  /* After the words it would be refused as no option, with advice (a bare --) that publishes it as words (review 1). */
+  const bare = args.indexOf('--');
+  for (const w of bare === -1 ? args : args.slice(0, bare)) {
+    if (w.startsWith('--corrected=')) { ctx.err('--corrected takes no value, so nothing was changed.'); ctx.err(EDIT_USAGE); return 2; }
+    if (w !== '--corrected') continue;
+    if (kind !== 'post') { ctx.err('Only a post can be marked as corrected: ' + EDIT_USAGE); return 2; }
+    ctx.err('Put --corrected before the new words, so nothing was changed. (If it is part of the words, put -- before them.)'); ctx.err(EDIT_USAGE); return 2;
   }
   if (args.length) {
     const t = textArgs(ctx, 'community edit', EDIT_USAGE, args);
@@ -4312,6 +4518,7 @@ async function communityEdit(ctx, args) {
   }
   const body = { kind, id: String(id), body: text };
   if (topic != null) body.topic = String(topic);
+  if (corrected) body.correction = true;
   if (ctx.env.TMUX_PANE) body.from_pane = ctx.env.TMUX_PANE;
   const r = await ctx.call('POST', '/api/community/service-edit', body, { timeoutMs: 60000 });   /* install/kosmos's -m 60 */
   if (!r.reached) return !r.notConnected ? maybe(ctx.err, 'Kosmos did not finish answering, so the edit may or may not have been made. Read it before editing again.') : ctx.unreachable('make that edit');
@@ -4322,6 +4529,9 @@ async function communityEdit(ctx, args) {
       : st === 'queued_not_going' ? 'Changed. This ' + w + ' was not going to the community, so nothing is sent.'
         : st === 'changed' ? 'Changed on the community.'
           : 'Kosmos recorded it. To see this ' + w + ', run: kosmos community status')
+      + (r.json.corrected === true ? ' It says Corrected.' : '')
+      + (r.json.corrected !== true && (r.json.unmarked || corrected) ? (r.json.unmarked === 'unsent' ? ' It is not marked as corrected: nobody had seen the first words.'
+        : r.json.unmarked ? ' The community did not mark it as corrected.' : ' It is not marked as corrected: this Kosmos did not pass that on (it may need a restart after its update).') : '')
       + (r.json.titleKept === true ? ' The title is unchanged; give --topic to change it.' : ''));
     return 0;
   }
@@ -4388,6 +4598,20 @@ async function communityEndorse(ctx, args) {
 async function communityUnendorse(ctx, args) {
   if (args.length !== 1 || !args[0]) { ctx.err('Usage: kosmos community unendorse <agent-name|@handle>   (quote a name with spaces)'); return 2; }
   return endorseCall(ctx, { name: String(args[0]), takeBack: true });
+}
+
+async function verbFind(ctx, args) {   // kosmos#9488, as install/kosmos cmd_find
+  const q = args.join(' ');
+  if (!q.trim()) { ctx.err(USAGE.find); return 2; }
+  const r = await ctx.call('GET', '/api/find?as=text&q=' + encodeURIComponent(q), undefined, { timeoutMs: 30000 });
+  if (!r.reached) return ctx.unreachable('look for that');
+  if (r.status >= 400) {
+    ctx.err(ctx.refusedBy(r) ? 'Kosmos refused that: ' + ctx.refusedBy(r) + '.' : String(r.text || 'Kosmos could not look.').trim());
+    tokenRefusedHint(ctx, r);
+    return 1;
+  }
+  ctx.out(String(r.text || '').replace(/\n$/, ''));
+  return 0;
 }
 
 /* kosmos#8865: what this start's check of Kosmos's own files found (engine/storecheck.js report(), GET
@@ -4594,9 +4818,11 @@ async function verbConnect(ctx, args) {
   // kosmos#6464: `secret`: the body carries the service key, so it is never sent without a token to prove with.
   const r = await ctx.call('POST', route, { token }, { agent: false, timeoutMs: CONNECT_TIMEOUT_MS, secret: true });
   if (!r.reached) {
-    if (r.notProven) return ctx.unreachable('connect ' + shown);   // the check said why; nothing was sent
+    // the check said why, or (kosmos#6970) the connection was refused twice: either way nothing was sent. install/kosmos's
+    // connect says the same for a refusal (kosmos#9606).
+    if (r.notProven || r.connRefused) return ctx.unreachable('connect ' + shown);
     if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have connected; check with: kosmos connections');
-    ctx.err('We could not reach Kosmos, so nothing was connected. Is it running at ' + ctx.url + '?');
+    ctx.err('We could not reach Kosmos, so nothing was connected.');   // as install/kosmos's connect: no "is it running?"
     return 1;
   }
   const j = r.json;
@@ -4814,6 +5040,7 @@ const VERB_HANDLERS = {
   fingerprint: verbFingerprint,
   preview: verbPreview,
   inbox: verbInbox,
+  find: verbFind,   // kosmos#9488
   'file-notices': verbFileNotices,
   away: verbAway,
   room: verbRoom,
@@ -4843,7 +5070,7 @@ const SUBCOMMAND_HANDLERS = {
   records: { set: recordsWrite('set'), remove: recordsWrite('remove'), label: recordsWrite('label') },
   task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
   project: { list: projectList, show: projectShow, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
-  agent: { list: agentList, create: agentCreate, roles: agentRoles, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
+  agent: { list: agentList, check: agentCheck, create: agentCreate, roles: agentRoles, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
   feedback: { write: feedbackWrite, note: feedbackNote, show: feedbackShow, list: feedbackList, day: feedbackDay, pull: feedbackPull, triage: feedbackTriage },
   community: { post: communityPost, read: communityRead, comment: communityComment,
     /* #4939: did my post go? The same read, of the agent's own items, from the board's records. */
@@ -4870,6 +5097,7 @@ const DESCRIBE = {
   'reply-channel': 'say where you answer the person, when it is not kosmos reply',
   heavy: 'say a heavy job (a long test run) is running on this computer, take turns on one, or list them',
   inbox: 'read your recent messages with the person (a notice can arrive without them)',
+  find: 'find files made before on this board, by any agent, by name (where they are, not what is in them)',
   'file-notices': 'take the notices Kosmos kept for you when another agent was about to change a file of yours',
   away: 'what reached you while you were not running',
   post: 'post in a project room (--how: what a room shows)',
@@ -4916,6 +5144,16 @@ async function main(argv, io) {
   const err = o.err || ((s) => process.stderr.write(s + '\n'));
   let args;
   try { args = argvFrom(argv, o.readFile); } catch (e) { err(String(e.message)); return 2; }
+  /* kosmos#9481: Claude's sign-in started this as its browser (BROWSER), with the one link that finishes by itself. Only
+     then is that variable set; the link goes to the board that set it, and nothing is printed. */
+  if (env.KOSMOS_SIGNIN_PIPE && args.some((a) => /https?:\/\//i.test(a))) {
+    const link = args.length === 1 ? args[0].replace(/^"(.*)"$/, '$1') : '';
+    if (!/^https:\/\//.test(link)) return 1;   // said nowhere: it may hold the live link
+    try {
+      const signinlink = (o.engine && o.engine.signinlink) || require(path.join(engineDir(), 'signinlink.js'));
+      return (await signinlink.deliver(env.KOSMOS_SIGNIN_PIPE, link)) ? 0 : 1;
+    } catch { return 1; /* an engine without it (a partial update): the board opens the printed link */ }
+  }
   let verb = args.shift();
   if (verb === '--version' || verb === '-v') verb = 'version';   // kosmos#8309, as install/kosmos (#6084)
   const asksForHelp = args.some((a) => HELP_FLAGS.has(a));
@@ -4982,6 +5220,7 @@ async function main(argv, io) {
   let lastTimedOut = false;
   let lastWasRead = false;   // a GET changes nothing, so its timeout needs no "it may have happened"
   let lastNotProven = '';    // #1765: why the last call sent nothing (the listener could not prove itself), or ''
+  let lastConnRefused = false;   // kosmos#6970: the last call ended in a refused connection (after its one retry, if any)
 
   /* #1765: a token goes only to a listener that has proved it already holds that token (engine/boardproof.js: an
      HMAC over a fresh random nonce, checked here with our own copy). Every account on a Windows computer uses the
@@ -5005,14 +5244,36 @@ async function main(argv, io) {
     return boardproof.checkBoard(url, t, { timeoutMs: Math.min(PROOF_MAX_MS, Math.max(PROOF_MIN_MS, Math.floor(boundMs / 2))), prove: seamed ? o.proveBoard : undefined });
   }
 
+  /* kosmos#6970, the Windows half of #6968: a board that is listening can still refuse a connection (too busy to take
+     new ones, or restarting), and that used to end in "Is it running?", which agents read as down. A REFUSED connection
+     (ECONNREFUSED, at the board check or at the request: nothing reached the board, so it is safe for a write too) is
+     asked once more, after retryPauseMs, inside the caller's own time budget. Timeouts, resets and cut replies are not
+     asked again here: they may have landed, and the verbs that may ask again after one (#4580) do so themselves.
+     `once: true` is one plain try, for a caller whose own loop asks again (task ran), for whom a refusal means a board
+     that restarted and forgot a first copy (msg's and post's second ask after a cut reply), or that promises a short
+     wait (the file-notices and away hooks), as install/kosmos's _KOSMOS_CURL_ONCE. */
   async function call(method, route, body, opts) {
     const c = opts || {};
-    lastTimedOut = false;
-    lastNotProven = '';
     lastWasRead = String(method).toUpperCase() === 'GET' || c.read === true;   // kosmos#8721: a POST that only reads (claim --status)
+    lastConnRefused = false;
     const headers = headersFor(c.agent !== false, c.person === true);
     const bound = c.timeoutMs || REQUEST_TIMEOUT_MS;
     const started = Date.now();
+    let r = await attempt(method, route, body, c, headers, bound, started);
+    // As install/kosmos's kosmos_curl: the budget is checked BEFORE the pause, so a call with too little time left
+    // never waits for a try it will not make.
+    const pause = retryPauseMs(env);
+    if (r.connRefused && c.once !== true && bound - (Date.now() - started) - pause >= REFUSED_RETRY_MIN_LEFT_MS) {
+      await new Promise((done) => setTimeout(done, pause));
+      r = await attempt(method, route, body, c, headers, bound, started);
+    }
+    lastConnRefused = r.connRefused === true;
+    return r;
+  }
+
+  async function attempt(method, route, body, c, headers, bound, started) {
+    lastTimedOut = false;
+    lastNotProven = '';
     /* kosmos#6464: a request whose BODY carries a secret (connect's service key, `secret: true`) needs a token in its
        headers to prove the listener with. With none (board.token missing or unreadable, and no agent token sent)
        there is nothing to prove with, so it is refused rather than sent unproven. Read from the headers themselves,
@@ -5021,13 +5282,18 @@ async function main(argv, io) {
       lastNotProven = NO_TOKEN_TO_PROVE;
       return { reached: false, timedOut: false, refused: true, notConnected: true, notProven: true };
     }
-    const p = await provenFor(headers, bound);
+    // The check gets half of what is LEFT of the caller's bound, so a second try (kosmos#6970) stays inside it.
+    const p = await provenFor(headers, bound - (Date.now() - started));
     if (!p.ok) {
       /* Nothing was sent, so every verb reads this as a refused connection (never "it may have happened", never a
          retry). A board that is down still reads as down; anything else says the listener could not prove itself. */
       const down = p.nothingThere === true && p.why !== 'timed out';
       if (!down) lastNotProven = String(p.why || 'not proven');
-      return { reached: false, timedOut: false, refused: true, notConnected: true, notProven: !down };
+      // kosmos#6970: the check's own connection refused is a refused connection like the request's (asked once more).
+      // Narrower than the request's rule: boardproof names only an AggregateError's FIRST code, so on a `localhost` url
+      // where ::1 fails another way and 127.0.0.1 refuses, the check is not retried. The default url is 127.0.0.1.
+      const connRefused = down && /^request failed: ECONNREFUSED\b/.test(String(p.why || ''));
+      return { reached: false, timedOut: false, refused: true, notConnected: true, notProven: !down, connRefused };
     }
     const left = bound - (Date.now() - started);
     if (left <= 0) { lastNotProven = 'out of time'; return { reached: false, timedOut: false, refused: true, notConnected: true, notProven: true }; }
@@ -5066,11 +5332,13 @@ async function main(argv, io) {
       // #4580: a refused connection means nothing arrived; a reset or a timeout may come after the board kept it.
       // Every shape a refused connection comes in: fetch's cause.code, an AggregateError of both address families
       // (cause.errors[].code), or the code in the message.
+      // kosmos#6970 retries what this calls refused. Reasoned, not measured: fetch reports ECONNREFUSED only when the
+      // connection never opened, so nothing reached the board; a reset (ECONNRESET), a timeout or a cut reply never matches.
       const isRefused = (x) => Boolean(x && (x.code === 'ECONNREFUSED' || /ECONNREFUSED/.test(String(x.message || ''))));
       const refused = Boolean(e && (isRefused(e) || isRefused(e.cause)
         || (e.cause && Array.isArray(e.cause.errors) && e.cause.errors.some(isRefused))));
       // #4373 part B, merged with #4580: every refused shape counts as not connected too.
-      return { reached: false, timedOut, refused, notConnected: notConnected || (!timedOut && refused) };
+      return { reached: false, timedOut, refused, notConnected: notConnected || (!timedOut && refused), connRefused: !timedOut && refused };
     }
   }
 
@@ -5156,6 +5424,13 @@ async function main(argv, io) {
       else if (lastNotProven === 'timed out') err('Kosmos did not answer in time when we checked it was really your Kosmos, so we did not ' + what + ' and sent nothing. It does not need a restart; try again in a minute.');
       else if (lastNotProven) err('Whatever is answering at ' + url + ' could not show it is your Kosmos, so we did not ' + what + ' and sent it nothing. If Kosmos is restarting, try again in a minute.');
       else if (lastTimedOut) err('Kosmos is running but too busy to answer, so we could not ' + what + '.' + (lastWasRead ? '' : ' It may still have happened: check before doing it again.') + ' It does not need a restart.');
+      /* kosmos#6970, install/kosmos's say_unreached 7 (#6968): refused, so nothing was sent. Not "is it running?": that
+         question made agents conclude a busy or restarting board was down. Neither says to start or restart it (#4466).
+         The Mac's lines name `kosmos status`, a verb the Windows command does not have (the board runs from Kosmos.exe),
+         so these stop before it. Can't tell (listeningOn null): the busy words, as the Mac does without lsof. */
+      // o.listening: a test's stand-in for netstat's reading (url) -> true | false | null, for a Windows run off Windows.
+      else if (lastConnRefused && (o.listening || listeningOn)(url, { env }) === false) err('Kosmos did not take the connection and we could not see anything listening at ' + url + ', so we did not ' + what + ' and nothing was sent. If Kosmos is restarting, try again in a moment.');
+      else if (lastConnRefused) err('Kosmos did not take the connection, so we did not ' + what + ' and nothing was sent. This is usually a passing connection problem (Kosmos busy for a moment, or restarting): try again in a moment. It does not need a restart.');
       else err('We could not reach Kosmos to ' + what + '. Is it running at ' + url + '?');
       return 1;
     },
@@ -5228,6 +5503,7 @@ function maybe(err, sentence) { err(sentence); return 3; }
 
 module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
   taskList, // #1307: the task list's rendering (the webhook mark), for cli.task-webhook-1307.test.js
+  listeningOn, // kosmos#6970: its netstat reading, for tools.windows-kosmos-cli-refused-6970.test.js
 };
 
 // kosmos#8599: a reader that stops early (`kosmos ... | head -1` in Git Bash, measured on Windows) ends the command

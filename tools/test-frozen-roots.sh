@@ -8,7 +8,8 @@
 # instrument this replaces.
 set -u
 FAILS=0
-ok()  { echo "PASS  $1"; }
+PASSES=0
+ok()  { echo "PASS  $1"; PASSES=$((PASSES+1)); }
 bad() { echo "FAIL  $1"; FAILS=$((FAILS+1)); }
 
 TOOL="$(cd "$(dirname "$0")/.." && pwd)/tools/check-frozen-roots.js"
@@ -133,6 +134,165 @@ const N = 3;"
 if [ "$(run inert)" = "0" ]; then ok "an unrelated const is not flagged"
 else bad "flagged a const that resolves no root"; fi
 
+# ---- arm 5b: a statement ends at a `;` with a TRAILING COMMENT (kosmos#9592) ----
+# engine/win32job.js: `const FOLDER_MEMO = { ... };   // note` sat above `function
+# folderRows() {`, which reaches the home folder at CALL time. Keyed on `;` at the very
+# end of the line, the reader ran on into that function and flagged the plain literal.
+fixture trailing_comment "const os = require('os');
+const MEMO = { at: null, world: null };   // kosmos#8417: a note with a ; in it
+function rows() {
+  return os.homedir();
+}"
+if [ "$(run trailing_comment)" = "0" ]; then ok "a plain literal with a trailing comment, above a resolver, is not flagged (#9592)"
+else bad "flagged a plain literal: the reader ran past its statement's end into the next function (#9592)"; fi
+# CONTROL: a const whose OWN initializer calls that resolver, with the same trailing comment, is still flagged.
+fixture trailing_comment_frozen "const os = require('os');
+function rows() {
+  return os.homedir();
+}
+const HOME = rows();   // kosmos#8417: a note"
+if [ "$(run trailing_comment_frozen)" = "1" ]; then ok "CONTROL: a frozen const with a trailing comment is still flagged (#9592)"
+else bad "missed a frozen const with a trailing comment: the fix stopped too early"; fi
+# The trailing comment is not part of the initializer: a comment that NAMES a root does not flag.
+fixture comment_names_root "const os = require('os');
+const N = 3;   // unlike os.homedir(), this resolves nothing"
+if [ "$(run comment_names_root)" = "0" ]; then ok "a root named only in a trailing comment is not flagged (#9592)"
+else bad "a trailing comment was read as the initializer (#9592)"; fi
+# A `;` inside a string, with code after it, does not end the statement.
+fixture semicolon_in_string "const os = require('os');
+const LABEL = 'a;b' + os.homedir();"
+if [ "$(run semicolon_in_string)" = "1" ]; then ok "a ; inside a string does not end the statement early (#9592)"
+else bad "a ; inside a string ended the statement and hid the root after it (#9592)"; fi
+
+# A `//` inside a string before the real end does not end the statement either: a leftmost match would stop
+# at the string's `;` here and miss the root after it.
+fixture slashes_in_string "const os = require('os');
+const HOME = 'x; //' + os.homedir();
+const URL_HOME = 'http://x; //y' + os.homedir();"
+run slashes_in_string >/dev/null
+if grep -q 'const HOME ' "$T/out" && grep -q 'const URL_HOME ' "$T/out"; then ok "a ; and // inside a string do not hide the root after them (#9592)"
+else bad "a string holding ; // ended the statement early and hid a root (#9592)"; fi
+# A block comment opened after the `;` and closed on a later line is a comment, not more initializer.
+fixture block_comment_after "const os = require('os');
+const V = { a: 1 };  /* a note that
+   goes on */
+function r() { return os.homedir(); }"
+if [ "$(run block_comment_after)" = "0" ]; then ok "a block comment opened after the ; is not read as initializer (#9592)"
+else bad "a multi-line block comment after the ; let the reader run on into the next function (#9592)"; fi
+
+# an inner `;` of a function body inside the initializer is not the declaration's end.
+fixture iife_inner_comment "const os = require('os');
+const ROOT = (function () {
+  const base = process.env.X;  // seam
+  return base || os.homedir();
+})();"
+if [ "$(run iife_inner_comment)" = "1" ]; then ok "an eager IIFE whose inner line ends in ; // note is still flagged (#9592)"
+else bad "an inner ; with a comment ended the declaration inside its function body and hid the root (#9592)"; fi
+# code after a block comment that closes on the line is not a trailing comment.
+fixture code_after_block "const os = require('os');
+const A = 'x'; /* c */ + os.homedir()"
+if [ "$(run code_after_block)" = "1" ]; then ok "code after a closed block comment is still read (#9592)"
+else bad "a closed block comment followed by code was read as the statement's end (#9592)"; fi
+# a bracket inside a string (an ANSI escape) does not hold the declaration open into the next lines.
+fixture ansi_string "const os = require('os');
+const RULE = '\x1b[38;5;244m' + 'x';
+function r() { return os.homedir(); }"
+if [ "$(run ansi_string)" = "0" ]; then ok "a [ inside a string does not hold the declaration open (#9592)"
+else bad "an ANSI escape's [ kept the declaration open into the next function (#9592)"; fi
+
+# a quote inside a regex literal or a block comment makes the bracket count untrustworthy; the old
+# rule decides that declaration, so it never runs on into the next function.
+fixture regex_quote "const os = require('os');
+const QUOTES = /['\"]/g;
+function r() { return os.homedir(); }"
+if [ "$(run regex_quote)" = "0" ]; then ok "a regex holding a quote does not hold the declaration open (#9592)"
+else bad "a quote inside a regex kept the declaration open into the next function (#9592)"; fi
+fixture comment_apostrophe "const os = require('os');
+const OPTS = { a: 1, /* don't */ b: 2 };
+function r() { return os.homedir(); }"
+if [ "$(run comment_apostrophe)" = "0" ]; then ok "an apostrophe in a block comment does not hold the declaration open (#9592)"
+else bad "an apostrophe in a block comment kept the declaration open (#9592)"; fi
+# a template literal that continues onto the next line is not ended by a ; // inside it.
+fixture template_span "const os = require('os');
+const HELP = \`usage: run; // see docs
+home is \${os.homedir()}\`;"
+if [ "$(run template_span)" = "1" ]; then ok "a ; // inside a multi-line template does not end it (#9592)"
+else bad "a ; // inside a multi-line template ended the declaration and hid the root (#9592)"; fi
+# a bracket inside a trailing line comment does not count.
+fixture bracket_in_comment "const os = require('os');
+const V = { a: 1 };  // (see below
+function r() { return os.homedir(); }"
+if [ "$(run bracket_in_comment)" = "0" ]; then ok "a bracket inside a trailing comment does not count (#9592)"
+else bad "a bracket inside a trailing comment held the declaration open (#9592)"; fi
+
+# The first line's own `; // note` is not the end while its brackets are open.
+fixture first_line_open "const os = require('os');
+const ROOT = (function () { const b = process.env.X;  // seam
+  return b || os.homedir(); })();"
+if [ "$(run first_line_open)" = "1" ]; then ok "a ; // note on the first line, inside open brackets, is not the end (#9592)"
+else bad "the first line's inner ; ended the declaration inside its brackets and hid the root (#9592)"; fi
+# A regex ending in an escaped slash (\//) is not a comment: the count falls back to the old rule.
+fixture regex_escaped_slash "const os = require('os');
+const A = /^a:\\/\\//.test(process.env.X) || (function () {
+  const b = process.env.Y;  // seam
+  return os.homedir();
+})();"
+if [ "$(run regex_escaped_slash)" = "1" ]; then ok "a regex ending in an escaped slash does not hide the root after it (#9592)"
+else bad "the end of a regex /...\\//, read as a comment, hid a root main catches (#9592)"; fi
+
+# A `; //` inside a string, continued by concatenation, is not the end.
+fixture string_concat "const os = require('os');
+const HELP = 'usage: run; // see docs ' +
+  os.homedir();
+const L = 'x; // y' + os.homedir()"
+run string_concat >/dev/null
+if grep -q 'const HELP ' "$T/out" && grep -q 'const L ' "$T/out"; then ok "a ; // inside a string does not end the declaration (#9592)"
+else bad "a ; // inside a string ended the declaration and hid a root (#9592)"; fi
+# Stray closers in a block comment or a regex do not let an inner ; end an IIFE early.
+fixture stray_closers "const os = require('os');
+const A = x || (function () { /* see a) and b) */
+  const b = process.env.Y;  // seam
+  return os.homedir();
+})();
+const B = /[)\\]]/.test(process.env.X) || (function () {
+  const b = process.env.Y;  // seam
+  return os.homedir();
+})();"
+run stray_closers >/dev/null
+if grep -q 'const A ' "$T/out" && grep -q 'const B ' "$T/out"; then ok "stray closers in a comment or regex do not hide an IIFE's root (#9592)"
+else bad "a stray closer let an inner ; end an IIFE and hid its root (#9592)"; fi
+# A // inside a regex class is not read as a comment that runs the declaration on.
+fixture regex_class_slashes "const os = require('os');
+const RE = /[//]/;
+x = s.replace(/\\]/g, '') + os.homedir();"
+run regex_class_slashes >/dev/null
+if grep -q 'const RE ' "$T/out"; then bad "a // inside a regex class ran the declaration on into the next statement (#9592)"
+else ok "a // inside a regex class does not run the declaration on (#9592)"; fi
+
+# A regex on the first line leaves it to the old rule: its quote or stray closers cannot fool the reader.
+fixture regex_quote_first "const os = require('os');
+const A = /'/.test(s) ? 'a' : 'b; // c' + os.homedir();
+const C = (function () { const r = /[)}]/; const b = z;  // seam
+  return os.homedir();
+})();"
+run regex_quote_first >/dev/null
+if grep -q 'const A ' "$T/out" && grep -q 'const C ' "$T/out"; then ok "a regex on the first line is left to the old rule (#9592)"
+else bad "a regex's quote or stray closers made the first line read as a whole statement and hid a root (#9592)"; fi
+# A template literal on the first line leaves it to the old rule: a backtick inside ${ } is not read.
+fixture template_interp "const os = require('os');
+const A = \`\${'\`; // '}\${os.homedir()}\`;
+const B = \`\${\`x; // \`}\${os.homedir()}\`;"
+run template_interp >/dev/null
+if grep -q 'const A ' "$T/out" && grep -q 'const B ' "$T/out"; then ok "a template literal on the first line is left to the old rule (#9592)"
+else bad "a backtick inside a template's \${ } hid a root main catches (#9592)"; fi
+# Stray closers in regexes on the first line do not balance a real opener and end the line early.
+fixture balanced_by_strays "const os = require('os');
+const A = /[)]/.test(x) || /[)]/.test(y) || (function () { const b = z;  // seam
+  return os.homedir();
+})();"
+if [ "$(run balanced_by_strays)" = "1" ]; then ok "stray closers balancing a real opener do not end the first line early (#9592)"
+else bad "two stray closers balanced an open IIFE to zero and its inner ; ended the declaration (#9592)"; fi
+
 # ---- arm 6: it must TERMINATE ---------------------------------------------
 # The first version of this checker hung for over two minutes on a 2600-line
 # file: `(?:[^;]|\n)*?` where `[^;]` already matches a newline backtracks
@@ -147,5 +307,5 @@ if [ "$ELAPSED" -lt 10 ]; then ok "terminates on a large file (${ELAPSED}s)"
 else bad "took ${ELAPSED}s on 400 lines -- pathological backtracking is back"; fi
 
 echo
-if [ "$FAILS" -eq 0 ]; then echo "ALL PASS (6 arms)"; else echo "$FAILS FAILED"; fi
+if [ "$FAILS" -eq 0 ]; then echo "ALL PASS ($PASSES checks)"; else echo "$FAILS FAILED"; fi
 exit "$FAILS"

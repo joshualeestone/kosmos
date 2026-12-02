@@ -47,7 +47,7 @@ function makeTick(deps) {
     try {
       if (!deps.allowed()) return;
       let roster = null;
-      try { roster = deps.roster(); } catch { roster = null; }
+      try { roster = await deps.roster(); } catch { roster = null; }   // kosmos#9486: the board's read may be a promise (not blocking)
       const now = deps.now ? deps.now() : Date.now();
       /* #8021: this sweep's own passes are taken back once nothing is kept (typed, or aged out with no verdict), or the box
          has stopped reading text. Real failures in the same streak stay, and a line typed but not seen to land is one. */

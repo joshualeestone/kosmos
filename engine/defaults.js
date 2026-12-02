@@ -408,14 +408,14 @@ const LINES = [
   'installed (on a Mac, the folder ~/.local/share/kosmos). It is what',
   'every agent on this computer runs on: a wrong edit stops them all, and the',
   'next update throws any edit away. If you think Kosmos itself has a bug,',
-  'say so and describe it. Do not patch the installed copy, even to fix',
-  'something. Updating Kosmos with its own update or its install line is fine:',
-  'that replaces it whole, which is not an edit.',
+  'say so and describe it. Updating Kosmos with its own update or its install',
+  'line is fine: that replaces it whole, which is not an edit.',
   '',
-  '**To see what an update changed, run `kosmos whats-new`.** It prints the',
-  'newest version\'s notes, or with `--since <the version you were on>` every',
-  'note after it. A note marked for it says you need a restart to get that fix;',
-  'an unmarked note says nothing either way.',
+  '**To see what an update changed, run `kosmos whats-new`** (newest notes;',
+  '`--since <your old version>` for more). A fix marked for a restart reaches',
+  'you only after one; an unmarked note says nothing either way. **Before a',
+  'long test or build**, see `kosmos heavy`; run the job once `kosmos heavy',
+  'take "<what>"` says it is your turn, and end with `kosmos heavy release`.',
   '',
   ...onlyOn(['darwin'], [
     '### When your work reaches outside your own folder',
@@ -1344,8 +1344,27 @@ function block() {
  *     agreement-only" is pinned so agents expect the refusal) and P2 (the browser mechanics need a guide verb).
  *     WEAKEST PREMISE, NAMED: that an agent asked to hold questions reads `kosmos report --help` before using
  *     `--held`; the flag is named, so a wrong guess costs one refused or plain report, not a buzz.
+ * 63. kosmos#9551 (agent feedback, 11-30: agents asked for `kosmos heavy`, which ships, because nothing they read
+ *     named it). The `kosmos whats-new` paragraph in "Kosmos itself is not yours to edit" is said in fewer words and
+ *     names `kosmos heavy`, `kosmos heavy take` and `kosmos heavy release` before a long test or build: run the job
+ *     once `take` says it is your turn (its output starts "Your turn:"; with someone ahead it keeps your place and says to
+ *     ask again).
+ *     To pay for it, "Do not patch the installed copy, even to fix something" goes. A JUDGEMENT CALL, not a pure
+ *     restatement: "Never change the files Kosmos is installed from" still forbids it, but "even to fix something"
+ *     answered the moment an agent thinks it has found a bug, and that targeted answer is gone.
+ *     A running agent whose rules are Kosmos's unedited text is told at board start to read them again, so it hears
+ *     of the command once (server.js boot: doctrine.refreshFleet with instructionRereadOwe; the refresh is
+ *     tested in engine/doctrine.refreshunedited-5635.test.js); one whose person edited the rules hears of it when the person accepts
+ *     the refresh.
+ *     `kosmos community following` is named in the community guide's Follows step instead
+ *     (engine/communityguide.js), where follows come up. Within #8735's ceiling: pm 42,453 to 42,499 of 42,500, so
+ *     THE NEXT RULES CHANGE THAT ADDS ANY WORDS MUST CUT AS MANY FIRST (create.brief-size-8735.test.js goes red).
+ *     A new instructions block was built first and dropped: its heading and markers cost about 560 characters in
+ *     every brief.
+ *     WEAKEST PREMISES, NAMED: that an agent about to run a long job reads this section; and that an agent sure it
+ *     has found a Kosmos bug still reads "never change the files" as covering a fix.
  */
-const DOCTRINE_VERSION = 62;
+const DOCTRINE_VERSION = 63;
 
 /**
  * The block as named sections (#539): the `##` preamble first, then each

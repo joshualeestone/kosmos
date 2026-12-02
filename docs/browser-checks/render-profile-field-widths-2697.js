@@ -111,6 +111,10 @@ const PANEL_W = 1200; // wide enough that 25% (~290px) clears the shared min-wid
     };
   }, PANEL_W);
 
+  // kosmos#9608 2b: a phone is narrow AND touch; this is a 412 px phone, so touch is on for it (what hasTouch does in
+  // Chromium). A 412 px window with a mouse keeps the desktop layout and its field sizes.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await page.setViewportSize({ width: 412, height: 915 });
   const phone = await page.evaluate(() => {
     const panel = document.getElementById('panel-detail');
@@ -132,11 +136,13 @@ const PANEL_W = 1200; // wide enough that 25% (~290px) clears the shared min-wid
     profile.hidden = true;
     instr.hidden = false;
     skills.hidden = false;
-    return { profile: profileOut, instructions: {
+    return { coarse: matchMedia('(pointer: coarse)').matches, profile: profileOut, instructions: {
       fonts: ['d-instr', 'd-skill-name', 'd-skill-body'].map(px),
       save: box('d-instr-save'), addSkill: box('d-skill-add'),
     } };
   });
+  if (!phone.coarse) throw new Error('the 412 px phone arm did not get a coarse pointer: touch emulation did not take (kosmos#9608)');
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   const touchArms = {};
   for (const arm of [
     { name: 'sideways', width: 667, height: 375, hasTouch: true },

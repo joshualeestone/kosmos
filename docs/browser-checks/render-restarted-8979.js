@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-functions: stateReason, card
+// Browser-check-functions: stateReason card
 
 /**
  * kosmos#8979 (and #8988 on a Mac): a Claude agent whose process stopped and was started again by its supervisor says so on its

@@ -224,6 +224,9 @@ DATA_PATHS_BEFORE="$(data_paths)"
 #   engine/restartnote.js atStart() reads the previous beat, then writes store.ROOT/board-alive.json ({ at }) and
 #   rewrites it once a minute, so it lands on first boot like the boot markers above. It holds only a timestamp.
 #   #5497 added the boot-time write without updating this list, so the 0.7.28 cut red-flagged it here; blessed now.
+# ⇒ board-up.json (kosmos#9655): engine/boardup.js atStart() writes store.ROOT/board-up.json ({ lastBeatAt, downs })
+#   at board start and rewrites it once a minute, so a repeating task's missed run can say Kosmos was not running
+#   then. Only timestamps. 'board-u' sorts after 'board-a'.
 # Order matters: ADDED is `find . | sort`ed and compared as a literal string, so
 # EXPECTED_ADDS must be in sort order too. `.world-confirmed.json` sorts FIRST
 # (the leading '.' 0x2E collates before 'bin' 0x62), so it leads the list; ping.json ('p')
@@ -239,7 +242,7 @@ DATA_PATHS_BEFORE="$(data_paths)"
 # gate stopped it. That deliberate runtime record is created by guidestate.js.
 # kosmos#7411: the board records the version it starts on and when (engine/restartline.js atStart), so the
 # restart line can name the agents started before an update. version-start.json ('v') sorts last.
-EXPECTED_ADDS="$(printf '%s\n' ./Kosmos/.world-confirmed.json ./Kosmos/bin/agent-supervisor.sh ./Kosmos/bin/agy-report-bridge.js ./Kosmos/bin/codex-report-bridge.js ./Kosmos/bin/engine-path ./Kosmos/bin/gemini-report-bridge.js ./Kosmos/bin/grok-report-bridge.js ./Kosmos/board-alive.json ./Kosmos/community.json ./Kosmos/ping.json ./Kosmos/prompter-nudges.json ./Kosmos/setup-guide-state.json ./Kosmos/source-channel ./Kosmos/version-start.json)"
+EXPECTED_ADDS="$(printf '%s\n' ./Kosmos/.world-confirmed.json ./Kosmos/bin/agent-supervisor.sh ./Kosmos/bin/agy-report-bridge.js ./Kosmos/bin/codex-report-bridge.js ./Kosmos/bin/engine-path ./Kosmos/bin/gemini-report-bridge.js ./Kosmos/bin/grok-report-bridge.js ./Kosmos/board-alive.json ./Kosmos/board-up.json ./Kosmos/community.json ./Kosmos/ping.json ./Kosmos/prompter-nudges.json ./Kosmos/setup-guide-state.json ./Kosmos/source-channel ./Kosmos/version-start.json)"
 
 # ⚠️ THE PRODUCT'S DEFAULT PORT, RECORDED BEFORE ANYTHING RUNS, and checked
 # again at the end. Found by Splinter, 2026-08-21: a test run left a board
@@ -663,6 +666,8 @@ chk "the login job carries this install's bundled tmux on PATH" "grep -qF \"$SB/
 # start a second board the icon never opens.
 chk "the login job carries this install's port" "grep -qF \"<key>KOSMOS_PORT</key><string>$PORT</string>\" \"$BOARD_PLIST\""
 chk "the login job is well-formed plist XML" "plutil -lint \"$BOARD_PLIST\" >/dev/null 2>&1"
+# kosmos#9604: read from the written file as launchd reads it, not grepped: a key inside an XML comment would match a grep.
+chk "the board runs as Interactive, ahead of the agents' builds (#9604)" "[ \"\$(plutil -extract ProcessType raw \"$BOARD_PLIST\" 2>/dev/null)\" = Interactive ]"
 # ⚠️ A SANDBOXED RUN MUST NOT REGISTER A REAL JOB. AGENT_WORKFORCE_LAUNCH
 # points the plist at a temp folder and launchd has no equivalent knob, so the
 # installer skips launchctl entirely when that variable is set. Without the

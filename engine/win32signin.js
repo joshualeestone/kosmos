@@ -376,7 +376,7 @@ function setSpawn(fn) { spawnFn = typeof fn === 'function' ? fn : null; }
  *     the sign-in was killed. Chrome, Firefox or Brave started cold would die the same
  *     way whenever claude ends (success, cancel, retry, the 15-minute limit).
  *
- * So claude gets `BROWSER` = where.exe, which rejects a link as an invalid pattern in
+ * So claude gets `BROWSER` = where.exe (or, kosmos#9481 below, a program that only hands the link back), which rejects a link as an invalid pattern in
  * about 30 ms and touches nothing (MEASURED: no tab, no window, and the sign-in carries
  * on). Any BROWSER the environment had is replaced: this child exists only to sign in,
  * and a browser it started would be killed with it.
@@ -394,23 +394,46 @@ function setSpawn(fn) { spawnFn = typeof fn === 'function' ? fn : null; }
  * binary), so Kosmos rebuilds it from the printed link and the port the program listens
  * on. When the port cannot be found, the manual link is opened instead, and the pasted
  * code finishes the sign-in (L-1 (iv)).
+ *
+ * 🛑 THE PRINTED LINK CAN BE ONE KOSMOS CANNOT REBUILD, AND IT IS STILL OPENED (kosmos#9469). Claude Code 2.1.332 prints
+ * `https://claude.ai/oauth/authorize?<one token>`, with no redirect_uri (MEASURED on Windows 11, 2026-11-30). A link
+ * with no redirect_uri used to be refused here, so on Windows nothing opened and nothing said so. It is opened as it
+ * was printed, and the pasted code finishes the sign-in.
+ *
+ * kosmos#9481: FIRST, THE FULL LINK CLAUDE GIVES ITS OPENER. Where the build has bin\kosmos.exe, BROWSER names it instead of
+ * where.exe, and it hands that link back (engine/signinlink.js). It is opened as it is: it already names Claude's own
+ * localhost port, so the sign-in finishes by itself. When none arrives within CATCH_WAIT_MS of the printed link, the
+ * printed one is opened as above.
  */
 const NO_OP_OPENER = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'where.exe');
 const SIGNIN_LINK_HOSTS = Object.freeze(['claude.com', 'claude.ai']);
+/* Whether a sign-in link finishes by itself: its one redirect_uri is a callback on this computer. */
+function finishesByItself(link) {
+  try {
+    const all = new URL(link).searchParams.getAll('redirect_uri');
+    const r = all.length === 1 && new URL(all[0]);
+    return Boolean(r && r.protocol === 'http:' && r.hostname === 'localhost' && r.port && !r.username && !r.password && r.pathname === '/callback');
+  } catch { return false; }
+}
+const CATCH_WAIT_MS = 6000;   // kosmos#9481: how long after the printed link the opener's own is waited for (a cold first one took 3.1 s on a hosted runner, a warm one 0.5 s)
+let catchWaitMs = CATCH_WAIT_MS;
+function setCatchWaitForTests(ms) { catchWaitMs = Number.isFinite(ms) ? ms : CATCH_WAIT_MS; }
+const CODE_PROMPT = /Paste code here/i;
 const PRINTED_LINK = /https:\/\/\S*\/oauth\/authorize\S*(?=\s)/;
 /* The link rides on rundll32's raw command line, where a quote, a comma or whitespace could
    change what is parsed; a link from claude has none, and one that does is not opened (the
    page's own link still works). */
 const UNSAFE_ON_COMMAND_LINE = /[,"\s]/;
 
-/** The sign-in link to open: the automatic one when `port` is known, else the printed one. Null when it is not Claude's. */
+/** The sign-in link to open: the automatic one when `port` is known and the printed one names a redirect_uri to put it in,
+    else the printed one. Null when it is not Claude's. */
 function signinLinkToOpen(printedLink, port) {
   let u;
   try { u = new URL(String(printedLink || '')); } catch { return null; }
   const host = u.hostname.toLowerCase();
   if (u.protocol !== 'https:' || !SIGNIN_LINK_HOSTS.some((h) => host === h || host.endsWith('.' + h))) return null;
-  if (!/\/oauth\/authorize$/.test(u.pathname) || !u.searchParams.has('redirect_uri')) return null;
-  if (Number.isInteger(port) && port > 0 && port < 65536) u.searchParams.set('redirect_uri', 'http://localhost:' + port + '/callback');
+  if (!/\/oauth\/authorize$/.test(u.pathname)) return null;
+  if (u.searchParams.has('redirect_uri') && Number.isInteger(port) && port > 0 && port < 65536) u.searchParams.set('redirect_uri', 'http://localhost:' + port + '/callback');
   const link = u.toString();
   return UNSAFE_ON_COMMAND_LINE.test(link) ? null : link;
 }
@@ -448,22 +471,32 @@ function browserOpenCommand(link, env) {
   return [...childenv.winUrlOpener(link, src), { detached: true, stdio: 'ignore', windowsHide: false, env: childenv.winPersonEnv(src) }];
 }
 
+/* kosmos#9469: what happened to the sign-in page, for the board log. Never the link, or any part of it that is not
+   already fixed text: it is a live sign-in. Before this every failure was silent, so a dead end on a person's screen
+   left nothing to read. */
+let sayFn = (line) => console.error(line);
+function setSay(fn) { sayFn = typeof fn === 'function' ? fn : (line) => console.error(line); }
+function saySignin(line) { try { sayFn('claude sign-in page: ' + line); } catch { /* a log line never breaks a sign-in */ } }
+
 /** Open a link in the default browser, outside this process tree. Never throws. */
-function openInDefaultBrowser(link) {
+function openInDefaultBrowser(link, said = null) {
   // kosmos#8369: the person's environment is read first, without blocking the board; browserOpenCommand then finds it
   // cached (childenv.winPersonEnvAsync never rejects).
   childenv.winPersonEnvAsync(process.env).then(() => {
     try {
       const child = spawn(...browserOpenCommand(link));
-      child.on('error', () => { /* the page's own link is the fallback */ });
+      child.on('error', (e) => { if (said) said('the opener did not start (' + ((e && e.code) || 'unknown error') + ')'); /* the page's own link is the fallback */ });
+      if (said) child.on('exit', (code) => said('the opener ended with code ' + code + ' (0 does not show that a browser appeared)'));
       child.unref();
-    } catch { /* the page's own link is the fallback */ }
+    } catch (e) { if (said) said('the opener did not start (' + ((e && e.code) || 'unknown error') + ')'); /* the page's own link is the fallback */ }
   });
 }
 
 /* Seams. With the spawn seam set and these not, nothing is opened and netstat is not run. */
 let openerFn = null;
 let portFinderFn = null;
+let catcherFn = null;   // kosmos#9481
+function setLinkCatcher(fn) { catcherFn = typeof fn === 'function' ? fn : null; }
 function setBrowserOpener(fn) { openerFn = typeof fn === 'function' ? fn : null; }
 function setPortFinder(fn) { portFinderFn = typeof fn === 'function' ? fn : null; }
 
@@ -508,15 +541,29 @@ function startFailure(error, bin) {
  */
 function openSigninPageOnce(session) {
   const m = session.screen.text().match(PRINTED_LINK);
-  if (!m) return;
+  if (m) openSigninPage(session, m[0]);
+}
+
+/* `printed`: the link on the program's screen, or null when its opener's link came and no printed one was recognised. */
+function openSigninPage(session, printed) {
+  if (session.pageOpened || session.noOpener) return;
   session.pageOpened = true;
   const opener = openerFn || (spawnFn ? null : openInDefaultBrowser);
   const findPorts = portFinderFn || (spawnFn ? null : listeningLoopbackPorts);
   if (!opener) return;
-  const printed = m[0];
   (async () => {
+    // kosmos#9481: the opener's link, when it is one that finishes by itself.
+    let caught = session.caught;
+    if (!caught && session.catcher) {
+      let timer = null;
+      caught = await Promise.race([session.catcher.link, new Promise((r) => { timer = setTimeout(() => r(null), catchWaitMs); })]);
+      clearTimeout(timer);
+    }
+    if (session.catcher) session.catcher.close();
+    const full = caught ? signinLinkToOpen(caught, null) : null;
+    const usable = full && finishesByItself(full);
     let port = null;
-    for (let i = 0; findPorts && i < PORT_TRIES && port === null; i++) {
+    for (let i = 0; !usable && findPorts && i < PORT_TRIES && port === null; i++) {
       let ports = [];
       try { ports = await findPorts(session.child && session.child.pid); } catch { ports = []; }
       if (ports.length === 1) port = ports[0];
@@ -526,20 +573,26 @@ function openSigninPageOnce(session) {
     // read never opens its page (the opener then finds it cached).
     if (opener === openInDefaultBrowser) await childenv.winPersonEnvAsync(process.env);
     if (session.killed || session.closed) return;
-    const link = signinLinkToOpen(printed, port);
-    session.pageOpenedWith = link ? (port !== null ? 'localhost' : 'printed') : 'none';
-    if (link) opener(link);
+    if (session.catcher && !usable) saySignin(caught ? 'Claude gave its opener another kind of link' : 'no link came from Claude\'s opener in ' + catchWaitMs + ' ms');
+    const link = usable ? full : signinLinkToOpen(printed, port);
+    session.pageOpenedWith = !link ? 'none' : finishesByItself(link) ? 'localhost' : 'printed';
+    if (!link) { saySignin('not opened: Claude printed a link Kosmos does not open'); return; }
+    saySignin('opening ' + (session.pageOpenedWith === 'localhost' ? 'the link that finishes by itself' : 'the link Claude printed, which shows a code to paste'));
+    opener(link, saySignin);
   })().catch(() => { /* the page's own link is the fallback */ });
 }
 
 function createSigninHost() {
   let current = null;
+  let stops = 0;   // kosmos#9481: open() waits for its pipe before it starts the program, and a stop can come in that wait
 
   async function kill() {
+    stops += 1;
     const session = current;
     current = null;
     if (!session || session.killed) return;
     session.killed = true;
+    if (session.catcher) session.catcher.close();
     /* Stdin first: `auth login` is a readline loop, and a closed input is the polite
        way to end it. The kill is what guarantees it. */
     try { if (session.child.stdin && !session.child.stdin.destroyed) session.child.stdin.end(); } catch { /* already gone */ }
@@ -548,6 +601,7 @@ function createSigninHost() {
 
   async function open(launch) {
     await kill();
+    const asOf = stops;
     const spec = launch || {};
     const bin = programFileFor(spec.claudeBin);
     /* Convention 3: a real program starts only in a process that armed live
@@ -567,6 +621,19 @@ function createSigninHost() {
        DELETES it for the default account (#1922: absent is not unset). Required here,
        not at the top: win32launch pulls in modules that fix data roots at require time. */
     const env = withNoOpOpener(require('./win32launch').childEnv(process.env, null, spec.launchDir || null, null));
+    /* kosmos#9481. Not for a remote-started sign-in, which opens nothing; under the spawn seam only with its own seam. */
+    let catcher = null;
+    if (!spec.noOpener && (catcherFn || !spawnFn)) {
+      try {
+        const signinlink = require('./signinlink');
+        catcher = await (catcherFn ? catcherFn() : signinlink.listen({ program: signinlink.openerProgram() }));
+      } catch { catcher = null; /* the printed link is the fallback */ }
+    }
+    if (stops !== asOf) {
+      if (catcher) catcher.close();
+      return { ok: false, stdout: '', stderr: 'the sign-in was stopped before it started' };
+    }
+    if (catcher) Object.assign(env, catcher.env);
     const session = {
       child: null,
       screen: null,
@@ -586,8 +653,11 @@ function createSigninHost() {
          opens nothing on this computer, where nobody is looking. The page offers the
          printed link (the manual one: it shows a code), the person signs in on their own
          device and pastes the code, and sendCode finishes it. claude's own opener is
-         already the no-op, so with this set no tab opens at all. */
+         the no-op then, so with this set no tab opens at all. */
       noOpener: Boolean(spec.noOpener),
+      catcher,
+      caught: null,   // the link that came through it
+      noLinkSaid: false,   // kosmos#9469: "no link recognised" was logged
     };
     const sentPieces = () => session.sentFragments;
     session.screen = createTextKeeper(SIGNIN_OUTPUT_LIMIT_CHARS, sentPieces);
@@ -602,10 +672,21 @@ function createSigninHost() {
         stdio: ['pipe', 'pipe', 'pipe'],
       });
     } catch (e) {
+      if (catcher) catcher.close();
       return startFailure(e, bin);
     }
     session.child = child;
     current = session;
+    if (catcher) {
+      catcher.link.then((l) => {
+        const full = l ? signinLinkToOpen(l, null) : null;
+        if (!full || !finishesByItself(full) || session.killed) return;   // the printed link is opened instead
+        session.caught = full;
+        openSigninPage(session, null);
+      }).catch(() => { /* the same */ });
+      child.once('exit', () => catcher.close());
+      child.once('error', () => catcher.close());
+    }
 
     let resolveStart;
     const started = new Promise((resolve) => { resolveStart = resolve; });
@@ -621,6 +702,12 @@ function createSigninHost() {
         session.screen.push(d);
         if (session.sinceSend) session.sinceSend.push(d);
         if (!isStderr && !session.pageOpened && !session.noOpener) openSigninPageOnce(session);
+        // kosmos#9469: the prompt is up and no link was found in what Claude printed: say so, once.
+        if (!session.pageOpened && !session.noOpener && !session.noLinkSaid && CODE_PROMPT.test(session.screen.text())) {
+          session.noLinkSaid = true;
+          const say = () => { if (!session.pageOpened && !session.killed && !session.closed) saySignin('not opened: Claude asked for a code and printed no link Kosmos recognises'); };
+          if (!session.catcher) say(); else { const t = setTimeout(say, catchWaitMs); if (t.unref) t.unref(); }   // its opener's link may still come
+        }
         if (!isStderr) return;
         session.stderr.push(d);
         if (session.stderrSinceSend) {
@@ -736,7 +823,7 @@ function createSigninHost() {
 }
 
 module.exports = {
-  createSigninHost, setSpawn, setBrowserOpener, setPortFinder, signinLineForClaudeFile,
+  createSigninHost, setSpawn, setBrowserOpener, setPortFinder, setSay, setLinkCatcher, setCatchWaitForTests, signinLineForClaudeFile,
   signinLinkToOpen, parseListeningLoopbackPorts, listeningLoopbackPorts, openInDefaultBrowser, browserOpenCommand, NO_OP_OPENER,
   UNSAFE_ON_COMMAND_LINE,   // also guards the OpenAI device page openaiaccounts opens with openInDefaultBrowser
   SIGNIN_ARGS, SIGNIN_OUTPUT_LIMIT_CHARS, STDERR_TAIL_LINES, SENT_FRAGMENT_MIN_CHARS,

@@ -69,7 +69,8 @@ const WIDE = [[800, 1000], [1280, 900]];
 const LONG_AGENT_NAME = 'Alexandria Montgomery-Whitfield of the Northern Research Desk';
 
 async function open(browser, w, h, theme, agentName = 'April') {
-  const page = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: theme });
+  // kosmos#9608 2b: a phone is narrow AND touch, so a phone width here is opened with touch; WIDE stays a mouse.
+  const page = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: theme, hasTouch: w <= 640 });
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.addInitScript(() => {
@@ -189,7 +190,7 @@ function measure() {
     chk(!!css && css === js, 'the CSS phone breakpoint and the listener\'s matchMedia are the same', `css=${css} js=${js}`);
     // #3969: the sideways-only block is the third copy of the sideways rule; it must be the phone query's second half.
     const side = (/#3969: a phone held sideways is short[\s\S]*?@media ([^{\n]+) \{/.exec(src) || [])[1];
-    chk(!!side && !!css && css === '(max-width: 40rem), ' + side, 'the sideways-only block uses the same sideways rule as the phone query', `side=${side} css=${css}`);
+    chk(!!side && !!css && css === '(max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse), (max-width: 40rem) and (pointer: none), ' + side, 'the sideways-only block uses the same sideways rule as the phone query', `side=${side} css=${css}`);
     const cssTyping = [...src.matchAll(/html\.kosmos-keyboard-up body:has\(#d-talk-box :is\(([^)]*)\):focus/g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
     const jsTyping = (/const KOSMOS_TYPING_SELECTOR = '([^']*)'/.exec(src) || [])[1];
     chk(cssTyping.length >= 4 && cssTyping.every((x) => x === jsTyping), 'the CSS typing list and the listener\'s KOSMOS_TYPING_SELECTOR are the same', JSON.stringify({ cssTyping: [...new Set(cssTyping)], jsTyping }));
@@ -408,7 +409,7 @@ function measure() {
       // The emoji panel with a real (stubbed) keyboard up at 600x700: it must open inside the
       // visible screen, above the keyboard, and follow when the keyboard closes.
       {
-        const page = await browser.newPage({ viewport: { width: 600, height: 700 } });
+        const page = await browser.newPage({ viewport: { width: 600, height: 700 }, hasTouch: true });   // a phone (kosmos#9608 2b)
         const perrs = []; page.on('pageerror', (e) => perrs.push(e.message));
         await page.addInitScript(() => {
           const enc = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -438,7 +439,7 @@ function measure() {
       // The visualViewport listener, driven through a stub (a real keyboard or pinch cannot be
       // driven here). The stub is installed before the page's script reads window.visualViewport.
       {
-        const page = await browser.newPage({ viewport: { width: 375, height: 667 } });
+        const page = await browser.newPage({ viewport: { width: 375, height: 667 }, hasTouch: true });   // a phone (kosmos#9608 2b)
         const vvErrs = []; page.on('pageerror', (e) => vvErrs.push(e.message));
         await page.addInitScript(() => {
           const enc = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -508,7 +509,7 @@ function measure() {
       // screen without scrolling the header. #4661: at 320 wide too, the narrowest phone, where the four-button row
       // is tightest.
       for (const [sww, swh] of [[375, 667], [320, 568]]) {
-        const page = await browser.newPage({ viewport: { width: sww, height: swh } });
+        const page = await browser.newPage({ viewport: { width: sww, height: swh }, hasTouch: true });   // a phone (kosmos#9608 2b)
         const serrs = []; page.on('pageerror', (e) => serrs.push(e.message));
         await page.addInitScript(() => { try { localStorage.setItem('kosmos.switcherTipSeen', '1'); } catch {} });   // #6403: the switcher's one-time tip is not this check's subject
         await page.addInitScript(() => {
@@ -628,9 +629,9 @@ function measure() {
         const m = await page.evaluate(measure);
         chk(m.tabsRow === 'column', `${t} the section tiles keep their stacked box layout`, m.tabsRow);
         chk(m.bodyOverflow !== 'hidden', `${t} the page is not locked to the screen`, m.bodyOverflow);
-        if (w < 900) chk(m.docH > m.vh, `${t} the stacked tablet page still scrolls`, `docH=${m.docH} vh=${m.vh}`);
+        if (w < 900) chk(m.docH <= m.vh + 1, `${t} the conversation beside the icon rail fits the window (#9499; it was a stacked page that scrolled)`, `docH=${m.docH} vh=${m.vh}`);
         chk(m.label && m.label.shown, `${t} the "Direct Message to" caption still shows`);
-        chk(m.dm && m.dm.h > 60, `${t} the Direct Message tile keeps its large size`, JSON.stringify(m.dm));
+        chk(m.dm && (w < 900 ? m.dm.h >= 44 && m.dm.h <= 60 : m.dm.h > 60), `${t} the Direct Message tile keeps its large size (an icon in the rail under 900, #9499)`, JSON.stringify(m.dm));
         chk(errs.length === 0, `${t} no page errors`, errs.join(' | '));
         await page.close();
       }

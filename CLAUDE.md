@@ -93,7 +93,9 @@ board-auth model, install/update, multi-world ("Kosmos") switching, and provider
 | Work on the board proof (#1765): a client checks the listener holds its token before sending it | `engine/boardproof.js` (the protocol and the node gate `mayCarryTokensTo`), `GET /api/board-proof` in `server.js`, and `kosmos_board_proven` in `install/kosmos`. Its checks: `server.board-proof-1765.test.js`, `cli.board-proof-1765.test.js`. Where an install cannot run it, `kosmos status` says so (#6358; the shared rule `kosmos_proof_runnable`): `cli.proof-visible-6358.test.js` |
 | Delete a person's own message (kosmos#7614) | Room: `messages.deletePostAsync` appends a `post-deleted` row, which `record()` drops for every reader (`POST /api/project/:id/room/:postId/delete`). Direct: `chat.deleteDirectAsync`, with the limit queue's kept copy and row fixes (`POST /api/agent/:name/thread/delete` `{at}`). The page: the `"..."` menu's Delete message and `#msgdel-modal` in `web/index.html`; browser check `render-msgdelete-7614.js` |
 | Read a red `windows` check (#1777) | `tools/windows-tests.js` (selection, verdict, `KNOWN_RED`); it runs on windows-latest only |
+| Read a `nightly-windows-rest-red` card (#9465) | `tools/windows-rest.js` (every test file the `windows` check does not select, nightly on hosted Windows, `.github/workflows/windows-rest.yml`); `tools/windows-rest-card.js` writes the card |
 | Add or change a test | Most suites are dot-namespaced at the repo root (`web.foo.test.js`); `engine/` mostly colocates in-directory. The runner (`tools/run-tests.sh`) considers every `*.test.js` in the tree (see Repo-Specific Conventions) |
+| Change what `kosmos find` may show (#9488) | `engine/find.js` (names and places, never contents), `replyfile.searchFolders` (which project folders may be looked in), and `GET /api/find` in `server.js`, which decides who sees what (a token-only agent: its own Files and projects) |
 | Change the board UI | `web/index.html` (single page); a committed change here needs a browser-check assertion or a `Browser-check:` trailer |
 | See which browser checks a page PR runs, and why (#4119) | `node tools/bc-pr-select.js origin/main HEAD`; the PR job runs the fixed allowlist plus that selection. How a check is selected: the tool's header and `docs/browser-checks/README.md` |
 | Work on the Kosmos+ certificate check shown in the Plus pane (kosmos#6602) | `engine/cert-watch.js` reads the tunnel's `ct-watch.json` and its `ct-watch-off` switch (the tunnel side is kosmos-relay `crates/tunnel/src/ctwatch.rs`); `certWatch` on `GET /api/remote`, `PUT /api/remote/cert-watch` (person-only); `paintPlusCertWatch` in `web/index.html`. kosmos#6613: the notice in the floating stack (`#cwnote-slot`, `paintCwNote`, `pollCwNote`) and Got it for a lost report (`POST /api/remote/cert-watch/ack-lost`, the board-owned `ct-watch-lost-ack`); tests `web.cert-notice-6613.test.js` |
@@ -226,7 +228,8 @@ then run `/challenge-loop` (the pre-PR gate) and `/create-pr`.
 Kosmos is plain JavaScript on Node (`node >=26`): no TypeScript, no build step, no database
 server, no cloud runtime. It runs entirely on the end user's own Mac, from source, packaged
 with a pinned Node runtime. So there are no compile/type-check/migration pre-PR steps; the
-one pre-PR gate is `yarn test` (which runs `bash tools/run-tests.sh`).
+one pre-PR gate is `yarn test:pre-pr` (`tools/pre-pr.sh`, #9486: the repository guards, the tests the branch changed and
+the tests of the modules it changed, in one queue turn; it prints what it chose). CI runs the whole suite on every PR; `yarn test` is still the whole suite.
 
 ## Repo-Specific Conventions
 

@@ -109,8 +109,8 @@ phone will be notified when an agent posts or needs you. (#4140, #718)
 
 **Wait for the Mac update.** Your Mac cannot send notifications to a phone yet: phone notifications
 are switched off in Kosmos on the Mac until the release that turns them on, and after it you switch
-them on in Kosmos on the Mac: **Settings, Computer**, then **Turn on** next to "Buzz my phone when
-an agent needs me". Before that, asking an agent to need you sends nothing to
+them on in Kosmos on the Mac: **Settings, Computer**, then **Turn on** next to
+"Agent Notifications". Before that, asking an agent to need you sends nothing to
 the phone, and that is expected. (#718)
 
 Once they are on, ask an agent to need you (or wait for one to), with the phone locked or on its

@@ -1,4 +1,4 @@
-// Browser-check-surface: pj-reply pj-post pj-post-go pj-room pj-room-msg pj-room-search rxns rxn-quick rxn-reply msg-replyto msg-flash
+// Browser-check-surface: pj-reply pj-post pj-post-go pj-room pj-room-msg pj-room-search rxns rxn-quick rxn-reply msg-replyto msg-flash msg-alsoans msg-also
 'use strict';
 /* #3745 replying to a room post, in the real page on a real (sandboxed) board.
  *
@@ -19,6 +19,7 @@
  *   SHOT_DIR=<dir> keeps the screenshots.
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -69,7 +70,7 @@ function chk(ok, label, extra) {
     const errs = [];
     p.on('pageerror', (e) => errs.push(String(e)));
     await p.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     const made = await p.evaluate(async () => {
       const other = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Other place' }) });
       if (!other.ok) return { error: 'second project ' + other.status };
@@ -370,6 +371,37 @@ function chk(ok, label, extra) {
       const h = d.querySelector('.msg-replyto'); return h ? h.textContent.trim() : null;
     });
     chk(goneAdjacent === 'Original message unavailable', 'a reply right under a missing original still says it is gone (the header is left out only when the original is there to name)', String(goneAdjacent));
+    // kosmos#9424: a reply that answers several posts (kosmos#9422's alsoAnswers) names every one. One more loaded post
+    // is a jump of its own, one not loaded here is counted, and its own replyTo listed again is not repeated.
+    const also = await p.evaluate(() => {
+      const ids = [...PJ_ROOM_POSTS.keys()];
+      if (ids.length < 2) return { err: 'the sample room has ' + ids.length + ' posts' };
+      const row = (extra) => { const d = document.createElement('div'); d.innerHTML = pjRoomRow(Object.assign({ kind: 'post', id: 'm999985', from: 'you', operator: true, to: [], text: 'one answer for three', at: new Date().toISOString(), outcomes: {}, replyTo: ids[0] }, extra), pjById(PJ_CURRENT)); return d; };
+      const d = row({ alsoAnswers: [ids[1], 'm999984', ids[0]] });
+      const first = d.querySelector('.msg-replyto:not(.msg-also)');
+      return {
+        label: (d.querySelector('.msg-alsoans') || {}).textContent || null,
+        jumps: [...d.querySelectorAll('.msg-also')].map((b) => b.getAttribute('data-jump')), want: ids[1],
+        away: [...d.querySelectorAll('.msg-replyto.gone')].map((x) => x.textContent.trim()),
+        first: first ? first.getAttribute('data-jump') : null, firstWant: ids[0],
+        control: !!row({}).querySelector('.msg-alsoans'),
+        // Read aloud and Copy take the message's own words, and the extra button is one the room's jump handler takes.
+        copied: msgCopyText(d.querySelector('.msg') || d).trim(),
+        adjacent: (() => { const a = document.createElement('div'); a.innerHTML = pjRoomRow({ kind: 'post', id: 'm999986', from: 'you', operator: true, to: [], text: 'x', at: new Date().toISOString(), outcomes: {}, replyTo: ids[0], alsoAnswers: [ids[1]] }, pjById(PJ_CURRENT), true); return { vh: !!a.querySelector('.vh'), also: [...a.querySelectorAll('.msg-also')].map((b) => b.getAttribute('data-jump')) }; })(),
+        spoken: speechTextOfRow(d).trim(), plainSpoken: speechTextOfRow(row({})).trim(),
+        aria: (d.querySelector('.msg-also') || document.createElement('i')).getAttribute('aria-label'),
+        handled: !!d.querySelector('.msg-also') && d.querySelector('.msg-also').matches('.msg-replyto[data-jump]'),
+        none: [...row({ alsoAnswers: ['m999984', 'm999983'] }).querySelectorAll('.msg-alsoans, .msg-alsoans ~ .msg-replyto')].map((x) => x.textContent.trim()),
+      };
+    });
+    chk(also && !also.err && also.label === 'Also answers:' && also.jumps.length === 1 && also.jumps[0] === also.want
+      && also.away.includes('and 1 more not shown here') && also.first === also.firstWant && also.control === false
+      && also.handled === true && /, also answered here\. Go to it$/.test(also.aria || '')
+      && also.none.length === 2 && also.none[0] === 'Also answers' && also.none[1] === '2 more not shown here',
+      'a reply that answers several posts names each one: the first as before, a loaded one as its own jump, one not loaded counted (and a plain reply has no such line)', JSON.stringify(also));
+    chk(also && also.copied === 'one answer for three', 'copying a combined reply from the page copies its own words only', JSON.stringify(also && also.copied));
+    chk(also && also.adjacent && also.adjacent.vh === true && also.adjacent.also.length === 1 && also.adjacent.also[0] === also.want, 'right under its first answer, a combined reply still names the others (the first stays a spoken-only line)', JSON.stringify(also && also.adjacent));
+    chk(also && also.spoken === also.plainSpoken && also.spoken === 'one answer for three', 'reading a combined reply aloud reads its own words only, as a plain reply', JSON.stringify({ spoken: also && also.spoken, plain: also && also.plainSpoken }));
     // The quoted words and name are the post's own text, drawn into the page: they must stay text.
     const escaped = await p.evaluate(() => {
       const pr = pjById(PJ_CURRENT);
@@ -591,7 +623,7 @@ function chk(ok, label, extra) {
     // so it chooses tabs on the tablet first.
     await phone.addInitScript(() => { try { localStorage.setItem('kosmos-tablet-layout', 'tabs'); } catch { /* storage refused */ } });
     await phone.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
-    if (await phone.isVisible('#firstrun')) await phone.keyboard.press('Escape');
+    await pastFirstRun(phone);
     await phone.evaluate(() => document.querySelector('[data-tab="projects"]').click());
     await phone.locator('#pj-list').getByText('Reply check', { exact: true }).first().tap();
     await phone.waitForSelector('#pj-room .rxn-reply', { state: 'attached', timeout: 15000 });

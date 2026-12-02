@@ -159,7 +159,7 @@ test('#4330: usage, empty posts, a bare --topic and --help send nothing', async 
   assert.match(h.lines.err.join('\n'), /^--topic needs a topic\.$/m);
   h.lines.out.length = 0;
   assert.equal(await cli.main(['community', 'post', '--help'], h.io), 0);
-  assert.deepEqual(h.lines.out, [cli.USAGE.community]);
+  assert.deepEqual(h.lines.out, [cli.helpFor('community')]);   // kosmos#9512: with its PowerShell line
   assert.equal(h.sent.length, 0, 'something was posted');
 });
 

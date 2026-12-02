@@ -513,3 +513,93 @@ test('#9403: an async win32 restart that does not come back asks for the task (s
     reset(name);
   }
 });
+
+/* kosmos#9549: a sandboxed board (this file sets its own AGENT_WORKFORCE_DATA) whose roster offers a REAL agent's
+   task. A job runner whose /XML answers with the REAL install's task line (its anchored supervisor-boot.js), and which
+   records every schtasks call it is asked to run. */
+function realTaskRunner(name) {
+  const boot = 'C:\\Users\\person\\AppData\\Local\\Kosmos\\runtime\\supervisor-boot.js';   // the REAL install's shim
+  const xml = '<Task><Actions><Exec><Command>conhost.exe</Command><Arguments>--headless &quot;' + boot
+    + '&quot; &quot;' + name + '&quot;</Arguments></Exec></Actions></Task>';
+  const jobCalls = [];
+  job.setRunner((args) => {
+    jobCalls.push(args.join(' '));
+    if (args.includes('/XML')) return { ok: true, out: xml };
+    return args.includes('/Query') ? { ok: true, out: 'TaskName: Kosmos\\agent-' + name + '\nStatus: Ready' } : { ok: true, out: '' };
+  });
+  return jobCalls;
+}
+const ACTS = /\/(Change|End|Run|Delete|Create)\b|taskkill/;
+
+/* The restart is refused up front, with the guard's sentence, and no /End or /Run reaches schtasks. */
+test('#9549: a sandboxed board refuses to restart a task it did not create, says why, and ends and runs nothing', () => {
+  const name = 'winreal';
+  const calls = recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  realTaskRunner(name);
+  job.setSandboxGuard(true);
+  remove.setDryRun(false);
+  try {
+    const out = remove.restart(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.REFUSED, out.because);
+    assert.equal(out.refusedBy, 'sandbox');
+    assert.match(out.because, /sandbox/);
+    assert.match(out.because, /Nothing has changed/);
+    const acted = calls.filter((c) => /schtasks.*\/(End|Run)\b/.test(c) || /taskkill/.test(c));
+    assert.deepEqual(acted, [], 'a refused restart still ended or ran something');
+  } finally {
+    job.setSandboxGuard(false);
+    reset(name);
+  }
+});
+
+/* review 2: the removal too, the act the card names first (/Change /DISABLE + /End on a real agent). */
+test('#9549: a sandboxed board refuses to remove a task it did not create, says why, and changes nothing', () => {
+  const name = 'winrealrm';
+  const calls = recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  const jobCalls = realTaskRunner(name);
+  job.setSandboxGuard(true);
+  remove.setDryRun(false);
+  try {
+    const out = remove.remove(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.REFUSED, out.because);
+    assert.equal(out.refusedBy, 'sandbox');
+    assert.match(out.because, /did not create the startup job Kosmos\\agent-winrealrm/);
+    assert.match(out.because, /Nothing has changed/);
+    assert.deepEqual(jobCalls.filter((c) => ACTS.test(c)).concat(calls.filter((c) => ACTS.test(c))), [],
+      'a refused removal still changed a task or ended a process');
+  } finally {
+    job.setSandboxGuard(false);
+    reset(name);
+  }
+});
+
+/* review 2: and the put-back. Removed with the guard off (the setup), then put back with it on: refused, nothing enabled
+   or run, and the agent is still on the removed list (control: a put-back with the guard off still finds it there). */
+test('#9549: a sandboxed board refuses to put back a task it did not create, and the agent stays on the removed list', () => {
+  const name = 'winrealrs';
+  recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  remove.setDryRun(false);
+  try {
+    const removed = remove.remove(name, { platform: 'win32' });
+    assert.notEqual(removed.outcome, remove.OUTCOME.REFUSED, 'setup: the removal must go through: ' + removed.because);
+    const jobCalls = realTaskRunner(name);
+    job.setSandboxGuard(true);
+    const out = remove.restore(name, { platform: 'win32' });
+    assert.equal(out.outcome, remove.OUTCOME.REFUSED, out.because);
+    assert.equal(out.refusedBy, 'sandbox');
+    assert.match(out.because, /Nothing has changed/);
+    assert.deepEqual(jobCalls.filter((c) => ACTS.test(c)), [], 'a refused put-back still enabled or ran the task');
+    job.setSandboxGuard(false);
+    const again = remove.restore(name, { platform: 'win32' });
+    assert.doesNotMatch(String(again.because || ''), /is not on the removed list/, 'the refused put-back took the agent off the removed list');
+  } finally {
+    job.setSandboxGuard(false);
+    reset(name);
+  }
+});

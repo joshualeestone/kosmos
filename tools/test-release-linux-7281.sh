@@ -142,6 +142,11 @@ release_site_restore "$S" 1.2.5 0 1 "" 1 0 >/dev/null
 chk "an aborted first Linux cut leaves no untracked Linux pointer" [ ! -f "$S/dist/latest-linux-staging.json" ]
 chk "nor its versioned tarball" [ ! -f "$S/dist/kosmos-1.2.5-linux-x64.tar.gz" ]
 chk "nor its manifest" [ ! -f "$S/dist/kosmos-1.2.5-linux-x64.manifest.json" ]
+_lk=$(ls -d "$S".aborted-1.2.5-* 2>/dev/null | head -1)
+_kept_same() { [ -n "$_lk" ] && cmp -s "$_lk/kosmos-1.2.5-linux-x64.tar.gz" "$B/kosmos-linux-x64.tar.gz"; }
+_kept_man() { [ -n "$_lk" ] && [ -f "$_lk/kosmos-1.2.5-linux-x64.manifest.json" ]; }
+chk "kosmos#9685: the Linux tarball is kept, with its bytes, beside the site" _kept_same
+chk "kosmos#9685: and its manifest" _kept_man
 # A tracked Linux pointer the aborted cut changed is put back.
 printf '{"version":"1.2.4"}\n' > "$S/dist/latest-linux.json"; git -C "$S" add dist/latest-linux.json; git -C "$S" commit -q -m served
 printf '{"version":"1.2.6"}\n' > "$S/dist/latest-linux.json"

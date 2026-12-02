@@ -158,6 +158,7 @@
  */
 
 const nodePath = require('node:path');
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 
 let playwright;
 try { playwright = require('playwright'); }
@@ -358,7 +359,7 @@ const closeAll = (page) => page.evaluate(() => {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => check('no page error', false, e.message));
     await page.goto(PAGE);
-    if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');
+    await pastFirstRun(page);
     return { ctx, page };
   };
 

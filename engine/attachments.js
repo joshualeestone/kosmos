@@ -98,7 +98,7 @@ function storedAsIs(name) {
   if (typeof name !== 'string' || !name || name.length > 640 || name === '.' || name === '..') return false;
   if (/[/\\\0\u0000-\u001f\u007f]/.test(name)) return false;
   const plain = foldName(name);
-  return plain !== PART && !RESERVED.has(plain) && plain !== PAGES_FILE && !/^\.pdf-page-\d+\.png$/.test(plain);   // kosmos#8637
+  return plain !== PART && !RESERVED.has(plain) && plain !== PAGES_FILE && !/^\.pdf-page-\d+\.png$/.test(plain) && !/^\.pdf-zoom-\d+\.jpg$/.test(plain);   // kosmos#8637, #9470
 }
 
 /** Where an owner's attachments live: ('project', id) or ('agent', name). */
@@ -119,6 +119,7 @@ const PART = '.upload.part';
    store an upload under them (a PDF uploaded as "pages.txt" must not be overwritten by its own count). */
 const PAGES_FILE = '.pdf-pages';
 function pageFile(page) { return '.pdf-page-' + page + '.png'; }
+function zoomFile(page) { return '.pdf-zoom-' + page + '.jpg'; }   // kosmos#9470: the same page, larger
 
 /* kosmos#9016: whether a zip-based file is cut short. A zip ends with its End Of Central Directory record, which comes after the
    directory it points to and may be followed by a comment of up to 65,535 bytes (and, in some files, by data appended after
@@ -484,7 +485,23 @@ async function previewFile(rec, opts) {
   if (!Number.isInteger(page) || page < 1) return { ok: false, because: 'there is no such page' };
   /* The count costs a subprocess the first time, so it is read only when asked for (the viewer's HEAD) or needed (a
      page past the first): showing page 1 does exactly what it did before. */
-  const pages = page > 1 || (opts && opts.count === true) ? await pdfPageCount(rec) : undefined;
+  const zoom = !!(opts && opts.zoom === true);
+  const pages = page > 1 || zoom || (opts && opts.count === true) ? await pdfPageCount(rec) : undefined;
+  /* kosmos#9470: the page at the zoom's size, drawn by PDFKit for page 1 too. Asked for only once a person zooms; when it
+     cannot be drawn the viewer keeps the page it has. */
+  if (zoom) {
+    if (!pages || page > pages) return { ok: false, because: 'there is no such page' };
+    const outZ = path.join(rec.dir, zoomFile(page));
+    if (!fs.existsSync(outZ)) {
+      const failKey = outZ;   // a page that would not draw larger is not tried again for a while (each try can hold a turn for ten seconds)
+      if (pdfpages.failedRecently(failKey) || !(await pdfpages.render(rec.file, page - 1, outZ, pdfpages.ZOOM_SIDE))) {
+        if (!pdfpages.failedRecently(failKey)) pdfpages.noteFailed(failKey);
+        return { ok: false, because: 'this computer could not draw that page larger' };
+      }
+      pdfpages.keepNewestPages(rec.dir, /^\.pdf-zoom-\d+\.jpg$/, pdfpages.ZOOM_KEEP);
+    }
+    return { ok: true, type: 'image/jpeg', file: outZ, unread: 'this computer could not draw that page larger', pages };
+  }
   // The viewer's HEAD and GET both reach page 1 below at once; renderPdf shares one drawing per `out`, so Quick Look runs once.
   if (page > 1) {
     if (!pages || page > pages) return { ok: false, because: 'there is no such page' };
@@ -671,7 +688,7 @@ function resolveForMessage(body, scope, owner, refusal) {
   const ids = Array.isArray(body && body.attachments) ? body.attachments.slice() : [];
   if (body && body.attachment) ids.unshift(body.attachment);
   if (!ids.length) return { ok: true, recs: [] };
-  if (ids.length > MAX_PER_MESSAGE) return { ok: false, because: 'a message can carry ' + MAX_PER_MESSAGE + ' files; send these first' };
+  if (ids.length > MAX_PER_MESSAGE) return { ok: false, tooMany: true, because: 'a message can carry ' + MAX_PER_MESSAGE + ' files; send these first' };
   const recs = [];
   const seen = new Set();
   for (const id of ids) {

@@ -211,3 +211,18 @@ test('listLive: one bad row cannot sink the others -- it falls back to UNKNOWN',
   assert.equal(rows.length, 2);
   for (const r of rows) assert.ok([ga.STATE.CONNECTED, ga.STATE.UNKNOWN].includes(r.connection.state), 'never a false NONE from a thrown check');
 });
+
+/* The sign-in's leader socket sits in a folder of ours under the temp folder, and a socket path has a hard limit
+   (104 bytes on a Mac). The temp folder does not grow with the home folder: on a Mac it is /var/folders/<2>/<30+>/T
+   (resolved under /private), on Linux /tmp. Held here at the longest shape, resolved. */
+test('the Grok sign-in socket fits the socket-path limit from the longest temp folder', () => {
+  const g = require('./grokaccounts');
+  const nodePath = require('node:path');
+  const mac = nodePath.join('/private/var/folders/zz/' + 'z'.repeat(32) + '/T', 'kosmos-grok');
+  for (const dir of [mac, '/tmp/kosmos-grok']) {
+    const p = g.grokSocketPath(dir, 'a'.repeat(32));
+    require('node:assert/strict').ok(Buffer.byteLength(p) <= 103, `${p} is ${Buffer.byteLength(p)} bytes`);
+  }
+  // path.join's own separator, so Windows (backslashes) reads the same twelve-character name (windows shard 3, PR #9623).
+  require('node:assert/strict').equal(g.grokSocketPath('/x', 'abcdef0123456789'), nodePath.join('/x', 'abcdef012345.sock'));
+});

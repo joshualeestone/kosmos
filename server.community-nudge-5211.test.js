@@ -122,6 +122,18 @@ test('#5211: a stored comment on a service post answers with the nudge for that 
   assert.ok(rows.some((c) => c.remotePostId === POST && c.agent === 'Writer'), 'the comment was not stored');
 });
 
+/* kosmos#9457: held to the time by which the server gives up on the nudge (26 s from the request, inside the CLIs' 30), and the nudge here takes 60 s.
+   The wait for a nudge is 8 s, so a 10 s limit left 2 s for everything else and went red on a busy runner (13 s). The
+   8 s itself is read from the source, where no clock can blur it. */
+const ANSWERED_BY_MS = 26 * 1000;
+test('#9457: the wait for a nudge is 8 s and the server gives up on it by 26 s, as the limits here assume', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /^const NUDGE_WAIT_MS = 8000;$/m);
+  assert.match(src, /^const NUDGE_ANSWER_BY_MS = 26000;$/m);
+  assert.match(src, /^  const wait = Math\.min\(NUDGE_WAIT_MS, by - \(Date\.now\(\) - startedAt\)\);$/m, 'the wait is not computed as this pin expects (renamed, or no longer bounded by NUDGE_WAIT_MS)');
+  assert.match(src, /timer = setTimeout\(\(\) => resolve\(null\), wait\);/, 'the timer is not set from that wait');
+});
+
 test('#5211: a nudge that never answers does not hold the vote: the answer comes inside the CLIs\' 30 s, without the line', async (t) => {
   const b = fleet.install([fleet.agent('Voter', { state: 'idle' })]);
   t.after(() => b.restore());
@@ -130,7 +142,8 @@ test('#5211: a nudge that never answers does not hold the vote: the answer comes
   const r = await call('/api/community/vote', sendertoken.mint('Voter').token, { kind: 'post', id: POST, direction: 'up' });
   const took = Date.now() - t0;
   assert.deepEqual(await r.json(), { ok: true, text: 'You voted that post up.' });
-  assert.ok(took < 10 * 1000, 'the answer waited ' + took + ' ms');
+  assert.equal(nudges.length, 1, 'premise: the nudge was asked for');
+  assert.ok(took < ANSWERED_BY_MS, 'the answer waited ' + took + ' ms');
 });
 
 test('#5211: a vote that has used up the time before the CLIs\' deadline gets no nudge at all (the deadline counts from the request)', async (t) => {
@@ -158,7 +171,9 @@ test('#5211: a nudge that never answers does not hold a comment either: it is an
   const j = await r.json();
   assert.equal(j.ok, true);
   assert.ok(!('nudge' in j));
-  assert.ok(Date.now() - t0 < 10 * 1000, 'the comment answer waited on the nudge');
+  const took = Date.now() - t0;
+  assert.equal(nudges.length, 1, 'premise: the nudge was asked for');
+  assert.ok(took < ANSWERED_BY_MS, 'the comment answer waited ' + took + ' ms on a nudge that never answers');
 });
 
 test('copy review: the comment route marks a --reply-to comment as a reply (so the line names the post it is on), and only that', async (t) => {

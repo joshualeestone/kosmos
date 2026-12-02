@@ -408,11 +408,28 @@ struct AgentsView: View {
                Settings to find it (a customer's first setup, 11-19). One tap, never an automatic jump. */
             Text("It takes a few steps, and you can stop at any point.").font(.subheadline).foregroundColor(Palette.secondary)
             // kosmos#8954: while the computer is read, the app's one wait, the working dots (the sweep suite allows no system spinner).
+            /* kosmos#8954 design review (Mona Lisa, 12-01): while reading, the same dark pill at the same size, its fill dimmed,
+               with the dots where the words were, so nothing on the screen moves. The words stay in the layout (hidden) to hold
+               the width. Not .disabled: a disabled bordered button draws a pale grey pill that read as the button gone.
+               A second tap is refused here and by makeFirstAgent's own guard. */
             Button { createOnBoard() } label: {
-                if creatingFirst { WorkingDots(color: Palette.card).accessibilityLabel("Checking your computer") } else { Text("Make an agent").foregroundColor(Palette.card) }
+                Text("Make an agent").foregroundColor(Palette.card).opacity(creatingFirst ? 0 : 1)
+                    .overlay { if creatingFirst { WorkingDots(color: Palette.card) } }
             }
                 .buttonStyle(.borderedProminent)
-                .disabled(creatingFirst)
+                // Design review 12-01: dimmed on the FILL only, so the dots stay fully the card colour (a whole-button
+                // opacity dimmed them too, to 1.87:1). 0.6, not 0.5: measured from the simulator's pixels, the 4 pt dots
+                // reach 235, not white, so 0.5 gave 2.98:1 in light (4.43:1 in dark), under the 3:1 a graphic needs.
+                .tint(Palette.primary.opacity(creatingFirst ? 0.6 : 1))
+                .allowsHitTesting(!creatingFirst)
+                /* kosmos#8954: what VoiceOver (and a UI test) reads is a plain button with the name on the button itself (on
+                   the dots inside it the name never reached it, 12-01) and truly disabled while the computer is read, so it
+                   is spoken as dimmed (design review: without .disabled it read as live and a double-tap did nothing). The
+                   drawn button above stays the dark pill. */
+                .accessibilityRepresentation {
+                    Button(creatingFirst ? "Checking your computer" : "Make an agent") { createOnBoard() }
+                        .disabled(creatingFirst)
+                }
                 .padding(.top, 6)
                 .accessibilityIdentifier("agents-empty-setup")
             // kosmos#8957, wrapped by kosmos#8954 (agreed with Mona Lisa): only when the tap goes to the board, never while the
@@ -481,14 +498,14 @@ struct AgentsView: View {
         .dotsRefresh { await client.refreshNow() }
     }
 
-    // kosmos#7222: the one ask for notification permission, with one line saying why. "Turn on notifications" shows
-    // iOS's own box; "Not now" hides this for good (iOS Settings still turns them on).
+    // kosmos#7222: the one ask for notification permission, with one line saying why (kosmos#9671: Josh's words).
+    // "Turn on notifications" shows iOS's own box; "Not now" hides this for good (iOS Settings still turns them on).
     private var notifyAsk: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Get a buzz when an agent needs you")
+            Text("Get notifications from your agents")
                 .font(.headline).foregroundColor(Palette.primary)
                 .accessibilityAddTraits(.isHeader)
-            Text("Kosmos can tell you when an agent asks you something or needs your permission, even when this app is closed.")
+            Text("Kosmos will notify you when an agent sends you a message or needs something from you.")
                 .font(.subheadline).foregroundColor(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // Review 1: side by side, or stacked at the accessibility text sizes so neither label is squeezed.

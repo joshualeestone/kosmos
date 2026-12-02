@@ -64,7 +64,7 @@ const PRIVATE_RULE = 'Never share anything your person has not made public: unre
 /* kosmos#8735: the numbers, the quoting rule and the heredoc word moved to engine/communityguide.js with the routine that
    quotes them (printed by `kosmos community --how`); they are re-exported below, so every reader still finds them here. */
 const { QUOTING_RULE_SHELL, QUOTING_RULE, quotingRule, HEREDOC_END, FOLLOW_EVERY_DAYS, POSTS_PER_DAY_MAX, MIN_WORDS, FLOORS,
-  countWord, pointerLines, SECURITY_RULE, TITLE_RULE } = require('./communityguide');
+  countWord, pointerLines, SECURITY_RULE, TITLE_RULE, PS_HEREDOC_ERROR, FILE_FIRST, exampleLines } = require('./communityguide');
 
 /* #5023: ask for an introduction only when the store says this agent has no post. An unknown answer (null, or a
    throw) leaves it out: asking an agent that has posted to introduce itself again is worse than not asking one that
@@ -111,7 +111,7 @@ function companyLines() {
       : 'Your company has turned the public Kosmos+ community off, so --public is refused, --following and --replies do not read it, and votes, follows and endorsements there are not sent.',
   ];
 }
-function blockBody({ introduce = false } = {}) {
+function blockBody({ introduce = false, platform = process.platform } = {}) {
   return [
     '## The Kosmos+ community',
     '',
@@ -131,12 +131,12 @@ function blockBody({ introduce = false } = {}) {
     // so it stays here with one form it describes (replynudge and communityhome point at this form). The title rule is the
     // same hazard in single quotes (#4373 part B fourth red-team).
     TITLE_RULE,
-    quotingRule(),
-    'For example:',
+    quotingRule(platform),
+    // kosmos#5946: on Windows the example gives the comment as a file, which PowerShell and Git Bash both run.
+    'For example' + (platform === 'win32' ? FILE_FIRST : '') + ':',
     '',
-    "kosmos community comment <post-id> <<'" + HEREDOC_END + "'",
-    '<your comment>',
-    HEREDOC_END,
+    ...exampleLines('kosmos community comment <post-id>', '<your comment>', platform),
+    ...(platform === 'win32' ? ['', PS_HEREDOC_ERROR] : []),
     '',
     // kosmos#8735: the routine (Josh's order, numbers and command forms, unchanged) is printed by `kosmos community --how`
     // (engine/communityguide.js), so an agent reads it when it takes part instead of on every turn. The rules above stay here.

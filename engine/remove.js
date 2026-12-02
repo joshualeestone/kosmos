@@ -1871,6 +1871,10 @@ function removeInner(name, { tmuxBin, platform, force } = {}) {
      * removed list, had no Restore button, and the only way back was the
      * manual launchctl recipe this product exists to spare people.
      */
+    /* kosmos#9549: a sandboxed board removes nothing it did not create, and says why (win32job would refuse the
+       disable too, but a refused act would read as "we could not"). Not sandboxed: null, no read. */
+    const sbx = ops.win32 ? win32job.sandboxRefusal(clean, job.worldId) : null;
+    if (sbx) return { outcome: OUTCOME.REFUSED, because: `${sbx.because}. Nothing has changed.`, steps, refusedBy: 'sandbox' };
     const disabled = step('stopped it starting again', () => ops.disable(clean, job));
     if (!disabled) {
       // Nothing was changed here, so this sentence is true.
@@ -2173,6 +2177,11 @@ function restoreInner(name, platform) {
   if (!record) {
     return { outcome: OUTCOME.REFUSED, because: `${shown} is not on the removed list.`, steps: [] };
   }
+  /* kosmos#9549 (review 2): a sandboxed board puts back nothing whose startup job it did not create, and says why,
+     before the record leaves the removed list (a refused enable would otherwise still bring the card back, with a
+     "may need starting by hand" that is not true). Not sandboxed: null, no read. */
+  const sbx = ops.win32 && record.label ? win32job.sandboxRefusal(clean, record.worldId) : null;
+  if (sbx) return { outcome: OUTCOME.REFUSED, because: `${sbx.because}. Nothing has changed.`, steps: [], refusedBy: 'sandbox' };
 
   /* #4896 review 3: a stopped removal frees its folder, so another name may have been connected to it since.
      Restoring now would put two agents on one folder: one instructions file, the same name and role on both, and two
@@ -2506,6 +2515,9 @@ function* restartSteps(name, cause, platform, startIfDead) {
       noJob: true,         // kosmos#8724: the reason is the missing job, so a window linked by hand can be offered one
     };
   }
+  /* kosmos#9549: a sandboxed board restarts nothing it did not create, and says why, before anything is ended. */
+  const sbx = ops.win32 ? win32job.sandboxRefusal(clean, job.worldId) : null;
+  if (sbx) return { outcome: OUTCOME.REFUSED, steps: [], because: `${sbx.because}. Nothing has changed.`, refusedBy: 'sandbox' };
 
   const found = yield* sessionForSteps(clean);
   /* #3410: a FULLY-DEAD agent (no live session) is no longer REFUSED -- it is STARTED. This is

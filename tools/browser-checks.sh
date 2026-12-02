@@ -1113,6 +1113,12 @@ run_one "render-file-preview-4930" env ENGINES=chromium,webkit node docs/browser
 # and WebKit inside the check itself.
 run_one "render-files-preview-4997" node docs/browser-checks/render-files-preview-4997.js
 
+# --- #9470: the preview's click-to-zoom (no board: the page with its API stubbed) ---
+run_one "render-preview-zoom-9470" env ENGINES=chromium,webkit node docs/browser-checks/render-preview-zoom-9470.js
+
+# --- #9499: the agent page's icon rail at narrow widths (no board: the page with its API stubbed) ---
+run_one "render-agent-rail-9499" env ENGINES=chromium,webkit node docs/browser-checks/render-agent-rail-9499.js
+
 # --- #718: the phone screenshot harness -----------------------------------
 # It boots its OWN throwaway board (temp HOME and data roots, fake tmux), so no
 # board above is needed. The slice is the frame, the accounts page and the
@@ -1502,6 +1508,9 @@ if boot_board "$sb7" "$P8"; then
   # path it does not have (its own 404, over the real network), so any board serves; headless-fine.
   run_one "render-refusedbody-6192" env KOSMOS_URL="$B8" node docs/browser-checks/render-refusedbody-6192.js
   run_one "render-stepupask-6616" env KOSMOS_URL="$B8" node docs/browser-checks/render-stepupask-6616.js
+  # kosmos#8728: the second step asked where a remote action was refused (refusals and code routes answered at the
+  # browser), so any board serves; headless-fine.
+  run_one "render-stepuphere-8728" env KOSMOS_URL="$B8" node docs/browser-checks/render-stepuphere-8728.js
   run_one "render-switch-states" env KOSMOS_URL="$B8" node docs/browser-checks/render-switch-states.js
   # #2020/#2047: the two restored telemetry opt-out switches are 403-safe (a gated
   # read draws could-not-read, never a false Off). The 403 arm is simulated with
@@ -1787,7 +1796,8 @@ if boot_board_rich "$sbr" "$P11"; then
   # the relay's wording, an outage that clears it, focus moves, and the link to the steps. Stubs its own routes.
   run_one "render-detail-signedout-8662" env HEADED=0 node docs/browser-checks/render-detail-signedout-8662.js "http://127.0.0.1:$P11"
   run_one "render-update-abort-2055" env HEADED=0 node docs/browser-checks/render-update-abort-2055.js "http://127.0.0.1:$P11"
-  # kosmos#9217: the heavy-job line in the top notes, injected into the real /api/status; control: none running shows nothing.
+  # kosmos#9217/#9543: a heavy job injected into the real /api/status draws nothing over any view, and one hidden-when-empty
+  # line in Settings, Computer names who and since when; control: none running hides the line.
   run_one "render-heavy-9217" env HEADED=0 node docs/browser-checks/render-heavy-9217.js "http://127.0.0.1:$P11"
   seed_survival_rich "$sbr"   # #6714: last on this board, so nothing above sees these agents
   run_one "render-survival"    env KOSMOS_URL="http://127.0.0.1:$P11" node docs/browser-checks/render-survival.js "$sbr/shots-survival"

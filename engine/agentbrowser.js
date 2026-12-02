@@ -136,9 +136,11 @@ function configPath(agent) {
 /* Where the server drops auto-named files (page snapshots, console logs). Its
    default is `.playwright-mcp` inside the agent's working folder, which on this
    platform can be a person's own project folder -- so they go to temp instead. */
+let outputRefusedSaid = false;   // the one console line when the output folder is refused
+function outputRoot() { return path.join(os.tmpdir(), 'kosmos-agent-browser'); }
 function outputDir(agent) {
   const k = agentKey(agent);
-  return k ? path.join(os.tmpdir(), 'kosmos-agent-browser', k) : path.join(os.tmpdir(), 'kosmos-agent-browser');
+  return k ? path.join(outputRoot(), k) : outputRoot();
 }
 /* The Mac browser, per CPU, beside the server tree. hostArch() is the one place a
    default CPU comes from: the board that installs and the shim that asks both call
@@ -481,6 +483,11 @@ function launchConfig(opts) {
     const mac = platform === 'darwin';
     if (!isInstalled() || (mac && !shellInstalled(o.arch))) {
       if (o.install !== false) kickInstall({ platform, arch: o.arch });
+      return null;
+    }
+    // The browser's output goes only into a folder of ours (engine/privatedir.js); otherwise no config this time, said once.
+    if (!require('./privatedir').ownedDir(outputRoot())) {
+      if (!outputRefusedSaid) { outputRefusedSaid = true; console.warn('Kosmos: agents get no browser for now: its temporary folder (' + outputRoot() + ') is not a private folder of this account'); }
       return null;
     }
     const text = JSON.stringify(configFor({

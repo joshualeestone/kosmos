@@ -272,7 +272,8 @@ function windowsLocationRefusal() {
  * The in-app install offer the card draws an [Update] button for: something newer is published AND
  * this board can take it in place. Null on a source checkout (installedRoot null), and null on a
  * win32 bundle in a location the updater refuses (OneDrive / Program Files) -- that install gets
- * manualOffer() instead. ONE derivation, read by both status call sites (the poll and Check now)
+ * manualOffer() instead; and null for an install another board runs, or none is recorded as running
+ * (kosmos#9560), which manualOffer() carries as { version, held }. ONE derivation, read by both status call sites (the poll and Check now)
  * and the install route, so the button, the route and the auto path cannot disagree about whether
  * an in-app update is possible.
  */
@@ -284,6 +285,7 @@ function installOffer() {
   // available() first, so a board with nothing on offer never asks systemd.
   const newer = available();
   if (!newer) return null;
+  if (!installIsThisBoards()) return null;   // kosmos#9560: manualOffer carries the version and why, with no button
   if (!canPressUpdate()) return null;
   return newer;
 }
@@ -405,6 +407,8 @@ function setLinuxPressReaders(r) { linuxPressReaders = r && typeof r.cgroup === 
  */
 function rollbackOffer() {
   if (updatePlatform() !== 'win32') return null;
+  if (oldBuilds.removing === 'rollback') return null;   // kosmos#5960: the kept copy is being removed
+  if (installOwner() !== 'this') return null;   // kosmos#9557: a sandboxed board offers no rollback (it swaps the install too)
   const root = installedRoot();
   if (!root) return null;
   if (windowsLocationRefusal()) return null;
@@ -412,6 +416,179 @@ function rollbackOffer() {
     const kept = keptPreviousBuildFn ? keptPreviousBuildFn(root) : require('./win32update').keptPreviousBuild(root);
     return kept && kept.version ? { version: kept.version } : null;
   } catch { return null; }
+}
+
+/* kosmos#5960: the gates every old-build job shares (the start sweep, the Settings measure and its two presses), and the
+   child's parameters: { params, kept } or { skipped: why }. `o`: { anchor } (a seam). */
+function oldBuildsParams(o = {}) {
+  const skip = (why) => ({ skipped: why });
+  if (updatePlatform() !== 'win32') return skip('not Windows');
+  if (installOwner() !== 'this') return skip('this board does not own the install');
+  const root = installedRoot();
+  if (!root) return skip('no installed root');
+  if (windowsLocationRefusal()) return skip('the install is somewhere Kosmos does not update');
+  if (inFlightKind()) return skip('an update or rollback is running');
+  const anchor = o.anchor !== undefined ? o.anchor : windowsAnchorDir();   // a seam: off Windows the real one is a Windows path
+  if (!anchor) return skip('no update anchor');
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(anchor, require('./win32anchor').UPDATE_JOURNAL_NAME), 'utf8'));
+    if (!j || j.finished !== true) return skip('an update journal is unfinished');
+  } catch (e) {
+    if (!(e && e.code === 'ENOENT')) return skip('the update journal could not be read');
+  }
+  const win32update = require('./win32update');
+  let kept = null;
+  try { kept = keptPreviousBuildFn ? keptPreviousBuildFn(root) : win32update.keptPreviousBuild(root); } catch { return skip('the kept build could not be read'); }
+  let installed = null;
+  try { installed = JSON.parse(fs.readFileSync(path.join(root, 'app', 'package.json'), 'utf8')).version; } catch { installed = null; }
+  if (typeof installed !== 'string') return skip('the installed version could not be read');
+  const params = { work: path.join(root, win32update.WORK_DIRNAME), keep: (kept && kept.dir) || null, installed,
+    allowed: [...win32update.ENTRIES, require('./win32apply').ANCHORED_NODE_COPY_NAME] };
+  return { params, kept };
+}
+
+/**
+ * kosmos#5960: once at a Windows board's start, remove the old builds an update could not (a build something still ran
+ * from at that update's H9), through win32oldbuilds.sweep (why a sweep already running is safe against an update that
+ * begins later: win32oldbuilds.js, rule 5): only folders proved old builds of ours, renamed aside first,
+ * the rollback copy (keptPreviousBuild) never. The same gates as rollbackOffer, and never while an update or rollback is
+ * in flight here or its journal on disk is unfinished. Returns the sweep's { removed, held, left }, or null when it did
+ * not run (and why, in `skipped`). `o`: { log, sweep, anchor } (seams).
+ */
+function sweepOldBuilds(o = {}) {
+  const log = typeof o.log === 'function' ? o.log : (line) => { try { console.error('old Kosmos builds: ' + line); } catch { /* nowhere to log */ } };
+  const skip = (why) => ({ skipped: why });
+  const g = oldBuildsParams(o);
+  if (g.skipped) return g;
+  const { params } = g;
+  const installed = params.installed;
+  if (o.sweep) return o.sweep(params.work, { keep: params.keep, installed, allowed: params.allowed, log });
+  /* Review 3: the probe walks every file of a build and the removal deletes them (Defender scans each), which on the
+     board's own thread froze it for seconds. The gates above are the board's (only it knows an update is in flight); the
+     walk and the removal run in a child node process, whose lines come back to this log. */
+  if (!oldBuildsChildFn && require('./live-execution').inTestRun()) return skip('not from a test (the sweep seam is the test path)');
+  /* Slice 2 review 4: through the same child as Settings' presses, marked as running, so a press in the minute after a
+     start is refused instead of racing this sweep (and saying "nothing could be removed" about what it just took). */
+  if (oldBuilds.removing) return skip('a removal is already running');
+  oldBuilds.removing = 'start';
+  try {
+    oldBuildsChild('--sweep', params, (stdout, err) => {
+      for (const line of String(stdout || '').split(/\r?\n/)) if (line.trim()) log(line.trim());
+      if (err) log('the sweep did not finish (' + (err.code || err.signal || 'unknown') + ')');
+      oldBuilds.removing = null;
+      oldBuilds.at = 0; oldBuilds.answer = null;   // what Settings shows follows the folders
+    });
+  } catch (e) { oldBuilds.removing = null; return skip('the sweep could not start (' + ((e && e.code) || 'unknown') + ')'); }
+  return { started: true };
+}
+
+/* kosmos#5960 slice 2: Settings' old-builds row. One cached answer, read by the page's poll; the walk runs in the same
+   child as the start sweep (`--measure`), never on the board's thread. */
+const OLD_BUILDS_TTL = 10 * 60 * 1000;
+const RESULT_PREFIX = 'old builds result: ';   // the child's last line (win32oldbuilds.js RESULT_PREFIX)
+let oldBuilds = { at: 0, key: null, measuring: false, removing: null, answer: null, last: null };
+let oldBuildsChildFn = null;   // tests inject (mode, params, done(stdout)); production starts win32oldbuilds.js
+function setOldBuildsChildForTests(f) { oldBuildsChildFn = typeof f === 'function' ? f : null; oldBuilds = { at: 0, key: null, measuring: false, removing: null, answer: null, last: null }; }
+function oldBuildsChild(mode, params, done) {
+  if (oldBuildsChildFn) return oldBuildsChildFn(mode, params, done);
+  if (require('./live-execution').inTestRun()) throw new Error('not from a test (the child seam is the test path)');
+  const child = require('node:child_process').execFile(process.execPath, [require.resolve('./win32oldbuilds'), mode],
+    { windowsHide: true, timeout: 15 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => done(String(stdout || ''), err));   // review 2: room for many lines
+  if (child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(params)); }
+}
+
+/**
+ * The row's state, poll-cheap: { removing: 'old'|'rollback'|null, measuring, old: { count, bytes }, rollback:
+ * { version, bytes } | null, last: { removed, held } | null } or null (not Windows, not this board's install, or nothing
+ * read yet and nothing can be). Starts a measure when the answer is older than OLD_BUILDS_TTL or `fresh` is asked.
+ */
+function oldBuildsState(o = {}) {
+  const g = oldBuildsParams(o);
+  if (g.skipped && !oldBuilds.removing) {
+    /* An update in flight hides the row (the folders are about to change), as does anything that refuses the sweep. */
+    return null;
+  }
+  /* Review 1: the answer belongs to the install as it was measured. An update or rollback since (another version in
+     use, another copy kept) makes it wrong at once, not in ten minutes: it is dropped, and the row hides until measured. */
+  const key = !g.skipped ? g.params.installed + '|' + ((g.kept && g.kept.version) || '') : oldBuilds.key;
+  if (!g.skipped && key !== oldBuilds.key && !oldBuilds.measuring && !oldBuilds.removing) { oldBuilds.answer = null; oldBuilds.at = 0; }
+  const stale = Date.now() - oldBuilds.at > OLD_BUILDS_TTL || o.fresh;
+  if (!g.skipped && stale && !oldBuilds.measuring && !oldBuilds.removing) {
+    oldBuilds.measuring = true;
+    oldBuilds.key = key;
+    const keptVersion = g.kept && g.kept.version;
+    try {
+      oldBuildsChild('--measure', g.params, (stdout) => {
+        let m = null;
+        try { m = JSON.parse(String(stdout).trim().split(/\r?\n/).pop()); } catch { m = null; }
+        oldBuilds.measuring = false;
+        oldBuilds.at = Date.now();
+        oldBuilds.answer = m && m.old ? { old: { count: m.old.count | 0, bytes: Number(m.old.bytes) || 0, partial: m.old.partial | 0 },
+          rollback: m.rollback && m.rollback.version === keptVersion ? { version: m.rollback.version, bytes: Number(m.rollback.bytes) || 0 } : null } : null;
+      });
+    } catch { oldBuilds.measuring = false; oldBuilds.at = Date.now(); }
+  }
+  const a = oldBuilds.answer;
+  /* Review 2: `offer` is what Roll back restores now (rollbackOffer, as the status sends it), so the page can say where
+     Roll back goes after its copy is removed: another, older kept build can take its place. */
+  let offer = null;
+  try { offer = rollbackOffer(); } catch { offer = null; }
+  return { removing: oldBuilds.removing, measuring: oldBuilds.measuring, old: a ? a.old : null, rollback: a ? a.rollback : null,
+    offer, last: oldBuilds.last };
+}
+
+/**
+ * The two presses. which: 'old' removes what the start sweep would (the rollback copy never); 'rollback' removes ONLY the
+ * kept copy, and only while it is still the version the person was shown (`expect`). The same gates as the start sweep,
+ * the same proof, lock probe and rename-first removal, in the child. Returns { started: true } or { refused: sentence }.
+ * While a rollback-copy removal runs, rollbackOffer answers null, so a Roll back press is refused instead of racing it.
+ */
+function removeOldBuilds(which, expect, o = {}) {
+  if (which !== 'old' && which !== 'rollback') return { refused: 'Kosmos did not understand which builds to remove.' };
+  /* Review 4: each busy state says what is actually running. */
+  if (oldBuilds.removing) return { refused: 'Kosmos is already removing old versions. Try again when it has finished.' };
+  if (oldBuilds.measuring) return { refused: 'Kosmos is still looking at its old versions. Try again in a moment.' };
+  /* Review 1: a refused press means the row the person saw was wrong; the next read measures again. */
+  const refuse = (sentence) => { oldBuilds.at = 0; return { refused: sentence }; };
+  const g = oldBuildsParams(o);
+  if (g.skipped) return refuse('Kosmos cannot remove its old versions right now (' + g.skipped + ').');
+  const params = { ...g.params };
+  if (which === 'rollback') {
+    if (!g.kept || !g.kept.dir || !g.kept.version) return refuse('There is no copy kept for Roll back any more.');
+    if (typeof expect !== 'string' || g.kept.version !== expect) {
+      return refuse('The copy kept for Roll back is now ' + g.kept.version + ', not ' + expect + ', so nothing was removed.');
+    }
+    params.only = [path.basename(g.kept.dir)];
+    params.keep = null;
+  }
+  oldBuilds.removing = which;
+  const log = (line) => { try { console.error('old Kosmos builds: ' + line); } catch { /* nowhere to log */ } };
+  const done = (stdout, err) => {
+    const lines = String(stdout || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (const line of lines) log(line);
+    if (err) log('the removal did not finish (' + (err.code || err.signal || 'unknown') + ')');
+    /* The child's last line is its result (win32oldbuilds.js --sweep); without it, the removal did not finish. */
+    let r = null;
+    const tail = lines.filter((l) => l.startsWith(RESULT_PREFIX)).pop();
+    try { r = tail ? JSON.parse(tail.slice(RESULT_PREFIX.length)) : null; } catch { r = null; }
+    /* Review 1: `aside` counts folders renamed aside and not wholly removed: no longer a previous-*, so (for the rollback
+       copy) Roll back is already gone, and the next start finishes them. */
+    const left = Array.isArray(r && r.left) ? r.left : [];
+    const version = which === 'rollback' ? expect : null;   // review 2: the copy the person removed, for the sentence
+    oldBuilds.last = r && Array.isArray(r.removed) ? { which, version, removed: r.removed.length, held: (r.held || []).length,
+      aside: left.filter((x) => x && x.aside).length, left: left.length, finished: !err }
+      : { which, version, removed: 0, held: 0, aside: 0, left: 0, finished: false };
+    oldBuilds.removing = null;
+    /* Review 2: the number shown must follow the folders. The answer itself goes, not only its age: kept, it was shown
+       (pre-removal counts beside "Removed 2") for as long as the new measure took. */
+    oldBuilds.at = 0;
+    oldBuilds.answer = null;
+  };
+  try { oldBuildsChild('--sweep', params, done); } catch (e) {
+    oldBuilds.removing = null;
+    return { refused: 'Kosmos could not start removing its old versions (' + ((e && e.code) || (e && e.message) || 'unknown') + ').' };
+  }
+  return { started: true };
 }
 
 /** kosmos#7935, kosmos#8786: the command for a Linux board that cannot take the press. It is this install's own
@@ -430,7 +607,16 @@ function manualOffer() {
     // kosmos#7935: an installed Linux board that cannot take a press is told the command, not offered a button.
     // Linux by name, because install/kosmos waives its board guards for Linux only; a source checkout gets nothing.
     // kosmos#8786: one whose unit survives the press gets the button (installOffer) instead.
-    if (updatePlatform() !== 'linux' || !installedRoot()) return null;
+    if (!installedRoot()) return null;
+    /* kosmos#9560: an install this board does not run gets neither the button (its press is refused) nor the Linux
+       command (it would update that install): the version and the reason, with no action, so the card does not read
+       "Up to date" with a newer build out. */
+    const owner = installOwner();   // read once, so the sentence matches the answer
+    if (owner !== 'this') {
+      const out = available();
+      return out ? { version: out.version, held: ownerRefusal(owner) } : null;
+    }
+    if (updatePlatform() !== 'linux') return null;
     const newer = available();
     if (!newer || canPressUpdate('linux')) return null;
     const command = updateCommand();
@@ -439,6 +625,10 @@ function manualOffer() {
   const avail = available();
   if (!avail) return null;
   if (!windowsBundleRoot()) return null;
+  /* kosmos#9557: a sandboxed Windows board offers nothing, but says why and which version is out, as #9560's held arm
+     does on the Mac and Linux, so its card does not read "Up to date". */
+  const winOwner = installOwner();
+  if (winOwner !== 'this') return { version: avail.version, held: ownerRefusal(winOwner) };
   /* 🔑 S4 FLIP. Before the in-app updater was armed this fired for EVERY win32 bundle, because the
      in-app path did not exist. Now a normal bundle shows [Update] (installOffer), and the manual
      download remains for exactly the one case the in-app path refuses UP FRONT: a bundle under
@@ -660,7 +850,8 @@ let autoFailedAt = 0;
 
 /* Every gate on an automatic install except the fleet's pause, in one place: maybeAutoInstall installs on it, and
    refresh asks the coordinator about the pause only when it holds (kosmos#6620 review 7), so the two cannot drift. */
-function autoInstallWouldStart() {
+function autoInstallWouldStart() { return autoGatesBesidesOwner() && installIsThisBoards(); }   // kosmos#9560: owner last
+function autoGatesBesidesOwner() {
   if (!available()) return false;
   if (!installedRoot()) return false;
   // kosmos#7935: a board that cannot replace itself (Linux) never starts an install of its own, so it neither asks the
@@ -674,9 +865,17 @@ function autoInstallWouldStart() {
   if (autoDefer && autoDefer()) return false;
   return true;
 }
+/* kosmos#9560: one board-log line, once per board life, when the install owner alone holds a ready automatic install
+   back. Written from maybeAutoInstall, not from autoInstallWouldStart, which refresh also asks as a plain question. The
+   first reason is the one written: a later change of reason in the same board life writes nothing. */
+function noteOwnerHold() {
+  if (ownerHoldLogged || !autoGatesBesidesOwner() || installIsThisBoards()) return;
+  ownerHoldLogged = true;
+  autoLog('[update] automatic install held: ' + selfInstallRefusal());
+}
 function maybeAutoInstall() {
   try {
-    if (!autoInstallWouldStart()) return;
+    if (!autoInstallWouldStart()) { noteOwnerHold(); return; }
     if (cache.paused === true) return;   // kosmos#6620: the fleet's update pause; the next look asks again
     const was = lastAttempt;
     beginInstall({ auto: true });
@@ -872,6 +1071,53 @@ function setupUrl() {
   return releaseBase().replace(/\/dist\/?$/, '') + name + (v ? '?v=' + encodeURIComponent(v) : '');
 }
 
+/* kosmos#9560: an update runs setup.sh against the install beside the running code (installedHomeAsInstalled), and
+   setup.sh stops that install's board, replaces it and rewrites its job. A board run from a person's installed app with
+   a sandbox data root would do that to the PERSON's install. So the board updates an install only when that install's
+   board.pid names THIS process. #9559 asks that before `kosmos restart` of KOSMOS_HOME; here it is asked of the install
+   beside the code, the one setup.sh changes. A person's own board updating itself is that case by design. Windows
+   (win32 bundle, schtasks) asks whether this board is sandboxed instead (kosmos#9557, below). Only the real lookup is
+   checked: a test that injects an
+   install root through setInstalledRoot is asking for that root, unless it turns the check on
+   (setInstallOwnerCheckForTests). */
+let ownerCheckForTests = false;
+let ownerHoldLogged = false;
+function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; ownerHoldLogged = false; }
+const OTHER_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it belongs to a different board, so update it from that board.';
+const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: no board is recorded as running it, so this board cannot confirm that it is the one, and leaves the install alone.';
+const SANDBOX_NO_UPDATE = 'Kosmos does not update from here: this board runs in a sandbox, and an update on Windows changes the Kosmos installed on this computer, so it leaves that alone.';
+/* 'this' (update it), 'other' (its board.pid names another process), 'unknown' (no readable board.pid), or 'sandbox'
+   (Windows: kosmos#9557). An update on Windows (win32update) writes its journal and status into the anchor, stops and
+   restarts the board's task, and swaps the installed folder; a board with a sandbox data root (or HOME alone, whose
+   anchor IS the person's) run from the installed app would do that to the person's install. So a sandboxed Windows board
+   offers no update and starts none. Skipped where nothing could reach the real install (a test run), unless a test turns
+   the check on (setInstallOwnerCheckForTests), as the guard in engine/win32job.js is. */
+function installOwner(platform = updatePlatform()) {
+  if (platform === 'win32') {
+    const job = require('./win32job');
+    if (!ownerCheckForTests && !job.schtasksMayRunInThisProcess()) return 'this';
+    return job.sandboxBootPath() === null ? 'this' : 'sandbox';
+  }
+  if (installedRootFn && !ownerCheckForTests) return 'this';
+  const home = installedHomeAsInstalled();
+  if (!home) return 'this';   // nothing installed beside this code: the other gates refuse on their own
+  const pid = require('./boardrestart').boardPidIn(home);
+  if (pid === null) return 'unknown';
+  return pid === String(process.pid) ? 'this' : 'other';
+}
+function ownerRefusal(owner) {
+  if (owner === 'sandbox') return SANDBOX_NO_UPDATE;
+  return owner === 'other' ? OTHER_BOARD_NO_UPDATE : UNKNOWN_BOARD_NO_UPDATE;
+}
+function installIsThisBoards(platform = updatePlatform()) { return installOwner(platform) === 'this'; }
+/* kosmos#9557: on Windows, the owner's sentence when this board may not roll back (or update) the install, else null (read
+   once). Null off Windows: rollback is Windows-only, and the Mac and Linux keep #9560's answers where they already ask. */
+function updateOwnerRefusal(platform = updatePlatform()) {
+  if (platform !== 'win32') return null;
+  const owner = installOwner(platform);
+  return owner === 'this' ? null : ownerRefusal(owner);
+}
+
 /**
  * Start the update and return immediately. The updater is the SAME hardened
  * installer every install runs (staged download, checksum verification,
@@ -907,6 +1153,8 @@ function setupUrl() {
  * unless a test overrides it), so both arms are testable from either OS.
  */
 function selfInstallRefusal(platform = updatePlatform()) {
+  const owner = installOwner(platform);   // kosmos#9560
+  if (owner !== 'this') return ownerRefusal(owner);
   // kosmos#8786: read fresh, because this is the press (the route and beginInstall), not the card's poll.
   if (canPressUpdate(platform, { fresh: true })) {
     if (platform === 'linux' && externalInstallUnderWay()) return EXTERNAL_INSTALL_SENTENCE;
@@ -1374,6 +1622,14 @@ function beginWindowsInstall(opts) {
  */
 function beginRollback(opts) {
   if (installStarted) return;
+  /* kosmos#9557: asked here too, not only by the offer and the route: a rollback swaps the installed folder and restarts
+     the board's task, so a sandboxed board never starts one, whoever calls. */
+  const who = installOwner();
+  if (who !== 'this') {
+    const at = new Date().toISOString();
+    lastAttempt = { startedAt: at, endedAt: at, code: null, because: ownerRefusal(who), log: null };
+    return;
+  }
   installStarted = true;
   inFlightKindVar = 'rollback';
   lastAttempt = { startedAt: new Date().toISOString(), endedAt: null, code: null, because: null, log: null };
@@ -1479,6 +1735,16 @@ function beginInstallOnce(opts) {
   // installer racing the first through the stage-and-swap. One per server
   // lifetime; the flag dies with the process the installer restarts.
   if (installStarted) return;
+  /* kosmos#9557 (review 5): on Windows the install is refused here too, not only by its two callers' gates, as
+     beginRollback is: a sandboxed board never starts the swap, whoever calls. */
+  if (updatePlatform() === 'win32') {
+    const who = installOwner();
+    if (who !== 'this') {
+      const at = new Date().toISOString();
+      lastAttempt = { startedAt: at, endedAt: at, code: null, because: ownerRefusal(who), log: null };
+      return;
+    }
+  }
   // kosmos#8786 review 5: read BEFORE this press takes the single-flight, which externalInstallUnderWay reads as its own.
   if (updatePlatform() === 'linux' && externalInstallUnderWay()) throw new Error(EXTERNAL_INSTALL_SENTENCE);
   installStarted = true;
@@ -1624,6 +1890,8 @@ function setAutoPref(f) { autoPrefFn = f; }
 let autoDefer = null;   // #6173: () => true while the automatic install should wait (server.js: an account move runs)
 function setAutoDefer(f) { autoDefer = typeof f === 'function' ? f : null; }
 function setInstalledRoot(f) { installedRootFn = f; }
+/* kosmos#5960 review 4: put an update or rollback in flight here (kind) or end it (null), for the gates that refuse during one. */
+function setInFlightForTests(kind) { installStarted = !!kind; inFlightKindVar = kind || null; }
 function setFetcher(f) { fetcher = f; }
 /* #2969: which pointer the installer reads: the one this box's last look took its offer from
    (so the installer installs exactly the version the card offered), else the subscription. */
@@ -1710,7 +1978,7 @@ module.exports = {
   pointerFamily, linuxBuildName, // kosmos#7281: the release family a platform+arch reads, and its tarball name
   pointerFor, pointerUrl, readManifest, updateChannel, releaseBase, manualOffer, windowsBuildName, windowsGenericName, // the per-platform check (win32-update-check)
   installOffer, // S4: the [Update] offer (installedRoot AND not a refused win32 location); one derivation
-  rollbackOffer, beginRollback, inFlightKind, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
+  rollbackOffer, sweepOldBuilds /* kosmos#5960 */, oldBuildsState, removeOldBuilds, setOldBuildsChildForTests, setInFlightForTests, beginRollback, inFlightKind, updateOwnerRefusal /* kosmos#9557 */, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
   windowsLocationRefusal, // S4: decision 5 -- the OneDrive/Program Files refusal sentence, or null
   updatePhase, // S4: the win32 update journal phase for the client, or null
   setBoardContext, // S4: server tells update.js its own {port, pid} at listen time
@@ -1720,7 +1988,7 @@ module.exports = {
   installStartedFile, // #1728: the durable in-flight marker path (tests + direct readers)
   installStatusFile,  // kosmos#8423: for its absolute-root test
   selfInstallRefusal, // #570: null where self-update works, else the sentence to show
-  alreadyInstalling, setBase, setFetcher, setInstallRunner, setInstalledRoot, setAutoPref, setAutoDefer,
+  alreadyInstalling, setBase, setFetcher, setInstallRunner, setInstalledRoot, setInstallOwnerCheckForTests, OTHER_BOARD_NO_UPDATE, UNKNOWN_BOARD_NO_UPDATE, setAutoPref, setAutoDefer,
   resetCache, RUNNING, TTL, lastLook, checkNow,
   prodPublishesRunning, // #2934: has prod published the build we are running? true/false/null(unknown)
   readSourceChannelAt, setRecordedChannel, installPointer, // #2969: the install stamp the Mac channel falls back to, its test seam, and the pointer the installer reads

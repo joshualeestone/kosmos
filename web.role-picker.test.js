@@ -126,7 +126,8 @@ test('the fourth option imports an agent from a file: its own panel, the shared 
   // Scanned over the (first and only) STYLESHEET block: the same regex over the whole 2 MB page
   // backtracks for ~18 s and would also report a JS line mentioning the id as a rule.
   const STYLE = PAGE.match(/<style>([\s\S]*?)<\/style>/)[1];
-  const importSelectors = [...STYLE.matchAll(/([^{}]*#import-text[^{}]*)\{/g)]
+  // kosmos#9574: anchored at a brace (or the start), so the leading [^{}]* is not retried from every position (6 s).
+  const importSelectors = [...STYLE.matchAll(/(?<=^|[{}])([^{}]*#import-text[^{}]*)\{/g)]
     .map((m) => m[1].trim().replace(/^[\s\S]*\*\/\s*/, '').replace(/\s+/g, ' '))
     .filter((sel) => sel.includes('#import-text'))   // a COMMENT naming the id is not a rule
     .sort();

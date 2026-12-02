@@ -285,8 +285,15 @@ function setRunner(fn) {
   probeCache = null;
   probeInFlight = null;
 }
+/* kosmos#9604: the program call itself, below the runner seam, so a test can see the argv run() really hands it. */
+let execImpl = execFile;
+// Taking the seam away re-arms dry-run, as setRunner(null) does, so the interlock above holds in any teardown order.
+function setExecForTests(fn) {
+  execImpl = fn || execFile;
+  if (!fn) { DRY_RUN = true; probeGeneration += 1; probeCache = null; probeInFlight = null; }
+}
 function setDryRun(on) {
-  if (!on && !runner) {
+  if (!on && !runner && execImpl === execFile) {
     throw new Error('refusing to leave dry-run with no injected runner: this would run real programs');
   }
   DRY_RUN = Boolean(on);
@@ -296,12 +303,20 @@ function setDryRun(on) {
   probeInFlight = null;
 }
 
+/* kosmos#9604: a tmux call made for the sign-in names its own socket (-L) and reads no config (-f /dev/null), as the
+   Antigravity and Muse sign-ins start theirs: the server is new for each sign-in, so a person's config (and any plugin
+   that restores saved sessions when a server starts) would otherwise run again in it, hidden. It travels as
+   opts.tmuxSocket and is put in front here, at the last step, so every test seam still sees the subcommand first. */
+function tmuxArgv(args, opts) {
+  return opts && opts.tmuxSocket ? ['-f', '/dev/null', '-L', opts.tmuxSocket].concat(args) : args;
+}
+
 /** async execFile, promisified by hand so the seam stays one function. */
 function run(file, args, opts) {
   if (runner) return Promise.resolve(runner(file, args, opts));
   if (DRY_RUN) return Promise.resolve({ ok: true, stdout: '', dryRun: true });
   return new Promise((resolve) => {
-    const child = execFile(file, args, {
+    const child = execImpl(file, tmuxArgv(args, opts), {
       encoding: 'utf8',
       timeout: (opts && opts.timeout) || 20000,
       env: { ...process.env, ...(opts && opts.env) },
@@ -1447,9 +1462,19 @@ function tailOf(text) {
   return lines.slice(-12).join('\n');
 }
 
-/* tmux, through the seam */
+/* The sign-in's own tmux server (kosmos#9604), as the Antigravity and Muse sign-ins have theirs. The board runs
+   as launchd Interactive, and a process keeps its launchd class however far it detaches: measured, a tmux-style
+   double-forked child of an Interactive job ran at priority 31, its Standard twin at 20. So a tmux server the
+   board starts must never be the one the agents' sessions join, or their builds would run Interactive too.
+   A named socket (-L, in tmux's own private folder), named after the home as tmuxsignin.homeSocket names the other
+   sign-ins' sockets. AGENT_WORKFORCE_CONNECT_SIGNIN_SOCKET overrides the name; nothing sets it today. */
+function signinSocket() {
+  return require('./tmuxsignin').homeSocket('kosmos-signin-', 'AGENT_WORKFORCE_CONNECT_SIGNIN_SOCKET');
+}
+
+/* tmux, through the seam, on the sign-in's own server */
 async function tmux(args, opts) {
-  return run(tmuxBinPath(), args, opts);
+  return run(tmuxBinPath(), args, { ...opts, tmuxSocket: signinSocket() });
 }
 
 /* ── the sign-in host seam ───────────────────────────────────────────────── */
@@ -1508,7 +1533,7 @@ const tmuxSigninHost = {
  * finished both through the localhost callback and through a pasted code, and this
  * driver took one to CONNECTED from that task with no test seams. Its texts are the
  * fixtures in engine/connect.win32signin.test.js. Kosmos opens the sign-in page itself
- * and tells claude's own opener to do nothing (see win32signin.js): claude's opener
+ * and gives claude an opener that opens nothing (see win32signin.js; since kosmos#9481 it hands the link to Kosmos): claude's opener
  * showed nothing from that task when the browser had no window open, and a browser it
  * did start would have been killed with it.
  *
@@ -1620,8 +1645,8 @@ async function start(opts) {
      --claudeai` and a bare first-run claude): claude calls the program named in BROWSER, and `open` only when BROWSER
      is unset; with an opener that exits 0 it still prints the link and reaches "Paste code here if prompted". */
   /* kosmos#8741: every host. The Windows host opens the sign-in page ITSELF (win32signin.js, openSigninPageOnce,
-     with a localhost callback); given launch.noOpener it skips that, and claude's own opener there is already the
-     no-op, so nothing opens. The link the page shows is the one claude printed, the manual one, which shows a code
+     with a localhost callback); given launch.noOpener it skips that, and claude's own opener there is the no-op,
+     so nothing opens. The link the page shows is the one claude printed, the manual one, which shows a code
      the person pastes back (sendCode). Measured on the Windows box 11-19 with a real `auth login`. */
   const remoteStarted = opts != null && opts.remoteStarted === true;
   /* A relative path here is a caller bug, and quietly resolving it against
@@ -2704,10 +2729,8 @@ function tmuxLaunchCommand(launch) {
        ALREADY-RUNNING server, so the pane inherits whichever account STARTED the
        server -- a value this process cannot inspect. The witness seeds a server
        before measuring, so this is the only case it can answer.
-       **COLD SERVER (not measured, and PLAUSIBLY the first-run path -- nobody
-       here has counted how often a Kosmos machine has no tmux server when this
-       launch runs, so that frequency is unmeasured too):** this
-       launch uses the DEFAULT socket with no `-L`, so when no server is running
+       **COLD SERVER (the usual case since kosmos#9604: the sign-in runs its own server,
+       which tmux ends with its last session, and each sign-in ends its own):** when it is not running
        `new-session` STARTS one, and a fresh server inherits its launching
        client's environment -- meaning the leaked value is THIS process's own and
        IS inspectable.
@@ -2715,8 +2738,8 @@ function tmuxLaunchCommand(launch) {
        uninspectable full stop. **The evidence was scoped to a warm server and
        the sentence was not.** ⚠️ That witness runs on a PRIVATE socket with
        `-f /dev/null`, deliberately, so no config can mask the mechanism; this
-       launch uses the SHARED socket, so applying it here is an inference from
-       the mechanism, not a second measurement. It does not change the fix:
+       launch now starts its server the same way (kosmos#9604), but applying the witness here is
+       still an inference from the mechanism, not a second measurement. It does not change the fix:
        `env -u` strips the variable inside the pane whatever leaked it.
 
        `subscription.checkLive` already defends the READ side of exactly this
@@ -3678,6 +3701,8 @@ async function cancel() {
 
 /** Tests only: forget everything without touching disk records. */
 function resetForTests() {
+  execImpl = execFile;   // kosmos#9604: a test's fake program call never leaks into the next (dry-run is left as it
+                         // was: suites that run their own stand-in binaries rely on a reset not turning it on)
   linuxTmuxMemo = null;   // #5419: the Linux tmux pick is held 30 s; a reset clears it like every other piece of state
   refreshExpiryReader = null; // #3326: a test's fake keychain reader never leaks into the next
   if (driver && driver.timer) clearInterval(driver.timer);
@@ -3700,7 +3725,7 @@ function resetForTests() {
 module.exports = {
   setMuslDetectForTests,
   detectMusl,   // #5419: pure, so each branch is tested
-  readReportQuietly, tmuxBinPath, tmuxMissingOnLinux, tmuxMissingForSignin, setTmuxCheckForTests,   // #5419: tested directly
+  readReportQuietly, tmuxBinPath, tmuxArgv, runForTests: run, setExecForTests, tmuxMissingOnLinux, tmuxMissingForSignin, setTmuxCheckForTests,   // #5419: tested directly
   muslLibsPresent, muslLibsMissing, setMuslLibsCheckForTests,   // #5419 review 24
   setRefreshExpiryReader, // #3326 test seam
   PHASE, SESSION, ACTIVE_PHASES,

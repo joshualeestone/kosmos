@@ -64,8 +64,12 @@ const cp = require('node:child_process');
 // are named bare; root ones carry no prefix. Since kosmos#9286 a file whose text speaks about Windows
 // (speaksWindows) is selected without a line here, so many entries below are now redundant and kept
 // for their notes. A line is NEEDED for a file with no Windows signal in its text: 23 such files on
-// 2026-11-28, pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
+// 2026-11-28 (24 with kosmos#9422's, 28 with kosmos#8378's last four, 29 with kosmos#9427's), pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
 const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on a real Windows runner (its chmod arms skip by skipOnWin32)
+  'trust-lock-3088.test.js',   // kosmos#9427: 12 processes on one lock met the mkdir EPERM there (no Windows signal in its text)
+  // kosmos#8378: the last files the Windows job did not select that were red there, fixed (no Windows signal in their text)
+  'autobalance-scoped-8862.test.js', 'automove-default-8846.test.js', 'backupstate-7746.test.js',
+  'kosmos-report-hook.lost-9422.test.js',   // kosmos#9422: the Windows hook tells a lost turn end at the next prompt (no Windows signal in its text)
   // kosmos#8378 cluster 3: fixed to hold on Windows and measured green on its runner, so the job keeps them green there
   'reporthook.test.js', 'trust.canonical-spelling-2129c.test.js', 'pdfpreview-9218.test.js', 'receipt-5153.test.js', 'usageagy-5158.test.js', 'remove.redisable-7409.test.js',
   'loginexpiry-file-9097.test.js',   // kosmos#9097: the off-macOS login file reader and the Windows warning, on a real Windows runner
@@ -204,6 +208,7 @@ const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on 
 // test-support.remove-tree.test.js (#5074): the shared win32 cleanup retry's own tests, which ran here inside the
 // shims file before the helper moved.
 const ALSO_ROOT = ['engine.live-execution-1598.test.js', 'bridges.board-proof-1765.test.js', 'tools.plus-signin-2036.test.js', 'test-support.tool-guard-4326.test.js',   // kosmos#8378 cluster 3, measured green on Windows
+  'tools.browser-checks-home-3675.test.js',   // kosmos#8378: its planted home is USERPROFILE too, which Windows reads
   'engine.runnable-not-directory.test.js',   // kosmos#8378: its .exe stand-in and the tmux-less installedCheck keys, on a real Windows runner
   'test-support.fds-on-9276.test.js',   // kosmos#9276: the descriptor counter the attachment tests use, its probe path where /dev/fd is absent
   'teamcreate-structure-4557.test.js',   // kosmos#9272: making a team on Windows (where.exe binaries, the win32job seams, an empty roster)
@@ -259,6 +264,8 @@ const ALL_SKIP_OK = {
   // kosmos#9286 probe 2 (run 46197221166): excluded on main by #9336, measured after the rebase.
   'tools.pinned-keys-read.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs a line of tools/build-kosmos-bundle.sh, the Mac bundle build, through /bin/bash by an absolute POSIX path; bundles are built on the release Mac, never on Windows',
   'cli.accounts-5359.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
+  // kosmos#9605: every test skips on the Windows runner (PR #9631, job 142932276406); the Windows half is #9601.
+  'cli.away-hookmiss-9605.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
   'cli.adopt-link-8724.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do; linking a window is refused on Windows anyway (engine/linkwindow.js)',
   'cli.adopt-link-real-8724.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do, with the POSIX fake-tmux.sh; linking a window is refused on Windows anyway (engine/linkwindow.js)',
   'cli.agent-create-3734.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
@@ -367,8 +374,8 @@ const START_BUDGET_MS = 33 * 60000;
 
 /* kosmos#9286: the selection is run in SHARDS, one Windows job each (the workflow's matrix), because one job reached
    29 of its 33 minutes with 373 files and #8378 roughly doubled the files that run there. WINDOWS_TESTS_SHARD is
-   "k/n" (shard k of n, from 1): this job runs every n-th file of the sorted selection, starting at the k-th, so the
-   n shards together run every selected file exactly once. Unset runs them all (your own Windows computer). Anything
+   "k/n" (shard k of n, from 1): this job runs its part of a split by time (shardFiles, kosmos#9562), and the n shards
+   together run every selected file exactly once. Unset runs them all (your own Windows computer). Anything
    else is refused, so a typo in the workflow cannot quietly run nothing or everything. */
 function parseShard(spec) {
   if (spec === undefined || spec === '') return null;
@@ -376,9 +383,49 @@ function parseShard(spec) {
   if (!m || Number(m[1]) > Number(m[2])) return { error: `WINDOWS_TESTS_SHARD is "${spec}"; it must be k/n with 1 <= k <= n` };
   return { k: Number(m[1]), n: Number(m[2]) };
 }
-function shardFiles(files, shard) {
+/* kosmos#9562: the shards are split by TIME, not by name. Every n-th name put engine/win32apply and engine/remote
+   (about 11 minutes together) in one shard every run, so one job took 25 to 28 file-minutes while the other three
+   took 7 to 13, and the required check waits for the slowest. tools/windows-test-times.json holds each file's
+   seconds on the runner (rebuilt by tools/windows-test-times.js); the longest file goes first, each into the shard
+   with the least time so far (fewest files on a tie, since half the files read 0 s), lowest shard number on a full tie.
+   Every shard computes the same whole split from the same selection and table, so the n shards still run every file
+   exactly once (engine/windows-tests-1777.test.js). A file the table does not know still runs: it is placed after
+   the known ones, at the table's mean time, on the lightest shard, and the run names it (untimed below). So a stale
+   table costs minutes, never a file. */
+const TIMES_FILE = path.join(__dirname, 'windows-test-times.json');
+function loadTimes(file = TIMES_FILE) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')).seconds || {}; } catch { return {}; }
+}
+const TIMES = loadTimes();
+function untimed(files, times = TIMES) {
+  return files.filter((f) => !Object.prototype.hasOwnProperty.call(times, f));
+}
+function shardFiles(files, shard, times = TIMES) {
   if (!shard) return files;
-  return files.filter((_, i) => i % shard.n === shard.k - 1);
+  const has = (f) => Object.prototype.hasOwnProperty.call(times, f);
+  const secs = (f) => Math.max(0, Number(times[f]) || 0);   // a bad or negative entry counts as 0, the same in every job
+  const vals = files.filter(has).map(secs);
+  const guess = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  const cost = files.map((f) => (has(f) ? secs(f) : guess));
+  // Positions, not names, so even a repeated name is run once per time it is listed, as the old split did.
+  const byName = (i, j) => (files[i] < files[j] ? -1 : files[i] > files[j] ? 1 : i - j);
+  const idx = files.map((_, i) => i);
+  const order = [
+    ...idx.filter((i) => has(files[i])).sort((i, j) => cost[j] - cost[i] || byName(i, j)),
+    ...idx.filter((i) => !has(files[i])).sort(byName),
+  ];
+  const load = Array.from({ length: shard.n }, () => ({ s: 0, count: 0 }));
+  const mine = new Set();
+  for (const i of order) {
+    let best = 0;
+    for (let b = 1; b < shard.n; b += 1) {
+      if (load[b].s < load[best].s || (load[b].s === load[best].s && load[b].count < load[best].count)) best = b;
+    }
+    load[best].s += cost[i];
+    load[best].count += 1;
+    if (best === shard.k - 1) mine.add(i);
+  }
+  return files.filter((_, i) => mine.has(i));   // in the selection's own order
 }
 /* The judge's lists, cut to the files this shard runs: a KNOWN_RED entry for a file another shard runs is that
    shard's to judge, and would otherwise read here as "not run", a stale entry. So judge's "not run" arm is not reached
@@ -602,6 +649,9 @@ function main() {
   const selected = selectTree(root);
   const files = shardFiles(selected, shard);
   console.log(`windows-tests: ${files.length} files${shard ? ` (shard ${shard.k} of ${shard.n}; ${selected.length} selected in all)` : ''}, node ${process.version}, ${process.platform}`);
+  // kosmos#9562: a file the time table does not know still runs here; name it, so the table gets rebuilt.
+  const notTimed = shard ? untimed(files) : [];
+  if (notTimed.length) console.log(`windows-tests: ${notTimed.length} file(s) not in tools/windows-test-times.json, placed by a guess at the table's mean time (rebuild it with tools/windows-test-times.js): ${notTimed.join(' ')}`);
   const knownRed = forFiles(KNOWN_RED, files); const allSkipOk = forFiles(ALL_SKIP_OK, files); const flaky = forFiles(FLAKY, files);
   const env = childEnv();
   const line = schedulerLine();
@@ -664,6 +714,6 @@ function main() {
   return failed.length || blocking ? 1 : 0;
 }
 
-module.exports = { refusal, USAGE, HOST_BRANCH, WINDOWS_FIXTURE, speaksWindows, selectTree, parseShard, shardFiles, forFiles, childEnv, onCi, guardsScheduler, schedulerLine, PRELOAD, selectFiles, failingTests, failureDetail, judge, staleBlocks, FLAKY, ALSO, ALSO_ROOT, HOST_BRANCH_EXCLUDED, ALL_SKIP_OK, KNOWN_RED, PER_FILE_TIMEOUT_MS, START_BUDGET_MS };
+module.exports = { refusal, USAGE, HOST_BRANCH, WINDOWS_FIXTURE, speaksWindows, selectTree, parseShard, shardFiles, untimed, loadTimes, forFiles, childEnv, onCi, guardsScheduler, schedulerLine, PRELOAD, selectFiles, failingTests, failureDetail, judge, staleBlocks, FLAKY, ALSO, ALSO_ROOT, HOST_BRANCH_EXCLUDED, ALL_SKIP_OK, KNOWN_RED, PER_FILE_TIMEOUT_MS, START_BUDGET_MS };
 
 if (require.main === module) process.exitCode = main();

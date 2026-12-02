@@ -64,7 +64,9 @@
  * Only checks the driver can run are named: `docs/browser-checks/gated.txt` plus the labels
  * tools/browser-checks.sh runs by name. Naming anything else would make the driver's never-ran
  * guard fail the job. Exit 0 with an empty list is a real answer (nothing touched); a git error
- * exits 2.
+ * exits 2, and so does a page diff when any check's Browser-check-functions line holds a word that is
+ * not a function name (kosmos#9607), naming every such check. Without a page diff the headers are not
+ * read here; browser-checks-pr-select-4119.test.js reads them on every PR.
  */
 const fs = require('fs');
 const path = require('path');
@@ -89,10 +91,19 @@ const IN_SELECTOR = /(?:^|[\s,>+~(\[])[#.]([A-Za-z][\w-]*)/g;
 const PAGE_SCOPE = /^\s*\/\/\s*browser-check-scope:\s*page(\s|$)/im;
 const isPageScoped = (src) => PAGE_SCOPE.test(src.split('\n').slice(0, 5).join('\n'));
 // The page functions a check depends on without naming them (#4119, `function` above), from its first lines only.
-const FUNCTIONS = /^\s*\/\/\s*browser-check-functions:\s*(.*)$/im;
+const FUNCTIONS = /^\s*\/\/\s*browser-check-functions:[ \t]*(.*)$/im;   // [ \t]*: an empty line must not read the next one
+/* kosmos#9607: a word that is not a function name is an ERROR, never dropped. Dropping it silently was how seven checks
+   written `a, b, c` registered only their last name, so an edit to the others never selected them. */
 function declaredFunctions(src) {
   const m = FUNCTIONS.exec(src.split('\n').slice(0, 5).join('\n'));
-  return m ? m[1].trim().split(/\s+/).filter((n) => /^[A-Za-z_$][\w$]*$/.test(n)) : [];
+  if (!m) return [];
+  const words = m[1].trim().split(/\s+/).filter(Boolean);   // filter: an empty line splits to ['']
+  const bad = words.filter((n) => !/^[A-Za-z_$][\w$]*$/.test(n));
+  if (bad.length) {
+    throw new Error(`its Browser-check-functions line has ${bad.map((b) => JSON.stringify(b)).join(', ')}, which `
+      + `${bad.length === 1 ? 'is not a function name' : 'are not function names'}: write function names separated by spaces`);
+  }
+  return words;
 }
 
 /* A page function's body as 1-based [first, last] lines: the declaration, to the first later line that is
@@ -326,11 +337,14 @@ function selectByPage(diff, text, add, page) {
 
   const index = pageIndex(page, text);
   const touched = touchedLines(diff);
+  const badHeaders = [];   // kosmos#9607: every bad header in one run, not one per CI round
   for (const f of fs.readdirSync(CHECKS).filter((x) => x.endsWith('.js')).sort()) {
     const name = f.slice(0, -3);
     const src = fs.readFileSync(path.join(CHECKS, f), 'utf8');
     if (isPageScoped(src)) add(name, 'page');
-    for (const fn of declaredFunctions(src)) {
+    let declared = [];
+    try { declared = declaredFunctions(src); } catch (e) { badHeaders.push(`${f}: ${e.message}`); }
+    for (const fn of declared) {
       const r = functionRange(page, fn);
       if (!r) add(name, `function ${fn} (not on the page)`);
       else if (r === 'unclosed') add(name, `function ${fn} (its end was not found)`);
@@ -342,6 +356,7 @@ function selectByPage(diff, text, add, page) {
     const nm = [...namesOf(src, index)].filter((t) => hits(t, text)).sort();
     if (nm.length) add(name, `name ${nm.join(' ')}`);
   }
+  if (badHeaders.length) throw new Error(badHeaders.join('; '));   // main exits 2
 }
 
 /* The page as of `head`, or '' when head has no web/index.html (the PR deleted or moved it): every declaring

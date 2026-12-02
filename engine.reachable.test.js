@@ -21,6 +21,9 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  setPersonEnvRegistryReadForTests: 'test seam (kosmos#9444): engine/childenv.bgread-9444.test.js stands a fake with a chosen delay in for the PowerShell registry read, to show a read slower than the wait still fills the cache, on every platform',
+  setPersonEnvReadTimeoutForTests: 'test seam (kosmos#9440): engine/childenv.win32-8369.test.js gives the real Windows registry read 30 s instead of the 8 s a person open waits, because a cold PowerShell on a loaded CI runner once took past 8 s',
+  lastPersonEnvReadForTests: 'test seam (kosmos#9440): engine/childenv.win32-8369.test.js names how the last registry read went (ok, how long, why it failed) in its failure message',
   setPersonEnvReaderForTests: 'test seam (kosmos#8369): engine/childenv.js winPersonEnv reads the person environment from the Windows registry through PowerShell; engine/childenv.win32-8369.test.js and childenv.win32-5895.test.js stand a registry in for it, or make the read fail to show the fallback to the opener list',
   setCredReaderForTests: 'test seam (kosmos#9097): engine/claudeloginlive.js reads a Claude login file through this off macOS, so engine/loginexpiry-file-9097.test.js can show the account row reads its own folder in a throwaway home. Production leaves it null and reads the real file only outside node --test.',
   _resetForTests: 'test seam, named so it does not pass by luck (kosmos#9107 review 3): engine/loginexpiry.js forgets which refusal lines it has said, so each case in engine/loginexpiry-why-9107.test.js starts clean. Other modules export the same name for their own tests.',
@@ -160,7 +163,8 @@ const EXCUSED = {
   postAdminSig: 'engine/enrolsign.js (#7116 step 2 caller): posts an admin\'s approval as escrowd\'s Wire object; tested in engine/enrolsign-7116.test.js. Unwired until the admin screen that asks (same question).',
   keepJoinCode: 'engine/enrolsign.js (#7116 step 2 caller): keeps the inviting admin\'s join code until the member\'s enrolment is signed; tested in engine/enrolsign-7116.test.js. Unwired until the invite flow is settled: from the Mac app or the console (asked on #7116, comment 7021307518).',
   createKey: 'engine/seadmin.js (#7116 slice 4): makes this Mac\'s Secure Enclave admin key through kosmos-se (engine/seadmin-7116.test.js drives it against a real Enclave). Unwired until kosmos-se ships in the bundle and the admin screen calls it (the next slice).',
-  setExecForTests: 'test seam (#6004): engine/museinstall.js replaces the two execFile calls of the real install (curl, then bash), so engine/museinstall.test.js sees exactly what Meta\'s installer would be given without fetching or running it.',
+  setExecForTests: 'test seam (#6004): engine/museinstall.js replaces the two execFile calls of the real install (curl, then bash), so engine/museinstall.test.js sees exactly what Meta\'s installer would be given without fetching or running it. Also engine/connect.js (#9604): the program call below the runner seam, so engine/connect.test.js sees the argv run() really hands it (taking it away re-arms dry-run).',
+  runForTests: 'test seam (#9604): engine/connect.js exposes run() so engine/connect.test.js can drive it below the runner seam and check that the sign-in\'s socket and no-config flags reach the program call; production calls run() directly.',
   setSpawnForTests: 'test seam (#3324): engine/win32explorer.js replaces child_process.spawn for foregroundSettings only, BELOW the live gate, so engine/machine.win32-sleep.test.js sees the real spawn options (the runner seam returns before them) and a reintroduced detached:true, which makes powershell.exe exit without running the helper, goes red.',
   setAnchorer: 'test seam (#570): injects engine/win32job.js\'s anchor step, so a suite never copies the 92 MB interpreter and a Mac is never asked to write a Windows path -- both of which happen the moment installJob is driven with platform:"win32", which is exactly how this branch is asserted. Named here rather than passing by luck: "setAnchorer" is unique to that file, while its sibling setRunner escapes only by colliding with every other file\'s runner seam.',
   setPresenceTtl: 'test seam (send-lag): turns the presence memo in engine/win32job.js on (or off) under an injected runner. Production never calls it: with no runner the memo is on by default, and under a runner it is off unless a test opts in, so no stubbed answer outlives the step that set it.',
@@ -261,6 +265,10 @@ const EXCUSED = {
   setSender: 'test seam (#2037): engine/feedbacksend.js injects a fake sender so the daily-report send tests never hit the network; production uses global fetch. Named here from #2623 onward: it used to escape this sweep by a name-collision with engine/notify.js and engine/ping.js, both of which had a setSender -- #2623 deleted notify.js and ping.js\'s sender, so feedbacksend.js is now the sole definer and the collision cover is gone. A test seam, not an orphan.',
   setSigninPlatformForTests: 'test seam (win32-claude-signin-host): engine/connect.js picks its sign-in host by platform. A suite pins darwin to drive the tmux host from a Windows box, or win32 to drive the Windows host from a Mac. Production uses process.platform.',
   setBrowserOpener: 'test seam (#3288): replaces engine/win32signin.js\'s own opener (rundll32 url.dll,FileProtocolHandler, detached), so a suite never opens a real browser and can see the link Kosmos opens.',
+  setSay: 'test seam (#9469): where engine/win32signin.js writes what happened to the sign-in page, so a suite reads the lines; production writes the board log.',
+  setLinkCatcher: 'test seam (#9481): replaces engine/win32signin.js\'s one-use pipe for the link Claude gives its opener, so a suite opens no pipe.',
+  setCatchWaitForTests: 'test seam (#9481): how long engine/win32signin.js waits for that link; production waits CATCH_WAIT_MS.',
+  setSandboxGuard: 'test seam (#9549): turns engine/win32job.js\'s sandbox guard on under a stand-in schtasks, which otherwise skips it (a stand-in reaches no real task); production never sets a stand-in, so there the guard is armed whenever the board is sandboxed.',
   setPortFinder: 'test seam (#3288): replaces engine/win32signin.js\'s netstat lookup of the sign-in program\'s listening port, so a suite never runs netstat.',
   setWindowsSigninHostForTests: 'test seam (win32-claude-signin-host): forces engine/win32signin.js on or off under test (null follows WINDOWS_SIGNIN_HOST_ENABLED, which ships true since the L-1 live check, #3288). Off keeps the kill-switch path covered. Refuses outside a node --test process.',
   setPlatformForTests: 'test seam (#1704 PR3): engine/worldstarts.js picks the platform arm for a caller that does not pass one. The switch route never passes one, so server.world-switch-agents-1704.test.js states the Mac arm through this and drives it with remove.setRunner from any host. Production uses process.platform.',
@@ -394,6 +402,10 @@ const SEAMS_5548 = {
   _setNonceClock: 'engine/boardauth.js',
   _resetSessions: 'engine/boardauth.js',
   setInstalledCli: 'engine/boardrestart.js',
+  setInstallProbeRoot: 'engine/boardrestart.js',   // kosmos#9559: points the real installed-CLI lookup at a stand-in layout
+  setInstallOwnerCheckForTests: 'engine/update.js',   // kosmos#9560: turns the install-owner check on for an injected root
+  setInFlightForTests: 'engine/update.js',   // kosmos#5960: puts an update in flight, for the gates that refuse during one
+  setOldBuildsChildForTests: 'engine/update.js',   // kosmos#5960 slice 2: stands in for the old-builds child process
   setBoardOps: 'engine/boardrestart.js',
   setUid: 'engine/boardrestart.js',
   setReaderForTests: 'engine/claudeloginlive.js',
@@ -656,8 +668,20 @@ test('#5548: every engine module is a caller file under the same key, so findOrp
    name cannot cover a new orphan of the same name in another module (#5548 review 1). */
 const skipped = (n, rel) => Boolean(EXCUSED[n]) || SEAMS_5548[n] === rel || (TRIAGED_5548[n] && TRIAGED_5548[n][0] === rel);
 
+/* kosmos#9574: the scan below took 28 s and ran twice (here and in the TRIAGED_5548 test), over the same modules and
+   sources; the only difference was whether triaged names are skipped. So it runs ONCE, skipping only EXCUSED and the
+   seams, and this test drops the triaged entries from its result, which is exactly what passing `skipped` did. */
+let orphansUntriaged = null;
+const orphansBeforeTriage = () => orphansUntriaged
+  || (orphansUntriaged = findOrphans(engineModules, sources, testBlob, (n, rel) => Boolean(EXCUSED[n]) || SEAMS_5548[n] === rel));
+const triagedHere = (o) => { const at = o.indexOf(' exports '); const rel = o.slice(0, at); const n = o.slice(at + 9); return Boolean(TRIAGED_5548[n] && TRIAGED_5548[n][0] === rel); };
+
 test('no engine export is tested, excused by nobody, and reachable from nowhere', () => {
-  const orphans = findOrphans(engineModules, sources, testBlob, skipped);
+  const orphans = orphansBeforeTriage().filter((o) => !triagedHere(o));
+  // Cannot fail with triagedHere as written (it matches one exact file and name pair each). It is here for a later edit
+  // to the filter: one that dropped more than the triaged entries would hide a new orphan and still pass.
+  assert.ok(orphansBeforeTriage().length - orphans.length <= Object.keys(TRIAGED_5548).length,
+    'the triage filter dropped more than the triaged names: ' + orphansBeforeTriage().filter(triagedHere).join(', '));
   assert.deepEqual(orphans, [],
     'tested, exported, and reachable from nowhere -- the #265 signature. Wire it to a screen, or excuse it here with a reason someone can check.');
 });
@@ -696,7 +720,7 @@ test('#5548: a triaged name covers only its own file, and each is still exported
 });
 
 test('#5548: every triaged name is still an orphan without its entry (a name that gained a caller comes off)', () => {
-  const still = new Set(findOrphans(engineModules, sources, testBlob, (n, rel) => Boolean(EXCUSED[n]) || SEAMS_5548[n] === rel));
+  const still = new Set(orphansBeforeTriage());
   const fixed = Object.keys(TRIAGED_5548).filter((n) => !still.has(TRIAGED_5548[n][0] + ' exports ' + n));
   assert.deepEqual(fixed, [], 'no longer orphans: remove them from TRIAGED_5548');
 });

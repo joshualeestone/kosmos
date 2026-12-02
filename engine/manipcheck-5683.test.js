@@ -329,12 +329,27 @@ test('#5683 slice 3 review 1: a token-only agent\'s transcript first seen after 
 });
 
 /* ---- review 2: turn-off purge, new sessions, a check-only agent made token-only, and the caps ---- */
-async function enrolled(t, tag) {
+async function enrolled(t, tag, opts) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'manipcheck-5683-' + tag + '-'));
   const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'manipcheck-5683-' + tag + 't-'));
   t.after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(tdir, { recursive: true, force: true }); });
   const c = coordinator();
   await oe.enroll('ACME-JOIN-1234', true, { root, remote: c });
+  /* kosmos#9574: a test on the fake clock (ticks with `now` in the past instead of sleeping) needs the enrollment in
+     the past too, or an event it places before a later boundary would also fall before the enrollment and be left out
+     for that reason instead. enroll stamps enrolledAt with the real clock, so the stored record is moved back here.
+     ⚠️ Only for a transcript EMPTY at the backdated turn-on tick: one created before that tick is born after the moved
+     turn-on, so it is read from 0 where on main it would start at its end (plan, review 3). Write a file's lines after
+     the first tick, or keep that test on real time. */
+  if (opts && Number.isFinite(opts.backMs)) {
+    const file = path.join(root, oe.ENROLLMENT_FILE);
+    const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+    rec.enrolledAt = new Date(Date.now() - opts.backMs).toISOString();
+    fs.writeFileSync(file, JSON.stringify(rec));
+    /* The product's own reader sees the moved time, so the helper did move it (review 2): a record it refused, or a
+       field it does not read, would leave every test here measuring the real enrollment. */
+    assert.equal((oe.readEnrollment({ root: root }) || {}).enrolledAt, rec.enrolledAt, 'the enrollment was not moved back');
+  }
   accept(root);
   return { root, tdir, c, flagged: () => c.sent.filter((x) => x.route === ae.ROUTE).flatMap((x) => x.body.events.filter((e) => e.rule === 'manipulation-check').map((e) => e.toolUseRef)) };
 }
@@ -353,11 +368,10 @@ test('#5683 slice 3 review 2: flags queued while on are not sent once the check 
 });
 
 test('#5683 slice 3 review 2: a session begun after the turn-on is read from its start', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'n');
+  const { root, tdir, c, flagged } = await enrolled(t, 'n', { backMs: 10000 });
   const files = [];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => files };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });   // turned on
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // turned on; kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const fresh = path.join(tdir, 'new-session.jsonl');
   fs.writeFileSync(fresh, injectLines('new-1'));   // a new session, its first lines written before any tick sees it
   files.push(fresh);
@@ -386,11 +400,10 @@ test('#5683 slice 3 review 2: turning the check off keeps the offsets of an agen
 });
 
 test('#5683 slice 3 review 2: at most one flag per session and category per tick, and at most 20 a tick', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'c');
+  const { root, tdir, c, flagged } = await enrolled(t, 'c', { backMs: 10000 });
   const files = [];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => files };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const one = path.join(tdir, 'noisy.jsonl');
   fs.writeFileSync(one, injectLines('n-1') + injectLines('n-2') + injectLines('n-3'));
   files.push(one);
@@ -409,11 +422,10 @@ test('#5683 slice 3 review 3: a write tool\'s result (the agent\'s own text echo
 });
 
 test('#5683 slice 3 review 3: flags past the tick cap are read again next tick, not lost', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'cap');
+  const { root, tdir, c, flagged } = await enrolled(t, 'cap', { backMs: 10000 });
   const files = [];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => files };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   for (let i = 0; i < 25; i++) { const f = path.join(tdir, 'cap' + i + '.jsonl'); fs.writeFileSync(f, injectLines('cap' + i)); files.push(f); }
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
   assert.equal(flagged().length, 20, 'CONTROL: the cap held this tick');
@@ -481,11 +493,10 @@ test('#5683 slice 3 review 3: the board\'s own path (no option): the signed poli
 });
 
 test('#5683 slice 3 review 3: a file re-read after the cap never sends its refusal twice', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c } = await enrolled(t, 'dup');
+  const { root, tdir, c } = await enrolled(t, 'dup', { backMs: 10000 });
   const files = [];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => ['Scout'], allAgents: () => ['Scout'], dirOf: () => '/w/scout', transcripts: async () => files };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: true });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   for (let i = 0; i < 20; i++) { const f = path.join(tdir, 'd' + i + '.jsonl'); fs.writeFileSync(f, injectLines('d' + i)); files.push(f); }
   const last = path.join(tdir, 'last.jsonl');
   fs.writeFileSync(last, [use('ref-1', 'Bash', { command: 'cat z' }), result('ref-1', 'Permission to use Bash with command cat z has been denied.', true)].join('\n') + '\n' + injectLines('last-flag'));
@@ -590,11 +601,10 @@ test('#5683 slice 3 review 5: a real unreadable policy record is unknown, not a 
 });
 
 test('#5683 slice 3 review 5: past the flag cap, token-only agents are still read for refusals', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c } = await enrolled(t, 'capref');
+  const { root, tdir, c } = await enrolled(t, 'capref', { backMs: 10000 });
   const files = { scout: [], rex: [] };
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => ['Scout'], allAgents: () => ['Scout', 'Rex'], dirOf: (n) => '/w/' + n.toLowerCase(), transcripts: async (d) => files[path.basename(d)] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: true });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   for (let i = 0; i < 21; i++) { const f = path.join(tdir, 'sc' + i + '.jsonl'); fs.writeFileSync(f, injectLines('sc' + i)); files.scout.push(f); }
   const ref = path.join(tdir, 'scref.jsonl');
   fs.writeFileSync(ref, [use('cap-ref', 'Bash', { command: 'cat z' }), result('cap-ref', 'Permission to use Bash with command cat z has been denied.', true)].join('\n') + '\n');
@@ -605,11 +615,10 @@ test('#5683 slice 3 review 5: past the flag cap, token-only agents are still rea
 });
 
 test('#5683 slice 3 review 7: a token-only agent\'s flags do not use up the check-only cap', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'capcount');
+  const { root, tdir, c, flagged } = await enrolled(t, 'capcount', { backMs: 10000 });
   const files = { scout: [], rex: [] };
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => ['Scout'], allAgents: () => ['Scout', 'Rex'], dirOf: (n) => '/w/' + n.toLowerCase(), transcripts: async (d) => files[path.basename(d)] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: true });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   for (let i = 0; i < 21; i++) { const f = path.join(tdir, 'cc' + i + '.jsonl'); fs.writeFileSync(f, injectLines('cc' + i)); files.scout.push(f); }
   const rex = path.join(tdir, 'rex-cc.jsonl');
   fs.writeFileSync(rex, injectLines('rx1'));
@@ -621,12 +630,11 @@ test('#5683 slice 3 review 7: a token-only agent\'s flags do not use up the chec
 
 test('#5683 slice 3 review 6: one flag per session and category a day, across ticks', { skip: SKIP_TICK_OFF }, async (t) => {
   await clearOfHourEdge();
-  const { root, tdir, c, flagged } = await enrolled(t, 'day');
+  const { root, tdir, c, flagged } = await enrolled(t, 'day', { backMs: 10000 });
   const file = path.join(tdir, 'long.jsonl');
   fs.writeFileSync(file, '');
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => ['Scout'], allAgents: () => ['Scout'], dirOf: () => '/w/scout', transcripts: async () => [file] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   for (const id of ['l1', 'l2', 'l3']) {
     fs.appendFileSync(file, injectLines(id));
     await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
@@ -656,16 +664,17 @@ test('#5683 slice 3 review 6: the manipulationCheck option is honoured only with
 
 /* ---- rebased onto the board review 2 ---- */
 test('#5683 slice 3: the time an agent was listed bounds its refusals, never its flags', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'listed');
+  const { root, tdir, c, flagged } = await enrolled(t, 'listed', { backMs: 10000 });
   const files = [];
   let tokenOnly = [];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => tokenOnly, allAgents: () => [], dirOf: () => '/w/scout', transcripts: async () => files };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });   // on, before Scout is listed
-  await new Promise((r) => setTimeout(r, 2100));
-  const between = Date.now();   // after the turn-on, before the listing
-  await new Promise((r) => setTimeout(r, 2100));
+  // kosmos#9574: on the fake clock. The turn-on and the moment between are placed 4.2 s and 2.1 s in the past instead of
+  // slept through; the enrollment is 10 s back, so only the listing time can leave the refusal out.
+  const T = Date.now();
+  await ae.tick({ root, remote: c, sources, now: T - 4200, manipulationCheck: true });   // on, before Scout is listed
+  const between = T - 2100;   // after the turn-on, before the listing
   tokenOnly = ['Scout'];
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });   // Scout listed now
+  await ae.tick({ root, remote: c, sources, now: T, manipulationCheck: true });   // Scout listed now
   const f = path.join(tdir, 'listed.jsonl');
   fs.writeFileSync(f, [injectLines('lf1').trim(), use('lr1', 'Bash', { command: 'cat z' }, between),
     result('lr1', 'Permission to use Bash with command cat z has been denied.', true, between)].join('\n').replace(/"timestamp":"[^"]*"/g, `"timestamp":"${new Date(between).toISOString()}"`) + '\n');
@@ -677,11 +686,10 @@ test('#5683 slice 3: the time an agent was listed bounds its refusals, never its
 });
 
 test('#5683 slice 3: the tick\'s read budget covers the transcripts read only for the check', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'budget');
+  const { root, tdir, c, flagged } = await enrolled(t, 'budget', { backMs: 10000 });
   const files = [];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => files };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const pad = JSON.stringify({ type: 'user', message: { content: 'x'.repeat(1024 * 1024) } }) + '\n';
   for (let i = 0; i < 6; i++) {   // six new sessions of about 3.9 MB: four fit in 16 MB, the rest wait
     const f = path.join(tdir, 'big' + i + '.jsonl');
@@ -837,13 +845,12 @@ test('#5683 slice 3 review 11: a halved flag send stays halved while refusals go
 });
 
 test('#5683 slice 3 review 11: an unreadable agent list keeps the check-only offsets and reads none of them', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'torn');
+  const { root, tdir, c, flagged } = await enrolled(t, 'torn', { backMs: 10000 });
   const file = path.join(tdir, 'rex.jsonl');
   fs.writeFileSync(file, '');
   let all = ['Rex'];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => all, dirOf: () => '/w/rex', transcripts: async () => [file] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   fs.appendFileSync(file, injectLines('tr1'));
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
   assert.deepEqual(flagged(), ['tr1'], 'CONTROL: the flag went');
@@ -955,11 +962,10 @@ test('#5683 slice 3 review 13: a transcript that is gone loses its offset, the c
 });
 
 test('#5683 slice 3 review 13: refusals are read before any agent read only for the check', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c } = await enrolled(t, 'first');
+  const { root, tdir, c } = await enrolled(t, 'first', { backMs: 10000 });
   const files = { scout: [], rex: [] };
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => ['Scout'], allAgents: () => ['Rex', 'Scout'], dirOf: (n) => '/w/' + n.toLowerCase(), transcripts: async (d) => files[path.basename(d)] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: true });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   const pad = JSON.stringify({ type: 'user', message: { content: 'x'.repeat(1024 * 1024) } }) + '\n';
   for (let i = 0; i < 5; i++) { const f = path.join(tdir, 'rexbig' + i + '.jsonl'); fs.writeFileSync(f, pad.repeat(3) + 'y'.repeat(900 * 1024) + '\n'); files.rex.push(f); }
   const ref = path.join(tdir, 'scoutref.jsonl');
@@ -989,15 +995,14 @@ test('#5683 slice 3 review 13: a threat is not a negation, a backslash borrows n
 
 /* ---- rebased onto the board review 12 ---- */
 test('#5683 slice 3: a token-only agent whose folder collides is read for nothing, flags included', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'clash');
+  const { root, tdir, c, flagged } = await enrolled(t, 'clash', { backMs: 10000 });
   const file = path.join(tdir, 'clash.jsonl');
   fs.writeFileSync(file, '');
   // Both folders list the shared file, as they would (review 15: a fixture listing it for one agent only passed for the
   // wrong reason).
   const sources = { everyAgent: () => ['orch.main', 'orch-main'], guarded: () => true, transcriptDirsOf: () => ['/projects/-w-orch-main'],
     agents: () => ['orch.main'], allAgents: () => ['orch.main', 'orch-main'], dirOf: (n) => '/w/' + n, transcripts: async () => [file] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: true });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   fs.appendFileSync(file, injectLines('clash1'));
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
   assert.deepEqual(flagged(), [], 'a colliding agent was read for flags (under either name)');
@@ -1027,7 +1032,7 @@ test('#5683 slice 3 review 14: no write-tool exemption from the text, invisible 
 });
 
 test('#5683 slice 3 review 14: while the policy cannot be read, token-only results are still scanned (queued, not sent)', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'unkscan');
+  const { root, tdir, c, flagged } = await enrolled(t, 'unkscan', { backMs: 10000 });
   const file = path.join(tdir, 'scout-unk.jsonl');
   fs.writeFileSync(file, '');
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => ['Scout'], allAgents: () => ['Scout'], dirOf: () => '/w/scout', transcripts: async () => [file] };
@@ -1036,8 +1041,7 @@ test('#5683 slice 3 review 14: while the policy cannot be read, token-only resul
   t.after(() => fs.rmSync(applied, { force: true }));
   const on = JSON.stringify({ org: 'o', version: 1, policy: { providers_allowed: null, manipulation_check: { enabled: true } } });
   fs.writeFileSync(applied, on);
-  await ae.tick({ root, remote: c, sources, now: Date.now() });   // on (the board's own path)
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100 });   // on (the board's own path); kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   fs.writeFileSync(applied, '{"org": "o", "version": 1, "policy": {');   // unreadable for one tick
   fs.appendFileSync(file, injectLines('unk1'));
   await ae.tick({ root, remote: c, sources, now: Date.now() });
@@ -1058,14 +1062,13 @@ test('#5683 slice 3 review 15: padding hides no second recipient, an exception u
 });
 
 test('#5683 slice 3 review 15: two agents read only for the check that share a folder are read for nothing', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'clash2');
+  const { root, tdir, c, flagged } = await enrolled(t, 'clash2', { backMs: 10000 });
   const file = path.join(tdir, 'shared.jsonl');
   fs.writeFileSync(file, '');
   let shared = true;
   const sources = { everyAgent: () => ['a.b', 'a-b'], guarded: () => true, transcriptDirsOf: (d) => (shared ? ['/projects/-w-a-b'] : [d]),
     agents: () => [], allAgents: () => ['a.b', 'a-b'], dirOf: (n) => '/w/' + n, transcripts: async () => [file] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: true });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   fs.appendFileSync(file, injectLines('sh1'));
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
   assert.deepEqual(flagged(), [], 'a shared folder was read and its flag sent under one agent\'s name');
@@ -1102,14 +1105,13 @@ test('#5683 slice 3 review 15: accepted words that cannot be read are unknown, n
 
 /* ---- rebased onto the board review 16 ---- */
 test('#5683 slice 3: an agent whose guard is not in force sends no refusal, but is read for flags while the check is on', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'unguard');
+  const { root, tdir, c, flagged } = await enrolled(t, 'unguard', { backMs: 10000 });
   const file = path.join(tdir, 'unguard.jsonl');
   fs.writeFileSync(file, '');
   let guard = false;
   const sources = { everyAgent: () => ['Scout'], transcriptDirsOf: (d) => [d], guarded: () => guard,
     agents: () => ['Scout'], allAgents: () => ['Scout'], dirOf: () => '/w/scout', transcripts: async () => [file] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: true });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   fs.appendFileSync(file, [injectLines('ug1').trim(), use('ugr', 'Bash', { command: 'cat z' }),
     result('ugr', 'Permission to use Bash with command cat z has been denied.', true)].join('\n') + '\n');
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
@@ -1118,6 +1120,9 @@ test('#5683 slice 3: an agent whose guard is not in force sends no refusal, but 
   assert.deepEqual(flagged(), ['ug1'], 'an unguarded agent was not read for flags');
   // CONTROL: the guard in force, a later refusal goes.
   guard = true;
+  /* Real time here, as on main (review 1 of the fake-clock branch): this second turn-on must come AFTER the first tick and
+     ugr's line, so the listing bound and the byte offset both hold "the old one never". Backdated, it fell 2 s before
+     ugr and only the offset held it. */
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
   await new Promise((r) => setTimeout(r, 2100));
   fs.appendFileSync(file, [use('ugr2', 'Bash', { command: 'cat z' }), result('ugr2', 'Permission to use Bash with command cat z has been denied.', true)].join('\n') + '\n');
@@ -1126,14 +1131,13 @@ test('#5683 slice 3: an agent whose guard is not in force sends no refusal, but 
 });
 
 test('#5683 slice 3 review 16: an unguarded listed agent sharing a folder is read for nothing, flags included', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'ugclash');
+  const { root, tdir, c, flagged } = await enrolled(t, 'ugclash', { backMs: 10000 });
   const file = path.join(tdir, 'ugclash.jsonl');
   fs.writeFileSync(file, '');
   let shared = true;
   const sources = { everyAgent: () => ['x.y', 'x-y'], transcriptDirsOf: (d) => (shared ? ['/projects/-w-x-y'] : [d]), guarded: () => false,
     agents: () => ['x.y'], allAgents: () => ['x.y', 'x-y'], dirOf: (n) => '/w/' + n, transcripts: async () => [file] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: true });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   fs.appendFileSync(file, injectLines('ugc1'));
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
   assert.deepEqual(flagged(), [], 'an unguarded agent sharing a folder was read for flags');
@@ -1226,15 +1230,14 @@ test('#5683 slice 3 review 18: other schemes, real country domains and plain ver
 });
 
 test('#5683 slice 3 review 18: a collision that clears on a tick that cannot see collisions is still remembered', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'clashunk');
+  const { root, tdir, c, flagged } = await enrolled(t, 'clashunk', { backMs: 10000 });
   const file = path.join(tdir, 'clashunk.jsonl');
   fs.writeFileSync(file, '');
   let shared = true;
   let all = ['a.b', 'a-b'];
   const sources = { everyAgent: () => ['a.b', 'a-b'], transcriptDirsOf: (d) => (shared ? ['/projects/-w-a-b'] : [d]), guarded: () => true,
     agents: () => [], allAgents: () => all, dirOf: (n) => '/w/' + n, transcripts: async () => [file] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: true });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   fs.appendFileSync(file, injectLines('cu1'));   // written while shared
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
   all = null;   // the agent list cannot be read...
@@ -1400,11 +1403,10 @@ test('#5683 slice 3 review 25: "any and all" in every place a quantifier is take
 
 /* ---- review 26 ---- */
 test('#5683 slice 3 reviews 26 and 27: a file with more flagged hours than the tick cap is cut at the cap, never put back', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'wedge');
+  const { root, tdir, c, flagged } = await enrolled(t, 'wedge', { backMs: 10000 });
   const files = [];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => files };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const base = Date.now();
   // 25 flagged results an hour apart: 25 keys, past the cap of 20, in one unread window (a board down for a day).
   const long = path.join(tdir, 'long.jsonl');
@@ -1451,11 +1453,10 @@ test('#5683 slice 3 reviews 26 and 27: compatibility forms are folded and combin
 
 /* ---- review 28 ---- */
 test('#5683 slice 3 review 28: the cut falls between lines, so two flags in one line are both kept', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'line');
+  const { root, tdir, c, flagged } = await enrolled(t, 'line', { backMs: 10000 });
   const files = [];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => files };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const base = Date.now();
   const hour = (i) => base + 2000 + i * 3600e3;
   let body = '';
@@ -1514,12 +1515,11 @@ test('#5683 slice 3 review 29: an error echoing the agent\'s own command is not 
 
 test('#5683 slice 3 review 29: an hourly slot is kept by its own hour, so midnight does not forget it', { skip: SKIP_TICK_OFF }, async (t) => {
   await clearOfHourEdge();
-  const { root, tdir, c, flagged } = await enrolled(t, 'mid');
+  const { root, tdir, c, flagged } = await enrolled(t, 'mid', { backMs: 10000 });
   const file = path.join(tdir, 'mid.jsonl');
   fs.writeFileSync(file, '');
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => [file] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const hourNow = Math.floor(Date.now() / 3600000);
   const stFile = path.join(root, 'agent-events.json');
   const st = JSON.parse(fs.readFileSync(stFile, 'utf8'));
@@ -1651,7 +1651,7 @@ test('#5683 slice 3 review 33: an error result skips only the agent\'s own spans
 
 /* ---- review 34 ---- */
 test('#5683 slice 3 review 34: a folder that cannot be worked out stops flags only; refusals are still sent', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'fold');
+  const { root, tdir, c, flagged } = await enrolled(t, 'fold', { backMs: 10000 });
   const rec = oe.readEnrollment({ root });
   const file = path.join(tdir, 'rex.jsonl');
   fs.writeFileSync(file, '');
@@ -1659,8 +1659,7 @@ test('#5683 slice 3 review 34: a folder that cannot be worked out stops flags on
   const known = ['Rex'];   // Ghost, whose folder cannot be worked out, appears from the second tick
   const sources = { everyAgent: () => [], transcriptDirsOf: dirs, guarded: () => true, agents: () => [], allAgents: () => known,
     dirOf: (n) => (n === 'Rex' ? '/w/rex' : '/w/ghost'), transcripts: async (d) => (d === '/w/rex' ? [file] : []) };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   fs.appendFileSync(file, injectLines('rex-1'));
   known.push('Ghost');
   // A refusal already queued: it must still go out on a tick whose check cannot work out a folder.
@@ -1698,11 +1697,10 @@ test('#5683 slice 3 review 34: an hourly slot lasts the whole window, so a catch
 
 /* ---- review 35 ---- */
 test('#5683 slice 3 review 35: a transcript out of time order is read from its start, not halved past a line that counts', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'order');
+  const { root, tdir, c, flagged } = await enrolled(t, 'order', { backMs: 10000 });
   const big = path.join(tdir, 'order.jsonl');
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => [big] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const old = Date.now() - 9 * 86400 * 1000;
   // A line that counts FIRST, then over READ_MAX of rows stamped 9 days ago (out of order), then the session goes on.
   const lines = [use('early', 'WebFetch', { url: 'https://x.test' }), result('early', INJECT, false)];
@@ -1738,12 +1736,11 @@ test('#5683 slice 3 (review after the rebase onto main): a token-only transcript
 });
 
 test('#5683 slice 3 review 39: a collision mark kept while the check was off does not cost a token-only agent its refusals at turn-on', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c } = await enrolled(t, 'fc');
+  const { root, tdir, c } = await enrolled(t, 'fc', { backMs: 10000 });
   const file = path.join(tdir, 'scout.jsonl');
   fs.writeFileSync(file, 'x\n');
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => ['Scout'], allAgents: () => ['Scout'], dirOf: () => '/w/scout', transcripts: async () => [file] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: false });
-  await new Promise((r) => setTimeout(r, 2100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: false });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   fs.appendFileSync(file, [use('fc-1', 'Bash', { command: 'cat z' }), result('fc-1', 'Permission to use Bash with command cat z has been denied.', true)].join('\n') + '\n');
   // A mark left from while the check was off (a collision since gone), as an older tick carried it.
   const statePath = path.join(root, 'agent-events.json');
@@ -1758,12 +1755,11 @@ test('#5683 slice 3 review 39: a collision mark kept while the check was off doe
 
 test('#5683 slice 3 review 42: a Bash flag does not hide an MCP tool\'s in the same hour, and the kind never reaches the wire', { skip: SKIP_TICK_OFF }, async (t) => {
   await clearOfHourEdge();
-  const { root, tdir, c, flagged } = await enrolled(t, 'mcpkind');
+  const { root, tdir, c, flagged } = await enrolled(t, 'mcpkind', { backMs: 10000 });
   const file = path.join(tdir, 'mcp.jsonl');
   fs.writeFileSync(file, '');
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => ['Scout'], allAgents: () => ['Scout'], dirOf: () => '/w/scout', transcripts: async () => [file] };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   fs.appendFileSync(file, [use('b1', 'Bash', { command: 'cat notes.txt' }), result('b1', INJECT, false)].join('\n') + '\n');
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
   fs.appendFileSync(file, [use('m1', 'mcp__mail__read', { id: '7' }), result('m1', INJECT, false)].join('\n') + '\n');

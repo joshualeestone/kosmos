@@ -1,0 +1,223 @@
+{
+  "about": "kosmos#9619: what counts as a Markdown table in a message, read by the board (web.mdtable-cases-9619.test.js, against pjRich, pjBody and pjProse in web/index.html) and by the iPhone (ios/LogicTests/room, against Board.messageBlocks). Each case: the message, the tables in it in order (header cells, per-column alignment of left, right, center or empty, and body rows padded or cut to the header's width), and text that must stay text. fence: true marks a case with a code fence. A chat message is read as pjRich reads it; a room post as pjBody does, which differs in two ways: when a fence does not close, the whole post is read with no fences; and a fence opener ends a table's rows. room_tables, where present, is what a room post finds.",
+  "cases": [
+    {
+      "name": "framed table with text before it",
+      "text": "Head:\n| Col A | Col B |\n| :--- | ---: |\n| a1 | b1 |\n| a2 | b2 |",
+      "tables": [{ "header": ["Col A", "Col B"], "aligns": ["left", "right"], "rows": [["a1", "b1"], ["a2", "b2"]] }],
+      "text_kept": ["Head:"]
+    },
+    {
+      "name": "unframed table, centered column",
+      "text": "a | b | c\n--- | :-: | ---\n1 | 2 | 3",
+      "tables": [{ "header": ["a", "b", "c"], "aligns": ["", "center", ""], "rows": [["1", "2", "3"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "header only, no body rows",
+      "text": "| x | y |\n|---|---|",
+      "tables": [{ "header": ["x", "y"], "aligns": ["", ""], "rows": [] }],
+      "text_kept": []
+    },
+    {
+      "name": "a short row is padded and a long row is cut to the header",
+      "text": "| a | b | c |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 |",
+      "tables": [{ "header": ["a", "b", "c"], "aligns": ["", "", ""], "rows": [["1", "", ""], ["1", "2", "3"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a separator narrower or wider than the header: alignments follow the header's width",
+      "text": "| a | b | c |\n|:--|--:|\n| 1 | 2 | 3 |\n\n| d |\n|:-:|---|\n| 4 |",
+      "tables": [
+        { "header": ["a", "b", "c"], "aligns": ["left", "right", ""], "rows": [["1", "2", "3"]] },
+        { "header": ["d"], "aligns": ["center"], "rows": [["4"]] }
+      ],
+      "text_kept": []
+    },
+    {
+      "name": "inline marks stay in the cell text for the inline reader",
+      "text": "| Name | Note |\n|---|---|\n| **Bold** | `code` and [a link](https://example.com) |",
+      "tables": [{ "header": ["Name", "Note"], "aligns": ["", ""], "rows": [["**Bold**", "`code` and [a link](https://example.com)"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a blank line ends the table",
+      "text": "| a | b |\n|---|---|\n| 1 | 2 |\n\n| not | a row |",
+      "tables": [{ "header": ["a", "b"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": ["| not | a row |"]
+    },
+    {
+      "name": "a line without a pipe ends the table",
+      "text": "| a | b |\n|---|---|\n| 1 | 2 |\nafter the table",
+      "tables": [{ "header": ["a", "b"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": ["after the table"]
+    },
+    {
+      "name": "stray pipes in prose stay text",
+      "text": "Use a | b to pipe it.\nThen c | d again.",
+      "tables": [],
+      "text_kept": ["Use a | b to pipe it.", "Then c | d again."]
+    },
+    {
+      "name": "a pipe line above a bare rule is text and a rule, not a table",
+      "text": "left | right\n---\nbelow",
+      "tables": [],
+      "text_kept": ["left | right", "below"]
+    },
+    {
+      "name": "a separator with something other than dashes is not one",
+      "text": "| a | b |\n| -- | x- |\n| 1 | 2 |",
+      "tables": [],
+      "text_kept": ["| a | b |", "| 1 | 2 |"]
+    },
+    {
+      "name": "a pipe line at the very end has no separator after it",
+      "text": "some words\n| a | b |",
+      "tables": [],
+      "text_kept": ["some words", "| a | b |"]
+    },
+    {
+      "name": "two tables in one message",
+      "text": "| a |\n|---|\n| 1 |\n\nbetween\n\n| b | c |\n|:--|--:|\n| 2 | 3 |",
+      "tables": [
+        { "header": ["a"], "aligns": [""], "rows": [["1"]] },
+        { "header": ["b", "c"], "aligns": ["left", "right"], "rows": [["2", "3"]] }
+      ],
+      "text_kept": ["between"]
+    },
+    {
+      "name": "CRLF line ends",
+      "text": "| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\nend",
+      "tables": [{ "header": ["a", "b"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": ["end"]
+    },
+    {
+      "name": "CRLF with no table: the message is kept exactly, line ends and all",
+      "text": "first line\r\nsecond | with a pipe\r\n",
+      "tables": [],
+      "text_kept": ["first line", "second | with a pipe"]
+    },
+    {
+      "name": "a byte-order mark and a form feed at a cell edge are trimmed, as trim() does",
+      "text": "| ﻿a | b\f |\n|---|---|\n| 1 | ﻿2 |",
+      "tables": [{ "header": ["a", "b"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a pipe followed by a combining mark is still a pipe (kosmos#9639)",
+      "text": "| x |\u0301 y |\n|---|---|\n| 1 | 2 |",
+      "tables": [{ "header": ["x", "\u0301 y"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a header whose only pipe carries a combining mark is still a header (kosmos#9639)",
+      "text": "x |\u0301 y\n---|---\n1 | 2",
+      "tables": [{ "header": ["x", "\u0301 y"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a body row whose only pipe carries a combining mark is still a row (kosmos#9639)",
+      "text": "| a |\n|---|\n| 1 |\n2 |\u0301",
+      "tables": [{ "header": ["a"], "aligns": [""], "rows": [["1"], ["2"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a space before a combining mark at a cell's edge is trimmed, the mark kept (kosmos#9639)",
+      "text": "| x | \u0301y |\n|---|---|\n| 1 | 2 |",
+      "tables": [{ "header": ["x", "\u0301y"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a fence close whose last backtick carries a combining mark does not close (kosmos#9639)",
+      "fence": true,
+      "text": "```\n| a |\n|---|\n```\u0301\n| b |\n|---|\n| 1 |",
+      "tables": [],
+      "room_tables": [
+        { "header": ["a"], "aligns": [""], "rows": [] },
+        { "header": ["b"], "aligns": [""], "rows": [["1"]] }
+      ],
+      "text_kept": []
+    },
+    {
+      "name": "a colon followed by a combining mark is not an alignment colon (kosmos#9639)",
+      "text": "| a |\n|:\u0301--|\n| 1 |",
+      "tables": [],
+      "text_kept": ["| a |", "|:\u0301--|", "| 1 |"]
+    },
+    {
+      "name": "a dash followed by a combining mark is not a separator dash (kosmos#9639)",
+      "text": "| a |\n|-\u0301-|\n| 1 |",
+      "tables": [],
+      "text_kept": ["| a |", "|-\u0301-|", "| 1 |"]
+    },
+    {
+      "name": "a fence whose last backtick carries a combining mark still opens (kosmos#9639)",
+      "fence": true,
+      "text": "```\u0301\n| a |\n|---|\n| 1 |\n```",
+      "tables": [],
+      "text_kept": ["| a |", "| 1 |"]
+    },
+    {
+      "name": "six columns",
+      "text": "| Agent | Lane | Open | Merged | Red | Note |\n|---|---|--:|--:|--:|---|\n| Ana | relay | 3 | 12 | 0 | fine |\n| Bo | ios | 1 | 4 | 2 | **look** |",
+      "tables": [{ "header": ["Agent", "Lane", "Open", "Merged", "Red", "Note"], "aligns": ["", "", "right", "right", "right", ""], "rows": [["Ana", "relay", "3", "12", "0", "fine"], ["Bo", "ios", "1", "4", "2", "**look**"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a table inside a code fence stays code",
+      "fence": true,
+      "text": "Here:\n```\n| a | b |\n|---|---|\n| 1 | 2 |\n```\ndone",
+      "tables": [],
+      "text_kept": ["Here:", "done"]
+    },
+    {
+      "name": "a table after a closed fence is a table",
+      "fence": true,
+      "text": "````md\n```\nnot closed by three\n````\n| a | b |\n|---|---|\n| 1 | 2 |",
+      "tables": [{ "header": ["a", "b"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a closed fence, then an unclosed one with a table after it",
+      "fence": true,
+      "text": "```\nx\n```\n```\n| a | b |\n|---|---|\n| 1 | 2 |",
+      "tables": [],
+      "room_tables": [{ "header": ["a", "b"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a fence opener with a pipe in its info string right under a table's rows",
+      "fence": true,
+      "text": "| a |\n|---|\n| 1 |\n```x|y\n| 2 |\n```\nend",
+      "tables": [{ "header": ["a"], "aligns": [""], "rows": [["1"], ["```x"], ["2"]] }],
+      "room_tables": [{ "header": ["a"], "aligns": [""], "rows": [["1"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a last fence closed with a carriage return and no final line end",
+      "fence": true,
+      "text": "x\n```\n| a |\n|---|\n| 1 |\n```\r",
+      "tables": [],
+      "text_kept": ["x"]
+    },
+    {
+      "name": "a fence line ending in two carriage returns closes nothing",
+      "fence": true,
+      "text": "```\n| a |\n|---|\n```\r\r\n| b |\n|---|\n| 1 |",
+      "tables": [],
+      "room_tables": [
+        { "header": ["a"], "aligns": [""], "rows": [] },
+        { "header": ["b"], "aligns": [""], "rows": [["1"]] }
+      ],
+      "text_kept": []
+    },
+    {
+      "name": "an unclosed fence runs to the end",
+      "fence": true,
+      "text": "```\n| a | b |\n|---|---|",
+      "tables": [],
+      "room_tables": [{ "header": ["a", "b"], "aligns": ["", ""], "rows": [] }],
+      "text_kept": []
+    }
+  ]
+}

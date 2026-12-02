@@ -174,13 +174,14 @@ function childEnv(baseEnv, token, configDir, cliDir, runner, opts) {
      PowerShell shell), so their `kosmos reply` meets the same policy. */
   /* #3568: Antigravity too; its shell tool on Windows is PowerShell's (UNPROVEN until a real turn). */
   // No runner named is a claude agent, as everywhere else in this file (s.runner || 'claude'): an agent recorded before
-  // runners existed must not miss it. Any runner not in this list (muse, Mac-only today) gets nothing: add it here, and
-  // to the tests that pin this list, if it ever runs on Windows with a PowerShell shell.
+  // runners existed must not miss it. Any runner not in this list gets nothing: add it here, and to the tests that pin
+  // this list, if it ever runs on Windows with a PowerShell shell. kosmos#5953: Muse Code's shell on Windows is PowerShell
+  // (measured by Homer, 1.4.0: the model ran a PowerShell delete), so its `kosmos reply` meets the same policy.
   const policyRunner = String(runner || 'claude');
-  if (['claude', 'codex', 'gemini', 'grok', 'antigravity'].includes(policyRunner)) {
+  if (['claude', 'codex', 'gemini', 'grok', 'antigravity', 'muse'].includes(policyRunner)) {
     envSet(env, 'PSExecutionPolicyPreference', 'Bypass');   // one key, whatever case it arrived in (#5358)
   }
-  /* #5385: the PowerShell runners (codex, gemini, grok, antigravity) run Windows PowerShell 5.1 (powershell.exe). Claude
+  /* #5385: the PowerShell runners (codex, gemini, grok, antigravity, and muse since kosmos#5953) run Windows PowerShell 5.1 (powershell.exe). Claude
      Code's PowerShell tool being 5.1 too is a premise from #570, not measured here; the delete is harmless either way,
      since pwsh 7 also rebuilds its own path when the variable is unset. A board started from a PowerShell 7 terminal inherits pwsh 7's
      PSModulePath, and a 5.1 shell given it cannot load Microsoft.PowerShell.Security (execution policy, Get-Acl, the
@@ -357,7 +358,7 @@ function mcpConfigFor(s) {
  */
 /* The bare name per runner. gemini/grok are here so a stale hint never falls back to
    `claude` for them; their per-turn supervisor asks the resolver again before using it. */
-const BARE = Object.freeze({ codex: 'codex', gemini: 'gemini', grok: 'grok', antigravity: 'agy' });
+const BARE = Object.freeze({ codex: 'codex', gemini: 'gemini', grok: 'grok', antigravity: 'agy', muse: 'muse' });   // kosmos#5953
 function binFor(s) {
   const bare = String(BARE[(s && s.runner) || ''] || 'claude');
   const given = s && s.claudeBin;

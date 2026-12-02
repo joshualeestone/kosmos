@@ -77,6 +77,12 @@ test('#9239 the startup greeting and kosmos away name the agent\'s open tasks an
     assert.match(ctx, /2 direct messages from the person it has not answered: kosmos inbox --unanswered/);
     assert.doesNotMatch(ctx, /SECRET-TITLE|SECRET-WORDS/, 'a title or a message\'s words reached the startup');
     assert.doesNotMatch(ctx, new RegExp('#' + closed + '\\b'), 'a closed task was named');
+    // kosmos#9601: the Windows hook's later ask of a missed startup read is as=hook without at=startup; it carries the
+    // same line.
+    const again = await (await get('?as=hook', tok)).text();
+    const againCtx = JSON.parse(again).hookSpecificOutput.additionalContext;
+    assert.match(againCtx, /2 direct messages from the person it has not answered: kosmos inbox --unanswered/);
+    assert.doesNotMatch(againCtx, /SECRET-TITLE|SECRET-WORDS/);
 
     const text = await (await get('?as=text', tok)).text();
     assert.match(text, /waiting on this agent now: it holds 2 open tasks/, 'kosmos away by hand says it too');

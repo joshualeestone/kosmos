@@ -1625,7 +1625,10 @@ esac
   // rather than left to whatever this test process happens to carry (a
   // developer's own CLAUDE_CONFIG_DIR would otherwise make the unset case
   // untestable, and pass).
-  const spawnEnv = { ...process.env };
+  // kosmos#9574: every launch here runs the supervisor to its end, where it pauses 2 s between two "session gone"
+  // answers before retiring the run's token. The fake tmux's answer never changes in those 2 s, so the pause tests
+  // nothing here: 0 (supervisor.tmux-reader-2955 pins the shipped 2). A caller's env can still set it.
+  const spawnEnv = { ...process.env, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0' };
   for (const [k, v] of Object.entries(env || {})) {
     if (v === undefined) delete spawnEnv[k]; else spawnEnv[k] = v;
   }
@@ -5413,6 +5416,28 @@ test('#3939: the Muse flag is Mac only: on another platform a Meta create is ref
   const r = withMuseFlag(true, () => create.createAgent({ ...BINS, museBin: '/bin/echo', name: 'muse-lnx', role: 'pm', provider: 'meta', platform: 'linux' }));
   assert.equal(r.outcome, create.OUTCOME.REFUSED);
   assert.match(r.because, /pick a provider/);
+});
+/* kosmos#5953 slice 5: on Windows the provider gate (museEnabled(opts.platform), create.js) follows the Windows switch.
+   Asked of the gate itself, not through a Windows create: on a Mac a win32 create runs the Windows start path for real
+   (it installed a supervisor runtime into the working folder when this arm first did that). The Windows create itself
+   is proved on a Windows computer with the switch on (Homer's run on a served build). */
+test('kosmos#5953 slice 5: the Meta provider gate is open on Windows only with the Windows switch on', () => {
+  const was = { w: process.env.AGENT_WORKFORCE_MUSE_WINDOWS, m: process.env.AGENT_WORKFORCE_MUSE };
+  try {
+    delete process.env.AGENT_WORKFORCE_MUSE; delete process.env.AGENT_WORKFORCE_MUSE_WINDOWS;
+    assert.equal(create.museEnabled('win32'), false, 'open on Windows with the switch off');
+    process.env.AGENT_WORKFORCE_MUSE_WINDOWS = '1';
+    assert.equal(create.museEnabled('win32'), true, 'shut on Windows with the switch on');
+    assert.equal(create.museEnabled('linux'), false, 'CONTROL: the switch opened Linux');
+    process.env.AGENT_WORKFORCE_MUSE = '0';
+    assert.equal(create.museEnabled('win32'), false, 'AGENT_WORKFORCE_MUSE=0 did not shut it on Windows');
+  } finally {
+    if (was.w === undefined) delete process.env.AGENT_WORKFORCE_MUSE_WINDOWS; else process.env.AGENT_WORKFORCE_MUSE_WINDOWS = was.w;
+    if (was.m === undefined) delete process.env.AGENT_WORKFORCE_MUSE; else process.env.AGENT_WORKFORCE_MUSE = was.m;
+  }
+  // The gate is the one the provider check asks (a second spelling of the check would make this arm prove nothing).
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'create.js'), 'utf8');
+  assert.match(src, /provider === 'meta' && museEnabled\(opts && opts\.platform\)/);
 });
 test('#3939: with the flag on, a Meta agent is created on the muse runner, with AGENTS.md, no model and no Claude trust', MUSE_ONLY_MAC, () => {
   recorder();

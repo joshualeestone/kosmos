@@ -60,7 +60,7 @@ const BASELINE = {
   "engine/groklimits.js": 1,
   "engine/instructions.js": 2,
   "engine/invitestep.js": 1,
-  "engine/kosmos-report-hook.js": 6,
+  "engine/kosmos-report-hook.js": 8,   // kosmos#9422: the lost turn-end mark, a one-line best-effort note in the throttle folder (a torn one is read as text and deleted); kosmos#9601: the missed-greeting mark, read only for whether it exists
   "engine/kosmos-statusline.js": 1,
   "engine/linuxboard.js": 5,   // kosmos#8786: the Cloud nightly service and timer unit files, written as the pause check's are
   "engine/linuxjob.js": 1,
@@ -81,7 +81,7 @@ const BASELINE = {
   "engine/register.js": 1,
   "engine/restoresink.js": 1,
   "engine/restoreworld.js": 5,
-  "engine/runners.js": 8,
+  "engine/runners.js": 11,   // kosmos#5953: Muse Code's verified marker, and its put-back of the old one (a torn marker fails JSON.parse in museWin32Verified, which reads as not installed); slice 4: Muse's swap lock, as Codex's (waitForSwap reads its mtime, not its text)
   "engine/securewrite.js": 1,
   "engine/sendertoken.js": 3,
   "engine/setup-assistant.js": 7,
@@ -104,6 +104,7 @@ const BASELINE = {
   "engine/win32job.js": 1,
   "engine/win32keyed.js": 1,
   "engine/win32relocate.js": 1,
+  "engine/win32rootacl.js": 2,   // kosmos#8439: the board's probe file (bytes do not matter, removed at once) and the marker, flushed by hand with fsync
   "engine/win32uninstall.js": 1,
   "engine/win32update.js": 3,
   "engine/win32zip.js": 1,

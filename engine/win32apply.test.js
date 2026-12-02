@@ -300,7 +300,9 @@ function appDataKosmos() {
 
 test('the happy path: stopped, swapped in with app last, node.exe and the pointer replaced, confirmed by identity, cleaned up', T, async () => {
   const c = freshInstall();
+  /* kosmos#5960: a real older build (its app says it is Kosmos 0.6.50), so H9's sweep may prove it ours and remove it. */
   fs.mkdirSync(path.join(c.work, 'previous-0.6.50', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(c.work, 'previous-0.6.50', 'app', 'package.json'), JSON.stringify({ name: 'agent-workforce', version: '0.6.50' }));
   const oldRoot = hashTree(c.root, [c.work, path.join(c.root, 'Projects')]);
   const newTree = hashTree(c.staged);
   const projects = hashTree(path.join(c.root, 'Projects'));
@@ -1868,6 +1870,30 @@ test('NIT 4: a taken-over helper in production log mode (no log seam) writes not
   const logText = readText(path.join(c.work, win32apply.APPLY_LOG_NAME)) || '';
   assert.match(logText, /\[boot \d+\] settling an update no resumer can finish \(moved\)/, 'the control: the resumer, which owns WORK now, logs there');
   assert.doesNotMatch(logText, /stopped without writing/, "the helper's own line went to stderr only");
+});
+
+/* kosmos#5960 review 1: H9's older builds go through one sweep, which asks this update's ownership before EACH folder (as
+   each removal did before). Losing the lock between two older builds leaves the second whole. */
+test('kosmos#5960: losing the update between two older builds stops the sweep, and the second build stays whole', T, async () => {
+  const c = freshInstall();
+  for (const v of ['0.6.40', '0.6.50']) {
+    fs.mkdirSync(path.join(c.work, 'previous-' + v, 'app'), { recursive: true });
+    fs.writeFileSync(path.join(c.work, 'previous-' + v, 'app', 'package.json'), JSON.stringify({ name: 'agent-workforce', version: v }));
+  }
+  stage(c);
+  const sim = playBoard(c);
+  const lockAt = path.join(c.work, win32update.LOCK_NAME);
+  const seen = [];
+  const r = await win32apply.applyJournal(c.journal, sim.deps({ hooks: { before: (step, info) => {
+    if (step !== 'H9-older-build') return;
+    seen.push(info.name);
+    if (seen.length === 2) fs.rmSync(lockAt, { force: true });
+  } } }));
+  assert.equal(r.outcome, 'updated', JSON.stringify(r) + '\n' + c.log.join('\n'));
+  assert.equal(seen.length, 2, 'the hook did not run before each older build: ' + JSON.stringify(seen));
+  const left = fs.readdirSync(c.work).filter((n) => /^previous-0\.6\.[45]0$/.test(n));
+  assert.deepEqual(left, [seen[1]], 'the first older build was not removed, or the second was removed after the loss');
+  assert.ok(c.log.includes('stopped cleaning up, and the finished record stands: its update lock is gone or belongs to someone else now'), c.log.join('\n'));
 });
 
 test('NIT 5: losing the update during H9\'s cleanup stops the cleanup at once, and the helper still reports updated; any other failure is logged by code and message and the next removal goes on', T, async () => {

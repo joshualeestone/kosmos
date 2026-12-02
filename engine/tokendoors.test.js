@@ -102,14 +102,14 @@ test('#1787: a pre-existing loose token file is REPLACED, not rewritten in place
     assert.equal(fs.statSync(file).mode & 0o777, 0o644,
       'the loose plant did not take, so this arm would pass without the fix');
   }
-  const inodeBefore = fs.statSync(file).ino;
+  const inodeBefore = fs.statSync(file, { bigint: true }).ino;   // exact: an NTFS id past 2^53 rounds as a number, and two files can read the same (kosmos#9459)
 
   d.setFetcher(async () => ({ ok: true, status: 200, body: { username: 'kittybot' } }));
   const token = 'fake-discord-token-for-the-1787-arm-0123456789';
   try {
     const st = await d.connect(token);
     assert.equal(st.connected, true, 'the connect failed, so nothing was tested');
-    assert.notEqual(fs.statSync(file).ino, inodeBefore,
+    assert.notEqual(fs.statSync(file, { bigint: true }).ino, inodeBefore,
       'the credential was written IN PLACE into the pre-existing loose file: same inode '
       + 'means no rename, so the token bytes were on disk at 0644 before the chmod');
     if (!NO_POSIX_MODES) assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'the credential was left loose');

@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-surface: pollWaiting asSentence fr-conn-url fr-conn-cloudsay-code fr-conn-cloudsay-open frCloudSigninDetail frConnPaintUrl fr-conn-code data-cloud-hide data-cloud-copy boardEmpty d-rename-hint import-folder fr-pane-5 auto-row autoHint data-linux-hide-unless-cloud
+// Browser-check-surface: pollWaiting asSentence fr-conn-url fr-conn-cloudsay-code fr-conn-cloudsay-open frCloudSigninDetail frConnPaintUrl fr-conn-code data-cloud-hide data-cloud-copy boardEmpty d-rename-hint import-folder fr-pane-5 auto-row autoHint data-linux-hide-unless-cloud acct-claude-open acct-claude-open-row acct-claude-open-hint acct-claude-copy acct-claude-copy-say acctClaudePaintUrl acctClaudeCopyLink
 /**
  * kosmos#4903 S5 design (Mona Lisa, card comment 6433522198), first run's Claude sign-in on a Kosmos cloud machine:
  *   1. the sign-in link is the PRIMARY button, gold and filled, no underline, full width on a phone. It used to lose to
@@ -144,6 +144,51 @@ async function hideArm(browser, cloud) {
   return got;
 }
 
+/* kosmos#9469: Settings' Claude sign-in. On Windows no browser opened and the dialog hid its link, so there was nothing to
+   press. The link and Copy are on screen on every computer while a sign-in waits, measured as drawn. */
+async function settingsArm(browser, { cloud, width }) {
+  const page = await browser.newPage({ viewport: { width, height: 1000 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => { window.setInterval = () => 0; });
+  await page.goto('file://' + PAGE);
+  await page.evaluate(({ cloud, URL }) => {
+    if (cloud) {
+      let m = document.querySelector('meta[name="kosmos-cloud-machine"]');
+      if (!m) { m = document.createElement('meta'); m.setAttribute('name', 'kosmos-cloud-machine'); document.head.appendChild(m); }
+      m.setAttribute('content', '1');
+    }
+    acctFlowPaint({ phase: 'signin-awaiting-code', url: null });
+    const flow = document.getElementById('acct-flow');
+    // The first-run cover is over everything in a page with no board.
+    const fr = document.getElementById('firstrun'); if (fr) fr.style.display = 'none';
+    for (let n = flow.parentElement; n; n = n.parentElement) { n.removeAttribute('hidden'); if (getComputedStyle(n).display === 'none') n.style.display = 'block'; }
+    window.__copied = [];
+    document.execCommand = () => { const a = document.activeElement; window.__copied.push(a && a.value); return true; };
+    window.__before = getComputedStyle(document.getElementById('acct-claude-open-row')).display;
+    acctFlowPaint({ phase: 'signin-awaiting-code', url: URL });
+  }, { cloud, URL });
+  await page.click('#acct-claude-copy', { timeout: 5000 });
+  const got = await page.evaluate(() => {
+    const at = (id) => { const n = document.getElementById(id); const b = n.getBoundingClientRect(); return { shown: getComputedStyle(n).display !== 'none' && b.width > 0, w: b.width, h: b.height, left: b.left, right: b.right, text: n.textContent.trim(), cls: n.className }; };
+    const open = document.getElementById('acct-claude-open');
+    const mid = open.getBoundingClientRect();
+    const hit = document.elementFromPoint(mid.left + mid.width / 2, mid.top + mid.height / 2);
+    const out = { before: window.__before, open: at('acct-claude-open'), hint: at('acct-claude-open-hint'), copy: at('acct-claude-copy'), say: at('acct-claude-copy-say'), code: at('acct-code'),
+      href: open.href, target: open.target, deco: getComputedStyle(open).textDecorationLine, hit: hit === open, copied: window.__copied, vw: innerWidth };
+    return out;
+  });
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${cloud ? 'cloud' : 'local'}-${width}.png` });
+  got.after = await page.evaluate((URL) => {
+    const shown = (id) => document.getElementById(id).getBoundingClientRect().width > 0;
+    acctFlowPaint({ phase: 'signin-completing', url: URL });
+    return { open: shown('acct-claude-open'), hint: shown('acct-claude-open-hint'), say: shown('acct-claude-copy-say') };
+  }, URL);
+  got.errors = errors;
+  await page.close();
+  return got;
+}
+
 (async () => {
   let browser;
   try { browser = await chromium.launch({ headless: process.env.HEADED === '0' }); }
@@ -164,6 +209,24 @@ async function hideArm(browser, cloud) {
     if (m.error) { check(`mac ${width}: the sign-in screen paints`, false, JSON.stringify(m)); continue; }
     check(`CONTROL mac ${width}: the fallback link stays quiet (white)`, m.bg === WHITE, m.bg);
     check(`CONTROL mac ${width}: the code label stays, with no placeholder`, m.label && m.placeholder === null, `label ${m.label} / ${m.placeholder}`);
+  }
+  // kosmos#9469: Settings.
+  for (const width of [1280, 393]) {
+    for (const cloud of [false, true]) {
+      const tag = `settings ${cloud ? 'cloud' : 'local'} ${width}`;
+      let g;
+      try { g = await settingsArm(browser, { cloud, width }); } catch (e) { check(`${tag}: the sign-in can be pressed`, false, String(e.message).slice(0, 200)); continue; }
+      check(`${tag}: no link row before Claude printed a link`, g.before === 'none', g.before);
+      check(`${tag}: the link is on screen, hit by a press, and goes to the sign-in page in a new window`, g.open.shown && g.hit && g.href === URL && g.target === '_blank', JSON.stringify([g.open, g.hit, g.href]));
+      check(`${tag}: the link is a button, not underlined text`, g.deco === 'none', g.deco);
+      check(`${tag}: a real press on Copy copies the link and says so`, g.copied.includes(URL) && g.say.shown && /^Copied\./.test(g.say.text), JSON.stringify([g.copied, g.say.text]));
+      check(`${tag}: nothing in the row leaves the screen`, g.open.left >= 0 && g.copy.right <= g.vw && g.copy.left >= 0, JSON.stringify([g.open.left, g.copy.right, g.vw]));
+      check(`${tag}: the code field is still there`, g.code.shown, '');
+      check(`${tag}: ${cloud ? 'the way in is primary, with no "did not open" line' : 'the fallback is quiet, under "Browser did not open?"'}`,
+        cloud ? /uprime/.test(g.open.cls) && !g.hint.shown : !/uprime/.test(g.open.cls) && g.hint.shown && g.hint.text === 'Browser did not open?', JSON.stringify([g.open.cls, g.hint]));
+      check(`${tag}: all of it goes when Claude is finishing`, !g.after.open && !g.after.hint && !g.after.say, JSON.stringify(g.after));
+      check(`${tag}: no page errors`, g.errors.length === 0, g.errors.join(' | '));
+    }
   }
   // Seams G and H.
   const hc = await hideArm(browser, true);

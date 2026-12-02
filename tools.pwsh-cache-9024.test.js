@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { pwshEnv, pwshState, BROKEN } = require('./test-support/pwsh');
+const { pwshEnv, pwshState, BROKEN, pwshTooSlowHere } = require('./test-support/pwsh');
 
 /* Each file's child_process calls and its pwshEnv( calls, counted in code with comments taken out. A new spawn, or a
    start that loses its pwshEnv, changes a count and fails here, so the file is looked at again. */
@@ -103,4 +103,39 @@ test('#9024 pwshState tells missing from broken, and broken says so', { skip: pr
     assert.match(late, /did not answer 1\+1 within 1 s on this machine \(busy\?\)/, late);
     assert.ok(!late.startsWith(BROKEN), 'a busy machine was blamed on the startup cache');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#9494: pwsh is skipped on the old mini\'s own runners only, with the reason, and never on Windows', () => {
+  for (const r of ['kosmos-ci-agent1s', 'kosmos-ci-agent1s-2']) {
+    const said = pwshTooSlowHere('darwin', r);
+    assert.match(String(said), /too slow/);
+    assert.ok(said.includes(r) && said.includes('#9494'), said);
+    assert.equal(pwshTooSlowHere('win32', r), null, 'Windows is where these cases must run');
+  }
+  for (const r of ['', null, 'GitHub Actions 1000053674', 'kosmos-ci-mortals-1', 'kosmos-ci-agent1s-', 'xkosmos-ci-agent1s-2', 'kosmos-ci-agent1s-2x']) {
+    assert.equal(pwshTooSlowHere('darwin', r), null, 'a runner that is not the mini was skipped: ' + r);
+  }
+});
+
+test('#9494: the Windows job still runs the cases the mini skips', () => {
+  const { selectTree, ALL_SKIP_OK, KNOWN_RED, FLAKY } = require('./tools/windows-tests');
+  const picked = selectTree(__dirname);
+  assert.ok(picked.includes('tools.win-publish-node-sigwhy-8316.test.js'), 'nothing else runs the pwsh cases: pwshTooSlowHere must go, or the Windows job must take them back');
+  const F = 'tools.win-publish-node-sigwhy-8316.test.js';
+  for (const [name, table] of Object.entries({ ALL_SKIP_OK, KNOWN_RED, FLAKY })) {
+    assert.ok(table, 'tools/windows-tests.js no longer exports ' + name);
+    assert.ok(!JSON.stringify(table).includes(F), 'the Windows job no longer counts ' + F + ' (' + name + ')');
+  }
+});
+
+test('#9494: the file itself skips there without starting pwsh, and says why', () => {
+  const cp = require('node:child_process');
+  const clean = { ...process.env, RUNNER_NAME: 'kosmos-ci-agent1s' };
+  for (const k of Object.keys(clean)) if (/^NODE_TEST/.test(k)) delete clean[k];
+  const out = cp.spawnSync(process.execPath, ['--test', '--test-reporter=spec', path.join(__dirname, 'tools.win-publish-node-sigwhy-8316.test.js')], { encoding: 'utf8', timeout: 60000, env: clean });
+  const said = out.stdout + out.stderr;
+  assert.equal(out.status, 0, said.slice(0, 800));
+  if (process.platform === 'win32') { assert.match(said, /#8316 pwsh|#8316 powershell/); return; }
+  assert.match(said, /too slow on this runner \(kosmos-ci-agent1s, kosmos#9494\)/);
+  assert.ok(!/#8316 pwsh/.test(said), 'a pwsh case was registered on the mini');
 });

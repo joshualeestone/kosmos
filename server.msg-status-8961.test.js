@@ -179,7 +179,7 @@ test('#8961 the bash CLI prints the board\'s sentence', { skip: process.platform
   assert.match(ok.text, /mara started a turn after your message arrived .* without sending you anything by command/);
   const bad = await cli(['--status', 'nope']);
   assert.equal(bad.code, 2, bad.text);
-  assert.match(bad.text, /Usage: kosmos msg --status <message id>/);
+  assert.match(bad.text, /Usage: kosmos msg --status <message id or send id>/);
   const sentOut = await cli(['mara', 'hello from the cli']);
   assert.equal(sentOut.code, 0, sentOut.text);
   assert.match(sentOut.text, /Placed with mara\.\s+Its id is m\d+: kosmos msg --status m\d+ says later/);
@@ -218,5 +218,56 @@ test('#8961 the Windows CLI prints the board\'s sentence', async () => {
   assert.match(late.err, /--status is its own command/);
   const bad = await winRun(['msg', '--status', 'bad']);
   assert.equal(bad.code, 2, bad.out + bad.err);
-  assert.match(bad.err, /Usage: kosmos msg --status <message id>/);
+  assert.match(bad.err, /Usage: kosmos msg --status <message id or send id>/);
+});
+
+/* kosmos#9637 slice 2: --status by the send id a CLI printed when it could not tell whether a message arrived. Through
+   the board's route and both CLIs: a send id the caller sent resolves to that message, and one it never sent says it
+   has not arrived. */
+test('#9637 both CLIs check a message by its send id', async () => {
+  const SID = 'e'.repeat(32);
+  const NEVER = 'f'.repeat(32);
+  const r = await post('/api/msg', 'writer', { to: 'mara', text: 'sent with a send id', send_id: SID });
+  const id = r.json && r.json.delivery && r.json.delivery.id;
+  assert.match(String(id), /^m\d+$/, JSON.stringify(r.json));
+  const viaRoute = await post('/api/msg/status', 'writer', { id: SID });
+  assert.equal(viaRoute.json.found, true, JSON.stringify(viaRoute.json));
+  assert.equal(viaRoute.json.id, id);
+  assert.match(viaRoute.json.sentence, new RegExp('^Send id ' + SID + ' is message ' + id + '\\. '));
+  // Another agent asking by the same send id is told it has none (a send id is its sender's own).
+  const other = await post('/api/msg/status', 'mara', { id: SID });
+  assert.equal(other.json.found, false, JSON.stringify(other.json));
+
+  const wincli = require('./tools/windows/kosmos-cli.js');
+  const winRun = async (argv) => {
+    const out = []; const err = [];
+    const hk = { resolveUrl: () => base, readBoardToken: () => null,
+      agentToken: (e) => (/^[0-9a-f]+$/.test(e.KOSMOS_AGENT_TOKEN || '') ? e.KOSMOS_AGENT_TOKEN : null) };
+    const code = await wincli.main(argv, { env: { KOSMOS_AGENT_TOKEN: tokens.writer }, hook: hk, url: base,
+      out: (x) => out.push(x), err: (x) => err.push(x) });
+    return { code, out: out.join('\n'), err: err.join('\n') };
+  };
+  const w = await winRun(['msg', '--status', SID]);
+  assert.equal(w.code, 0, w.out + w.err);
+  assert.match(w.out, new RegExp('Send id ' + SID + ' is message ' + id));
+  const wn = await winRun(['msg', '--status', NEVER]);
+  assert.notEqual(wn.code, 0, wn.out + wn.err);
+  assert.match(wn.out + wn.err, /no message from you with send id f{32}, so it has not arrived/);
+  // CONTROL: one character short is not a send id, and is refused as usage before anything is asked.
+  assert.equal((await winRun(['msg', '--status', SID.slice(1)])).code, 2);
+
+  if (process.platform === 'win32') return;
+  const port = String(server.address().port);
+  const env = { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', HOME, KOSMOS_HOME: HOME, KOSMOS_PORT: port, TMPDIR: os.tmpdir(),
+    AGENT_WORKFORCE_TMUX_BIN: path.join(__dirname, 'test-support', 'fake-tmux.sh'), KOSMOS_AGENT_TOKEN: tokens.writer };
+  const cli = (args) => run('bash', [path.join(__dirname, 'install', 'kosmos'), 'msg', ...args], { env, timeout: 30000 })
+    .then((x) => ({ code: 0, text: x.stdout + x.stderr }), (e) => ({ code: e.code, text: String(e.stdout) + String(e.stderr) }));
+  const b = await cli(['--status', SID]);
+  assert.equal(b.code, 0, b.text);
+  assert.match(b.text, new RegExp('Send id ' + SID + ' is message ' + id));
+  const bn = await cli(['--status', NEVER]);
+  assert.equal(bn.code, 1, bn.text);
+  assert.match(bn.text, /no message from you with send id f{32}, so it has not arrived/);
+  assert.equal((await cli(['--status', SID.slice(1)])).code, 2);
+  assert.equal((await cli(['--status', SID.toUpperCase()])).code, 2);
 });

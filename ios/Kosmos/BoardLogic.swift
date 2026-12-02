@@ -624,6 +624,23 @@ enum Board {
         let top = -insetTop, end = max(top, contentHeight + insetBottom - viewHeight)
         return min(max(offset + (content - keptContent), top), end)
     }
+    // kosmos#7420 (12-01): for a blank capture, the newest message rows' heights as last recorded, oldest first, or that none was
+    // recorded since this list began. A record, which decides nothing. kept false: nothing records heights (below iOS 26, or the
+    // keyboard hold's Debug control).
+    static func newestHeights(_ ids: [String], heights: [String: Double], kept: Bool = true) -> String {
+        guard kept else { return "newest rows: heights not recorded (keyboard hold off)" }
+        guard !ids.isEmpty else { return "newest rows: none" }
+        let each = ids.map { id -> String in
+            guard let h = heights[id], h.isFinite else { return "no height recorded" }
+            return "\(Int(max(-1e15, min(1e15, h)))) pt"
+        }
+        return "newest rows, height as last recorded (oldest first): " + each.joined(separator: ", ")
+    }
+    // The ids newestHeights reads: the last three message rows, day lines left out.
+    static func newestRowIds(_ items: [ChatItem], count: Int = 3) -> [String] {
+        Array(items.filter { if case .row = $0.kind { return true } else { return false } }.suffix(count).map(\.id))
+    }
+
     // kosmos#7420 (Josh's phone, build 43): "rows said to appear" is SwiftUI's word, and an earlier capture had rows appear on a
     // black list, so a report could not tell a rebuild that recovered from one that stayed blank. This says where the drawn rows
     // sit in the content against what the screen shows, as numbers: a record, which decides nothing. nil readings or a nil
@@ -1506,7 +1523,7 @@ enum Board {
     }
 
     // The links a message's bubble shows, in order, for VoiceOver's actions.
-    static func messageLinks(_ s: String) -> [URL] { links(in: messageText(s)) }
+    static func messageLinks(_ s: String) -> [URL] { links(in: messageTextKept(s)) }   // kosmos#9639: kept by text
 
     // One link split into runs by its styling counts once. Foundation's Markdown leaves addresses and link words
     // unstyled today (measured), so no message reaches this yet; it holds if that changes.
@@ -2274,6 +2291,9 @@ enum Board {
     struct Attached: Equatable, Identifiable {
         let id: String
         let name: String
+        // kosmos#9016: the Mac found the file cut short. The waiting chip says so now, while it can still be taken off
+        // and sent again (the board's attachAdd 'cut'). Absent on older Macs: not incomplete.
+        var incomplete: Bool = false
     }
 
     // kosmos#7944 (Josh 11-04: tap an image waiting on the composer to see it, with Remove as its only action): which
@@ -2403,7 +2423,7 @@ enum Board {
         if status == 0 { return .refused(notReached) }
         if (200...299).contains(status), let a = obj?["attachment"] as? [String: Any], let id = a["id"] as? String, isAttachmentId(id) {
             let said = (a["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return .added(Attached(id: id, name: said.isEmpty ? name : said))
+            return .added(Attached(id: id, name: said.isEmpty ? name : said, incomplete: isTrue(a["incomplete"])))
         }
         if status == 408 { return .refused("We could not finish adding \(name): it took too long to arrive. Try again on a faster connection.") }
         if let error = obj?["error"] as? String, !error.isEmpty { return .refused(error) }
@@ -2560,7 +2580,7 @@ enum Board {
     // words if any, how many files, and the Mac's word for one not sent.
     static func filesRowSpoken(who: String, at: Date?, text: String, count: Int, notSent: String?) -> String {
         var said = who + (at.map { ", " + $0.formatted(date: .omitted, time: .shortened) } ?? "") + ": "
-        said += text.isEmpty ? "" : text + ", "
+        said += text.isEmpty ? "" : messageSpoken(text) + ", "   // kosmos#9619 review 4: a table is read as rows here too
         said += count == 1 ? "1 file" : "\(count) files"
         if let notSent { said += ", " + notSent.lowercased() }
         return said
@@ -3819,5 +3839,226 @@ extension Board {
             return (c as? [String: Any])?["text"] as? String ?? ""
         }
         return Commitments(state: (o["state"] as? String) ?? "unknown", items: items, because: o["because"] as? String)
+    }
+}
+
+// MARK: - Markdown tables in a message (kosmos#9619)
+
+// Josh, 2026-12-01: an agent's Markdown table drew on the iPhone as raw pipes, where the board draws a table. A bubble's
+// text is read as inline Markdown (messageText), which has no tables, so a message is first cut into pieces: text, and
+// tables. These are the board's own rules for what counts as a table (web/index.html pjTableCells, pjTableAligns and
+// pjRich's loop, #2701): a line is a table's header only when the next line is a separator, body rows run to a blank
+// line or a line with no `|`, and nothing inside a code fence is a table. The board reads fences two ways (review 2): a
+// chat message (pjRich) keeps an unclosed fence as code to the end, while a room post (pjBody) whose fences do not all
+// close is read with no fences at all, so its tables are found everywhere; `room` picks the second. Delimiters are
+// compared by code point (kosmos#9639). Lines are split by code point, a \r dropped before each \n as /\r?\n/ does,
+// while a room post's fences are read on lines split at \n alone, as pjBody reads them. test-support/mdtable-cases.json
+// holds the cases both sides are tested against, so a message is never a table in one place and pipes in the other.
+extension Board {
+    // `unset` rather than `none`, which reads as Optional.none beside an optional (review 4).
+    enum TableAlign: String, Equatable { case unset = "", left, right, center }
+    struct MessageTable: Equatable {
+        let header: [String]
+        let aligns: [TableAlign]
+        let rows: [[String]]      // each as wide as the header: a missing cell is empty, an extra one is dropped
+    }
+    enum MessageBlock: Equatable { case text(String), table(MessageTable) }
+
+    // What JavaScript's trim() removes: white space and line ends, and the byte-order mark (review 1), but not U+0085,
+    // which trim() keeps (review 2).
+    private static let jsTrim = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
+        .subtracting(CharacterSet(charactersIn: "\u{0085}"))
+
+    // A row's cells: split on `|`, a leading and a trailing `|` being framing, not empty cells (pjTableCells).
+    // Delimiters are found by code point, as JavaScript finds them, never by Character: Swift makes a `|` followed by a
+    // combining mark one Character, which is not equal to "|" (kosmos#9639).
+    static func tableCells(_ line: String) -> [String] {
+        var inner = Array(line.trimmingCharacters(in: jsTrim).unicodeScalars)
+        if inner.first == "|" { inner.removeFirst() }
+        if inner.last == "|" { inner.removeLast() }
+        return inner.split(separator: "|", omittingEmptySubsequences: false)
+            .map { String(String.UnicodeScalarView($0)).trimmingCharacters(in: jsTrim) }
+    }
+
+    // A separator row's alignments, or nil when the line is not one: it carries a `|` and a `-`, and every cell is
+    // dashes with an optional colon at either end (pjTableAligns).
+    static func tableAligns(_ line: String) -> [TableAlign]? {
+        guard line.unicodeScalars.contains("-"), line.unicodeScalars.contains("|") else { return nil }
+        var out: [TableAlign] = []
+        for c in tableCells(line) {
+            var body = Array(c.unicodeScalars)
+            let left = body.first == ":"
+            if left { body.removeFirst() }
+            let right = body.last == ":"
+            if right { body.removeLast() }
+            guard !body.isEmpty, body.allSatisfy({ $0 == "-" }) else { return nil }
+            out.append(left && right ? .center : right ? .right : left ? .left : .unset)
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    // A fence's opening run of backticks, or nil: three or more, and no backtick after them (pjRich, #3679).
+    private static func fenceOpen(_ line: String) -> Int? {
+        let t = line.unicodeScalars.drop { $0 == " " || $0 == "\t" }
+        let run = t.prefix { $0 == "`" }.count
+        return run >= 3 && !t.dropFirst(run).contains("`") ? run : nil
+    }
+    // Whether a line closes a fence opened with `open` backticks: a bare run at least as long.
+    // A room post's close (pjBody's /[ \t]*\r?$/) also takes one \r at its very end; it is given the line as pjBody sees
+    // it, split on \n alone (final review: a line ending \r\r must not close). A chat message's (pjRich's) takes none.
+    private static func fenceCloses(_ line: String, open: Int, room: Bool = false) -> Bool {
+        var u = line.unicodeScalars
+        if room, u.last == "\r" { u.removeLast() }
+        let t = String(u).trimmingCharacters(in: CharacterSet(charactersIn: " \t")).unicodeScalars
+        return t.count >= open && t.allSatisfy { $0 == "`" }
+    }
+
+    // The message as pieces in order. A message with no table is one .text holding the message exactly as given, so it
+    // draws as it always has.
+    // kosmos#9639 item 1, measured: a maximum-size table took about 470 ms to speak and 260 ms to draw, on every body
+    // evaluation, because every cell went through messageText (0.26 ms each). The results depend only on the text, so
+    // they are kept by text: a message's table pieces, its spoken label, and the drawn text of its cells and of every
+    // bubble (messageLinks reads it for each chat row's link actions). An entry's cost is its text's length in UTF-16
+    // units times 20 plus 256 for the entry itself, a rough proxy for what the kept value and its key hold, so neither one
+    // 10,000-character message nor thousands of short cells take much more memory than the limit says; NSCache treats the
+    // limit as a hint and drops entries under memory pressure.
+    private final class Kept<T>: NSObject { let value: T; init(_ value: T) { self.value = value } }
+    private static func keptCache<V: AnyObject>(costLimit: Int) -> NSCache<NSString, V> {
+        let c = NSCache<NSString, V>()
+        c.totalCostLimit = costLimit
+        return c
+    }
+    // How many real readings the kept readings have done: a table parse (readBlocks), a spoken label (readSpoken), and each
+    // miss of messageTextKept (cells, prose, links). A reading the cache skips is never counted, one it does not is. The
+    // logic suite checks that reading the same text again adds none. Under a lock: callers need not be on one thread.
+    private static let keptLock = NSLock()
+    private static var keptCount = 0
+    static var keptReadings: Int { keptLock.lock(); defer { keptLock.unlock() }; return keptCount }
+    private static func countReading() { keptLock.lock(); keptCount += 1; keptLock.unlock() }
+    private static func keptCost(_ s: String) -> Int { s.utf16.count * 20 + 256 }
+    private static let keptBlocks: NSCache<NSString, Kept<[MessageBlock]>> = keptCache(costLimit: 20_000_000)
+    private static let keptCells: NSCache<NSString, Kept<AttributedString>> = keptCache(costLimit: 40_000_000)
+    private static let keptSpoken: NSCache<NSString, NSString> = keptCache(costLimit: 20_000_000)
+
+    // messageText, kept by text: what MessageBody draws with (cells and prose) and what messageLinks reads.
+    static func messageTextKept(_ s: String) -> AttributedString {
+        if let hit = keptCells.object(forKey: s as NSString) { return hit.value }
+        countReading()
+        let out = messageText(s)
+        keptCells.setObject(Kept(out), forKey: s as NSString, cost: keptCost(s))
+        return out
+    }
+
+    static func messageBlocks(_ s: String, room: Bool = false) -> [MessageBlock] {
+        // Review 1: most messages have no pipe, so no table.
+        guard s.unicodeScalars.contains("|") else { return [.text(s)] }
+        let key = ((room ? "r" : "c") + s) as NSString
+        if let hit = keptBlocks.object(forKey: key) { return hit.value }
+        let out = readBlocks(s, room: room)
+        keptBlocks.setObject(Kept(out), forKey: key, cost: keptCost(s))
+        return out
+    }
+
+    private static func readBlocks(_ s: String, room: Bool) -> [MessageBlock] {
+        countReading()
+        // Split by code point (review 2: "\r\n" is one Character); a line that ended at a \n loses one \r before it, as
+        // /\r?\n/ splits, and the last line keeps its own (review 7).
+        let parts = s.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
+        let raw = parts.map { String(String.UnicodeScalarView($0)) }   // as pjBody reads a room post's fences
+        let lines = parts.enumerated().map { n, part -> String in
+            var u = String.UnicodeScalarView(part)
+            if n < parts.count - 1, u.last == "\r" { u.removeLast() }
+            return String(u)
+        }
+        // A room post's fences count only when every one of them closes (pjBody: `open || !closedAny` reads it as prose).
+        var fences = true
+        if room {
+            var open: Int? = nil
+            var closed = false
+            for line in raw {
+                if let o = open { if fenceCloses(line, open: o, room: true) { open = nil; closed = true } } else if let o = fenceOpen(line) { open = o }
+            }
+            fences = open == nil && closed
+        }
+        var blocks: [MessageBlock] = []
+        var text: [String] = []
+        var found = false
+        // A piece beside a table loses its empty lines at its two ends: the stack's spacing already separates them (review 1).
+        func flush() {
+            while text.first == "" { text.removeFirst() }
+            while text.last == "" { text.removeLast() }
+            if !text.isEmpty { blocks.append(.text(text.joined(separator: "\n"))) }
+            text = []
+        }
+        var i = 0
+        while i < lines.count {
+            let line = lines[i]
+            if fences, let open = fenceOpen(line) {
+                text.append(line)
+                i += 1
+                while i < lines.count && !fenceCloses(room ? raw[i] : lines[i], open: open, room: room) { text.append(lines[i]); i += 1 }
+                if i < lines.count { text.append(lines[i]); i += 1 }
+                continue
+            }
+            if line.unicodeScalars.contains("|"), i + 1 < lines.count, let aligns = tableAligns(lines[i + 1]) {
+                let header = tableCells(line)
+                var rows: [[String]] = []
+                var j = i + 2
+                // A room post's prose ends where its fence starts (pjBody cuts it there), so a fence line ends a room's rows.
+                while j < lines.count, lines[j].unicodeScalars.contains("|"), !(room && fences && fenceOpen(lines[j]) != nil) {
+                    let c = tableCells(lines[j])
+                    rows.append(header.indices.map { $0 < c.count ? c[$0] : "" })
+                    j += 1
+                }
+                flush()
+                blocks.append(.table(MessageTable(header: header, aligns: header.indices.map { $0 < aligns.count ? aligns[$0] : .unset }, rows: rows)))
+                found = true
+                i = j
+                continue
+            }
+            text.append(line)
+            i += 1
+        }
+        flush()
+        return found ? blocks : [.text(s)]
+    }
+
+    // What VoiceOver reads for a whole table: its headers, then each row.
+    // `cell` turns a cell as typed into its words; a caller that already drew the cells passes them drawn, with { $0 }.
+    static func tableSpoken(_ t: MessageTable, cell: (String) -> String = cellSpoken) -> String {
+        let heads = t.header.map(cell).filter { !$0.isEmpty }
+        return ([heads.isEmpty ? "Table" : "Table: " + heads.joined(separator: ", ")] + t.rows.indices.map { tableRowLabel(t, row: $0, cell: cell) })
+            .filter { !$0.isEmpty }.joined(separator: ". ")
+    }
+
+    // A message as VoiceOver reads it: its text, with each table read as its rows rather than its pipes (review 1: a chat
+    // bubble is one element whose label is the message, so without this a table was read pipe by pipe).
+    static func messageSpoken(_ s: String) -> String {
+        guard s.unicodeScalars.contains("|") else { return s }
+        if let hit = keptSpoken.object(forKey: s as NSString) { return hit as String }
+        let out = readSpoken(s)
+        keptSpoken.setObject(out as NSString, forKey: s as NSString, cost: keptCost(s))
+        return out
+    }
+
+    private static func readSpoken(_ s: String) -> String {
+        countReading()
+        return messageBlocks(s).map { block -> String in
+            switch block {
+            case .text(let t): return t
+            case .table(let t): return tableSpoken(t)
+            }
+        }.joined(separator: "\n")
+    }
+
+    // A cell as it is drawn, not as it was typed (review 6): its bold, code and link marks are read as their words.
+    static func cellSpoken(_ cell: String) -> String { String(messageTextKept(cell).characters) }
+
+    // What VoiceOver reads for one body row: each cell after its column's header.
+    static func tableRowLabel(_ table: MessageTable, row: Int, cell: (String) -> String = cellSpoken) -> String {
+        guard table.rows.indices.contains(row) else { return "" }
+        // An empty cell is skipped, not read as "Agent: ," (review 4).
+        return zip(table.header.map(cell), table.rows[row].map(cell)).filter { !$0.1.isEmpty }
+            .map { h, v in h.isEmpty ? v : "\(h): \(v)" }.joined(separator: ", ")
     }
 }

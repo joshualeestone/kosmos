@@ -205,7 +205,7 @@ test('#9238 CONTROL the real Windows CLI with words and nothing on stdin goes pa
   assert.doesNotMatch(r.out, /there are words on the command line and text piped in too/, r.out);
   // ...and it really went on to the send, which fails at the dead port: not a crash or a hang before the probe.
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /We could not reach Kosmos to post that/);
+  assert.match(r.out, /did not post that and nothing was sent/);   // kosmos#6970: a refused connection's words
 });
 
 test('#9238 PowerShell: words AND text piped in (which never reaches node) are refused with the --body-file way, nothing sent', async () => {

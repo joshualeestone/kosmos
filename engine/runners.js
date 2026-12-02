@@ -428,7 +428,8 @@ const SWAP_LOCK_STALE_MS = 15 * 60 * 1000;
    is in is the one that matters. Pure. */
 function swapLockFor(bin) {
   const p = String(bin || '').replace(/\//g, '\\').replace(/^\\\\\?\\(?=[a-z]:\\)/i, '');
-  const m = /^(.*\\openai)\\pkg\\/i.exec(p);
+  /* kosmos#5953 slice 4: Kosmos's Muse Code (one exe, <runners>\muse\muse.exe) has a lock of its own, beside it. */
+  const m = /^(.*\\openai)\\pkg\\/i.exec(p) || /^(.*\\muse)\\muse\.exe$/i.exec(p);
   return m ? `${m[1]}\\${SWAP_LOCK}` : null;
 }
 async function waitForSwap(bin, o = {}) {
@@ -1028,6 +1029,249 @@ function installAntigravityWin32(opts) {
   })().finally(() => { agyWin32Job = null; });
   return agyWin32Job;
 }
+
+/* ---- kosmos#5953 (Homer's 10-12 build, rebuilt on main by Renet Tilley): Meta's Muse Code on Windows ---------------------------------------------------------
+ * MEASURED on a Windows 11 box (2026-10-12, Muse Code 1.4.6-R6000.1): Meta's install.sh and its launcher are
+ * Mac/Linux only (the launcher's platform switch dies on anything else), so Windows has no installer at all. The
+ * launcher's own route is what Kosmos follows: the channel document names a version and a release manifest, and
+ * the manifest lists per-platform artifacts { url, checksum (sha256 hex), size }, `x86_windows` and
+ * `aarch64_windows` among them. The Windows artifact is ONE self-contained exe (about 450 MB), Authenticode
+ * Valid and signed by Meta Platforms, Inc. (subject CN="Meta Platforms, Inc.", O="Meta Platforms, Inc.").
+ * So Kosmos does what agy's install does: the manifest, the size, the sha256, the signature, `--version`, then
+ * a verified marker. Nothing outside its own runners folder is written, and nothing is put on PATH.
+ * Not pinned: Meta's channel moves (1.4.0 in September, 1.4.6 now); the pin is Meta's signature on the bytes. */
+const MUSE_CHANNEL_URL = 'https://api.meta.ai/muse-code/channels/muse-stable';
+const MUSE_ARTIFACT = Object.freeze({ x64: 'x86_windows', arm64: 'aarch64_windows' });
+/* The manifest and every artifact must be on Meta's own download host (the launcher's, measured). */
+const MUSE_DOWNLOAD_HOSTS = Object.freeze(['lookaside.facebook.com']);
+/* Quoted in the subject because of the comma in the name (measured). */
+const MUSE_SIGNER = /^CN="Meta Platforms, Inc\."(,|$)/;
+const MUSE_SIGNER_ORG = /(^|,\s*)O="Meta Platforms, Inc\."(,|$)/;
+/* A real artifact is hundreds of MB; a manifest naming one far outside this range is not one Kosmos downloads. */
+const MUSE_MIN_BYTES = 1024 * 1024;
+const MUSE_MAX_BYTES = 4 * 1024 * 1024 * 1024;
+const MUSE_NAME = 'Muse Code';
+const MUSE_UNREADABLE = 'Meta\'s Muse Code release list did not answer in a form Kosmos knows, so nothing was downloaded';
+/* MEASURED (2026-10-12): lookaside.facebook.com answers a request with NO User-Agent with a 302 to
+   www.facebook.com/unsupportedbrowser, and one with any User-Agent at all with the file (Meta's launcher sends curl's).
+   So every Muse request names Kosmos. Found by the live install on the Windows box, which a seamed test cannot see. */
+const MUSE_USER_AGENT = 'Kosmos (Muse Code install)';
+const museGet = (url, cb) => https.get(url, { headers: { 'user-agent': MUSE_USER_AGENT } }, cb);
+function museWin32Dir() { return path.join(managedRoot(), 'muse'); }
+function museWin32Bin() { return path.join(museWin32Dir(), 'muse.exe'); }
+function museWin32Marker() { return path.join(museWin32Dir(), '.verified'); }
+function museWin32Verified(bin) {
+  try { return JSON.parse(fs.readFileSync(museWin32Marker(), 'utf8')).bin === bin; } catch { return false; }
+}
+/* An https URL on one of Meta's download hosts, or null. */
+function museHostedUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || '')); } catch { return null; }
+  return u.protocol === 'https:' && MUSE_DOWNLOAD_HOSTS.includes(u.hostname) ? u.toString() : null;
+}
+/** The channel document, checked: { version, manifestUrl } or throws a plain error. Pure. */
+function museCheckChannel(c) {
+  const plain = (msg) => Object.assign(new Error(msg), { plain: true });
+  const version = String((c && c.version) || '');
+  const manifestUrl = museHostedUrl(c && c.manifest_url);
+  if (!/^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$/.test(version) || !manifestUrl) throw plain(MUSE_UNREADABLE);
+  return { version, manifestUrl };
+}
+/** This CPU's artifact from a release manifest, checked: { version, url, sha256, size } or throws. Pure. */
+function museCheckManifest(m, version, arch) {
+  const plain = (msg) => Object.assign(new Error(msg), { plain: true });
+  const key = MUSE_ARTIFACT[arch];
+  if (!key) throw plain(`Meta publishes no Windows Muse Code for this kind of processor (${arch}), so nothing was downloaded`);
+  if (!m || typeof m !== 'object' || m.version !== version || String(m.checksum_algorithm || '') !== 'sha256') throw plain(MUSE_UNREADABLE);
+  const a = m.artifacts && Object.prototype.hasOwnProperty.call(m.artifacts, key) ? m.artifacts[key] : null;
+  if (!a) throw plain(`Meta publishes no Windows Muse Code for this kind of processor (${arch}), so nothing was downloaded`);
+  const url = museHostedUrl(a.url);
+  const sha256 = String(a.checksum || '').toLowerCase();
+  const size = Number(a.size);
+  if (!url || !/^[0-9a-f]{64}$/.test(sha256) || !Number.isSafeInteger(size) || size < MUSE_MIN_BYTES || size > MUSE_MAX_BYTES) throw plain(MUSE_UNREADABLE);
+  return { version, url, sha256, size };
+}
+/** Whether an Authenticode answer is Meta's. Pure. */
+function museSignedByMeta(sig) {
+  return !!sig && sig.status === 'Valid' && MUSE_SIGNER.test(String(sig.subject || '')) && MUSE_SIGNER_ORG.test(String(sig.subject || ''));
+}
+/* The one line `muse --version` prints (musestatus.VERSION_RE's shape, kept here so runners need not require it). */
+const MUSE_VERSION_LINE = /^Muse Code \d+\.\d+\.\d+(?: \([^)\s]+\))?$/;
+function fileSha256Hex(file) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    const s = fs.createReadStream(file);
+    s.on('data', (c) => h.update(c));
+    s.on('end', () => resolve(h.digest('hex')));
+    s.on('error', reject);
+  });
+}
+
+/**
+ * Install Muse Code on Windows. Resolves { ok, version?, because? }; never rejects. One install at a time (a
+ * second call joins the first). `opts.onPhase(phase)` hears 'download', 'verify', 'swap', 'prove'. Seams (tests):
+ * { arch, fetchJson(url), download(url, file, job), signature(file), prove(bin, done) }.
+ */
+/* Review 1 (12-01): what an earlier install left: an old copy a running Muse held (muse.exe.old-<pid>) and a staging file
+   a stopped download left (.tmp/muse-<pid>-<ms>.exe). Best effort: one still held is left for the next time. */
+function sweepMuseLeftovers(dir, tmpDir) {
+  /* Only what is over an hour old: another board sharing this runners folder may be downloading into .tmp right now. */
+  const hourAgo = Date.now() - 60 * 60 * 1000;
+  const sweep = (d, re) => {
+    let names = [];
+    try { names = fs.readdirSync(d); } catch { return; }
+    for (const n of names) {
+      if (!re.test(n)) continue;
+      const f = path.join(d, n);
+      try { if (fs.statSync(f).mtimeMs < hourAgo) fs.rmSync(f, { force: true }); } catch { /* held, or gone */ }
+    }
+  };
+  /* Review 2: an .old copy is the working copy whenever muse.exe is missing or unverified (a put-back that failed), so
+     .old copies are swept only while a verified muse.exe is in place. And a moved-aside copy is touched on the move (a
+     rename keeps the time it was last written), so "over an hour" counts from when it was set aside. */
+  if (museWin32Verified(museWin32Bin()) && fs.existsSync(museWin32Bin())) sweep(dir, /^muse\.exe\.old-\d+(-\d+)?$/);
+  sweep(tmpDir, /^muse-\d+-\d+\.exe$/);
+}
+/* Review 4: plainFailure's words, logged as it logs them, except the swap's, which speak of unpacking (Muse Code is one
+   exe: nothing is unpacked). */
+function museFailure(err, stage) {
+  const said = plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage);
+  return stage === 'swap' && /unpacked/.test(said)
+    ? `Kosmos downloaded and checked ${MUSE_NAME} but could not move it into place, possibly because security software was still checking it. Wait a moment, then try again`
+    : said;
+}
+let museWin32Job = null;
+function installMuseWin32(opts) {
+  if (museWin32Job) return museWin32Job;
+  const o = opts || {};
+  const phase = (p) => { if (typeof o.onPhase === 'function') { try { o.onPhase(p); } catch { /* the caller's trouble */ } } };
+  museWin32Job = (async () => {
+    const arch = o.arch || process.arch;
+    if (!MUSE_ARTIFACT[arch]) return { ok: false, because: `Meta publishes no Windows Muse Code for this kind of processor (${arch}), so nothing was downloaded` };
+    const dir = museWin32Dir();
+    const tmpDir = path.join(managedRoot(), '.tmp');
+    const staging = path.join(tmpDir, `muse-${process.pid}-${Date.now()}.exe`);
+    sweepMuseLeftovers(dir, tmpDir);
+    let stage = 'download';
+    let museSwap = null;   // review 2: the put-back, set once the swap starts, cleared once it is settled
+    /* kosmos#5953 slice 4: the swap lock (SWAP_LOCK, as Codex's, kosmos#8593), up from the swap until the job ends, so a
+       Windows Muse agent's next turn waits (win32codexsup, runners.waitForSwap) instead of meeting a missing or unproven
+       muse.exe. Taken down only while it still says what this job wrote. */
+    let museLockText = null;
+    try {
+      phase('download');
+      // fetchJson's own unreadable-answer sentence names Google's list; this one is Meta's.
+      const getJson = o.fetchJson || ((u) => fetchJson(u, museGet).catch((e) => {
+        if (e && e.plain) throw Object.assign(new Error(MUSE_UNREADABLE), { plain: true });
+        throw e;
+      }));
+      const ch = museCheckChannel(await getJson(MUSE_CHANNEL_URL));
+      const m = museCheckManifest(await getJson(ch.manifestUrl), ch.version, arch);
+      fs.mkdirSync(tmpDir, { recursive: true });
+      // Review 1: never more bytes than Meta says, and never redirected off Meta's own hosts.
+      const job = { receivedBytes: 0, totalBytes: m.size, maxBytes: m.size, allowRedirect: (u) => !!museHostedUrl(u) };
+      await (o.download || ((u, file, j) => download(u, file, j, undefined, museGet)))(m.url, staging, job);
+      stage = 'verify';
+      phase('verify');
+      let got = -1;
+      try { got = fs.statSync(staging).size; } catch { got = -1; }
+      if (got !== m.size || await fileSha256Hex(staging) !== m.sha256) {
+        return { ok: false, because: 'the Muse Code download did not match the checksum Meta publishes for it, so it was discarded' };
+      }
+      const sig = await (o.signature || authenticodeOf)(staging);
+      // kosmos#9390, as Antigravity's: a check that could not run is said as that; the file is discarded either way.
+      if (sig && sig.unchecked) {
+        return { ok: false, because: `Kosmos could not check the Muse Code download's signature on this computer (${sig.unchecked}), so it was discarded` };
+      }
+      if (!museSignedByMeta(sig)) {
+        return { ok: false, because: 'the Muse Code download is not signed by Meta, so it was discarded' };
+      }
+      stage = 'swap';
+      phase('swap');
+      fs.mkdirSync(dir, { recursive: true });
+      const lockText = JSON.stringify({ pid: process.pid, at: Date.now(), job: Math.random().toString(36).slice(2) }) + '\n';
+      /* Review 1 of slice 4: a write that fails part way (a full disk) leaves a torn lock that would hold every Muse turn
+         to the wait's cap until it went stale, so it is removed at once. */
+      try { fs.writeFileSync(path.join(dir, SWAP_LOCK), lockText); } catch (e) {
+        try { fs.rmSync(path.join(dir, SWAP_LOCK), { force: true }); } catch { /* it goes stale */ }
+        throw e;
+      }
+      museLockText = lockText;
+      const bin = museWin32Bin();
+      /* Review 4: a name of its own per install (pid AND time): a retry in the same board must never rename onto an
+         earlier aside copy, which may be the only working Muse Code (a put-back that failed). */
+      const old = bin + '.old-' + process.pid + '-' + Date.now();
+      const rename = o.rename || renameRetrying;
+      /* Review 1 (12-01): a reinstall that fails at any point puts the copy that was there back, with its marker, so a
+         working Muse Code is never lost to a failed update. The old marker is read first and removed only once the old
+         copy has moved aside; it is written again on any way back. */
+      let oldMarker = null;
+      try { oldMarker = fs.readFileSync(museWin32Marker(), 'utf8'); } catch { oldMarker = null; }
+      let there = false;
+      // Review 3: only "no such file" means nothing is there; any other lstat failure is taken as a copy that may be.
+      try { (o.lstat || fs.lstatSync)(bin); there = true; } catch (e) { there = !(e && e.code === 'ENOENT'); }
+      /* Review 4: only a copy its marker vouched for is "the copy that was there" in a message; an unproven leftover (a
+         failed put-back's new copy) is moved aside and back the same way, but never called kept. */
+      let oldVerified = false;
+      try { oldVerified = oldMarker !== null && JSON.parse(oldMarker).bin === bin; } catch { oldVerified = false; }
+      /* Reviews 2 and 3: says exactly where the old copy is: 'back' (copy and marker), 'unmarked' (the copy is back at
+         muse.exe but its marker could not be written, so it is not counted until a reinstall), or 'aside' (it is still at
+         .old-<pid>). A rename replaces what is at `bin` (MoveFileEx with replace on Windows), so the new copy is not
+         deleted first. With no old copy, the unproven new one is removed, so nothing that never started is left at `bin`. */
+      let asideDone = false;
+      const putBack = async () => {
+        if (!there) { try { fs.rmSync(bin, { force: true }); } catch { /* held: no marker names it, so it is not counted */ } return 'back'; }
+        if (!asideDone) return 'back';   // never moved: the copy and its marker are where they were
+        try { await rename(old, bin, 'win32'); } catch { return 'aside'; }
+        asideDone = false;
+        try { if (oldMarker !== null) fs.writeFileSync(museWin32Marker(), oldMarker); } catch { return 'unmarked'; }
+        return 'back';
+      };
+      /* Review 4: no full path in words a person reads (it holds their Windows user name); the file's own name only. */
+      const backWords = (back) => back === 'aside' ? `the copy that was there could not be put back (it is set aside in Kosmos's Muse Code folder as ${path.basename(old)})`
+        : back === 'unmarked' ? 'the copy that was there is back, but Kosmos could not mark it as checked, so it will not be used until Muse Code is installed and starts'
+          : oldVerified ? 'the copy that was there is kept' : 'nothing was changed';
+      museSwap = async () => { const b = await putBack(); return [b, backWords(b)]; };
+      if (there) {
+        await rename(bin, old, 'win32');
+        asideDone = true;
+        const now = new Date();
+        try { fs.utimesSync(old, now, now); } catch { /* its age then counts from its last write; the sweep also needs a verified copy in place */ }
+      }
+      try { fs.rmSync(museWin32Marker(), { force: true }); } catch { /* none */ }
+      await rename(staging, bin, 'win32');
+      stage = 'prove';
+      phase('prove');
+      const prove = o.prove || ((b, done) => execFile(b, ['--version'], { timeout: 60000, windowsHide: true, env: Object.assign({}, process.env, { MUSE_NO_AUTO_UPDATE: '1' }) }, done));
+      const proved = await new Promise((resolve) => prove(bin, (err, stdout) => resolve(err ? null : String(stdout || '').trim())));
+      if (!proved || !MUSE_VERSION_LINE.test(proved)) {
+        museSwap = null;
+        const back = await putBack();
+        return { ok: false, because: 'Muse Code was downloaded but did not start on this computer' + (there ? ', and ' + backWords(back) : '') };
+      }
+      fs.writeFileSync(museWin32Marker(), JSON.stringify({ bin, version: m.version, sha256: m.sha256, proved, at: new Date().toISOString() }));
+      museSwap = null;
+      if (there) { try { fs.rmSync(old, { force: true }); } catch { /* a running muse holds it; a later install's sweep removes it */ } }
+      return { ok: true, version: m.version };
+    } catch (err) {
+      /* Review 2: anything that throws after the old copy was moved aside (the move into place, the new marker's write
+         on a full disk) puts it back first, and says whether that worked. */
+      if (museSwap) {
+        const [back, words] = await museSwap();
+        museSwap = null;
+        if (back !== 'back') return { ok: false, because: museFailure(err, stage) + '; ' + words };
+      }
+      return { ok: false, because: museFailure(err, stage) };
+    } finally {
+      try { fs.rmSync(staging, { force: true }); } catch { /* best effort */ }
+      if (museLockText !== null) {
+        const lock = path.join(dir, SWAP_LOCK);
+        try { if (fs.readFileSync(lock, 'utf8') === museLockText) fs.rmSync(lock, { force: true }); } catch { /* gone, or it goes stale */ }
+      }
+    }
+  })().finally(() => { museWin32Job = null; });
+  return museWin32Job;
+}
 function resolveBin(provider, opts) {
   if (provider === 'claude') {
     // Same authoritative-override contract as openai, with Claude's own
@@ -1150,6 +1394,15 @@ function resolveBin(provider, opts) {
     const envMuse = process.env.AGENT_WORKFORCE_MUSE_BIN;
     if (envMuse) return { bin: envMuse, present: isRunnable(envMuse), managed: false, overridden: true, envName: 'AGENT_WORKFORCE_MUSE_BIN' };
     const plat = (opts && opts.platform) || process.platform;
+    /* kosmos#5953: on Windows, the copy Kosmos installed (installMuseWin32), counted only with its verified marker, like
+       codex.exe's and agy.exe's: Meta has no Windows installer, so there is no vendor path to look in. Nothing reaches
+       this before musestatus.enabled('win32'), which needs the Windows switch (slice 5, off by default). */
+    if (plat === 'win32') {
+      const managed = museWin32Bin();
+      /* Slice 3: the install is offered on Windows now (museinstall.install on the person's press), so a missing copy gets
+         the Mac's words from musestatus ("install it in Settings"), not slice 1's "not wired up". */
+      return { bin: managed, present: isRunnable(managed) && museWin32Verified(managed), managed: true, overridden: false };
+    }
     if (plat !== 'darwin') return { bin: null, present: false, managed: false, overridden: false, because: 'Muse Code is not wired up on this computer yet' };
     const canonical = (opts && opts.legacyBin) || path.join(homeDir(), '.local', 'bin', 'muse');
     return { bin: canonical, present: isRunnable(canonical), managed: false, overridden: false };
@@ -1394,7 +1647,15 @@ function download(url, file, job, redirectsLeft, getter) {
     const req = get(url, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && left > 0) {
         res.resume();
-        resolve(download(new URL(res.headers.location, url).toString(), file, job, left - 1, getter));
+        let next;
+        try { next = new URL(res.headers.location, url).toString(); } catch { bail(new Error('the download redirected to an address that could not be read')); return; }
+        /* kosmos#5953 review 1: a caller that names its hosts (job.allowRedirect) is never redirected off them; unset for
+           every other caller, so their behaviour is unchanged. */
+        if (typeof job.allowRedirect === 'function' && !job.allowRedirect(next)) {
+          bail(Object.assign(new Error('the download was sent somewhere other than where it is published'), { plain: true }));
+          return;
+        }
+        resolve(download(next, file, job, left - 1, getter));
         return;
       }
       if (res.statusCode !== 200) {
@@ -1409,7 +1670,18 @@ function download(url, file, job, redirectsLeft, getter) {
       const total = Number(res.headers['content-length']) || null;
       if (total) job.totalBytes = total;
       out = fs.createWriteStream(file);
-      res.on('data', (chunk) => { job.receivedBytes += chunk.length; });
+      let capped = false;
+      res.on('data', (chunk) => {
+        if (capped) return;
+        job.receivedBytes += chunk.length;
+        /* kosmos#5953 review 1: a caller that knows the size (job.maxBytes) stops a body larger than that at once, rather
+           than filling the disk until a later size check. Unset for every other caller. */
+        if (job.maxBytes && job.receivedBytes > job.maxBytes) {
+          capped = true;
+          res.destroy();
+          bail(Object.assign(new Error('the download was larger than its publisher said it would be'), { plain: true }));
+        }
+      });
       res.pipe(out);
       out.on('finish', () => out.close(() => resolve()));
       res.on('error', bail);
@@ -2475,4 +2747,4 @@ function resetForTests() { for (const k of Object.keys(jobs)) delete jobs[k]; }
 /* pathextCandidates is exported for the SAME reason create.unusablePath is: its
    win32 branch cannot be asserted from the Mac the suite runs on unless the
    platform is injectable from a test. */
-module.exports = { lastLookDeadlineMs, MANIFEST, CODEX_WIN32, installedVersion, legacyCodexVersion, CODEX_MODEL_MIN, codexCanRun, verifiedVersion, managedProcessRunning, parseExePaths, exeUnder, waitForSwap, swapLockFor, SWAP_LOCK, upgradeStamp, UPGRADE_STAMP, olderVersion, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, signatureEnv, authenticodeOf, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
+module.exports = { MUSE_USER_AGENT, installMuseWin32, museWin32Bin, museWin32Verified, museCheckChannel, museCheckManifest, museSignedByMeta, MUSE_CHANNEL_URL, lastLookDeadlineMs, MANIFEST, CODEX_WIN32, installedVersion, legacyCodexVersion, CODEX_MODEL_MIN, codexCanRun, verifiedVersion, managedProcessRunning, parseExePaths, exeUnder, waitForSwap, swapLockFor, SWAP_LOCK, upgradeStamp, UPGRADE_STAMP, olderVersion, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, signatureEnv, authenticodeOf, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };

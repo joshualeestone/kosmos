@@ -244,6 +244,56 @@ function lineUnderProviderBlock(sessionName, goneRuns) {
   return { wait: latestOf(rows.slice(0, i + 1), tail.cut) };
 }
 
+/* kosmos#9539: a lost report's time, kept only on a working report flagged automatic (the hook sends it; the flag is not
+   proof of that), as an ISO time no later than a minute after this report and no older than a week. Anything else is
+   dropped: the field says only when, never why. */
+const MISSED_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+function missedOf(state, missed, auto, nowMs) {
+  if (state !== 'working' || auto !== true || typeof missed !== 'string' || missed.length > 40) return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/.test(missed)) return undefined;
+  const t = Date.parse(missed);
+  if (!Number.isFinite(t) || t > nowMs + 60 * 1000 || t < nowMs - MISSED_MAX_AGE_MS) return undefined;
+  return new Date(t).toISOString();
+}
+/* kosmos#9539: reports this agent's hook lost in the last LOST_WINDOW_MS, from the last LOST_TAIL_BYTES of its record:
+   { count, last } (last an ISO time), or null when there are fewer than LOST_SHOWN (one lost report is a blip, a board
+   restart for instance, and says nothing on the card). Counted by the reports that carried a lost mark, since the hook
+   keeps only its latest, so the count is a floor. The record is read again only when its size or time changed; the
+   window is applied to the kept times on every call. */
+const LOST_WINDOW_MS = 24 * 3600 * 1000;
+const LOST_SHOWN = 2;
+const LOST_TAIL_BYTES = 512 * 1024;
+const LOST_TIMES = new Map();
+function lostTimesOf(sessionName) {
+  let st;
+  try { st = fs.statSync(fileFor(sessionName)); } catch { LOST_TIMES.delete(sessionName); return null; }
+  const hit = LOST_TIMES.get(sessionName);
+  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.times;
+  const rows = history(sessionName, LOST_TAIL_BYTES);
+  if (!rows) return null;
+  const seen = new Set();   // one lost report sent twice is still one
+  for (const row of rows) {
+    const t = typeof row.missed === 'string' ? Date.parse(row.missed) : NaN;
+    if (Number.isFinite(t)) seen.add(t);
+  }
+  const times = [...seen];
+  LOST_TIMES.set(sessionName, { size: st.size, mtimeMs: st.mtimeMs, times });
+  return times;
+}
+function lostReportsOf(sessionName, nowMs) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  let times;
+  try { times = lostTimesOf(sessionName); } catch { return null; }
+  if (!times) return null;
+  let count = 0, last = null;
+  for (const t of times) {
+    if (t < now - LOST_WINDOW_MS || t > now + 60 * 1000) continue;
+    count += 1;
+    if (last === null || t > last) last = t;
+  }
+  return count >= LOST_SHOWN ? { count, last: new Date(last).toISOString() } : null;
+}
+
 /* #4569 fix 4: { n, yours } when the value is a sane queue count on a working report, else undefined (not written). */
 function waitingOf(state, w) {
   if (state !== 'working' || !w || typeof w !== 'object') return undefined;
@@ -455,6 +505,9 @@ function record(sessionName, entry) {
        from these two numbers and fixed words only (no agent text reaches it), and it shows on the reporter's own
        card alone, so a false one is no worse than a false "working". */
     waiting: waitingOf(state, entry.waiting),
+    /* kosmos#9539: when this agent's hook last lost a turn-end report to the board, carried by the next prompt's automatic
+       working report (the hook's .reportlost mark). Only on that report; see missedOf and lostReportsOf. */
+    missed: missedOf(state, entry.missed, entry.auto, Date.parse(at)),
     /* #4612: a turn's answer, { text, startedAt }, on an idle or working report. The Muse front sends it; any agent's
        own report could too, but it shows only under that agent's own DM, escaped, and only when the person's latest
        message there is unanswered and startedAt is not before it (server.js), so a false one says nothing the agent
@@ -755,7 +808,9 @@ function history(sessionName, tailBytes, opts) {
       : row.state === 'idle' && row.because === TURN_END_TEXT ? 'end' : null);
     const fields = !withFields ? {} : Object.fromEntries(['because', 'on', 'owner', 'until', 'project']
       .filter((k) => typeof row[k] === 'string' && row[k] !== '').map((k) => [k, row[k]]));
-    if (Number.isFinite(at)) out.push({ state: row.state, at, ...(by ? { by } : {}), ...(held ? { held: true } : {}), ...(turn ? { turn } : {}), ...fields });
+    // kosmos#9539: a lost report's time, as the record kept it (missedOf), for lostReportsOf.
+    const missed = typeof row.missed === 'string' && row.missed ? row.missed : null;
+    if (Number.isFinite(at)) out.push({ state: row.state, at, ...(by ? { by } : {}), ...(held ? { held: true } : {}), ...(turn ? { turn } : {}), ...(missed ? { missed } : {}), ...fields });
   }
   out.truncated = cut;   // the record is longer than the tail: rows older than out[0] exist and are not here
   return out;
@@ -842,5 +897,5 @@ function withdrawnLine(question, why) {
   return (asked ? 'No longer asking: ' + asked : 'No longer asking my last question.') + '\nWhy: ' + reason;
 }
 
-module.exports = { TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
+module.exports = { lostReportsOf /* kosmos#9539 */, missedOf, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
   blockedOwnerNote, BLOCKED_PERSON_NOTE, NEEDS_YOU_ASK_NOTE, NEEDS_YOU_HELD_NOTE /* #7915 */, replacedQuestionNote /* kosmos#9320 */ };

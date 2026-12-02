@@ -131,9 +131,39 @@ test('kosmos#9398: other text in the box is never pressed, and the look says so'
   const lines = await logLines(async () => { scheduled[0].fn(); await flush(); });
   assert.equal(t.enters(), 0, 'a person\'s words were pressed');
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /its input box holds other text, so it was left as it is \(kosmos#9398\)\n$/);
+  assert.match(lines[0], /its input box does not hold our line alone, so it was left as it is; .*neither end of our line is readable in it; other characters: 10 to 49 \(kosmos#9398\)\n$/);
   assert.ok(!lines[0].includes('person is typing'), 'no text of the box in the log');
 }));
+
+test('kosmos#9398 slice 3: our words beside others, or a folded paste, are left, and the look says the shape in bands and no words', async () => {
+  const LONG = 'x'.repeat(260);
+  for (const [why, text, want] of [
+    ['after ours', MSG + ' ' + OTHER, /our whole line is in it 1 time\(s\); other characters before it: none, between copies: none, after it: 10 to 49/],
+    ['before ours', OTHER + ' ' + MSG, /1 time\(s\); other characters before it: 10 to 49, between copies: none, after it: none/],
+    ['twice', MSG + MSG, /in it 2 time\(s\); other characters before it: none, between copies: none, after it: none/],
+    ['twice, words between and after', MSG + 'abc' + MSG + LONG, /2 time\(s\); other characters before it: none, between copies: under 10, after it: 200 or more/],
+    ['our end after words', OTHER + ' ' + MSG.slice(-40), /not whole in it: its start none, its end 10 to 49; other characters before those: 10 to 49, between: none, after: none/],
+    ['our end before words', MSG.slice(-40) + ' ' + OTHER, /its start none, its end 10 to 49; other characters before those: none, between: none, after: 10 to 49/],
+    ['a piece missing from the middle', MSG.slice(0, 25) + MSG.slice(30), /its start 10 to 49, its end 10 to 49; other characters before those: none, between: none, after: none/],
+    ['our start only', MSG.slice(0, 40), /its start 10 to 49, its end none; other characters before those: none, between: none, after: none/],
+    ['a part of ours', MSG.slice(-40), /its start none, its end 10 to 49; other characters before those: none, between: none, after: none/],
+    ['one other row', 'abc', /left as it is; one row; folded pastes: 0 of one line, 0 of several; neither end of our line is readable in it; other characters: under 10/],
+    ['a folded paste of several lines', '[Pasted text #1 +3 lines]', /folded pastes: 0 of one line, 1 of several; neither end of our line is readable in it; other characters: none/],
+    ['a fold inside ours', MSG.slice(0, 30) + '[Pasted text #1]' + MSG.slice(30), /folded pastes: 1 of one line, 0 of several; our line is not whole in it: its start 10 to 49, its end 10 to 49; other characters before those: none, between: none, after: none/],
+    ['our words beside two folds', MSG + ' [Pasted text #1] [Pasted text #2 +9 lines]', /folded pastes: 1 of one line, 1 of several; our whole line is in it 1 time\(s\); other characters before it: none, between copies: none, after it: none/],
+  ]) {
+    await withAgent(async (roster) => {
+      const scheduled = sendWatched(roster);
+      const t = arm([box(text)]);
+      const lines = await logLines(async () => { scheduled[0].fn(); await flush(); });
+      assert.equal(t.enters(), 0, why + ': pressed');
+      assert.equal(lines.length, 1, why);
+      assert.match(lines[0], /does not hold our line alone, so it was left as it is; (?:one row|several rows|tall enough to have scrolled); folded pastes: \d of one line, \d of several; /, why);
+      assert.match(lines[0], want, why);
+      for (const word of ['person', 'typing', 'release', 'ready', 'Pasted']) assert.ok(!lines[0].includes(word), why + ': a word of the box in the log: ' + word);
+    });
+  }
+});
 
 test('kosmos#9398 CONTROL: an agent that has taken a turn is not watched after a sent verdict', () => withAgent(async (roster) => {
   turned = true;

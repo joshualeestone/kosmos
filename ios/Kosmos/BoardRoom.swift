@@ -41,6 +41,8 @@ extension Board {
         // #8625: an outside row from the person's own other computer (the board's sameAccount); never reported or blocked.
         var ownAccount = false
         var replyTo: String? = nil
+        // kosmos#9424: the OTHER posts a combined reply answers (kosmos#9422's alsoAnswers), message ids, never replyTo.
+        var alsoAnswers: [String] = []
         var mentioned: [String] = []
         var reactions: [Reaction] = []
         var attachments: [Attachment] = []
@@ -302,6 +304,7 @@ extension Board {
                 var row = RoomRow(id: id, atRaw: at, at: isoDate(at), kind: .post, from: byPerson ? nil : r["from"] as? String,
                                   byPerson: byPerson, text: text)
                 row.replyTo = r["replyTo"] as? String
+                row.alsoAnswers = alsoAnswers(r["alsoAnswers"], replyTo: row.replyTo)
                 row.mentioned = r["mentioned"] as? [String] ?? []
                 row.reactions = (r["reactions"] as? [[String: Any]] ?? []).compactMap { x in
                     guard let e = x["emoji"] as? String, let c = integer(x["count"]), c > 0 else { return nil }
@@ -1141,6 +1144,37 @@ extension Board {
         var r = URLRequest(url: URL(string: "/api/project/\(project)/attachment", relativeTo: mac)!.absoluteURL)
         r.httpMethod = "PUT"
         return uploadHeaders(r, name: name, type: type)
+    }
+
+    // kosmos#9424: one of the other answered posts, as VoiceOver reads it in the post, and the action that goes to it.
+    // Functions, not expressions in the view: CI's compiler could not type-check the joined words there in time.
+    static func alsoJumpLabel(who: String, gist: String) -> String { "\(who): \(gist), also answered here" }
+    static func alsoJumpAction(who: String, byPerson: Bool, gist: String) -> String {
+        let whose: String = byPerson ? "your post" : "\(who)'s post"
+        return "Go to \(whose): \(gist), also answered here"
+    }
+
+    /* kosmos#9424: the words under a combined reply's first header, as the page's (web/index.html, msg-alsoans):
+       "Also answers:" when at least one of the others is loaded here (each then drawn as its own jump), "Also answers"
+       with no colon when none is, and the ones not loaded counted ("and 2 more not shown here", or "2 more ..." alone). */
+    static func alsoAnswersWords(loaded: Int, away: Int) -> (label: String, away: String?)? {
+        guard loaded + away > 0 else { return nil }
+        let label = loaded > 0 ? "Also answers:" : "Also answers"
+        guard away > 0 else { return (label, nil) }
+        let and: String = loaded > 0 ? "and " : ""
+        return (label, "\(and)\(away) more not shown here")
+    }
+
+    /* kosmos#9424: the room JSON's alsoAnswers, as the page reads it: message ids (m + digits) only, each once, never the
+       post the reply quotes (replyTo), in the board's order. Anything else in the list is dropped. */
+    static func alsoAnswers(_ v: Any?, replyTo: String?) -> [String] {
+        guard let list = v as? [Any] else { return [] }
+        var out: [String] = []
+        for x in list {
+            guard let s = x as? String, s.range(of: "^m[0-9]+\\z", options: .regularExpression) != nil, s != replyTo, !out.contains(s) else { continue }
+            out.append(s)
+        }
+        return out
     }
 
     static func roomPostRequest(mac: URL, project: String, text: String, replyTo: String? = nil, attachments: [String] = []) -> URLRequest? {

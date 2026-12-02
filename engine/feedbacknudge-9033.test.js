@@ -30,7 +30,7 @@ const EVENING = new Date(2026, 9, 27, 18, 0, 0);
 const TODAY = feedback.dateKey(EVENING);
 const at = (h) => new Date(2026, 9, 27, h, 0, 0).toISOString();
 const yesterday = new Date(2026, 9, 26, 12, 0, 0).toISOString();
-const none = { readThread: () => [], listTaskFiles: () => [], readTask: () => [], readLog: () => ({ ok: true, rows: [] }), replyChannel: () => null };
+const none = { readNotesFile: () => '', readThread: () => [], listTaskFiles: () => [], readTask: () => [], readLog: () => ({ ok: true, rows: [] }), replyChannel: () => null };
 const day = (extra) => feedbackday.hadDay({ names: ['mara-discord', 'mara'], date: TODAY, ...none, ...extra });
 
 test('#9033 an empty day is no day; each kind of activity today is one', () => {

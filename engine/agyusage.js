@@ -70,11 +70,12 @@ function isUsageReply(out) {
 
 /* The seam a test replaces: run agy's /usage once and hand back (err, stdout). */
 const defaultRunAgy = (bin, done) => {
-  let dir = null;
-  try { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-agy-usage-')); } catch { dir = os.tmpdir(); }
+  // A fresh folder of ours, or no read: agy never runs in the shared temp folder itself. A folder that cannot be made
+  // throws, which the caller answers as no reading WITHOUT stopping the asking (a local failure is not a sign-out).
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-agy-usage-'));
   execFile(bin, ['-p', '/usage', '--output-format', 'json', '--print-timeout', CAP_SECONDS + 's'], { cwd: dir, timeout: killMs, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 },
     (err, stdout) => {
-      if (dir && dir !== os.tmpdir()) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } }
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
       done(err, String(stdout || ''));
     });
 };

@@ -332,18 +332,26 @@ site_deploy_serves_this_build() {   # <host> <local .sha256 file> <name>
 # is an 8-hour OAuth token the CLI refreshes just before its next request, and the deploy that made that refresh has
 # answered "Error: Not authorized" in the same minute, while reads on the new token work. So any refresh is done first by
 # `vercel whoami`, whose failure means nothing, and a deploy that exits 1 with those words is tried again
-# KOSMOS_VERCEL_RETRY_S apart (default 60), up to KOSMOS_VERCEL_TRIES tries in all (default 4). Any other failure returns
-# at once. KOSMOS_VERCEL_BEFORE_RETRY, if set, runs before each retry, in this shell. KOSMOS_VERCEL_TMP holds the capture.
+# KOSMOS_VERCEL_RETRY_S apart (default 60), up to KOSMOS_VERCEL_TRIES tries in all (default 4).
+# kosmos#9685: with KOSMOS_VERCEL_RETRY_FETCH_FAILED=1 (release.sh's step 8 only), so is one whose output says
+# "fetch failed", the CLI's network error. deploy-site.sh does not set it: it has no landed check to tell a late landing.
+# Any other failure returns at once.
+# KOSMOS_VERCEL_BEFORE_RETRY, if set, runs before each retry in a subshell; a refusal ends the retries and returns
+# the hook's own code (kosmos#9685).
+# KOSMOS_VERCEL_LANDED_IF, if set and true before a retry, ends the retries: the failed try went live (kosmos#9685).
+# SITE_VERCEL_RETRY_REFUSED is 1 after a call whose retries a refusal ended, else empty, for the caller's failure text.
+# KOSMOS_VERCEL_TMP holds the capture.
 # Why Vercel refuses a new token is not known; each try prints the token's time left so the next refusal can be read
 # against it.
-# site_vercel_deploy <dir> <command that deploys...>: output as vercel gave it; returns the last try's exit code.
+# site_vercel_deploy <dir> <command that deploys...>: output as vercel gave it; returns the last try's exit code, or the refusing hook's.
 site_vercel_token_left() {
   local f="${KOSMOS_VERCEL_AUTH_FILE:-$HOME/Library/Application Support/com.vercel.cli/auth.json}" at
   at=$(sed -nE 's/.*"expiresAt"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$f" 2>/dev/null | head -1)
   case "$at" in ''|*[!0-9]*) printf 'unknown' ;; *) printf '%ss' "$(( at - $(date +%s) ))" ;; esac
 }
 site_vercel_deploy() {
-  local dir="$1" tries="${KOSMOS_VERCEL_TRIES:-4}" wait="${KOSMOS_VERCEL_RETRY_S:-60}" try=1 rc out
+  SITE_VERCEL_RETRY_REFUSED=
+  local dir="$1" tries="${KOSMOS_VERCEL_TRIES:-4}" wait="${KOSMOS_VERCEL_RETRY_S:-60}" try=1 rc out hrc _vpat
   shift
   case "$tries" in ''|*[!0-9]*) tries=4 ;; esac
   case "$wait" in ''|*[!0-9]*) wait=60 ;; esac
@@ -354,10 +362,26 @@ site_vercel_deploy() {
     echo "   (#7711) vercel deploy, try $try of $tries; sign-in token left: $(site_vercel_token_left)"
     { rc=0; "$@" || rc=$?; echo "$rc" > "$out.rc"; } 2>&1 | tee "$out" || true
     rc=$(cat "$out.rc" 2>/dev/null); rc=${rc:-1}
-    if [ "$rc" != 1 ] || [ "$try" -ge "$tries" ] || ! grep -q 'Not authorized' "$out"; then break; fi
-    echo "   (#7711) Vercel said Not authorized; trying again in ${wait}s"
+    _vpat='Not authorized'; [ "${KOSMOS_VERCEL_RETRY_FETCH_FAILED:-}" != 1 ] || _vpat='Not authorized|fetch failed'
+    if [ "$rc" != 1 ] || [ "$try" -ge "$tries" ] || ! grep -qE "$_vpat" "$out"; then break; fi
+    if grep -q 'Not authorized' "$out"; then echo "   (#7711) Vercel said Not authorized; trying again in ${wait}s"
+    else echo "   (#9685) vercel said Error: fetch failed (a network error); trying again in ${wait}s"; fi
     sleep "$wait"
-    [ -z "${KOSMOS_VERCEL_BEFORE_RETRY:-}" ] || "$KOSMOS_VERCEL_BEFORE_RETRY"
+    # kosmos#9685: a failed try may have landed late (0.7.26); KOSMOS_VERCEL_LANDED_IF, if set and true, ends the
+    # retries with the failed try's code, for the caller's own landed check to read.
+    if [ -n "${KOSMOS_VERCEL_LANDED_IF:-}" ] && "$KOSMOS_VERCEL_LANDED_IF"; then
+      echo "   (#9685) the failed try is served after all; not deploying again"; break
+    fi
+    # kosmos#9685: the hook runs in a subshell, so a refusal ends the RETRIES, not the caller: the hook's own code comes
+    # back (deploy-site.sh tells its 75 and 76 apart by it, #8656), and the caller's failure path (release.sh, whose hooks
+    # exit 1: the #5471 landed check) still asks whether the failed try landed late.
+    if [ -n "${KOSMOS_VERCEL_BEFORE_RETRY:-}" ]; then
+      hrc=0; ( "$KOSMOS_VERCEL_BEFORE_RETRY" ) || hrc=$?
+      if [ "$hrc" != 0 ]; then
+        rc=$hrc; SITE_VERCEL_RETRY_REFUSED=1
+        echo "   (#9685) a check before the retry refused (above, code $hrc), so no retry. Its \"nothing was deployed\" means no NEW deploy: the failed try may still go live late"; break
+      fi
+    fi
     try=$(( try + 1 ))
   done
   rm -f "$out" "$out.rc"

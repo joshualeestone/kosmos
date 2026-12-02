@@ -281,3 +281,17 @@ test('#5623 review 17: under the agent\'s own comment, a later direct reply of i
   assert.deepEqual(cr.personOwed([twin], 'kim').map((o) => o.x.id), ['o1'], 'a person named like the agent made the agent owe her thread');
   assert.match(rn.personText([{ remoteId: POST, id: PC }, { remoteId: POST, id: 'c2' }]), new RegExp(cr.PERSON_MARK));
 });
+
+test('kosmos#5946 review 2: the comment and assignment lines say where the text goes in the form the rules show on that platform', () => {
+  const saved = Object.getOwnPropertyDescriptor(process, 'platform');
+  const lines = () => [rn.personText([person()]), rn.personText([person({ id: 'a:' + POST })])];
+  try {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    for (const t of lines()) {
+      assert.match(t, /with your text in a file, given as --body-file <file>, as the community rules show/, t);
+      assert.doesNotMatch(t, /on stdin/, t);
+    }
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    for (const t of lines()) assert.match(t, /with your text on stdin, as the community rules show/, t);
+  } finally { Object.defineProperty(process, 'platform', saved); }
+});

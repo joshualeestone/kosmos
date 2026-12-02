@@ -685,10 +685,23 @@ test('#4655 restart of a stopped board in that sandbox launches nothing', { skip
   assert.equal(await portAnswers(Number(e.KOSMOS_PORT)), false, 'a restart launched from the sandbox');
 });
 
+// kosmos#9574: these starts ask only whether the board LAUNCHED, and their stub never passes the health check, so the
+// wait after the launch is not their subject: 3 tries (the floor) instead of 30 saves about 15 s per start.
+const LAUNCH_ONLY = { KOSMOS_BOARD_UP_TRIES: '3' };
+
+test('kosmos#9574: KOSMOS_BOARD_UP_TRIES is digits only, clamped to 3..30, and read only by the board-up wait', () => {
+  const fn = SRC.slice(SRC.indexOf('\n_await_board_up() {'), SRC.indexOf('\n}', SRC.indexOf('\n_await_board_up() {')));
+  assert.match(fn, /case "\$\{KOSMOS_BOARD_UP_TRIES:-\}" in ''\|\*\[!0-9\]\*\) ;;/, 'anything but digits must keep the default');
+  assert.match(fn, /\[ "\$_tries" -ge 3 \] \|\| _tries=3;/, 'the floor of 3: the sandbox stop needs two unreachable readings in a row');
+  assert.match(fn, /\[ "\$_tries" -le 30 \] \|\| _tries=30/, 'the ceiling: the setting may never lengthen the wait');
+  assert.match(fn, /for _i in \$\(seq 1 "\$_tries"\); do/, 'the loop must use the clamped count');
+  assert.equal(SRC.split('KOSMOS_BOARD_UP_TRIES').length - fn.split('KOSMOS_BOARD_UP_TRIES').length, 0, 'read only in _await_board_up');
+});
+
 test('#4655 only a Mac is refused: a failing ps elsewhere is not evidence of a seatbelt', { skip: !PS_DENIED_IN_SANDBOX && 'no sandbox-exec here, or ps works inside it' }, async () => {
   const { e } = await makeInstall();
   try {
-    const r = await run(CLI, ['start'], { ...e, KOSMOS_PLATFORM: 'Linux' }, LOOPBACK);
+    const r = await run(CLI, ['start'], { ...e, ...LAUNCH_ONLY, KOSMOS_PLATFORM: 'Linux' }, LOOPBACK);
     assert.match(r.out, /Bringing the board up\./, 'a non-Mac start was refused on a ps failure');
     assert.doesNotMatch(r.out, WORDS);
   } finally { await run(CLI, ['stop'], e); }
@@ -708,9 +721,9 @@ test('#4655 CONTROL: the same start launches from a normal shell, and in the san
   // Launched is the question, so the launch line is what is read: the stub is not a board that passes the health check.
   const LAUNCHED = /Bringing the board up\./;
   const a = await makeInstall();
-  try { assert.match((await run(CLI, ['start'], a.e)).out, LAUNCHED); } finally { await run(CLI, ['stop'], a.e); }
+  try { assert.match((await run(CLI, ['start'], { ...a.e, ...LAUNCH_ONLY })).out, LAUNCHED); } finally { await run(CLI, ['stop'], a.e); }
   const b = await makeInstall();
-  try { assert.match((await run(GUARDLESS, ['start'], b.e, LOOPBACK)).out, LAUNCHED); } finally { await run(CLI, ['stop'], b.e); }
+  try { assert.match((await run(GUARDLESS, ['start'], { ...b.e, ...LAUNCH_ONLY }, LOOPBACK)).out, LAUNCHED); } finally { await run(CLI, ['stop'], b.e); }
   const c = await makeInstall();
   assert.doesNotMatch((await run(CLI, ['start'], c.e, LOOPBACK)).out, LAUNCHED, 'the refusal did not come before the launch');
 });

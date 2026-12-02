@@ -63,7 +63,7 @@ section("the master switch's line, and when it can be pressed")
 func status(available: Bool = true, on: Bool, connected: Bool, because: String? = nil) -> Settings.PhoneNotify {
     Settings.PhoneNotify(available: available, on: on, connected: connected, kinds: [:], offByChoice: !on, defaultBecause: because)
 }
-check(Settings.masterNote(status(on: true, connected: true)).contains("never what they said"), "on: what is and is not sent")
+check(Settings.masterNote(status(on: true, connected: true)) == "Kosmos will notify you when an agent sends you a message or needs something from you.", "on: Josh's words (kosmos#9671)")
 check(Settings.masterNote(status(on: false, connected: false)).contains("not connected to Kosmos+"), "not connected: says so")
 check(Settings.masterNote(status(on: false, connected: true, because: "Kosmos on this computer needs an update before phone notifications can be turned on")) == "Not on yet. Kosmos on this computer needs an update before phone notifications can be turned on.", "the computer's reason, after 'Not on yet.' as the board says it, made a sentence")
 check(Settings.masterNote(status(available: false, on: false, connected: true)).contains("not available"), "not available on this computer")

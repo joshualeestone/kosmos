@@ -112,7 +112,63 @@ function dayBefore(date, dateKey) {
   return dateKey(d);
 }
 
-const DAY_USAGE = 'Usage: kosmos feedback day [--date YYYY-MM-DD]';
+const DAY_USAGE = 'Usage: kosmos feedback day [--date YYYY-MM-DD], or kosmos feedback day note "<what you did>"';
+
+/*
+ * kosmos#9552: an agent's own line for work done outside Kosmos (code, builds, reviews), so a build day does not read as
+ * idle in its day (an agent's feedback, 11-30). The agent writes it; Kosmos never watches shells, repositories or files
+ * to work it out (Splinter's review: that would watch a person's private work, and guess). Kept on this computer only,
+ * one file a day, each row { at, by, text }; printed by the digest under "Work you noted", and counted by hadDay.
+ * A task message (kosmos task message) already reaches the digest, but only as a kind on a task, and only for work
+ * that has a task; this is for the rest.
+ * Limits: one line of at most NOTE_MAX characters (refused, not cut, so the agent knows what was kept), and at most
+ * NOTES_PER_DAY a day per agent (a day's worth, not a log).
+ */
+const NOTE_MAX = 300;
+const NOTES_PER_DAY = 20;
+const NOTE_USAGE = 'Usage: kosmos feedback day note "<what you did>"';
+function notesFile(date) { return path.join(require('./store').ROOT, 'day-notes', String(date) + '.jsonl'); }
+/* The rows of `date`, oldest first. A missing file is no notes; an unreadable one throws (the digest says so). Lines that
+   are not a note are skipped. */
+function readNotes(date, o) {
+  const read = (o && o.readNotesFile) || ((d) => { try { return fs.readFileSync(notesFile(d), 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return ''; throw e; } });
+  const out = [];
+  for (const line of String(read(date) || '').split('\n')) {
+    if (!line.trim()) continue;
+    let r;
+    try { r = JSON.parse(line); } catch { continue; }
+    if (r && typeof r.by === 'string' && typeof r.text === 'string' && r.at) out.push(r);
+  }
+  return out;
+}
+/* This agent's notes of `date`, as { d, text }. */
+function notesBy(names, date, dateKey, o) {
+  return readNotes(date, o).filter((r) => names.includes(r.by) && onDay(r.at, date, dateKey))
+    .map((r) => ({ d: new Date(r.at), text: r.text }));
+}
+/* `feedback day note <text...>`: the words after `note`, joined by one space (the shell may split an unquoted line).
+   Returns { ok, count } or { error }. `who` is recordWho's. */
+function addNote(who, args, o) {
+  const opts = o || {};
+  if (!who || !who.name) return { error: "Kosmos cannot tell which agent is asking, so it keeps no note. Run this from your own agent session." };
+  const text = (Array.isArray(args) ? args : []).join(' ').replace(/[\s\x00-\x1f\x7f-\x9f]+/g, ' ').trim();   // one line, no control characters (an ESC would draw on the reader's terminal)
+  if (!text) return { error: NOTE_USAGE };
+  if (text.length > NOTE_MAX) return { error: 'A note is one line of at most ' + NOTE_MAX + ' characters (this one is ' + text.length + '). Say it shorter.' };
+  const fb = require('./feedback');
+  const dateKey = opts.dateKey || fb.dateKey;
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now();
+  const date = dateKey(new Date(now));
+  const names = [who.name, ...(Array.isArray(who.also) ? who.also : [])];
+  let mine;
+  try { mine = notesBy(names, date, dateKey, opts).length; } catch { return { error: 'Kosmos could not read your notes on this computer, so it kept nothing.' }; }
+  if (mine >= NOTES_PER_DAY) return { error: 'You have noted ' + NOTES_PER_DAY + ' things today, the most a day keeps. Fold the rest into one line.' };
+  const row = JSON.stringify({ at: new Date(now).toISOString(), by: who.name, text }) + '\n';
+  try {
+    if (opts.appendNote) opts.appendNote(date, row);
+    else { const f = notesFile(date); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, row); }
+  } catch { return { error: 'Kosmos could not keep the note on this computer.' }; }
+  return { ok: true, count: mine + 1 };
+}
 /* kosmos#8948 part 3: `feedback day`'s arguments, for both CLIs: none is today, `--date YYYY-MM-DD` is that day.
    Returns { date } (null for today) or { error, usage }. A day that is not real, or is after today, is refused, as
    `feedback note --date` refuses it. */
@@ -230,9 +286,21 @@ function digest(o) {
     lines.push('Tasks you changed ' + when + ' (read one with kosmos task activity <project> <number>):');
     for (const c of changes) lines.push('  ' + c.project + ' #' + c.number + ': ' + c.kinds.join(', '));
   }
+  /* kosmos#9552: work the agent noted itself, outside Kosmos. */
+  lines.push('');
+  let noted;
+  try { noted = notesBy(names, date, dateKey, o); } catch { noted = null; }
+  if (noted == null) lines.push('Work you noted ' + when + ' outside Kosmos: Kosmos could not read it on this computer.');
+  else if (noted.length === 0) {
+    lines.push('Work you noted ' + when + ' outside Kosmos: none.');
+    lines.push('  Code, builds and reviews done outside Kosmos show here only if you note them, one line each: kosmos feedback day note "<what you did>"');
+  } else {
+    lines.push('Work you noted ' + when + ' outside Kosmos:');
+    for (const n of noted) lines.push('  ' + hhmm(n.d) + ' ' + n.text);
+  }
   /* kosmos#8948 part 3: a session resumed across days (an account switch) has its work on an earlier day, so an empty
-     today points there instead of standing as the whole answer. Only when both halves were read and are empty. */
-  if (isToday && Array.isArray(talk) && talk.length === 0 && Array.isArray(changes) && changes.length === 0) {
+     today points there instead of standing as the whole answer. Only when all three were read and are empty. */
+  if (isToday && Array.isArray(talk) && talk.length === 0 && Array.isArray(changes) && changes.length === 0 && Array.isArray(noted) && noted.length === 0) {
     const before = dayBefore(date, dateKey);
     if (before) lines.push('', 'Nothing here today. If this session began on an earlier day, read that day too: kosmos feedback day --date ' + before);
   }
@@ -263,6 +331,7 @@ function hadDay(o) {
   const readLog = o.readLog || (() => require('./messages').record());
   try { if (conversation(readThread(names[0]), names, date, dateKey).length) return true; } catch { return true; }
   try { if (taskChanges(listTaskFiles(), readTask, names, date, dateKey).length) return true; } catch { return true; }
+  try { if (notesBy(names, date, dateKey, o).length) return true; } catch { return true; }   // kosmos#9552
   let log;
   try { log = readLog(); } catch { return true; }
   if (!log || log.ok !== true || !Array.isArray(log.rows)) return true;
@@ -272,4 +341,4 @@ function hadDay(o) {
     && (((r.kind === 'post' || r.kind === 'message') && names.includes(r.from)) || (r.kind === 'message' && toIt(r.to))));
 }
 
-module.exports = { digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, firstLine, hadDay, MAX_MESSAGES, LINE_MAX };
+module.exports = { addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, firstLine, hadDay, MAX_MESSAGES, LINE_MAX };

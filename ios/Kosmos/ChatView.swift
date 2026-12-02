@@ -943,13 +943,13 @@ struct ChatView: View {
                 // Review 1: driven by a tick bumped only when the last row leaves (row()), never by reading onScreen here,
                 // which would redraw the whole chat on every row that scrolls in or out. Checked at 0.5 s and again at 1.5 s.
                 .onChange(of: diagTick) { _ in
-                    for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { diagCheck(proxy, count: items.count) } }
+                    for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { diagCheck(proxy, count: items.count, newest: Board.newestRowIds(items)) } }
                 }
                 // Review 1: a row wider than the list, measured in one pass (diagContentWidth carries the list's width beside it)
                 // and still so 0.3 s later, so a rotation or resize between two readers cannot fire it.
                 .onChange(of: diagWide) { wide in
                     guard wide else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if diagWide { diagCapture(proxy, why: "a row wider than the screen", count: items.count, recover: false) } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if diagWide { diagCapture(proxy, why: "a row wider than the screen", count: items.count, newest: Board.newestRowIds(items), recover: false) } }
                 }
                 // kosmos#8053: the dots read the state and write none of it; Try again, on a tap, is the one write.
                 .modifier(BlankListRing(isBlank: {
@@ -1370,7 +1370,7 @@ struct ChatView: View {
 
     // kosmos#7265 debug: KOSMOS_SAMPLE_TRACE=1 appends the chat's scroll state to Documents/trace.txt.
     // kosmos#7420 diagnostic: no message on screen for half a second while the conversation has some (the black list).
-    private func diagCheck(_ proxy: ScrollViewProxy, count: Int) {
+    private func diagCheck(_ proxy: ScrollViewProxy, count: Int, newest: [String]) {
         // Review 1: only for the chat on screen with the app in front: under the info page, another tab or Quick Look every
         // row leaves too, and that is not a fault.
         // Review 3 and 4: a list whose end never showed never moved the end marker, so that arm needs the messages to have arrived
@@ -1398,11 +1398,11 @@ struct ChatView: View {
                 guard epoch == chatAt, listEpoch == listAt, visible, onScreen.isEmpty, !endSeen,
                       scenePhase == .active, !searchMode, !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false) else { return }
                 if personScrolling || scrollBox.underFinger { diagLookAgain(); return }   // nothing else looks again once a scroll ends
-                diagCapture(proxy, why: "no message on screen", count: count)
+                diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
             }
             return
         }
-        diagCapture(proxy, why: "no message on screen", count: count)
+        diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
     }
 
     private func diagLookAgain() {
@@ -1422,7 +1422,7 @@ struct ChatView: View {
     // Once per open chat: the numbers at that moment and the last events, then one try at putting the newest message back,
     // and where the scroll was after it. Later empty lists in the same chat are put right without a report (see below).
     // Nothing leaves the phone unless the person shares it.
-    private func diagCapture(_ proxy: ScrollViewProxy, why: String, count: Int, recover: Bool = true) {
+    private func diagCapture(_ proxy: ScrollViewProxy, why: String, count: Int, newest: [String], recover: Bool = true) {
         guard visible, scenePhase == .active else { return }
         // kosmos#7420 (build 22, 10-30): reported once per chat. A later empty list (or the same one at the 1.5 s check) is
         // put right only as Board.emptyRecovery says: past the content's end, or (build 24) rebuilt when within the content
@@ -1457,6 +1457,9 @@ struct ChatView: View {
                      "messages \(count), on screen \(onScreen.count), end showing \(endVisible), top showing \(topVisible), at newest \(atBottom)",
                      "anchor \(anchor), id anchor \(Self.idAnchor), searching \(searchMode), keyboard focus \(composerFocused)",
                      scrollBox.reading()?.line ?? "scroll: no scroll view found",
+                     // kosmos#7420 (12-01): build 76 missed the end by 2407 pt, and by 2244 pt after a rebuild whose estimate was six times
+                     // smaller, so the miss looks like the newest rows' own heights. The line gives their heights as last recorded, or that none was.
+                     Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off),
                      "recent events:"] + Self.diagRing
         guard recover else { diagRebuilt = false; diagReport = lines.joined(separator: "\n"); announceDiag(); return }   // review 1: a width finding moves nobody
         Self.trace("diag: \(why), trying the newest message")
@@ -1476,7 +1479,9 @@ struct ChatView: View {
                 return
             }
             // kosmos#7420 (10-29): onScreen counts rows SwiftUI said appeared, not rows drawn; the scroll's place is measured.
-            lines.append("after one try\(rebuilt ? " (list rebuilt)" : ""): " + (scrollBox.reading()?.line ?? "scroll: no scroll view found") + "; rows said to appear \(onScreen.count); " + Board.rowsAgainstScreen(rowTops.y.values.map(\.content), showing: scrollBox.showing(), ends: rowTops.y.values.map(\.end)))
+            lines.append("after one try\(rebuilt ? " (list rebuilt)" : ""): " + (scrollBox.reading()?.line ?? "scroll: no scroll view found") + "; rows said to appear \(onScreen.count); " + Board.rowsAgainstScreen(rowTops.y.values.map(\.content), showing: scrollBox.showing(), ends: rowTops.y.values.map(\.end))
+                         // The rebuild cleared every row's record (rowTops.reset), so its line says what it counts from.
+                         + "; " + (rebuilt ? "since the rebuild, " : "") + Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off))
             diagRebuilt = rebuilt
             diagReport = lines.joined(separator: "\n")
             announceDiag()
@@ -2587,7 +2592,7 @@ struct ChatView: View {
                     .padding(.horizontal, 6)
                 }
                 ForEach(attachedHere) { a in
-                    FileChip(name: a.name, preview: client.attachedPreviews[a.id]?.small, open: { previewing = OpenPicture(a, client.attachedPreviews[a.id]) },
+                    FileChip(name: a.name, incomplete: a.incomplete, preview: client.attachedPreviews[a.id]?.small, open: { previewing = OpenPicture(a, client.attachedPreviews[a.id]) },
                              remove: { client.unattach(a.id, for: agent.session) })
                 }
             }
@@ -3229,8 +3234,10 @@ struct ChatBubble: View {
         }
     }
 
+    // kosmos#9619: a table in the message is read as its rows, never pipe by pipe (every bubble's label comes through here,
+    // a pending one too, review 2).
     static func spoken(who: String, at: Date?, text: String) -> String {
-        who + (at.map { ", " + $0.formatted(date: .omitted, time: .shortened) } ?? "") + ": " + text
+        who + (at.map { ", " + $0.formatted(date: .omitted, time: .shortened) } ?? "") + ": " + Board.messageSpoken(text)
     }
 }
 
@@ -3395,9 +3402,10 @@ struct BubbleText: View {
     let tail: Bool
     let widthShare: CGFloat
     var faded = false
+    var room = false   // kosmos#9619: a room post on its way reads its fences as the room's row will
 
     var body: some View {
-        Text(Self.formatted(text))
+        MessageBody(text: text, room: room)   // kosmos#9619: a table draws as a table; any other message is the one Text it was
             .font(.body)
             .foregroundColor(Palette.primary.opacity(faded ? 0.6 : 1))
             .tint(Palette.link)
@@ -3417,8 +3425,152 @@ struct BubbleText: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    // The message as drawn (Board.messageText, under ios/LogicTests).
-    static func formatted(_ s: String) -> AttributedString { Board.messageText(s) }
+}
+
+// kosmos#9619: a message's text as the bubble draws it. A message with no Markdown table is the one Text it has always
+// been; one with a table is its pieces in order, each table drawn as a table. `prose` draws the text pieces and the cells
+// (the room adds its mention marks there), so a cell reads inline Markdown as a sentence does.
+struct MessageBody: View {
+    let text: String
+    var prose: (String) -> AttributedString = { Board.messageTextKept($0) }   // kosmos#9639: kept by text
+    var room = false   // a room post reads its fences as the board's pjBody does (Board.messageBlocks)
+
+    var body: some View {
+        let blocks = Board.messageBlocks(text, room: room)
+        if blocks.count == 1, case .text(let only) = blocks[0] {
+            Text(prose(only))
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    switch block {
+                    case .text(let s): Text(prose(s))
+                    case .table(let t): MessageTableView(table: t, format: prose)   // review 4: a room's cells mark mentions too
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A table inside a bubble. Angel's call on #9619 (m8085): its height must be the same on every layout pass, at every
+// width the list offers, so nothing here depends on the offered width. Each column is as wide as its widest cell, capped
+// at columnCap, and cells wrap inside that; each row is as tall as its tallest cell at those widths. A table wider than
+// the bubble scrolls sideways inside it and never widens it. No ViewThatFits, no GeometryReader, no measured state.
+struct MessageTableView: View {
+    @Environment(\.openURL) private var openURL
+    let table: Board.MessageTable
+    // How a cell's text is drawn: the bubble's own prose reader, so a room's cells mark mentions as the board's do.
+    var format: (String) -> AttributedString = { Board.messageTextKept($0) }
+    // 200 pt at the default text size, growing with it (review 4), so the largest sizes are not a few letters a line.
+    // It reads the text size, never the offered width, so a row's height still depends only on its cells.
+    @ScaledMetric(relativeTo: .body) private var columnCap: CGFloat = 200
+
+    var body: some View {
+        // Review 7: each cell is read once; its drawing, its links and its spoken words all come from that one reading.
+        let head = table.header.map(format)
+        let rows = table.rows.map { $0.map(format) }
+        let drawn = Board.MessageTable(header: head.map { String($0.characters) }, aligns: table.aligns,
+                                       rows: rows.map { $0.map { String($0.characters) } })
+        let links = (head + rows.flatMap { $0 }).flatMap { Board.links(in: $0) }
+        // Review 2: a horizontal ScrollView takes all the width it is offered, so on its own a narrow table stretched its
+        // bubble to full width. FitWidth gives it the table's own width, or the offered width when the table is wider.
+        return FitWidth { ScrollView(.horizontal, showsIndicators: true) {
+            TableCellsLayout(columns: max(1, head.count), cap: columnCap) {
+                ForEach(head.indices, id: \.self) { k in cell(head[k], column: k, header: true) }
+                ForEach(rows.indices, id: \.self) { r in
+                    ForEach(rows[r].indices, id: \.self) { k in cell(rows[r][k], column: k, header: false) }
+                }
+            }
+        } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Board.tableSpoken(drawn, cell: { $0 }))
+        // Review 2: hidden children take their links with them, and a room post (merged with .combine) has no list of its
+        // own, so each link in a cell is offered here as an action, as a chat bubble names them. A chat bubble ignores its
+        // children, so there these are dropped and its own list (from the whole message) is the one heard.
+        .accessibilityActions {
+            ForEach(Array(links.enumerated()), id: \.offset) { i, url in
+                Button("Open link \(links.count > 1 ? "\(i + 1) " : "")to \(url.host ?? url.absoluteString)") { openURL(url) }
+            }
+        }
+    }
+
+    private func cell(_ text: AttributedString, column: Int, header: Bool) -> some View {
+        let align = column < table.aligns.count ? table.aligns[column] : .unset
+        return Text(text)
+            .font(header ? .body.weight(.semibold) : .body)
+            .multilineTextAlignment(align == .right ? .trailing : align == .center ? .center : .leading)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: align == .right ? .topTrailing : align == .center ? .top : .topLeading)
+            .background(header ? Palette.ringTrack : Color.clear)
+            .overlay(Rectangle().strokeBorder(Palette.primary.opacity(0.18), lineWidth: 0.5))
+    }
+
+}
+
+// Holds one view at its own width (what it asks for with no width given), or at the width offered when that is less;
+// its height is the view's at that width. A table's ScrollView is the one view: its height does not depend on its width
+// (TableCellsLayout never reads one), so this never changes a row's height, only how wide the bubble is (review 2).
+struct FitWidth: Layout {
+    private func width(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        let own = subviews.first?.sizeThatFits(.unspecified).width ?? 0
+        return min(own, proposal.width ?? own)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let v = subviews.first else { return .zero }
+        let w = width(proposal, subviews)
+        return CGSize(width: w, height: v.sizeThatFits(ProposedViewSize(width: w, height: nil)).height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
+// Lays a table's cells out row by row (subviews in reading order, `columns` to a row). Its size depends only on the cells:
+// the width it is offered is never read, so every layout pass gives the same size (kosmos#9619, #7420).
+struct TableCellsLayout: Layout {
+    let columns: Int
+    let cap: CGFloat
+
+    // Each cell is measured once per change of the cells (review 3), not once for the size and again for the placing.
+    struct Cache { var widths: [CGFloat] = []; var heights: [CGFloat] = [] }
+    func makeCache(subviews: Subviews) -> Cache { measure(subviews) }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = measure(subviews) }
+
+    private func measure(_ subviews: Subviews) -> Cache {
+        var widths = [CGFloat](repeating: 0, count: columns)
+        for (i, v) in subviews.enumerated() {
+            widths[i % columns] = max(widths[i % columns], min(cap, v.sizeThatFits(.unspecified).width.rounded(.up)))
+        }
+        let rows = (subviews.count + columns - 1) / columns
+        var heights = [CGFloat](repeating: 0, count: rows)
+        for (i, v) in subviews.enumerated() {
+            let h = v.sizeThatFits(ProposedViewSize(width: widths[i % columns], height: nil)).height.rounded(.up)
+            heights[i / columns] = max(heights[i / columns], h)
+        }
+        return Cache(widths: widths, heights: heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        CGSize(width: cache.widths.reduce(0, +), height: cache.heights.reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        var y = bounds.minY
+        for r in cache.heights.indices {
+            var x = bounds.minX
+            for k in 0..<columns {
+                let i = r * columns + k
+                // Review 7: the cache is rebuilt whenever the cells change; these guards make a stale one harmless.
+                guard i < subviews.count, k < cache.widths.count, r < cache.heights.count else { break }
+                subviews[i].place(at: CGPoint(x: x, y: y), anchor: .topLeading,
+                                  proposal: ProposedViewSize(width: cache.widths[k], height: cache.heights[r]))
+                x += cache.widths[k]
+            }
+            y += cache.heights[r]
+        }
+    }
 }
 
 // The small tail on the last bubble of a run, at the bottom corner on the speaker's side (Messages' convention).
@@ -4097,6 +4249,7 @@ final class RowTops {
     var y: [String: RowReading] = [:]
     var last: [String: Double] = [:]   // each row's last place in the content, kept after it stops being drawn (one per row
                                        // drawn in this chat; a fresh chat clears it)
+    var height: [String: Double] = [:]   // kosmos#7420: each row's height as last recorded (RowTop), kept as `last` is, for a capture
     var watch: (id: String, seen: (RowReading?) -> Void)?
     #if DEBUG
     var isChat = false   // kosmos#7420: set by ChatView, so the Debug height lines and walk skip a room's list
@@ -4108,8 +4261,13 @@ final class RowTops {
         if let r { last[id] = r.content }
         if let w = watch, w.id == id { w.seen(r) }
     }
+    // Its own record: set's reading leaves out a change at a row's bottom (RowReading's ==), so a newest row growing in place never reaches set.
+    func setHeight(_ id: String, _ h: Double) {
+        if KeyboardHold.Probe.off { return }
+        height[id] = h
+    }
     func tops() -> [String: Double] { y.mapValues(\.top) }
-    func reset() { y = [:]; last = [:]; watch = nil }   // a fresh chat
+    func reset() { y = [:]; last = [:]; height = [:]; watch = nil }   // a fresh chat, or a rebuilt list
 }
 
 struct ContentSpace: ViewModifier {
@@ -4127,6 +4285,7 @@ struct RowTop: ViewModifier {
             content.onGeometryChange(for: RowReading.self) {
                 RowReading(top: Double($0.frame(in: .global).minY), content: Double($0.frame(in: .named(ContentSpace.name)).minY), end: Double($0.frame(in: .named(ContentSpace.name)).maxY))
             } action: { rows.set(id, $0) }
+                .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { rows.setHeight(id, $0) }
                 .onDisappear { rows.set(id, nil) }
         } else { content }
     }

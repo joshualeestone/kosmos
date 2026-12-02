@@ -97,8 +97,8 @@ test('#7938 review 1: a manual offer with neither a download nor a command shows
 });
 
 test('#7938 review 1: the chip text stays short enough for the pill (the stack is 460px at most, the chip does not wrap)', () => {
-  for (const remote of [false, true]) {
-    const m = toast({ manual: MANUAL, remote }).html.match(/<span class="uchip-t">([^<]*)<\/span>/);
+  for (const [remote, manual] of [[false, MANUAL], [true, MANUAL], [false, { version: '0.7.89', held: 'x' }], [true, { version: '0.7.89', held: 'x' }]]) {   // kosmos#9560: held too
+    const m = toast({ manual, remote }).html.match(/<span class="uchip-t">([^<]*)<\/span>/);
     assert.ok(m, 'no chip text');
     assert.ok(m[1].length <= 45, 'chip text too long for the pill: ' + m[1].length + ' chars: ' + m[1]);
   }
@@ -107,5 +107,22 @@ test('#7938 review 1: the chip text stays short enough for the pill (the stack i
 test('#7938 review 2: the toast and the Settings card ask the same rule for a complete manual offer', () => {
   assert.ok(SCRIPT.includes('} else if (manual && manual.version && manual.command) {'), 'the card has no command arm');
   assert.ok(SCRIPT.includes('} else if (manual && manual.version && manual.download) {'), 'the card has no download arm');
-  assert.ok(SCRIPT.includes('manual && manual.version && (manual.command || manual.download) ? manual : null'), 'the toast does not follow both arms');
+  assert.ok(SCRIPT.includes('} else if (manual && manual.version && manual.held) {'), 'the card has no held arm (kosmos#9560)');
+  assert.ok(SCRIPT.includes('manual && manual.version && (manual.command || manual.download || manual.held) ? manual : null'), 'the toast does not follow all three arms');
+});
+
+test('kosmos#9560: a held offer (this board does not update its install) gets a no-action chip that promises no install, local or remote', () => {
+  const held = { version: '0.7.89', held: 'Kosmos does not update this install from here: it belongs to a different board, so update it from that board.' };
+  for (const remote of [false, true]) {
+    const t = toast({ manual: held, remote });
+    assert.match(t.html, /class="uchip noact"/, 'the chip carried an action');
+    assert.match(t.html, /<span class="uchip-t">A newer version is out, see Settings, Updates<\/span>/);
+    assert.doesNotMatch(t.html, /Install|<button/, 'the chip promised an install this board refuses');
+  }
+  // CONTROL: a download offer keeps its own wording, so the line above is the held arm and not a shared rewrite.
+  assert.match(toast({ manual: MANUAL }).html, /An update is available in Settings, Updates/);
+  // The chip repaints when the same version stops being held (its key names held).
+  const slot = { dataset: {}, innerHTML: '' };
+  toast({ manual: held, slot });
+  assert.match(toast({ manual: MANUAL, slot }).html, /An update is available in Settings, Updates/, 'a stale held chip stayed up');
 });

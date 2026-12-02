@@ -62,13 +62,14 @@ test.before(async () => {
   await start(0);
   base = `http://127.0.0.1:${server.address().port}`;
   server.on('request', () => { requestsSeen += 1; });
-  const roster = fleet.install([fleet.agent('mona', { state: 'idle' }), fleet.agent('leo', { state: 'idle' })]).agents;
+  const roster = fleet.install([fleet.agent('mona', { state: 'idle' }), fleet.agent('leo', { state: 'idle' }), fleet.agent('max power', { state: 'idle' })]).agents;
   const alpha = projects.create({ name: 'Alpha' });
   projects.addAgent(alpha.id, 'mona', roster);
   projects.addAgent(alpha.id, 'leo', roster);
+  projects.addAgent(alpha.id, 'max power', roster);   // kosmos#9515: a name that is not one shell word
   projectId = alpha.id;
   taskNumber = tasks.create(alpha.id, { sentence: 'Ship the Windows verbs', who: 'mona' }, roster).number;
-  for (const name of ['mona', 'leo']) tokens[name] = sendertoken.mint(name).token;
+  for (const name of ['mona', 'leo', 'max power']) tokens[name] = sendertoken.mint(name).token;
   /* The typing boundary: record what each assignee would have been sent. */
   chat.deliverAsync = async (sessionName, line) => { typedInto.push({ sessionName, line }); return { state: 'placed' }; };
 });
@@ -106,7 +107,55 @@ test('task message from a Windows agent (token, no pane) is recorded, reaches th
   assert.match(messagesOnTask(), /the verbs are in/, 'the words were not recorded on the task');
   assert.deepEqual(typedInto.map((d) => d.sessionName), ['mona']);
   assert.match(typedInto[0].line, /leo said: "the verbs are in"/, 'the assignee cannot see which colleague spoke: ' + typedInto[0].line);
-  assert.match(typedInto[0].line, new RegExp('kosmos task message ' + projectId + ' ' + taskNumber + ' "\\.\\.\\."'));
+  // kosmos#9515: leo is not assigned, so the reply the line gives names leo; the task would not tell leo otherwise.
+  assert.ok(typedInto[0].line.endsWith('kosmos task message ' + projectId + ' ' + taskNumber + ' --to leo "..."'), typedInto[0].line);
+});
+
+/* kosmos#9515 review 1: only a name --to would take as one agent on the project. */
+test('kosmos#9515: no name in the reply when --to would not take it: two members share it by key, or it is not one word; a refused --to says how to say it anyway', async () => {
+  const at = projects.readAll().find((p) => p.id === projectId).agents.slice();
+  const last = () => { const l = typedInto[0].line; return l.slice(l.lastIndexOf('reply in the task: ')); };
+  const sayAs = async (who) => { typedInto.length = 0; const r = await kosmos(['task', 'message', projectId, String(taskNumber), 'a word'], tokens[who]); assert.equal(r.code, 0, r.err); return last(); };
+  try {
+    assert.match(await sayAs('leo'), / --to leo "/, 'CONTROL: one member by that key is named');
+    const spaced = await sayAs('max power');
+    assert.match(typedInto[0].line, /max power said: "a word"/, 'premise: the sender was not named');
+    assert.doesNotMatch(spaced, /--to/, 'a name of two words was given');
+    projects.mutate(projectId, (p) => ({ ...p, agents: [...at, 'l.eo'] }));   // the same store key as leo
+    assert.doesNotMatch(await sayAs('leo'), /--to/, 'a name two members share by key was given');
+  } finally { projects.mutate(projectId, (p) => ({ ...p, agents: at })) }
+  // A name --to cannot take is refused with the way to say it anyway, and nothing is recorded.
+  const before = messagesOnTask();
+  const gone = await kosmos(['task', 'message', projectId, String(taskNumber), '--to', 'left', 'hello'], tokens.mona);
+  assert.equal(gone.code, 1);
+  assert.match(gone.err, /left is not on this project .* Without --to it is recorded, and the agents assigned to the task are told/);
+  assert.equal(messagesOnTask(), before);
+});
+
+/* kosmos#9515 (feedback: a reply to a reviewer was recorded and reached nobody until a second message named it). */
+test('kosmos#9515: the reply a line gives reaches its author; it names nobody the task tells anyway, nor the person', async () => {
+  const give = (line) => line.slice(line.lastIndexOf('reply in the task: ') + 'reply in the task: '.length);
+  typedInto.length = 0;
+  assert.equal((await kosmos(['task', 'message', projectId, String(taskNumber), 'please check the edge'], tokens.leo)).code, 0);
+  // Run as given: the reviewer (leo, not assigned) is reached by the first reply.
+  const argv = give(typedInto[0].line).split(' ').slice(1).map((w) => (w === '"..."' ? 'checked, it holds' : w));
+  typedInto.length = 0;
+  assert.equal((await kosmos(argv, tokens.mona)).code, 0);
+  assert.deepEqual(typedInto.map((d) => d.sessionName), ['leo'], 'the reviewer was not told');
+  // mona is assigned, so the task tells mona anyway: no --to, as before.
+  assert.ok(typedInto[0].line.endsWith('kosmos task message ' + projectId + ' ' + taskNumber + ' "..."'), typedInto[0].line);
+  // CONTROL: without it (the line as it was) the same reply reaches nobody.
+  typedInto.length = 0;
+  assert.equal((await kosmos(['task', 'message', projectId, String(taskNumber), 'checked, it holds'], tokens.mona)).code, 0);
+  assert.deepEqual(typedInto, [], 'CONTROL: the reply reached someone with no name in it');
+  // The person, and a sender nobody could name, are never named.
+  typedInto.length = 0;
+  const screen = await fetch(base + '/api/project/' + encodeURIComponent(projectId) + '/task/' + taskNumber + '/message', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', origin: base }, body: JSON.stringify({ text: 'how is it going?' }) });
+  assert.equal(screen.status, 200);
+  assert.equal((await kosmos(['task', 'message', projectId, String(taskNumber), 'no token'])).code, 0);
+  assert.equal(typedInto.length, 2);
+  for (const d of typedInto) assert.ok(d.line.endsWith('kosmos task message ' + projectId + ' ' + taskNumber + ' "..."'), d.line);
 });
 
 test('review round 1: a valid agent token plus Sec-Fetch-Site is still that AGENT ("leo said"), never "The person said"', async () => {
@@ -199,7 +248,7 @@ test('#1674: `kosmos reply --help` (and every verb\'s --help) reaches a LISTENIN
   for (const argv of [['reply', '--help'], ['reply', 'hello', '--help'], ['msg', 'mona', '-h'], ['post', projectId, 'hi', '--help'], ['report', 'blocked', '--help'], ['whoami', '--help'], ['task', 'message', projectId, '1', 'x', '--help'], ['room', 'reopen', projectId, '-h']]) {
     const r = await kosmos(argv, tokens.leo);
     assert.equal(r.code, 0, argv.join(' '));
-    assert.equal(r.out, (argv[0] === 'reply' ? cli.helpFor(argv[0]) : cli.USAGE[argv[0]]));   // #6726: the other verbs' real text; reply's is pinned in tools.windows-kosmos-cli-reply-file-6726 (helpFor here is routing)
+    assert.equal(r.out, cli.helpFor(argv[0]));   // #6726: the other verbs' real text; reply's is pinned in tools.windows-kosmos-cli-reply-file-6726 (helpFor here is routing)
   }
   assert.equal(requestsSeen, before, '--help sent something to the board');
   const control = await kosmos(['whoami'], tokens.leo);
@@ -292,7 +341,7 @@ test('feedback write saves today\'s report in THIS Kosmos\'s store; show reads i
   const day = days[0].replace(/\.md$/, '');
   const show = feedbackCli(['feedback', 'show']);
   assert.equal(show.code, 0, show.err);
-  assert.equal(show.out, 'The task verbs were missing.');
+  assert.match(show.out, /^(Your|Every) product-feedback report[^\n]*:\n\n(## From [^\n]*\n\n)?The task verbs were missing\.$/);   // kosmos#9495: whose it is comes first
   const listed = feedbackCli(['feedback', 'list']);   // kosmos#8462: the dates, a blank line, then the note, all on stdout
   const parts = listed.out.split('\n\n');
   assert.equal(parts[0], day, 'the dates before the blank line');
@@ -313,7 +362,7 @@ test('feedback write saves today\'s report in THIS Kosmos\'s store; show reads i
 test('feedback write with no text reads piped stdin, non-ASCII intact; with neither it writes nothing and exits 2', () => {
   const piped = feedbackCli(['feedback', 'write'], 'Piped in é ✓\nsecond line\n');
   assert.equal(piped.code, 0, piped.err);
-  assert.equal(feedbackCli(['feedback', 'show']).out, 'Piped in é ✓\nsecond line');
+  assert.match(feedbackCli(['feedback', 'show']).out, /\n\nPiped in é ✓\nsecond line$/);
   const empty = feedbackCli(['feedback', 'write'], '  \n');
   assert.equal(empty.code, 2);
   assert.match(empty.err, /^Nothing to write/);

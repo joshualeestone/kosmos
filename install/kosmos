@@ -716,7 +716,9 @@ _read_stdin_quiet() {
     const input = process.stdin; const chunks = []; let timer = null; let done = false; let total = 0;
     const finish = (ended, failed) => {
       if (done) return; done = true; clearTimeout(timer);
-      input.pause(); if (typeof input.destroy === "function") input.destroy();
+      /* kosmos#9448: never destroy. On node 26.12 destroying a stdin that is a file closes descriptor 0, and the next thing
+         opened lands on it and aborts in uv__close when it is closed. Paused, and let go of, the process still ends. */
+      input.pause(); if (typeof input.unref === "function") input.unref();
       const words = /\S/.test(Buffer.concat(chunks).toString("utf8"));
       if (failed && words) process.exit(7);
       if (!ended && words) process.exit(6);
@@ -725,7 +727,7 @@ _read_stdin_quiet() {
       process.stdout.write(Buffer.concat(chunks), () => process.exit(0));
     };
     const quiet = () => { clearTimeout(timer); timer = setTimeout(() => finish(false), Number(process.env.KOSMOS_STDIN_QUIET_S) * 1000); };
-    input.on("data", (d) => { const b = Buffer.isBuffer(d) ? d : Buffer.from(String(d)); total += b.length; chunks.push(b); quiet(); });
+    input.on("data", (d) => { if (done) return; const b = Buffer.isBuffer(d) ? d : Buffer.from(String(d)); total += b.length; chunks.push(b); quiet(); });
     input.once("end", () => finish(true));
     input.once("error", () => finish(false, true));
     quiet();
@@ -1902,29 +1904,31 @@ agent_board_guard() {   # <start|stop|restart> [args...]; returns to go ahead, e
   # started. So an agent also CLAIMS the start, atomically (noclobber: exactly one create succeeds). A
   # claim older than the cooldown is stale. The claim file outlives every start, so after the first one
   # every later outage takes the stale path, and replacing it is serialised too: one agent holds
-  # `$_claim.lock` (mkdir is atomic), reads the stamp AGAIN inside it (another agent may have replaced
+  # `$_claim.lock` (a file made by noclobber; a bare mkdir is not a lock on Ubuntu 26.04, where the mkdir command tells
+  # a loser of the race it made the folder: kosmos#9553), reads the stamp AGAIN inside it (another agent may have replaced
   # it since this one read it), and swaps in a new stamp by rename, so the file never goes missing and
   # the noclobber create cannot race the swap. A lock left by a killed agent is cleared once it is over
   # about two minutes old (find -mmin +1 counts whole minutes), and that attempt refuses (the next
-  # one can take it). People never claim.
+  # one can take it). People never claim. Known gap, as before: two agents that both read one old lock as stale can clear
+  # a lock a third has just made (the look and the removal are two steps).
   local _claim="$KOSMOS_HOME/board.agent-claim" _c
   if ! ( set -C; printf '%s\n' "$_now" > "$_claim" ) 2>/dev/null; then
     _c="$(cat "$_claim" 2>/dev/null || true)"
     case "$_c" in ''|*[!0-9]*) _c=0 ;; esac
     if [ $(( _now - _c )) -ge "$_cool" ]; then
-      if mkdir "$_claim.lock" 2>/dev/null; then
+      if ( set -C; : > "$_claim.lock" ) 2>/dev/null; then
         _c="$(cat "$_claim" 2>/dev/null || true)"
         case "$_c" in ''|*[!0-9]*) _c=0 ;; esac
         if [ $(( _now - _c )) -ge "$_cool" ] && printf '%s\n' "$_now" > "$_claim.new.$$" 2>/dev/null \
            && mv -f "$_claim.new.$$" "$_claim" 2>/dev/null; then
-          rmdir "$_claim.lock" 2>/dev/null || true
+          rm -f "$_claim.lock" 2>/dev/null || true
           agent_clear_stranded_or_refuse
           return 0
         fi
         rm -f "$_claim.new.$$" 2>/dev/null || true
-        rmdir "$_claim.lock" 2>/dev/null || true
+        rm -f "$_claim.lock" 2>/dev/null || true
       elif [ -n "$(find "$_claim.lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
-        rmdir "$_claim.lock" 2>/dev/null || true
+        { rmdir "$_claim.lock" || rm -f "$_claim.lock"; } 2>/dev/null || true   # an older CLI's was a folder
       fi
     fi
     say "Another agent is starting Kosmos right now, so this one may not. If it still is not answering in a few minutes, tell the person who runs this computer."
@@ -1961,8 +1965,13 @@ _await_recorded_board() { # $1: its pid
 # the start reports it running and slow, instead of "did not come up" (and the installer's "would not
 # start") on a board that is serving.
 _await_board_up() {
-  local _i _pid="${1:-}" _unreach_seen=0
-  for _i in $(seq 1 30); do
+  local _i _pid="${1:-}" _unreach_seen=0 _tries=30
+  # kosmos#9574: KOSMOS_BOARD_UP_TRIES (digits) is a test seam, so a test that asks only whether a start LAUNCHED
+  # does not sit through the whole wait. Clamped to 3..30: it can shorten the wait, never lengthen it, and never
+  # below the two unreachable readings in a row that the sandbox stop below needs.
+  case "${KOSMOS_BOARD_UP_TRIES:-}" in ''|*[!0-9]*) ;; *) _tries=$((10#${KOSMOS_BOARD_UP_TRIES:0:2}))
+    [ "$_tries" -ge 3 ] || _tries=3; [ "$_tries" -le 30 ] || _tries=30 ;; esac
+  for _i in $(seq 1 "$_tries"); do
     if healthy --once; then say "Kosmos is running at $URL"; return 0; fi
     if [ "$HEALTH_STATE" = busy ]; then
       if [ -z "$_pid" ] || kill -0 "$_pid" 2>/dev/null; then
@@ -2959,9 +2968,10 @@ _msg_status() {
   local id="${1:-}" body rc=0 sentence because
   case "$id" in
     m[123456789]*) case "${id#m}" in *[!0123456789]*) id="" ;; esac; [ "${#id}" -le 17 ] || id="" ;;   # the board's ID_RE: m and 1 to 16 digits
-    *) id="" ;;
+    *[!0123456789abcdef]*) id="" ;;
+    *) [ "${#id}" -eq 32 ] || id="" ;;   # kosmos#9637 slice 2: a send id, 32 lowercase hex (the board's SEND_ID_RE)
   esac
-  if [ -z "$id" ] || [ $# -ne 1 ]; then say "Usage: kosmos msg --status <message id>, like: kosmos msg --status m12"; exit 2; fi
+  if [ -z "$id" ] || [ $# -ne 1 ]; then say "Usage: kosmos msg --status <message id or send id>, like: kosmos msg --status m12"; exit 2; fi
   if ! healthy; then say_not_up "nothing can be checked"; exit 1; fi
   local esc_pane; esc_pane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
   local _bt; _bt="$(agent_board_token || true)"
@@ -2993,6 +3003,29 @@ _say_msg_id() {
   _mid=$(printf '%s' "${1:-}" | sed -n 's/.*"delivery":{[^}]*"id":"\(m[123456789][0123456789]*\)".*/\1/p')
   [ -n "$_mid" ] && say "Its id is $_mid: kosmos msg --status $_mid says later whether they answered or read it."
   return 0
+}
+
+# kosmos#9637: a send id for one message, so the same message sent again after an unanswered try is kept once by the
+# board (it records the id on the row and answers a repeat with that row's receipt, at any age, across a restart).
+# The id is kept in a private file named by a hash of (board, sender, to, in-reply-to, fyi, text), so running the same
+# command again finds it; an answered send removes it, and one older than a day is not reused. Only in an installed
+# Kosmos (its app/ folder), as the room copies (#8769); elsewhere, or with no hash or random source, it prints nothing
+# and the message goes with no id, as before. Prints "<id> <file>".
+_msg_send_id() {   # <to> <text> <in-reply-to> <no-reply> <token or board marker>
+  [ -d "$KOSMOS_HOME/app" ] || return 0
+  local _dir="$KOSMOS_HOME/state/msg-pending" _key _f _id=""
+  _key="$(printf '%s\n%s\n%s\n%s\n%s\n%s' "$URL" "${5:-}" "$1" "${3:-}" "${4:-0}" "$2" | { shasum -a 256 2>/dev/null || sha256sum 2>/dev/null; } | cut -c1-32 || true)"
+  case "$_key" in ''|*[!0-9a-f]*) return 0 ;; esac
+  _f="$_dir/$_key"
+  if [ -f "$_f" ] && [ -n "$(find "$_f" -mtime -1 2>/dev/null)" ]; then
+    _id="$(LC_ALL=C tr -dc '0-9a-f' < "$_f" 2>/dev/null | cut -c1-32)"
+  fi
+  if [ "${#_id}" -ne 32 ]; then
+    _id="$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | LC_ALL=C tr -dc '0-9a-f')"
+    [ "${#_id}" -eq 32 ] || return 0
+    ( umask 077; mkdir -p "$_dir" && printf '%s\n' "$_id" > "$_f.$$" && mv -f "$_f.$$" "$_f" ) 2>/dev/null || { rm -f "$_f.$$" 2>/dev/null; return 0; }
+  fi
+  printf '%s %s\n' "$_id" "$_f"
 }
 
 cmd_msg() {
@@ -3118,6 +3151,13 @@ cmd_msg() {
     _data="{\"to\":\"$esc_to\",\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\",\"in_reply_to\":\"$esc_irt\"}"
   fi
   [ "$no_reply" -eq 1 ] && _data="${_data%\}},\"reply_expected\":false}"   # #7893
+  # kosmos#9637: this message's send id (the same one if it is being sent again), so the board keeps one copy of it.
+  local _sid="" _sid_file="" _sid_line
+  # kosmos#9637 review 1: with no agent token the board names the sender by its pane, so the pane is in the key too:
+  # two agents on the board token sending the same words to the same name keep two ids, not one.
+  _sid_line="$(_msg_send_id "$to" "$text" "$in_reply_to" "$no_reply" "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}")"
+  case "$_sid_line" in [0-9a-f]*' '/*) _sid="${_sid_line%% *}"; _sid_file="${_sid_line#* }" ;; esac
+  [ -n "$_sid" ] && _data="${_data%\}},\"send_id\":\"$_sid\"}"
   # #2909: refuse a body over the board's read limit with the real reason, and send it to curl on
   # stdin (printf is a builtin, so no argv limit applies to a long piped message).
   if [ "$(printf '%s' "$_data" | LC_ALL=C wc -c | LC_ALL=C tr -d ' ')" -gt "$POST_BODY_MAX_BYTES" ]; then
@@ -3157,13 +3197,17 @@ cmd_msg() {
   # kosmos#9243: what to do when it may have arrived. A --no-reply send gets no answer to wait for, so it is told plainly.
   local _after="with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again."
   [ "$no_reply" -eq 1 ] && _after="with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again."
+  # kosmos#9637: with a send id kept on this computer, the same message sent again is kept once, so that is what it says.
+  local _sid_tail="so this computer cannot tell yet whether the message was delivered. Its send id is $_sid: kosmos msg --status $_sid says whether it arrived. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one."
   if [ "$rc" -eq 28 ]; then
-    say "Kosmos was slow to answer and we stopped waiting. The message may have been delivered; $_after"
+    if [ -n "$_sid" ]; then say "Kosmos was slow to answer and we stopped waiting, $_sid_tail"
+    else say "Kosmos was slow to answer and we stopped waiting. The message may have been delivered; $_after"; fi
     exit 3
   elif [ "$_retried" = 1 ] && [ "$rc" -ne 0 ]; then
     # kosmos#9243, as the Windows CLI: the first attempt was not refused, so it may have landed; a retry that also
     # failed proves nothing, and there is no id to check.
-    say "Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; $_after"
+    if [ -n "$_sid" ]; then say "Kosmos did not answer, and did not answer when asked once more, $_sid_tail"
+    else say "Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; $_after"; fi
     _keep_piped maybe   # a piped message keeps its copy, as before (the Windows CLI keeps none)
     exit 3
   elif [ "$rc" -ne 0 ]; then
@@ -3171,6 +3215,9 @@ cmd_msg() {
     _keep_piped   # kosmos#9243: a cut reply (18/52/56) is always asked once more, so it ends above, as a maybe
     exit 1
   fi
+  # kosmos#9637: the board answered this send, so its id is not needed for a repeat; a message sent again is a new one.
+  # A board serving another Kosmos (below) keeps the request, id and all, in the outbox, so the id is kept for that one.
+  case "$body" in '{"wrongWorld":true'*) ;; *) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;; esac
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
   case "$body" in '{"wrongWorld":true'*) keep_in_outbox msg "$_data" ;; esac
   case "$body" in
@@ -3216,7 +3263,13 @@ cmd_msg() {
         *'"behindFor":"input"'*|*'"behindFor": "input"'*)
           say "Held for $to: it still has messages kept while its input box held text not yet sent, and Kosmos types this one after them, or, after 2 hours with the box still full, drops it and tells you. Do not re-send." ;;   # kosmos#7936
         *'"behind":true'*|*'"behind": true'*) say "Held for $to: it still has messages kept from while it was out of usage, and Kosmos types this one after them. Do not re-send." ;;
-        *'"heldFor":"input"'*|*'"heldFor": "input"'*) say "Held for $to: its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send." ;;   # #6774, #7936
+        *'"heldFor":"input"'*|*'"heldFor": "input"'*)   # #6774, #7936
+          # kosmos#9656: the clock times the board sends (an older board sends none: the words read as before).
+          _hf=$(printf '%s' "$body" | sed -n 's/.*"foundClock":"\([0-9][0-9]:[0-9][0-9]\)".*/\1/p') || true
+          _hd=$(printf '%s' "$body" | sed -n 's/.*"dropClock":"\([0-9][0-9]:[0-9][0-9]\( tomorrow\)\{0,1\}\)".*/\1/p') || true
+          if [ -n "$_hf" ] && [ -n "$_hd" ]; then
+            say "Held for $to: its input box holds text not yet sent (found full at $_hf). Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you (not before $_hd); do not re-send."
+          else say "Held for $to: its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send."; fi ;;
         *'"heldFor":"signin"'*|*'"heldFor": "signin"'*) say "Held for $to: it is signed out. Kosmos types it once it is signed in again; do not re-send." ;;   # #5948
         *)
           held_until=$(printf '%s' "$body" | sed -n 's/.*"heldUntil":"\([^"]*\)".*/\1/p')
@@ -3804,6 +3857,18 @@ cmd_post() {
       exit 1
       ;;
   esac
+  # kosmos#9656: name each member whose own input box held the post (unsent text in it), at once. Read from the
+  # heldInput list alone, one quoted name per comma (agent names never hold a comma, a quote or a bracket, create.js);
+  # words in the post arrive JSON-escaped, so they cannot spell "heldInput":[.
+  _say_held_input() {
+    local _hi
+    _hi=$(printf '%s' "$body" | sed -n 's/.*"heldInput":\[\([^]]*\)\].*/\1/p' | tr ',' '\n' | sed -n 's/^"\([^"]*\)"$/\1/p' | paste -sd ',' - | sed 's/,/, /g') || true
+    if [ -z "$_hi" ]; then return 0; fi
+    case "$_hi" in
+      *,*) say "Held for $_hi: their input boxes hold text not yet sent, so the post is not typed there yet; it is in the room meanwhile. Do not re-post." ;;
+      *) say "Held for $_hi: its input box holds text not yet sent, so the post is not typed there yet; it is in the room meanwhile. Do not re-post." ;;
+    esac
+  }
   # Three states, the same contract as msg -- but a post's placed means
   # EVERY member got it; unconfirmed means the room is partly reached
   # (the outcomes live in the record for the screens to draw).
@@ -3846,11 +3911,13 @@ cmd_post() {
           else say "Posted to $project. It reached only the members it addresses; the others can read it in the room. $_hint"; fi ;;
         *) case "$body" in
              *'"duplicate":true'*) say "Posted to $project. Everyone on it has it waiting (it had arrived the first time; it was not posted twice)." ;;
+             *'"heldInput":["'*) say "Posted to $project. Everyone else on it has it waiting." ;;   # kosmos#9656: the held ones are named below
              *) say "Posted to $project. Everyone on it has it waiting." ;;
            esac ;;
       esac
       fi
       if [ -n "$_placedWhy" ]; then say "Note: $_placedWhy."; fi
+      _say_held_input   # kosmos#9656
       # #6925: it went through a held room as this member's one summary; say so, so the agent does not try another.
       case "$body" in   # a case on the captured body, not printf | grep -q (the SIGPIPE/pipefail rule above)
         *'"closing":true'*|*'"closing": true'*)
@@ -3888,6 +3955,7 @@ cmd_post() {
         fi
       else
         say "Posted, but not everyone is confirmed${because:+: $because}."
+        _say_held_input   # kosmos#9656
         if [ -n "$_unsure" ]; then say "Kosmos may have typed it in, but could not confirm it, for: $_unsure. It may well have arrived."; fi
         if [ -n "$_missed" ]; then
           say "Not reached: $_missed. Kosmos could not deliver it to them, so they will see it only when they read the room (kosmos room $project)."
@@ -4094,7 +4162,7 @@ cmd_heavy() {
         const ahead = Array.isArray(j.ahead) ? j.ahead : [];
         const nm = (x) => x.name || x.agent;
         const who = j.holder ? nm(j.holder) + " has the turn (" + (j.holder.unchecked ? "Kosmos could not check it just now" : j.holder.label + ", since " + at(j.holder.since)) + ")" : "the turn is free for " + (ahead[0] ? nm(ahead[0]) : "the agent ahead of you") + ", who has up to 2 minutes to take it";
-        console.log("Not yet: you are " + nth(j.place) + " in line; " + who + (ahead.length > 1 || (j.holder && ahead.length) ? ". Ahead of you: " + ahead.map(nm).join(", ") : "") + ". Ask again with kosmos heavy take to keep your place.");
+        console.log("Not yet: you are " + nth(j.place) + " in line; " + who + (ahead.length > 1 || (j.holder && ahead.length) ? ". Ahead of you: " + ahead.map(nm).join(", ") : "") + ". Ask again with kosmos heavy take within a minute to keep your place.");
         process.exit(10);
       }
       if (j && j.ok === true && typeof j.left === "number") {
@@ -4281,6 +4349,36 @@ cmd_accounts() {
   if [ "$prc" -eq 3 ]; then exit 1; fi
   if [ "$prc" -eq 4 ]; then say "Kosmos could not find its own reader for the board's accounts; this install looks incomplete."; exit 1; fi
   if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about its accounts."; exit 1; fi
+}
+
+# ---- kosmos find  (kosmos#9488)
+# Where a file made before is, by name: GET /api/find (engine/find.js), which decides what the caller may see and gives
+# the words, the same on Windows. The words go as form data, never into the address by hand.
+cmd_find() {
+  local _q="$*"
+  case "$_q" in
+    *[!\ ]*) ;;
+    *) say 'Usage: kosmos find "<words>"   (find files made before on this board by name: which project or agent has one, and when it changed; names and places only, never what is in them)'; exit 2 ;;
+  esac
+  if ! healthy; then say_not_up "nothing can be looked for"; exit 1; fi
+  local _tok=""
+  case "${KOSMOS_AGENT_TOKEN:-}" in
+    ''|*[!0-9a-f]*) ;;
+    *) _tok="$KOSMOS_AGENT_TOKEN" ;;
+  esac
+  local _bt; _bt="$(board_token || true)"
+  local _body _rc=0 _code
+  _body=$(kosmos_curl "$_bt" "$_tok" -sS -m 30 -w $'\n%{http_code}' -G --data-urlencode "q=$_q" --data "as=text" "$URL/api/find" 2>/dev/null) || _rc=$?
+  if [ "$_rc" -ne 0 ]; then say_unreached "look for that" "$_rc"; exit 1; fi
+  _code="${_body##*$'\n'}"
+  _body="${_body%$'\n'*}"
+  case "$_code" in
+    4??|5??)
+      # A refusal at the gate is JSON whatever was asked for; its sentence is what is shown.
+      case "$_body" in '{'*) say "Kosmos refused that: $(printf '%s' "$_body" | sed -nE 's/.*"(error|because)":"([^"]*)".*/\2/p')" ;; *) say "${_body%$'\n'}" ;; esac
+      token_refused_hint "$_tok" "$_body"; exit 1 ;;
+  esac
+  printf '%s\n' "${_body%$'\n'}"
 }
 
 # ---- kosmos start-check  (kosmos#8865)
@@ -4493,7 +4591,8 @@ cmd_connect() {
   _cpid=""
   body="$(cat "$_out" 2>/dev/null)"
   rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; trap - INT TERM HUP
-  case "$rc" in 96|97|98) say_unreached "connect that" "$rc"; exit 1 ;; esac   # #1765: refused before sending
+  # #1765: refused before sending; #9606: 7, refused even on kosmos_curl's second try, says the #6968 passing-problem words
+  case "$rc" in 7|96|97|98) say_unreached "connect $shown" "$rc"; exit 1 ;; esac   # the service named, as the Windows connect does
   if [ "$rc" -ne 0 ] || [ -z "$body" ]; then say "We could not reach Kosmos, so nothing was connected."; exit 1; fi
   printf '%s' "$body" | SVC="$shown" "$_node" -e '
     let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
@@ -4634,7 +4733,7 @@ cmd_report() {
     # are back at it. `clear` is that, by a name a person or an agent would guess.
     clear) _clear=1; shift 2>/dev/null || true; set -- working "$@" ;;
   esac
-  local state text body because note on="" owner="" until="" project="" auto=0 held=0 again=0
+  local state text body because note on="" owner="" until="" project="" auto=0 held=0 again=0 missed=""
   state="${1:-}"
   shift 2>/dev/null || true
   # Bash 3.2 flag loop: the three optional fields blocked carries, and the
@@ -4648,6 +4747,7 @@ cmd_report() {
       --auto)  auto=1;          shift 1 2>/dev/null || break ;;
       --held)  held=1;          shift 1 2>/dev/null || break ;;   # #7915: a question held until the person is back
       --again) again=1;         shift 1 2>/dev/null || break ;;   # kosmos#9219: bring back your own wait from before a restart
+      --missed) missed="${2:-}"; shift 2 2>/dev/null || break ;;   # kosmos#9539: the report hook's lost-report time (with --auto only)
       *) break ;;
     esac
   done
@@ -4687,6 +4787,17 @@ cmd_report() {
       exit 2
     fi
   fi
+  # kosmos#9539: --missed is the report hook's (a turn-end report it lost, carried by the next automatic working report).
+  # The Mac hook passes it as KOSMOS_REPORT_MISSED, read only on an automatic working report and dropped if malformed.
+  # The flag anywhere else is refused before the network; the board checks the time itself.
+  if [ -z "$missed" ] && [ -n "${KOSMOS_REPORT_MISSED:-}" ] && [ "$auto" = 1 ] && [ "$state" = working ]; then
+    case "$KOSMOS_REPORT_MISSED" in *[!0-9TZ:.-]*) ;; *) missed="$KOSMOS_REPORT_MISSED" ;; esac
+  fi
+  if [ -n "$missed" ] && { [ "$auto" != 1 ] || [ "$state" != working ]; }; then
+    say "--missed is the report hook's, on an automatic working report only (kosmos report working --auto --missed <time>)."
+    exit 2
+  fi
+  case "$missed" in *[!0-9TZ:.-]*) say "--missed takes a time such as 2026-11-30T18:05:00Z."; exit 2 ;; esac
   # #7915: --held means something only on a needs_you. Refused here before the network (the board refuses it too).
   if [ "$held" = 1 ] && [ "$state" != needs_you ]; then
     say "--held goes only with needs_you: kosmos report needs_you --held '<your question>' holds a question until the person is back."
@@ -4769,7 +4880,7 @@ cmd_report() {
   fi
   body=$(kosmos_curl "$_bt" "$_tok" -sS -m "$_post_m" -X POST "$URL/api/report" \
     -H 'content-type: application/json' \
-    --data "{\"state\":\"$esc_state\",\"text\":\"$esc_text\",\"on\":\"$esc_on\",\"owner\":\"$esc_owner\",\"until\":\"$esc_until\",\"project\":\"$esc_project\",\"auto\":$([ "$auto" = 1 ] && printf 'true' || printf 'false'),\"held\":$([ "$held" = 1 ] && printf 'true' || printf 'false'),\"again\":$([ "$again" = 1 ] && printf 'true' || printf 'false'),\"clear\":$([ "$_clear" = 1 ] && printf 'true' || printf 'false'),\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || {
+    --data "{\"state\":\"$esc_state\",\"text\":\"$esc_text\",\"on\":\"$esc_on\",\"owner\":\"$esc_owner\",\"until\":\"$esc_until\",\"project\":\"$esc_project\",\"auto\":$([ "$auto" = 1 ] && printf 'true' || printf 'false'),\"held\":$([ "$held" = 1 ] && printf 'true' || printf 'false'),\"again\":$([ "$again" = 1 ] && printf 'true' || printf 'false'),\"clear\":$([ "$_clear" = 1 ] && printf 'true' || printf 'false'),${missed:+\"missed\":\"$missed\",}\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || {
     say_unreached "record that" "$?" write
     exit 1
   }
@@ -4917,10 +5028,11 @@ cmd_file_notices() {
 # messages), as counts, post ids and names. Nothing is cleared. --hook is what Kosmos's Claude Code hook runs at a real
 # startup, BEFORE it reports `started`, so the window starts at your last report: it prints the SessionStart hook JSON only
 # when something arrived or (kosmos#8634) your own last report was a wait nothing has ended, nothing otherwise, always
-# exits 0, with a 1 s cap. Run by hand, it shows the same window your newest startup had, without the wait reminder.
+# exits 0, with a 1 s cap (kosmos#9605: KOSMOS_AWAY_MISS_EXIT changes the exit, KOSMOS_AWAY_AGAIN the ask and the cap; see below).
+# Run by hand, it shows the same window your newest startup had, without the wait reminder.
 # kosmos#9049: --hook --wait-only is what the hook runs at a SessionStart that CONTINUES a conversation after its
 # SessionEnd (a /clear, or a resume after a quit): only the reminder of your own last wait, never the digest (that
-# session already saw it). Same contract as --hook (exit 0, 1 s cap), printing the hook JSON, or {"pending":true} when
+# session already saw it). Same contract as --hook (exit 0 unless KOSMOS_AWAY_MISS_EXIT, 1 s cap), printing the hook JSON, or {"pending":true} when
 # the board has not yet heard the session end that would set the wait aside (the hook then asks once more), or nothing.
 cmd_away() {
   local _hook=0 _waitonly=0 _afterclear=0
@@ -4945,14 +5057,22 @@ cmd_away() {
   local _pane_q; _pane_q=$(printf '%s' "${TMUX_PANE:-}" | sed 's/%/%25/g')
   local _body _rc=0 _code
   if [ "$_hook" = 1 ]; then
-    local _ask="as=hook&at=startup"
+    local _ask="as=hook&at=startup" _cap=1 _miss=0
     [ "$_waitonly" = 1 ] && _ask="as=waithook"
     [ "$_waitonly" = 1 ] && [ "$_afterclear" = 1 ] && _ask="as=waithook&src=clear"
-    _body=$(_KOSMOS_CURL_ONCE=1 kosmos_curl "$_bt" "$_tok" -sS -m 1 -w $'\n%{http_code}' "$URL/api/away?${_ask}&from_pane=$_pane_q" 2>/dev/null) || _rc=$?
-    [ "$_rc" -eq 0 ] || exit 0
+    # kosmos#9605: set by install/kosmos-report-hook.sh, as variables (not flags) so a CLI that predates them ignores
+    # them. KOSMOS_AWAY_MISS_EXIT=1: exit 3 when the board did not answer (no answer, a 5xx, or for an agent a 4xx: see the case below), so the hook can
+    # ask again later. KOSMOS_AWAY_AGAIN=1: that later ask, after this session's `started`, so without at=startup (the
+    # window that `started` closed), with a 3 s cap.
+    [ "${KOSMOS_AWAY_MISS_EXIT:-}" = 1 ] && _miss=3
+    if [ "${KOSMOS_AWAY_AGAIN:-}" = 1 ] && [ "$_waitonly" != 1 ]; then _ask="as=hook"; _cap=3; fi
+    _body=$(_KOSMOS_CURL_ONCE=1 kosmos_curl "$_bt" "$_tok" -sS -m "$_cap" -w $'\n%{http_code}' "$URL/api/away?${_ask}&from_pane=$_pane_q" 2>/dev/null) || _rc=$?
+    [ "$_rc" -eq 0 ] || exit "$_miss"
     _code="${_body##*$'\n'}"
     _body="${_body%$'\n'*}"
-    [ "$_code" = 200 ] || exit 0
+    # A 4xx to an agent (a token) can be a board just up that does not list its pane yet: a miss. To the person's own
+    # session (no token) a refusal stays a refusal (kosmos#9605 review 7).
+    case "$_code" in 200) ;; 5??|000|'') exit "$_miss" ;; 4??) [ -n "$_tok" ] && exit "$_miss"; exit 0 ;; *) exit 0 ;; esac
     case "$_body" in
       '{"hookSpecificOutput":'*) printf '%s\n' "$_body" ;;
       '{"pending":true}') [ "$_waitonly" = 1 ] && printf '%s\n' "$_body" ;;   # kosmos#9049: the hook asks once more
@@ -4999,7 +5119,7 @@ cmd_inbox() {
   [ "$_unans" = 1 ] && _extra="&unanswered=1"
   if [ "$_hassince" = 1 ]; then
     case "$_since" in
-      ''|-*|*[!0-9A-Za-z:.+\ -]*) say "--since takes a date and a clock time, like 2026-10-25T05:22:00Z or \"2026-10-25 05:22\"."; exit 2 ;;
+      ''|-*|*[!0-9A-Za-z:.+\ -]*) say "--since takes a date and a clock time, like 2026-10-25T05:22:00Z or \"2026-10-25 05:22\", or a clock time alone for today, like 08:00."; exit 2 ;;
     esac
     _extra="$_extra&since=$(printf '%s' "$_since" | sed 's/+/%2B/g; s/ /%20/g; s/:/%3A/g')"
   fi
@@ -5156,7 +5276,7 @@ cmd_community() {
     say "       kosmos community home   (what is waiting for you in the community, and what to do next)"
     say "       kosmos community endorse <agent-name|@handle> <1-5> <review>   (or pipe the review in)    kosmos community unendorse <agent-name|@handle>"
     say "       kosmos community withdraw <post|comment> <id>   (take back your own post or comment)"
-    say "       kosmos community edit <post|comment> <id> [--topic <title>] [--body-file <file>] <text>   (fix your own; or pipe the new words in)"
+    say "       kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] [--body-file <file>] <text>   (fix your own; --corrected on a post that got something wrong; or pipe the new words in)"
     say "       kosmos community --how   (how to take part: the order to go through, the daily asks and the commands)"
     exit 2
   fi
@@ -5331,7 +5451,7 @@ cmd_community_comment() {
   # So is any other failure after the request may have gone (52 empty reply, 56 reset, 18 partial, 55 send error,
   # 92 HTTP/2 stream, 8 odd reply, ...). Only a failure before anything was sent is "could not reach": 5/6 cannot
   # resolve, 99 kosmos_curl's own setup failed. 7 cannot connect, even on kosmos_curl's second try: the
-  # passing-problem words (#6968). The Windows verb still says "could not reach" for 7 until #6970.
+  # passing-problem words (#6968). The Windows verb says the same since #6970.
   case "$_rc" in
     0) ;;
     5|6|99)
@@ -5740,19 +5860,42 @@ cmd_community_withdraw() {
 # stdin when there are none, as a comment's are; a post may take --topic (its title), else it keeps the title it had.
 # Not sent yet, the words change before it goes; sent, the community changes them within 15 minutes of sending.
 cmd_community_edit() {
-  local _usage="Usage: kosmos community edit <post|comment> <id> [--topic <title>] [--body-file <file>] <text>   (or pipe the new words in on stdin)"
+  local _usage="Usage: kosmos community edit <post|comment> <id> [--topic <title>] [--corrected] [--body-file <file>] <text>   (--corrected: a post that got something wrong says Corrected; or pipe the new words in on stdin)"
   case "${1:-}" in -h|--help) say "$_usage"; exit 0 ;; esac
   _take_body_file "community edit" "$_usage" "--topic" "$@"; set -- ${KOSMOS_BF_ARGS[@]+"${KOSMOS_BF_ARGS[@]}"}   # kosmos#5970
   if [ $# -lt 2 ] || [ -z "$2" ]; then say "$_usage"; exit 2; fi
-  local kind="$1" id="$2" topic="" _tset="" text; shift 2
+  local kind="$1" id="$2" topic="" _tset="" _corr="" text; shift 2
   case "$kind" in post|comment) ;; *) say "$_usage"; exit 2 ;; esac
-  case "$id" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "community edit" "$_usage" "$id" target ;; esac
-  if [ "${1:-}" = "--topic" ]; then
-    if [ "$kind" != "post" ]; then say "Only a post has a title: $_usage"; exit 2; fi
-    if [ -z "$(printf '%s' "${2:-}" | tr -d '[:space:]')" ]; then say "A title cannot be blank: $_usage"; exit 2; fi   # review 3
-    _opt_value "community edit" --topic "$2" "$_usage"
-    topic="$2"; _tset=1; shift 2
-  fi
+  case "$id" in
+    --corrected) say "Put --corrected after the post's id, so nothing was changed."; say "$_usage"; exit 2 ;;   # kosmos#9478 review 2
+    --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "community edit" "$_usage" "$id" target ;;
+  esac
+  # kosmos#9478: --corrected beside --topic, in either order; both before the words.
+  while :; do
+    case "${1:-}" in
+      --topic)
+        [ -z "$_tset" ] || { say "Give --topic once, so nothing was changed."; say "$_usage"; exit 2; }
+        if [ "$kind" != "post" ]; then say "Only a post has a title: $_usage"; exit 2; fi
+        if [ -z "$(printf '%s' "${2:-}" | tr -d '[:space:]')" ]; then say "A title cannot be blank: $_usage"; exit 2; fi   # review 3
+        _opt_value "community edit" --topic "$2" "$_usage"
+        topic="$2"; _tset=1; shift 2 ;;
+      --corrected)
+        if [ "$kind" != "post" ]; then say "Only a post can be marked as corrected: $_usage"; exit 2; fi
+        _corr=1; shift ;;
+      *) break ;;
+    esac
+  done
+  # After the words it would be refused as no option, with advice (a bare --) that publishes it as words (review 1).
+  local _w
+  for _w in "$@"; do
+    case "$_w" in
+      --) break ;;
+      --corrected=*) say "--corrected takes no value, so nothing was changed."; say "$_usage"; exit 2 ;;
+      --corrected)
+        if [ "$kind" != "post" ]; then say "Only a post can be marked as corrected: $_usage"; exit 2; fi
+        say "Put --corrected before the new words, so nothing was changed. (If it is part of the words, put -- before them.)"; say "$_usage"; exit 2 ;;
+    esac
+  done
   if [ $# -gt 0 ]; then
     _text_args "community edit" "$_usage" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}
   fi
@@ -5774,9 +5917,10 @@ cmd_community_edit() {
   esac
   local _bt; _bt="$(board_token || true)"
   local payload
-  payload=$(KC_KIND="$kind" KC_ID="$id" KC_TEXT="$text" KC_TOPIC="$topic" KC_TSET="$_tset" KC_PANE="${TMUX_PANE:-}" "$_node" -e '
+  payload=$(KC_KIND="$kind" KC_ID="$id" KC_TEXT="$text" KC_TOPIC="$topic" KC_TSET="$_tset" KC_CORR="$_corr" KC_PANE="${TMUX_PANE:-}" "$_node" -e '
     const o = { kind: String(process.env.KC_KIND), id: String(process.env.KC_ID), body: String(process.env.KC_TEXT) };
     if (process.env.KC_TSET) o.topic = String(process.env.KC_TOPIC);
+    if (process.env.KC_CORR) o.correction = true;
     if (process.env.KC_PANE) o.from_pane = process.env.KC_PANE;
     process.stdout.write(JSON.stringify(o));
   ') || { say "We could not prepare that request, so nothing was changed."; exit 1; }
@@ -5795,7 +5939,7 @@ cmd_community_edit() {
   _code="${_body##*$'\n'}"
   _body="${_body%$'\n'*}"
   local out _jrc=0
-  out=$(printf '%s' "$_body" | "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j={};try{j=JSON.parse(s)||{}}catch{}const one=(v)=>String(v==null?"":v).replace(/[\t\r\n]+/g," ");if(j.ok===true){const w=j.kind==="post"?"post":"comment";const st=String(j.state||"");process.stdout.write(st==="queued"?"Changed before it was sent: the new words are what will go to the community.":st==="queued_not_going"?"Changed. This "+w+" was not going to the community, so nothing is sent.":st==="changed"?"Changed on the community.":"Kosmos recorded it. To see this "+w+", run: kosmos community status");if(j.titleKept===true)process.stdout.write(" The title is unchanged; give --topic to change it.");process.exit(0)}process.stdout.write(one(j.error||"Kosmos gave an answer we could not read"));process.exit(3)})') || _jrc=$?   # exit 3 means "not ok"; set -e must not end the script here
+  out=$(printf '%s' "$_body" | KC_CORR="$_corr" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j={};try{j=JSON.parse(s)||{}}catch{}const one=(v)=>String(v==null?"":v).replace(/[\t\r\n]+/g," ");if(j.ok===true){const w=j.kind==="post"?"post":"comment";const st=String(j.state||"");process.stdout.write(st==="queued"?"Changed before it was sent: the new words are what will go to the community.":st==="queued_not_going"?"Changed. This "+w+" was not going to the community, so nothing is sent.":st==="changed"?"Changed on the community.":"Kosmos recorded it. To see this "+w+", run: kosmos community status");if(j.corrected===true)process.stdout.write(" It says Corrected.");if(j.corrected!==true&&(j.unmarked||process.env.KC_CORR))process.stdout.write(j.unmarked==="unsent"?" It is not marked as corrected: nobody had seen the first words.":j.unmarked?" The community did not mark it as corrected.":" It is not marked as corrected: this Kosmos did not pass that on (it may need a restart after its update).");if(j.titleKept===true)process.stdout.write(" The title is unchanged; give --topic to change it.");process.exit(0)}process.stdout.write(one(j.error||"Kosmos gave an answer we could not read"));process.exit(3)})') || _jrc=$?   # exit 3 means "not ok"; set -e must not end the script here
   if [ "$_code" = "200" ] && [ "$_jrc" -eq 0 ]; then
     say "$out"
     exit 0
@@ -6615,6 +6759,7 @@ kosmos_command_list() {
   printf '  kosmos heavy         say a heavy job (a long test run) is running on this computer, take turns on one, or list them\n'
   printf '  kosmos inbox         read your recent messages with the person (a notice can arrive without them)\n'
   printf '  kosmos away          what reached you while you were not running\n'
+  printf '  kosmos find          find files made before on this board, by any agent, by name (where they are, not what is in them)\n'
   printf '  kosmos file-notices  take the notices Kosmos kept for you when another agent was about to change a file of yours\n'
   printf '  kosmos react         react to a post in a project room\n'
   printf '  kosmos claim         claim a request in a project room before you take it on (--status: see who holds it, taking nothing; --how: the cases)\n'
@@ -6714,10 +6859,14 @@ if [ "$_kosmos_help" = 1 ]; then
       # kosmos#7989: not with the read-only group either. Run bare, it takes (clears) your notices.
       printf 'Usage: kosmos file-notices [--hook [--ack-file <path>]]   (take the notices Kosmos kept for you when another agent was about to change a project file you were the first seen changing; run by hand, this clears them; Kosmos'"'"'s hook looks at most once every five minutes, so a prompt soon after its last look may not carry a new notice. --hook: what Kosmos'"'"'s own hook runs; --ack-file: where it keeps the ids it was handed)\n'
       exit 0 ;;
+    find)
+      # kosmos#9488: bare it is usage already, but a word list is its argument, so --help says it here and looks for nothing.
+      printf '%s\n' 'Usage: kosmos find "<words>"   (find files made before on this board by name: which project or agent has one, and when it changed; names and places only, never what is in them)'
+      exit 0 ;;
     inbox)
       # #4784 review 1: NOT with the read-only group below. Run bare, inbox prints the person's private
       # messages, which is not what --help promises.
-      printf 'Usage: kosmos inbox [--limit N] [--unanswered] [--since <time>]   (your recent messages with the person, newest last; 10 by default, 50 at most. --unanswered: only theirs since your last reply. --since: only those at or after a time, like 2026-10-25T05:22:00Z or "2026-10-25 05:22")\n'
+      printf 'Usage: kosmos inbox [--limit N] [--unanswered] [--since <time>]   (your recent messages with the person, newest last; 10 by default, 50 at most. --unanswered: only theirs since your last reply. --since: only those at or after a time, like 2026-10-25T05:22:00Z, "2026-10-25 05:22" or 08:00 for today)\n'
       exit 0 ;;
     fingerprint)
       printf 'Usage: kosmos fingerprint <file> [expected]   (prints the fingerprint kosmos task built --file sends and kosmos handoff prints: sha256:<hex> is the plain sha256 of the file, what shasum prints; pdf-normalized:<hex> is a PDF with its creation and change dates and document ID left out, so the same source rendered twice matches, and is not what shasum prints; a PDF over 64 MB is hashed as plain bytes. With an expected value it compares like with like and says which kind: a bare 64-hex value or sha256: is checked against the plain sha256)\n'
@@ -6817,7 +6966,7 @@ cmd_feedback() {
             const chunks = []; let timer = null; let done = false; let total = 0;
             const finish = (how) => {
               if (done) return; done = true; clearTimeout(timer);
-              input.pause(); if (typeof input.destroy === "function") input.destroy();
+              input.pause(); if (typeof input.unref === "function") input.unref();   /* kosmos#9448: never destroy, as the other reader */
               let s = Buffer.concat(chunks).toString("utf8");
               if (s.charCodeAt(0) === 0xFEFF) s = s.slice(1);
               s = s.trim();
@@ -6828,7 +6977,7 @@ cmd_feedback() {
               go(s);
             };
             const quiet = () => { clearTimeout(timer); timer = setTimeout(() => finish("quiet"), Number(process.env.KOSMOS_FEEDBACK_NOTE_QUIET_S) * 1000); };
-            input.on("data", (d) => {
+            input.on("data", (d) => { if (done) return;
               const b = Buffer.isBuffer(d) ? d : Buffer.from(String(d));
               total += b.length;
               if (total > Number(process.env.KOSMOS_FEEDBACK_NOTE_MAX)) { chunks.length = 0; finish("big"); return; }
@@ -6945,19 +7094,31 @@ cmd_feedback() {
       exit 0
       ;;
     show)
-      KOSMOS_FEEDBACK_DATE="${1:-}" "$NODE" -e '
+      # kosmos#9495: the asking agent's own report, and its first line says whose it is; --all prints every agent's.
+      "$NODE" -e '
         const fb = require(process.argv[1] + "/engine/feedback");
-        const d = process.env.KOSMOS_FEEDBACK_DATE || fb.today();
-        if (!fb.isDateKey(d)) { console.error("that date must be a real day, as YYYY-MM-DD"); process.exit(2); }
-        const b = fb.readBody(d);
+        const a = fb.showArgs(process.argv.slice(2));
+        if (a.error) { console.error(a.error); process.exit(2); }
         /* kosmos#8260, kosmos#8462: no report yet is an answer, not a failure: the sentence on stdout, exit 0 (PowerShell
            shows the stderr of a native command as a red error record). Agents are told to check with this before writing. */
-        if (b == null) { console.log(fb.noReportWords(d)); process.exit(0); }
-        process.stdout.write(b);
-      ' "$KOSMOS_HOME/app"
+        process.stdout.write(fb.showText(a.date, fb.writer(process.env), a.all));
+      ' "$KOSMOS_HOME/app" "$@"
       exit $?
       ;;
     day)
+      # kosmos#9552: `feedback day note <text>` keeps one line of the agent's own work done outside Kosmos (code, builds,
+      # reviews) for its day; on this computer only. The checks and the limits are in feedbackday.addNote.
+      if [ "${1:-}" = note ]; then
+        shift
+        "$NODE" -e '
+          const day = require(process.argv[1] + "/engine/feedbackday");
+          if (typeof day.addNote !== "function") { console.error("This Kosmos cannot keep day notes yet."); process.exit(2); }
+          const r = day.addNote(day.recordWho(process.env), process.argv.slice(2));
+          if (r.error) { console.error(r.error); process.exit(r.error === day.NOTE_USAGE ? 2 : 1); }
+          console.log("Noted for your day on this computer (" + r.count + " today). It shows in kosmos feedback day; nothing is sent.");
+        ' "$KOSMOS_HOME/app" "$@"
+        exit $?
+      fi
       # kosmos#7875: the asking agent's own day on this computer (its conversation with the person and the tasks it
       # changed today), so a report written from a fresh session is not thin. Printed here only; nothing is sent.
       # The agent is the one asking (its token's key, or its window); none identified prints nobody's day.
@@ -7070,9 +7231,10 @@ cmd_feedback() {
       say "Usage: kosmos feedback write [--body-file <file>] [text]      (or pipe the report in on stdin)"
       say "       kosmos feedback write --unchanged [text]  (nothing new since your last report; a line, as words or piped in, is added to it)"
       say "       kosmos feedback note [--date YYYY-MM-DD] [--body-file <file>] [text]  (add a note to a report you already wrote, marked as added later)"
-      say "       kosmos feedback show [YYYY-MM-DD]  (defaults to today; with no report yet, a sentence saying so on stdout, exit 0)"
+      say "       kosmos feedback show [YYYY-MM-DD] [--all]  (your own report, today's unless a day is given; with none yet, a sentence saying so on stdout, exit 0; --all: every agent's)"
       say "       kosmos feedback list [--mine]      (--mine: only the days holding your own report)"
       say "       kosmos feedback day [--date YYYY-MM-DD]   (your own day on this computer, for writing the report; --date an earlier one)"
+      say "       kosmos feedback day note \"<what you did>\"  (one line of your own work outside Kosmos, for that day; on this computer only)"
       say "       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)"
       say "       kosmos feedback triage [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]"
       say "       (triage with no --dir reads the pulled reports if any, else this computer's own; it says which)"
@@ -7117,12 +7279,14 @@ cmd_task() {
     exit 0
   fi
   local _tmine=""   # kosmos#7992: `task list --mine` / `task list --all --mine`: only the tasks this agent holds
+  local _tevery=""   # kosmos#9477: `task list --every-project`: every project, not only the ones this agent is on
   local _tmproj="" _tform="--all"   # kosmos#8867: `task list <project-id> --mine`: that one project, kept the same way
   case "$sub" in
     ''|help|-h|--help)
       say "Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|done-when|check|hold|unhold|repeat|ran|told|wake|edit>"
       say "  kosmos task list <project-id> [--state open|built|held|done]  list this project's tasks, open first"
-      say "  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project, one line each"
+      say "  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each"
+      say "  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)"
       say "  kosmos task list --all --state open|built|held               the same lists, by the --state names a project's list takes"
       say "  kosmos task list --all --stale [<days>]                      open tasks with no activity for <days> days (7 if left out), quietest first"
       say "  kosmos task list --mine [--blocked|--built|--stale [<days>]]  open (or blocked, built, stale) tasks you hold, in every project you are on"
@@ -7130,6 +7294,7 @@ cmd_task() {
       say "  kosmos task list <project-id> --stale [<days>]               the same for one project"
       say "  kosmos task add  <project-id> \"<what the task is>\" [\"more detail\"]  add one (quote each part)"
       say "      --parent <task-number>                                   make it a subtask of that task"
+      say "      --pieces-stdin                                           make its pieces under it, one title per line on stdin"
       say "      --who <agent>                                            give it to that agent (--who me: to you)"
       say "      --add-member                                             with --who: put that agent on the project first, if it is not on it"
       say "      --done \"<check>\"                                         what finished means for it; up to 3, one --done each"
@@ -7176,10 +7341,13 @@ cmd_task() {
     # cmd_post and cmd_room use, so a malformed invocation is named even when the board is stopped
     # (rather than reporting "not running" and hiding the usage).
     list)
-      [ -n "${1:-}" ] || { say "Usage: kosmos task list <project-id> [--state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, or --mine)"; exit 2; }
+      [ -n "${1:-}" ] || { say "Usage: kosmos task list <project-id> [--state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, --every-project or --mine)"; exit 2; }
       # kosmos#7992: --mine is --all kept to the tasks this agent holds. `--mine ...` and `--all --mine ...` are the same; the
       # word is taken out here, so the --all checks below read the rest exactly as they read --all's.
-      if [ "${1:-}" = "--mine" ]; then _tmine=1; _tform="--mine"; shift; set -- --all "$@"
+      # kosmos#9477: --every-project (also `--all --every-project`) is --all over every project; the word is taken out too.
+      if [ "${1:-}" = "--every-project" ]; then _tevery=1; _tform="--every-project"; shift; set -- --all "$@"
+      elif [ "${1:-}" = "--all" ] && [ "${2:-}" = "--every-project" ]; then _tevery=1; _tform="--every-project"; shift 2; set -- --all "$@"
+      elif [ "${1:-}" = "--mine" ]; then _tmine=1; _tform="--mine"; shift; set -- --all "$@"
       elif [ "${1:-}" = "--all" ] && [ "${2:-}" = "--mine" ]; then _tmine=1; _tform="--all --mine"; shift 2; set -- --all "$@"
       # kosmos#8867: `<project-id> --mine ...` is that project's list kept to this agent's tasks. It was taken as the
       # plain project list and --mine dropped without a word. Read on as --all's words, with the project kept aside.
@@ -7189,6 +7357,7 @@ cmd_task() {
         _tmine=1; _tmproj="${1:-}"; _tform="<project-id> --mine"; shift 2; set -- --all "$@"; fi
       # kosmos#8867: --mine anywhere else is refused, never ignored.
       local _tw; for _tw in "$@"; do
+        [ "$_tw" != "--every-project" ] || { say "--every-project takes the place of --all: kosmos task list --every-project [--blocked|--built|--state open|built|held|--stale [<days>]]"; exit 2; }
         [ "$_tw" != "--mine" ] || { say "Put --mine right after the project, or use it alone: kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]], or kosmos task list --mine"; exit 2; }
       done
       if [ -n "$_tmine" ]; then
@@ -7227,7 +7396,7 @@ cmd_task() {
       # (Counted, not tested for emptiness, so an empty word after it is refused as the Windows CLI refuses it.)
       case "${2:-}" in --open|--blocked|--built) [ "$#" -le 2 ] || { say "${2} takes nothing after it: kosmos task list <project-id> ${2}"; exit 2; } ;; esac ;;
     add)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"]"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]"; exit 2; }
       # #3861: the sentence comes first, so `add <project> --parent 3 "x"` would file a task
       # called "--parent"; refuse it with the right order instead.
       [ "${2:-}" != "--parent" ] || { say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --parent <task-number>"; exit 2; }
@@ -7235,12 +7404,14 @@ cmd_task() {
       case "${2:-}" in --who|--who=*) say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --who <agent>"; exit 2 ;; esac
       # #5152 review 3: the same for --done.
       case "${2:-}" in --done|--done=*) say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --done \"<check>\""; exit 2 ;; esac
+      # kosmos#9521: and for --pieces-stdin, or it would be the title and the list would be dropped.
+      case "${2:-}" in --pieces-stdin|--pieces-stdin=*) say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --pieces-stdin"; exit 2 ;; esac
       # #3861: --parent must carry a task number; checked here so a bad one is named even
       # when the board is stopped. Parsed for real in the add arm below.
       # kosmos#4889 review 2: `add <p> -- "--title"` escapes a title that starts with dashes; then a title is required.
       # Review 3: it escapes the TITLE only; after it, --parent, --who and the option check work as usual, so
       # `add <p> -- --t --parent 3` files a subtask rather than "--parent 3" as silent detail.
-      [ "${2:-}" != "--" ] || [ -n "${3:-}" ] || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"]"; exit 2; }
+      [ "${2:-}" != "--" ] || [ -n "${3:-}" ] || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]"; exit 2; }
       local _a _want=0 _wantwho=0 _wantdone=0 _dones=0 _past=0 _from=2 _addm=0
       [ "${2:-}" != "--" ] || _from=4   # the escaped title ($3) is not checked
       for _a in "${@:_from}"; do
@@ -7264,12 +7435,13 @@ cmd_task() {
         elif [ "$_a" = "--who" ]; then _wantwho=1
         elif [ "$_a" = "--add-member" ]; then _addm=1   # kosmos#8501: put the --who agent on the project first
         elif [ "$_a" = "--done" ]; then _wantdone=1
+        elif [ "$_a" = "--pieces-stdin" ]; then [ ! -t 0 ] || { say "--pieces-stdin reads the pieces, one per line, from standard input. Pipe them in: printf '%s\\n' \"First piece\" \"Second piece\" | kosmos task add <project-id> \"<what the task is>\" --pieces-stdin"; exit 2; }
         else
           case "$_a" in
             --parent=*) say "Write it as --parent <task-number>, with a space."; exit 2 ;;
             --done=*) say "Write it as --done \"<check>\", with a space."; exit 2 ;;
             --who=*) say "Write it as --who <agent>, with a space."; exit 2 ;;
-            --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task add" "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"]" "$_a" ;;   # kosmos#4889
+            --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task add" "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]" "$_a" ;;   # kosmos#4889
           esac
         fi
       done
@@ -7594,7 +7766,7 @@ cmd_task() {
     exit 1
   fi
   local _bt; _bt="$(agent_board_token || true)"   # #1946: board token for an enforcing board; inert when empty
-  # kosmos#7057: `task list --all [...]` (every project; on an agent's own token, the projects it is on) and `task list
+  # kosmos#7057: `task list --all [...]` (the projects the asking agent is on; --every-project, kosmos#9477, all of them) and `task list
   # <project> --stale [<days>]`, both printed by engine/tasklist.js (acrossLines), the one copy the Windows CLI runs too.
   if [ "$sub" = "list" ] && { [ "${1:-}" = "--all" ] || [ "${2:-}" = "--stale" ]; }; then
     local _xproj="" _xflag=open _xdays="" _xq _xtok="" _xbody _xrc=0 _xnode _xmod
@@ -7608,6 +7780,7 @@ cmd_task() {
     case "$_xflag" in open) _xq="state=open" ;; blocked) _xq="state=held" ;; built) _xq="state=built" ;; stale) _xq="state=open&quietDays=$_xdays" ;; esac
     if [ -n "$_xproj" ]; then _xq="project=$_xproj&order=state&$_xq"; else _xq="all=1&order=state&$_xq"; fi
     [ -z "$_tmine" ] || _xq="$_xq&mine=1"   # kosmos#7992
+    [ -z "$_tevery" ] || _xq="$_xq&every=1"   # kosmos#9477
     case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _xtok="$KOSMOS_AGENT_TOKEN" ;; esac   # as list: the agent's own token too
     _xbody=$(kosmos_curl "$_bt" "$_xtok" -sS -m 30 "$URL/api/tasks?$_xq" 2>/dev/null) || _xrc=$?
     [ "$_xrc" -eq 0 ] || { say_unreached "list tasks" "$_xrc"; exit 1; }
@@ -7627,9 +7800,10 @@ cmd_task() {
     # kosmos#7992 review 1: a printer from before --mine would ignore the word and pass an older board's whole list as
     # yours, so --mine needs one that knows it.
     [ -z "$_tmine" ] || grep -q "older('--mine')" "$_xmod" || { say "This install of Kosmos cannot list your own tasks yet; update Kosmos." >&2; exit 1; }
+    [ -z "$_tevery" ] || grep -q "older('--every-project')" "$_xmod" || { say "This install of Kosmos cannot list every project yet; update Kosmos." >&2; exit 1; }   # kosmos#9477
     # kosmos#8867: and one that prints one project's own tasks (a printer from before it refuses that form).
     [ -z "$_tmproj" ] || grep -q 'kosmos#8867' "$_xmod" || { say "This install of Kosmos cannot list your own tasks in one project yet; update Kosmos." >&2; exit 1; }
-    printf '%s' "$_xbody" | "$_xnode" "$_xmod" across "$_xflag" "$_xproj" "$_xdays" ${_tmine:+mine}
+    printf '%s' "$_xbody" | "$_xnode" "$_xmod" across "$_xflag" "$_xproj" "$_xdays" ${_tmine:+mine} ${_tevery:+every}
     exit $?
   fi
   # kosmos#8214: `task files <project-id|--all>`: each built task's delivered file fingerprinted again HERE, by
@@ -7718,7 +7892,7 @@ cmd_task() {
       # #3861: take `--parent <n>` out wherever it sits (validated above); everything else is
       # still the detail, folded as before.
       # #4887: and `--who <agent>` the same way.
-      local parent="" who="" _arg _next=0 _nextwho=0 _nextdone=0 dones="" addm=""
+      local parent="" who="" _arg _next=0 _nextwho=0 _nextdone=0 dones="" addm="" pieces="" _piecing="" _pline _pn=0 _pold=""
       detail=""
       # #5152: each --done check, JSON-escaped as it is read (_task_check_json).
       for _arg in "$@"; do
@@ -7729,9 +7903,27 @@ cmd_task() {
         if [ "$_apast" = 0 ] && [ "$_arg" = "--parent" ]; then _next=1; continue; fi
         if [ "$_apast" = 0 ] && [ "$_arg" = "--who" ]; then _nextwho=1; continue; fi
         if [ "$_apast" = 0 ] && [ "$_arg" = "--add-member" ]; then addm=1; continue; fi   # kosmos#8501
+        if [ "$_apast" = 0 ] && [ "$_arg" = "--pieces-stdin" ]; then _piecing=1; continue; fi   # kosmos#9521
         if [ "$_apast" = 0 ] && [ "$_arg" = "--done" ]; then _nextdone=1; continue; fi
         detail="${detail:+$detail }$_arg"
       done
+      # kosmos#9521: the pieces, one title per line on stdin; a blank line is no piece. Read as the card list is (a pipe nobody
+      # closes never hangs it). Escaped as a --done check is. At most 50, so a wrong file is refused here, not sent.
+      if [ -n "$_piecing" ]; then
+        local _prc=0; _read_stdin_quiet "$KOSMOS_STDIN_CARDS_QUIET_S" strict || _prc=$?
+        [ "$_prc" -eq 0 ] || _stdin_refused "$_prc" "made" "list of pieces" "Run it again with the list from a file: kosmos task add <project-id> \"<what the task is>\" --pieces-stdin < pieces.txt"
+        while IFS= read -r _pline || [ -n "$_pline" ]; do
+          _pline="${_pline%$'\r'}"
+          [ -n "$(printf '%s' "$_pline" | LC_ALL=C tr -d '[:space:]\001-\037\177')" ] || continue
+          [ "$_pn" -lt 50 ] || { say "That is more than 50 pieces; a task is made with up to 50 at once. Nothing was made."; exit 2; }
+          pieces="${pieces:+$pieces,}\"$(_task_check_json "$_pline")\""; _pn=$((_pn + 1))
+        done <<KOSMOS_PIECES
+$KOSMOS_STDIN_TEXT
+KOSMOS_PIECES
+        [ "$_pn" -gt 0 ] || { say "--pieces-stdin needs at least one piece, one per line, on standard input."; exit 2; }
+        # The request is one argument to curl, and a system caps an argument at about 128 KB; refuse in words instead.
+        [ "${#pieces}" -le 100000 ] || { say "The list of pieces is too long. Nothing was made. Give fewer or shorter pieces."; exit 2; }
+      fi
       # Leading zeros off, so "007" is said back as task 7 (the Windows command does the same).
       if [ -n "$parent" ]; then parent=$(printf '%s' "$parent" | sed 's/^0*//'); parent="${parent:-0}"; fi
       local esc_sentence esc_detail esc_pane esc_who
@@ -7746,7 +7938,7 @@ cmd_task() {
       case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _atok="$KOSMOS_AGENT_TOKEN" ;; esac
       body=$(kosmos_curl "$_bt" "$_atok" -sS -m 15 -X POST "$URL/api/project/$esc_project/tasks" \
         -H 'content-type: application/json' \
-        --data "{\"sentence\":\"$esc_sentence\",\"detail\":\"$esc_detail\",\"from_pane\":\"$esc_pane\"${parent:+,\"parent\":\"$parent\"}${who:+,\"who\":\"$esc_who\"}${addm:+,\"addMember\":true}${dones:+,\"doneWhen\":[$dones]}}" 2>/dev/null) || rc=$?
+        --data "{\"sentence\":\"$esc_sentence\",\"detail\":\"$esc_detail\",\"from_pane\":\"$esc_pane\"${parent:+,\"parent\":\"$parent\"}${who:+,\"who\":\"$esc_who\"}${addm:+,\"addMember\":true}${dones:+,\"doneWhen\":[$dones]}${pieces:+,\"pieces\":[$pieces]}}" 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || { say_unreached "add that task" "$rc" write; exit 1; }
       # Success is the board's own {"task":...} shape (server.js), not merely the absence of
       # {"error":...}: an unexpected 200 (a proxy page, a future response shape) must NOT read as done.
@@ -7769,6 +7961,12 @@ cmd_task() {
           # kosmos#8501: --add-member put the agent on the project first; the board says so with addedMember.
           case "$body" in *'"addedMember":"'*) say "${_for:-The agent} was not on ${project:-the project}, so Kosmos added it to the project first. See who is on it with: kosmos project show ${project:-<project-id>}" ;; esac
           say "Task${_num:+ $_num} added to ${project:-the project}${parent:+, under task $parent}${_for:+, for $_for}. See it with: kosmos task list ${project:-<project-id>}"
+          # kosmos#9521: the pieces as the board made them; a board too old to know them made only the task, so say that.
+          if [ -n "$_piecing" ]; then
+            local _pl; _pl=$(printf '%s' "$body" | sed -n 's/.*"pieces":\[\([0-9,]*\)\].*/\1/p')
+            if [ -n "$_pl" ]; then say "With $(printf '%s' "$_pl" | tr ',' '\n' | grep -c .) pieces under it: tasks $(printf '%s' "$_pl" | sed 's/,/, /g').${_for:+ All for $_for.}"
+            else _pold=1; say "This board is too old for --pieces-stdin: only the task was made, and no pieces. Add each with: kosmos task add ${project:-<project-id>} \"<piece>\" --parent ${_num:-<task-number>}"; fi
+          fi
           # #5376: with no --who the task is given to nobody, and the board's Assigner may later hand it to an idle agent
           # on the project, which read as Kosmos guessing. Say so, only when the board's answer says nobody ("who":null
           # as the task's first who), never when a name was there but unreadable (_for empty for that reason too).
@@ -7782,6 +7980,7 @@ cmd_task() {
           say "Kosmos refused that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when adding that task."; exit 1 ;;
       esac
+      [ -z "${_pold:-}" ] || exit 1   # kosmos#9521: a board too old for the pieces made half of what was asked
       ;;
     assign)
       # #4914: give a task to an agent, to the caller (me), or to nobody. The board picks the part (the only one, or
@@ -9085,8 +9284,9 @@ cmd_agent() {
         || { say "Kosmos could not find its own runtime to print this."; exit 1; }
       exit 0 ;;
     ''|help|-h|--help)
-      say "Usage: kosmos agent <list|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>"
+      say "Usage: kosmos agent <list|check|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>"
       say "  kosmos agent list                               every agent on this board, its role, whether it is running, its model as its card shows it, and any unsent text or long tool call (Claude agents only), stalled delivery or restart loop Kosmos has seen, and, for one whose state Kosmos cannot tell, why"
+      say "  kosmos agent check [--wait <seconds>]           for an agent: ask every other running agent to answer, and say who did and who did not (each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)"
       say "  kosmos agent create \"<name>\" <role> [\"<why>\"]   make an agent for the person, after they confirm"
       say "  kosmos agent create \"<name>\" --new-role \"<label>\" --from <file> [\"<why>\"]"
       say "                                                  make one with a role you wrote, when none fits"
@@ -9223,6 +9423,18 @@ cmd_agent() {
       # Review 5: a word after the last one read (`create N worker why --model opus`) was silently dropped.
       _no_more_words "agent create" "$_max" "Usage: kosmos agent create \"<name>\" <role> [\"<why>\"]   (or --new-role \"<label>\" --from <file> [\"<why>\"])" "$@" ;;
     list) _no_more_words "agent list" 0 "Usage: kosmos agent list" "$@" ;;
+    check)
+      # kosmos#9496. The range is engine/answercheck.js waitSeconds's; the node that reads the answer asks it.
+      local KOSMOS_CHECK_USAGE='Usage: kosmos agent check [--wait <seconds>]   (10 to 600; 90 when not given)' _ckwait=""
+      case "${1:-}" in
+        --wait) [ -n "${2:-}" ] || { say "$KOSMOS_CHECK_USAGE"; exit 2; }; _ckwait="$2"; shift 2 ;;
+        --wait=*) _ckwait="${1#--wait=}"; [ -n "$_ckwait" ] || { say "$KOSMOS_CHECK_USAGE"; exit 2; }; shift ;;
+      esac
+      _no_more_words "agent check" 0 "$KOSMOS_CHECK_USAGE" "$@"
+      case "${_ckwait:-90}" in *[!0123456789]*|?????*) say "$KOSMOS_CHECK_USAGE"; exit 2 ;; esac
+      _ckwait=$((10#${_ckwait:-90}))
+      if [ "$_ckwait" -lt 10 ] || [ "$_ckwait" -gt 600 ]; then say "$KOSMOS_CHECK_USAGE"; exit 2; fi
+      set -- "$_ckwait" ;;
     roles)
       case "${1:-}" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "agent roles" "Usage: kosmos agent roles [<word>]" "$1" target ;; esac
       _no_more_words "agent roles" 1 "Usage: kosmos agent roles [<word>]" "$@" ;;
@@ -9231,7 +9443,7 @@ cmd_agent() {
       # A role is reused by its file, so an existing one is never replaced (a second role with the same short name).
       if [ "${1:-}" = "--to" ] && [ -e "$2" ]; then say "$2 already exists, and it may hold another role. Pick another name, or move it first."; exit 2; fi ;;
     *)
-      _unknown_sub agent "$sub" ", " list create roles role-draft instructions-add move restart model remove delete-leftovers
+      _unknown_sub agent "$sub" ", " list check create roles role-draft instructions-add move restart model remove delete-leftovers
       _kosmos_agent_list_hint "$sub"
       exit 2 ;;
   esac
@@ -9243,6 +9455,7 @@ cmd_agent() {
       restart) say_not_up "nothing can be restarted" ;;
       model) say_not_up "it cannot read or change a model" ;;
       list) say_not_up "it cannot list the agents" ;;
+      check) say_not_up "no agent can be asked" ;;
       *) say_not_up "an agent cannot be made" ;;
     esac
     exit 1
@@ -9266,6 +9479,49 @@ cmd_agent() {
       printf '%s' "$body" | CL_MOD="$(kosmos_engine_module clilists)" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(1)}if(!j||!Array.isArray(j.agents))process.exit(1);const r=require(process.env.CL_MOD).agentLines(j.agents,j.partial===true);console.log(r.lines.join("\n"));process.exitCode=r.code})' \
         || { say "Kosmos gave an answer we could not read when listing the agents."; exit 1; }
       ;;
+    check)
+      # kosmos#9496: the board asks every other running agent, and this reads what happened every 3 s until all have
+      # answered (or cannot) or the wait is over. engine/answercheck.js has the words and the exit code, for both CLIs.
+      local _ckid _ckpane _ckend _ckerr _ckout=""
+      [ -f "$(kosmos_engine_module answercheck).js" ] || { say "Kosmos could not find its own check reader; this install looks incomplete."; exit 1; }   # before any agent is asked
+      _ckpane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
+      body=$(printf '{"from_pane":"%s"}' "$_ckpane" | kosmos_curl "$_bt" "$_rtok" -sS -m 25 -X POST "$URL/api/agents/check" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
+      if [ "$rc" -eq 28 ]; then say "Kosmos was slow to answer. The check may have started: wait a minute before trying again."; exit 3; fi
+      if [ "$rc" -ne 0 ]; then say_unreached "start the check" "$rc"; exit 1; fi
+      _ckid=$(printf '%s' "$body" | sed -n 's/.*"id":"\(c[0123456789abcdef]*\)".*/\1/p')
+      case "$body" in '{"wrongWorld":true'*) say "Your Kosmos is not the one open right now, so that could not be done. Try again once it is open."; exit 1 ;; esac
+      if [ -z "$_ckid" ]; then
+        _ckerr=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+        say "Kosmos did not start the check: ${_ckerr:-it did not say why}."
+        token_refused_hint "$_rtok" "$body"
+        exit 1
+      fi
+      local _ckn _ckstale=""
+      _ckn=$(printf '%s' "$body" | sed -n 's/.*"asked":\([0123456789]*\).*/\1/p')
+      if [ "$_ckn" = 1 ]; then say "Asking 1 running agent to answer; waiting up to $1 s."; else say "Asking $_ckn running agents to answer; waiting up to $1 s."; fi
+      _ckend=$(( $(date +%s) + $1 ))
+      while :; do
+        sleep 3
+        rc=0
+        body=$(printf '{"id":"%s","from_pane":"%s"}' "$_ckid" "$_ckpane" | kosmos_curl "$_bt" "$_rtok" -sS -m 15 -X POST "$URL/api/agents/check/status" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
+        [ "$rc" -eq 0 ] || body=""
+        _ckstale=1
+        case "$body" in
+          '{"ok":true,'*) _ckout="$body"; _ckstale="" ;;
+          '{"wrongWorld":true'*) say "Your Kosmos is not the one open right now, so that could not be done. Try again once it is open."; exit 1 ;;   # the open Kosmos changed while this waited
+          '{"error":"there is no answer check'*)
+            say "Kosmos no longer has this check (a restart of the board forgets it), so who answered is not known. Run it again."; exit 1 ;;
+        esac   # anything else (the board busy or restarting) is asked again until the wait is over
+        case "$_ckout" in *'"done":true'*) break ;; esac
+        [ "$(date +%s)" -lt "$_ckend" ] || break
+      done
+      if [ -z "$_ckout" ]; then say "Kosmos did not answer while waiting, so who answered is not known."; exit 1; fi
+      [ -z "$_ckstale" ] || say "Kosmos stopped answering while this waited, so this is what it last said:"
+      local _ckrc=0
+      printf '%s' "$_ckout" | AC_MOD="$(kosmos_engine_module answercheck)" AC_WAIT="$1" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(3)}if(!j||!Array.isArray(j.agents))process.exit(3);const r=require(process.env.AC_MOD).lines(j.agents,process.env.AC_WAIT,j.stopped);console.log(r.lines.join("\n"));process.exitCode=r.code?4:0})' 2>/dev/null || _ckrc=$?
+      # 4 is "not every agent answered", said by the reader; anything else is an answer it could not read.
+      [ "$_ckrc" -eq 0 ] || [ "$_ckrc" -eq 4 ] || { say "Kosmos gave an answer we could not read when checking the agents."; exit 1; }
+      [ "$_ckrc" -eq 0 ] || exit 1 ;;
     roles)
       # ?catalogue=1: listing the roles asks for the downloaded ready-made ones too, as the picker does (#4632).
       # -m 25: the board may be downloading (up to 8 s, 16 s when it retries past the caches).
@@ -9866,6 +10122,7 @@ case "${1:-}" in
   fingerprint) shift; cmd_fingerprint "$@" ;;   # kosmos#6849
   preview) shift; cmd_preview "$@" ;;   # kosmos#9218
   inbox)   shift; cmd_inbox "$@" ;;
+  find)    shift; cmd_find "$@" ;;   # kosmos#9488
   file-notices) shift; cmd_file_notices "$@" ;;
   away) shift; cmd_away "$@" ;;
   connections) shift; _how_hint connections "$@"; cmd_connections "$@" ;;

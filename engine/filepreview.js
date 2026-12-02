@@ -100,7 +100,8 @@ function readHead(got, max) {
 /* kosmos#8637 (review 9): later pages across the WHOLE cache, so CACHE_KEEP folders times KEEP_PAGES pages cannot
    grow it forty-fold. The oldest drawn go first; a first page or a count is never removed here. */
 const LATER_PAGES_KEEP = 400;
-function pruneLaterPages() {
+const ZOOM_PAGES_KEEP = 40;   // kosmos#9470: the zoom's larger pictures, counted apart so they never push out a plain page
+function pruneLaterPages(pattern = /^[0-9a-f]{32}-p\d+\.png$/, keep = LATER_PAGES_KEEP) {
   const CACHE = cacheDir();
   let dirs = [];
   try { dirs = fs.readdirSync(CACHE, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(CACHE, e.name)); } catch { return; }
@@ -109,15 +110,15 @@ function pruneLaterPages() {
     let names = [];
     try { names = fs.readdirSync(d); } catch { continue; }
     for (const n of names) {
-      if (!/^[0-9a-f]{32}-p\d+\.png$/.test(n)) continue;
+      if (!pattern.test(n)) continue;
       let t = 0;
       try { t = fs.statSync(path.join(d, n)).mtimeMs; } catch { continue; }
       pages.push({ f: path.join(d, n), t });
     }
   }
-  if (pages.length <= LATER_PAGES_KEEP) return;
+  if (pages.length <= keep) return;
   pages.sort((a, b) => a.t - b.t);
-  for (const { f } of pages.slice(0, pages.length - LATER_PAGES_KEEP)) { try { fs.rmSync(f, { force: true }); } catch { /* next time */ } }
+  for (const { f } of pages.slice(0, pages.length - keep)) { try { fs.rmSync(f, { force: true }); } catch { /* next time */ } }
 }
 function prune() {
   let ents;
@@ -178,7 +179,8 @@ async function preview(folder, name, where, opts) {
      and, when asked (the viewer's HEAD), the page count (<hash>.pages). Page 1 is drawn as before. */
   const page = opts && opts.page !== undefined ? opts.page : 1;
   if (!Number.isInteger(page) || page < 1) return { ok: false, because: 'there is no such page' };
-  if (page > 1) return laterPage(got, dir, hash, page, opts && opts.owner);
+  const zoom = !!(opts && opts.zoom === true);   // kosmos#9470: the page at the zoom's size, page 1 too
+  if (page > 1 || zoom) return laterPage(got, dir, hash, page, opts && opts.owner, zoom);
   /* The viewer's HEAD asks only for the count, at the same moment as its GET draws page 1: drawing page 1 here too
      would copy the file and run Quick Look twice (review 1). So a count-only ask counts and draws nothing, and its 200
      says nothing about whether page 1 can be drawn (the GET answers that). */
@@ -227,7 +229,7 @@ function dropOtherStamps(dir, hash) {
   let names = [];
   try { names = fs.readdirSync(dir); } catch { return; }
   for (const n of names) {
-    if (!/\.(png|pages)$/.test(n) || n.startsWith(hash + '.') || n.startsWith(hash + '-p')) continue;
+    if (!/\.(png|jpg|pages)$/.test(n) || n.startsWith(hash + '.') || n.startsWith(hash + '-p')) continue;
     try { fs.rmSync(path.join(dir, n), { force: true }); } catch { /* next time */ }
   }
 }
@@ -266,33 +268,36 @@ async function pageCount(got, dir, hash, owner) {
 }
 /* kosmos#8637: page `page` (2 or more) of the PDF, as { ok, type, bytes, pages } or { ok: false, because }. A page past
    the end, or a count that cannot be read, is no such page. */
-async function laterPage(got, dir, hash, page, owner) {
+async function laterPage(got, dir, hash, page, owner, zoom) {
   if (!pdfpages.available()) return { ok: false, because: 'this computer cannot draw that page' };
   const pages = await pageCount(got, dir, hash, owner);
   if (!pages || page > pages) {
     try { fs.rmdirSync(dir); } catch { /* not empty (this file's first page is there), or never made */ }
     return { ok: false, because: 'there is no such page' };
   }
-  const out = path.join(dir, hash + '-p' + page + '.png');
+  const out = path.join(dir, hash + '-p' + page + (zoom ? 'z.jpg' : '.png'));
   if (!fs.existsSync(out)) {
+    if (zoom && pdfpages.failedRecently(out)) return { ok: false, because: 'this computer could not draw that page' };
     const made = await withPrivateCopy(got, dir, async (copy) => {
       dropOtherStamps(dir, hash);
       // pdfpages.render draws to a temporary name beside `out` and renames it into place whole (a picture that can
       // always be drawn again, so a move, like the first page's, not a flushed save).
-      if (!(await pdfpages.render(copy, page - 1, out))) return false;
-      pdfpages.keepNewestPages(dir, new RegExp('^' + hash + '-p\\d+\\.png$'));
+      if (!(await pdfpages.render(copy, page - 1, out, zoom ? pdfpages.ZOOM_SIDE : pdfpages.PAGE_SIDE))) return false;
+      if (zoom) { pdfpages.keepNewestPages(dir, new RegExp('^' + hash + '-p\\d+z\\.jpg$'), pdfpages.ZOOM_KEEP); pruneLaterPages(/^[0-9a-f]{32}-p\d+z\.jpg$/, ZOOM_PAGES_KEEP); }
+      else pdfpages.keepNewestPages(dir, new RegExp('^' + hash + '-p\\d+\\.png$'));
       pruneLaterPages();
       noteSource(dir, got.target, owner);   // #5254: so sweep can tell when the PDF goes
       return true;
     });
     if (made !== true) {
+      if (zoom && !(made && made.ok === false)) pdfpages.noteFailed(out);   // the drawing failed; a file that could not be read just now is not remembered
       try { fs.rmdirSync(dir); } catch { /* not empty, or already gone */ }
       return made && made.ok === false ? made : { ok: false, because: 'this computer could not draw that page' };
     }
     prune();
     sweep();   // #5254
   }
-  try { return { ok: true, type: 'image/png', bytes: fs.readFileSync(out), pages }; } catch { return { ok: false, because: 'this computer could not draw that page' }; }
+  try { return { ok: true, type: zoom ? 'image/jpeg' : 'image/png', bytes: fs.readFileSync(out), pages }; } catch { return { ok: false, because: 'this computer could not draw that page' }; }
 }
 
 /* #5254: a cached first page goes when its PDF, its project or its agent goes, not only when 200 newer renders push it

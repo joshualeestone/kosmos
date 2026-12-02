@@ -41,17 +41,31 @@ const SCRIPT = [
   "  if (argv.length < 3) return 'pages ' + n;",
   '  const i = parseInt(argv[1], 10);',
   "  if (!(i >= 0 && i < n)) return 'ERR range';",
-  '  const img = doc.pageAtIndex(i).thumbnailOfSizeForBox($.NSMakeSize(1024, 1024), $.kPDFDisplayBoxMediaBox);',
+  // kosmos#9470: the zoom's larger picture. Two sizes only; anything else is the plain one.
+  "  const side = argv[3] === '4096' ? 4096 : 1024;",
+  '  const img = doc.pageAtIndex(i).thumbnailOfSizeForBox($.NSMakeSize(side, side), side === 4096 && i === 0 ? $.kPDFDisplayBoxCropBox : $.kPDFDisplayBoxMediaBox);',
+  // ^ page 1's plain picture is Quick Look's, which draws the CropBox (measured: 739 x 1024 for a 468 x 648 crop of a Letter
+  //   page); the later pages' plain pictures are the MediaBox's. The larger one shows the same part of the page.
   "  if (!img || img.isNil()) return 'ERR draw';",
   '  const rep = $.NSBitmapImageRep.imageRepWithData(img.TIFFRepresentation);',
-  '  const png = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $());',
+  '  const png = side === 4096 ? rep.representationUsingTypeProperties($.NSBitmapImageFileTypeJPEG, $({ NSImageCompressionFactor: 0.82 })) : rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $());',
   // Not atomically: an atomic write goes through a folder the sandbox refuses, and render() renames into place itself.
   "  if (!png || png.isNil() || !png.writeToFileAtomically(argv[2], false)) return 'ERR write';",
   "  return 'ok ' + n;",
   '}',
 ].join('\n');
 
-/* The test seam: { count(file) -> number|null, render(file, index, out) -> boolean }, synchronous. */
+/* kosmos#9470: a page for the viewer's zoom. Measured on this card: 3165 x 4096 from a Letter page in 0.2 s and under 1 MB for
+   a page of text, its letters drawn at that size rather than stretched.
+   A JPEG: a page of pure noise is 14 MB as a PNG and 5 MB as this; a page of text is about 1 MB either way. */
+const PAGE_SIDE = 1024;
+const ZOOM_SIDE = 4096;
+/* Past the first it is not kept, and the viewer keeps the page it has; at most the second many are kept per PDF: each is
+   several times a plain page. */
+const ZOOM_MAX_BYTES = 16 * 1024 * 1024;
+const ZOOM_KEEP = 8;
+
+/* The test seam: { count(file) -> number|null, render(file, index, out, side) -> boolean }, synchronous. */
 let seam = null;
 function setImplForTest(impl) { seam = impl && typeof impl === 'object' ? impl : null; }
 function available() { return seam !== null || process.platform === 'darwin'; }
@@ -121,23 +135,24 @@ function moveInto(from, out) {
 
 /* Two requests for one page share one drawing (as attachments.renderPdf does). */
 const drawing = new Map();
-/** Draws page `index` (0-based) of `file` to `out`, through a temporary name renamed into place whole, so a racing
+/** Draws page `index` (0-based) of `file` to `out` at `side` pixels on its long side (1024, or 4096 for the zoom), through a temporary name renamed into place whole, so a racing
     reader never sees half a PNG. Resolves true when `out` exists after. */
-function render(file, index, out) {
+function render(file, index, out, side = PAGE_SIDE) {
   if (drawing.has(out)) return drawing.get(out);
   const p = (async () => {
-    if (!Number.isInteger(index) || index < 0) return false;
+    if (!Number.isInteger(index) || index < 0 || (side !== PAGE_SIDE && side !== ZOOM_SIDE)) return false;
     /* Drawn into a fresh folder in the system's temporary folder (review 9: never beside `out`, where a crash would
        leave it inside an attachment's folder for good), the only folder the sandbox lets PDFKit write, then moved in. */
     let work = null;
     try {
       work = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-pdfpage-'));
       const tmp = path.join(work, 'page.png');
-      if (seam) { try { if (!seam.render(file, index, tmp)) return false; } catch { return false; } }
+      if (seam) { try { if (!seam.render(file, index, tmp, side)) return false; } catch { return false; } }
       else {
         if (process.platform !== 'darwin') return false;
-        if (!/^ok \d+$/.test(await runScript([String(file), String(index), tmp], path.dirname(String(file)), work))) return false;
+        if (!/^ok \d+$/.test(await runScript([String(file), String(index), tmp, String(side)], path.dirname(String(file)), work))) return false;
       }
+      if (side === ZOOM_SIDE && fs.statSync(tmp).size > ZOOM_MAX_BYTES) return false;
       moveInto(tmp, out);
       return fs.existsSync(out);
     } catch { return false; } finally { if (work) { try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* best effort */ } } }
@@ -184,4 +199,7 @@ function pageOf(raw) {
   return /^[1-9]\d{0,4}$/.test(s) ? Number(s) : (s === '' ? 1 : null);
 }
 
-module.exports = { count, render, available, pageOf, keepNewestPages, failedRecently, noteFailed, setImplForTest, MAX_PAGES };
+/** True for the zoom's picture: exactly ?zoom=1. */
+function zoomOf(raw) { return String(raw === undefined || raw === null ? '' : raw) === '1'; }
+
+module.exports = { zoomOf, PAGE_SIDE, ZOOM_SIDE, ZOOM_KEEP, ZOOM_MAX_BYTES, count, render, available, pageOf, keepNewestPages, failedRecently, noteFailed, setImplForTest, MAX_PAGES };

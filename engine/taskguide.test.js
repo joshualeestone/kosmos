@@ -47,7 +47,7 @@ test('kosmos#8735 slice 2: the task guide requires nothing, and carries what mov
   const g = guide.guideText();
   for (const line of ['`kosmos task repeat <project-id> <task-number> daily --at 09:00`', '`kosmos task ran <project-id> <task-number> --unchanged "what it checked"`',
     '`kosmos task edit <project-id> <task-number> --title "<new title>"`', 'If the work is a code fix, commit it, then mark it built with `--commit HEAD` (or the',
-    'If the work is a file, add `--file <path>`: the next agents are sent its fingerprint', '**To see what is still open across every project,** run `kosmos task list --all`']) {
+    'If the work is a file, add `--file <path>`: the next agents are sent its fingerprint', '**To see what is still open in every project you are on,** run `kosmos task list --all`']) {
     assert.ok(g.includes(line), 'the task guide lost: ' + line);
     for (const p of require('./defaults').PLATFORMS) assert.ok(!require('./defaults').blockFor(p).includes(line), p + ': back in the working rules: ' + line);
   }

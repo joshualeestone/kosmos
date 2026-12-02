@@ -515,6 +515,16 @@ enum SignIn {
         }
     }
 
+    /// kosmos#9615: this app only signs in, and Kosmos+ sends no code to an address without an account (so nobody can
+    /// learn which addresses have one). The email and code steps therefore offer every address alike the Kosmos+ page in
+    /// the app's own web view (useWeb), never Safari: there the page knows it is in the app, so it never offers a
+    /// purchase. That its "Create one" sign-up then hands the new sign-in back to the app is read from the page's code
+    /// (signin.html handToApp), not measured. The code-step line gives the typo and spam check first, as the board's own
+    /// sign-up link does (web/index.html, "Nothing yet? Check the address above for a typo, and look in spam.").
+    static let newHere = "New to Kosmos+? Make your account"
+    static let newHereNote = "It opens the Kosmos+ sign-in page here in the app. Choose Create one there."
+    static let noCodeWithoutAccount = "No code yet? Check the address for a typo, and look in spam. Codes go only to addresses with a Kosmos+ account."
+
     static let webForCompany = "This continues on the Kosmos+ sign-in page, where your company's own sign-in opens."
     static let webForSetup = "Your account needs its second sign-in step set up first. That continues on the sign-in page."
     static let webForKey = "This iPhone could not prove its key to Kosmos+, so this continues on the sign-in page."

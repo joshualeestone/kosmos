@@ -146,6 +146,11 @@ test('a screen we do not recognise is unknown, and carries what it said', () => 
   assert.match(got.tail, /entirely new/);
 });
 
+test('kosmos#9469: the short sign-in link Claude Code 2.1.332 prints is the link the page offers', () => {
+  const link = 'https://claude.ai/oauth/authorize?z-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  assert.equal(connect.extractOauthUrl("Opening browser to sign in…\nIf the browser didn't open, visit:\n" + link + '\nPaste code here if prompted > '), link);
+});
+
 test('the wrapped OAuth URL is reassembled whole', () => {
   const url = connect.extractOauthUrl(SCREEN_PASTE);
   assert.ok(url.startsWith('https://claude.com/cai/oauth/authorize?'), url);
@@ -3425,4 +3430,61 @@ test('#5419: the real (unseamed) no-tmux check: true on a Linux host with no tmu
   create.linuxTmuxBin = () => '/usr/bin/tmux';
   runners.isRunnable = (f) => (f === '/usr/bin/tmux' ? true : f === '/nowhere/tmux-real' ? false : origRunnable(f));
   assert.equal(connect.tmuxMissingForSignin('linux'), false, 'CONTROL: a found tmux is not missing');
+});
+
+/* kosmos#9604: the board runs as launchd Interactive, and a detached child keeps that class. The sign-in's tmux
+   server must therefore be its own, never the shared one the agents' sessions join. Each of the four kinds of call
+   (start, read, type, end) must be seen, and each names the sign-in's own socket. */
+driverTest('#9604: every sign-in tmux call runs on the sign-in\'s own server, not the shared one', async () => {
+  const term = fakeTerminal();
+  const seen = [];
+  connect.setRunner((file, args, opts) => { seen.push({ cmd: args[0], socket: opts && opts.tmuxSocket }); return term.runner(file, args, opts); });
+  connect.setDryRun(false);
+  await connect.start({});
+  await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE, 5000);
+  assert.equal(connect.submitCode('abCD1234#efGH5678').ok, true);
+  await until(() => term.all.some((a) => a[0] === 'send-keys' && a.includes('-l')), 5000);
+  const killsBefore = term.killed;
+  await connect.cancel().catch(() => {});
+  await until(() => term.killed > killsBefore, 5000);   // cancel's own kill, not the leftover one before the start
+  const kinds = ['new-session', 'capture-pane', 'send-keys', 'kill-session'];
+  const tmuxCalls = seen.filter((c) => kinds.includes(c.cmd));
+  for (const k of kinds) assert.ok(tmuxCalls.some((c) => c.cmd === k), `no ${k} was made, so that path went unchecked`);
+  const want = require('./tmuxsignin').homeSocket('kosmos-signin-', 'AGENT_WORKFORCE_CONNECT_SIGNIN_SOCKET');
+  for (const c of tmuxCalls) assert.equal(c.socket, want, `${c.cmd} ran on another tmux server (socket ${c.socket})`);
+});
+
+test('#9604: the socket goes in front of the subcommand, and only when one is named', () => {
+  assert.deepEqual(connect.tmuxArgv(['capture-pane', '-p'], { tmuxSocket: 'kosmos-signin-abc' }),
+    ['-f', '/dev/null', '-L', 'kosmos-signin-abc', 'capture-pane', '-p']);
+  assert.deepEqual(connect.tmuxArgv(['capture-pane', '-p'], {}), ['capture-pane', '-p'], 'a call with no socket named gained one');
+  assert.deepEqual(connect.tmuxArgv(['capture-pane', '-p'], undefined), ['capture-pane', '-p']);
+});
+
+/* #9604: run() itself puts the socket in front (every other test stops at the runner seam above it). A fake program
+   call records what run() hands it; nothing real is started. */
+test('#9604: run() hands the program the socket in front of the subcommand', async () => {
+  const seen = [];
+  connect.setRunner(null);
+  connect.setExecForTests((file, argv, opts, cb) => { seen.push(argv); setImmediate(() => cb(null, '', '')); return {}; });
+  connect.setDryRun(false);
+  try {
+    assert.equal((await connect.runForTests('/nowhere/tmux', ['capture-pane', '-p'], { tmuxSocket: 'kosmos-signin-t' })).ok, true);
+    await connect.runForTests('/nowhere/tmux', ['capture-pane', '-p'], {});
+    assert.deepEqual(seen, [['-f', '/dev/null', '-L', 'kosmos-signin-t', 'capture-pane', '-p'], ['capture-pane', '-p']]);
+  } finally {
+    connect.setDryRun(true);
+    connect.setExecForTests(null);
+  }
+});
+
+/* #9604: taking the program-call seam away re-arms dry-run in any teardown order, as setRunner(null) does. */
+test('#9604: dropping the exec seam first still leaves nothing able to run for real', async () => {
+  connect.setRunner(null);
+  connect.setExecForTests(() => { throw new Error('the fake ran after it was taken away'); });
+  connect.setDryRun(false);
+  connect.setExecForTests(null);   // the "wrong" order: the seam goes before dry-run is turned back on
+  assert.throws(() => connect.setDryRun(false), /refusing to leave dry-run/);
+  const got = await connect.runForTests('/bin/echo', ['x'], {});
+  assert.equal(got.dryRun, true, 'run() executed a real program after the seam was taken away');
 });

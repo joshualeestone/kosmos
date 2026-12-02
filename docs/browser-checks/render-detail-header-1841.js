@@ -183,9 +183,17 @@ function chk(ok, label, extra) {
       'Part 5 (#3385 follow-up): a long name that can fit above the floor fits whole (no ellipsis); only a name past the floor is cut', JSON.stringify(shrink));
     /* #3385 follow-up: on a phone the Talk view draws the name at a fixed 1.125rem, which overrode the
        fit, so a long name was cut at 18px. It shrinks there too now, and a short one keeps 18px. */
-    await page.setViewportSize({ width: 412, height: 900 });
-    await page.waitForTimeout(300);
-    const phone = await page.evaluate(async () => {
+    // kosmos#9608 2b: a phone is narrow AND touch, so this part opens its own touch page at 412 px (a 412 px window with a
+    // mouse keeps the desktop layout and the rail, not the phone Talk header).
+    const pp = await browser.newPage({ viewport: { width: 412, height: 900 }, hasTouch: true });
+    pp.on('pageerror', (e) => errs.push(e.message));
+    await pp.goto(URL, { waitUntil: 'networkidle' });
+    await pp.evaluate(() => { const fr = document.getElementById('firstrun'); if (fr && !fr.hidden && typeof frClose === 'function') frClose(); });
+    await pp.waitForSelector('[data-agent="beatrix"]', { timeout: 8000 });
+    await pp.click('[data-agent="beatrix"]');
+    await pp.waitForSelector('#panel-detail:not([hidden])');
+    await pp.waitForTimeout(300);
+    const phone = await pp.evaluate(async () => {
       const el = document.getElementById('d-name');
       const real = LAST[0];
       showTab('agents');
@@ -209,7 +217,7 @@ function chk(ok, label, extra) {
       const shortPx = parseFloat(getComputedStyle(el).fontSize);
       return { talk, longPx, longCut, shortPx, talkVar, profVar, profCut, backCut, backVar };
     });
-    await page.setViewportSize({ width: 1400, height: 950 });
+    await pp.close();
     await page.waitForTimeout(300);
     chk(phone.talk && phone.longCut === false && phone.longPx < 18 && phone.shortPx === 18,
       'Part 5 (#3385 follow-up): on a phone Talk view a long name shrinks to fit (no ellipsis) and a short one keeps the compact 18px', JSON.stringify(phone));

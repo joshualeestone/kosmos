@@ -399,6 +399,63 @@ function recordBy(rule, at, now = Date.now()) {
   return by > now && by > at ? by : null;
 }
 
+/* The card: a task on hold misses nothing, and nor does a task in a paused or archived project (projectPaused and
+   projectArchived, as tasks.allTasks and the projects list set them): Kosmos neither nudges about nor hands out any of
+   them (#4771), as repeatdue and missedtell skip them. */
+function restingOf(t) {
+  return Boolean(t && (t.onHold === true || t.projectPaused === true || t.projectArchived === true));
+}
+/* kosmos#9655 (feedback: a daily task's next run kept moving forward while days passed with no run, and nothing on the
+   task said so): one sentence for the missed runs, said from the last run, printed by `kosmos task show`.
+   "The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen." With one miss: "The last run was yesterday at 9am; the run
+   due today at 9am did not happen." With no run under this rule yet (none, or one made before the rule was set): "No run
+   yet; 3 scheduled runs did not happen, the latest due today at 9am." '' when nothing is missed. It says only that the runs
+   did not happen. Slice B: `downs` are the times Kosmos was not running (engine/boardup.js, as ms pairs); missed runs due
+   in them are said as such ("2 of them due while Kosmos was not running"). Nothing else about why is known here. */
+function missedLine(t, now = Date.now(), downs = []) {
+  if (restingOf(t)) return '';
+  const missed = missedRuns(t, now);
+  if (!missed || !(missed.count >= 1)) return '';
+  const many = (missed.more ? 'more than ' : '') + missed.count + ' scheduled runs';
+  const latest = whenWords(missed.lastAt, now);
+  /* Slice B: the missed slots inside each down time, newest down time first, from the same first slot and grace that
+     missedRuns counts from. Each down time is found by seeking to it (nextAfter), not by walking every missed slot, so a
+     recent one is seen even past the count's cap. At most MISSED_CAP different slots are counted; past that, "at least". */
+  const grace = missGraceFor(t.repeat);
+  const first = firstUnanswered(t, now);
+  const offSet = new Set();
+  let capped = false;
+  const newestFirst = (downs || []).filter((d) => d && Number.isFinite(d.from) && Number.isFinite(d.to)).sort((a, b) => b.to - a.to);
+  let steps = 0;   // overlapping down times re-walk slots already counted, so the walk itself is bounded too
+  for (const d of first === null ? [] : newestFirst) {
+    if (d.to < first) break;   // newest first: nothing older can hold a missed slot
+    for (let slot = d.from <= first ? first : nextAfter(t.repeat, d.from - 1); slot !== null && slot <= d.to && slot + grace <= now; slot = nextAfter(t.repeat, slot)) {
+      if ((steps += 1) > 4 * MISSED_CAP) { capped = true; break; }
+      if (offSet.has(slot)) continue;   // down times that overlap name a slot once
+      if (offSet.size >= MISSED_CAP) { capped = true; break; }
+      offSet.add(slot);
+    }
+    if (capped) break;
+  }
+  const off = [...offSet];
+  const single = missed.count === 1 && !missed.more;
+  /* The words name the due time, not a cause: a down time is looked up at the slot itself, so Kosmos may have been back
+     inside the grace, or gone just after it. */
+  const offWords = !off.length ? '' : single ? '; Kosmos was not running when it was due'
+    : off.length === missed.count && !missed.more && !capped ? ', all due while Kosmos was not running'
+      : ', ' + (capped ? 'at least ' : '') + off.length + ' of them due while Kosmos was not running';
+  const lastRun = Date.parse(t.lastRunAt || '');
+  const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
+  const ranUnderRule = Number.isFinite(lastRun) && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom);
+  if (!ranUnderRule) {
+    return single ? 'No run yet; the run due ' + latest + ' did not happen' + offWords + '.'
+      : 'No run yet; ' + many + ' did not happen' + offWords + ', the latest due ' + latest + '.';
+  }
+  const since = 'The last run was ' + whenWords(lastRun, now) + '; ';
+  return single ? since + 'the run due ' + latest + ' did not happen' + offWords + '.'
+    : since + many + ' since then did not happen' + offWords + '.';
+}
+
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
    own time), one derivation for every route that hands tasks to the page (/api/tasks and the projects list). A closed
    task has no next run. */
@@ -411,9 +468,14 @@ function fieldsOf(t, now = Date.now()) {
   const grace = missGraceFor(t.repeat);
   const pending = nextAfter(t.repeat, now - grace);
   if (pending !== null) out.repeatMissAfter = pending + grace;
-  /* slice 2: the missed runs, in the board's own time like the next run. */
-  const missed = missedRuns(t, now);
+  /* slice 2: the missed runs, in the board's own time like the next run. kosmos#9655: none on a task on hold or in a paused project, as missedLine. */
+  const missed = restingOf(t) ? null : missedRuns(t, now);
   if (missed) Object.assign(out, { repeatMissed: missed.count, repeatMissedMore: missed.more, repeatMissedAt: missed.lastAt, repeatMissedWords: whenWords(missed.lastAt, now) });
+  /* kosmos#9655: the same runs as one sentence from the last run (missedLine), for `kosmos task show`. */
+  let downs = [];
+  try { downs = require('./boardup').downs(now); } catch { downs = []; }   // slice B: best effort, a courtesy in the words
+  const line = missedLine(t, now, downs);
+  if (line) out.repeatMissedLine = line;
   return out;
 }
 
@@ -562,4 +624,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
+module.exports = { missedLine, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };

@@ -91,10 +91,25 @@ function version() {
     which lasts, because every install and update rewrites the board's launchd job with a fixed list of
     variables and so drops the variable. The old preview marker (muse-preview-on) is no longer read. */
 function enabled(platform = process.platform) {
-  if (platform !== 'darwin') return false;
+  // kosmos#5953 slice 5: Windows is built, and needs its own switch as well (windowsSwitchOn, below); the ways off apply too.
+  if (platform === 'win32') { if (!windowsSwitchOn()) return false; }
+  else if (platform !== 'darwin') return false;
   if (/^(0|false|off|no)$/i.test(String(process.env.AGENT_WORKFORCE_MUSE || '').trim())) return false;
   // An unreadable data folder leaves it on: on is the default, and the marker is only ever a way off.
   try { return !fs.existsSync(offMarker()); } catch { return true; }
+}
+/* kosmos#5953 slice 5 (Homer's design, as Antigravity's was, #3568): the Windows switch, OFF by default until a real Meta
+   sign-in and turn are proven on a served build on a Windows computer. On for one computer with
+   AGENT_WORKFORCE_MUSE_WINDOWS=1 (or true, on, yes; 0, false, off or no turns it off and wins over the file), or with a
+   file named muse-windows-on in the Kosmos data folder (store.ROOT; on Windows %APPDATA%\Kosmos), read on every check.
+   It adds to the ways off above (AGENT_WORKFORCE_MUSE=0, the muse-off file), never replaces them. The Mac never reads it. */
+const WINDOWS_SWITCH_ENV = 'AGENT_WORKFORCE_MUSE_WINDOWS';
+const WINDOWS_SWITCH_FILE = 'muse-windows-on';
+function windowsSwitchOn() {
+  const v = String(process.env[WINDOWS_SWITCH_ENV] || '').trim();
+  if (/^(1|true|on|yes)$/i.test(v)) return true;
+  if (/^(0|false|off|no)$/i.test(v)) return false;
+  try { return fs.statSync(path.join(require('./store').ROOT, WINDOWS_SWITCH_FILE)).isFile(); } catch { return false; }
 }
 /* Read on every check, store.ROOT at call time (the AGENT_WORKFORCE_HOME / _DATA seams), as the preview marker was:
    creating or deleting it needs no restart. */
@@ -270,10 +285,13 @@ function markSaveFailed(at = Date.now()) {
   try { fs.rmSync(signedInMarker(), { force: true }); } catch { /* none */ }
   try { record('note', at, { start: at, metaDigest: null, fileUnread: false, kind: 'save' }); return true; } catch { return false; }
 }
-/* Muse's own file store (the file backend, and every non-Mac build): XDG_CONFIG_HOME, else ~/.config. */
+/* Muse's own config folder: XDG_CONFIG_HOME, else ~/.config. kosmos#5953 (Homer's 10-12 build): on Windows every Muse
+   child Kosmos starts is GIVEN this folder (engine/win32muse.js museEnv), because Muse there prefers HOME over USERPROFILE
+   (measured) and a board's HOME is whatever started it; one derivation, so the folder Kosmos reads is the one Muse writes. */
+function configHome() { return process.env.XDG_CONFIG_HOME || path.join(runners.homeDir(), '.config'); }
+/* Muse's own file store (the file backend, and every non-Mac build). */
 function authFile() {
-  const base = process.env.XDG_CONFIG_HOME || path.join(runners.homeDir(), '.config');
-  return path.join(base, 'muse', 'auth.json');
+  return path.join(configHome(), 'muse', 'auth.json');
 }
 
 /** { signedIn, how }: a file check, never a run, never the Keychain, never a value read out.
@@ -325,4 +343,4 @@ const REAL = { runVersion };
 function setRunnerForTests(fn, opts) { if (fn) runVersion = fn; if (opts && opts.hardCapMs) hardCapMs = opts.hardCapMs; if (opts && opts.timeoutMs) timeoutMs = opts.timeoutMs; }
 function resetForTests() { runVersion = REAL.runVersion; hardCapMs = VERSION_HARD_CAP_MS; timeoutMs = VERSION_TIMEOUT_MS; }
 
-module.exports = { installed, version, parseVersion, enabled, offMarker, OFF_MARKER, NOT_INSTALLED_BECAUSE, signedIn, lastSeenWorking, connectionFor, SEEN_FRESH_MS, refused, signinFolder, signedInMarker, eventsFolder, latest, markSignedOut, markTurnSignedIn, markKosmosSignedIn, markSaveFailed, fileAtStart, authFile, VERSION_TIMEOUT_MS, VERSION_HARD_CAP_MS, VERSION_UNKNOWN_BECAUSE, CHECK_FAILED_BECAUSE, setRunnerForTests, resetForTests };
+module.exports = { installed, version, parseVersion, enabled, offMarker, OFF_MARKER, windowsSwitchOn, WINDOWS_SWITCH_ENV, WINDOWS_SWITCH_FILE, NOT_INSTALLED_BECAUSE, signedIn, lastSeenWorking, connectionFor, SEEN_FRESH_MS, refused, signinFolder, signedInMarker, eventsFolder, latest, markSignedOut, markTurnSignedIn, markKosmosSignedIn, markSaveFailed, fileAtStart, authFile, configHome, VERSION_TIMEOUT_MS, VERSION_HARD_CAP_MS, VERSION_UNKNOWN_BECAUSE, CHECK_FAILED_BECAUSE, setRunnerForTests, resetForTests };

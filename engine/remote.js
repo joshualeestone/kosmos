@@ -555,7 +555,7 @@ function secureStateDir() {
 
 /* What read() answers when there is no file, or none it can use: every field at its empty value, in ONE place, so a
    field added to read() cannot be missing from one of the four early answers (kosmos#5995: computer_name was). */
-const blankSettings = (ok) => ({ on: false, relay: '', email: '', denied: {}, device_id: '', past_device_ids: [], vouched: {}, computer_name: null, forget_kept: '', ok });
+const blankSettings = (ok) => ({ on: false, relay: '', email: '', denied: {}, device_id: '', past_device_ids: [], vouched: {}, allowed_from: {}, computer_name: null, forget_kept: '', ok });
 
 /** Off until somebody turns it on. `relay` may be stored here so a
     self-hoster can point at their own relay without an env var. */
@@ -616,6 +616,9 @@ function read() {
     /* kosmos#5786 (b): devices this computer allowed because the browser it opened proved itself (vouchTick), as
        { <device_id>: { at: <seconds>, name } }, for the "connected" notice and the "on this computer" label. */
     vouched: parsed.vouched && typeof parsed.vouched === 'object' && !Array.isArray(parsed.vouched) ? parsed.vouched : {},
+    /* kosmos#9667: devices allowed from a remote session, as { <device_id>: { at: <seconds>, from: <name> } }, newest 50,
+       for the Devices list's "allowed from". */
+    allowed_from: parsed.allowed_from && typeof parsed.allowed_from === 'object' && !Array.isArray(parsed.allowed_from) ? parsed.allowed_from : {},
     /* kosmos#5995: the name the person gave this computer at the Kosmos+ sign-in, when they changed what the field
        showed or cleared it ('' is a choice: send no name of theirs). null when they never did, and then the name comes
        from the computer. Read by thisComputerDeviceName(), the one place every path that names this computer asks. */
@@ -1813,7 +1816,7 @@ async function forgetNow(anyway) {
      federation UI) true for the NEXT account that has not signed in yet -- a leak
      of a member-only feature to a non-member. A real sign-in re-caches the new
      account's standing; until then, unknown -> not a member. */
-  write({ ...r, on: false, standing: '', vouched: {}, forget_kept: '' }, { repair: true });   // kosmos#5786 (b): a forgotten computer keeps no notes
+  write({ ...r, on: false, standing: '', vouched: {}, allowed_from: {}, forget_kept: '' }, { repair: true });   // kosmos#5786 (b): a forgotten computer keeps no notes
   // kosmos#5422: only now, after the repairs above put this process's ids back into remote.json (which keeps them, so
   // the old rows stay this computer's own), is what this process held let go.
   heldIdentity = null;
@@ -2299,8 +2302,9 @@ function forgetPendingSnapshot() {
   // kosmos#5786 (b): the "on this computer" notes belong to the identity they were made under.
   lastVouched = null;
   const cur = read();
-  if (cur.ok !== false && Object.keys(cur.vouched || {}).length) {
-    const w = write({ vouched: {} });
+  // kosmos#9667: and so do the "allowed from" notes.
+  if (cur.ok !== false && (Object.keys(cur.vouched || {}).length || Object.keys(cur.allowed_from || {}).length)) {
+    const w = write({ vouched: {}, allowed_from: {} });
     if (!w.ok) process.stderr.write('kosmos+: could not drop the old identity\'s on-this-computer labels: ' + w.because + '\n');
   }
 }
@@ -2822,7 +2826,9 @@ async function devicesList() {
   const r = parseSaid(await setupRun(deviceArgs('list', null, false)));
   if (!r.ok) return r;
   const list = r.data && Array.isArray(r.data.devices) ? r.data.devices : [];
-  const vouched = read().vouched || {};
+  const settings = read();
+  const vouched = settings.vouched || {};
+  const allowedFrom = settings.allowed_from || {};
   /* #6315: REQUEST_ID here too, so Remove accepts every id shape a request can have. */
   return { ok: true, because: null, data: { devices: list
     .filter((d) => d && REQUEST_ID.test(String(d.device_id || '')))
@@ -2841,12 +2847,33 @@ async function devicesList() {
          the allow it was noted for (removed elsewhere and allowed again by hand, its allowed_at moves on). Ten
          minutes of slack: allowed_at is the coordinator's clock, the note's this computer's. */
       on_this_computer: vouchedFor(vouched, d),
+      // kosmos#9667: the device it was allowed from, when that was a remote session; null otherwise.
+      allowed_from: allowedFromFor(allowedFrom, d),
       /* kosmos#7285 (PigeonPete's sessdevice-7285): EVERY device key holding this id ([] when none; the tunnel leaves
          `keys` out then). One id can be held by several keys, and removing the id deletes every key that holds it
          (devices.rs). A key records at most 16 ids, so a browser's own id can drop off its key's list while its session
          lives on by the key; the cloud machine's own-device guard compares these with x-kosmos-session-key. */
       keys: Array.isArray(d.keys) ? d.keys.filter((k) => typeof k === 'string' && k) : [],
     })) } };
+}
+/* kosmos#9667: as vouchedFor, for the allow it was noted for only (ten minutes of slack between the two clocks). */
+function allowedFromFor(notes, d) {
+  if (!Object.prototype.hasOwnProperty.call(notes, String(d.device_id))) return null;
+  const n = notes[String(d.device_id)];
+  const from = n && typeof n.from === 'string' && n.from.trim() ? n.from.trim().slice(0, 60) : null;
+  const allowed = Number(d.allowed_at) || 0;
+  return from && (!allowed || Math.abs(allowed - (Number(n.at) || 0)) <= 600) ? from : null;
+}
+/* kosmos#9667: note that a device was allowed from a remote session, and from which. A note this computer cannot save is
+   said in the log; the allow stands either way. */
+function noteAllowedFrom(id, from) {
+  // The new note first, so a tie in time keeps it over an older one (the sort is stable).
+  const others = Object.entries(read().allowed_from || {}).filter(([k]) => k !== id);
+  const kept = [[id, { at: Math.floor(Date.now() / 1000), from: String(from || '').slice(0, 60) }], ...others]
+    .sort((a, b) => (Number(b[1] && b[1].at) || 0) - (Number(a[1] && a[1].at) || 0)).slice(0, 50);
+  const saved = write({ allowed_from: Object.fromEntries(kept) });
+  if (!saved.ok) process.stderr.write('kosmos+: a device was allowed from a remote session, but this computer could not note it: ' + saved.because + '\n');
+  return saved;
 }
 function vouchedFor(vouched, d) {
   if (!Object.prototype.hasOwnProperty.call(vouched, String(d.device_id))) return false;
@@ -4509,6 +4536,8 @@ module.exports = {
   pendingDevices,
   busy,   // kosmos#7285 review 2: the cloud own-device guard answers a Forget or sign-in in flight with these words
   devicesList,
+  noteAllowedFrom,   // kosmos#9667
+  REQUEST_ID,   // kosmos#9667: server.js checks the session's device header to the same shape
   deviceAllow,
   joinStatus,
   joinConfirm,

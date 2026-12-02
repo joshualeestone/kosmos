@@ -70,6 +70,7 @@ tools/promote-check-legs-7933.sh	ver() { curl -s -m 5 -D - -o /dev/null "http://
 tools/promote-check-legs-7933.sh	grep -E 'on disk now|already|updat' "$W/setup-staging.log" | head -4 | sed 's/^/  setup-staging: /'
 tools/prove-it-fails.sh	printf '%s\n' "$out" | head -4 | sed 's/^/      /'
 tools/prove-it-fails.sh	printf '%s' "$out" | sed -n '/failing tests:/,$p' | grep '^✖' | sed 's/^/    /' | head -4
+tools/release-step8-rerun.sh	elif printf '%s' "$_prod_ptr" | grep -q "\"$V\""; then
 tools/release.sh	_pm="$(git -C "$SITE" show "origin/main:dist/$_ptr" 2>/dev/null | sed -n 's/.*"manifest"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)" || _pm=""
 tools/release.sh	printf '%s\n' "$_q_out" | grep -E "^✖ |says PASS|expired|print QUARANTINED|wrong place|Error|not found" | grep -v "^✖ failing tests" | head -12 || true
 tools/release.sh	elif printf '%s' "$_prod_ptr" | grep -q "\"$V\""; then

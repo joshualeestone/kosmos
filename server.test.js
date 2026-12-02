@@ -713,6 +713,8 @@ test('#1938: /api/scan-agents caches the disk walk, and a mutating route invalid
  * why it is cheap enough to run every time.
  */
 const UNREAD_ON_PURPOSE = {
+  heavyLine: 'kosmos#9543: the line of turns for a heavy job; agents read it through `kosmos heavy` (/api/heavy and the '
+    + 'CLI), and the page stopped showing it when the heavy-job box became one line in Settings',
   cloudMachine: '#8959 D1c1: whether this is a cloud computer, for the iPhone app\'s Updates screen (its switch and '
     + 'hint); the page reads the same fact from its own kosmos-cloud-machine meta tag (onCloudMachine)',
   cardTone: '#7004: the tone of that word in the iPhone app\'s Agents list (cardlabel toneOf); the page colours its '
@@ -2361,8 +2363,10 @@ test('the gate checks do not capture every pane on every request', async () => {
   // ⚠️ A real regression, measured rather than suspected. `borrowedName` called
   // `snapshot()`, which is a synchronous fan-out: one `list-panes` plus one
   // `capture-pane` PER AGENT plus transcript reads. On the avatar route that
-  // sits on a polling path — the board rebuilds its grid every five seconds and
-  // avatar responses are `no-store`, so every card refetches each tick — which
+  // sits on a polling path — the board rebuilt its grid every five seconds and
+  // avatar responses were `no-store`, so every card refetched each tick (since
+  // kosmos#8990/#9004 a rebuilt card mostly draws from cache, but an unversioned
+  // ask is still no-store, so the route must stay cheap) — which
   // put ~0.65s of blocked event loop and ~170 extra `capture-pane` invocations
   // against live agents into every tick on a thirteen-agent fleet.
   //
@@ -16241,6 +16245,18 @@ test('#4025: /api/settings waitingBadge switches counts.waiting off (null) and o
   assert.equal((await settings()).waitingBadge, false, 'a refused value changed the stored switch');
   assert.equal((await postJson('/api/settings', { waitingBadge: true })).status, 200);
   assert.equal(typeof (await status()).counts.waiting, 'number', 'switched back on, no count');
+});
+
+// kosmos#9468: the app's text size, one of the steps; it keeps the other settings and they keep it.
+test('#9468: /api/settings textSize takes a step, refuses anything else, and survives another save', async (t) => {
+  t.after(async () => { await postJson('/api/settings', { textSize: 100 }); });
+  const settings = async () => JSON.parse((await req('/api/settings')).body);
+  assert.equal((await settings()).textSize, 100, 'the default');
+  const set = await postJson('/api/settings', { textSize: 125 });
+  assert.deepEqual([set.status, JSON.parse(set.body).textSize], [200, 125]);
+  for (const bad of [110, '125', null, true]) assert.equal((await postJson('/api/settings', { textSize: bad })).status, 400, String(bad));
+  await postJson('/api/settings', { waitingBadge: true });
+  assert.equal((await settings()).textSize, 125, 'a refused value or another setting changed it');
 });
 
 // #2863: the /seen route's error mapping, exercised through HTTP (the engine-layer

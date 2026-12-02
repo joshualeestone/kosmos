@@ -288,7 +288,15 @@ function main(argv, deps) {
      launch, so no suite that drives the loops directly grows a flag. A function,
      asked at every (re)launch, so an install that finishes while this agent runs
      reaches it on its next restart. Claude only for now; codex is a follow-up. */
-  const perTurn = spec.runner === 'codex' || spec.runner === 'gemini' || spec.runner === 'grok' || spec.runner === 'antigravity';   // #3568: agy too (engine/win32agy.js)
+  const perTurn = spec.runner === 'codex' || spec.runner === 'gemini' || spec.runner === 'grok' || spec.runner === 'antigravity'   // #3568: agy too (engine/win32agy.js)
+    || spec.runner === 'muse';   // kosmos#5953: Meta's Muse Code too (engine/win32muse.js)
+  /* kosmos#5953 (Homer's 10-12 build): a Muse turn runs through engine/muserun.js, which goes live only once a real-start
+     path has said so (CLAUDE.md convention 3). This is the Windows Muse agent's real start, as musefront.main() is the
+     Mac pane's; never in a test process, which stays fail-closed. */
+  if (spec.runner === 'muse') {
+    const gate = require('./live-execution');
+    if (!gate.inTestProcess()) gate.allowLiveExecution();
+  }
   if (!perTurn) {
     const browser = d.agentBrowser || browserFor(spec, d.agentBrowserModule, endOrphansFor(deps));
     spec.mcpConfig = () => browser();
@@ -405,7 +413,56 @@ if (require.main === module) main(process.argv.slice(2));
 /* ── the streaming supervisor (7c-1) ───────────────────────────────────────── */
 
 /* A stream sink that records nothing: the default, so only `main()` publishes. */
-const NO_STREAM = { started() {}, event() {}, wrote() {}, stopped() {}, rekey() {}, restarting() {} };
+const NO_STREAM = { started() {}, event() {}, wrote() {}, wroteUntracked() {}, stopped() {}, rekey() {}, restarting() {} };
+
+/* kosmos#9649 half 1: the board-written header a delivered message opens with ("[message from your operator ... to
+   answer, run: kosmos reply]", "[message from your colleague leo \u00b7 m2 \u00b7 ...]", a room post's with its project),
+   or null. Only the header, never the words after it: a session told of a lost message is told who sent it and how to
+   answer, not handed the message to run again (replaying can repeat work; #9601's and #9602's choice). */
+const HEADER_RE = /^\[(?:message |background )?from your (?:operator|colleague)[^\]\r\n]{0,400}\]/;   // review 3 N3: '[background from your colleague' too   // N1: a whole-room post opens '[from your operator in project'
+const HEADER_MAX = 300;
+const HEADS_KEPT = 50;
+/* How many times one lost message is told: a second try covers a told session that died before reading it (a resume
+   that found no conversation, then a fresh start); no more, so an agent that dies on every write is not told forever. */
+const TELLS_PER_MESSAGE = 2;
+function headerOf(text) {
+  const m = HEADER_RE.exec(String(text || ''));
+  if (!m) return null;
+  /* Review 4 N2: a long header keeps its start (who, which message) and its end (how to answer), cut in the middle. */
+  return m[0].length > HEADER_MAX ? m[0].slice(0, 150) + ' .. ' + m[0].slice(m[0].length - (HEADER_MAX - 154)) : m[0];
+}
+
+/* kosmos#9649 half 1: the line a new session gets when the process before it ended with messages it had taken in and
+   not run (`lost` from win32streamstate's started()). How many, the header of each that had one, and how to read each
+   kind: the person's with `kosmos inbox --since` (it reads only the person's direct messages, #4784), a room post with
+   `kosmos room <project-id> --post <post-id>` (#8616), and a colleague's `kosmos msg`, which no command reads again, by
+   answering it from its header. The board's own resume line (#9602, at the SessionStart hook) says what is waiting on
+   the agent overall; this one says only what this process took in and lost, so both are kept. */
+function lostLine(lost, heads, n) {
+  const them = n === 1 ? 'it' : 'them';
+  const what = n === 1 ? '1 message' : n + ' messages';
+  /* A second tell (review 2): the session that just ended was told and may not have read it, so the words describe the
+     messages, not that session's end. */
+  /* Review 4 N1: a message that died inside its own turn may have been answered before the crash, so the words say it
+     may not have run to the end, and ask the agent to check, never that nothing answered it. N3: "Kosmos here:", as
+     every other line Kosmos writes into an agent opens. */
+  const head = lost.retell
+    ? 'Kosmos here: your last session ended before it ran ' + what + ' an earlier session of yours took in, and Kosmos started you again.'
+    : lost.lost
+      ? 'Kosmos here: your last session ended right after ' + what + ' reached it, before it finished with ' + them + ', and Kosmos started you again.'
+      : 'Kosmos here: your last session ended with ' + what + ' it had taken in and never started on, and Kosmos started you again.';
+  const lines = [head + ' ' + (n === 1 ? 'It may not have been' : 'They may not have been') + ' answered. If you already answered one, leave it:'];
+  for (const h of heads) lines.push('- ' + h.head + ' (reached you ' + h.atIso + ')');
+  const unnamed = n - heads.length;
+  if (unnamed > 0) lines.push('- ' + (heads.length ? unnamed + ' more' : n === 1 ? 'one' : 'all ' + n) + ' with no header Kosmos can name');
+  /* The person's own direct message, not a room post they addressed to the agent (review 3 N3: that header names its project). */
+  const person = heads.some((h) => h.head.startsWith('[message from your operator') && !h.head.includes(' \u00b7 project '));
+  lines.push('To read ' + them + ': the person\'s messages with `kosmos inbox --since ' + lost.since + '`'
+    + (person ? ' (a message from the person is also in your unanswered count, if Kosmos told you one)' : '')
+    + '; a room post with `kosmos room <project-id> --post <post-id>`; a colleague\'s message cannot be read again, so answer it with the command in its header, or ask them to send it again.'
+    + ' Work you already finished before the stop is done: do not repeat it.');
+  return lines.join('\n');
+}
 
 /* How long between attempts to record an agent's new session id after a `/clear`
    (#2669), and how many attempts. The failures worth retrying are short: a rename
@@ -604,6 +661,8 @@ function superviseStreaming(spec, opts) {
 
   let running = true;
   let child = null;
+  const heads = [];   // kosmos#9649 half 1: { key, at, head } of each message written, by the stream's key, newest last
+  const tells = new Map();   // kosmos#9649 half 1: key -> how many times it was told
   let lastStart = 0;
   const handle = { sessionId: s.resumeSessionId || null };
 
@@ -1000,13 +1059,17 @@ function superviseStreaming(spec, opts) {
     /* Published BEFORE the handlers attach, so the first line the agent prints
        already has a process to belong to. Idle: measured, a streaming agent says
        nothing until it is told something, fresh or resumed. */
-    stream.started(r.child && r.child.pid, r.sessionId);
+    const lostNow = stream.started(r.child && r.child.pid, r.sessionId);
     attach(r.child, r.instance || null, Boolean(r.resumed));
     /* A run that could not mint a token still runs, but the board refuses every
        report it sends -- so the task log says why, rather than nothing. */
     onEvent(Object.assign({ action: r.resumed ? 'resumed' : 'started', sessionId: r.sessionId },
       r.tokenBecause ? { because: 'it has no reporting token: ' + r.tokenBecause } : {}));
     if (!r.resumed) pruneEndedRows(r.sessionId);   // a resume adds no row, so it has nothing to prune
+    /* kosmos#9649 half 1: the process before this one ended with messages it took in and never ran (Homer 12-01: a crash
+       one second after a message was placed, then a resume that nobody told). Told as this session's first message, each
+       message at most TELLS_PER_MESSAGE times (tellLost). */
+    if (lostNow && Array.isArray(lostNow.keys) && lostNow.keys.length) tellLost(lostNow);
     /* #2281: a fresh start AND a resume can both land on an untrusted folder (the
        trust write can be dropped by a live Claude Code save, or revoked while the
        agent was down), so both are checked. */
@@ -1023,6 +1086,32 @@ function superviseStreaming(spec, opts) {
     timer(() => { if (running) startOnce(); }, wait);
   }
 
+  /* kosmos#9649 half 1: tell the new session about the messages the stream says never ran, matched BY KEY (review 1:
+     by position, a message answered between two lost ones was named and the lost one left out). Each key at most
+     TELLS_PER_MESSAGE times. The line is written UNTRACKED: the stream never counts it as a message, so a death on it
+     neither grows the report nor is told about (review 1: that looped, one tell per restart), and the card keeps its
+     report until a real later message, as before. */
+  function tellLost(lost) {
+    let line; let keys;
+    try {
+      keys = lost.keys.filter((k) => (tells.get(k) || 0) < TELLS_PER_MESSAGE);
+      if (!keys.length) return;
+      const named = [];
+      for (const k of keys) {
+        const h = heads.find((x) => x.key === k);
+        if (h && h.head !== null) named.push({ head: h.head, atIso: new Date(h.at).toISOString() });
+      }
+      /* Review 3 N2: the retell words only when every message was told before; a batch with a new loss is that loss's. */
+      line = lostLine(Object.assign({}, lost, { retell: keys.every((k) => (tells.get(k) || 0) > 0) }), named, keys.length);
+    } catch { return; }
+    for (const k of keys) tells.set(k, (tells.get(k) || 0) + 1);
+    while (tells.size > HEADS_KEPT * 4) tells.delete(tells.keys().next().value);
+    const what = keys.length === 1 ? '1 message' : keys.length + ' messages';
+    send(line, (res) => onEvent({ action: 'told-lost', count: keys.length, because: res && res.ok
+      ? 'the new session was told of ' + what + ' the last one took in and did not run'
+      : 'the new session could not be told of ' + what + ' the last one did not run: ' + ((res && res.because) || 'unknown') }), { told: true });
+  }
+
   /**
    * Deliver one message to the agent. The whole point of the design.
    *
@@ -1031,7 +1120,8 @@ function superviseStreaming(spec, opts) {
    * plus `unsure:true` when the bytes may have reached the agent anyway, which
    * `chat.js` reports as unconfirmed rather than could_not.
    */
-  handle.send = function send(text, done) {
+  handle.send = function (text, done) { return send(text, done); };
+  function send(text, done, how) {
     const answer = (r) => { if (typeof done === 'function') { try { done(r); } catch { /* the caller's problem, not ours */ } } return r; };
     if (!child || !child.stdin || child.stdin.destroyed) {
       return answer({ ok: false, because: 'it is not running just now, so we did not type anything' });
@@ -1063,7 +1153,20 @@ function superviseStreaming(spec, opts) {
            that buffered and then errored is not could_not). Only the synchronous
            throw below proves nothing left this process. */
         if (err) answer({ ok: false, unsure: true, because: 'the write to it failed part-way (' + ((err && err.code) || 'unknown') + '), so we cannot tell whether it arrived' });
-        else { if (child === target) stream.wrote(); answer({ ok: true }); }
+        else {
+          /* kosmos#9649 half 1: a told line is not a message, so the stream never counts it. Every other one is, with who
+             it was from kept under the stream's key, for a session told after this process loses it. Never the words. */
+          if (child === target && how && how.told === true) {
+            if (typeof stream.wroteUntracked === 'function') stream.wroteUntracked();   // its turn credits no message (review 2)
+          } else if (child === target) {
+            const key = stream.wrote();
+            if (Number.isInteger(key)) {
+              heads.push({ key, at: now(), head: headerOf(text) });
+              if (heads.length > HEADS_KEPT) heads.shift();
+            }
+          }
+          answer({ ok: true });
+        }
       });
     } catch (e) { return answer({ ok: false, because: 'we could not reach it (' + ((e && e.code) || 'unknown') + ')' }); }
     return { ok: true };

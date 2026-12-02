@@ -482,11 +482,11 @@ test('#3939 round 3: once the launcher has exited, its group is never signalled 
   }
 });
 
-test('#3939 round 3: on anything but a Mac, runTurn refuses before running anything (the override bypasses slice 1\'s check)', { timeout: 5000 }, async () => {
+test('#3939 round 3: on anything but a Mac or Windows (kosmos#5953), runTurn refuses before running anything (the override bypasses slice 1\'s check)', { timeout: 5000 }, async () => {
   const marker = path.join(SANDBOX, 'win-ran.txt');
   fakeMuse('touch "' + marker + '"\nexit 0');
   process.env.AGENT_WORKFORCE_MUSE_BIN = BIN;
-  run.setForTests({ platform: 'win32' });
+  run.setForTests({ platform: 'linux' });
   gate.allowLiveExecution();
   try {
     const r = await run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi' });
@@ -688,4 +688,56 @@ test('#4603 R7 review 3: a turn that times out still carries the model its strea
     assert.equal(r.model, 'muse-spark-1.3-contributor', 'a timed-out turn dropped the model its stream named');
     assert.deepEqual(named, ['muse-spark-1.3-contributor'], 'the same model named twice was told twice');
   } finally { delete process.env.AGENT_WORKFORCE_MUSE_BIN; gate.resetForTests(); run.resetForTests(); }
+});
+
+/* kosmos#5953 slice 2 (rebuild, 12-01): the Windows turn, on any computer through muserun's platform seam. The mutant run
+   of slice 2 found these four untested: the platform gate letting win32 through, the env the supervisor hands a turn,
+   the Windows spawn using it, and the tree kill. */
+/* Review 2: POSIX only. It reaches the Windows branch through the platform seam, with a #!/bin/sh stand-in that Windows
+   cannot run; on Windows the real-host arms in win32muse.test.js cover the same ground. */
+test('kosmos#5953: a Windows turn runs (not "not wired up"), in the env the supervisor gave it, and its stop is a tree kill', { timeout: 20000, skip: process.platform === 'win32' && 'POSIX only: a #!/bin/sh stand-in through the platform seam' }, async () => {
+  fs.mkdirSync(WORK, { recursive: true });
+  const mark = path.join(SANDBOX, 'win-env.txt');
+  fakeMuse('printf "%s" "$MUSE_WIN_MARK" > "' + mark + '"\ncat "' + path.join(SANDBOX, 'win-turn.jsonl') + '"');
+  fs.writeFileSync(path.join(SANDBOX, 'win-turn.jsonl'), TURN);
+  process.env.AGENT_WORKFORCE_MUSE_BIN = BIN;
+  const killed = [];
+  run.setForTests({ platform: 'win32', treeKill: (child) => { killed.push(child.pid); try { child.kill('SIGKILL'); } catch { /* gone */ } } });
+  gate.allowLiveExecution();
+  try {
+    const r = await run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi', env: Object.assign({}, process.env, { MUSE_WIN_MARK: 'from-the-supervisor' }) });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.notEqual(r.because, run.NOT_WIRED_UP);
+    assert.equal(fs.readFileSync(mark, 'utf8'), 'from-the-supervisor', 'the turn did not run in the env the supervisor gave it');
+    // A stop: the tree kill, never a POSIX group signal.
+    fakeMuse('exec sleep 30');   // review 2: exec, so the tree kill's stand-in ends the sleep itself (no orphan holding the pipe)
+    let stopIt = null;
+    const p = run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'long', onStop: (s) => { stopIt = s; } });
+    await new Promise((r2) => setTimeout(r2, 300));
+    stopIt();
+    const stopped = await p;
+    assert.equal(stopped.because, run.STOPPED);
+    assert.equal(killed.length, 1, 'the Windows stop did not go through the tree kill');
+    // CONTROL: on a Mac the same stop never calls the tree kill.
+    killed.length = 0;
+    run.setForTests({ platform: 'darwin' });
+    const p2 = run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'long', onStop: (s) => { stopIt = s; } });
+    await new Promise((r2) => setTimeout(r2, 300));
+    stopIt();
+    assert.equal((await p2).because, run.STOPPED);
+    assert.equal(killed.length, 0);
+  } finally { delete process.env.AGENT_WORKFORCE_MUSE_BIN; gate.resetForTests(); run.resetForTests(); }
+});
+
+/* kosmos#5953 slice 2 review 1: the Windows spawn's options cannot be seen from a Mac run (spawn is the module's own), so
+   the Windows branch is pinned in the source: a hidden window, the supervisor's env, and never detached (a detached
+   child on Windows gets its own console, which would flash on the person's desktop every turn). */
+test('kosmos#5953: the Windows turn is spawned hidden, in the supervisor\'s env, and never detached', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'muserun.js'), 'utf8');
+  const m = /child = windows\s*\?\s*spawn\(bin, args, \{([^}]*)\}\)\s*:\s*spawn\(bin, args, \{([^}]*)\}\);/.exec(src);
+  assert.ok(m, 'the Windows and Mac spawns are no longer the two arms of one choice');
+  assert.match(m[1], /windowsHide: true/);
+  assert.match(m[1], /env: opts\.env \|\| process\.env/);
+  assert.doesNotMatch(m[1], /detached/, 'the Windows turn is detached');
+  assert.match(m[2], /detached: true/, 'CONTROL: the Mac turn keeps its own group');
 });

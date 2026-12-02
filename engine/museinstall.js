@@ -1,7 +1,8 @@
 'use strict';
 /**
  * #6004: install Meta's Muse Code the way Kosmos installs every provider's terminal agent: on a Confirm press,
- * never on a poll, and a person is never told to open a Terminal (#996). Mac only, as the Muse runner is.
+ * never on a poll, and a person is never told to open a Terminal (#996). On a Mac with Meta's installer; on Windows,
+ * where Meta has none, with Kosmos's own (kosmos#5953, installWindows below).
  *
  * Meta documents one install route: its installer script, fetched over https from dev.meta.ai (measured on the
  * Mortals Mac 2026-09-26 and 2026-10-12, sha256 5196d820...0a0ca both times, no sudo). It fetches a launcher from
@@ -61,8 +62,33 @@ let runInstall = (done) => {
   });
 };
 
+/* kosmos#5953 slice 3: on Windows, Meta ships no installer, so Kosmos installs Muse Code itself (runners.installMuseWin32:
+   Meta's channel and manifest, the size and sha256, Meta's signature, `--version`, a verified marker), into Kosmos's own
+   runners folder. Same press, same shared run, same live-execution gate as the Mac's. A different home does not refuse
+   it (it writes nowhere but that folder, which follows the board); a pinned AGENT_WORKFORCE_MUSE_BIN does, since the copy
+   it installs would never be used. A seam, so a test sees the call without downloading. */
+let installWin32 = (opts) => require('./runners').installMuseWin32(opts);
+/* What the page says before the press on Windows: Meta's Muse Code 1.4.25 exe was 413,176,056 bytes (Homer, 12-01). The
+   Mac's installer fetches its own size, which Kosmos does not know beforehand, so the Mac's words name none. */
+const WIN32_DOWNLOAD_ABOUT = 'about 400 MB';
+REAL.installWin32 = installWin32;
+function installWindows(resolve) {
+  if (!musestatus.enabled('win32')) { resolve({ ok: false, installed: false, because: 'Meta Muse is switched off on this computer' }); return; }
+  if (musestatus.installed().installed) { resolve({ ok: true, installed: true }); return; }
+  if (process.env.AGENT_WORKFORCE_MUSE_BIN) { resolve({ ok: false, installed: false, because: 'this board is set to use another Muse Code (AGENT_WORKFORCE_MUSE_BIN), so Kosmos will not install one' }); return; }
+  if (installWin32 === REAL.installWin32) {
+    const live = require('./live-execution');
+    if (live.inTestProcess()) { resolve({ ok: false, installed: false, because: 'Kosmos will not install Muse Code from a test' }); return; }
+    if (!live.liveExecutionAllowed()) { resolve({ ok: false, installed: false, because: 'Kosmos installs Muse Code only from a running board' }); return; }
+  }
+  Promise.resolve().then(() => installWin32({})).then((r) => {
+    if (r && r.ok && musestatus.installed().installed) resolve({ ok: true, installed: true, version: r.version });
+    else resolve({ ok: false, installed: false, because: (r && r.because) || 'Kosmos could not install Muse Code just now' });
+  }, () => resolve({ ok: false, installed: false, because: 'Kosmos could not install Muse Code just now' }));
+}
 function installOnce() {
   return new Promise((resolve) => {
+    if (platform() === 'win32') { installWindows(resolve); return; }
     if (platform() !== 'darwin') { resolve({ ok: false, installed: false, because: 'Meta Muse is not available on this computer yet' }); return; }
     if (!musestatus.enabled(platform())) { resolve({ ok: false, installed: false, because: 'Meta Muse is switched off on this computer' }); return; }
     if (musestatus.installed().installed) { resolve({ ok: true, installed: true }); return; }
@@ -95,15 +121,26 @@ function installOnce() {
   });
 }
 const sharedInstall = inflight.collapse(installOnce);
+/* kosmos#5953 slice 4: the run under way, so /api/muse can say "being installed" rather than "not on this computer". */
+let running = null;
 /** Install Muse Code once; concurrent presses share one run. Promise of { ok, installed, because? }; never rejects. */
-function install() { return sharedInstall(); }
+function install() {
+  const p = sharedInstall();
+  /* Cleared on either outcome (review 1 of slice 4): a rejection left `running` set for good and, with no handler on this
+     chain, was an unhandled rejection, which ends the board (inflight.collapse clears on both for the same reason). */
+  if (p !== running) { running = p; const clear = () => { if (running === p) running = null; }; p.then(clear, clear); }
+  return p;
+}
+/** Whether an install is under way in this board right now. */
+function installing() { return running !== null; }
 
 
 REAL.runInstall = runInstall; REAL.execSeam = execSeam;
 function setExecForTests(fn) { execSeam = fn || REAL.execSeam; }
 function setInstallerForTests(fn) { runInstall = fn; }
+function setWin32InstallerForTests(fn) { installWin32 = fn || REAL.installWin32; }
 function setPlatformForTests(p) { platformForTests = p || null; }
 function allowSandboxInstallForTests(v) { sandboxAllowedForTests = !!v; }
-function resetForTests() { runInstall = REAL.runInstall; execSeam = REAL.execSeam; platformForTests = null; sandboxAllowedForTests = false; }
+function resetForTests() { runInstall = REAL.runInstall; execSeam = REAL.execSeam; installWin32 = REAL.installWin32; platformForTests = null; sandboxAllowedForTests = false; }
 
-module.exports = { install, installerEnv, INSTALL_URL, setInstallerForTests, setExecForTests, setPlatformForTests, allowSandboxInstallForTests, resetForTests };
+module.exports = { install, installing, WIN32_DOWNLOAD_ABOUT, installerEnv, INSTALL_URL, setInstallerForTests, setWin32InstallerForTests, setExecForTests, setPlatformForTests, allowSandboxInstallForTests, resetForTests };

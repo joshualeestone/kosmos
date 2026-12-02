@@ -136,10 +136,12 @@ function superviseCodexStreaming(spec, opts) {
   const mayStart = typeof o.mayStart === 'function' ? o.mayStart : () => true;
   /* Which per-turn runner this is. Anything but gemini/grok is codex, as before. */
   /* #3568: 'antigravity' (Google's agy) is per-turn too, through engine/win32agy.js. */
-  const runner = win32keyed.isKeyedRunner(s.runner) || s.runner === 'antigravity' ? String(s.runner) : 'codex';
+  /* kosmos#5953: 'muse' (Meta's Muse Code) is per-turn too, through engine/win32muse.js. */
+  const runner = win32keyed.isKeyedRunner(s.runner) || s.runner === 'antigravity' || s.runner === 'muse' ? String(s.runner) : 'codex';
   const runTurn = typeof o.runTurn === 'function' ? o.runTurn
     : runner === 'codex' ? win32codex.runCodexTurn
       : runner === 'antigravity' ? (t) => require('./win32agy').runAgyTurn(Object.assign({ name: s.name }, t))
+        : runner === 'muse' ? (t) => require('./win32muse').runMuseTurn(t)
         : (t) => win32keyed.runKeyedTurn(Object.assign({ runner, name: s.name }, t));
   const prepare = typeof o.prepare === 'function' ? o.prepare : (meta) => win32create.prepareSession(meta);
   const retireRun = typeof o.retireRun === 'function' ? o.retireRun
@@ -150,9 +152,10 @@ function superviseCodexStreaming(spec, opts) {
      same /api/report route, auto:true, this run's own token), and the agent's latest report, to see whether its own
      hook already said idle. Both injectable for tests; never throw. Inside a test the default sends nothing
      (live-execution.inTestRun): a suite that drives this loop without the seam must not post to a real board. */
+  /* kosmos#5953 slice 4b: `final` is a Muse turn's answer to the person's DM ({ text, startedAt }), carried on the Stop. */
   const reportIdle = typeof o.reportIdle === 'function' ? o.reportIdle
-    : (env) => (require('./live-execution').inTestRun() ? null : require('./kosmos-report-hook')
-      .main({ input: JSON.stringify({ hook_event_name: 'Stop' }), env, stdout: () => {}, noRetry: true }));   // kosmos#8230: not awaited, so no late retry
+    : (env, final) => (require('./live-execution').inTestRun() ? null : require('./kosmos-report-hook')
+      .main({ input: JSON.stringify({ hook_event_name: 'Stop' }), env, stdout: () => {}, noRetry: true, final }));   // kosmos#8230: not awaited, so no late retry
   const lastReport = typeof o.lastReport === 'function' ? o.lastReport : () => require('./selfreport').read(s.name);
 
   /* The codex binary (path hint or bare name) and the turn environment, resolved
@@ -191,6 +194,12 @@ function superviseCodexStreaming(spec, opts) {
   let turnEnv = null;
   const queue = [];
   let turning = false;
+  /* kosmos#5953 slice 4b (#4612 on Windows): a Muse agent that answers the person's DM in its own words, without running
+     kosmos reply, still has that answer shown in the DM. When each DM reached this supervisor (oldest first per text),
+     and the answer of the latest DM turn, carried on the next idle report (the Mac's Muse front does the same). */
+  const front = runner === 'muse' ? require('./musefront') : null;
+  const dmArrived = new Map();
+  let dmAnswer = null;
   let hookPending = false;   // kosmos#8348: the Codex hook is being set up; the first turn waits for it
   let turnChild = null;      // the in-flight `codex exec` child, killed on stop
 
@@ -224,6 +233,7 @@ function superviseCodexStreaming(spec, opts) {
     turnEnv = o.env || win32launch.childEnv(process.env, p.token, s.configDir, cliDir, runner, { restoredGit: win32launch.restoredLaunch(process.env, s.cwd) });   // #7593: per-turn agents too
     /* gemini/grok: the account's key (or none, for a Grok subscription), see win32keyed. */
     if (!o.env && runner === 'antigravity') turnEnv = require('./win32agy').turnEnv(turnEnv);
+    else if (!o.env && runner === 'muse') turnEnv = require('./win32muse').turnEnv(turnEnv);   // kosmos#5953
     else if (!o.env && runner !== 'codex') turnEnv = win32keyed.turnEnv(runner, turnEnv, s.configDir || null);
     /* Idle until it is told something -- measured true of a streaming claude agent,
        and true here: nothing runs until a message arrives. Presence is stamped now
@@ -252,7 +262,30 @@ function superviseCodexStreaming(spec, opts) {
   function pump() {
     if (turning || hookPending || !running || queue.length === 0) return;
     turning = true;
+    const before = front ? queue.slice() : null;
     const msg = takeBatch(queue);   // everything pending, not just the oldest
+    /* kosmos#5953 slice 4b: the DMs this turn answers, and when the newest of them arrived (the board compares that with
+       the person's latest message, so an answer is never shown under a message it did not see). */
+    let dmAt = null;
+    let dmMixed = false;   // review 1 of 4b: the turn also answers someone else, so its words are not the DM's alone
+    if (front) {
+      const taken = before.slice(0, before.length - queue.length);
+      for (const t of taken) {
+        if (!front.answersTheDm(t)) continue;
+        const l = dmArrived.get(t);
+        const at = (l && l.shift()) || new Date().toISOString();
+        if (l && !l.length) dmArrived.delete(t);
+        if (!dmAt || Date.parse(at) > Date.parse(dmAt)) dmAt = at;
+      }
+      dmMixed = !!dmAt && taken.some((t) => !front.answersTheDm(t));
+    }
+    /* kosmos#5953 slice 4b, review 1: a held answer goes out once the queue is empty, whatever the last turn did (the
+       Mac front sends its idle with it after any turn); a failed turn's own report (#5948) is not otherwise touched. */
+    const sendHeld = () => {
+      if (!dmAnswer || queue.length) return;
+      const final = dmAnswer; dmAnswer = null;
+      try { Promise.resolve(reportIdle(turnEnv, final)).catch(() => {}); } catch { /* a report is never worth a turn */ }
+    };
     /* Busy the moment a turn starts, idle when it ends -- the same two transitions
        the claude stream produces, so the board reads a codex card exactly as a
        claude one. */
@@ -260,7 +293,11 @@ function superviseCodexStreaming(spec, opts) {
     const turnAt = Date.now();   // #5949: an idle the agent's own hook reports after this belongs to this turn
     /* kosmos#8593: a Codex turn waits while the managed Codex is being swapped for a newer version (runners.waitForSwap,
        capped; past the cap it runs as before), so it never starts on a tree that is being taken away. */
-    Promise.resolve(runner === 'codex' ? swapWait(binNow()) : true).then(() => (!running ? { ok: false, stopped: true } : runTurn({
+    Promise.resolve(runner === 'codex' ? swapWait(binNow())
+      /* kosmos#5953 slice 4: a Muse turn waits out an install of Kosmos's own Muse Code. The lock is found from the bin
+         this agent runs when that is the managed copy (the Codex rule: two processes may spell one folder differently),
+         else from the managed path this process sees (a stale or bare bin; a pinned copy is never installed over). */
+      : runner === 'muse' ? swapWait(require('./runners').swapLockFor(binNow()) ? binNow() : require('./runners').museWin32Bin()) : true).then(() => (!running ? { ok: false, stopped: true } : runTurn({
       bin: binNow(),
       message: msg,
       sessionId: threadId || undefined,   // resume the codex thread for continuity
@@ -280,6 +317,16 @@ function superviseCodexStreaming(spec, opts) {
       if (r && r.ok) onEvent({ action: 'turn', sessionId });
       else onEvent({ action: 'turn-failed', sessionId, because: (r && r.error) || 'the ' + runner + ' turn produced no answer' });
       turning = false;
+      /* kosmos#5953 slice 4b: a DM turn's answer (a later DM turn replaces it; a failed one leaves none). */
+      /* Review 1: only a turn that answered DMs alone carries its words as the answer. A batch that also held a room post
+         carries none (a room post's answer belongs to the room, never under the person's DM; the Mac front never batches
+         the person's messages with others), and drops any older one, which that DM has now been answered after. */
+      /* (The Mac front also drops an answer while a newer DM waits. Here every later DM turn sets or clears it itself, a
+         failed, thrown or mixed one included, so that drop could never change what is sent: review 1 of 4b.) */
+      if (dmAt) {
+        const said = r && r.ok && !dmMixed && typeof r.response === 'string' ? r.response.trim() : '';
+        dmAnswer = said ? { text: front.finalCopy(said), startedAt: dmAt } : null;
+      }
       /* 🛑 #5949: SAY IDLE WHEN THE WORK IS DONE. Codex has no turn-end hook at all, and on Josh's machine the
          Gemini, Grok and Antigravity bridges' own turn-end idle did not land either (2026-10-12), so the automatic
          "working" from the turn's start stayed the last word and five minutes later the card read "Can't tell". The
@@ -292,16 +339,20 @@ function superviseCodexStreaming(spec, opts) {
           let said = null;
           try { said = lastReport(); } catch { said = null; }
           const saidIdle = Boolean(said && said.found === true && said.state === 'idle' && Date.parse(said.at || '') >= turnAt);
-          if (!saidIdle) Promise.resolve(reportIdle(turnEnv)).catch(() => {});
+          /* kosmos#5953 slice 4b: an answer owed to the DM is sent even after the agent's own idle: losing it is the
+             defect this carries it for (a Muse agent has no turn-end hook of its own, so that case is rare). */
+          const final = dmAnswer; dmAnswer = null;
+          if (!saidIdle || final) Promise.resolve(final ? reportIdle(turnEnv, final) : reportIdle(turnEnv)).catch(() => {});
         } catch { /* a report is never worth a turn */ }
-      }
+      } else sendHeld();   // review 1 of 4b: a failed last turn still lets a held answer out
       pump();
     }).catch((e) => {
       turnChild = null;
       stream.event({ type: 'result' });
       onEvent({ action: 'turn-failed', sessionId, because: 'the ' + runner + ' turn threw (' + ((e && e.code) || 'unknown') + ')' });
       turning = false;
-      if (running) pump();
+      if (dmAt) dmAnswer = null;   // review 1 of 4b: a DM turn that threw answered nothing, and an older answer is not this DM's
+      if (running) { sendHeld(); pump(); }
     });
   }
 
@@ -321,6 +372,9 @@ function superviseCodexStreaming(spec, opts) {
     try { alive = mayStart() !== false; } catch { alive = true; }
     if (!alive) return answer({ ok: false, because: 'its task was ended, so we did not hand it the message' });
     queue.push(String(text));
+    if (front && front.answersTheDm(String(text))) {   // kosmos#5953 slice 4b
+      const l = dmArrived.get(String(text)) || []; l.push(new Date().toISOString()); dmArrived.set(String(text), l);
+    }
     pump();
     return answer({ ok: true });
   };

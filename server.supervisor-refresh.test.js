@@ -71,13 +71,13 @@ test('an old copy is replaced, which is the whole point', async () => {
   const dest = path.join(sb, 'data', store.APP, 'bin', 'agent-supervisor.sh');
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, '#!/bin/bash\n# a version from before the fix\n', { mode: 0o755 });
-  const before = fs.statSync(dest).ino;
+  const before = fs.statSync(dest, { bigint: true }).ino;   // exact: an NTFS id past 2^53 rounds as a number, and two files can read the same (kosmos#9459)
   await boot(sb);
   assert.equal(fs.readFileSync(dest, 'utf8'), fs.readFileSync(SOURCE, 'utf8'), 'the old script survived an update');
   /* ⚠️ A NEW INODE, not an overwrite. Every live agent's supervisor is a bash
      process reading that exact file by offset; rewriting it in place can make a
      running one execute whatever now sits at that offset. */
-  assert.notEqual(fs.statSync(dest).ino, before, 'the file was rewritten in place under running agents');
+  assert.notEqual(fs.statSync(dest, { bigint: true }).ino, before, 'the file was rewritten in place under running agents');
   fs.rmSync(sb, { recursive: true, force: true });
 });
 

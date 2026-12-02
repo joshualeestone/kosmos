@@ -551,6 +551,8 @@ final class BoardClient: ObservableObject {
             // kosmos#7532 (Mona Lisa): in the order the person chose, as a real read gives it (Board.agentOrder below).
             agents = Board.agentOrder(Board.sorted(Board.parseAgents(Data(sample.utf8)) ?? []), sort: agentSort, projects: sortProjects, stars: shownStars)
             waitingCount = Board.waitingCount(Data(sample.utf8))
+            // kosmos#8954: KOSMOS_SAMPLE_FIRSTAGENT (NewAgentPicker.sampleFirstAgent) is a computer with no agents yet.
+            if NewAgentPicker.sampleFirstAgent != nil { agents = []; waitingCount = 0 }
             projectsUnread = AppTabs.projectsUnread(fromStatus: Data(sample.utf8))
             updatedAt = Date()
             fresh = true
@@ -1822,6 +1824,17 @@ final class BoardClient: ObservableObject {
             // serves one, for the design shots of the native row.
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DRAFT"] == "1" {
                 let more = #"{"messages":[{"id":"kosmos-draft:0123456789ab","at":"2026-10-23T13:38:00Z","text":"Also check the shipping weights before you publish","from":null,"delivery":null,"kind":"kosmos","draft":true,"draftId":"0123456789ab"}]}"#
+                let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
+                t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
+            }
+            // kosmos#9639, KOSMOS_SAMPLE_TABLE=1: a narrow table (two short columns) and, newest, a wide one (eight columns,
+            // wider than any phone), for TableBubbleUITests: the narrow bubble stays narrow, the wide one scrolls sideways
+            // inside its bubble, and a sideways drag on it scrolls rather than opening the bubble's menu.
+            // KOSMOS_SAMPLE_TABLE=tall: a tall table (24 rows) as the newest message, for checking by hand that the chat opens at its last row.
+            if let table = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_TABLE"], table == "1" || table == "tall" {
+                let more = table == "1"
+                    ? #"{"messages":[{"at":"2026-10-23T13:36:00Z","text":"Mug prices by size:\n\n| Size | Price |\n| --- | ---: |\n| Small | $12 |\n| Large | $14 |","from":"dana"},{"at":"2026-10-23T13:37:00Z","text":"And the full sheet?","from":null,"delivery":{"state":"placed"}},{"at":"2026-10-23T13:38:00Z","text":"Here is the full stock sheet:\n\n| Item | Size | Colour | Price | Stock | Weight | Supplier | Notes |\n| --- | --- | --- | ---: | ---: | ---: | --- | --- |\n| Mug | Small | Sandstone | $12 | 140 | 310 g | Northfield Pottery | Glaze batch 4 |\n| Mug | Large | Sandstone | $14 | 96 | 420 g | Northfield Pottery | Glaze batch 4 |\n| Bowl | Medium | Slate | $18 | 52 | 560 g | Harbour Ceramics | New this season |\n| Plate | Dinner | Slate | $16 | 75 | 610 g | Harbour Ceramics | Chips easily, pack well |","from":"dana"}]}"#
+                    : #"{"messages":[{"at":"2026-10-23T13:36:00Z","text":"Every page and what is left on it:\n\n| Page | Left |\n| --- | --- |\n| 1 | Done |\n| 2 | Done |\n| 3 | Done |\n| 4 | Done |\n| 5 | Done |\n| 6 | Done |\n| 7 | Done |\n| 8 | Done |\n| 9 | Photo |\n| 10 | Photo |\n| 11 | Photo |\n| 12 | Photo |\n| 13 | Caption |\n| 14 | Caption |\n| 15 | Caption |\n| 16 | Caption |\n| 17 | Prices |\n| 18 | Prices |\n| 19 | Prices |\n| 20 | Prices |\n| 21 | Index |\n| 22 | Index |\n| 23 | Back cover |\n| 24 | Last page of the tall table |","from":"dana"}]}"#
                 let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
                 t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
             }

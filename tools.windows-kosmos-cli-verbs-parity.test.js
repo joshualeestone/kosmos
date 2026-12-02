@@ -134,7 +134,7 @@ async function runWindows(argv) {
   const out = [];
   const err = [];
   const stubEngine = {
-    feedback: { write: () => ({ ok: true }), today: () => '2026-09-12', isDateKey: () => true, readBody: () => 'body', list: () => [], noReportsWords: () => 'none yet', reportsForTriage: () => ({ ok: true, reports: [], notes: [] }) },
+    feedback: { write: () => ({ ok: true }), today: () => '2026-09-12', showArgs: () => ({ date: '2026-09-12', all: false }), showText: () => 'body\n', list: () => [], noReportsWords: () => 'none yet', reportsForTriage: () => ({ ok: true, reports: [], notes: [] }) },
     'feedback-triage': { digestFor: () => 'digest' },
     feedbackpull: { pull: async () => ({ ok: false, because: 'stub' }) },
   };
@@ -209,7 +209,7 @@ test('#1674: --help and -h on every verb and subcommand print that verb\'s usage
         const r = await runWindows(argv);
         assert.equal(r.calls.length, 0, 'kosmos ' + argv.join(' ') + ' SENT a request');
         assert.equal(r.code, 0, 'kosmos ' + argv.join(' '));
-        assert.equal(r.out, (verb === 'reply' ? cli.helpFor(verb) : cli.USAGE[verb]));   // #6726: the other verbs' real text; reply's is pinned in tools.windows-kosmos-cli-reply-file-6726 (helpFor here is routing)
+        assert.equal(r.out, cli.helpFor(verb));   // #6726: the other verbs' real text; reply's is pinned in tools.windows-kosmos-cli-reply-file-6726 (helpFor here is routing)
       }
     }
   }

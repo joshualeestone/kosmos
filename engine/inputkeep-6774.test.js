@@ -85,11 +85,22 @@ test('#6774: two messages refused by a stuck box are kept, then typed in order, 
     assert.equal(a.held, true, JSON.stringify(a));
     assert.equal(a.heldFor, 'input');
     assert.equal(a.state, chat.DELIVERY.COULD_NOT, 'held must not read as delivered');
-    assert.match(a.because, /input box holds text not yet sent; Kosmos types it once the box is clear/);
+    assert.match(a.because, /input box holds text not yet sent \(found full at \d\d:\d\d\); Kosmos types it once the box is clear/);
+    // kosmos#9656: the clock times, from the message's own time, in the stored zone (else the machine's).
+    const zone = (store.readSettings() || {}).timezone || null;
+    const at = Date.parse(a.at);
+    const clock = (ms) => messages.roomClock(new Date(ms).toISOString(), zone);
+    assert.equal(a.foundClock, clock(at));
+    // A time on the next day there carries " tomorrow" (run after 22:00 local, the drop time does).
+    assert.match(a.dropClock, new RegExp('^' + clock(at + limitqueue.INPUT_DROP_AFTER_MS) + '( tomorrow)?$'));
+    assert.equal(a.stillClock, undefined, 'no promise of the 10-minute line: the sweep can skip it');
+    assert.ok(a.because.endsWith('drops it and tells you (not before ' + a.dropClock + ')'), a.because);
+    assert.doesNotMatch(a.because, /told again/);
     const b = await send(board, 'second, and then the release');
     assert.equal(b.held, true, JSON.stringify(b));
     assert.equal(b.behind, true);
     assert.equal(b.behindFor, 'input', 'the CLIs word it from this field');
+    assert.equal(b.foundClock, undefined, 'one kept behind others is not given clocks it cannot keep');
     assert.match(b.because, /still has messages kept while its input box held text not yet sent/);
     assert.deepEqual(tmux.pastedTo('casey'), [], 'a held message was typed behind the stuck text');
     assert.deepEqual(limitqueue.list('casey').map((e) => e.id), [a.id, b.id]);
@@ -242,4 +253,38 @@ test('#6774: a kosmos msg re-sent AFTER the recipient answered is a new message,
     assert.equal(after.held, true);
     assert.equal(limitqueue.list('casey').length, 2);
   });
+});
+
+test('kosmos#9656: which clocks a held message is given, at a fixed time in a fixed zone', () => {
+  const before = (store.readSettings() || {}).timezone;
+  store.writeSettings({ timezone: 'America/Chicago' });
+  try {
+    const now = Date.parse('2026-12-01T21:00:00Z');   // 15:00 in Chicago
+    const iso = (ms) => new Date(ms).toISOString();
+    assert.deepEqual(messages.heldClocks(iso(now), now), { found: '15:00', drop: '17:00' });
+    // A repeat folded onto a copy kept 11 minutes ago: that copy's own times.
+    assert.deepEqual(messages.heldClocks(iso(now - 11 * 60 * 1000), now), { found: '14:49', drop: '16:49' });
+    // Kept past its drop time (the sweep can keep it longer): no clocks at all, rather than one already passed.
+    assert.equal(messages.heldClocks(iso(now - limitqueue.INPUT_DROP_AFTER_MS), now), null);
+    assert.equal(messages.heldClocks(iso(now - 3 * 60 * 60 * 1000), now), null);
+    // Found on an earlier day there (00:10, kept since 23:30): no clocks, rather than a time that reads as today's.
+    const justAfterMidnight = Date.parse('2026-12-01T06:10:00Z');
+    assert.equal(messages.heldClocks(iso(justAfterMidnight - 40 * 60 * 1000), justAfterMidnight), null);
+    assert.deepEqual(messages.heldClocks(iso(justAfterMidnight - 5 * 60 * 1000), justAfterMidnight), { found: '00:05', drop: '02:05' }, 'CONTROL: the same day');
+    // Late evening: the drop time is on the next day.
+    const late = Date.parse('2026-12-01T05:30:00Z');   // 23:30 on 30 Nov
+    assert.deepEqual(messages.heldClocks(iso(late), late), { found: '23:30', drop: '01:30 tomorrow' });
+    assert.equal(messages.heldClocks('not a time', now), null);
+  } finally { store.writeSettings({ timezone: before || null }); }
+});
+
+test('kosmos#9656: a time on the next day in the zone says " tomorrow"; the same day, or a time already past, does not', () => {
+  const zone = 'America/Chicago';
+  const lateEvening = Date.parse('2026-12-01T05:30:00Z');   // 23:30 on 30 Nov in Chicago
+  assert.equal(messages.heldClock(lateEvening + 2 * 60 * 60 * 1000, zone, lateEvening), '01:30 tomorrow');
+  assert.equal(messages.heldClock(lateEvening + 10 * 60 * 1000, zone, lateEvening), '23:40', 'CONTROL: the same day');
+  const afternoon = Date.parse('2026-12-01T21:00:00Z');   // 15:00 on 1 Dec in Chicago
+  assert.equal(messages.heldClock(afternoon + 2 * 60 * 60 * 1000, zone, afternoon), '17:00', 'CONTROL: no midnight crossed');
+  assert.equal(messages.heldClock(lateEvening - 24 * 60 * 60 * 1000, zone, lateEvening), '23:30', 'a past time is never "tomorrow"');
+  assert.equal(messages.heldClock(NaN, zone, lateEvening), '--:--', 'an unreadable time is said as unreadable, never a throw');
 });

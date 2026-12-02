@@ -34,6 +34,7 @@ const taskchat = require('./taskchat');
 
 const SENTENCE_MAX = 200;
 const DETAIL_MAX = 2000;
+const PIECES_MAX = 50;   // kosmos#9521: the most pieces one create makes under its parent
 // #768: the cap on a task-conversation message. 2000 matches the TASK composer
 // (#tk-say maxlength) and DETAIL_MAX, and sits under taskchat's generic FIELD_MAX
 // (4000) so a valid message is never silently truncated on the way to disk. say()
@@ -434,7 +435,23 @@ function subtaskProgress(p, n) {
  * write; the number is issued inside the same atomic mutate that stores
  * the task, so two concurrent creates cannot share one.
  */
-function create(projectId, { sentence: asked, detail: askedDetail, who, parent, doneWhen, made: origin } = {}, roster) {
+/* kosmos#9521: the pieces of a task made with it, as the titles asked for; blank lines are no piece. Every one is judged
+   before anything is written, so one bad title refuses the whole ask and no half of it is left behind. */
+function piecesOf(asked) {
+  if (asked === undefined || asked === null) return [];
+  if (!Array.isArray(asked) || asked.some((s) => typeof s !== 'string')) throw new Error('the pieces have to be a list of titles');
+  const said = asked.filter((s) => s.trim());
+  if (!said.length) throw new Error('a list of pieces needs at least one');
+  if (said.length > PIECES_MAX) throw new Error(`that is ${said.length} pieces; a task is made with up to ${PIECES_MAX} at once`);
+  return said.map((s, i) => {
+    const fit = fitTitle(s, undefined);
+    const problem = taskProblem({ sentence: fit.sentence, detail: fit.detail });
+    if (problem) throw new Error(`piece ${i + 1}: ${problem}`);
+    return fit;
+  });
+}
+
+function create(projectId, { sentence: asked, detail: askedDetail, who, parent, doneWhen, pieces: askedPieces, made: origin } = {}, roster) {
   // A detail that is bad on its own is refused as itself, before any move, so a long title never changes its verdict.
   const ownDetail = (typeof asked === 'string' && asked.trim().length > SENTENCE_MAX) ? detailProblem(askedDetail) : null;
   if (ownDetail) throw new Error(ownDetail);
@@ -447,6 +464,8 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
       : `that title is over ${SENTENCE_MAX} characters, and moved into the detail it would still pass ${DETAIL_MAX}; shorten it`)
     : (taskProblem({ sentence, detail, who }) || doneWhenProblem(doneWhen)));
   if (problem) throw new Error(problem);
+  const parts = piecesOf(askedPieces);
+  if (parts.length && origin && origin.via === 'webhook') throw new Error('a task a webhook adds is made without pieces');
   // #5152: a webhook's words are outside text, so they never say what finished means for a task.
   if (origin && origin.via === 'webhook' && doneWhenValue(doneWhen)) {
     throw new Error('a task a webhook adds has no done-when checks; the agent or the person writes them');
@@ -461,6 +480,7 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
     ? roster.some((a) => a && a.sessionName === whoKey)
     : (whoKey ? null : undefined);
   let made;
+  let pieces = [];
   projects.mutate(projectId, (p) => {
     // ⚠️ Membership is checked HERE, inside the same read that stores the
     // task, never from a separate earlier read. The screen only offers
@@ -511,10 +531,26 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
        Review 2: an agent's are marked with its name, so the agent the task goes to can see who set its bar. */
     if (made.doneWhen && made.addedVia === 'screen') made.doneWhenByPerson = true;
     else if (made.doneWhen && made.addedVia === 'process' && doneWhenSetter(made.addedBy)) made.doneWhenBy = doneWhenSetter(made.addedBy);
+    /* kosmos#9521: the pieces, in this same write and numbered straight after. Each is a plain task under the new one:
+       given to whoever the parent is (or nobody), so the one ask stays one job in one place; no checks of its own, added by the same hand. */
+    pieces = parts.map((f, i) => ({
+      number: number + 1 + i,
+      sentence: f.sentence.trim(),
+      detail: (typeof f.detail === 'string' && f.detail.trim()) ? f.detail.trim() : null,
+      who: whoKey,
+      whoSeen: seen,
+      addedBy: made.addedBy,
+      addedVia: made.addedVia,
+      createdAt: made.createdAt,
+      closedAt: null,
+      dueDate: null,
+      parent: number,
+      doneWhen: null,
+    }));
     return {
       ...p,
-      taskCounter: number,
-      tasks: [...(p.tasks || []), made],
+      taskCounter: number + pieces.length,
+      tasks: [...(p.tasks || []), made, ...pieces],
     };
   });
   taskchat.record(projectId, made.number, {
@@ -529,6 +565,11 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
     ...(made.parent ? { parent: made.parent } : {}),
     ...(made.doneWhen ? { doneWhen: doneWhenWords(made.doneWhen) } : {}),
   });
+  for (const x of pieces) {
+    taskchat.record(projectId, x.number, { kind: 'created', sentence: x.sentence, detail: x.detail, addedBy: x.addedBy, addedVia: x.addedVia, who: x.who, parent: x.parent });
+  }
+  // kosmos#9521: the pieces made with it, for the route. Not enumerable, as titleMoved below: neither stored nor sent.
+  Object.defineProperty(made, 'pieces', { value: pieces, enumerable: false });
   // #6921: whether the title was shortened, for the route's note. Not enumerable, so it is neither stored nor sent.
   Object.defineProperty(made, 'titleMoved', { value: fit.moved, enumerable: false });
   return made;
@@ -544,7 +585,7 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
  * So every write starts from `partsOf`, which is the derived list, and the
  * legacy `who` is retired in the same edit rather than left to disagree.
  */
-function writeParts(projectId, n, fn, { dropBuilt = false } = {}) {
+function writeParts(projectId, n, fn, { dropBuilt = false, by = null } = {}) {
   let changed;
   let droppedForWork = false;
   let repeatDropped = false;
@@ -561,7 +602,7 @@ function writeParts(projectId, n, fn, { dropBuilt = false } = {}) {
     const closedNow = progressOf(changed).closed;
     const forWork = typeof dropBuilt === 'function' ? !!dropBuilt() : !!dropBuilt;
     if (closedNow && !progressOf(t).closed) setClosedHow(changed, t, p);   // kosmos#8552: as setClosed, before the mark goes
-    if (!closedNow) delete changed.closedHow;
+    if (!closedNow) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514
     if ((forWork || closedNow) && t.builtAt) {
       changed = withoutBuilt(changed);
       droppedForWork = forWork && !closedNow;
@@ -573,7 +614,7 @@ function writeParts(projectId, n, fn, { dropBuilt = false } = {}) {
        with the control hidden while it was closed). */
     if (closedNow && isOnHold(t)) { delete changed.onHold; delete changed.onHoldByPerson; delete changed.onHoldUntil; delete changed.onHoldBecause; delete changed.onHoldSuggest; delete changed.onHoldConfirmedAt; delete changed.onHoldForPerson; dropHoldTold(changed); heldDropped = true; }
     // kosmos#4787 review 2: nor does a repeat rule, when the task closes because its last part did (as setClosed).
-    if (closedNow && changed.repeat) { delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
+    if (closedNow && changed.repeat) { markRepeatEnded(changed, t, by); delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
     /* ⚠️ `who` is DROPPED once parts are stored, not kept in step. Two fields
        answering "who is on this" is two things that disagree the first time
        one of them is edited, and every reader would then have to know which
@@ -875,7 +916,7 @@ function markMoveTold(projectId, n, partId, session) {
 }
 
 /** Finish a part, or put it back. The parent's state follows from its parts. */
-function setPartClosed(projectId, n, partId, closedAt) {
+function setPartClosed(projectId, n, partId, closedAt, { by = null } = {}) {
   let found = false;
   let partTransition = false;
   // #992: does closing/reopening THIS part flip the whole task's derived
@@ -905,7 +946,7 @@ function setPartClosed(projectId, n, partId, closedAt) {
       if (before !== after) taskTransition = after ? 1 : -1;
     }
     return next;
-  }, { dropBuilt: () => partTransition && !closedAt });   // #3951 (review round 1): a part put back is new work
+  }, { dropBuilt: () => partTransition && !closedAt, by });   // #3951 (review round 1): a part put back is new work
   if (!found) return { ok: false, because: 'there is no part by that number on this task' };
   if (partTransition) taskchat.record(projectId, Number(n), { kind: closedAt ? 'part-closed' : 'part-reopened', partId: Number(partId) });
   if (taskTransition) taskchat.record(projectId, Number(n), { kind: taskTransition > 0 ? 'closed' : 'reopened' });
@@ -1497,12 +1538,12 @@ function builtUnder(p, top) {
  * and every other caller cost what they did. A close as replaced
  * does neither: that round's work was superseded, not done. A subtask that cannot be closed stops the rest: the parent
  * is closed either way, and `closedWith` and `builtLeft` say how far it got. */
-function close(projectId, n, { replacedBy = null, withBuilt = false, wantLeft = false, notRun = false } = {}) {
+function close(projectId, n, { replacedBy = null, withBuilt = false, wantLeft = false, notRun = false, closedBy = null } = {}) {
   const by = replacedByValue(replacedBy);
   const asked = by === null && (withBuilt === true || wantLeft === true);
   const snapshot = asked ? (projects.readAll() || []).find((x) => x && x.id === projectId) : null;   // raw: no claim join
   const built = snapshot ? builtUnder(snapshot, Number(n)) : [];
-  const closed = setClosed(projectId, n, new Date().toISOString(), {}, { replacedBy: by, notRun: notRun === true });
+  const closed = setClosed(projectId, n, new Date().toISOString(), { closedBy }, { replacedBy: by, notRun: notRun === true });
   // A close asked withBuilt always answers closedWith (empty when none went), so a CLI can tell a board that never read
   // the ask (older than #6923 ignores the body and closes it as done) from one that had nothing to take (round 6).
   const wb = by === null && withBuilt === true ? { closedWith: [] } : {};
@@ -1519,7 +1560,7 @@ function close(projectId, n, { replacedBy = null, withBuilt = false, wantLeft = 
     for (; at < built.length; at += 1) {
       if (kept.has(parentOf(built[at]))) { kept.add(built[at]); continue; }
       // Re-checked inside its own write: one that may no longer close with its parent is left as it is.
-      if (setClosed(projectId, built[at], new Date().toISOString(), { via: 'parent', parent: closed.number }, { onlyIfBuilt: true })) closedWith.push(built[at]);
+      if (setClosed(projectId, built[at], new Date().toISOString(), { via: 'parent', parent: closed.number, closedBy }, { onlyIfBuilt: true })) closedWith.push(built[at]);
       else kept.add(built[at]);
     }
   } catch (err) {
@@ -1542,6 +1583,15 @@ function reopen(projectId, n, { by = null, person = false, why = '' } = {}) {
   const isPerson = person === true;
   const who = !isPerson && typeof by === 'string' && by.trim() ? by.trim().slice(0, WHO_MAX) : null;
   return setClosed(projectId, n, null, { ...(who ? { by: who } : {}), ...(isPerson ? { person: true } : {}), ...(said ? { why: said } : {}) });
+}
+
+/* kosmos#9514: a close ended this task's repeat rule. Its holders are kept (`was`, the task as it stood) with who closed it
+   when that is known, so engine/repeatendtell.js can tell each one, once, what replaced it or that the watch has ended. */
+function markRepeatEnded(changed, was, by) {
+  const holders = openHolders(was);
+  if (!holders.length) return;
+  changed.repeatEnded = { at: new Date().toISOString(), words: require('./taskrepeat').describe(was.repeat), holders, told: [],
+    ...(typeof by === 'string' && by ? { by } : {}) };
 }
 
 function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyIfBuilt = false, notRun = false } = {}) {
@@ -1577,6 +1627,8 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
         if (at.replacedBy === t.number) throw new Error('task ' + replacedBy + ' is already marked as replaced by this one, directly or through other tasks');
       }
       replacedNew = changed.replacedBy !== replacedBy;
+      // kosmos#9514: who named it, on a repeat closed earlier: it is not told of its own naming.
+      if (replacedNew && changed.repeatEnded) { const { namedBy, ...ended } = changed.repeatEnded; changed.repeatEnded = { ...ended, ...(typeof said.closedBy === 'string' && said.closedBy ? { namedBy: said.closedBy } : {}) }; }   // eslint-disable-line no-unused-vars
       changed.replacedBy = replacedBy;
       // Marking a task already closed keeps when it finished: only the link is new.
       if (t.closedAt) changed.closedAt = t.closedAt;
@@ -1615,14 +1667,14 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     else if (after && replacedNew && t.closedUnrun !== true) changed.closedUnrun = false;
     if (!after || closedAt === null) delete changed.closedUnrun;   // a reopen clears it, also when the parts still read closed
     if (!before && after) setClosedHow(changed, t, p);   // kosmos#8552: read before the built mark goes (below)
-    if (!after) delete changed.closedHow;
+    if (!after) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514: reopened, so nothing to tell about its end
     /* #3951: closing is the person's "it is live": the built mark goes with it, and a reopen does not restore it. */
     if (after) changed = withoutBuilt(changed);
     if (before && !after) changed = withoutResults(withoutLanded(changed));   // #7508: a reopen is new work, so the old commit goes (#8464: and the check reports)
     // #4771: nor does a hold: a reopen must not come back silently held, its control hidden while it was closed.
     if (after && isOnHold(t)) { delete changed.onHold; delete changed.onHoldByPerson; delete changed.onHoldUntil; delete changed.onHoldBecause; delete changed.onHoldSuggest; delete changed.onHoldConfirmedAt; delete changed.onHoldForPerson; dropHoldTold(changed); heldDropped = true; }
     // kosmos#4787 review 1: closing is how a recurring job ends; a reopen does not bring the rule back silently.
-    if (after && changed.repeat) { delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
+    if (after && changed.repeat) { markRepeatEnded(changed, t, said.closedBy); delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
     return {
       ...p,
       tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)),
@@ -2771,6 +2823,9 @@ function allTasks(everyProject) {
            given to them). The screen names them "(not on this project)". Absent when there are none, or the task is
            finished (closing leaves parts open, and a finished task is history). */
         ...(() => { const off = progressOf(t).closed ? [] : openHolders(t).filter((w) => !members.has(w)); return off.length ? { offProject: off } : {}; })(),
+        /* kosmos#9515: who is named on this OPEN task but switched off in this project (projects.setSwarmOn): a task message
+           does not go to them. Absent when there are none. */
+        ...(() => { const out = progressOf(t).closed || !Array.isArray(p.swarmOff) ? [] : whoOf(t).filter((w) => p.swarmOff.map(String).includes(w)); return out.length ? { switchedOff: out } : {}; })(),
         ...(() => { const w = whoIsLeft(t, members); return w ? { whoIsLeft: w } : {}; })(),   // kosmos#8137
       }));
     }
@@ -3208,7 +3263,7 @@ function lastActivityOf(projectId, task) {
          happened for a day); one sent is, since work went out to an agent (confirmed or not). #6209: nor is its note that
          an owner was asked about a held task's hold (the task did not move). #8581: nor is its note that a holder was told
          a run is due (a stopped repeat must keep reading as stopped). */
-      for (const e of events) if (!(e && (e.kind === 'missed' || e.kind === 'kept-dropped' || e.kind === 'hold-stale' || e.kind === 'due-told' || e.kind === 'wake-met' || e.kind === 'wake-told'))) consider(e && e.at);   // kosmos#8669: the board's own wake rows
+      for (const e of events) if (!(e && (e.kind === 'missed' || e.kind === 'kept-dropped' || e.kind === 'hold-stale' || e.kind === 'due-told' || e.kind === 'wake-met' || e.kind === 'wake-told' || e.kind === 'due-passed-told'))) consider(e && e.at);   // kosmos#9436 too (a due date told as passed); kosmos#8669: the board's own wake rows
     }
   }
   return newest;
@@ -3492,4 +3547,4 @@ module.exports = { droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
-  SENTENCE_MAX, DETAIL_MAX, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };
+  SENTENCE_MAX, DETAIL_MAX, PIECES_MAX /* kosmos#9521 */, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };

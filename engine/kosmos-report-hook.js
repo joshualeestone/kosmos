@@ -187,6 +187,8 @@ function buildBody(report, fromPane) {
     until: report.until || '',
     project: report.project || '',
     auto: report.auto === true,
+    ...(typeof report.missed === 'string' && report.missed ? { missed: report.missed } : {}),   // kosmos#9539, as the CLI's --missed
+    ...(report.final ? { final: report.final } : {}),   // kosmos#5953: a Windows Muse turn's answer (#4612; selfreport checks it)
     from_pane: fromPane || '',
   };
 }
@@ -392,7 +394,7 @@ function turnEndReason(v) {
   return v.status ? 'the board answered ' + v.status + ' and did not record it' : 'the report was not recorded';
 }
 
-function noteTurnEnd(ctx, key, report, verdict, how) {
+function noteTurnEnd(ctx, key, report, verdict, how, opts = {}) {
   const file = path.join(ctx.throttleDir, TURN_END_LOG);
   const line = (new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') + ' agent ' + key + ': ' + report.state
     + (verdict && verdict.cutOff ? ' unconfirmed' : ' not delivered') + how + ': ' + turnEndReason(verdict)).replace(/[\r\n]+/g, ' ').slice(0, 400);
@@ -402,6 +404,23 @@ function noteTurnEnd(ctx, key, report, verdict, how) {
     const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
     if (lines.length > TURN_END_LOG_MAX_LINES) fs.writeFileSync(file, lines.slice(-TURN_END_LOG_KEEP_LINES).join('\n') + '\n');
   } catch { /* a note never fails the turn */ }
+  // kosmos#9422: and a mark, so this agent's next prompt tells it once. Not for a cut-off answer, which may have recorded,
+  // nor for the Windows supervisor's in-process idle (noRetry): its runners never run a prompt through this hook (review 1).
+  if (!(verdict && verdict.cutOff) && opts.noRetry !== true) {
+    try { fs.writeFileSync(lostMarkFile(ctx, key), (report.state + ' not delivered' + how + ': ' + turnEndReason(verdict)).replace(/[\r\n]+/g, ' ').slice(0, 300)); }
+    catch { /* best effort */ }
+  }
+}
+/* kosmos#9422: where a lost turn-end report is marked for this agent's next prompt (install/kosmos-report-hook.sh writes
+   <pane>.reportlost in a folder of the same name). */
+function lostMarkFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportlost'); }
+/* kosmos#9601: where a startup's away read that the board never answered is marked for this agent's next prompt. */
+function awayMissFile(ctx, key) { return path.join(ctx.throttleDir, key + '.awaymissed'); }
+const AWAY_RETRY_TIMEOUT_MS = 3000;   // the next prompt's own budget: once, so a slow board is waited for one time only
+/* kosmos#9422: the sentence that prompt carries, after REPORT_OFF_NOTICE (install/kosmos-report-hook.sh says the same). */
+function lostSentence(reason) {
+  return 'Your last report to the board, at the end of a turn, did not reach it (' + (reason || 'no reason was given')
+    + '). The board may show you as still working, or as unknown, until a later report lands. If this keeps happening, tell your person.';
 }
 
 /** The per-launch agent token, only when it is a bare hex string (#570 step
@@ -624,6 +643,8 @@ async function takeAway(io) {
     let t = '';
     try { t = String(await res.text()); } catch { return ''; }   // read on every answer, so the response is finished
     if (res.status !== 200) return '';
+    // kosmos#9601: only a 200 is an answer; any other status, like no answer at all, leaves answered.ok unset.
+    if (o.answered && typeof o.answered === 'object') o.answered.ok = true;
     if (o.waitOnly === true && t.replace(/\n$/, '') === '{"pending":true}') return 'pending';   // kosmos#9049: ask once more
     if (!t.startsWith('{"hookSpecificOutput":')) return '';
     return t;
@@ -652,7 +673,11 @@ async function main(io) {
   const env = o.env || process.env;
   const stdout = o.stdout || ((s) => process.stdout.write(s));
   const now = o.now || (() => Math.floor(Date.now() / 1000));
-  const throttleDir = o.throttleDir || path.join(os.tmpdir(), 'kosmos-report-throttle');
+  // A folder of ours only (engine/privatedir.js); otherwise a path under this file, where every write, read and folder
+  // creation fails on every system, so each step that keeps state there does without it, as it already does when a
+  // write fails. install/kosmos-report-hook.sh: the same rule.
+  const throttleDir = o.throttleDir || require('./privatedir').ownedDir(path.join(os.tmpdir(), 'kosmos-report-throttle'))
+    || path.join(__filename, 'kosmos-report-throttle');
   // ppid isolates the throttle per agent-session when there is no pane/token
   // (win32 mint-failure case); injectable for tests.
   const ppid = typeof o.ppid === 'number' ? o.ppid : process.ppid;
@@ -660,6 +685,19 @@ async function main(io) {
 
   const evt = parseInput(o.input);
   const event = field(evt, 'hook_event_name');
+  // kosmos#9422: a lost turn-end mark is the session's latest turn end only: a newer Stop (before it sends) and a session
+  // that starts or ends clear it, so it is never told after a newer turn end, nor to the next session on this key.
+  // (The prompt's own working report goes out before the mark is read: "a later report" in the sentence means a turn end.)
+  // compact and resume carry on the same conversation, so only startup and clear (or no source) clear it at SessionStart.
+  if (event === 'Stop' || event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', ''].includes(String(field(evt, 'source') || '')))) {
+    try { fs.unlinkSync(lostMarkFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
+  }
+  // kosmos#9601: a missed startup greeting belongs to its own session: one that ends, or a newer startup, /clear or resume
+  // (a relaunch after a crash, whose own reminder is the resume path's, #9602), drops it. Not a Stop or a compaction:
+  // the mark waits through turns for the next prompt whose report the board took.
+  if (event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', 'resume', ''].includes(String(field(evt, 'source') || '')))) {
+    try { fs.unlinkSync(awayMissFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
+  }
   if (!event) return 0;
 
   /* kosmos#8406: the Windows twin of the bash hook's #4671 kill guard, first, before anything is sent. Exit 2 refuses
@@ -741,6 +779,18 @@ async function main(io) {
   }
 
   const report = reportFor(evt, { heartbeatDue: due, kosmosAllows: allows });
+  /* kosmos#5953 slice 4b: a caller in this process (the Windows Muse supervisor, win32codexsup) can hand the Stop the answer
+     its turn gave the person's DM, { text, startedAt }, as the Mac's Muse front sends it through the agy bridge (#4612).
+     Only on a Stop; the board keeps it only when it is sane (selfreport.finalOf). Claude Code's own hooks never pass it. */
+  if (report && event === 'Stop' && o.final && typeof o.final === 'object' && typeof o.final.text === 'string' && typeof o.final.startedAt === 'string') {
+    report.final = { text: o.final.text, startedAt: o.final.startedAt };
+  }
+  /* kosmos#9539: a prompt after a lost turn-end report carries the time it was lost (the mark's own time), as
+     install/kosmos-report-hook.sh does, so the board can count lost reports (engine/selfreport.js lostReportsOf). */
+  if (report && event === 'UserPromptSubmit') {
+    try { report.missed = new Date(fs.statSync(lostMarkFile(ctx, throttleKey(env, ppid))).mtimeMs).toISOString().replace(/\.\d{3}Z$/, 'Z'); }
+    catch { /* no mark */ }
+  }
   /* kosmos#9049: a /clear, or a resume after a quit, continues the conversation after a SessionEnd that recorded
      `stopped` over the agent's own wait; reportFor sends nothing for it (#1058), so #8634's reminder below never ran.
      Ask for that reminder alone (no digest: this conversation saw what arrived). Only with an agent token, as below.
@@ -818,9 +868,9 @@ async function main(io) {
     // kosmos#8233: a caller that does not wait (noRetry) gets no retry, but a lost, busy or cut-off Stop is noted.
     const outcome = turnEndOutcome(verdict);
     if (outcome === 'busy') {
-      noteTurnEnd(ctx, throttleKey(env, ppid), report, verdict, ', the board was too busy (not retried: its caller does not wait)');
+      noteTurnEnd(ctx, throttleKey(env, ppid), report, verdict, ', the board was too busy (not retried: its caller does not wait)', { noRetry: true });
     } else if (outcome === 'lost' || outcome === 'cut') {
-      noteTurnEnd(ctx, throttleKey(env, ppid), report, verdict, ' (not retried: its caller does not wait)');
+      noteTurnEnd(ctx, throttleKey(env, ppid), report, verdict, ' (not retried: its caller does not wait)', { noRetry: true });
     }
   }
 
@@ -868,20 +918,66 @@ async function main(io) {
      this `started` has just replaced on the board. proven(c, AWAY_TIMEOUT_MS) bounds the proof and the fetch together. */
   if (event === 'SessionStart' && verdict.ok && agentToken(env)) {
     let awayJson = '';
+    const answered = {};
     try {
       const ap = await proven(c, o.awayTimeoutMs || AWAY_TIMEOUT_MS);
       if (ap.ok && ap.leftMs > 0) {
         awayJson = await takeAway({ url: c.url, boardToken: c.boardToken, agentToken: c.agentToken, world: c.world,
-          fetchImpl: o.fetchImpl, timeoutMs: ap.leftMs });
+          fetchImpl: o.fetchImpl, timeoutMs: ap.leftMs, answered });
       }
     } catch { awayJson = ''; }
     if (awayJson) stdout(awayJson.replace(/\n$/, '') + '\n');
+    /* kosmos#9601: a startup read the board never answered in time (a board just up after a reboot) used to drop the whole
+       greeting with no sign, the person's unanswered messages among it. It is marked, and the agent's next prompt asks once
+       more with a budget of its own (below), as a lost turn-end report is (#9422). */
+    else if (!answered.ok) {
+      try { fs.mkdirSync(ctx.throttleDir, { recursive: true }); fs.writeFileSync(awayMissFile(ctx, throttleKey(env, ppid)), String(Date.now())); }
+      catch { /* best effort */ }
+    }
   }
 
   /* kosmos#8014: after the working report, as on the Mac, hand this agent its file-owner notices as this turn's
      context. Claude Code adds a UserPromptSubmit hook's additionalContext to the model and types nothing into the
      session. Only the board's hook JSON is printed, and only when there is a notice. */
   if (event === 'UserPromptSubmit') {
+    // kosmos#9422: a lost turn-end report is told once, before the file-owner notices, which then wait a prompt (one object).
+    const lost = lostMarkFile(ctx, throttleKey(env, ppid));
+    let lostWhy = null;
+    try { lostWhy = fs.readFileSync(lost, 'utf8'); } catch { lostWhy = null; }
+    try { if (lostWhy !== null) fs.unlinkSync(lost); } catch { /* told anyway, as the Mac hook's rm -f */ }
+    if (lostWhy !== null) {
+      stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + lostSentence(lostWhy.trim()) } }) + '\n');
+      return 0;
+    }
+    /* kosmos#9601: the startup's away read was not answered (marked above): ask once more, with a budget of its own, at
+       the first prompt whose report the board took, so a board still starting does not use up the one retry. as=hook
+       without at=startup reads the window this session's `started` closed and what is waiting on the agent now. Once
+       the board took the report, the mark goes whether or not this answer comes. */
+    const miss = awayMissFile(ctx, throttleKey(env, ppid));
+    let missed = false;
+    try { missed = fs.existsSync(miss); } catch { missed = false; }
+    if (missed && verdict.ok) {
+      try { fs.unlinkSync(miss); } catch { /* asked once anyway */ }
+      if (agentToken(env)) {
+        let t = '';
+        try {
+          const ap = await proven(c, o.awayRetryTimeoutMs || AWAY_RETRY_TIMEOUT_MS);
+          if (ap.ok && ap.leftMs > 0) {
+            t = await takeAway({ url: c.url, boardToken: c.boardToken, agentToken: c.agentToken, world: c.world,
+              fetchImpl: o.fetchImpl, timeoutMs: ap.leftMs });
+          }
+        } catch { t = ''; }
+        let ctxText = '';
+        try { const j = JSON.parse(t); ctxText = j && j.hookSpecificOutput && typeof j.hookSpecificOutput.additionalContext === 'string' ? j.hookSpecificOutput.additionalContext : ''; }
+        catch { ctxText = ''; }
+        if (ctxText) {
+          stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext:
+            'The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from '
+            + 'the person that came with this prompt may be counted in it:\n\n' + ctxText } }) + '\n');
+          return 0;
+        }
+      }
+    }
     const fnMark = fileNoticesDue(ctx);
     if (fnMark) {
       const fp = await proven(c, o.fileNoticeTimeoutMs || FILE_NOTICE_TIMEOUT_MS);
@@ -923,6 +1019,7 @@ function attachStdin(stream, onDone) {
 
 module.exports = {
   REPORT_OFF_NOTICE,   // kosmos#9422
+  lostSentence,   // kosmos#9422 slice 2
   parseInput, field, reportFor, buildBody, resolvePort, resolveUrl,
   readBoardToken, agentToken, deliver, timeoutFor, throttleKey, heartbeatDue,
   attachStdin, main, takeAway, AWAY_TIMEOUT_MS, kosmosAllows, proverFor, proofRefusalReason, keepRequestFor, keepCopy, KEEP_TIMEOUT_MS, failureRequestFor, toolFailed,
@@ -952,7 +1049,8 @@ if (require.main === module) {
   const run = (input) => main({ input }).then(done).catch(() => done(0));
   const h = attachStdin(process.stdin, run);
   // 5s backstop (not 10s): with the 8s SessionStart deliver (and an agent's Stop, kosmos#8230), 5+8=13s, and 5+8+1=14s with
-  // a startup's AWAY_TIMEOUT_MS (kosmos#8548) after that deliver, stays under
+  // a startup's AWAY_TIMEOUT_MS (kosmos#8548) after that deliver, and 5+3+3+1=12s for a prompt that retries a missed
+  // greeting (kosmos#9601: its 3s report, AWAY_RETRY_TIMEOUT_MS, then file notices), stays under
   // the hook entry's own 15s ceiling even in the pathological never-closing-stdin
   // case (done lets go of stdin, so the run then ends on its own, not 2 s later); Claude Code writes the event and closes stdin in milliseconds, so `run`
   // normally fires at once and only the deliver timeout applies.

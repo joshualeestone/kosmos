@@ -30,7 +30,7 @@ cd "$REPO"
 
 # #4317: CI runs the two halves as separate parallel jobs. KOSMOS_TEST_PART picks one:
 #   all   (the default, and what `yarn test` runs): the node suite, then test:shell, as before;
-#   node  the node suite only;
+#   node  the node suite only, or with KOSMOS_NODE_SHARD=i/n just shard i of n (tools/node-shard.js, kosmos#9526);
 #   shell test:shell only, or with KOSMOS_SHELL_SHARD=i/n just shard i of n (tools/shell-shard.js), and with
 #         KOSMOS_SHELL_PLATFORM=linux|mac as well (only with a shard, #6791) just that platform's share of it.
 #         KOSMOS_SHELL_PARALLEL=n (#7100, 1 to 8) runs all of test:shell as n shards at once on this computer;
@@ -56,7 +56,7 @@ if [ "$KOSMOS_TEST_PART" != all ]; then
     echo "run-tests: KOSMOS_TEST_PART=$KOSMOS_TEST_PART runs only part of the suite; outside CI, set KOSMOS_TEST_PART_LOCAL=1 to mean it (unset KOSMOS_TEST_PART for the whole suite)" >&2
     exit 2
   fi
-  echo "run-tests: running ONLY the $KOSMOS_TEST_PART part of the suite${KOSMOS_SHELL_SHARD:+ (shard $KOSMOS_SHELL_SHARD)} (#4317); the other part runs in its own job" >&2
+  echo "run-tests: running ONLY the $KOSMOS_TEST_PART part of the suite${KOSMOS_SHELL_SHARD:+ (shard $KOSMOS_SHELL_SHARD)}${KOSMOS_NODE_SHARD:+ (shard $KOSMOS_NODE_SHARD)} (#4317); the other part runs in its own job" >&2
 fi
 # #4929: `tools/run-tests.sh --only <file>...` runs the named test files with everything below that a test needs (the
 # dead-port URLs, the fake gh and vercel, the unsets, the per-run temp root, the --require guards, the leak guards),
@@ -150,6 +150,15 @@ if [ -n "${KOSMOS_SHELL_SHARD:-}" ]; then
     exit 2
   fi
 fi
+# kosmos#9526: a node shard, the same way: only with the node part, and only i/n. Read once and unset, so a test that
+# starts run-tests.sh itself does not inherit it.
+_RT_NODE_SHARD="${KOSMOS_NODE_SHARD:-}"; unset KOSMOS_NODE_SHARD
+if [ -n "$_RT_NODE_SHARD" ]; then
+  if [ "$KOSMOS_TEST_PART" != node ] || ! [[ "$_RT_NODE_SHARD" =~ ^[0-9]+/[0-9]+$ ]]; then
+    echo "run-tests: KOSMOS_NODE_SHARD must be i/n and only with KOSMOS_TEST_PART=node (got part '$KOSMOS_TEST_PART', shard '$_RT_NODE_SHARD')" >&2
+    exit 2
+  fi
+fi
 # #7100: KOSMOS_SHELL_PARALLEL=<n> runs test:shell as n shards at once on this computer (1 to 8; 1 is shard 1 of 1,
 # the one-at-a-time run). Not with KOSMOS_SHELL_SHARD (that runs one shard; CI runs the others). Unset is
 # kosmos_shell_parallel_default: 4 on a plain local run, 1 in CI, a CI shard or platform share, or the cut-env
@@ -218,6 +227,12 @@ case "${KOSMOS_SHELL_CUT_ENV:-0}" in
        exit 2
      fi ;;
   *) echo "run-tests: KOSMOS_SHELL_CUT_ENV must be 0 or 1 (got '$KOSMOS_SHELL_CUT_ENV')" >&2; exit 2 ;;
+esac
+# kosmos#9636: KOSMOS_TEST_CUT_HOME (the cut's home, made beside the run root further down) is checked here too, before
+# any wait for a turn, so a mistyped value is refused at once rather than after a whole queue wait.
+case "${KOSMOS_TEST_CUT_HOME:-0}" in
+  0|1) ;;
+  *) echo "run-tests: KOSMOS_TEST_CUT_HOME must be 0 or 1 (got '$KOSMOS_TEST_CUT_HOME')" >&2; exit 2 ;;
 esac
 
 # --- #6668: a wall-clock limit per test FILE, outside node ---------------------
@@ -994,7 +1009,8 @@ unset ${KOSMOS_WAIT_CONTROL_VARS:-}
 #
 # 📌 A hard kill skips the trap and leaves ONE directory instead of 92, named
 # for the run that made it, plus (#6668) the file watchdog's flag file beside it, kt<pid>-file-timeout.*,
-# and (#7100) in a parallel shell part, the shard logs' folder kt-shellpar.* beside it.
+# and (#7100) in a parallel shell part, the shard logs' folder kt-shellpar.* beside it, and (kosmos#9636) a cut's
+# home kt<pid>-cuthome beside it when KOSMOS_TEST_CUT_HOME=1.
 #
 # ⚠️ WHAT THIS DOES NOT COVER, MEASURED, BECAUSE THE OBVIOUS ASSUMPTION IS
 # WRONG: macOS `mktemp` IGNORES TMPDIR. It reads the per-user directory from
@@ -1018,18 +1034,44 @@ if mkdir -p "$KOSMOS_RUN_TMPDIR" 2>/dev/null; then
   # stopped run), before the root goes (lib/test-leak-guard.sh leak_process_stop_root). It ignores SIGPIPE first: a
   # Ctrl-C to `run-tests.sh | tee` ends tee, and the trap's first line would otherwise end the trap (#8890 review 2);
   # and a second INT or TERM, which would cut the clean-up short (review 3; a KILL still ends it).
-  trap '_rt_turn_end $?; trap "" PIPE INT TERM; [ -n "${_rt_wd_pid:-}" ] && kill "$_rt_wd_pid" 2>/dev/null; _rt_wd_pid=""; rt_stop_own_node; type kosmos_shell_parallel_stop >/dev/null 2>&1 && kosmos_shell_parallel_stop; [ -n "${_rt_ps_dir:-}" ] && rm -rf "$_rt_ps_dir"; [ -n "${_rt_wd_flag:-}" ] && rm -f "$_rt_wd_flag" "$_rt_wd_flag.node" "$_rt_wd_flag.blind"; [ -n "${_tl_labels_before:-}" ] && [ -f "$_tl_labels_before" ] && type leak_launchd_check >/dev/null 2>&1 && leak_launchd_check "$_tl_labels_before" "$KOSMOS_RUN_TMPDIR" >&2; type leak_process_stop_root >/dev/null 2>&1 && leak_process_stop_root "$KOSMOS_RUN_TMPDIR" >&2; rm -rf "$KOSMOS_RUN_TMPDIR"' EXIT
+  trap '_rt_turn_end $?; trap "" PIPE INT TERM; [ -n "${_rt_wd_pid:-}" ] && kill "$_rt_wd_pid" 2>/dev/null; _rt_wd_pid=""; rt_stop_own_node; type kosmos_shell_parallel_stop >/dev/null 2>&1 && kosmos_shell_parallel_stop; [ -n "${_rt_ps_dir:-}" ] && rm -rf "$_rt_ps_dir"; [ -n "${_rt_wd_flag:-}" ] && rm -f "$_rt_wd_flag" "$_rt_wd_flag.node" "$_rt_wd_flag.blind"; [ -n "${_tl_labels_before:-}" ] && [ -f "$_tl_labels_before" ] && type leak_launchd_check >/dev/null 2>&1 && leak_launchd_check "$_tl_labels_before" "$KOSMOS_RUN_TMPDIR" >&2; type leak_process_stop_root >/dev/null 2>&1 && leak_process_stop_root "$KOSMOS_RUN_TMPDIR" >&2; rm -rf "$KOSMOS_RUN_TMPDIR"; [ -z "${_rt_cut_home:-}" ] || { type leak_process_stop_root >/dev/null 2>&1 && leak_process_stop_root "$_rt_cut_home" >&2; rm -rf "$_rt_cut_home"; }' EXIT
   export TMPDIR="$KOSMOS_RUN_TMPDIR"
   # kosmos#9278: node on Windows takes os.tmpdir() from TEMP and TMP, never TMPDIR. Measured on a Windows runner: a test
   # saw the computer's own temp folder, so the per-run root, its removal at exit and the temp leak check below held none
   # of its files. Git Bash hands both to node in Windows form.
   if [ "$_RT_WIN" = 1 ]; then export TEMP="$KOSMOS_RUN_TMPDIR" TMP="$KOSMOS_RUN_TMPDIR"; fi
   export KOSMOS_TEST_RUN="$KOSMOS_RUN_TMPDIR"   # #5418, see above
+  # kosmos#9636: KOSMOS_TEST_CUT_HOME=1 runs the suite with the AGENT_WORKFORCE_HOME a cut's step 3 gives it
+  # (tools/release.sh: one EMPTY folder for the whole run, beside the run's temp root and not in it, so the after-run
+  # leak checks do not see it, as in a cut). The 0.8.41 cut was lost to three tests red only with it set, and before
+  # this nothing outside a cut ran the node part that way (the shell part has KOSMOS_SHELL_CUT_ENV, #6977, CI only).
+  # Unlike that one it starts no stand-in cut, so it is safe on any computer and any runner. A home already exported
+  # (a nested run's, or one a developer set) is kept and said as such. Removed when the run ends; the run's own removal of
+  # its root is unchanged. A CI node SHARD makes its own home, so three shards are three homes where a cut has one: a test
+  # that leaves something in the home can break a later test in a cut and not across shards (the 0.8.41 three each fail
+  # alone, measured with --only).
+  # kosmos#9636 cut-home START (lifted and run by tools/test-run-tests-cuthome-9636.sh)
+  case "${KOSMOS_TEST_CUT_HOME:-0}" in
+    0) ;;
+    1) if [ -z "${AGENT_WORKFORCE_HOME:-}" ]; then
+         _rt_cut_home="$KOSMOS_RUN_TMPDIR-cuthome"
+         rm -rf "$_rt_cut_home" && mkdir -p "$_rt_cut_home" \
+           || { echo "run-tests: KOSMOS_TEST_CUT_HOME=1 could not make $_rt_cut_home" >&2; exit 2; }
+         export AGENT_WORKFORCE_HOME="$_rt_cut_home"
+         echo "run-tests: in a cut's home (#9636): AGENT_WORKFORCE_HOME=$AGENT_WORKFORCE_HOME (empty, made for this run)" >&2
+       else
+         echo "run-tests: KOSMOS_TEST_CUT_HOME=1, but AGENT_WORKFORCE_HOME is already set, so that one is kept (not made empty for this run): $AGENT_WORKFORCE_HOME" >&2
+       fi ;;
+    *) echo "run-tests: KOSMOS_TEST_CUT_HOME must be 0 or 1 (got '$KOSMOS_TEST_CUT_HOME')" >&2; exit 2 ;;
+  esac
+  # kosmos#9636 cut-home END
 else
   # Never fail a run over housekeeping: the suite is what matters.
   echo "run-tests: could not make a per-run temp dir; the suite will use TMPDIR directly and leave its scratch behind" >&2
   # #5418: the marker is the temp folder in use, so this run's processes keep the real-root rule.
   export KOSMOS_TEST_RUN="${TMPDIR:-/tmp}"
+  # kosmos#9636: the cut's home goes beside the run root; with none, a run asked for it would test without it.
+  if [ "${KOSMOS_TEST_CUT_HOME:-0}" = 1 ]; then echo "run-tests: KOSMOS_TEST_CUT_HOME=1 needs the per-run temp dir, which could not be made" >&2; exit 2; fi
   # kosmos#9159: this trap ignores PIPE INT TERM first too (as the one above), so a second signal cannot cut its
   # clean-up short now that rt_stop_own_node can take about 3 s. Not proven by a test (no run root is hard to reach).
   # #6668: with no run root there is no exit trap above, so this one signals the file watchdog on a TERM (a Ctrl-C
@@ -1080,6 +1122,16 @@ if [ "$_considered" -ne "$_exist" ]; then
   echo "  directory the glob did (e.g. a symlinked engine/); make the two agree. Canonical helper: yarn test." >&2
   exit 1
 fi
+fi
+# kosmos#9526: this job's share of the files just counted. An empty share refuses: with no files a bare node --test runs
+# every test file itself.
+if [ -n "$_RT_NODE_SHARD" ]; then
+  _rt_shard_list="$(printf '%s\n' "${KOSMOS_TEST_FILES[@]}" | node "$REPO/tools/node-shard.js" "${_RT_NODE_SHARD%/*}" "${_RT_NODE_SHARD#*/}")" \
+    || { echo "run-tests: could not work out node shard $_RT_NODE_SHARD" >&2; exit 2; }
+  KOSMOS_TEST_FILES=()
+  while IFS= read -r _rt_f; do [ -n "$_rt_f" ] && KOSMOS_TEST_FILES+=("$_rt_f"); done <<< "$_rt_shard_list"
+  [ "${#KOSMOS_TEST_FILES[@]}" -gt 0 ] || { echo "run-tests: node shard $_RT_NODE_SHARD has no files" >&2; exit 2; }
+  echo "run-tests: node shard $_RT_NODE_SHARD: ${#KOSMOS_TEST_FILES[@]} of $_considered test files (kosmos#9526)" >&2
 fi
 
 # --- #3011: snapshot the real ~/Library/LaunchAgents before the suite runs ----

@@ -56,6 +56,7 @@ const win32board = require('./win32board');
 const win32handoff = require('./win32handoff');
 const win32orphan = require('./win32orphan');
 const win32swap = require('./win32swap');
+const win32oldbuilds = require('./win32oldbuilds');   // kosmos#5960: loaded before H1, which allows no require
 const win32update = require('./win32update');
 
 const JOURNAL_FORMAT = 1;
@@ -1284,13 +1285,11 @@ function finishUpdated(ctx) {
      more removal, so a loss of ownership stops it like the rest. A hold left behind only offers a version
      where it could have installed it. */
   if (!j.rollback) removals.push(['the hold after a rollback', () => fs.rmSync(ctx.guard(path.join(j.anchor, win32anchor.UPDATE_HELD_NAME)), { force: true })]);
-  let names = [];
-  try { names = fs.readdirSync(j.work); } catch { names = []; }
-  for (const name of names) {
-    const dir = path.join(j.work, name);
-    if (!name.startsWith(PREVIOUS_PREFIX) || samePath(dir, j.previous)) continue;
-    removals.push([`an older build (${name})`, () => fs.rmSync(ctx.guard(dir), { recursive: true, force: true })]);
-  }
+  /* kosmos#5960: older builds go through win32oldbuilds.sweep: only a folder proved an old build of ours, renamed aside
+     first (a build something still runs from is left whole, its holder named, and tried again at the next board start),
+     never previous-<from> (the rollback copy), every path through this update's guard. Before #5960 each older
+     previous-* had one rmSync here, which failed EPERM at every update while a program still ran from it. */
+  removals.push(['the older builds', () => { win32oldbuilds.sweep(j.work, { keep: j.previous, installed: j.to.version, allowed: [...win32update.ENTRIES, ANCHORED_NODE_COPY_NAME], guard: ctx.guard, log: ctx.log, before: (name) => { ctx.deps.hooks.before('H9-older-build', { name }); assertStillOwner(ctx); } }); }]);   // review 1: ownership asked before each folder, as each removal asked it
   cleanUpAfterFinish(ctx, removals);
   return { ok: true, outcome: 'updated', version: j.to.version };
 }

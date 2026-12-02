@@ -639,13 +639,37 @@ test('review 12: a proposal holding a line in Kosmos\'s own heading format is re
   assert.equal(adds.pending('sally'), null);
   assert.equal(adds.propose('sally', 'We added on a new rule.', 'Ops lead').ok, true, 'CONTROL: the words in a sentence are fine');
 });
-test('review 12: a long run of whitespace in the text or file is handled in linear time', () => {
-  makeAgent('sally', BASE + '\n'.repeat(120000) + 'end\n');   // a quadratic trim takes seconds here (measured: 80000 took ~2 s)
-  const t0 = Date.now();
-  assert.equal(adds.propose('sally', ' '.repeat(8000) + 'x' + ' '.repeat(8000), 'Ops lead').ok, true);
-  assert.equal(adds.apply('sally').ok, true);
-  assert.equal(adds.undo('sally').ok, true);
-  assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
+/* kosmos#9527: compared with the same length of letters, not with a limit in ms a slow machine can cross. Linear work costs
+   about the same for both (measured: 0.7 times, in either); one quadratic trim put in made it 11 times for the text and 48
+   for the file, so the line is four. CPU time of this process, the least of five goes each, so
+   waiting does not count and one noisy moment cannot decide it. At least 16 ms is taken for the letters: Windows counts
+   CPU time in steps of about that. */
+function asCheapAsLetters(what, cycles, setUp) {
+  const least = (ch) => {
+    let min = Infinity;
+    for (let i = 0; i < 5; i += 1) {
+      let ms = 0;
+      for (let k = 0; k < cycles; k += 1) {
+        const text = setUp(ch);   // not counted
+        const a = process.cpuUsage();
+        assert.equal(adds.propose('sally', text, 'Ops lead').ok, true);
+        assert.equal(adds.apply('sally').ok, true);
+        assert.equal(adds.undo('sally').ok, true);
+        const b = process.cpuUsage(a);
+        ms += (b.user + b.system) / 1000;
+      }
+      min = Math.min(min, ms);
+    }
+    return min;
+  };
+  const letters = Math.max(16, least('y')), run = least(what === 'file' ? '\n' : ' ');
+  assert.ok(run < 4 * letters, 'a long run of whitespace in the ' + what + ' cost ' + run.toFixed(1) + ' ms of work, the same length of letters ' + letters.toFixed(1) + ' ms');
+}
+test('review 12: a long run of whitespace in the file is handled in linear time', () => {
+  asCheapAsLetters('file', 2, (ch) => { makeAgent('sally', BASE + ch.repeat(30000) + 'end\n'); return 'x'; });
+});
+test('review 12: a long run of whitespace in the text is handled in linear time', () => {
+  asCheapAsLetters('text', 6, (ch) => { makeAgent('sally'); return ch.repeat(15600) + 'x' + ch.repeat(100); });
 });
 
 /* Review 13 (sonnet, blind). */

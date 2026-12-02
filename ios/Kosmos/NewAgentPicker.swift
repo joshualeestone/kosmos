@@ -512,3 +512,25 @@ enum NewAgentPicker {
         if !account.isEmpty && !p.hasNoAccount { b["account"] = account }
     }
 }
+
+#if DEBUG
+/* kosmos#8954, design shots only: KOSMOS_SAMPLE_FIRSTAGENT=native|board, with KOSMOS_SAMPLE_AGENTS=1, gives the sample
+   board no agents and a computer that answers the empty state's two reads, so the simulator can show both ways Make an
+   agent goes. The sample board has no real computer, which is why this exists: without it the tap always takes the
+   board path. The answers go through the real parsers and the real rule (emptyStateGoesNative), so the shot shows
+   what the rule decides for them, not a value set here. native: first-run done, one connected Claude account. board:
+   first-run not done (a computer not set up yet), the same account. Anything else: no hold. */
+extension NewAgentPicker {
+    static var sampleFirstAgent: String? {
+        let env = ProcessInfo.processInfo.environment
+        guard env["KOSMOS_SAMPLE_AGENTS"] == "1", let v = env["KOSMOS_SAMPLE_FIRSTAGENT"], v == "native" || v == "board" else { return nil }
+        return v
+    }
+    /// The two reads' bodies, as GET /api/first-run and GET /api/accounts send them.
+    static func sampleFirstAgentAnswers(_ which: String) -> (firstRun: Data, accounts: Data) {
+        let firstRun = which == "native" ? #"{"done":true}"# : #"{"done":false}"#
+        let accounts = #"{"accounts":[{"dir":"/s/.claude","provider":"anthropic","email":"you@example.com","isDefault":true,"connection":{"badge":"connected"}}]}"#
+        return (Data(firstRun.utf8), Data(accounts.utf8))
+    }
+}
+#endif

@@ -21,6 +21,7 @@
  *   (HEADED by default; HEADED=0 on a console-less machine.)
  */
 const nodePath = require('node:path');
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 let playwright;
 try { playwright = require('playwright'); }
 catch { console.log('render-projects-roadmap-3276: playwright is not on NODE_PATH - SKIPPED, not passed.'); process.exit(0); }
@@ -65,7 +66,7 @@ const SEED = `
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
   await page.goto('file://' + PAGE);
-  if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');
+  await pastFirstRun(page);
   // Show the Projects tab so computed display is real (a hidden tab would make
   // #pj-list display:none for the wrong reason).
   await page.click('[data-tab="projects"]').catch(() => {});

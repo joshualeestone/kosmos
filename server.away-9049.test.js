@@ -140,6 +140,10 @@ test('a /clear after a startup that reminded is reminded again (the clear wiped 
         { state: 'started', by: 'auto', because: '', at: t - 30 * M },
         { state: 'working', by: 'auto', because: 'answering a prompt', at: t - 29 * M },
       ]);
+      /* kosmos#9602: this is also the shape a crash leaves (no `stopped` after the newest `started`), so the first ask is
+         now `pending` and the hook asks once more; the second ask then gives #9239's line if anything waits on the agent
+         (nothing here). What this test pins is unchanged: the WAIT is not reminded again, at either ask. */
+      assert.equal((await ask(tok, 'as=waithook')).text, '{"pending":true}', 'a crash-shaped resume is asked about once more (#9602)');
       assert.equal((await ask(tok, 'as=waithook')).text, '', 'the newest session event is the startup, which reminded already');
       // The same history at a /clear: its own SessionEnd's `stopped` has not landed yet, so it is pending, not "reminded".
       assert.equal((await ask(tok, 'as=waithook&src=clear')).text, '{"pending":true}');
@@ -294,6 +298,11 @@ test('kosmos#9058 review 1: a racing third /clear is not reminded, and a restart
       writeHistory(base9058);   // the third /clear's own stopped has not landed
       assert.equal((await ask(tok, 'as=waithook&src=clear')).text, '', 'the /clear ends a second worked session: no third reminder');
       // Review 4: an in-session /resume races its own stopped the same way, and is not reminded a third time either.
+      /* kosmos#9602: a `stopped` followed by turns, with no `stopped` after them, is also what a crash in a resumed
+         session leaves, so the first ask is `pending` and the hook asks once more. By then this /resume's own `stopped`
+         has landed, and the wait is still not reminded a third time, which is what this pins. */
+      assert.equal((await ask(tok, 'as=waithook')).text, '{"pending":true}', 'the race looks like a crash for one ask (#9602)');
+      writeHistory([...base9058, { state: 'stopped', by: 'auto', because: '', at: t - 1000 }]);   // its stopped lands
       assert.equal((await ask(tok, 'as=waithook')).text, '', 'an in-session /resume ends a second worked session too');
       // CONTROL: a resume after a quit, whose stopped landed long ago: the open session is empty, one worked session, reminded.
       writeHistory(base9058.slice(0, 5));

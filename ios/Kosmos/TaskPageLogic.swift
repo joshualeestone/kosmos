@@ -520,6 +520,14 @@ extension Board {
         case "due-told":
             let who = nameOf("told") ?? "its holder"
             return ev["reached"] as? Bool == false ? "A run was due; Kosmos could not reach " + who : "A run was due; " + who + " was told"
+        // kosmos#9436: its holder was told the task's due date had passed (engine/duepasttell.js), as the page words it.
+        case "due-passed-told":
+            // In plain steps: an older Swift (CI's) can refuse one long chained expression that a newer one accepts.
+            let who: String = nameOf("told") ?? "its holder"
+            var said: String = "Its due date passed"
+            if let day = s("dueDate") { said = "Its due date, " + day + ", passed" }
+            if isFalse(ev["reached"]) { return said + "; Kosmos could not reach " + who }
+            return said + "; " + who + " was told"
         case "missed":
             let count = ev["count"].map { "\($0)" } ?? ""
             let runs = ev["more"] as? Bool == true ? "More than " + count + " runs missed" : (number(ev["count"]) ?? 0) > 1 ? count + " runs missed" : "A run was missed"
@@ -692,6 +700,14 @@ extension Board {
         return d
     }
     static func dueString(_ d: Date, calendar: Calendar = .current) -> String { dueFormatter(calendar).string(from: d) }
+
+    // kosmos#9436 item 2 slice 3: an open task whose due date has gone by on this phone's calendar, as the board says it
+    // (engine/localstamp.js dayPassed, the page's tskDuePassed). A date is a whole day: it has passed only once that day
+    // has ended, never on the day itself. A closed task, and a date this phone cannot read, never read as passed.
+    static func duePassed(_ day: String?, closed: Bool, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard !closed, let day, dueDay(day, calendar: calendar) != nil else { return false }
+        return day < dueString(now, calendar: calendar)
+    }
 
     // The Due section's picker: a date being chosen is kept only while it differs from the one the Mac holds, so a
     // draft that came back to the stored day, or that the stored day moved to, is dropped rather than left to show

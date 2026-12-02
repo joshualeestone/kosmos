@@ -1,7 +1,8 @@
 # The first CI this repo has ever had (#835).
 #
 # 🛑 WHAT THIS IS AND IS NOT. It runs the full suite (tools/run-tests.sh) on every
-# push to `main` and every PR (#3499 gated push to main; see the `on:` block) and
+# push to `main` and every PR (#3499 gated push to main; see the `on:` block), or reuses the
+# verdict of a green run that already did (the scope job: #5488, kosmos#9526), and
 # reports red or green. It is ADVISORY: nothing here blocks a
 # merge, because gh pr merge is server-side and no workflow can gate it without
 # branch protection with a required check. Branch protection is a separate decision
@@ -42,7 +43,7 @@ on:
     # That forced a manual cancel-vs-fail check on every co-land and risked masking a
     # real failure as "just the cap" (a false-green class). Gating push to main removes
     # the duplicate: a PR now runs the suite ONCE via pull_request, and main still runs
-    # it on push (the green-main signal the release cut gates on). The prior code kept
+    # it on push (the green-main signal the release cut gates on; kosmos#9526: or names the run that tested its exact tree). The prior code kept
     # push on every branch and called the double-run "harmless"; #3499 is the evidence
     # it was not. A branch pushed but never PR'd is now untested until its PR opens --
     # accepted, because such a branch never merges, so its CI would be moot anyway.
@@ -89,7 +90,8 @@ jobs:
   # or plan commit) since the newest green run on this head BRANCH whose suite actually ran reuses
   # that run's verdict instead of taking three macOS runners. The decision and its reasons are in
   # tools/ci-plans-only-reuse.sh; it prints nothing on any doubt, and nothing means the suite runs.
-  # Never on push: main always runs (#4021). Measured on #5488: about 4% of runs, at a time the
+  # On a push to main, kosmos#9526: the same, only when the merged tree is exactly the one its own PR's green run tested
+  # (tools/ci-tree-reuse.sh; repo variable KOSMOS_CI_MAIN_REUSE=off makes every main push run). Measured on #5488: about 4% of runs, at a time the
   # macOS queue was 19 deep. Cost: the suite now waits for this ubuntu job (a blobless checkout;
   # NOT treeless, the diff needs trees); a failed or timed-out scope job still runs the suite.
   scope:
@@ -98,6 +100,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read   # kosmos#9526: which pull request a main commit came from
     outputs:
       reuse: ${{ steps.decide.outputs.reuse }}
       mac_runner: ${{ steps.decide.outputs.mac_runner }}
@@ -108,12 +111,11 @@ jobs:
       # decider diffs trees (--raw needs no blobs), and the one blob `git show` reads is fetched on
       # demand with the credentials checkout leaves. Keeps the job the suite waits on short.
       - uses: actions/checkout@v4
-        if: ${{ github.event_name == 'pull_request' }}
         with:
           fetch-depth: 0
           filter: blob:none
       - id: decide
-        name: reuse an earlier green verdict? (plans-only change)
+        name: reuse an earlier green verdict? (plans-only change, or main's tree already tested)
         # Values arrive through env, never pasted into the script: a branch name can hold shell syntax.
         env:
           GH_TOKEN: ${{ github.token }}
@@ -122,6 +124,9 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
+          PUSH_SHA: ${{ github.sha }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          MAIN_REUSE: ${{ vars.KOSMOS_CI_MAIN_REUSE }}
           CI_RUNNER: ${{ vars.KOSMOS_CI_RUNNER }}
           # #4601: leave KOSMOS_CI_SHELL_SHARDS UNSET until (1) a second kosmos-ci runner exists on ANOTHER Mac, or at
           # least another user (one Mac cannot carry a shard at peak, numbers on #4601; two runners under one user
@@ -131,7 +136,7 @@ jobs:
           CI_SHELL_SHARDS: ${{ vars.KOSMOS_CI_SHELL_SHARDS }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           THIS_REPO: ${{ github.repository }}
-        # The decider runs from the BASE branch, never from this PR's checkout, so a PR's own mistake
+        # A pull request's decider runs from the BASE branch, never from this PR's checkout, so a PR's own mistake
         # in the decider cannot skip that PR's suite. (Not a security boundary: a PR can edit this
         # workflow too.) No copy on the base (the PR that adds it, or a fetch problem) means nothing
         # to run, and the suite runs.
@@ -141,6 +146,11 @@ jobs:
              git show "origin/$BASE_REF:tools/ci-plans-only-reuse.sh" > "$RUNNER_TEMP/decide.sh" 2>/dev/null &&
              [ -s "$RUNNER_TEMP/decide.sh" ]; then
             reuse="$(bash "$RUNNER_TEMP/decide.sh" "$HEAD_SHA" "$HEAD_REF")" || reuse=""
+          fi
+          # kosmos#9526: main's own copy, on main's own commit (this workflow's only push is main). First attempt only: a
+          # rerun is somebody asking for a run, and a red main run must never turn green by reuse.
+          if [ "$EVENT_NAME" = push ] && [ "$RUN_ATTEMPT" = 1 ] && [ "$MAIN_REUSE" != off ] && [ -f tools/ci-tree-reuse.sh ]; then
+            reuse="$(bash tools/ci-tree-reuse.sh "$PUSH_SHA")" || reuse=""
           fi
           case "$reuse" in ''|*[!0-9]*) reuse="" ;; esac
           echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
@@ -188,24 +198,34 @@ jobs:
 
   # #4317: the suite runs as parallel jobs, so no one job sits near its limit. On main the one job
   # took 24-28 min (the node part 517 s and test:shell 1,021 s when timed apart on this runner,
-  # probe run 36412608975). Now: the node suite in one job, and test:shell split by
-  # tools/shell-shard.js into SHELL_SHARDS jobs (every command in exactly one shard;
-  # tools.shell-shard-4317.test.js proves the union is the full list and pins this matrix to it).
+  # probe run 36412608975). Now: the node files split by tools/node-shard.js into
+  # NODE_SHARDS jobs (kosmos#9526: as one job they were cut at 45 min on a hosted Mac), and test:shell split by
+  # tools/shell-shard.js into SHELL_SHARDS jobs (every file and every command in exactly one shard;
+  # tools.shell-shard-4317.test.js proves each union is the full list and pins this matrix to both).
   # The `test` job below needs them all and is the one check named `test`, as before.
-  # The cost: a run then held three macos-latest runners instead of one (#6791: now at most two; the #3499 contention was
-  # about exactly those runners). Queue time is not part of timeout-minutes, so it cannot cancel a
+  # The cost: a run then held three macos-latest runners instead of one (#6791: two; kosmos#9526: four when the node part
+  # is hosted, three node and one shell, of about five; the #3499 contention was about exactly those runners). Queue time is not part of timeout-minutes, so it cannot cancel a
   # job; it can only delay the result.
   suite:
     # #5488: !cancelled() so a failed or timed-out scope job still runs the suite (fail toward testing).
     needs: scope
     if: ${{ !cancelled() && needs.scope.outputs.reuse == '' }}
-    name: suite (${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || '' }})
+    name: suite (${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }})
     strategy:
       fail-fast: false
       matrix:
         include:
+          # kosmos#9526: the node files in NODE_SHARDS jobs (tools/node-shard.js), every file in exactly one; one job was
+          # cut at 45 min on a hosted Mac. node_shard, not shard: shard is the shell shard's.
           - part: node
             shard: ''
+            node_shard: '1/3'
+          - part: node
+            shard: ''
+            node_shard: '2/3'
+          - part: node
+            shard: ''
+            node_shard: '3/3'
           # #6791: the Linux-safe test:shell commands in two shards, and the macOS-only ones (tools/shell-macos-only.txt)
           # in one job of their own. tools.shell-shard-4317.test.js pins this shape.
           - part: shell
@@ -239,6 +259,8 @@ jobs:
     # macOS-only shell job is always macos-latest.
     # Measured 2026-10-07: the self-hosted Mac runs the node part in 4.3 min (GitHub: 22.2) but is ONE runner,
     # and every Mac job routed to it ran serially (about 1.8 runs an hour, against about 4.2 on GitHub's 5).
+    # (kosmos#9526: those figures are for one node job. Routed there, the node shards share its runners, so the split
+    # makes a red shard cheaper to rerun but does not make a run finish sooner; each job repeats the checkout and guards.)
     # With node alone the self-hosted Mac stayed short of being the queue (numbers on #5488); #4601 lets a shell
     # shard join it by a repo variable, off by default (one Mac cannot carry a shard at peak: numbers on #4601).
     runs-on: ${{ fromJSON(matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
@@ -345,7 +367,7 @@ jobs:
       # No install step, but NOT dependency-free: this repo declares zero package
       # dependencies (empty deps/devDeps, no lockfile), so `yarn install` would
       # install nothing and only add a way to fail. #4317: each job runs ONE part of
-      # run-tests.sh. The node job runs `node --test engine/*.test.js *.test.js`; a shell
+      # run-tests.sh. A node job runs its shard of `engine/*.test.js *.test.js`; a shell
       # shard runs its share of test:shell's tools/test-*.sh through tools/shell-shard.js
       # (sh -c each). No CI job calls yarn now (`yarn test` still does, locally, running
       # both parts). So the runner's `node`, `bash` and `sh` are what the suite needs here;
@@ -354,14 +376,31 @@ jobs:
       # KOSMOS_SHELL_PLATFORM for its platform's share, #6791).
       # #6977: a shell job runs its tests in a cut's shape (tools/lib/cut-shape.sh), so a test that fails only inside
       # a cut fails on its pull request, not at a cut's step 3. CI only: on a shared Mac the stand-in cut would read as a
-      # real one to every other agent.
+      # real one to every other agent. kosmos#9636: a node job runs in a cut's home (no stand-in, so any runner).
       - name: this job's part of the suite (run-tests.sh, gated on the exit code)
         env:
           KOSMOS_TEST_PART: ${{ matrix.part }}
           KOSMOS_SHELL_SHARD: ${{ matrix.shard }}
+          KOSMOS_NODE_SHARD: ${{ matrix.node_shard }}
           KOSMOS_SHELL_PLATFORM: ${{ matrix.platform }}
           KOSMOS_SHELL_CUT_ENV: ${{ matrix.part == 'shell' && '1' || '0' }}
-        run: bash tools/run-tests.sh
+          # kosmos#9636: every node shard runs in a cut's home (AGENT_WORKFORCE_HOME set to one empty folder, as a cut's
+          # step 3 does), on pull requests and on main alike, so main can still reuse its pull request's verdict (#9526):
+          # both ran the same arm. The 0.8.41 cut was lost to three node tests red only with it set. The plain arm
+          # (unset, as every install has it) runs in developers' own runs and in nightly-plain.yml on main's tip.
+          # Each shard makes its own home where a cut has one for the
+          # whole suite, so state one test leaves for a later one in another shard is not reproduced.
+          KOSMOS_TEST_CUT_HOME: ${{ matrix.part == 'node' && '1' || '0' }}
+        run: |
+          # kosmos#9636: the first line says which arm this job is, so a red names the arm it came from.
+          # #9636 review 3: a shell shard runs in a cut's shape (KOSMOS_SHELL_CUT_ENV, cut-shape.sh), not the plain arm.
+          if [ "$KOSMOS_TEST_CUT_HOME" = 1 ]; then echo "arm: CUT HOME (AGENT_WORKFORCE_HOME set, as a cut's step 3; #9636)"
+          elif [ "${KOSMOS_SHELL_CUT_ENV:-0}" = 1 ]; then echo "arm: shell, in a cut's shape (cut-shape.sh sets AGENT_WORKFORCE_HOME; #9636)"
+          else echo "arm: plain (AGENT_WORKFORCE_HOME as the runner has it; #9636)"; fi
+          # Review 2: unset on the cut-home arm, so run-tests.sh always makes the empty home this line names (it keeps one
+          # already set, which a runner's own environment could hold).
+          if [ "$KOSMOS_TEST_CUT_HOME" = 1 ]; then unset AGENT_WORKFORCE_HOME; fi
+          bash tools/run-tests.sh
       # #4317: say how close this job came to its limit, and WARN past 70%, so a job that is growing
       # toward a cancel is seen on a green run, not discovered as a cancel that reads like a flake.
       - name: how close to the limit
@@ -371,12 +410,12 @@ jobs:
           elapsed=$(( $(date +%s) - ${SUITE_T0:?the clock step did not run, so this job cannot say how close it came to its limit} ))
           limit=$(( SUITE_TIMEOUT_MIN * 60 ))
           pct=$(( elapsed * 100 / limit ))
-          name="${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || '' }}"
+          name="${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }}"
           line="suite ($name): $((elapsed / 60))m $((elapsed % 60))s of ${SUITE_TIMEOUT_MIN} min (${pct}%)"
           echo "$line"
           if [ "$pct" -ge 70 ]; then
             if [ "${{ matrix.platform }}" = mac ]; then fix="give the macOS-only commands (tools/shell-macos-only.txt) a second shard, or make some pass on Linux (#6791)"
-            elif [ "${{ matrix.part }}" = shell ]; then fix="raise SHELL_SHARDS in tools/shell-shard.js and add the shard to this matrix"; else fix="split the node files too (run-tests.sh runs them all in this job)"; fi
+            elif [ "${{ matrix.part }}" = shell ]; then fix="raise SHELL_SHARDS in tools/shell-shard.js and add the shard to this matrix"; else fix="raise NODE_SHARDS in tools/node-shard.js and add the shard to this matrix"; fi
             echo "::warning title=suite near its limit (#4317)::$line. Past 70% of timeout-minutes: $fix before it is cancelled."
             echo "⚠️ $line: past 70% of the limit; $fix (#4317)." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -408,7 +447,7 @@ jobs:
           echo "suite: $SUITE_RESULT"
           # #5488: skipped ONLY because scope named a green run (a number) to reuse; any other skip stays red.
           if [ "$SUITE_RESULT" = skipped ] && [ "$SCOPE_RESULT" = success ] && [[ "$REUSE" =~ ^[0-9]+$ ]]; then
-            echo "only plan files changed since green run $REUSE; reusing its verdict:"
+            echo "green run $REUSE already tested this (only plan files changed since, or on main this exact tree); reusing its verdict:"
             echo "  $RUN_BASE/$REUSE"
             exit 0
           fi

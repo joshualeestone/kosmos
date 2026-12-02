@@ -30,6 +30,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const store = require('./store');
+const { mkdirPastPendingDelete } = require('./lockmkdir');
 
 /** The report directory, under the same data root everything else uses.
  *  store exposes the root as the getter `store.ROOT` (= dataRootFor for the
@@ -108,6 +109,17 @@ function sections(body) {
 function neutral(text) {
   return String(text).split('\n').map((l) => (SECTION_RE.test(l) ? ' ' + l : l)).join('\n');
 }
+/* kosmos#9495: the line `show` prints above a report (showText). It is not part of the report, so write() drops it, with
+   this writer's own heading under it, from a body made by editing what `show` printed. */
+const MINE_LINE = (date) => 'Your product-feedback report for ' + date + ':';
+const ALL_LINE = (date) => 'Every product-feedback report on this computer for ' + date + ':';
+const SHOW_LINE_RE = new RegExp('^\\s*(?:' + MINE_LINE('\\d{4}-\\d{2}-\\d{2}') + '|' + ALL_LINE('\\d{4}-\\d{2}-\\d{2}') + ')\\r?\\n(?:[ \\t]*\\r?\\n)*');
+function withoutShowLine(body, key) {
+  if (!SHOW_LINE_RE.test(body)) return body;
+  const rest = body.replace(SHOW_LINE_RE, '');
+  const head = sectionHeading(key);
+  return rest.startsWith(head + '\n') || rest.startsWith(head + '\r\n') ? rest.slice(head.length).replace(/^(?:[ \t]*\r?\n)+/, '') : rest;
+}
 function writerKey(from) {
   if (from == null) return '';
   return String(from).replace(/[\r\n]/g, ' ').replace(/-->/g, '').trim().slice(0, 64);
@@ -135,7 +147,7 @@ function withLock(dest, fn) {
   const lock = dest + '.lock';
   const until = Date.now() + 5000;
   for (;;) {
-    try { fs.mkdirSync(lock); break; } catch (err) {
+    try { mkdirPastPendingDelete(lock); break; } catch (err) {   // kosmos#9464: a release still pending on Windows is waited out
       if (!err || err.code !== 'EEXIST') throw err;
       if (Date.now() > until) throw new Error('feedback: another write of this report is still running');
       /* review 1: a stale lock (a writer that crashed) is taken over by renaming it first, so two waiters cannot both
@@ -188,7 +200,7 @@ function write(body, opts) {
     try { prior = sections(stripFrontmatter(fs.readFileSync(dest, 'utf8'))); } catch (err) {
       if (!err || err.code !== 'ENOENT') throw err;
     }
-    const mine = { key, text: neutral(String(body == null ? '' : body).replace(/\s*$/, '')) };
+    const mine = { key, text: neutral(withoutShowLine(String(body == null ? '' : body), key).replace(/\s*$/, '')) };
     const at = prior.findIndex((x) => x.key.toLowerCase() === key.toLowerCase());   // review 1: Mara and mara are one agent
     // kosmos#8919: the notes the replaced section carried (kosmos feedback note) that the new text does not carry, so
     // the CLIs can say they went with it. Review 1: a rewrite made by editing what `show` printed keeps them.
@@ -330,6 +342,38 @@ function readBody(date) {
   if (secs.length === 1) return secs[0].text + '\n';
   // review 1: the marker lines are storage, never shown: two writers read as their headings and text.
   return secs.map((x) => sectionHeading(x.key) + '\n\n' + x.text + '\n').join('\n');
+}
+/** kosmos#9495: what `feedback show` prints (both CLIs, on stdout). One agent's report must never read as another's, so
+ *  the first line always says whose it is. With a known writer it is that writer's own report, or a sentence saying there
+ *  is none of theirs, even when other agents wrote that day. `all`, or a caller nobody can name (a person in Terminal),
+ *  gets every report of the day, each under its writer's heading. */
+function showText(date, from, all) {
+  const raw = read(date);
+  const secs = raw == null ? [] : sections(stripFrontmatter(raw)).filter((x) => x.text.trim());
+  const key = writerKey(from).toLowerCase();
+  if (all || key === '') {
+    if (!secs.length) return noReportWords(date) + '\n';
+    return ALL_LINE(date) + '\n\n'
+      + secs.map((x) => sectionHeading(x.key) + '\n\n' + x.text + '\n').join('\n');
+  }
+  const mine = secs.find((x) => x.key.toLowerCase() === key);
+  if (mine) return MINE_LINE(date) + '\n\n' + mine.text + '\n';
+  if (!secs.length) return noReportWords(date) + '\n';
+  return 'No product-feedback report of yours for ' + date + ' yet. What was saved on this computer for that day does not count as yours. To read it: kosmos feedback show ' + date + ' --all\n';
+}
+/** kosmos#9495: `feedback show`'s arguments: [YYYY-MM-DD] and --all, in either order. Returns { date, all } or { error }. */
+const SHOW_USAGE = 'Usage: kosmos feedback show [YYYY-MM-DD] [--all]';
+function showArgs(args) {
+  let date = null;
+  let all = false;
+  for (const a of args) {
+    if (a === '') continue;   // an empty argument was always today
+    if (a === '--all') { all = true; continue; }
+    if (a.startsWith('--') || date != null) return { error: SHOW_USAGE };
+    date = a;
+  }
+  if (date != null && !isDateKey(date)) return { error: 'that date must be a real day, as YYYY-MM-DD' };
+  return { date: date || today(), all };
 }
 /** kosmos#5317: what leaves the computer for a day, built from the STORED sections (never from a rendered body, so a
  *  heading an agent pasted back into its own report is just its text). */
@@ -552,4 +596,4 @@ function mineLines(from) {
   const mine = daysOf(from);
   return mine.length ? mine : [noneOfYoursWords()];
 }
-module.exports = { replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, has, list, reportsForTriage, samePath, shellArg };
+module.exports = { showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, has, list, reportsForTriage, samePath, shellArg };

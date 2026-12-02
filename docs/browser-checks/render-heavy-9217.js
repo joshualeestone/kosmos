@@ -1,17 +1,22 @@
-// Browser-check-surface: heavy-slot
+// Browser-check-surface: set-heavy
 /**
- * kosmos#9217: when an agent says a heavy job is running (`kosmos heavy start`), the board's top notes show one line
- * naming the job, whose it is and since when, in #heavy-slot. /api/status carries `heavyJobs: [{agent,label,since}]`,
- * already cleared by engine/heavyjobs.js of a record whose process or agent is gone.
+ * kosmos#9217, reworked by kosmos#9543. Josh's screenshot (2026-11-30): the "A heavy job is running" box floated over
+ * the message he was reading. Now nothing about heavy jobs is drawn over any page; who is running a long job, and since
+ * when, is one quiet line (#set-heavy) in Settings, Computer section, "Keeping agents running" box. /api/status still carries
+ * `heavyJobs: [{agent,label,since}]`, already cleared by engine/heavyjobs.js of a record whose process or agent is gone.
  *
- * 🔑 THE CONTROL THAT CAN RETURN THE DANGEROUS ANSWER: a board with nothing running must show NO line and the slot
- * must take no space (CSS :empty). A check that only saw the running case would pass a build that always shows it.
+ * 🔑 WHAT CAN RETURN THE DANGEROUS ANSWER: with a job running, at desktop and phone widths, light and dark, on every
+ * view, two scans for the job's words (its label; its agent's display name, chosen to appear nowhere else on the page;
+ * and "heavy job"), each only after the poll has painted (a view that never paints fails): no visible element outside the Settings line holds them in its own text, and no visible fixed, absolute or
+ * sticky element holds them in its innerText (so a positioned box built from nested elements is seen). The agent's
+ * name catches a box however it is worded; "long job" is left out because unrelated copy uses it. Not seen: an
+ * in-flow element whose words are split across its children, a positioned box inside a positioned ancestor of the
+ * Settings line (skipped so the line itself is not reported) whose words are split, and text drawn by CSS `content`.
+ * The scans have their own control: a planted box of each kind must be reported. CONTROL: with no job the Settings line is hidden, so a build that
+ * always showed it fails too.
  *
  * INJECTED, NOT MOCKED WHOLE: the field rides the board's REAL /api/status 200, so tick() runs its real success path,
  * modelled on render-update-abort-2055.js.
- *
- * Slice 2: /api/status also carries `heavyLine`, the line of turns (engine/heavyturns.js), shown as "Next: A, then B",
- * or alone when the turn is free; a job not started today shows its day.
  *
  * Run: NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-heavy-9217.js http://127.0.0.1:PORT
  */
@@ -28,13 +33,24 @@ function check(name, pass, detail) {
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`);
 }
 
+const LABEL = 'zq7420 rebuild-land sim';   // an agent's shorthand: it must never reach a page
+const NAME = 'Zqangel';   // the running agent's display name: a word no other copy on the page uses
+const SIZES = [['desktop', { width: 1280, height: 1000 }], ['phone', { width: 390, height: 844 }]];
+const SCHEMES = ['light', 'dark'];
+// Settings opens on its first section; the line lives in its Computer section (?sec=mac), so both are looked at.
+// Every view the page knows (web/index.html KNOWN_TABS). detail is opened with no agent named.
+const TABS = ['agents', 'projects', 'tasks', 'settings', 'settings&sec=mac', 'detail', 'create'];
+const LINE_AT = 'settings&sec=mac';
+
 (async () => {
   const browser = await playwright.chromium.launch({ headless: !HEADED });
 
-  // `inject === undefined` leaves the real board's heavyJobs untouched (the board under test runs none); `line` likewise.
-  async function slotAfter(inject, line) {
+  // `inject === undefined` leaves the real board's heavyJobs untouched (the board under test runs none).
+  // `plant` (the scans' own control) adds a box carrying the agent's name before the scans run: 'fixed' a positioned box
+  // with the name split across children, 'flow' an in-flow element holding the name in its own text.
+  async function look(inject, tab, viewport, colorScheme, plant) {
     // en-US: the day the page prints and the one this check expects are worded in one locale, whatever LANG says.
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, locale: 'en-US' });
+    const ctx = await browser.newContext({ viewport, colorScheme, locale: 'en-US' });
     const page = await ctx.newPage();
     await page.route('**/api/status*', async (route) => {
       try {
@@ -43,59 +59,82 @@ function check(name, pass, detail) {
         const json = await resp.json().catch(() => NOT_JSON);
         if (json === NOT_JSON) return await route.fulfill({ response: resp });
         if (inject !== undefined) json.heavyJobs = inject;
-        if (line !== undefined) json.heavyLine = line;
         await route.fulfill({ response: resp, json });
       } catch { await route.abort().catch(() => {}); }
     });
-    await page.goto(BASE + '/?tab=agents', { waitUntil: 'networkidle' });
-    await page.waitForTimeout(700); // let a poll paint
-    const got = await page.evaluate(() => {
-      const s = document.getElementById('heavy-slot');
-      if (!s) return null;
-      const r = s.getBoundingClientRect();
-      return { text: s.textContent || '', display: getComputedStyle(s).display, h: r.height, tags: [...s.querySelectorAll('*')].map((e) => e.tagName) };
-    });
+    // 'load', not 'networkidle': Settings keeps asking the board for things, so it is never idle (the first run timed out).
+    await page.goto(BASE + '/?tab=' + tab, { waitUntil: 'load' });
+    // The scans mean something only once the poll has painted, so a view where it never did is a failure, not a pass.
+    const painted = await page.waitForFunction(() => !!document.getElementById('set-heavy') && document.getElementById('set-heavy').dataset.k !== undefined, null, { timeout: 15000 }).then(() => true, () => false);
+    await page.waitForTimeout(500); // the poll that painted the line has also painted everything else
+    const got = await page.evaluate(({ label, name, plant }) => {
+      if (plant === 'fixed') {
+        const box = document.createElement('div'); box.style.cssText = 'position:fixed;top:60px;left:20px;z-index:50';
+        const b = document.createElement('b'); b.textContent = name; box.append(b, document.createTextNode(' is busy'));
+        document.body.appendChild(box);
+      } else if (plant === 'flow') {
+        const p = document.createElement('p'); p.textContent = name + ' is busy'; document.body.prepend(p);
+      }
+      const words = [label, name, 'heavy job'];
+      const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+      // Every visible leaf-most element whose own text carries the job's words, other than the Settings line itself.
+      const strays = [];
+      for (const e of document.body.querySelectorAll('*')) {
+        if (e.closest('#set-heavy') || ['SCRIPT', 'STYLE', 'TEMPLATE'].includes(e.tagName)) continue;
+        const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
+        if (words.some((w) => own.toLowerCase().includes(w.toLowerCase())) && shown(e)) strays.push(e.tagName + '#' + e.id + ' ' + own.trim().slice(0, 60));
+        // A floating box, however its text is nested: any positioned element whose whole text carries the words.
+        const pos = getComputedStyle(e).position;
+        if ((pos === 'fixed' || pos === 'absolute' || pos === 'sticky') && shown(e) && !e.querySelector('#set-heavy')) {
+          const all = (e.innerText || '').toLowerCase();
+          if (words.some((w) => all.includes(w.toLowerCase()))) strays.push('positioned ' + e.tagName + '#' + e.id + ' ' + all.trim().slice(0, 60));
+        }
+      }
+      const line = document.getElementById('set-heavy');
+      return { strays, line: line ? { text: line.textContent || '', shown: shown(line), hidden: line.hidden } : null };
+    }, { label: LABEL, name: NAME, plant });
     await ctx.close();
-    return got;
+    return Object.assign(got, { painted });
   }
 
   // Today at 09:05 in this machine's zone (the browser's too), so the line prints no day whenever the check runs.
   const today = new Date();
   const since = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 9, 5).getTime();
+  const job = [{ agent: 'zqangel', name: NAME, label: LABEL, since }];
 
-  const one = await slotAfter([{ agent: 'Angel', label: 'cargo test (kosmos-relay)', since }]);
-  check('the board has a #heavy-slot', one !== null);
-  if (one) {
-    check('one job: the line names the job, whose it is and since when',
-      one.text === 'A heavy job is running on this computer: cargo test (kosmos-relay) (Angel, since 09:05).', JSON.stringify(one.text));
-    check('one job: the line is shown and takes space', one.display !== 'none' && one.h > 0, `display=${one.display} h=${one.h}`);
+  for (const [size, viewport] of SIZES) {
+    for (const scheme of SCHEMES) {
+      for (const tab of TABS) {
+        const g = await look(job, tab, viewport, scheme);
+        check(`${size} ${scheme} ${tab}: a running job draws nothing over the page`, g.painted && g.strays.length === 0, (g.painted ? '' : 'NOT PAINTED ') + JSON.stringify(g.strays));
+        if (tab === LINE_AT) {
+          check(`${size} ${scheme} settings, Computer: the quiet line says who and since when, and shows`,
+            !!g.line && g.line.text === NAME + ' is running a long job on this computer, since 09:05.' && g.line.shown, JSON.stringify(g.line));
+        }
+      }
+    }
   }
 
-  const two = await slotAfter([{ agent: 'Angel', label: 'cargo test', since }, { agent: 'Mona Lisa', label: 'full suite', since }]);
-  check('two jobs: one plural line naming both',
-    !!two && two.text === 'Heavy jobs are running on this computer: cargo test (Angel, since 09:05); full suite (Mona Lisa, since 09:05).', JSON.stringify(two && two.text));
-
-  const tagged = await slotAfter([{ agent: 'Angel', label: '<b>bold</b><img src=x>', since }]);
-  check('a label with markup stays text: no B or IMG element in the slot',
-    !!tagged && /<b>bold<\/b>/.test(tagged.text) && !tagged.tags.includes('B') && !tagged.tags.includes('IMG'), JSON.stringify(tagged && tagged.tags));
-
-  const queued = await slotAfter([{ agent: 'Angel', label: 'cargo test', since }], [{ agent: 'mona', name: 'Mona Lisa', label: 'v', since }, { agent: 'Renet', label: 'cut', since }]);
-  check('slice 2: the line of turns follows the job, in order, by display name',
-    !!queued && queued.text === 'A heavy job is running on this computer: cargo test (Angel, since 09:05). Next: Mona Lisa, then Renet.', JSON.stringify(queued && queued.text));
-  const free = await slotAfter([], [{ agent: 'mona', name: 'Mona Lisa', label: 'v', since }]);
-  check('slice 2: a free turn with a line still shows, and takes space',
-    !!free && free.text === 'No heavy job is running; next in line: Mona Lisa.' && free.display !== 'none' && free.h > 0, JSON.stringify(free));
+  const two = await look([...job, { agent: 'mona', name: 'Mona Lisa', label: 'full suite', since }], LINE_AT, SIZES[0][1], 'light');
+  check('two agents: one sentence naming both', !!two.line && two.line.text === 'Long jobs are running on this computer: ' + NAME + ' since 09:05, Mona Lisa since 09:05.', JSON.stringify(two.line));
   const older = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 22, 30);
   const day = older.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const old = await slotAfter([{ agent: 'Angel', label: 'overnight', since: older.getTime() }]);
-  check('a job not started today shows its day', !!old && old.text === 'A heavy job is running on this computer: overnight (Angel, since ' + day + ' 22:30).', JSON.stringify(old && old.text) + ' want day ' + day);
+  const old = await look([{ agent: 'angel', name: 'Angel', label: 'x', since: older.getTime() }], LINE_AT, SIZES[0][1], 'light');
+  check('a job not started today shows its day', !!old.line && old.line.text === 'Angel is running a long job on this computer, since ' + day + ' 22:30.', JSON.stringify(old.line) + ' want day ' + day);
 
-  // CONTROL (the dangerous answer): the real board, which runs no heavy job, shows nothing and the slot takes no space.
-  const clean = await slotAfter(undefined);
-  check('CONTROL nothing running: no line, and the empty slot is hidden', !!clean && clean.text === '' && clean.display === 'none' && clean.h === 0,
-    JSON.stringify(clean));
-  const empty = await slotAfter([], []);
-  check('CONTROL an empty list: no line', !!empty && empty.text === '' && empty.display === 'none', JSON.stringify(empty));
+  // CONTROL for the scans themselves: a planted box must be reported, or a scan that matches nothing would pass every view.
+  const fixedBox = await look(job, 'agents', SIZES[0][1], 'light', 'fixed');
+  check('CONTROL the positioned scan sees a planted fixed box whose name is split across its children',
+    fixedBox.strays.some((x) => x.startsWith('positioned ')), JSON.stringify(fixedBox.strays));
+  const flowBox = await look(job, 'agents', SIZES[1][1], 'dark', 'flow');
+  check('CONTROL the own-text scan sees a planted in-flow line naming the agent',
+    flowBox.strays.some((x) => x.startsWith('P#')), JSON.stringify(flowBox.strays));
+
+  // CONTROL (the dangerous answer the other way): the real board, which runs no heavy job, shows no line in Settings.
+  const clean = await look(undefined, LINE_AT, SIZES[0][1], 'light');
+  check('CONTROL nothing running: the Settings line is hidden and empty', !!clean.line && clean.line.text === '' && !clean.line.shown && clean.line.hidden, JSON.stringify(clean.line));
+  const ended = await look([], LINE_AT, SIZES[1][1], 'dark');
+  check('CONTROL an empty list (the job ended): the line goes', !!ended.line && ended.line.text === '' && !ended.line.shown, JSON.stringify(ended.line));
 
   await browser.close();
   const failed = results.filter((r) => !r.pass);

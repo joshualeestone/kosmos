@@ -6,6 +6,7 @@
  * Sandboxed roots; kills only what it starts; Reveal is NOT clicked (it
  * opens a real Finder window; its route is wire-tested instead). */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -49,7 +50,7 @@ const PORT = freePort();
   p.on('pageerror', (e) => errs.push(String(e)));
   try {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.evaluate(async () => {
       for (const name of ['Settings Drive', 'Second Project']) {
         const r = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' },

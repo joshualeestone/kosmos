@@ -64,13 +64,14 @@ test('#4658: every input changes the code: room, computer, both keys, both nonce
 test('#4658: the code spreads over the alphabet (no stuck position)', () => {
   const seen = Array.from({ length: 10 }, () => new Set());
   const codes = new Set();
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 900; i++) {
     const c = seal.compareCode(ROOM, MAC, ALICE, BOB, seal.randomSecret(), N2).replace('-', '');
     codes.add(c);
     for (let j = 0; j < 10; j++) seen[j].add(c[j]);
   }
-  assert.strictEqual(codes.size, 400, 'no two nonces gave the same code');
-  // 400 draws over 31 symbols leave a given symbol unseen with chance about 2e-6 per position.
+  assert.strictEqual(codes.size, 900, 'no two nonces gave the same code');
+  // 900 draws leave some of the 310 (10 positions, 31 symbols) unseen with chance about 1e-10. At 400 it was about 6e-4:
+  // one run in 1,600 went red with nothing wrong (2026-11-30, kosmos#9477's validation: position 4 saw 30 of 31).
   for (let j = 0; j < 10; j++) assert.strictEqual(seen[j].size, 31, `position ${j} saw ${seen[j].size} of 31 symbols`);
 });
 

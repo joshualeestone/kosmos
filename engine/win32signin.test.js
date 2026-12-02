@@ -776,10 +776,177 @@ test('#3288: only a Claude sign-in link is ever opened', () => {
   assert.equal(win32signin.signinLinkToOpen(swap('https://claude.com', 'https://claude.com.evil.example'), 1), null);
   assert.equal(win32signin.signinLinkToOpen(swap('https://', 'http://'), 1), null, 'not https');
   assert.equal(win32signin.signinLinkToOpen(swap('/oauth/authorize', '/somewhere'), 1), null);
-  assert.equal(win32signin.signinLinkToOpen(PRINTED.replace(/&redirect_uri=[^&]+/, ''), 1), null, 'no redirect_uri: not the sign-in link');
   assert.equal(win32signin.signinLinkToOpen(PRINTED + '&x=a,b', null), null, 'a comma on the raw command line');
   assert.ok(win32signin.signinLinkToOpen(swap('https://claude.com', 'https://claude.ai'), 1), 'claude.ai is Claude too');
   assert.equal(win32signin.signinLinkToOpen('not a url', 1), null);
+});
+
+const SHORT = 'https://claude.ai/oauth/authorize?z-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+const SHORT_SCREEN = "Opening browser to sign in…\nIf the browser didn't open, visit:\n" + SHORT + '\nPaste code here if prompted > ';
+
+test('#9469: a link with no redirect_uri (Claude Code 2.1.332) is opened exactly as printed, port or no port', () => {
+  assert.equal(win32signin.signinLinkToOpen(SHORT, 52646), SHORT);
+  assert.equal(win32signin.signinLinkToOpen(SHORT, null), SHORT);
+  const bare = PRINTED.replace(/&redirect_uri=[^&]+/, '');
+  assert.equal(win32signin.signinLinkToOpen(bare, 52646), new URL(bare).toString(), 'no redirect_uri is added to a link that names none');
+  assert.equal(win32signin.signinLinkToOpen(SHORT.replace('claude.ai', 'claude.ai.evil.example'), 1), null, 'still only Claude');
+  assert.equal(win32signin.signinLinkToOpen(SHORT + ',x', 1), null, 'still nothing unsafe on a command line');
+});
+
+function withSay(t) {
+  const said = [];
+  win32signin.setSay((l) => said.push(l));
+  t.after(() => win32signin.setSay(null));
+  return said;
+}
+
+test('#9469: the short link is opened once, the page is offered it too, and the log says so without it', async (t) => {
+  const spawn = withSpawn(t);
+  const said = withSay(t);
+  const { opened } = withOpener(t, [52646]);
+  const host = win32signin.createSigninHost();
+  await host.open({ claudeBin: CLAUDE_BIN });
+  spawn.calls[0].child.stdout.write(SHORT_SCREEN);
+  await waitFor(() => opened.length > 0);
+  await settle();
+  assert.deepEqual(opened, [SHORT]);
+  assert.ok((await host.capture()).stdout.includes(SHORT), 'the dialog has no link to show');
+  assert.equal(said.length, 1);
+  assert.match(said[0], /opening the link Claude printed/);
+  assert.ok(!said.join(' ').includes('z-AAAA') && !said.join(' ').includes('http'), 'the live link reached the log');
+  await host.kill();
+});
+
+test('#9469: a page that is not opened says why, once', async (t) => {
+  const spawn = withSpawn(t);
+  const said = withSay(t);
+  const { opened } = withOpener(t, [52646]);
+  const host = win32signin.createSigninHost();
+  await host.open({ claudeBin: CLAUDE_BIN });
+  spawn.calls[0].child.stdout.write('Opening browser to sign in…\nGo to the new place\nPaste code here if prompted > ');
+  spawn.calls[0].child.stdout.write('more\n');
+  await settle();
+  assert.deepEqual(opened, []);
+  assert.deepEqual(said.map((l) => /printed no link Kosmos recognises/.test(l)), [true]);
+  await host.kill();
+  await host.open({ claudeBin: CLAUDE_BIN });
+  spawn.calls[1].child.stdout.write(SHORT_SCREEN.replace('claude.ai', 'claude.example'));
+  await waitFor(() => said.length > 1);
+  assert.match(said[1], /a link Kosmos does not open/);
+  await host.kill();
+  await host.open({ claudeBin: CLAUDE_BIN, noOpener: true });
+  spawn.calls[2].child.stdout.write('Paste code here if prompted > ');
+  await settle();
+  assert.equal(said.length, 2, 'a remote-started sign-in opens nothing on purpose, so it says nothing');
+  await host.kill();
+});
+
+/* kosmos#9481: the full link Claude gives its opener. */
+const FULL = 'https://claude.com/cai/oauth/authorize?code=true&client_id=CID&response_type=code'
+  + '&redirect_uri=http%3A%2F%2Flocalhost%3A50531%2Fcallback&scope=user%3Aprofile&code_challenge=CH&code_challenge_method=S256&state=ST';
+function withCatcher(t, waitMs = 500) {
+  const made = [];
+  win32signin.setLinkCatcher(async () => {
+    const c = { env: { BROWSER: 'C:\\Kosmos\\bin\\kosmos.exe', KOSMOS_SIGNIN_PIPE: 'kosmos-signin-x' }, closed: 0 };
+    c.link = new Promise((r) => { c.give = r; });
+    c.close = () => { c.closed += 1; c.give(null); };
+    made.push(c);
+    return c;
+  });
+  win32signin.setCatchWaitForTests(waitMs);
+  t.after(() => { win32signin.setLinkCatcher(null); win32signin.setCatchWaitForTests(null); });
+  return made;
+}
+
+test('#9481: the link Claude gives its opener is opened as it is, once, whether it comes before or after the printed one', async (t) => {
+  for (const order of ['before', 'after', 'alone']) {
+    const spawn = withSpawn(t);
+    const said = withSay(t);
+    const { opened, asked } = withOpener(t, [52646]);
+    const made = withCatcher(t);
+    const host = win32signin.createSigninHost();
+    await host.open({ claudeBin: CLAUDE_BIN });
+    assert.equal(spawn.calls[0].opts.env.BROWSER, 'C:\\Kosmos\\bin\\kosmos.exe');
+    assert.equal(spawn.calls[0].opts.env.KOSMOS_SIGNIN_PIPE, 'kosmos-signin-x');
+    const screen = order === 'alone' ? 'Opening browser to sign in…\nPaste code here if prompted > ' : SHORT_SCREEN;
+    if (order !== 'after') made[0].give(FULL);
+    await settle();
+    spawn.calls[0].child.stdout.write(screen);
+    await settle();
+    if (order === 'after') made[0].give(FULL);
+    await waitFor(() => opened.length > 0);
+    await new Promise((r) => setTimeout(r, 600));   // past the wait: a second page would be open by now
+    assert.deepEqual(opened, [FULL], order);
+    assert.deepEqual(asked, [], order + ': the port was looked up for a link that names it');
+    assert.deepEqual(said, ['claude sign-in page: opening the link that finishes by itself'], order);
+    assert.ok(made[0].closed > 0, order + ': the pipe was left open');
+    await host.kill();
+  }
+});
+
+test('#9481: with no link, or one that is not a self-finishing Claude link, the printed one is opened', async (t) => {
+  for (const [name, given] of [['none', null], ['another host', FULL.replace('claude.com', 'evil.example')], ['another callback', FULL.replace('localhost%3A50531', 'evil.example')],
+    ['an unsafe one', FULL + ',x'], ['the short one', SHORT], ['a user part before another host', FULL.replace('localhost%3A50531', 'localhost%3A5%40evil.example')],
+    ['a second callback', FULL + '&redirect_uri=https%3A%2F%2Fevil.example'], ['another path', FULL.replace('%2Fcallback', '%2Felse')], ['https', FULL.replace('http%3A%2F%2Flocalhost', 'https%3A%2F%2Flocalhost')]]) {
+    const spawn = withSpawn(t);
+    const said = withSay(t);
+    const { opened } = withOpener(t, [52646]);
+    const made = withCatcher(t);
+    const host = win32signin.createSigninHost();
+    await host.open({ claudeBin: CLAUDE_BIN });
+    if (given) made[0].give(given);
+    await settle();
+    spawn.calls[0].child.stdout.write(SHORT_SCREEN);
+    await waitFor(() => opened.length > 0);
+    await settle();
+    assert.deepEqual(opened, [SHORT], name);
+    assert.match(said[0], given ? /another kind of link/ : /no link came from Claude's opener/, name);
+    assert.ok(!said.join(' ').includes('http'), 'a link reached the log');
+    await host.kill();
+  }
+});
+
+test('#9481: a remote-started sign-in, a stop and an ended program open nothing through it and leave no pipe', async (t) => {
+  const spawn = withSpawn(t);
+  withSay(t);
+  const { opened } = withOpener(t, [52646]);
+  const made = withCatcher(t);
+  const host = win32signin.createSigninHost();
+  await host.open({ claudeBin: CLAUDE_BIN, noOpener: true });
+  assert.equal(made.length, 0, 'a remote-started sign-in made a pipe');
+  assert.equal(spawn.calls[0].opts.env.BROWSER, win32signin.NO_OP_OPENER);
+  assert.equal(spawn.calls[0].opts.env.KOSMOS_SIGNIN_PIPE, undefined);
+  await host.open({ claudeBin: CLAUDE_BIN });
+  await host.kill();
+  assert.ok(made[0].closed > 0);
+  made[0].give(FULL);
+  await settle(); await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(opened, [], 'a stopped sign-in opened its page');
+  // Nothing recognised on the screen and nothing from the opener: said once, after the wait.
+  const said = withSay(t);
+  await host.open({ claudeBin: CLAUDE_BIN });
+  spawn.calls[spawn.calls.length - 1].child.stdout.write('Paste code here if prompted > ');
+  await settle();
+  assert.deepEqual(said, [], 'said before the opener had its time');
+  await waitFor(() => said.length > 0);
+  assert.match(said[0], /printed no link Kosmos recognises/);
+  await host.kill();
+  // A stop while the pipe is still being made starts no program.
+  let release;
+  win32signin.setLinkCatcher(() => new Promise((r) => { release = () => r({ env: {}, link: Promise.resolve(null), close() { release.closed = true; } }); }));
+  const calls = spawn.calls.length;
+  const opening = host.open({ claudeBin: CLAUDE_BIN });
+  await settle();
+  await host.kill();
+  release();
+  assert.equal((await opening).ok, false);
+  assert.equal(spawn.calls.length, calls, 'a program was started for a sign-in already stopped');
+  assert.equal(release.closed, true);
+  // A catcher that cannot be made is the plain sign-in.
+  win32signin.setLinkCatcher(async () => { throw new Error('no pipe'); });
+  assert.equal((await host.open({ claudeBin: CLAUDE_BIN })).ok, true);
+  assert.equal(spawn.calls[calls].opts.env.BROWSER, win32signin.NO_OP_OPENER);
+  await host.kill();
 });
 
 test('#3288: the listening port comes from netstat columns, not the translated state word', () => {

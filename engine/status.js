@@ -1787,15 +1787,46 @@ function timedSnapshot() {
     if (took >= 1000) slowSnapshotLine('[slow-snapshot] ' + took + ' ms');
   }
 }
-async function snapshotUnheld() {
+function failedGather(e) {
+  console.error('FAIL snapshotUnheld gather: ' + (e && e.message));   // not only "could not see": a bug here must say so
+  return { out: null, texts: new Map(), at: Date.now(), budget: { left: 0 } };
+}
+/* kosmos#9486: `after` answers from a gather that STARTS after this call, for a caller that must see a pane that appeared
+   after a gather under way listed them (an agent reporting the moment it starts). Those gathers run one at a time: a
+   caller arriving while one runs waits for the next, which every caller arriving meanwhile shares. So a burst of callers
+   costs at most two gathers, not one each, and callers resume in the order they called. That bound is this chain's own:
+   an `after` gather never joins the shared one below (GET /api/status's), so the two can run at once. */
+let afterTail = Promise.resolve();
+let afterNext = null;   // the gather queued to start next, shared by everyone who calls before it starts
+/* Review 6: every report waits on this chain, so each gather in it answers within a ceiling whatever happens below it
+   (each tmux call is already bounded: list-panes killed at 5 s, captures raced at GATHER_WAIT_MS). Past it the answer is
+   the honest "could not see", and the next gather starts; the late one is left to end on its own. The env is the test
+   seam only. */
+const AFTER_GATHER_CEILING_MS = 15 * 1000;
+function gatherWithCeiling() {
+  const ms = Number(process.env.AGENT_WORKFORCE_AFTER_GATHER_CEILING_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_AFTER_GATHER_CEILING_MS) : AFTER_GATHER_CEILING_MS;
+  let timer;
+  const ceiling = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(failedGather(new Error('the gather took longer than ' + ms + ' ms'))), ms);
+    if (timer.unref) timer.unref();
+  });
+  return Promise.race([gatherCaptures().catch(failedGather), ceiling]).finally(() => clearTimeout(timer));
+}
+function gatherStartingAfterNow() {
+  if (afterNext) return afterNext;
+  const next = afterTail.then(() => { afterNext = null; return gatherWithCeiling(); });
+  afterNext = next;
+  afterTail = next;
+  return next;
+}
+async function snapshotUnheld({ after = false } = {}) {
   if (paneCapture) return timedSnapshot();   // a test seam, or a Windows board's own capture
-  if (!gathering) {
-    gathering = gatherCaptures().catch((e) => {
-      console.error('FAIL snapshotUnheld gather: ' + (e && e.message));   // not only "could not see": a bug here must say so
-      return { out: null, texts: new Map(), at: Date.now(), budget: { left: 0 } };
-    }).finally(() => { gathering = null; });
+  let got;
+  if (after) got = await gatherStartingAfterNow();
+  else {
+    if (!gathering) gathering = gatherCaptures().catch(failedGather).finally(() => { gathering = null; });
+    got = await gathering;
   }
-  const got = await gathering;
   await new Promise((resolve) => { setImmediate(resolve); });   // requests sharing a gather each take their own turn of the loop
   gathered = { ...got, held: new Set() };
   try { return timedSnapshot(); } finally { gathered = null; }
@@ -1921,6 +1952,33 @@ function restartedOf(pane) {
     if (require('./win32roster').isWin32Pane(pane)) return require('./win32streamstate').restartedFor(pane.name);
     if (!isNamedOurs(pane) || cardRunnerOf(pane) !== 'claude') return null;
     return require('./macrestart').restartedFor(pane.name);
+  } catch { return null; }
+}
+/* kosmos#8142: the imports in a Claude agent's instruction files that Claude Code leaves out because they lie outside its
+   folder, as { files: [{ as, from }], more }, else null. When it is shown is engine/outsideimports.js leftOutField's call:
+   a Windows agent runs headless (never asked), a Mac pane asks in its terminal (#8039 puts that question on the card).
+   Claude panes tied to our agents only. Never throws. */
+function importsLeftOutOf(pane) {
+  try {
+    if (!pane || !pane.name || (pane.runner && pane.runner !== 'claude')) return null;
+    const headless = require('./win32roster').isWin32Pane(pane);
+    if (!headless && (!isNamedOurs(pane) || cardRunnerOf(pane) !== 'claude')) return null;
+    const create = require('./create');
+    const dir = create.workerDir(pane.name);
+    if (!dir) return null;
+    /* Asked only when something is left out; trust.importsAnswerOf keeps the parsed answer until the account file
+       changes, so a card that keeps saying it reads the job and stats that file, and parses it only after a change. */
+    const trust = require('./trust');
+    const answerOf = () => {
+      /* A folder inside a git checkout: where Claude Code draws "outside" there is not measured (it keeps the answer
+         under the checkout's root), so the card makes no claim. Kosmos makes its agent folders outside any checkout. */
+      if (!trust.importsAnswerKey(dir).ok) return undefined;
+      let job = null;
+      try { job = create.readJob(pane.name); } catch { job = null; }
+      const configDir = job && typeof job.configDir === 'string' && job.configDir ? job.configDir : null;
+      return trust.importsAnswerOf(dir, { configDir, agentDefaultAccount: !configDir });
+    };
+    return require('./outsideimports').leftOutField(dir, { headless, answerOf });
   } catch { return null; }
 }
 /* kosmos#8286: one tool call running for minutes ({ tool, since }), from the agent's own transcript (engine/onestep.js).
@@ -8824,7 +8882,34 @@ const NEVER_TURNED_RUNNERS = new Set(['claude', 'grok']);
 function neverTurnedOf(pane, status) {
   if (!status || status.state !== STATE.IDLE || !isNamedOurs(pane)) return false;
   if (!NEVER_TURNED_RUNNERS.has(cardRunnerOf(pane))) return false;
+  if (reportsMissingOf(pane, status)) return false;   // kosmos#9422: it has worked; its turns' reports did not arrive
   try { return selfreport.turnTakenOf(pane.name) === false; } catch { return false; }
+}
+/* kosmos#9422 item 1 slice 3: a Claude Code agent whose own record holds a launch and no turn (selfreport.turnTakenOf
+   false) while this board has itself seen it working (observed.lastOk, set by this sweep when the pane shows a turn in
+   progress, kept in memory and forgotten when an agent is created or removed under the name). Its hook writes a row on
+   every prompt, so a turn seen with no row means its reports are not reaching the board: the card says so, instead of
+   "Not started yet". Claude Code only: the only runner whose working is both
+   reported by that hook and observed here (Grok's hook reports turns, but this board records no Grok observation).
+   Not seen: a record with no launch row at all (turnTakenOf null), so an agent whose reports never reached the board
+   even at launch keeps its old word; and anything before this board started, since the observation is in memory.
+   Review 1: only on an IDLE card, the one "Not started yet" is said on. Idle means the turn seen has ended, so its
+   prompt's report (sent in the background at UserPromptSubmit) has had its time to land: a snapshot taken while a first
+   turn is starting never reads it. And a card in any other state keeps that state's word (a permission prompt, a
+   sign-in problem, a rate limit, a restart), which says more than this would. */
+function reportsMissingOf(pane, status) {
+  if (!status || status.state !== STATE.IDLE) return false;
+  if (!isNamedOurs(pane) || cardRunnerOf(pane) !== 'claude') return false;
+  let taken;
+  try { taken = selfreport.turnTakenOf(pane.name); } catch { return false; }
+  if (taken !== false) return false;
+  return observed.lastOk(observed.PROVIDER.ANTHROPIC, pane.name) !== null;
+}
+/* kosmos#9539: reports this agent's hook lost to the board in the last day (engine/selfreport.js lostReportsOf, which reads
+   a record again only when it changed), for a line on its card. Any card of ours with a pane; a failed read is null. */
+function lostReportsCard(pane, nowMs) {
+  if (!pane || !isNamedOurs(pane)) return null;
+  try { return selfreport.lostReportsOf(pane.name, Number.isFinite(nowMs) ? nowMs : Date.now()); } catch { return null; }
 }
 /* #5948: the automatic report of a turn its provider refused for the sign-in (see the blocked rule in reconcileReport). */
 function providerAuthReport(reported) {
@@ -9545,6 +9630,8 @@ function panelessCard(key, nowMs, defaultStatus, disruptionRec) {
     lastWorked: null,   // #5959 slice 2: no pane, nothing observed; its page shows no health line
     oneStep: null,   // kosmos#8286: no pane, so no Claude Code transcript is tied to it here
     neverTurned: false,   // #7786: a paneless card has no runner whose hook vouches for its record (see neverTurnedOf)
+    reportsMissing: false,   // kosmos#9422: nor a pane this board can see working (see reportsMissingOf)
+    lostReports: null,   // kosmos#9539: no pane, no report hook (see lostReportsCard)
     deliveryStall: null,   // #7212 slice 2: carried only while a pane card reads idle or working
     restarted: null,   // kosmos#8979: no pane, no supervised process to have restarted
     waitCleared: waitClearedOf(reportNow, nowMs),   // kosmos#9011: what ended its own wait, recently
@@ -9777,6 +9864,42 @@ async function readPaneLogin(target) {
   const all = await shDetailAsync('ps', ['eww', '-o', 'command=', '-p', pid]);
   const login = args.ran && args.status === 0 && all.ran && all.status === 0 ? require('./oldsigninline').loginOfPs(args.out, all.out) : null;
   return login ? { pid, ccd: login.ccd } : null;
+}
+
+/* kosmos#8048: the account a pane's Claude is on, for an agent Kosmos did not start (engine/outsideagents.js), whose launcher
+   may leave a shell as the pane's own process: the Claude process is looked for under it (runningas.agentUnder), never
+   assumed to be the pane's. { pid, ccd } (ccd undefined: none set), { none: true } when it was read and is not on a login
+   (another credential outranks it, or it is not Claude), or null when it could not be looked at. */
+async function paneAccountRead(target) {
+  if (paneSource || process.platform === 'win32') return { none: true };   // no real pane behind it
+  const ok = (d) => d.ran && d.status === 0;
+  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const panePid = ok(d) ? String(d.out).trim() : '';
+  if (!/^\d+$/.test(panePid)) return null;
+  const table = await shDetailAsync('ps', ['-eo', 'pid=,ppid=,command=']);   // runningas.js's own read
+  if (!ok(table)) return null;
+  const procs = new Map();
+  for (const line of String(table.out).split('\n')) {
+    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/);
+    if (m) procs.set(Number(m[1]), { ppid: Number(m[2]), command: m[3] });
+  }
+  if (!procs.has(Number(panePid))) return null;   // gone between the two looks
+  const found = require('./runningas').agentUnder(Number(panePid), procs);
+  if (!found) return null;   // Claude is not up yet, or is between two runs
+  if (found.runner !== 'claude') return { none: true };
+  const pid = String(found.pid);
+  const args = await shDetailAsync('ps', ['ww', '-o', 'command=', '-p', pid]);
+  const all = await shDetailAsync('ps', ['eww', '-o', 'command=', '-p', pid]);
+  if (!ok(args) || !ok(all)) return null;
+  const { loginOfPs, OTHER_CREDENTIAL } = require('./oldsigninline');
+  const login = loginOfPs(args.out, all.out);
+  if (login) return { pid, ccd: login.ccd };
+  /* Review 3: "none" only when its environment was read whole and another credential outranks the login. Anything else
+     loginOfPs refused (two CLAUDE_CONFIG_DIR, an empty one, the process changing between the two reads, no environment
+     shown) is a look that settled nothing: null, which the caller counts toward its three failed looks. */
+  const a = String(args.out).trim(), e = String(all.out).trim();
+  const env = a && e.startsWith(a) ? e.slice(a.length) : '';
+  return /\sPATH=\S/.test(env) && OTHER_CREDENTIAL.test(env) ? { none: true } : null;
 }
 
 /* Resolve the CCD an agent's claude process actually reads. pane_pid IS the claude process (tmux
@@ -10546,6 +10669,9 @@ function snapshot() {
       deliveryStall: deliveryStallOf(pane, status),
       /* kosmos#8979: its process ended and the supervisor started it again ({ at, why }), until a turn ends well; else null. */
       restarted: restartedOf(pane),
+      /* kosmos#8142: imports in its instruction files that Claude Code leaves out (outside its folder, never allowed), as
+         { files: [{ as, from }], more }, else null. See importsLeftOutOf. */
+      importsLeftOut: importsLeftOutOf(pane),
       /* kosmos#9011: what ended the agent's own needs_you or blocked, recently ({ at, by, state, held }), else null. */
       waitCleared: waitClearedOf(reportNow, now),
       /* #5959 slice 2: when it was last seen working, for the health line on its page (see lastWorkedOf). */
@@ -10554,6 +10680,10 @@ function snapshot() {
       oneStep: oneStepOf(pane, status, tied),
       /* #7786: an idle card whose agent launched and has never taken a turn (see neverTurnedOf). */
       neverTurned: neverTurnedOf(pane, status),
+      /* kosmos#9422: it has been seen working and its record holds no turn, so its reports are not arriving. */
+      reportsMissing: reportsMissingOf(pane, status),
+      /* kosmos#9539: 2 or more of its reports were lost in the last day ({ count, last }), else null (see lostReportsCard). */
+      lostReports: lostReportsCard(pane, now),
       because: status.because,
       /* #2019: present while state === 'restarting' -- {cause, startedAt}
          for the deliberate disruption in flight -- and (#4006) on the needs_you of a
@@ -11013,7 +11143,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
@@ -11026,7 +11156,7 @@ module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */,
   sessionStartedAtFromTmux, transcriptForSession, setSessionSource,
   identityFromText, configRoots, transcriptCwd,
   swarmField,   // #3564: exported so the meter's owner test is tested through the real folder search
-  countAgents, needsPerson, projectsUnreadTotal, snapshot, snapshotUnheld, setCaptureAsync, paneRoster, paneRosterAsync, sessionStartedAtFromTmuxAsync, sessionStartsAsync, readPanes, isParseable, classify, isNamedOurs,
+  paneAccountRead, countAgents, needsPerson, projectsUnreadTotal, snapshot, snapshotUnheld, setCaptureAsync, paneRoster, paneRosterAsync, sessionStartedAtFromTmuxAsync, sessionStartsAsync, readPanes, isParseable, classify, isNamedOurs,
   /* #3532: exported so the pane-filter + advisory wiring is testable with injected deps. */
   computeLoginAdvisories,
   rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, claudeAccountDirOf, ownsFor,

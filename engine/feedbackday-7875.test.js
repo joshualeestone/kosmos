@@ -15,7 +15,7 @@ const DATE = '2026-11-03';
 const at = (h, m, d = 3) => new Date(2026, 10, d, h, m).toISOString();
 
 function run(o) {
-  return day.digest({ name: 'Dana', date: DATE, listTaskFiles: () => [], readTask: () => [], isGuide: () => false, replyChannel: () => null, ...o });
+  return day.digest({ name: 'Dana', date: DATE, readNotesFile: () => '', listTaskFiles: () => [], readTask: () => [], isGuide: () => false, replyChannel: () => null, ...o });
 }
 
 test('#7875: today\'s conversation both ways, oldest first, as time, who and the first line', () => {
@@ -129,7 +129,7 @@ test('#7875: the task folder: absent is none, unreadable throws (so the digest s
     fs.chmodSync(path.join(dir, 'p.task-1.jsonl'), 0o000);   // one transcript it cannot open: an error, never "no change"
     if (process.platform !== 'win32' && process.getuid && process.getuid() !== 0) assert.throws(() => day.listTaskFilesIn(dir, today, fb.dateKey));
     fs.chmodSync(path.join(dir, 'p.task-1.jsonl'), 0o600);
-    const bad = day.digest({ name: 'Dana', date: DATE, readThread: () => [], replyChannel: () => null, listTaskFiles: () => day.listTaskFilesIn(notDir, DATE, fb.dateKey) }).join('\n');
+    const bad = day.digest({ name: 'Dana', date: DATE, readNotesFile: () => '', readThread: () => [], replyChannel: () => null, listTaskFiles: () => day.listTaskFilesIn(notDir, DATE, fb.dateKey) }).join('\n');
     assert.ok(bad.includes('Kosmos could not read them on this computer'), bad);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
@@ -190,7 +190,7 @@ test('#7875: no tasks today and unreadable tasks read differently', () => {
 
 test('#7875: the default day is the report\'s own day (feedback.today)', () => {
   const today = fb.today();
-  const out = day.digest({ name: 'Dana', readThread: () => [], listTaskFiles: () => [], readTask: () => [], isGuide: () => false, replyChannel: () => null });
+  const out = day.digest({ name: 'Dana', readNotesFile: () => '', readThread: () => [], listTaskFiles: () => [], readTask: () => [], isGuide: () => false, replyChannel: () => null });
   assert.ok(out[0].includes(today), out[0]);
 });
 
@@ -200,13 +200,30 @@ test('#7875: the real resolver (no seams): no token and no window is nobody', ()
 
 test('#7875: the Mac/Linux CLI\'s own day script runs: with nobody identified it refuses with exit 1 and prints nothing', () => {
   const sh = fs.readFileSync(path.join(__dirname, '..', 'install', 'kosmos'), 'utf8');
-  const arm = sh.slice(sh.indexOf('\n    day)\n'));
+  // kosmos#9552: the `note` branch comes first in this arm, so the day script is found by its own comment.
+  const arm = sh.slice(sh.indexOf('# kosmos#7875: the asking agent\'s own day on this computer'));
+  assert.ok(sh.indexOf('\n    day)\n') >= 0 && sh.indexOf('\n    day)\n') < sh.indexOf('# kosmos#7875: the asking agent\'s own day on this computer'), 'PRECONDITION: inside the day arm');
   const body = arm.slice(arm.indexOf('"$NODE" -e \'') + '"$NODE" -e \''.length, arm.indexOf('\' "$KOSMOS_HOME/app"'));
   assert.match(body, /recordWho/);
   const r = require('node:child_process').spawnSync(process.execPath, ['-e', body, path.join(__dirname, '..')],
     { env: { PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, encoding: 'utf8', timeout: 30000 });
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /cannot tell which agent is asking, so it prints nobody's day/);
+  assert.equal(r.stdout, '');
+});
+
+test('kosmos#9552: the Mac/Linux CLI\'s note script runs: with nobody identified it refuses with exit 1 and keeps nothing', () => {
+  const sh = fs.readFileSync(path.join(__dirname, '..', 'install', 'kosmos'), 'utf8');
+  const arm = sh.slice(sh.indexOf('if [ "${1:-}" = note ]; then'));
+  const body = arm.slice(arm.indexOf('"$NODE" -e \'') + '"$NODE" -e \''.length, arm.indexOf('\' "$KOSMOS_HOME/app"'));
+  assert.match(body, /day\.addNote\(day\.recordWho\(/);
+  // A throwaway data root, so even an agent resolved from the pane could never write to real notes.
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'kosmos-daynote-cli-'));
+  const r = require('node:child_process').spawnSync(process.execPath, ['-e', body, path.join(__dirname, '..'), 'built', 'it'],
+    { env: { PATH: process.env.PATH, AGENT_WORKFORCE_DATA: data, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, encoding: 'utf8', timeout: 30000 });
+  try { fs.rmSync(data, { recursive: true, force: true }); } catch { /* best effort */ }
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /cannot tell which agent is asking, so it keeps no note/);
   assert.equal(r.stdout, '');
 });
 

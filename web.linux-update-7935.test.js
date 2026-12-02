@@ -205,3 +205,14 @@ test('#8786: a Linux board whose unit survives the press paints [Update], and ne
   assert.equal(els['upd-btn'].hidden, false);
   assert.equal(els['upd-command-row'].hidden, true, 'the command row shows beside the button');
 });
+
+test('kosmos#9560: an install another board runs shows the version and the reason, with no button and no command', () => {
+  const els = paint(null, { version: NEWER, held: update.OTHER_BOARD_NO_UPDATE });
+  assert.equal(els['upd-line'].textContent, 'Version ' + NEWER + ' is out. ' + update.OTHER_BOARD_NO_UPDATE);
+  assert.equal(els['upd-btn'].hidden, false, 'the check button left, which drops keyboard focus to the page');
+  assert.equal(els['upd-btn'].dataset.act, 'check', 'the button beside a sentence saying this board does not update would install');
+  assert.equal(els['upd-command-row'].hidden, true, 'a command showed for an install this board does not run');
+  // CONTROL: the command arm still shows its command, so the hidden row above is the held arm and not a broken paint.
+  const c = paint(null, { version: NEWER, command: "'/x/bin/kosmos' update --if-newer --install" });
+  assert.equal(c['upd-command-row'].hidden, false);
+});

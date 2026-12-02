@@ -3,8 +3,9 @@
 
 /**
  * Josh's mobile web redesign (kosmos#4823, 2026-09-30 20:54 and 20:56, mockups navigation-mock.png and
- * agents-listview-mock.png): on a phone viewing the board through Kosmos+, the navy bar is the whole header (apple.com's
- * 48px, the Kosmos+ mark left, two lines right), the two lines open a full-screen navy menu (Agents, Projects, Tasks
+ * agents-listview-mock.png): on a phone viewing the board through Kosmos+, the bar is the whole header (apple.com's
+ * 48px, the Kosmos+ mark left, two lines right; since kosmos#9608 on the board's own ground), the two lines
+ * open a full-screen menu (Agents, Projects, Tasks
  * when its tab shows, Settings, with the tab bubbles), Settings goes one level deeper the apple.com way (a back chevron,
  * every Settings section, Switch Computers when there is another computer, Appearance, a small Log out), and the Agents
  * page has no count tiles and no grid, a square plus, and white rows with the ring, the dot and a state pill.
@@ -48,7 +49,7 @@ function chk(ok, label, extra) {
 const NAVY = 'rgb(23, 35, 61)';
 // The Settings page's sections on this board, in order, by their words (never read back from the page: a list read
 // with the code's own method would agree with the code even when both are wrong).
-const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', 'AI Policies', 'Computer', 'Automation', 'Token Usage', 'Updates', 'Kosmos+', 'Advanced'];
+const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', 'AI Policies', 'Computer', 'Automation', 'Token Usage', 'Text Size', 'Updates', 'Kosmos+', 'Advanced'];
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
   { name: 'desk-mini', address: 'desk-mini.kosmosplus.example', this: false, online: true },
@@ -72,6 +73,8 @@ const look = (page) => page.evaluate(() => {
     pageW: Math.round(document.body.getBoundingClientRect().right),
     cw: document.documentElement.clientWidth, iw: window.innerWidth,
     bar: rect(q('#kplus-bar')), barBg: q('#kplus-bar') ? getComputedStyle(q('#kplus-bar')).backgroundColor : null,
+    // kosmos#9608: the board's own ground, read off a probe painted with --k-bg, which the bar and the menu now take.
+    ground: (() => { const p = document.createElement('div'); p.style.background = 'var(--k-bg)'; document.body.appendChild(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; })(),
     mark: rect(q('#kplus-bar canvas')), menuBtn: vis(q('#kplus-menu')) ? rect(q('#kplus-menu')) : null,
     /* Any Log out drawn in the header, whatever its id (kosmos#6718 review 1: #plus-logout sits in Settings, never shown
        on the board, so testing it could not fail). The phone menu's Log out is in #pnav, on body, not the header. */
@@ -194,7 +197,7 @@ const teardownFails = [];
         const { ctx, page } = await open('127.0.0.1', 'light');
         const l = await look(page);
         chk(!l.bar && !l.nav && l.klink && l.burger && l.stats && l.gridBtn && l.layout === 'grid',
-          E + 'L CONTROL: on the Mac itself at phone width there is no navy bar or phone menu; the K mark, the menu button, the count tiles and the grid stay',
+          E + 'L CONTROL: on the Mac itself at phone width there is no Kosmos+ bar or phone menu; the K mark, the menu button, the count tiles and the grid stay',
           JSON.stringify({ bar: !!l.bar, nav: !!l.nav, klink: l.klink, burger: l.burger, stats: l.stats, grid: l.gridBtn, layout: l.layout }));
         await shut(ctx, page);
       }
@@ -202,15 +205,15 @@ const teardownFails = [];
         const T = E + theme + ' ';
         const { ctx, page } = await open('remote.test', theme);
         let l = await look(page);
-        chk(l.bar && l.bar.t === 0 && l.bar.h === 48 && l.bar.l === 0 && l.bar.r === l.pageW && l.barBg === NAVY,
-          T + 'H1 the navy bar is apple.com\'s 48px, edge to edge at the top', JSON.stringify({ bar: l.bar, bg: l.barBg, pageW: l.pageW, cw: l.cw, iw: l.iw }));
+        chk(l.bar && l.bar.t === 0 && l.bar.h === 48 && l.bar.l === 0 && l.bar.r === l.pageW && l.barBg === l.ground && l.barBg !== NAVY,
+          T + 'H1 the bar is apple.com\'s 48px, edge to edge at the top, on the board\'s own ground, not navy (kosmos#9608)', JSON.stringify({ bar: l.bar, bg: l.barBg, ground: l.ground, pageW: l.pageW, cw: l.cw, iw: l.iw }));
         chk(l.mark && l.mark.h === 14 && l.mark.l === 16 && Math.abs((l.mark.t + l.mark.h / 2) - 24) <= 1,
           T + 'H2 the Kosmos+ mark is 14px tall, 16px in, centred on the bar (Josh\'s mock)', JSON.stringify(l.mark));
         chk(l.menuBtn && l.menuBtn.r === l.pageW && l.menuBtn.h === 48 && l.menuBtn.t === 0,
           T + 'H3 the two lines sit at the right of the bar in a 48px box', JSON.stringify({ btn: l.menuBtn, pageW: l.pageW, cw: l.cw }));
         chk(!l.logoutBtn && !l.klink && !l.userpop && !l.burger,
           T + 'H4 no Log out button, K mark, name or old menu button in the header', JSON.stringify({ out: l.logoutBtn, klink: l.klink, userpop: l.userpop, burger: l.burger }));
-        chk(l.apphead && l.apphead.b === 48, T + 'H5 on a quiet board the navy bar is the whole header', JSON.stringify(l.apphead));
+        chk(l.apphead && l.apphead.b === 48, T + 'H5 on a quiet board the bar is the whole header', JSON.stringify(l.apphead));
         chk(!l.stats && !l.gridBtn, T + 'A1 no count tiles and no grid button', JSON.stringify({ stats: l.stats, grid: l.gridBtn }));
         chk(l.layout === 'list' && l.saved === 'grid' && l.listShown, T + 'A2 a saved grid shows as the list here, and the saved choice is kept', JSON.stringify({ layout: l.layout, saved: l.saved, list: l.listShown }));
         chk(l.newAgent && l.newAgent.w === 44 && l.newAgent.h === 44 && l.newAgentName.includes('New agent') && l.sortH === 44 && l.vtH === 44,
@@ -231,8 +234,8 @@ const teardownFails = [];
         await page.click('#kplus-menu');
         await settled(page);
         l = await look(page);
-        chk(l.nav && l.nav.shown && l.nav.rect.t === 0 && l.nav.rect.l === 0 && l.nav.rect.w === 430 && l.nav.rect.h === 932 && l.nav.bg === NAVY && l.up && l.expanded === 'true',
-          T + 'M1 the menu takes the whole screen in Kosmos+ navy and the page stops scrolling', JSON.stringify({ nav: l.nav && l.nav.rect, bg: l.nav && l.nav.bg, up: l.up, exp: l.expanded }));
+        chk(l.nav && l.nav.shown && l.nav.rect.t === 0 && l.nav.rect.l === 0 && l.nav.rect.w === 430 && l.nav.rect.h === 932 && l.nav.bg === l.ground && l.nav.bg !== NAVY && l.up && l.expanded === 'true',
+          T + 'M1 the menu takes the whole screen on the board\'s own ground, not navy (kosmos#9608), and the page stops scrolling', JSON.stringify({ nav: l.nav && l.nav.rect, bg: l.nav && l.nav.bg, up: l.up, exp: l.expanded }));
         chk(l.nav && JSON.stringify(l.nav.items) === JSON.stringify(['Agents', 'Projects', 'Settings']) && l.nav.font === '28px' && l.nav.textLeft === 63,
           T + 'M2 Agents, Projects, Settings (Tasks waits for its tab) in 28px type, 63px in (the mock)', JSON.stringify(l.nav && { items: l.nav.items, font: l.nav.font, left: l.nav.textLeft }));
         const capTop = await page.evaluate(() => { const t = document.querySelector('#pnav .pnav-level[data-level="main"] .pnav-item .pnav-text'); return Math.round(t.getBoundingClientRect().top); });
@@ -371,7 +374,7 @@ const teardownFails = [];
           JSON.stringify({ shown: l.nav && l.nav.shown, menuBtn: !!l.menuBtn, out: l.logoutBtn, bar: l.bar, stats: l.stats, grid: l.gridBtn, layout: l.layout, saved: l.saved, up: l.up }));
         await shut(ctx, page);
       }
-      // A phone held sideways is still a phone (the board's PHONE_WIDTH): the navy header and menu button stay.
+      // A phone held sideways is still a phone (the board's PHONE_WIDTH): the bar and its menu button stay.
       // Chromium only: "hover: none" needs a mobile emulation, which Playwright offers in Chromium and not in WebKit.
       if (engine === 'chromium') {
         const { ctx, page } = await open('remote.test', 'light', { viewport: { width: 844, height: 390 }, isMobile: true });
