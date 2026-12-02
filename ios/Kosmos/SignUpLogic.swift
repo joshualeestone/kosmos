@@ -145,12 +145,14 @@ enum SignUp {
     /// same account; without one shown, it says which.
     static func setupWhat(email: String?) -> String {
         let who = email.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
-        return "Kosmos runs your agents on a computer. Install it there and sign in with "
-            + (who ?? "the email you used here") + ", and this iPhone can reach them."
+        // Where to sign in, as the Account page says it (AccountLogic: Settings, then Kosmos+): the screen moves on only
+        // once the computer has signed in.
+        return "Kosmos runs your agents on a computer. Install it there, open Settings, then Kosmos+, and sign in with "
+            + (who ?? "the email you used here") + ". Then this iPhone can reach your agents."
     }
     static let sendLink = "Send the link to your computer"
     /// What the share sheet carries beside the link (Messages, Mail, AirDrop).
     static let sendLinkMessage = "Install Kosmos on this computer"
     static let setupWaiting = "Waiting for your computer"
-    static let setupMovesOn = "This screen moves on by itself when your computer is ready."
+    static let setupMovesOn = "This screen moves on by itself when your computer signs in."
 }
