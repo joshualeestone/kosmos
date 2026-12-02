@@ -5871,10 +5871,13 @@ check(SignIn.secondWords(kind: "sms", sentTo: nil).contains("your phone") && Sig
 check(SignIn.secondWords(kind: "sms", sentTo: "\u{2022}\u{2022}\u{2022} 0123").contains("\u{2022}\u{2022}\u{2022}\u{00A0}0123"), "a masked number stays whole (no breaking space inside it)")
 check(SignIn.wrappable(email: "ada@example.com") == "ada@\u{200B}example.\u{200B}com" && SignIn.wrappable(email: "ada@example.com").replacingOccurrences(of: "\u{200B}", with: "") == "ada@example.com", "an address breaks only after @ or a dot, and reads unchanged")
 // kosmos#9727 (Josh 12-02): no web page in signing in. What it used to take is said instead, each saying what to do.
-for (n, w) in [("company", SignIn.companyCannotOpen), ("key", SignIn.keyRefused), ("unknown", SignIn.unknownAnswer), ("terms", SignIn.companyTermsLost)] {
-    check(!w.lowercased().contains("page") || n == "company", "kosmos#9727: the \(n) sentence sends nobody to a web page")
+for (n, w) in [("company", SignIn.companyCannotOpen), ("old iOS", SignIn.companyNeedsNewerIOS), ("key", SignIn.keyRefused), ("key kept", SignIn.keyNotKept),
+               ("unknown", SignIn.unknownAnswer), ("terms", SignIn.companyTermsLost)] {
+    check(!w.lowercased().contains("sign-in page") || n == "company", "kosmos#9727: the \(n) sentence sends nobody to a web page")
     check(w.hasSuffix(".") && !w.contains("\u{2014}"), "kosmos#9727: the \(n) sentence is a sentence, no dash")
 }
+check(SignIn.companyNeedsNewerIOS.contains("17.4") && !SignIn.companyNeedsNewerIOS.contains("Update") && SignIn.keyNotKept != SignIn.keyRefused,
+      "kosmos#9727 review 1: an iPhone that cannot update is told the version, and a key that cannot be kept is not told to resend")
 check(SignIn.next(after: .unknown, email: "e").step == .email && SignIn.next(after: .unknown, email: "e").error == SignIn.unknownAnswer, "kosmos#9727: an answer this app does not know says to update")
 // Back, to the step before, never Close; none where a session was issued (Back would sign out) or the address is fixed.
 check(SignIn.back(from: .email, fixedEmail: false) == nil && SignIn.back(from: .done, fixedEmail: false) == nil

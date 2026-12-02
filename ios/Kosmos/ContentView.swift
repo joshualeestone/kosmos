@@ -352,7 +352,7 @@ struct ContentView: View {
             web.signedInNatively()
             knockIfWaiting()
         }
-        // The person backed out of a session already issued (Use a different email, Sign in again): it is signed out,
+        // The person backed out of a session already issued (Back, Sign in again): it is signed out,
         // so neither the app nor the web page keeps it (review round 2).
         .onChange(of: signIn.abandoned) { _ in
             pushManager.signedOutNatively()
@@ -477,10 +477,16 @@ struct ContentView: View {
         // kosmos#8795: opened (live), or signed out: a later refusal of the cloud Open is a new one, offered again.
         .onChange(of: board.phase) { phase in
             switch phase { case .live, .signedOut: fresh.openSettled(); default: break }
-            // kosmos#9727: the session ended (Kosmos+ refused it, or it was removed): back to the sign-in screen, from
-            // the email, never the Agents tab's "Sign in to Kosmos+" (Josh: "I never should have ... gotten to the screen").
+            // kosmos#9727: the session ended (a 401): signed out, and back to the sign-in screen from the email, never an
+            // Agents tab "Sign in" that opens a web page (Josh: "I never should have ... gotten to the screen"). Review 1:
+            // the stored session goes too, or the next return to the front would find it and show the tabs again.
             #if !KOSMOS_STORE_SHOTS
-            if case .signedOut = phase, !nativeSignIn { signIn.restart(); nativeSignIn = true }
+            // A 403 can pass ("try again in a moment"), so it is not signed out here: its screen's Sign in is
+            // signInAgain below, which signs out and comes here.
+            if case .signedOut = phase {
+                if SessionKeychain.live.load() != nil { pushManager.signedOutByKosmosPlus() }
+                if !nativeSignIn { signIn.restart(); nativeSignIn = true }
+            }
             #endif
         }
         // kosmos#8791/#8795: the fresh sign-in's new session goes to the app as the main sign-in's does; a session it
@@ -493,6 +499,14 @@ struct ContentView: View {
             #endif
         }
         .environmentObject(fresh)
+        // kosmos#9727 review 1: "Kosmos+ did not let this iPhone in" (a 403) signs in again HERE, natively, never on a
+        // web page: signed out first, so the stored session the 403 refused cannot bring the tabs back.
+        .environment(\.signInAgain, {
+            #if !KOSMOS_STORE_SHOTS
+            if SessionKeychain.live.load() != nil { pushManager.signedOutByKosmosPlus() }
+            signIn.restart(); nativeSignIn = true
+            #endif
+        })
         // Review 4: the setter ends only a fresh sign-in still showing, never one finish() has already closed.
         .fullScreenCover(isPresented: Binding(get: { fresh.model != nil && fresh.place == .root }, set: { if !$0, fresh.model != nil { fresh.end() } })) {
             if let m = fresh.model {
