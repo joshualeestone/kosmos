@@ -533,7 +533,15 @@ struct ContentView: View {
         }
         .onChange(of: board.agents) { rows in sendTells(rows) }
         // kosmos#8055: the other things that can draw the tabs again, in the device log beside the chat's own close lines.
-        .onChange(of: nativeSignIn) { on in NSLog("[Chat] the sign-in screen is %@", on ? "on" : "off"); board.noteTabsChange(on ? "the sign-in screen came up" : "the sign-in screen went") }
+        .onChange(of: nativeSignIn) { on in
+            NSLog("[Chat] the sign-in screen is %@", on ? "on" : "off"); board.noteTabsChange(on ? "the sign-in screen came up" : "the sign-in screen went")
+            // kosmos#9727 review 2: the phase handler fires on a change only. If the board was already signed out when the
+            // sign-in screen went (with no session stored, so nothing new will change the phase), bring it back, or the
+            // signed-out Agents tab would show its dots forever. A session stored means a sign-in just finished.
+            #if !KOSMOS_STORE_SHOTS
+            if !on, case .signedOut = board.phase, SessionKeychain.live.load() == nil { signIn.restart(); nativeSignIn = true }
+            #endif
+        }
         .onChange(of: isUnlocked) { open in NSLog("[Chat] the lock is %@", open ? "open" : "shut"); board.noteTabsChange(open ? "the lock opened" : "the lock shut") }
         .onChange(of: web.tasksTab) { shown in
             NSLog("[Chat] the tab bar's Tasks tab is now %@", shown == true ? "shown" : "hidden")   // kosmos#8055: a redraw trigger

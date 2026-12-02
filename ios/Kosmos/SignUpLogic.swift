@@ -6,7 +6,7 @@ import Foundation
 //   POST /v1/setup-email  { email }   no auth
 //   202 { sent: true }      the same for every well-formed address, so it says nothing about which have an account
 //   400 { error }           a malformed address, the sentence shown under the field
-//   429 { error, retry_after }  too many for this address or this network; Send again waits retry_after seconds
+//   429 { error, retry_after_secs, code: "rate_limited" }  too many for this address or network (sign-in's 429 field)
 // Also here: the terms a company's first sign-in agrees to (Step.companyTerms), and the screen for an account with no
 // computer yet. UIKit-free, so ios/LogicTests/run-signup.sh proves it on a Mac.
 enum SignUp {
@@ -83,7 +83,7 @@ enum SignUp {
         case 200..<300: return .sent
         case 400: return .refused(said ?? "That email address does not look right.")
         case 429:
-            let after = (body["retry_after"] as? NSNumber)?.intValue ?? 60
+            let after = (body["retry_after_secs"] as? NSNumber)?.intValue ?? 60
             return .wait(said ?? "We just sent the steps. Try again in a minute.", seconds: max(1, min(after, 3600)))
         default: return .unreachable
         }

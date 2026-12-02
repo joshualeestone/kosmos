@@ -466,7 +466,8 @@ final class SignInModel: ObservableObject {
 
     /// kosmos#9727: the previous step (SignIn.back), the address kept.
     func goBack() {
-        guard let to = SignIn.back(from: step, fixedEmail: fixedEmail) else { return }
+        // Review 2: never while a request is out (the button is disabled then too; this holds for any other caller).
+        guard !busy, let to = SignIn.back(from: step, fixedEmail: fixedEmail) else { return }
         switch to {
         case .email: if case .newHere = step { backToSignIn() } else { differentEmail() }
         case .newHere: attempt += 1; busy = false; error = nil; step = .newHere
@@ -641,7 +642,6 @@ struct SignInView: View {
         GeometryReader { space in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    backButton   // kosmos#9727: Back to the step before, never Close
                     content
                     // Review 1: on EVERY step of a fresh sign-in (a cover cannot be swiped away, and a Mac's no or a
                     // second step to set up would otherwise leave no way out). After a session was issued it stays in use.
@@ -655,6 +655,9 @@ struct SignInView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
+        // kosmos#9727: Back to the step before, never Close. Review 2: pinned at the top left like a navigation bar's,
+        // not inside the centred column, where it moved with each step's height.
+        .overlay(alignment: .topLeading) { backButton.padding(.leading, 12) }
         // kosmos#8246: the iPhone's error pattern on each sign-in failure SignInModel counts.
         .onChange(of: model.failures) { _ in Haptics.failed() }
         // Josh 2026-11-06 18:18: the desktop first run's floating dots behind it (FloatingDots.swift).
@@ -766,6 +769,8 @@ struct SignInView: View {
             if asking {
                 line("Your computer did not let this iPhone in before. It is asking again now: if that was a mistake, allow it there, and this screen moves on.")
                 HStack(spacing: 8) { SweepDots(scales: false); Text("Waiting for your computer").font(.footnote).foregroundColor(Palette.secondary) }
+                // Review 2: this step has no Back (the wait is the point), so a way out that keeps the address.
+                if !model.fixedEmail { link("Sign in again", action: model.differentEmail) }
             } else {
                 line("Your computer did not let this iPhone in. If that was a mistake, sign in again and it will ask again.")
             }
