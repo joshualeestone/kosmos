@@ -332,8 +332,9 @@ site_deploy_serves_this_build() {   # <host> <local .sha256 file> <name>
 # is an 8-hour OAuth token the CLI refreshes just before its next request, and the deploy that made that refresh has
 # answered "Error: Not authorized" in the same minute, while reads on the new token work. So any refresh is done first by
 # `vercel whoami`, whose failure means nothing, and a deploy that exits 1 with those words is tried again
-# KOSMOS_VERCEL_RETRY_S apart (default 60), up to KOSMOS_VERCEL_TRIES tries in all (default 4). Any other failure returns
-# at once. KOSMOS_VERCEL_BEFORE_RETRY, if set, runs before each retry, in this shell. KOSMOS_VERCEL_TMP holds the capture.
+# KOSMOS_VERCEL_RETRY_S apart (default 60), up to KOSMOS_VERCEL_TRIES tries in all (default 4). kosmos#9685: so is one
+# that exits 1 with "Error: fetch failed", the CLI's network error (0.8.42's first cut lost its last step to it, at the
+# start of the upload, with no deployment made). Any other failure returns at once. KOSMOS_VERCEL_BEFORE_RETRY, if set, runs before each retry, in this shell. KOSMOS_VERCEL_TMP holds the capture.
 # Why Vercel refuses a new token is not known; each try prints the token's time left so the next refusal can be read
 # against it.
 # site_vercel_deploy <dir> <command that deploys...>: output as vercel gave it; returns the last try's exit code.
@@ -354,8 +355,9 @@ site_vercel_deploy() {
     echo "   (#7711) vercel deploy, try $try of $tries; sign-in token left: $(site_vercel_token_left)"
     { rc=0; "$@" || rc=$?; echo "$rc" > "$out.rc"; } 2>&1 | tee "$out" || true
     rc=$(cat "$out.rc" 2>/dev/null); rc=${rc:-1}
-    if [ "$rc" != 1 ] || [ "$try" -ge "$tries" ] || ! grep -q 'Not authorized' "$out"; then break; fi
-    echo "   (#7711) Vercel said Not authorized; trying again in ${wait}s"
+    if [ "$rc" != 1 ] || [ "$try" -ge "$tries" ] || ! grep -qE 'Not authorized|Error: fetch failed' "$out"; then break; fi
+    if grep -q 'Not authorized' "$out"; then echo "   (#7711) Vercel said Not authorized; trying again in ${wait}s"
+    else echo "   (#9685) vercel said Error: fetch failed (a network error); trying again in ${wait}s"; fi
     sleep "$wait"
     [ -z "${KOSMOS_VERCEL_BEFORE_RETRY:-}" ] || "$KOSMOS_VERCEL_BEFORE_RETRY"
     try=$(( try + 1 ))

@@ -261,6 +261,14 @@ cut's sha before it starts waiting:
   others stay unverified unless you repeat them, so say so where you record the release. On a staging
   cut, confirm prod's `latest.json` and `/setup` did not move.
 
+  **The tested build is kept, and a network error is retried (kosmos#9685).** Step 8 tries `vercel deploy` again,
+  up to 4 tries 60 s apart, when it ends on `Error: fetch failed` as well as on `Not authorized`, with the freeze
+  and served checks before each try. If the cut still fails, its unserved version-named files (the tarballs, their
+  `.sha256` files and the manifest) are moved out of the site's `dist/` into `<site>.aborted-<V>-<UTC stamp>/`
+  beside the checkout instead of being deleted: never deployed from there, kept so the build the suite tested is not
+  lost. Remove the folder by hand once `<V>` serves. Deploying step 8 again from that folder alone is not a tool yet,
+  so a failed step 8 is still re-cut, pinned at the pushed bump.
+
   **Hold automatic site deploys for the promote (kosmos#6305).** The site-deploy backstop (kosmos#6266, a job on
   Mortals) asks GitHub for a site deploy whenever the site's main is ahead of what is served. Before promoting, set
   the hold, and clear it once the promote is served and checked:
