@@ -36,3 +36,7 @@ sentence is still redacted; controls for a live temp folder, a gone non-temp fol
 - Fixed: tests for a stat error other than gone (EACCES, stubbed), a relative folder (run from inside the temp root so the arm can fail), and a connected agent. Each guard's mutant turns its own arm red (measured).
 - Residual, accepted: an agent connected to a temp folder BEFORE 11-07 (no connectedAs yet) whose folder is later wiped loses its redaction. No sturdier field exists: the leftovers' fields are a subset of ordinary profiles'.
 - Declined (nits 3, 4): a fixed Windows list and 8.3 short-name resolution. TEMP pointed at a lasting folder, or at home in short form, is rare, and the connectedAs guard now covers connected agents there too. Would change my mind: a Windows report of a removed agent's name leaking.
+
+## Review round 6 (sonnet)
+- Fixed: testLeftover stat'ed every profile's folder before the path test, so a real agent on a hung share could stall a send. The path test now runs first; only a temp-root folder is ever stat'ed. New arm asserts a folder outside the roots is never stat'ed; the old order turns it red (measured).
+- Accepted (nit 2): the root test is case-sensitive on a Mac, so /TMP/x is not a leftover. That fails safe (the name stays redacted).

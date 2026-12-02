@@ -1140,6 +1140,18 @@ test('kosmos#9652 review 5: a gone temp folder that cannot be judged, or is not 
   fs.rmSync(nodePath.join(store.PROFILES, 'kept.json'), { force: true });
 });
 
+test('kosmos#9652 review 6: a folder outside the temp roots is never read from disk (a hung share cannot stall a send)', () => {
+  const far = nodePath.resolve('/opt/kosmos-test-absent/quibblebot');
+  store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: far });
+  const orig = fs.statSync;
+  const asked = [];
+  fs.statSync = function statSync(p) { if (nodePath.resolve(String(p)) === far) asked.push(p); return orig.apply(this, arguments); };
+  let out;
+  try { out = feedbacksend.scrub('Zorptastic saw it.'); } finally { fs.statSync = orig; }
+  assert.ok(!out.includes('Zorptastic'), 'PRECONDITION: the name is still redacted: ' + out);
+  assert.deepEqual(asked, [], 'a folder outside the temp roots was stat\'ed');
+});
+
 test('kosmos#9652: TMPDIR set to / never turns a gone folder outside the temp roots into a leftover', { skip: process.platform === 'win32' && 'TMPDIR does not steer the temp folder on Windows' }, () => {
   const before = process.env.TMPDIR;
   process.env.TMPDIR = '/';

@@ -192,9 +192,10 @@ function leftoverRoots(platform = process.platform, tmp = os.tmpdir(), home = os
 }
 function testLeftover(dir) {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
-  try { fs.statSync(dir); return false; } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) return false; }
   const inside = (root) => { const rel = path.relative(root, path.resolve(dir)); return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); };
-  return leftoverRoots().some(inside);
+  // Review 6: the path test first, so only a temp-root folder is ever stat'ed (a real agent on a hung share never stalls a send).
+  if (!leftoverRoots().some(inside)) return false;
+  try { fs.statSync(dir); return false; } catch (e) { return !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'); }
 }
 function installNames() {
   const names = new Set();
