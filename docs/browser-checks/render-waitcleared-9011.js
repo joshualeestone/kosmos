@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-functions: stateReason, card, pillSay, pillVh
+// Browser-check-functions: stateReason card pillSay pillVh
 
 /**
  * kosmos#9011: when an agent's own question (or what it was blocked on) was ended recently, its card's pill says when

@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-functions: stateReason, card, pillSay, pillVh
+// Browser-check-functions: stateReason card pillSay pillVh
 
 /**
  * kosmos#8991: an agent waiting on the person says why in plain words on its card's pill (its hover and a screen
