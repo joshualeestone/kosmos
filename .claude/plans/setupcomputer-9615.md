@@ -67,3 +67,10 @@ sells.
   it has done. A new account has no computer, so sign-up never meets it. The fix would need the relay to say "held".
 - Still reasoned, not measured: that a computer's sign-in turns this screen into the Allow code (the live run on a
   throwaway coordinator, as before).
+
+## Review round 4 (12-02)
+- The sentence follows the Account page's order: install only if missing, then open Kosmos, Settings, Kosmos+, sign in,
+  after that allow this iPhone. The share text says "your computer" (it may be sent to oneself).
+- The Account-page check reads only the no-computer branch (its `if` to the next `} else if`), not a fixed window.
+- The held-computer gap is now on the card, not only here. Decided: the title stays "Set up your computer" (a held
+  computer is rare and is waiting for an Allow from an existing device, which the sign-in cannot see).
