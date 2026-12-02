@@ -1326,4 +1326,36 @@ function declineExternalImports(dir, opts) {
   return r.ok ? r.value : { ok: false, because: r.because };
 }
 
-module.exports = { trustFolder, forgetFolder, folderTrusted, preacceptBypass, preacceptOnboarding, carryExternalImports, declineExternalImports, importsAnswerKey, IMPORTS_KEY, IMPORTS_SHOWN_KEY, KEY, BYPASS_KEY, SWITCH_KEY, ONBOARDING_KEY, recordWrite, recordedWrite, dropRecord, forgetAlso, recordAlsoWrite, recordedAlsoWrite, dropAlsoRecord, defaultAgentConfig, defaultAgentSettings, canonicalOnDisk };
+const importsAnswerMemo = new Map();
+/**
+ * kosmos#8142: the account's recorded answer to "allow external imports?" for an agent's folder, read only. true for
+ * Yes, false for No (an entry that records the question as shown without a Yes is a No, as importsAnswered reads it),
+ * null when there is no answer or it cannot be read (the folder is gone, a git checkout keeps the answer elsewhere, the
+ * config is unreadable). The same account file as declineExternalImports, under the key Claude Code reads: on Windows
+ * its own spelling when that differs from ours (runnerSpelling), exactly as folderTrusted reads it, since that is the
+ * entry that decides. The parsed answer is kept until the
+ * account file's size or mtime changes, since a card asks every few seconds and the file can be megabytes.
+ *
+ * @param {string} dir the agent's folder.
+ * @param {{configDir?: string|null, agentDefaultAccount?: boolean}} opts the account, as for declineExternalImports.
+ * @returns {boolean|null}
+ */
+function importsAnswerOf(dir, opts) {
+  const where = importsAnswerKey(dir);
+  if (!where.ok) return null;
+  const target = configTarget(opts || {});
+  let stamp;
+  try { const st = fs.statSync(target); stamp = st.size + ':' + st.mtimeMs; } catch { return null; }
+  const key = runnerSpelling(dir, where.key) || where.key;
+  const memoKey = target + '\0' + key;
+  const hit = importsAnswerMemo.get(memoKey);
+  if (hit && hit.stamp === stamp) return hit.answer;
+  let entry = null;
+  try { entry = readProjectEntry(target, key); } catch { entry = null; }
+  const answer = importsAnswered(entry) ? entry[IMPORTS_KEY] === true : null;
+  if (importsAnswerMemo.size >= 500) importsAnswerMemo.delete(importsAnswerMemo.keys().next().value);
+  importsAnswerMemo.set(memoKey, { stamp, answer });
+  return answer;
+}
+
+module.exports = { trustFolder, forgetFolder, folderTrusted, preacceptBypass, preacceptOnboarding, carryExternalImports, declineExternalImports, importsAnswerOf, importsAnswerKey, IMPORTS_KEY, IMPORTS_SHOWN_KEY, KEY, BYPASS_KEY, SWITCH_KEY, ONBOARDING_KEY, recordWrite, recordedWrite, dropRecord, forgetAlso, recordAlsoWrite, recordedAlsoWrite, dropAlsoRecord, defaultAgentConfig, defaultAgentSettings, canonicalOnDisk };
