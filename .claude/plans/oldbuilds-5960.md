@@ -249,3 +249,12 @@ only entries named like a build's and no app\package.json, would now be removed.
   Homer's did. Those shapes are now pinned as LEFT by one arm (with Homer's shape as its control); mutants red. The
   module's proof contract now states the exception and that only the top level is checked by name. NIT recorded: a
   leftover removing-* is part-removed too but is not counted in "partly removed" (cosmetic).
+
+### CI on #9668 (12-01 22:1x): #6214's count of board-hold refusals found 5, not 4
+The remove route refused while an account move held the board, copied from the update routes beside it, without the
+stop offer (#6214 checks each refusal offers it). Call: REMOVED the refusal, not given the offer and the count raised. The
+four refusals guard presses that restart the board (install, rollback and two others); removing old builds restarts
+nothing (a child process, only .kosmos-update, which a move never touches). Rejected: keep it with ...moveStoppableNote()
+and pin 5 (the page would offer to stop a move for a press the move does not block). Weakest premise: an account move
+never needs .kosmos-update still. #6214 now pins the absence (adding it back reds); 6173, 6620, 7835 and the 5960 files
+pass (177 tests, 0 fail). Why test:pre-pr missed it: that test reads server.js and was among the files it leaves to CI.
