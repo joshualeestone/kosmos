@@ -324,3 +324,13 @@ test('review 4: the board-start sweep ending says nothing here, and never repeat
   assert.equal(h.calls.length, 2, 'CONTROL: the poll did not follow the start sweep to its end');
   assert.equal(h.els['upd-oldbuilds-msg'].textContent, '', 'an earlier press\'s outcome was said again at the start sweep\'s end');
 });
+
+test('Homer\'s PC: a partly removed build is counted, and said apart', () => {
+  const { els, api } = harness([]);
+  api.paintOldBuilds({ old: { count: 1, bytes: 89 * 1048576, partial: 1 }, rollback: { version: '0.8.39', bytes: 122 * 1048576 } });
+  assert.equal(els['upd-oldbuilds-line'].textContent, 'An older version of Kosmos uses 89 MB on this computer (partly removed by an earlier update).');
+  api.paintOldBuilds({ old: { count: 3, bytes: 300 * 1048576, partial: 1 }, rollback: null });
+  assert.equal(els['upd-oldbuilds-line'].textContent, '3 older versions of Kosmos use 300 MB on this computer (1 partly removed by an earlier update).');
+  api.paintOldBuilds({ old: { count: 2, bytes: 300 * 1048576, partial: 0 }, rollback: null });
+  assert.equal(els['upd-oldbuilds-line'].textContent, '2 older versions of Kosmos use 300 MB on this computer.');
+});
