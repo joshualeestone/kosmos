@@ -30,9 +30,11 @@ final class TenSendsUITests: XCTestCase {
             box.typeText(words)
             XCTAssertTrue(send.waitForExistence(timeout: 5), "send \(i): no send button")
             send.tap()
-            let mine = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            // Inside the list only: an app-wide match can find a copy of the words outside it (CI run 46790579401 read
+            // (inf, inf, 0, 0), XCTest's null frame, at send 1).
+            let mine = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             XCTAssertTrue(mine.waitForExistence(timeout: 10), "send \(i): the sent message never appeared")
-            let shown = onScreen(mine, list, box)
+            let shown = onScreenWithin(3, mine, list, box)
             XCTAssertTrue(shown.0, "send \(i): the sent message is not on screen: \(shown.1)")
             Thread.sleep(forTimeInterval: 2)   // past the sample's 1 s answer and the read after it
             let settled = onScreen(mine, list, box)
@@ -46,6 +48,21 @@ final class TenSendsUITests: XCTestCase {
     /// on one try and send 9 on the other: the hit test raced the row growing its time line (40.3 to 57.7 tall). The question
     /// here is whether the message is drawn where the person looks: a real, non-empty frame inside the list's visible band
     /// and above the message box. A blank (no row, or a row with no size) fails both halves.
+    /// The row can exist a moment before it has a frame (inserted, not yet laid out). Allow that moment, no more: a
+    /// message still not drawn after 3 s fails, and the settled check 2 s later reads it again with no grace.
+    private func onScreenWithin(_ seconds: TimeInterval, _ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
+        let deadline = Date().addingTimeInterval(seconds)
+        let first = onScreen(el, list, box)
+        if first.0 { return first }
+        var last = first
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.25)
+            last = onScreen(el, list, box)
+            if last.0 { return last }
+        }
+        return (false, "first read \(first.1); after \(seconds) s \(last.1)")
+    }
+
     private func onScreen(_ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
         guard el.exists else { return (false, "gone") }
         let f = el.frame, band = list.frame
