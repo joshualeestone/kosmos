@@ -184,3 +184,15 @@ and a cut may be running, so it was not pursued. Mutants: five engine, four page
   press made with the keyboard hands focus to the outcome; a failed read after a press keeps its outcome for the next
   read; "2 were set aside" when nothing was removed. maxBuffer raised to 8 MB.
 - Ten mutants on the fixes: all red.
+
+### Slice 2, review 3 (sonnet): 0 BLOCKER, 3 WARNING, 3 NIT. The cache key, the Roll back relabel and the routes traced clean.
+- WARNING, fixed: the arming's ten-second lapse cleared the status line, wiping an outcome written since (Remove them
+  pressed while the copy's press was armed). The lapse clears only its own sentence, and the other press disarms it.
+- WARNING, fixed: sentences about the rollback copy promised "tries again when it next starts", which the start sweep
+  never does for that copy (it is its `keep`). Unfinished or held, they now say the person can press Remove it again.
+- WARNING, fixed: the keyboard hand-off fired minutes later even if the person had moved to a field elsewhere. It now
+  happens only while the keyboard is still on the pressed button, or nowhere.
+- NITs fixed: an arming sentence is cleared when a changed version or a vanished row disarms it; a refused press
+  re-enables its button and drops its hand-off (it would otherwise fire at a removal another tab started).
+- Mutants on the fixes: nine; two stayed green at first (the lapse arm let the other press disarm first, so the timer
+  never ran; the refusal arm never saw a later removal). Two arms added that can see them; both red now.
