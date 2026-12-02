@@ -572,8 +572,9 @@ function saveRefitAvatar(name, contentType, buffer, version) {
 /**
  * A version that CHANGES whenever this agent's stored avatar changes (#2698).
  *
- * 🔑 WHY THIS EXISTS. The board serves the avatar with `cache-control: no-store`,
- * so a freshly-drawn `<img>` always refetches the current picture. But the
+ * 🔑 WHY THIS EXISTS. The board serves the avatar with `cache-control: no-store`
+ * (except a request naming this CURRENT version, which may be kept: kosmos#9004,
+ * #9672), so a freshly-drawn `<img>` always gets the current picture. But the
  * org-chart view skips a repaint when its generated HTML is byte-identical (to
  * preserve keyboard focus), and a BARE `/api/agent/<name>/avatar` URL is identical
  * before and after a picture change -- so the org node's `<img>` was never

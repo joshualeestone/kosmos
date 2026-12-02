@@ -44622,11 +44622,15 @@ function renderAvatar(a) {
     }
   }
   if (a && a.hasAvatar) {
-    img.src = '/api/agent/' + encodeURIComponent(a.sessionName) + '/avatar?t=' + Date.now();
+    /* kosmos#9672: the picture's version (?v=, as every other avatar on the page), not a fresh ?t= per open, so the
+       browser keeps it (the server marks a current-version answer cacheable) and a new picture still gets a new address.
+       Left alone when unchanged: a remote board pays a round trip through the tunnel for every fetch. */
+    const src = '/api/agent/' + encodeURIComponent(a.sessionName) + '/avatar?v=' + (a.avatarVer || 0);
+    if (img.getAttribute('src') !== src) img.src = src;
     img.hidden = false;
     ini.hidden = true;
     // The tint is the PREVIOUS agent's identity: cleared, or it flashes
-    // behind every photo load (the cache-buster reloads each open) and
+    // behind every photo load (a first open, or a new picture) and
     // sits permanently under a transparent or failed avatar.
     ini.style.background = '';
     ini.style.color = '';

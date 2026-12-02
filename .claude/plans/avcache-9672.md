@@ -1,0 +1,33 @@
+# avcache-9672: kosmos#9672, agent avatars are kept by the browser (remote boards pay a tunnel round trip per fetch)
+
+Josh 12-01 20:16: through Kosmos+ his avatars take forever. Tunnel measured 20:18 (unauthenticated, card comment):
+HTTP/1.1, about 0.29 s of tunnel time per request. Splinter 20:21: fix the no-store + per-open re-set now, measure
+before and after on emulated latency.
+
+## Change
+- server.js: `GET /api/agent/<name>/avatar?v=<current version>` answering 200 sends
+  `cache-control: private, max-age=31536000, immutable`. Anything else (no v, an old v) stays `no-store`, and so does
+  every refusal. Taken from PigeonPete's avcache-9004 (0dc038cc3c), which closed #9004 as not needed: a rebuilt card
+  does not refetch within one page. #9672 is the case #9004 did not measure: a RELOAD (every remote open of the board)
+  and the agent page.
+- web/index.html renderAvatar: `?v=avatarVer` instead of `?t=Date.now()`, and img.src is left alone when unchanged.
+  After a save, the save handler polls (tick) before refreshAvatar, so `a.avatarVer` is the new picture's mtime and the
+  address changes with the picture.
+- Tests: server.avatar-cache-9004.test.js (Pete's, 4 arms); web.avatarver-2762.test.js gains renderAvatar in
+  MUST_VERSION and a no-re-set arm (both red on main's page, measured).
+- Comments in server.js and engine/store.js that described the old behaviour.
+
+## Measured (EMULATED: a throwaway board, 22 agents with 58 KB pictures, Chromium, CDP latency 300 ms; not the tunnel)
+| | main 804271d69b | this branch |
+|---|---|---|
+| cold load: avatar fetches / all rail avatars drawn | 22 / 5.3 s, 5.2 s | 22 / 5.4 s, 5.4 s |
+| reload | 22 / 5.1 s, 5.4 s | 0 / 3.1 s, 2.9 s |
+| agent page opened 3 times | 3 fetches | 0 |
+Two runs each. The first visit is unchanged by design; every later open of the board is the case this fixes.
+
+## Not in this branch
+- Smaller pictures for the rail (a 58 KB image drawn at 40 px): a cold load still fetches about 1.3 MB.
+- The authenticated tunnel run (needs a test account signed in to a test board through its own tunnel; Splinter says
+  ask Baron which account his first-sign-in check uses). The "Opening..." DM and the 62.6 s attachment.
+Weakest premise: that a browser keeps the immutable answer across a remote session (Kosmos+ cookies, private cache);
+the emulation reloads on localhost, not through the tunnel's origin.

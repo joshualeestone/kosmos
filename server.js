@@ -10214,9 +10214,9 @@ const server = http.createServer(async (req, res) => {
         // handler is an uncaught exception that exits the process.
         //
         // This is ordinary use, not an attack: a browser cancels in-flight
-        // <img> loads routinely, and the detail page re-sets img.src with a
-        // fresh ?t= on every render. Cancelled avatar requests killed the
-        // board.
+        // <img> loads routinely, and the detail page used to re-set img.src
+        // with a fresh ?t= on every open (kosmos#9672 made it ?v=). Cancelled
+        // avatar requests killed the board.
         if (res.destroyed || res.writableEnded) { stream.destroy(); return; }
         // Deliberately no content-length. It would have to come from the stat,
         // while the bytes come from a separate read of the same path, and a save
@@ -10224,7 +10224,14 @@ const server = http.createServer(async (req, res) => {
         // yields a clean 200 truncated to the declared length, with the surplus
         // bytes landing on the wire afterwards and desyncing a keep-alive
         // connection. Chunked costs a few bytes and cannot do that.
-        res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
+        /* kosmos#9004: a request that names the picture's CURRENT version (?v=, the file's mtime, as status cards carry
+           it in avatarVer) may be kept by the browser: that URL changes whenever the picture does, so a rebuilt card
+           draws it from cache instead of fetching it again. Any other request (no v, an old v) stays no-store, and so
+           does every refusal, which never reaches this line. */
+        let askedV = null;
+        try { askedV = new URL(req.url, ROUTING_BASE).searchParams.get('v'); } catch { askedV = null; }
+        const keep = askedV !== null && askedV === String(Math.round(stat.mtimeMs));
+        res.writeHead(200, { 'content-type': type, 'cache-control': keep ? 'private, max-age=31536000, immutable' : 'no-store' });
         // Belt and braces: the check above closes the window we know about, and
         // a throw here would still be fatal, so it is caught rather than
         // trusted not to happen.
