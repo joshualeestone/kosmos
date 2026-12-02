@@ -113,6 +113,7 @@ enum SignUp {
 
     static let title = "Make your Kosmos+ account"
     static let intro = "Type your email address. We will send you a six-digit code."
+    /// A pin, not the text shown: the screen's sentence is a literal with its two links, and the logic tests hold it to this.
     static let agree = "I agree to the Terms of Service and Privacy Policy."
     /// The code step's hint: sign-in's typo and spam check, without its "only addresses with an account" half.
     static let noCode = "No code yet? Check the address for a typo, and look in spam."
