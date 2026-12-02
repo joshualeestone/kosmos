@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: step8rerun-9686
-diff_hash: d46ddedd18e129f41cbf02aecc119c418f6460d02f88dcd55fedf121b6d5cf3c
+diff_hash: 268b7fd358559195580c1f1243c973b871023b76b1fc48f729ff4a4fee217a65
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T10:12:34Z
+timestamp: 2026-12-02T10:19:20Z
 iterations: 8
 converged: false
 ---
@@ -97,6 +97,9 @@ Branch is stacked on step8-9685 (#9685); every reviewer was given origin/step8-9
 - [WARNING] tools/release-step8-rerun.sh: no install-harness refusal, though steps 10-11 restart the board and rewrite the CLI --> FIXED (2074804da4)
 - [WARNING] tools/release-step8-rerun.sh: a retry could deploy the older site over a newer site push --> FIXED (2074804da4)
 - [NIT] cut-live text names release.sh's override; served-check text mentions step 7b; late-landing refuses on deploy-only checks; no retry on another version's unreadable .sha256; death arm discriminates only on bash 3.2 --> DEFERRED (each named in the plan's Not covered; all refuse in the safe direction or are cosmetic)
+
+#### After the loop: base moved again (Baron, m8502, 04:13 CST)
+#9687's head 8fc202c45a made vercel's fetch-failed retry opt-in (KOSMOS_VERCEL_RETRY_FETCH_FAILED=1). On that base three retry arms went red, each with one try: the rerun would not have retried the network error it exists for. Rebased onto 8fc202c45a (clean), added the variable to the rerun's site_vercel_deploy call, and added an arm (fetch failed once, the retry deploys). 49/49 pass; pre-pr green on the new base (734 tests, 0 fail, END rc=0 04:19 CST). A one-line wiring change found by the base's owner, not a reviewer, so no review round was spent on it.
 
 ### Final Ledger
 
