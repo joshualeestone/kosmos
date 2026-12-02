@@ -19772,7 +19772,8 @@ const server = http.createServer(async (req, res) => {
       .then((buf) => {
         let body = {};
         try { body = JSON.parse(String(buf || '{}')) || {}; } catch { body = {}; }
-        if (moveHoldsBoard()) { sendJson(res, 409, { error: boardHoldBecause() }); return; }
+        /* No board-hold refusal (#6214's four are for presses that restart the board): this removal runs in a child and
+           touches only .kosmos-update, which an account move never does. */
         const r = updates.removeOldBuilds(body.which, typeof body.expect === 'string' ? body.expect : undefined);
         if (r && r.started) { sendJson(res, 200, { ok: true, removing: body.which }); return; }
         sendJson(res, 409, { error: (r && r.refused) || 'Kosmos could not remove its old versions just now.' });
