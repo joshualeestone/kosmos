@@ -140,6 +140,15 @@ test('#9667: each lock refuses on its own, and reaches neither the allow nor the
   assert.deepEqual(calls, [], 'an unchecked device reached the allow');
 });
 
+test('#9667: a window from another computer that names a device not on the list is refused, never read as unnamed (review 3)', async () => {
+  raised = true;
+  listed = { ok: true, data: { devices: [{ device_id: k1('OTHER'), name: 'Other' }] } };
+  const got = await allow({ ...VIA_PLUS, 'x-kosmos-session-id': SESSION, 'x-kosmos-session-device': MINE }, BODY);
+  assert.equal(got.status, 403, JSON.stringify(got.body));
+  assert.equal(got.body.error, REMOTE_ALLOW_WORDS.notListed.error);
+  assert.deepEqual(calls, []);
+});
+
 test('#9667: a phone row with no code yet is refused; a cloud machine, which has none by design, is allowed (review 1)', async () => {
   pending = [{ device_id: NEW, name: 'iPhone', code: '' }];
   let got = await allow(SIGNED_IN(), { ...BODY, shown_code: '' });

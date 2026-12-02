@@ -5224,6 +5224,26 @@ test('#5786 (b): the on-this-computer label holds only for the allow it was note
   remote.setOn(false);
 });
 
+test('kosmos#9667: "allowed from" names the device a remote session allowed from, only for that allow, and keeps the newest 50', async () => {
+  await vouchSignedIn('allowedfrom');
+  const fresh = () => remote.devicesList().then((r) => { assert.equal(r.ok, true, r.because); return r.data.devices.find((d) => d.device_id === 'dev-1'); });
+  assert.equal((await fresh()).allowed_from, null, 'premise: a device with no note says nothing');
+  // The note's own time is now; the fake tunnel's allowed_at is fixed, so pin the note to it as a real allow would be.
+  const saved = remote.noteAllowedFrom('dev-1', 'MacBook ' + 'x'.repeat(80));
+  assert.equal(saved.ok, true, saved.because);
+  const pin = (at) => { const f = JSON.parse(fs.readFileSync(remote.FILE, 'utf8')); f.allowed_from['dev-1'].at = at; fs.writeFileSync(remote.FILE, JSON.stringify(f)); };
+  pin(1756000000 + 30);
+  assert.equal((await fresh()).allowed_from, ('MacBook ' + 'x'.repeat(80)).slice(0, 60), 'the noted allow is named, cut to 60 characters');
+  // Removed elsewhere and allowed again by hand two hours later: the old note must not name the new allow.
+  pin(1756000000 - 7200);
+  assert.equal((await fresh()).allowed_from, null, 'an old note named a later allow');
+  // Bounded: 60 notes keep the newest 50.
+  for (let i = 0; i < 60; i++) remote.noteAllowedFrom('dev-n' + i, 'Phone ' + i);
+  const kept = remote.read().allowed_from;
+  assert.equal(Object.keys(kept).length, 50, 'the notes were not bounded to 50');
+  remote.setOn(false);
+});
+
 test('#5786 (b): a Not me pressed after the secret stopped, while its allow is still out, still wins', async () => {
   const { secret, plant } = await vouchSignedIn('vouchnmlate');
   plant([{ device_id: 'dev-nl', name: 'Mac · Safari', first_seen: nowS(), code: 'VR-D6' }]);

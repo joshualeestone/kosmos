@@ -4535,6 +4535,7 @@ module.exports = {
   busy,   // kosmos#7285 review 2: the cloud own-device guard answers a Forget or sign-in in flight with these words
   devicesList,
   noteAllowedFrom,   // kosmos#9667
+  REQUEST_ID,   // kosmos#9667: server.js checks the session's device header to the same shape
   deviceAllow,
   joinStatus,
   joinConfirm,
