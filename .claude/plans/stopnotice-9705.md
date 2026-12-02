@@ -41,11 +41,16 @@ Two halves, one branch.
 - One occurrence.
 
 ## Tests
-- engine/stopnotice-9705.test.js (14): the transitions, each judgement, the cap and the window, a failed read, a
-  throwing log, and a source pin on the server wiring. 8 mutants, each red.
-- engine/win32supervisor.signals-9705.test.js (7): each signal's line is on disk when its handler returns, the stop,
-  the exit line, and that a stop removes every listener. 7 mutants, each red (a hanging mutant was made to fail
-  instead, by stopping the supervisor in `finally`).
+- engine/stopnotice-9705.test.js (29): the transitions (up, dead, gone, undecided), each judgement including the pid
+  "came back" rule, the start cap and window, retries with their growing waits and their give-up line, a start that
+  brings nothing back, a failed read, a throwing log, the real presence reader's `detail` and `pids` answers (and that
+  its other readers get the old answer), the async task forms against the sync ones (sandbox refusal included), and a
+  source pin on the server wiring.
+- engine/win32supervisor.signals-9705.test.js (8): each signal's line is on disk when its handler returns; the first
+  signal stops the agent and sets the exit backstop once; a second signal is said and repeats the stop; the signal
+  listeners STAY after a stop and only the exit listener comes off; the exit line says its code; on the real process
+  the same holds, and the test takes its listeners back off so a runner's SIGTERM still ends it.
+- Every rule has a mutant that turns a test red (46 in all across the rounds; see each round below).
 
 ## What would change my mind
 Homer finding that the close came from Kosmos itself (an update, a stop path): then that path is recorded as
@@ -96,3 +101,24 @@ A pre-pr run at bb576e9042 is void: I edited the tree while it ran. Rerun on the
 
 Mutants after round 2: 13 more (pid rule, retries, caps, pids fill, listeners), each red. Two that first survived were
 fixed: one never applied (a loop over an empty list), one changed only timing (now pinned to the next reading).
+
+## Review round 3 (opus, blind): 0 BLOCKERs, 2 WARNINGs, 5 NITs, 1 CONVENTION
+- W1 (MEASURED by the reviewer with a probe) retries spent the START budget: three failed or unreadable looks in 45 s
+  gave "started it again 3 times ... keeps stopping" with zero starts, and left the agent down. Now retries have their
+  own count and growing waits (next look, then 1, 2, 5 min; about 9 min in all), the start budget counts only starts
+  that went in, and the give-up line says what happened ("5 times its task could not be read", "5 starts failed").
+  The reviewer's exact case (unknown x3, then readable) is a test: it is started, not capped.
+- W2 after a signal nothing forced the exit: the first signal now sets the same exit backstop host-gone does
+  (exitLater(HOST_GONE_GRACE_MS)), once.
+- NITs taken: one stop keeps one time across its tries; notice ids are one lower-case word before the colon
+  (phonenotify's idKind): stopnotice, stopnoticeback, stopnoticegaveup; the test that runs main() on the real process
+  takes its listeners back off.
+- NITs recorded, not taken: the phone notice names the agent by its key (for a valid agent name that is its name, and
+  Windows agents have no separate display name here); a reused pid for the new supervisor keeps the old first-seen
+  time (errs toward doing nothing, inside the 180 s disruption window only); a record whose pid is reused by another
+  process reads undecided for good (pre-existing in the presence rule; the board never calls a live pid stopped);
+  other suites that call main() on the real process (win32presence-8415, win32usage-6570) still leave their signal
+  listeners, as they left SIGINT and SIGTERM before this change.
+- C8 the Tests section above was stale (it said a stop removes every listener): rewritten.
+Mutants after round 3: 10 more, each red; one ("no backoff") first survived because the test read only the wording of
+the wait, and now pins when each try happens.

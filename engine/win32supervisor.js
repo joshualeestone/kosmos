@@ -418,6 +418,11 @@ function main(argv, deps) {
     onProcess(sig, () => {
       say(new Date().toISOString() + ' ' + spec.name + ' signal -- it was sent ' + sig
         + (stopping ? ' again while stopping' : ', so its agent is being stopped'));
+      /* Round 3: and it leaves, as host-gone does. Before, SIGBREAK and SIGHUP ended Node at once; now the stop runs
+         first, and this backstop ends the process if anything still holds it open after the grace (a supervisor alive
+         with no agent and its presence already removed would read to the board as a stop, and a /Run into a task still
+         running is ignored). */
+      if (!stopping) exitLater(HOST_GONE_GRACE_MS);
       stopping = true;
       handle.stop();
     });

@@ -22,9 +22,10 @@
  *    "Came back" is decided by the supervisor's pid, never by time alone: the supervisor last seen up must have been
  *    FIRST seen after the change began, so it is the new one. An old supervisor still up after the change began (it can
  *    take seconds to die) is not a return, and its death is the change's own.
- *  - TRIED AGAIN: a reading we could not judge (its task unreadable) or a start that failed puts the name back, so the
- *    next reading that still finds it down judges it again. Bounded like the starts: MAX_STARTS tries in WINDOW_MS, then
- *    it is said and told to the person. One slow schtasks call must never leave an agent down for good.
+ *  - TRIED AGAIN: a reading we could not judge (its task unreadable) or a start that failed puts the name back, judged
+ *    again after RETRY_DELAYS_MS (next look, then 1, 2 and 5 min), on its own count, never the start budget; past the
+ *    last wait it is said, with what happened, and told to the person. A Task Scheduler stall must never use up the
+ *    starts, be reported as "started again", or leave an agent down without a word.
  *  - BOUNDED: at most MAX_STARTS automatic starts per name in WINDOW_MS. Past that the board does not start it again
  *    and tells the person instead, the way the crash-loop notice does (engine/crashloop.js uses the same numbers).
  *  - SEEN BACK: after a start the name is expected up within COMEBACK_MS. One that never comes back is said and told to
@@ -36,6 +37,8 @@ const STOP_READINGS = 2;
 const MAX_STARTS = 3;
 const WINDOW_MS = 30 * 60 * 1000;
 const COMEBACK_MS = 90 * 1000;
+/* The waits before each try again after a try that got no start in; past the last, it gives up and tells the person. */
+const RETRY_DELAYS_MS = [0, 60 * 1000, 2 * 60 * 1000, 5 * 60 * 1000];
 
 /* The causes disruption.js records, in words a person reads. An unknown one reads as a restart, as disruption.js does. */
 const CAUSE_WORDS = { restart: 'restart', model: 'model change', provider: 'provider change', account: 'account change', instructions: 'instructions change' };
@@ -61,8 +64,12 @@ function tracker() {
     }
     for (const [name, s] of seen) {
       if (!reading.has(name) || reading.get(name) === false) {
+        if (s.notBefore && now < s.notBefore) continue;   // a try again waits its turn (it already counts as down)
         s.downs += 1;
-        if (s.downs >= STOP_READINGS) { out.stopped.push({ name, upAt: s.upAt, pidSince: s.pidSince, pid: s.pid }); seen.delete(name); }
+        if (s.downs >= STOP_READINGS) {
+          out.stopped.push({ name, upAt: s.upAt, pidSince: s.pidSince, pid: s.pid, firstAt: s.firstAt, tries: s.tries });
+          seen.delete(name);
+        }
       }
       // true: set above; null: decides nothing, so neither counts nor clears a count
     }
@@ -76,7 +83,11 @@ function tracker() {
     expect: (name, now) => { expected.set(name, now + COMEBACK_MS); },
     /* Put a stop back to be judged again at the next reading that still finds it down (a reading we could not judge,
        or a start that failed). Its last-up facts are kept, so the next judgement sees what this one saw. */
-    retry: (stop) => { if (!seen.has(stop.name)) seen.set(stop.name, { downs: STOP_READINGS - 1, upAt: stop.upAt, pid: stop.pid, pidSince: stop.pidSince }); },
+    retry: (stop, notBefore) => {
+      if (seen.has(stop.name)) return;
+      seen.set(stop.name, { downs: STOP_READINGS - 1, upAt: stop.upAt, pid: stop.pid, pidSince: stop.pidSince,
+        firstAt: stop.firstAt, tries: stop.tries, notBefore: Number.isFinite(notBefore) ? notBefore : 0 });
+    },
     size: () => seen.size,
   };
 }
@@ -130,6 +141,13 @@ function stopLine(name, atISO, verdict, action) {
   return head + ' on its own (its supervisor is gone and no Kosmos stop or restart was in progress); ' + action;
 }
 
+function waitWords(ms) { return ms <= 0 ? 'at the next look' : 'in ' + (ms >= 60000 ? (ms / 60000) + ' min' : (ms / 1000) + ' s'); }
+function triesWords(tries) {
+  const parts = [];
+  if (tries.unknown) parts.push(tries.unknown + (tries.unknown === 1 ? ' time' : ' times') + ' its task could not be read');
+  if (tries.failed) parts.push(tries.failed + (tries.failed === 1 ? ' start' : ' starts') + ' failed');
+  return parts.join(', ');
+}
 function toldWords(told) { return told ? 'told the person' : 'the person could not be told (phone notices off or not set up)'; }
 
 /* One tick. Every dependency is passed in (any may return a promise), so the board wires the real ones and the tests
@@ -152,7 +170,7 @@ async function tick(deps, t, b) {
   const seenAt = d.now();
   const { stopped, missing } = t.observe(reading, seenAt, pids);
   for (const name of missing) {
-    const told = await safe(d.notify, name, 'stopnotice-missing:' + name + ':' + seenAt);
+    const told = await safe(d.notify, name, 'stopnoticeback:' + name + ':' + seenAt);
     await safe(d.log, 'agent-stopped: ' + name + ' was started again and has not come back after ' + (COMEBACK_MS / 1000)
       + ' s; ' + toldWords(told));
     done.push({ name, act: 'not-back' });
@@ -160,7 +178,7 @@ async function tick(deps, t, b) {
   for (const stop of stopped) {
     const name = stop.name;
     const now = d.now();
-    const at = new Date(now).toISOString();
+    const at = new Date(stop.firstAt || now).toISOString();   // one stop keeps one time across its tries
     let disruption = null; let task = null;
     try { disruption = await d.disruption(name); } catch { disruption = null; }
     try { task = await d.task(name); } catch (e) { task = { known: false, because: (e && e.message) || 'it threw' }; }
@@ -170,40 +188,40 @@ async function tick(deps, t, b) {
       done.push({ name, act: 'deliberate' });
       continue;
     }
-    if (verdict.own === null) {
-      /* Could not tell: tried again at the next reading, within the same budget as the starts. */
-      if (!b.allowed(name, now)) {
-        const told = await safe(d.notify, name, 'stopnotice-unknown:' + name + ':' + b.firstAt(name, now));
-        await safe(d.log, stopLine(name, at, verdict, '') + '; gave up after ' + b.count(name, now) + ' tries in the last '
-          + (WINDOW_MS / 60000) + ' min; ' + toldWords(told));
-        done.push({ name, act: 'unknown-gave-up' });
-        continue;
+    /* A try that did not get a start in (its task unreadable, or the start itself failed) is tried again after a
+       growing wait (RETRY_DELAYS_MS), on its own count, never the start budget: a Task Scheduler stall must not use up
+       the starts nor be reported as "started again". Past the last wait, one line that says what happened, and the phone. */
+    const giveUpOrRetry = async (kind, line) => {
+      const tries = { unknown: (stop.tries && stop.tries.unknown) || 0, failed: (stop.tries && stop.tries.failed) || 0 };
+      tries[kind] += 1;
+      const n = tries.unknown + tries.failed;
+      if (n > RETRY_DELAYS_MS.length) {
+        const told = await safe(d.notify, name, 'stopnoticegaveup:' + name + ':' + (stop.firstAt || now));
+        await safe(d.log, line + '; gave up after ' + n + ' tries (' + triesWords(tries) + '); ' + toldWords(told));
+        done.push({ name, act: kind === 'unknown' ? 'unknown-gave-up' : 'start-gave-up' });
+        return;
       }
-      b.record(name, now);
-      t.retry(stop);
-      await safe(d.log, stopLine(name, at, verdict, '') + '; will look again');
-      done.push({ name, act: 'unknown' });
-      continue;
-    }
+      t.retry(Object.assign({}, stop, { firstAt: stop.firstAt || now, tries }), now + RETRY_DELAYS_MS[n - 1]);
+      await safe(d.log, line + '; will try again ' + waitWords(RETRY_DELAYS_MS[n - 1]));
+      done.push({ name, act: kind === 'unknown' ? 'unknown' : 'start-failed' });
+    };
+    if (verdict.own === null) { await giveUpOrRetry('unknown', stopLine(name, at, verdict, '')); continue; }
     if (!b.allowed(name, now)) {
-      const first = b.firstAt(name, now);
-      const told = await safe(d.notify, name, 'stopnotice:' + name + ':' + first);
+      const told = await safe(d.notify, name, 'stopnotice:' + name + ':' + b.firstAt(name, now));
       await safe(d.log, stopLine(name, at, verdict, 'not starting it again: it was started again ' + b.count(name, now)
         + ' times in the last ' + (WINDOW_MS / 60000) + ' min and keeps stopping; ' + toldWords(told)));
       done.push({ name, act: 'capped' });
       continue;
     }
-    b.record(name, now);
     let r;
     try { r = await d.start(name); } catch (e) { r = { ok: false, because: (e && e.message) || 'it threw' }; }
     if (r && r.ok) {
+      b.record(name, now);   // only a start that went in counts toward "keeps stopping"
       t.expect(name, d.now());   // from when the start returned: a slow schtasks does not eat the comeback window
       await safe(d.log, stopLine(name, at, verdict, 'started it again'));
       done.push({ name, act: 'started' });
     } else {
-      t.retry(stop);   // tried again at the next reading still down, within the budget (this start counted)
-      await safe(d.log, stopLine(name, at, verdict, 'tried to start it again and could not: ' + ((r && r.because) || 'no reason given') + '; will try again'));
-      done.push({ name, act: 'start-failed' });
+      await giveUpOrRetry('failed', stopLine(name, at, verdict, 'tried to start it again and could not: ' + ((r && r.because) || 'no reason given')));
     }
   }
   return done;
@@ -212,4 +230,4 @@ async function tick(deps, t, b) {
 /* A log or notice never stops the tick; resolves to what it returned (false when it threw). */
 async function safe(fn, ...args) { try { return typeof fn === 'function' ? Boolean(await fn(...args)) : false; } catch { return false; } }
 
-module.exports = { STOP_READINGS, MAX_STARTS, WINDOW_MS, COMEBACK_MS, CAUSE_WORDS, tracker, judge, budget, stopLine, tick };
+module.exports = { STOP_READINGS, MAX_STARTS, WINDOW_MS, COMEBACK_MS, RETRY_DELAYS_MS, CAUSE_WORDS, tracker, judge, budget, stopLine, tick };
