@@ -1350,6 +1350,17 @@ const SCREENS = [
   { name: 'app-header', owner: 'Mona Lisa', phoneOnly: true, needsAppTabs: true, go: async (page) => {
     await page.waitForSelector('#kapp-me', { state: 'visible', timeout: 8000 });
   } },
+  // kosmos#9741: the top nav with a Projects badge (9, then 99+) and Tasks shown; every label on one baseline. On a
+  // phone the tabs are in the menu, so it is opened.
+  ...[['nav-badge-9741-9', 9], ['nav-badge-9741-99', 100]].map(([name, n]) => ({ name, owner: 'Renet Tilley', go: async (page) => {
+    await page.waitForSelector('#tabs', { state: 'attached', timeout: 8000 });
+    await page.evaluate((n) => {
+      const t = document.querySelector('#tabs .tab[data-tab="tasks"]'); if (t) t.hidden = false;
+      setNavBadge('nav-badge-projects', n); setNavBadge('nav-badge-agents', null);
+    }, n);
+    const burger = await page.$('.apphead .burger');
+    if (burger && await burger.isVisible()) await burger.click();
+  } })),
   // The face opens the phone menu at Settings.
   { name: 'app-header-menu', owner: 'Mona Lisa', phoneOnly: true, needsAppTabs: true, go: async (page) => {
     await page.click('#kapp-me');
