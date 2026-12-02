@@ -75,6 +75,9 @@ step "== 8r. refuse unless the kept build is the tested one and the site still n
 # run by its cookie, and a cut or a second rerun started while this one deploys or restarts the board sees it.
 kosmos_mark_run cut
 kosmos_refuse_if_cut_live "the step 8 rerun" || exit 1
+# Nor beside an install harness, as release.sh: steps 10 and 11 restart com.kosmos.board and rewrite the
+# installed kosmos CLI, which a harness's real-folder checks would see.
+kosmos_refuse_if_harness_live "the step 8 rerun" "wait for it; the rerun has no override" || exit 1
 rerun_kept_folder_ok "$SITE" "$V" "$KEPT" || { echo "nothing was deployed"; exit 1; }
 echo "   kept build: kosmos-$V-arm64.tar.gz ${RERUN_SHA:0:12}${RERUN_LINUX_SHA:+, and kosmos-$V-linux-x64.tar.gz ${RERUN_LINUX_SHA:0:12}}"
 rerun_log_names_build "$LOG" "$V" "$RERUN_SHA" || { echo "nothing was deployed"; exit 1; }
@@ -245,7 +248,13 @@ if [ "$_ALREADY_SERVED" = 0 ]; then
   # kosmos#9685, as release.sh: the helper runs these in a subshell before a retry, so a refusal ends the
   # retries, not this run, and the landed check below still asks whether the failed try went live. It first
   # asks _vdep_landed_now, so a failed try that is already served is never deployed again.
-  _vdep_before_retry() { _vdep_freeze_check; _rerun_served_check; _rerun_pkg_check; }
+  # And the site itself: this export is origin/main at SITE_SHA, so a retry after someone else deployed a
+  # newer site would roll their pages and pointers back. (_vdep_freeze_check has just fetched.)
+  _rerun_site_check() {
+    local now; now="$(git -C "$SITE" rev-parse -q --verify 'origin/main^{commit}' 2>/dev/null || true)"
+    [ "$now" = "$SITE_SHA" ] || { echo "the site's origin/main moved to ${now:0:12} since this export (${SITE_SHA:0:12}); a retry would deploy the older site over it, so nothing more is deployed"; exit 1; }
+  }
+  _vdep_before_retry() { _vdep_freeze_check; _rerun_site_check; _rerun_served_check; _rerun_pkg_check; }
   _vdep_landed_now() { site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$_site_export/dist/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; }
   _vdep_rc=0
   _vdep_once() { ( cd "$_site_export" && vercel deploy --prod --yes ); }
