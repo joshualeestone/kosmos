@@ -429,7 +429,7 @@ final class SignInModel: ObservableObject {
         guard !busy, let client else { return }
         switch step { case .newHere, .stepsSent: break; default: return }
         let typed = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard SignIn.looksLikeEmail(typed) else { error = "Type your email address first."; return }
+        guard SignIn.looksLikeEmail(typed) else { error = "Type your full email address, like ada@example.com."; return }
         guard !waiting else { return }
         attempt += 1; let mine = attempt
         busy = true; error = nil; sentAgain = false
@@ -704,14 +704,16 @@ struct SignInView: View {
             // company that signs its people in with its own page needs no button: Send code opens it (Apple's sheet).
             HStack(spacing: 12) {
                 if let other = SignIn.otherWay(passkeys: model.passkeys, reviewDoor: model.reviewDoor) {
-                    pill(other, action: model.reviewDoor ? model.usePassword : model.passkeySignIn).disabled(model.busy)
+                    pill(other, fill: true, action: model.reviewDoor ? model.usePassword : model.passkeySignIn).disabled(model.busy)
                 } else {
                     // Review 4: an empty left half, so New to Kosmos? stays on the right (Josh's layout) and does not
                     // jump when a passkey or the review door is found a moment later.
                     Color.clear.frame(maxWidth: .infinity, maxHeight: 1).accessibilityHidden(true)
                 }
-                pill(SignIn.newHere, filled: true, action: model.startSignUp).disabled(model.busy)
+                pill(SignIn.newHere, filled: true, fill: true, action: model.startSignUp).disabled(model.busy)
             }
+            // The row as tall as its taller pill, and no taller: both fill it (a wrapped label beside a one-line one).
+            .fixedSize(horizontal: false, vertical: true)
         case .code(let email):
             title("Check your email")
             VStack(alignment: .leading, spacing: 2) {
@@ -898,7 +900,7 @@ struct SignInView: View {
         HStack(alignment: .top, spacing: 10) {
             Button { model.agreement.agreed.toggle(); model.error = nil } label: {
                 Image(systemName: model.agreement.agreed ? "checkmark.square.fill" : "square")
-                    .font(.title3).foregroundColor(model.agreement.agreed ? Palette.link : Palette.secondary)
+                    .font(.title3).foregroundColor(model.agreement.agreed ? Palette.primary : Palette.secondary)
                     .frame(width: 44, height: 44, alignment: .topLeading)
             }
             .buttonStyle(.plain)
@@ -908,7 +910,9 @@ struct SignInView: View {
             // Literal links: Markdown is parsed only in a literal (an interpolated URL is not); signup logic tests pin both
             // against SignUp.termsURL and SignUp.privacyURL.
             Text("I agree to the [Terms of Service](https://installkosmos.com/terms) and [Privacy Policy](https://installkosmos.com/privacy).")
-                .font(.subheadline).foregroundColor(Palette.secondary).tint(Palette.link)
+                // Review 7: the two links in ink (the sentence is grey), not blue (Josh 12-02: no blue links in sign-in). They
+                // open the pages in Safari; the terms must be readable before they are agreed to.
+                .font(.subheadline).foregroundColor(Palette.secondary).tint(Palette.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
         }
@@ -1015,12 +1019,13 @@ struct SignInView: View {
                 .textContentType(.oneTimeCode).keyboardType(.numberPad)
                 .foregroundColor(.clear).tint(.clear)
                 .focused($focused).onSubmit(submit)
-                // Review 1: the whole row, so a tap or a long press anywhere on the boxes is the field's (its Paste).
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Review 1: the whole row, so a tap or a long press anywhere on the boxes is the field's (its Paste). A
+                // one-line TextField does not grow to maxHeight .infinity (the UI run measured 22 pt), so its height is
+                // the boxes' own.
+                .frame(maxWidth: .infinity, minHeight: 58)
                 .accessibilityLabel("Six-digit code").accessibilityIdentifier("Six-digit code")
                 .accessibilityValue(model.code.isEmpty ? "Empty" : model.code.map { String($0) }.joined(separator: " "))
-                // The person's edit clears the error line (a backspace to empty too); the app's own emptying on a resend
-                // does not, so the sentence set with it, the terms having moved, stays.
+                // The person's edit clears the error line (a backspace to empty too).
                 .onChange(of: model.code) { new in
                     let kept = SignIn.typedCode(new)
                     if kept != new { model.code = kept; return }   // the change it makes comes back here, once
@@ -1054,13 +1059,14 @@ struct SignInView: View {
     /// pill the width of the column, ink on the ground, 44pt tall. The name stays `link` for its many callers.
     private func link(_ label: String, action: @escaping () -> Void) -> some View { pill(label, action: action) }
     /// An outlined pill; `filled` takes the card colour inside its outline, for the row's main way (New to Kosmos?).
-    private func pill(_ label: String, filled: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { pillLabel(label, filled: filled) }.buttonStyle(.plain)
+    private func pill(_ label: String, filled: Bool = false, fill: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { pillLabel(label, filled: filled, fill: fill) }.buttonStyle(.plain)
     }
-    private func pillLabel(_ label: String, filled: Bool = false) -> some View {
+    /// `fill`: as tall as the row it is in (the email step's row, where one label can wrap and the other not).
+    private func pillLabel(_ label: String, filled: Bool = false, fill: Bool = false) -> some View {
         Text(label).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary).multilineTextAlignment(.center)
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: fill ? .infinity : nil)
             .background(Capsule().fill(filled ? Palette.card : Color.clear))
             .overlay(Capsule().stroke(Palette.tertiary, lineWidth: 1.5))   // separator is 1.24:1, under the 3:1 an outline needs
             .contentShape(Capsule())
