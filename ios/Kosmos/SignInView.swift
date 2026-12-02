@@ -820,10 +820,16 @@ struct SignInView: View {
                 Spacer()
                 // The key is the second step itself: kept on this iPhone only (no Universal Clipboard) and for two
                 // minutes (review of #7046).
-                Button("Copy") {
+                Button {
                     UIPasteboard.general.setItems([[UTType.plainText.identifier: secret]],
                                                   options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
-                }.font(.subheadline).foregroundColor(Palette.link)
+                } label: {
+                    // kosmos#9727 review 6: a small outlined pill, not blue text (no blue links in sign-in, Josh 12-02).
+                    Text("Copy").font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
+                        .padding(.horizontal, 14).frame(minHeight: 44)
+                        .overlay(Capsule().stroke(Palette.tertiary, lineWidth: 1).padding(.vertical, 6))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
             }
             codeField(submit: model.confirmSetup)
             errorLine
@@ -876,7 +882,11 @@ struct SignInView: View {
             }
             line(SignUp.sentAfter)
             errorLine
-            if model.sentAgain { footnote(SignUp.sentAgain) }
+            if model.sentAgain {
+                footnote(SignUp.sentAgain)
+                    // Review 6: the screen does not change on a resend, so VoiceOver is told.
+                    .onAppear { UIAccessibility.post(notification: .announcement, argument: SignUp.sentAgain) }
+            }
             primary(SignUp.haveAccount, action: model.backToSignIn).disabled(model.busy)
             link(SignUp.sendAgain, action: model.sendSteps).disabled(model.busy || model.waiting)
             footnote(SignUp.noEmail)
@@ -1018,6 +1028,8 @@ struct SignInView: View {
                 }
         )
         .onTapGesture { focused = true }
+        // Review 6: focused when its step opens, so the keyboard's code suggestion (Mail or Messages) needs no tap.
+        .onAppear { focused = true }
     }
     /// The error, directly under the field it is about, in the danger colour; VoiceOver reads it when it appears.
     @ViewBuilder private var errorLine: some View {
