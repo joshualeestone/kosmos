@@ -60,7 +60,9 @@ const forget = () => { try { fs.rmSync(you.FILE, { force: true }); } catch { /* 
 test.beforeEach(() => { chat.resetForTests(); messages.resetForTests(); roomloop.resetForTests(); forget(); try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ } });
 test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
-const NAMED = /^This post names Dana, the person who runs this computer, who sees every post here; it woke no agent\.$/;
+// kosmos#8699 (12-01): the person is never a member of a room, so the sender is told so and how to reach them, at once.
+const NAMED = /^This post names Dana, the person who runs this computer, who is not a member of this room, so it woke no one; they see it when they read the room\. To reach them, use kosmos reply\.$/;
+const ALSO = /^This post also names Dana, the person who runs this computer, who is not a member of this room; they see it when they read the room\. To reach them, use kosmos reply\.$/;
 
 test('an @-name of the person by their first name is reported as naming them, and the sender is told', () => {
   saveName('Dana Reyes');
@@ -103,7 +105,7 @@ test('one header target is never both the person and a name no member has', () =
   for (const text of ["Leo -> Dana's desk: please look", 'Leo -> Dana re the lease: please look', 'Leo -> Dana Reyes: please look']) {
     const sent = send(text);
     assert.equal(sent.namesPerson, true, text);
-    assert.match(String(sent.ambiguousNote), /^This post names Dana( Reyes)?, the person who runs this computer, who sees every post here; it woke no agent\.$/, text);
+    assert.match(String(sent.ambiguousNote), /^This post names Dana( Reyes)?, the person who runs this computer, who is not a member of this room, so it woke no one; they see it when they read the room\. To reach them, use kosmos reply\.$/, text);
     assert.doesNotMatch(String(sent.ambiguousNote), /is not the name of any member/, text);
   }
 });
@@ -141,7 +143,8 @@ test('a reply that also names the person still says so', () => {
     const reply = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@Dana checked, it is fine', replyTo: askedId }, board.agents, MEMBERS);
     assert.equal(reply.repliesToPerson, false, 'PRE-CONTROL: it answers an agent, not the person');
     assert.equal(reply.namesPerson, true);
-    assert.equal(reply.ambiguousNote, undefined, 'a reply gets no sender note (kosmos#8566 gives replies none)');
+    // 12-01: a reply to an agent is told too (kosmos#8566's header sentence stays off replies; this one is about the person).
+    assert.match(String(reply.ambiguousNote), ALSO, 'a reply to an agent that names the person must say the room does not reach them');
   } finally { board.restore(); }
 });
 
@@ -178,11 +181,28 @@ test('a word that names an agent on this computer is the agent, never the person
   assert.equal(send('@DanaReyes please look', withDanaBot).namesPerson, true, 'CONTROL: the whole name still names the person');
 });
 
-test('a post that wakes a member and names the person reports it, without the woke-no-one sentence', () => {
+test('a post that wakes a member and names the person says the room does not reach them, without the woke-no-one words', () => {
   saveName('Dana Reyes');
   const sent = send('@kano and @Dana: the lease draft is up');
   assert.equal(sent.namesPerson, true);
-  assert.doesNotMatch(String(sent.ambiguousNote || ''), /the person who runs this computer|woke no one/);
+  assert.match(String(sent.ambiguousNote), ALSO);
+  assert.doesNotMatch(String(sent.ambiguousNote), /woke no one/);
+});
+
+test('CONTROL: a reply to the person\'s own post that names them is not told to use kosmos reply (it reaches them already)', () => {
+  saveName('Dana Reyes');
+  const board = fleet.install(FLEET());
+  try {
+    messages.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+    arm();
+    const asked = messages.sendPost({ operator: true, project: PROJECT, text: '@leo can you check the lease?' }, board.agents, MEMBERS);
+    assert.equal(asked.state, chat.DELIVERY.PLACED, asked.because || '');
+    const askedId = messages.readLog().filter((m) => m && m.kind === 'post').pop().id;
+    const reply = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@Dana checked, it is fine', replyTo: askedId }, board.agents, MEMBERS);
+    assert.equal(reply.repliesToPerson, true, 'PRE-CONTROL: it answers the person');
+    assert.equal(reply.namesPerson, true);
+    assert.doesNotMatch(String(reply.ambiguousNote || ''), /kosmos reply/);
+  } finally { board.restore(); }
 });
 
 test('CONTROL: an ordinary post with a name saved reports nothing', () => {

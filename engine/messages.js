@@ -2708,7 +2708,9 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys) {
     const names = joined.charAt(0).toUpperCase() + joined.slice(1);   // it starts the sentence
     return (unmatched.length === 1 ? names + ' is not the name of any member of this project, so this post woke no one by it'
       : names + ' are not names of any member of this project, so this post woke no one by them')
-      + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '');
+      + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '')
+      // kosmos#8699: the name may be the person's, unsaved in About you, and a room never reaches them.
+      + ' The person who runs this computer is never a member of a room: to reach them, use kosmos reply.';
   } catch { return ''; }
 }
 
@@ -2781,12 +2783,18 @@ function personNamed(cleaned, roster, from, raw, personKeys) {
   } catch { return null; }
 }
 
-/* What the sender of a post that woke no member, but named the person, is told. It claims nothing about the phone:
-   whether a notice goes depends on the route, the person's settings and a cooldown, none of which this sees. No double
-   quote: kosmos post reads the note out of the JSON with sed up to the first one. */
-function personNote(word) {
+/* What the sender of a post that names the person is told. The person is never a member of a room (members are agents),
+   so a room's @-name is not how to reach them; kosmos reply is (kosmos#8699, a second install's report on 12-01: the
+   room-post guide says to @-name whoever you need, so it read as if the post would reach them). `wokeNone`: the post
+   woke no agent either. It claims nothing about the phone: whether a notice goes depends on the route, the person's
+   settings and a cooldown, none of which this sees. No double quote: kosmos post reads the note out of the JSON with
+   sed up to the first one. */
+const PERSON_REACH = 'To reach them, use kosmos reply.';
+function personNote(word, wokeNone) {
   const w = printableName(String(word || '').slice(0, 40)) || 'the person';
-  return 'This post names ' + w + ', the person who runs this computer, who sees every post here; it woke no agent.';
+  return wokeNone
+    ? 'This post names ' + w + ', the person who runs this computer, who is not a member of this room, so it woke no one; they see it when they read the room. ' + PERSON_REACH
+    : 'This post also names ' + w + ', the person who runs this computer, who is not a member of this room; they see it when they read the room. ' + PERSON_REACH;
 }
 
 function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
@@ -3160,8 +3168,10 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     // name or @all reached anyone, and it is not a reply (a reply can wake the author it answers; skipping every reply
     // is broader than that rule, the quiet side). Not in a room with no member but the poster, where there is no one.
     quietRoom ? '' : unmatchedNote(cleaned, recipients, roster, from, text, personKeys),
-    // kosmos#8699: and, for that same post, that it named the person (so the sender knows where it went).
-    quietRoom || !personWord ? '' : personNote(personWord)].filter(Boolean).join(' ');
+    /* kosmos#8699: any agent post that names the person, whatever else it woke (12-01: the sender must learn at once that
+       the room does not reach them, and how to). Not a reply to the person's own post: that one reaches them as the
+       names-you notice a reply gets (repliesToPerson). personWord is null when personOff. */
+    !personWord || (answered && answered.operator === true) ? '' : personNote(personWord, mentioned.size === 0 && !answered)].filter(Boolean).join(' ');
   const projectsMod = require('./projects');   // lazy: projects requires this module
   const offInProject = projectsMod.swarmOffSet(projectId);
   /* #3564: a swarm switched OFF in this project is not woken by the room, unless the
