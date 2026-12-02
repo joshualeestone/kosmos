@@ -795,3 +795,20 @@ test('a package.json that cannot be looked at (not "gone", only unreadable) is n
     assert.equal(r.because, 'its app could not be read');
   } finally { fs.chmodSync(path.join(dir, 'app'), 0o755); }
 });
+
+test('review: only a build with its app FOLDER still there counts as partly removed; the wider shapes are left, on purpose', () => {
+  const { work } = root('0.8.40');
+  const mk = (v) => { const d = path.join(work, 'previous-' + v); fs.mkdirSync(d, { recursive: true }); return d; };
+  mk('0.8.10');                                                                    // empty
+  fs.writeFileSync(path.join(mk('0.8.11'), win32apply.ANCHORED_NODE_COPY_NAME), 'x');   // only the node.exe copy
+  fs.mkdirSync(path.join(mk('0.8.12'), 'runtime'));                                 // no app at all
+  fs.writeFileSync(path.join(mk('0.8.13'), 'app'), 'a file named app');             // app is a file
+  const withApp = mk('0.8.14'); fs.mkdirSync(path.join(withApp, 'app'));           // CONTROL: Homer's shape
+  for (const v of ['0.8.10', '0.8.11', '0.8.12', '0.8.13']) {
+    const r = ob.oldBuildOf(work, 'previous-' + v, '0.8.40', ALLOWED);
+    assert.equal(r.ok, false, 'previous-' + v + ' was taken as a partly removed build: ' + JSON.stringify(r));
+  }
+  assert.equal(ob.oldBuildOf(work, 'previous-0.8.14', '0.8.40', ALLOWED).partial, true, 'CONTROL: an app folder with no package.json was not partial');
+  const out = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED });
+  assert.deepEqual(out.removed, ['previous-0.8.14']);
+});

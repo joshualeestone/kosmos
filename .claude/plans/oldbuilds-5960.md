@@ -243,3 +243,9 @@ left previous-0.8.33 forever and Settings never counted it. That is the card's o
   cannot be looked at, one naming another program). Mutants: six, all red (one needed the EACCES arm first).
 **Weakest premise:** a folder of someone else's, named exactly previous-<older version> inside .kosmos-update, holding
 only entries named like a build's and no app\package.json, would now be removed. Nothing but an update writes there.
+- Review of this change (opus): CONVERGED, 0 BLOCKER, 0 WARNING, 4 NIT. Its probe showed the first version also took an
+  empty previous-*, one with no app, one holding only the node.exe copy, and (on Windows, where a path through a file
+  answers ENOENT) one whose app is a file. Narrowed: a partly removed build must still have `app` as a real folder, as
+  Homer's did. Those shapes are now pinned as LEFT by one arm (with Homer's shape as its control); mutants red. The
+  module's proof contract now states the exception and that only the top level is checked by name. NIT recorded: a
+  leftover removing-* is part-removed too but is not counted in "partly removed" (cosmetic).
