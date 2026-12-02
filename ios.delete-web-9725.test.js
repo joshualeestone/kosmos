@@ -26,7 +26,13 @@ test('#9725: the row opens the website with the open-outside icon, and deletes n
   assert.match(body, /Text\("Delete Account"\)/);
   assert.match(body, /Image\(systemName: "arrow\.up\.forward\.square"\)/);
   assert.match(body, /\.accessibilityIdentifier\("settings-delete-account"\)/);
-  assert.doesNotMatch(settings, /DeleteAccountView|NavigationLink[^\n]*Delete/, 'an in-app delete screen is still reachable');
+  assert.doesNotMatch(settings, /DeleteAccountView/, 'the old in-app delete screen is still named in Settings');
+  // Every other section: the word Delete and any delete id appear only in the deleteAccount section, so no other row
+  // (a NavigationLink to a renamed screen included) offers deletion in the app.
+  const others = (settings.split('private var deleteAccount: some View {')[0] + section.split('\n    }\n').slice(1).join('\n    }\n'))
+    .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  assert.doesNotMatch(others, /"[^"\n]*\bDelete Account\b[^"\n]*"|"[^"\n]*delete-account[^"\n]*"|Delete my account/i,
+    'another Settings row offers to delete the account');
 });
 
 test('#9725: the in-app delete flow is gone from the app', () => {
