@@ -5112,6 +5112,13 @@ section("native board loop: connecting")
         let attic = Board.Mac(name: "Attic", address: "attic.kosmosplus.com", usable: true, connected: true)
         check(Board.settingsAllowRows([attic], asked: [Board.AllowRow(name: "Attic", address: attic.address, state: .offline)]).first?.state == .waiting,
               "an asked offline never outlives the list: Attic online now reads Not allowed yet")
+        check(Board.settingsAllowRows([attic], asked: [], in: attic.address).first?.state == .allowed,
+              "review iteration 5: the computer the app is in reads allowed, whatever Kosmos+ recorded")
+        check(Board.settingsAllowRows([attic], asked: [], in: "other.kosmosplus.com").first?.state == .waiting, "CONTROL: another computer does not")
+        var refusedMini = Board.Mac(name: "Mini", address: "mini.kosmosplus.com", usable: true); refusedMini.refusedThisDevice = true
+        let studio = Board.Mac(name: "Studio", address: "studio.kosmosplus.com", usable: true)
+        check(Board.allowRows([refusedMini, studio], remembered: "mini.kosmosplus.com").map(\.name) == ["Studio", "Mini"],
+              "review iteration 5: one that refused is asked last, even the one used last")
         c.stop()
     }
     // Review: Settings' Ask whose read of the computers fails leaves the app's own screen alone.
@@ -5204,6 +5211,20 @@ section("native board loop: connecting")
         w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":900}]}"#
         let woke = await settle { c.allowRows.map(\.state) == [.allowed] }
         check(woke, "Mini wakes: the list reads it again, asks it, and it allows (\(c.allowRows.map(\.state)))")
+        c.stop(); c.stopAllowing()
+    }
+    // Review iteration 5: Ask again while the list is still reading for a sleeping computer asks again, never ignored.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200},{"name":"Attic","address":"attic.kosmosplus.com","last_seen":50,"not_connected":true}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"denied":true}"#)
+        c.askEachComputer()
+        let no = await settle { c.allowRows.map(\.state) == [.saidNo, .offline] }
+        check(no, "Mini says no, Attic asleep (\(c.allowRows.map(\.state)))")
+        w.sessionByHost["mini.kosmosplus.com"] = (200, #"{"ok":true}"#)
+        c.askEachComputer(again: true)
+        let yes = await settle { c.allowRows.first(where: { $0.name == "Mini" })?.state == .allowed }
+        check(yes, "Ask again asks Mini again and it allows (\(c.allowRows.map(\.state)))")
         c.stop(); c.stopAllowing()
     }
     // CONTROL: once one computer allowed, an offline one is not waited for (the list ends; Settings asks it later).
