@@ -43,8 +43,10 @@ The board names its reason with a stable code, and the gate routes on the code.
   - any other `needs_you` is a first-run refusal, whatever its words. A usage or rate limit arrives as `state:
     rate_limited`, which the gate already routes on.
 - The gate on a create 400: `code: 'sign_in'` refuses. A 400 with any other code, `account_unusable` included, is
-  cannot-tell, whatever its words. A 400 with no code still falls back to the words. On a current board that is only a
-  400 from outside the liveness check, such as a bad name, whose sentences do not mention sign-in.
+  cannot-tell, whatever its words. A 400 with no code still falls back to the words. On a current board that is a 400
+  from outside the liveness check: a bad name, or createAgentInner's own refusals. One of those does mention a
+  sign-in (REFUSE_MUSE_ACCOUNT, "uses the Muse sign-in on this computer") and still refuses on its words; the gate
+  creates only on Claude and OpenAI, so it never sends that request.
 - The word matching stays only as the fallback for a board with no `reason` key, and a 400 with no `code` (an older
   board), so a promote reading an older staging board still works.
 

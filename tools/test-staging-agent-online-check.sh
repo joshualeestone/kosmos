@@ -185,7 +185,7 @@ case "$route" in
       elif [ "${MOCK_CREATE:-ok}" = refuse400-coded ]; then
         emit '{"error":"that account cannot be used right now","code":"sign_in"}' 400   # #9701: no sign-in words, the code says it
       elif [ "${MOCK_CREATE:-ok}" = refuse400-coded-other ]; then
-        emit '{"error":"sign in is not what went wrong here","code":"name_taken"}' 400   # #9701: sign-in words, another code
+        emit '{"error":"that account cannot be used: sign in again","code":"account_unusable"}' 400   # #9701: sign-in words, the board's other code
       elif [ "${MOCK_CREATE:-ok}" = refuse400-other ]; then
         emit '{"error":"that is not a name we can read"}' 400
       else
