@@ -593,7 +593,7 @@ test('slice 2: nothing is measured or removed during an update, and a second pre
     update.setOldBuildsChildForTests((mode, params, done) => { second = update.removeOldBuilds('old', undefined, { anchor }); done('', { code: 1 }); });
     assert.deepEqual(update.removeOldBuilds('old', undefined, { anchor }), { started: true });
     assert.match(second.refused, /still looking/, 'a second press ran beside the first');
-    assert.deepEqual(update.oldBuildsState({ anchor }).last, { which: 'old', removed: 0, held: 0, aside: 0, left: 0, finished: false },
+    assert.deepEqual(update.oldBuildsState({ anchor }).last, { which: 'old', version: null, removed: 0, held: 0, aside: 0, left: 0, finished: false },
       'a child that ended with no result read as finished');
   });
 });
@@ -647,5 +647,46 @@ test('slice 2 review 1: a copy set aside but not wholly removed is counted apart
     const last = update.oldBuildsState({ anchor }).last;
     assert.deepEqual({ removed: last.removed, held: last.held, aside: last.aside }, { removed: 0, held: 0, aside: 1 }, JSON.stringify(last));
     assert.equal(fs.existsSync(kept), false, 'the kept copy is still a previous-*, so Roll back would still offer it');
+  });
+});
+
+/* ---- slice 2, review 2 --------------------------------------------------------------------------------- */
+
+test('slice 2 review 2: with a child that answers LATER (as a real one does), no pre-removal count is shown after a removal', () => {
+  withBoard(({ update, work, anchor, keep }) => {
+    keep(build(work, '0.8.39'));
+    build(work, '0.8.30'); build(work, '0.8.20');
+    const pending = [];
+    /* Runs the real child, but hands its answer back only when the test says so. */
+    update.setOldBuildsChildForTests((mode, params, done) => {
+      const c = require('node:child_process').spawnSync(process.execPath, [require.resolve('./win32oldbuilds'), mode],
+        { input: JSON.stringify(params), encoding: 'utf8', timeout: 30000 });
+      pending.push(() => done(c.stdout, null));
+    });
+    assert.equal(update.oldBuildsState({ anchor }).old, null, 'an answer before any measure');
+    pending.shift()();
+    assert.equal(update.oldBuildsState({ anchor }).old.count, 2, 'CONTROL: the measure did not land');
+    update.removeOldBuilds('old', undefined, { anchor });
+    pending.shift()();   // the removal ends: both old builds gone
+    assert.deepEqual(fs.readdirSync(work), ['previous-0.8.39']);
+    const during = update.oldBuildsState({ anchor });   // a new measure starts and has not answered
+    assert.equal(during.measuring, true);
+    assert.equal(during.old, null, 'the count from before the removal was shown beside its outcome');
+    assert.equal(during.last.removed, 2);
+    pending.shift()();
+    assert.equal(update.oldBuildsState({ anchor }).old.count, 0);
+  });
+});
+
+test('slice 2 review 2: the state says what Roll back restores now, so an older kept build taking the copy\'s place is told', () => {
+  withBoard(({ update, work, anchor, keep }) => {
+    keep(build(work, '0.8.39'));
+    build(work, '0.8.30');
+    assert.deepEqual(update.oldBuildsState({ anchor }).offer, { version: '0.8.39' });
+    assert.deepEqual(update.removeOldBuilds('rollback', '0.8.39', { anchor }), { started: true });
+    keep(path.join(work, 'previous-0.8.30'));   // keptPreviousBuild offers the newest older build left
+    const after = update.oldBuildsState({ anchor });
+    assert.equal(after.last.version, '0.8.39');
+    assert.deepEqual(after.offer, { version: '0.8.30' });
   });
 });
