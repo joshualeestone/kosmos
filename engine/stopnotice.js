@@ -37,6 +37,12 @@ const STOP_READINGS = 2;
 const MAX_STARTS = 3;
 const WINDOW_MS = 30 * 60 * 1000;
 const COMEBACK_MS = 90 * 1000;
+/* disruption.WINDOW_MS (pinned equal by the tests): how long a change on file excuses a stop. A stop it excused is
+   looked at again once it has run out, at most RECHECKS times. */
+const DISRUPTION_WINDOW_MS = 180 * 1000;
+const RECHECKS = 3;
+/* Readings in a row that cannot decide (its pid alive, its pipe gone) before it is said, once: 5 min. */
+const UNDECIDED_READINGS = 20;
 /* The waits before each try again after a try that got no start in; past the last, it gives up and tells the person. */
 const RETRY_DELAYS_MS = [0, 60 * 1000, 2 * 60 * 1000, 5 * 60 * 1000];
 
@@ -51,14 +57,18 @@ const CAUSE_WORDS = { restart: 'restart', model: 'model change', provider: 'prov
 function tracker() {
   const seen = new Map();      // name -> { downs, upAt, pid, pidSince }
   const expected = new Map();  // name -> deadline (ms)
+  let readings = 0;
   function observe(reading, now, pids) {
-    const out = { stopped: [], missing: [] };
+    const out = { stopped: [], missing: [], undecided: [] };
     if (!(reading instanceof Map)) return out;
+    readings += 1;
     for (const [name, v] of reading) {
       if (v !== true) continue;
       const pid = pids instanceof Map && Number.isInteger(pids.get(name)) ? pids.get(name) : null;
       const was = seen.get(name);
-      const pidSince = pid === null ? null : (was && was.pid === pid && was.pidSince !== null ? was.pidSince : now);
+      /* When this supervisor was first seen. One already up at the board's first reading has an unknown start (the
+         board may have come up in the middle of a change), so null: it never counts as having come back from one. */
+      const pidSince = pid === null ? null : (was && was.pid === pid ? was.pidSince : (readings === 1 ? null : now));
       seen.set(name, { downs: 0, upAt: now, pid, pidSince });
       expected.delete(name);
     }
@@ -67,11 +77,15 @@ function tracker() {
         if (s.notBefore && now < s.notBefore) continue;   // a try again waits its turn (it already counts as down)
         s.downs += 1;
         if (s.downs >= STOP_READINGS) {
-          out.stopped.push({ name, upAt: s.upAt, pidSince: s.pidSince, pid: s.pid, firstAt: s.firstAt, tries: s.tries });
+          out.stopped.push({ name, upAt: s.upAt, pidSince: s.pidSince, pid: s.pid, firstAt: s.firstAt, tries: s.tries, rechecks: s.rechecks });
           seen.delete(name);
         }
       }
-      // true: set above; null: decides nothing, so neither counts nor clears a count
+      else if (reading.get(name) === null) {
+        // decides nothing, so neither counts nor clears a count; said once when it has lasted UNDECIDED_READINGS
+        s.nulls = (s.nulls || 0) + 1;
+        if (s.nulls === UNDECIDED_READINGS) out.undecided.push(name);
+      }
     }
     for (const [name, deadline] of expected) {
       if (now >= deadline) { out.missing.push(name); expected.delete(name); }
@@ -86,7 +100,7 @@ function tracker() {
     retry: (stop, notBefore) => {
       if (seen.has(stop.name)) return;
       seen.set(stop.name, { downs: STOP_READINGS - 1, upAt: stop.upAt, pid: stop.pid, pidSince: stop.pidSince,
-        firstAt: stop.firstAt, tries: stop.tries, notBefore: Number.isFinite(notBefore) ? notBefore : 0 });
+        firstAt: stop.firstAt, tries: stop.tries, rechecks: stop.rechecks, notBefore: Number.isFinite(notBefore) ? notBefore : 0 });
     },
     size: () => seen.size,
   };
@@ -106,7 +120,10 @@ function judge(facts) {
     /* A change it already came back from: the supervisor last seen up was first seen after the change began, so it is
        the new one. No pid, or a record with no readable start, is taken as current (the safe side: do nothing). */
     const cameBack = Number.isFinite(began) && Number.isFinite(f.pidSince) && f.pidSince > began;
-    if (!cameBack) return { own: false, why: 'a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart') + ' was in progress' };
+    if (!cameBack) {
+      return { own: false, by: 'disruption', ageMs: Number.isFinite(d.ageMs) ? d.ageMs : null,
+        why: 'a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart') + ' was in progress' };
+    }
   }
   const t = f.task;
   if (!t || t.known !== true) {
@@ -168,7 +185,12 @@ async function tick(deps, t, b) {
   const pids = new Map();
   try { reading = await d.read(pids); } catch { return done; }
   const seenAt = d.now();
-  const { stopped, missing } = t.observe(reading, seenAt, pids);
+  const { stopped, missing, undecided } = t.observe(reading, seenAt, pids);
+  for (const name of undecided) {
+    await safe(d.log, 'agent-stopped: ' + name + ' cannot be told: its supervisor\'s process is alive but its pipe has been '
+      + 'gone for ' + (UNDECIDED_READINGS * 15 / 60) + ' min; nothing done');
+    done.push({ name, act: 'undecided' });
+  }
   for (const name of missing) {
     const told = await safe(d.notify, name, 'stopnoticeback:' + name + ':' + seenAt);
     await safe(d.log, 'agent-stopped: ' + name + ' was started again and has not come back after ' + (COMEBACK_MS / 1000)
@@ -184,7 +206,17 @@ async function tick(deps, t, b) {
     try { task = await d.task(name); } catch (e) { task = { known: false, because: (e && e.message) || 'it threw' }; }
     const verdict = judge({ disruption, task, pidSince: stop.pidSince });
     if (verdict.own === false) {
-      await safe(d.log, stopLine(name, at, verdict, ''));
+      /* Excused only by a change in progress: looked at again once the change's window has run out, so a supervisor
+         that died on its own during one is not left down blamed on Kosmos. A change that brings it back makes it read up,
+         which drops the look. */
+      const rechecks = stop.rechecks || 0;
+      if (verdict.by === 'disruption' && rechecks < RECHECKS) {
+        const left = verdict.ageMs === null ? DISRUPTION_WINDOW_MS : Math.max(0, DISRUPTION_WINDOW_MS - verdict.ageMs);
+        t.retry(Object.assign({}, stop, { firstAt: stop.firstAt || now, rechecks: rechecks + 1 }), now + left + 1000);
+        await safe(d.log, stopLine(name, at, verdict, '').replace(/; nothing to do$/, '; will look again when it is over'));
+      } else {
+        await safe(d.log, stopLine(name, at, verdict, ''));
+      }
       done.push({ name, act: 'deliberate' });
       continue;
     }
@@ -230,4 +262,4 @@ async function tick(deps, t, b) {
 /* A log or notice never stops the tick; resolves to what it returned (false when it threw). */
 async function safe(fn, ...args) { try { return typeof fn === 'function' ? Boolean(await fn(...args)) : false; } catch { return false; } }
 
-module.exports = { STOP_READINGS, MAX_STARTS, WINDOW_MS, COMEBACK_MS, RETRY_DELAYS_MS, CAUSE_WORDS, tracker, judge, budget, stopLine, tick };
+module.exports = { STOP_READINGS, MAX_STARTS, WINDOW_MS, COMEBACK_MS, RETRY_DELAYS_MS, DISRUPTION_WINDOW_MS, RECHECKS, UNDECIDED_READINGS, CAUSE_WORDS, tracker, judge, budget, stopLine, tick };
