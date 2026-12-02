@@ -56,6 +56,11 @@ counted cancelled and still emits a `test:fail`). So a node that counted a failu
 aborts the cut rather than having it dismissed. This replaces the old `test at` lines vs `ℹ fail N` comparison with
 the same check on events.
 
+## Known uncovered shape
+A test registered in one .test.js by requiring ANOTHER .test.js is named by the file it was written in, so the guard
+would rerun that file alone, not the one whose run it failed in. Measured: no test file in the repo requires another
+(one hit, a string inside an assertion). Helper-registered tests (non-.test.js) already abort.
+
 ## What would change my mind
 A reporter error that changes node's exit status. Pre-existing and out of scope here: a node red that is contention
 beside a real red from a stage run-tests.sh adds after node (the leak guards) is still dismissed by the file-by-file

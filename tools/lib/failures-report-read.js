@@ -20,7 +20,7 @@ if (!r || r.complete !== true || !Number.isInteger(r.fails) || r.fails < 0 || !A
 const sum = r.summary;
 if (!sum || !Number.isInteger(sum.failed) || !Number.isInteger(sum.cancelled) || r.fails !== sum.failed + sum.cancelled) {
   bad('the failures report counts ' + r.fails + ' failing test(s) but node\'s own summary counts ' +
-    (sum ? sum.failed + ' failed and ' + sum.cancelled + ' cancelled' : 'nothing'));
+    (sum ? sum.failed + ' failed and ' + sum.cancelled + ' cancelled (if every red reads this way, node may count differently on this version)' : 'nothing'));
 }
 if (r.unattributed > 0) bad(r.unattributed + ' failing test(s) name no file, so they cannot be re-run alone');
 const roots = [repo];
