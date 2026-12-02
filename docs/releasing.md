@@ -284,7 +284,7 @@ cut's sha before it starts waiting:
   It refuses unless the kept build is the one the log's step 8 record line says was tested, and the site's
   origin/main still names it on staging (pointer, committed manifest, Linux pointer). It then deploys an export of
   origin/main plus the kept files with step 8's checks, and runs release.sh's steps 9 to 11. It never changes the
-  kept folder, so a failed rerun can be run again. Once the build is served it copies the pair into the site's
+  kept folder, so a failed rerun can be run again. It marks itself as a cut, so no cut starts beside it. Once the build is served it copies the pair into the site's
   `dist/`. A prod cut (`KOSMOS_CUT_CHANNEL=prod`) is still re-cut, pinned at the pushed bump: a prod cut also
   rewrites the unversioned download, which the rerun does not do.
 
