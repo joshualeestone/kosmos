@@ -238,7 +238,7 @@ test('#3566: a named Grok account whose key xAI REJECTS is refused at create; an
     const bad = await create.accountConnectable({ provider: 'xai', accountDir: dir });
     assert.equal(bad.ok, false, 'a rejected Grok key was accepted for a create');
     assert.match(bad.because, /xAI rejected that Grok account's key/);
-    assert.equal(bad.code, undefined, '#9701: a rejected key is not a sign-in, so it carries no sign_in code');
+    assert.equal(bad.code, 'account_unusable', '#9701: a rejected key is not a sign-in, and says so with its own code');
     grok.setFetcher(async () => ({ status: 200, body: {} }));
     const good = await create.accountConnectable({ provider: 'xai', accountDir: dir });
     assert.equal(good.ok, true, 'CONTROL: an accepted key must pass');

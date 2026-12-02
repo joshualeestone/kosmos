@@ -9665,10 +9665,13 @@ const server = http.createServer(async (req, res) => {
                    the one cause a person produced themselves with no screen
                    connecting the two. Said here, once, so every surface that
                    reads `because` says it. */
+                /* #9701: every card carries the key, so a reader can tell this board sends codes. Null here even
+                   for needs_trust: the gate's trust_prompt code is the PANE card's (engine/status.js); this row's
+                   state already names the trust wait. */
+                reason: null,
                 /* #3013: the supervisor's own workspace-trust reason wins when
                    this agent is stuck at the prompt; otherwise the existing
                    offline-cause ladder stands unchanged. */
-                reason: null,   // #9701: every card carries the key, so a reader can tell this board sends codes
                 because: stuckBecause ? stuckBecause : (k.profile === false
                   /* #500: the profile-less stray this row now surfaces. The
                      survey found it on disk with no record behind it, so the

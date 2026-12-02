@@ -5874,7 +5874,7 @@ async function accountConnectable({ provider, accountDir } = {}) {
       const listed = qwen.list().find((a) => a.dir === require('path').resolve(dir));
       if (!listed) return { ok: true };
       const live = await qwen.checkLive(listed.dir);
-      if (live && live.state === qwen.STATE.NONE) return { ok: false, because: `that Qwen account cannot be used: ${live.because}` };
+      if (live && live.state === qwen.STATE.NONE) return { ok: false, code: 'account_unusable', because: `that Qwen account cannot be used: ${live.because}` };   // #9701
     } catch (err) {
       console.error('#1916: account liveness precheck errored in qwen (failing open):', (err && err.stack) || err);
     }
@@ -5890,7 +5890,7 @@ async function accountConnectable({ provider, accountDir } = {}) {
         const listed = compat.list(prov).find((a) => a.dir === require('path').resolve(dir));
         if (!listed) return { ok: true };   // createAgentInner refuses an unknown account with its own words
         const live = await compat.checkLive(listed.dir);
-        if (live && live.state === compat.STATE.NONE) return { ok: false, because: `that ${v.name} account cannot be used: ${live.because}` };
+        if (live && live.state === compat.STATE.NONE) return { ok: false, code: 'account_unusable', because: `that ${v.name} account cannot be used: ${live.because}` };   // #9701
       } catch (err) {
         console.error('#1916: account liveness precheck errored in ' + prov + ' (failing open):', (err && err.stack) || err);
       }
@@ -5950,7 +5950,7 @@ async function accountConnectable({ provider, accountDir } = {}) {
     if (live && live.state === mod.STATE.NONE) {
       /* #3391: a Grok subscription account has no key; its NONE is a lapsed sign-in. */
       if (acct.authMode === 'subscription') return { ok: false, code: 'sign_in', because: expiredSignIn(word, acct.email) };   // #9701
-      return { ok: false, because: `${vendor} rejected that ${word} account's key, so an agent created on it could not run. `
+      return { ok: false, code: 'account_unusable', because: `${vendor} rejected that ${word} account's key, so an agent created on it could not run. `
         + 'Add a working key in Settings, AI Models.' };
     }
     return { ok: true };
@@ -6002,6 +6002,7 @@ async function accountConnectable({ provider, accountDir } = {}) {
       try { hasClaude = require('./accounts').list().length > 0; } catch { hasClaude = false; }
       return {
         ok: false,
+        code: 'account_unusable',   // #9701: not a sign-in, so never read as one
         because: 'there is no OpenAI sign-in on this computer, so an agent created on OpenAI could not run. '
           + 'Add an OpenAI key in Settings, AI Models.'
           + (hasClaude ? ' Or create this agent on Claude instead.' : ''),
@@ -6046,6 +6047,7 @@ async function accountConnectable({ provider, accountDir } = {}) {
     try { hasOpenai = require('./openaiaccounts').list().length > 0; } catch { hasOpenai = false; }
     return {
       ok: false,
+      code: 'account_unusable',   // #9701: not a sign-in, so never read as one
       because: 'there is no Claude account signed in on this computer, so an agent created on Claude could not run. '
         + 'Connect a Claude account in Settings, AI Models.'
         + (hasOpenai ? ' Or create this agent on OpenAI instead.' : ''),

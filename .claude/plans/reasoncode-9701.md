@@ -26,14 +26,23 @@ The board names its reason with a stable code, and the gate routes on the code.
   - an expired subscription;
   - an OpenAI sign-in not working;
   - a Claude sign-in not working.
-  The other refusals stay uncoded, because they are not sign-ins and the old words did not match them either: a
-  rejected key, no account on this computer, and a Qwen or compatible account that cannot be used.
-- `server.js`: the #1903 liveness refusal on POST /api/agents passes that code through, only when there is one.
+  Its other five refusals carry `code: 'account_unusable'`:
+  - a rejected key;
+  - no Claude account on this computer;
+  - no OpenAI sign-in on this computer;
+  - a Qwen account that cannot be used;
+  - a compatible account that cannot be used.
+  The Qwen and compatible sentences embed the vendor's own text, which can say "sign in", so leaving them uncoded
+  would leave them routed on words. Every liveness refusal therefore has a code.
+- `server.js`: the #1903 liveness refusal on POST /api/agents passes the code through. The team-create route also
+  calls `accountConnectable` and keeps only `because`. That is deliberate: the gate does not create through it.
 - The gate, on a board that sends `reason`:
   - `trust_prompt` is the wedge;
   - any other `needs_you` is a first-run refusal, whatever its words. A usage or rate limit arrives as `state:
     rate_limited`, which the gate already routes on.
-- The gate on a create 400: `code: 'sign_in'` refuses. A 400 with any other code is cannot-tell, whatever its words.
+- The gate on a create 400: `code: 'sign_in'` refuses. A 400 with any other code, `account_unusable` included, is
+  cannot-tell, whatever its words. A 400 with no code still falls back to the words. On a current board that is only a
+  400 from outside the liveness check, such as a bad name, whose sentences do not mention sign-in.
 - The word matching stays only as the fallback for a board with no `reason` key, and a 400 with no `code` (an older
   board), so a promote reading an older staging board still works.
 
@@ -56,7 +65,17 @@ used to HOLD. That can stop a promote the words would have let through on --forc
 
 A second, smaller cost: a coded `needs_you` that is not the trust prompt, but whose words mention trust (Codex's
 "its Codex hooks are trusted and their list is still open"), used to refuse at once. It now waits out the online
-window (up to 180 s) and then refuses as a first-run wedge. The exit is the same; the arm is slower.
+window (up to 180 s) and then refuses as a first-run wedge. The exit is the same; the arm is slower. The same holds
+for the Codex hook-approval prompt ("found hooks it has not been told to trust"): a real approval question, which
+used to be named a trust prompt at once and is now named a first-run wedge after the window. A code of its own was
+rejected for the same reason as coding all 22 producers: the gate would treat it exactly as any other needs_you.
+
+The trust code is the pane card's. The server's offline row for a job stuck at the workspace trust wait has its own
+state, `needs_trust`, and `reason: null`; the gate has no `needs_trust` arm, before or after this change.
+
+A behaviour change on an uncoded refusal that the words used to match: "there is no OpenAI sign-in on this
+computer" contains "sign-in", so it used to REFUSE (1); coded `account_unusable`, it now HOLDS (2). The gate never
+reaches it: it stops before a create when an account dir is missing.
 
 The gate tells "this board sends codes" from a separate key-present flag, never from the code's value, so no code
 can be mistaken for an older board.
@@ -81,5 +100,5 @@ can be mistaken for an older board.
   verified red: the paneless field removed. The server's offline row (`reason: null`) is not exercised by a test: it
   needs launchd state for a job with no pane.
 - `engine/create.account-connectable-1903.test.js`: a lapsed Grok subscription has `code: 'sign_in'`; a rejected Grok
-  key has no code.
+  key has `code: 'account_unusable'`.
 - `server.create-live-1903.test.js`: the refusal's `code` is `sign_in`. Mutant verified red: the code removed.
