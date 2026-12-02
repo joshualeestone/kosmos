@@ -12,8 +12,9 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 
-const SRC = fs.readFileSync('native-app/main.swift', 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'utf8');
 
 /* The body of makeWebView, from its signature to the return of the web view it built. */
 function makeWebViewBody(src) {
@@ -37,8 +38,9 @@ test('the web view makeWebView builds is inspectable', () => {
 });
 
 test('the property needs no availability check on the floor this app is built for', () => {
-  // isInspectable arrived in macOS 13.3. If the floor ever drops below that, the line needs #available.
-  const floor = fs.readFileSync('tools/macos-floor', 'utf8').trim().split('.').map(Number);
+  // isInspectable arrived in macOS 13.3. If the floor ever drops below that, the line needs #available. A backstop: the
+  // bundle is compiled against tools/macos-floor (check-floor-consistency.sh keeps the two equal), so swiftc refuses first.
+  const floor = fs.readFileSync(path.join(__dirname, 'tools', 'macos-floor'), 'utf8').trim().split('.').map(Number);
   const atLeast = floor[0] > 13 || (floor[0] === 13 && (floor[1] || 0) >= 3);
   assert.ok(atLeast, `tools/macos-floor is ${floor.join('.')}, below 13.3: wrap isInspectable in #available(macOS 13.3, *)`);
 });
