@@ -4099,6 +4099,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     @objc(webView:decidePolicyForNavigationAction:decisionHandler:)
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        /* kosmos#9673 (Josh, 12-01): WebKit's Backspace (the Mac keyboard's Delete key) outside a text field goes BACK in a
+           WKWebView (Shift-Backspace goes forward), and showing another computer through Kosmos+ is a navigation, so Back
+           left that computer for this one's board.
+           This app never goes back or forward through its history (no Back control calls goBack; the page never calls
+           history.back), so every back/forward navigation of the window's page is a stray key: refused. Leaving another
+           computer is View > Back to This Computer. A text field still deletes: that never navigates. */
+        if navigationAction.navigationType == .backForward, navigationAction.targetFrame?.isMainFrame ?? true, !AppDelegate.allowBackForwardForSelftest {
+            logLine("#9673: refused a back/forward navigation (a stray key) to \(navigationAction.request.url.map(urlForLog) ?? "no URL")")   // #6358: never the token
+            decisionHandler(.cancel)
+            return
+        }
         /* #5167: a download the page asked for (`<a download>`: #4930's attachments, #5165's Files lists
            over Kosmos+) is SAVED when the page is a board and the file is from its origin, after the person
            allows it for a Kosmos+ computer (mayDownload). */
@@ -4309,6 +4320,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// Only --kosmos-app-download-selftest sets this (kosmos#7952): its loopback page is treated as a Kosmos+ computer's
     /// for the same-origin mark, since no Kosmos+ computer can be served there.
     static var markBoardDownloadsForSelftest = false
+    /// Only --kosmos-app-backspace-selftest sets this (kosmos#9673), for its CONTROL arm: with it on, the #9673 refusal is
+    /// skipped, so the run shows a stray Backspace WOULD leave the page. Without that, `backspace:stayed` could also mean
+    /// the key never reached WebKit's go-back at all.
+    static var allowBackForwardForSelftest = false
     /* kosmos#8121 (Josh, 11-06: "always allow downloads from Kosmos or something"): the computers the person answered
        Always Allow for, kept across quits in the app's own preferences. Only an Allow is ever kept; a Don't Allow still
        lasts until the app quits, so nobody is stuck on a misclick. Kosmos > Forget Always-Allowed Computers clears it. */
@@ -7946,6 +7961,100 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
     }
     listener.start(queue: .main)
     withExtendedLifetime((d, listener, win)) { app.run() }
+}
+
+/* kosmos#9673: Backspace (the Mac keyboard's Delete key) outside a text field must not leave the page (WebKit's
+   Backspace goes Back in a WKWebView, and another computer is a navigation away from this one's board). The real web
+   view and delegate, in an off-screen window: load page A, then page B (so Back has somewhere to go), press each key
+   with nothing focused, and the page must still be B; CONTROL: in a text field Backspace still deletes a character.
+   Prints one line per arm:
+     back-history:<yes|no>  backspace:<stayed|left>  back-cursor:<B|other>  delete:<stayed|left>
+     field-backspace:<deleted|not>  backspace-control:<left|stayed>
+   Only backspace: discriminates (12-01: a build without the refusal prints backspace:left). back-cursor: says the
+   cancelled Back left the history list on B too, since reload and recovery read currentItem. backspace-control: is
+   the same key with the refusal switched off (allowBackForwardForSelftest): it must LEAVE, so the run itself proves
+   the key reaches WebKit's go-back (review 3). delete: (forward Delete,
+   fn-Delete) never navigated, with or without the refusal; it is kept so a WebKit that starts to is caught. There is
+   no forward arm (Shift-Backspace): a forward entry exists only after a Back, and the refusal cancels every Back,
+   so the app never has one to go to.
+   Exit 0 once every arm printed (the build gate compares the lines); 3 when it timed out; 4 with no back history. */
+if CommandLine.arguments.contains("--kosmos-app-backspace-selftest") {
+    setvbuf(stdout, nil, _IONBF, 0)
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let d = AppDelegate()
+    let frame = NSRect(x: 0, y: 0, width: 600, height: 300)
+    let web = AppDelegate.makeWebView(frame: frame, delegate: d)
+    let win = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: frame.width, height: frame.height),
+                       styleMask: [.titled], backing: .buffered, defer: false)
+    win.contentView = web
+    win.orderFrontRegardless()
+    win.makeFirstResponder(web)
+    // Two real files, and B reached by the PAGE navigating (as showing another computer is), so Back has an entry:
+    // loadHTMLString leaves no back history, which made a first version of this test unable to fail.
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kosmos-selftest-9673-\(ProcessInfo.processInfo.processIdentifier)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    for name in ["A", "B"] {
+        let html = "<!doctype html><html><body><h1 id=n>\(name)</h1><input id=f value=abc></body></html>"
+        try? html.write(to: dir.appendingPathComponent("\(name).html"), atomically: true, encoding: .utf8)
+    }
+    // exit() runs no defer, so every way out removes the folder itself.
+    func finish(_ code: Int32) -> Never { try? FileManager.default.removeItem(at: dir); exit(code) }
+    func runFor(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
+    func waitLoaded(_ name: String) -> Bool {
+        for _ in 0..<100 {
+            runFor(0.1)
+            if !web.isLoading, let u = web.url, u.lastPathComponent == "\(name).html" { return true }
+        }
+        return false
+    }
+    func js(_ code: String) -> String {
+        var out = "?"
+        var done = false
+        web.evaluateJavaScript(code) { v, _ in out = v.map { "\($0)" } ?? "nil"; done = true }
+        for _ in 0..<50 where !done { runFor(0.05) }
+        return out
+    }
+    func press(_ keyCode: UInt16, _ chars: String) {
+        guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: win.windowNumber, context: nil, characters: chars,
+                                       charactersIgnoringModifiers: chars, isARepeat: false, keyCode: keyCode),
+              let u = NSEvent.keyEvent(with: .keyUp, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: win.windowNumber, context: nil, characters: chars,
+                                       charactersIgnoringModifiers: chars, isARepeat: false, keyCode: keyCode) else { return }
+        web.keyDown(with: e)
+        web.keyUp(with: u)
+        runFor(1.0)
+    }
+    withExtendedLifetime(d) {
+        web.loadFileURL(dir.appendingPathComponent("A.html"), allowingReadAccessTo: dir)
+        guard waitLoaded("A") else { print("backspace selftest TIMED OUT loading A"); finish(3) }
+        _ = js("location.href = 'B.html'; 1")
+        guard waitLoaded("B") else { print("backspace selftest TIMED OUT loading B"); finish(3) }
+        let hasBack = web.backForwardList.backItem != nil
+        print("back-history:\(hasBack ? "yes" : "no")")
+        guard hasBack else { print("backspace selftest SETUP INCONCLUSIVE: no back history, so a key could not leave"); finish(4) }
+        _ = js("document.activeElement && document.activeElement.blur(); document.body.focus(); 1")
+        press(51, "\u{7f}")                                  // Backspace (the Mac's Delete key)
+        print("backspace:\(web.url?.lastPathComponent == "B.html" ? "stayed" : "left")")
+        print("back-cursor:\(web.backForwardList.currentItem?.url.lastPathComponent == "B.html" ? "B" : "other")")
+        // Reached only when Backspace left (no refusal), so this Forward is never cancelled: back to B for the next arm.
+        if web.url?.lastPathComponent != "B.html" { web.goForward(); _ = waitLoaded("B") }
+        _ = js("document.activeElement && document.activeElement.blur(); 1")
+        press(117, "\u{F728}")                               // forward Delete (fn-Delete)
+        print("delete:\(web.url?.lastPathComponent == "B.html" ? "stayed" : "left")")
+        _ = js("var f=document.getElementById('f'); f.focus(); f.setSelectionRange(3,3); 1")
+        press(51, "\u{7f}")
+        let v = js("document.getElementById('f') ? document.getElementById('f').value : 'gone'")
+        print("field-backspace:\(v == "ab" ? "deleted" : "not (\(v))")")
+        // CONTROL (review 3): the refusal switched off, the same key with nothing focused must LEAVE B. Last, as it leaves.
+        _ = js("document.activeElement && document.activeElement.blur(); document.body.focus(); 1")
+        AppDelegate.allowBackForwardForSelftest = true
+        press(51, "\u{7f}")
+        AppDelegate.allowBackForwardForSelftest = false
+        print("backspace-control:\(web.url?.lastPathComponent == "B.html" ? "stayed" : "left")")
+    }
+    finish(0)
 }
 
 // kosmos#1032: the + button opens a file picker, proven by pressing it.

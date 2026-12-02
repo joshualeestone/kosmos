@@ -37,11 +37,11 @@ set -euo pipefail
 # One EXIT trap, registered before anything can create a temp resource: six
 # exit-1 paths once sat between the download's mktemp and a trap that was
 # "folded in" later, each leaking ~150MB of Node tarball per failed build.
-TMP=""; SMOKE_LOG=""; SMOKE_ROOTS=""; _reload_table_stderr=""; _wake_table_stderr=""; _menu_table_stderr=""; _connector_probe_dir=""
+TMP=""; SMOKE_LOG=""; SMOKE_ROOTS=""; _reload_table_stderr=""; _wake_table_stderr=""; _menu_table_stderr=""; _bs_stderr=""; _connector_probe_dir=""
 # kosmos#6831: the same trap also turns a death after it (a missing library, an unset variable) into a failure,
 # which bash 3.2 would otherwise report as exit 0; the build's last line marks it finished.
 . "$(dirname "${BASH_SOURCE[0]}")/lib/exit-guard.sh"
-_cleanup() { rm -rf "${TMP:-}" "${SMOKE_LOG:-}" "${SMOKE_ROOTS:-}" "${_reload_table_stderr:-}" "${_wake_table_stderr:-}" "${_menu_table_stderr:-}" "${_connector_probe_dir:-}"; }
+_cleanup() { rm -rf "${TMP:-}" "${SMOKE_LOG:-}" "${SMOKE_ROOTS:-}" "${_reload_table_stderr:-}" "${_wake_table_stderr:-}" "${_menu_table_stderr:-}" "${_bs_stderr:-}" "${_connector_probe_dir:-}"; }
 kosmos_exit_guard _cleanup build-kosmos-bundle
 
 NODE_VERSION="${KOSMOS_NODE_VERSION:-24.19.0}"
@@ -702,6 +702,51 @@ if [ "$(stat -f%Su /dev/console 2>/dev/null)" = "$(id -un)" ]; then
   echo "==> native app: a download the page asks for is saved, and only from the page's own origin (#5167)"
 else
   echo "==> SKIPPED (no console session): the #5167 download gate needs a window server. Downloads in the app were NOT checked by this build." >&2
+fi
+
+# ---- a stray Delete key never leaves the page (kosmos#9673) -------------------
+# WebKit's Backspace (the Mac's Delete key) outside a text field goes Back in a WKWebView, and
+# showing another computer through Kosmos+ is a navigation, so Back left that computer (Josh 12-01).
+# The app refuses every back/forward navigation of the main frame. This measures it in the real web
+# view and delegate: page A, then the PAGE goes to B, then each key with nothing focused. The
+# expected lines are a table; field-backspace is the control (a text field still deletes),
+# back-history:yes proves a key COULD have left, and backspace-control:left (the refusal switched
+# off for one press) proves the key really reaches WebKit's go-back, so the gate can fail. Needs a window
+# server, like the gates above: skipped LOUDLY on a box with no console.
+if [ "$(stat -f%Su /dev/console 2>/dev/null)" = "$(id -un)" ]; then
+  _bs_expected='back-history:yes
+backspace:stayed
+back-cursor:B
+delete:stayed
+field-backspace:deleted
+backspace-control:left'
+  _bs_rc=0
+  # stderr kept apart (WebKit logs there), so stdout compares exactly and a failure still shows what it said.
+  _bs_stderr="$(mktemp "${TMPDIR:-/tmp}/backspace-stderr.XXXXXXXXXX")"
+  _bs_out="$(perl -e 'alarm 60; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-backspace-selftest 2>"$_bs_stderr")" || _bs_rc=$?
+  printf '%s\n' "$_bs_out" | sed 's/^/    /'
+  if [ "$_bs_rc" -ne 0 ] || [ "$_bs_out" != "$_bs_expected" ]; then
+    echo "    its stderr:" >&2; sed 's/^/      /' "$_bs_stderr" >&2
+  fi
+  case "$_bs_out" in
+    *"SETUP INCONCLUSIVE"*)
+      echo "the #9673 gate built no back history, so no key could have left the page: it cannot judge the Delete key either way. This is the gate, not a verdict on the product." >&2
+      exit 1 ;;
+    *"TIMED OUT"*)
+      echo "the #9673 gate's pages never loaded (exit $_bs_rc), so it could not judge the Delete key either way." >&2
+      exit 1 ;;
+  esac
+  if [ "$_bs_rc" -ne 0 ]; then
+    echo "the #9673 gate did not finish (exit $_bs_rc; 142 is the build's own 60s alarm; the run's own waits can reach about 50 s): a crash, a hang or a drifted hatch flag. It could not judge the Delete key." >&2
+    exit 1
+  fi
+  if [ "$_bs_out" != "$_bs_expected" ]; then
+    printf '%s\n' "a stray Delete or Backspace leaves the page in the native app, or a text field no longer deletes (#9673). Expected:" "$_bs_expected" >&2
+    exit 1
+  fi
+  echo "==> native app: Delete and Backspace outside a text field stay on the page; in a field they still delete (#9673)"
+else
+  echo "==> SKIPPED (no console session): the #9673 gate needs a window server. The Delete key in the app was NOT checked by this build." >&2
 fi
 
 # ---- a connect computer's update look (kosmos#4382) ---------------------------
