@@ -18,13 +18,15 @@ Fit first, scroll last.
   with UIFont at the body point size UIKit gives for the reader's DynamicTypeSize, each weight a step heavier with Bold
   Text on, and keeps the floors in an NSCache by text, text size and Bold Text. History: iteration 1 added the word
   floor, iteration 2 the cap, styles, slack and cache, iteration 3 Bold Text and bold-at-bold, iteration 4 the real body
-  size and the move into BoardLogic so it is tested; iteration 5 the text-size names into BoardLogic
-  (`contentSizeNames`, checked against UIKitCore's own strings) and exact checks on every caller's share.
+  size and the move into BoardLogic so it is tested; iteration 5 exact checks on every caller's share; iteration 7 replaced
+  a hand-written text-size table (iterations 4 and 5) with the SDK's UIContentSizeCategory(DynamicTypeSize), iOS 15+,
+  and made the floors' cache key length-prefixed.
 - `Board.tableBudget(paneWidth:share:inset:)` = share x pane - 2 x inset. `MessageBody` takes `tableShare` and
   `tableInset` from what it sits in: a chat bubble passes its widthShare (0.78, or 0.85 at accessibility sizes), a room
   post the default `Board.bubbleShare`, the choices and file cards `max(widthShare, Board.cardShare)`, the task page 1
   with a 16 pt inset (iteration 2; iteration 4 put the task page's scroll view under measuresPaneWidth so two panes give
-  the page's own width). `bubbleShare`, `bubbleInset` and `cardShare` are named once in BoardLogic.
+  the page's own width). `bubbleShare`, `bubbleInset` and `cardShare` are named in BoardLogic and used by the frames and padding of the bubbles
+  and cards that hold a table (and the room's link preview width).
 - TableCellsLayout takes `floors` and `budget`; the budget comes from `\.paneWidth`, never the offered width, so #9619's
   rule (a row's height is the same on every layout pass, Angel m8085, #7420) still holds.
 - A table that scrolls flashes its indicator each time it comes into view (iOS 17+, `scrollIndicatorsFlash(onAppear:)`;

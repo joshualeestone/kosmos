@@ -1755,7 +1755,7 @@ struct RoomBubble: View {
                     // site name first), and opened by the post's one "Open link" action. Wrapped in a container first, as
                     // the file cards are: `.ignore` on the Button itself would keep its button trait and its action.
                     VStack(spacing: 0) {
-                        LinkPreviewCard(preview: preview, image: previewImage, width: paneWidth * 0.78)
+                        LinkPreviewCard(preview: preview, image: previewImage, width: paneWidth * CGFloat(Board.bubbleShare))
                     }
                     .padding(.top, 2)
                     .accessibilityElement(children: .ignore)

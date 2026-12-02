@@ -4036,19 +4036,6 @@ extension Board {
         max(0, paneWidth * share - 2 * inset)
     }
 
-    // kosmos#9696: UIKit's names for the text sizes (UIContentSizeCategory raw values), in the order of SwiftUI's
-    // DynamicTypeSize.allCases (xSmall through accessibility5), so a SwiftUI text size can ask UIKit for its body font.
-    static let contentSizeNames = [
-        "UICTContentSizeCategoryXS", "UICTContentSizeCategoryS", "UICTContentSizeCategoryM", "UICTContentSizeCategoryL",
-        "UICTContentSizeCategoryXL", "UICTContentSizeCategoryXXL", "UICTContentSizeCategoryXXXL",
-        "UICTContentSizeCategoryAccessibilityM", "UICTContentSizeCategoryAccessibilityL", "UICTContentSizeCategoryAccessibilityXL",
-        "UICTContentSizeCategoryAccessibilityXXL", "UICTContentSizeCategoryAccessibilityXXXL",
-    ]
-    static func contentSizeName(typeSizeIndex i: Int?) -> String {
-        guard let i, contentSizeNames.indices.contains(i) else { return contentSizeNames[3] }   // unknown: the default, L
-        return contentSizeNames[i]
-    }
-
     // kosmos#9696: the styles a cell's words can be drawn in: plain body text, the header's semibold, bold markers, code.
     enum TableWordStyle { case regular, semibold, strong, code }
 
