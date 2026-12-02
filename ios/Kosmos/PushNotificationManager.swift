@@ -198,6 +198,9 @@ final class PushNotificationManager: NSObject, ObservableObject {
     }
 
     // kosmos#7042: the person backed out of a session the native sign-in had issued.
+    /// kosmos#9727: Kosmos+ ended the session (a 401) or refused this iPhone (a 403): signed out here as any sign-out is,
+    /// so the stored session cannot bring the tabs back on the next return to the front (review 1).
+    func signedOutByKosmosPlus() { take(.signedOut, from: "Kosmos+ ended the session") }
     func signedOutNatively() { take(.signedOut, from: "backing out of the sign-in on this iPhone") }
 
     // kosmos#8959 slice B1a: the session signed in now, the one take() reads: the registrar's memory first, which keeps a

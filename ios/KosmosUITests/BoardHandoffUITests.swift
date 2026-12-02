@@ -25,12 +25,17 @@ final class BoardHandoffUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Back to Kosmos"].exists, "Back to Kosmos still opens the board from the phone's own tab")
     }
 
-    func testSignInFallbacksSayWhereTheyGo() {
-        // Refused (a 403 keeps the web session): Sign in opens the board page, and says so.
+    // kosmos#9727 review 1: refused (a 403, as when this iPhone was removed from the account): Sign in is the app's own
+    // sign-in screen, never the board's web page.
+    func testRefusedSignsInHereNotOnAWebPage() {
         let app = launch("refused")
-        XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10), "refused: no Sign in button")
+        let signIn = app.buttons["Sign in"]
+        XCTAssertTrue(signIn.waitForExistence(timeout: 10), "refused: no Sign in button")
+        XCTAssertFalse(app.staticTexts["Opens on your computer's board"].exists, "refused: Sign in still says it opens the board")
         keep(app, "signin-fallback-refused")
-        XCTAssertTrue(app.staticTexts["Opens on your computer's board"].waitForExistence(timeout: 2), "refused: nothing says where Sign in goes")
+        signIn.tap()
+        XCTAssertTrue(app.buttons["Create account"].waitForExistence(timeout: 10), "refused: Sign in did not open the sign-in screen")
+        XCTAssertFalse(app.webViews.firstMatch.exists, "refused: a web view is showing")
     }
 
     // kosmos#9727 (Josh 12-02): signed out, the app is on its own sign-in screen, never the Agents tab's "Sign in to

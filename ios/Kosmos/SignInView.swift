@@ -62,7 +62,7 @@ final class SignInModel: ObservableObject {
     init(client: SignInClient?) {
         self.client = client
         #if DEBUG
-        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=signup|signupagreed|signupcode|signupmoved|signuperror|email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|web|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
+        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=signup|signupagreed|signupcode|signupmoved|signuperror|email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|companyterms|companycannot|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
         if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] { show(sample: sample); return }
         #endif
     }
@@ -149,9 +149,9 @@ final class SignInModel: ObservableObject {
                 guard mine == attempt else { return }
                 companyURL = started.company
                 if started.codeComing { email = typed; code = ""; step = .code(email: typed); return }
-                // The company requires its own sign-in, so no code is coming: straight to Apple's sheet, or the web
-                // page when the address Kosmos+ gave is not one this app opens.
-                guard let url = started.company else { step = .email; error = SignIn.companyCannotOpen; return }
+                // The company requires its own sign-in, so no code is coming: straight to Apple's sheet, or a sentence
+                // saying why it cannot open here (kosmos#9727: never the web page).
+                guard let url = started.company else { step = .email; error = companySheet ? SignIn.companyCannotOpen : SignIn.companyNeedsNewerIOS; return }
                 email = typed
                 handedOver = true
                 companySignIn(url, mine: mine)
@@ -451,7 +451,7 @@ final class SignInModel: ObservableObject {
                 // The company makes its people's accounts through its own sign-in: no code is coming, as on sign-in.
                 // A move found here (moved) is not said: this path never sends the tick, its terms are agreed on the web
                 // page (below), and a box left unticked only asks again if the person comes back to sign up.
-                guard let url = started.company else { step = .email; error = SignIn.companyCannotOpen; return }
+                guard let url = started.company else { step = .email; error = companySheet ? SignIn.companyCannotOpen : SignIn.companyNeedsNewerIOS; return }
                 email = typed
                 handedOver = true
                 // The company's sign-in spends its grant through sign-in's verify, which sends no terms: the tick here
@@ -509,7 +509,8 @@ final class SignInModel: ObservableObject {
         }
     }
 
-    /// kosmos#9727: the previous step (SignIn.back), the address and what else was typed kept.
+    /// kosmos#9727: the previous step (SignIn.back), the address kept. Back to the sign-up's first step unticks the box
+    /// (a new address starts a new agreement), as Use a different email did there.
     func goBack() {
         guard let to = SignIn.back(from: step, fixedEmail: fixedEmail) else { return }
         switch to {
@@ -556,7 +557,7 @@ final class SignInModel: ObservableObject {
     /// the same way every time, so that is said on the email step (kosmos#9727: no web page).
     private func fail(_ error: Error) {
         if let refusal = error as? SignInRefusal { self.error = refusal.message; return }
-        if case SignInClient.SignInError.keyNotKept = error { step = .email; self.error = SignIn.keyRefused; return }
+        if case SignInClient.SignInError.keyNotKept = error { step = .email; self.error = SignIn.keyNotKept; return }
         self.error = Self.unreachable
     }
 
@@ -669,7 +670,6 @@ final class SignInModel: ObservableObject {
 
 struct SignInView: View {
     @ObservedObject var model: SignInModel
-    /// Today's web sign-in page, for what this screen does not do yet (a company's sign-in, among others).
     /// kosmos#8791/#8795: a fresh sign-in (model.fixedEmail) closes with Not now; the session held now was never ended.
     var notNow: (() -> Void)? = nil
     /// kosmos#9670: the account's computers, asked one by one (BoardClient.askEachComputer); nil until the list is read.
@@ -744,7 +744,7 @@ struct SignInView: View {
             codeField(submit: model.verify)
             errorLine
             primary("Sign in", action: model.verify)
-            VStack(spacing: 0) {
+            VStack(spacing: 8) {   // kosmos#9727: outlined pills need a gap
                 // Review 1: not on a fresh sign-in: a company sign-in can come back as whoever signs in there.
                 if model.companyURL != nil && !model.fixedEmail { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
                 link("Send the code again", action: model.sendCode).disabled(model.busy)
@@ -825,7 +825,7 @@ struct SignInView: View {
             line(SignIn.setupWords)
             errorLine
             primary("Set up an authenticator app", action: model.startSetup)
-            VStack(spacing: 0) {
+            VStack(spacing: 8) {   // kosmos#9727: outlined pills need a gap
                 if sms { link("Use text messages instead", action: model.useTexts) }
             }
         case .setupConfirm(_, let otpauth, let secret):
@@ -861,9 +861,8 @@ struct SignInView: View {
                 .accessibilityIdentifier("signin-phone")
             errorLine
             primary("Text me a code", action: model.sendText)
-            VStack(spacing: 0) {
+            VStack(spacing: 8) {   // kosmos#9727: outlined pills need a gap
                 if model.error == SignIn.textMayBeComing { link("I got a code", action: model.haveCode).disabled(model.busy) }
-                link("Use an authenticator app instead", action: model.useAuthenticator).disabled(model.busy)
             }
         case .setupTextConfirm(_, let sentTo):
             title("Type the code")
@@ -871,7 +870,7 @@ struct SignInView: View {
             codeField(submit: model.confirmSetup)
             errorLine
             primary("Confirm", action: model.confirmSetup)
-            VStack(spacing: 0) {
+            VStack(spacing: 8) {   // kosmos#9727: outlined pills need a gap
                 link("Use a different number", action: model.changeNumber)
             }
         case .done:
@@ -902,7 +901,7 @@ struct SignInView: View {
             if !model.agreement.agreed || model.agreement.askedAgain { termsRow }
             errorLine
             primary(SignUp.continueWord, action: model.signUpVerify)
-            VStack(spacing: 0) {
+            VStack(spacing: 8) {   // kosmos#9727: outlined pills need a gap
                 // As on sign-in's code step: an address whose company has its own sign-in can use that instead.
                 if model.companyURL != nil && !model.fixedEmail { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
                 link("Send the code again", action: model.signUpSendCode).disabled(model.busy)
@@ -1033,6 +1032,8 @@ struct SignInView: View {
                 .textContentType(.oneTimeCode).keyboardType(.numberPad)
                 .foregroundColor(.clear).tint(.clear)
                 .focused($focused).onSubmit(submit)
+                // Review 1: the whole row, so a tap or a long press anywhere on the boxes is the field's (its Paste).
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel("Six-digit code").accessibilityIdentifier("Six-digit code")
                 .accessibilityValue(model.code.isEmpty ? "Empty" : model.code.map { String($0) }.joined(separator: " "))
                 // The person's edit clears the error line (a backspace to empty too); the app's own emptying on a resend
@@ -1086,10 +1087,13 @@ struct SignInView: View {
     @ViewBuilder private var backButton: some View {
         if SignIn.back(from: model.step, fixedEmail: model.fixedEmail) != nil {
             Button(action: model.goBack) {
-                HStack(spacing: 4) { Image(systemName: "chevron.left").font(.body.weight(.semibold)); Text("Back") }
+                HStack(spacing: 4) { Image(systemName: "chevron.left").font(.body.weight(.semibold)).accessibilityHidden(true); Text("Back") }
                     .foregroundColor(Palette.primary).frame(minWidth: 44, minHeight: 44, alignment: .leading)
             }
-            .buttonStyle(.plain)   // never disabled: each way back ends what is in flight (attempt)
+            .buttonStyle(.plain)
+            // Review 1: not while a request is out. Ignoring its answer would not undo it: a verify that makes an account
+            // and a session would leave both held by nobody (the steps' old links were disabled while busy too).
+            .disabled(model.busy)
             .accessibilityIdentifier("signin-back")
         }
     }

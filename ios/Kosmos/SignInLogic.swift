@@ -179,7 +179,8 @@ enum SignIn {
         /// Not an answer this screen understands (a newer coordinator): the app says to update (kosmos#9727).
         case unknown
         /// kosmos#7045: a first company sign-in makes the account, and its terms must be agreed first. Since kosmos#9727
-        /// on the app's own screen (Step.companyTerms), with the version Kosmos+ named (nil from an older one).
+        /// on the app's own screen (Step.companyTerms). `version`: the Terms version if Kosmos+ names one; today's relay
+        /// names none (review 1), so the app's own is sent, and a later refusal says to update.
         case needsTerms(version: String?)
     }
 
@@ -542,10 +543,15 @@ enum SignIn {
     static let noCodeWithoutAccount = "No code yet? Check the address for a typo, and look in spam. Codes go only to addresses with a Kosmos+ account."
 
     // kosmos#9727 (Josh 12-02): no web page anywhere in signing in. Each case the page used to take is said here instead.
-    /// The address's company signs it in with its own page, which this iPhone could not open (before iOS 17.4, or an
-    /// address Kosmos+ gave that is not one this app opens).
-    static let companyCannotOpen = "Your company signs you in with its own page, and this iPhone could not open it. Update iOS, then try again."
+    /// The address's company signs it in with its own page. Apple's sheet that shows it needs iOS 17.4 (review 1: an
+    /// iPhone 8 or X cannot update, so it names the version, not "update"), and an address Kosmos+ gave that this app does
+    /// not open is a different sentence.
+    static let companyNeedsNewerIOS = "Your company signs you in with its own page, which needs iOS 17.4 or later on this iPhone."
+    static let companyCannotOpen = "Your company's sign-in page could not open on this iPhone. Try again in a minute."
+    /// The key was refused (a new one is made, so another try works) and the key could not be kept (nothing changes
+    /// between tries, so it names what can: review 1).
     static let keyRefused = "Kosmos+ could not check this iPhone's sign-in key. Send a new code to try again."
+    static let keyNotKept = "This iPhone could not keep its sign-in key. Check that it has a passcode set, restart it, then try again."
     static let unknownAnswer = "Kosmos+ answered in a way this version of Kosmos does not know. Update Kosmos from the App Store, then try again."
     static let companyTermsLost = "Your company's sign-in needs to make your account first. Sign in with your company's account again."
     static let companyTermsTitle = "Create your Kosmos+ account"
