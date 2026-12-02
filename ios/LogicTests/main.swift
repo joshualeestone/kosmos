@@ -5124,6 +5124,30 @@ section("native board loop: connecting")
         c.askOne("studio.kosmosplus.com")
         let after = await settle { false }
         check(!after && isLive(c), "a failed read for Settings' Ask does not cover the app with Kosmos+ is down (phase \(c.phase))")
+        check(c.allowRows.map(\.state) == [.notAnswering], "and the row says to ask later, not nothing (\(c.allowRows.map(\.state)))")
+        c.stop()
+    }
+    // Review iteration 2: a Settings Ask's row is not shown on a new sign-in's list, even for a moment.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"denied":true}"#)
+        c.askOne("mini.kosmosplus.com")
+        let no = await settle { c.allowRows.first?.state == .saidNo }
+        check(no, "Settings' Ask: Mini says no")
+        c.askEachComputer()
+        check(c.allowRows.isEmpty, "a new sign-in list starts empty, never with Settings' old row (\(c.allowRows.map(\.state)))")
+        c.stop()
+    }
+    // Review iteration 2: no computer the list can ask (every one retired): the board's own one-computer wait starts.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Old","address":"old.kosmosplus.com","last_seen":200,"retired_at":5}]}"#
+        c.askEachComputer()
+        let fell = await settle { c.allowNoList }
+        check(fell && c.allowRows.isEmpty, "an empty list hands over to the board's own run")
+        let moved = await settle { c.phase != .starting }
+        check(moved, "and the run starts, so the screen says what it found (phase \(c.phase))")
         c.stop()
     }
 }
