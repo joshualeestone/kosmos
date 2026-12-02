@@ -166,20 +166,23 @@ function capBackingOff(name, now) {
   return at !== undefined && now - at >= 0 && now - at < CAP_RETRY_MS;
 }
 function capFileFor(name) { return path.join(dir(), store.safeKey(String(name)) + '.cap'); }
-function readCaps(name) {
+/* kosmos#9735: the same project -> ids note file serves the cap (.cap) and a swarm's token-limit pause (.paused). */
+function readNotes(file) {
   try {
-    const got = JSON.parse(fs.readFileSync(capFileFor(name), 'utf8'));
+    const got = JSON.parse(fs.readFileSync(file, 'utf8'));
     return got && typeof got === 'object' && !Array.isArray(got) ? got : {};
   } catch { return {}; }
 }
-function writeCaps(name, all) {
+function writeNotes(file, all) {
   const kept = Object.create(null);
   for (const [p, ids] of Object.entries(all)) if (Array.isArray(ids) && ids.length) kept[p] = ids;
-  if (!Object.keys(kept).length) { try { fs.rmSync(capFileFor(name), { force: true }); } catch { /* nothing to remove */ } return true; }
+  if (!Object.keys(kept).length) { try { fs.rmSync(file, { force: true }); } catch { /* nothing to remove */ } return true; }
   fs.mkdirSync(dir(), { recursive: true });
-  require('./securewrite').writeSecret(capFileFor(name), JSON.stringify(kept), 0o600, { atomicOnly: true });
+  require('./securewrite').writeSecret(file, JSON.stringify(kept), 0o600, { atomicOnly: true });
   return true;
 }
+function readCaps(name) { return readNotes(capFileFor(name)); }
+function writeCaps(name, all) { return writeNotes(capFileFor(name), all); }
 function noteCap(name, projectId, id) {
   if (!name || !projectId || !id) return false;
   try {
@@ -214,6 +217,47 @@ function agyCard(name, roster) {
   try { const c = require('./chat').resolveCard(roster, name); return Boolean(c && c.runner === 'antigravity'); } catch { return false; }
 }
 function forgetCap(name) { capTried.delete(String(name)); try { fs.rmSync(capFileFor(name), { force: true }); } catch { /* nothing to remove */ } }
+
+/* kosmos#9735: a colleague's room post to a swarm that paused itself at its daily token limit (swarm.sweepOnce) was
+   refused by chat.deliver's paused-swarm gate, and when that member was the only one it was to wake, the whole post was
+   refused ("we could not get this post to anybody"). It is kept instead, noted here, and flushReleased tells it once the
+   card no longer reads paused (the next day's sweep switches it back on, or the person sets it Active). No wake comes
+   for an agent that is switched off, so without the note a kept post would wait for a turn that never starts. Kept
+   beside the held file, as the cap notes are, so a board restart does not lose it. */
+function pausedFileFor(name) { return path.join(dir(), store.safeKey(String(name)) + '.paused'); }
+function pausedByLimit(card) {
+  return Boolean(card && card.isNamedOurs === true && card.swarm && card.swarm.active === false && card.swarm.pausedBecause === 'limit');
+}
+function notePaused(name, projectId, id) {
+  if (!name || !projectId || !id) return false;
+  try {
+    const all = readNotes(pausedFileFor(name));
+    const ids = new Set(Array.isArray(all[projectId]) ? all[projectId] : []);
+    ids.add(plainId(String(id)));
+    all[projectId] = [...ids];
+    return writeNotes(pausedFileFor(name), all);
+  } catch {
+    try { process.stdout.write('room-hold: ' + name + ' could not record a post held while it is paused in ' + projectId + '\n'); } catch { /* never breaks a send */ }
+    return false;
+  }
+}
+/* The projects that still hold one of the member's pause-held posts; notes for posts gone since are dropped. */
+function pausedProjects(name) {
+  const all = readNotes(pausedFileFor(name));
+  const projects = Object.keys(all);
+  if (!projects.length) return [];
+  const live = [];
+  let changed = false;
+  for (const p of projects) {
+    const ids = new Set(Array.isArray(all[p]) ? all[p] : []);
+    const still = heldIn(String(name), p).map(plainId).filter((x) => ids.has(x));
+    if (still.length !== ids.size) changed = true;
+    if (still.length) { all[p] = [...new Set(still)]; live.push(p); } else delete all[p];
+  }
+  if (changed) { try { writeNotes(pausedFileFor(name), all); } catch { /* re-checked next minute */ } }
+  return live;
+}
+function forgetPaused(name) { try { fs.rmSync(pausedFileFor(name), { force: true }); } catch { /* nothing to remove */ } }
 
 /* #4588 PR B: a post held because the member is an Antigravity agent paused on the shared Google quota may @-name
    the member (an agent's post is an automatic sender there, addressed or not). Its id is kept with this mark, so the
@@ -453,6 +497,7 @@ function toldIn(name, projectId) {
 function forget(name) {
   forgetInput(name);   // #6256 item 1
   forgetCap(name);   // kosmos#7406
+  forgetPaused(name);   // kosmos#9735
   try { fs.rmSync(toldFileFor(name), { force: true }); } catch { /* the held file is what matters */ }   // kosmos#4926
   try { fs.rmSync(limitFileFor(name), { force: true }); } catch { /* the held file is what matters */ }
   try { fs.rmSync(fileFor(name), { force: true }); return true; } catch { return false; }
@@ -736,6 +781,17 @@ async function flushReleased(roster, { isAgy, isLimitable, readReport, now, deca
           if (done.length) continue;
         }
       }
+      /* kosmos#9735: posts kept while this member's swarm was paused at its daily token limit are told once the card
+         no longer reads switched off, the member is not in a fresh working turn, and it can be typed into. While it
+         still reads paused nothing is taken or typed (a try would only be refused and its ids put back, every minute,
+         #4797). A minute that tells something skips the rest of this loop for the member, as the cap path does. */
+      const pausedIn = pausedProjects(inName);
+      if (pausedIn.length && !(card.swarm && card.swarm.active === false) && !workingNow(readReport, inName, now, decayMs)
+        && require('./chat').addressable(inName, roster).ok === true) {
+        const done = await flushOnIdle(inName, { deliver, roster, shownOf, DELIVERY, env, stale, afterOf, only: pausedIn, modeOf, now });
+        for (const d of done) out.push({ name: inName, why: 'paused', ...d });
+        if (done.length) continue;
+      }
       const agy = isAgy(card);
       // Read from the card before any file: only a capped or released Claude card has anything for #5805 below.
       // (chat and status are required here, not at the top: chat requires roomhold, so a top-level require would cycle.)
@@ -836,4 +892,4 @@ function carriedLine(name, projectId, ids, after, state) {
     : `room-hold: ${name} could not yet be told of ${ids.length} held post(s) in ${projectId} on an arrival there (delivery=${state || 'none'})\n`;
 }
 
-module.exports = { QUIET, capKept, NOTICE_MODES, BIG_ROOM, DIGEST_MS, DIGEST_RETRY_MS, noticeMode, digestDue, noteDigest, flushDigests, withoutStale, HELD, KEEP, SHOWN, dir, fileFor, off, shouldHold, hold, heldIn, heldProjects, take, restore, forget, forgetProject, dropShown, noteTold, toldIn, TOLD_KEEP_MS, TOLD_MAX, clauseFor, flushOnIdle, addressedId, plainId, flushReleased, noteInput, noteCap, capProjects, forgetCap, agyCard, toldLine, cappedId, isAddressed, isCapped, noteLimit, limitKept, carriedLine };
+module.exports = { QUIET, capKept, NOTICE_MODES, BIG_ROOM, DIGEST_MS, DIGEST_RETRY_MS, noticeMode, digestDue, noteDigest, flushDigests, withoutStale, HELD, KEEP, SHOWN, dir, fileFor, off, shouldHold, hold, heldIn, heldProjects, take, restore, forget, forgetProject, dropShown, noteTold, toldIn, TOLD_KEEP_MS, TOLD_MAX, clauseFor, flushOnIdle, addressedId, plainId, flushReleased, noteInput, noteCap, capProjects, forgetCap, agyCard, pausedByLimit, notePaused, pausedProjects, forgetPaused, toldLine, cappedId, isAddressed, isCapped, noteLimit, limitKept, carriedLine };

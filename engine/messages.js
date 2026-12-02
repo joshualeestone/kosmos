@@ -3771,6 +3771,29 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
         logCarried('held');   // #4926 N7: put back, so not told
         return sent;
       }
+      /* kosmos#9735: a colleague's post to a swarm paused at its daily token limit was refused by the delivery's
+         paused-swarm gate, and when that member was the only one to wake, the post as a whole ("we could not get this
+         post to anybody"). It is kept for the member instead, as the other holds keep theirs, and noted so
+         roomhold.flushReleased tells it once the swarm is switched back on. Only a colleague's post: the person's own
+         post keeps the refusal and its sentence, which says how to switch the swarm back on now. Not under the
+         room-hold brake, where nothing would tell it later. A pause the person made (Stop now, set to paused) still
+         refuses, as a direct message to it does. */
+      if (sent && sent.state === chat.DELIVERY.COULD_NOT && operator !== true && !roomhold.off(process.env)) {
+        let card = null;
+        try { card = chat.resolveCard(roster, name); } catch { card = null; }
+        if (roomhold.pausedByLimit(card)) {
+          const asksIt = asksMember(name);
+          if (roomhold.hold(name, projectId, asksIt ? roomhold.addressedId(id) : id)) {
+            restoreHeld(name, projectId, heldIds);
+            unspill(spilled[name]);
+            for (const x of [id, ...heldIds]) roomhold.notePaused(name, projectId, x);
+            outcomes[name] = roomhold.HELD;
+            reached += 1;
+            logCarried('held');
+            return { ...sent, held: true, heldBy: 'paused' };
+          }
+        }
+      }
       outcomes[name] = sent.state;
       logCarried(sent.state);   // #4926 N7: told unless COULD_NOT (then put back below)
       if (sent.state !== chat.DELIVERY.COULD_NOT) reached += 1;

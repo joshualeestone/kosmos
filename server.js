@@ -31820,7 +31820,7 @@ function start(port = PORT) {
             modeOf: roomNoticeModeOf,   // #7246: a big room's unasked posts wait for its digest here too
             boxEmpty: chat.inputBoxEmpty,   // #6256 item 1: posts held by text in a Claude agent's box, once it empties
           }).then((done) => {
-            for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, d.why === 'input' ? 'once its input box was empty' : 'after the quota hold, a working-at-once limit or a usage limit'));   // #4797; #4588 ask 3; #6256
+            for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, d.why === 'input' ? 'once its input box was empty' : d.why === 'paused' ? 'once it was switched back on after its daily token limit' : 'after the quota hold, a working-at-once limit or a usage limit'));   // #4797; #4588 ask 3; #6256; kosmos#9735
           }).catch(() => { /* the posts stay held for the next minute */ });
         } catch { /* the posts stay held for the next minute */ }
         /* #7246: a big room's hourly digest, for members not in a turn (engine/roomhold.js flushDigests). */
