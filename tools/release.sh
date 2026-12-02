@@ -2045,10 +2045,15 @@ if [ "$CUT_CHANNEL" = staging ]; then
   # The served Kosmos.pkg is read AGAIN here: a promote deployed from another box during this cut's long gates moves
   # it, and an export pinned to the 3c reading would then roll the Download button BACK to the older installer.
   # kosmos#9685: a function, because step 8 asks again before each retry of the deploy.
+  # An UNREADABLE answer is asked again (3 reads, 10 s apart: a retry follows a network error); a different sha refuses at once.
   _vdep_pkg_check() {
-    local _pkg_now
-    _pkg_now="$(curl -fsSL -m 30 -H 'Cache-Control: no-cache' "${HOST:-https://installkosmos.com}/dist/$PKG_PROD_NAME.sha256" 2>/dev/null)" || _pkg_now=""
-    _pkg_now="${_pkg_now%%[[:space:]]*}"
+    local _pkg_now="" _pkg_i
+    for _pkg_i in 1 2 3; do
+      _pkg_now="$(curl -fsSL -m 30 -H 'Cache-Control: no-cache' "${HOST:-https://installkosmos.com}/dist/$PKG_PROD_NAME.sha256" 2>/dev/null)" || _pkg_now=""
+      _pkg_now="${_pkg_now%%[[:space:]]*}"
+      [ -z "$_pkg_now" ] && [ "$_pkg_i" -lt 3 ] && { sleep 10; continue; }
+      break
+    done
     [ "$_pkg_now" = "$PKG_PROD_SERVED_SHA" ] \
       || { echo "the served $PKG_PROD_NAME is now ${_pkg_now:-unreadable} (${PKG_PROD_SERVED_SHA:0:12} at step 3c): it moved during this cut, a promote deployed elsewhere, or it could not be read. Deploying now would put the older one back; nothing was deployed. Re-run the cut (kosmos#8167)"; exit 1; }
   }

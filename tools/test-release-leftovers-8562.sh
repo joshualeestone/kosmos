@@ -219,7 +219,7 @@ fz=$(grep -n '^_vdep_freeze_check$' "$R" | cut -d: -f1); vd=$(grep -n '^_vdep_rc
 [ -n "$sc" ] && [ -n "$c1" ] && [ -n "$c2" ] && [ "$c1" -lt "$sc" ] && [ "$fz" -lt "$c2" ] && [ "$c2" -lt "$vd" ] \
   && grep -q 'release_leftovers_guard_deploy "\${HOST:-https://installkosmos.com}" "\$V" arm64' "$R" \
   && grep -q 'release_leftovers_guard_deploy "\${HOST:-https://installkosmos.com}" "\$V" linux-x64' "$R" && ok "the served check runs before 7b's site commit and again just before vercel (both families)" || bad "guard wiring: 7b-commit=$sc calls=$calls freeze=$fz vdep=$vd"
-grep -q '^_vdep_before_retry() { _vdep_freeze_check; _vdep_served_check 8; }$' "$R" && grep -q 'KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry ' "$R" && ok "and again before each vercel retry, beside the freeze check" || bad "retry hook"
+grep -q '^_vdep_before_retry() { _vdep_freeze_check; _vdep_served_check 8;' "$R" && grep -q 'KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry ' "$R" && ok "and again before each vercel retry, beside the freeze check" || bad "retry hook"
 
 # 22. kosmos#8563: a COMMITTED Mac manifest of the version (a cut reached 7b here) makes step 1g read the host even with
 # no leftover file. Served: refused now, not at 7b two hours in. Never served: goes on, says so, moves nothing.
