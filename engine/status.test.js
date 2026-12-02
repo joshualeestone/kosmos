@@ -849,6 +849,30 @@ test('snapshot itself never returns the same agent twice', () => {
   }
 });
 
+test('#9701: every card carries reason (the trust prompt\'s code, null otherwise), so a reader can route on it', () => {
+  // Invented names and a stubbed capture, as the test above. The release gate (tools/staging-agent-online-check.sh)
+  // reads `reason` off this card; its presence, even as null, is how the gate knows this board sends codes.
+  try {
+    setPaneSource(() => [
+      'xena-discord\t0.0\t2.1.212\t0\tWorking',
+      'wren-discord\t0.0\t2.1.212\t0\tIdle',
+    ].join('\n'));
+    setPaneCapture((t) => (String(t || '').startsWith('xena')
+      ? 'Worked for 2m 10s\n' + TRUST_DIALOG_LIVE : 'Worked for 1m 02s\n> \n'));
+    const board = snapshot();
+    const xena = board.agents.find((a) => a.sessionName === 'xena');
+    const wren = board.agents.find((a) => a.sessionName === 'wren');
+    assert.ok(xena && wren, 'both cards are on the board');
+    assert.equal(xena.state, STATE.NEEDS_YOU, 'control: the trust dialog was read (else this test proves nothing)');
+    assert.equal(xena.reason, 'trust_prompt');
+    assert.ok('reason' in wren, 'a card with no code still carries the key');
+    assert.equal(wren.reason, null);
+  } finally {
+    setPaneSource(null);
+    setPaneCapture(null);
+  }
+});
+
 test('an empty roster is a board with no agents, not a crash', () => {
   try {
     setPaneSource(() => '');
@@ -5923,9 +5947,12 @@ test('#1629: the trust dialog reads needs_you, with the question as evidence, on
     assert.equal(r.confidence, CONFIDENCE.SCRAPED, label);
     assert.match(r.because, /trust its folder/, `${label}: the reason names WHICH question`);
     assert.match(r.evidence, /^Quick safety check: Is this a project you created or one you trust\?/, label);
+    assert.equal(r.reason, 'trust_prompt', `${label}: #9701 the stable code a reader routes on, not the sentence`);
   }
   // Positive control on the unchanged rule: an ordinary prompt is still a prompt.
-  assert.equal(classify(pane(), 'Do you want to proceed?\n').state, STATE.NEEDS_YOU);
+  const plainPrompt = classify(pane(), 'Do you want to proceed?\n');
+  assert.equal(plainPrompt.state, STATE.NEEDS_YOU);
+  assert.notEqual(plainPrompt.reason, 'trust_prompt', '#9701: another question is never coded as the trust prompt');
 });
 
 test('#1629: the trust dialog is the same needs_you an ordinary prompt is, so the highlighted answer is chosen by nobody but the person', () => {
@@ -6325,6 +6352,7 @@ test('#1629: when the report asked one thing and the screen asks the trust quest
   const got = reconcileReport(rep('needs_you', { because: 'may I merge?' }), scraped, T0 + 60_000);
   assert.equal(got.state, STATE.NEEDS_YOU);
   assert.match(got.because, /trust its folder/, 'the question in front of the person leads');
+  assert.equal(got.reason, 'trust_prompt', '#9701: the screen\'s code survives the report, as its sentence does');
   assert.match(got.evidence, /^Quick safety check/);
   assert.match(got.conflict, /may I merge\?/, 'the report is surfaced, not dropped');
   // Rule 3 shape: the page renders a reported sentence in quotes as the

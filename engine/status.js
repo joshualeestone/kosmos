@@ -5857,6 +5857,7 @@ function classify(pane, paneText) {
       state: STATE.NEEDS_YOU,
       confidence: CONFIDENCE.SCRAPED,
       because: 'it is asking whether to trust its folder, and the default answer exits',
+      reason: 'trust_prompt',   // #9701: a stable code beside the sentence, so a reader routes on it, not on the words
       evidence: trustLine,
     };
   }
@@ -9439,7 +9440,7 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
          words are the conflict rather than dropped. The project the report
          named still rides along (#763). */
       const asked = reported.because ? ' Its last report asked: ' + reported.because : '';
-      return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: scraped.because, evidence: scraped.evidence, reported: false, conflict: 'its screen shows a question its last report did not mention.' + asked, ...project };
+      return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: scraped.because, reason: scraped.reason || null, evidence: scraped.evidence, reported: false, conflict: 'its screen shows a question its last report did not mention.' + asked, ...project };
     }
     /* #2808 class 2: carry the self-report's `by` through, so the board can tell a
        DELIBERATE agent question (by:'agent') from the technical permission/trust junk
@@ -10685,6 +10686,11 @@ function snapshot() {
       /* kosmos#9539: 2 or more of its reports were lost in the last day ({ count, last }), else null (see lostReportsCard). */
       lostReports: lostReportsCard(pane, now),
       because: status.because,
+      /* #9701: a stable code for WHY, beside the sentence for a person (today only 'trust_prompt'). Always present, null
+         when there is none, so a reader can tell a board that sends codes from an older one that does not. Route on
+         this, never on `because`: the sentence is reworded for people, and a release gate that matched its words
+         refused a working build the day it changed (the 0.8.42 tunnel hold was the same class). */
+      reason: status.reason || null,
       /* #2019: present while state === 'restarting' -- {cause, startedAt}
          for the deliberate disruption in flight -- and (#4006) on the needs_you of a
          restart that did not come back, with `failed`. Null otherwise, so the board
