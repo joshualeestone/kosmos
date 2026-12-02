@@ -2081,13 +2081,18 @@ function heldClock(ms, zone, now) {
 }
 /* kosmos#9656: a message held on its recipient's input box gives, at once, clock times from the message's own time:
    when Kosmos found the box full, and the earliest times of the drop and of the "still held" line (limitqueue's sweep
-   decides the real ones, which can be later). null when the time cannot be read (the words then read as before). */
-function heldClocks(at) {
+   decides the real ones, which can be later). null, and the words read as before, when the time cannot be read, when
+   its drop time has already passed (a repeat folded onto a copy kept longer), or when it is on an earlier day there.
+   `now` is for tests. */
+function heldClocks(at, now) {
   const t = Date.parse(at);
   if (!Number.isFinite(t)) return null;
   const zone = storedZone();
   const lq = require('./limitqueue');
-  const now = Date.now();
+  if (!Number.isFinite(now)) now = Date.now();
+  if (t + lq.INPUT_DROP_AFTER_MS <= now) return null;
+  const dayOf = (ms) => roomDay(new Date(ms).toISOString(), zone, now);
+  if (!dayOf(t) || dayOf(t) !== dayOf(now)) return null;
   const clock = (ms) => heldClock(ms, zone, now);
   // A repeat of a message kept earlier (its own time) whose 10-minute line is already due or past: no "told again at".
   const out = { found: clock(t), drop: clock(t + lq.INPUT_DROP_AFTER_MS), still: t + lq.STILL_HELD_TELL_MS > now ? clock(t + lq.STILL_HELD_TELL_MS) : null };
