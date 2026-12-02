@@ -25,7 +25,8 @@ the computer is unchanged.
 - `REMOTE_STEP_UP_EXACT` gains `POST /api/remote/devices/allow` (not time-bounded). The step-up gate already handles both
   session kinds, including the in-page code for a window from another computer (kosmos#8728, engine/stepup.js).
 - `remoteAllowCheck` (server.js) runs after the body is read: header shape, self, waiting, code, list membership.
-- The page sends `shown_code` (the code its sheet showed) with Allow.
+- The page sends `shown_code` (the code its sheet showed) with Allow. It guards a stale sheet only: the page copies it from the same list the board checks, so the real check is the person comparing the code with the new device. A joining computer is checked by its typed code (the tunnel's pairing check) and a cloud machine has none by design.
+- Trust in `x-kosmos-session-device` needs a connector listing `session-id` (kosmos-relay stripped visitor copies of it from #7285, before `session-id` was first listed). A full sign-in that names no device is refused.
 - engine/remote.js: `noteAllowedFrom` keeps `{ id: { at, from } }` in remote.json (newest 50, cleared on forget and on an
   identity change, like `vouched`); `devicesList` adds `allowed_from`, matched to the allow it was noted for.
 

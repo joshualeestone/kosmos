@@ -6420,30 +6420,45 @@ const REMOTE_STEP_UP_STARTING = Object.freeze({
 /* kosmos#9667 (Josh 20:02 12-01: "we should make it so that I could do it remotely on any machine I have connected to
    Kosmos+"). Allow from a remote session, once the step-up gate passed it (a full sign-in, or the second step typed on
    this page for a window opened from another of the person's computers). What else it needs:
-   - the device asking is one already let in: through the gate a session is admitted only for an allowed device, and when
-     the gate names it (x-kosmos-session-device, set for a sign-in, written over any visitor's copy) it must be on this
-     computer's list. A window opened from another computer is named by no device (kosmos-relay proxy.rs), so it reads
-     as "another of your computers".
+   - a connector that strips a visitor's copy of x-kosmos-session-device: kosmos-relay added that (#7285, 10-26) before it
+     first listed session-id (#8728, 11-30), so a connector listing session-id is one that does. Without it, refused.
+   - a full sign-in names its device, which must be on this computer's list (a list that cannot be read refuses). A full
+     sign-in that names none is refused, never read as a window from another computer.
+   - a window from another computer (the gate's session id, no sign-in of its own) is named by no device in kosmos-relay's
+     proxy.rs, and reads as "another of your computers".
    - never the device being allowed (a waiting device has no session to ask with; this is the second lock).
-   - the code the person compared: the page sends the code it showed (shown_code), and it must be the request's code now.
+   - a phone or browser row must carry a code, and shown_code must equal it. This guards a stale sheet only (the page
+     sends the code from the same list read here); the real check is the person comparing it with the new device. A
+     joining computer is checked by the code the person typed (deviceAllow, and the tunnel's pairing check), and a cloud
+     machine has no code by design.
    Returns { from: { name, device } } or { refuse, status }. */
 const REMOTE_ALLOW_WORDS = Object.freeze({
   self: Object.freeze({ code: 'allow_self', error: 'A device cannot allow itself. Allow it from another device you have already let in, or at the computer.' }),
   gone: Object.freeze({ code: 'allow_gone', error: 'That request is no longer waiting, so nothing was allowed.' }),
   code: Object.freeze({ code: 'allow_code_changed', error: 'The code on this request has changed since it was shown. Check the code on the new device again, then press Allow.' }),
+  noCode: Object.freeze({ code: 'allow_no_code', error: 'This request has no code to compare yet, so it cannot be allowed from a remote session. Wait for its code, or allow it at the computer.' }),
   notListed: Object.freeze({ code: 'allow_not_listed', error: "The device you are using is not on this computer's list of devices you let in, so it cannot allow another." }),
   unchecked: Object.freeze({ code: 'allow_unchecked', error: 'We could not check the device you are using, so nothing was allowed. Try again in a moment.' }),
-  malformed: Object.freeze({ code: 'allow_unchecked', error: 'Kosmos+ did not say clearly which device you are using, so nothing was allowed. Reload the page and try again.' }),
+  unnamed: Object.freeze({ code: 'allow_unchecked', error: 'Kosmos+ did not say which device you are using, so nothing was allowed. Reload the page and try again.' }),
+  connector: Object.freeze({ code: 'allow_unchecked', error: "This computer's Kosmos+ connector cannot say which device you are using, so a device cannot be allowed from a remote session yet. Allow it at the computer, or update Kosmos." }),
 });
-async function remoteAllowCheck(headers, id, body) {
+const REMOTE_ALLOW_DEVICE = /^(?:[A-Za-z0-9_-]{1,128}|k1\.[A-Za-z0-9_-]{32}|computer:[0-9a-f]{32})$/;   // engine/remote.js REQUEST_ID
+async function remoteAllowCheck(headers, id, body, caps) {
+  const said = caps || remote.connectorCapabilities();
+  if (!said.has(stepup.CAPABILITY)) return { refuse: REMOTE_ALLOW_WORDS.connector, status: 403 };
   const raw = headers && headers['x-kosmos-session-device'];
-  // One plain value or none. Node joins repeated headers with ", ", so a comma means more than one.
-  if (raw !== undefined && !(typeof raw === 'string' && /^[\x21-\x2b\x2d-\x7e]{1,200}$/.test(raw))) return { refuse: REMOTE_ALLOW_WORDS.malformed, status: 403 };
+  if (raw !== undefined && !(typeof raw === 'string' && REMOTE_ALLOW_DEVICE.test(raw))) return { refuse: REMOTE_ALLOW_WORDS.unnamed, status: 403 };
   const device = raw || null;
+  const signedIn = headers['x-kosmos-session-second'] === '1';
+  // No device named: only a window from another computer (the gate's session id, no sign-in of its own) may go on.
+  if (!device && (signedIn || !stepup.sessionOf(headers))) return { refuse: REMOTE_ALLOW_WORDS.unnamed, status: 403 };
   if (device && device === id) return { refuse: REMOTE_ALLOW_WORDS.self, status: 403 };
   const waiting = (remote.pendingDevices().devices || []).find((d) => d && d.device_id === id);
   if (!waiting) return { refuse: REMOTE_ALLOW_WORDS.gone, status: 409 };
-  if (waiting.code && (typeof body.shown_code !== 'string' || body.shown_code !== waiting.code)) return { refuse: REMOTE_ALLOW_WORDS.code, status: 409 };
+  if (!id.startsWith('computer:') && waiting.cloud !== true) {
+    if (typeof waiting.code !== 'string' || !waiting.code) return { refuse: REMOTE_ALLOW_WORDS.noCode, status: 409 };
+    if (body.shown_code !== waiting.code) return { refuse: REMOTE_ALLOW_WORDS.code, status: 409 };
+  }
   if (!device) return { from: { name: 'another of your computers', device: null } };
   const listed = await remote.devicesList().catch(() => null);
   if (!listed || !listed.ok || !listed.data || !Array.isArray(listed.data.devices)) return { refuse: REMOTE_ALLOW_WORDS.unchecked, status: 503 };
@@ -15107,12 +15122,6 @@ const server = http.createServer(async (req, res) => {
            away, so a local agent may still use them. ADVISORY (#3595), as above. */
         if (verb === 'allow' && !isViaScreen(req, body)) { sendJson(res, 403, { error: 'Only a person at the Kosmos screen can allow a device.' }); return; }
         const id = typeof body.device_id === 'string' ? body.device_id : '';
-        let allowedFrom = null;
-        if (verb === 'allow' && isRemoteRequest(req)) {
-          const checked = await remoteAllowCheck(req.headers, id, body);
-          if (checked.refuse) { sendJson(res, checked.status, checked.refuse); return; }
-          allowedFrom = checked.from;
-        }
         /* kosmos#7285 item 1: on a Kosmos cloud machine, Remove or Not me on the very browser making the request would
            take away the person's way in (Not me turns its key away for a day; Remove, until kosmos-relay S4, for good).
            The tunnel names the requesting session's device and key in two headers it writes over any visitor's copy
@@ -15162,13 +15171,20 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 403, { code: 'typed_code_only', error: 'That is not a computer asking to join right now. A phone or a browser is let in by typing the code its page shows, under the browsers waiting to connect.' });
           return;
         }
+        // kosmos#9667: after the board-v2 refusal, which answers first and asks Kosmos+ nothing.
+        let allowedFrom = null;
+        if (verb === 'allow' && isRemoteRequest(req)) {
+          const checked = await remoteAllowCheck(req.headers, id, body);
+          if (checked.refuse) { sendJson(res, checked.status, checked.refuse); return; }
+          allowedFrom = checked.from;
+        }
         const got = verb === 'allow' ? await remote.deviceAllow(id, body.name, body.code)
           : verb === 'deny' ? await remote.deviceDeny(id)
             : await remote.deviceRemove(id);
         if (!got.ok) { sendJson(res, 400, { error: got.because }); return; }
         if (allowedFrom) {
           // kosmos#9667: in this computer's log, and noted for the Devices list ("allowed from").
-          process.stderr.write('kosmos+: ' + id + ' was allowed from a remote session: ' + allowedFrom.name + (allowedFrom.device ? ' (' + allowedFrom.device + ')' : '') + '\n');
+          process.stderr.write('kosmos+: ' + id + ' was allowed from a remote session: ' + JSON.stringify(allowedFrom.name) + (allowedFrom.device ? ' (' + allowedFrom.device + ')' : '') + '\n');
           remote.noteAllowedFrom(id, allowedFrom.name);
         }
         sendJson(res, 200, { ok: true, ...(got.data || {}) });
