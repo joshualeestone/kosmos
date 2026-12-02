@@ -1501,10 +1501,68 @@ enum Board {
         return !(url.host ?? "").isEmpty
     }
 
+    /* kosmos#9490 (Josh, 2026-11-30): iOS reads a pair of SINGLE tildes as strikethrough, so "at ~20% of it (~$65k)" showed half a
+       recommendation crossed out. Only ~~ strikes, as on the board (web/index.html pjRichSpans). iOS never strikes a run of
+       three to a hundred, so each lone ~ goes to it as a longer run than the message could hold, and is one ~ again after, in the
+       words and in any address. It stays a tilde to the reader throughout, so the bold, code and links beside it are read as
+       before (review 1: a stand-in character was not punctuation, and "~**$65k**" showed its asterisks). */
+    static func inlineMarkdown(_ s: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        let tilde: Unicode.Scalar = "~"
+        let slash: Unicode.Scalar = "\\"
+        let u: [Unicode.Scalar] = Array(s.unicodeScalars)
+        // A tilde iOS reads as a mark: not one escaped by an odd number of backslashes.
+        var live = [Bool](repeating: false, count: u.count)
+        var slashes = 0
+        var chain = 0      // the longest stretch of tildes and backslashes: no run made below can be mistaken for what was there
+        var stretch = 0
+        for i in u.indices {
+            if u[i] == tilde && slashes % 2 == 0 { live[i] = true }
+            slashes = u[i] == slash ? slashes + 1 : 0
+            stretch = (u[i] == slash || u[i] == tilde) ? stretch + 1 : 0
+            chain = max(chain, stretch)
+        }
+        var lone: Set<Int> = []
+        for i in u.indices where live[i] {
+            if i > 0 && live[i - 1] { continue }
+            if i + 1 < u.count && live[i + 1] { continue }
+            lone.insert(i)
+        }
+        // (A tilde written as an entity, &#126;, becomes one only after reading, so each "&#" counts as one more.)
+        let long = chain + 3 + (s.components(separatedBy: "&#").count - 1)
+        // Read as iOS reads it: fewer than two lone tildes (one has no partner), a message made to be slow, and one whose run
+        // would reach 100, since iOS reads tildes a hundred at a time and what is left over of a longer run can strike (review 2).
+        guard lone.count >= 2, long < 100, lone.count * long <= 100_000 else {
+            return (try? AttributedString(markdown: s, options: options)) ?? AttributedString(s)
+        }
+        var text = String.UnicodeScalarView()
+        for i in u.indices {
+            if lone.contains(i) { text.append(contentsOf: repeatElement(tilde, count: long)) } else { text.append(u[i]) }
+        }
+        guard let read = try? AttributedString(markdown: String(text), options: options) else { return AttributedString(s) }
+        // Every `long` in a run is one lone tilde; what is left over was always there.
+        func back(_ v: String) -> String {
+            var out = String.UnicodeScalarView()
+            var run = 0
+            func close() { if run > 0 { out.append(contentsOf: repeatElement(tilde, count: run / long + run % long)); run = 0 } }
+            for c in v.unicodeScalars { if c == tilde { run += 1 } else { close(); out.append(c) } }
+            close()
+            return String(out)
+        }
+        var out = AttributedString()
+        for run in read.runs {
+            var marks = run.attributes
+            if let url = marks.link { marks.link = URL(string: back(url.absoluteString)) ?? url }
+            // By code point: by character, an accent after a link or code takes the last letter out of it.
+            out.append(AttributedString(back(String(String.UnicodeScalarView(read.unicodeScalars[run.range]))), attributes: marks))
+        }
+        return out
+    }
+
     // A message's text as a bubble draws it: what iOS reads as inline Markdown, with the message's own line breaks kept,
     // and plain web links made tappable (links only: not phone numbers or dates).
     static func messageText(_ s: String) -> AttributedString {
-        var out = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+        var out = inlineMarkdown(s)
         // A Markdown link can put any address behind friendly words (a phone call, another app), so only web addresses
         // stay links; the words stay as text.
         let hidden = out.runs.compactMap { run in run.link.flatMap { isWebLink($0) ? nil : run.range } }

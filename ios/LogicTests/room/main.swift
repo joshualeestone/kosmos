@@ -2377,6 +2377,50 @@ do {
     // A cell keeps JavaScript's trim: a byte-order mark and a form feed at a cell's edge go, as in the board.
     check(Board.tableCells("|\u{FEFF} a \u{000C}| b |") == ["a", "b"], "#9619: cells trim as the board's trim() does")
 }
+section("kosmos#9490: a single tilde is a character; only ~~ strikes")
+func struck(_ a: AttributedString) -> [String] { a.runs.filter { $0.inlinePresentationIntent?.contains(.strikethrough) == true }.map { String(a[$0.range].characters) } }
+func said(_ a: AttributedString) -> String { String(a.characters) }
+func appleReads(_ s: String) -> AttributedString { (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s) }
+// The same samples web.tilde-9490.test.js reads.
+let tildes = ["at ~20% of it (~$65k) a year", "at ~20% now, \"~$65k\" later", "~20%/~$65k", "from ~20%, about $65k~ a year", "~20% ... about ~$65k", "~y~ and x~y~z"]
+for s in tildes { check(struck(Board.messageText(s)).isEmpty && said(Board.messageText(s)) == s, "plain, every tilde kept: \(s)") }
+check(tildes.filter { !struck(appleReads($0)).isEmpty }.count >= 4, "CONTROL: Apple's own reading strikes most of these, so the checks above can fail")
+check(struck(Board.messageText("it is ~~gone~~ now")) == ["gone"] && said(Board.messageText("it is ~~gone~~ now")) == "it is gone now", "~~ still strikes")
+let mixedTildes = Board.messageText("~20% and ~~gone~~ (~$65k)")
+check(struck(mixedTildes) == ["gone"] && said(mixedTildes) == "~20% and gone (~$65k)", "both in one message")
+check(said(Board.messageText("~20% to **~$65k**")) == "~20% to ~$65k" && struck(Board.messageText("~20% to **~$65k**")).isEmpty, "a tilde inside bold stays, and the bold is read")
+check(said(Board.messageText("`~/work` and `a\\~b` and \\~c")) == "~/work and a\\~b and ~c", "code keeps its words, and an escaped one is the parser's")
+let homes = Board.messageText("see https://x.com/~me and <https://x.com/~you> and [a ~b](https://x.com/~z)")
+check(Board.links(in: homes).map(\.absoluteString) == ["https://x.com/~me", "https://x.com/~you", "https://x.com/~z"] && said(homes).hasSuffix("a ~b"), "addresses keep their tildes")
+let oddTildes = "\u{E000}~a~\u{E001} e~\u{0301}x~"
+check(Array(said(Board.messageText(oddTildes)).unicodeScalars) == Array(oddTildes.unicodeScalars), "a message that holds private-use characters, or an accent on a tilde, is unchanged")
+func kinds(_ a: AttributedString) -> [String] { a.runs.map { r in var p = r.inlinePresentationIntent ?? []; p.remove(.strikethrough); return "\(p.rawValue):\(String(a[r.range].characters)):\(r.link?.absoluteString ?? "")" } }
+// Review 1: the marks beside a lone tilde are read exactly as iOS reads them when the tilde has no partner.
+for s in ["costs ~**$65k**.", "~**$65k** a year", "**(x)**~", "~_about_ 20", "_about_~", "~*(x)*", "a**~b**c", "~`code`~ no", "x <me~you@x.com> y", "[a](https://x.com/~me) b", "e\u{0301}~ x", "~5 \\~~x", "https://x.com/%EE%80%80 ~1"] {
+    let two = Board.inlineMarkdown(s + " and then ~ alone")   // a second lone tilde, so it goes the long way round
+    let apple = appleReads(s + " and then \\~ alone")         // the same words, the second one escaped: no pair to strike
+    check(!struck(apple).isEmpty || kinds(two) == kinds(apple), "beside a tilde, as iOS reads it: \(s)")
+    check(struck(two).isEmpty, "nothing struck: \(s)")
+}
+check(struck(Board.messageText("~5 \\~~x \\~~ y")).isEmpty && said(Board.messageText("~5 \\~~x \\~~ y")) == "~5 ~~x ~~ y", "an escaped tilde beside a live one does not make a pair")
+check(said(Board.messageText("~~a~b~~ ~c ~")) == "a~b ~c ~" && struck(Board.messageText("~~a~b~~ ~c ~")).joined() == "a~b", "a lone tilde inside ~~ stays in the strike")
+check(said(Board.messageText("~~~ ~a~ ~~~~ \\~~b~")) == "~~~ ~a~ ~~~~ ~~b~", "longer runs and escaped ones keep their count")
+let homeTwo = Board.messageText("[a](https://x.com/~z/~q) <https://x.com/~you> <me~you@x.com> ~ and ~")
+check(Board.links(in: homeTwo).map(\.absoluteString) == ["https://x.com/~z/~q", "https://x.com/~you"] && said(homeTwo) == "a https://x.com/~you me~you@x.com ~ and ~", "addresses in a message with lone tildes, and an email one: \(said(homeTwo)) \(Board.links(in: homeTwo))")
+check(Board.links(in: Board.inlineMarkdown("[x](https://y.z/~q)\u{0301} ~ ~")).map(\.absoluteString) == ["https://y.z/~q"], "an accent right after a link does not take the link away")
+check(struck(Board.messageText("~~old ~5 and ~6~~ new")).joined() == "old ~5 and ~6" , "a ~~ strike with single tildes inside is one strike")
+// Review 2: iOS reads tildes a hundred at a time, so a message holding that many in a row is left to it, never made worse.
+for n in [94, 96, 97, 98, 99, 198, 199, 300] {
+    let m = String(repeating: "~", count: n) + "\nat ~20% of it (~$65k) a year"
+    check(said(Board.messageText(m)).filter { $0 == "~" }.count <= n + 2, "\(n) tildes in a row: none is added")
+    check(n < 97 || Board.inlineMarkdown(m) == appleReads(m), "\(n) tildes in a row: read as iOS reads it")
+}
+check(struck(Board.messageText(String(repeating: "~", count: 96) + "\nat ~20% of it (~$65k)")).isEmpty, "CONTROL: 96 in a row, the longest handled, and nothing is struck")
+check(said(Board.messageText("~ a ~ &#126;&#126;&#126;&#126;&#126;&#126;")) == "~ a ~ ~~~~~~", "tildes written as entities keep their count")
+let slow = String(repeating: "~\\", count: 2500)
+check(said(Board.messageText(slow)).isEmpty == false, "a message made to be slow is still read")
+for s in ["plain words", "**b** `c` _d_ ~~e~~ [f](https://g.h)", "a\n\n~~b~~  c", "~~~", "~~~a~~~"] { check(Board.inlineMarkdown(s) == appleReads(s), "with no single tilde, exactly Apple's reading: \(s.replacingOccurrences(of: "\n", with: "/"))") }
+check(Board.inlineMarkdown("**b** `c` ~~e~~ ~1").runs.map(\.inlinePresentationIntent) == appleReads("**b** `c` ~~e~~ 1").runs.map(\.inlinePresentationIntent), "the other marks are read the same beside one")
 
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
