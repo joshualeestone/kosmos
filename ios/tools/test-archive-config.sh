@@ -137,19 +137,34 @@ p=""; prev=""; for a in "\$@"; do [ "\$prev" = -authenticationKeyPath ] && p="\$
 { echo "path=\$p"; echo "link=\$( [ -L "\$p" ] && echo yes || echo no )"; echo "mode=\$(stat -f %Lp "\$(dirname "\$p")")"; echo "body=\$(cat "\$p" 2>/dev/null)"; } >> "$work/keyseen"
 EOF2
 chmod +x "$work/bin2/xcodebuild"
-keyrun() {   # $1: key file; prints what the stand-in saw, then "after=<exists|gone>"
+keyrun() {   # $1: key file; $2: folder to run from (default: here); prints what the stand-in saw, then
+            # "after=<exists|gone>" for the key path and "dirafter=<exists|gone>" for its folder
   rm -f "$work/keyseen"
-  ( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin2:$PATH" ASC_KEY_PATH="$1" ASC_KEY_ID=TESTKEY123 ASC_ISSUER_ID=issuer-9693 "$here/archive.sh" --build 999999 ) >/dev/null 2>&1
+  ( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; cd "${2:-$here}" || exit 9
+    PATH="$work/bin2:$PATH" ASC_KEY_PATH="$1" ASC_KEY_ID=TESTKEY123 ASC_ISSUER_ID=issuer-9693 "$here/archive.sh" --build 999999 ) >/dev/null 2>&1
   seen=$(head -4 "$work/keyseen" 2>/dev/null); p=$(printf '%s\n' "$seen" | sed -n 's/^path=//p')
-  printf '%s\nafter=%s\n' "$seen" "$( [ -n "$p" ] && [ -e "$p" ] && echo exists || echo gone )"
+  printf '%s\nafter=%s\ndirafter=%s\n' "$seen" "$( [ -n "$p" ] && [ -e "$p" ] && echo exists || echo gone )" \
+    "$( [ -n "$p" ] && [ -e "$(dirname "$p")" ] && echo exists || echo gone )"
 }
 seen=$(keyrun "$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8")
 if printf '%s\n' "$seen" | grep -q '^path=.*/AuthKey_TESTKEY123\.p8$' && ! printf '%s\n' "$seen" | grep -q "^path=$work/keys/" \
   && printf '%s\n' "$seen" | grep -qx 'link=yes' && printf '%s\n' "$seen" | grep -qx 'mode=700' \
   && printf '%s\n' "$seen" | grep -qx 'body=KEYBODY-9693' && printf '%s\n' "$seen" | grep -qx 'after=gone' \
+  && printf '%s\n' "$seen" | grep -qx 'dirafter=gone' \
   && [ "$(cat "$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8")" = KEYBODY-9693 ]; then
   echo "PASS  a key under another name reaches the tools as a private AuthKey_<id>.p8 link, removed on exit"
 else echo "FAIL  a key under another name: $seen"; fail=1; fi
+# The same key given as a path relative to where archive.sh runs: the link must still reach it.
+seen=$(keyrun "app-store-connect-kosmos-AuthKey_TESTKEY123.p8" "$work/keys")
+if printf '%s\n' "$seen" | grep -qx 'link=yes' && printf '%s\n' "$seen" | grep -qx 'body=KEYBODY-9693' \
+  && printf '%s\n' "$seen" | grep -qx 'dirafter=gone'; then
+  echo "PASS  a relative key path reaches the tools through the link"
+else echo "FAIL  a relative key path: $seen"; fail=1; fi
+# A key ID that is not the App Store Connect form is refused before any folder or link is made.
+out=$( ( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin2:$PATH" ASC_KEY_PATH="$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" ASC_KEY_ID=../TESTKEY ASC_ISSUER_ID=issuer-9693 "$here/archive.sh" --build 999999 ) 2>&1 ); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'ASC_KEY_ID must be 10 uppercase letters or digits'; then
+  echo "PASS  a key ID that is not the App Store Connect form is refused (rc=$rc)"
+else echo "FAIL  a key ID of ../TESTKEY was not refused (rc=$rc): $out"; fail=1; fi
 # Control: a key already named AuthKey_<id>.p8 is passed as it is, with no link made (and so nothing removed).
 seen=$(keyrun "$work/keys/AuthKey_TESTKEY123.p8")
 if printf '%s\n' "$seen" | grep -qx "path=$work/keys/AuthKey_TESTKEY123.p8" && printf '%s\n' "$seen" | grep -qx 'link=no' \
