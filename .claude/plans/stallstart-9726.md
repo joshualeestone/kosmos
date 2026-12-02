@@ -8,18 +8,26 @@ On one CI job, `A11yScrollUITests.testRecordOnlyWithoutTheStallGraceAnAnimatedSt
 My first reading was this: the harness's fixed 0.08 s stall came before the animation's first frame, so the first move
 came more than personScrollAsk (0.5 s) after the ask and no window opened.
 
-That cannot produce "pins 0". pin() counts every time it moves the list back while the sample is watched. Any move up
-that was then held at the end would read pins 1 or more, which is what the without-the-fix control relies on. So the
-list never left the end at all.
+That does not fit "pins 0": a move up held at the end by pin() would count. But pin() counts only its own writes
+(review round 2), so "pins 0, moved 0" still allows a move up that something else undid: a layout, an anchoring, or a
+cancelled animation. The report alone cannot say which.
 
 ## What fits "pins 0, moved 0, short 0" (unproven)
 - The scroll had nowhere to go: its target equalled y0, because the list had no height yet or was already at the top.
 - The scroll was asked of a list that was not on screen, for example a list made again during a slow launch (each
   iteration took about 25 s), with sampleA11yDone being static.
+- The scroll moved and another writer put it back, perhaps because the ask came while the content was still being
+  sized.
 
 ## Change
-The sample's report now also carries y0, target, height, content and onscreen, read as the scroll is asked for. The
-next sighting then names its cause. The fields come before "newest shown" and "from the end", which stay last
+The sample's report now also carries:
+- y0, target, height, content and onscreen, read as the scroll is asked for;
+- moves (scrollViewDidScroll calls while watched, the list's own included), up (the highest point reached above y0)
+  and content2 (the content height at the report).
+
+The next sighting then names its cause: moves 0 means the scroll never started; moves above 0 with up above 0 and moved
+0 means something undid it; content2 different from content means the ask raced the layout. target applies only to
+the animated modes. The fields come before "newest shown" and "from the end", which stay last
 (A11yScrollUITests asserts the last word, and UIKitListArm reads "newest shown true"). The test looks words up by key,
 and none of the new keys matches an existing one. No behaviour changes; DEBUG sample code only.
 
