@@ -466,15 +466,19 @@ function sweepOldBuilds(o = {}) {
   /* Review 3: the probe walks every file of a build and the removal deletes them (Defender scans each), which on the
      board's own thread froze it for seconds. The gates above are the board's (only it knows an update is in flight); the
      walk and the removal run in a child node process, whose lines come back to this log. */
-  if (require('./live-execution').inTestRun()) return skip('not from a test (the sweep seam is the test path)');
+  if (!oldBuildsChildFn && require('./live-execution').inTestRun()) return skip('not from a test (the sweep seam is the test path)');
+  /* Slice 2 review 4: through the same child as Settings' presses, marked as running, so a press in the minute after a
+     start is refused instead of racing this sweep (and saying "nothing could be removed" about what it just took). */
+  if (oldBuilds.removing) return skip('a removal is already running');
+  oldBuilds.removing = 'start';
   try {
-    const child = require('node:child_process').execFile(process.execPath, [require.resolve('./win32oldbuilds'), '--sweep'],
-      { windowsHide: true, timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
-        for (const line of String(stdout || '').split(/\r?\n/)) if (line.trim()) log(line.trim());
-        if (err) log('the sweep did not finish (' + (err.code || err.signal || 'unknown') + ')');
-      });
-    if (child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(params)); }
-  } catch (e) { return skip('the sweep could not start (' + ((e && e.code) || 'unknown') + ')'); }
+    oldBuildsChild('--sweep', params, (stdout, err) => {
+      for (const line of String(stdout || '').split(/\r?\n/)) if (line.trim()) log(line.trim());
+      if (err) log('the sweep did not finish (' + (err.code || err.signal || 'unknown') + ')');
+      oldBuilds.removing = null;
+      oldBuilds.at = 0; oldBuilds.answer = null;   // what Settings shows follows the folders
+    });
+  } catch (e) { oldBuilds.removing = null; return skip('the sweep could not start (' + ((e && e.code) || 'unknown') + ')'); }
   return { started: true };
 }
 
@@ -541,7 +545,9 @@ function oldBuildsState(o = {}) {
  */
 function removeOldBuilds(which, expect, o = {}) {
   if (which !== 'old' && which !== 'rollback') return { refused: 'Kosmos did not understand which builds to remove.' };
-  if (oldBuilds.removing || oldBuilds.measuring) return { refused: 'Kosmos is still looking at its old versions. Try again in a moment.' };
+  /* Review 4: each busy state says what is actually running. */
+  if (oldBuilds.removing) return { refused: 'Kosmos is already removing old versions. Try again when it has finished.' };
+  if (oldBuilds.measuring) return { refused: 'Kosmos is still looking at its old versions. Try again in a moment.' };
   /* Review 1: a refused press means the row the person saw was wrong; the next read measures again. */
   const refuse = (sentence) => { oldBuilds.at = 0; return { refused: sentence }; };
   const g = oldBuildsParams(o);
