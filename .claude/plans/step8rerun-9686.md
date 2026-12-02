@@ -72,7 +72,10 @@ release.sh's steps 9 to 11 reds until the copy follows it.
 The frozen tree is release_freeze at the manifest's `app.commit` (fetched if this checkout lacks it),
 removed on every exit. The connector, native-app and Secure Enclave sums are taken from the kept
 tarball the same way release.sh takes them from the one it built. Staging pkg: Kosmos-staging.pkg's
-inputs must be the frozen tree's before the deploy, since 9c would refuse otherwise. Then 9 (verify-served.sh, prod pointer unchanged on staging), 9b, 9c (Kosmos.pkg
+inputs must be the frozen tree's, and its bytes the ones the staging pointer's pkg_sha256 names
+(kosmos#8172), before the deploy, since step 9 would refuse otherwise. The export's copy of the kept
+tarball is hashed again against the sha checked at the start, and the landed check reads the export's
+.sha256, so the bytes that deploy are the bytes that were verified. Then 9 (verify-served.sh, prod pointer unchanged on staging), 9b, 9c (Kosmos.pkg
 unchanged on staging), 9d, 9e, 10, 11, and the staging hand-off text.
 
 ## On failure (card item 5)
@@ -96,7 +99,8 @@ finished release. The checks, each with a control that can fail:
   record line, tampered tarball, wrong folder name, pointer moved on, prod cut, frozen, manifest names
   another build, Linux pointer without a pair, half a Linux pair, Linux pointer names another build,
   another build served, Download pkg moved, staging pkg from another tree, a promote between retries,
-  a cut running, a leftover tarball of another version, an older tarball the host serves other bytes for.
+  a cut running, a rightly named folder not beside the site, a staging pkg the pointer does not name,
+  a leftover tarball of another version, an older tarball the host serves other bytes for.
 - the names steps 9-11 need are checked at run time BEFORE the test seam, so every test run checks them.
   The seam takes two variables (KOSMOS_STEP8_RERUN_TEST=1 and ..._STOP=after-deploy).
 Mutations measured red: the log check, the pair check, the staging-pkg check, the served check, the pkg
