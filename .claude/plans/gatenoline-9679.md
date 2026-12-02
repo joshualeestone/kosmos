@@ -11,8 +11,8 @@ port wrong (8444) there was no answer for 20 s.
 - The wait loop still breaks on a "tunnel up" line. Without one, it visits the gate URL every 2 s (5 s limit each) until
   the attempt timeout. A 200 with the connector's session page title proves dial, auth and serve.
 - The serve step still visits after (20 s), unchanged.
-- At the deadline with no ended session: "FAIL at dial, auth or serve", not a guessed step; if a visit got a 200 that
-  was another page, "FAIL at serve".
+- At the deadline with no ended session: "FAIL at dial, auth or serve", not a guessed step; if the LAST visit got a 200
+  that was another page, "FAIL at serve". A connector that exits with no ended session: "FAIL at ticket, dial or auth".
 - `visit()` holds the curl call used by both.
 
 ## Ruled (Baron 05:30, Splinter's conditions)

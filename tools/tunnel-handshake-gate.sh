@@ -339,8 +339,8 @@ attempt() {
   [ -n "$RELAY_CA" ] && args+=(--tunnel-ca "$RELAY_CA")
   say "attempt $N ($2): connector $(shasum -a 256 "$1" | cut -c1-12) -> coordinator $COORD, relay $RELAY, as $ADDRESS"
   # kosmos#9679: a visit below can show this connector is up, so the session page must not already be answering before
-  # it starts (the relay still serving the last attempt's tunnel). Wait up to 10 s for it to go; past that this run
-  # cannot tell one connector from another.
+  # it starts (the relay still serving the last attempt's tunnel). Up to 10 tries, a second apart (each visit up to 5 s);
+  # the first that does not get the session page ends the wait. Past them this run cannot tell one connector from another.
   local gone="" waited=""
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if visit "$WORK/a$N/before.html" 5 && [ "$VCODE" = 200 ] && grep -q '<title>Kosmos+</title>' "$WORK/a$N/before.html"; then
@@ -375,13 +375,21 @@ attempt() {
       if visit "$WORK/a$N/probe.html" 5 && [ "$VCODE" = 200 ]; then
         if grep -q '<title>Kosmos+</title>' "$WORK/a$N/probe.html"; then
           kill -0 "$PID" 2>/dev/null && { upby=visit; break; }
+          seen=reached   # the page answered, but this connector had exited by then
         else seen=wrongpage; fi   # the LAST visit got a 200 that is not the session page
       fi
     fi
     if ! kill -0 "$PID" 2>/dev/null; then
       # Exited. The log is read again (its last lines may have landed after the read above), and
       # the last ended session, if any, names the step, as at the deadline.
-      classify "$(sed 's/\x1b\[[0-9;]*m//g' "$log" 2>/dev/null)" "" "the connector exited before the tunnel came up" " (then the connector exited)"
+      plain="$(sed 's/\x1b\[[0-9;]*m//g' "$log" 2>/dev/null)"
+      classify "$plain" "" "the connector exited before the tunnel came up" " (then the connector exited)"
+      # kosmos#9679: with no ended session in its log the step is not known (a #889 connector writes no other line), so
+      # it is not guessed; one that died just after a visit reached its page is said so.
+      if [ "$STEP" = dial-auth ] && ! printf '%s' "$plain" | grep -q 'session ended'; then
+        STEP="ticket, dial or auth"
+        [ "$seen" = reached ] && { STEP=serve; WHY="the connector exited just after a visit reached its session page"; }
+      fi
       stop_connector; return 1
     fi
     if [ "$(date +%s)" -ge "$deadline" ]; then

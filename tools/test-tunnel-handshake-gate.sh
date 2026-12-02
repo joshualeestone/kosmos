@@ -152,7 +152,7 @@ run "control: tunnel up and the session page -> PASS"                0 "tunnel-g
 # A broken build: fails twice around a control that passes.
 run "no relay ticket, control passes -> FAIL at ticket"              1 "FAIL at ticket"                     "ticket"        "up"
 run "relay TLS refused, control passes -> FAIL at dial-auth"         1 "FAIL at dial-auth: the relay session" "auth"        "up"
-run "the connector exits, control passes -> FAIL at dial-auth"       1 "the connector exited"               "exits"         "up"
+run "the connector exits, control passes -> FAIL, step not guessed"  1 "FAIL at ticket, dial or auth: the connector exited" "exits" "up"
 # #5907: these two are the deadline paths, waiting out the whole timeout on each attempt, so they get 3 s, not run()'s 6
 # (the last --timeout wins in the gate's parser). The gate counts whole seconds, so this is about 2 to 3 s; their
 # control comes up at once.
@@ -160,15 +160,15 @@ run "no tunnel up in time, control passes -> FAIL, step not guessed" 1 "FAIL at 
 # kosmos#9679 (0.8.42's held promote): a connector with no "tunnel up" line is proved up by a visit, and one that
 # never serves the session page still FAILS.
 run "no tunnel up line, the session page serves -> PASS by a visit"  0 "a visit reached the session page"   "quietup"       "up"
-run "no line and the wrong page -> FAIL at serve"                    1 "FAIL at serve: a visitor got HTTP 200" "quietwrong"  "up"   --timeout 6
+run "no line and the wrong page -> FAIL at serve"                    1 "FAIL at serve: a visitor got HTTP 200" "quietwrong"  "up"   --timeout 3
 run "no line on either connector, the control runs -> PASS on a RETRY" 0 "PASS (on a RETRY"                  "exits quietup" "quietup"
 # A silent candidate still fails around a quiet control. (The harness drops a page with the stub that wrote it, so this
 # row checks the harness model and the wording; the gate's own guard against a page left behind is run_linger below.)
-run "silent candidate around a quiet control -> FAIL at dial, auth or serve" 1 "FAIL at dial, auth or serve" "silent"  "quietup" --timeout 6
+run "silent candidate around a quiet control -> FAIL at dial, auth or serve" 1 "FAIL at dial, auth or serve" "silent"  "quietup" --timeout 3
 # kosmos#9679 round 2: a session page already answering before a connector starts (another live process wrote it)
 # means a visit cannot tell which connector is up: CANNOT TELL, never a PASS.
 # #6710: a bounded wait, not a `sleep`, so a stray `pkill -f sleep` cannot end it mid-row.
-run_linger() {  # <seconds the page outlives its writer> <want exit> <want text> <label>
+run_linger() {  # <seconds the page's writer lives> <want exit> <want text> <label>
   perl -e "select(undef, undef, undef, $1)" & LINGER=$!
   printf '%s\n' quietup > "$W/cand.mode"; rm -f "$W/cand.mode.n"; printf '%s\n' up > "$W/ctl.mode"; rm -f "$W/ctl.mode.n"
   echo "ok $LINGER" > "$W/mode"
