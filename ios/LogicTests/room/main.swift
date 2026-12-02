@@ -2332,11 +2332,11 @@ do {
     check(Board.messageSpoken("plain | words") == "plain | words", "#9619: a message with no table is read as written")
     let chatSource = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
     check(chatSource.contains("\": \" + Board.messageSpoken(text)"), "#9619: every chat bubble's spoken label (a pending one too) goes through messageSpoken")
-    check(chatSource.contains("MessageBody(text: text, room: room)"), "#9619 review 2: the chat bubble draws through MessageBody")
+    check(chatSource.contains("MessageBody(text: text, room: room"), "#9619 review 2: the chat bubble draws through MessageBody")
     // Review 3: a file bubble's words and a choices bubble's question draw tables too.
     for f in ["ChatFiles.swift", "ChatChoices.swift"] {
         let src = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/" + f), encoding: .utf8)) ?? ""
-        check(src.contains("MessageBody(text: text)") && !src.contains("BubbleText.formatted("), "#9619 review 3: \(f) draws through MessageBody")
+        check(src.contains("MessageBody(text: text") && !src.contains("BubbleText.formatted("), "#9619 review 3: \(f) draws through MessageBody")
     }
     let roomSrc = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
     check(roomSrc.contains("faded: true, room: true)"), "#9619 review 3: a room post on its way parses as a room post")
@@ -2392,8 +2392,8 @@ do {
     check(chatSrc7.contains("Board.tableSpoken(drawn, cell: { $0 })") && !chatSrc7.contains("Board.messageLinks($0)"),
           "#9619 review 7: the table reads each cell once (drawing, links and words from one reading)")
     let taskSrc = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/TaskPageView.swift"), encoding: .utf8)) ?? ""
-    check(taskSrc.contains("MessageBody(text: detail)") && !taskSrc.contains("Text(Board.messageText(detail))"), "#9619 review 4: a task's detail draws tables")
-    check(chatSource.contains("MessageTableView(table: t, format: prose)"), "#9619 review 4: a table's cells use the bubble's prose reader (a room's mentions)")
+    check(taskSrc.contains("MessageBody(text: detail") && !taskSrc.contains("Text(Board.messageText(detail))"), "#9619 review 4: a task's detail draws tables")
+    check(chatSource.contains("MessageTableView(table: t, format: prose"), "#9619 review 4: a table's cells use the bubble's prose reader (a room's mentions)")
     check(bubbleSource.contains("names: mentionNames) }, room: true)"), "#9619 review 2: a room post reads its fences as a room does")
     check(Board.tableSpoken(Board.MessageTable(header: ["Agent", "", "Red"], aligns: [.unset, .unset, .unset], rows: []))
           == "Table: Agent, Red", "#9619 review 2: an empty header is not read as an empty item")
@@ -2471,6 +2471,8 @@ do {
     check(six.reduce(0, +) > 300, "#9696: and that table is wider than the bubble, so it scrolls")
     check(w([], 200, [], 300) == [], "#9696: no columns, no widths")
     check(w([300, 300], 200, [], 200) == [100, 100], "#9696: a missing floor counts as none")
+    check(Board.tableBudget(paneWidth: 430, share: 1, inset: 16) == 398, "#9696: a full-width page gives the pane less its own inset")
+    check(Board.tableBudget(paneWidth: 430, share: Board.cardShare) > budget, "#9696: a card's wider share gives a table more room")
     check(Board.tableBudget(paneWidth: 10) == 0, "#9696: a pane narrower than the inset gives no budget, never a negative one")
     // Every case: never wider than capped, never under min(capped, floor), fits whenever the floors allow, and narrows
     // no more than it must (the level is rounded down to a whole point, so at most a point a column short of the budget).

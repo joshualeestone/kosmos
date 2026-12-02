@@ -3486,7 +3486,7 @@ struct BubbleText: View {
     var room = false   // kosmos#9619: a room post on its way reads its fences as the room's row will
 
     var body: some View {
-        MessageBody(text: text, room: room)   // kosmos#9619: a table draws as a table; any other message is the one Text it was
+        MessageBody(text: text, room: room, tableShare: Double(widthShare))   // kosmos#9619: a table draws as a table; any other message is the one Text it was
             .font(.body)
             .foregroundColor(Palette.primary.opacity(faded ? 0.6 : 1))
             .tint(Palette.link)
@@ -3515,6 +3515,9 @@ struct MessageBody: View {
     let text: String
     var prose: (String) -> AttributedString = { Board.messageTextKept($0) }   // kosmos#9639: kept by text
     var room = false   // a room post reads its fences as the board's pjBody does (Board.messageBlocks)
+    // kosmos#9696: the share of the pane, and the inset on each side, of what this sits in, for a table's width budget.
+    var tableShare = Board.bubbleShare
+    var tableInset = Board.bubbleInset
 
     var body: some View {
         let blocks = Board.messageBlocks(text, room: room)
@@ -3525,7 +3528,7 @@ struct MessageBody: View {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                     switch block {
                     case .text(let s): Text(prose(s))
-                    case .table(let t): MessageTableView(table: t, format: prose)   // review 4: a room's cells mark mentions too
+                    case .table(let t): MessageTableView(table: t, format: prose, share: tableShare, inset: tableInset)   // review 4: a room's cells mark mentions too
                     }
                 }
             }
@@ -3546,6 +3549,8 @@ struct MessageTableView: View {
     let table: Board.MessageTable
     // How a cell's text is drawn: the bubble's own prose reader, so a room's cells mark mentions as the board's do.
     var format: (String) -> AttributedString = { Board.messageTextKept($0) }
+    var share = Board.bubbleShare   // kosmos#9696: of what the table sits in (MessageBody's tableShare)
+    var inset = Board.bubbleInset
     // 200 pt at the default text size, growing with it (review 4), so the largest sizes are not a few letters a line.
     // It reads the text size, never the offered width, so a row's height still depends only on its cells.
     @ScaledMetric(relativeTo: .body) private var columnCap: CGFloat = 200
@@ -3562,12 +3567,12 @@ struct MessageTableView: View {
         let drawn = Board.MessageTable(header: head.map { String($0.characters) }, aligns: table.aligns,
                                        rows: rows.map { $0.map { String($0.characters) } })
         let links = (head + rows.flatMap { $0 }).flatMap { Board.links(in: $0) }
-        let floors = columnFloors(drawn)
+        let floors = columnFloors(table, drawn: drawn)
         // Review 2: a horizontal ScrollView takes all the width it is offered, so on its own a narrow table stretched its
         // bubble to full width. FitWidth gives it the table's own width, or the offered width when the table is wider.
         return FitWidth { ScrollView(.horizontal, showsIndicators: true) {
             TableCellsLayout(columns: max(1, head.count), cap: columnCap, floors: floors,
-                             budget: CGFloat(Board.tableBudget(paneWidth: Double(paneWidth)))) {
+                             budget: CGFloat(Board.tableBudget(paneWidth: Double(paneWidth), share: share, inset: inset))) {
                 ForEach(head.indices, id: \.self) { k in cell(head[k], column: k, header: true) }
                 ForEach(rows.indices, id: \.self) { r in
                     ForEach(rows[r].indices, id: \.self) { k in cell(rows[r][k], column: k, header: false) }
@@ -3586,18 +3591,41 @@ struct MessageTableView: View {
         }
     }
 
-    // kosmos#9696: each column's floor, columnFloor or its longest word with the cell's side padding, whichever is wider,
-    // so narrowing a column wraps between words. Measured from the text and the text size only, never from a layout.
-    private func columnFloors(_ t: Board.MessageTable) -> [CGFloat] {
+    // kosmos#9696: each column's floor: columnFloor, or its longest word plus the cell's side padding when that is wider,
+    // so narrowing a column wraps between words. A word is measured in each font its cell may draw it in (monospaced for a
+    // code span, semibold in the header or with bold markers), plus wordSlack. The word part stops at wordFloorShare of
+    // columnCap, so text with no spaces (Chinese, Japanese, a long URL) cannot hold its column wide. Read from the text and
+    // the text size only, never from a layout, and kept by both.
+    private func columnFloors(_ raw: Board.MessageTable, drawn t: Board.MessageTable) -> [CGFloat] {
+        let key = "\(bodySize)\u{1F}" + ([t.header] + t.rows + [raw.header] + raw.rows).map { $0.joined(separator: "\u{1F}") }.joined(separator: "\u{1E}")
+        if let hit = Self.keptFloors.object(forKey: key as NSString) as? [CGFloat], hit.count == t.header.count { return hit }
         let plain = UIFont.systemFont(ofSize: bodySize), bold = UIFont.systemFont(ofSize: bodySize, weight: .semibold)
-        func longest(_ s: String, _ font: UIFont) -> CGFloat {
-            s.split(whereSeparator: { $0.isWhitespace }).map { ceil((String($0) as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
+        let code = UIFont.monospacedSystemFont(ofSize: bodySize, weight: .regular)
+        func font(_ rawCell: String, header: Bool) -> [UIFont] {
+            var fonts = [header ? bold : plain]
+            if !header && (rawCell.contains("**") || rawCell.contains("__")) { fonts.append(bold) }
+            if rawCell.contains("`") { fonts.append(code) }
+            return fonts
         }
-        return t.header.indices.map { k in
-            let words = max(longest(t.header[k], bold), t.rows.map { k < $0.count ? longest($0[k], plain) : 0 }.max() ?? 0)
-            return max(columnFloor, words + 2 * cellInset)
+        func longest(_ s: String, _ fonts: [UIFont]) -> CGFloat {
+            s.split(whereSeparator: { $0.isWhitespace }).map { word in
+                fonts.map { ceil((String(word) as NSString).size(withAttributes: [.font: $0]).width) }.max() ?? 0
+            }.max() ?? 0
         }
+        func rawCell(_ row: [String]?, _ k: Int) -> String { guard let row, k < row.count else { return "" }; return row[k] }
+        let out: [CGFloat] = t.header.indices.map { k in
+            var words = longest(t.header[k], font(rawCell(raw.header, k), header: true))
+            for r in t.rows.indices where k < t.rows[r].count {
+                words = max(words, longest(t.rows[r][k], font(rawCell(r < raw.rows.count ? raw.rows[r] : nil, k), header: false)))
+            }
+            return max(columnFloor, min(words + wordSlack, columnCap * Self.wordFloorShare) + 2 * cellInset)
+        }
+        Self.keptFloors.setObject(out as NSArray, forKey: key as NSString)
+        return out
     }
+    private let wordSlack: CGFloat = 2              // what a measured word may differ from the drawn one by
+    private static let wordFloorShare: CGFloat = 0.6  // of columnCap: the widest a word holds its column
+    private static let keptFloors: NSCache<NSString, NSArray> = { let c = NSCache<NSString, NSArray>(); c.countLimit = 200; return c }()
 
     private func cell(_ text: AttributedString, column: Int, header: Bool) -> some View {
         let align = column < table.aligns.count ? table.aligns[column] : .unset

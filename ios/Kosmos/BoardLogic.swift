@@ -4225,15 +4225,18 @@ extension Board {
         return found ? blocks : [.text(s)]
     }
 
-    // kosmos#9696: the narrowest share of the pane a message bubble is given (a chat bubble at ordinary text sizes, a room
-    // post always), and the space inside a bubble on each side of its words (#7347). The bubbles use these, and so does
-    // tableBudget, so the budget moves with them.
+    // kosmos#9696: the share of the pane a chat bubble at ordinary text sizes and a room post are given, and the space
+    // inside a bubble on each side of its words (#7347).
     static let bubbleShare = 0.78
     static let bubbleInset = 14.0
+    // The least share of the pane a card with buttons or files in it (AgentBubbleBackground, FilesBubbleBackground) takes.
+    static let cardShare = 0.85
 
-    // kosmos#9696: an estimate of the width a bubble gives a table: the narrowest bubble less its inset on both sides.
-    // A table inside something narrower (a card inside a bubble, the task page) is given less, and scrolls by the difference.
-    static func tableBudget(paneWidth: Double) -> Double { max(0, paneWidth * bubbleShare - 2 * bubbleInset) }
+    // kosmos#9696: an estimate of the width a table is given: `share` of the pane less `inset` on both sides. The caller
+    // names the share and inset of what the table sits in (MessageBody's tableShare and tableInset).
+    static func tableBudget(paneWidth: Double, share: Double = bubbleShare, inset: Double = bubbleInset) -> Double {
+        max(0, paneWidth * share - 2 * inset)
+    }
 
     // kosmos#9696 (Josh, build 79): a table's column widths in a bubble. `natural` is each column's widest cell, `cap` the
     // most any column takes, `floors` the least each column is narrowed to (its longest word, so words are not split), and

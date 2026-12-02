@@ -18,7 +18,7 @@ struct QuestionBubble: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            MessageBody(text: text).font(.body).foregroundColor(Palette.primary).tint(Palette.link)   // kosmos#9619
+            MessageBody(text: text, tableShare: Double(max(widthShare, CGFloat(Board.cardShare)))).font(.body).foregroundColor(Palette.primary).tint(Palette.link)   // kosmos#9619, #9696: the card's own width
             ChoiceButtons(options: options, state: state, groupLabel: "Choices", press: press)
             ChoiceNote(state: state)
         }
@@ -230,7 +230,7 @@ struct AgentBubbleBackground: ViewModifier {
             .padding(.vertical, 10).padding(.horizontal, CGFloat(Board.bubbleInset))   // kosmos#7347
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.agentBubble))
             .overlay(PressedBubbleMark())   // kosmos#7419 build 11: the bubble itself, before its width frame
-            .frame(maxWidth: paneWidth * max(widthShare, 0.85), alignment: .leading)
+            .frame(maxWidth: paneWidth * max(widthShare, CGFloat(Board.cardShare)), alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
