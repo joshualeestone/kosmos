@@ -399,7 +399,7 @@ final class SignInModel: ObservableObject {
     func startSignUp() {
         guard !fixedEmail else { return }
         client?.cancelPasskey()
-        attempt += 1; busy = false; code = ""; error = nil; agreement = SignUp.Agreement(); step = .signUp
+        attempt += 1; busy = false; code = ""; error = nil; agreement = SignUp.Agreement(); companyURL = nil; step = .signUp
     }
 
     /// Back to signing in, keeping the address typed.
@@ -423,7 +423,9 @@ final class SignInModel: ObservableObject {
         let typed = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy else { return }
         guard SignIn.looksLikeEmail(typed) else { error = "That does not look like an email address."; return }
-        guard agreement.agreed else { error = SignUp.mustAgree; return }
+        // The tick is asked before the first code. A resend from the code step carries no terms (start takes none; verify
+        // checks the tick), so it is never refused for an unticked box, after a move included.
+        guard agreement.agreed || step == .signUpCode(email: typed) else { error = SignUp.mustAgree; return }
         guard let client else { return }
         attempt += 1; let mine = attempt
         busy = true; error = nil

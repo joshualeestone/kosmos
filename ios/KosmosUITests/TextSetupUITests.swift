@@ -54,7 +54,7 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertTrue(field.exists, "no code field")
         field.tap(); field.typeText("1")
         XCTAssertTrue(moved.waitForNonExistence(timeout: 5), "typing did not clear the moved sentence")
-        XCTAssertTrue(app.buttons["Agree to the terms"].exists, "the box went with the sentence")
+        XCTAssertTrue(app.buttons["Agree to the terms"].exists, "the box was removed with the sentence")
     }
 
     func testTextsOpenTheNumberScreen() {
