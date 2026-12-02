@@ -1080,7 +1080,11 @@ test('#5317 review 3: when the new day\'s mark cannot be saved, the day before i
 });
 
 test('kosmos#9652: a test\'s leftover profile (a temp folder that is gone) is not a name; real agents still are', () => {
-  const gone = nodePath.join(os.tmpdir(), 'aw-discover-gone-' + process.pid, 'work', 'kept');   // never created
+  // Off Windows the temp roots are a fixed list and never follow TMPDIR, so the fixtures sit under a literal /tmp:
+  // built from os.tmpdir(), a runner with its own TMPDIR would make both arms below test nothing (round 4).
+  const tmpBase = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+  assert.ok(feedbacksend.leftoverRoots().includes(tmpBase), 'PRECONDITION: the fixtures sit under a temp root');
+  const gone = nodePath.join(tmpBase, 'aw-discover-gone-' + process.pid, 'work', 'kept');   // never created
   store.writeProfile('kept', { displayName: 'Kept', dir: gone });
   store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: nodePath.resolve('/opt/kosmos-test-absent/quibblebot') });
   const body = 'the default chat list kept going blank, and Zorptastic saw it.';
@@ -1089,9 +1093,11 @@ test('kosmos#9652: a test\'s leftover profile (a temp folder that is gone) is no
   assert.ok(!out.includes('Zorptastic'), 'CONTROL: a real agent\'s name is still redacted: ' + out);
 
   // CONTROL: the same name with a temp folder that still exists is still treated as a name.
-  const live = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-9652-live-'));
-  store.writeProfile('kept', { displayName: 'Kept', dir: live });
-  assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a live temp-folder agent lost its redaction');
+  const live = fs.mkdtempSync(nodePath.join(tmpBase, 'kosmos-9652-live-'));
+  try {
+    store.writeProfile('kept', { displayName: 'Kept', dir: live });
+    assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a live temp-folder agent lost its redaction');
+  } finally { fs.rmSync(live, { recursive: true, force: true }); }
   // CONTROL: a folder that is gone but was never a temp folder (a removed agent) keeps its redaction too.
   store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.resolve('/opt/kosmos-test-absent/kept') });
   assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a removed agent outside the temp folder lost its redaction');
