@@ -3558,7 +3558,7 @@ struct MessageTableView: View {
     // kosmos#9696: the narrowest a column is made to fit the bubble, growing with the text size: a few short words a line.
     @ScaledMetric(relativeTo: .body) private var columnFloor: CGFloat = 72
     // kosmos#9696: the body text's point size at the reader's text size, to measure a column's longest word with.
-    @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 17
+    @Environment(\.dynamicTypeSize) private var typeSize   // kosmos#9696: which body font to measure words in
     private let cellInset: CGFloat = 8   // a cell's space on each side of its words
 
     var body: some View {
@@ -3592,42 +3592,44 @@ struct MessageTableView: View {
         }
     }
 
-    // kosmos#9696: each column's floor: columnFloor, or its longest word plus the cell's side padding when that is wider,
-    // so narrowing a column wraps between words. A word is measured in each font its cell may draw it in (semibold in the
-    // header, bold where the cell has bold markers, monospaced where it has a code span; each a step heavier with Bold
-    // Text on), plus wordSlack. The word part stops at wordFloorShare of columnCap, so text with no spaces (Chinese,
-    // Japanese, a long URL) cannot hold its column wide. Read from the text, the text size and Bold Text only, never from a
-    // layout, and kept in keptFloors by all three.
+    // kosmos#9696: each column's floor (Board.tableColumnFloors), its words measured in the fonts SwiftUI draws them in:
+    // the body size for the reader's text size, each weight a step heavier with Bold Text on. Kept by the table's text,
+    // the text size and Bold Text, so a redraw does not measure again.
     private func columnFloors(_ raw: Board.MessageTable, drawn t: Board.MessageTable) -> [CGFloat] {
         let heavier = legibility == .bold
-        let key = "\(bodySize)\(heavier ? "b" : "")\u{1F}" + ([t.header] + t.rows + [raw.header] + raw.rows).map { $0.joined(separator: "\u{1F}") }.joined(separator: "\u{1E}")
+        let key = "\(typeSize)\(heavier ? "b" : "")\u{1F}" + ([t.header] + t.rows + [raw.header] + raw.rows).map { $0.joined(separator: "\u{1F}") }.joined(separator: "\u{1E}")
         if let hit = Self.keptFloors.object(forKey: key as NSString) as? [CGFloat], hit.count == t.header.count { return hit }
-        // With Bold Text on, SwiftUI draws each weight a step heavier; UIFont.systemFont does not, so the step is taken here.
-        let regular: UIFont.Weight = heavier ? .semibold : .regular, semibold: UIFont.Weight = heavier ? .bold : .semibold
-        let plain = UIFont.systemFont(ofSize: bodySize, weight: regular), bold = UIFont.systemFont(ofSize: bodySize, weight: semibold)
-        let strong = UIFont.systemFont(ofSize: bodySize, weight: heavier ? .heavy : .bold)   // inside bold markers
-        let code = UIFont.monospacedSystemFont(ofSize: bodySize, weight: regular)
-        func font(_ rawCell: String, header: Bool) -> [UIFont] {
-            var fonts = [header ? bold : plain]
-            if rawCell.contains("**") || rawCell.contains("__") { fonts.append(strong) }
-            if rawCell.contains("`") { fonts.append(code) }
-            return fonts
-        }
-        func longest(_ s: String, _ fonts: [UIFont]) -> CGFloat {
-            s.split(whereSeparator: { $0.isWhitespace }).map { word in
-                fonts.map { ceil((String(word) as NSString).size(withAttributes: [.font: $0]).width) }.max() ?? 0
-            }.max() ?? 0
-        }
-        func rawCell(_ row: [String]?, _ k: Int) -> String { guard let row, k < row.count else { return "" }; return row[k] }
-        let out: [CGFloat] = t.header.indices.map { k in
-            var words = longest(t.header[k], font(rawCell(raw.header, k), header: true))
-            for r in t.rows.indices where k < t.rows[r].count {
-                words = max(words, longest(t.rows[r][k], font(rawCell(r < raw.rows.count ? raw.rows[r] : nil, k), header: false)))
-            }
-            return max(columnFloor, min(words + wordSlack, columnCap * Self.wordFloorShare) + 2 * cellInset)
-        }
+        let size = UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: Self.category(typeSize))).pointSize
+        let fonts: [Board.TableWordStyle: UIFont] = [
+            .regular: .systemFont(ofSize: size, weight: heavier ? .semibold : .regular),
+            .semibold: .systemFont(ofSize: size, weight: heavier ? .bold : .semibold),
+            .strong: .systemFont(ofSize: size, weight: heavier ? .heavy : .bold),
+            .code: .monospacedSystemFont(ofSize: size, weight: heavier ? .semibold : .regular),
+        ]
+        let out = Board.tableColumnFloors(drawn: t, raw: raw, measure: { word, style in
+            Double(ceil((word as NSString).size(withAttributes: [.font: fonts[style] ?? UIFont.systemFont(ofSize: size)]).width))
+        }, floor: Double(columnFloor), wordCap: Double(columnCap * Self.wordFloorShare), inset: Double(cellInset), slack: Double(wordSlack))
+            .map { CGFloat($0) }
         Self.keptFloors.setObject(out as NSArray, forKey: key as NSString)
         return out
+    }
+    // The text size SwiftUI is drawing at, as UIKit names it, to ask UIKit for the same body font.
+    static func category(_ size: DynamicTypeSize) -> UIContentSizeCategory {
+        switch size {
+        case .xSmall: return .extraSmall
+        case .small: return .small
+        case .medium: return .medium
+        case .large: return .large
+        case .xLarge: return .extraLarge
+        case .xxLarge: return .extraExtraLarge
+        case .xxxLarge: return .extraExtraExtraLarge
+        case .accessibility1: return .accessibilityMedium
+        case .accessibility2: return .accessibilityLarge
+        case .accessibility3: return .accessibilityExtraLarge
+        case .accessibility4: return .accessibilityExtraExtraLarge
+        case .accessibility5: return .accessibilityExtraExtraExtraLarge
+        @unknown default: return .large
+        }
     }
     private let wordSlack: CGFloat = 2              // what a measured word may differ from the drawn one by
     private static let wordFloorShare: CGFloat = 0.6  // of columnCap: the widest a word holds its column

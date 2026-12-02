@@ -12,15 +12,18 @@ Fit first, scroll last.
   column above one common level is brought down to it, the level being the highest at which the table fits (found by
   halving, then rounded down to a whole point); no column below its own floor. When the floors alone are wider than
   the budget the table is wider than the bubble and still scrolls.
-- Per-column floor = max(72 pt scaled, min(longest word + 2 pt, 0.6 x columnCap) + the cell's side padding), the word
-  measured with UIFont at the body size for the reader's text size, in each font the cell may draw it in (semibold for
-  the header or bold markers, monospaced for a code span). Iteration 1 (W1) added the word floor; iteration 2 capped it
-  so unspaced text (CJK, a URL) cannot pin a column, added the fonts and the slack, and keeps the floors in an NSCache
-  by text and text size so redraws do not measure again.
+- Per-column floor: `Board.tableColumnFloors(drawn:raw:measure:floor:wordCap:inset:slack:)` (pure, tested with a
+  fixed-width measure): max(72 pt scaled, min(longest word + 2 pt, 0.6 x columnCap) + the cell's side padding). Each
+  word is measured in each style its cell may draw it in (semibold header, bold markers, code span). The view measures
+  with UIFont at the body point size UIKit gives for the reader's DynamicTypeSize, each weight a step heavier with Bold
+  Text on, and keeps the floors in an NSCache by text, text size and Bold Text. History: iteration 1 added the word
+  floor, iteration 2 the cap, styles, slack and cache, iteration 3 Bold Text and bold-at-bold, iteration 4 the real body
+  size and the move into BoardLogic so it is tested.
 - `Board.tableBudget(paneWidth:share:inset:)` = share x pane - 2 x inset. `MessageBody` takes `tableShare` and
   `tableInset` from what it sits in: a chat bubble passes its widthShare (0.78, or 0.85 at accessibility sizes), a room
   post the default `Board.bubbleShare`, the choices and file cards `max(widthShare, Board.cardShare)`, the task page 1
-  with a 16 pt inset (iteration 2). `bubbleShare`, `bubbleInset` and `cardShare` are named once in BoardLogic.
+  with a 16 pt inset (iteration 2; iteration 4 put the task page's scroll view under measuresPaneWidth so two panes give
+  the page's own width). `bubbleShare`, `bubbleInset` and `cardShare` are named once in BoardLogic.
 - TableCellsLayout takes `floors` and `budget`; the budget comes from `\.paneWidth`, never the offered width, so #9619's
   rule (a row's height is the same on every layout pass, Angel m8085, #7420) still holds.
 - A table that scrolls flashes its indicator each time it comes into view (iOS 17+, `scrollIndicatorsFlash(onAppear:)`;
@@ -30,9 +33,7 @@ Fit first, scroll last.
 - Wrapping to the offered width (GeometryReader / ViewThatFits): breaks #9619's stable-height rule and is the #7420 shape.
 - Shrinking text (minimumScaleFactor): unreadable cells at the sizes where this bites.
 - A trailing fade overlay as the scroll cue: it stays when scrolled to the end; the flashed indicator is the system cue.
-
 - A hand-rolled minimum width per word from character counts: font-dependent guesswork; UIFont measures it.
-
 - Device or simulator screenshots of the build-79 shape before merge (iteration 2 CONVENTION, deferred): the SwiftUI
   layout is not covered by the logic tests, and no simulator check here draws a chat table. The card stays open
   (needs-release, then needs-device) until a TestFlight build carrying it is checked on a phone, which is the check that
