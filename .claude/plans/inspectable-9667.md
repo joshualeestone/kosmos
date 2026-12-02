@@ -30,11 +30,19 @@ Rejected: a switch (a defaults key or an environment variable) that turns the in
 the one happening now, in the app as it is running; a switch means quitting and relaunching first, which is exactly what
 loses it.
 
-Weakest premise: that the inspector gives nothing to anyone who did not already have it. What it gives is real: live
-access to the page, including what the page holds only in memory (its session, the chats on screen), and running script
-as the signed-in page. Who can reach it: the same user account, through Safari's Develop menu, which that user must turn
-on. Anything already running as that user can read the board's token file and drive the board's own routes, which is
-more than the inspector adds. The same holds for the Kosmos+ pages this view opens (another computer's board, the
-sign-in page): their sessions are in the view's own cookie store, a file under this user's Library (the app is not
-sandboxed), so the same user and the same software can already read them. Someone else at this user's keyboard (a screen share with control, remote support) can open Terminal and read the same files, so the inspector widens nothing for them either; a screen share without control sees only what is on screen, inspector or not. Not measured here: that another user account on the same computer cannot attach (WebKit's
-inspector runs per user; read from Apple's documentation, not tested).
+Weakest premise: that the inspector gives nothing to anyone who did not already have it.
+
+- **What it gives:** live access to the page, including what the page holds only in memory (its session, the chats on
+  screen), and running script as the signed-in page.
+- **Who can reach it:** the same user account, through Safari's Develop menu, which that user must turn on.
+- **Why that adds little:** anything already running as that user can read the board's token file and drive the board's
+  own routes. The Kosmos+ pages this view opens (another computer's board, the sign-in page) keep their sessions in the
+  view's cookie store, a file under this user's Library (the app is not sandboxed), so the same holds for them.
+- **Someone else at the keyboard:** a screen share with control, or remote support, can open Terminal and read the same
+  files; a screen share without control sees only what is on screen, inspector or not.
+- **Not measured:** that another user account on the same computer cannot attach (WebKit's inspector runs per user; read
+  from Apple's documentation, not tested).
+
+Which web views: makeWebView builds the app's one window (main.swift, the window setup) and three off-screen self-tests
+(the download, file panel and JS panels self-tests, run only with their command-line flags). All four become inspectable;
+the self-tests show no person's page.
