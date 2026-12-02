@@ -2,7 +2,8 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#9744: a Windows create whose "started it" step fails says why, in all three places someone looks: the
- * response's step and sentence, created.jsonl, and board.log (the board's stderr).
+ * response's step, created.jsonl (startBecause), and board.log (the board's stderr). The sentence a person reads names
+ * only the act that failed, because a reason can carry a file error and its path.
  *
  * Found on a Windows PC: a create came back "partial" with no reason anywhere, so nobody could tell whether
  * schtasks, the supervisor or the sandbox guard had refused it. win32StartViaJob always had the reason; the create
@@ -42,7 +43,7 @@ let sessionSeq = 0;
    /Run that reports success and starts no supervisor (schtasks does that; see engine/win32board.js). */
 function machine(o) {
   const calls = [];
-  job.setAnchorer(() => ({ ok: true, node: 'C:\\Anchor\\node.exe', boot: 'C:\\Anchor\\supervisor-boot.js' }));
+  job.setAnchorer(() => (o.anchor || { ok: true, node: 'C:\\Anchor\\node.exe', boot: 'C:\\Anchor\\supervisor-boot.js' }));
   job.setRunner((args) => {
     calls.push(args);
     const verb = args && args[0];
@@ -61,7 +62,7 @@ function machine(o) {
 }
 
 /* One create, with what it wrote to stderr (board.log) and its created.jsonl line. */
-function createCapturing(name) {
+function createCapturing(name, platform) {
   const said = [];
   const real = process.stderr.write;
   process.stderr.write = (chunk) => { said.push(String(chunk)); return true; };
@@ -69,7 +70,7 @@ function createCapturing(name) {
   try {
     r = create.createAgent({
       name, role: 'qa', instructions: 'A probe agent for kosmos#9744, whose start is made to fail.',
-      platform: 'win32', claudeBin: REAL_BIN, tmuxBin: REAL_BIN,
+      platform: platform || 'win32', claudeBin: REAL_BIN, tmuxBin: REAL_BIN,
     });
   } finally { process.stderr.write = real; }
   const born = create.createdLog().filter((e) => e.name === name);
@@ -87,11 +88,20 @@ test.after(() => {
 
 const ARMS = [
   { label: 'registering the job', fail: '/Create', out: 'ERROR: Access is denied.\r\nsecond line',
+    act: 'registering its startup job',
     at: /registering its startup job: we could not register the startup job \(ERROR: Access is denied\.\)/ },
   { label: 'running the job', fail: '/Run', out: 'ERROR: The task has been disabled.',
+    act: 'running its startup job',
     at: /running its startup job: we could not start it again now \(ERROR: The task has been disabled\.\)/ },
   { label: 'the supervisor never appearing', startsNothing: true,
+    act: 'waiting for its supervisor to start',
     at: /waiting for its supervisor to start: we set its startup job going, but no agent had started under it yet/ },
+  /* A reason carrying a path (a file error, as win32anchor's can): the full reason is kept for diagnosis, and the
+     sentence a person reads does not carry the path. */
+  { label: 'writing the anchor, with a path in the reason',
+    anchor: { ok: false, because: 'we could not copy the engine (EACCES: permission denied, open \'C:\\Users\\pat\\AppData\\x.js\')' },
+    act: 'registering its startup job', path: 'C:\\Users\\pat',
+    at: /registering its startup job: we could not copy the engine \(EACCES: permission denied, open 'C:\\Users\\pat\\AppData\\x\.js'\)/ },
 ];
 
 for (const arm of ARMS) {
@@ -104,23 +114,43 @@ for (const arm of ARMS) {
     const step = (r.steps || []).find((s) => s.label === 'started it');
     assert.ok(step && step.ok === false, 'CONTROL: the "started it" step is the one that failed');
     assert.match(String(step.because || ''), arm.at, 'the step carries which act failed and why');
-    assert.match(String(r.because), arm.at, 'the sentence carries it');
+    assert.match(String(r.startBecause || ''), arm.at, 'the response carries it beside the sentence');
+    assert.ok(String(r.because).includes('(' + arm.act + ' did not work)'), 'the sentence names the act: ' + r.because);
+    assert.doesNotMatch(String(r.because), arm.at, 'the sentence does not carry the raw reason');
+    if (arm.path) assert.ok(!String(r.because).includes(arm.path), 'and no path reaches the sentence');
     assert.ok(born, 'CONTROL: the attempt has its created.jsonl line');
-    assert.match(String(born.because || ''), arm.at, 'created.jsonl carries it');
+    assert.match(String(born.startBecause || ''), arm.at, 'created.jsonl carries it');
     const line = said.find((l) => l.startsWith('[create] ' + name + ': could not start it ('));
     assert.ok(line, 'board.log has a line for the failed start: ' + JSON.stringify(said));
     assert.match(line, arm.at, 'and the line carries the reason');
-    assert.doesNotMatch(String(step.because), /second line/, 'only the first line of what schtasks printed');
+    if (arm.fail === '/Create') assert.doesNotMatch(String(step.because), /second line/, 'only the first line of what schtasks printed');
     /* The rollback still runs: the reason is added, nothing is left installed. */
-    if (arm.fail !== '/Create') assert.ok(tasks.some((a) => a[0] === '/Delete'), 'the job it registered was removed again');
+    if (arm.fail === '/Run' || arm.startsNothing) assert.ok(tasks.some((a) => a[0] === '/Delete'), 'the job it registered was removed again');
   });
 }
 
 test('kosmos#9744 CONTROL: a start that works writes no failed-start line and no start reason', () => {
   machine({});
-  const { r, said } = createCapturing('startwhy-ok');
+  const { r, said, born } = createCapturing('startwhy-ok');
+  assert.equal(r.startBecause, undefined, 'no start reason in the response');
+  assert.ok(born && born.startBecause === undefined, 'and none in created.jsonl');
   assert.equal(r.outcome, create.OUTCOME.CREATED, 'CONTROL: this machine starts agents: ' + r.because);
   const step = (r.steps || []).find((s) => s.label === 'started it');
   assert.ok(step && step.ok === true && step.because === undefined, 'a step that worked carries no reason');
   assert.equal(said.filter((l) => /could not start it/.test(l)).length, 0, 'no failed-start line in board.log');
+});
+
+test('kosmos#9744 a Mac start that launchctl refuses keeps launchctl\'s reason too', { skip: process.platform === 'win32' }, () => {
+  /* The Mac arm used to keep only a boolean as well, so its board.log line would say no reason was recorded while
+     launchctl had printed one. The sentence on the Mac is unchanged. */
+  machine({});
+  create.setRunner((file, args) => (file === '/bin/launchctl' && args[0] === 'bootstrap')
+    ? { ok: false, stderr: 'Bootstrap failed: 5: Input/output error\nmore' } : { ok: true });
+  const { r, said, born } = createCapturing('startwhy-mac', 'darwin');
+  assert.equal(r.outcome, create.OUTCOME.PARTIAL, 'CONTROL: the Mac start failed: ' + r.because);
+  const step = (r.steps || []).find((s) => s.label === 'started it');
+  assert.equal(step && step.because, 'Bootstrap failed: 5: Input/output error', 'the step carries launchctl\'s first line');
+  assert.equal(born && born.startBecause, 'Bootstrap failed: 5: Input/output error', 'created.jsonl carries it');
+  assert.ok(said.some((l) => l.includes('[create] startwhy-mac: could not start it (Bootstrap failed: 5')), 'board.log carries it');
+  assert.match(String(r.because), /^we set it up but could not start it, so we have taken it back/, 'the Mac sentence is as before');
 });

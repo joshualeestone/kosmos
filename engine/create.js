@@ -5163,6 +5163,22 @@ function afterAccountGone(dir, out) {
   return out;
 }
 
+/* kosmos#9744: a failed win32StartViaJob, as `act` (which of the three acts failed, in words) and `full` (the act and
+   its reason, first line, cut to 200 characters). The person's sentence gets only `act`: a reason can carry a file
+   error's message and its path (win32job's definition write, win32anchor). `full` goes where the card asks for the
+   detail: the step, created.jsonl's startBecause, and board.log. */
+const WIN32_START_AT = {
+  register: 'registering its startup job',
+  run: 'running its startup job',
+  supervisor: 'waiting for its supervisor to start',
+};
+function win32StartFailure(r) {
+  const act = WIN32_START_AT[r && r.at] || 'starting it';
+  /* No carriage return: win32job cuts schtasks' CRLF output at the newline, which leaves one inside the brackets. */
+  const why = String((r && r.because) || 'no reason was returned').replace(/\r/g, '').trim().split('\n')[0];
+  return { act, full: (act + ': ' + why).slice(0, 200) };
+}
+
 /**
  * Start it NOW, THROUGH ITS JOB -- and this is now the ONLY way an agent starts
  * on Windows (7c-2).
@@ -5202,21 +5218,10 @@ function afterAccountGone(dir, out) {
  * would bring an agent up at the next logon that the person was told does not
  * exist -- the undisclosed-install defect `createAgentInner`'s rollback comment
  * describes, arriving through the adoption path instead.
+ *
+ * A failure returns `{ ok: false, atLogin: false, at, because }`, where `at` is 'register', 'run' or 'supervisor'
+ * (kosmos#9744). createAgent reads `at` to say which act failed; installJob passes only `because` on.
  */
-/* kosmos#9744: a failed win32StartViaJob as one line a person and board.log can read: which act failed, then its
-   reason, cut to 200 characters as the Linux reason is. */
-const WIN32_START_AT = {
-  register: 'registering its startup job',
-  run: 'running its startup job',
-  supervisor: 'waiting for its supervisor to start',
-};
-function win32StartFailure(r) {
-  const at = WIN32_START_AT[r && r.at] || 'starting it';
-  /* No carriage return: win32job cuts schtasks' CRLF output at the newline, which leaves one inside the brackets. */
-  const why = String((r && r.because) || 'no reason was returned').replace(/\r/g, '').trim().split('\n')[0];
-  return (at + ': ' + why).slice(0, 200);
-}
-
 function win32StartViaJob(name, o) {
   const job = require('./win32job');
   const win32create = require('./win32create');
@@ -6149,6 +6154,8 @@ function createAgent(opts) {
     ...((out && typeof out.name === 'string' && out.name) ? { slug: out.name } : {}),
     outcome: (out && out.outcome) || 'unknown',
     because: (out && out.because) ? String(out.because).slice(0, 300) : null,
+    /* kosmos#9744: why a start failed, in full, when it did (absent otherwise). */
+    ...((out && typeof out.startBecause === 'string' && out.startBecause) ? { startBecause: out.startBecause.slice(0, 300) } : {}),
     /* #170: the same id the profile carries, on the creation line, so "was
        this agent ever created" and "which agent was it" are one lookup even
        after every file is wiped. Read back rather than passed through: the
@@ -7046,7 +7053,8 @@ function createAgentInner(opts) {
   let win32Launched = null;
   let linuxLingering = null;   // #4918 review 2: whether systemd keeps the agent running with nobody logged in
   let linuxStartWhy = '';      // #4918 review 8: systemd's own reason when the start failed
-  let win32StartWhy = '';      // kosmos#9744: which Windows act failed, and its reason
+  let win32StartWhy = null;    // kosmos#9744: { act, full } for a failed Windows start
+  let darwinStartWhy = '';     // kosmos#9744: launchctl's own first line when bootstrap failed
   let linuxNeverLoaded = false;  // #4918 review 27: the reload failed, so systemd never read the unit file
   let linuxUnitRefusal = '';     // #4918 review 35: unitSafe/model refusal, said to the person
 
@@ -7931,6 +7939,7 @@ function createAgentInner(opts) {
       run('/bin/launchctl', ['enable', `gui/${process.getuid()}/${serviceLabel(name)}`]);
     } catch { /* nothing to enable */ }
     const r = run('/bin/launchctl', ['bootstrap', `gui/${process.getuid()}`, plistPath(name)]);
+    if (!(r && r.ok !== false)) darwinStartWhy = String((r && (r.stderr || r.because)) || '').trim().split('\n')[0].slice(0, 200);
     return r && r.ok !== false;
   });
 
@@ -8032,17 +8041,18 @@ function createAgentInner(opts) {
     // that sentence. And `bootstrap` can register a service and still fail, so
     // deleting the plist alone would leave a job nothing on disk explains.
     rollBack({ unload: true });
-    /* kosmos#9744: the reason, in the step, in the sentence (which created.jsonl records) and in board.log, so a
-       failed start says why in all three. A start that threw has no reason here: the step helper keeps raw errors out
-       of what a person reads, and board.log says that much. */
-    const startWhy = linuxStartWhy || win32StartWhy;
+    /* kosmos#9744: the full reason goes on the step, into created.jsonl (startBecause) and into board.log. The
+       sentence keeps what it said before on Linux and the Mac, and on Windows names only the act that failed. */
+    const startWhy = linuxStartWhy || (win32StartWhy && win32StartWhy.full) || darwinStartWhy;
     const startStep = steps.find((s) => s.label === 'started it' && s.ok === false);
     if (startStep && startWhy) startStep.because = startWhy;
-    console.error('[create] ' + name + ': could not start it (' + (startWhy || 'no reason was returned') + '); it was taken back off this computer');
+    console.error('[create] ' + name + ': could not start it (' + (startWhy || 'no reason was recorded') + '); it was taken back off this computer');
+    const said = linuxStartWhy || (win32StartWhy && (win32StartWhy.act + ' did not work'));
     return {
       outcome: OUTCOME.PARTIAL,
+      ...(startWhy ? { startBecause: startWhy } : {}),
       because: 'we set it up but could not start it'
-        + (startWhy ? ` (${startWhy})` : '')
+        + (said ? ` (${said})` : '')
         + ', so we have taken it back off your computer rather than leave something half installed. You can try that name again.',
       steps,
     };
