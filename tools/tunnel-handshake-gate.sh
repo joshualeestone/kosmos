@@ -56,7 +56,8 @@
 # Overrides (for a local proof against a dev relay and coordinator; defaults are the live ones):
 #   --state-dir DIR --coordinator URL --relay HOST:PORT --relay-ca FILE
 #   --visit-resolve HOST:PORT:IP (curl --resolve) --visitor-ca FILE --timeout SECS (per attempt, the wait for "tunnel up" or a visit that
-#     reaches the session page, each such visit up to 5 s, so the wait can run up to 5 s past it; the serve visit has its own 20 s)
+#     reaches the session page, each such visit up to 5 s, so the wait can run up to 5 s past it; the serve visit has its own 20 s;
+#     before each attempt the gate also waits, about 10 tries a second apart, for no session page to be answering)
 set -u
 
 TUNNEL=""; TARBALL=""; CTUNNEL=""; CTARBALL=""
@@ -346,7 +347,11 @@ attempt() {
       sleep 1
     else gone=1; break; fi
   done
-  [ -n "$gone" ] || cannot "the gate's session page was still answering 10 s after the last connector stopped, so a visit cannot show which connector is up"
+  if [ -z "$gone" ]; then
+    # As every other CANNOT TELL after the first control: keep that control's proven renewal.
+    [ -n "${CONTROL1_STATE:-}" ] && keep_renewed_cert "$CONTROL1_STATE"
+    cannot "the gate's session page was already answering before this connector started, and still was after about 10 tries a second apart, so a visit cannot show which connector is up"
+  fi
   # The child drops the EXIT trap before it execs: a TERM that lands before the exec would
   # otherwise run cleanup() IN THE CHILD, removing the work dir and the lock under the gate.
   # RUST_LOG=info: "tunnel up" and "session ended" are info/warn lines, and an operator's RUST_LOG

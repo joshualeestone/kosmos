@@ -29,11 +29,14 @@ Without a "tunnel up" line, a visit cannot tell this connector's tunnel from one
 attempt first checks the session page is NOT answering (waiting up to 10 s, else CANNOT TELL), and a visit counts only
 while this connector is running, checked before and after it. Baron's real run on Mortals saw a silent stand-in fail
 right after a control had served the page, so the relay drops a stopped tunnel within the first probe's 2 s.
+Tested: a page answering throughout is CANNOT TELL; one that goes within the wait is waited out, then PASS. The check
+after each visit that this connector still runs is defensive and has no row of its own (the harness cannot make a
+connector die mid-visit).
 
 ## Weakest premise
 That nothing else answers the gate URL with a 200 page titled "Kosmos+" when no connector is up. The relay answers its
 own error pages for an absent tunnel; Baron's wrong-port arm (no answer in 20 s) is the measured control.
 
-## Tests (tools/test-tunnel-handshake-gate.sh, 78 rows)
+## Tests (tools/test-tunnel-handshake-gate.sh, 80 rows)
 quietup passes by a visit; quietwrong fails at serve; silent fails at "dial, auth or serve"; a silent candidate cannot
 pass on a quiet control's page; quiet on both passes. Every case, tarball ones included, starts with the page down.
