@@ -293,7 +293,7 @@ final class SignInModel: ObservableObject {
     /// kosmos#7045: the company's own sign-in, in Apple's sheet. The grant it brings back is spent at verify in place of
     /// the code, for the email the provider vouched for, with this iPhone's own proof.
     func companySignIn() {
-        guard let url = companyURL else { return }
+        guard !busy, let url = companyURL else { return }   // review 8: one request at a time
         attempt += 1
         companySignIn(url, mine: attempt)
     }
@@ -1014,6 +1014,9 @@ struct SignInView: View {
             }
         }
         .accessibilityHidden(true)   // the field over them is what VoiceOver reads
+        // Review 8: the digits grow with the text size up to a point the 58 pt boxes and the field over them still hold;
+        // six boxes cannot grow wider on a phone anyway.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .overlay(
             TextField("", text: $model.code)
                 .textContentType(.oneTimeCode).keyboardType(.numberPad)
