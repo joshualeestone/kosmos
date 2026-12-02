@@ -52,7 +52,7 @@ route="/${url#*://*/}"
 STATE="${MOCK_STATE:-/tmp/aoc-fakecurl.state}"
 emit() { [ -n "$out" ] && printf '%s' "$1" > "$out"; printf '%s' "$2"; }
 card() {  # <name> -> a status card JSON for the scenario state
-  local nm="$1" st state because
+  local nm="$1" st state because reason="-"
   st="${MOCK_AGENT_STATE:-idle}"
   # Per-provider mode: the created agent names carry the provider (verify2129-claude-... /
   # verify2129-openai-...). claude-ok-openai-wedge = Claude online, OpenAI wedged -> exit 3.
@@ -81,12 +81,24 @@ card() {  # <name> -> a status card JSON for the scenario state
     needs-you-other) state=needs_you;   because="it has hit its usage limit";;
     needs-you-firstrun) state=needs_you; because="it is asking whether to turn on bypass permissions mode";;
     rate-limited)    state=rate_limited; because="its account reported a usage limit";;
+    # #9701: a board that sends reason codes. The words are deliberately NOT what the older-board fallback matches, so
+    # each case shows the gate deciding on the code: reworded trust prompt, trust words on another question, limit words.
+    coded-trust-reworded) state=needs_you; reason=trust_prompt; because="it wants a yes before it starts";;
+    coded-other-trustwords) state=needs_you; reason=""; because="it is asking whether to trust its folder";;
+    coded-limit-words) state=needs_you; reason=""; because="it has hit its usage limit";;
+    coded-idle) state=idle; reason=""; because="it is sitting at its prompt";;
     *)               state=idle;        because="it is sitting at its prompt";;
   esac
   # The REAL /api/status card is TOP-LEVEL sessionName/state/because (server.js status route),
   # not nested under classify. Emit that so the gate's real read path (c.classify||c -> c) is
   # what's exercised, not the defensive nested-classify fallback.
-  printf '{"sessionName":"%s","state":"%s","because":"%s"}' "$nm" "$state" "$because"
+  if [ "$reason" = "-" ]; then
+    printf '{"sessionName":"%s","state":"%s","because":"%s"}' "$nm" "$state" "$because"   # a board from before #9701
+  elif [ -z "$reason" ]; then
+    printf '{"sessionName":"%s","state":"%s","because":"%s","reason":null}' "$nm" "$state" "$because"
+  else
+    printf '{"sessionName":"%s","state":"%s","because":"%s","reason":"%s"}' "$nm" "$state" "$because" "$reason"
+  fi
 }
 case "$route" in
   /api/accounts)
@@ -170,6 +182,10 @@ case "$route" in
       case "$data" in *'"account":"/x/.claude-dead"'*) emit '{"error":"that account'"'"'s Claude sign-in is not working, so an agent created on it would not be able to run"}' 400; exit 0;; esac
       if [ "${MOCK_CREATE:-ok}" = refuse400 ]; then
         emit '{"error":"its sign-in is not working"}' 400
+      elif [ "${MOCK_CREATE:-ok}" = refuse400-coded ]; then
+        emit '{"error":"that account cannot be used right now","code":"sign_in"}' 400   # #9701: no sign-in words, the code says it
+      elif [ "${MOCK_CREATE:-ok}" = refuse400-coded-other ]; then
+        emit '{"error":"sign in is not what went wrong here","code":"name_taken"}' 400   # #9701: sign-in words, another code
       elif [ "${MOCK_CREATE:-ok}" = refuse400-other ]; then
         emit '{"error":"that is not a name we can read"}' 400
       else
@@ -498,6 +514,13 @@ run_case "a create whose answer is lost is still removed (2)" 2 MOCK_ACCOUNTS=bo
 run_case "waiting on a usage limit -> cannot-tell (2), not a refusal" 2 --expect "usage or rate limit" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=needs-you-other
 run_case "waiting on ANOTHER first-run question -> do-not-promote (1)" 1 --expect "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=needs-you-firstrun
 run_case "a rate_limited account -> cannot-tell (2), not a refusal" 2 --expect "rate-limited" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=rate-limited
+# #9701: a board that sends reason codes is routed on the code, never on the words.
+run_case "coded board: reason null, idle -> online (0)" 0 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-idle
+run_case "coded board: trust_prompt with reworded text -> WEDGED (1)" 1 --expect "WEDGED at the trust prompt (#2129):" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-trust-reworded
+run_case "coded board: trust words but no trust code -> not the wedge, a first-run refusal (1)" 1 --expect "not the trust prompt" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-other-trustwords
+run_case "coded board: limit words on a needs_you -> no hold by words, a refusal (1)" 1 --expect "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-limit-words
+run_case "create 400 with code sign_in and no sign-in words -> do-not-promote (1)" 1 --expect "code sign_in" MOCK_ACCOUNTS=both MOCK_CREATE=refuse400-coded
+run_case "create 400 with another code and sign-in words -> cannot-tell (2)" 2 --expect "unexpected reason" MOCK_ACCOUNTS=both MOCK_CREATE=refuse400-coded-other
 run_case "a PARTIAL removal (200) leaves its files and is said; the verdict stands (0)" 0 --expect "could not remove 'verify2129-claude-" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_REMOVE=partial
 run_case "a FAILED arm still removes its agent (trust wedge, 1)" 1 --expect "removed 'verify2129-claude-" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=trust-wedge
 run_case "a removal that fails is said, and the verdict stands (0)" 0 --expect "could not remove" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_REMOVE=fail

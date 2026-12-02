@@ -591,7 +591,14 @@ create_and_wait() {
     # never a non-forceable refusal on what may be a bug in this gate.
     # case-insensitive: case is the fleet's most-repeated false-zero, and a mis-cased match
     # here would misroute a real sign-in refusal (1) to cannot-tell (2).
+    # #9701: the board names a sign-in refusal with code "sign_in" (server.js, the #1903 liveness check); route on that.
+    # The words below decide only a 400 with no code: a board from before #9701, or any other 400.
+    local code400; code400="$(printf '%s' "$resp" | "$NODE" -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const c=JSON.parse(s).code;process.stdout.write(typeof c==="string"?c:"")}catch{}})')"
+    if [ "$code400" = sign_in ]; then
+      say "  [$prov] create REFUSED (HTTP 400, code sign_in): $err400 - a real provider sign-in failure (#2128/#2130 class)"; return 1
+    fi
     local err_lc; err_lc="$(printf '%s' "$err400" | tr '[:upper:]' '[:lower:]')"
+    [ -n "$code400" ] && err_lc=""   # a coded 400 that is not sign_in is never read as a sign-in from its words
     case "$err_lc" in
       *sign-in*|*"sign in"*|*signin*)
         say "  [$prov] create REFUSED (HTTP 400): $err400 - a real provider sign-in failure (#2128/#2130 class)"; return 1 ;;
@@ -618,10 +625,12 @@ create_and_wait() {
   # shows a transient idle/working for one poll BEFORE the trust prompt registers as needs_you.
   # A genuinely online agent stays online across a poll interval; a transient-idle-then-wedge
   # shows needs_you on the next poll and is caught. Any non-online read resets the streak.
-  local waited=0 st because seen=0 online_streak=0 ever_online=0
+  local waited=0 st because reason="-" seen=0 online_streak=0 ever_online=0
   while [ "$waited" -lt "$POLL_SECS" ]; do
     local snap; api_get /api/status; snap="$RESP_BODY"
-    # find this session's card; print "state\tbecause"
+    # find this session's card; print "state\treason\tbecause". #9701: reason is the board's stable code, or "-" when
+    # the board sends no reason key at all (a board from before #9701), so the routing below can fall back to words
+    # only for those. because goes last: it is a sentence and could in principle hold a tab.
     local line; line="$(printf '%s' "$snap" | "$NODE" -e '
       let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
         let j;try{j=JSON.parse(s)}catch{return}
@@ -629,10 +638,10 @@ create_and_wait() {
         const want=process.argv[1];
         for(const c of (a||[])){
           const sn=c.sessionName||c.session||c.name||"";
-          if(sn===want){ const cl=c.classify||c; process.stdout.write((cl.state||"")+"\t"+(cl.because||"")); return }
+          if(sn===want){ const cl=c.classify||c; const r=("reason" in cl)?(cl.reason||""):"-"; process.stdout.write((cl.state||"")+"\t"+r+"\t"+(cl.because||"")); return }
         }
       })' "$sess")"
-    st="${line%%$'\t'*}"; because="${line#*$'\t'}"
+    st="${line%%$'\t'*}"; reason="${line#*$'\t'}"; because="${reason#*$'\t'}"; reason="${reason%%$'\t'*}"
     [ -n "$st" ] && seen=1   # we found this session's card at least once
     case "$st" in
       idle|working)
@@ -646,13 +655,20 @@ create_and_wait() {
         online_streak=0
         # case-insensitive trust match (case is the fleet's most-repeated false-zero); a
         # mis-cased "Trust"/"Folder" must still be recognised as the #2129 wedge.
-        local because_lc; because_lc="$(printf '%s' "$because" | tr '[:upper:]' '[:lower:]')"
-        case "$because_lc" in
-          *trust*|*folder*)
-            say "  [$prov] WEDGED at the trust prompt (#2129): '$because'"; return 1 ;;
-          *)
-            say "  [$prov] needs_you (not trust): '$because' - treating as not-online"; ;;
-        esac ;;
+        # #9701: a board that sends reason codes is routed on the code; the words decide only for an older board.
+        if [ "$reason" = trust_prompt ]; then
+          say "  [$prov] WEDGED at the trust prompt (#2129): '$because'"; return 1
+        elif [ "$reason" != "-" ]; then
+          say "  [$prov] needs_you (not trust, reason '${reason:-none}'): '$because' - treating as not-online"
+        else
+          local because_lc; because_lc="$(printf '%s' "$because" | tr '[:upper:]' '[:lower:]')"
+          case "$because_lc" in
+            *trust*|*folder*)
+              say "  [$prov] WEDGED at the trust prompt (#2129, read from an older board's words): '$because'"; return 1 ;;
+            *)
+              say "  [$prov] needs_you (not trust): '$because' - treating as not-online"; ;;
+          esac
+        fi ;;
       auth_failed)
         online_streak=0
         say "  [$prov] auth_failed: '$because' (a sign-in failure, e.g. #2128/#2130 class)"; return 1 ;;
@@ -695,12 +711,16 @@ create_and_wait() {
     return 2
   fi
   # Only a usage or rate limit: any other first-run prompt a build brings in is the #2129 class itself (a refusal).
+  # #9701: on a board that sends reason codes, a usage or rate limit arrives as state rate_limited (above), so a
+  # needs_you is never routed on its words there; the phrasings below decide only for a board from before #9701.
   if [ "$st" = "needs_you" ]; then
-    case "$(printf '%s' "$because" | tr '[:upper:]' '[:lower:]')" in
-      *"usage limit"*|*"rate limit"*|*"out of usage"*|*"quota ran out"*)   # the board's own phrasings (engine/status.js)
-        say "  [$prov] still waiting on a usage or rate limit at ${POLL_SECS}s: '$because' - the account, not the build: cannot tell (HOLD)."
-        return 2 ;;
-    esac
+    if [ "$reason" = "-" ]; then
+      case "$(printf '%s' "$because" | tr '[:upper:]' '[:lower:]')" in
+        *"usage limit"*|*"rate limit"*|*"out of usage"*|*"quota ran out"*)   # the older board's phrasings (engine/status.js)
+          say "  [$prov] still waiting on a usage or rate limit at ${POLL_SECS}s: '$because' - the account, not the build: cannot tell (HOLD)."
+          return 2 ;;
+      esac
+    fi
     say "  [$prov] still waiting on a question that is not the trust prompt at ${POLL_SECS}s: '$because' - a first-run wedge: do not promote."
     return 1
   fi

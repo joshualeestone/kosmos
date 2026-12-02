@@ -11455,7 +11455,7 @@ const server = http.createServer(async (req, res) => {
         if (!create.nameProblem(body.name)) {
           try {
             const liveness = await create.accountConnectable({ provider: body.provider, accountDir: body.account });
-            if (!liveness.ok) { sendJson(res, 400, { error: liveness.because }); return; }
+            if (!liveness.ok) { sendJson(res, 400, { error: liveness.because, code: 'sign_in' }); return; }   // #9701: the code, not the words, says it was the sign-in
           } catch { /* the check itself failing is not a reason to block a create */ }
           /* #2140: if an OpenAI model was CHOSEN, confirm the chosen account can
              actually run it. The list is per-account and async (a live /v1/models

@@ -70,6 +70,8 @@ test('#1903: POST /api/agents REFUSES a create on a dead-sign-in account, names 
     assert.equal(r.status, 400, 'a create on a dead account was not refused: ' + JSON.stringify(r.json));
     assert.match(r.json.error || '', /sign-in is not working/);
     assert.match(r.json.error || '', /sign that account in again from Settings, AI Models/i);   // #5114
+    // #9701: the refusal names itself with a code, so the promote gate routes on it rather than on the words above.
+    assert.equal(r.json.code, 'sign_in');
     /* 🔑 AND createAgent WAS NEVER REACHED. `create.plistPath` existence is
        vacuous here (DRY_RUN writes no plist either way), so this keys on the
        birth log instead: createAgent records a birth for EVERY create it runs
