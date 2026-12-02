@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: musewin-5953
-diff_hash: 3562d5e5bab6841d0faeebf983b7608cd23ce10ee761da63240674d2d671f3d2
+diff_hash: fca2753eae1aaa6cbbd44f30013a8846f24426f49c2a7a65e2796e946f4c231a
 validation: yarn test:pre-pr PASSED at 2a6cd787a7 (rc 0, 627 test files and the gates, 5847 tests, 0 fail, 17:10 CST, through queued-heavy); the Muse-on-Windows files on a GitHub-hosted Windows runner (throwaway branch musewin-5953-wdiag, run 46763475441) 105 tests, 0 fail, every real-login arm of engine/win32musesignin.test.js run there; Homer's run of engine/win32muse.test.js on his Windows box 12/12 at f7972b1fcc
 subdir_audit: not run (no subdir CLAUDE.md in the diff)
 timestamp: 2026-12-01T23:10:34Z
@@ -49,3 +49,4 @@ The full record of every round, each finding, what was fixed, declined and why, 
   real Windows start path on the Mac and was replaced).
 
 Rebased 12-01 21:15 CST onto main after #9623 (which also changes engine/kosmos-report-hook.js): clean, the change's 3125 added and removed lines identical before and after, only their positions moved, so diff_hash refreshed.
+Rebased again 21:18 CST onto main after #9641 and #9630 (server.js and engine/rawwrites-8718.test.js): clean, lines identical, diff_hash refreshed.
