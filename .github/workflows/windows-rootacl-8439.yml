@@ -1,0 +1,62 @@
+# kosmos#8439: a real board start on Windows that makes its data folder private, on a GitHub-hosted runner only.
+#
+# Why here: the change sets permissions on a person's data folder when the board starts, and it runs only with board
+# auth enforced, so a fully sandboxed test board never reaches it. Splinter's ruling (12-01): no half-sandboxed board
+# on anyone's PC. A GitHub-hosted runner is a machine thrown away after the job, so it is the one place a real start can
+# be watched. windows-latest goes only to GitHub-hosted machines here: the repo's own runners are self-hosted macOS
+# (labels self-hosted, macOS, ARM64, kosmos-ci; read 12-01), and the script itself refuses unless
+# RUNNER_ENVIRONMENT is github-hosted.
+#
+# What it runs: tools/windows/rootacl-liveboard-8439.js (the board on the runner's own profile, twice; on a folder under
+# a loose parent, twice; with the off switch), then the kill proof .claude/plans/rootacl-8439-killproof.js (a kill
+# after each of the two icacls calls, then a normal start finishes).
+#
+# Not a required check: by hand (workflow_dispatch), and on a pull request that changes these files.
+
+name: windows-rootacl-8439
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - engine/win32rootacl.js
+      - engine/win32recordacl.js
+      - tools/windows/rootacl-liveboard-8439.js
+      - .claude/plans/rootacl-8439-killproof.js
+      - .github/workflows/windows-rootacl-8439.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-rootacl-8439-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+# kosmos#6742: a board started here must never record a real install.
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+
+jobs:
+  liveboard:
+    name: windows real board start (8439)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: keep LF line endings for the checkout below, as shipped
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: which runner is this
+        shell: bash
+        run: |
+          echo "runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
+          echo "image:  ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+      - name: a real board start, auth enforced, on a thrown-away runner
+        run: node tools/windows/rootacl-liveboard-8439.js
+      - name: the kill proof (a kill after each icacls call, then a normal start)
+        if: always()
+        run: node .claude/plans/rootacl-8439-killproof.js

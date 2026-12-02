@@ -31339,6 +31339,29 @@ function start(port = PORT) {
         } catch (err) {
           process.stderr.write(`Kosmos: could not make the data folder owner-only: ${String(err && err.message)}\n`);
         }
+        /* kosmos#8439: Windows' version of the line above (mode bits mean nothing there). Kosmos's data folders are made
+           the person's own (only them, SYSTEM, Administrators), so every secret in them inherits that however it was
+           written: the worlds' base (it holds every named world), the running store, and the old leaf an install may
+           still read its token from. A no-op in the person's profile (already so); a folder moved elsewhere is protected
+           once. Off the boot path: it never delays or fails the board. A test process never touches the real folder. */
+        if (process.platform === 'win32') {
+          setImmediate(() => {
+            try {
+              const rootacl = require('./engine/win32rootacl');
+              let base = null;
+              let legacyRoot = null;
+              try { base = require('./engine/worldenv').bootedBaseDir(); } catch { /* the running store alone, then */ }
+              try { legacyRoot = store.resolveDataRoot(process.platform, process.env.AGENT_WORKFORCE_HOME || require('os').homedir(), process.env, store.LEGACY_APP); } catch { /* none */ }
+              // The real profile's Roaming folder (the real root's parent, so the old leaf too), never touched by a test.
+              const isTest = store.isTestProcess(process.env);
+              const realRoot = isTest ? store.realDefaultRoot(process.platform) : null;
+              const realParent = realRoot ? path.win32.dirname(realRoot).toLowerCase() + '\\' : null;
+              rootacl.protectDataRoots({ enforced: boardAuthState.on, base, storeRoot: store.ROOT, legacyRoot, isTest, realParent });
+            } catch (err) {
+              process.stderr.write(`Kosmos: could not check whether the data folder is private: ${String(err && err.message)}\n`);
+            }
+          });
+        }
       }
       // Keep a listener attached for the life of the process. Without one, an
       // error after a successful bind is uncaught and exits with a raw stack.
