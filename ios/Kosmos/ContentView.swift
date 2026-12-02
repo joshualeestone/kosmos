@@ -539,7 +539,9 @@ struct ContentView: View {
             // sign-in screen went (with no session stored, so nothing new will change the phase), bring it back, or the
             // signed-out Agents tab would show its dots forever. A session stored means a sign-in just finished.
             #if !KOSMOS_STORE_SHOTS
-            if !on, case .signedOut = board.phase, SessionKeychain.live.load() == nil { signIn.restart(); nativeSignIn = true }
+            // Review 3: and not right after a finished sign-in, whose session may be held in memory only (a keychain save
+            // that failed), so the keychain alone cannot say no sign-in just happened.
+            if !on, signIn.step != .done, case .signedOut = board.phase, SessionKeychain.live.load() == nil { signIn.restart(); nativeSignIn = true }
             #endif
         }
         .onChange(of: isUnlocked) { open in NSLog("[Chat] the lock is %@", open ? "open" : "shut"); board.noteTabsChange(open ? "the lock opened" : "the lock shut") }
