@@ -5865,11 +5865,35 @@ check(SignIn.startsOver("token invalid or expired; start again from the email") 
       && !SignIn.startsOver("that code is not what the app shows right now; wait for the next one and try again") && !SignIn.startsOver(nil), "only a refusal that says start again, or that the account is gone, leaves the screen")
 check(SignIn.enrolBody()["kind"] as? String == "totp" && SignIn.confirmBody(code: "123456")["code"] as? String == "123456" && SignIn.confirmBody(code: "1").count == 1, "the setup requests carry only the kind, then only the code")
 check(SignIn.next(after: .refused(message: nil, proofRefused: false), email: "e").step == .code(email: "e"), "a wrong code stays on the code")
-check(SignIn.next(after: .refused(message: nil, proofRefused: true), email: "e").step == .web(reason: SignIn.webForKey), "a refused key: the web page")
+check(SignIn.next(after: .refused(message: nil, proofRefused: true), email: "e").step == .email && SignIn.next(after: .refused(message: nil, proofRefused: true), email: "e").error == SignIn.keyRefused,
+      "kosmos#9727: a refused key goes back to the email with a sentence, never the web page")
 check(SignIn.secondWords(kind: "sms", sentTo: nil).contains("your phone") && SignIn.secondWords(kind: "totp", sentTo: nil).contains("authenticator"), "the second step's words, as the web page's")
 check(SignIn.secondWords(kind: "sms", sentTo: "\u{2022}\u{2022}\u{2022} 0123").contains("\u{2022}\u{2022}\u{2022}\u{00A0}0123"), "a masked number stays whole (no breaking space inside it)")
 check(SignIn.wrappable(email: "ada@example.com") == "ada@\u{200B}example.\u{200B}com" && SignIn.wrappable(email: "ada@example.com").replacingOccurrences(of: "\u{200B}", with: "") == "ada@example.com", "an address breaks only after @ or a dot, and reads unchanged")
-check(SignIn.webTitle(reason: SignIn.webForCompany) == "Your company signs you in" && !SignIn.webTitle(reason: SignIn.webForSetup).contains("-"), "the hand-over titles (none with a hyphen to break at)")
+// kosmos#9727 (Josh 12-02): no web page in signing in. What it used to take is said instead, each saying what to do.
+for (n, w) in [("company", SignIn.companyCannotOpen), ("key", SignIn.keyRefused), ("unknown", SignIn.unknownAnswer), ("terms", SignIn.companyTermsLost)] {
+    check(!w.lowercased().contains("page") || n == "company", "kosmos#9727: the \(n) sentence sends nobody to a web page")
+    check(w.hasSuffix(".") && !w.contains("\u{2014}"), "kosmos#9727: the \(n) sentence is a sentence, no dash")
+}
+check(SignIn.next(after: .unknown, email: "e").step == .email && SignIn.next(after: .unknown, email: "e").error == SignIn.unknownAnswer, "kosmos#9727: an answer this app does not know says to update")
+// Back, to the step before, never Close; none where a session was issued (Back would sign out) or the address is fixed.
+check(SignIn.back(from: .email, fixedEmail: false) == nil && SignIn.back(from: .done, fixedEmail: false) == nil
+      && SignIn.back(from: .allow(matchCode: "K", hasComputer: true), fixedEmail: false) == nil && SignIn.back(from: .denied(asking: true), fixedEmail: false) == nil,
+      "kosmos#9727: no Back on the first screen or after a session was issued")
+check(SignIn.back(from: .code(email: "e"), fixedEmail: false) == .email && SignIn.back(from: .password, fixedEmail: false) == .email
+      && SignIn.back(from: .signUp, fixedEmail: false) == .email && SignIn.back(from: .signUpCode(email: "e"), fixedEmail: false) == .signUp
+      && SignIn.back(from: .companyTerms(email: "e", grant: "g"), fixedEmail: false) == .email
+      && SignIn.back(from: .setupConfirm(token: "t", otpauth: "o", secret: "s"), fixedEmail: false) == .setup(token: "t")
+      && SignIn.back(from: .setupTextConfirm(token: "t", sentTo: "x"), fixedEmail: false) == .setupPhone(token: "t"),
+      "kosmos#9727: Back goes to the step before")
+check(SignIn.back(from: .code(email: "e"), fixedEmail: true) == nil && SignIn.back(from: .setupPhone(token: "t"), fixedEmail: true) == .setup(token: "t"),
+      "kosmos#9727: a fixed address never goes back to the email (its way out is Not now); its setup screens still step back")
+// The six boxes keep the first six ASCII digits of what is typed, pasted or filled in.
+check(SignIn.typedCode("123 456") == "123456" && SignIn.typedCode("Your code: 987654.") == "987654" && SignIn.typedCode("12345678") == "123456"
+      && SignIn.typedCode("١٢٣") == "" && SignIn.typedCode("") == "", "kosmos#9727: a paste fills all six boxes, digits only")
+check(SignIn.otherWay(passkeys: false, reviewDoor: true) == "Sign in with password" && SignIn.otherWay(passkeys: true, reviewDoor: false) == "Use a passkey"
+      && SignIn.otherWay(passkeys: false, reviewDoor: false) == nil && SignIn.newHere == "Create account",
+      "kosmos#9727: the email step's row: password in a review window, else a passkey, else only Create account")
 
 section("sign-in: the document-start script puts the token where the sign-in page keeps it, as a string, never as script")
 do {
@@ -5930,7 +5954,13 @@ do {
                 "https://login.kosmosplus.com/signin#sso_grant=ksso1_abc&email=not-an-email"] {
         check(ret(bad) == nil, "nothing taken from \(bad)")
     }
-    check(SignIn.answer(status: 400, json: jsonBody(#"{"error":"agree first","code":"terms_required"}"#)) == .needsTerms && SignIn.next(after: .needsTerms, email: "e").step == .web(reason: SignIn.webForTerms), "a first company sign-in needs the terms: the web page")
+    check(SignIn.answer(status: 400, json: jsonBody(#"{"error":"agree first","code":"terms_required"}"#)) == .needsTerms(version: nil)
+          && SignIn.answer(status: 400, json: jsonBody(#"{"error":"agree first","code":"terms_required","terms_version":"2027-01-01"}"#)) == .needsTerms(version: "2027-01-01")
+          && SignIn.next(after: .needsTerms(version: nil), email: "e").step == .email,
+          "kosmos#9727: a first company sign-in needs the terms, with the version named; asked on the app's own step (companySignIn), never the web page")
+    let tb = try! SignIn.verifyBody(email: "e", code: "ksso1_g", deviceName: "iPhone", key: .software(P256.Signing.PrivateKey()), terms: "2026-09-28")
+    let nb = try! SignIn.verifyBody(email: "e", code: "123456", deviceName: "iPhone", key: .software(P256.Signing.PrivateKey()))
+    check(tb["accepted_terms"] as? String == "2026-09-28" && nb["accepted_terms"] == nil, "kosmos#9727: the terms go with the company's pass only when agreed")
 }
 
 section("sign-in: passkey sign-in (kosmos#7050 slice C)")

@@ -203,9 +203,10 @@ final class SignInClient {
         return SignIn.passkeyFinish(status: status, json: json)
     }
 
-    func verify(email: String, code: String) async throws -> SignIn.Answer {
+    /// kosmos#9727: `terms` only with a company's pass whose first sign-in makes the account (Step.companyTerms).
+    func verify(email: String, code: String, terms: String? = nil) async throws -> SignIn.Answer {
         let key = try deviceKey()
-        let (status, json) = try await post(SignIn.verifyPath, try SignIn.verifyBody(email: email, code: code, deviceName: deviceName, key: key))
+        let (status, json) = try await post(SignIn.verifyPath, try SignIn.verifyBody(email: email, code: code, deviceName: deviceName, key: key, terms: terms))
         return SignIn.answer(status: status, json: json)
     }
 
