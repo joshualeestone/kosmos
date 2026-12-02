@@ -449,3 +449,163 @@ test('review 3: from a test, the board-start sweep never starts a child (the sea
     assert.deepEqual(update.sweepOldBuilds({ anchor }), { skipped: 'not from a test (the sweep seam is the test path)' });
   } finally { update.setPlatform(null); update.setInstalledRoot(null); update.setKeptPreviousBuild(null); }
 });
+
+/* ---- slice 2: Settings (the space old builds use, and two presses) ------------------------------------- */
+
+test('slice 2: measure counts what the sweep would remove and the rollback copy apart, and never what is not ours', () => {
+  const { work } = root('0.8.40');
+  const keep = build(work, '0.8.39');
+  build(work, '0.8.30');
+  build(work, '0.8.20', { extra: ['my-notes.txt'] });   // not ours: never counted
+  build(work, '0.8.41');                                // newer than the build in use: never counted
+  build(work, '0.8.10', { name: 'removing-previous-0.8.10-5' });
+  const m = ob.measure(work, { keep, installed: '0.8.40', allowed: ALLOWED });
+  assert.equal(m.old.count, 2, JSON.stringify(m));
+  assert.ok(m.old.bytes > 0);
+  assert.equal(m.old.bytes, ob.sizeOf(path.join(work, 'previous-0.8.30')) + ob.sizeOf(path.join(work, 'removing-previous-0.8.10-5')));
+  assert.deepEqual(m.rollback, { name: 'previous-0.8.39', version: '0.8.39', bytes: ob.sizeOf(keep) });
+  assert.equal(fs.readdirSync(work).length, 5, 'measuring removed something');
+  /* After a rollback the kept build can be newer than the one in use: it is then not offered for removal. */
+  const back = ob.measure(work, { keep: path.join(work, 'previous-0.8.41'), installed: '0.8.40', allowed: ALLOWED });
+  assert.equal(back.rollback, null, 'a kept build newer than the one in use was offered');
+  assert.equal(ob.measure(work, { keep, installed: '0.8.40', allowed: [] }).old.count, 0, 'no entry list, and something counted');
+});
+
+test('slice 2: sizeOf counts a link as itself and never follows it', { skip: process.platform === 'win32' && 'a POSIX link' }, () => {
+  const { work } = root('0.8.40');
+  const dir = build(work, '0.8.30');
+  const before = ob.sizeOf(dir);
+  const big = path.join(SANDBOX, 'big-' + (++n));
+  fs.mkdirSync(big);
+  fs.writeFileSync(path.join(big, 'f'), Buffer.alloc(100000));
+  fs.symlinkSync(big, path.join(dir, 'app', 'linked'), 'dir');
+  assert.ok(ob.sizeOf(dir) < before + 1000, 'the link was followed');
+});
+
+test('slice 2: sweep with `only` touches exactly the folders named, the rollback copy included when keep is null', () => {
+  const { work } = root('0.8.40');
+  build(work, '0.8.39');
+  build(work, '0.8.30');
+  const r = ob.sweep(work, { keep: null, only: ['previous-0.8.39'], installed: '0.8.40', allowed: ALLOWED });
+  assert.deepEqual(r.removed, ['previous-0.8.39']);
+  assert.deepEqual(fs.readdirSync(work), ['previous-0.8.30'], 'a folder not named was touched');
+  const none = ob.sweep(work, { only: [], installed: '0.8.40', allowed: ALLOWED });
+  assert.deepEqual(none.removed, [], 'an empty `only` removed something');
+});
+
+test('slice 2: the child --measure prints one JSON line; bad input prints null; --sweep ends with its result', () => {
+  const { work } = root('0.8.40');
+  const keep = build(work, '0.8.39');
+  build(work, '0.8.30');
+  const run = (mode, input) => require('node:child_process').spawnSync(process.execPath, [require.resolve('./win32oldbuilds'), mode],
+    { input, encoding: 'utf8', timeout: 30000 });
+  const m = run('--measure', JSON.stringify({ work, keep, installed: '0.8.40', allowed: ALLOWED }));
+  assert.equal(m.status, 0, m.stderr);
+  const lines1 = m.stdout.trim().split('\n');
+  assert.equal(lines1.length, 1, m.stdout);
+  assert.equal(JSON.parse(lines1[0]).old.count, 1);
+  assert.equal(run('--measure', '{ nope').stdout.trim(), 'null');
+  assert.equal(run('--sweep', JSON.stringify({ work, keep, installed: '0.8.40', allowed: ALLOWED, only: 'previous-0.8.30' })).stdout.trim(),
+    'old builds: not swept (the board sent nothing usable)', 'an `only` that is not a list was read as everything');
+  const s = run('--sweep', JSON.stringify({ work, keep, installed: '0.8.40', allowed: ALLOWED }));
+  const last = s.stdout.trim().split('\n').pop();
+  assert.ok(last.startsWith(ob.RESULT_PREFIX), s.stdout);
+  assert.deepEqual(JSON.parse(last.slice(ob.RESULT_PREFIX.length)).removed, ['previous-0.8.30']);
+});
+
+/* The presses, through the board's own functions. The child seam runs the REAL child, so the modes above are what runs. */
+function withBoard(fn) {
+  const update = require('./update');
+  const { r, work } = root('0.8.40');
+  const anchor = path.join(SANDBOX, 'anchor-' + (++n));
+  fs.mkdirSync(anchor, { recursive: true });
+  let keptDir = null;
+  const runs = [];
+  try {
+    update.setPlatform('win32'); update.setInstalledRoot(() => r);
+    update.setKeptPreviousBuild(() => (keptDir && fs.existsSync(keptDir) ? { dir: keptDir, version: path.basename(keptDir).slice('previous-'.length) } : null));
+    update.setOldBuildsChildForTests((mode, params, done) => {
+      runs.push({ mode, params });
+      const c = require('node:child_process').spawnSync(process.execPath, [require.resolve('./win32oldbuilds'), mode],
+        { input: JSON.stringify(params), encoding: 'utf8', timeout: 30000 });
+      done(c.stdout, c.status === 0 ? null : { code: c.status });
+    });
+    return fn({ update, r, work, anchor, runs, keep: (d) => { keptDir = d; } });
+  } finally {
+    update.setOldBuildsChildForTests(null);
+    if (typeof update.setInFlightForTests === 'function') update.setInFlightForTests(null);
+    update.setPlatform(null); update.setInstalledRoot(null); update.setKeptPreviousBuild(null);
+  }
+}
+
+test('slice 2: the state measures in the child and caches; Remove them removes what the sweep would, never the rollback copy', () => {
+  withBoard(({ update, work, anchor, runs, keep }) => {
+    keep(build(work, '0.8.39'));
+    build(work, '0.8.30');
+    const s = update.oldBuildsState({ anchor });
+    assert.equal(runs.length, 1); assert.equal(runs[0].mode, '--measure');
+    assert.equal(s.old.count, 1); assert.deepEqual({ v: s.rollback.version }, { v: '0.8.39' });
+    update.oldBuildsState({ anchor });
+    assert.equal(runs.length, 1, 'a fresh answer was measured again');
+    assert.deepEqual(update.removeOldBuilds('old', undefined, { anchor }), { started: true });
+    assert.deepEqual(fs.readdirSync(work), ['previous-0.8.39'], 'Remove them took the rollback copy, or left the old build');
+    const after = update.oldBuildsState({ anchor });
+    assert.equal(after.last.removed, 1); assert.equal(after.last.finished, true); assert.equal(after.last.which, 'old');
+    assert.equal(after.old.count, 0, 'the count was not measured again after the removal');
+    assert.ok(after.rollback, 'the rollback copy went from the state');
+  });
+});
+
+test('slice 2: the rollback copy goes only by its own press, only the version shown, and Roll back is refused while it goes', () => {
+  withBoard(({ update, work, anchor, runs, keep }) => {
+    const kept = build(work, '0.8.39');
+    keep(kept);
+    build(work, '0.8.30');
+    assert.match(update.removeOldBuilds('rollback', '0.8.38', { anchor }).refused, /now 0\.8\.39, not 0\.8\.38/);
+    assert.match(update.removeOldBuilds('rollback', undefined, { anchor }).refused, /not undefined|nothing was removed/);
+    assert.match(update.removeOldBuilds('everything', undefined, { anchor }).refused, /did not understand/);
+    assert.equal(runs.length, 0, 'a refused press started the child');
+    /* During the removal (the seam answers synchronously, so look from inside it) Roll back is not offered. */
+    let offerDuring = 'unread';
+    update.setOldBuildsChildForTests((mode, params, done) => {
+      offerDuring = update.rollbackOffer();
+      assert.deepEqual(params.only, ['previous-0.8.39']); assert.equal(params.keep, null);
+      const c = require('node:child_process').spawnSync(process.execPath, [require.resolve('./win32oldbuilds'), mode],
+        { input: JSON.stringify(params), encoding: 'utf8', timeout: 30000 });
+      done(c.stdout, null);
+    });
+    assert.deepEqual(update.removeOldBuilds('rollback', '0.8.39', { anchor }), { started: true });
+    assert.equal(offerDuring, null, 'Roll back was offered while its copy was being removed');
+    assert.deepEqual(fs.readdirSync(work), ['previous-0.8.30'], 'the rollback press took more, or less, than the kept copy');
+  });
+});
+
+test('slice 2: nothing is measured or removed during an update, and a second press waits for the first', () => {
+  withBoard(({ update, work, anchor, runs, keep }) => {
+    keep(build(work, '0.8.39'));
+    build(work, '0.8.30');
+    update.setInFlightForTests('update');
+    assert.equal(update.oldBuildsState({ anchor }), null);
+    assert.match(update.removeOldBuilds('old', undefined, { anchor }).refused, /an update or rollback is running/);
+    assert.equal(runs.length, 0);
+    update.setInFlightForTests(null);
+    let second = null;
+    update.setOldBuildsChildForTests((mode, params, done) => { second = update.removeOldBuilds('old', undefined, { anchor }); done('', { code: 1 }); });
+    assert.deepEqual(update.removeOldBuilds('old', undefined, { anchor }), { started: true });
+    assert.match(second.refused, /still looking/, 'a second press ran beside the first');
+    assert.deepEqual(update.oldBuildsState({ anchor }).last, { which: 'old', removed: 0, held: 0, left: 0, finished: false },
+      'a child that ended with no result read as finished');
+  });
+});
+
+test('slice 2: from a test, the presses never start a real child (the seam is the test path)', () => {
+  const update = require('./update');
+  const { r } = root('0.8.40');
+  const anchor = path.join(SANDBOX, 'anchor-' + (++n));
+  fs.mkdirSync(anchor, { recursive: true });
+  try {
+    update.setPlatform('win32'); update.setInstalledRoot(() => r); update.setKeptPreviousBuild(() => null);
+    update.setOldBuildsChildForTests(null);
+    assert.match(update.removeOldBuilds('old', undefined, { anchor }).refused, /not from a test/);
+  } finally { update.setPlatform(null); update.setInstalledRoot(null); update.setKeptPreviousBuild(null); }
+});

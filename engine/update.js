@@ -407,6 +407,7 @@ function setLinuxPressReaders(r) { linuxPressReaders = r && typeof r.cgroup === 
  */
 function rollbackOffer() {
   if (updatePlatform() !== 'win32') return null;
+  if (oldBuilds.removing === 'rollback') return null;   // kosmos#5960: the kept copy is being removed
   if (installOwner() !== 'this') return null;   // kosmos#9557: a sandboxed board offers no rollback (it swaps the install too)
   const root = installedRoot();
   if (!root) return null;
@@ -417,16 +418,9 @@ function rollbackOffer() {
   } catch { return null; }
 }
 
-/**
- * kosmos#5960: once at a Windows board's start, remove the old builds an update could not (a build something still ran
- * from at that update's H9), through win32oldbuilds.sweep (why a sweep already running is safe against an update that
- * begins later: win32oldbuilds.js, rule 5): only folders proved old builds of ours, renamed aside first,
- * the rollback copy (keptPreviousBuild) never. The same gates as rollbackOffer, and never while an update or rollback is
- * in flight here or its journal on disk is unfinished. Returns the sweep's { removed, held, left }, or null when it did
- * not run (and why, in `skipped`). `o`: { log, sweep, anchor } (seams).
- */
-function sweepOldBuilds(o = {}) {
-  const log = typeof o.log === 'function' ? o.log : (line) => { try { console.error('old Kosmos builds: ' + line); } catch { /* nowhere to log */ } };
+/* kosmos#5960: the gates every old-build job shares (the start sweep, the Settings measure and its two presses), and the
+   child's parameters: { params, kept } or { skipped: why }. `o`: { anchor } (a seam). */
+function oldBuildsParams(o = {}) {
   const skip = (why) => ({ skipped: why });
   if (updatePlatform() !== 'win32') return skip('not Windows');
   if (installOwner() !== 'this') return skip('this board does not own the install');
@@ -450,6 +444,24 @@ function sweepOldBuilds(o = {}) {
   if (typeof installed !== 'string') return skip('the installed version could not be read');
   const params = { work: path.join(root, win32update.WORK_DIRNAME), keep: (kept && kept.dir) || null, installed,
     allowed: [...win32update.ENTRIES, require('./win32apply').ANCHORED_NODE_COPY_NAME] };
+  return { params, kept };
+}
+
+/**
+ * kosmos#5960: once at a Windows board's start, remove the old builds an update could not (a build something still ran
+ * from at that update's H9), through win32oldbuilds.sweep (why a sweep already running is safe against an update that
+ * begins later: win32oldbuilds.js, rule 5): only folders proved old builds of ours, renamed aside first,
+ * the rollback copy (keptPreviousBuild) never. The same gates as rollbackOffer, and never while an update or rollback is
+ * in flight here or its journal on disk is unfinished. Returns the sweep's { removed, held, left }, or null when it did
+ * not run (and why, in `skipped`). `o`: { log, sweep, anchor } (seams).
+ */
+function sweepOldBuilds(o = {}) {
+  const log = typeof o.log === 'function' ? o.log : (line) => { try { console.error('old Kosmos builds: ' + line); } catch { /* nowhere to log */ } };
+  const skip = (why) => ({ skipped: why });
+  const g = oldBuildsParams(o);
+  if (g.skipped) return g;
+  const { params } = g;
+  const installed = params.installed;
   if (o.sweep) return o.sweep(params.work, { keep: params.keep, installed, allowed: params.allowed, log });
   /* Review 3: the probe walks every file of a build and the removal deletes them (Defender scans each), which on the
      board's own thread froze it for seconds. The gates above are the board's (only it knows an update is in flight); the
@@ -463,6 +475,93 @@ function sweepOldBuilds(o = {}) {
       });
     if (child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(params)); }
   } catch (e) { return skip('the sweep could not start (' + ((e && e.code) || 'unknown') + ')'); }
+  return { started: true };
+}
+
+/* kosmos#5960 slice 2: Settings' old-builds row. One cached answer, read by the page's poll; the walk runs in the same
+   child as the start sweep (`--measure`), never on the board's thread. */
+const OLD_BUILDS_TTL = 10 * 60 * 1000;
+const RESULT_PREFIX = 'old builds result: ';   // the child's last line (win32oldbuilds.js RESULT_PREFIX)
+let oldBuilds = { at: 0, measuring: false, removing: null, answer: null, last: null };
+let oldBuildsChildFn = null;   // tests inject (mode, params, done(stdout)); production starts win32oldbuilds.js
+function setOldBuildsChildForTests(f) { oldBuildsChildFn = typeof f === 'function' ? f : null; oldBuilds = { at: 0, measuring: false, removing: null, answer: null, last: null }; }
+function oldBuildsChild(mode, params, done) {
+  if (oldBuildsChildFn) return oldBuildsChildFn(mode, params, done);
+  if (require('./live-execution').inTestRun()) throw new Error('not from a test (the child seam is the test path)');
+  const child = require('node:child_process').execFile(process.execPath, [require.resolve('./win32oldbuilds'), mode],
+    { windowsHide: true, timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 }, (err, stdout) => done(String(stdout || ''), err));
+  if (child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(params)); }
+}
+
+/**
+ * The row's state, poll-cheap: { removing: 'old'|'rollback'|null, measuring, old: { count, bytes }, rollback:
+ * { version, bytes } | null, last: { removed, held } | null } or null (not Windows, not this board's install, or nothing
+ * read yet and nothing can be). Starts a measure when the answer is older than OLD_BUILDS_TTL or `fresh` is asked.
+ */
+function oldBuildsState(o = {}) {
+  const g = oldBuildsParams(o);
+  if (g.skipped && !oldBuilds.removing) {
+    /* An update in flight hides the row (the folders are about to change), as does anything that refuses the sweep. */
+    return null;
+  }
+  const stale = Date.now() - oldBuilds.at > OLD_BUILDS_TTL || o.fresh;
+  if (!g.skipped && stale && !oldBuilds.measuring && !oldBuilds.removing) {
+    oldBuilds.measuring = true;
+    const keptVersion = g.kept && g.kept.version;
+    try {
+      oldBuildsChild('--measure', g.params, (stdout) => {
+        let m = null;
+        try { m = JSON.parse(String(stdout).trim().split(/\r?\n/).pop()); } catch { m = null; }
+        oldBuilds.measuring = false;
+        oldBuilds.at = Date.now();
+        oldBuilds.answer = m && m.old ? { old: { count: m.old.count | 0, bytes: Number(m.old.bytes) || 0 },
+          rollback: m.rollback && m.rollback.version === keptVersion ? { version: m.rollback.version, bytes: Number(m.rollback.bytes) || 0 } : null } : null;
+      });
+    } catch { oldBuilds.measuring = false; oldBuilds.at = Date.now(); }
+  }
+  const a = oldBuilds.answer;
+  return { removing: oldBuilds.removing, measuring: oldBuilds.measuring, old: a ? a.old : null, rollback: a ? a.rollback : null, last: oldBuilds.last };
+}
+
+/**
+ * The two presses. which: 'old' removes what the start sweep would (the rollback copy never); 'rollback' removes ONLY the
+ * kept copy, and only while it is still the version the person was shown (`expect`). The same gates as the start sweep,
+ * the same proof, lock probe and rename-first removal, in the child. Returns { started: true } or { refused: sentence }.
+ * While a rollback-copy removal runs, rollbackOffer answers null, so a Roll back press is refused instead of racing it.
+ */
+function removeOldBuilds(which, expect, o = {}) {
+  if (which !== 'old' && which !== 'rollback') return { refused: 'Kosmos did not understand which builds to remove.' };
+  if (oldBuilds.removing || oldBuilds.measuring) return { refused: 'Kosmos is still looking at its old versions. Try again in a moment.' };
+  const g = oldBuildsParams(o);
+  if (g.skipped) return { refused: 'Kosmos cannot remove its old versions right now (' + g.skipped + ').' };
+  const params = { ...g.params };
+  if (which === 'rollback') {
+    if (!g.kept || !g.kept.dir || !g.kept.version) return { refused: 'There is no copy kept for Roll back any more.' };
+    if (typeof expect !== 'string' || g.kept.version !== expect) {
+      return { refused: 'The copy kept for Roll back is now ' + g.kept.version + ', not ' + expect + ', so nothing was removed.' };
+    }
+    params.only = [path.basename(g.kept.dir)];
+    params.keep = null;
+  }
+  oldBuilds.removing = which;
+  const log = (line) => { try { console.error('old Kosmos builds: ' + line); } catch { /* nowhere to log */ } };
+  const done = (stdout, err) => {
+    const lines = String(stdout || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (const line of lines) log(line);
+    if (err) log('the removal did not finish (' + (err.code || err.signal || 'unknown') + ')');
+    /* The child's last line is its result (win32oldbuilds.js --sweep); without it, the removal did not finish. */
+    let r = null;
+    const tail = lines.filter((l) => l.startsWith(RESULT_PREFIX)).pop();
+    try { r = tail ? JSON.parse(tail.slice(RESULT_PREFIX.length)) : null; } catch { r = null; }
+    oldBuilds.last = r && Array.isArray(r.removed) ? { which, removed: r.removed.length, held: (r.held || []).length,
+      left: (r.left || []).length, finished: !err } : { which, removed: 0, held: 0, left: 0, finished: false };
+    oldBuilds.removing = null;
+    oldBuilds.at = 0;   // measure again: the number shown must follow the folders
+  };
+  try { oldBuildsChild('--sweep', params, done); } catch (e) {
+    oldBuilds.removing = null;
+    return { refused: 'Kosmos could not start removing its old versions (' + ((e && e.code) || (e && e.message) || 'unknown') + ').' };
+  }
   return { started: true };
 }
 
@@ -1853,7 +1952,7 @@ module.exports = {
   pointerFamily, linuxBuildName, // kosmos#7281: the release family a platform+arch reads, and its tarball name
   pointerFor, pointerUrl, readManifest, updateChannel, releaseBase, manualOffer, windowsBuildName, windowsGenericName, // the per-platform check (win32-update-check)
   installOffer, // S4: the [Update] offer (installedRoot AND not a refused win32 location); one derivation
-  rollbackOffer, sweepOldBuilds /* kosmos#5960 */, setInFlightForTests, beginRollback, inFlightKind, updateOwnerRefusal /* kosmos#9557 */, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
+  rollbackOffer, sweepOldBuilds /* kosmos#5960 */, oldBuildsState, removeOldBuilds, setOldBuildsChildForTests, setInFlightForTests, beginRollback, inFlightKind, updateOwnerRefusal /* kosmos#9557 */, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
   windowsLocationRefusal, // S4: decision 5 -- the OneDrive/Program Files refusal sentence, or null
   updatePhase, // S4: the win32 update journal phase for the client, or null
   setBoardContext, // S4: server tells update.js its own {port, pid} at listen time

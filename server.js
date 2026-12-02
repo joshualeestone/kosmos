@@ -6432,7 +6432,7 @@ const REMOTE_STEP_UP_EXACT = new Set([
   // on: telling them apart needs the body, which the gate does not read, and asking once more to switch it off costs
   // little.
   // POST /api/update/check too: with automatic updates on (the default) a check can start an install (#5084).
-  'POST /api/update', 'POST /api/update/rollback', 'POST /api/update/check', 'PUT /api/autoupdate', 'POST /api/connect/start',
+  'POST /api/update', 'POST /api/update/rollback', 'POST /api/update/check', 'POST /api/update/old-builds/remove' /* kosmos#5960: it deletes */, 'PUT /api/autoupdate', 'POST /api/connect/start',
   'POST /api/antigravity/install', 'POST /api/muse/install',
   // A key, a token, or a sign-in that leaves a provider's or a service's credential on this computer.
   'POST /api/accounts/openai', 'POST /api/accounts/claude/apikey', 'POST /api/accounts/gemini/apikey',
@@ -19992,6 +19992,36 @@ const server = http.createServer(async (req, res) => {
          board: the press got no answer at all and the dialog could only say it could not start. */
       updatePressThrew(res, say, 'rollback', err);
     }
+    return;
+  }
+
+  /**
+   * kosmos#5960 slice 2: Settings' old-builds row. GET is the poll-cheap state (a cached measure, re-read in a child
+   * when stale); null when there is nothing to show (not Windows, not this board's install, an update in flight).
+   */
+  if (pathname === '/api/update/old-builds' && req.method === 'GET') {
+    let state = null;
+    try { state = updates.oldBuildsState(); } catch { state = null; }
+    sendJson(res, 200, { state });
+    return;
+  }
+  /**
+   * kosmos#5960 slice 2: the two presses. { which: 'old' } removes what the start sweep would (never the rollback copy);
+   * { which: 'rollback', expect: '<version>' } removes only the copy kept for Roll back, and only while it is still that
+   * version. POST (the cross-site guard) and in REMOTE_STEP_UP_EXACT: it deletes. The removal runs in a child; the page
+   * reads its outcome from the GET above.
+   */
+  if (pathname === '/api/update/old-builds/remove' && req.method === 'POST') {
+    readBody(req, 4096)
+      .then((buf) => {
+        let body = {};
+        try { body = JSON.parse(String(buf || '{}')) || {}; } catch { body = {}; }
+        if (moveHoldsBoard()) { sendJson(res, 409, { error: boardHoldBecause() }); return; }
+        const r = updates.removeOldBuilds(body.which, typeof body.expect === 'string' ? body.expect : undefined);
+        if (r && r.started) { sendJson(res, 200, { ok: true, removing: body.which }); return; }
+        sendJson(res, 409, { error: (r && r.refused) || 'Kosmos could not remove its old versions just now.' });
+      })
+      .catch(() => { if (!res.headersSent) sendJson(res, 400, { error: 'Kosmos could not read that request.' }); });
     return;
   }
 

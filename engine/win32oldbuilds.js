@@ -43,6 +43,7 @@ const PACKAGE_NAME = 'agent-workforce';
 const NAME_RE = /^previous-(\d+\.\d+\.\d+)$/;
 const REMOVING_PREFIX = 'removing-';
 const REMOVING_RE = /^removing-previous-\d+\.\d+\.\d+-\d+$/;
+const RESULT_PREFIX = 'old builds result: ';   // --sweep's last line (update.removeOldBuilds reads it)
 /* The files whose image a running program maps (and so holds against writing on Windows). */
 const IMAGE_RE = /\.(exe|dll|node)$/i;
 
@@ -176,7 +177,8 @@ function describe(r) {
  * Sweep ROOT\.kosmos-update: every proved old build except `keep` is removed (rename first), and every removing-*
  * left by an earlier sweep is cleared. Returns { removed: [names], held: [{ name, file }], left: [{ name, because }] }.
  * o: { keep (a dir never touched), installed (ROOT's version), allowed (the entries a build holds), log(line), guard,
- *      before(name) (run before each removal; a throw stops the sweep), held, now, rename, rm }.
+ *      before(name) (run before each removal; a throw stops the sweep), held, now, rename, rm,
+ *      only (slice 2: an array of folder names; when given, every other folder is left without a word) }.
  */
 function sweep(work, o = {}) {
   const log = typeof o.log === 'function' ? o.log : () => {};
@@ -185,7 +187,9 @@ function sweep(work, o = {}) {
   if (!realDir(work)) { if (fs.existsSync(work)) log('old builds: left alone (the update folder is not a plain folder)'); return out; }
   let names = [];
   try { names = fs.readdirSync(work); } catch { return out; }
+  const only = Array.isArray(o.only) ? new Set(o.only.map(String)) : null;
   for (const name of names) {
+    if (only && !only.has(name)) continue;
     const dir = path.join(work, name);
     if (REMOVING_RE.test(name)) {
       /* Review 1: a set-aside folder is proved too: plain, and holding only a build's entries (it may be part-emptied). */
@@ -217,23 +221,81 @@ function sweep(work, o = {}) {
   return out;
 }
 
-module.exports = { oldBuildOf, removeOldBuild, sweep, heldFile, describe, PACKAGE_NAME, NAME_RE, REMOVING_RE, REMOVING_PREFIX };
+/* The bytes under `dir`, by lstat: a link is counted as itself and never followed. Unreadable parts count as nothing. */
+function sizeOf(dir) {
+  let total = 0;
+  const walk = (d) => {
+    let names;
+    try { names = fs.readdirSync(d); } catch { return; }
+    for (const n of names) {
+      const full = path.join(d, n);
+      let st;
+      try { st = fs.lstatSync(full); } catch { continue; }
+      if (st.isDirectory() && !st.isSymbolicLink()) walk(full);
+      else total += st.size;
+    }
+  };
+  walk(dir);
+  return total;
+}
+
+/**
+ * Slice 2 (Settings): what old builds use, read-only. { old: { count, bytes }, rollback: { name, version, bytes } | null }.
+ * `old` counts exactly what sweep (with the same keep) would try: every proved old build but the rollback copy, and every
+ * removing-* that passes sweep's checks for one. `rollback` is the kept copy, and only when IT passes the proof (after a
+ * rollback the kept build can be newer than the one in use; it is then nothing a press may remove). Whether something
+ * still runs from a build is not asked here (that walk is the press's): a held build is counted, and the press says so.
+ * o: { keep, installed, allowed } as for sweep.
+ */
+function measure(work, o = {}) {
+  const out = { old: { count: 0, bytes: 0 }, rollback: null };
+  if (!realDir(work)) return out;
+  let names = [];
+  try { names = fs.readdirSync(work); } catch { return out; }
+  for (const name of names) {
+    const dir = path.join(work, name);
+    if (REMOVING_RE.test(name)) {
+      if (realDir(dir) && !contentsRefusal(dir, o.allowed)) { out.old.count += 1; out.old.bytes += sizeOf(dir); }
+      continue;
+    }
+    if (!name.startsWith('previous-')) continue;
+    const proof = oldBuildOf(work, name, o.installed, o.allowed);
+    if (!proof.ok) continue;
+    if (o.keep && (samePath(dir, o.keep) || sameReal(dir, o.keep))) { out.rollback = { name, version: proof.version, bytes: sizeOf(dir) }; continue; }
+    out.old.count += 1; out.old.bytes += sizeOf(dir);
+  }
+  return out;
+}
+
+module.exports = { oldBuildOf, removeOldBuild, sweep, measure, sizeOf, heldFile, describe, PACKAGE_NAME, NAME_RE, REMOVING_RE, REMOVING_PREFIX, RESULT_PREFIX };
 
 /* Review 3: the board's start sweep runs here, in a child node process (update.sweepOldBuilds starts it), so the walk and
    the removal never hold the board's own thread. Its parameters come on stdin as JSON; its lines go to stdout. */
-if (require.main === module && process.argv[2] === '--sweep') {
+if (require.main === module && (process.argv[2] === '--sweep' || process.argv[2] === '--measure')) {
+  const mode = process.argv[2];
   let input = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (d) => { input += d; });
   process.stdin.on('end', () => {
     let p = null;
     try { p = JSON.parse(input); } catch { p = null; }
-    if (!p || typeof p.work !== 'string' || typeof p.installed !== 'string' || !Array.isArray(p.allowed)) {
-      process.stdout.write('old builds: not swept (the board sent nothing usable)\n');
+    if (!p || typeof p.work !== 'string' || typeof p.installed !== 'string' || !Array.isArray(p.allowed)
+      || (p.only !== undefined && !Array.isArray(p.only))) {
+      process.stdout.write(mode === '--measure' ? 'null\n' : 'old builds: not swept (the board sent nothing usable)\n');
+      return;
+    }
+    /* Slice 2: the measure prints ONE line of JSON, nothing else, so the board can parse it whole. */
+    if (mode === '--measure') {
+      let m = null;
+      try { m = measure(p.work, { keep: p.keep || null, installed: p.installed, allowed: p.allowed }); } catch { m = null; }
+      process.stdout.write(JSON.stringify(m) + '\n');
       return;
     }
     try {
-      sweep(p.work, { keep: p.keep || null, installed: p.installed, allowed: p.allowed, log: (line) => process.stdout.write(line + '\n') });
+      const out = sweep(p.work, { keep: p.keep || null, installed: p.installed, allowed: p.allowed, only: p.only,
+        log: (line) => process.stdout.write(line + '\n') });
+      /* Slice 2: the last line is the result, for Settings' press (update.removeOldBuilds); names only, no paths. */
+      process.stdout.write(RESULT_PREFIX + JSON.stringify(out) + '\n');
     } catch (e) { process.stdout.write('old builds: the sweep stopped (' + ((e && e.code) || 'unknown') + ')\n'); }
   });
 }
