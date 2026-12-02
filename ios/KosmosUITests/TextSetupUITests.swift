@@ -22,7 +22,7 @@ final class TextSetupUITests: XCTestCase {
     // make one. The same line for every address. Since (b) slice 1, tapping it opens the app's own sign-up step: no web
     // view, and the app stays in front. Nothing is sent by the tap.
     func testANewPersonHasAWayOutOnTheEmailAndCodeSteps() {
-        let label = "Create account"   // kosmos#9727: a button, no longer a blue line
+        let label = "New to Kosmos?"   // kosmos#9727: a button, no longer a blue line
         var app = launch("email")
         XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 10), "the email step offers no way to make an account")
         keep(app, "email-new-here")
@@ -35,9 +35,9 @@ final class TextSetupUITests: XCTestCase {
         keep(app, "code-new-here")
         out.tap()
         XCTAssertTrue(app.staticTexts["Check your email"].waitForNonExistence(timeout: 10), "tapping it did not leave the sign-in screen")
-        XCTAssertTrue(app.staticTexts["Create your Kosmos+ account"].waitForExistence(timeout: 10), "the app's own sign-up step did not open")
-        XCTAssertTrue(app.buttons["Send code"].exists, "the sign-up step has no Send code")
-        XCTAssertFalse(app.webViews.firstMatch.exists, "a web view opened: the line should open the app's own sign-up")
+        XCTAssertTrue(app.staticTexts["New to Kosmos?"].waitForExistence(timeout: 10), "New to Kosmos? did not open")
+        XCTAssertTrue(app.buttons["Email me the steps"].exists, "New to Kosmos? has no Email me the steps")
+        XCTAssertFalse(app.webViews.firstMatch.exists, "a web view opened")
         XCTAssertEqual(app.state, .runningForeground, "it left the app")
         keep(app, "code-new-here-tapped")
         // kosmos#9727: Back, never Close, to the sign-in screen it came from.
@@ -50,7 +50,7 @@ final class TextSetupUITests: XCTestCase {
     // fills at once; a company's first sign-in asks for the terms on the app's own screen.
     func testTheSignInScreenIsButtonsAndSixBoxes() {
         var app = launch("review")
-        let password = app.buttons["Sign in with password"], create = app.buttons["Create account"]
+        let password = app.buttons["Sign in with password"], create = app.buttons["New to Kosmos?"]
         XCTAssertTrue(create.waitForExistence(timeout: 10) && password.exists, "the row's two buttons are not both there")
         XCTAssertEqual(password.frame.midY, create.frame.midY, accuracy: 2, "the two buttons are not in one row")
         XCTAssertLessThan(password.frame.minX, create.frame.minX, "the password button is not on the left")
@@ -75,45 +75,43 @@ final class TextSetupUITests: XCTestCase {
         keep(app, "code-six-boxes")
         app.terminate()
         app = launch("companyterms")
-        XCTAssertTrue(app.staticTexts["Create your Kosmos+ account"].waitForExistence(timeout: 10), "the company terms step is not showing")
+        XCTAssertTrue(app.staticTexts["Agree to the terms"].waitForExistence(timeout: 10), "the company terms step is not showing")
         XCTAssertTrue(app.buttons["Agree to the terms"].exists && app.buttons["Continue"].exists, "the company terms step has no box or Continue")
         XCTAssertFalse(app.webViews.firstMatch.exists, "a web view is showing")
         keep(app, "company-terms")
     }
 
-    // kosmos#9620: the terms moved while signing up. The box is shown with the sentence under the code, and the person's
-    // first keystroke clears the sentence (the code field's handler). The sample has no client, so nothing is sent.
-    func testTheTermsMovedSentenceShowsUntilThePersonTypes() {
-        let app = launch("signupmoved")
+    // kosmos#9620, on a company's first sign-in (kosmos#9727): the terms moved while the person was agreeing. The sentence
+    // shows with the box, and ticking the box clears it. The sample has no client, so nothing is sent.
+    func testTheTermsMovedSentenceShowsUntilThePersonTicks() {
+        let app = launch("companytermsmoved")
         // A label over 128 characters cannot be a subscript (XCUITest refuses it), so it is matched by predicate.
-        let movedLabel = "Error: The Terms of Service and Privacy Policy changed while you were signing up. Read them again, tick the box to agree, then tap Continue."
+        let movedLabel = "Error: The Terms of Service and Privacy Policy changed while you were signing in. Read them again, tick the box to agree, then tap Continue."
         let moved = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", movedLabel)).firstMatch
-        XCTAssertTrue(moved.waitForExistence(timeout: 10), "the moved sentence is not shown on the sign-up code step")
-        XCTAssertTrue(app.buttons["Agree to the terms"].exists, "the terms box is not shown with the sentence")
-        keep(app, "signup-moved")
-        let field = app.textFields["Six-digit code"]
-        XCTAssertTrue(field.exists, "no code field")
-        field.tap(); field.typeText("1")
-        XCTAssertTrue(moved.waitForNonExistence(timeout: 5), "typing did not clear the moved sentence")
-        XCTAssertTrue(app.buttons["Agree to the terms"].exists, "the box was removed with the sentence")
+        XCTAssertTrue(moved.waitForExistence(timeout: 10), "the moved sentence is not shown on the terms step")
+        let box = app.buttons["Agree to the terms"]
+        XCTAssertTrue(box.exists, "the terms box is not shown with the sentence")
+        keep(app, "company-terms-moved")
+        box.tap()
+        XCTAssertTrue(moved.waitForNonExistence(timeout: 5), "ticking did not clear the moved sentence")
     }
 
-    // kosmos#9615 (b) slice 2: an account with no computer yet sees what a computer is for, a link to send to it, and that
-    // the screen moves on by itself. The share sheet opens on the button (nothing is sent: the sample has no client).
-    func testNoComputerYetSaysWhatToDoAndSharesTheLink() {
-        let app = launch("nomac")
-        XCTAssertTrue(app.staticTexts["Set up your computer"].waitForExistence(timeout: 10), "the no-computer screen is not showing")
-        XCTAssertTrue(app.staticTexts["Waiting for your computer to sign in. This screen moves on by itself."].exists, "it does not say it waits for the sign-in and moves on by itself")
-        XCTAssertFalse(app.staticTexts["Waiting for your computer"].exists, "the Allow step's wait shows with no computer")
-        let send = app.buttons["signin-send-link"]
-        XCTAssertTrue(send.exists, "no link to send to the computer")
-        keep(app, "no-computer")
-        send.tap()
-        // The system share sheet: its list view, or its Copy (no Kosmos screen on this path draws a Copy button; if one
-        // ever does, this fallback stops proving the sheet opened).
-        let sheet = app.otherElements["ActivityListView"]
-        XCTAssertTrue(sheet.waitForExistence(timeout: 10) || app.buttons["Copy"].waitForExistence(timeout: 5), "the share sheet did not open")
-        keep(app, "no-computer-share")
+    // kosmos#9727 (Josh 12-02 15:53): New to Kosmos? makes no account. It asks for an email and Kosmos+ emails the setup
+    // steps; then the address they went to, with Sign in, Send again and Back. Nothing on either screen sells.
+    func testNewToKosmosEmailsTheStepsAndMakesNoAccount() {
+        var app = launch("newhere")
+        XCTAssertTrue(app.staticTexts["New to Kosmos?"].waitForExistence(timeout: 10), "New to Kosmos? is not showing")
+        XCTAssertTrue(app.textFields["Email address"].exists && app.buttons["Email me the steps"].exists, "no email field or send button")
+        XCTAssertFalse(app.buttons["Send code"].exists || app.buttons["Agree to the terms"].exists, "it still signs up (a code or terms box)")
+        keep(app, "new-here")
+        app.terminate()
+        app = launch("stepssent")
+        XCTAssertTrue(app.staticTexts["Check your email"].waitForExistence(timeout: 10), "the sent screen is not showing")
+        XCTAssertTrue(app.buttons["Sign in"].exists && app.buttons["Send again"].exists, "the sent screen has no Sign in or Send again")
+        XCTAssertFalse(app.textFields["Six-digit code"].exists, "the sent screen asks for a code")
+        keep(app, "steps-sent")
+        app.buttons["signin-back"].tap()
+        XCTAssertTrue(app.buttons["Email me the steps"].waitForExistence(timeout: 5), "Back did not return to New to Kosmos?")
     }
 
     func testTextsOpenTheNumberScreen() {
