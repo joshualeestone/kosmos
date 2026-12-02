@@ -53,3 +53,25 @@ Claimed 12-01 17:39 CST with Homer's yes through Splinter. Base: main 8a9f76c7b9
 - Tests: engine/win32oldbuilds-5960.test.js, 9 arms (two Windows-only: a real node.exe running from the build; a
   junction). win32apply's happy-path fixture is now a real old build. Mutants: nine, all red except the link layer
   flipped alone (the realpath layer still catches it, and with both removed the arm is red: two layers, by design).
+
+### Slice 1, review 1 (sonnet): 0 BLOCKER, 3 WARNING, 4 NIT; and the first hosted Windows run
+- WARNING, fixed: a removing-* folder was removed with no proof. Now it must be a plain folder holding only a build's
+  entries (it may be part-emptied). Arm: one holding a person's file is left. Mutant: red.
+- WARNING, fixed: a link among a build's entries (a junction for runtime) was not refused. contentsRefusal lstat's
+  each top-level entry. Arms: a symlink on a Mac, a junction on a Windows host. Mutant: red.
+- WARNING, fixed: H9 asked ownership once for the whole sweep; each removal asked it before. sweep takes `before(name)`,
+  run before each removal; H9 passes an H9-older-build hook and assertStillOwner. Arm in win32apply.test.js: the lock
+  lost between two older builds leaves the second whole. Mutant (no ownership check): red. My first placement ran
+  `before` for every entry in the folder (logs, the lock), which the arm caught.
+- NIT, fixed: ENOENT on the rename (another clean-up took it) is "already gone", not "in use".
+- NIT, fixed: an update folder that is itself a link is never swept. Arm and mutant.
+- NITs recorded: the start sweep reads the journal once (an update that begins mid-sweep is refused by the proof anyway:
+  its previous-<from> is not older than the build in use); holdersOf sees executables only (said in words).
+- **The first hosted Windows run (46773920182) DISPROVED my weakest premise.** With a node.exe running from inside an old
+  build, Windows let the folder's RENAME succeed, and the removal then failed EPERM part way: the files of a running
+  program were being emptied out from under it. The rename is not the check. Now what runs from the folder is asked
+  FIRST (holdersOf, one CIM query), and the folder is left whole when anything does, or when that cannot be told on
+  Windows (the lookup failed). The rename stays, for the open handles the lookup cannot see. Arms: a running holder
+  (nothing moved), no answer from the lookup (left whole), a refused rename (left whole). Mutants: red.
+- Residual, recorded: a program that starts from an old build between the lookup and the rename is not seen (a window of
+  milliseconds; that build is older than two updates, and nothing Kosmos starts runs from previous-*).

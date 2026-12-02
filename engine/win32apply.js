@@ -1289,7 +1289,7 @@ function finishUpdated(ctx) {
      first (a build something still runs from is left whole, its holder named, and tried again at the next board start),
      never previous-<from> (the rollback copy), every path through this update's guard. Before #5960 each older
      previous-* had one rmSync here, which failed EPERM at every update while a program still ran from it. */
-  removals.push(['the older builds', () => { win32oldbuilds.sweep(j.work, { keep: j.previous, installed: j.to.version, allowed: [...win32update.ENTRIES, ANCHORED_NODE_COPY_NAME], guard: ctx.guard, log: ctx.log }); }]);
+  removals.push(['the older builds', () => { win32oldbuilds.sweep(j.work, { keep: j.previous, installed: j.to.version, allowed: [...win32update.ENTRIES, ANCHORED_NODE_COPY_NAME], guard: ctx.guard, log: ctx.log, before: (name) => { ctx.deps.hooks.before('H9-older-build', { name }); assertStillOwner(ctx); } }); }]);   // review 1: ownership asked before each folder, as each removal asked it
   cleanUpAfterFinish(ctx, removals);
   return { ok: true, outcome: 'updated', version: j.to.version };
 }
