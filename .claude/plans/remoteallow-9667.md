@@ -48,6 +48,15 @@ Two, both about kosmos-relay, which this repo cannot test:
    `session-id` was first listed (54cd5250b, 2026-11-30). If it failed, a full-session holder could name another listed
    device: the "allowed from" label could be forged, and the list check would pass for a device it should not.
 
+## Residual, accepted
+
+"Remote" means a forwarding header is present; the board cannot tell Kosmos+ from another forwarder. A proxy of the
+person's own that rewrites Host to loopback (so ALLOWED_HOSTS is empty) lets its visitor write the session headers.
+Such a visitor still meets the board-token gate first: measured 2026-12-01 20:26 on 0.8.41, a forwarded POST with no
+token is refused before any route (the control, Deny, which has no step-up, gets the same refusal). A proxy that
+supplies the token has already handed out the whole board, which the #1112 boundary docblock names as outside every
+guard here. Every step-up route trusts the same headers; this one is no weaker than they are.
+
 ## Out of scope
 
 The phone choosing another computer after one allowed it (Mona Lisa's #9670); the board-v2 typed-code Allow, still
