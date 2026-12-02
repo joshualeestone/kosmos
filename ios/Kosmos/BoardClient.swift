@@ -1830,7 +1830,7 @@ final class BoardClient: ObservableObject {
             // kosmos#9639, KOSMOS_SAMPLE_TABLE=1: a narrow table (two short columns) and, newest, a wide one (eight columns,
             // wider than any phone), for TableBubbleUITests: the narrow bubble stays narrow, the wide one scrolls sideways
             // inside its bubble, and a sideways drag on it scrolls rather than opening the bubble's menu.
-            // KOSMOS_SAMPLE_TABLE=tall: a tall table (24 rows) as the newest message, for the opens-at-newest check.
+            // KOSMOS_SAMPLE_TABLE=tall: a tall table (24 rows) as the newest message, for checking by hand that the chat opens at its last row.
             if let table = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_TABLE"], table == "1" || table == "tall" {
                 let more = table == "1"
                     ? #"{"messages":[{"at":"2026-10-23T13:36:00Z","text":"Mug prices by size:\n\n| Size | Price |\n| --- | ---: |\n| Small | $12 |\n| Large | $14 |","from":"dana"},{"at":"2026-10-23T13:37:00Z","text":"And the full sheet?","from":null,"delivery":{"state":"placed"}},{"at":"2026-10-23T13:38:00Z","text":"Here is the full stock sheet:\n\n| Item | Size | Colour | Price | Stock | Weight | Supplier | Notes |\n| --- | --- | --- | ---: | ---: | ---: | --- | --- |\n| Mug | Small | Sandstone | $12 | 140 | 310 g | Northfield Pottery | Glaze batch 4 |\n| Mug | Large | Sandstone | $14 | 96 | 420 g | Northfield Pottery | Glaze batch 4 |\n| Bowl | Medium | Slate | $18 | 52 | 560 g | Harbour Ceramics | New this season |\n| Plate | Dinner | Slate | $16 | 75 | 610 g | Harbour Ceramics | Chips easily, pack well |","from":"dana"}]}"#

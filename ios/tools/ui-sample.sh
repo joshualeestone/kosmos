@@ -139,6 +139,9 @@ classes="$classes BoardGroundUITests:2"
 #   runs both), each read from its pixels: the exact ground, no navy or old blue above the tab bar, Try again gold; with a
 #   control that the judges see navy, blue and each ground (3 checks).
 classes="$classes FailureScreensUITests:3"
+# kosmos#9639 item 3: TableBubbleUITests, a Markdown table in a chat bubble (KOSMOS_SAMPLE_TABLE): a narrow table keeps its
+#   bubble narrow, and a sideways drag scrolls a wide one and opens no actions sheet, each with a control (2 checks; both arms).
+classes="$classes TableBubbleUITests:2"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then
@@ -174,6 +177,8 @@ if [ "$uikit" = 1 ]; then
   done
   # kosmos#8958: UnsentDraftUITests (3), the unsent draft's row on the UIKit list too. On its own line, as above.
   classes="$classes UnsentDraftUITests:3"
+  # kosmos#9639: TableBubbleUITests on the UIKit list too (2 checks).
+  classes="$classes TableBubbleUITests:2"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. 1/2 is the earlier-pages classes (their pages are
