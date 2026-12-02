@@ -15,8 +15,9 @@ post woke no agent, and never said how to reach the person.
 
 ## The call
 - Any agent post that names the person (personWord) is told, whatever else it woke: who they are, that they are not a
-  member of this room, that they see it when they read the room, and "To reach them, use kosmos reply." Two forms: "names"
-  when the post woke no agent, "also names" when it woke one or is a reply.
+  member of this room, that they see it when they read the room, and "To reach them, use kosmos reply." Two forms: one says
+  "so it woke no one" when the post woke no agent (no @-named member and no asked author, as delivery decides), the
+  other leaves that out.
 - Not a reply to the person's own post: it already reaches them as the names-you notice (repliesToPerson).
 - The #8566 sentence (a header name that matched no member) ends with the same pointer, since that name may be the
   person's with no About-you name saved.
@@ -52,3 +53,11 @@ pointer.
 - Fixed (nit 1): woke-none reads `!answeredAsked`; the reply-to-person case is already excluded above it.
 - Accepted (nit 2): a reply to one's own post that addressed oneself reads "also"; asksMember has the same reading, so the
   note and delivery agree.
+
+## Review round 3 (opus, whole branch): converged, nits only
+- Taken (nit 1): the second form no longer says "also", which implied another addressee where a paused room or a departed
+  author meant nobody else was woken. The two forms differ only in "so it woke no one"; both mutants (always woke-none,
+  never woke-none) turn tests red (measured).
+- Taken (nit 2): this plan's "Two forms" line, stale after round 1, rewritten.
+- Accepted (nit 3): an About-you name that is wholly an agent's word reads as unsaved, so a stranger header gets the
+  pointer it does not need. The sentence is still true.
