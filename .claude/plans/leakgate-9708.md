@@ -15,7 +15,10 @@ re-runs only the node files, they pass alone, and the cut proceeds with the leak
 - **run-tests.sh** keeps a list of the red leak guards and, once both have run, writes it beside the cut's
   failures report as `<report>.gates`: a first line `checked`, then one `red <gate> <what>` line per red guard.
   It is written only when node wrote its report (the guard reads the two together), and removed with the report
-  at the start of a run, so an old record is never read as this run's. The exit code is unchanged.
+  at the start of a run, so an old record is never read as this run's; release.sh removes it with the report
+  when step 3 ends. `checked` means the guards that were armed ran: a guard this run could not arm (no
+  LaunchAgents snapshot, or a TMPDIR that is not the run's own) reds nothing, here or in the exit, as before. The
+  exit code is unchanged.
 - **cut-rerun-guard.sh** gets `kosmos_red_gates_read <log>`: `clean`, `red <gates>`, or `unchecked <reason>` (no
   record, no `checked` first line, an empty record, or a line it does not understand). `kosmos_isolation_rerun_verdict`
   reads it right after the failures report and aborts on anything but `clean`, before any rerun, on both the

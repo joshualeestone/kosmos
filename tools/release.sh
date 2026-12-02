@@ -1355,6 +1355,7 @@ if [ "$_suite_exit" -ne 0 ]; then
   echo "the suite red was CONTENTION, not the change: every failing file passed alone and the shell part was then green (#9713), or the whole gate passed alone. Continuing the cut (#2006)."
 fi
 rm -f "$_suite_log" "$_suite_log.failures.json" "$_suite_log.shell-part.log"
+rm -f "$_suite_log.failures.json.gates"   # kosmos#9708: the leak guards' record
 
 if [ "$_cut_parallel" != 1 ]; then
 step "== 3b. the page layer, headless (#39) =="
