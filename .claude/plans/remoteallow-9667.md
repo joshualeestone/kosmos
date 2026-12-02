@@ -1,0 +1,46 @@
+# remoteallow-9667: allow a new device from a remote Kosmos+ session
+
+Card: kosmos#9667. Josh, 2026-12-01 20:02 CST: "we should make it so that I could do it remotely on any machine I have
+connected to Kosmos+". Splinter's conditions (20:02): the code shown on the new device must still be matched; only a
+session that is itself already allowed may allow another; it is logged on the computer and named under Devices with where
+it was allowed from; a device can never allow itself.
+
+## Why it was refused
+
+kosmos#6595 refused `POST /api/remote/devices/allow` for any request through a forwarder: Allow lets another party in,
+so a stolen remote session must not be able to admit the thief's device. Josh met it pressing Review and Allow on his
+MacBook (the Mini's board through Kosmos+).
+
+## What finished looks like
+
+From a remote session, a person can allow a waiting device: a browser with a full sign-in at once, a window opened from
+another of their computers after typing the second step on the page. Each of these refuses with its own sentence and
+allows nothing: a session without a full sign-in or second step; the device allowing itself; a code that is not the
+request's; a requesting device not on this computer's list; a list that cannot be read; a request no longer waiting; a
+device header the gate would never send. The allow is logged and the Devices list shows "allowed from <device>". Allow at
+the computer is unchanged.
+
+## Design
+
+- `REMOTE_STEP_UP_EXACT` gains `POST /api/remote/devices/allow` (not time-bounded). The step-up gate already handles both
+  session kinds, including the in-page code for a window from another computer (kosmos#8728, engine/stepup.js).
+- `remoteAllowCheck` (server.js) runs after the body is read: header shape, self, waiting, code, list membership.
+- The page sends `shown_code` (the code its sheet showed) with Allow.
+- engine/remote.js: `noteAllowedFrom` keeps `{ id: { at, from } }` in remote.json (newest 50, cleared on forget and on an
+  identity change, like `vouched`); `devicesList` adds `allowed_from`, matched to the allow it was noted for.
+
+## Rejected
+
+A 10-minute recent-sign-in bound, as for the routes that let another party in: #8785's own note says that bound slows a
+thief holding a full session and does not stop one (such a session can make an agent with a shell), and it would send Josh
+through a sign-in for every Allow, against the ruling.
+
+## Weakest premise
+
+That Kosmos+ admits a remote session only for a device that is allowed. The list check here covers a browser sign-in (the
+gate names its device), not a window from another computer (the gate names no device for it).
+
+## Out of scope
+
+The phone choosing another computer after one allowed it (Mona Lisa's #9670); the board-v2 typed-code Allow, still
+refused remotely and not live.
