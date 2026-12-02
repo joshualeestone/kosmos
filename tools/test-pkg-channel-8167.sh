@@ -19,6 +19,7 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/pkg-channel-8167.XXXXXX")"; SRV=""
 trap '[ -z "$SRV" ] || { kill "$SRV" 2>/dev/null; wait "$SRV" 2>/dev/null; }; rm -rf "$T"' EXIT
 fail=0; pass(){ printf 'PASS  %s\n' "$*"; }; bad(){ printf 'FAIL  %s\n' "$*"; fail=1; }
 . "$REPO_REAL/tools/lib/pkg-inputs.sh"
+. "$REPO_REAL/tools/lib/signing-identity.sh"   # the team id, read where it is kept (#9702)
 
 # ---- extract the two blocks by their own markers ----
 C3="$(awk '/^PKG_NAMES="\$\(pkg_names_for_channel "\$CUT_CHANNEL"\)"/{p=1} p{print} p&&/^  echo "   \$PKG_PROD_NAME left as it is: a staging cut does not touch/{getline; print; exit}' "$REL")"
@@ -261,7 +262,7 @@ case "$out" in *"Kosmos-staging"*) false;; *) true;; esac && case "$out" in *"/d
 out="$(VS_PKGUTIL_RC=1 runvs)"
 case "$out" in *"/dist/Kosmos.pkg signature | NOT accepted: the signature does NOT verify"*"FAIL=1"*) true;; *) false;; esac && pass "9702 verify-served: a pkg whose signature does not verify reds" || bad "9702 verify-served unsigned arm: $out"
 out="$(runvs)"
-case "$out" in *"/dist/Kosmos.pkg signature | Developer ID Installer, team 864QZ69GF2, chained to Apple Root CA"*"FAIL=0"*) true;; *) false;; esac && pass "9702 verify-served: CONTROL the served certificates pass and the line names the team" || bad "9702 verify-served signed arm: $out"
+case "$out" in *"/dist/Kosmos.pkg signature | Developer ID Installer, team "$KOSMOS_SIGN_TEAM_ID", chained to Apple Root CA"*"FAIL=0"*) true;; *) false;; esac && pass "9702 verify-served: CONTROL the served certificates pass and the line names the team" || bad "9702 verify-served signed arm: $out"
 
 echo ""
 if [ "$fail" = 0 ]; then echo "test-pkg-channel-8167: ALL PASS"; else echo "test-pkg-channel-8167: FAILURES above"; exit 1; fi
