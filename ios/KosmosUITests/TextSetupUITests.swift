@@ -64,13 +64,14 @@ final class TextSetupUITests: XCTestCase {
     func testNoComputerYetSaysWhatToDoAndSharesTheLink() {
         let app = launch("nomac")
         XCTAssertTrue(app.staticTexts["Set up your computer"].waitForExistence(timeout: 10), "the no-computer screen is not showing")
-        XCTAssertTrue(app.staticTexts["This screen moves on by itself when your computer is ready."].exists, "it does not say it moves on by itself")
+        XCTAssertTrue(app.staticTexts["This screen moves on by itself when your computer signs in."].exists, "it does not say it moves on by itself")
         XCTAssertFalse(app.staticTexts["Allow this iPhone on your computer"].exists, "CONTROL: the Allow step's title shows with no computer")
         let send = app.buttons["signin-send-link"]
         XCTAssertTrue(send.exists, "no link to send to the computer")
         keep(app, "no-computer")
         send.tap()
-        // The system share sheet: its own Close or Copy, which no Kosmos screen draws.
+        // The system share sheet: its list view, or its Copy (no Kosmos screen on this path draws a Copy button; if one
+        // ever does, this fallback stops proving the sheet opened).
         let sheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 10) || app.buttons["Copy"].waitForExistence(timeout: 5), "the share sheet did not open")
         keep(app, "no-computer-share")

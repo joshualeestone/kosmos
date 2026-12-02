@@ -40,5 +40,13 @@ sells.
   fresh-launch path. Proven: run-signup 117/117 (a copy without the link fails), run-account 163/163, the app builds.
 
 ## Not yet
-- A UI check (DEBUG sample `nomac`) and the share sheet itself: no simulator on this Mac before 18:00; CI or later.
+- A UI check (DEBUG sample `nomac`): written (TextSetupUITests.testNoComputerYetSaysWhatToDoAndSharesTheLink), queued to run 12-02.
 - A live run on a throwaway coordinator: a new account sees this, a computer signs in, the screen moves on.
+
+## Review round 1 (12-02)
+- The screen says where to sign in on the computer (Settings, then Kosmos+), as the Account page does: the screen moves
+  on only once the computer signs in. "Moves on by itself when your computer signs in", not "is ready".
+- Decided: the link stays installkosmos.com/#install (both downloads). Rejected: a separate page with no top bar, not
+  built yet. Weakest premise: the site's top bar links Kosmos+; if App Review objects, the fix is a plain download page,
+  and the same holds for slice 1's Terms links. Recorded on the card.
+- Decided: the product's own name is not a selling word (the list checks prices, plans, purchases); written beside it.
