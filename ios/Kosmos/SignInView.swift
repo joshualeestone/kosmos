@@ -405,6 +405,7 @@ final class SignInModel: ObservableObject {
     /// Back to signing in, keeping the address typed.
     func backToSignIn() {
         attempt += 1; busy = false; code = ""; error = nil; step = .email
+        agreement = SignUp.Agreement(); companyURL = nil   // nothing of the sign-up carries into signing in
     }
 
     /// The sign-up code. The same for an address that has an account: Kosmos+ sends one either way, and verify then
@@ -425,7 +426,11 @@ final class SignInModel: ObservableObject {
                 guard mine == attempt else { return }
                 let moved = agreement.started(named: named)   // kosmos#9620: a resend can find the pages moved
                 companyURL = started.company
-                if started.codeComing { email = typed; code = ""; step = .signUpCode(email: typed); error = moved; return }
+                if started.codeComing {
+                    // A resend from the code step keeps the digits typed (a cleared field would clear the moved sentence).
+                    let resend = step == .signUpCode(email: typed)
+                    email = typed; if !resend { code = "" }; step = .signUpCode(email: typed); error = moved; return
+                }
                 // The company makes its people's accounts through its own sign-in: no code is coming, as on sign-in.
                 guard let url = started.company else { step = .web(reason: SignIn.webForCompany); return }
                 email = typed
@@ -841,7 +846,7 @@ struct SignInView: View {
                     .frame(width: 44, height: 44, alignment: .topLeading)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(SignUp.agree)
+            .accessibilityLabel("Agree to the terms")   // the sentence beside it reads the pages
             .accessibilityAddTraits(model.agreement.agreed ? [.isSelected] : [])
             // Literal links: Markdown is parsed only in a literal (an interpolated URL is not); signup logic tests pin both
             // against SignUp.termsURL and SignUp.privacyURL.

@@ -53,12 +53,17 @@ enum SignUp {
         private(set) var named: String? = nil
         /// Asked again after a move: the box then stays on the code step, ticked or not, so a tap can be taken back.
         private(set) var askedAgain = false
+        /// How many starts answered (the first takes the named version; a later one compares).
+        private(set) var starts = 0
         /// start's answer: the version Kosmos+ names now (an older Kosmos+ names none: this app's own is sent). The first
         /// start takes it. A later one (Send the code again) naming a different version than an earlier start did means
         /// the pages moved since the box was ticked, so it is unticked and asked again: the sentence it returns says so.
         mutating func started(named new: String?) -> String? {
+            starts += 1
             guard let new else { return nil }
-            let earlier = named
+            // After an earlier start, the version the box was ticked under: the one that start named, or this app's own
+            // when an older Kosmos+ named none.
+            let earlier = named ?? (starts > 1 ? version : nil)
             named = new; version = new
             guard let earlier, earlier != new, agreed else { return nil }
             agreed = false; askedAgain = true
@@ -97,6 +102,8 @@ enum SignUp {
     static func next(after verified: Verified, email: String) -> (step: SignIn.Step, session: SignIn.Session?, error: String?) {
         // A terms refusal stays on the code step (its code is still live); the model's Agreement words the line.
         guard case .answer(let answer) = verified else { return (.signUpCode(email: email), nil, nil) }
+        // Only verify's own answer stays here: a step after it (a second sign-in step) is sign-in's, and its code is
+        // spent at sign-in's verify, never at sign-up's.
         let next = SignIn.next(after: answer, email: email)
         if case .code = next.step { return (.signUpCode(email: email), nil, next.error) }
         return next

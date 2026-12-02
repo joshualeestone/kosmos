@@ -80,4 +80,9 @@ on a throwaway coordinator.
 - Review after the rebase: a resend (Send the code again) naming a different version than the first start now unticks
   the box and asks again (Agreement.started returns termsMoved; three logic checks, a mutant without the untick fails
   them); after a move the box stays shown even when ticked (askedAgain), so a tick can be taken back.
-- Not yet: a UI test that drives the five sample screens (the moved-terms state included). Said in the PR.
+- Review round 2: a resend from the code step keeps the typed digits (clearing the field fired the field's own
+  error clear and wiped the moved sentence); a first start naming none (an older Kosmos+) then a resend naming a newer
+  version now asks again too (a mutant that compares only to a named version fails it); back to sign-in drops the
+  agreement and the company address; the box's VoiceOver label is short, the sentence beside it reads the pages.
+- Not yet: a UI test that drives the five sample screens (the moved-terms state included), and a model-level test of
+  the error line across a resend. Said in the PR.
