@@ -15,8 +15,15 @@ struct KosmosApp: App {
 
     // kosmos#9471: first, before anything reads the session: a first launch after an install signs out (FreshInstall).
     // kosmos#7684: once, before any view reads it, a sort saved before this build is forgotten (Board.resetOldAgentSort).
+    // kosmos#9697: at a launch that could read storage (not before the first unlock), whether the New chat list switch came
+    // through an update, for the board (Board.listSwitchLaunch). Not read, nothing is noted or sent that run.
+    // kosmos#8058: no orb to warm since the dots replaced it.
     init() {
-        if FreshInstall.run() { Board.resetOldAgentSort(UserDefaults.standard) }   // kosmos#8058: no orb to warm since the dots replaced it
+        if FreshInstall.run() {
+            Board.resetOldAgentSort(UserDefaults.standard)
+            ChatView.listSwitchReport = Board.listSwitchLaunch(UserDefaults.standard, key: ChatView.uikitListKey,
+                                                               app: Board.appVersion(Bundle.main.infoDictionary))
+        }
         #if DEBUG
         // kosmos#7420 (build 79): KOSMOS_SAMPLE_UIKITLIST_UNSET=1 forgets the New chat list switch, so a check sees a phone that never
         // touched it (NewChatListSwitchUITests' default arm).

@@ -460,6 +460,7 @@ struct ChatView: View {
                 diagShownOnce = true; Self.diagRing = []; Self.trace("chat shown")
                 // kosmos#8221 slice 5: which list this open chose (the chat is drawn by it once its rows have come).
                 if uikitList { Self.trace("list chosen: uikit") } else { Self.trace("list chosen: lazy") }
+                sendListSwitchOnce()
             } else { Self.trace("chat back") }
             rebuilds = []   // kosmos#7420: the rebuild budget is per showing, so a chat kept alive under another tab gets it again
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { diagTick &+= 1 }
@@ -1791,6 +1792,29 @@ struct ChatView: View {
                 }
                 _ = await client.throughMac { Board.chatShiftRequest(mac: $0, body: body) }
                 if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+            }
+        }
+    }
+
+    // kosmos#9697: the report of whether the New chat list switch came through an update (Board.listSwitchLaunch), set by
+    // KosmosApp.init at a launch that could read storage (never before the first unlock). Sent from the first chat shown,
+    // to the computer the phone is on then. What each answer means is Board.listSwitchOutcome: undelivered, the report
+    // stays stored and goes at the next chat or a later run.
+    static var listSwitchReport: [String: String]?
+    private enum ListSwitchSend { case unsent, sending, sent }
+    private static var listSwitchSend = ListSwitchSend.unsent
+    private func sendListSwitchOnce() {
+        guard Self.listSwitchSend == .unsent, let report = Self.listSwitchReport else { return }
+        Self.listSwitchSend = .sending
+        let client = self.client
+        Task { @MainActor in
+            let got = await client.throughMac { Board.listSwitchRequest(mac: $0, report: report) }
+            switch Board.listSwitchOutcome(status: got?.1.statusCode, contentType: got?.1.value(forHTTPHeaderField: "Content-Type")) {
+            case .nextChat: Self.listSwitchSend = .unsent
+            case .laterRun: Self.listSwitchSend = .sent
+            case .delivered, .dropped:
+                Board.listSwitchDelivered(UserDefaults.standard, report: report)
+                Self.listSwitchSend = .sent
             }
         }
     }
