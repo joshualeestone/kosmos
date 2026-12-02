@@ -1,0 +1,25 @@
+# kosmos#9735: a room post to a swarm paused at its token limit is kept, not refused
+
+## What the report was, measured
+- The report: "could not get this post to anybody", on 12-01, to a colleague whose seat was "paused at its token limit"; the reporter learned of the pause from a direct message's error.
+- "Token limit" is Kosmos's own daily swarm limit (swarm.sweepOnce pauses with pausedBecause 'limit'), not a provider usage limit. The direct-message error is swarm.pausedSentence ("paused itself at today's token limit").
+- chat.deliverWithGap refuses any line to a paused swarm (chat.js, #3564). The room fan-out (messages.sendPostWithDelivery finish) had no hold for that refusal, so the member's outcome was could_not, and with no other member reached the post was refused (messages.js "could not get this post to anybody").
+- A provider usage limit on a Claude agent with a readable reset is already held (#5805); not the reported case.
+
+## The change
+1. messages.js finish(): a could_not for a colleague's post (operator !== true, room-hold brake off) to a member whose card reads swarm active false with pausedBecause 'limit' is kept in roomhold (addressed mark kept), the member's taken held ids are put back, and every id is noted in a `.paused` note file. Outcome held, reached + 1.
+2. roomhold.js: notePaused / pausedProjects / forgetPaused / pausedByLimit, a `.paused` file beside `.cap` sharing readNotes/writeNotes. forget() removes it.
+3. roomhold.flushReleased: a member with pause notes whose card no longer reads switched off, not in a fresh working turn, and addressable is flushed for those projects (why 'paused').
+4. server.js: the sweep's log line names the paused release.
+
+## Decided
+- Only the limit pause. A pause the person made (Stop now, set to paused) keeps the refusal, as a direct message to it does: the person chose that.
+- Only a colleague's post. The person's own post keeps the refusal and its sentence, which tells them how to switch the swarm back on now.
+- Rejected: holding in keepTaskLine (kosmos msg) too. The card is about room posts; a direct message already says why.
+- Weakest premise: that the reporter's member was a swarm paused by its daily limit. The report's words match swarm.pausedSentence and the sweep's own message; a provider limit would read "usage limit".
+
+## Not covered
+- The stale rule (#4926) drops a held post that asks nothing after HELD_TELL_MAX_MS and an asked one after a day, as for every other hold. A swarm paused late in a day resumes at the next midnight, inside that day.
+
+## Tests
+engine/roomhold-paused-9735.test.js (7): kept not refused; controls (stopped pause, person's post); sweep waits while paused, tells once on resume, not twice; no note means no flush; note on disk and forgotten; pausedByLimit truth table. Perturbations of every site killed except a redundant prune, which was removed.
