@@ -112,7 +112,6 @@ do {
     check(Settings.blocked(status: 503, data: Data(#"{"blocked":[]}"#.utf8)) == nil, "a failed read is not an empty list")
 }
 
-
 // kosmos#9725: Delete Account opens the Kosmos+ website's deletion page on the coordinator's host, never another.
 do {
     let url = Settings.deleteAccountURL(coordinator: URL(string: "https://login.kosmosplus.com/")!)
