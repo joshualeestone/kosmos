@@ -11,7 +11,7 @@
 ## Done
 - tools/pre-pr-tests.js: readersOf(); the loop applies it to every changed file; `over` collects limit overflows and
   the notes list them after everything is chosen.
-- tools.pre-pr-9486.test.js: five #9657 tests at first (eight after review 1, ten after review 3) (folders, short names, name limit lists, require limit lists, real repo).
+- tools.pre-pr-9486.test.js: five #9657 tests at first (eight after review 1, ten after review 3, eleven after review 4, thirteen after review 5) (folders, short names, name limit lists, require limit lists, real repo).
 - Perturbed at 42e1171e0f: readersOf returning [] reddened 4 tests; dropping the LEFT TO CI note reddened 2.
 - Review 1 (a0f2cff0a6): web/ readers keep the start-nothing rule, one deduplicated LEFT line per file, each test read
   once, a name ending a sentence counts. Perturbed there: no web filter, no cache, the old lookahead: each reddens 1.
@@ -23,6 +23,9 @@
   the old count reddens 1.
 - Deferred (review 4): the order MAX_READERS is spent in. It follows the changed files in git's path order, which is
   deterministic, and every test over it is named as left to CI; a fair share per file would add rules for a rare case.
+- Review 5: the folder must sit next to the file name ('native-app', 'main.swift' or native-app/main.swift), the form
+  every repo test uses; tests chosen for a file by name or require() are not charged to MAX_READERS. Perturbed: each
+  reddens 1. Two files whose PARENT folders share a name (a/x/main.swift, b/x/main.swift) cannot be told apart.
 - Deferred: shortening the LEFT TO CI list. Splinter (12-01 17:50) requires every left test to be named; the lines
   print last, after the other notes.
 - Measured on #9645's branch before review 3: 65 -> 75 files, main.swift over the limit and listed (superseded above).
