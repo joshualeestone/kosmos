@@ -146,6 +146,11 @@ const chk = (ok, label, extra) => {
       const key = m.column ? 'inTab' : 'bottom';
       const ctl = m['null'];
       chk(ctl.length === 3, '#9741 ' + where + ': all three tabs are measured (Agents, Projects, Tasks)', ctl.map((t) => t.tab).join(','));
+      /* A closed menu (a burger click that missed) measures zero-size boxes, and zeros agree with zeros: so the layout
+         must be the one this width expects, and every label must be drawn. */
+      chk(m.column === (w < 900) && ['null', '0', '9', '100'].every((n) => m[n].every((t) => t.h > 0 && t.bottom > 0)),
+        '#9741 ' + where + ': the tabs are laid out ' + (w < 900 ? 'as the open menu column' : 'as the header row') + ' and every label is drawn',
+        'column ' + m.column + ', heights ' + ctl.map((t) => t.h.toFixed(1)).join('/'));
       for (const n of ['0', '9', '100']) {
         const row = m[n];
         const spread = Math.max(...row.map((t) => t[key])) - Math.min(...row.map((t) => t[key]));
