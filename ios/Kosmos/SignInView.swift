@@ -427,9 +427,10 @@ final class SignInModel: ObservableObject {
                 let moved = agreement.started(named: named)   // kosmos#9620: a resend can find the pages moved
                 companyURL = started.company
                 if started.codeComing {
-                    // A resend from the code step keeps the digits typed (a cleared field would clear the moved sentence).
-                    let resend = step == .signUpCode(email: typed)
-                    email = typed; if !resend { code = "" }; step = .signUpCode(email: typed); error = moved; return
+                    // The old digits go, as on sign-in's resend; except when the pages moved, where clearing the field
+                    // would clear the moved sentence with it (the field's own change clears the error line).
+                    let keep = moved != nil && step == .signUpCode(email: typed)
+                    email = typed; if !keep { code = "" }; step = .signUpCode(email: typed); error = moved; return
                 }
                 // The company makes its people's accounts through its own sign-in: no code is coming, as on sign-in.
                 guard let url = started.company else { step = .web(reason: SignIn.webForCompany); return }
@@ -834,6 +835,7 @@ struct SignInView: View {
                 // Back to the first step, box unticked: a new address starts a new agreement.
                 link("Use a different email", action: model.startSignUp).disabled(model.busy)
             }
+            footnote(SignUp.noCode)
         }
     }
 
@@ -846,6 +848,7 @@ struct SignInView: View {
                     .frame(width: 44, height: 44, alignment: .topLeading)
             }
             .buttonStyle(.plain)
+            .disabled(model.busy)   // a request already out carries what the box said when it left
             .accessibilityLabel("Agree to the terms")   // the sentence beside it reads the pages
             .accessibilityAddTraits(model.agreement.agreed ? [.isSelected] : [])
             // Literal links: Markdown is parsed only in a literal (an interpolated URL is not); signup logic tests pin both
