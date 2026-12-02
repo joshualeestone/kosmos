@@ -20,7 +20,8 @@ const SRC = fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'u
 function makeWebViewBody(src) {
   const start = src.indexOf('static func makeWebView(');
   if (start === -1) return '';
-  const end = src.indexOf('return web', start);
+  const m = /\breturn web\s*\n/.exec(src.slice(start));   // the bare "return web" line, not a longer name
+  const end = m ? start + m.index : -1;
   return end === -1 ? '' : src.slice(start, end);
 }
 
@@ -33,7 +34,7 @@ test('the instrument is reading something', () => {
 test('the web view makeWebView builds is inspectable', () => {
   const body = makeWebViewBody(SRC);
   // Code only: a commented-out line must not count.
-  const code = body.split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const code = body.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n');
   assert.match(code, /\bweb\.isInspectable\s*=\s*true\b/, 'makeWebView must set web.isInspectable = true (kosmos#9667)');
 });
 
