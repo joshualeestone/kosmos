@@ -3778,7 +3778,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
          post keeps the refusal and its sentence, which says how to switch the swarm back on now. Not under the
          room-hold brake, where nothing would tell it later. A pause the person made (Stop now, set to paused) still
          refuses, as a direct message to it does. */
-      if (sent && sent.state === chat.DELIVERY.COULD_NOT && operator !== true && !roomhold.off(process.env)) {
+      if (sent && sent.state === chat.DELIVERY.COULD_NOT && sent.pausedSwarm === true && operator !== true && !roomhold.off(process.env)) {
         let card = null;
         try { card = chat.resolveCard(roster, name); } catch { card = null; }
         /* The note is written first: a post kept with no note would wait for a wake a switched-off agent never has, so

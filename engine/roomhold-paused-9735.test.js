@@ -66,6 +66,7 @@ test.beforeEach(() => {
   chat.resetForTests();
   messages.resetForTests();
   require('./roomloop').resetForTests();
+  roomhold.forget('april');   // the in-memory retry backoff too
   for (const d of [messages.LOG, roomhold.dir(), selfreport.DIR]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* fresh */ } }
 });
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
@@ -225,4 +226,71 @@ test('#9735 older posts held for the member are noted too, so the project stays 
   roomhold.take('april', PROJECT);
   roomhold.restore('april', PROJECT, [roomhold.addressedId('m0')]);
   assert.deepEqual(roomhold.pausedProjects('april'), [PROJECT], 'the older post lost its note');
+}));
+
+test('#9735 only the paused gate\'s own refusal is kept: a limit-paused member refused for another reason is refused as before', () => withBoard((board) => {
+  const r = roster(board, 'limit').map((c) => (c.sessionName === 'april' ? { ...c, target: null } : c));
+  const sent = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@april please check the lease' }, r, MEMBERS);
+  assert.equal(sent.id, null, 'a member nothing could reach was kept: ' + JSON.stringify(sent.outcomes));
+  assert.deepEqual(roomhold.heldIn('april', PROJECT), []);
+  assert.deepEqual(roomhold.pausedProjects('april'), []);
+}));
+
+test('#9735 a release in which every line was refused is not tried again the next minute', () => withBoard(async (board) => {
+  roomhold.hold('april', PROJECT, roomhold.addressedId('m3'));
+  roomhold.notePaused('april', PROJECT, 'm3');
+  let tries = 0;
+  const refused = async () => { tries += 1; return { state: chat.DELIVERY.COULD_NOT, because: 'quiet hours' }; };
+  const on = roster(board, null);
+  const first = await roomhold.flushReleased(on, { ...flushDeps(on), deliver: refused });
+  assert.deepEqual(first.map((d) => [d.name, d.why, d.state]), [['april', 'paused', chat.DELIVERY.COULD_NOT]]);
+  assert.equal(tries, 1);
+  assert.deepEqual(roomhold.heldIn('april', PROJECT), [roomhold.addressedId('m3')], 'a refused post was not put back');
+  await roomhold.flushReleased(on, { ...flushDeps(on), deliver: refused, now: Date.now() + 60e3 });
+  assert.equal(tries, 1, 'tried again a minute after every line was refused');
+  assert.equal(roomhold.pausedBackingOff('april', Date.now() + 60e3), true);
+  assert.equal(roomhold.pausedBackingOff('april', Date.now() + 11 * 60e3), false, 'CONTROL: the backoff never ends');
+}));
+
+test('#9735 a refused flush notes a limit-paused member\'s posts again, so a note dropped while they were taken out comes back', () => withBoard(async (board) => {
+  roomhold.hold('april', PROJECT, roomhold.addressedId('m4'));
+  assert.deepEqual(roomhold.pausedProjects('april'), [], 'the fixture starts with a note');
+  const refused = async () => ({ state: chat.DELIVERY.COULD_NOT, because: 'paused', pausedSwarm: true });
+  await roomhold.flushOnIdle('april', { deliver: refused, roster: roster(board, 'limit'), shownOf: () => 'Henderson lease', DELIVERY: chat.DELIVERY });
+  assert.deepEqual(roomhold.heldIn('april', PROJECT), [roomhold.addressedId('m4')]);
+  assert.deepEqual(roomhold.pausedProjects('april'), [PROJECT], 'not noted again on the put-back');
+  // CONTROL: a member that is switched on is not noted.
+  roomhold.forget('april');
+  roomhold.hold('april', PROJECT, roomhold.addressedId('m4'));
+  await roomhold.flushOnIdle('april', { deliver: refused, roster: roster(board, null), shownOf: () => 'Henderson lease', DELIVERY: chat.DELIVERY });
+  assert.deepEqual(roomhold.pausedProjects('april'), []);
+}));
+
+test('#9735 a swarm switched back on with a menu up is not flushed', () => withBoard(async (board) => {
+  roomhold.hold('april', PROJECT, roomhold.addressedId('m6'));
+  roomhold.notePaused('april', PROJECT, 'm6');
+  const real = chat.menuHeld;
+  chat.menuHeld = (n, r) => (n === 'april' ? true : real(n, r));
+  try {
+    const tmux = arm();
+    const on = roster(board, null);
+    assert.deepEqual(await roomhold.flushReleased(on, flushDeps(on)), [], 'flushed with a menu up');
+    assert.deepEqual(tmux.pastedTo('april'), []);
+  } finally { chat.menuHeld = real; }
+}));
+
+test('#9735 a release that told one project and was refused in another tries the refused one again the next minute', () => withBoard(async (board) => {
+  for (const [p, x] of [[PROJECT, 'm7'], ['other-room', 'm8']]) { roomhold.hold('april', p, roomhold.addressedId(x)); roomhold.notePaused('april', p, x); }
+  const asked = [];
+  const deliver = async (n, text) => {
+    asked.push(text);
+    return /other-room/.test(text) ? { state: chat.DELIVERY.COULD_NOT, because: 'busy' } : { state: chat.DELIVERY.PLACED };
+  };
+  const on = roster(board, null);
+  const deps = { ...flushDeps(on), deliver, shownOf: (id) => id };
+  await roomhold.flushReleased(on, deps);
+  assert.equal(asked.length, 2);
+  await roomhold.flushReleased(on, { ...deps, now: Date.now() + 60e3 });
+  assert.equal(asked.length, 3, 'a minute that told something backed off');
+  assert.match(asked[2], /other-room/);
 }));

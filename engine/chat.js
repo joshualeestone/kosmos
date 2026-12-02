@@ -2659,6 +2659,7 @@ function typingGate(sessionName, raw, roster, envelope, trailer, at) {
       // Lazy: swarm requires projects, which requires this module at its top.
       because: require('./swarm').pausedSentence(allowed.card.name || sessionName, allowed.card.swarm.pausedBecause),
       at, paneState: null, paneNote: null,
+      pausedSwarm: true,   // kosmos#9735: this refusal, and only this one, is what a room keeps for a limit-paused swarm
     };
   }
   /* kosmos#6239: in the policy's quiet hours (orgpolicy.quietAllows) nothing new is typed at any agent: not a person's

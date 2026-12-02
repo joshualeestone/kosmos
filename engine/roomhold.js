@@ -257,7 +257,12 @@ function pausedProjects(name) {
   if (changed) { try { writeNotes(pausedFileFor(name), all); } catch { /* re-checked next minute */ } }
   return live;
 }
-function forgetPaused(name) { try { fs.rmSync(pausedFileFor(name), { force: true }); } catch { /* nothing to remove */ } }
+const pausedTried = new Map();   // name -> when a paused retry last reached nothing (in memory: a restart tries at once)
+function pausedBackingOff(name, now) {
+  const at = pausedTried.get(String(name));
+  return at !== undefined && now - at >= 0 && now - at < CAP_RETRY_MS;
+}
+function forgetPaused(name) { pausedTried.delete(String(name)); try { fs.rmSync(pausedFileFor(name), { force: true }); } catch { /* nothing to remove */ } }
 
 /* #4588 PR B: a post held because the member is an Antigravity agent paused on the shared Google quota may @-name
    the member (an agent's post is an automatic sender there, addressed or not). Its id is kept with this mark, so the
@@ -695,7 +700,14 @@ async function flushOnIdle(name, { deliver, roster, shownOf, DELIVERY, env, stal
        posts are put back with the cap's mark (an asked one keeps @), so flushReleased tells them once the cap frees. */
     // #5805: a usage limit held this flush: its ids keep their marks, and the reset is recorded for withoutStale.
     if (limitUntil) noteLimit(name, projectId, ids.filter(isAddressed), limitUntil);
-    if (!state || state === DELIVERY.COULD_NOT) restore(name, projectId, capped ? ids.map((x) => (isAddressed(x) ? x : cappedId(plainId(x)))) : ids);
+    if (!state || state === DELIVERY.COULD_NOT) {
+      restore(name, projectId, capped ? ids.map((x) => (isAddressed(x) ? x : cappedId(plainId(x)))) : ids);
+      /* kosmos#9735: a flush (a turn end, a digest, another hold's retry) that took a limit-paused swarm's posts and
+         was refused notes them again, since pausedProjects may have dropped their note while they were taken out. */
+      let paused = false;
+      try { paused = pausedByLimit(require('./chat').resolveCard(roster, name)); } catch { paused = false; }
+      if (paused) for (const x of ids) notePaused(name, projectId, x);
+    }
     else if (due) noteDigest(name, projectId, now);   // #7246: a digest was typed (or held for typing): the next waits an hour
     if (capped && !agyCard(name, roster)) for (const x of ids) noteCap(name, projectId, x);   // kosmos#7406: retried by flushReleased once the cap frees
     // A digest the gate refused is tried again in DIGEST_RETRY_MS, not at the next minute's sweep.
@@ -783,15 +795,16 @@ async function flushReleased(roster, { isAgy, isLimitable, readReport, now, deca
       }
       /* kosmos#9735: posts kept while this member's swarm was paused at its daily token limit are told once the card
          no longer reads switched off, the member is not in a fresh working turn, it can be typed into, and no usage
-         limit, sign-out or menu holds it. Until then nothing is taken or typed (a try would only be held or refused and
-         its ids put back, every minute, #4797). A minute that tells something skips the rest of this loop for the
-         member, as the cap path does. */
+         limit, sign-out or menu holds it. A minute in which every line was refused is not tried again for
+         CAP_RETRY_MS (#4797, as the cap path backs off). A minute that tells something skips the rest of this loop for
+         the member, as the cap path does. */
       const pausedIn = pausedProjects(inName);
-      if (pausedIn.length && !(card.swarm && card.swarm.active === false) && !workingNow(readReport, inName, now, decayMs)) {
+      if (pausedIn.length && !(card.swarm && card.swarm.active === false) && !workingNow(readReport, inName, now, decayMs) && !pausedBackingOff(inName, now)) {
         const chatMod = require('./chat');
         if (chatMod.addressable(inName, roster).ok === true && !chatMod.accountHeldVerdict(inName, roster) && !chatMod.menuHeld(inName, roster)) {
           const done = await flushOnIdle(inName, { deliver, roster, shownOf, DELIVERY, env, stale, afterOf, only: pausedIn, modeOf, now });
           for (const d of done) out.push({ name: inName, why: 'paused', ...d });
+          if (done.length && done.every((d) => !d.state || d.state === DELIVERY.COULD_NOT)) pausedTried.set(inName, now); else pausedTried.delete(inName);
           if (done.length) continue;
         }
       }
@@ -895,4 +908,4 @@ function carriedLine(name, projectId, ids, after, state) {
     : `room-hold: ${name} could not yet be told of ${ids.length} held post(s) in ${projectId} on an arrival there (delivery=${state || 'none'})\n`;
 }
 
-module.exports = { QUIET, capKept, NOTICE_MODES, BIG_ROOM, DIGEST_MS, DIGEST_RETRY_MS, noticeMode, digestDue, noteDigest, flushDigests, withoutStale, HELD, KEEP, SHOWN, dir, fileFor, off, shouldHold, hold, heldIn, heldProjects, take, restore, forget, forgetProject, dropShown, noteTold, toldIn, TOLD_KEEP_MS, TOLD_MAX, clauseFor, flushOnIdle, addressedId, plainId, flushReleased, noteInput, noteCap, capProjects, forgetCap, agyCard, pausedByLimit, notePaused, pausedProjects, forgetPaused, toldLine, cappedId, isAddressed, isCapped, noteLimit, limitKept, carriedLine };
+module.exports = { QUIET, capKept, NOTICE_MODES, BIG_ROOM, DIGEST_MS, DIGEST_RETRY_MS, noticeMode, digestDue, noteDigest, flushDigests, withoutStale, HELD, KEEP, SHOWN, dir, fileFor, off, shouldHold, hold, heldIn, heldProjects, take, restore, forget, forgetProject, dropShown, noteTold, toldIn, TOLD_KEEP_MS, TOLD_MAX, clauseFor, flushOnIdle, addressedId, plainId, flushReleased, noteInput, noteCap, capProjects, forgetCap, agyCard, pausedByLimit, notePaused, pausedProjects, forgetPaused, pausedBackingOff, toldLine, cappedId, isAddressed, isCapped, noteLimit, limitKept, carriedLine };
