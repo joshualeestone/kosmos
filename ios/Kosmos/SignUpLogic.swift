@@ -97,6 +97,7 @@ enum SignUp {
     static let sentLead = "We sent the steps to"
     static let sentAfter = "Open the email on your computer and follow it there. Then come back here and sign in."
     static let sendAgain = "Send again"
+    static let sentAgain = "Sent again."
     static let unreachable = "Kosmos+ could not be reached. Try again in a minute."
     static let haveAccount = "Sign in"
     /// The typo and spam check, as the sign-in code step gives it.

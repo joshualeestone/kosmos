@@ -414,8 +414,10 @@ final class SignInModel: ObservableObject {
         attempt += 1; busy = false; code = ""; error = nil; step = .email
     }
 
-    /// Set while the app empties the code field itself, so the field's change handler leaves the error line alone.
-    var codeClearedByApp = false
+    /// Review 3: Kosmos+ asked to wait (a 429's retry_after_secs). Both send buttons stay off until it passes.
+    @Published var waiting = false
+    /// Review 3: Send again went (the screen is the same one, so without this nothing shows it worked).
+    @Published var sentAgain = false
 
     /// Kosmos+ emails the setup steps to the address (kosmos#9732); the same answer for any address, and nothing made.
     /// From "New to Kosmos?", and Send again from the screen after it.
@@ -424,16 +426,21 @@ final class SignInModel: ObservableObject {
         switch step { case .newHere, .stepsSent: break; default: return }
         let typed = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard typed.contains("@") else { error = "Type your email address first."; return }
+        guard !waiting else { return }
         attempt += 1; let mine = attempt
-        busy = true; error = nil
+        busy = true; error = nil; sentAgain = false
         Task {
             defer { if mine == attempt { busy = false } }
             let answer = await client.sendSetupSteps(email: typed)
             guard mine == attempt else { return }
             switch answer {
-            case .sent: email = typed; step = .stepsSent(email: typed)
+            case .sent:
+                if case .stepsSent(let to) = step, to == typed { sentAgain = true }
+                email = typed; step = .stepsSent(email: typed)
             case .refused(let sentence): error = sentence
-            case .wait(let sentence, _): error = sentence
+            case .wait(let sentence, let seconds):
+                error = sentence; waiting = true
+                Task { try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000); waiting = false }
             case .unreachable: error = SignUp.unreachable
             }
         }
@@ -591,7 +598,6 @@ final class SignInModel: ObservableObject {
         // kosmos#9670: the list of computers (ContentView gives the sample rows).
         case "allowlist": step = .allow(matchCode: "QR-RX", hasComputer: true)
         case "nomac": step = .allow(matchCode: nil, hasComputer: false)
-        // kosmos#9727 item 8: the same step right after Create account (KOSMOS_SAMPLE_STOREFRONT=USA shows the link).
         case "denied": step = .denied(asking: true)
         case "deniedlist": step = .denied(asking: true)   // kosmos#9670: the asked-again step shows the list too
         // kosmos#9727: a first company sign-in's terms, and the company page this iPhone could not open.
@@ -613,7 +619,6 @@ final class SignInModel: ObservableObject {
         // kosmos#7045: the code step with the company's own sign-in offered beside it, and a company refusal.
         case "company": step = .code(email: email); companyURL = URL(string: "https://login.kosmosplus.com/v1/sso/begin?email=x")
         case "companyerror": step = .email; error = SignIn.companyWords["not_provisioned"]
-        // kosmos#9615 (b): making an account here.
         // kosmos#9727: New to Kosmos?, the address it went to, and Kosmos+ asking to wait.
         case "newhere": step = .newHere
         case "stepssent": step = .stepsSent(email: email)
@@ -656,8 +661,9 @@ struct SignInView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         // kosmos#9727: Back to the step before, never Close. Review 2: pinned at the top left like a navigation bar's,
-        // not inside the centred column, where it moved with each step's height.
-        .overlay(alignment: .topLeading) { backButton.padding(.leading, 12) }
+        // not inside the centred column, where it moved with each step's height. Review 3: an inset, not an overlay, so
+        // the space under it is its own and a tall step's title never scrolls beneath it.
+        .safeAreaInset(edge: .top, spacing: 0) { HStack { backButton; Spacer() }.padding(.leading, 12) }
         // kosmos#8246: the iPhone's error pattern on each sign-in failure SignInModel counts.
         .onChange(of: model.failures) { _ in Haptics.failed() }
         // Josh 2026-11-06 18:18: the desktop first run's floating dots behind it (FloatingDots.swift).
@@ -684,7 +690,7 @@ struct SignInView: View {
             errorLine
             primary("Send code", action: model.sendCode)
             // kosmos#9727 (Josh 12-02): two buttons in one row, no blue text links. Left, outlined: App Review's password
-            // while its window is open (kosmos#7357), or a passkey Kosmos+ offers (kosmos#7050); right, Create account. A
+            // while its window is open (kosmos#7357), or a passkey Kosmos+ offers (kosmos#7050); right, New to Kosmos?. A
             // company that signs its people in with its own page needs no button: Send code opens it (Apple's sheet).
             HStack(spacing: 12) {
                 if let other = SignIn.otherWay(passkeys: model.passkeys, reviewDoor: model.reviewDoor) {
@@ -848,7 +854,7 @@ struct SignInView: View {
                 .focused($focused).field()
                 .onChange(of: model.email) { _ in model.error = nil }
             errorLine
-            primary(SignUp.sendSteps, action: model.sendSteps)
+            primary(SignUp.sendSteps, action: model.sendSteps).disabled(model.busy || model.waiting)
         case .stepsSent(let email):
             title(SignUp.sentTitle)
             VStack(alignment: .leading, spacing: 2) {
@@ -858,8 +864,9 @@ struct SignInView: View {
             }
             line(SignUp.sentAfter)
             errorLine
+            if model.sentAgain { footnote(SignUp.sentAgain) }
             primary(SignUp.haveAccount, action: model.backToSignIn)
-            link(SignUp.sendAgain, action: model.sendSteps).disabled(model.busy)
+            link(SignUp.sendAgain, action: model.sendSteps).disabled(model.busy || model.waiting)
             footnote(SignUp.noEmail)
         }
     }
@@ -995,10 +1002,7 @@ struct SignInView: View {
                 .onChange(of: model.code) { new in
                     let kept = SignIn.typedCode(new)
                     if kept != new { model.code = kept; return }   // the change it makes comes back here, once
-                    // The flag spares the error only for the empty field it was set for; any other value is the person's.
-                    let byApp = model.codeClearedByApp && new.isEmpty
-                    model.codeClearedByApp = false
-                    if !byApp { model.error = nil }
+                    model.error = nil
                 }
         )
         .onTapGesture { focused = true }
@@ -1025,7 +1029,7 @@ struct SignInView: View {
     /// kosmos#9727 (Josh 12-02: "they look like broken text links"): every other way on a step is a button, an outlined
     /// pill the width of the column, ink on the ground, 44pt tall. The name stays `link` for its many callers.
     private func link(_ label: String, action: @escaping () -> Void) -> some View { pill(label, action: action) }
-    /// An outlined pill; `filled` takes the card colour inside its outline, for the row's main way (Create account).
+    /// An outlined pill; `filled` takes the card colour inside its outline, for the row's main way (New to Kosmos?).
     private func pill(_ label: String, filled: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { pillLabel(label, filled: filled) }.buttonStyle(.plain)
     }
