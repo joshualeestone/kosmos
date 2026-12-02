@@ -5094,13 +5094,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let voice = VoiceBridge(delegate)
         config.userContentController.add(voice, name: "kosmosVoice")
         let web = WKWebView(frame: frame, configuration: config)
-        /* kosmos#9667 (Josh 12-01 19:32 to 19:51): in this app, and only here, the Kosmos+ notice's Review and the
-           request sheet's buttons did nothing, while the same board in Safari and in Chrome worked. The page's own storage
-           showed the press never reached its handler, and nothing could say why, because a shipped WKWebView cannot be
-           opened in Safari's Web Inspector unless the app allows it. This allows it, so the next failure that lives only
-           in the app can be read while it happens (Safari > Develop > this Mac > Kosmos). The inspector is reachable
-           only from this Mac, by this user, who can already read the board's token file; it changes nothing on the
-           page. macOS 13.3 added the property and tools/macos-floor is 13.5, so no availability check is needed. */
+        /* kosmos#9667: Safari's Web Inspector can open this web view (Safari > Develop > the computer's name > Kosmos).
+           A shipped WKWebView cannot be inspected unless the app allows it, so a page fault seen only in the app could
+           not be read while it happened. native-app.inspectable-9667.test.js pins this line. */
         web.isInspectable = true
         voice.webView = web
         delegate.voice = voice
