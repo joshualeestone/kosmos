@@ -60,7 +60,7 @@ final class SignInModel: ObservableObject {
     init(client: SignInClient?) {
         self.client = client
         #if DEBUG
-        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=email|code|second|sms|allow|nomac|denied|web|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
+        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=email|code|second|sms|allow|allowlist|nomac|denied|web|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
         if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] { show(sample: sample); return }
         #endif
     }
@@ -496,6 +496,8 @@ final class SignInModel: ObservableObject {
         case "second": step = .second(email: email, kind: "totp", challenge: "c", sentTo: nil)
         case "sms": step = .second(email: email, kind: "sms", challenge: "c", sentTo: "\u{2022}\u{2022}\u{2022} 0123")
         case "allow": step = .allow(matchCode: "K7Q2", hasComputer: true)
+        // kosmos#9670: the list of computers (ContentView gives the sample rows).
+        case "allowlist": step = .allow(matchCode: "QR-RX", hasComputer: true)
         case "nomac": step = .allow(matchCode: nil, hasComputer: false)
         case "denied": step = .denied(asking: true)
         case "web": step = .web(reason: SignIn.webForCompany)
@@ -745,6 +747,7 @@ struct SignInView: View {
             Text(code).font(.system(.largeTitle, design: .monospaced).weight(.bold)).kerning(4.5)
                 .foregroundColor(Palette.primary)
                 .accessibilityLabel("Code \(code.map { String($0) }.joined(separator: " "))")
+                .accessibilityIdentifier("allow-code")
         }
         line(Board.allowLine)
         VStack(spacing: 0) {

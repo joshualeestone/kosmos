@@ -186,6 +186,27 @@ struct ContentView: View {
     /// change that same session causes restarts it (BoardClient.accountChanged), and the tab's start() later replaces it
     /// (a new generation); neither runs beside it. Backed out of the wait: the run stops. Moved on to the app: the run is
     /// left for the tab, which is already let in.
+    /// kosmos#9670: KOSMOS_SAMPLE_SIGNIN=allowlist (a Debug build only): four computers, one allowed, one asked, one
+    /// waiting and one offline. Skip moves the asking one on, as the real list does (Board.settle, Board.nextToAsk).
+    @State private var sampleAllowRows: [Board.AllowRow] = [
+        Board.AllowRow(name: "tmnt", address: "tmnt.kosmosplus.com", state: .allowed),
+        Board.AllowRow(name: "10102026", address: "x1.kosmosplus.com", state: .asking),
+        Board.AllowRow(name: "Studio Mac", address: "studio.kosmosplus.com", state: .waiting),
+        Board.AllowRow(name: "Attic", address: "attic.kosmosplus.com", state: .offline),
+    ]
+    private var sampleAllowList: AllowList? {
+        #if DEBUG
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] == "allowlist" else { return nil }
+        return AllowList(rows: sampleAllowRows, code: "QR-RX", skip: { address in
+            var rows = Board.settle(sampleAllowRows, address: address, as: .skipped)
+            if let next = Board.nextToAsk(rows) { rows = Board.settle(rows, address: rows[next].address, as: .asking) }
+            sampleAllowRows = rows
+        }, finish: {})
+        #else
+        return nil
+        #endif
+    }
+
     /// kosmos#9670: the Allow list is over (Done, Continue, or every row settled with one allowed): the computer that
     /// allowed opens, and the app with it.
     private func finishAllowList() {
@@ -216,8 +237,8 @@ struct ContentView: View {
             if isUnlocked && nativeSignIn {
                 // The sign-in page itself, freshly loaded, whatever the tabs showed before (review round 6).
                 SignInView(model: signIn, useWeb: { nativeSignIn = false; showBoardToday() }, useWebNote: Board.opensSignInPage,
-                           allowList: knocking && !board.allowRows.isEmpty
-                               ? AllowList(rows: board.allowRows, code: board.allowCode, skip: board.skipAllow, finish: finishAllowList) : nil)
+                           allowList: sampleAllowList ?? (knocking && !board.allowRows.isEmpty
+                               ? AllowList(rows: board.allowRows, code: board.allowCode, skip: board.skipAllow, finish: finishAllowList) : nil))
                     // Mona Lisa's spec: the app's tint is the board's ink, here as on the tabs.
                     .tint(Palette.primary)
             } else if isUnlocked {
