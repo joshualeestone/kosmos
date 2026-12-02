@@ -175,7 +175,8 @@ step() {
 # up to a suite's length after a parallel 3+3b step has used much of its 2 h). Unlike step(), it re-claims only a claim
 # that is still ours or none (ours lapsed), as the renewer and the prepush wait do: one with another cookie belongs to
 # whoever took the box, so it is left alone and no renewer is started (the rerun's run-tests.sh then queues, the safe
-# side). Prints what it did.
+# side). Prints what it did. The check and the claim are two steps, so a claim published in the milliseconds between them
+# can be written over; the renewer and the prepush wait share that window (#5134).
 _cut_renew_restart_if_ours() {
   local cur
   _cut_renew_stop || true

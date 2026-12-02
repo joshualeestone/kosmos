@@ -32,7 +32,8 @@ Claim renewals: in a parallel cut, 3 and 3b are one step, already about 67 min, 
 renewals (about 2 h) per step. So release.sh restarts the renewer just before the rerun
 (`_cut_renew_restart_if_ours`), and the rerun stretch gets its own 2 h. Unlike step(), it re-claims only a claim that is
 still ours or none: a claim another run took while ours had lapsed is left alone and no renewer starts (the rerun's
-run-tests.sh then queues behind it, the safe side). The shell-part budget is held to 3 attempts so it fits those 2 h.
+run-tests.sh then queues behind it, the safe side; if that queue gives up, the attempt prints no shell-shard start line
+and is reported as "did not start", route shell_part_not_started, not as a red shell part). The shell-part budget is held to 3 attempts so it fits those 2 h.
 A red shell part tells the operator to re-cut, not to raise KOSMOS_SUITE_RERUN_MAX. The whole-gate abort still
 suggests KOSMOS_SUITE_RERUN_MAX=3; on a re-cut that also gives this part 3 attempts, which wastes time but can still
 only abort. Like the suite's own shell stage, the part has no time limit (run-tests.sh's file watchdog covers node
@@ -50,7 +51,7 @@ The shell part never ran in the suite, so its red is new information the suite l
 written straight into `<suite log>.shell-part.log` as it runs (so it survives an interrupted cut); the abort names it,
 and release.sh removes it with the log when the cut goes
 on (on an abort it stays, like the log). Because it is removed on a green, the cut-suite-runs audit line now carries
-`route=` (files_then_shell, shell_part_red, whole_gate or node_files), from `kosmos_isolation_rerun_route`, which reads
+`route=` (files_then_shell, shell_part_red, shell_part_not_started, whole_gate or node_files), from `kosmos_isolation_rerun_route`, which reads
 the fixed opening line of each rerun function, so a cut's record says whether the shell part ran.
 
 ## Weakest premise
@@ -59,7 +60,8 @@ the cut. It is the same code path (the `elif` after node, with NODE_STATUS 0 bec
 guards and both browser-check gates), measured by reading run-tests.sh, not by a cut. The commands match; the
 environment does not quite: the shell tests inherit KOSMOS_TEST_PART=shell and KOSMOS_TEST_PART_LOCAL=1, which a whole
 run does not export. Every nested run-tests.sh in the shell tests pins its own part, and CI already runs them with
-KOSMOS_TEST_PART=shell exported (a nested real release.sh, which refuses both names under #5934, sees the same
+KOSMOS_TEST_PART=shell exported. The part also runs as `bash tools/run-tests.sh`, not `yarn test` (which is exactly
+that command), so the shell tests see no yarn PATH entry or npm_* variables; a difference there can only redden (a nested real release.sh, which refuses both names under #5934, sees the same
 refusal there). A red from contention here aborts (the safe direction) rather than dismissing.
 
 ## Not in scope

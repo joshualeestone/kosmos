@@ -198,6 +198,28 @@ if [ "${olda9:-}" = gone ] && [ "${newb9:-}" = alive ] && [ "${c09:-x}" = "${c19
   pass "#9713 a mid-step restart of our claim replaces the renewer, which keeps renewing (expiry $e09 -> $e19)"
 else fail "#9713 mid-step restart wrong (old ${olda9:-?}, new ${newb9:-?}, cookie ${c09:-?}->${c19:-?}, expiry ${e09:-?}->${e19:-?})"; fi
 
+# Arm 9b (kosmos#9713): the restart claims AT ONCE, not one renew interval later (in a cut that interval is 10 min), and
+# an EMPTY slot (ours lapsed) is taken back as ours. The renew interval is long here, so only the restart can write.
+rm -f "$CLAIM"
+RENEW_SECS=600 cut_run '
+  step "== 3+3b =="
+  c0=$(awk "{print \$1}" "'"$CLAIM"'"); e0=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 1.2
+  _cut_renew_restart_if_ours
+  e1=$(awk "{print \$3}" "'"$CLAIM"'")
+  rm -f "'"$CLAIM"'"
+  _cut_renew_restart_if_ours
+  c2=$(awk "{print \$1}" "'"$CLAIM"'" 2>/dev/null)
+  echo "$c0 $e0 $e1 ${c2:-none}" > "'"$T"'/arm9b"
+  cut_record_done 0
+  kosmos_release_machine
+'
+read -r c09b e09b e19b c29b < "$T/arm9b" 2>/dev/null || true
+if [ -n "${e19b:-}" ] && [ "${e19b:-0}" -gt "${e09b:-0}" ]; then pass "#9713 the restart re-claims at once (expiry $e09b -> $e19b with a 600 s renew interval)"
+else fail "#9713 the restart did not re-claim at once (expiry ${e09b:-?} -> ${e19b:-?})"; fi
+if [ -n "${c09b:-}" ] && [ "${c29b:-}" = "$c09b" ]; then pass "#9713 an empty slot (ours lapsed) is taken back as ours ($c29b)"
+else fail "#9713 an empty slot was not taken back as ours (cookie ${c09b:-?}, after ${c29b:-?})"; fi
+
 # Arm 10 (kosmos#9713): a foreign claim at the restart is left alone, and no renewer is started beside it.
 rm -f "$CLAIM"
 cut_run '
