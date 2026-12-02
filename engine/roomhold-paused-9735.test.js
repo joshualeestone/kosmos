@@ -294,3 +294,19 @@ test('#9735 a release that told one project and was refused in another tries the
   assert.equal(asked.length, 3, 'a minute that told something backed off');
   assert.match(asked[2], /other-room/);
 }));
+
+test('#9735 a kept post says it waits until the next local midnight, and its age for the stale rule counts from then', () => withBoard((board) => {
+  arm();
+  const before = new Date();
+  const sent = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@april please check the lease' }, roster(board, 'limit'), MEMBERS);
+  const midnight = new Date(before); midnight.setHours(24, 0, 0, 0);
+  assert.equal(sent.heldUntil && sent.heldUntil.april, midnight.toISOString(), 'the sender was not told when: ' + JSON.stringify(sent.heldUntil));
+  const row = messages.readLog().find((r) => r && r.id === sent.id);
+  assert.equal(row.heldUntil.april, midnight.toISOString(), 'not on the post\'s row');
+  // Two hours before the resume, a post made twenty hours earlier is not stale for april.
+  const at = midnight.getTime() - 2 * 3600e3;
+  const old = { ...row, at: new Date(midnight.getTime() - 22 * 3600e3).toISOString() };
+  assert.equal(messages.staleHeld(PROJECT, [sent.id], [old], at, 'april').has(sent.id), false, 'dropped before the swarm came back');
+  const bare = { ...old }; delete bare.heldUntil;
+  assert.equal(messages.staleHeld(PROJECT, [sent.id], [bare], at, 'april').has(sent.id), true, 'CONTROL: without heldUntil the same post is stale');
+}));
