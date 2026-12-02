@@ -18,8 +18,9 @@ Account", and carries the open-outside icon.
 - The in-app flow is removed: DeleteAccountView.swift, DeleteAccountLogic.swift, their LogicTests suite, its runner and its
   CI step. The Account section keeps the account screen and Sign out.
 - Tests:
-  - DeleteAccountUITests (2): the row is below About and tapping it brings Safari to the front; back in the app, the
-    account rows and Sign out are still there and no delete screen opened.
+  - DeleteAccountUITests (2): the row is below About, reads Delete Account, and tapping it brings Safari to the front;
+    back from Safari, the app is on the same Settings with its rows. A sample run has no real session, so "deletes
+    nothing" rests on the source test below (no delete code, no delete route), not on this UI test.
   - Settings LogicTests: the URL is the host root's /delete-account.
   - ios.delete-web-9725.test.js: the row is the List's last section, opens the website with the icon, and the app has
     no delete screen and calls no /v1/account/delete route. Controls: the removed file put back fails it; About moved
