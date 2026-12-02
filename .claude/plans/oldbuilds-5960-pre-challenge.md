@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: oldbuilds-5960
-diff_hash: 8f3119d87970b1db7bb1f3f7f858c6a49281068be16e28cebfdeb01ce1880a32
+diff_hash: e8ad80fd864b6342a7aba8f3399fe06d0589885878af0f6356d2b042fb62cf6a
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-02T01:48:32Z
@@ -66,3 +66,5 @@ CONVERGED: 0 BLOCKER, 0 WARNING, 3 NIT (recorded). The reviewer probed the produ
 CONVERGED: 0 BLOCKER, 0 WARNING, 4 NIT. A build whose app\package.json is gone (Homer's previous-0.8.33) is now proved
 ours and removed; on the review's probe the first version was narrowed so its app folder must still be there (an empty
 folder, one with no app, or one whose app is a file is left, pinned by an arm). Contract text corrected.
+
+CI fix 22:1x CST: the remove route no longer refuses for an account move (#6214 count); diff_hash refreshed.
