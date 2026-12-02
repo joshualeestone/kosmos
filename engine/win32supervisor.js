@@ -420,7 +420,7 @@ const NO_STREAM = { started() {}, event() {}, wrote() {}, wroteUntracked() {}, s
    or null. Only the header, never the words after it: a session told of a lost message is told who sent it and how to
    answer, not handed the message to run again (replaying can repeat work; #9601's and #9602's choice). */
 /* N1: a whole-room post opens '[from your operator in project'; review 3 N3: '[background from your colleague';
-   kosmos#9661: a Kosmos automatic line opens '[sent automatically on this computer' (messages.js, musefront.js). */
+   kosmos#9661: a Kosmos automatic line opens '[sent automatically on this computer' (messages.js automaticWake). */
 const HEADER_RE = /^\[(?:(?:message |background )?from your (?:operator|colleague)|sent automatically on this computer)[^\]\r\n]{0,400}\]/;
 const HEADER_MAX = 300;
 const HEADS_KEPT = 50;
