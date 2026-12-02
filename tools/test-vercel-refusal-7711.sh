@@ -60,7 +60,7 @@ landed() { return 1; }; run netfail ok; ok "CONTROL: one that is not served is t
 unset KOSMOS_VERCEL_LANDED_IF KOSMOS_VERCEL_BEFORE_RETRY
 # The hook runs before each retry, not before the first try, and may stop the cut.
 hook() { echo x >> "$T/hooked"; }; rm -f "$T/hooked"; KOSMOS_VERCEL_BEFORE_RETRY=hook; run refuse refuse ok; ok "the hook runs before each retry" "$(wc -l < "$T/hooked" | tr -d ' ')" 2
-hook() { echo FROZEN; exit 3; }; printf 'refuse\nok\n' > "$T/script"; rm -f "$T/calls"; out=$( (site_vercel_deploy "$T/site" once) 2>&1 ); rc=$?; ok "a hook that exits stops the deploy" "$rc $(grep -c '^deploy' "$T/calls")" "3 1"
+hook() { echo FROZEN; exit 3; }; printf 'refuse\nok\n' > "$T/script"; rm -f "$T/calls"; out=$(site_vercel_deploy "$T/site" once 2>&1; echo "after rc=$?"); ok "a hook that exits stops the retries, returns the failed try's code, and the caller goes on to its own failure path (kosmos#9685)" "$(grep -c '^deploy' "$T/calls") $(printf '%s' "$out" | grep -c 'FROZEN') $(printf '%s' "$out" | grep -o 'after rc=[0-9]*')" "1 1 after rc=1"
 unset KOSMOS_VERCEL_BEFORE_RETRY
 KOSMOS_VERCEL_TMP="$T/kt"; mkdir -p "$T/kt"; run ok; ok "the capture goes in KOSMOS_VERCEL_TMP and is removed" "$(ls "$T/kt" | wc -l | tr -d ' ')" 0; KOSMOS_VERCEL_TMP="$T/tmp"
 # The token note: time left, never the token.
@@ -71,6 +71,7 @@ rm -f "$T/auth.json"; ok "no file reads unknown" "$(site_vercel_token_left)" unk
 # The wiring: release.sh's one deploy goes through the helper.
 ok "release.sh's retry hook runs the freeze, served (kosmos#8562) and staging installer (kosmos#8167, #9685) checks" "$(grep -c '^_vdep_before_retry() { _vdep_freeze_check; _vdep_served_check 8; \[ "$CUT_CHANNEL" != staging \] || _vdep_pkg_check; }$' "$HERE/release.sh")" 1
 ok "release.sh deploys through the helper, with that hook and the landed test" "$(grep -c 'KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_LANDED_IF=_vdep_landed_now .*site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?$' "$HERE/release.sh")" 1
+ok "the landed test reads this cut's own arm64 .sha256 against the host (kosmos#9685)" "$(grep -c '^_vdep_landed_now() { \[ -n "$_my_sha" \] && site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$SITE/dist/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; }$' "$HERE/release.sh")" 1
 ok "the freeze check also runs before the first try" "$(grep -c '^_vdep_freeze_check$' "$HERE/release.sh")" 1
 ok "and its one deploy line is the helper's command" "$(grep -cE '^[^#]*vercel deploy --prod --yes' "$HERE/release.sh")" 1
 ok "inside _vdep_once" "$(grep -c '^_vdep_once() { ( cd "$_site_export" && vercel deploy --prod --yes ); }$' "$HERE/release.sh")" 1
