@@ -135,9 +135,10 @@ kosmos_whole_suite_rerun_verdict() {
 
 # Re-run each failing file ALONE (a single file => no cross-file concurrency =>
 # no self-contention) up to `max` attempts. A pass on ANY attempt dismisses that
-# file as contention. Returns 0 when EVERY failing file went green alone (the
-# suite red was contention; the cut may proceed) and 1 otherwise -- a file that
-# stayed red across all attempts, or a named file that is missing.
+# file as contention. Returns 0 when EVERY failing file went green alone AND the
+# suite's shell part, which node's red kept from running, is then green
+# (kosmos#9713; the cut may proceed), and 1 otherwise -- a file that stayed red
+# across all attempts, a named file that is missing, or a red shell part.
 #
 # Two red shapes reach here: a NODE test-file failure (fail_count > 0), handled by
 # the file-by-file rerun below; and a non-isolable-node-file red (fail_count == 0),
@@ -238,7 +239,7 @@ kosmos_isolation_rerun_verdict() {
   echo "isolation-rerun: every failing file passed when re-run alone, so the node red was contention, not the change."
   # kosmos#9713: run-tests.sh runs the shell part and the gates after it only when node exited 0, so in THIS cut
   # they never ran. Dismissing the node red alone would ship them untested; run them now and go on only on a green.
-  if kosmos_shell_part_rerun_verdict "$repo" "${KOSMOS_SUITE_RERUN_MAX:-1}"; then return 0; else return 1; fi
+  if kosmos_shell_part_rerun_verdict "$repo" "${KOSMOS_SUITE_RERUN_MAX:-1}" "$log.shell-part.log"; then return 0; else return 1; fi
 }
 
 # kosmos#9713: the shell part of `yarn test` (test:shell, then the browser-check gates and the leak guards), run once
@@ -247,14 +248,19 @@ kosmos_isolation_rerun_verdict() {
 # whole gate: the whole gate re-runs node with its file parallelism intact, which is the self-contention the
 # file-by-file path exists to take away, so it would abort cuts the node rerun just proved clean.
 # This is the shell part's FIRST run in the cut, not a rerun of something seen red, so a red here aborts like any red.
-# Attempts: KOSMOS_SUITE_RERUN_MAX (default 1, 1 to 5), the same operator setting as the whole-gate rerun, since each
-# attempt holds the box for most of a suite's length (20 to 26 min per CI shell shard on 12-02).
+# Attempts: KOSMOS_SUITE_RERUN_MAX (default 1, 1 to 5), the same operator setting as the whole-gate rerun. A cut runs
+# the shell part one command at a time (release.sh exports KOSMOS_SHELL_PARALLEL=1), so one attempt costs at most a cut
+# suite's length (30 to 36 min, #5907), node included; more than 2 can outlast the step's claim renewals (#5134).
+# Output: every attempt is appended to $3 (the suite log's name plus .shell-part.log), because this part never ran in
+# the suite, so the suite log holds nothing about it; the abort names that file.
 # SEAMS (tests only; release.sh refuses KOSMOS_SHELL_RERUN_CMD in a cut, #9713):
 #   KOSMOS_SHELL_RERUN_CMD   the command run in $repo (default: run-tests.sh with KOSMOS_TEST_PART=shell)
 #   KOSMOS_SUITE_RERUN_SLEEP seconds between attempts (default 5)
 # Returns 0 (green, dismiss) or 1 (red, abort). Errexit-safe like the whole-gate function above.
+# Environment: the run inherits KOSMOS_TEST_PART=shell and KOSMOS_TEST_PART_LOCAL=1 (run-tests.sh does not unset them),
+# which neither a local whole run nor CI exports; every nested run-tests.sh in the shell tests pins its own part.
 kosmos_shell_part_rerun_verdict() {
-  local repo="$1" max="${2:-1}" attempt rc
+  local repo="$1" max="${2:-1}" out_log="${3:-/dev/null}" attempt rc
   case "$max" in
     [1-5]) ;;
     *) echo "isolation-rerun: shell-part budget '$max' is not a whole number from 1 to 5; running the shell part once."; max=1 ;;
@@ -264,7 +270,8 @@ kosmos_shell_part_rerun_verdict() {
   echo "isolation-rerun: node was red, so the suite never ran its shell part (test:shell and the gates after it). Running that part now, alone; the cut goes on only if it is green (kosmos#9713)."
   attempt=1
   while [ "$attempt" -le "$max" ]; do
-    if ( cd "$repo" && eval "$cmd" ) >/dev/null 2>&1; then rc=0; else rc=$?; fi
+    echo "=== shell part, attempt $attempt/$max ===" >> "$out_log" 2>/dev/null || true
+    if ( cd "$repo" && eval "$cmd" ) >> "$out_log" 2>&1; then rc=0; else rc=$?; fi
     if [ "$rc" -eq 0 ]; then
       echo "  shell part: green on attempt $attempt/$max."
       echo "isolation-rerun: the node red was contention and the shell part is green. The cut proceeds (#2006, #9713)."
@@ -274,9 +281,7 @@ kosmos_shell_part_rerun_verdict() {
     attempt=$((attempt + 1))
     if [ "$attempt" -le "$max" ] && [ "$sleep_s" -gt 0 ]; then sleep "$sleep_s"; fi
   done
-  echo "  shell part: red across all $max attempts. It never ran in the suite, so this is its first verdict, and the cut aborts."
-  if [ "$max" -lt 3 ]; then
-    echo "  (shell-part attempts: $max. If you believe this red was contention, re-cut with KOSMOS_SUITE_RERUN_MAX=3 set to allow up to 3.)"
-  fi
+  echo "  shell part: red across all $max attempts. It never ran in the suite, so this is its first verdict, and the cut aborts. Its output: $out_log"
+  echo "  (If you believe this red was contention, re-cut: the next cut's suite runs the shell part again.)"
   return 1
 }

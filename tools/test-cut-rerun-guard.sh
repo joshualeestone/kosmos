@@ -347,8 +347,8 @@ if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=2 KOSMOS_SHELL_RERUN
   && ok "#9713 KOSMOS_SUITE_RERUN_MAX=2 gives the shell part a second attempt" || bad "#9713 second attempt not taken (rc=$rc): $out"
 : > "$scount"
 if out="$(env -u KOSMOS_SUITE_RERUN_MAX KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SHELL_RERUN_CMD="sh $sflip" bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_pass" "$WORK")"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && case "$out" in *"KOSMOS_SUITE_RERUN_MAX=3"*) true ;; *) false ;; esac \
-  && ok "#9713 the default budget is one attempt, and the abort names the override" || bad "#9713 default budget wrong (rc=$rc): $out"
+[ "$rc" -eq 1 ] && case "$out" in *"red on attempt 1/1"*"re-cut"*) true ;; *) false ;; esac \
+  && ok "#9713 the default budget is one attempt, and the abort says to re-cut" || bad "#9713 default budget wrong (rc=$rc): $out"
 # The DEFAULT command (no seam) runs run-tests.sh in the repo with only the shell part asked for, said on purpose.
 stub="$WORK/stub"; mkdir -p "$stub/tools"; cp "$WORK/pass.test.js" "$stub/pass.test.js"
 printf '%s\n' 'echo "${KOSMOS_TEST_PART:-unset} ${KOSMOS_TEST_PART_LOCAL:-unset} $#" > "$(dirname "$0")/../seen"' > "$stub/tools/run-tests.sh"
@@ -357,10 +357,17 @@ if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard
 [ "$rc" -eq 0 ] && [ "$(cat "$stub/seen" 2>/dev/null)" = "shell 1 0" ] \
   && ok "#9713 the default shell-part command is run-tests.sh with KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1, no arguments" \
   || bad "#9713 default command wrong (rc=$rc, saw [$(cat "$stub/seen" 2>/dev/null)]): $out"
+# The shell part's output is kept beside the suite log, since the suite log has none of it, and the abort names it.
+log_out="$WORK/log-out"; report "$log_out" 1 0 pass.test.js
+if out="$(KOSMOS_SHELL_RERUN_CMD='echo shell-said-this; false' kosmos_isolation_rerun_verdict "$log_out" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && grep -q '^shell-said-this$' "$log_out.shell-part.log" 2>/dev/null \
+  && case "$out" in *"$log_out.shell-part.log"*) true ;; *) false ;; esac \
+  && ok "#9713 the shell part's output is kept in <log>.shell-part.log and the abort names it" \
+  || bad "#9713 shell-part output not kept or not named (rc=$rc, log: $(cat "$log_out.shell-part.log" 2>&1)): $out"
 # Errexit-safe: under release.sh's set -euo pipefail a red shell part returns 1, it does not kill the caller.
 export log_pass
 eset5_out="$(KOSMOS_SHELL_RERUN_CMD=false bash -c 'set -euo pipefail; . "$REPO/tools/lib/cut-rerun-guard.sh"; if kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1; then echo V=0; else echo V=1; fi' 2>&1)"
-case "$eset5_out" in *"V=1"*) ok "#9713 a red shell part returns 1 under set -euo pipefail" ;; *) bad "#9713 errexit: $eset5_out" ;; esac
+case "$eset5_out" in *"shell part: red"*"V=1"*) ok "#9713 a red shell part returns 1 under set -euo pipefail" ;; *) bad "#9713 errexit: $eset5_out" ;; esac
 
 # --- #5932: release.sh refuses a cut with the rerun seam exported, before the bump (step 2) ---
 R="$REPO/tools/release.sh"

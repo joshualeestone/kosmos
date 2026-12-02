@@ -24,13 +24,25 @@ The command has a test seam, KOSMOS_SHELL_RERUN_CMD, which release.sh refuses in
   two different meanings, and a seam that means two things cannot be refused precisely.
 
 ## Cost
-CI shell shards on main on 12-02 took 19 to 26 min (macOS shard 12 to 17). Every file-by-file dismissal now holds the
-box that long. That is the price of a shell part that has actually run; before, those cuts shipped it untested.
+A cut runs the shell part one command at a time (release.sh exports KOSMOS_SHELL_PARALLEL=1), so CI's per-shard
+times (19 to 26 min on 12-02) understate it. The bound is a cut suite's whole length, 30 to 36 min (#5907), which
+includes node. Every file-by-file dismissal now holds the box up to that long more. With the default single attempt,
+step 3 stays inside its claim renewals (12 x 10 min, #5134); more than 2 attempts can outlast them, which makes a
+later attempt queue behind others and can only end in an abort, never a false green. So a red shell part tells the
+operator to re-cut, not to raise KOSMOS_SUITE_RERUN_MAX. Not measured on a cut: no cut has run this path yet.
+
+## Output
+The shell part never ran in the suite, so its red is new information the suite log does not hold. Every attempt is
+appended to `<suite log>.shell-part.log`; the abort names it, and release.sh removes it with the log when the cut goes
+on (on an abort it stays, like the log).
 
 ## Weakest premise
 That the shell part run with KOSMOS_TEST_PART=shell is the same set run-tests.sh would have run after a green node in
-the cut. It is the same code path (the `elif` after node, with NODE_STATUS 0 because node is skipped), measured by
-reading run-tests.sh, not by a cut. A red from contention here aborts (the safe direction) rather than dismissing.
+the cut. It is the same code path (the `elif` after node, with NODE_STATUS 0 because node is skipped, then both leak
+guards and both browser-check gates), measured by reading run-tests.sh, not by a cut. The commands match; the
+environment does not quite: the shell tests inherit KOSMOS_TEST_PART=shell and KOSMOS_TEST_PART_LOCAL=1, which a whole
+run does not export. Every nested run-tests.sh in the shell tests pins its own part, and CI already runs them with
+KOSMOS_TEST_PART=shell exported. A red from contention here aborts (the safe direction) rather than dismissing.
 
 ## Not in scope
 - #9708 (a leak-guard red beside a contention node red): the shell-part run includes the leak guards for its own run,
