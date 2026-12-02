@@ -1224,15 +1224,20 @@ async function frChat(page, win, data) {
   await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
   await page.waitForSelector('#d-sec-talk', { state: 'visible', timeout: 5000 });
 }
-// kosmos#9741: Tasks shown and a Projects badge of n (100 shows 99+); on a phone the tabs are in the menu, so it is opened.
+// kosmos#9741: Tasks shown and a Projects badge of n (100 shows 99+); on a phone the tabs are in the menu, so it is
+// opened. It asserts it got there (the menu open, the badge drawn): a missed click or a page without the top nav (the
+// Kosmos+ remote bar hides it) fails the shot rather than photographing a nav with no badge.
 async function navBadge9741(page, n) {
   await page.waitForSelector('#tabs', { state: 'attached', timeout: 8000 });
   await page.evaluate((n) => {
     const t = document.querySelector('#tabs .tab[data-tab="tasks"]'); if (t) t.hidden = false;
     setNavBadge('nav-badge-projects', n); setNavBadge('nav-badge-agents', null);
   }, n);
-  const burger = await page.$('.apphead .burger');
-  if (burger && await burger.isVisible()) await burger.click();
+  if (await page.isVisible('#burger')) {
+    await page.click('#burger');
+    await page.waitForSelector('#burger[aria-expanded="true"]', { timeout: 5000 });
+  }
+  await page.waitForSelector('#nav-badge-projects', { state: 'visible', timeout: 5000 });
 }
 const SCREENS = [
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
@@ -1360,8 +1365,8 @@ const SCREENS = [
   { name: 'app-header', owner: 'Mona Lisa', phoneOnly: true, needsAppTabs: true, go: async (page) => {
     await page.waitForSelector('#kapp-me', { state: 'visible', timeout: 8000 });
   } },
-  { name: 'nav-badge-9741-9', owner: 'Renet Tilley', go: async (page) => { await navBadge9741(page, 9); } },
-  { name: 'nav-badge-9741-99', owner: 'Renet Tilley', go: async (page) => { await navBadge9741(page, 100); } },
+  { name: 'nav-badge-9741-9', owner: 'Renet Tilley', notInApp: true, go: async (page) => { await navBadge9741(page, 9); } },
+  { name: 'nav-badge-9741-99', owner: 'Renet Tilley', notInApp: true, go: async (page) => { await navBadge9741(page, 100); } },
   // The face opens the phone menu at Settings.
   { name: 'app-header-menu', owner: 'Mona Lisa', phoneOnly: true, needsAppTabs: true, go: async (page) => {
     await page.click('#kapp-me');
