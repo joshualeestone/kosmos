@@ -4279,7 +4279,8 @@ extension Board {
         let low = capped.indices.map { min(capped[$0], max(0, $0 < floors.count ? floors[$0] : 0)) }
         func at(_ level: Double) -> [Double] { capped.indices.map { min(capped[$0], max(low[$0], level)) } }
         // The total only grows with the level, so the highest level that fits is found by halving. 60 halvings narrow it
-        // to far under a point, so rounding down to a whole point gives the highest whole level that fits.
+        // below the spacing of doubles at any column width, so a whole level that fits is reached exactly and rounding down
+        // keeps it (the tests sweep 3755 such cases).
         var lo = 0.0, hi = capped.max() ?? 0
         for _ in 0..<60 {
             let mid = (lo + hi) / 2

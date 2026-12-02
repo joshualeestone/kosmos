@@ -40,7 +40,9 @@ Fit first, scroll last.
 - Device or simulator screenshots of the build-79 shape before merge (iteration 2 CONVENTION, deferred): the SwiftUI
   layout is not covered by the logic tests, and no simulator check here draws a chat table. The card stays open
   (needs-release, then needs-device) until a TestFlight build carrying it is checked on a phone, which is the check that
-  failed on build 79.
+  failed on build 79. That phone check should include a table with italic words and, in a room, an @mention in a
+  cell: floors are measured in regular, semibold, bold and code only (iteration 8 WARNING), and the 2 pt slack is the
+  only margin for other styles.
 
 ## Weakest premise
 That the word widths UIFont.systemFont measures (with the weight steps the code takes for bold markers, the header and
