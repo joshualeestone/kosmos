@@ -174,6 +174,18 @@ function setOn(on) {
 // must never throw -- the same fail-soft the module's send layer keeps.
 const NAME_MINLEN = 4; // shorter than this, a name is too likely a common word to redact safely
 const NAME_STOP = new Set(['kosmos']); // the product is the report's SUBJECT, never identifying
+/* kosmos#9652: a profile whose folder was inside the OS temp folder and is gone is a test's leftover in the live data
+   (a run on 2026-09-06 left "kept" and "loose"), not one of this person's agents, so its words are not names: "kept"
+   was redacted out of an ordinary sentence. Both conditions, so a real agent is never dropped: one whose folder is
+   gone but was not a temp folder, or a temp folder that still exists, keeps its names. */
+function testLeftover(dir) {
+  if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
+  try { if (fs.existsSync(dir)) return false; } catch { return false; }
+  const roots = [os.tmpdir()];
+  try { roots.push(fs.realpathSync(os.tmpdir())); } catch { /* the plain one only */ }
+  const inside = (root) => { const rel = path.relative(root, path.resolve(dir)); return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); };
+  return roots.some(inside);
+}
 function installNames() {
   const names = new Set();
   const add = (v) => {
@@ -181,13 +193,16 @@ function installNames() {
     const t = v.trim();
     if (t.length >= NAME_MINLEN && !NAME_STOP.has(t.toLowerCase())) names.add(t);
   };
-  // Agents: every profile's display name and its on-disk key.
+  // Agents: every profile's display name and its on-disk key, except a test's leftover (kosmos#9652).
   try {
     for (const f of fs.readdirSync(store.PROFILES)) {
       if (!f.endsWith('.json')) continue;
+      // One unreadable/garbled profile must not lose the display names of the rest, and still gives its key.
+      let profile = null;
+      try { profile = JSON.parse(fs.readFileSync(path.join(store.PROFILES, f), 'utf8')); } catch { profile = null; }
+      if (profile && testLeftover(profile.dir)) continue;
       add(f.slice(0, -5));
-      // One unreadable/garbled profile must not lose the display names of the rest.
-      try { add(JSON.parse(fs.readFileSync(path.join(store.PROFILES, f), 'utf8')).displayName); } catch { /* skip this one */ }
+      if (profile) add(profile.displayName);
     }
   } catch { /* no profiles dir yet: nothing to add */ }
   // Agents, also by their on-disk worker folder, so an agent whose profile write

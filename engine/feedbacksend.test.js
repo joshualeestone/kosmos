@@ -482,7 +482,8 @@ test('#4766 review: a clock set back still needs a changed report to send', asyn
 
 test('#2037 scrub redacts agent, project and account names, keeping the product name', () => {
   // agent: both the display name and its on-disk key are identifying
-  store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: '/tmp/x' });
+  // kosmos#9652: a folder outside the temp folder, so this real-agent fixture is never read as a test's leftover.
+  store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: nodePath.resolve('/opt/kosmos-test-absent/quibblebot') });
   // projects: a real project name is redacted; the product name is NOT (subject)
   projects.writeAll([{ id: 'k', name: 'Kosmos' }, { id: 'flim', name: 'Flimwaddle' }]);
   const user = os.userInfo().username;
@@ -1076,4 +1077,27 @@ test('#5317 review 3: when the new day\'s mark cannot be saved, the day before i
     for (const h of ['00:10', '00:20', '00:30']) await feedbacksend.sendNow('2026-11-06', at('2026-11-06T' + h + ':00'));
   } finally { unlock(); }
   assert.deepEqual(sent, ['2026-11-05'], 'an unsaved mark still posted the day before');
+});
+
+test('kosmos#9652: a test\'s leftover profile (a temp folder that is gone) is not a name; real agents still are', () => {
+  const gone = nodePath.join(os.tmpdir(), 'aw-discover-gone-' + process.pid, 'work', 'kept');   // never created
+  store.writeProfile('kept', { displayName: 'Kept', dir: gone });
+  store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: nodePath.resolve('/opt/kosmos-test-absent/quibblebot') });
+  const body = 'the default chat list kept going blank, and Zorptastic saw it.';
+  const out = feedbacksend.scrub(body);
+  assert.ok(out.includes('the default chat list kept going blank'), out);
+  assert.ok(!out.includes('Zorptastic'), 'CONTROL: a real agent\'s name is still redacted: ' + out);
+
+  // CONTROL: the same name with a temp folder that still exists is still treated as a name.
+  const live = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-9652-live-'));
+  store.writeProfile('kept', { displayName: 'Kept', dir: live });
+  assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a live temp-folder agent lost its redaction');
+  // CONTROL: a folder that is gone but was never a temp folder (a removed agent) keeps its redaction too.
+  store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.resolve('/opt/kosmos-test-absent/kept') });
+  assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a removed agent outside the temp folder lost its redaction');
+  // A profile with no folder at all is read as before (writeProfile merges, so the file is removed first).
+  fs.rmSync(nodePath.join(store.PROFILES, 'kept.json'), { force: true });
+  store.writeProfile('kept', { displayName: 'Kept' });
+  assert.equal(store.readProfile('kept').dir, undefined, 'PRECONDITION: no dir');
+  assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a profile with no dir lost its redaction');
 });
