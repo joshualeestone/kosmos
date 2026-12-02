@@ -21,7 +21,7 @@ const m = (obj) => new Map(Object.entries(obj));
 /* A fake board: readings fed in order (15 s apart on its clock), every call recorded. */
 function board(readings, opts) {
   const o = opts || {};
-  const calls = { log: [], start: [], notify: [], task: [], disruption: [] };
+  const calls = { log: [], start: [], startAt: [], notify: [], task: [], taskAt: [], disruption: [] };
   let i = 0; let clock = T0;
   const deps = {
     read: async (pids) => {
@@ -31,8 +31,8 @@ function board(readings, opts) {
       return r;
     },
     disruption: async (n) => { calls.disruption.push(n); return o.disruption ? o.disruption(n, clock) : null; },
-    task: async (n) => { calls.task.push(n); return o.task ? o.task(n) : ON; },
-    start: async (n) => { calls.start.push(n); return o.start ? o.start(n) : { ok: true }; },
+    task: async (n) => { calls.task.push(n); calls.taskAt.push(clock); return o.task ? o.task(n) : ON; },
+    start: async (n) => { calls.start.push(n); calls.startAt.push(clock); return o.start ? o.start(n) : { ok: true }; },
     log: (l) => { calls.log.push(l); },
     notify: (n, id) => { calls.notify.push([n, id]); return o.told === undefined ? true : o.told; },
     now: () => clock,
@@ -137,7 +137,7 @@ test('#9705: a task we could not read: say we could not tell, start nothing', as
   const f = board([m({ a: true }), m({ a: false }), m({ a: false })], { task: () => ({ known: false, because: 'schtasks timed out' }) });
   assert.deepStrictEqual(await f.run(3), [{ name: 'a', act: 'unknown' }]);
   assert.deepStrictEqual(f.calls.start, []);
-  assert.match(f.calls.log[0], /we could not read its task \(schtasks timed out\), so we did not start it again; will look again$/);
+  assert.match(f.calls.log[0], /we could not read its task \(schtasks timed out\), so we did not start it again; will try again at the next look$/);
   const t = board([m({ a: true }), m({ a: false }), m({ a: false })], { task: () => { throw new Error('boom'); } });
   assert.deepStrictEqual(await t.run(3), [{ name: 'a', act: 'unknown' }]);
 });
@@ -145,8 +145,8 @@ test('#9705: a task we could not read: say we could not tell, start nothing', as
 test('#9705: a start that fails is logged with its reason and still counted', async () => {
   const f = board([m({ a: true }), m({ a: false }), m({ a: false })], { start: () => ({ ok: false, because: 'access denied' }) });
   assert.deepStrictEqual(await f.run(3), [{ name: 'a', act: 'start-failed' }]);
-  assert.match(f.calls.log[0], /tried to start it again and could not: access denied; will try again$/);
-  assert.strictEqual(f.b.count('a', f.now()), 1);
+  assert.match(f.calls.log[0], /tried to start it again and could not: access denied; will try again at the next look$/);
+  assert.strictEqual(f.b.count('a', f.now()), 0, 'a start that did not go in counted toward "keeps stopping"');
 });
 
 test('#9705: a start that brings nothing back is said and told once, after the comeback window', async () => {
@@ -155,7 +155,7 @@ test('#9705: a start that brings nothing back is said and told once, after the c
   const out = await f.run(13);   // 90 s after the start is 6 readings
   assert.deepStrictEqual(out.map((x) => x.act), ['started', 'not-back']);
   assert.strictEqual(f.calls.notify.length, 1);
-  assert.match(f.calls.notify[0][1], /^stopnotice-missing:a:/);
+  assert.match(f.calls.notify[0][1], /^stopnoticeback:a:/);   // one lower-case word before the colon: phonenotify's idKind
   assert.match(f.calls.log[1], /^agent-stopped: a was started again and has not come back after 90 s; told the person$/);
   // and one that comes back in time is not
   const g = board([m({ a: true }), down, down, down, m({ a: true })].concat(Array(8).fill(m({ a: true }))));
@@ -305,29 +305,50 @@ test('#9705: one task read that fails is tried again at the next reading, and a 
   const f = board([m({ a: true }), down, down, down, down], { task: () => (++reads === 1 ? { known: false, because: 'schtasks timed out' } : ON) });
   assert.deepStrictEqual((await f.run(5)).map((x) => x.act), ['unknown', 'started']);
   assert.deepStrictEqual(f.calls.start, ['a']);
-  // tried again at the VERY NEXT reading (02:18:45), not after another two
-  assert.match(f.calls.log[0], /stopped at 2026-12-02T02:18:30\.000Z /);
-  assert.match(f.calls.log[1], /stopped at 2026-12-02T02:18:45\.000Z on its own/);
+  // tried again at the VERY NEXT reading (02:18:45), not after another two; the line keeps the stop's first time
+  assert.deepStrictEqual(f.calls.startAt, [T0 + 45 * 1000]);
+  assert.match(f.calls.log[1], /stopped at 2026-12-02T02:18:30\.000Z on its own/);
 });
 
-test('#9705: a task that can never be read is tried MAX_STARTS times, then said and told, never left silent', async () => {
+test('#9705: a task that can never be read is tried with growing waits, then said with what happened, and told', async () => {
   const down = m({ a: false });
-  const f = board([m({ a: true })].concat(Array(12).fill(down)), { task: () => ({ known: false, because: 'access denied' }) });
-  const acts = (await f.run(13)).map((x) => x.act);
-  assert.deepStrictEqual(acts, ['unknown', 'unknown', 'unknown', 'unknown-gave-up']);
+  const f = board([m({ a: true })].concat(Array(45).fill(down)), { task: () => ({ known: false, because: 'access denied' }) });
+  const out = await f.run(46);
+  assert.deepStrictEqual(out.map((x) => x.act), ['unknown', 'unknown', 'unknown', 'unknown', 'unknown-gave-up']);
+  // judged at 30 s, then the next look (45 s), then 1, 2 and 5 min after each
+  const times = f.calls.log.map((l) => /stopped at (\S+)/.exec(l)[1]);
+  assert.deepStrictEqual(new Set(times).size, 1, 'one stop must keep one time across its tries: ' + times);
+  assert.match(f.calls.log[0], /; will try again at the next look$/);
+  assert.match(f.calls.log[1], /; will try again in 1 min$/);
+  assert.match(f.calls.log[2], /; will try again in 2 min$/);
+  assert.match(f.calls.log[3], /; will try again in 5 min$/);
+  // and it really waits: judged at 30 s, 45 s (next look), then 60, 120 and 300 s after each try
+  assert.deepStrictEqual(f.calls.taskAt.map((t) => (t - T0) / 1000), [30, 45, 105, 225, 525]);
+  assert.match(f.calls.log[4], /; gave up after 5 tries \(5 times its task could not be read\); told the person$/);
   assert.strictEqual(f.calls.notify.length, 1);
-  assert.match(f.calls.notify[0][1], /^stopnotice-unknown:a:/);
-  assert.match(f.calls.log[3], /gave up after 3 tries in the last 30 min; told the person$/);
+  assert.strictEqual(f.calls.notify[0][1], 'stopnoticegaveup:a:' + (T0 + 30 * 1000));
   assert.deepStrictEqual(f.calls.start, []);
 });
 
-test('#9705: a start that keeps failing is tried again each reading, up to the cap, then told', async () => {
+test('#9705: a start that keeps failing is tried with growing waits, never reported as "started again", then told', async () => {
   const down = m({ a: false });
-  const f = board([m({ a: true })].concat(Array(12).fill(down)), { start: () => ({ ok: false, because: 'access denied' }) });
-  const acts = (await f.run(13)).map((x) => x.act);
-  assert.deepStrictEqual(acts, ['start-failed', 'start-failed', 'start-failed', 'capped']);
-  assert.deepStrictEqual(f.calls.start, ['a', 'a', 'a']);
+  const f = board([m({ a: true })].concat(Array(45).fill(down)), { start: () => ({ ok: false, because: 'access denied' }) });
+  const acts = (await f.run(46)).map((x) => x.act);
+  assert.deepStrictEqual(acts, ['start-failed', 'start-failed', 'start-failed', 'start-failed', 'start-gave-up']);
+  assert.strictEqual(f.calls.start.length, 5);
   assert.strictEqual(f.calls.notify.length, 1);
+  assert.match(f.calls.log[4], /; gave up after 5 tries \(5 starts failed\); told the person$/);
+  assert.ok(!f.calls.log.some((l) => /keeps stopping/.test(l)), 'a start that never went in was reported as "keeps stopping"');
+});
+
+test('#9705: three unreadable looks, then a readable task: it is started, not "capped" (round 3)', async () => {
+  let reads = 0;
+  const down = m({ a: false });
+  const f = board([m({ a: true })].concat(Array(30).fill(down)), { task: () => (++reads <= 3 ? { known: false, because: 'busy' } : ON) });
+  const acts = (await f.run(31)).map((x) => x.act);
+  assert.deepStrictEqual(acts.slice(0, 4), ['unknown', 'unknown', 'unknown', 'started']);
+  assert.deepStrictEqual(f.calls.start, ['a']);
+  assert.ok(!f.calls.log.some((l) => /keeps stopping|gave up/.test(l)));
 });
 
 test('#9705: presenceByName fills `pids` for the names it reads up, and only those', () => {

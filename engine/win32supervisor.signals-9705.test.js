@@ -30,13 +30,14 @@ function start(name) {
   const listeners = new Map();
   const removed = [];
   const stopped = [];
+  const exits = [];
   launcher.setSpawn(() => { const c = new EventEmitter(); c.pid = 4242; c.stdin = { destroyed: false, write() {}, end() { this.destroyed = true; } }; return c; });
   sup.setLiveReader(() => []);
   const cwd = path.join(SANDBOX, 'work', name);
   fs.mkdirSync(cwd, { recursive: true });
   const handle = sup.main([name, cwd, '-', '-', 'claude'], {
     watchHost: () => ({ stop() {} }),
-    exitLater: () => {},
+    exitLater: (ms) => { exits.push(ms); },
     hostAlive: () => true,
     agentBrowser: () => 'b.json',
     agentPermission: () => 'p.json',
@@ -46,7 +47,7 @@ function start(name) {
   });
   const logText = () => { try { return fs.readFileSync(supLog.logger(name).file, 'utf8'); } catch { return ''; } };
   const done = () => { launcher.setSpawn(null); sup.setLiveReader(null); };
-  return { handle, listeners, removed, stopped, logText, done };
+  return { handle, listeners, removed, stopped, exits, logText, done };
 }
 
 test('#9705: main() listens for SIGINT, SIGTERM, SIGHUP, SIGBREAK and exit', () => {
@@ -70,8 +71,11 @@ for (const sig of ['SIGHUP', 'SIGBREAK', 'SIGTERM', 'SIGINT']) {
       assert.deepEqual([...s.listeners.keys()].sort(), ['SIGBREAK', 'SIGHUP', 'SIGINT', 'SIGTERM'],
         'after a stop the signal listeners must stay (a second signal would otherwise end the process at once) and exit must go');
       // a second signal while stopping is said, and asks for the same stop again without throwing
+      assert.equal(s.exits.length, 1, 'the first signal did not set the exit backstop');
+      assert.ok(s.exits[0] > 0, 'the exit backstop has no grace');
       s.listeners.get('SIGBREAK')();
       assert.match(s.logText(), new RegExp(' ' + name + ' signal -- it was sent SIGBREAK again while stopping\\n'));
+      assert.equal(s.exits.length, 1, 'a second signal set a second exit backstop');
     } finally { try { s.handle.stop(); } catch { /* already stopped */ } s.done(); }   // a red run must not leave a supervisor holding the test open
   });
 }
@@ -97,6 +101,7 @@ test('#9705: by default main() listens on the real process, and its stop takes o
   const evs = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK', 'exit'];
   const count = () => evs.map((e) => process.listenerCount(e));
   const before = count();
+  const had = new Map(evs.map((e) => [e, process.listeners(e).slice()]));
   launcher.setSpawn(() => { const c = new EventEmitter(); c.pid = 4243; c.stdin = { destroyed: false, write() {}, end() { this.destroyed = true; } }; return c; });
   sup.setLiveReader(() => []);
   const cwd = path.join(SANDBOX, 'work', 'real');
@@ -108,5 +113,10 @@ test('#9705: by default main() listens on the real process, and its stop takes o
   try {
     assert.deepEqual(count(), before.map((n) => n + 1), 'main() did not add one listener per signal and one for exit');
   } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
-  assert.deepEqual(count(), before.map((n, i) => n + (evs[i] === 'exit' ? 0 : 1)), 'after its stop the signal listeners stay and exit goes');
+  try {
+    assert.deepEqual(count(), before.map((n, i) => n + (evs[i] === 'exit' ? 0 : 1)), 'after its stop the signal listeners stay and exit goes');
+  } finally {
+    // the test process keeps none of them: a runner's timeout SIGTERM must still end it
+    for (const e of evs) for (const l of process.listeners(e)) if (!had.get(e).includes(l)) process.removeListener(e, l);
+  }
 });
