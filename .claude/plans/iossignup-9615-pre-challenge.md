@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: iossignup-9615
-diff_hash: f647a207eeda5604e364497fcc3d3aab9820d732d04f1b3b730c9b953221a724
+diff_hash: 176f2ef41c6a79d0727b9fae7210125c3f5ee3cb11e18977d8496cb20750e8c7
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T15:57:33Z
+timestamp: 2026-12-02T20:26:24Z
 iterations: 8
 converged: false
 ---
@@ -109,3 +109,6 @@ The run on 82250d54f3 found the new UI test failing before it checked anything (
 - Request shapes match the coordinator: the proof is signed for the signup door with a sign-in-door control; a terms refusal keeps the code live, so re-sending it after the tick works (rounds 2, 5, 6, 7, 8)
 - A wrong code stays on the sign-up code step, never sign-in's (control in the tests)
 - Concurrency follows the existing attempt and busy pattern throughout
+
+### Rebase onto main 2a10f99c01 (#9690 merged), 12-02
+Only the sample-screen comment conflicted in SignInView.swift (resolved as before). The ios/ files of this change are byte-identical to the trial on #9690 that passed 31/31 logic, the build and TextSetup UI 4/4. diff_hash recomputed.
