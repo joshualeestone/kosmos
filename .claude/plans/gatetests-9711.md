@@ -5,11 +5,14 @@ after #9712 merges. Tests only: `tools/staging-agent-online-check.sh` is unchang
 
 ## Problem
 
-Two arms #9701 added to `tools/test-staging-agent-online-check.sh` could pass without the behaviour they name:
-- the coded trust-word arm expected "not the trust prompt", which the per-poll line also prints, so the timeout path
-  (the sentence that actually decides) was not pinned;
-- the `reason: null` idle arm exits 0 with or without the code routing, so the tab split on a null field was not
-  exercised.
+The card named two gaps in the arms #9701 added to `tools/test-staging-agent-online-check.sh`. Read against the
+gate, only one is real:
+- **Not a gap (the card's premise was wrong):** the coded trust-word arm expects "not the trust prompt", and only the
+  timeout sentence prints that phrase (the per-poll line says "not trust, reason ..."). So the arm already pinned the
+  timeout path, and the word path (WEDGED at once, or a HOLD) could not pass it. Found by this branch's first review.
+  The arms are still tightened, as below, so each states the path it guards in its own assertions.
+- **A real gap:** the `reason: null` idle arm exits 0 with or without the code routing, so the tab split on a null
+  field was not exercised.
 
 ## Call
 
@@ -38,4 +41,4 @@ tab arm fails loudly rather than passing, so the risk is a false red, not a fals
   - the timeout `coded = 0` guard removed: the limit-words arm goes red;
   - the per-poll coded branch removed: the trust-words and tab arms go red;
   - the split dropping `because`'s tail after a tab: the tab arm goes red.
-- The whole gate test: 101 arms pass.
+- The whole gate test: 101 arms pass (counted from its PASS lines, rc 0).
