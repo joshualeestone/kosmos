@@ -401,6 +401,24 @@ printf '%s\n' 'process.exit(1);' > "$stub/tools/shell-shard.js"
 if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && case "$out" in *"could not count its commands"*) true ;; *) false ;; esac \
   && ok "#9713 a shell-shard list that fails aborts" || bad "#9713 uncountable list (rc=$rc): $out"
+# The route the audit line records, from REAL verdict output for each route.
+route_of() { kosmos_isolation_rerun_route "$1" "$2"; }
+if out="$(KOSMOS_SHELL_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$(route_of "$out" "$rc")" = files_then_shell ] && ok "#9713 route: node files dismissed, shell part green -> files_then_shell" || bad "#9713 route green: $(route_of "$out" "$rc")"
+if out="$(KOSMOS_SHELL_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$(route_of "$out" "$rc")" = shell_part_red ] && ok "#9713 route: shell part red -> shell_part_red" || bad "#9713 route red: $(route_of "$out" "$rc")"
+printf '%s\n' 'process.exit(1);' > "$stub/tools/shell-shard.js"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$(route_of "$out" "$rc")" = shell_part_red ] && ok "#9713 route: a shell part that could not even start (no count) -> shell_part_red, not other" || bad "#9713 route no-count: $(route_of "$out" "$rc")"
+if out="$(kosmos_isolation_rerun_verdict "$log_fail" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$(route_of "$out" "$rc")" = node_files ] && ok "#9713 route: a node file red alone -> node_files" || bad "#9713 route node red: $(route_of "$out" "$rc")"
+if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$(route_of "$out" "$rc")" = whole_gate ] && ok "#9713 route: no file named -> whole_gate" || bad "#9713 route whole gate: $(route_of "$out" "$rc")"
+# More than 3 attempts would outlast the cut's renewals for this stretch, so the budget is held to 3.
+: > "$scount"
+if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=5 KOSMOS_SHELL_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && case "$out" in *"at most 3 times"*"red on attempt 3/3"*) true ;; *) false ;; esac && case "$out" in *"attempt 4/"*) false ;; *) true ;; esac \
+  && ok "#9713 KOSMOS_SUITE_RERUN_MAX=5 is held to 3 shell-part attempts" || bad "#9713 budget not held to 3 (rc=$rc): $out"
 # Errexit-safe: under release.sh's set -euo pipefail a red shell part returns 1, it does not kill the caller.
 export log_pass
 eset5_out="$(KOSMOS_SHELL_RERUN_CMD=false bash -c 'set -euo pipefail; . "$REPO/tools/lib/cut-rerun-guard.sh"; if kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1; then echo V=0; else echo V=1; fi' 2>&1)"
@@ -440,12 +458,12 @@ rm9713="$(grep -n '^rm -f "\$_suite_log" "\$_suite_log.failures.json" "\$_suite_
 [ -n "$use9713" ] && [ -n "$abort9713" ] && [ -n "$rm9713" ] && [ "$abort9713" -lt "$rm9713" ] \
   && ok "#9713 release.sh removes the shell-part log only after the abort exit (kept on an abort, removed when the cut goes on)" \
   || bad "#9713 shell-part log removal missing or before the abort (use=$use9713 abort=$abort9713 rm=$rm9713)"
-renew9713="$(awk -v u="$use9713" 'NR < u && /^  _cut_renew_start \|\| true$/ { n = NR } END { print n }' "$R")"
-[ -n "$renew9713" ] && [ $((use9713 - renew9713)) -le 3 ] \
-  && ok "#9713 release.sh restarts the claim renewer just before the rerun ($renew9713, rerun $use9713)" \
-  || bad "#9713 no renewer restart right before the rerun (renew=$renew9713 use=$use9713)"
-grep -q 'route=%s' "$R" && grep -q '\*"shell part: green on attempt"\*) _rr_route=files_then_shell' "$R" \
-  && ok "#9713 the cut-suite-runs audit line records the dismissal route" || bad "#9713 audit route missing"
+renew9713="$(awk -v u="$use9713" 'NR < u && /^  _cut_renew_restart_if_ours \|\| true$/ { n = NR } END { print n }' "$R")"
+[ -n "$renew9713" ] && [ $((use9713 - renew9713)) -le 2 ] \
+  && ok "#9713 release.sh restarts the claim renewer (if the claim is ours) just before the rerun ($renew9713, rerun $use9713)" \
+  || bad "#9713 no renewer restart right before the rerun (renew=$renew9713 use=$use9713); its behaviour is tested in test-cut-claim-renew-5134.sh"
+grep -q '^  _rr_route="$(kosmos_isolation_rerun_route "$_rr_out" "$_rr_rc")"' "$R" && grep -q 'route=%s' "$R" \
+  && ok "#9713 the cut-suite-runs audit line takes its route from kosmos_isolation_rerun_route" || bad "#9713 audit route not wired"
 
 # --- kosmos#9713: release.sh refuses KOSMOS_SHELL_RERUN_CMD the same way, before the bump ---
 g9713="$(grep -n '^if \[ -n "\${KOSMOS_SHELL_RERUN_CMD[^}]*}" \]; then$' "$R" | head -1 | cut -d: -f1)"

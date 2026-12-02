@@ -171,6 +171,23 @@ step() {
   command -v kosmos_claim_machine >/dev/null 2>&1 && kosmos_claim_machine >/dev/null 2>&1 || true
   _cut_renew_start || true              # #5134: and keep it renewed while this step runs
 }
+# kosmos#9713: a fresh set of renewals in the MIDDLE of a step (step 3's isolation rerun, which can add a shell part of
+# up to a suite's length after a parallel 3+3b step has used much of its 2 h). Unlike step(), it re-claims only a claim
+# that is still ours or none (ours lapsed), as the renewer and the prepush wait do: one with another cookie belongs to
+# whoever took the box, so it is left alone and no renewer is started (the rerun's run-tests.sh then queues, the safe
+# side). Prints what it did.
+_cut_renew_restart_if_ours() {
+  local cur
+  _cut_renew_stop || true
+  command -v kosmos_claim_machine >/dev/null 2>&1 || return 0
+  cur="$(_kosmos_machine_claim_active 2>/dev/null || true)"
+  if [ -n "$cur" ] && [ "$(printf '%s' "$cur" | awk '{print $1}')" != "${KOSMOS_MACHINE_CLAIM_COOKIE:-}" ]; then
+    echo "   (#9713: the machine claim is held by someone else now, so the rerun does not take it back: $cur)" || true
+    return 0
+  fi
+  KOSMOS_CLAIM_KEEP_LABEL=1 kosmos_claim_machine >/dev/null 2>&1 || true
+  _cut_renew_start || true
+}
 cut_record_done() {
   _cut_renew_stop   # #5134: before the guard, and before the EXIT traps that call this go on to release the claim
   [ "$_CUT_DONE_WRITTEN" = 1 ] && return 0
@@ -1319,21 +1336,13 @@ if [ "$_suite_exit" -ne 0 ]; then
   # WITHOUT a pipe -- a pipe would let a downstream exit mask the verdict's.
   echo "--- #2006: re-running the failing file(s) / the whole gate in isolation before deciding (if node files are dismissed, the shell part then runs, up to a suite's length; its output grows in $_suite_log.shell-part.log, #9713) ---"
   # kosmos#9713: the rerun can now add a shell part of up to a suite's length, after a step that may already have used
-  # much of its #5134 renewals (3+3b runs as one step in a parallel cut). Re-claim and restart the renewer, as step()
-  # does, so this stretch gets its own KOSMOS_CUT_RENEW_MAX renewals.
-  _cut_renew_stop || true
-  { command -v kosmos_claim_machine >/dev/null 2>&1 && kosmos_claim_machine >/dev/null 2>&1; } || true
-  _cut_renew_start || true
+  # much of its #5134 renewals (3+3b runs as one step in a parallel cut). Give this stretch its own renewals, taking
+  # back only a claim that is still ours (see _cut_renew_restart_if_ours).
+  _cut_renew_restart_if_ours || true
   if _rr_out="$(cut_suite_unset; kosmos_isolation_rerun_verdict "$_suite_log" "$REPO" 2>&1)"; then _rr_rc=0; else _rr_rc=$?; fi   # #7363
   printf '%s\n' "$_rr_out"
   if [ "$_rr_rc" -eq 0 ]; then _rr_word=contention_dismissed; else _rr_word=real_red; fi
-  # kosmos#9713: which route decided, so the audit log says whether the shell part ran (its own log is removed on a green).
-  case "$_rr_out" in
-    *"shell part: green on attempt"*) _rr_route=files_then_shell ;;
-    *"shell part: red"*) _rr_route=shell_part_red ;;
-    *"whole suite: PASSED alone"*|*"whole suite: red"*|*"whole suite: still red"*) _rr_route=whole_gate ;;
-    *) _rr_route=other ;;
-  esac
+  _rr_route="$(kosmos_isolation_rerun_route "$_rr_out" "$_rr_rc")" || _rr_route=other   # kosmos#9713
   {
     printf '%s\n' "$_rr_out"
     printf '%s version=%s isolation_rerun=%s suite_exit=%s route=%s\n' "$(date -u +%FT%TZ)" "$V" "$_rr_word" "$_suite_exit" "$_rr_route"

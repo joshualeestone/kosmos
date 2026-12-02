@@ -16,7 +16,7 @@ fail() { echo "FAIL  $1"; fails=$((fails + 1)); }
 
 SRC="$HERE/release.sh"
 blk="$(awk '/^_STEP="before step 1"$/{g=1} g{print} /^cut_record_done\(\)/{r=1} r&&/^}$/{exit}' "$SRC")"
-for need in '_cut_renew_start() {' '_cut_renew_stop() {' 'step() {' 'cut_record_done() {'; do
+for need in '_cut_renew_start() {' '_cut_renew_stop() {' 'step() {' '_cut_renew_restart_if_ours() {' 'cut_record_done() {'; do
   printf '%s\n' "$blk" | grep -qF "$need" || { echo "FAIL  the lifted block has no '$need'; this test would check nothing"; exit 1; }
 done
 
@@ -176,6 +176,43 @@ r8="$(cat "$T/arm8" 2>/dev/null)"
 if [ -f "$T/inclaim" ] && [ "$r8" = gone ]; then pass "a renewal in flight at the end is reaped before the release (the claim stays gone)"
 elif [ ! -f "$T/inclaim" ]; then fail "arm 8 never caught the renewer inside a renewal; it checked nothing"
 else fail "a renewal in flight landed after the release: the claim came back"; fi
+rm -f "$CLAIM"
+
+# Arm 9 (kosmos#9713): a mid-step restart with the claim still ours re-claims, replaces the renewer and keeps renewing.
+rm -f "$CLAIM"
+cut_run '
+  step "== 3+3b =="
+  a=$_CUT_RENEWER; c0=$(awk "{print \$1}" "'"$CLAIM"'")
+  _cut_renew_restart_if_ours
+  b=$_CUT_RENEWER; e0=$(awk "{print \$3}" "'"$CLAIM"'")
+  sleep 2.5
+  e1=$(awk "{print \$3}" "'"$CLAIM"'"); c1=$(awk "{print \$1}" "'"$CLAIM"'")
+  kill -0 "$a" 2>/dev/null && olda=alive || olda=gone
+  kill -0 "$b" 2>/dev/null && newb=alive || newb=gone
+  echo "$olda $newb $c0 $c1 $e0 $e1 ${b:-none}" > "'"$T"'/arm9"
+  cut_record_done 0
+  kosmos_release_machine
+'
+read -r olda9 newb9 c09 c19 e09 e19 b9 < "$T/arm9" 2>/dev/null || true
+if [ "${olda9:-}" = gone ] && [ "${newb9:-}" = alive ] && [ "${c09:-x}" = "${c19:-y}" ] && [ "${e19:-0}" -gt "${e09:-0}" ]; then
+  pass "#9713 a mid-step restart of our claim replaces the renewer, which keeps renewing (expiry $e09 -> $e19)"
+else fail "#9713 mid-step restart wrong (old ${olda9:-?}, new ${newb9:-?}, cookie ${c09:-?}->${c19:-?}, expiry ${e09:-?}->${e19:-?})"; fi
+
+# Arm 10 (kosmos#9713): a foreign claim at the restart is left alone, and no renewer is started beside it.
+rm -f "$CLAIM"
+cut_run '
+  step "== 3+3b =="
+  printf "%s %s %s %s %s\n" "foreign-cookie" "$$" "$(( $(date +%s) + 1800 ))" "$(hostname -s)" "queued run (not a cut): someone" > "'"$CLAIM"'"
+  _cut_renew_restart_if_ours > "'"$T"'/arm10o"
+  sleep 2
+  echo "$(awk "{print \$1}" "'"$CLAIM"'") ${_CUT_RENEWER:-none}" > "'"$T"'/arm10"
+  cut_record_done 0
+  kosmos_release_machine
+'
+read -r c10 r10 < "$T/arm10" 2>/dev/null || true
+if [ "${c10:-}" = foreign-cookie ] && [ "${r10:-}" = none ] && grep -q "held by someone else" "$T/arm10o" 2>/dev/null; then
+  pass "#9713 a mid-step restart leaves a foreign claim alone, starts no renewer, and says so"
+else fail "#9713 mid-step restart over a foreign claim (cookie ${c10:-?}, renewer ${r10:-?}, said: $(cat "$T/arm10o" 2>/dev/null))"; fi
 rm -f "$CLAIM"
 
 if [ "$fails" -eq 0 ]; then echo "test-cut-claim-renew-5134: all passed"; else echo "test-cut-claim-renew-5134: $fails failed"; fi
