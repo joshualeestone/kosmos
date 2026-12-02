@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: setupcomputer-9615
-diff_hash: 04d39b463ca3eaa110400f17f5ff71e4219fac045c5ecf36f1d73c84181b8c9c
+diff_hash: ae122170c084cb91382b98b63c2129dd11ef057c1b3b0a9d0fa82ec4b229a665
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T16:32:27Z
+timestamp: 2026-12-02T20:26:37Z
 iterations: 8
 converged: false
 ---
@@ -103,3 +103,6 @@ The first UI run found slice 1's moved-sentence test failing on this branch: it 
 - One screen for sign-up and sign-in, reusing watchAllow's one-way switch; every exit (.acked, .denied, .ended, Continue to the app) still leaves it
 - The Account page carries the same link for a relaunch, as its own VoiceOver element
 - No em dash, no "Mac", no selling words, pinned by tests that were shown to fail on broken copies
+
+### Rebase onto #9715 at 8ca85119ab (main 2a10f99c01), 12-02
+Clean rebase, no conflicts. This PR shows slice 1 too until #9715 merges. diff_hash recomputed against main.
