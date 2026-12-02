@@ -35,7 +35,7 @@ _RT_FAILURES_REPORT="${KOSMOS_TEST_FAILURES_REPORT:-}"
 unset KOSMOS_TEST_FAILURES_REPORT
 # A file already at that path is never this run's: node writes it only when its run ends, so a run killed before
 # that must leave nothing for the guard to read as its own.
-if [ -n "$_RT_FAILURES_REPORT" ]; then rm -f "${_RT_FAILURES_REPORT:?}"; fi
+if [ -n "$_RT_FAILURES_REPORT" ]; then rm -f "${_RT_FAILURES_REPORT:?}" "${_RT_FAILURES_REPORT:?}.gates"; fi
 
 # #4317: CI runs the two halves as separate parallel jobs. KOSMOS_TEST_PART picks one:
 #   all   (the default, and what `yarn test` runs): the node suite, then test:shell, as before;
@@ -1322,6 +1322,10 @@ elif [ "$NODE_STATUS" -eq 0 ] && [ "$KOSMOS_TEST_PART" != node ]; then
   fi
   NODE_STATUS=$?
 fi
+# kosmos#9708: the leak guards below fold a red into the exit only when node was green, so beside a node red a leak
+# is invisible in the exit code. Each red is named here, and written beside the cut's failures report once both guards
+# have run (<report>.gates), so the cut's rerun guard never dismisses a leak as contention.
+_rt_red_gates=""
 # --- #3011: refuse if the suite created or modified a real com.kosmos.agent.* plist -
 # The whole-suite guard for the leak class (a test missing its AGENT_WORKFORCE_LAUNCH
 # sandbox). Runs regardless of the test verdict, so a leak is reported even beside a red.
@@ -1340,6 +1344,8 @@ if [ -n "$_la_guard_before" ]; then
     done
     echo "run-tests: #3011 LEAK -- a real com.kosmos.agent.* plist was created or modified in ~/Library/LaunchAgents while this suite ran (listed above). Read the names and working dirs first: an agent someone made on this computer while the suite ran, from the board or by kosmos agent create, is not a test's leak. Its working dir is that agent's own folder (a test's is usually a temp folder), but a test can write one like that too, so confirm the agent is real (it is on the board, or whoever made it says so) before you leave it in place; and name the next throwaway agent for a check zz-livecheck-<something>, which this guard skips (#4392, #8156). Move any other out (launchctl bootout gui/\$(id -u)/<label> first if loaded). Either a test here is missing 'process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, \"LaunchAgents\")', or ANOTHER checkout that predates #3011/#3605 ran its suite at the same time: this tree's create.js refuses such writes under node --test, so if no test here failed on a #3605 refusal, look for an older worktree. Rerun alone to confirm." >&2
     [ "$NODE_STATUS" -eq 0 ] && NODE_STATUS=1
+    _rt_red_gates="${_rt_red_gates}red #3011 a LaunchAgent plist leaked
+"
   fi
   launchagent_live_notes_report "$_la_live_notes"
   rm -f "$_la_guard_before" "$_la_live_notes"
@@ -1356,10 +1362,17 @@ if [ "${TMPDIR:-}" = "$KOSMOS_RUN_TMPDIR" ]; then
     printf '%s\n' "$_tl_out" | sed 's/^/  /' >&2
     echo "run-tests: #4273 LEAK -- the suite left the things listed above behind (launchd jobs are booted out and processes stopped already). Make the test that made them clean up: require('./test-support/tmpscope') at the top of a test file contains its temp dirs, a launchd job needs a bootout in its cleanup even on failure, and a spawned process needs a kill. A family that is known to leak and not yet fixed can be added to tools/test-leak-allowlist.txt." >&2
     [ "$NODE_STATUS" -eq 0 ] && NODE_STATUS=1
+    _rt_red_gates="${_rt_red_gates}red #4273 the suite left a launchd job, a process or a new temp family behind
+"
   elif [ -n "$_tl_out" ]; then
     printf '%s\n' "$_tl_out" | sed 's/^/  /' >&2
   fi
   [ -n "$_tl_labels_before" ] && rm -f "$_tl_labels_before"
+fi
+# kosmos#9708: "checked" first, so a record cut short reads as unchecked, never as clean. Only when node wrote its
+# report: the guard reads the two together.
+if [ -n "$_RT_FAILURES_REPORT" ] && [ -f "$_RT_FAILURES_REPORT" ]; then
+  printf 'checked\n%s' "$_rt_red_gates" > "$_RT_FAILURES_REPORT.gates" || true
 fi
 # --- #1720: the repo-local browser-check gate ---------------------------------
 # A committed web/ change must carry a docs/browser-checks/ assertion update, or an

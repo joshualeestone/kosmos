@@ -40,6 +40,7 @@ report() {
   : > "$log"
   for f in "$@"; do list="$list$sep\"$WORK/$f\""; sep=","; done
   printf '{"complete":true,"fails":%s,"files":[%s],"unattributed":%s,"summary":{"failed":%s,"cancelled":0}}\n' "$n" "$list" "$u" "$n" > "$log.failures.json"
+  printf 'checked\n' > "$log.failures.json.gates"   # kosmos#9708: both leak guards ran and neither was red
 }
 
 # --- kosmos_failures_report_read: reading the report ---
@@ -234,6 +235,7 @@ e2e() {   # e2e <log> <file...>: run the files as a suite with the reporter, as 
   # NODE_TEST_CONTEXT unset: when this file runs inside a node --test, a nested one with it set runs nothing.
   ( unset NODE_TEST_CONTEXT; cd "$WORK/e2e" && SUITE_RED=1 node --test --test-reporter=spec --test-reporter-destination=stdout \
       "--test-reporter=$REPO/test-support/failing-files-reporter.js" "--test-reporter-destination=$log.failures.json" "$@" ) > "$log" 2>&1
+  printf 'checked\n' > "$log.failures.json.gates"   # kosmos#9708: run-tests.sh writes this after its leak guards
 }
 log_e2e="$WORK/log-e2e"; e2e "$log_e2e" flaky.test.js
 got="$(kosmos_failures_report_read "$log_e2e" "$WORK/e2e")"
@@ -492,6 +494,41 @@ out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c "$G9713_SRC" 2>&1)"; rc=$?
 else
   bad "#9713 no guard line to extract; its behaviour arms were skipped"
 fi
+
+# --- kosmos#9708: a red leak guard (run-tests.sh runs them after node, whatever node's verdict) is never dismissed ---
+# The record's reader.
+log_g="$WORK/log-gates"; report "$log_g" 1 0 pass.test.js
+got="$(kosmos_red_gates_read "$log_g")"; [ "$got" = clean ] && ok "#9708 a record with only 'checked' reads clean" || bad "#9708 clean record read as [$got]"
+printf 'checked\nred #3011 a LaunchAgent plist leaked\nred #4273 a leak\n' > "$log_g.failures.json.gates"
+got="$(kosmos_red_gates_read "$log_g")"; [ "$got" = "red #3011 a LaunchAgent plist leaked; #4273 a leak" ] && ok "#9708 every red gate is named, in one line" || bad "#9708 red record read as [$got]"
+printf 'red #3011 a LaunchAgent plist leaked\n' > "$log_g.failures.json.gates"
+got="$(kosmos_red_gates_read "$log_g")"; case "$got" in "unchecked "*) ok "#9708 a record without its 'checked' line reads as unchecked, not clean" ;; *) bad "#9708 headless record read as [$got]" ;; esac
+printf 'checked\nsomething else\n' > "$log_g.failures.json.gates"
+got="$(kosmos_red_gates_read "$log_g")"; case "$got" in "unchecked "*) ok "#9708 a line it does not understand reads as unchecked" ;; *) bad "#9708 odd record read as [$got]" ;; esac
+: > "$log_g.failures.json.gates"
+got="$(kosmos_red_gates_read "$log_g")"; case "$got" in "unchecked "*) ok "#9708 an empty record reads as unchecked" ;; *) bad "#9708 empty record read as [$got]" ;; esac
+mv "$log_g.failures.json.gates" "$log_g.failures.json.moved"
+got="$(kosmos_red_gates_read "$log_g")"; case "$got" in "unchecked "*) ok "#9708 no record reads as unchecked" ;; *) bad "#9708 missing record read as [$got]" ;; esac
+
+# The verdict. The node file passes alone, so without the leak record this red would be dismissed (the control).
+log_l="$WORK/log-leak"; report "$log_l" 1 0 pass.test.js
+if out="$(kosmos_isolation_rerun_verdict "$log_l" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 0 ] && ok "#9708 CONTROL: the same red with a clean leak record is dismissed" || bad "#9708 control: rc=$rc: $out"
+printf 'checked\nred #3011 a LaunchAgent plist leaked\n' > "$log_l.failures.json.gates"
+if out="$(kosmos_isolation_rerun_verdict "$log_l" "$WORK" 1)"; then rc=0; else rc=$?; fi
+case "$rc:$out" in 1:*"a leak guard was red in this suite (#3011 a LaunchAgent plist leaked)"*) ok "#9708 a node red beside a red #3011 aborts, though the node file passes alone" ;;
+  *) bad "#9708 node red + #3011: rc=$rc: $out" ;; esac
+case "$out" in *"re-running each ALONE"*) bad "#9708 the node files were re-run before the leak abort" ;; *) ok "#9708 nothing is re-run once a leak guard was red" ;; esac
+# A fail-0 red with a red #4273 aborts before the whole-suite rerun, which here would go green.
+log_z="$WORK/log-leak0"; report "$log_z" 0 0
+printf 'checked\nred #4273 the suite left a process behind\n' > "$log_z.failures.json.gates"
+if out="$(KOSMOS_SUITE_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_z" "$WORK" 1)"; then rc=0; else rc=$?; fi
+case "$rc:$out" in 1:*"#4273 the suite left a process behind"*) ok "#9708 a fail-0 red beside a red #4273 aborts, not re-run as a whole suite" ;;
+  *) bad "#9708 fail-0 + #4273: rc=$rc: $out" ;; esac
+# No record at all (a run cut off after node wrote its report, before the guards) aborts.
+mv "$log_l.failures.json.gates" "$log_l.failures.json.moved"
+if out="$(kosmos_isolation_rerun_verdict "$log_l" "$WORK" 1)"; then rc=0; else rc=$?; fi
+case "$rc:$out" in 1:*"a leak cannot be ruled out"*) ok "#9708 a red with no leak record aborts" ;; *) bad "#9708 no record: rc=$rc: $out" ;; esac
 
 echo ""
 if [ "$fails" -eq 0 ]; then

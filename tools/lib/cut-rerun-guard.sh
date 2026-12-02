@@ -50,6 +50,29 @@ kosmos_failures_report_read() {
   return 0
 }
 
+# kosmos#9708: the gates run-tests.sh runs after node whatever node's verdict (the #3011 LaunchAgent and #4273
+# test-leak guards). Each folds a red into the exit only when node was green, so beside a node red a leak shows in no
+# exit code, and re-running the node files alone would wave it through as contention. A leak is state left on the
+# machine, not load, so no rerun can dismiss it. The suite records them beside its failures report
+# (<log>.failures.json.gates): a first line "checked", then one "red <gate> <what>" line per red gate.
+# Prints "clean", or "red <the gates>" (one line), or "unchecked <reason>" when the record is missing or cut short.
+# Always returns 0, so a caller under errexit reads the verdict from the text.
+kosmos_red_gates_read() {
+  local f="$1.failures.json.gates" first="" line reds=""
+  if [ ! -f "$f" ]; then echo "unchecked the suite recorded no result for its leak guards"; return 0; fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ -z "$first" ]; then first="$line"; continue; fi
+    case "$line" in
+      "red "*) reds="${reds:+$reds; }${line#red }" ;;
+      "") ;;
+      *) echo "unchecked the leak guards' record has a line it does not understand"; return 0 ;;
+    esac
+  done < "$f"
+  if [ "$first" != "checked" ]; then echo "unchecked the leak guards' record is cut short"; return 0; fi
+  if [ -n "$reds" ]; then echo "red $reds"; else echo "clean"; fi
+  return 0
+}
+
 # #2006 (post-node extension): a red that is NOT an isolable node test file
 # (the failures report names no file). The node file-by-file rerun below cannot help, so re-run the
 # WHOLE `yarn test` gate alone and dismiss only on a green.
@@ -152,7 +175,7 @@ kosmos_whole_suite_rerun_verdict() {
 # stdout, so the cut's log shows it re-ran and why (the card's acceptance).
 kosmos_isolation_rerun_verdict() {
   local log="$1" repo="$2" max="${3:-3}"
-  local line files file attempt rc dismissed fail_count report first
+  local line files file attempt rc dismissed fail_count report first gates
 
   # COMPLETENESS, so an incomplete list cannot false-green. The whole safety of
   # dismissing rests on having found EVERY failure: a real regression missing from
@@ -180,6 +203,19 @@ kosmos_isolation_rerun_verdict() {
     "ok "*) ;;
     *)
       echo "isolation-rerun: ${report#bad }, so the failure list cannot be proven complete. Not dismissing; the cut aborts."
+      return 1
+      ;;
+  esac
+  # kosmos#9708: a red leak guard is never contention, and an unrecorded one cannot be proven clean.
+  gates="$(kosmos_red_gates_read "$log")"
+  case "$gates" in
+    clean) ;;
+    "red "*)
+      echo "isolation-rerun: a leak guard was red in this suite (${gates#red }). A leak is state left on the machine, not load, so no rerun can dismiss it. Not dismissing; the cut aborts."
+      return 1
+      ;;
+    *)
+      echo "isolation-rerun: ${gates#unchecked }, so a leak cannot be ruled out. Not dismissing; the cut aborts."
       return 1
       ;;
   esac
