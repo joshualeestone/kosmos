@@ -55,13 +55,13 @@ const STUB = (news) => {
     // load's OWN call (nothing is called by hand), after more than one tick of its held loop.
     const arms = [
       { name: 'not marked, on the computer', url: 'file://' + PAGE, mark: false, width: 393, show: true },
-      { name: 'in the iPhone app', url: 'file://' + PAGE, mark: true, width: 393, show: false },
-      { name: 'Kosmos+ address at phone width (Android, a phone browser)', url: REMOTE, mark: false, width: 393, show: false },
+      { name: 'in the iPhone app', url: 'file://' + PAGE, mark: true, width: 393, touch: true, show: false },
+      { name: 'Kosmos+ address at phone width (Android, a phone browser)', url: REMOTE, mark: false, width: 393, touch: true, show: false },
       { name: 'Kosmos+ address at desktop width', url: REMOTE, mark: false, width: 1280, show: true },
     ];
     for (const arm of arms) {
       const tag = '[' + engine + ' ' + arm.name + ']';
-      const page = await browser.newPage({ viewport: { width: arm.width, height: 852 } });
+      const page = await browser.newPage({ viewport: { width: arm.width, height: 852 }, hasTouch: !!arm.touch });   // kosmos#9608 2b: a phone is narrow AND touch
       const errs = []; page.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errs.push(e.message); });
       // A Kosmos+ address: the page itself at that host; anything else it asks for is refused (fetch is stubbed).
       await page.route(REMOTE_HOST + '/**', (r) => (r.request().url() === REMOTE ? r.fulfill({ status: 200, contentType: 'text/html', body: HTML }) : r.abort()));

@@ -267,7 +267,7 @@ const cors = { 'access-control-allow-origin': HOME, 'access-control-allow-creden
 
     // ---- Phone width, dark: the groups fit (no sideways scroll).
     {
-      const { ctx, page } = await fresh({ viewport: { width: 320, height: 640 }, colorScheme: 'dark' });
+      const { ctx, page } = await fresh({ viewport: { width: 320, height: 640 }, colorScheme: 'dark', hasTouch: true });   // kosmos#9608 2b: a phone is narrow AND touch
       await page.goto(HOME + '/?tab=agents', { waitUntil: 'networkidle' });
       await settle(page);
       const landed = await until(page, () => document.querySelectorAll('#oa-groups .oa-card').length >= 2);

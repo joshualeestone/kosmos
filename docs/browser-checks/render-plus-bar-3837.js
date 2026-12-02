@@ -162,7 +162,8 @@ const openPlus = async (page) => {
 
     // P8 CONTROL for the CSS change: at a phone width through Kosmos+ the bar is still drawn, 48px, as the header
     // (#4823). Without this, hiding the bar everywhere would pass every arm above.
-    const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    // kosmos#9608 2b: a phone is narrow AND touch; without hasTouch a 390 px page is a narrow desktop window.
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
     try {
       await phone.goto('http://remote.test:' + port + '/', { waitUntil: 'networkidle' });
       if (await phone.$('#firstrun:not([hidden])')) { await phone.keyboard.press('Escape'); await phone.waitForTimeout(200); }
@@ -170,6 +171,19 @@ const openPlus = async (page) => {
         return { shown: !!b && b.getClientRects().length > 0, h: r ? Math.round(r.height) : null, menu: !!document.getElementById('kplus-menu') && document.getElementById('kplus-menu').getClientRects().length > 0 }; });
       chk(p8.shown && p8.h === 48 && p8.menu, 'P8 CONTROL: on a phone through Kosmos+ the bar is still the 48px header with its menu', JSON.stringify(p8));
     } finally { await phone.close(); }
+
+    // P9 kosmos#9608 2b: a narrow window with a mouse (Josh's desktop app at about 611 px, over Kosmos+) is a desktop, not
+    // a phone: the bar is not the 48 px phone header with its menu. Red with the width-only phone query put back.
+    const narrow = await browser.newPage({ viewport: { width: 611, height: 800 } });
+    try {
+      await narrow.goto('http://remote.test:' + port + '/', { waitUntil: 'networkidle' });
+      if (await narrow.$('#firstrun:not([hidden])')) { await narrow.keyboard.press('Escape'); await narrow.waitForTimeout(200); }
+      const p9 = await narrow.evaluate(() => { const b = document.getElementById('kplus-bar'); const r = b ? b.getBoundingClientRect() : null;
+        const nav = ['.apphead header .kmark', '.apphead .tabs', '.apphead header .burger'].filter((sel) => { const x = document.querySelector(sel); return !!x && x.getClientRects().length > 0; });
+        return { coarse: matchMedia('(pointer: coarse)').matches, nav, shown: !!b && b.getClientRects().length > 0, h: r ? Math.round(r.height) : null, menu: !!document.getElementById('kplus-menu') && document.getElementById('kplus-menu').getClientRects().length > 0 }; });
+      chk(!p9.coarse && !(p9.shown && p9.h === 48 && p9.menu), 'P9 a narrow window with a mouse through Kosmos+ is not the phone header', JSON.stringify(p9));
+      chk(p9.nav.length > 0, 'P9 and its desktop header still has a way around (the K mark, the tabs or the menu button)', JSON.stringify(p9));
+    } finally { await narrow.close(); }
   } finally {
     await browser.close();
     server.close();
