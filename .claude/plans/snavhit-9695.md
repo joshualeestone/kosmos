@@ -56,7 +56,7 @@ the same condition `revealBoot` sets.
   but does not fail. The page's 3s fallback starts only once its script runs, so SLOW alone does not say the
   fallback was late; the domInteractive time shows roughly when that timer was set.
 - SLOW is marked only when the poll saw the cover up and then gone, so its time is a measured clear. When the
-  poll itself began after 3.5s and found the cover already gone, the line says the poll began late instead. The
+  poll itself began after 3.5s and found the cover already gone, the line says the poll began late, so it cannot say whether the clear was slow. The
   trade-off, stated so a green is not read as "the cover is fast": a hard bound near 3s would re-red the slow
   hosted runner this card is about; only a cover that never clears in 20s fails. The SLOW lines are the data
   for whether real slow computers need a page fix.
