@@ -97,3 +97,14 @@ an existing #8669 behaviour, unchanged here.
   same sentence), and Library present and absent in a second home. The review 4 version fails the new test.
 - Noted: a board downgraded to a version before this change would read a stored `from: 'missing'` as a fingerprint
   and, after two looks with no file, say "it was removed". Only on a downgrade.
+
+## Review 6 (no blocker; one warning fixed)
+- The card's own bug survived for `cd sub; ../todo.md` (the Mac CLI sends `$PWD/../todo.md`): any `..` to a file not
+  made yet was refused. Since review 5 makes every folder before a `..` exist and be allowed by its real path,
+  `<folder>/..` is now replaced by that folder's REAL parent and the path rebuilt without `..`; it reveals nothing the
+  check has not answered, keeps review 3's link meaning, and is what is stored. Test: `proj7/sub/../todo7.md` not made
+  yet is accepted and stored as `<home real>/proj7/todo7.md`; a missing `nosub` before the `..` is the one refusal.
+  The no-rebuild mutant fails it.
+- The forbidden-place sentence is one constant (CANNOT_WATCH); the length check runs before the `..` loop; the
+  letter-case arm reports when a case-sensitive disk skips it; a link at the path (even to nothing) is deliberately the
+  one refusal (commented).

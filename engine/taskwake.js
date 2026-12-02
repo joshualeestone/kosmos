@@ -59,6 +59,8 @@ const OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
 const SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;   // SHA-1 or SHA-256 object ids
 const PRINT_RE = /^(?:sha256|pdf-normalized):[0-9a-f]{64}$/;
+/** The one sentence for every file the board will not watch, so a refusal never says whether some path exists. */
+const CANNOT_WATCH = 'Kosmos can watch an ordinary file in your home folder, outside hidden folders and Library; it cannot watch that one';
 
 function plain(s, max) { return require('./agentnudge').plainWords(s, max); }
 
@@ -253,6 +255,7 @@ function waitingFor(p, deps = {}) {
   const nodePath = require('node:path');
   // Review 3: never through a `..` (it is decided by real paths, which a file not made yet does not have).
   if (p.split(nodePath.sep === '\\' ? /[\\/]+/ : /\/+/).includes('..')) return {};
+  // Something at the path already (a link, even one to nothing): not a file waiting to be made; deliberately the one refusal.
   try { fs.lstatSync(p); return {}; } catch (e) { if (!e || e.code !== 'ENOENT') return {}; }
   const missing = [nodePath.basename(p)];
   let dir = nodePath.dirname(p);
@@ -336,33 +339,40 @@ async function prepare(ask, deps = {}) {
         const parts = x.slice(root.length).split(SEP).filter((y) => y && y !== '.');
         return root + parts.join(P.sep);
       };
-      const p = raw ? tidy(raw) : '';
+      let p = raw ? tidy(raw) : '';
       /* Review 5: each `..` is judged by the REAL path of what comes before it, not its text (a different letter case for
          home, a link from outside into home, or a link into Library all slipped past a text check): that folder must
          exist and be the home folder or pass fileAllowed. Missing, forbidden, a link to nothing or a refused read: all
          the one refusal, so a `..` cannot say whether a hidden folder or one under Library exists. */
+      /* Review 6: once the folder before a `..` is known to exist and to be allowed, `<folder>/..` is that folder's REAL
+         parent; the path is rebuilt from it, so what follows (a file made or not) sees no `..` and reveals nothing the
+         check above has not already answered. `cd sub; ../todo.md` for a file not made yet then works, and a link's `..`
+         is its real parent's, as on main. The rebuilt path is the one stored. */
+      if (p.length > 1024) return { problem: 'say the file as its full path' };
       if (p) {
         const fsx = deps.fs || require('node:fs');
         const resolve = (x) => (fsx.realpathSync ? (fsx.realpathSync.native || fsx.realpathSync)(x) : x);
-        const root = P.parse(p).root;
-        const parts = p.slice(root.length).split(SEP);
         let homeReal = null;
         try { homeReal = resolve(deps.home || require('node:os').homedir()); } catch { /* no home: nothing passes */ }
-        const cannotDots = { problem: 'Kosmos can watch an ordinary file in your home folder, outside hidden folders and Library; it cannot watch that one' };
-        for (let i = 0; i < parts.length; i += 1) {
-          if (parts[i] !== '..') continue;
+        for (let guard = 0; guard < 256; guard += 1) {
+          const root = P.parse(p).root;
+          const parts = p.slice(root.length).split(SEP);
+          const i = parts.indexOf('..');
+          if (i < 0) break;
           const before = root + parts.slice(0, i).join(P.sep);
           let real;
-          try { real = resolve(before); } catch { return cannotDots; }
-          if (real !== homeReal && !fileAllowed(before, deps).real) return cannotDots;
+          try { real = resolve(before); } catch { return { problem: CANNOT_WATCH }; }
+          if (real !== homeReal && !fileAllowed(before, deps).real) return { problem: CANNOT_WATCH };
+          p = [P.dirname(real), ...parts.slice(i + 1)].filter(Boolean).join(P.sep).replace(/^\/\//, '/');
         }
+        if (p.split(SEP).includes('..')) return { problem: CANNOT_WATCH };
       }
       const shape = wakeProblem({ kind: 'file', path: p, from: 'stat:0:0' });
       if (shape) return { problem: shape };
       /* The board reads the file, so it watches only files it should: an ordinary file in the person's home folder,
          outside hidden folders and Library. Every other answer is the same sentence, so a refusal does not say whether
          some other path exists. */
-      const cannot = { problem: 'Kosmos can watch an ordinary file in your home folder, outside hidden folders and Library; it cannot watch that one' };
+      const cannot = { problem: CANNOT_WATCH };
       const where = fileAllowed(p, deps);
       if (where.denied) return { problem: 'this Mac has not let Kosmos read that file: allow it under System Settings, Privacy & Security, Files and Folders, then set the wake again' };
       if (!where.real) {

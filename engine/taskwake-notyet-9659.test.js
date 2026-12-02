@@ -166,7 +166,7 @@ test('#9659 review 4: on a Mac a backslash is part of a name, and a network shar
   assert.equal((await taskwake.prepare({ file: '//host/share/x.md' }, IN)).problem, 'say the file as its full path');
 });
 
-test('#9659 review 5: `..` judged by real path: another letter case for home, a link into home, a link into Library', { skip: process.platform === 'win32' && 'symlinks need rights on Windows' }, async () => {
+test('#9659 review 5: `..` judged by real path: another letter case for home, a link into home, a link into Library', { skip: process.platform === 'win32' && 'symlinks need rights on Windows' }, async (t) => {
   fs.writeFileSync(nodePath.join(HOME, 'todo5.md'), 't');
   const pair = async (made, absent) => [
     (await taskwake.prepare({ file: made }, IN)).problem,
@@ -177,7 +177,7 @@ test('#9659 review 5: `..` judged by real path: another letter case for home, a 
   if (fs.existsSync(alt)) {
     mkdir('.dotc');
     assert.deepEqual(await pair(alt + '/.dotc/../todo5.md', alt + '/.dotcx/../todo5.md'), [CANNOT, CANNOT], 'case');
-  }
+  } else t.diagnostic('case-sensitive volume: the letter-case arm did not run');
   // 2. A link outside home that points at home.
   const outside = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-notyet-out-'));
   fs.symlinkSync(HOME, nodePath.join(outside, 'h'));
@@ -199,4 +199,14 @@ test('#9659 review 5: through Library, present or absent, the same answer (a sec
   const present = (await taskwake.prepare({ file: nodePath.join(home2, 'Library') + '/../todo6.md' }, { home: home2 })).problem;
   fs.rmSync(home2, { recursive: true, force: true });
   assert.deepEqual([absent, present], [CANNOT, CANNOT]);
+});
+
+test('#9659 review 6: `cd sub; ../todo.md` for a file not made yet is accepted, stored by its real parent', async () => {
+  mkdir('proj7', 'sub');
+  const r = await taskwake.prepare({ file: nodePath.join(HOME, 'proj7', 'sub') + '/../todo7.md' }, IN);   // what the Mac CLI sends
+  assert.ok(r.wake, JSON.stringify(r));
+  assert.equal(r.wake.from, 'missing');
+  assert.equal(r.wake.path, nodePath.join(fs.realpathSync(HOME), 'proj7', 'todo7.md'));
+  // CONTROL: through a folder that does not exist, the one refusal.
+  assert.equal((await taskwake.prepare({ file: nodePath.join(HOME, 'proj7', 'nosub') + '/../todo7.md' }, IN)).problem, CANNOT);
 });
