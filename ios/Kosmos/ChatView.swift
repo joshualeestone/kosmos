@@ -3597,9 +3597,11 @@ struct MessageTableView: View {
     // the text size and Bold Text, so a redraw does not measure again.
     private func columnFloors(_ raw: Board.MessageTable, drawn t: Board.MessageTable) -> [CGFloat] {
         let heavier = legibility == .bold
-        let key = "\(typeSize)\(heavier ? "b" : "")\u{1F}" + ([t.header] + t.rows + [raw.header] + raw.rows).map { $0.joined(separator: "\u{1F}") }.joined(separator: "\u{1E}")
+        // Each row and cell is written with its length first, so no text in a cell can make two tables share a key.
+        let rows = [t.header] + t.rows + [raw.header] + raw.rows
+        let key = "\(typeSize)\(heavier ? "b" : "")|" + rows.map { r in "\(r.count)[" + r.map { "\($0.utf16.count):" + $0 }.joined() }.joined()
         if let hit = Self.keptFloors.object(forKey: key as NSString) as? [CGFloat], hit.count == t.header.count { return hit }
-        let size = UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: Self.category(typeSize))).pointSize
+        let size = UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))).pointSize
         let fonts: [Board.TableWordStyle: UIFont] = [
             .regular: .systemFont(ofSize: size, weight: heavier ? .semibold : .regular),
             .semibold: .systemFont(ofSize: size, weight: heavier ? .bold : .semibold),
@@ -3612,10 +3614,6 @@ struct MessageTableView: View {
             .map { CGFloat($0) }
         Self.keptFloors.setObject(out as NSArray, forKey: key as NSString)
         return out
-    }
-    // The text size SwiftUI is drawing at, as UIKit names it (Board.contentSizeNames), to ask UIKit for the same body font.
-    static func category(_ size: DynamicTypeSize) -> UIContentSizeCategory {
-        UIContentSizeCategory(rawValue: Board.contentSizeName(typeSizeIndex: DynamicTypeSize.allCases.firstIndex(of: size)))
     }
     private let wordSlack: CGFloat = 2              // what a measured word may differ from the drawn one by
     private static let wordFloorShare: CGFloat = 0.6  // of columnCap: the widest a word holds its column
