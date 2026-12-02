@@ -59,6 +59,23 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Agree to the terms"].exists, "the box was removed with the sentence")
     }
 
+    // kosmos#9615 (b) slice 2: an account with no computer yet sees what a computer is for, a link to send to it, and that
+    // the screen moves on by itself. The share sheet opens on the button (nothing is sent: the sample has no client).
+    func testNoComputerYetSaysWhatToDoAndSharesTheLink() {
+        let app = launch("nomac")
+        XCTAssertTrue(app.staticTexts["Set up your computer"].waitForExistence(timeout: 10), "the no-computer screen is not showing")
+        XCTAssertTrue(app.staticTexts["This screen moves on by itself when your computer is ready."].exists, "it does not say it moves on by itself")
+        XCTAssertFalse(app.staticTexts["Allow this iPhone on your computer"].exists, "CONTROL: the Allow step's title shows with no computer")
+        let send = app.buttons["signin-send-link"]
+        XCTAssertTrue(send.exists, "no link to send to the computer")
+        keep(app, "no-computer")
+        send.tap()
+        // The system share sheet: its own Close or Copy, which no Kosmos screen draws.
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10) || app.buttons["Copy"].waitForExistence(timeout: 5), "the share sheet did not open")
+        keep(app, "no-computer-share")
+    }
+
     func testTextsOpenTheNumberScreen() {
         let app = launch("setup")
         let texts = app.buttons["Use text messages instead"]
