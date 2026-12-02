@@ -75,3 +75,23 @@ Claimed 12-01 17:39 CST with Homer's yes through Splinter. Base: main 8a9f76c7b9
   (nothing moved), no answer from the lookup (left whole), a refused rename (left whole). Mutants: red.
 - Residual, recorded: a program that starts from an old build between the lookup and the rename is not seen (a window of
   milliseconds; that build is older than two updates, and nothing Kosmos starts runs from previous-*).
+
+### Slice 1, review 2 (opus): 1 BLOCKER, 3 WARNING, 1 NIT
+- BLOCKER, fixed (the card's own case): the CIM lookup matched a process by the path it was LAUNCHED from. A program
+  started from ROOT\runtime keeps running while an update moves that folder into previous-*, so its path never named the
+  build and the lookup said nothing runs from it: the rename succeeds (measured) and the removal empties its files.
+  Replaced by a lock probe (heldFile): every .exe, .dll and .node under the folder is opened for writing and closed;
+  Windows refuses that for a mapped image whatever path it was started from and whoever runs it. A refusal, a read-only
+  image or a link inside leaves the folder whole; the held file is named in the log (runtime\node.exe says an old
+  program still runs). New Windows-host arm: node.exe started from a folder that is then MOVED into previous-*: held.
+- WARNING, fixed by the same change: the PowerShell query spliced the path into the script (a curly apostrophe broke it
+  or injected a command, measured with pwsh). There is no PowerShell any more.
+- WARNING, fixed: a removing-* folder was removed with no in-use check; the same probe now runs first (a seam arm and a
+  Windows-host arm with a running node.exe).
+- WARNING, fixed by the same change: synchronous PowerShell per build at board start could freeze the board for tens of
+  seconds; the probe is file opens only.
+- Decided, and what is given up: the log names the held FILE, not the process. For a moved folder the process could not
+  be named by path anyway; the file says which part of Kosmos is still running.
+- NIT recorded: H9's older builds are one tidy removal, so an unexpected throw skips the rest (retried at the next start).
+- Mutants on the probe (no held check; no removing-* check; no recursion; a read-only open instead of r+; links followed;
+  every file probed): all red.

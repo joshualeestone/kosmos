@@ -10,7 +10,7 @@
  *   1. anything outside ROOT\.kosmos-update (H9 also passes every path through the update's writeGuard);
  *   2. anything reached through a link: a junction or symlink is neither followed nor removed;
  *   3. the rollback copy (`keep`: the build keptPreviousBuild offers, or H9's previous-<from>);
- *   4. a folder something still runs from: Kosmos never kills a process to free one, it names the holder and waits;
+ *   4. a folder something still runs from: Kosmos never kills a process to free one, it names the held file and waits;
  *   5. anything while an update is unfinished (the caller's check: H9 runs inside the update, the start sweep refuses);
  *   6. a folder that fails the proof below.
  *
@@ -20,22 +20,26 @@
  *   - app\package.json names "agent-workforce" at that same x.y.z, strictly older than the build in ROOT;
  *   - nothing in it beyond the update's own entries (win32update.ENTRIES) and the node.exe safety copy.
  *
- * NEVER EMPTIED UNDER A RUNNING PROGRAM: what runs from a proved folder is asked first (holdersOf), and it is left whole
- * when anything does or that cannot be told. Only then is it renamed to removing-<name>-<ms> (a refused rename, an open
- * handle, also leaves it whole) and the renamed folder removed. A removing-* left behind is never offered as a rollback
- * (keptPreviousBuild reads previous-* only), and the next sweep clears it. (The rename alone is NOT a check: on Windows it
- * succeeds while a program runs from inside, measured; see removeOldBuild.)
+ * NEVER EMPTIED UNDER A RUNNING PROGRAM: before anything moves, every program image in the folder (.exe, .dll, .node) is
+ * opened for writing (heldFile). Windows refuses that for an image a running process has mapped, WHATEVER PATH IT WAS
+ * STARTED FROM and whoever runs it, so a build whose node.exe still runs is found even after an update moved its folder
+ * into previous-* (review 2's BLOCKER: a process lookup by launch path cannot see that, since the path it was started
+ * under is ROOT\runtime). Any refusal, or a file that cannot be told (read-only, unreadable), leaves the folder whole.
+ * Only then is it renamed to removing-<name>-<ms> (a refused rename, an open handle, also leaves it whole) and the renamed
+ * folder removed. A removing-* is held to the same probe, is never offered as a rollback (keptPreviousBuild reads
+ * previous-* only), and the next sweep clears it. (The rename alone is NOT a check: on Windows it succeeds while a
+ * program runs from inside, measured on a hosted runner; see removeOldBuild.)
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const childProcess = require('node:child_process');
 /* Nothing is required lazily: H9 runs this inside the update helper, where no require may run after H1 (win32apply). */
 
 const PACKAGE_NAME = 'agent-workforce';
 const NAME_RE = /^previous-(\d+\.\d+\.\d+)$/;
 const REMOVING_PREFIX = 'removing-';
 const REMOVING_RE = /^removing-previous-\d+\.\d+\.\d+-\d+$/;
-const HOLDERS_TIMEOUT_MS = 10000;
+/* The files whose image a running program maps (and so holds against writing on Windows). */
+const IMAGE_RE = /\.(exe|dll|node)$/i;
 
 function samePath(a, b) {
   const x = path.resolve(a);
@@ -93,31 +97,44 @@ function contentsRefusal(dir, allowedEntries) {
   return null;
 }
 
-/* What runs from inside `dir`: [{ name, pid }] (never a command line: it can carry a token), or null when the lookup
-   could not run. One bounded PowerShell CIM query on Windows; elsewhere nothing runs a Windows build ([]), and the
-   sweep never runs there outside a test. */
-function holdersOf(dir) {
-  if (process.platform !== 'win32') return [];
-  const lit = String(dir).replace(/'/g, "''");
-  const script = "$d = '" + lit + "\\'; Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { \"$($_.ProcessId) $($_.Name)\" }";
-  try {
-    const out = childProcess.execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
-      { encoding: 'utf8', timeout: HOLDERS_TIMEOUT_MS, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-    return String(out).split(/\r?\n/).map((l) => /^(\d+) (.+)$/.exec(l.trim())).filter(Boolean).map((x) => ({ pid: Number(x[1]), name: x[2] }));
-  } catch { return null; }
+/* The first program image in `dir` (relative path) that a running program holds, or that cannot be told, or null when
+   none is. Each .exe, .dll and .node under it is opened for writing and closed again (nothing is written): Windows
+   refuses that for a mapped image, whatever path the process was started from. A read-only image is taken as held (its
+   writing would be refused anyway, so it cannot be told apart). Links are never followed. Off Windows nothing maps a
+   Windows build, and the probe answers null; the sweep runs there only in tests. */
+function heldFile(dir, platform = process.platform) {
+  if (platform !== 'win32') return null;
+  const walk = (d, rel) => {
+    let names;
+    try { names = fs.readdirSync(d); } catch { return rel || '.'; }
+    for (const n of names) {
+      const full = path.join(d, n);
+      const r = rel ? rel + '\\' + n : n;
+      let st;
+      try { st = fs.lstatSync(full); } catch (e) { if (e && e.code === 'ENOENT') continue; return r; }
+      if (st.isSymbolicLink()) return r;   // never followed; the proof refuses links, so this is only belt and braces
+      if (st.isDirectory()) { const h = walk(full, r); if (h) return h; continue; }
+      if (!IMAGE_RE.test(n)) continue;
+      let fd = null;
+      try { fd = fs.openSync(full, 'r+'); } catch (e) { if (e && e.code === 'ENOENT') continue; return r; }
+      finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* closed */ } } }
+    }
+    return null;
+  };
+  return walk(dir, '');
 }
 
 /**
- * Remove one proved old build: ask what runs from it, then rename it aside, then remove the renamed folder.
- * { removed: true }, or { removed: false, held: true, holders, because } (left whole: a program runs from it, Kosmos
- * could not see whether one does, or the rename was refused), or { removed: false, gone: true } (another clean-up moved
- * it), or { removed: false, leftover: <renamed dir>, because } (renamed, then not wholly removed: the next sweep clears it).
- * o: { guard(path) -> path, holders(dir), now(), rename, rm } (seams; guard defaults to identity).
+ * Remove one proved old build: probe its program images, then rename it aside, then remove the renamed folder.
+ * { removed: true }, or { removed: false, held: true, file, because } (left whole: `file` is held or cannot be told, or
+ * the rename was refused), or { removed: false, gone: true } (another clean-up moved it), or
+ * { removed: false, leftover: <renamed dir>, because } (renamed, then not wholly removed: the next sweep clears it).
+ * o: { guard(path) -> path, held(dir), now(), rename, rm } (seams; guard defaults to identity, held to heldFile).
  *
  * MEASURED on a hosted Windows runner (run 46773920182): with a node.exe running from inside the folder, the folder's
  * RENAME SUCCEEDS on Windows and the removal then fails EPERM part way, emptying files out from under the running
- * program. So the rename is not the check: what runs from the folder is asked FIRST, and the folder is left whole when
- * anything does, or when that cannot be told. The rename still catches what the lookup cannot see (an open handle).
+ * program. So the rename is not the check: the images are probed FIRST. The rename still catches an open handle on a
+ * file that is not an image.
  */
 function removeOldBuild(dir, o = {}) {
   const guard = o.guard || ((p) => p);
@@ -125,13 +142,12 @@ function removeOldBuild(dir, o = {}) {
   /* The guard is asked first, outside the tries: a path the update does not own is a refusal that propagates (as in
      H9's other removals), never read as a folder in use. */
   const from = guard(dir); const to = guard(aside);
-  const running = (o.holders || holdersOf)(dir);
-  if (running === null) return { removed: false, held: true, holders: null, because: 'could not check' };
-  if (running.length) return { removed: false, held: true, holders: running, because: 'running' };
+  const file = (o.held || heldFile)(dir);
+  if (file) return { removed: false, held: true, file, because: 'in use' };
   try { (o.rename || fs.renameSync)(from, to); } catch (e) {
     /* Review 1: gone already (another sweep moved it: the helper's H9 and a board's start sweep can meet) is not "in use". */
     if (e && e.code === 'ENOENT') return { removed: false, gone: true, because: 'ENOENT' };
-    return { removed: false, held: true, holders: [], because: (e && e.code) || 'unknown' };
+    return { removed: false, held: true, file: null, because: (e && e.code) || 'unknown' };
   }
   try { (o.rm || fs.rmSync)(to, { recursive: true, force: true }); } catch (e) {
     return { removed: false, leftover: aside, because: (e && e.code) || 'unknown' };
@@ -141,9 +157,9 @@ function removeOldBuild(dir, o = {}) {
 
 function describe(r) {
   if (r.held) {
-    const who = Array.isArray(r.holders) && r.holders.length ? 'still in use by ' + r.holders.map((h) => h.name + ' (pid ' + h.pid + ')').join(', ')
-      : r.holders === null ? 'because Kosmos could not check what runs from it' : 'in use by something that is not a running program (an open file)';
-    return 'left whole, ' + who + ' (' + r.because + '); tried again at the next start';
+    const what = r.file ? r.file + ' is in use, or Kosmos could not tell (a program from that build may still be running)'
+      : 'a file in it is open (' + r.because + ')';
+    return 'left whole: ' + what + '; tried again at the next start';
   }
   if (r.gone) return 'already gone (another clean-up took it)';
   if (r.leftover) return 'set aside but not wholly removed (' + r.because + '); the next start removes the rest';
@@ -152,9 +168,9 @@ function describe(r) {
 
 /**
  * Sweep ROOT\.kosmos-update: every proved old build except `keep` is removed (rename first), and every removing-*
- * left by an earlier sweep is cleared. Returns { removed: [names], held: [{ name, holders }], left: [{ name, because }] }.
+ * left by an earlier sweep is cleared. Returns { removed: [names], held: [{ name, file }], left: [{ name, because }] }.
  * o: { keep (a dir never touched), installed (ROOT's version), allowed (the entries a build holds), log(line), guard,
- *      before(name) (run before each removal; a throw stops the sweep), holders, now, rename, rm }.
+ *      before(name) (run before each removal; a throw stops the sweep), held, now, rename, rm }.
  */
 function sweep(work, o = {}) {
   const log = typeof o.log === 'function' ? o.log : () => {};
@@ -169,6 +185,10 @@ function sweep(work, o = {}) {
       /* Review 1: a set-aside folder is proved too: plain, and holding only a build's entries (it may be part-emptied). */
       const why = !realDir(dir) ? 'not a plain folder' : contentsRefusal(dir, o.allowed);
       if (why) { out.left.push({ name, because: why }); log(`old build ${name}: left (${why})`); continue; }
+      /* Review 2: a set-aside folder is most often one whose removal failed because something still holds it: the same
+         probe, before any more of it goes. */
+      const inUse = (o.held || heldFile)(dir);
+      if (inUse) { out.held.push({ name, file: inUse }); log(`old build ${name}: left whole: ${inUse} is in use, or Kosmos could not tell; tried again at the next start`); continue; }
       if (typeof o.before === 'function') o.before(name);   // review 1: the caller's check before each removal
       const target = (o.guard || ((p) => p))(dir);   // outside the try, as in removeOldBuild
       try { (o.rm || fs.rmSync)(target, { recursive: true, force: true }); out.removed.push(name); log(`old build ${name}: removed (left by an earlier sweep)`); }
@@ -184,10 +204,10 @@ function sweep(work, o = {}) {
     const r = removeOldBuild(dir, o);
     log(`old build ${name}: ${describe(r)}`);
     if (r.removed || r.gone) { if (r.removed) out.removed.push(name); }
-    else if (r.held) out.held.push({ name, holders: r.holders });
+    else if (r.held) out.held.push({ name, file: r.file });
     else out.left.push({ name, because: r.because });
   }
   return out;
 }
 
-module.exports = { oldBuildOf, removeOldBuild, sweep, holdersOf, describe, PACKAGE_NAME, NAME_RE, REMOVING_RE, REMOVING_PREFIX };
+module.exports = { oldBuildOf, removeOldBuild, sweep, heldFile, describe, PACKAGE_NAME, NAME_RE, REMOVING_RE, REMOVING_PREFIX };

@@ -114,37 +114,52 @@ test('NEVER emptied under a running program: a build something runs from is not 
   const r = ob.sweep(work, {
     installed: '0.8.40', allowed: ALLOWED, log: l.log,
     rename: () => { moved += 1; }, rm: () => { removedAnything += 1; },
-    holders: (d) => { asked.push(d); return [{ pid: 4242, name: 'node.exe' }]; },
+    held: (d) => { asked.push(d); return 'runtime\\node.exe'; },
   });
   assert.deepEqual([moved, removedAnything], [0, 0], 'a build a program runs from was moved or removed');
-  assert.deepEqual(r.held, [{ name: 'previous-0.8.30', holders: [{ pid: 4242, name: 'node.exe' }] }]);
+  assert.deepEqual(r.held, [{ name: 'previous-0.8.30', file: 'runtime\\node.exe' }]);
   assert.deepEqual(asked, [dir]);
   assert.deepEqual(fs.readdirSync(path.join(dir, 'runtime')), before);
-  assert.match(l.join('\n'), /previous-0\.8\.30: left whole, still in use by node\.exe \(pid 4242\) \(running\); tried again at the next start/);
+  assert.match(l.join('\n'), /previous-0\.8\.30: left whole: runtime\\node\.exe is in use, or Kosmos could not tell \(a program from that build may still be running\); tried again at the next start/);
 });
 
-test('NEVER on a guess: when Kosmos cannot tell what runs from a build, it is left whole', () => {
+test('the probe: off Windows it answers nothing; on Windows it is the one that decides (its arms run on a Windows host)', () => {
   const { work } = root('0.8.40');
-  build(work, '0.8.30');
-  let moved = 0;
-  const l = lines();
-  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log, holders: () => null, rename: () => { moved += 1; } });
-  assert.equal(moved, 0);
-  assert.deepEqual(r.held, [{ name: 'previous-0.8.30', holders: null }]);
-  assert.match(l.join('\n'), /left whole, because Kosmos could not check what runs from it/);
+  const dir = build(work, '0.8.30');
+  assert.equal(ob.heldFile(dir, 'darwin'), null);
+  assert.equal(ob.heldFile(dir, 'linux'), null);
 });
 
-test('an open handle the lookup cannot see: the refused rename leaves the build whole, and nothing is removed', () => {
+/* The probe's walk, run here with platform 'win32' (only the refusal of a mapped image needs a real Windows host): every
+   image under the folder is opened, a link or a read-only image is taken as held, and other files are not opened. */
+test('the probe\'s walk: images found at any depth; a read-only image or a link is held; other files are not touched', { skip: process.platform === 'win32' && 'its POSIX modes; the Windows arms cover Windows' }, () => {
+  const { work } = root('0.8.40');
+  const dir = build(work, '0.8.30');
+  assert.equal(ob.heldFile(dir, 'win32'), null, 'CONTROL: a writable build reads as held');
+  const deep = path.join(dir, 'app', 'node_modules', 'x', 'build');
+  fs.mkdirSync(deep, { recursive: true });
+  fs.writeFileSync(path.join(deep, 'addon.node'), 'x');
+  fs.chmodSync(path.join(deep, 'addon.node'), 0o444);
+  assert.equal(ob.heldFile(dir, 'win32'), 'app\\node_modules\\x\\build\\addon.node');
+  fs.chmodSync(path.join(deep, 'addon.node'), 0o644);
+  fs.writeFileSync(path.join(dir, 'app', 'readme.txt'), 'x');
+  fs.chmodSync(path.join(dir, 'app', 'readme.txt'), 0o444);
+  assert.equal(ob.heldFile(dir, 'win32'), null, 'a file that is not a program image was taken as held');
+  fs.symlinkSync(path.join(SANDBOX), path.join(dir, 'app', 'elsewhere'), 'dir');
+  assert.equal(ob.heldFile(dir, 'win32'), 'app\\elsewhere', 'a link inside was followed instead of held');
+});
+
+test('an open handle on a file that is not an image: the refused rename leaves the build whole, and nothing is removed', () => {
   const { work } = root('0.8.40');
   const dir = build(work, '0.8.30');
   let removedAnything = 0;
   const l = lines();
-  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log, holders: () => [],
+  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log, held: () => null,
     rename: () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); }, rm: () => { removedAnything += 1; } });
   assert.equal(removedAnything, 0);
-  assert.deepEqual(r.held, [{ name: 'previous-0.8.30', holders: [] }]);
+  assert.deepEqual(r.held, [{ name: 'previous-0.8.30', file: null }]);
   assert.ok(fs.existsSync(path.join(dir, 'app', 'package.json')));
-  assert.match(l.join('\n'), /left whole, in use by something that is not a running program \(an open file\) \(EBUSY\)/);
+  assert.match(l.join('\n'), /left whole: a file in it is open \(EBUSY\)/);
 });
 
 test('a build renamed aside but not wholly removed is never offered as a rollback, and the next sweep clears it', () => {
@@ -223,8 +238,7 @@ test('a Windows host: a node.exe running from inside an old build keeps it whole
     assert.deepEqual(r.removed, [], 'a build a program runs from was removed');
     assert.equal(r.held.length, 1, JSON.stringify(r) + '\n' + l.join('\n'));
     assert.ok(fs.existsSync(path.join(dir, 'app', 'package.json')) && fs.existsSync(exe), 'the held build is not whole');
-    const named = r.held[0].holders;
-    assert.ok(Array.isArray(named) && named.some((h) => h.pid === child.pid), 'the holder was not named: ' + JSON.stringify(named));
+    assert.match(String(r.held[0].file), /node\.exe$/i, 'the held file was not named: ' + JSON.stringify(r.held[0]));
   } finally { try { child.kill(); } catch { /* gone */ } }
   await new Promise((res) => child.on('exit', res));
   await new Promise((res) => setTimeout(res, 500));
@@ -286,7 +300,7 @@ test('review 1: a build another clean-up already moved (ENOENT) is not "in use"'
   const { work } = root('0.8.40');
   build(work, '0.8.30');
   const l = lines();
-  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log, holders: () => [],
+  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log, held: () => null,
     rename: () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }); } });
   assert.deepEqual([r.held, r.removed], [[], []]);
   assert.match(l.join('\n'), /previous-0\.8\.30: already gone/);
@@ -314,4 +328,58 @@ test('a Windows host: a build whose runtime is a junction is refused, and what i
   const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED });
   assert.deepEqual(r.removed, []);
   assert.equal(fs.readFileSync(path.join(elsewhere, 'canary.txt'), 'utf8'), 'keep me');
+});
+
+/* Review 2's BLOCKER, the card's own case: a program started from ROOT\runtime keeps running while an update MOVES its
+   folder into previous-*. Its launch path never names previous-*, so only a lock probe can see it. */
+test('a Windows host: a build whose folder was moved while its node.exe runs is still found held, and left whole', { skip: process.platform !== 'win32' && 'a Windows host', timeout: 60000 }, async () => {
+  const { r, work } = root('0.8.40');
+  const live = path.join(r, 'live-build');
+  fs.mkdirSync(path.join(live, 'app'), { recursive: true });
+  fs.writeFileSync(path.join(live, 'app', 'package.json'), JSON.stringify({ name: 'agent-workforce', version: '0.8.30' }));
+  fs.writeFileSync(path.join(live, 'app', 'server.js'), '// the old board\n');
+  fs.mkdirSync(path.join(live, 'runtime'));
+  const exe = path.join(live, 'runtime', 'node.exe');
+  fs.copyFileSync(process.execPath, exe);
+  const child = require('node:child_process').spawn(exe, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
+  try {
+    await new Promise((res) => setTimeout(res, 1500));
+    fs.renameSync(live, path.join(work, 'previous-0.8.30'));   // what an update does to the build in ROOT
+    const l = lines();
+    const out = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log });
+    assert.deepEqual(out.removed, [], 'the moved build of a running program was removed\n' + l.join('\n'));
+    assert.equal(out.held.length, 1, JSON.stringify(out));
+    assert.ok(fs.existsSync(path.join(work, 'previous-0.8.30', 'app', 'server.js')), 'the running program\'s files were emptied');
+  } finally { try { child.kill(); } catch { /* gone */ } }
+  await new Promise((res) => child.on('exit', res));
+});
+
+test('a Windows host: a removing-* folder a program still runs from is left whole too', { skip: process.platform !== 'win32' && 'a Windows host', timeout: 60000 }, async () => {
+  const { work } = root('0.8.40');
+  const dir = path.join(work, 'removing-previous-0.8.30-1');
+  fs.mkdirSync(path.join(dir, 'runtime'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'app'));
+  fs.writeFileSync(path.join(dir, 'app', 'server.js'), '// still needed\n');
+  const exe = path.join(dir, 'runtime', 'node.exe');
+  fs.copyFileSync(process.execPath, exe);
+  const child = require('node:child_process').spawn(exe, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
+  try {
+    await new Promise((res) => setTimeout(res, 1500));
+    const out = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED });
+    assert.deepEqual(out.removed, []);
+    assert.ok(fs.existsSync(path.join(dir, 'app', 'server.js')), 'files were removed from under a running program');
+  } finally { try { child.kill(); } catch { /* gone */ } }
+  await new Promise((res) => child.on('exit', res));
+});
+
+test('review 2: a removing-* folder the probe finds in use is left whole (the same probe as a build)', () => {
+  const { work } = root('0.8.40');
+  const dir = path.join(work, 'removing-previous-0.8.30-1');
+  fs.mkdirSync(path.join(dir, 'runtime'), { recursive: true });
+  let removed = 0;
+  const l = lines();
+  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log, held: () => 'runtime\\node.exe', rm: () => { removed += 1; } });
+  assert.equal(removed, 0, 'a set-aside folder in use was removed');
+  assert.deepEqual(r.held, [{ name: 'removing-previous-0.8.30-1', file: 'runtime\\node.exe' }]);
+  assert.match(l.join('\n'), /removing-previous-0\.8\.30-1: left whole: runtime\\node\.exe is in use/);
 });
