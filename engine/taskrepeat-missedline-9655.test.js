@@ -56,6 +56,16 @@ test('#9655: a task on hold misses nothing, and the same task off hold says it',
   assert.equal(taskrepeat.missedLine({ ...t, projectPaused: true }, NOW), '');
   assert.equal(taskrepeat.fieldsOf({ ...t, projectPaused: true }, NOW).repeatMissed, undefined);
   assert.equal(taskrepeat.missedLine({ ...t, projectPaused: false }, NOW).length > 0, true, 'CONTROL: unpaused it says its misses');
+  assert.equal(taskrepeat.missedLine({ ...t, projectArchived: true }, NOW), '', 'nor does a task in an archived project');
+  // The projects list sets both from the project itself (engine/projects.js joinTaskClaims), not from the task.
+  const projects = require('./projects');
+  const realNow = Date.now();
+  const live = { ...t, lastRunAt: iso(realNow - 4 * D) };   // the list reads the real clock
+  const rowOf = (proj) => projects.joinTaskClaims([{ number: 1, title: 'x', ...live }], [], [], [], proj)[0];
+  assert.equal(rowOf({ id: 'p', name: 'P', paused: true }).repeatMissed, undefined, 'a paused project row carries no missed count');
+  assert.equal(rowOf({ id: 'p', name: 'P', paused: true }).repeatMissedLine, undefined);
+  assert.equal(rowOf({ id: 'p', name: 'P', archived: true }).repeatMissedLine, undefined, 'nor an archived one');
+  assert.ok(rowOf({ id: 'p', name: 'P' }).repeatMissed >= 3, 'CONTROL: the same row in a running project carries it');
 });
 
 test('#9655: a task just made misses nothing yet', () => {
@@ -120,10 +130,10 @@ test('#9655 slice B: Kosmos not running at the due time: said, and only for the 
   // Past the cap only the counted slots are looked at, so the clause says "at least".
   const long = daily({ createdAt: iso(NOW - 400 * D), repeatSetAt: iso(NOW - 400 * D), lastRunAt: iso(NOW - 300 * D) });
   assert.match(taskrepeat.missedLine(long, NOW, [dn(NOW - 350 * D, NOW)]),
-    /; more than \d+ scheduled runs since then did not happen, at least \d+ of them due while Kosmos was not running\.$/);
+    /; more than 99 scheduled runs since then did not happen, at least 99 of them due while Kosmos was not running\.$/);
   // Past the count's cap, a recent down time is still seen: it is sought, not reached by walking from the oldest miss.
   assert.match(taskrepeat.missedLine(long, NOW, [dn(NOW - 10 * D - 12 * H, NOW)]),
-    /; more than \d+ scheduled runs since then did not happen, 11 of them due while Kosmos was not running\.$/);
+    /; more than 99 scheduled runs since then did not happen, 11 of them due while Kosmos was not running\.$/);
   // Overlapping down times name a slot once, and use no more of the count.
   assert.equal(taskrepeat.missedLine(t, NOW, [dn(at(2026, 10, 29, 0), at(2026, 10, 30, 12)), dn(at(2026, 10, 29, 0), at(2026, 10, 29, 12))]),
     'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, 2 of them due while Kosmos was not running.');

@@ -12,7 +12,7 @@ Nothing on hold, just made, or closed says it. When the next run is due never ch
 - `engine/taskrepeat.js` `missedLine` builds it; `taskrepeat.fieldsOf` sends it as
   `repeatMissedLine`, `server.js` passes it on, and `kosmos task show` (`engine/tasklist.js`) prints it.
 - A task on hold sends no missed fields at all (review round 2), so the page row and `task show` agree.
-- So does a task in a paused project (review round 6), as repeatdue and missedtell already skip
+- So does a task in a paused or archived project (review rounds 6 and 8), as repeatdue and missedtell already skip
   them: `projectPaused` from tasks.allTasks, and the projects list now sets it too.
 - Rejected: the same sentence on the page. The row already says "Missed 3 runs, the latest due
   today at 9am" and the last run in the same row, so it would repeat. Tried at 4e527a8456, reverted.

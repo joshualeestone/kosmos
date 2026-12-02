@@ -399,10 +399,11 @@ function recordBy(rule, at, now = Date.now()) {
   return by > now && by > at ? by : null;
 }
 
-/* The card: a task on hold misses nothing, and nor does a task in a paused project (projectPaused, as tasks.allTasks and
-   the projects list set it): Kosmos neither nudges about nor hands out either (#4771), as repeatdue and missedtell skip them. */
+/* The card: a task on hold misses nothing, and nor does a task in a paused or archived project (projectPaused and
+   projectArchived, as tasks.allTasks and the projects list set them): Kosmos neither nudges about nor hands out any of
+   them (#4771), as repeatdue and missedtell skip them. */
 function restingOf(t) {
-  return Boolean(t && (t.onHold === true || t.projectPaused === true));
+  return Boolean(t && (t.onHold === true || t.projectPaused === true || t.projectArchived === true));
 }
 /* kosmos#9655 (feedback: a daily task's next run kept moving forward while days passed with no run, and nothing on the
    task said so): one sentence for the missed runs, said from the last run, printed by `kosmos task show`.
@@ -425,8 +426,11 @@ function missedLine(t, now = Date.now(), downs = []) {
   const offSet = new Set();
   let capped = false;
   const newestFirst = (downs || []).filter((d) => d && Number.isFinite(d.from) && Number.isFinite(d.to)).sort((a, b) => b.to - a.to);
+  let steps = 0;   // overlapping down times re-walk slots already counted, so the walk itself is bounded too
   for (const d of first === null ? [] : newestFirst) {
+    if (d.to < first) break;   // newest first: nothing older can hold a missed slot
     for (let slot = d.from <= first ? first : nextAfter(t.repeat, d.from - 1); slot !== null && slot <= d.to && slot + grace <= now; slot = nextAfter(t.repeat, slot)) {
+      if ((steps += 1) > 4 * MISSED_CAP) { capped = true; break; }
       if (offSet.has(slot)) continue;   // down times that overlap name a slot once
       if (offSet.size >= MISSED_CAP) { capped = true; break; }
       offSet.add(slot);

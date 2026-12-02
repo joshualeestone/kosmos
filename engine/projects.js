@@ -836,7 +836,7 @@ function joinTaskClaims(tasks, all, memberOf, roster, project) {
     subtasks: tree.progress(t.number),
     ...(() => { const w = tasksModEarly.whoIsLeft(t, memberSet); return w ? { whoIsLeft: w } : {}; })(),   // kosmos#8137
     // kosmos#4787 slice 1b: the task page's repeat line, in the board's words; a task its parts closed has no next run (review 1).
-    ...taskrepeatMod.fieldsOf(Object.assign({}, t, tasksModEarly.progressOf(t).closed ? { isClosed: true } : {}, { projectPaused: isPaused(project) })),   // kosmos#9655: a paused project's tasks miss nothing
+    ...taskrepeatMod.fieldsOf(Object.assign({}, t, tasksModEarly.progressOf(t).closed ? { isClosed: true } : {}, { projectPaused: isPaused(project), projectArchived: Boolean(project && project.archived === true) })),   // kosmos#9655: a paused or archived project's tasks miss nothing
     // kosmos#8669: what the task waits for ("waits for PR #123 in octo/hello to merge"), or what it woke on, in the board's words.
     ...(tasksModEarly.progressOf(t).closed ? {} : taskwakeMod.fieldsOf(t, Date.now(), taskwakeMod.problemFor(project && project.id, t))),
     // kosmos#7184: what a held task waits for and whether it has happened, from the engine's own reading (holdUntilState
