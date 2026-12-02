@@ -105,8 +105,15 @@ can be mistaken for an older board.
 - `engine/create.account-connectable-1903.test.js`: a lapsed Grok subscription has `code: 'sign_in'`; a rejected Grok
   key has `code: 'account_unusable'`; the dead Claude, default Claude, OpenAI and default Grok sign-ins each have
   `code: 'sign_in'`. Mutant verified red: the OpenAI code removed. The rule that every refusal has a code is stated
-  in accountConnectable's header comment and pinned by a source test: every `ok: false` in accountConnectable has a
-  `code` that is `sign_in` or `account_unusable`, and there are at least 9. Mutant verified red: the rejected-key code
-  removed. The gate holds on any code but `sign_in`, so a third code would change routing; the pin makes adding one
+  in accountConnectable's header comment and pinned by a source test that reads only accountConnectable (up to the
+  nearest following function): as many `code`s as `ok: false`s, at least 9, each `sign_in` or `account_unusable`,
+  whatever the field order. Mutants: a code removed (red), a code outside the set (red), a refusal with its fields
+  reordered (green, as intended). The gate holds on any code but `sign_in`, so a third code would change routing; the pin makes adding one
   a deliberate change to this test.
 - `server.create-live-1903.test.js`: the refusal's `code` is `sign_in`. Mutant verified red: the code removed.
+- `docs/browser-checks/fixtures/agent-card.json`: the golden card gains `"reason": null` after `because`, so
+  `render-talk-goldencard-2519.test.js` (fixture keys equal a real `snapshot()` card's) passes. The other two readers
+  of the fixture (`browser-checks-pr-select-4119`, `web.push-landing-718`) pass.
+- Not tested, reasoned: a held reading that falls back to `state: unknown` ("we could not read its state") sets
+  `reason: null`, so a held trust classification cannot leave `trust_prompt` on an unread card. The gate reads
+  `reason` only on a `needs_you`, so this is about the field's meaning, not the gate's routing.

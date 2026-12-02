@@ -10325,7 +10325,7 @@ function snapshot() {
        classify drops a held token whose reset has passed, and a restart on record keeps the #2019 rule below. */
     const heldLimit = !scrapedNow && scrapedStatus.streamLimit === true && !disruptionRec;
     let status = reconcileWith((scrapedNow || heldLimit) ? scrapedStatus
-      : { ...scrapedStatus, state: STATE.UNKNOWN, confidence: CONFIDENCE.NONE, because: 'we could not read its state' });
+      : { ...scrapedStatus, state: STATE.UNKNOWN, confidence: CONFIDENCE.NONE, because: 'we could not read its state', reason: null });   // #9701: no held code on an unread state
     /* Nor while a restart is on record (#2019): the held reading is from before the restart, and the self-heal below
        would take it as the restart having come back and clear the record (or a shown failure, #4006). */
     if (!scrapedNow && status.state === STATE.UNKNOWN && !disruptionRec) status = reconcileWith(scrapedStatus);
