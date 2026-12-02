@@ -320,6 +320,80 @@ enum Board {
         return usable.first
     }
 
+    // MARK: - Allowing this iPhone on each computer (kosmos#9670)
+
+    // Josh 12-01 20:06: one screen lists every computer on the account, and the phone asks them one by one: a spinner on
+    // the one being asked, a check mark as each allows, an offline one skipped and never blocking. Each computer keeps
+    // its own list of allowed devices (relay crates/tunnel/src/devices.rs), so an Allow on one does not let the phone
+    // into another; asking one at a time is what puts the request on one screen at a time.
+    enum AllowState: Equatable {
+        case waiting        // not asked yet
+        case asking         // its gate is being knocked on now
+        case allowed
+        case offline        // not connected (or updating) when its turn came: never asked, never blocks
+        case notAnswering   // stopped answering while it was asked
+        case skipped        // the person skipped it
+        case saidNo
+
+        // Settled rows are never asked again on this screen; Settings can ask them later.
+        var settled: Bool { self != .waiting && self != .asking }
+        // Online or not, a row that can be asked from Settings later.
+        var askLater: Bool { self == .offline || self == .notAnswering || self == .skipped }
+    }
+
+    struct AllowRow: Equatable {
+        let name: String
+        let address: String
+        var state: AllowState
+    }
+
+    // The rows, in the order they are asked: the computer used last first, then connected ones before offline ones, then
+    // by name (then address, so two of one name keep their order). One that refused this iPhone before is asked last: it
+    // may say yes now, but it should not hold up the others. Offline ones are marked at once.
+    static func allowRows(_ macs: [Mac], remembered: String?) -> [AllowRow] {
+        macs.filter(\.usable)
+            .sorted { a, b in
+                func rank(_ m: Mac) -> Int { (m.address == remembered ? 0 : 4) + (m.refusedThisDevice ? 2 : 0) + (m.connected ? 0 : 1) }
+                return (rank(a), a.name.lowercased(), a.address) < (rank(b), b.name.lowercased(), b.address)
+            }
+            .map { AllowRow(name: $0.name, address: $0.address, state: $0.connected ? .waiting : .offline) }
+    }
+
+    // The row to ask next, or nil when every row is settled. Only one row is ever asked at a time.
+    static func nextToAsk(_ rows: [AllowRow]) -> Int? {
+        if rows.contains(where: { $0.state == .asking }) { return nil }
+        return rows.firstIndex { $0.state == .waiting }
+    }
+
+    // A row's answer. Only the row being asked (or, for a skip, a row not yet settled) moves; anything else is a late
+    // answer for a row already settled, and is dropped, so a slow "allowed" never turns a skipped row into a check mark
+    // the person did not wait for. An allow is the exception: a computer that allowed did allow, whenever it arrives.
+    static func settle(_ rows: [AllowRow], address: String, as state: AllowState) -> [AllowRow] {
+        rows.map { row in
+            guard row.address == address else { return row }
+            var r = row
+            switch state {
+            case .asking: if row.state == .waiting { r.state = .asking }
+            case .allowed: r.state = .allowed
+            case .skipped: if !row.state.settled { r.state = .skipped }
+            case .waiting: break
+            default: if row.state == .asking { r.state = state }
+            }
+            return r
+        }
+    }
+
+    // Every row is settled: the screen has nothing left to ask.
+    static func allowDone(_ rows: [AllowRow]) -> Bool { rows.allSatisfy(\.state.settled) }
+
+    // Which computer the phone opens when the screen ends: the one used last if it allowed, else the first that allowed
+    // in the screen's order. nil when none allowed (the app then opens nothing by itself: it never asks a computer on its
+    // own after this screen).
+    static func allowOpens(_ rows: [AllowRow], remembered: String?) -> String? {
+        if let r = remembered, rows.contains(where: { $0.address == r && $0.state == .allowed }) { return r }
+        return rows.first { $0.state == .allowed }?.address
+    }
+
     // MARK: - The switcher (kosmos#7266)
 
     struct SwitcherRow: Equatable {

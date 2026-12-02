@@ -843,6 +843,54 @@ do {
     check(Board.pickMac(Board.reachableMacs(mixed, coordinator: coordinator), remembered: nil)?.address == "good.kosmosplus.com", "a row with an address the app may not open never hides a good Mac")
     let tie = [Board.Mac(name: "z", address: "z.kosmosplus.com", usable: true), Board.Mac(name: "a", address: "a.kosmosplus.com", usable: true)]
     check(Board.pickMac(tie, remembered: nil)?.address == "a.kosmosplus.com", "equal last-seen: by address, the same answer every time")
+
+    // kosmos#9670: allowing this iPhone on each computer, one by one (Josh 12-01 20:06).
+    do {
+        let tmnt = Board.Mac(name: "tmnt", address: "tmnt.kosmosplus.com", usable: true, connected: true, lastSeen: 100)
+        let other = Board.Mac(name: "10102026", address: "x1.kosmosplus.com", usable: true, connected: true, lastSeen: 300)
+        let away = Board.Mac(name: "Attic", address: "attic.kosmosplus.com", usable: true, connected: false, lastSeen: 50)
+        let gone = Board.Mac(name: "Old", address: "old.kosmosplus.com", usable: false)
+        let said = Board.Mac(name: "Annex", address: "annex.kosmosplus.com", usable: true, connected: true, refusedThisDevice: true)
+        var rows = Board.allowRows([other, away, gone, tmnt, said], remembered: nil)
+        check(rows.map(\.address) == ["x1.kosmosplus.com", "tmnt.kosmosplus.com", "attic.kosmosplus.com", "annex.kosmosplus.com"],
+              "every usable computer listed: connected by name, then offline, then one that said no before; an unusable one is not listed")
+        check(rows.map(\.state) == [.waiting, .waiting, .offline, .waiting], "an offline computer is marked at once, never asked")
+        check(Board.allowRows([other, tmnt], remembered: "tmnt.kosmosplus.com").first?.address == "tmnt.kosmosplus.com",
+              "the computer used last is asked first")
+        check(Board.allowRows([away, tmnt], remembered: "attic.kosmosplus.com").map(\.state) == [.offline, .waiting],
+              "the one used last leads the list even offline, and is still not asked")
+
+        check(Board.nextToAsk(rows) == 0, "the first waiting row is asked first")
+        rows = Board.settle(rows, address: "x1.kosmosplus.com", as: .asking)
+        check(Board.nextToAsk(rows) == nil, "only one computer is asked at a time")
+        rows = Board.settle(rows, address: "tmnt.kosmosplus.com", as: .notAnswering)
+        check(rows[1].state == .waiting, "an answer for a row not being asked moves nothing")
+        rows = Board.settle(rows, address: "x1.kosmosplus.com", as: .allowed)
+        check(rows[0].state == .allowed && Board.nextToAsk(rows) == 1, "a check mark, then the next computer")
+        rows = Board.settle(rows, address: "tmnt.kosmosplus.com", as: .asking)
+        rows = Board.settle(rows, address: "tmnt.kosmosplus.com", as: .skipped)
+        check(rows[1].state == .skipped && Board.nextToAsk(rows) == 3, "Skip moves on, past the offline one, to the next waiting row")
+        rows = Board.settle(rows, address: "tmnt.kosmosplus.com", as: .saidNo)
+        check(rows[1].state == .skipped, "a late no for a skipped row is dropped")
+        check(Board.settle(rows, address: "x1.kosmosplus.com", as: .skipped)[0].state == .allowed,
+              "Skip on a computer that already allowed keeps its check mark")
+        check(!Board.allowDone(rows), "not done while a row still waits")
+        rows = Board.settle(rows, address: "annex.kosmosplus.com", as: .asking)
+        rows = Board.settle(rows, address: "annex.kosmosplus.com", as: .saidNo)
+        check(Board.allowDone(rows), "done when every row is settled, an offline one included")
+        check(rows.filter(\.state.askLater).map(\.address) == ["tmnt.kosmosplus.com", "attic.kosmosplus.com"],
+              "skipped and offline can be asked later from Settings; a no is not offered again here")
+
+        check(Board.allowOpens(rows, remembered: nil) == "x1.kosmosplus.com", "the first that allowed opens")
+        var both = Board.settle(rows, address: "tmnt.kosmosplus.com", as: .allowed)
+        check(both[1].state == .allowed, "an allow that arrives late still counts: that computer did allow")
+        check(Board.allowOpens(both, remembered: "tmnt.kosmosplus.com") == "tmnt.kosmosplus.com", "the one used last opens when it allowed")
+        check(Board.allowOpens(rows, remembered: "tmnt.kosmosplus.com") == "x1.kosmosplus.com", "the one used last does not open when it did not allow")
+        both = Board.allowRows([away], remembered: nil)
+        check(Board.allowDone(both) && Board.allowOpens(both, remembered: nil) == nil && Board.nextToAsk(both) == nil,
+              "with every computer offline: nothing asked, nothing opened, the screen does not hang")
+        check(Board.allowRows([], remembered: nil).isEmpty && Board.allowDone([]), "no computer: no rows, nothing to wait for")
+    }
     let refused = #"{"macs":[{"address":"new.kosmosplus.com","last_seen":900,"this_device":"denied"},{"address":"old.kosmosplus.com","last_seen":100}]}"#
     check(Board.pickMac(Board.parseMacs(Data(refused.utf8)) ?? [], remembered: nil)?.address == "old.kosmosplus.com", "a Mac that refused this iPhone is passed over while another can be tried")
     let onlyRefused = #"{"macs":[{"address":"new.kosmosplus.com","last_seen":900,"this_device":"denied"}]}"#
