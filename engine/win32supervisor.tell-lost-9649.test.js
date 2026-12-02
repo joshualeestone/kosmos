@@ -490,3 +490,24 @@ test('#9649 review 5 N1: a message written during the told turn does not undo th
   assert.ok(last.includes('bob · m2') && !last.includes('ann · m1'), 'A, read in the told turn, is not: ' + last);
   r.h.stop();
 });
+
+test('#9649 review 6: a told turn the model refused (an api error message, then a result without is_error) does not count as read', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);
+  r.stream.event({ type: 'system', subtype: 'init' });
+  r.stream.event({ type: 'assistant', is_api_error_message: true, message: { content: [] } });
+  r.stream.event({ type: 'result', is_error: false });
+  r.clock.t += 1000; r.kids[1].die(3);
+  assert.equal(toldLines(r).length, 2, 'told again: the model never read the told line');
+  r.h.stop();
+});
+
+test('#9649 review 6: after a told turn that errored, a later wake-up turn that ends well does not count as reading it', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);
+  errTold(r, { is_error: true, subtype: 'error_during_execution' });
+  r.turn();                                 // a wake-up: a turn with no write, ending well
+  r.clock.t += 1000; r.kids[1].die(3);
+  assert.equal(toldLines(r).length, 2, 'told again: the told line was never read');
+  r.h.stop();
+});

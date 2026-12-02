@@ -102,3 +102,12 @@ cap, no told flag, no result clear of the flag, wroteUntracked a no-op, the told
 tell cap, a cap of 1, the header pattern leaking words, the old header pattern, the clause for any operator header, the
 clause always, retell on some, the log counting unfiltered keys, a head-only cut, the crash wording forced, no tell at all.
 The runner: scratch muts.py (each mutant applied to one file, the test file run, the file restored and compared).
+
+## Review 6 (opus, whole branch): no blocker, no behaviour bug; 2 should-fix (test gaps), 4 nits.
+- S1, S2: tests for a told turn the model refused (an api error message, then a result without is_error) and for a wake-up
+  turn after a told turn that errored; neither counts as reading the told line. Mutants: toldReached not required,
+  inToldTurn never cleared; both red.
+- Accepted: the heads cap and the tells eviction have no test (both bounded under the 50-key carried cap, reasoned by
+  reviews 4 and 6); `toldReached = false` after a told turn is dead on a fresh process, kept as defence; a header over 400
+  characters (a project name over about 100) is listed as "no header", which still counts it.
+**All 31 mutants re-run together at this head: every one red.**
