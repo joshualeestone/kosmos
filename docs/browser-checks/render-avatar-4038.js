@@ -177,7 +177,6 @@ function solidPng(r, g, b) {
   await page.waitForTimeout(1500);
   chk(isBlue(await colourOf('#d-img')), 'CONTROL (#9672): with the save\'s own poll failed, the page still shows the old (blue) picture');
   await page.evaluate(() => { window.__fail9672 = false; });
-  await page.waitForFunction(() => { const i = document.getElementById('d-img'); return /[?&]v=/.test(i.getAttribute('src') || ''); }, null, { timeout: 2000 }).catch(() => {});
   let greenColour = null;
   for (let i = 0; i < 30 && !isGreen(greenColour); i++) { await page.waitForTimeout(500); greenColour = await colourOf('#d-img'); }
   chk(isGreen(greenColour), '(#9672) once polls answer again, the new picture reaches April\'s page without reopening it', JSON.stringify(greenColour));

@@ -81,3 +81,11 @@ the emulation reloads on localhost, not through the tunnel's origin.
 - Not taken: a remove whose own poll fails keeps the removed picture (from cache) beside "Picture removed." until the
   next poll that answers (seconds; main showed a broken image instead). LAST is written by late polls too (predates
   this branch; one poll cycle).
+
+## Review 6 (blind, whole branch, 20:59): no blockers, no warnings, three nits. CONVERGED.
+- FIXED: five comments in web/index.html and one in render-avatar-steady-8990.js still said avatars are always
+  no-store; now past tense or "a changed address is always fetched".
+- FIXED: a no-op wait in render-avatar-4038.js (waited for a ?v= already set) removed.
+- Not taken: the tick-hook unit arms are text matches; the behaviour is proven by render-avatar-4038.js's last arm
+  (red with the hook removed, measured) and its cache arm (red with main's server.js, measured).
+After review 6: render-avatar-4038.js all pass, render-avatar-steady-8990.js 16/16, unit files 24/24.
