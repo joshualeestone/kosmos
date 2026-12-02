@@ -1,0 +1,39 @@
+# #9659: `kosmos task wake --file` on a file that does not exist yet
+
+Follow-up to #8669 (Splinter checked it live on main 8a9f76c7b9, 12-01). A file wake on a path that did not exist was
+refused with the sentence for a forbidden place, even in an ordinary folder.
+
+## Change (engine/taskwake.js only)
+- `waitingFor(p)`: when NOTHING is at the path (lstat ENOENT, so not even a dangling link), the nearest existing folder
+  up the path is judged by its own real path with #8669's rules (inside the home folder, no dot folder, not Library);
+  the home folder itself may hold the file. The missing names after it may not start with a dot, nor be Library right
+  under home. Its own folder there and allowed: `{ waiting }`. A folder on the way missing but the nearest existing
+  one allowed: `{ noFolder: <first missing name> }`. Every other case: today's one sentence.
+- `prepare`: a waiting file is stored as `{ kind: 'file', path, name, from: 'missing' }`; a missing folder is said
+  plainly ("there is no folder named X there yet: make it, then set the wake again"); the rest keeps the refusal.
+- `wakeProblem` accepts `from: 'missing'`; `describe` says "<name> to be made" (task show, list marks).
+- `probe` for `from: 'missing'`: nothing there yet is `{ met: false }` (never "removed", so it does not spend the
+  wake); something there is judged NOW by its real path, as any watched file is: a link made there into a hidden folder
+  or Library is refused ("Kosmos cannot watch that file any more"); an ordinary file fires "it was made".
+- The CLIs (Mac and Windows) only resolve the path to a full one; neither checks the file exists, so no CLI change.
+
+## Rejected
+- Saying "that file does not exist" for every missing path: it would tell whether a path exists in a place the board
+  may not look. The plain missing-folder words are given only when the nearest existing folder is allowed.
+
+## Weakest premise
+That judging the nearest existing folder now and the file's real path when it appears is enough. Between the two, the
+folder itself could be replaced by a link into a forbidden place; the judgement at appearance reads the file's real
+path, links followed, so that is refused then. Not covered: a wake that fires "it was made" and is then re-armed is
+an existing #8669 behaviour, unchanged here.
+
+## Tests
+- engine/taskwake-notyet-9659.test.js (4): case 1 (accepted, waits, fires when made; in home itself too; control: an
+  existing file keeps a fingerprint), case 2 (a missing folder said plainly; hidden, Library, a hidden name and outside
+  home keep the one refusal), case 3 (a folder reached by a link to a hidden folder is refused), and a link to a hidden
+  file made at the path later is refused when it appears (control: an ordinary file made there fires).
+- engine/taskwake-8669.test.js: its missing-file assertion now expects the wake (the card's change).
+- Mutants, each caught by its own test: no real-path judgement at appearance; no hidden-name check on missing folders;
+  no real-path check on the existing folder.
+- taskwake-8669, web.task-wake-8669, cli.task-listmarks-render-9203, cli.task-wake-8669, cli.task-show-8202,
+  cli.task-8734: green.

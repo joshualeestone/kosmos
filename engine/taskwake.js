@@ -137,7 +137,7 @@ function describe(w, now = Date.now()) {
   if (!w || typeof w !== 'object') return '';
   if (w.kind === 'pr') return 'PR #' + w.number + ' in ' + w.repo + ' to merge or close';
   if (w.kind === 'branch') return 'a new commit on ' + w.branch + ' in ' + w.repo;
-  if (w.kind === 'file') return plain(typeof w.name === 'string' && w.name ? w.name : baseName(w.path), 120) + ' to change';
+  if (w.kind === 'file') return plain(typeof w.name === 'string' && w.name ? w.name : baseName(w.path), 120) + (w.from === 'missing' ? ' to be made' : ' to change');   // #9659
   if (w.kind === 'at') return taskrepeat.whenWords(w.at, now);
   return '';
 }
@@ -159,7 +159,7 @@ function wakeProblem(w) {
   if (w.kind === 'branch') return repoProblem(w.repo) || branchProblem(w.branch) || (typeof w.from === 'string' && SHA_RE.test(w.from) ? null : 'the branch\'s commit could not be read');
   if (w.kind === 'file') {
     if (typeof w.path !== 'string' || !(w.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(w.path)) || w.path.length > 1024 || /[\u0000-\u001f\u007f]/.test(w.path)) return 'say the file as its full path';
-    if (typeof w.from !== 'string' || !(PRINT_RE.test(w.from) || /^stat:\d+:\d+(?:\.\d+)?$/.test(w.from))) return 'the file could not be fingerprinted';
+    if (typeof w.from !== 'string' || !(PRINT_RE.test(w.from) || /^stat:\d+:\d+(?:\.\d+)?$/.test(w.from) || w.from === 'missing')) return 'the file could not be fingerprinted';   // 'missing': not made yet (#9659)
     return null;
   }
   return Number.isFinite(w.at) ? null : 'say when to wake';
@@ -241,6 +241,43 @@ function fileAllowed(p, deps = {}) {
   return parts.some((x) => x.startsWith('.')) ? {} : { real };
 }
 
+/* kosmos#9659: a file that does not exist YET. Nothing at all is at `p` (not even a dangling link), so its real path
+   cannot be read; the nearest folder up the path that does exist is judged instead, by the same rules on ITS real path,
+   and the missing names after it may not start with a dot (nor be Library right under the home folder). Answers
+   { waiting: true } when the file's own folder exists and is allowed (the file can be made there), { noFolder: name }
+   when a folder on the way is missing but the nearest existing one is allowed (named, so the person can make it), or {}
+   for every other no (the same one sentence: it never says what exists in a place the board may not look). Judged again
+   when the file appears (probe), so a link made there later is refused then. */
+function waitingFor(p, deps = {}) {
+  const fs = deps.fs || require('node:fs');
+  const nodePath = require('node:path');
+  try { fs.lstatSync(p); return {}; } catch (e) { if (!e || e.code !== 'ENOENT') return {}; }
+  const missing = [nodePath.basename(p)];
+  let dir = nodePath.dirname(p);
+  for (let i = 0; i < 64; i += 1) {
+    let st = null;
+    try { st = fs.statSync(dir); } catch (e) { if (!e || e.code !== 'ENOENT') return {}; }
+    if (st) {
+      if (!st.isDirectory()) return {};
+      const resolve = (x) => (fs.realpathSync ? (fs.realpathSync.native || fs.realpathSync)(x) : x);
+      let home;
+      let real;
+      try { home = resolve(deps.home || require('node:os').homedir()); real = resolve(dir); } catch { return {}; }
+      // The home folder itself may hold the file; any other folder is judged as a watched path would be.
+      const where = real === home ? { real } : fileAllowed(dir, deps);
+      if (!where.real) return {};
+      if (missing.some((x) => !x || x.startsWith('.'))) return {};
+      if (where.real === home && missing[0].toLowerCase() === 'library') return {};
+      return missing.length === 1 ? { waiting: true } : { noFolder: missing[0] };
+    }
+    const up = nodePath.dirname(dir);
+    if (up === dir) return {};
+    missing.unshift(nodePath.basename(dir));
+    dir = up;
+  }
+  return {};
+}
+
 /**
  * The wake to store, from what the caller asked for: `ask` is { pr } | { branch } | { file } | { at } (the words a
  * person writes). Reads GitHub or the disk once, so the stored wake starts from what is true now. Resolves to
@@ -282,7 +319,13 @@ async function prepare(ask, deps = {}) {
       const cannot = { problem: 'Kosmos can watch an ordinary file in your home folder, outside hidden folders and Library; it cannot watch that one' };
       const where = fileAllowed(p, deps);
       if (where.denied) return { problem: 'this Mac has not let Kosmos read that file: allow it under System Settings, Privacy & Security, Files and Folders, then set the wake again' };
-      if (!where.real) return cannot;
+      if (!where.real) {
+        /* kosmos#9659: a file not made yet, in a folder the board may watch: the wake waits for it to be made. */
+        const later = waitingFor(p, deps);
+        if (later.waiting) return { wake: { kind: 'file', path: p, name: baseName(p).slice(0, 255), from: 'missing' } };
+        if (later.noFolder) return { problem: 'there is no folder named ' + plain(later.noFolder, 120) + ' there yet: make it, then set the wake again' };
+        return cannot;
+      }
       const r = readFile(where.real, deps);
       if (r.denied) return { problem: 'this Mac has not let Kosmos read that file: allow it under System Settings, Privacy & Security, Files and Folders, then set the wake again' };
       if (r.missing || r.problem) return cannot;
@@ -329,6 +372,17 @@ async function probe(w, deps = {}, key = '', seen = new Map()) {
         seen.set(key + '#missing', true);
         return { met: false, problem: 'the file is not there just now' };
       };
+      /* kosmos#9659: a file not made yet. Nothing there: still waiting (never "removed"). Something there: judged now by
+         its real path, as any watched file is, so a link made there into a hidden folder or Library is refused. */
+      if (w.from === 'missing') {
+        try { fs.lstatSync(w.path); } catch (e) { return e && e.code === 'ENOENT' ? { met: false } : { met: false, problem: 'Kosmos could not check it' }; }
+        const made = fileAllowed(w.path, deps);
+        if (made.denied) return { met: false, problem: 'this Mac has not let Kosmos read that file' };
+        if (!made.real) return { met: false, problem: 'Kosmos cannot watch that file any more' };
+        let st;
+        try { st = fs.statSync(made.real); } catch { return { met: false, problem: 'the file cannot be read' }; }
+        return st.isFile() ? { met: true, words: 'it was made' } : { met: false, problem: 'that is not a file' };
+      }
       // The path is checked again on every look: a link set up after the wake must not point the board elsewhere.
       const where = fileAllowed(w.path, deps);
       if (where.denied) return { met: false, problem: 'this Mac has not let Kosmos read that file' };
