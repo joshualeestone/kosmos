@@ -1112,23 +1112,32 @@ test('kosmos#9652: TMPDIR set to / never turns a gone folder outside the temp ro
   } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
 });
 
-test('kosmos#9652: a leftover recorded under the resolved temp path (/private/var/folders on a Mac) is a leftover too', { skip: process.platform !== 'darwin' && 'only a Mac resolves its temp folder through /private' }, () => {
+test('kosmos#9652: a leftover recorded under the resolved temp path (/private/var/folders on a Mac) is a leftover too', { skip: process.platform !== 'darwin' && 'only a Mac resolves its temp folder through /private' }, (t) => {
   const real = fs.realpathSync(os.tmpdir());
-  assert.notEqual(real, os.tmpdir(), 'PRECONDITION: the resolved form differs, or this arm proves nothing');
+  if (real === os.tmpdir() || !real.startsWith('/private/var/folders/')) { t.skip('this temp folder does not resolve through /private/var/folders'); return; }
   store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.join(real, 'aw-gone-' + process.pid, 'work', 'kept') });
   assert.ok(feedbacksend.scrub('the list kept going blank').includes(' kept '), 'a /private leftover was still read as a name');
 });
 
-test('kosmos#9652: a custom TMPDIR is a temp root; TMPDIR set to the home folder is not', { skip: process.platform === 'win32' && 'TMPDIR does not steer the temp folder on Windows' }, () => {
+test('kosmos#9652: on a Mac or Linux a TMPDIR pointed at a lasting folder is never a temp root', { skip: process.platform === 'win32' && 'TMPDIR does not steer the temp folder on Windows' }, () => {
   const before = process.env.TMPDIR;
-  const custom = nodePath.join(os.homedir(), 'kosmos-9652-custom-tmp');   // outside the fixed roots, below home
+  const lasting = nodePath.join(os.homedir(), 'kosmos-9652-work');   // a folder that persists, below home; never created
   try {
-    process.env.TMPDIR = custom;
-    assert.equal(os.tmpdir(), custom, 'PRECONDITION: the temp folder follows TMPDIR');
-    store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.join(custom, 'aw-gone', 'kept') });
-    assert.ok(feedbacksend.scrub('the list kept going blank').includes(' kept '), 'a leftover under a custom TMPDIR was read as a name');
-    process.env.TMPDIR = os.homedir();
-    store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.join(os.homedir(), 'agents-gone', 'kept') });
-    assert.ok(!feedbacksend.scrub('the list kept going blank').includes(' kept '), 'TMPDIR=home turned a removed agent into a leftover');
+    process.env.TMPDIR = lasting;
+    assert.equal(os.tmpdir(), lasting, 'PRECONDITION: the temp folder follows TMPDIR');
+    store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.join(lasting, 'kept') });
+    assert.ok(!feedbacksend.scrub('the list kept going blank').includes(' kept '), 'a removed agent under TMPDIR lost its redaction');
   } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
+});
+
+test('kosmos#9652: the Windows temp root is the temp folder, never a drive root, the home folder or above it', () => {
+  const home = 'C:\\Users\\ann';
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'C:\\Users\\ann\\AppData\\Local\\Temp', home), ['C:\\Users\\ann\\AppData\\Local\\Temp']);
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'D:\\', home), [], 'a drive root');
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'C:\\', home), [], 'the home drive root');
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'C:\\Users', home), [], 'a folder above home');
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'C:\\Users\\ann', home), [], 'the home folder');
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'C:\\Users\\ann\\', home), [], 'the home folder, trailing separator');
+  assert.deepEqual(feedbacksend.leftoverRoots('win32', 'D:\\Temp', home), ['D:\\Temp'], 'a temp folder on another drive');
+  assert.deepEqual(feedbacksend.leftoverRoots('darwin', '/Users/ann/work', '/Users/ann'), ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'], 'POSIX ignores TMPDIR');
 });

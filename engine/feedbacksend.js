@@ -176,23 +176,24 @@ const NAME_MINLEN = 4; // shorter than this, a name is too likely a common word 
 const NAME_STOP = new Set(['kosmos']); // the product is the report's SUBJECT, never identifying
 /* kosmos#9652: a profile whose folder was inside a temp folder and is gone is a test's leftover in the live data, not
    one of this person's agents, so its words are not names ("kept" was redacted out of an ordinary sentence). Both
-   conditions, so an agent whose folder is gone elsewhere, or a temp folder that still exists, keeps its names. The temp
-   roots: the fixed ones sandboxed() below also uses, and os.tmpdir() (it follows TMPDIR, so a custom one is covered)
-   only when it is not a drive root and not the home folder or above it: TMPDIR=/ must not make every gone folder a
-   leftover. */
+   conditions, so an agent whose folder is gone elsewhere, or a temp folder that still exists, keeps its names. On a
+   Mac or Linux the temp roots are the fixed ones sandboxed() below also uses, never os.tmpdir(): it follows TMPDIR,
+   which is often pointed at a folder that persists (create.js tempRoots() refuses it for the same reason), and a
+   TMPDIR of ~/work would make every removed agent there a leftover. Windows has no fixed list, so there os.tmpdir()
+   is the root, but never a drive root and never the home folder or a folder above it. */
 const LEFTOVER_ROOTS = ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'];
-function leftoverRoots() {
-  const roots = process.platform === 'win32' ? [] : LEFTOVER_ROOTS.slice();
-  const t = path.resolve(os.tmpdir());
-  const rel = path.relative(t, os.homedir());
-  const homeOrAbove = rel === '' || !(rel === '..' || rel.startsWith('..' + path.sep)) && !path.isAbsolute(rel);
-  if (path.parse(t).root !== t && !homeOrAbove) roots.push(t);
-  return roots;
+function leftoverRoots(platform = process.platform, tmp = os.tmpdir(), home = os.homedir()) {
+  if (platform !== 'win32') return LEFTOVER_ROOTS.slice();
+  const w = path.win32;
+  const t = w.resolve(tmp);
+  const rel = w.relative(t, w.resolve(home));
+  const homeOrAbove = !(rel === '..' || rel.startsWith('..' + w.sep)) && !w.isAbsolute(rel);   // home is t or below it ('' when equal)
+  return w.parse(t).root === t || homeOrAbove ? [] : [t];
 }
 function testLeftover(dir) {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
   try { fs.statSync(dir); return false; } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) return false; }
-  const inside = (root) => { const rel = path.relative(root, path.resolve(dir)); return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); };
+  const inside = (root) => { const rel = path.relative(root, path.resolve(dir)); return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); };
   return leftoverRoots().some(inside);
 }
 function installNames() {
@@ -841,6 +842,7 @@ module.exports = {
   sweepTick,
   FILE, read, setOn, write, scrub, payload, maybeSend, sendDailyOnce, markSent,
   setSender, underTest, DEFAULT_ENDPOINT, CONSENT_VERSION,
+  leftoverRoots,   // kosmos#9652
   sendNow, writeMessage, WRITE_MESSAGES, loopback, sandboxed, RETRY_MIN_MS,   // kosmos#5294
   noteMessage, NOTE_MESSAGES, noteEarlierDay, queueCorrection, drainCorrections, PENDING_MAX, PENDING_TRIES, OFFERED_MAX,   // kosmos#8896, #8900
 };
