@@ -19,9 +19,9 @@ check(U.stepsAnswer(status: 202, json: ["sent": true]) == .sent && U.stepsAnswer
 check(U.stepsAnswer(status: 400, json: ["error": "that address does not look right"]) == .refused("That address does not look right."),
       "a malformed address: Kosmos+'s own sentence")
 check(U.stepsAnswer(status: 400, json: [:]) == .refused("That email address does not look right."), "a malformed address with no sentence")
-check(U.stepsAnswer(status: 429, json: ["error": "wait a minute", "retry_after": 42]) == .wait("Wait a minute.", seconds: 42), "too many: the wait")
-check(U.stepsAnswer(status: 429, json: ["retry_after": 999999]) == .wait("We just sent the steps. Try again in a minute.", seconds: 3600)
-      && U.stepsAnswer(status: 429, json: ["retry_after": -5]) == .wait("We just sent the steps. Try again in a minute.", seconds: 1),
+check(U.stepsAnswer(status: 429, json: ["error": "wait a minute", "retry_after_secs": 42]) == .wait("Wait a minute.", seconds: 42), "too many: the wait")
+check(U.stepsAnswer(status: 429, json: ["retry_after_secs": 999999]) == .wait("We just sent the steps. Try again in a minute.", seconds: 3600)
+      && U.stepsAnswer(status: 429, json: ["retry_after_secs": -5]) == .wait("We just sent the steps. Try again in a minute.", seconds: 1),
       "a wait is held to between a second and an hour")
 for st in [404, 500, 503, 302] { check(U.stepsAnswer(status: st, json: ["error": "x"]) == .unreachable, "\(st): could not reach") }
 
