@@ -3535,16 +3535,22 @@ struct MessageBody: View {
 
 // A table inside a bubble. Angel's call on #9619 (m8085): its height must be the same on every layout pass, at every
 // width the list offers, so nothing here depends on the offered width. Each column is as wide as its widest cell, capped
-// at columnCap, and cells wrap inside that; each row is as tall as its tallest cell at those widths. A table wider than
-// the bubble scrolls sideways inside it and never widens it. No ViewThatFits, no GeometryReader, no measured state.
+// at columnCap, and cells wrap inside that; each row is as tall as its tallest cell at those widths. kosmos#9696 (Josh,
+// build 79: a three-column table lost its whole third column past the bubble's edge): when those widths are more than the
+// bubble can hold, the widest columns are narrowed to fit (Board.tableColumnWidths), against the pane's width, never the
+// width a pass offers. Only a table that still does not fit at columnFloor scrolls sideways inside the bubble, and then its
+// scroll bar flashes when it appears, so the reader sees there is more. No ViewThatFits, no GeometryReader, no measured state.
 struct MessageTableView: View {
     @Environment(\.openURL) private var openURL
+    @Environment(\.paneWidth) private var paneWidth   // kosmos#9696: the bubble's budget comes from the pane, as its width does
     let table: Board.MessageTable
     // How a cell's text is drawn: the bubble's own prose reader, so a room's cells mark mentions as the board's do.
     var format: (String) -> AttributedString = { Board.messageTextKept($0) }
     // 200 pt at the default text size, growing with it (review 4), so the largest sizes are not a few letters a line.
     // It reads the text size, never the offered width, so a row's height still depends only on its cells.
     @ScaledMetric(relativeTo: .body) private var columnCap: CGFloat = 200
+    // kosmos#9696: the narrowest a column is made to fit the bubble, growing with the text size: a few short words a line.
+    @ScaledMetric(relativeTo: .body) private var columnFloor: CGFloat = 72
 
     var body: some View {
         // Review 7: each cell is read once; its drawing, its links and its spoken words all come from that one reading.
@@ -3556,13 +3562,14 @@ struct MessageTableView: View {
         // Review 2: a horizontal ScrollView takes all the width it is offered, so on its own a narrow table stretched its
         // bubble to full width. FitWidth gives it the table's own width, or the offered width when the table is wider.
         return FitWidth { ScrollView(.horizontal, showsIndicators: true) {
-            TableCellsLayout(columns: max(1, head.count), cap: columnCap) {
+            TableCellsLayout(columns: max(1, head.count), cap: columnCap, floor: columnFloor,
+                             budget: CGFloat(Board.tableBudget(paneWidth: Double(paneWidth)))) {
                 ForEach(head.indices, id: \.self) { k in cell(head[k], column: k, header: true) }
                 ForEach(rows.indices, id: \.self) { r in
                     ForEach(rows[r].indices, id: \.self) { k in cell(rows[r][k], column: k, header: false) }
                 }
             }
-        } }
+        }.flashesIndicatorsOnAppear() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Board.tableSpoken(drawn, cell: { $0 }))
         // Review 2: hidden children take their links with them, and a room post (merged with .combine) has no list of its
@@ -3590,6 +3597,15 @@ struct MessageTableView: View {
 
 }
 
+// kosmos#9696: a table that still scrolls sideways shows its scroll bar for a moment when it appears, so the columns past
+// the edge are seen to be there (iOS 17 and later; iOS 16 has no way to ask, and keeps the bar shown while scrolling).
+// The bar only appears when there is somewhere to scroll, so a table that fits shows nothing.
+extension View {
+    @ViewBuilder func flashesIndicatorsOnAppear() -> some View {
+        if #available(iOS 17.0, *) { self.scrollIndicatorsFlash(onAppear: true) } else { self }
+    }
+}
+
 // Holds one view at its own width (what it asks for with no width given), or at the width offered when that is less;
 // its height is the view's at that width. A table's ScrollView is the one view: its height does not depend on its width
 // (TableCellsLayout never reads one), so this never changes a row's height, only how wide the bubble is (review 2).
@@ -3613,6 +3629,8 @@ struct FitWidth: Layout {
 struct TableCellsLayout: Layout {
     let columns: Int
     let cap: CGFloat
+    var floor: CGFloat = 0
+    var budget: CGFloat = .infinity   // kosmos#9696: the pane's budget for the whole table (never the offered width)
 
     // Each cell is measured once per change of the cells (review 3), not once for the size and again for the placing.
     struct Cache { var widths: [CGFloat] = []; var heights: [CGFloat] = [] }
@@ -3620,10 +3638,13 @@ struct TableCellsLayout: Layout {
     func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = measure(subviews) }
 
     private func measure(_ subviews: Subviews) -> Cache {
-        var widths = [CGFloat](repeating: 0, count: columns)
+        var natural = [Double](repeating: 0, count: columns)
         for (i, v) in subviews.enumerated() {
-            widths[i % columns] = max(widths[i % columns], min(cap, v.sizeThatFits(.unspecified).width.rounded(.up)))
+            natural[i % columns] = max(natural[i % columns], Double(v.sizeThatFits(.unspecified).width.rounded(.up)))
         }
+        // kosmos#9696: capped, then narrowed (widest first) to the bubble's budget, never under the floor.
+        let widths = Board.tableColumnWidths(natural: natural, cap: Double(cap), floor: Double(floor), budget: Double(budget))
+            .map { CGFloat($0) }
         let rows = (subviews.count + columns - 1) / columns
         var heights = [CGFloat](repeating: 0, count: rows)
         for (i, v) in subviews.enumerated() {
