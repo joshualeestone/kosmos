@@ -145,7 +145,11 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
   : "${ASC_ISSUER_ID:?ASC_KEY_PATH is set, so ASC_ISSUER_ID must be too}"
   [ -f "$ASC_KEY_PATH" ] || { echo "archive.sh: no key file at ASC_KEY_PATH=$ASC_KEY_PATH" >&2; exit 2; }
   # The key ID becomes part of a file name below, so only the App Store Connect form (10 uppercase letters or digits).
-  printf '%s' "$ASC_KEY_ID" | LC_ALL=C grep -Eq '^[A-Z0-9]{10}$' || { echo "archive.sh: ASC_KEY_ID must be 10 uppercase letters or digits" >&2; exit 2; }
+  case "$ASC_KEY_ID" in
+    *[!ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789]*) keyid_ok=0 ;;
+    *) [ "${#ASC_KEY_ID}" -eq 10 ] && keyid_ok=1 || keyid_ok=0 ;;
+  esac
+  [ "$keyid_ok" = 1 ] || { echo "archive.sh: ASC_KEY_ID must be 10 uppercase letters or digits" >&2; exit 2; }
   # altool finds the key only by name (AuthKey_<id>.p8) in API_PRIVATE_KEYS_DIR. kosmos#9693: the fleet keeps the key
   # under another name (secrets-map.sh path kosmos-ios), so a key with any other name gets a link with the right name in
   # a fresh private folder (mktemp -d: mode 700), removed when this script exits. The key itself is never copied.
