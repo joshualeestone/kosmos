@@ -219,7 +219,7 @@ function agyCard(name, roster) {
 function forgetCap(name) { capTried.delete(String(name)); try { fs.rmSync(capFileFor(name), { force: true }); } catch { /* nothing to remove */ } }
 
 /* kosmos#9735: a colleague's room post to a swarm that paused itself at its daily token limit (swarm.sweepOnce) was
-   refused by chat.deliver's paused-swarm gate, and when that member was the only one it was to wake, the whole post was
+   refused by the paused-swarm gate in chat's typingGate, and when that member was the only one it was to wake, the whole post was
    refused ("we could not get this post to anybody"). It is kept instead, noted here, and flushReleased tells it once the
    card no longer reads paused (the next day's sweep switches it back on, or the person sets it Active). No wake comes
    for an agent that is switched off, so without the note a kept post would wait for a turn that never starts. Kept
@@ -261,6 +261,13 @@ const pausedTried = new Map();   // name -> when a paused retry last reached not
 function pausedBackingOff(name, now) {
   const at = pausedTried.get(String(name));
   return at !== undefined && now - at >= 0 && now - at < CAP_RETRY_MS;
+}
+/* The quota and the working-at-once cap, read as the cap path reads them; a read that fails holds nothing, as there. */
+function pausedQuotaFree(name, roster, now, env) {
+  const q = require('./agyquota');
+  try { if (q.heldForQuota(name, roster, now, undefined, env || process.env) !== null) return false; } catch { /* holds nothing */ }
+  try { if (q.heldForCap(name, roster, now, undefined, env || process.env, undefined, true) !== null) return false; } catch { /* holds nothing */ }
+  return true;
 }
 function forgetPaused(name) { pausedTried.delete(String(name)); try { fs.rmSync(pausedFileFor(name), { force: true }); } catch { /* nothing to remove */ } }
 
@@ -794,15 +801,16 @@ async function flushReleased(roster, { isAgy, isLimitable, readReport, now, deca
         }
       }
       /* kosmos#9735: posts kept while this member's swarm was paused at its daily token limit are told once the card
-         no longer reads switched off, the member is not in a fresh working turn, it can be typed into, no usage
-         limit, sign-out or menu holds it, and a Claude member's input box reads empty. A minute in which every line was refused is not tried again for
-         CAP_RETRY_MS (#4797, as the cap path backs off). A minute that tells something skips the rest of this loop for
-         the member, as the cap path does. */
+         no longer reads switched off, the member is not in a fresh working turn, it can be typed into, no usage limit,
+         sign-out, menu, shared Google quota or working-at-once cap holds it, and a Claude member's input box reads
+         empty. A minute in which every line was refused is not tried again for CAP_RETRY_MS (#4797, as the cap path
+         backs off). A minute that tells something skips the rest of this loop for the member, as the cap path does. */
       const pausedIn = pausedProjects(inName);
       if (pausedIn.length && !(card.swarm && card.swarm.active === false) && !workingNow(readReport, inName, now, decayMs) && !pausedBackingOff(inName, now)) {
         const chatMod = require('./chat');
         if (chatMod.addressable(inName, roster).ok === true && !chatMod.accountHeldVerdict(inName, roster) && !chatMod.menuHeld(inName, roster)
-          && (String(card.runner || 'claude') !== 'claude' || typeof boxEmpty !== 'function' || boxEmpty(card) === true)) {   // as the cap path: only a Claude box can be read
+          && (String(card.runner || 'claude') !== 'claude' || typeof boxEmpty !== 'function' || boxEmpty(card) === true)   // as the cap path: only a Claude box can be read
+          && pausedQuotaFree(inName, roster, now, env)) {
           const done = await flushOnIdle(inName, { deliver, roster, shownOf, DELIVERY, env, stale, afterOf, only: pausedIn, modeOf, now });
           for (const d of done) out.push({ name: inName, why: 'paused', ...d });
           if (done.length && done.every((d) => !d.state || d.state === DELIVERY.COULD_NOT)) pausedTried.set(inName, now); else pausedTried.delete(inName);

@@ -3,7 +3,7 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
 
 /**
  * kosmos#9735: a colleague's room post to a swarm that paused itself at its daily token limit (swarm.sweepOnce) was
- * refused by chat.deliver's paused-swarm gate, and when that member was the only one it was to wake, the post as a
+ * refused by the paused-swarm gate in chat's typingGate, and when that member was the only one it was to wake, the post as a
  * whole was refused ("we could not get this post to anybody"). It is now kept for the member and noted, and
  * roomhold.flushReleased tells it once the card no longer reads paused. A pause the person made, and the person's own
  * post, keep the refusal. Every "was it typed" assertion reads the scripted tmux runner's recorded pastes.
@@ -319,4 +319,26 @@ test('#9735 a switched-on Claude swarm with text in its input box is not flushed
   assert.deepEqual(tmux.pastedTo('april'), []);
   const done = await roomhold.flushReleased(on, { ...flushDeps(on), boxEmpty: () => true });
   assert.deepEqual(done.map((d) => [d.name, d.why]), [['april', 'paused']], 'CONTROL: an empty box is flushed');
+}));
+
+test('#9735 a switched-on swarm that the working-at-once cap or the shared quota still holds is not flushed', () => withBoard(async (board) => {
+  roomhold.hold('april', PROJECT, roomhold.addressedId('m10'));
+  roomhold.notePaused('april', PROJECT, 'm10');
+  const q = require('./agyquota');
+  const realCap = q.heldForCap;
+  const realQuota = q.heldForQuota;
+  const on = roster(board, null);
+  try {
+    let tmux = arm();
+    q.heldForCap = (n, ...rest) => (n === 'april' ? Date.now() + 60e3 : realCap(n, ...rest));
+    assert.deepEqual(await roomhold.flushReleased(on, flushDeps(on)), [], 'flushed while the cap holds it');
+    assert.deepEqual(tmux.pastedTo('april'), []);
+    q.heldForCap = realCap;
+    q.heldForQuota = (n, ...rest) => (n === 'april' ? Date.now() + 60e3 : realQuota(n, ...rest));
+    tmux = arm();
+    assert.deepEqual(await roomhold.flushReleased(on, flushDeps(on)), [], 'flushed while the quota holds it');
+    assert.deepEqual(tmux.pastedTo('april'), []);
+  } finally { q.heldForCap = realCap; q.heldForQuota = realQuota; }
+  const done = await roomhold.flushReleased(on, flushDeps(on));
+  assert.deepEqual(done.map((d) => [d.name, d.why]), [['april', 'paused']], 'CONTROL: free of both, it is flushed');
 }));
