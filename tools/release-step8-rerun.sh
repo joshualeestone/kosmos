@@ -100,8 +100,14 @@ fi
 
 BUILD_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kosmos-step8-rerun.XXXXXX")" || { echo "no temp dir"; exit 1; }
 BUILD=""
+# kosmos#6831, as release.sh: on bash 3.2 a death on an unset name or ${X:?} reaches this trap with $? 0, so
+# only the last line's _RERUN_FINISHED=1 makes a 0 a success; any other 0 exits as 1.
+_RERUN_FINISHED=0
 _rerun_exit() {
   local rc=$?
+  if [ "$rc" = 0 ] && [ "${_RERUN_FINISHED:-0}" != 1 ]; then
+    rc=1; echo "release-step8-rerun: stopped before finishing; the cause is above. Treat the rerun as FAILED (kosmos#6831)" >&2 || true
+  fi
   if [ -n "$BUILD" ]; then release_thaw "$MAIN_REPO" "$BUILD" || true; fi
   rm -rf "${BUILD_ROOT:?}"
   if [ "$rc" != 0 ]; then
@@ -110,7 +116,7 @@ _rerun_exit() {
     elif [ "${DEPLOYED:-0}" = 1 ] || [ "${_SERVED_SEEN:-0}" = 1 ]; then
       echo "release-step8-rerun: stopped (exit $rc) AFTER the build was seen served: $V is live on staging and a later step failed (read it above); do not rerun the deploy, verify it. The kept folder $KEPT is as it was." >&2
     else
-      echo "release-step8-rerun: stopped (exit $rc) before anything was served; the kept folder $KEPT is as it was, so this can be run again" >&2
+      echo "release-step8-rerun: stopped (exit $rc) before this build was seen served; the kept folder $KEPT is as it was, so this can be run again (a deploy that landed late is then found served and not deployed again)" >&2
     fi
   fi
   exit "$rc"
@@ -171,10 +177,17 @@ else
 fi
 # kosmos#8167: the Download button's installer must be the one served now. The failed cut never deployed,
 # so served now is what was served before it.
+# An UNREADABLE answer is asked again (3 reads, KOSMOS_RERUN_PKG_READ_WAIT_S apart, default 10), as release.sh's
+# _vdep_pkg_check (kosmos#9685); a different sha is returned at once.
 _rerun_pkg_now() {
-  local now
-  now="$(curl -fsSL -m 30 -H 'Cache-Control: no-cache' "${HOST:-https://installkosmos.com}/dist/$PKG_PROD_NAME.sha256" 2>/dev/null)" || now=""
-  printf '%s' "${now%%[[:space:]]*}"
+  local now="" i
+  for i in 1 2 3; do
+    now="$(curl -fsSL -m 30 -H 'Cache-Control: no-cache' "${HOST:-https://installkosmos.com}/dist/$PKG_PROD_NAME.sha256" 2>/dev/null)" || now=""
+    now="${now%%[[:space:]]*}"
+    [ -z "$now" ] && [ "$i" -lt 3 ] && { sleep "${KOSMOS_RERUN_PKG_READ_WAIT_S:-10}"; continue; }
+    break
+  done
+  printf '%s' "$now"
 }
 PKG_PROD_SERVED_SHA="$(_rerun_pkg_now)"
 case "$PKG_PROD_SERVED_SHA" in *[!0-9a-f]*|'') echo "could not read the served $PKG_PROD_NAME.sha256 (read '${PKG_PROD_SERVED_SHA:0:20}'); $_nd (kosmos#8167)"; exit 1 ;; esac
@@ -224,16 +237,19 @@ if [ "$_ALREADY_SERVED" = 0 ]; then
   _vdep_freeze_check
   _rerun_served_check
   # The Download pkg too: a promote that lands during a retry wait moves it, and deploying this export
-  # then would put the older one back (kosmos#8167). release.sh reads it once; a rerun's retries are the
-  # same, but re-reading costs one request.
+  # then would put the older one back (kosmos#8167), as release.sh's _vdep_before_retry.
   _rerun_pkg_check() {
     local now; now="$(_rerun_pkg_now)"
     [ "$now" = "$PKG_PROD_SERVED_SHA" ] || { echo "the served $PKG_PROD_NAME is now ${now:-unreadable}, not ${PKG_PROD_SERVED_SHA:0:12} as when this export was checked (a promote, or it could not be read); nothing more is deployed (kosmos#8167)"; exit 1; }
   }
+  # kosmos#9685, as release.sh: the helper runs these in a subshell before a retry, so a refusal ends the
+  # retries, not this run, and the landed check below still asks whether the failed try went live. It first
+  # asks _vdep_landed_now, so a failed try that is already served is never deployed again.
   _vdep_before_retry() { _vdep_freeze_check; _rerun_served_check; _rerun_pkg_check; }
+  _vdep_landed_now() { site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$_site_export/dist/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; }
   _vdep_rc=0
   _vdep_once() { ( cd "$_site_export" && vercel deploy --prod --yes ); }
-  KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_TMP="$BUILD_ROOT" site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?
+  KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_LANDED_IF=_vdep_landed_now KOSMOS_VERCEL_TMP="$BUILD_ROOT" site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?
   case "$_vdep_rc" in
     130|143) echo "vercel deploy was stopped by a signal (exit $_vdep_rc); not waiting to see whether it landed"; exit "$_vdep_rc" ;;
   esac
@@ -244,19 +260,22 @@ if [ "$_ALREADY_SERVED" = 0 ]; then
     echo "   this build is served: the served kosmos-$V-arm64.tar.gz.sha256 is ${RERUN_SHA:0:12}"
   else
     echo "vercel deploy exited $_vdep_rc and this build of $V was not seen served after $((10#${KOSMOS_DEPLOY_LANDED_TRIES:-24})) checks. It may still land: compare the served .sha256 with $RERUN_SHA before trying again. The kept folder is as it was, so this rerun can be run again."
+    [ -z "${SITE_VERCEL_RETRY_REFUSED:-}" ] || echo "   The cause: a check before the retry refused, printed above, so no retry was made (kosmos#9685)."
     exit 1
   fi
 fi
 
-# Served: the site checkout now carries the served pair, as after a cut that landed (docs/releasing.md).
-for _f in "$KEPT"/kosmos-"$V"-arm64.tar.gz "$KEPT"/kosmos-"$V"-arm64.tar.gz.sha256 \
-          "$KEPT"/kosmos-"$V"-linux-x64.tar.gz "$KEPT"/kosmos-"$V"-linux-x64.tar.gz.sha256; do
+# Served: the site checkout now carries the served pair, as after a cut that landed (docs/releasing.md). From
+# the export, whose bytes are the ones hashed and deployed, not from the kept folder.
+for _f in "$_site_export"/dist/kosmos-"$V"-arm64.tar.gz "$_site_export"/dist/kosmos-"$V"-arm64.tar.gz.sha256 \
+          "$_site_export"/dist/kosmos-"$V"-linux-x64.tar.gz "$_site_export"/dist/kosmos-"$V"-linux-x64.tar.gz.sha256; do
   [ -f "$_f" ] || continue
   _n="$(basename "$_f")"
   if [ -e "$SITE/dist/$_n" ]; then
     cmp -s "$_f" "$SITE/dist/$_n" || echo "   NOTE: the site checkout's dist/$_n is not the served one; left as it is (fetch the served pair back before any promote, docs/releasing.md)" >&2
   else
-    cp "$_f" "$SITE/dist/$_n" && echo "   copied the served dist/$_n into the site checkout"
+    if cp "$_f" "$SITE/dist/$_n"; then echo "   copied the served dist/$_n into the site checkout"
+    else echo "   NOTE: could not copy the served dist/$_n into the site checkout (above); fetch the served pair back before any promote (docs/releasing.md)" >&2; fi
   fi
 done
 release_leftovers_mark_served "$SITE" "$V"
@@ -591,3 +610,4 @@ if [ "$CUT_CHANNEL" = prod ]; then
 fi
 # ---- END release.sh steps 9-11 ----
 echo "release-step8-rerun: $V deployed from the kept build and verified as served (kosmos#9686)"
+_RERUN_FINISHED=1

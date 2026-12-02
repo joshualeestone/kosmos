@@ -138,6 +138,13 @@ rerun_export_others_served() {
       *) echo "the export carries dist/$n, a file of $v that is not one of the kept pairs, so it was never verified (move it out of the site's dist/ first)" >&2; bad=1 ;;
     esac
   done
+  # A .sha256 with no tarball beside it is the file release_leftovers_guard_deploy reads, so it counts too.
+  for f in "$out"/dist/*.tar.gz.sha256; do
+    [ -f "$f" ] || continue
+    n="$(basename "$f" .sha256)"
+    case "$n" in "kosmos-$v-"*) continue ;; esac
+    [ -f "$out/dist/$n" ] || { echo "the export carries dist/$n.sha256 with no dist/$n beside it (a leftover; move it out of the site's dist/ first)" >&2; bad=1; }
+  done
   for f in "$out"/dist/*.tar.gz; do
     [ -f "$f" ] || continue
     n="$(basename "$f")"
