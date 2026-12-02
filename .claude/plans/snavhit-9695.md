@@ -35,8 +35,25 @@ Rejected:
 - **Retrying the click**, because a retry would turn an intermittent real defect green.
 - **Using Playwright's `page.click` with trial**, because it would change what the arm measures.
 
-Step 2 (fix the page or fix the check) waits for a red that carries these fields; it is the card's own second
-item and is decided on the evidence.
+## Step 2, decided on the hosted red (job 143521378582)
+
+The hosted WebKit red named the hit: `div#boot-cover < body < html`, with the pill in place and in the stack
+(`pillInStack` true, `stackTop` led by `div#boot-cover`). `#boot-cover` is the opaque loading cover the page
+shows by design until `revealBoot()` hides it (after `/api/first-run`, or a 3s fallback). On the slow hosted
+runner the nav was visible underneath before the cover lifted, and the arm measured then. Nobody can click
+through the loading cover, so the page is right and the check measured too early.
+
+The call: every page load in the check (all eight) waits, up to 20s, until `#boot-cover` is hidden or gone,
+the same condition `revealBoot` sets.
+- A cover that never clears is its own red: "the boot cover never cleared (#boot-cover still up after 20s)".
+- Every run logs `COVER <engine> <url>: #boot-cover cleared by <ms>ms after navigation`, taken from the page's
+  own poll. A runner with multi-second covers then shows whether real slow computers get a cover that eats taps.
+- The pass conditions are unchanged.
+- Measured: the helper reds on a page whose cover never lifts, and logs a time on one that does (a Playwright
+  probe). Locally, at b527e0476b, the check passed 158 of 158, with covers clearing in 163 to 528 ms.
+
+Rejected: retrying the click, and skipping the arm on WebKit (both rejected in step 1, for the same reasons);
+waiting a fixed time, because a slower runner would red again and a faster one would waste it.
 
 ## Tests
 
@@ -47,4 +64,5 @@ item and is decided on the evidence.
 
 ## Not covered
 
-- Which element is hit, and so step 2: only a hosted red can tell.
+- Whether real slow computers show the cover long enough to eat taps: the COVER lines on hosted runs will say.
+- The first-run overlay (`.fr-back`) can appear after the cover lifts; that was already outside this arm.
