@@ -66,6 +66,13 @@
  * GUARD. That is why it pins `avatarVer` by name and not merely `?v=`.
  */
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#9672: the behavioural arm below feeds renderAvatar REAL board cards (fixture-discipline), so the data roots are
+   sandboxed before anything that reads them is required. */
+const SANDBOX = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'aw-avatarver-9672-'));
+process.env.AGENT_WORKFORCE_DATA = require('node:path').join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = require('node:path').join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = require('node:path').join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(SANDBOX, 'launch');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -149,20 +156,48 @@ function runRenderAvatar() {
   return { ctx, img, writes };
 }
 
-test('kosmos#9672: the agent page picture is fetched once per picture, and again only when it changes', () => {
+/* The cards are what snapshot() emits (test-support/fleet), with a real picture saved for each agent; a new picture
+   time is set on the file and the board read again, which is how a saved picture moves avatarVer in production. Times
+   carry milliseconds, since a whole-second time is never kept (review 4). */
+const AV_PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5d5b1b40000000049454e44ae426082', 'hex');
+function boardWithPictures(seconds, { alphaPicture = true } = {}) {
+  const fs = require('node:fs');
+  const store = require('./engine/store');
+  const fleet = require('./test-support/fleet');
+  for (const n of ['alpha', 'beta']) {
+    if (n === 'alpha' && !alphaPicture) { store.removeAvatar(n); continue; }
+    store.saveAvatar(n, 'image/png', AV_PNG);
+    fs.utimesSync(store.avatarPath(n), seconds, seconds);
+  }
+  const board = fleet.install([fleet.agent('alpha', { displayName: 'Alpha' }), fleet.agent('beta', { displayName: 'Beta' })]);
+  try {
+    const card = (n) => board.agents.find((c) => c.sessionName === n);
+    return { alpha: card('alpha'), beta: card('beta') };
+  } finally { board.restore(); }
+}
+
+test('kosmos#9672: the agent page picture is fetched once per picture, and again only when it changes', (t) => {
+  t.after(() => require('node:fs').rmSync(SANDBOX, { recursive: true, force: true }));
   const { ctx, img, writes } = runRenderAvatar();
-  const a = (v) => ({ sessionName: 'alpha', name: 'Alpha', hasAvatar: true, avatarVer: v });
-  ctx.renderAvatar(a(111));
-  assert.deepEqual(writes, ['/api/agent/alpha/avatar?v=111'], '(a) the first draw asks for the current version');
-  ctx.renderAvatar(a(111));
-  ctx.renderAvatar(a(111));
+  const one = boardWithPictures(1700000000.111);
+  /* The arrangement, checked: a fixture that failed to give alpha a picture would make every arm below vacuous. */
+  assert.equal(one.alpha.hasAvatar, true, 'fixture: alpha has no picture on the board');
+  assert.equal(one.alpha.avatarVer, 1700000000111, 'fixture: the picture time did not reach the card');
+  ctx.renderAvatar(one.alpha);
+  assert.deepEqual(writes, ['/api/agent/alpha/avatar?v=1700000000111'], '(a) the first draw asks for the current version');
+  ctx.renderAvatar(one.alpha);
+  ctx.renderAvatar(boardWithPictures(1700000000.111).alpha);
   assert.equal(writes.length, 1, '(b) drawing the same picture again must not set src again (each set is a fetch through '
     + 'the tunnel): ' + JSON.stringify(writes));
-  ctx.renderAvatar(a(222));
-  assert.equal(writes[writes.length - 1], '/api/agent/alpha/avatar?v=222', '(c) a new picture gets a new address');
-  assert.equal(img.__avKey, ctx.avatarKey(a(222)), '(d) renderAvatar records what it drew, which the poll compares against');
-  assert.notEqual(ctx.avatarKey(a(222)), ctx.avatarKey({ ...a(222), sessionName: 'beta' }), '(e) another agent is another key');
-  assert.notEqual(ctx.avatarKey(a(222)), ctx.avatarKey({ ...a(222), hasAvatar: false }), '(f) a removed picture is another key');
+  const two = boardWithPictures(1700000000.222);
+  ctx.renderAvatar(two.alpha);
+  assert.equal(writes[writes.length - 1], '/api/agent/alpha/avatar?v=1700000000222', '(c) a new picture gets a new address');
+  assert.equal(img.__avKey, ctx.avatarKey(two.alpha), '(d) renderAvatar records what it drew, which the poll compares against');
+  assert.equal(two.beta.avatarVer, two.alpha.avatarVer, 'fixture: beta must differ from alpha only by who it is');
+  assert.notEqual(ctx.avatarKey(two.alpha), ctx.avatarKey(two.beta), '(e) another agent is another key');
+  const gone = boardWithPictures(1700000000.222, { alphaPicture: false });
+  assert.equal(gone.alpha.hasAvatar, false, 'fixture: the removed picture is still on the card');
+  assert.notEqual(ctx.avatarKey(two.alpha), ctx.avatarKey(gone.alpha), '(f) a removed picture is another key');
 });
 
 test('kosmos#9672 review 1: the poll redraws the agent page picture when its key changed', () => {

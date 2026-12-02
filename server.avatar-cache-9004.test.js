@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
  * kosmos#9004: an agent avatar asked for at its CURRENT version (?v=, the file's mtime, which status cards carry as
