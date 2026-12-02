@@ -95,3 +95,10 @@ sells.
   smaller "Already have Kosmos+? Sign in". "On the computer you want to reach", as the Account page says it.
 - The held-computer gap reaches the Account page's link too (sayNoComputer counts held rows as none); on the card.
 - The UI test and "moves on by itself" stay as recorded (queued run; live check before the card closes).
+
+## Review round 8 (12-02, the last of eight)
+- The Account page's comment no longer claims the web page's words: the phone adds "choose Sign in", which the relay's
+  signin.html #no-addr does not say yet. On the card as a relay follow-up.
+- Kept, as decided before: the sentence order (the Account page's), the full stop after the email (round 6), the
+  share-sheet check (round 2), the substring selling list (a false red is loud), "Send the link to your computer".
+- Read, not changed: SweepDots is hidden from VoiceOver (SweepDots.swift:52), so the wait is read once.
