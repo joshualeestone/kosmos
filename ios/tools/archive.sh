@@ -31,7 +31,7 @@
 #
 # The Team ID comes from ios/Signing.xcconfig and nowhere else. Signing is automatic by default, so the Mac
 # running this needs Xcode signed in to an Apple ID on that team (Xcode, Settings, Accounts), or an
-# App Store Connect API key given as ASC_KEY_PATH (the AuthKey_<id>.p8 file), ASC_KEY_ID and
+# App Store Connect API key given as ASC_KEY_PATH (the .p8 file, under any name: secrets-map.sh path kosmos-ios), ASC_KEY_ID and
 # ASC_ISSUER_ID. --upload needs the key.
 #
 # Nothing is uploaded unless the exported .ipa passes check-ipa-entitlements.sh (aps-environment
@@ -144,10 +144,17 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
   : "${ASC_KEY_ID:?ASC_KEY_PATH is set, so ASC_KEY_ID must be too}"
   : "${ASC_ISSUER_ID:?ASC_KEY_PATH is set, so ASC_ISSUER_ID must be too}"
   [ -f "$ASC_KEY_PATH" ] || { echo "archive.sh: no key file at ASC_KEY_PATH=$ASC_KEY_PATH" >&2; exit 2; }
-  # altool finds the key by name (AuthKey_<id>.p8) in API_PRIVATE_KEYS_DIR; checked now, before
-  # the archive, so a misnamed key does not fail the upload at the very end.
-  [ "$(basename "$ASC_KEY_PATH")" = "AuthKey_$ASC_KEY_ID.p8" ] || {
-    echo "archive.sh: the key file must be named AuthKey_$ASC_KEY_ID.p8 for the upload tool to find it" >&2; exit 2; }
+  # altool finds the key only by name (AuthKey_<id>.p8) in API_PRIVATE_KEYS_DIR. kosmos#9693: the fleet keeps the key
+  # under another name (secrets-map.sh path kosmos-ios), so a key with any other name gets a link with the right name in
+  # a fresh private folder (mktemp -d: mode 700), removed when this script exits. The key itself is never copied.
+  # Measured 2026-12-02: altool --list-apps reads the key through such a link, and fails with -43 on the bare folder.
+  if [ "$(basename "$ASC_KEY_PATH")" != "AuthKey_$ASC_KEY_ID.p8" ]; then
+    keydir=$(mktemp -d "${TMPDIR:-/tmp}/kosmos-asc-key.XXXXXX") || { echo "archive.sh: could not make a folder for the key link" >&2; exit 2; }
+    trap 'rm -rf "$keydir"' EXIT
+    case "$ASC_KEY_PATH" in /*) keysrc=$ASC_KEY_PATH ;; *) keysrc="$PWD/$ASC_KEY_PATH" ;; esac
+    ln -s "$keysrc" "$keydir/AuthKey_$ASC_KEY_ID.p8"
+    ASC_KEY_PATH="$keydir/AuthKey_$ASC_KEY_ID.p8"
+  fi
   auth+=(-authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 fi
 

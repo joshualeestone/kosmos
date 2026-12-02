@@ -125,5 +125,36 @@ if printf '%s\n' "$args" | grep -qx 'CODE_SIGN_STYLE=Manual' && printf '%s\n' "$
   && [ "$(/usr/libexec/PlistBuddy -c 'Print :provisioningProfiles:io.kosmos.app' "$plist" 2>/dev/null)" = 'Kosmos App Store' ] \
   && [ "$(/usr/libexec/PlistBuddy -c 'Print :provisioningProfiles:io.kosmos.app.notice' "$plist" 2>/dev/null)" = 'Kosmos Notice App Store' ]; then echo "PASS  archive.sh with a profile hands xcodebuild the hand-signing settings and the export options"
 else echo "FAIL  archive.sh with a profile: $args"; fail=1; fi
+# kosmos#9693: a key under the fleet's own name (secrets-map.sh path kosmos-ios) is handed to the tools as a link named
+# AuthKey_<id>.p8 in a private folder that is gone when archive.sh exits; the key itself is never copied. A second
+# stand-in xcodebuild records, while the run is going, what the key path is and what it reads.
+mkdir -p "$work/bin2" "$work/keys"
+printf 'KEYBODY-9693\n' > "$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8"
+printf 'KEYBODY-BARE\n' > "$work/keys/AuthKey_TESTKEY123.p8"
+cat > "$work/bin2/xcodebuild" <<EOF2
+#!/bin/bash
+p=""; prev=""; for a in "\$@"; do [ "\$prev" = -authenticationKeyPath ] && p="\$a"; prev="\$a"; done
+{ echo "path=\$p"; echo "link=\$( [ -L "\$p" ] && echo yes || echo no )"; echo "mode=\$(stat -f %Lp "\$(dirname "\$p")")"; echo "body=\$(cat "\$p" 2>/dev/null)"; } >> "$work/keyseen"
+EOF2
+chmod +x "$work/bin2/xcodebuild"
+keyrun() {   # $1: key file; prints what the stand-in saw, then "after=<exists|gone>"
+  rm -f "$work/keyseen"
+  ( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin2:$PATH" ASC_KEY_PATH="$1" ASC_KEY_ID=TESTKEY123 ASC_ISSUER_ID=issuer-9693 "$here/archive.sh" --build 999999 ) >/dev/null 2>&1
+  seen=$(head -4 "$work/keyseen" 2>/dev/null); p=$(printf '%s\n' "$seen" | sed -n 's/^path=//p')
+  printf '%s\nafter=%s\n' "$seen" "$( [ -n "$p" ] && [ -e "$p" ] && echo exists || echo gone )"
+}
+seen=$(keyrun "$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8")
+if printf '%s\n' "$seen" | grep -q '^path=.*/AuthKey_TESTKEY123\.p8$' && ! printf '%s\n' "$seen" | grep -q "^path=$work/keys/" \
+  && printf '%s\n' "$seen" | grep -qx 'link=yes' && printf '%s\n' "$seen" | grep -qx 'mode=700' \
+  && printf '%s\n' "$seen" | grep -qx 'body=KEYBODY-9693' && printf '%s\n' "$seen" | grep -qx 'after=gone' \
+  && [ "$(cat "$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8")" = KEYBODY-9693 ]; then
+  echo "PASS  a key under another name reaches the tools as a private AuthKey_<id>.p8 link, removed on exit"
+else echo "FAIL  a key under another name: $seen"; fail=1; fi
+# Control: a key already named AuthKey_<id>.p8 is passed as it is, with no link made (and so nothing removed).
+seen=$(keyrun "$work/keys/AuthKey_TESTKEY123.p8")
+if printf '%s\n' "$seen" | grep -qx "path=$work/keys/AuthKey_TESTKEY123.p8" && printf '%s\n' "$seen" | grep -qx 'link=no' \
+  && printf '%s\n' "$seen" | grep -qx 'body=KEYBODY-BARE' && printf '%s\n' "$seen" | grep -qx 'after=exists'; then
+  echo "PASS  a key already named AuthKey_<id>.p8 is passed unchanged"
+else echo "FAIL  a key already named AuthKey_<id>.p8: $seen"; fail=1; fi
 [ "$fail" -eq 0 ] && echo "VERDICT: PASS" || echo "VERDICT: FAIL"
 exit "$fail"
