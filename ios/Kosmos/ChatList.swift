@@ -237,7 +237,18 @@ struct ChatList: UIViewRepresentable {
                 // so its later frames, driven by the display, race the overdue lapse check.
                 let y = max(-list.adjustedContentInset.top, list.contentOffset.y - list.bounds.height * 0.8)
                 list.setContentOffset(CGPoint(x: 0, y: y), animated: true)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { Thread.sleep(forTimeInterval: 0.6) }
+                // kosmos#9726: the stall starts once the scroll has moved, not at a fixed 0.08 s. A first frame later than
+                // that (a slow CI simulator) put the stall before the scroll's first move, which then came more than
+                // personScrollAsk after the ask: no window opened and the list was held at the end (moved 0, window false),
+                // so the test never reached the race it records. Looked for every 20 ms, for at most 1 s.
+                func stallOnceMoved(_ tries: Int) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak list] in
+                        guard let list else { return }
+                        if list.contentOffset.y != y0 || tries >= 50 { Thread.sleep(forTimeInterval: 0.6); return }
+                        stallOnceMoved(tries + 1)
+                    }
+                }
+                stallOnceMoved(1)
             case "jump":
                 let y = max(-list.adjustedContentInset.top, list.contentOffset.y - list.bounds.height * 0.8)
                 list.setContentOffset(CGPoint(x: 0, y: y), animated: true)
