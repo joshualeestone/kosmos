@@ -8969,7 +8969,7 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     }
     const reentry = under
       ? { state: under.state, confidence: CONFIDENCE.SCRAPED, because: under.because }
-      : { ...scraped, state: STATE.UNKNOWN, confidence: CONFIDENCE.NONE };
+      : { ...scraped, state: STATE.UNKNOWN, confidence: CONFIDENCE.NONE, reason: null };   // #9701: no screen code on an unknown
     const answer = reconcileReport(reported, reentry, nowMs, liveAuth, disruptionRec, codexLiveAuth, activity, runner);
     return { ...answer, conflict: 'its screen shows an old Claude sign-in rejection, but the account sign-in is currently valid, so the rejection is stale' };
   }
