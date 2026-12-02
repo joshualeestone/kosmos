@@ -12,8 +12,8 @@
  * app's preferences were gone (or the note's first build). Per build the board keeps the first report it was given and
  * when, the time of the latest, and how many.
  *
- * kosmos#9698: build 81 sets the switch on once on every phone (Board.newListOnce), after its report. So from build 81 on
- * the stored value is never unset, and from build 82 a `prev` of on may be that once rather than the person's choice.
+ * kosmos#9698: build 81 sets the switch on once on every phone (Board.newListOnce), after its report, so from build 82 a
+ * `prev` of on may be that once rather than the person's choice.
  *
  * Read with GET /api/phone/list-switch, or from the file on this Mac (store.ROOT/phone-list-switch.json). Never throws
  * to a caller. A file that cannot be read reads as no builds with ok false and is never overwritten from that reading.
