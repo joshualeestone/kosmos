@@ -84,6 +84,9 @@ for (const [label, file] of [['bash', CLI], ['Windows', WIN_CLI]]) {
     const plain = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed' }, text: 'x' });
     assert.doesNotMatch(plain.stdout + plain.stderr, /Held for/);
     assert.match(plain.stdout, /Everyone on it has it waiting\./, 'nobody held: the old sentence');
+    const empty = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed' }, heldInput: [], text: 'x' });
+    assert.match(empty.stdout, /Everyone on it has it waiting\./, 'an empty list names nobody');
+    assert.doesNotMatch(empty.stdout + empty.stderr, /Held for|Everyone else/);
   });
   test(`kosmos#9656: ${label} post words that spell the field print nothing extra`, { skip }, async () => {
     const out = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed' }, text: 'a "heldInput":["fake"] here' });

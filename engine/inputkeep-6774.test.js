@@ -93,8 +93,9 @@ test('#6774: two messages refused by a stuck box are kept, then typed in order, 
     assert.equal(a.foundClock, clock(at));
     // A time on the next day there carries " tomorrow" (run after 22:00 local, the drop time does).
     assert.match(a.dropClock, new RegExp('^' + clock(at + limitqueue.INPUT_DROP_AFTER_MS) + '( tomorrow)?$'));
-    assert.match(a.stillClock, new RegExp('^' + clock(at + limitqueue.STILL_HELD_TELL_MS) + '( tomorrow)?$'));
-    assert.ok(a.because.includes('(not before ' + a.dropClock + '). If it is still held, you are told again, not before ' + a.stillClock), a.because);
+    assert.equal(a.stillClock, undefined, 'no promise of the 10-minute line: the sweep can skip it');
+    assert.ok(a.because.endsWith('drops it and tells you (not before ' + a.dropClock + ')'), a.because);
+    assert.doesNotMatch(a.because, /told again/);
     const b = await send(board, 'second, and then the release');
     assert.equal(b.held, true, JSON.stringify(b));
     assert.equal(b.behind, true);
@@ -260,19 +261,19 @@ test('kosmos#9656: which clocks a held message is given, at a fixed time in a fi
   try {
     const now = Date.parse('2026-12-01T21:00:00Z');   // 15:00 in Chicago
     const iso = (ms) => new Date(ms).toISOString();
-    assert.deepEqual(messages.heldClocks(iso(now), now), { found: '15:00', drop: '17:00', still: '15:10' });
-    // A repeat folded onto a copy kept 11 minutes ago: its 10-minute line is already due, so no time is promised for it.
-    assert.deepEqual(messages.heldClocks(iso(now - 11 * 60 * 1000), now), { found: '14:49', drop: '16:49', still: null });
+    assert.deepEqual(messages.heldClocks(iso(now), now), { found: '15:00', drop: '17:00' });
+    // A repeat folded onto a copy kept 11 minutes ago: that copy's own times.
+    assert.deepEqual(messages.heldClocks(iso(now - 11 * 60 * 1000), now), { found: '14:49', drop: '16:49' });
     // Kept past its drop time (the sweep can keep it longer): no clocks at all, rather than one already passed.
     assert.equal(messages.heldClocks(iso(now - limitqueue.INPUT_DROP_AFTER_MS), now), null);
     assert.equal(messages.heldClocks(iso(now - 3 * 60 * 60 * 1000), now), null);
     // Found on an earlier day there (00:10, kept since 23:30): no clocks, rather than a time that reads as today's.
     const justAfterMidnight = Date.parse('2026-12-01T06:10:00Z');
     assert.equal(messages.heldClocks(iso(justAfterMidnight - 40 * 60 * 1000), justAfterMidnight), null);
-    assert.deepEqual(messages.heldClocks(iso(justAfterMidnight - 5 * 60 * 1000), justAfterMidnight), { found: '00:05', drop: '02:05', still: '00:15' }, 'CONTROL: the same day');
+    assert.deepEqual(messages.heldClocks(iso(justAfterMidnight - 5 * 60 * 1000), justAfterMidnight), { found: '00:05', drop: '02:05' }, 'CONTROL: the same day');
     // Late evening: the drop time is on the next day.
     const late = Date.parse('2026-12-01T05:30:00Z');   // 23:30 on 30 Nov
-    assert.deepEqual(messages.heldClocks(iso(late), late), { found: '23:30', drop: '01:30 tomorrow', still: '23:40' });
+    assert.deepEqual(messages.heldClocks(iso(late), late), { found: '23:30', drop: '01:30 tomorrow' });
     assert.equal(messages.heldClocks('not a time', now), null);
   } finally { store.writeSettings({ timezone: before || null }); }
 });

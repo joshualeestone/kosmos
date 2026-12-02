@@ -2081,8 +2081,8 @@ function heldClock(ms, zone, now) {
   return roomClock(iso, zone) + (day && today && day !== today && ms > now ? ' tomorrow' : '');
 }
 /* kosmos#9656: a message held on its recipient's input box gives, at once, clock times from the message's own time:
-   when Kosmos found the box full, and the earliest times of the drop and of the "still held" line (limitqueue's sweep
-   decides the real ones, which can be later). null, and the words read as before, when the time cannot be read, when
+   when Kosmos found the box full, and the earliest time of the drop (limitqueue's sweep decides the real one, which can
+   be later). null, and the words read as before, when the time cannot be read, when
    its drop time has already passed (a repeat folded onto a copy kept longer), or when it is on an earlier day there.
    `now` is for tests. */
 function heldClocks(at, now) {
@@ -2095,9 +2095,8 @@ function heldClocks(at, now) {
   const dayOf = (ms) => roomDay(new Date(ms).toISOString(), zone, now);
   if (!dayOf(t) || dayOf(t) !== dayOf(now)) return null;
   const clock = (ms) => heldClock(ms, zone, now);
-  // A repeat of a message kept earlier (its own time) whose 10-minute line is already due or past: no "told again at".
-  const out = { found: clock(t), drop: clock(t + lq.INPUT_DROP_AFTER_MS), still: t + lq.STILL_HELD_TELL_MS > now ? clock(t + lq.STILL_HELD_TELL_MS) : null };
-  return Object.values(out).some((v) => typeof v === 'string' && v.startsWith('--:--')) ? null : out;
+  const out = { found: clock(t), drop: clock(t + lq.INPUT_DROP_AFTER_MS) };
+  return Object.values(out).some((v) => v.startsWith('--:--')) ? null : out;
 }
 /* #6774: `more.input`, kept because its input box held text not yet sent; `more.behindInput`, kept behind messages any
    of which were kept for that reason (so the sentence names the real one). */
@@ -2113,12 +2112,12 @@ function heldReceipt(toName, id, at, heldUntil, duplicate, behind, signin, more)
         + (more.behindInput === true && more.task !== true ? ', or, after 2 hours with the box still full, drops it and tells you' : '')   // kosmos#7936 review 1
       : input ? 'held: ' + toName + "'s input box holds text not yet sent" + (clocks ? ' (found full at ' + clocks.found + ')' : '')
         + '; Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you'
-        + (clocks ? ' (not before ' + clocks.drop + ')' + (clocks.still ? '. If it is still held, you are told again, not before ' + clocks.still : '') : '')   // #6774, #7936, kosmos#9656
+        + (clocks ? ' (not before ' + clocks.drop + ')' : '')   // #6774, #7936, kosmos#9656
       : signin ? 'held: ' + toName + ' is signed out; Kosmos types it once it is signed in again'   // #5948
       : 'held: ' + toName + ' is out of usage' + (heldUntil ? ' until ' + heldUntil : '') + '; Kosmos types it after the reset',
     ...(!behind && signin ? { heldFor: 'signin' } : {}),
     ...(input ? { heldFor: 'input' } : {}),
-    ...(clocks ? { foundClock: clocks.found, dropClock: clocks.drop, ...(clocks.still ? { stillClock: clocks.still } : {}) } : {}),   // kosmos#9656
+    ...(clocks ? { foundClock: clocks.found, dropClock: clocks.drop } : {}),   // kosmos#9656
     ...(behind && more.behindInput === true ? { behindFor: 'input' } : {}),
     ...(behind ? { behind: true } : {}),
     ...(duplicate ? { duplicate: true } : {}),

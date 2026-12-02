@@ -3229,9 +3229,8 @@ cmd_msg() {
           # kosmos#9656: the clock times the board sends (an older board sends none: the words read as before).
           _hf=$(printf '%s' "$body" | sed -n 's/.*"foundClock":"\([0-9][0-9]:[0-9][0-9]\)".*/\1/p') || true
           _hd=$(printf '%s' "$body" | sed -n 's/.*"dropClock":"\([0-9][0-9]:[0-9][0-9]\( tomorrow\)\{0,1\}\)".*/\1/p') || true
-          _hs=$(printf '%s' "$body" | sed -n 's/.*"stillClock":"\([0-9][0-9]:[0-9][0-9]\( tomorrow\)\{0,1\}\)".*/\1/p') || true
           if [ -n "$_hf" ] && [ -n "$_hd" ]; then
-            say "Held for $to: its input box holds text not yet sent (found full at $_hf). Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you (not before $_hd)${_hs:+. If it is still held, you are told again, not before $_hs}; do not re-send."
+            say "Held for $to: its input box holds text not yet sent (found full at $_hf). Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you (not before $_hd); do not re-send."
           else say "Held for $to: its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send."; fi ;;
         *'"heldFor":"signin"'*|*'"heldFor": "signin"'*) say "Held for $to: it is signed out. Kosmos types it once it is signed in again; do not re-send." ;;   # #5948
         *)
@@ -3874,7 +3873,7 @@ cmd_post() {
           else say "Posted to $project. It reached only the members it addresses; the others can read it in the room. $_hint"; fi ;;
         *) case "$body" in
              *'"duplicate":true'*) say "Posted to $project. Everyone on it has it waiting (it had arrived the first time; it was not posted twice)." ;;
-             *'"heldInput":['*) say "Posted to $project. Everyone else on it has it waiting." ;;   # kosmos#9656: the held ones are named below
+             *'"heldInput":["'*) say "Posted to $project. Everyone else on it has it waiting." ;;   # kosmos#9656: the held ones are named below
              *) say "Posted to $project. Everyone on it has it waiting." ;;
            esac ;;
       esac
