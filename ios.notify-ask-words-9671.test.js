@@ -29,3 +29,12 @@ test('the old words are gone from the iPhone app', () => {
     assert.ok(!/Get a buzz when an agent needs you|asks you something or needs your permission/.test(s), f + ' still has the old words');
   }
 });
+
+test('the board\'s main phone-notifications switch says Josh\'s words (second change, 12-01 20:13)', () => {
+  const page = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const row = page.slice(page.indexOf('id="phone-notify-row"'), page.indexOf('id="phone-notify-toggle"'));
+  assert.ok(row.length > 0 && row.length < 2000, 'PRE-CONTROL: the board\'s switch row was found');
+  assert.ok(row.includes('<b>Agent Notifications</b>'), 'the label: ' + row);
+  assert.ok(row.includes('>Kosmos will notify you when an agent sends you a message or needs something from you. '), 'the line: ' + row);
+  assert.ok(!/Buzz my phone|never what they said/.test(row), 'the old words are gone: ' + row);
+});
