@@ -10,7 +10,8 @@ gate and had no such gap.
 
 ## Call
 After the file-by-file path dismisses every failing node file, `kosmos_shell_part_rerun_verdict` runs
-`KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1 bash tools/run-tests.sh` in the repo, and the cut goes on only on a
+`KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1 KOSMOS_SHELL_PARALLEL=1 bash tools/run-tests.sh` in the repo (one shard,
+pinned in the command rather than inherited from the cut's export), and the cut goes on only on a
 green. Attempts come from KOSMOS_SUITE_RERUN_MAX (default 1), the existing operator setting for the whole-gate rerun.
 A node file that stays red aborts first, so a lost cut does not also spend the shell part's time.
 The command has a test seam, KOSMOS_SHELL_RERUN_CMD, which release.sh refuses in a cut like KOSMOS_SUITE_RERUN_CMD

@@ -353,11 +353,11 @@ if out="$(env -u KOSMOS_SUITE_RERUN_MAX KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SHELL_
 stub="$WORK/stub"; mkdir -p "$stub/tools"; cp "$WORK/pass.test.js" "$stub/pass.test.js"
 # The stub's shell-shard lists 3 commands for `list 1 1`, so the proof the guard wants is "all 3 passed".
 printf '%s\n' "if (process.argv[2] === 'list') console.log('a\\nb\\nc');" > "$stub/tools/shell-shard.js"
-printf '%s\n' 'echo "${KOSMOS_TEST_PART:-unset} ${KOSMOS_TEST_PART_LOCAL:-unset} $#" > "$(dirname "$0")/../seen"' 'echo "shell-shard 1/1: all 3 passed"' > "$stub/tools/run-tests.sh"
+printf '%s\n' 'echo "${KOSMOS_TEST_PART:-unset} ${KOSMOS_TEST_PART_LOCAL:-unset} ${KOSMOS_SHELL_PARALLEL:-unset} $#" > "$(dirname "$0")/../seen"' 'echo "shell-shard 1/1: all 3 passed"' > "$stub/tools/run-tests.sh"
 log_stub="$WORK/log-stub"; report "$log_stub" 1 0 stub/pass.test.js
-if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 0 ] && [ "$(cat "$stub/seen" 2>/dev/null)" = "shell 1 0" ] \
-  && ok "#9713 the default shell-part command is run-tests.sh with KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1, no arguments" \
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD KOSMOS_SHELL_PARALLEL=4 bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 0 ] && [ "$(cat "$stub/seen" 2>/dev/null)" = "shell 1 1 0" ] \
+  && ok "#9713 the default shell-part command is run-tests.sh with KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1 KOSMOS_SHELL_PARALLEL=1, no arguments" \
   || bad "#9713 default command wrong (rc=$rc, saw [$(cat "$stub/seen" 2>/dev/null)]): $out"
 # The shell part's output is kept beside the suite log, since the suite log has none of it, and the abort names it.
 log_out="$WORK/log-out"; report "$log_out" 1 0 pass.test.js
