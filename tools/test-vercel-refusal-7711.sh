@@ -58,7 +58,7 @@ landed() { return 0; }; hook() { echo x >> "$T/hooked"; }; rm -f "$T/hooked"
 KOSMOS_VERCEL_LANDED_IF=landed KOSMOS_VERCEL_BEFORE_RETRY=hook; run netfail ok; ok "a failed try that is served is not deployed again (kosmos#9685)" "$rc $deploys $([ -f "$T/hooked" ] && echo hooked || echo none)" "1 1 none"
 landed() { return 1; }; run netfail ok; ok "CONTROL: one that is not served is tried again" "$rc $deploys" "0 2"
 unset KOSMOS_VERCEL_LANDED_IF KOSMOS_VERCEL_BEFORE_RETRY
-# The hook runs before each retry, not before the first try, and may stop the cut.
+# The hook runs before each retry, not before the first try; a refusal ends the retries, not the cut (kosmos#9685).
 hook() { echo x >> "$T/hooked"; }; rm -f "$T/hooked"; KOSMOS_VERCEL_BEFORE_RETRY=hook; run refuse refuse ok; ok "the hook runs before each retry" "$(wc -l < "$T/hooked" | tr -d ' ')" 2
 hook() { echo FROZEN; exit 3; }; printf 'refuse\nok\n' > "$T/script"; rm -f "$T/calls"; out=$(site_vercel_deploy "$T/site" once 2>&1; echo "after rc=$?"); ok "a hook that exits stops the retries, returns the failed try's code, and the caller goes on to its own failure path (kosmos#9685)" "$(grep -c '^deploy' "$T/calls") $(printf '%s' "$out" | grep -c 'FROZEN') $(printf '%s' "$out" | grep -o 'after rc=[0-9]*')" "1 1 after rc=1"
 hook() { exit 1; }; printf 'refuse\nok\n' > "$T/script"; rm -f "$T/calls"; site_vercel_deploy "$T/site" once >/dev/null 2>&1; ok "and it says so to the caller in SITE_VERCEL_RETRY_REFUSED (kosmos#9685)" "${SITE_VERCEL_RETRY_REFUSED:-empty}" 1
