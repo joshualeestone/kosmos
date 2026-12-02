@@ -41,8 +41,9 @@ out="$(run 0 0 0 1)"
 [ "$out" = "NODE_STATUS=0
 checked" ] && pass "both guards green: the record says checked and nothing else" || bad "both green: [$out]"
 
-out="$(run 1 1 0 1)"
-case "$out" in "NODE_STATUS=1
+# Node's status is 3, not the 1 a guard folds in, so this arm sees an overwrite.
+out="$(run 3 1 0 1)"
+case "$out" in "NODE_STATUS=3
 checked
 red #3011 "*) pass "node red AND #3011 red: the exit stays node's, and the record names #3011" ;; *) bad "node red + #3011: [$out]" ;; esac
 
