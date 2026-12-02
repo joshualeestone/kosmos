@@ -341,9 +341,11 @@ attempt() {
   # kosmos#9679: a visit below can show this connector is up, so the session page must not already be answering before
   # it starts (the relay still serving the last attempt's tunnel). Wait up to 10 s for it to go; past that this run
   # cannot tell one connector from another.
-  local gone=""
+  local gone="" waited=""
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if visit "$WORK/a$N/before.html" 5 && [ "$VCODE" = 200 ] && grep -q '<title>Kosmos+</title>' "$WORK/a$N/before.html"; then
+      [ -n "$waited" ] || say "  a session page was answering before this connector started; waiting for it to go"
+      waited=1
       sleep 1
     else gone=1; break; fi
   done

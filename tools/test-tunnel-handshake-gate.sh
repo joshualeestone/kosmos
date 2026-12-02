@@ -94,7 +94,8 @@ state=""; while [ $# -gt 0 ]; do [ "$1" = --state-dir ] && state="$2"; shift; do
 n=$(( $(cat "$STUB_MODE_FILE.n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STUB_MODE_FILE.n"
 mode="$(sed -n "${n}p" "$STUB_MODE_FILE")"; [ -n "$mode" ] || mode="$(tail -1 "$STUB_MODE_FILE")"
 hold() { exec -a "kosmos-gate-stub-$STUB_TAG" sleep 60; }
-up() { echo "$1 $$" > "$STUB_PAGE_FILE"; echo "2026-09-28T01:21:47Z  INFO kosmos_tunnel_client::session: tunnel up relay=x hostname=y"; }
+page() { echo "$1 $$" > "$STUB_PAGE_FILE.$$" && mv -f "$STUB_PAGE_FILE.$$" "$STUB_PAGE_FILE"; }   # whole, never half-written
+up() { page "$1"; echo "2026-09-28T01:21:47Z  INFO kosmos_tunnel_client::session: tunnel up relay=x hostname=y"; }
 case "$mode" in
   up)       up ok; hold ;;
   wrong)    up wrong; hold ;;
@@ -114,8 +115,8 @@ case "$mode" in
   silent)   hold ;;
   # kosmos#9679: a connector built with relay #889 prints no "tunnel up" line. quietup serves the session page;
   # quietwrong serves another page, so no visit proves it up.
-  quietup)  echo "ok $$" > "$STUB_PAGE_FILE"; hold ;;
-  quietwrong) echo "wrong $$" > "$STUB_PAGE_FILE"; hold ;;
+  quietup)  page ok; hold ;;
+  quietwrong) page wrong; hold ;;
 esac
 STUB
 chmod +x "$W/stub-tunnel"
@@ -175,11 +176,12 @@ run_linger() {  # <seconds the page outlives its writer> <want exit> <want text>
   out=$(TMPDIR="$GT" STUB_TAG="$TAG" STUB_PAGE_FILE="$W/mode" bash "$GATE" --tunnel "$W/cand-tunnel" --control-tunnel "$W/control-tunnel" \
         --state-dir "$W/state" --coordinator "https://127.0.0.1:$PORT" --relay "127.0.0.1:$PORT" \
         --visit-resolve "$HOST:$PORT:127.0.0.1" --visitor-ca "$W/ca.pem" --timeout 6 2>&1); rc=$?
-  if [ "$rc" -eq "$2" ] && printf '%s' "$out" | grep -qF -- "$3"; then pass=$((pass + 1)); echo "  ok    $4"
+  # A PASS here must be the candidate's FIRST attempt (the page went, then this connector served it), never a RETRY.
+  if [ "$rc" -eq "$2" ] && printf '%s' "$out" | grep -qF -- "$3" && { [ "$2" != 0 ] || ! printf '%s' "$out" | grep -q RETRY; }; then pass=$((pass + 1)); echo "  ok    $4"
   else fail=$((fail + 1)); echo "  FAIL  $4: exit $rc (wanted $2)"; printf '%s\n' "$out" | sed 's/^/        /'; fi
   kill "$LINGER" 2>/dev/null; wait "$LINGER" 2>/dev/null; }
 run_linger 60 2 "already answering before this connector started" "a page already answering throughout -> CANNOT TELL"
-run_linger 3  0 "tunnel-gate: PASS" "a page that goes within the wait -> the gate waits, then PASS"
+run_linger 5  0 "waiting for it to go" "a page that goes within the wait -> the gate waits, then PASS"
 # The deadline path WITH an ended session (the connector keeps retrying, as the real one does):
 run "a ticket failure that keeps retrying -> FAIL at ticket, at the deadline" 1 "no relay ticket within 3s" "ticketh" "up" --timeout 3
 run "a different page, control passes -> FAIL at serve"              1 "not the connector's session page"   "wrong"         "up"
