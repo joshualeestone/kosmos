@@ -6567,7 +6567,8 @@ const REMOTE_STEP_UP_STARTING = Object.freeze({
    - a full sign-in names its device, which must be on this computer's list (a list that cannot be read refuses). A full
      sign-in that names none is refused, never read as a window from another computer.
    - a window from another computer (the gate's session id, no sign-in of its own) is named by no device in kosmos-relay's
-     proxy.rs, and reads as "another of your computers".
+     proxy.rs, and reads as "another of your computers". No list check is possible for it: it rests on the gate (a ticket
+     only another of the account's computers can mint) and on the second step typed on this page.
    - never the device being allowed (a waiting device has no session to ask with; this is the second lock).
    - a phone or browser row must carry a code, and shown_code must equal it. This guards a stale sheet only (the page
      sends the code from the same list read here); the real check is the person comparing it with the new device. A
@@ -6591,7 +6592,7 @@ async function remoteAllowCheck(headers, id, body, caps) {
   const raw = headers && headers['x-kosmos-session-device'];
   if (raw !== undefined && !(typeof raw === 'string' && REMOTE_ALLOW_DEVICE.test(raw))) return { refuse: REMOTE_ALLOW_WORDS.unnamed, status: 403 };
   const device = raw || null;
-  const signedIn = headers['x-kosmos-session-second'] === '1';
+  const signedIn = remoteSessionHeaders(headers).second;
   // No device named: only a window from another computer (the gate's session id, no sign-in of its own) may go on.
   if (!device && (signedIn || !stepup.sessionOf(headers))) return { refuse: REMOTE_ALLOW_WORDS.unnamed, status: 403 };
   if (device && device === id) return { refuse: REMOTE_ALLOW_WORDS.self, status: 403 };
@@ -15327,7 +15328,8 @@ const server = http.createServer(async (req, res) => {
         if (allowedFrom) {
           // kosmos#9667: in this computer's log, and noted for the Devices list ("allowed from").
           process.stderr.write('kosmos+: ' + id + ' was allowed from a remote session: ' + JSON.stringify(allowedFrom.name) + (allowedFrom.device ? ' (' + allowedFrom.device + ')' : '') + '\n');
-          remote.noteAllowedFrom(id, allowedFrom.name);
+          // The allow has happened: a note that cannot be saved must not turn this answer into a failure.
+          try { remote.noteAllowedFrom(id, allowedFrom.name); } catch (e) { process.stderr.write('kosmos+: could not note where ' + id + ' was allowed from: ' + String(e && e.message) + '\n'); }
         }
         sendJson(res, 200, { ok: true, ...(got.data || {}) });
       })

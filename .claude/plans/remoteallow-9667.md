@@ -38,8 +38,15 @@ through a sign-in for every Allow, against the ruling.
 
 ## Weakest premise
 
-That Kosmos+ admits a remote session only for a device that is allowed. The list check here covers a browser sign-in (the
-gate names its device), not a window from another computer (the gate names no device for it).
+Two, both about kosmos-relay, which this repo cannot test:
+
+1. That Kosmos+ admits a remote session only for a device that is allowed. The list check here covers a browser sign-in
+   (the gate names its device), not a window from another computer (the gate names no device for it; that arm rests on
+   the ticket and the second step typed on the page).
+2. That a connector listing `session-id` strips a visitor's copy of `x-kosmos-session-device`. Read on kosmos-relay
+   origin/main 2026-12-01: proxy.rs drops visitor copies of it (the #7285 commit cb6d6dcb7, 2026-10-26) a month before
+   `session-id` was first listed (54cd5250b, 2026-11-30). If it failed, a full-session holder could name another listed
+   device: the "allowed from" label could be forged, and the list check would pass for a device it should not.
 
 ## Out of scope
 
