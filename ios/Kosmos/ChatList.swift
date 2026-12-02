@@ -211,6 +211,12 @@ struct ChatList: UIViewRepresentable {
             // kosmos#8221 (CI flake, 11-12): whether the newest message is on screen at this moment, a fact of where the list
             // is (atEnd is what the list means to do). The check reads it when its first look comes after this action.
             let wasAtEnd = atEnd, newestWasShown = newestOnScreen(), y0 = list.contentOffset.y
+            // kosmos#9726: where an up scroll would go and the list's state as the scroll is asked for. A CI run read "pins 0,
+            // moved 0, window false": the list never left the end at all (a scroll that moved, then was put back, counts a
+            // pin), so either the scroll had nowhere to go (target equal to y0: no height, or already at the top), or it was
+            // asked of a list not on screen. These tell the two apart at the next sighting.
+            let target = max(-list.adjustedContentInset.top, y0 - list.bounds.height * 0.8)
+            let shape = "y0 \(Int(y0)), target \(Int(target)), height \(Int(list.bounds.height)), content \(Int(list.contentSize.height)), onscreen \(list.window != nil)"
             let watch: TimeInterval = mode == "stalled" ? 4.0 : mode == "stalledAnimated" ? 2.5 : mode == "stepped" ? 3.0 : 1.5   // kosmos#8442: a stall of 0.6 s, watched 1 s longer
             debugPins = 0
             debugWindowOpened = false
@@ -238,18 +244,7 @@ struct ChatList: UIViewRepresentable {
                 // so its later frames, driven by the display, race the overdue lapse check.
                 let y = max(-list.adjustedContentInset.top, list.contentOffset.y - list.bounds.height * 0.8)
                 list.setContentOffset(CGPoint(x: 0, y: y), animated: true)
-                // kosmos#9726: the stall starts once the scroll has moved, not at a fixed 0.08 s. A first frame later than
-                // that (a slow CI simulator) put the stall before the scroll's first move, which then came more than
-                // personScrollAsk after the ask: no window opened and the list was held at the end (moved 0, window false),
-                // so the test never reached the race it records. Looked for every 20 ms, for at most 1 s.
-                func stallOnceMoved(_ tries: Int) {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak list] in
-                        guard let list else { return }
-                        if list.contentOffset.y != y0 || tries >= 50 { Thread.sleep(forTimeInterval: 0.6); return }
-                        stallOnceMoved(tries + 1)
-                    }
-                }
-                stallOnceMoved(1)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { Thread.sleep(forTimeInterval: 0.6) }
             case "jump":
                 let y = max(-list.adjustedContentInset.top, list.contentOffset.y - list.bounds.height * 0.8)
                 list.setContentOffset(CGPoint(x: 0, y: y), animated: true)
@@ -261,7 +256,7 @@ struct ChatList: UIViewRepresentable {
             ChatView.trace("uikit list: debug accessibility scroll up, from the end \(wasAtEnd)", ring: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { [weak self] in
                 guard let self, let list = self.list else { return }
-                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), newest shown \(newestWasShown), from the end \(wasAtEnd)")
+                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), newest shown \(newestWasShown), from the end \(wasAtEnd)")
             }
         }
 

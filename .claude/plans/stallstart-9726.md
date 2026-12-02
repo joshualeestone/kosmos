@@ -1,29 +1,28 @@
-# stallstart-9726: the animated stalled scroll's stall starts after the scroll's first move (kosmos#9726)
+# stallstart-9726: the a11y scroll sample reports why a scroll did not run (kosmos#9726)
 
 ## Finding
-`A11yScrollUITests.testRecordOnlyWithoutTheStallGraceAnAnimatedStalledScroll` failed twice on one CI job with
-`moved 0, window false, dragged false`: the scroll never ran.
+On one CI job, `A11yScrollUITests.testRecordOnlyWithoutTheStallGraceAnAnimatedStalledScroll` failed twice with
+`pins 0, at end true, moved 0, window false, dragged false, short 0`. The scroll never ran.
 
-The cause is in the sample harness, `ChatList.sampleA11yScroll`, mode "stalledAnimated":
-- It asks for the scroll (personScrolls), starts an animated setContentOffset, and holds the main thread 0.6 s at a
-  fixed 0.08 s.
-- The list takes a fingerless scroll as the person's only if its first move comes within personScrollAsk (0.5 s) of
-  the ask (ChatList.swift, the `CACurrentMediaTime() - personAskedAt < ChatList.personScrollAsk` test in scrollViewDidScroll).
-- If the animation's first frame comes after 0.08 s (a slow CI simulator), the stall comes first. The first move then
-  lands about 0.68 s after the ask, no window opens, and the list keeps the reader at the end: exactly the failure line.
+## A diagnosis I made and withdrew (review round 1)
+My first reading was this: the harness's fixed 0.08 s stall came before the animation's first frame, so the first move
+came more than personScrollAsk (0.5 s) after the ask and no window opened.
 
-Its sibling with the stall grace runs the same race, and passed in the same job by timing.
+That cannot produce "pins 0". pin() counts every time it moves the list back while the sample is watched. Any move up
+that was then held at the end would read pins 1 or more, which is what the without-the-fix control relies on. So the
+list never left the end at all.
+
+## What fits "pins 0, moved 0, short 0" (unproven)
+- The scroll had nowhere to go: its target equalled y0, because the list had no height yet or was already at the top.
+- The scroll was asked of a list that was not on screen, for example a list made again during a slow launch (each
+  iteration took about 25 s), with sampleA11yDone being static.
 
 ## Change
-The stall starts once the list has moved from where the scroll began. The harness checks every 20 ms, for at most 1 s,
-then stalls anyway. The test then reaches the question it records: whether the display's later frames or the overdue
-lapse check run first. Test-only code (#if DEBUG); no product behaviour changes.
-
-## Not changed, noted on the card
-A real stall of more than 0.5 s between a VoiceOver scroll's ask and its first frame would have the same effect for a
-person: their scroll is held at the end. That is a product question, about personScrollAsk, not this flake.
+The sample's report now also carries y0, target, height, content and onscreen, read as the scroll is asked for. The
+next sighting then names its cause. The fields come before "newest shown" and "from the end", which stay last
+(A11yScrollUITests asserts the last word, and UIKitListArm reads "newest shown true"). The test looks words up by key,
+and none of the new keys matches an existing one. No behaviour changes; DEBUG sample code only.
 
 ## Weakest premise
-That the first frame came after 0.08 s on CI. It is inferred from the report (every field reads "never moved") and
-from the code path, not measured on the CI simulator. If the next sighting with this change in still reads moved 0,
-the cause is elsewhere: the scroll not starting at all.
+That one more sighting will come. If it never fails again, this card closes on the instrumented code with the cause
+unknown, and the report says so.
