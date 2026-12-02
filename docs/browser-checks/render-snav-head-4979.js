@@ -100,13 +100,13 @@ async function coverLifted(page, where) {
   }
   const t = await page.evaluate(() => [Math.round(window.__coverPollAt), Math.round(window.__coverGoneAt),
     Math.round((performance.getEntriesByType('navigation')[0] || {}).domInteractive || -1)]).catch(() => null);
-  if (!t) { console.log(`COVER ${where}: cleared, but its times could not be read`); return; }
+  if (!t || !Number.isFinite(t[0]) || !Number.isFinite(t[1])) { console.log(`COVER ${where}: cleared, but its times could not be read`); return; }
   // Past 3.5s after navigation the line is marked SLOW. It does not fail: the hosted runner is slow by nature, and a
   // hard bound there would bring back the red this wait removes. The page's own 3s fallback (setTimeout(revealBoot,
   // 3000)) starts only once its script runs, so the line also gives domInteractive, roughly when that timer was set.
-  const slow = t[1] > 3500 ? ` SLOW (past 3.5s after navigation; the page was interactive at ${t[2]}ms)` : '';
-  console.log(t[0] === t[1] ? `COVER ${where}: #boot-cover already gone when first checked at ${t[1]}ms after navigation${slow}`
-    : `COVER ${where}: #boot-cover cleared at ${t[1]}ms after navigation (checked from ${t[0]}ms)${slow}`);
+  // SLOW only where the poll saw the cover up, so the time is a measured clear; a poll that began late says so.
+  if (t[0] === t[1]) console.log(`COVER ${where}: #boot-cover already gone when first checked at ${t[1]}ms after navigation${t[0] > 3500 ? ' (the poll began late, so this is not a slow clear)' : ''}`);
+  else console.log(`COVER ${where}: #boot-cover cleared at ${t[1]}ms after navigation (checked from ${t[0]}ms)${t[1] > 3500 ? ` SLOW (past 3.5s after navigation; the page was interactive at ${t[2]}ms)` : ''}`);
 }
 
 (async () => {
