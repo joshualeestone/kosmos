@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: statuspoll-9486
-diff_hash: af45ae270d0ef2839908520e30c25b51cd59d180125265775450677039265430
+diff_hash: c0330327e384042e7757122424882fa42ce41dd6fdbfae4bac70d3c4a046c774
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-01T18:31:10Z
+timestamp: 2026-12-02T03:27:37Z
 iterations: 8
 converged: false
 ---
@@ -109,3 +109,6 @@ None.
 - One derivation (rosterOf) for the blocking and unheld reads.
 - The slow-tmux proof has a blocking-read control and a blocking-round mutant; its spin was fixed twice after it first passed against that mutant.
 - Every behaviour added in review has a test and a mutant that fails it.
+
+Rebased onto main 2026-12-01 for Baron's 0.8.42 wave (files it changes moved on main); clean, no conflicts.
+Validation after the rebase: test:pre-pr on 797d1219a8: 1308 tests, 1306 pass, 0 fail (queued turn, rc=0). Proof refreshed 21:27 CST.
