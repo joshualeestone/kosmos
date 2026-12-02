@@ -29,8 +29,10 @@ A cut runs the shell part one command at a time (the command pins KOSMOS_SHELL_P
 per-shard times (19 to 26 min on 12-02) understate it. The bound is a cut suite's whole length, 30 to 36 min (#5907),
 which includes node. Every file-by-file dismissal now holds the box up to that long more.
 Claim renewals: in a parallel cut, 3 and 3b are one step, already about 67 min, and #5134's renewer stops after 12
-renewals (about 2 h) per step. So release.sh re-claims and restarts the renewer just before the rerun, as step() does,
-and the rerun stretch gets its own 2 h: enough for the node reruns plus up to 3 shell-part attempts.
+renewals (about 2 h) per step. So release.sh restarts the renewer just before the rerun
+(`_cut_renew_restart_if_ours`), and the rerun stretch gets its own 2 h. Unlike step(), it re-claims only a claim that is
+still ours or none: a claim another run took while ours had lapsed is left alone and no renewer starts (the rerun's
+run-tests.sh then queues behind it, the safe side). The shell-part budget is held to 3 attempts so it fits those 2 h.
 A red shell part tells the operator to re-cut, not to raise KOSMOS_SUITE_RERUN_MAX. The whole-gate abort still
 suggests KOSMOS_SUITE_RERUN_MAX=3; on a re-cut that also gives this part 3 attempts, which wastes time but can still
 only abort. Like the suite's own shell stage, the part has no time limit (run-tests.sh's file watchdog covers node
@@ -48,7 +50,8 @@ The shell part never ran in the suite, so its red is new information the suite l
 written straight into `<suite log>.shell-part.log` as it runs (so it survives an interrupted cut); the abort names it,
 and release.sh removes it with the log when the cut goes
 on (on an abort it stays, like the log). Because it is removed on a green, the cut-suite-runs audit line now carries
-`route=` (files_then_shell, shell_part_red, whole_gate or other), so a cut's record says whether the shell part ran.
+`route=` (files_then_shell, shell_part_red, whole_gate or node_files), from `kosmos_isolation_rerun_route`, which reads
+the fixed opening line of each rerun function, so a cut's record says whether the shell part ran.
 
 ## Weakest premise
 That the shell part run with KOSMOS_TEST_PART=shell is the same set run-tests.sh would have run after a green node in
@@ -64,7 +67,13 @@ refusal there). A red from contention here aborts (the safe direction) rather th
   but not for the node run that was dismissed.
 
 ## Tests
-`tools/test-cut-rerun-guard.sh`: shell red after dismissal aborts (with a green control), runs in the repo, not run
-after a real node red, not run on the whole-gate path, attempt budget and its default, the default command's
-variables, errexit safety, and release.sh's refusal (exported, empty, clean control). Mutants: dropping the call
-(7 reds), dropping the refusal (2), dropping the part variables (1).
+- `tools/test-cut-rerun-guard.sh`: the shell part's verdicts (red after dismissal aborts with a green control; runs in
+  the repo; not run after a real node red or on the whole-gate path), the proof (exit status first, exact count from
+  shell-shard's list, this attempt's bytes only, empty seam held to it, no count aborts), attempts (2, default 1,
+  more than 3 held to 3), the default command's variables, the kept log, the route for each path from real verdict
+  output, errexit safety, and release.sh's refusal, log removal order and wiring.
+- `tools/test-cut-claim-renew-5134.sh` arms 9 and 10: the mid-step restart replaces the renewer and keeps renewing
+  our claim, and leaves a foreign claim alone with no renewer.
+- Mutants (each by hand: edit, run the test, restore from a copy): dropping the shell-part call, the release.sh
+  refusal, the part variables, the proof check, the byte offset, the exact count, the empty-seam rule, the foreign
+  check, the 3-attempt hold and the route's exit-status split each turned at least one arm red.

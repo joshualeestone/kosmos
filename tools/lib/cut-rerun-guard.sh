@@ -249,7 +249,8 @@ kosmos_isolation_rerun_verdict() {
 # whole gate: the whole gate re-runs node with its file parallelism intact, which is the self-contention the
 # file-by-file path exists to take away, so it would abort cuts the node rerun just proved clean.
 # This is the shell part's FIRST run in the cut, not a rerun of something seen red, so a red here aborts like any red.
-# Attempts: KOSMOS_SUITE_RERUN_MAX (default 1, 1 to 5), the same operator setting as the whole-gate rerun. A cut runs
+# Attempts: KOSMOS_SUITE_RERUN_MAX (default 1; 1 to 5 is read, more than 3 is held to 3), the same operator setting as
+# the whole-gate rerun. A cut runs
 # the shell part one command at a time (release.sh exports KOSMOS_SHELL_PARALLEL=1), so one attempt costs at most a cut
 # suite's length (30 to 36 min, #5907), node included; more than 2 can outlast the step's claim renewals (#5134).
 # Leak guards and browser-check gates run too, but they judge only THIS run, not the node run that was dismissed
@@ -269,6 +270,9 @@ kosmos_shell_part_rerun_verdict() {
     [1-5]) ;;
     *) echo "isolation-rerun: shell-part budget '$max' is not a whole number from 1 to 5; running the shell part once."; max=1 ;;
   esac
+  # At most 3: each attempt can take a suite's length, and the cut's renewals for this stretch last about 2 h (#5134).
+  if [ "$max" -gt 3 ]; then echo "isolation-rerun: shell-part budget $max is more than 3, which would outlast the cut's claim renewals; running it at most 3 times."; max=3; fi
+  echo "isolation-rerun: node was red, so the suite never ran its shell part (test:shell and the gates after it). Running that part now, alone; the cut goes on only if it is green (kosmos#9713)."
   # The log must be a real file: the proof below is read from it.
   if [ -z "$out_log" ]; then
     out_log="$(mktemp "${TMPDIR:-/tmp}/cut-shell-part.XXXXXXXXXX")" || out_log=""
@@ -294,7 +298,6 @@ kosmos_shell_part_rerun_verdict() {
     esac
   fi
   local sleep_s="${KOSMOS_SUITE_RERUN_SLEEP:-5}"
-  echo "isolation-rerun: node was red, so the suite never ran its shell part (test:shell and the gates after it). Running that part now, alone; the cut goes on only if it is green (kosmos#9713)."
   attempt=1
   while [ "$attempt" -le "$max" ]; do
     echo "=== shell part, attempt $attempt/$max ===" >> "$out_log"
@@ -321,4 +324,19 @@ kosmos_shell_part_rerun_verdict() {
   echo "  shell part: red across all $max attempts. It never ran in the suite, so this is its first verdict, and the cut aborts. Its output: $out_log"
   echo "  (If you believe this red was contention, re-cut: the next cut's suite runs the shell part again.)"
   return 1
+}
+
+# kosmos#9713: which route decided a verdict, for release.sh's cut-suite-runs audit line (the shell part's own log is
+# removed on a green, so this is the lasting record of whether it ran). Reads the fixed opening line each rerun function
+# prints before it does anything, so a later line or a file name cannot steer it. $1 = the verdict's output, $2 = its
+# exit status. Prints one of: files_then_shell, shell_part_red, whole_gate, node_files (stopped at the node files or the
+# report, before any shell-part or whole-gate run).
+kosmos_isolation_rerun_route() {
+  local out="$1" rc="$2"
+  case "$out" in
+    *"isolation-rerun: node was red, so the suite never ran its shell part"*)
+      if [ "$rc" -eq 0 ]; then echo files_then_shell; else echo shell_part_red; fi ;;
+    *"isolation-rerun: node named no failing test file"*) echo whole_gate ;;
+    *) echo node_files ;;
+  esac
 }
