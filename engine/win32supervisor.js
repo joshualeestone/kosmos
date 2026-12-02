@@ -1078,14 +1078,6 @@ function superviseStreaming(spec, opts) {
     timer(() => { if (running) startOnce(); }, wait);
   }
 
-  /**
-   * Deliver one message to the agent. The whole point of the design.
-   *
-   * Returns { ok:true } or { ok:false, because } and never throws -- a throw here
-   * would become a 500 where a sentence belongs. `done` gets the same shapes,
-   * plus `unsure:true` when the bytes may have reached the agent anyway, which
-   * `chat.js` reports as unconfirmed rather than could_not.
-   */
   /* kosmos#9649 half 1: tell the new session about the messages the stream says never ran, matched BY KEY (review 1:
      by position, a message answered between two lost ones was named and the lost one left out). Each key at most
      TELLS_PER_MESSAGE times. The line is written UNTRACKED: the stream never counts it as a message, so a death on it
@@ -1112,6 +1104,14 @@ function superviseStreaming(spec, opts) {
       : 'the new session could not be told of ' + what + ' the last one did not run: ' + ((res && res.because) || 'unknown') }), { told: true });
   }
 
+  /**
+   * Deliver one message to the agent. The whole point of the design.
+   *
+   * Returns { ok:true } or { ok:false, because } and never throws -- a throw here
+   * would become a 500 where a sentence belongs. `done` gets the same shapes,
+   * plus `unsure:true` when the bytes may have reached the agent anyway, which
+   * `chat.js` reports as unconfirmed rather than could_not.
+   */
   handle.send = function (text, done) { return send(text, done); };
   function send(text, done, how) {
     const answer = (r) => { if (typeof done === 'function') { try { done(r); } catch { /* the caller's problem, not ours */ } } return r; };
