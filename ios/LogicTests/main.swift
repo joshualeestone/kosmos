@@ -5881,11 +5881,13 @@ check(SignIn.companyNeedsNewerIOS.contains("17.4") && !SignIn.companyNeedsNewerI
 check(SignIn.next(after: .unknown, email: "e").step == .email && SignIn.next(after: .unknown, email: "e").error == SignIn.unknownAnswer, "kosmos#9727: an answer this app does not know says to update")
 // Back, to the step before, never Close; none where a session was issued (Back would sign out) or the address is fixed.
 check(SignIn.back(from: .email, fixedEmail: false) == nil && SignIn.back(from: .done, fixedEmail: false) == nil
-      && SignIn.back(from: .allow(matchCode: "K", hasComputer: true), fixedEmail: false) == nil && SignIn.back(from: .denied(asking: true), fixedEmail: false) == nil,
+      && SignIn.back(from: .allow(matchCode: "K", hasComputer: true), fixedEmail: true) == nil && SignIn.back(from: .denied(asking: true), fixedEmail: true) == nil,
       "kosmos#9727: no Back on the first screen or after a session was issued")
 check(SignIn.back(from: .code(email: "e"), fixedEmail: false) == .email && SignIn.back(from: .password, fixedEmail: false) == .email
       && SignIn.back(from: .newHere, fixedEmail: false) == .email && SignIn.back(from: .stepsSent(email: "e"), fixedEmail: false) == .newHere
       && SignIn.back(from: .companyTerms(email: "e", grant: "g"), fixedEmail: false) == .email
+      && SignIn.back(from: .allow(matchCode: nil, hasComputer: false), fixedEmail: false) == .email
+      && SignIn.back(from: .denied(asking: true), fixedEmail: false) == .email
       && SignIn.back(from: .setupConfirm(token: "t", otpauth: "o", secret: "s"), fixedEmail: false) == .setup(token: "t")
       && SignIn.back(from: .setupTextConfirm(token: "t", sentTo: "x"), fixedEmail: false) == .setupPhone(token: "t"),
       "kosmos#9727: Back goes to the step before")
