@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: twomacs2-9670
-diff_hash: 15f3c369945b8a72cb415084cf5a50f8dbb9d342885973722f1545806ed3d81a
+diff_hash: 7bb087da704b7dc5878c3a1e400016a498c7794bdf80de9baff016283be996b9
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T10:27:12Z
+timestamp: 2026-12-02T11:08:01Z
 iterations: 8
 converged: true
 ---
@@ -133,3 +133,6 @@ Every other WARNING is FIXED in the commit named in its iteration above.
 - Board.settle is a small pure state machine: a late no cannot undo a skip, and an allow always counts (all iterations)
 - The fake-world tests drive the real BoardClient, counting knocks per host; each fix has a mutant control that fails its test (iterations 5 to 8)
 - Accessibility: one element per row, Skip and Ask as separate 44 pt buttons measured in UI tests, the code read a character at a time (all iterations)
+
+### Rebase onto main after #9624 merged (2026-12-02T11:08:01Z)
+The branch was stacked on #9624 (ef3b0ae8b0). After #9624 merged, its 18 commits were moved onto main b0ca1262cb with no conflicts; the code is unchanged and the diff now holds only this card's 12 files. Re-run on head 6632f23b91: 30/30 logic suites, the build, 6/6 UI tests passed (AllowList 2, SettingsComputers 1, TextSetup 3), pre-pr PASSED (77 test files and the gates), VALIDATION rc=0 AUDIT rc=0, tree clean. diff_hash recomputed against the new base.
