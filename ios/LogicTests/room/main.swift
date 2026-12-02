@@ -2378,5 +2378,45 @@ do {
     check(Board.tableCells("|\u{FEFF} a \u{000C}| b |") == ["a", "b"], "#9619: cells trim as the board's trim() does")
 }
 
+// kosmos#9696 (Josh, build 79): a three-column table lost its third column past the bubble's edge. Columns are now
+// narrowed, widest first, to what the bubble can hold, and only a table that cannot fit at the floor scrolls.
+do {
+    let w = Board.tableColumnWidths
+    check(w([50, 80], 200, 72, 300) == [50, 80], "#9696: a table that fits keeps its columns as they are")
+    check(w([500, 40], 200, 72, 1000) == [200, 40], "#9696: the cap still holds when there is room")
+    // The build-79 shape: a short first column, a long prose second, a short third, on a 430 pt phone.
+    let budget = Board.tableBudget(paneWidth: 430)
+    check(abs(budget - 307.4) < 0.001, "#9696: the budget is 0.78 of the pane less 28 pt of padding (\(budget))")
+    let three = w([110, 320, 90], 200, 72, budget)
+    check(three.reduce(0, +) <= budget, "#9696: three columns that did not fit now fit (\(three))")
+    check(three.count == 3 && three[2] == 90, "#9696: the short column keeps its own width; the wide ones give way")
+    check(three[1] < 200 && three[1] >= 72, "#9696: the prose column is narrowed, not dropped")
+    check(w([110, 200, 90], 200, 72, .infinity) == [110, 200, 90], "#9696 control: with no budget the old widths come back")
+    // Too many columns to fit at the floor: every wide one sits at the floor and the table scrolls (its sum is over).
+    let six = w([200, 200, 200, 200, 200, 30], 200, 72, 300)
+    check(six == [72, 72, 72, 72, 72, 30], "#9696: past the floor the columns stop narrowing (\(six))")
+    check(six.reduce(0, +) > 300, "#9696: and that table is wider than the bubble, so it scrolls")
+    check(w([], 200, 72, 300) == [], "#9696: no columns, no widths")
+    check(Board.tableBudget(paneWidth: 10) == 0, "#9696: a pane narrower than the padding gives no budget, never a negative one")
+    // Every case: no column wider than it was, none narrowed below the floor unless it was narrower to begin with, and
+    // the table fits whenever the floor allows it.
+    var seed: UInt64 = 9696
+    func next(_ n: Int) -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double((seed >> 33) % UInt64(n)) }
+    var bad = 0
+    for _ in 0..<500 {
+        let cols = Int(next(7)) + 1
+        let nat = (0..<cols).map { _ in next(400) }
+        let b = next(500) + 1
+        let out = w(nat, 200, 72, b)
+        let capped = nat.map { min(200, $0) }
+        let floorSum = capped.map { min($0, 72) }.reduce(0, +)
+        if out.count != cols { bad += 1; continue }
+        if zip(out, capped).contains(where: { $0.0 > $0.1 }) { bad += 1 }
+        if zip(out, capped).contains(where: { $0.0 < min($0.1, 72) }) { bad += 1 }
+        if floorSum <= b && out.reduce(0, +) > b { bad += 1 }
+    }
+    check(bad == 0, "#9696: 500 random tables: never widened, never under the floor, and fit whenever they can (\(bad) bad)")
+}
+
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
