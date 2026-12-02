@@ -1,0 +1,62 @@
+import XCTest
+
+/// kosmos#9670 (Josh 12-01 20:06): the sign-in's Allow step lists every computer on the account and asks them one by one,
+/// a spinner on the one asked and a check mark as each allows; an offline one is marked and never blocks. Drawn from the
+/// sample list (KOSMOS_SAMPLE_SIGNIN=allowlist, a Debug build): tmnt allowed, 10102026 asked, Studio Mac waiting, Attic
+/// offline. Each appearance keeps a screenshot, for the Mac's request beside it (the shared look, card comment 7332824265).
+final class AllowListUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    private func keep(_ app: XCUIApplication, _ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+
+    private func launch(dark: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["KOSMOS_SAMPLE_SIGNIN"] = "allowlist"
+        app.launchArguments += ["-AppleInterfaceStyle", dark ? "Dark" : "Light"]
+        app.launch()
+        return app
+    }
+
+    func testEveryComputerIsListedAndAskedOneByOne() {
+        for dark in [false, true] {
+            let app = launch(dark: dark)
+            let look = dark ? "dark" : "light"
+            XCTAssertTrue(app.staticTexts["Allow this iPhone"].waitForExistence(timeout: 20), "\(look): the Allow list is not showing")
+            // Found by its identifier: VoiceOver reads the code a character at a time, so its label is not the code.
+            let code = app.staticTexts["allow-code"]
+            XCTAssertTrue(code.exists, "\(look): the code to match is not showing")
+            XCTAssertEqual(code.label, "Code Q R - R X", "\(look): the code is read a character at a time")
+            XCTAssertEqual(app.staticTexts.matching(identifier: "allow-code").count, 1, "\(look): the code shows once, not per computer")
+            // Each row says its own state in words; the words, not the icon, are what is checked.
+            let rows = ["tmnt": "tmnt, Allowed", "10102026": "10102026, Press Allow on 10102026.",
+                        "Studio Mac": "Studio Mac, Waiting", "Attic": "Attic, Offline, ask later"]
+            for (name, said) in rows {
+                let row = app.otherElements["allow-row-\(name)"].exists ? app.otherElements["allow-row-\(name)"] : app.descendants(matching: .any)["allow-row-\(name)"]
+                XCTAssertTrue(row.waitForExistence(timeout: 5), "\(look): no row for \(name)")
+                XCTAssertEqual(row.label, said, "\(look): \(name)'s row says the wrong thing")
+            }
+            // Only the asked computer has Skip, and it is a real target.
+            let skip = app.buttons["allow-skip"]
+            XCTAssertTrue(skip.exists, "\(look): no Skip on the asked computer")
+            XCTAssertEqual(app.buttons.matching(identifier: "allow-skip").count, 1, "\(look): Skip on more than the one being asked")
+            XCTAssertGreaterThanOrEqual(skip.frame.height, 44, "\(look): Skip is under 44 pt tall: \(skip.frame)")
+            // One allowed: Continue is offered as the main button.
+            XCTAssertTrue(app.buttons["Continue"].exists, "\(look): no Continue once a computer allowed")
+            keep(app, "allowlist-" + look)
+
+            skip.tap()
+            let next = app.descendants(matching: .any)["allow-row-Studio Mac"]
+            let moved = NSPredicate(format: "label == %@", "Studio Mac, Press Allow on Studio Mac.")
+            expectation(for: moved, evaluatedWith: next)
+            waitForExpectations(timeout: 5)
+            XCTAssertEqual(app.descendants(matching: .any)["allow-row-10102026"].label, "10102026, Skipped",
+                           "\(look): the skipped computer is not marked Skipped")
+            XCTAssertEqual(app.descendants(matching: .any)["allow-row-Attic"].label, "Attic, Offline, ask later",
+                           "\(look): the offline computer was asked after a Skip")
+            keep(app, "allowlist-after-skip-" + look)
+            app.terminate()
+        }
+    }
+}

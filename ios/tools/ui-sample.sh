@@ -110,6 +110,9 @@ classes="$classes AIPoliciesUITests:1"
 # kosmos#8959 slice D1c1: UpdatesUITests, Settings' Updates row opening the native card, Update asking first in the
 #   page's words, and what it says once updated (1 check; lazy arm only). Its own line, as above.
 classes="$classes UpdatesUITests:1"
+# kosmos#9670: AllowListUITests, the sign-in's Allow list of every computer asked one by one, Skip moving on, an offline
+#   one never asked, light and dark (1 check; no chat list, so this lazy-arm run only). Its own line, as above.
+classes="$classes AllowListUITests:1"
 # kosmos#8959 slice D1c2a: UsageUITests, Settings' Token usage row opening the native figures, the hero, the model
 #   table, By agent and the history (1 check; lazy arm only). Its own line, as above.
 classes="$classes UsageUITests:1"
