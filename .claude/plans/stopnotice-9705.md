@@ -41,7 +41,7 @@ Two halves, one branch.
 - One occurrence.
 
 ## Tests
-- engine/stopnotice-9705.test.js (49): the transitions (up, dead, gone, undecided), each judgement including the pid
+- engine/stopnotice-9705.test.js (59): the transitions (up, dead, gone, undecided), each judgement including the pid
   "came back" rule, the start cap and window, retries with their growing waits and their give-up line, a start that
   brings nothing back, a failed read, a throwing log, the real presence reader's `detail` and `pids` answers (and that
   its other readers get the old answer), the async task forms against the sync ones (sandbox refusal included), and a
@@ -50,7 +50,7 @@ Two halves, one branch.
   signal stops the agent and sets the exit backstop once; a second signal is said and repeats the stop; the signal
   listeners STAY after a stop and only the exit listener comes off; the exit line says its code; on the real process
   the same holds, and the test takes its listeners back off so a runner's SIGTERM still ends it.
-- Every rule has a mutant that turns a test red (77 in all across the rounds; see each round below).
+- Every rule has a mutant that turns a test red (93 in all across the rounds; see each round below).
 
 ## What would change my mind
 Homer finding that the close came from Kosmos itself (an update, a stop path): then that path is recorded as
@@ -179,3 +179,27 @@ a redundant deadline arm (removed: 20 undecided readings always pass the 90 s de
   (a person's or Kosmos's stop switches the task off first; a console close or a stray Ctrl+C is not a stop anyone
   meant). The server pin is a source pin; the tick itself is covered by behaviour tests.
 Mutants after round 6: 5 more, each red.
+
+## Review round 7 (opus, blind, whole branch, probes incl. a 200,000-tick fuzz): 0 BLOCKERs, 4 WARNINGs, 4 NITs
+- W1 (measured) an arrival was dated at the reading that first saw it, up to a tick late, so a restart beginning in that
+  gap counted as come back and the board started the agent during it: an arrival is now dated at the last reading that
+  decided the name was not up (the earliest it can have arrived), kept fresh while the name stays down or gone; a name
+  gone a day is forgotten.
+- W2 (measured) not-back was excused by a change it had already come back from before our start, and the retry took a new
+  time: only a change that began after our start (kept in `expected`) excuses it, and the retry keeps the stop's own time.
+- W3 (reasoned) the needs-you cooldown is shared per agent, so "could not be told" could be false and a stop notice could
+  silence the agent's own buzz: stop notices are their own cooldown class (`stopped` flag, board-side, like `stall`;
+  the payload carries no such field, tested), and the line says "the phone notice was not sent (... or one for this
+  agent went in the last 5 min)". NOT taken: phonenotice.parseId knows only report/reply, so a stop arrives as a plain
+  "needs you"; giving the phone app a stop kind is a phone-side change, a follow-up.
+- W4 a dead record at the board's FIRST reading (it died while the board was down or restarting) is now watched as found
+  down, so the next dead reading is a stop judged like any other (a person's stop switches the task off first; a clean
+  stop removes the record). Only the first reading: a dead record first seen later, never up, is still not a stop.
+  Looks that keep failing are said once at 20 in a row; a good look resets the count.
+- NITs taken: the not-back line gives the real time since the start; a failed change says so; a stop after a change it
+  had come back from says "the Kosmos change on file had already brought it back"; the comment on undecided readings
+  after a start says "of them", not "in a row". NOT taken: the phone names the agent by its key (as before).
+- Also ran the suites that load phonenotify: needsyouack-8024, stallack-7794, secrets.fsync-5434,
+  communitymine-ownerpage-7215, engine.phonenotify-nopush-7448, engine.phonenotify-send-4163, server.phonenotify-718,
+  server.phonenotify-gate-718, web.phone-notify-catalog-6487: all pass.
+Mutants after round 7: 16 more, each red (two first survived and their tests were tightened).

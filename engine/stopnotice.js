@@ -43,6 +43,7 @@ const DISRUPTION_WINDOW_MS = 180 * 1000;
 const RECHECKS = 3;
 /* Readings in a row that cannot decide (its pid alive, its pipe gone) before it is said, once: 5 min. */
 const UNDECIDED_READINGS = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
 /* The waits before each try again after a try that got no start in; past the last, it gives up and tells the person. */
 const RETRY_DELAYS_MS = [0, 60 * 1000, 2 * 60 * 1000, 5 * 60 * 1000];
 
@@ -57,10 +58,16 @@ const CAUSE_WORDS = { restart: 'restart', model: 'model change', provider: 'prov
 function tracker() {
   const seen = new Map();      // name -> { downs, upAt, pid, pidSince }
   const expected = new Map();  // name -> { deadline (ms), nulls }
-  const wentDown = new Set();  // names last DECIDED not up (dead or gone): an up after one is an arrival we saw
+  /* name -> the last reading that DECIDED it was not up (dead or gone). An up after one is an arrival we saw, and that
+     reading is the earliest it can have arrived (round 7: never the reading that first saw it, up to a tick later). */
+  const wentDown = new Map();
+  const goneSince = new Map();  // name -> first reading of its current absence (to forget a removed agent after a day)
+  let readings = 0;
+  let failedLooks = 0;
   function observe(reading, now, pids) {
     const out = { stopped: [], missing: [], undecided: [] };
     if (!(reading instanceof Map)) return out;
+    readings += 1;
     for (const [name, v] of reading) {
       if (v !== true) continue;
       const pid = pids instanceof Map && Number.isInteger(pids.get(name)) ? pids.get(name) : null;
@@ -68,15 +75,15 @@ function tracker() {
       /* When this supervisor arrived, known only when we SAW it arrive: after a reading that decided the name was not up,
          or in place of another supervisor we had seen. Anything else (up at the board's first reading, or first read up
          after only undecided readings) has an unknown start, null: it never counts as having come back from a change. */
-      const arrived = (was && was.pid !== null && was.pid !== pid) || wentDown.has(name);
-      const pidSince = pid === null ? null : (was && was.pid === pid ? was.pidSince : (arrived ? now : null));
+      const arrivedBy = wentDown.has(name) ? wentDown.get(name) : (was && was.pid !== null && was.pid !== pid ? was.upAt : null);
+      const pidSince = pid === null ? null : (was && was.pid === pid ? was.pidSince : arrivedBy);
       seen.set(name, { downs: 0, upAt: now, pid, pidSince });
       wentDown.delete(name);
       expected.delete(name);
     }
     for (const [name, s] of seen) {
       if (!reading.has(name) || reading.get(name) === false) {
-        wentDown.add(name);   // dead or gone while watched (a clean stop removes the record: gone, never dead)
+        wentDown.set(name, now);   // dead or gone while watched (a clean stop removes the record: gone, never dead)
         s.nulls = 0;          // "in a row" means in a row
         if (s.notBefore && now < s.notBefore) continue;   // a try again waits its turn (it already counts as down)
         s.downs += 1;
@@ -93,17 +100,35 @@ function tracker() {
       }
     }
     // a dead record for a name not watched (read dead before ever up, or after its stop): its next up is an arrival
-    for (const [name, v] of reading) if (v === false && !seen.has(name)) wentDown.add(name);
+    for (const [name, v] of reading) {
+      if (v !== false || seen.has(name)) continue;
+      wentDown.set(name, now);
+      /* Round 7: a dead record at the board's FIRST reading (it died while the board was down or restarting) is watched
+         as found down once, so the next reading that still finds it dead is a stop, judged like any other. */
+      if (readings === 1) seen.set(name, { downs: 1, upAt: null, pid: null, pidSince: null, downAt: now });
+    }
+    // still not up (gone, or dead again): its arrival, when it comes, is no earlier than this reading. A name gone for a
+    // day (a removed agent) is forgotten, so this holds only names that can still come back.
+    for (const [name, at] of wentDown) {
+      if (reading.get(name) === false) wentDown.set(name, now);
+      else if (!reading.has(name)) { if (now - (goneSince.get(name) || (goneSince.set(name, now), now)) > DAY_MS) { wentDown.delete(name); goneSince.delete(name); } else wentDown.set(name, now); }
+      else if (reading.get(name) === null && now - at > DAY_MS) wentDown.delete(name);
+      if (reading.has(name)) goneSince.delete(name);
+    }
     for (const [name, e] of expected) {
       /* An undecided reading holds the deadline (its pipe may just be busy), for at most UNDECIDED_READINGS of them. */
       if (reading.get(name) === null && ++e.nulls < UNDECIDED_READINGS) continue;
-      if (now >= e.deadline) { out.missing.push(name); expected.delete(name); }   // UNDECIDED_READINGS in a row (5 min) is past it
+      if (now >= e.deadline) { out.missing.push({ name, startedAt: e.startedAt, firstAt: e.firstAt }); expected.delete(name); }   // UNDECIDED_READINGS (5 min) is past it
     }
     return out;
   }
   return {
     observe,
-    expect: (name, now) => { expected.set(name, { deadline: now + COMEBACK_MS, nulls: 0 }); },
+    /* `now` is when the start returned; `firstAt` the stop's own time, kept if it has to be judged again. */
+    expect: (name, now, firstAt) => { expected.set(name, { deadline: now + COMEBACK_MS, nulls: 0, startedAt: now, firstAt: Number.isFinite(firstAt) ? firstAt : now }); },
+    /* A look that failed (the folder unreadable): returns how many in a row; a good look resets it. */
+    lookFailed: () => (failedLooks += 1),
+    lookOk: () => { failedLooks = 0; },
     /* Put a stop back to be judged again at the next reading that still finds it down (a reading we could not judge,
        or a start that failed). Its last-up facts are kept, so the next judgement sees what this one saw. */
     retry: (stop, notBefore) => {
@@ -131,16 +156,17 @@ function judge(facts) {
     const cameBack = Number.isFinite(began) && Number.isFinite(f.pidSince) && f.pidSince > began;
     if (!cameBack) {
       return { own: false, by: 'disruption', ageMs: Number.isFinite(d.ageMs) ? d.ageMs : null,
-        why: 'a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart') + ' was in progress' };
+        why: 'a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart') + (d.failed === true ? ' that failed' : '') + ' was in progress' };
     }
   }
+  const already = !!(d && typeof d === 'object');   // a change on file it had already come back from
   const t = f.task;
   if (!t || t.known !== true) {
     return { own: null, why: 'we could not read its task' + (t && t.because ? ' (' + t.because + ')' : '') };
   }
   if (t.registered !== true) return { own: false, why: 'its task is gone (the agent was removed)' };
   if (t.enabled !== true) return { own: false, why: 'its task is switched off (it was stopped or paused)' };
-  return { own: true };
+  return already ? { own: true, already: true } : { own: true };
 }
 
 /* How long a change on file still excuses a stop, from judge's verdict. */
@@ -170,6 +196,7 @@ function stopLine(name, atISO, verdict, action, rechecked) {
   if (verdict.own === false) return head + ' because ' + verdict.why + '; nothing to do';
   if (verdict.own === null) return head + ' and ' + verdict.why + ', so we did not start it again';
   if (rechecked) return head + ' on its own (the Kosmos change on file then is over, and it is still down); ' + action;
+  if (verdict.already) return head + ' on its own (the Kosmos change on file had already brought it back); ' + action;
   return head + ' on its own (its supervisor is gone and no Kosmos stop or restart was in progress); ' + action;
 }
 
@@ -180,7 +207,9 @@ function triesWords(tries) {
   if (tries.failed) parts.push(tries.failed + (tries.failed === 1 ? ' start' : ' starts') + ' failed');
   return parts.join(', ');
 }
-function toldWords(told) { return told ? 'told the person' : 'the person could not be told (phone notices off or not set up)'; }
+function toldWords(told) {
+  return told ? 'told the person' : 'the phone notice was not sent (phone notices are off or not set up, or one for this agent went in the last 5 min)';
+}
 
 /* One tick. Every dependency is passed in (any may return a promise), so the board wires the real ones and the tests
    fake them:
@@ -198,7 +227,16 @@ async function tick(deps, t, b) {
   const done = [];
   let reading;
   const pids = new Map();
-  try { reading = await d.read(pids); } catch { return done; }
+  try { reading = await d.read(pids); } catch (e) {
+    /* Said once when looks keep failing, never every tick; a good look resets it. */
+    if (t.lookFailed() === UNDECIDED_READINGS) {
+      await safe(d.log, 'agent-stopped: could not read the agents\' presence for ' + UNDECIDED_READINGS + ' readings in a row ('
+        + ((e && e.message) || 'no reason given') + '); no stop can be noticed until it can');
+      done.push({ name: null, act: 'look-failed' });
+    }
+    return done;
+  }
+  t.lookOk();
   const seenAt = d.now();
   const { stopped, missing, undecided } = t.observe(reading, seenAt, pids);
   const tickMs = Number.isFinite(d.tickMs) ? d.tickMs : 15 * 1000;
@@ -219,16 +257,18 @@ async function tick(deps, t, b) {
       + ' (its record is unreadable, or its process is alive with no pipe); not started; ' + toldWords(told));
     done.push({ name, act: 'undecided' });
   }
-  for (const name of missing) {
-    /* Not back: unless a person or Kosmos stopped or changed it since our start (then it is theirs, said, not told). */
+  for (const miss of missing) {
+    const name = miss.name;
+    /* Not back: unless a person or Kosmos stopped or changed it since our start (then it is theirs, said, not told). A
+       change that began BEFORE our start is one it had come back from (round 7): it excuses nothing. */
     let disruption = null; let task = null;
     try { disruption = await d.disruption(name); } catch { disruption = null; }
     try { task = await d.task(name); } catch { task = null; }
-    const verdict = judge({ disruption, task, pidSince: null });
+    const verdict = judge({ disruption, task, pidSince: Number.isFinite(miss.startedAt) ? miss.startedAt : null });
     if (verdict.own === false) {
       if (verdict.by === 'disruption') {
         /* A change began after our start: looked at again when it is over, the same way as a stop it excused. */
-        t.retry({ name, upAt: null, pid: null, pidSince: null, firstAt: seenAt, rechecks: 1 }, seenAt + windowLeft(verdict) + 1000);
+        t.retry({ name, upAt: null, pid: null, pidSince: null, firstAt: miss.firstAt, rechecks: 1 }, seenAt + windowLeft(verdict) + 1000);
         await safe(d.log, 'agent-stopped: ' + name + ' was started again and is not back, because ' + verdict.why
           + '; will look again when it is over');
       } else {
@@ -238,7 +278,8 @@ async function tick(deps, t, b) {
       continue;
     }
     const told = await safe(d.notify, name, 'stopnoticeback:' + name + ':' + seenAt);
-    await safe(d.log, 'agent-stopped: ' + name + ' was started again and has not come back after ' + (COMEBACK_MS / 1000)
+    const after = Number.isFinite(miss.startedAt) ? Math.round((seenAt - miss.startedAt) / 1000) : COMEBACK_MS / 1000;
+    await safe(d.log, 'agent-stopped: ' + name + ' was started again and has not come back after ' + after
       + ' s; ' + toldWords(told));
     done.push({ name, act: 'not-back' });
   }
@@ -301,7 +342,7 @@ async function tick(deps, t, b) {
     try { r = await d.start(name); } catch (e) { r = { ok: false, because: (e && e.message) || 'it threw' }; }
     if (r && r.ok) {
       b.record(name, now);   // only a start that went in counts toward "keeps stopping"
-      t.expect(name, d.now());   // from when the start returned: a slow schtasks does not eat the comeback window
+      t.expect(name, d.now(), firstAt);   // from when the start returned: a slow schtasks does not eat the comeback window
       await safe(d.log, stopLine(name, at, verdict, 'started it again', stop.rechecks > 0));
       done.push({ name, act: 'started' });
     } else {
