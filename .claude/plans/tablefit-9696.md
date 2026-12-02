@@ -31,8 +31,6 @@ Fit first, scroll last.
 - Shrinking text (minimumScaleFactor): unreadable cells at the sizes where this bites.
 - A trailing fade overlay as the scroll cue: it stays when scrolled to the end; the flashed indicator is the system cue.
 
-- Using the chat's 0.85 share at accessibility sizes for the budget (iteration 1 NIT): MessageBody does not know which
-  bubble it is in; the smaller share is safe and only costs some width at those sizes.
 - A hand-rolled minimum width per word from character counts: font-dependent guesswork; UIFont measures it.
 
 - Device or simulator screenshots of the build-79 shape before merge (iteration 2 CONVENTION, deferred): the SwiftUI
@@ -41,9 +39,10 @@ Fit first, scroll last.
   failed on build 79.
 
 ## Weakest premise
-That the word widths measured with UIFont.systemFont match what SwiftUI draws for `.body` (bold, italic and code spans
-in a cell are drawn wider than plain text, so such a word may still break). And that 0.78 x pane - 28 is never more than the room a table actually gets. A table inside another card with extra padding
-(a choices card, a file card, the task page) would overflow by a few points and scroll a little. Not measured on a device.
+That the word widths UIFont.systemFont measures (with the weight steps the code takes for bold markers, the header and
+Bold Text, plus 2 pt slack) are at least what SwiftUI draws for `.body`; italic is not measured separately. Not
+measured on a device. And that each caller's share and inset (MessageBody's tableShare and tableInset) is what its
+container really gives; a container with extra padding not counted there scrolls by the difference.
 Second: that a sideways swipe reaches the table's ScrollView inside the chat list on a device (unproven since #9619).
 Fitting removes the need for it in the common case.
 
