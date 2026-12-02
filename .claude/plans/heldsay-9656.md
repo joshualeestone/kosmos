@@ -28,3 +28,15 @@ Windows CLI (tools/windows/kosmos-cli.js) prints the same receipts: change both,
 - BUILD 3: `kosmos post` names a member whose input box held the post (engine: per-member heldFor in the answer;
   messages.js ~3662 already keeps heldUntil[name]). Mac + Windows CLI.
 - Rejected: 10-minute lines for room posts and task lines; implicit notice on task replies.
+
+## As built (after 8 review rounds, 12-01 18:15)
+- BUILD 1 ships TWO clock times, not three: "found full at HH:MM" and "not before HH:MM" for the drop. The "told again at"
+  time was built, then removed in round 7: the sweep skips the 10-minute line when the agent is also out of usage or
+  signed out, and on the sender's stall streak, so the receipt cannot promise it. The line itself still comes when it can.
+- No clocks at all (the old words) when the drop time has passed, when the found time is on an earlier day in the zone,
+  or when the time cannot be read. " tomorrow" is added to a drop time on the next day there.
+- BUILD 3's post field is `heldInput` (a list of names), not `heldFor` (msg answers use `heldFor` as a string). The
+  line names them and says the post "is not typed there yet; it is in the room meanwhile": it does not promise the
+  post is typed later, since a held post can be dropped after 2 hours (staleHeld).
+- Deferred: "Everyone else on it has it waiting" reads oddly when every member it reached was held (not false; the held
+  line follows). `heldInput` rides the unrecorded answer too, which no CLI prints there (it already names them).
