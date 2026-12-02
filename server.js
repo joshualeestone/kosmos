@@ -10230,7 +10230,11 @@ const server = http.createServer(async (req, res) => {
            does every refusal, which never reaches this line. */
         let askedV = null;
         try { askedV = new URL(req.url, ROUTING_BASE).searchParams.get('v'); } catch { askedV = null; }
-        const keep = askedV !== null && askedV === String(Math.round(stat.mtimeMs));
+        /* kosmos#9672 review 4: a time that is a whole second may come from a disk that records only seconds (HFS+, FAT, some
+           network shares), where two saves in one second share a version and the first picture would be kept for a year.
+           Such a picture stays no-store (on APFS, NTFS and ext4 that is one save in a thousand, which only costs a fetch). */
+        const mtimeMs = Math.round(stat.mtimeMs);
+        const keep = askedV !== null && askedV === String(mtimeMs) && mtimeMs % 1000 !== 0;
         res.writeHead(200, { 'content-type': type, 'cache-control': keep ? 'private, max-age=31536000, immutable' : 'no-store' });
         // Belt and braces: the check above closes the window we know about, and
         // a throw here would still be fatal, so it is caught rather than
