@@ -555,12 +555,22 @@ struct AgentsView: View {
 
 }
 
+/// kosmos#9727: how a tab's "Sign in" starts the app's own sign-in (ContentView sets it; nothing by default).
+private struct SignInAgainKey: EnvironmentKey { static let defaultValue: () -> Void = {} }
+extension EnvironmentValues {
+    var signInAgain: () -> Void {
+        get { self[SignInAgainKey.self] }
+        set { self[SignInAgainKey.self] = newValue }
+    }
+}
+
 // The states before a list can be shown, and after a refusal (kosmos#6838 slice 1's frames), for every tab that reads
 // the agents list: Agents, and Today (kosmos#7030). `empty` is what a live Mac with nothing to list shows.
 struct BoardStates<Empty: View>: View {
     /// kosmos#8795: a cloud machine's Open refused for an old sign-in offers a fresh one (FreshSignInCenter, given by
     /// ContentView to every tab).
     @EnvironmentObject private var fresh: FreshSignInCenter
+    @Environment(\.signInAgain) private var signInAgain
     @ObservedObject var client: BoardClient
     let openBoard: () -> Void
     /// The signed-out line under "Sign in to Kosmos+": each tab names what it shows (kosmos#8054).
@@ -661,8 +671,8 @@ struct BoardStates<Empty: View>: View {
             // kosmos#7030 review 2: Today is native now, so "on the Today tab" no longer leads to a sign-in; the button does.
             VStack(spacing: 12) {
                 message("Kosmos+ did not let this iPhone in.", detail: "If this iPhone was removed from your account, sign in again. Otherwise try again in a moment.", retry: true)
-                Button { openBoard() } label: { Text("Sign in") }
-                OpensOnBoardNote(foot: 8)   // kosmos#8957: a 403 keeps the web session, so this is the board page, not a sign-in
+                // kosmos#9727 review 1: the app's own sign-in, never the board's web page (ContentView's signInAgain).
+                Button { signInAgain() } label: { Text("Sign in") }
             }
         }
     }

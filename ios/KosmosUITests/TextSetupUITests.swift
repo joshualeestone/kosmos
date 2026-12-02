@@ -61,12 +61,17 @@ final class TextSetupUITests: XCTestCase {
         let field = app.textFields["Six-digit code"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "no code field")
         XCTAssertGreaterThan(field.frame.height, 50, "the code is not drawn as large boxes")
-        field.tap()
+        // A paste fills all six at once (done-when 7). No typing fallback: if Paste never shows, this fails.
         UIPasteboard.general.string = "Your code: 482 913"
-        field.doubleTap()
+        field.tap()
+        field.press(forDuration: 1.0)
         let paste = app.menuItems["Paste"]
-        if paste.waitForExistence(timeout: 3) { paste.tap() } else { field.typeText("482913") }
-        XCTAssertEqual(field.value as? String, "4 8 2 9 1 3", "the six digits did not all land")
+        XCTAssertTrue(paste.waitForExistence(timeout: 5), "no Paste on the code boxes")
+        paste.tap()
+        // iOS can ask before an app reads what another put on the clipboard; the system draws that question.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        XCTAssertEqual(field.value as? String, "4 8 2 9 1 3", "a pasted code did not fill all six boxes")
         keep(app, "code-six-boxes")
         app.terminate()
         app = launch("companyterms")
@@ -121,8 +126,8 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Close this page"].exists, "a web page opened over the sign-in")   // ContentView.swift's label
         XCTAssertTrue(app.buttons["Text me a code"].exists, "the number screen has no send button")
         keep(app, "setup-phone")
-        // And back to the choice, where the authenticator app is offered.
-        app.buttons["Use an authenticator app instead"].tap()
+        // And Back to the choice, where the authenticator app is offered (kosmos#9727: Back, not a second link).
+        app.buttons["signin-back"].tap()
         XCTAssertTrue(app.buttons["Set up an authenticator app"].waitForExistence(timeout: 5), "the way back to the authenticator did not return")
     }
 
