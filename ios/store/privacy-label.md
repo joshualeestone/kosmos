@@ -122,7 +122,8 @@ pings count installs and agents created, and the daily report is the computer's.
 **It exists now, and it can be started inside the app.** kosmos #3868 shipped it end to end, and it has been on in
 production since late September (the card is ready-to-test).
 - **In the app (kosmos #9725, from the first build that carries it):** the last row of Settings, **Delete Account**, opens
-  login.kosmosplus.com/delete-account in Safari. The app itself deletes nothing.
+  login.kosmosplus.com/delete-account in Safari (an emailed code, then the second step when one is set up). The
+  app itself deletes nothing.
 - **Anywhere:** login.kosmosplus.com/delete-account answered 200 on 2026-10-15 ("Delete your Kosmos+ account?"). It
   confirms with an emailed code.
 - **The privacy policy** names that address as the self-serve route (read live on 2026-10-15). The email route

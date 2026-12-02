@@ -171,8 +171,8 @@ their own computer); links to any other site open in Safari.
 
 Account deletion (Guideline 5.1.1(v)): the last row of Settings, "Delete Account"
 (Settings tab, scroll to the bottom), opens the Kosmos+ website's deletion page in
-Safari, where the person confirms with a code we email them and the account is
-deleted. Nothing is deleted inside the app itself.
+Safari, where the person confirms with a code we email them (and their second step,
+when they have set one up) and the account is deleted. Nothing is deleted inside the app itself.
 
 Shared rooms (Guideline 1.2): a project can be shared with people the owner
 invites; nothing is public. Long-press a message from someone outside your
