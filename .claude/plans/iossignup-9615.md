@@ -111,6 +111,11 @@ on a throwaway coordinator.
 - Review round 7: a UI test of the moved sample (sentence and box shown, the first keystroke clears the sentence, the
   box stays); the clear-by-app flag spares only the empty value it was set for; the relay check pins that verify's
   refusal names terms_version, and a newer TERMS_VERSION there is a note (the app's date is only a fallback).
+- Review round 8 (the last of eight): a resend from the code step no longer needs the tick (start carries no terms;
+  verify still does), so "Send the code again" after a move is not refused; startSignUp drops the company address too;
+  SignUp.agree is documented as a pin. Known and left: the relay comparison is a source substring, run only where a
+  kosmos-relay clone is beside (CI skips it with a NOTE); the company path's double ask (round 6 decision) is a slice 2
+  follow-up on the card.
 - Known, as on sign-in: a company sign-in taken from the sign-up code step and refused lands on the email step.
 - Not yet: a UI test that drives the other four sample screens (the moved-terms state included), and a model-level test of
   the error line across a resend. Said in the PR.
