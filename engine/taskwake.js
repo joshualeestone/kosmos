@@ -253,8 +253,20 @@ function fileAllowed(p, deps = {}) {
 function waitingFor(p, deps = {}) {
   const fs = deps.fs || require('node:fs');
   const nodePath = require('node:path');
-  // Review 3: never through a `..` (it is decided by real paths, which a file not made yet does not have).
+  // Review 3: never through a `..` (prepare has already replaced each one by a real parent).
   if (p.split(nodePath.sep === '\\' ? /[\\/]+/ : /\/+/).includes('..')) return {};
+  /* Review 7: the path AS WRITTEN may not pass through a dot folder or Library under home either, so a link kept in a
+     hidden folder (pointing somewhere allowed) cannot be told apart from a missing one. */
+  {
+    const homes = [deps.home || require('node:os').homedir()];
+    try { homes.push((fs.realpathSync.native || fs.realpathSync)(homes[0])); } catch { /* the typed one */ }
+    for (const h of homes) {
+      const rel = nodePath.relative(h, p);
+      if (!rel || rel.startsWith('..') || nodePath.isAbsolute(rel)) continue;
+      const bits = rel.split(nodePath.sep);
+      if (bits[0].toLowerCase() === 'library' || bits.some((x) => x.startsWith('.'))) return {};
+    }
+  }
   // Something at the path already (a link, even one to nothing): not a file waiting to be made; deliberately the one refusal.
   try { fs.lstatSync(p); return {}; } catch (e) { if (!e || e.code !== 'ENOENT') return {}; }
   const missing = [nodePath.basename(p)];
@@ -326,8 +338,8 @@ async function prepare(ask, deps = {}) {
          Mac CLI's `$PWD/./notes.md` works). A `..` is NOT tidied: after a link it means the link's real parent (review 3:
          `cd` into a link, then `../notes.md`), so it is left for the real path to decide, as on main; but (review 4) when
          the folder before a `..` is missing or not one the board may watch (judged by its real path, review 5), the one
-         refusal is given, so no `..` can say whether such a folder exists, for a file made or not; and a file
-         not made yet is never accepted through a `..` at all. On a Mac only `/` separates (a backslash is part of a name).
+         refusal is given, so no `..` can say whether such a folder exists, for a file made or not; otherwise
+         `<folder>/..` is replaced by that folder's real parent (review 6). On a Mac only `/` separates (a backslash is part of a name).
          Two leading separators (a network share) are refused before any read. Stored wakes keep #8669's shape rule. */
       const P = require('node:path');
       const raw = typeof ask.file === 'string' ? ask.file : '';
@@ -361,9 +373,10 @@ async function prepare(ask, deps = {}) {
           if (i < 0) break;
           const before = root + parts.slice(0, i).join(P.sep);
           let real;
-          try { real = resolve(before); } catch { return { problem: CANNOT_WATCH }; }
-          if (real !== homeReal && !fileAllowed(before, deps).real) return { problem: CANNOT_WATCH };
-          p = [P.dirname(real), ...parts.slice(i + 1)].filter(Boolean).join(P.sep).replace(/^\/\//, '/');
+          try { real = resolve(before); if (!fsx.statSync(real).isDirectory()) return { problem: CANNOT_WATCH }; } catch { return { problem: CANNOT_WATCH }; }
+          // Review 7: the real path in hand is judged (no second read of `before`), and must be a folder.
+          if (real !== homeReal && !fileAllowed(real, deps).real) return { problem: CANNOT_WATCH };
+          p = P.join(P.dirname(real), ...parts.slice(i + 1));
         }
         if (p.split(SEP).includes('..')) return { problem: CANNOT_WATCH };
       }

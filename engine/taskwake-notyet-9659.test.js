@@ -81,7 +81,7 @@ test('#9659: a link to a forbidden place made at the path later is refused when 
   assert.deepEqual(await taskwake.probe(r.wake, IN, 'k2'), { met: true, words: 'it was made' });
 });
 
-test('#9659 reviews 1 to 3: `.` and separators are tidied; a file not made yet through `..` is the one refusal either way', async () => {
+test('#9659 reviews 1 to 3: `.` and separators are tidied; `..` from a hidden or missing folder is the one refusal either way', async () => {
   mkdir('.ssh', 'sub'); mkdir('work');
   const want = nodePath.join(HOME, 'work', 'new.md');
   for (const p of [nodePath.join(HOME, 'work') + '/./new.md', want + '/', nodePath.join(HOME, 'work') + '//new.md']) {
@@ -209,4 +209,16 @@ test('#9659 review 6: `cd sub; ../todo.md` for a file not made yet is accepted, 
   assert.equal(r.wake.path, nodePath.join(fs.realpathSync(HOME), 'proj7', 'todo7.md'));
   // CONTROL: through a folder that does not exist, the one refusal.
   assert.equal((await taskwake.prepare({ file: nodePath.join(HOME, 'proj7', 'nosub') + '/../todo7.md' }, IN)).problem, CANNOT);
+});
+
+test('#9659 review 7: a link kept in a hidden folder is not told apart from a missing one; a `..` after a file is refused', { skip: process.platform === 'win32' && 'symlinks need rights on Windows' }, async () => {
+  const target = mkdir('proj8', 'sub');
+  mkdir('.cfg8');
+  fs.symlinkSync(target, nodePath.join(HOME, '.cfg8', 'lnk'));
+  assert.deepEqual([
+    (await taskwake.prepare({ file: nodePath.join(HOME, '.cfg8', 'lnk', 'new.md') }, IN)).problem,
+    (await taskwake.prepare({ file: nodePath.join(HOME, '.cfg8', 'nolnk', 'new.md') }, IN)).problem,
+  ], [CANNOT, CANNOT]);
+  fs.writeFileSync(nodePath.join(HOME, 'proj8', 'a.txt'), 'a');
+  assert.equal((await taskwake.prepare({ file: nodePath.join(HOME, 'proj8', 'a.txt') + '/../new.md' }, IN)).problem, CANNOT, 'a file is not a folder');
 });

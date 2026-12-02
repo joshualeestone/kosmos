@@ -108,3 +108,11 @@ an existing #8669 behaviour, unchanged here.
 - The forbidden-place sentence is one constant (CANNOT_WATCH); the length check runs before the `..` loop; the
   letter-case arm reports when a case-sensitive disk skips it; a link at the path (even to nothing) is deliberately the
   one refusal (commented).
+
+## Review 7: no blocker, no warning (converged); nits fixed
+- A link kept in a hidden folder pointing somewhere allowed (`~/.cfg/lnk/new.md`) was accepted for a file not made yet,
+  telling it apart from a missing one: waitingFor now also refuses a path whose text under home passes through a dot
+  folder or Library. A `..` after a FILE is refused (it must be a folder). The real path in hand is judged once, and
+  the rebuild uses path.join (a Windows drive root no longer doubles its separator). A stale comment and test title.
+- Decided: no route-level test pins "to be made" through the server or CLI; every view computes the words before local
+  paths are removed (review 3), and describe() is tested at engine level.
