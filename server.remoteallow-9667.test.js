@@ -8,7 +8,9 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
    opened from another computer allows once the second step was typed on the page, and is asked for it until then; and
    each lock refuses on its own (a session without a full sign-in, the device allowing itself, a code that is not the
    request's, a device not on this computer's list, a list that cannot be read, a request no longer waiting, a header the
-   gate would never send). A local Allow is unchanged.
+   gate would never send, a full sign-in naming no device, a phone row with no code, a connector that may not strip a
+   visitor's device header). A local Allow is unchanged. The shown code guards a stale sheet only: the page sends what the
+   same list says, so the real check is the person comparing it with the new device.
 
      node --test server.remoteallow-9667.test.js */
 const os = require('node:os');
@@ -37,8 +39,9 @@ const { start, server, REMOTE_ALLOW_WORDS } = require('./server');
 const remote = require('./engine/remote');
 const stepup = require('./engine/stepup');
 
-const NEW = 'k1.NEWPHONEnewphoneNEWPHONEnewph';
-const MINE = 'k1.MACBOOKmacbookMACBOOKmacbook';
+const k1 = (w) => 'k1.' + w.repeat(32).slice(0, 32);   // a device id's real shape
+const NEW = k1('NEWPHONE');
+const MINE = k1('MACBOOK');
 const CODE = 'QR-RX';
 const SESSION = 'S'.repeat(40);
 
@@ -112,8 +115,10 @@ test('#9667: each lock refuses on its own, and reaches neither the allow nor the
     ['the device allowing itself', { ...SIGNED_IN(), 'x-kosmos-session-device': NEW }, BODY, 403, REMOTE_ALLOW_WORDS.self],
     ['no code sent', SIGNED_IN(), { device_id: NEW, name: 'iPhone' }, 409, REMOTE_ALLOW_WORDS.code],
     ['a code that is not the request\'s', SIGNED_IN(), { ...BODY, shown_code: 'AB-CD' }, 409, REMOTE_ALLOW_WORDS.code],
-    ['a request no longer waiting', SIGNED_IN(), { ...BODY, device_id: 'k1.GONEgoneGONEgoneGONEgoneGONEgo' }, 409, REMOTE_ALLOW_WORDS.gone],
-    ['two device headers joined into one', { ...SIGNED_IN(), 'x-kosmos-session-device': MINE + ', ' + NEW }, BODY, 403, REMOTE_ALLOW_WORDS.malformed],
+    ['a request no longer waiting', SIGNED_IN(), { ...BODY, device_id: k1('GONE') }, 409, REMOTE_ALLOW_WORDS.gone],
+    ['two device headers joined into one', { ...SIGNED_IN(), 'x-kosmos-session-device': MINE + ', ' + NEW }, BODY, 403, REMOTE_ALLOW_WORDS.unnamed],
+    // A full sign-in that names no device is never read as a window from another computer (review 1).
+    ['a full sign-in naming no device', (() => { const h = SIGNED_IN(); delete h['x-kosmos-session-device']; return h; })(), BODY, 403, REMOTE_ALLOW_WORDS.unnamed],
   ];
   for (const [what, headers, body, status, words] of cases) {
     calls.length = 0; notes.length = 0;
@@ -124,7 +129,7 @@ test('#9667: each lock refuses on its own, and reaches neither the allow nor the
     assert.deepEqual(notes, [], what + ' was noted');
   }
   // Not on this computer's list, and a list that cannot be read: both refuse.
-  listed = { ok: true, data: { devices: [{ device_id: 'k1.OTHERotherOTHERotherOTHERother', name: 'Other' }] } };
+  listed = { ok: true, data: { devices: [{ device_id: k1('OTHER'), name: 'Other' }] } };
   let got = await allow(SIGNED_IN(), BODY);
   assert.equal(got.status, 403, JSON.stringify(got.body));
   assert.equal(got.body.error, REMOTE_ALLOW_WORDS.notListed.error);
@@ -133,6 +138,28 @@ test('#9667: each lock refuses on its own, and reaches neither the allow nor the
   assert.equal(got.status, 503, JSON.stringify(got.body));
   assert.equal(got.body.error, REMOTE_ALLOW_WORDS.unchecked.error);
   assert.deepEqual(calls, [], 'an unchecked device reached the allow');
+});
+
+test('#9667: a phone row with no code yet is refused; a cloud machine, which has none by design, is allowed (review 1)', async () => {
+  pending = [{ device_id: NEW, name: 'iPhone', code: '' }];
+  let got = await allow(SIGNED_IN(), { ...BODY, shown_code: '' });
+  assert.equal(got.status, 409, JSON.stringify(got.body));
+  assert.equal(got.body.error, REMOTE_ALLOW_WORDS.noCode.error);
+  assert.deepEqual(calls, []);
+  pending = [{ device_id: NEW, name: 'Cloud', code: '', cloud: true }];
+  got = await allow(SIGNED_IN(), { device_id: NEW, name: 'Cloud' });
+  assert.equal(got.status, 200, JSON.stringify(got.body));
+  assert.deepEqual(calls, ['allow ' + NEW]);
+});
+
+test("#9667: a connector that does not list session-id (so may not strip a visitor's device header) cannot allow remotely (review 1)", async () => {
+  remote.connectorCapabilities = () => new Set(['session-headers']);
+  try {
+    const got = await allow(SIGNED_IN(), BODY);
+    assert.equal(got.status, 403, JSON.stringify(got.body));
+    assert.equal(got.body.error, REMOTE_ALLOW_WORDS.connector.error);
+    assert.deepEqual(calls, []);
+  } finally { remote.connectorCapabilities = () => new Set(['session-headers', 'session-id']); }
 });
 
 test('#9667 CONTROL: Allow at the computer itself is unchanged (no code needed, no device asked, nothing noted)', async () => {

@@ -2826,8 +2826,9 @@ async function devicesList() {
   const r = parseSaid(await setupRun(deviceArgs('list', null, false)));
   if (!r.ok) return r;
   const list = r.data && Array.isArray(r.data.devices) ? r.data.devices : [];
-  const vouched = read().vouched || {};
-  const allowedFrom = read().allowed_from || {};
+  const settings = read();
+  const vouched = settings.vouched || {};
+  const allowedFrom = settings.allowed_from || {};
   /* #6315: REQUEST_ID here too, so Remove accepts every id shape a request can have. */
   return { ok: true, because: null, data: { devices: list
     .filter((d) => d && REQUEST_ID.test(String(d.device_id || '')))
