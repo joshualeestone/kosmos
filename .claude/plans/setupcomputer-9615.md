@@ -57,3 +57,13 @@ sells.
   the UI test tells the two apart. "This screen moves on by itself when it does."
 - Decided: the share-sheet check keeps its Copy fallback (the system sheet's element names differ by iOS version); the
   comment says when it stops proving anything. Weakest premise: a Copy control added to this screen later.
+
+## Review round 3 (12-02)
+- "Open Kosmos there (install it first if it isn't on it yet)", as the Account page puts it: a person making an account on
+  the phone may already have Kosmos on the computer. The link button stays, for those who do not.
+- "Then allow this iPhone there", naming the step that follows. The wait is one footnote with its promise.
+- Known gap, not built: open_addresses leaves out held computers (signed in, waiting for an Allow, relay HELD_MAC). An
+  existing account whose every computer is held signs in to this screen and is told to open Kosmos and sign in, which
+  it has done. A new account has no computer, so sign-up never meets it. The fix would need the relay to say "held".
+- Still reasoned, not measured: that a computer's sign-in turns this screen into the Allow code (the live run on a
+  throwaway coordinator, as before).
