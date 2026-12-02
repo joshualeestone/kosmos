@@ -289,7 +289,8 @@ enum Account {
     // MARK: - No computer yet (slice B3 review 2)
 
     // The page's no-computer home (signin.html #no-addr-head and #no-addr): with the web page's row gone, this is where a
-    // person with no computer learns how to connect one. The words are the page's. The page's download link opens in the
+    // person with no computer learns how to connect one. The words were the page's; since kosmos#9615 (b) slice 2 they
+    // add "choose Sign in", which the page does not say yet (on the card). The page's download link opens in the
     // browser and is hidden in the apps (CAN_LINK_OUT); kosmos#9615 (b) slice 2 adds a share link instead (AccountView),
     // which sends the install page to the computer rather than opening it on the phone (agreed with Angel, m8140).
     static let noComputerHead = "No computer is connected yet."

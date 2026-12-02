@@ -156,7 +156,7 @@ check(Account.planAnswer(status: 200, data: json(#"{"email":"ada@example.com","k
 
 section("no computer yet (slice B3 review 2): the page's words")
 check(Account.noComputerHead == "No computer is connected yet.", "the page's heading")
-check(Account.noComputerHow == "On the computer you want to reach, open Kosmos, go to Settings, then Kosmos+, choose Sign in, and use this email. If Kosmos isn't on it yet, install it there first.", "the page's steps")
+check(Account.noComputerHow == "On the computer you want to reach, open Kosmos, go to Settings, then Kosmos+, choose Sign in, and use this email. If Kosmos isn't on it yet, install it there first.", "the no-computer steps (the page's, plus choose Sign in)")
 check(!Account.noComputerHow.contains("http"), "no link")
 check(Account.noComputerHow(email: "a@example.com") == Account.noComputerHow, "with the email shown: the page's words")
 check(Account.noComputerHow(email: nil).contains("use the email you signed in with") && !Account.noComputerHow(email: nil).contains("this email"), "with no email shown: says which email")
