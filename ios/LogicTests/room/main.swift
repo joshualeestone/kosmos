@@ -2557,7 +2557,10 @@ do {
     let diagsSource = (try? String(contentsOf: repo.appendingPathComponent("engine/chatdiags.js"), encoding: .utf8)) ?? ""
     let heading = diagsSource.components(separatedBy: "\n").first { $0.hasPrefix("const HEADING = '") }
         .map { String($0.dropFirst("const HEADING = '".count).prefix { $0 != "'" }) } ?? ""
-    check(!heading.isEmpty && chatSource.contains("var lines = [\"" + heading) && chatSource.contains("diagReport = \"" + heading),
+    // The builder is diagLines(why:count:newest:) since kosmos#7420 (build 79), which returns the lines: its first must be the
+    // heading. Read from the function's own name, so a renamed or moved builder fails here rather than passing.
+    let builder = chatSource.range(of: "private func diagLines(").map { String(chatSource[$0.upperBound...].prefix(400)) } ?? ""
+    check(!heading.isEmpty && builder.contains("return [\"" + heading) && chatSource.contains("diagReport = \"" + heading),
           "kosmos#9634: the report the chat builds starts with the heading the board requires")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
