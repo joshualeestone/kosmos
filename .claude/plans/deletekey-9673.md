@@ -49,7 +49,7 @@ a deliberate app control (Back to This Computer, the switcher).
   forward entry exists only after a Back, which the refusal cancels, so the app never has one. Said in the selftest's
   header; only `backspace:` discriminates. Comments no longer say Delete goes Back.
 - The block moved above the #1032 file-picker comment it had split from its hatch. Its temp folder is removed on every
-  exit the selftest takes itself (exit() runs no defer); the build's 40 s alarm kills it with no cleanup, as for
+  exit the selftest takes itself (exit() runs no defer); the build's alarm (40 s then, 60 s since round 3) kills it with no cleanup, as for
   its siblings. The build keeps its stderr apart and prints it on a failure. The source test asserts
   the selftest's end marker and widened its premise patterns (unqualified goBack, history['back']).
 
@@ -68,6 +68,15 @@ a deliberate app control (Back to This Computer, the switcher).
 - N: worst-case waits could pass the build's 40 s alarm. FIXED: 60 s.
 - N: the premise scans missed the `goBack:` selector string and the Navigation API (`navigation.back()` and kin).
   FIXED. Mutants for all four new guards each turn the source test red.
+
+## Review round 4 (2026-12-01, sonnet, blind): converged, no BLOCKER or WARNING
+- N: the switch's declaration was not pinned (`: Bool = true` would pass). FIXED: declared-off pinned, and every
+  assignment form is listed (`true` once, `false` twice).
+- N: round 1's note named the old 40 s alarm. FIXED.
+- N: `press` waits a fixed 1 s. DEFERRED: the control arm uses the same wait, so a slow box fails the build loudly.
+- N: an alarm kill leaves the temp folder. DEFERRED: as stated in round 1; a glob delete in the build could remove a
+  concurrent run's folder.
+- N: the console-session skip. DEFERRED: the same as every sibling window-server gate, and stated loudly.
 
 ## Not measured
 The selftest uses local file pages, not a real Kosmos+ remote page. Josh's own laptop is the real check after release.

@@ -70,6 +70,11 @@ test('#9673: the selftest can fail: it builds back history, presses both keys ou
   assert.match(SELFTEST, /allowBackForwardForSelftest = true\s*\n\s*press\(51, "\\u\{7f\}"\)\s*\n\s*AppDelegate\.allowBackForwardForSelftest = false\s*\n\s*print\("backspace-control:/,
     'the control arm (the refusal off, the key must leave) is gone; without it backspace:stayed cannot tell a held refusal from a key that never arrived');
   assert.equal((SRC.match(/allowBackForwardForSelftest = true/g) || []).length, 1, 'only the selftest\'s control arm may switch the refusal off');
+  // Review 4: the switch is declared off, and every assignment anywhere is `= true` (that one) or `= false`, so no other
+  // spelling (`: Bool = true`, a computed default) can leave the refusal off in the shipped app.
+  assert.match(SRC, /\n    static var allowBackForwardForSelftest = false\n/, 'the #9673 switch must be declared off');
+  const assigns = [...SRC.matchAll(/allowBackForwardForSelftest\s*(?::[^=\n]*)?=(?!=)\s*([^\n]*)/g)].map((m) => m[1].trim());
+  assert.deepEqual(assigns.sort(), ['false', 'false', 'true'], 'the #9673 switch is set somewhere new: ' + JSON.stringify(assigns));
 });
 
 test('#9673: the bundle build runs the selftest and compares every line to a table', () => {
