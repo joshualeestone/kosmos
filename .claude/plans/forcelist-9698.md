@@ -30,6 +30,13 @@ updating to 79, and #9645 alone keeps a stored off.
   so the next build does not read the forced on as a gained on. LogicTests walk that order.
 - Rejected: removing the switch now (Splinter: kept at least until the new list's phone counts are read).
 
+## Reading the list-switch report after this
+
+Not stated in the board's note (three review rounds each found a new way the added sentence was wrong): on each phone,
+the first build that carries `newListOnce` reports the value from before the force, and from then on its stored value is
+on unless the person turns it off, so `value: on` and `prev: on` no longer mean the person chose on, and `unset` is
+seen only at an install's very first launch. Read later reports with that in mind.
+
 ## Weakest premise
 
 That overriding a deliberate off on every phone is wanted: it rests on Splinter's call answering Josh's question, not
