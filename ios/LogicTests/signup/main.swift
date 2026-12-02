@@ -126,17 +126,17 @@ if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
 
 // kosmos#9615 (b) slice 2: no computer yet. What it is, the link to send, and nothing that sells.
 check(U.setupTitle == "Set up your computer", "the no-computer screen's title")
-check(U.setupWhat(email: "ada@example.com") == "Kosmos runs your agents on a computer. Install it there, open Kosmos, go to Settings, then Kosmos+, and sign in with ada@example.com. Then this iPhone can reach your agents.", "it says what a computer is for and which email to use there")
+check(U.setupWhat(email: "ada@example.com") == "Kosmos runs your agents on a computer. Open Kosmos there (install it first if it isn't on it yet), go to Settings, then Kosmos+, and sign in with ada@example.com. Then allow this iPhone there.", "it says what a computer is for and which email to use there")
 check(U.setupWhat(email: "ada@example.com\n").contains("sign in with ada@example.com. Then") && U.setupWhat(email: "\n").contains("the email you used here"), "a pasted address with a newline is still named (Angel m8153)")
 check(U.setupWhat(email: nil).contains("the email you used here") && U.setupWhat(email: "  ").contains("the email you used here"), "with no email: says which")
 check(U.installURL.absoluteString == "https://installkosmos.com/#install" && U.installURL.scheme == "https", "the link is the install page's downloads (both computers; never /setup, the raw script)")
-let setupWords = [U.setupTitle, U.setupWhat(email: "ada@example.com"), U.sendLink, U.sendLinkMessage, U.setupWaiting, U.setupMovesOn]
+let setupWords = [U.setupTitle, U.setupWhat(email: "ada@example.com"), U.sendLink, U.sendLinkMessage, U.setupWaiting]
 check(!setupWords.joined().contains("\u{2014}"), "no em dash on the no-computer screen")
 // The product's own name (Kosmos+, where the computer signs in) is not selling: what is checked is a price, a plan or
 // a purchase, which an App Store app may not point to.
 let selling = ["buy", "price", "subscri", "plan", "pay", "$", "trial", "upgrade", "purchase"]
 for w in setupWords { for s in selling { check(!w.lowercased().contains(s), "nothing sells on the no-computer screen: \"\(s)\" in \(w)") } }
-for w in [U.setupWhat(email: "ada@example.com"), U.setupMovesOn] { check(w.hasSuffix("."), "a full stop: \(w)") }
+for w in [U.setupWhat(email: "ada@example.com"), U.setupWaiting] { check(w.hasSuffix("."), "a full stop: \(w)") }
 check(!U.setupWhat(email: "a@b.c").contains("Mac"), "a computer, not a Mac (Windows too)")
 // It moves on by itself: a session with no computer lands on this screen, and the watch turns it into the Allow code
 // (SignInView.watchAllow). The view wires both: the screen's words and the one-way switch.

@@ -746,7 +746,6 @@ struct SignInView: View {
                 }
                 .buttonStyle(.borderedProminent).accessibilityIdentifier("signin-send-link")
                 HStack(spacing: 8) { SweepDots(scales: false); Text(SignUp.setupWaiting).font(.footnote).foregroundColor(Palette.secondary) }
-                line(SignUp.setupMovesOn)
             }
             link("Continue to the app", action: model.continueToApp)
         case .denied(let asking):
