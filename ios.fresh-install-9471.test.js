@@ -16,10 +16,13 @@ test('#9471: the app init asks FreshInstall before it writes the mark, and only 
   const src = read('KosmosApp.swift');
   const init = src.match(/\n {4}init\(\) \{(.*)\}/) || src.match(/\n {4}init\(\) \{\n([\s\S]*?)\n {4}\}\n/);
   assert.ok(init, 'the app has an init');
+  // kosmos#9698: build 81 adds the New chat list once inside it, after the kosmos#9697 capture.
   const code = init[1].split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ');
   const first = 'if FreshInstall.run() { Board.resetOldAgentSort(UserDefaults.standard) ' +
-    'ChatView.listSwitchReport = Board.listSwitchLaunch(UserDefaults.standard, key: ChatView.uikitListKey, app: Board.appVersion(Bundle.main.infoDictionary)) }';
-  assert.ok(code.startsWith(first), `the init does not start with the fresh-install statement: ${code.slice(0, 240)}`);
+    'let app = Board.appVersion(Bundle.main.infoDictionary) ' +
+    'ChatView.listSwitchReport = Board.listSwitchLaunch(UserDefaults.standard, key: ChatView.uikitListKey, app: app) ' +
+    'if Board.newListOnce(UserDefaults.standard, key: ChatView.uikitListKey) { Board.listSwitchChanged(UserDefaults.standard, on: true, app: app) } }';
+  assert.ok(code.startsWith(first), `the init does not start with the fresh-install statement: ${code.slice(0, 400)}`);
 });
 
 test('#9471: both items a Sign out forgets are checked, and a sign-in marks the install', () => {
