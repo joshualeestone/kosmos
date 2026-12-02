@@ -44,10 +44,11 @@ test('#9608: in the new look, above the phone width, the search then the crumb l
   const blocks = [...HTML.matchAll(/(@media [^{]*)\{((?:[^{}]*\{[^{}]*\})*\s*)\}/g)].filter((m) => /#d-talk-search-wrap \{[^}]*flex-shrink: 100000000/.test(m[2]));
   assert.equal(blocks.length, 1, 'exactly one @media block sets the search to give way first');
   const [, query, inside] = blocks[0];
-  // The exact complement of the phone block's query (max-width: 40rem, or hover: none and landscape and
-  // max-height: 30rem and max-width: 56rem), so no width that shows this title is left with default shrink.
-  assert.equal(query.trim(), '@media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem)');
-  assert.match(HTML, /@media \(max-width: 40rem\), \(hover: none\) and \(orientation: landscape\) and \(max-height: 30rem\) and \(max-width: 56rem\) \{/, 'the phone block this complements');
+  // The exact complement of the phone block's query (max-width: 40rem with hover: none, pointer: coarse or
+  // pointer: none, or hover: none and landscape and max-height: 30rem and max-width: 56rem; #9608 part 2b), so no
+  // width that shows this title, a narrow window with a mouse included, is left with default shrink.
+  assert.equal(query.trim(), '@media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem), (max-width: 40rem) and (hover: hover) and (pointer: fine)');
+  assert.match(HTML, /@media \(max-width: 40rem\) and \(hover: none\), \(max-width: 40rem\) and \(pointer: coarse\), \(max-width: 40rem\) and \(pointer: none\), \(hover: none\) and \(orientation: landscape\) and \(max-height: 30rem\) and \(max-width: 56rem\) \{/, 'the phone block this complements');
   assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*flex-shrink: 100000000;[^}]*min-width: 5\.5rem;/);
   assert.match(inside, /#d-talk-box \.d-crumb-rootwrap \{[^}]*flex-shrink: 1000000;[^}]*min-width: 3rem;/);
   assert.doesNotMatch(inside, /#d-talk-label \{[^}]*max-width:/, 'no size is written into a cap for the title');
