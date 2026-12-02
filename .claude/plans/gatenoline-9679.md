@@ -44,6 +44,12 @@ tunnel the relay closes the connection without any answer (kosmos-relay serve.rs
 certificate to answer with), and the stand-in server does the same; Baron's wrong-port arm (no answer in 20 s) is the
 measured control. So before an attempt, a visit with no answer is a miss, and two misses in a row mean no page is up.
 
+## The relay's hold for a name that just lost its tunnel (#1330)
+For a few seconds after a tunnel leaves, the relay holds a visitor waiting for it to come back, then closes. The
+pre-start visits then run to their 5 s limit and count as misses, so the wait still ends, just slower. No stand-in mode
+models the hold; it is reasoned from serve.rs, not tested.
+
 ## Tests (tools/test-tunnel-handshake-gate.sh, 80 rows)
-quietup passes by a visit; quietwrong fails at serve; silent fails at "dial, auth or serve"; a silent candidate cannot
-pass on a quiet control's page; quiet on both passes. Every case, tarball ones included, starts with the page down.
+quietup passes by a visit; quietwrong fails at serve; silent fails at "dial, auth or serve"; a silent candidate around
+a quiet control fails (that row checks wording only: the stand-in drops a page with its writer, so the gate's own guard
+against a page left behind is the two run_linger rows); quiet on both passes. Every case, tarball ones included, starts with the page down.
