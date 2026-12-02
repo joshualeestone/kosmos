@@ -201,11 +201,16 @@ printf 'tampered' > "$D/Kosmos-staging.pkg"
 ( CUT_CHANNEL=staging; SITE="$(dirname "$D")"; eval "$CP" ) >/dev/null 2>&1 && bad "8172 release: a broken staging triple was named" || pass "8172 release: a broken triple stops the cut instead of being named"
 
 # verify-served.sh: its pkg block (with the #8167 dispatch) is extracted and run against the stand-in host, with
-# pkgutil and xcrun stubbed so the signature and staple lines answer for the fixture.
+# pkgutil, xar, dd and xcrun stubbed so the signature and staple lines answer for the fixture: pkgutil's exit code
+# says the signature verifies, xar hands over the served pkg's real table of contents, and dd reads the served
+# pkg's real first bytes (its signature blobs) in place of the stand-in pkg's text (kosmos#9702).
+openssl base64 -d -in "$REPO_REAL/test-support/pkg-signer-9702/served-head.b64" -out "$T/vs-served.pkg"
 VS="$(awk '/^_vs_pkg\(\) \{/{p=1} p{print} p&&/^esac$/{exit}' "$REPO_REAL/tools/verify-served.sh")"
 case "$VS" in *'_vs_pkg() {'*'_vs_ptr'*'esac') pass "8172 verify-served: extracted the pkg block" ;; *) bad "8172 verify-served: could not extract it"; VS="exit 99" ;; esac
 runvs() {   # [pointer this run verifies, default latest.json]: prints the say lines, then FAIL=<n>
-  ( fail=0; say(){ printf '%s | %s\n' "$1" "$2"; }; pkgutil(){ printf '%s\n' "$KOSMOS_SIGN_INSTALLER_DEFAULT"; }; xcrun(){ return 0; }
+  ( fail=0; say(){ printf '%s | %s\n' "$1" "$2"; }; pkgutil(){ return "${VS_PKGUTIL_RC:-0}"; }; xcrun(){ return 0; }
+    xar(){ local a; for a in "$@"; do case "$a" in --dump-toc=*) cp "$REPO_REAL/test-support/pkg-signer-9702/served-toc.xml" "${a#--dump-toc=}" ;; esac; done; }
+    dd(){ local a r=(); for a in "$@"; do case "$a" in if=*) r+=("if=$T/vs-served.pkg") ;; *) r+=("$a") ;; esac; done; command dd "${r[@]}"; }
     POINTER="${1:-latest.json}"; HOST="http://127.0.0.1:$PORT"; REPO="$REPO_REAL"; pwant="$WANT"; eval "$VS"; echo "FAIL=$fail" ) 2>&1
 }
 ptr() { printf '{"version":"9","sha256":"x","artifact":"a","manifest":"m"%s}\n' "${2:+,\"pkg_sha256\":\"$2\"}" > "$WWW/dist/$1"; }
@@ -251,6 +256,12 @@ case "$out" in *"names no pkg (cut before kosmos#8172, or republished by hand): 
 serve; mk "$WWW/dist" Kosmos.pkg "PROD" "$WANT"; ptr latest.json "$(psha "$WWW/dist/Kosmos.pkg")"
 out="$(runvs)"
 case "$out" in *"Kosmos-staging"*) false;; *) true;; esac && case "$out" in *"/dist/Kosmos.pkg.inputs | matches source"*"FAIL=0"*) true;; *) false;; esac && pass "8172 verify-served: with no staging pkg served, Kosmos.pkg is held to the source" || bad "8172 verify-served 404 arm: $out"
+# (h) kosmos#9702: a served pkg whose signature does not verify reds, and the line says why. The clean state of
+#     (d) is the control: the same run with the signature verifying is FAIL=0 there.
+out="$(VS_PKGUTIL_RC=1 runvs)"
+case "$out" in *"/dist/Kosmos.pkg signature | NOT accepted: the signature does NOT verify"*"FAIL=1"*) true;; *) false;; esac && pass "9702 verify-served: a pkg whose signature does not verify reds" || bad "9702 verify-served unsigned arm: $out"
+out="$(runvs)"
+case "$out" in *"/dist/Kosmos.pkg signature | Developer ID Installer, team 864QZ69GF2, chained to Apple Root CA"*"FAIL=0"*) true;; *) false;; esac && pass "9702 verify-served: CONTROL the served certificates pass and the line names the team" || bad "9702 verify-served signed arm: $out"
 
 echo ""
 if [ "$fail" = 0 ]; then echo "test-pkg-channel-8167: ALL PASS"; else echo "test-pkg-channel-8167: FAILURES above"; exit 1; fi

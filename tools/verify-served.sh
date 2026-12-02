@@ -200,14 +200,17 @@ _vs_pkg() {
       # #3643). The build-time override (KOSMOS_INSTALLER_CERT) is deliberately NOT honoured here: it may be
       # a loose name or a SHA-1, and this check is about which TEAM signed what users download.
       # The identity of the release being verified ($REPO); if that checkout predates the lib, the one
-      # beside this script.
-      _vs_inst=""; _vs_lib="$REPO/tools/lib/signing-identity.sh"
+      # beside this script. The signer is read from the pkg's certificates (lib/pkg-signer.sh, kosmos#9702).
+      _vs_team=""; _vs_lib="$REPO/tools/lib/signing-identity.sh"
       [ -f "$_vs_lib" ] || _vs_lib="$(dirname "$0")/lib/signing-identity.sh"
-      if . "$_vs_lib" 2>/dev/null; then _vs_inst="${KOSMOS_SIGN_INSTALLER_DEFAULT:-}"; fi
-      _vs_sig="$(pkgutil --check-signature "$ptmp" 2>/dev/null || true)"   # captured: no pipe into an early-exiting grep
-      if [ -z "$_vs_inst" ]; then say "/dist/$pn signature" "NOT checked: could not read the signing identity from $_vs_lib"; fail=1
-      elif printf '%s\n' "$_vs_sig" | grep -qF "$_vs_inst"; then say "/dist/$pn signature" "$_vs_inst"
-      else say "/dist/$pn signature" "NOT signed by our Developer ID Installer ($_vs_inst)"; fail=1; fi
+      if . "$_vs_lib" 2>/dev/null; then _vs_team="${KOSMOS_SIGN_TEAM_ID:-}"; fi
+      # The check's logic comes with this script (the identity above is the release's data).
+      _vs_slib="$(dirname "$0")/lib/pkg-signer.sh"
+      [ -f "$_vs_slib" ] || _vs_slib="$REPO/tools/lib/pkg-signer.sh"
+      if [ -z "$_vs_team" ]; then say "/dist/$pn signature" "NOT checked: could not read the signing identity from $_vs_lib"; fail=1
+      elif ! . "$_vs_slib" 2>/dev/null; then say "/dist/$pn signature" "NOT checked: could not load $_vs_slib"; fail=1
+      elif _vs_sig="$(kosmos_pkg_signer_check "$ptmp" "$_vs_team")"; then say "/dist/$pn signature" "$_vs_sig"
+      else say "/dist/$pn signature" "NOT accepted: $_vs_sig"; fail=1; fi
     else say "/dist/$pn signature" "not checked here (no pkgutil on this machine)"; fi
     if command -v xcrun >/dev/null 2>&1 && xcrun --find stapler >/dev/null 2>&1; then
       if xcrun stapler validate "$ptmp" >/dev/null 2>&1; then say "/dist/$pn staple" "notarisation ticket stapled"

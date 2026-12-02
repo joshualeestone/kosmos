@@ -383,4 +383,3 @@ tools/test-test-leak-guard-4273.sh	guard_line=$(grep -n 'leak_guard_after_suite 
 tools/test-update-locked-app-4455.sh	if sudo -n chattr +i "$IMMUTABLE_FILE" 2>/dev/null && lsattr "$IMMUTABLE_FILE" 2>/dev/null | awk '{exit !($1 ~ /i/)}'; then
 tools/verify-manifest.sh	if diff -q "$T/want.txt" "$T/got.txt" >/dev/null; then echo "  files     every file matches the manifest"; else echo "FILE MISMATCH:"; diff "$T/want.txt" "$T/got.txt" | head -20; exit 1; fi
 tools/verify-served.sh	if printf '%s' "$served" | grep -q "\"$want\""; then say "/dist/$POINTER" "$served"; else say "/dist/$POINTER" "$served -- expected $want"; fail=1; fi
-tools/verify-served.sh	elif printf '%s\n' "$_vs_sig" | grep -qF "$_vs_inst"; then say "/dist/$pn signature" "$_vs_inst"
