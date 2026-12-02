@@ -419,7 +419,8 @@ function rollbackOffer() {
 
 /**
  * kosmos#5960: once at a Windows board's start, remove the old builds an update could not (a build something still ran
- * from at that update's H9), through win32oldbuilds.sweep: only folders proved old builds of ours, renamed aside first,
+ * from at that update's H9), through win32oldbuilds.sweep (why a sweep already running is safe against an update that
+ * begins later: win32oldbuilds.js, rule 5): only folders proved old builds of ours, renamed aside first,
  * the rollback copy (keptPreviousBuild) never. The same gates as rollbackOffer, and never while an update or rollback is
  * in flight here or its journal on disk is unfinished. Returns the sweep's { removed, held, left }, or null when it did
  * not run (and why, in `skipped`). `o`: { log, sweep, anchor } (seams).
@@ -1764,6 +1765,8 @@ function setAutoPref(f) { autoPrefFn = f; }
 let autoDefer = null;   // #6173: () => true while the automatic install should wait (server.js: an account move runs)
 function setAutoDefer(f) { autoDefer = typeof f === 'function' ? f : null; }
 function setInstalledRoot(f) { installedRootFn = f; }
+/* kosmos#5960 review 4: put an update or rollback in flight here (kind) or end it (null), for the gates that refuse during one. */
+function setInFlightForTests(kind) { installStarted = !!kind; inFlightKindVar = kind || null; }
 function setFetcher(f) { fetcher = f; }
 /* #2969: which pointer the installer reads: the one this box's last look took its offer from
    (so the installer installs exactly the version the card offered), else the subscription. */
@@ -1850,7 +1853,7 @@ module.exports = {
   pointerFamily, linuxBuildName, // kosmos#7281: the release family a platform+arch reads, and its tarball name
   pointerFor, pointerUrl, readManifest, updateChannel, releaseBase, manualOffer, windowsBuildName, windowsGenericName, // the per-platform check (win32-update-check)
   installOffer, // S4: the [Update] offer (installedRoot AND not a refused win32 location); one derivation
-  rollbackOffer, sweepOldBuilds /* kosmos#5960 */, beginRollback, inFlightKind, updateOwnerRefusal /* kosmos#9557 */, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
+  rollbackOffer, sweepOldBuilds /* kosmos#5960 */, setInFlightForTests, beginRollback, inFlightKind, updateOwnerRefusal /* kosmos#9557 */, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
   windowsLocationRefusal, // S4: decision 5 -- the OneDrive/Program Files refusal sentence, or null
   updatePhase, // S4: the win32 update journal phase for the client, or null
   setBoardContext, // S4: server tells update.js its own {port, pid} at listen time

@@ -110,3 +110,18 @@ Claimed 12-01 17:39 CST with Homer's yes through Splinter. Base: main 8a9f76c7b9
 - NIT recorded: images are .exe/.dll/.node only (.mui, .ocx, .pyd are mapped too, but Kosmos ships none; an open file
   of any kind is still caught by the rename).
 - NIT recorded: a read-only image keeps its build forever (safe; its log line says "in use, or Kosmos could not tell").
+- Hosted Windows run for the child-process sweep: 273 tests, 0 fail.
+
+### Slice 1, review 4 (opus): CONVERGED (0 BLOCKER, 0 WARNING, 3 NIT)
+The reviewer traced an update or rollback that begins while the child sweep runs, the update helper's H9 overlapping it,
+a timeout kill, the board exiting, two children across a restart: none reaches anything it must not delete.
+- NIT, fixed: rule 5 said the start sweep "refuses" during an update, but it only refuses to START; the real reasons a
+  running sweep is safe (one folder list read at its start, only builds older than the version installed then, one
+  rename wins) are now written down in rule 5, so a change that breaks them is visible.
+- NIT, fixed: the owner and in-flight gates of sweepOldBuilds had no test. An arm for each (a sandboxed board, through
+  the real owner lookup; an update in flight, through a new setInFlightForTests seam, excused in engine.reachable).
+  Mutants on both: red.
+- NIT recorded: the child's lines reach the board log only when it exits (a board restarted first loses the list of
+  what it removed; the folders say it anyway); an H9 overlapping the child logs a build the child took as "not a plain
+  folder (a link, or gone)".
+**Slice 1 converged at round 4.** Next: slice 2 (Settings).
