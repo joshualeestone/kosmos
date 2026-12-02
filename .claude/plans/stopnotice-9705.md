@@ -41,7 +41,7 @@ Two halves, one branch.
 - One occurrence.
 
 ## Tests
-- engine/stopnotice-9705.test.js (59): the transitions (up, dead, gone, undecided), each judgement including the pid
+- engine/stopnotice-9705.test.js (58): the transitions (up, dead, gone, undecided), each judgement including the pid
   "came back" rule, the start cap and window, retries with their growing waits and their give-up line, a start that
   brings nothing back, a failed read, a throwing log, the real presence reader's `detail` and `pids` answers (and that
   its other readers get the old answer), the async task forms against the sync ones (sandbox refusal included), and a
@@ -203,3 +203,14 @@ Mutants after round 6: 5 more, each red.
   communitymine-ownerpage-7215, engine.phonenotify-nopush-7448, engine.phonenotify-send-4163, server.phonenotify-718,
   server.phonenotify-gate-718, web.phone-notify-catalog-6487: all pass.
 Mutants after round 7: 16 more, each red (two first survived and their tests were tightened).
+
+## Review round 8 (sonnet, blind, WHOLE branch, probes): 0 BLOCKERs, 3 WARNINGs, 5 NITs. The loop stops here (8 rounds).
+- W1 (reasoned, a regression from round 7's W4): after a reboot every agent's old record reads dead until its logon start
+  runs, so the board would start the fleet itself and call each "on its own". REVERTED round 7's first-reading seed: a
+  dead record at the board's first reading is not a stop, as round 4 W3 decided (the logon trigger owns it). Its test
+  now pins that nothing is judged or started.
+- W2 ("stopped at" is the board's start for a record found dead at its start): gone with the revert.
+- W3, and NITs 4 to 8, go to a follow-up card per the 8-round rule: the server wiring is pinned by its source only;
+  "told the person" means handed to the coordinator; stop ids do not parse in phonenotice (the phone shows a plain
+  "needs you"); one 5-min window for every stop notice of an agent; another world's agent reads "its task is gone".
+- Then one final whole-branch read of the code as it now stands (the last read must be of the final code).

@@ -78,15 +78,10 @@ test('#9705: one reading down then up again is not a stop', async () => {
   assert.deepStrictEqual(f.calls.log, []);
 });
 
-test('#9705: a dead record at the board\'s FIRST reading is a stop at the next dead reading, judged like any other (round 7)', async () => {
-  const f = board([m({ a: false }), m({ a: false }), m({ a: false })]);
-  assert.deepStrictEqual(await f.run(3), [{ name: 'a', act: 'started' }]);
-  assert.match(f.calls.log[0], /^agent-stopped: a stopped at 2026-12-02T02:18:00\.000Z on its own /);
-});
-
-test('#9705: ... and its task switched off makes it deliberate, nothing started', async () => {
-  const f = board([m({ a: false }), m({ a: false })], { task: () => OFF });
-  assert.deepStrictEqual(await f.run(2), [{ name: 'a', act: 'deliberate' }]);
+test('#9705: a dead record at the board\'s first reading is never a stop: after a reboot, the logon start owns it (round 8)', async () => {
+  const f = board([m({ a: false }), m({ a: false }), m({ a: false }), m({ a: false })]);
+  assert.deepStrictEqual(await f.run(4), []);
+  assert.deepStrictEqual(f.calls.task, []);
   assert.deepStrictEqual(f.calls.start, []);
 });
 

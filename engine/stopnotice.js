@@ -62,12 +62,10 @@ function tracker() {
      reading is the earliest it can have arrived (round 7: never the reading that first saw it, up to a tick later). */
   const wentDown = new Map();
   const goneSince = new Map();  // name -> first reading of its current absence (to forget a removed agent after a day)
-  let readings = 0;
   let failedLooks = 0;
   function observe(reading, now, pids) {
     const out = { stopped: [], missing: [], undecided: [] };
     if (!(reading instanceof Map)) return out;
-    readings += 1;
     for (const [name, v] of reading) {
       if (v !== true) continue;
       const pid = pids instanceof Map && Number.isInteger(pids.get(name)) ? pids.get(name) : null;
@@ -103,9 +101,9 @@ function tracker() {
     for (const [name, v] of reading) {
       if (v !== false || seen.has(name)) continue;
       wentDown.set(name, now);
-      /* Round 7: a dead record at the board's FIRST reading (it died while the board was down or restarting) is watched
-         as found down once, so the next reading that still finds it dead is a stop, judged like any other. */
-      if (readings === 1) seen.set(name, { downs: 1, upAt: null, pid: null, pidSince: null, downAt: now });
+      /* Not a stop: a dead record at the board's first reading is, after a reboot, every agent whose logon start has not
+         run yet (round 8 measured the fleet being started by the board and called "on its own"). The logon trigger
+         owns an agent down when the board starts (round 4 W3). */
     }
     // still not up (gone, or dead again): its arrival, when it comes, is no earlier than this reading. A name gone for a
     // day (a removed agent) is forgotten, so this holds only names that can still come back.
