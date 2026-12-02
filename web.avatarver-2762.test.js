@@ -171,6 +171,11 @@ test('kosmos#9672 review 1: the poll redraws the agent page picture when its key
   assert.match(t, /__avKey !== avatarKey\(fresh\)\) renderAvatar\(fresh\)/,
     'tick no longer redraws the agent page picture when the card carries a new one: a save whose own poll failed keeps '
     + 'showing the old picture until the page is reopened');
+  /* review 3: only the newest answered poll may redraw it, or a poll sent before a save that lands after it puts the old
+     picture back (from the browser's cache, since that address was kept). */
+  assert.match(t, /if \(fresh && !\(tick\.answeredSeq > pollSeq\)\) \{[^}]*renderAvatar\(fresh\)/,
+    'the picture redraw in tick is no longer limited to the newest answered poll: a late, older poll can redraw the '
+    + 'picture from before a save or a remove');
 });
 
 for (const [name, from, why] of MUST_VERSION) {
