@@ -8,14 +8,17 @@ step dropped it. So a create came back "partial" with no cause in the API respon
 
 ## Change
 - `win32StartViaJob` adds `at` ('register' / 'run' / 'supervisor') to every failure it returns.
-- `win32StartFailure(r)` turns that into "<which act>: <reason>": the first line only, with no carriage return
-  (win32job cuts schtasks' CRLF output at the newline), cut to 200 characters as the Linux reason is.
+- `win32StartFailure(r)` gives `act` (which act failed, in words) and `full`. `full` is "<act>: <reason>": the first
+  line only, with no carriage return (win32job cuts schtasks' CRLF output at the newline), cut to 200 characters.
 - On a failed start, `createAgentInner`:
-  - puts the reason on the failed "started it" step (`because`);
-  - adds it to the outcome sentence, which `recordBirth` writes to created.jsonl;
+  - puts the full reason on the failed "started it" step (`because`) and on the outcome (`startBecause`);
+  - records it in created.jsonl as `startBecause`;
   - writes one stderr line, `[create] <name>: could not start it (<reason>); ...`, which is board.log.
-- Linux keeps its existing reason, now through the same three places. A start that threw still shows no raw error
-  to the person; the board.log line says no reason was returned.
+- The sentence a person reads: on Windows it names only the act ("(registering its startup job did not work)"),
+  because a reason can carry a file error's message and its path (win32job's definition write, win32anchor). On
+  Linux and the Mac it is as it was.
+- The Mac arm now keeps launchctl's first line too, so its board.log line is not "no reason was recorded" when
+  launchctl gave one.
 
 ## Not changed
 `installJob` (adoption and repair) already passes the reason through. The rollback is unchanged.
