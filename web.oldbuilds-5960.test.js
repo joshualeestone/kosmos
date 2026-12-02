@@ -280,3 +280,26 @@ test('review 3: a disarm by a changed version, or a vanished row, clears the arm
   assert.equal(els['upd-oldbuilds-msg'].textContent, '', 'the arming sentence outlived its row');
   assert.equal(els['upd-keptbuild-remove'].dataset.armed, undefined);
 });
+
+test('review 3: while armed, a sentence another writer puts in the line survives the lapse', () => {
+  const { els, api, timers } = harness([]);
+  api.paintOldBuilds({ old: null, rollback: { version: '0.8.39', bytes: 1 } });
+  api.oldBuildsKeptClick({ currentTarget: els['upd-keptbuild-remove'] });
+  api.oldBuildsSay('Removed 2 older versions.');   // any later writer (an outcome, a refusal)
+  timers[0].f();
+  assert.equal(els['upd-keptbuild-remove'].dataset.armed, undefined, 'CONTROL: the lapse did not disarm');
+  assert.equal(els['upd-oldbuilds-msg'].textContent, 'Removed 2 older versions.', 'the lapse wiped a sentence it does not own');
+});
+
+test('review 3: a refused keyboard press does not take the keyboard at a later removal it did not start (another tab\'s)', async () => {
+  const h = harness([{ removing: null, old: { count: 1, bytes: 1 }, rollback: null },
+    { removing: 'old', old: { count: 1, bytes: 1 }, rollback: null },
+    { removing: null, old: null, rollback: null, last: { which: 'old', version: null, removed: 1, held: 0, aside: 0, left: 0, finished: true } }],
+  { status: 409, body: { error: 'Kosmos is still looking at its old versions. Try again in a moment.' } });
+  const btn = h.els['upd-oldbuilds-remove'];
+  h.doc.activeElement = btn;
+  await h.api.oldBuildsOldClick({ currentTarget: btn });   // refused; its follow-up read sees nothing running
+  await h.api.loadOldBuilds();   // later: another tab's removal is seen starting, then ending
+  assert.equal(h.els['upd-oldbuilds-msg'].textContent, 'Removed 1 older version.', 'CONTROL: the other removal\'s outcome was not seen');
+  assert.equal(h.els['upd-oldbuilds-msg'].focused, false, 'a refused press\'s hand-off fired at a removal it did not start');
+});
