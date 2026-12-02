@@ -1048,9 +1048,6 @@ function publisher(name, opts) {
         current.open.clear(); current.queued = 0;
         /* kosmos#8951 review 10: the messages this turn ran are done; any still waiting are taken at this boundary and must
            open a turn of their own by the deadline (review 1 W1). A result before any turn opened (B1) changes nothing. */
-        /* kosmos#9649 review 8: a told line answered with no turn opening (an error result) leaves the messages written
-           behind it ready again, so the next turn credits them as on main. */
-        if (current.toldPending === true && current.mainTurnOpen !== true) for (const m of current.msgs) if (m.startedAt === null) m.ready = true;
         current.toldPending = false;   // kosmos#9649 review 3 N1: a told line answered without a turn opening leaves no mark
         if (current.opened === true) {
           current.mainTurnOpen = false;   // review 13
@@ -1149,9 +1146,11 @@ function publisher(name, opts) {
          that guess could lose a message queued behind a wake-up, and its absence can only over-report (the plan's rule). */
       const open = current.mainTurnOpen === true;
       writeSeq += 1;   // kosmos#9649 half 1: this message's identity, returned below, never on disk
-      /* kosmos#9649 review 7: written behind the supervisor's told line, it waits behind that line's turn as behind any open
-         turn: it joins at a tool boundary or opens the next turn, and is credited either way. */
-      const m = { since: new Date(nowMs()).toISOString(), ready: !open && current.toldPending !== true, startedAt: null, afterReport: !!current.unstarted, key: writeSeq };
+      /* kosmos#9649, ruled by Splinter 12-01 18:21 (April's read): one written behind the supervisor's told line is ready, as
+         any written while no turn is open: #8951 review 18's measured rule, a message written before a turn opens runs as
+         its own turn. The told turn credits nothing (toldPending), and a ready message never joins at a tool boundary, so it
+         opens and is credited by the next turn. (Review 7 made it not ready, to join the told turn; that is reverted.) */
+      const m = { since: new Date(nowMs()).toISOString(), ready: !open, startedAt: null, afterReport: !!current.unstarted, key: writeSeq };
       current.msgs.push(m);
       if (current.msgs.length > MSGS_MAX) trimMsgs();
       current.lastWriteAt = nowMs();   // review 3: whether a death soon after is this message's doing
