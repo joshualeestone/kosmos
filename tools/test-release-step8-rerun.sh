@@ -124,6 +124,8 @@ case "$1" in
       nothing) echo "https://fake.vercel.app"; exit 0 ;;   # kosmos#8494: exit 0, no deployment made
       fail-sitemove) git -C "$FAKE_SITE" -c user.name=t -c user.email=t@t commit --allow-empty -qm "a later deploy" && git -C "$FAKE_SITE" push -q origin main
                      echo "Error: fetch failed"; exit 1 ;;   # someone else's site push lands during the retry wait
+      fail-once) if [ "$(grep -c '^deploy' "$VERCEL_CALLS")" -le 1 ]; then echo "Error: fetch failed"; exit 1; fi
+                 rm -rf "$FAKE_SERVED" && cp -R "$PWD" "$FAKE_SERVED" && echo "https://fake.vercel.app"; exit 0 ;;   # 0.8.42's network error, then a clean try
       fail-land) rm -rf "$FAKE_SERVED" && cp -R "$PWD" "$FAKE_SERVED"; echo "Error: fetch failed"; exit 1 ;;   # failed, landed anyway
     esac ;;
 esac
@@ -294,6 +296,12 @@ fixture promote; before="$(kept_state)"; rc=0
 VERCEL_MODE=fail-promote KOSMOS_VERCEL_TRIES=2 KOSMOS_VERCEL_RETRY_S=0 run || rc=$?
 [ "$rc" = 1 ] && [ "$(grep -c '^deploy' "$VERCEL_CALLS")" = 1 ] && grep -q 'Kosmos.pkg is now' "$F/out" && grep -q 'The cause: a check before the retry refused' "$F/out" && [ "$(kept_state)" = "$before" ] \
   && ok "refuses: a promote moved the Download pkg between tries (one deploy attempt, no second)" || bad "promote between tries: rc=$rc tries=$(grep -c '^deploy' "$VERCEL_CALLS"); $(grep -v '^ ' "$F/out" | tail -2 | tr '\n' '|')"
+
+# ---- 0.8.42's case: the upload fails with a network error, the retry deploys (KOSMOS_VERCEL_RETRY_FETCH_FAILED) --
+fixture fetchfail; rc=0
+VERCEL_MODE=fail-once KOSMOS_VERCEL_TRIES=2 KOSMOS_VERCEL_RETRY_S=0 run || rc=$?
+[ "$rc" = 3 ] && [ "$(grep -c '^deploy' "$VERCEL_CALLS")" = 2 ] && cmp -s "$F/served/dist/kosmos-$V-arm64.tar.gz" "$KEPT/kosmos-$V-arm64.tar.gz" \
+  && ok "a fetch-failed upload is retried and the retry deploys the kept build" || bad "fetch failed then ok: rc=$rc tries=$(grep -c '^deploy' "$VERCEL_CALLS"); $(grep -v '^ ' "$F/out" | tail -2 | tr '\n' '|')"
 
 # ---- a failed try that landed anyway is not deployed again (kosmos#9685's KOSMOS_VERCEL_LANDED_IF) --------
 fixture failland; rc=0
