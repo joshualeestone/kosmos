@@ -7,12 +7,12 @@
 # second-step setup on the phone, not the web page (TextSetupUITests, #8959), a web page opening on the phone while
 # reaching nothing (WebFileUITests, #8953), and a task page's message, due date, edit, repeat, receipt, undo,
 # subtask, parts, hold and checks, natively (TaskPageActionsUITests, #8958).
-# Run by the ios workflow's "ui tests (sample board)" job, with --uikit by its two "uikit list (sample board) 1/2" and "2/2" jobs (--shard, kosmos#8453),
+# Run by the ios workflow's two "ui tests (sample board) 1/2" and "2/2" jobs (--shard, kosmos#9582), with --uikit by its two "uikit list (sample board) 1/2" and "2/2" jobs (--shard, kosmos#8453),
 # with --build-only by its "ui build (sample board)" job (kosmos#8993), and by
 # hand. Prints PASS, or FAIL with the failing check's own words.
 #
 #
-#   ios/tools/ui-sample.sh [--keep] [--uikit [--shard 1/2|2/2]] [--products <dir>]
+#   ios/tools/ui-sample.sh [--keep] [--uikit] [--shard 1/2|2/2] [--products <dir>]
 #   ios/tools/ui-sample.sh --build-only <dir>
 #
 # kosmos#8993: the app is built once per CI run and shared. --build-only <dir> builds for testing (xcodebuild
@@ -45,7 +45,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --keep) keep=1; shift ;;
     --uikit) uikit=1; shift ;;
-    # kosmos#8453: half of the UIKit arm's classes, 1/2 (the earlier-pages classes) or 2/2 (the rest); see "shard" below.
+    # kosmos#8453 (UIKit arm) and kosmos#9582 (lazy arm): half of the arm's classes, 1/2 or 2/2; see "shard" below.
     --shard) shard="${2:-}"; case "$shard" in 1/2|2/2) ;; *) echo "ui-sample: --shard takes 1/2 or 2/2" >&2; exit 2 ;; esac; shift 2 ;;
     # kosmos#8993: build once, test from the products (see the header).
     --build-only) build_only="${2:-}"; [ -n "$build_only" ] || { echo "ui-sample: --build-only takes a folder" >&2; exit 2; }; shift 2 ;;
@@ -181,11 +181,23 @@ fi
 # Measured per class on main's run 42940677400, BEFORE #8443 doubled the earlier-pages classes' page delay: 1/2 about 27
 # min, 2/2 about 26. 1/2 is the longer half now; move a class across if a run shows it near the job's limit.
 earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests "
+# kosmos#9582: the lazy arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
+# minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
+# by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582).
+# 1/2 is named here, every other class is 2/2, so together the halves are always the whole list
+# (ios.ui-sample-shard-9582.test.js checks it; -8453 the UIKit arm). Move a class across if a run shows one half near the limit.
+# kosmos#9582 (PR #9591's first run, 12-01): a half's FIRST class meets the fresh simulator's cold start. On main
+# AIPoliciesUITests sorts first and absorbs it (its one test took about 2 min there, and 1.7 min first in 2/2), and
+# AttachMenuUITests runs after it and passes in 24 s; first in 1/2 it failed at 63 s and its retry hung until the job's
+# limit. So the opener runs at the start of BOTH halves (one test, about 2 min more in 1/2), and every other class in one.
+lazyopener="AIPoliciesUITests"
+lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests NewChatListSwitchUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
-  [ "$uikit" = 1 ] || { echo "ui-sample: --shard is for the UIKit arm (--uikit) only" >&2; exit 2; }
+  if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
   for c in $classes; do
-    case "$earlier" in *" ${c%%:*} "*) half=1/2 ;; *) half=2/2 ;; esac
+    case "$first" in *" ${c%%:*} "*) half=1/2 ;; *) half=2/2 ;; esac
+    if [ "$uikit" = 0 ] && [ "${c%%:*}" = "$lazyopener" ]; then half="$shard"; fi   # the lazy opener: in both halves
     [ "$half" = "$shard" ] && kept="$kept $c"
   done
   classes="${kept# }"

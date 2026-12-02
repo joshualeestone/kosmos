@@ -34,12 +34,10 @@ test('kosmos#8453: every class named for the first half is a class the UIKit arm
   for (const n of named) assert.ok(whole.includes(n), n + ' is named for 1/2 but is not in the UIKit list');
   assert.deepEqual(classes('--uikit', '--shard', '1/2').list.map((c) => c.split(':')[0]).sort(), [...named].sort());
 });
-test('kosmos#8453: --shard is refused without --uikit and for anything but 1/2 or 2/2', () => {
+test('kosmos#8453: --shard is refused for anything but 1/2 or 2/2 (kosmos#9582: on either arm)', () => {
   // Review 1: the refusal's own words, as 2 is also what an unknown argument returns.
-  const noUikit = classes('--shard', '1/2');
-  assert.equal(noUikit.status, 2);
-  assert.match(noUikit.err, /--shard is for the UIKit arm/);
-  for (const bad of [['--uikit', '--shard', '3/2'], ['--uikit', '--shard']]) {
+  // kosmos#9582: --shard is no longer for the UIKit arm only; the lazy arm is split too (ios.ui-sample-shard-9582.test.js).
+  for (const bad of [['--uikit', '--shard', '3/2'], ['--uikit', '--shard'], ['--shard', '3/2'], ['--shard', '0/2']]) {
     const r = classes(...bad);
     assert.equal(r.status, 2, bad.join(' '));
     assert.match(r.err, /--shard takes 1\/2 or 2\/2/, bad.join(' '));

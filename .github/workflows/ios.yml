@@ -505,12 +505,22 @@ jobs:
   # tests by hand. Beside the logic build, which it does not wait for; it waits for uibuild's products (kosmos#8993).
   # The runner's simulator is usually an older iOS than the one the tests were written on, which is a check in itself
   # (#7609 item 1). ui-sample.sh passes only when every expected test ran (a filter matching nothing also exits 0).
+  # kosmos#9582: in two halves (ui-sample.sh --shard), as the one job ran 46 to 76 minutes against its 75-minute limit
+  # (eight runs, 2026-11-29 to 12-01) and one of main's passing runs was cancelled there. Split by each class's measured
+  # time: about 30 minutes of checks each at the median, at most 35.4 in any of the eight runs, plus about 5 of setup.
+  # The cost is a second hosted Mac for about 35 minutes per run, and about 5 Mac-minutes more in all; both halves end
+  # about half an hour sooner. The limit stays 75 until runs measure the halves (as #8453 did). A half that fails does
+  # not cancel the other (fail-fast off). ui-flaky-count.sh reads a job by its exact name: count each half.
   ui:
-    name: ui tests (sample board)
+    name: ui tests (sample board) ${{ matrix.shard }}
     needs: uibuild
     runs-on: macos-latest
-    # kosmos#9075: a passing run takes about 45 minutes on a hosted runner, so 50 cancelled passing runs; split the job later.
+    # kosmos#9075: a passing run takes about 45 minutes on a hosted runner, so 50 cancelled passing runs.
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
     steps:
       - uses: actions/checkout@v4
 
@@ -537,14 +547,14 @@ jobs:
       - name: UI tests (sample board)
         run: |
           set -o pipefail
-          UI_SAMPLE_FAILED_RESULT="$RUNNER_TEMP/ui-result.xcresult" ios/tools/ui-sample.sh --products "$RUNNER_TEMP/ui-products" | tee "$RUNNER_TEMP/ui-sample.log"
+          UI_SAMPLE_FAILED_RESULT="$RUNNER_TEMP/ui-result.xcresult" ios/tools/ui-sample.sh --shard "${{ matrix.shard }}" --products "$RUNNER_TEMP/ui-products" | tee "$RUNNER_TEMP/ui-sample.log"
           grep -q '^PASS  ui-sample:' "$RUNNER_TEMP/ui-sample.log"
 
       # kosmos#7609: three reds on main in a day left nothing to read. Sample data only: no account, no real messages.
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: ui-result-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ui-result-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
           # The wildcard keeps the .xcresult folder in the zip; an exact path puts its contents at the top.
           path: ${{ runner.temp }}/ui-result*
           retention-days: 7
