@@ -119,7 +119,10 @@ const chk = (ok, label, extra) => {
        badged "Projects" sat about 1.5px above Agents and Tasks. Measured as each label's text box (a Range over the label's
        own text node; one font, so equal bottoms are equal baselines), with Tasks shown, a Projects badge of 0, 9 and 99+,
        light and dark, both looks, two row widths, and the narrow burger menu (where the tabs are a column, so each label
-       is compared with its own tab's top). The CONTROL is the same measure with no badge: the arm compares against it. */
+       is compared with its own tab's top). In the row the bug shows as a label off the line; in the menu column it
+       shows as a badged tab taller than the rest (42.9px against 40), so every arm also holds each tab's height to its
+       no-badge height. Badge 0 is hidden, so it re-measures the control (the hidden-at-zero contract); 'both' is the
+       case people see, Agents 9 and Projects 99+ at once. The CONTROL is the same measure with no badge. */
     for (const look of ['', 'new']) for (const scheme of ['light', 'dark']) for (const w of [1440, 1000, 700]) {
       const bp = await browser.newPage({ viewport: { width: w, height: 800 }, colorScheme: scheme });
       bp.on('pageerror', (e) => errs.push(e.message));
@@ -139,6 +142,7 @@ const chk = (ok, label, extra) => {
         });
         const out = { column: getComputedStyle(nav).flexDirection === 'column' };
         for (const n of [null, 0, 9, 100]) { setNavBadge('nav-badge-projects', n); setNavBadge('nav-badge-agents', null); out[String(n)] = measure(); }
+        setNavBadge('nav-badge-projects', 100); setNavBadge('nav-badge-agents', 9); out.both = measure();
         return out;
       }, [look, w]);
       await bp.close();
@@ -148,16 +152,18 @@ const chk = (ok, label, extra) => {
       chk(ctl.length === 3, '#9741 ' + where + ': all three tabs are measured (Agents, Projects, Tasks)', ctl.map((t) => t.tab).join(','));
       /* A closed menu (a burger click that missed) measures zero-size boxes, and zeros agree with zeros: so the layout
          must be the one this width expects, and every label must be drawn. */
-      chk(m.column === (w < 900) && ['null', '0', '9', '100'].every((n) => m[n].every((t) => t.h > 0 && t.bottom > 0)),
+      chk(m.column === (w < 900) && ['null', '0', '9', '100', 'both'].every((n) => m[n].every((t) => t.h > 0 && t.bottom > 0)),
         '#9741 ' + where + ': the tabs are laid out ' + (w < 900 ? 'as the open menu column' : 'as the header row') + ' and every label is drawn',
         'column ' + m.column + ', heights ' + ctl.map((t) => t.h.toFixed(1)).join('/'));
-      for (const n of ['0', '9', '100']) {
+      for (const n of ['0', '9', '100', 'both']) {
         const row = m[n];
         const spread = Math.max(...row.map((t) => t[key])) - Math.min(...row.map((t) => t[key]));
         const moved = Math.max(...row.map((t, i) => Math.abs(t[key] - ctl[i][key])));
-        chk(spread < 0.5 && moved < 0.5,
-          '#9741 ' + where + ', Projects badge ' + (n === '100' ? '99+' : n) + ': every label sits on one baseline, where it sits with no badge',
-          row.map((t) => t.tab + ' ' + t[key].toFixed(2)).join(' / ') + ' (no badge ' + ctl.map((t) => t[key].toFixed(2)).join(' / ') + ')');
+        const grew = Math.max(...row.map((t, i) => Math.abs(t.h - ctl[i].h)));
+        const what = n === 'both' ? 'Agents badge 9 and Projects badge 99+' : 'Projects badge ' + (n === '100' ? '99+' : n);
+        chk(spread < 0.5 && moved < 0.5 && grew < 0.5,
+          '#9741 ' + where + ', ' + what + ': every label sits on one baseline and every tab keeps its height, as with no badge',
+          row.map((t) => t.tab + ' ' + t[key].toFixed(2) + ' h' + t.h.toFixed(1)).join(' / ') + ' (no badge ' + ctl.map((t) => t[key].toFixed(2) + ' h' + t.h.toFixed(1)).join(' / ') + ')');
       }
     }
 

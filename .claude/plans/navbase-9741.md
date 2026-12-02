@@ -15,11 +15,16 @@ in their now-taller boxes, drop: measured, with Tasks shown and a Projects badge
 - `web/index.html` `.navbadge`: `margin-block: -.5rem`. Equal negative block margins leave the badge drawn exactly
   where it was (its middle does not move) but take it out of the line-height calculation, so the tab keeps its
   38px height and every label stays at 33.00.
-- `docs/browser-checks/render-nav-badges-3216.js`: a new arm compares every label's text bottom (a Range over the
-  label's text node) with Tasks shown and a Projects badge of 0, 9 and 99+, against the same measure with no badge,
-  in light and dark, default and new look, 1440, 1000 and 700px (menu open, where labels are compared to their own
-  tab's top). Without the fix it reds 16 arms; with it all pass.
-- `docs/browser-checks/mobile-shots.js`: screens `nav-badge-9741-9` and `nav-badge-9741-99` for the design shots.
+- `docs/browser-checks/render-nav-badges-3216.js`: a new arm with Tasks shown and badges of 0, 9, 99+ and both (Agents 9
+  with Projects 99+), against the same measure with no badge, in light and dark, default and new look, 1440, 1000 and
+  700px (menu open). In the header row the bug moves labels (34.45 against 33.00), so the arm compares each label's
+  text bottom (a Range over its text node); in the menu column labels do not move but a badged tab grows (42.9px
+  against 40), so every arm also holds each tab's height to its no-badge height. A sanity arm asserts the expected
+  layout and that every label is drawn, so a missed menu click (zero-size boxes agreeing with zeros) cannot pass.
+  Badge 0 is hidden, so it re-measures the control. Without the fix 36 arms red (24 row, 12 column); removing the
+  menu click reds the sanity arm.
+- `docs/browser-checks/mobile-shots.js`: screens `nav-badge-9741-9` and `nav-badge-9741-99` (`notInApp`, since the app
+  hides the top nav), which wait for the menu to open and for the badge to be drawn, or fail the shot.
 
 ## Rejected
 
