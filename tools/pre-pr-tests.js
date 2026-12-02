@@ -81,8 +81,9 @@ function choose({ changed, tests, guardList, read: readFile, tracked = [] }) {
     leave(file, found.filter((t) => !readers.includes(t)));
     let useReaders = readers.length <= MAX_REQUIRERS ? readers : [];
     if (useReaders.length !== readers.length) leave(file, readers);
-    const fresh = useReaders.filter((t) => !picked.has(t));
-    if (fresh.length > readerBudget) { leave(file, fresh.slice(readerBudget)); useReaders = useReaders.filter((t) => !fresh.slice(readerBudget).includes(t)); }
+    const byOther = new Set([...named, ...use]);   // chosen for this file by name or require(): not charged to the total
+    const fresh = useReaders.filter((t) => !picked.has(t) && !byOther.has(t));
+    if (fresh.length > readerBudget) { const cut = new Set(fresh.slice(readerBudget)); leave(file, [...cut]); useReaders = useReaders.filter((t) => !cut.has(t)); }
     readerBudget = Math.max(0, readerBudget - fresh.length);
     if (!name && !found.length) { if (!all.has(file) && !file.startsWith('web/') && !file.startsWith('.claude/')) notes.push(file + ': no tests chosen'); continue; }
     const chosen = new Set([...named, ...use, ...useReaders]);
@@ -98,14 +99,14 @@ function choose({ changed, tests, guardList, read: readFile, tracked = [] }) {
   // kosmos#9657: a limit never drops a test silently. Each one it left out, and not chosen another way, is named here.
   for (const [file, list] of over) {
     const left = [...list].filter((t) => !picked.has(t)).sort();
-    if (left.length) notes.push(file + ': LEFT TO CI (over a limit, ' + MAX_REQUIRERS + ' a file or ' + MAX_READERS + ' named in all, or a page test that starts something), ' + left.length + ' tests: ' + left.join(' '));
+    if (left.length) notes.push(file + ': LEFT TO CI (over a limit, ' + MAX_REQUIRERS + ' a file or ' + MAX_READERS + ' named in all, or a page test that starts something or is slow), ' + left.length + ' tests: ' + left.join(' '));
   }
   return { files: [...picked].sort(), notes };
 }
 
 /** kosmos#9657: the tests whose text names a changed file by its file name, "KosmosApp.swift" or "kosmos-report-hook.sh",
- *  as a whole name (not inside a longer one). When `shared` (another tracked file has this name), the test must also
- *  name the file's folder ("room" for ios/LogicTests/room/main.swift). Not for a test file still in the tree (it runs
+ *  as a whole name (not inside a longer one). When `shared` (another tracked or changed file has this name), the test
+ *  must name it WITH its folder, as 'native-app', 'main.swift' or native-app/main.swift. Not for a test file still in the tree (it runs
  *  itself; a deleted one is searched for), .claude/, or a name under 8 characters or without a dot. */
 function readersOf(file, all, tests, read, shared = false) {
   const base = path.basename(file);
@@ -113,7 +114,8 @@ function readersOf(file, all, tests, read, shared = false) {
   // A following "." ends the name when no word character comes after it ("see KosmosApp.swift." in prose).
   const re = new RegExp('(?:^|[^\\w.-])' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-]|\\.\\w)');
   const dir = path.basename(path.dirname(file));
-  const inDir = shared && dir !== '.' ? new RegExp('(?:^|[^\\w.-])' + dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-]|\\.\\w)') : null;
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const inDir = shared && dir !== '.' ? new RegExp('(?:^|[^\\w.-])' + esc(dir) + '(?:[\'"`]\\s*,\\s*[\'"`]|/)' + esc(base) + '(?![\\w-]|\\.\\w)') : null;
   return tests.filter((t) => re.test(read(t)) && (!inDir || inDir.test(read(t))));
 }
 
