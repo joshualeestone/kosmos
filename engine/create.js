@@ -5203,6 +5203,20 @@ function afterAccountGone(dir, out) {
  * exist -- the undisclosed-install defect `createAgentInner`'s rollback comment
  * describes, arriving through the adoption path instead.
  */
+/* kosmos#9744: a failed win32StartViaJob as one line a person and board.log can read: which act failed, then its
+   reason, cut to 200 characters as the Linux reason is. */
+const WIN32_START_AT = {
+  register: 'registering its startup job',
+  run: 'running its startup job',
+  supervisor: 'waiting for its supervisor to start',
+};
+function win32StartFailure(r) {
+  const at = WIN32_START_AT[r && r.at] || 'starting it';
+  /* No carriage return: win32job cuts schtasks' CRLF output at the newline, which leaves one inside the brackets. */
+  const why = String((r && r.because) || 'no reason was returned').replace(/\r/g, '').trim().split('\n')[0];
+  return (at + ': ' + why).slice(0, 200);
+}
+
 function win32StartViaJob(name, o) {
   const job = require('./win32job');
   const win32create = require('./win32create');
@@ -5213,19 +5227,21 @@ function win32StartViaJob(name, o) {
   const before = win32create.knownSessions();
 
   const installed = job.install(win32AgentSpec(name, s));
-  if (!installed.ok) return { ok: false, atLogin: false, because: installed.because };
+  /* kosmos#9744: `at` names which of the three acts failed (register, run, the supervisor's row), so a failed create
+     can say where it stopped; before, the reason reached installJob's callers and was dropped by createAgent's. */
+  if (!installed.ok) return { ok: false, atLogin: false, at: 'register', because: installed.because };
 
   /* Undo the registration and anything it started. The task goes first for the
      reason win32job's header gives: stopping is a job-level act, and a task ended
      after its process is killed is a window a logon can start it back up in. */
-  const undo = (because) => {
+  const undo = (at, because) => {
     try { job.end(name); } catch { /* it may never have run */ }
     try { job.remove(name); } catch { /* best effort */ }
-    return { ok: false, atLogin: false, because };
+    return { ok: false, atLogin: false, at, because };
   };
 
   const ran = job.start(name);
-  if (!ran.ok) return undo(ran.because);
+  if (!ran.ok) return undo('run', ran.because);
 
   /* 🛑 `schtasks /Run` REPORTS SUCCESS WITHOUT HAVING STARTED ANYTHING -- measured
      on this box against a running task, and written up in engine/win32board.js. So
@@ -5235,7 +5251,7 @@ function win32StartViaJob(name, o) {
   const appeared = win32create.awaitSession(name, { before,
     waitMs: Number.isFinite(s.waitMs) ? s.waitMs : undefined,
     stepMs: Number.isFinite(s.stepMs) ? s.stepMs : undefined });
-  if (!appeared.ok) return undo(appeared.because);
+  if (!appeared.ok) return undo('supervisor', appeared.because);
 
   return { ok: true, atLogin: true, task: installed.task, sessionId: appeared.sessionId };
 }
@@ -7030,6 +7046,7 @@ function createAgentInner(opts) {
   let win32Launched = null;
   let linuxLingering = null;   // #4918 review 2: whether systemd keeps the agent running with nobody logged in
   let linuxStartWhy = '';      // #4918 review 8: systemd's own reason when the start failed
+  let win32StartWhy = '';      // kosmos#9744: which Windows act failed, and its reason
   let linuxNeverLoaded = false;  // #4918 review 27: the reload failed, so systemd never read the unit file
   let linuxUnitRefusal = '';     // #4918 review 35: unitSafe/model refusal, said to the person
 
@@ -7887,6 +7904,7 @@ function createAgentInner(opts) {
     if (jobPlatform === 'win32') {
       if (DRY_RUN) return true;
       win32Launched = win32StartViaJob(name, { runner, runnerBin, configDir, model: modelArg });
+      if (win32Launched.ok !== true) win32StartWhy = win32StartFailure(win32Launched);
       return win32Launched.ok === true;
     }
     if (jobPlatform === 'linux') {
@@ -8014,10 +8032,17 @@ function createAgentInner(opts) {
     // that sentence. And `bootstrap` can register a service and still fail, so
     // deleting the plist alone would leave a job nothing on disk explains.
     rollBack({ unload: true });
+    /* kosmos#9744: the reason, in the step, in the sentence (which created.jsonl records) and in board.log, so a
+       failed start says why in all three. A start that threw has no reason here: the step helper keeps raw errors out
+       of what a person reads, and board.log says that much. */
+    const startWhy = linuxStartWhy || win32StartWhy;
+    const startStep = steps.find((s) => s.label === 'started it' && s.ok === false);
+    if (startStep && startWhy) startStep.because = startWhy;
+    console.error('[create] ' + name + ': could not start it (' + (startWhy || 'no reason was returned') + '); it was taken back off this computer');
     return {
       outcome: OUTCOME.PARTIAL,
       because: 'we set it up but could not start it'
-        + (linuxStartWhy ? ` (${linuxStartWhy})` : '')
+        + (startWhy ? ` (${startWhy})` : '')
         + ', so we have taken it back off your computer rather than leave something half installed. You can try that name again.',
       steps,
     };
