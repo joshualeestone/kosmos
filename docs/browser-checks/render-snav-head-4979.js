@@ -73,22 +73,31 @@ function chk(ok, label, extra) {
 }
 /* kosmos#9695: the loading cover (#boot-cover) lies over the whole board until boot lifts it, and on a slow
    runner the nav is already visible underneath. Nobody can click through the cover, so every arm measures once
-   it is hidden or gone; if it never lifts, that is the red, named.
-   Every run logs when the page's own poll first saw the cover gone (ms since its navigation began, within one
-   animation frame), so a slow runner shows whether a real slow computer would get a cover that eats taps. */
+   it is hidden or gone; if it never lifts, that is the red, named (the arm's later checks then also fail under
+   the cover; the named line comes first).
+   Every run logs the page's own poll: when it began and when it first saw the cover gone (ms since that page's
+   navigation began). When the two are the same moment the cover was already gone, so the clear was at or before
+   then; otherwise it cleared within one animation frame of the time given. A slow runner's lines show whether
+   a real slow computer would get a cover that eats taps. */
 async function coverLifted(page, where) {
   try {
     await page.waitForFunction(() => {
+      if (window.__coverPollAt === undefined) window.__coverPollAt = performance.now();
       const c = document.getElementById('boot-cover');
       const gone = !c || c.hidden;
       if (gone && window.__coverGoneAt === undefined) window.__coverGoneAt = performance.now();
       return gone;
     }, null, { timeout: 20000 });
-    const ms = await page.evaluate(() => Math.round(window.__coverGoneAt));
-    console.log(`COVER ${where}: #boot-cover cleared by ${ms}ms after navigation`);
   } catch (e) {
-    chk(false, `${where}: the boot cover never cleared (#boot-cover still up after 20s)`, String((e && e.message) || e).slice(0, 160));
+    const timedOut = e && e.name === 'TimeoutError';
+    chk(false, timedOut ? `${where}: the boot cover never cleared (#boot-cover still up after 20s)` : `${where}: could not wait for the boot cover`,
+      String((e && e.message) || e).slice(0, 160));
+    return;
   }
+  const t = await page.evaluate(() => [Math.round(window.__coverPollAt), Math.round(window.__coverGoneAt)]).catch(() => null);
+  if (!t) return;
+  console.log(t[0] === t[1] ? `COVER ${where}: #boot-cover already gone when first checked at ${t[1]}ms after navigation`
+    : `COVER ${where}: #boot-cover cleared at ${t[1]}ms after navigation (checked from ${t[0]}ms)`);
 }
 
 (async () => {

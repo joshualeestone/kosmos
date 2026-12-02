@@ -46,11 +46,14 @@ through the loading cover, so the page is right and the check measured too early
 The call: every page load in the check (all eight) waits, up to 20s, until `#boot-cover` is hidden or gone,
 the same condition `revealBoot` sets.
 - A cover that never clears is its own red: "the boot cover never cleared (#boot-cover still up after 20s)".
-- Every run logs `COVER <engine> <url>: #boot-cover cleared by <ms>ms after navigation`, taken from the page's
-  own poll. A runner with multi-second covers then shows whether real slow computers get a cover that eats taps.
+- Every run logs a `COVER` line from the page's own poll: "cleared at <ms>ms after navigation (checked from
+  <ms>ms)", or "already gone when first checked at <ms>ms" when the poll began after the clear (then the clear
+  was at or before that time). A runner with multi-second covers then shows whether real slow computers get a
+  cover that eats taps. Only a timeout is worded "never cleared"; any other error in the wait is named as such.
+- The README row for the check says so.
 - The pass conditions are unchanged.
-- Measured: the helper reds on a page whose cover never lifts, and logs a time on one that does (a Playwright
-  probe). Locally, at b527e0476b, the check passed 158 of 158, with covers clearing in 163 to 528 ms.
+- Measured with a Playwright probe of the helper: a cover that never lifts gives the named red; one hidden at
+  300ms logs "cleared at 348ms"; a page with no cover logs "already gone when first checked". Locally, at b527e0476b, the check passed 158 of 158, with covers clearing in 163 to 528 ms.
 
 Rejected: retrying the click, and skipping the arm on WebKit (both rejected in step 1, for the same reasons);
 waiting a fixed time, because a slower runner would red again and a faster one would waste it.
