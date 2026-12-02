@@ -182,8 +182,11 @@ const NAME_STOP = new Set(['kosmos']); // the product is the report's SUBJECT, n
    TMPDIR of ~/work would make every removed agent there a leftover. Windows has no fixed list, so there os.tmpdir()
    is the root, but never a drive root and never the home folder or a folder above it. */
 const LEFTOVER_ROOTS = ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'];
-function leftoverRoots(platform = process.platform, tmp = os.tmpdir(), home = os.homedir()) {
+function leftoverRoots(platform = process.platform, tmp, home) {
   if (platform !== 'win32') return LEFTOVER_ROOTS.slice();
+  // Review 7: read only here, never as default parameters, so a Mac or Linux never asks for a home folder it may not have.
+  if (tmp === undefined) tmp = os.tmpdir();
+  if (home === undefined) home = os.homedir();
   const w = path.win32;
   const t = w.resolve(tmp);
   const rel = w.relative(t, w.resolve(home));
@@ -194,7 +197,8 @@ function testLeftover(dir) {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
   const inside = (root) => { const rel = path.relative(root, path.resolve(dir)); return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); };
   // Review 6: the path test first, so only a temp-root folder is ever stat'ed (a real agent on a hung share never stalls a send).
-  if (!leftoverRoots().some(inside)) return false;
+  // Review 7: anything that throws (no home folder, say) keeps the name, never ends the loop that reads every profile.
+  try { if (!leftoverRoots().some(inside)) return false; } catch { return false; }
   try { fs.statSync(dir); return false; } catch (e) { return !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'); }
 }
 function installNames() {
@@ -705,7 +709,7 @@ const RETRY_MIN_MS = 60 * 1000;
 function sandboxed() {
   if (underTest()) return true;
   try {
-    const roots = ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].map((r) => { try { return fs.realpathSync(r); } catch { return r; } });
+    const roots = LEFTOVER_ROOTS.map((r) => { try { return fs.realpathSync(r); } catch { return r; } });
     let base = BASE; try { base = fs.realpathSync(BASE); } catch { /* not created yet: compare as given */ }
     return roots.some((r) => base === r || base.startsWith(r.endsWith(path.sep) ? r : r + path.sep));
   } catch { return false; }

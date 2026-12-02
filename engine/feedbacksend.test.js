@@ -1152,6 +1152,33 @@ test('kosmos#9652 review 6: a folder outside the temp roots is never read from d
   assert.deepEqual(asked, [], 'a folder outside the temp roots was stat\'ed');
 });
 
+test('kosmos#9652 review 7: when the home folder cannot be read, every real agent is still redacted', () => {
+  store.writeProfile('quibblebot', { displayName: 'Zorptastic', dir: nodePath.resolve('/opt/kosmos-test-absent/quibblebot') });
+  const tmpBase = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+  const live = fs.mkdtempSync(nodePath.join(tmpBase, 'kosmos-9652-r7-live-'));   // exists: a live agent in a temp folder
+  store.writeProfile('plinkster', { displayName: 'Wobblequark', dir: live });
+  // The store reads its data folder without asking for a home folder when AGENT_WORKFORCE_HOME is set: that is the
+  // setup where only the scrubber's own call could throw. Same value as the real home, so the data folder is unchanged.
+  const orig = { homedir: os.homedir, tmpdir: os.tmpdir, awHome: process.env.AGENT_WORKFORCE_HOME };
+  const profilesBefore = store.PROFILES;
+  process.env.AGENT_WORKFORCE_HOME = os.homedir();
+  let out;
+  let profilesDuring;
+  os.homedir = () => { throw Object.assign(new Error('no home folder (kosmos#9652 review 7)'), { code: 'ENOENT' }); };
+  os.tmpdir = () => { throw new Error('no temp folder (kosmos#9652 review 7)'); };
+  try {
+    profilesDuring = store.PROFILES;
+    out = feedbacksend.scrub('Zorptastic and Wobblequark saw it.');
+  } finally {
+    os.homedir = orig.homedir; os.tmpdir = orig.tmpdir;
+    if (orig.awHome === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = orig.awHome;
+    fs.rmSync(live, { recursive: true, force: true });
+  }
+  assert.equal(profilesDuring, profilesBefore, 'PRECONDITION: the store still reads the same profiles folder');
+  assert.ok(!out.includes('Zorptastic'), 'a real agent outside the temp roots leaked: ' + out);
+  assert.ok(!out.includes('Wobblequark'), 'an agent in a temp folder leaked: ' + out);
+});
+
 test('kosmos#9652: TMPDIR set to / never turns a gone folder outside the temp roots into a leftover', { skip: process.platform === 'win32' && 'TMPDIR does not steer the temp folder on Windows' }, () => {
   const before = process.env.TMPDIR;
   process.env.TMPDIR = '/';

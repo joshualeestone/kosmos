@@ -40,3 +40,9 @@ sentence is still redacted; controls for a live temp folder, a gone non-temp fol
 ## Review round 6 (sonnet)
 - Fixed: testLeftover stat'ed every profile's folder before the path test, so a real agent on a hung share could stall a send. The path test now runs first; only a temp-root folder is ever stat'ed. New arm asserts a folder outside the roots is never stat'ed; the old order turns it red (measured).
 - Accepted (nit 2): the root test is case-sensitive on a Mac, so /TMP/x is not a leftover. That fails safe (the name stays redacted).
+
+## Review round 7 (opus)
+- Fixed: leftoverRoots read os.homedir() as a default parameter on every platform; if it throws (and the store needs no home folder because AGENT_WORKFORCE_HOME is set), the throw ended installNames' profile loop and every agent's name leaked. testLeftover now catches any throw and keeps the name; the home and temp folders are read only on Windows. New arm pins AGENT_WORKFORCE_HOME (same folder, precondition asserted), stubs both to throw: the round-6 code leaks there (measured), this code does not.
+- Not separately tested: the lazy read. With the catch in place, eager defaults stay green; the catch is the guard, the lazy read only avoids a pointless call.
+- Fixed (nit 2): sandboxed() now maps over LEFTOVER_ROOTS, so the two lists cannot drift.
+- Measured along the way: on main, a throwing os.homedir() with no AGENT_WORKFORCE_HOME already blanks every profile name, through store.PROFILES. That is the store's, not this card's, and Kosmos cannot read its own data in that state either.
