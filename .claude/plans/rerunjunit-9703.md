@@ -42,9 +42,17 @@ fails closed (a red it cannot read aborts the cut), so it can stop a good cut bu
 That nothing else relies on the suite running with node's DEFAULT reporter when the variable is set. Measured above:
 stdout is identical. Only the cut sets the variable.
 
+## Completeness cross-check (challenge loop iteration 1)
+The report is complete only once node's ROOT `test:summary` event (the one with no file) arrived, and the reader aborts
+unless the report's failure count equals that summary's `failed + cancelled` (measured on node 26: a timed-out test is
+counted cancelled and still emits a `test:fail`). So a node that counted a failure without an event naming its file
+aborts the cut rather than having it dismissed. This replaces the old `test at` lines vs `ℹ fail N` comparison with
+the same check on events.
+
 ## What would change my mind
-A node version whose `test:fail` events do not match its own fail count (then the count check aborts, safely), or a
-reporter error that changes node's exit status.
+A reporter error that changes node's exit status. Pre-existing and out of scope here: a node red that is contention
+beside a real red from a stage run-tests.sh adds after node (the leak guards) is still dismissed by the file-by-file
+path, exactly as before; carded separately.
 
 ## Tests
 - `tools/test-cut-rerun-guard.sh`: every case now writes a report beside the log. New cases: no report -> abort;

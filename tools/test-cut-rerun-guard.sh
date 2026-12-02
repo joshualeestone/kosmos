@@ -35,7 +35,7 @@ report() {
   shift 3
   : > "$log"
   for f in "$@"; do list="$list$sep\"$WORK/$f\""; sep=","; done
-  printf '{"complete":true,"fails":%s,"files":[%s],"unattributed":%s}\n' "$n" "$list" "$u" > "$log.failures.json"
+  printf '{"complete":true,"fails":%s,"files":[%s],"unattributed":%s,"summary":{"failed":%s,"cancelled":0}}\n' "$n" "$list" "$u" "$n" > "$log.failures.json"
 }
 
 # --- kosmos_failures_report_read: reading the report ---
@@ -189,6 +189,12 @@ log_half="$WORK/log-half"; : > "$log_half"; printf '{"complete":false,"fails":1,
 abort_arm "a report not marked complete" "$log_half" "is incomplete or not in the reporter's shape"
 log_garbled="$WORK/log-garbled"; : > "$log_garbled"; printf '{"complete":true,"fails":1,"fi' > "$log_garbled.failures.json"
 abort_arm "a cut-off report (not JSON)" "$log_garbled" "is not JSON"
+# The report's count must equal node's own root summary (failed + cancelled), or a failure node counted without an
+# event naming its file would go unaccounted.
+log_sum="$WORK/log-sum"; : > "$log_sum"; printf '{"complete":true,"fails":1,"files":["%s"],"unattributed":0,"summary":{"failed":1,"cancelled":1}}\n' "$WORK/pass.test.js" > "$log_sum.failures.json"
+abort_arm "a report counting fewer failures than node's summary" "$log_sum" "but node's own summary counts 1 failed and 1 cancelled"
+log_nosum="$WORK/log-nosum"; : > "$log_nosum"; printf '{"complete":true,"fails":1,"files":["%s"],"unattributed":0}\n' "$WORK/pass.test.js" > "$log_nosum.failures.json"
+abort_arm "a report with no node summary" "$log_nosum" "node's own summary counts nothing"
 log_strfail="$WORK/log-strfail"; : > "$log_strfail"; printf '{"complete":true,"fails":"1","files":["%s"],"unattributed":0}\n' "$WORK/pass.test.js" > "$log_strfail.failures.json"
 abort_arm "a fail count that is not a number" "$log_strfail" "is incomplete or not in the reporter's shape"
 

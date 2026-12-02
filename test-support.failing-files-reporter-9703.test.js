@@ -27,6 +27,7 @@ write('pass.test.js', `${T}test('passes', () => {});\n`);
 write('fail.test.js', `${T}test('passes', () => {});\ntest('fails', () => { assert.equal(1, 2); });\n`);
 write('nested.test.js', `${T}test('group', async (t) => { await t.test('inner', () => { throw new Error('x'); }); });\n`);
 write('crash.test.js', "throw new Error('the file itself');\n");
+write('slow.test.js', `${T}test('times out', { timeout: 50 }, () => new Promise((r) => setTimeout(r, 2000)));\n`);
 write('todo.test.js', `${T}test('todo fails', { todo: true }, () => { throw new Error('t'); });\n` +
   `test('skipped', { skip: true }, () => { throw new Error('s'); });\n`);
 
@@ -47,23 +48,25 @@ const read = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const abs = (...names) => names.map((n) => fs.realpathSync(path.join(dir, n))).sort();
 const real = (files) => files.map((f) => fs.realpathSync(f)).sort();
 
-test('#9703 a failing test, a failing group with its test, and a crashed file are counted; a todo and a skip are not', () => {
+test('#9703 a failing test, a failing group with its test, a crashed file and a cancelled test are counted; a todo and a skip are not', () => {
   const report = path.join(dir, 'mixed.json');
-  const r = suite(['pass.test.js', 'fail.test.js', 'nested.test.js', 'crash.test.js', 'todo.test.js'], report);
+  const r = suite(['pass.test.js', 'fail.test.js', 'nested.test.js', 'crash.test.js', 'slow.test.js', 'todo.test.js'], report);
   assert.notEqual(r.status, 0, 'the suite is red');
   const got = read(report);
-  // fail.test.js 1 + nested.test.js 2 (the group and its test, as node counts them) + crash.test.js 1. A failing todo
+  // fail.test.js 1 + nested.test.js 2 (the group and its test, as node counts them) + crash.test.js 1, and the
+  // timed-out test, which node counts as cancelled, not failed, but still emits a test:fail for. A failing todo
   // is not a failure to node, and a skip never runs: counting either would make the guard rerun a file for nothing,
   // or (worse) make the count meet a total it should not.
   assert.deepEqual({ ...got, files: real(got.files) },
-    { complete: true, fails: 4, files: abs('crash.test.js', 'fail.test.js', 'nested.test.js'), unattributed: 0 });
+    { complete: true, fails: 5, files: abs('crash.test.js', 'fail.test.js', 'nested.test.js', 'slow.test.js'), unattributed: 0,
+      summary: { failed: 4, cancelled: 1 } });
 });
 
 test('#9703 a green run reports 0 failures and no file (the guard then re-runs the whole gate, never a file)', () => {
   const report = path.join(dir, 'green.json');
   const r = suite(['pass.test.js', 'todo.test.js'], report);
   assert.equal(r.status, 0, r.out);
-  assert.deepEqual(read(report), { complete: true, fails: 0, files: [], unattributed: 0 });
+  assert.deepEqual(read(report), { complete: true, fails: 0, files: [], unattributed: 0, summary: { failed: 0, cancelled: 0 } });
 });
 
 test('#9703 the report changes nothing the suite prints or its exit status (spec stays the stdout reporter)', () => {
@@ -91,6 +94,10 @@ test('#9703 run-tests.sh: the report is asked for only by name, read once and un
   assert.equal(lines[take + 1], 'unset KOSMOS_TEST_FAILURES_REPORT',
     'and unsets it at once, so a test that runs run-tests.sh itself cannot overwrite the cut\'s report');
   assert.match(src, /\nif \[ -n "\$_RT_FAILURES_REPORT" \] && \[ "\$_RT_WIN" != 1 \]; then\n  _rt_report_args=\(--test-reporter=spec --test-reporter-destination=stdout\n    "--test-reporter=\$REPO\/test-support\/failing-files-reporter\.js" "--test-reporter-destination=\$_RT_FAILURES_REPORT"\)\n/);
+  // The #1934 guard lets this array sit before the counted files because it only holds the reporter options; one
+  // assignment, and nothing appending to it, keeps a filter such as --test-name-pattern from riding in later.
+  assert.deepEqual(lines.filter((l) => /_rt_report_args\+?=/.test(l)).map((l) => l.trim().split('(')[0]),
+    ['_rt_report_args=', '_rt_report_args='], 'the empty start and the one reporter assignment, nothing else');
   const node = lines.find((l) => /^node --test /.test(l));
   // Before the files: node ignores a reporter named after them (measured on node 26: no report was written).
   assert.match(node, / \$\{_rt_report_args\[@\]\+"\$\{_rt_report_args\[@\]\}"\} --test-timeout="\$RT_TEST_TIMEOUT_MS" "\$\{KOSMOS_TEST_FILES\[@\]\}"/);
@@ -102,4 +109,27 @@ test('#9703 release.sh: both step-3 suite runs ask for the report beside their l
   assert.equal(runs.length, 2, 'the serial and the parallel suite run');
   for (const l of runs) assert.match(l, /cut_suite_env KOSMOS_TEST_FAILURES_REPORT="\$_suite_log\.failures\.json" /);
   assert.match(src, /\nrm -f "\$_suite_log" "\$_suite_log\.failures\.json"\n/);
+});
+
+// The reporter fed event streams directly, for the shapes a real run cannot be made to produce on demand: a stream
+// that ends before node's root summary (a run cut off mid-way) must read as incomplete, and a per-FILE summary (which
+// carries a file) is not the run's root summary.
+async function feed(events) {
+  const reporter = require(REPORTER);
+  let out = '';
+  for await (const chunk of reporter((async function* () { yield* events; })())) out += chunk;
+  return JSON.parse(out);
+}
+const FAIL = { type: 'test:fail', data: { file: '/r/a.test.js', name: 'x', nesting: 0 } };
+const FILE_SUMMARY = { type: 'test:summary', data: { file: '/r/a.test.js', counts: { failed: 1, cancelled: 0 } } };
+
+test('#9703 a stream that ends before node\'s root summary is reported incomplete, even after a per-file summary', async () => {
+  const got = await feed([FAIL, FILE_SUMMARY]);
+  assert.equal(got.complete, false);
+  assert.equal(got.summary, null);
+});
+
+test('#9703 the root summary (no file) completes the report and carries failed and cancelled', async () => {
+  const got = await feed([FAIL, FILE_SUMMARY, { type: 'test:summary', data: { counts: { failed: 1, cancelled: 0, passed: 3 } } }]);
+  assert.deepEqual(got, { complete: true, fails: 1, files: ['/r/a.test.js'], unattributed: 0, summary: { failed: 1, cancelled: 0 } });
 });

@@ -17,6 +17,11 @@ if (!r || r.complete !== true || !Number.isInteger(r.fails) || r.fails < 0 || !A
   || !Number.isInteger(r.unattributed) || r.unattributed < 0) {
   bad('the failures report ' + report + ' is incomplete or not in the reporter\'s shape');
 }
+const sum = r.summary;
+if (!sum || !Number.isInteger(sum.failed) || !Number.isInteger(sum.cancelled) || r.fails !== sum.failed + sum.cancelled) {
+  bad('the failures report counts ' + r.fails + ' failing test(s) but node\'s own summary counts ' +
+    (sum ? sum.failed + ' failed and ' + sum.cancelled + ' cancelled' : 'nothing'));
+}
 if (r.unattributed > 0) bad(r.unattributed + ' failing test(s) name no file, so they cannot be re-run alone');
 const roots = [repo];
 try { roots.push(fs.realpathSync(repo)); } catch (e) { /* the raw path still serves */ }
@@ -28,7 +33,7 @@ for (const f of r.files) {
   let rel = null;
   for (const root of roots) for (const form of forms) {
     const x = path.relative(root, form);
-    if (rel === null && x !== '' && !x.startsWith('..') && !path.isAbsolute(x)) rel = x;
+    if (rel === null && x !== '' && x !== '..' && !x.startsWith('..' + path.sep) && !path.isAbsolute(x)) rel = x;
   }
   if (rel === null || !/\.test\.js$/.test(rel)) bad('failing file ' + f + ' is not a .test.js file under ' + repo + ', so it cannot be re-run alone');
   if (!files.includes(rel)) files.push(rel);
