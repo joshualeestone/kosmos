@@ -62,7 +62,7 @@ final class SignInModel: ObservableObject {
     init(client: SignInClient?) {
         self.client = client
         #if DEBUG
-        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=signup|signupagreed|signupcode|signupmoved|signuperror|email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|companyterms|companycannot|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
+        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=newhere|stepssent|stepswait|companytermsmoved|email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|companyterms|companycannot|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
         if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] { show(sample: sample); return }
         #endif
     }
@@ -400,87 +400,42 @@ final class SignInModel: ObservableObject {
         drop()
     }
 
-    // MARK: - Making an account here (kosmos#9615 (b), SignUpLogic.swift)
+    // MARK: - New to Kosmos? (kosmos#9727, Josh 12-02 15:53: no account is made on the iPhone)
 
-    /// From the sign-in screen to the sign-up step, keeping what was typed (the box starts unticked).
+    /// From the sign-in screen to "New to Kosmos?", keeping what was typed.
     func startSignUp() {
         guard !fixedEmail else { return }
         client?.cancelPasskey()
-        attempt += 1; busy = false; code = ""; error = nil; agreement = SignUp.Agreement(); companyURL = nil; step = .signUp
+        attempt += 1; busy = false; code = ""; error = nil; companyURL = nil; step = .newHere
     }
 
     /// Back to signing in, keeping the address typed.
-    /// Set while the app empties the code field itself, so the field's change handler leaves the error line alone.
-    var codeClearedByApp = false
-    /// Empties the code field without the error line going with it. Only a real change fires the handler, so the flag
-    /// is set only then; an already empty field would leave it set and swallow the person's next edit.
-    func clearCodeKeepingError() {
-        guard !code.isEmpty else { return }
-        codeClearedByApp = true; code = ""
-    }
-
     func backToSignIn() {
         attempt += 1; busy = false; code = ""; error = nil; step = .email
-        agreement = SignUp.Agreement(); companyURL = nil   // nothing of the sign-up carries into signing in
     }
 
-    /// The sign-up code. The same for an address that has an account: Kosmos+ sends one either way, and verify then
-    /// signs that person in instead of making a second account. Asked again from the code step, as sign-in's is.
-    func signUpSendCode() {
+    /// Set while the app empties the code field itself, so the field's change handler leaves the error line alone.
+    var codeClearedByApp = false
+
+    /// Kosmos+ emails the setup steps to the address (kosmos#9732); the same answer for any address, and nothing made.
+    /// From "New to Kosmos?", and Send again from the screen after it.
+    func sendSteps() {
+        guard !busy, let client else { return }
+        switch step { case .newHere, .stepsSent: break; default: return }
         let typed = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy else { return }
-        guard SignIn.looksLikeEmail(typed) else { error = "That does not look like an email address."; return }
-        // The tick is asked before the first code. A resend from the code step carries no terms (start takes none; verify
-        // checks the tick), so it is never refused for an unticked box, after a move included.
-        guard agreement.agreed || step == .signUpCode(email: typed) else { error = SignUp.mustAgree; return }
-        guard let client else { return }
+        guard typed.contains("@") else { error = "Type your email address first."; return }
         attempt += 1; let mine = attempt
         busy = true; error = nil
-        Task {
-            var handedOver = false
-            defer { if mine == attempt && !handedOver { busy = false } }
-            do {
-                let (started, named) = try await client.signUpStart(email: typed)
-                guard mine == attempt else { return }
-                let moved = agreement.started(named: named)   // kosmos#9620: a resend can find the pages moved
-                companyURL = started.company
-                if started.codeComing {
-                    // A new code retires the old one (Kosmos+ keeps one live code per address), so the old digits go.
-                    email = typed; clearCodeKeepingError(); step = .signUpCode(email: typed); error = moved; return
-                }
-                // The company makes its people's accounts through its own sign-in: no code is coming, as on sign-in.
-                // A move found here (moved) is not said: this path never sends the tick, its terms are agreed on the web
-                // page (below), and a box left unticked only asks again if the person comes back to sign up.
-                guard let url = started.company else { step = .email; error = companySheet ? SignIn.companyCannotOpen : SignIn.companyNeedsNewerIOS; return }
-                email = typed
-                handedOver = true
-                // The company's sign-in spends its grant through sign-in's verify, which sends no terms: the tick here
-                // is not recorded on that path, and a first sign-in that makes the account asks for them again on the
-                // app's own terms step (Step.companyTerms), as on sign-in.
-                companySignIn(url, mine: mine)
-            } catch { if mine == attempt { fail(error) } }
-        }
-    }
-
-    func signUpVerify() {
-        guard !busy, case .signUpCode(let email) = step else { return }
-        guard let typed = SignIn.code(code) else { error = "The code is six digits."; return }
-        // kosmos#9620: the box was unticked because the terms moved mid-way; asked again before the code is sent.
-        guard agreement.agreed else { error = SignUp.mustAgree; return }
-        guard let client else { return }
-        attempt += 1; let mine = attempt
-        busy = true; error = nil
-        let terms = agreement.version
         Task {
             defer { if mine == attempt { busy = false } }
-            do {
-                let verified = try await client.signUpVerify(email: email, code: typed, terms: terms)
-                guard mine == attempt else { return }
-                if case .answer(let answer) = verified, case .refused(_, true) = answer { client.forgetDeviceKey() }
-                let (next, session, message) = SignUp.next(after: verified, email: email)
-                land(next, session: session, error: message)
-                if case .termsChanged(let current) = verified { error = agreement.refused(named: current) }
-            } catch { if mine == attempt { fail(error) } }
+            let answer = await client.sendSetupSteps(email: typed)
+            guard mine == attempt else { return }
+            switch answer {
+            case .sent: email = typed; step = .stepsSent(email: typed)
+            case .refused(let sentence): error = sentence
+            case .wait(let sentence, _): error = sentence
+            case .unreachable: error = SignUp.unreachable
+            }
         }
     }
 
@@ -509,13 +464,12 @@ final class SignInModel: ObservableObject {
         }
     }
 
-    /// kosmos#9727: the previous step (SignIn.back), the address kept. Back to the sign-up's first step unticks the box
-    /// (a new address starts a new agreement), as Use a different email did there.
+    /// kosmos#9727: the previous step (SignIn.back), the address kept.
     func goBack() {
         guard let to = SignIn.back(from: step, fixedEmail: fixedEmail) else { return }
         switch to {
-        case .email: if case .signUp = step { backToSignIn() } else { differentEmail() }
-        case .signUp: startSignUp()
+        case .email: if case .newHere = step { backToSignIn() } else { differentEmail() }
+        case .newHere: attempt += 1; busy = false; error = nil; step = .newHere
         case .setup(let token): client?.cancelPasskey(); attempt += 1; busy = false; code = ""; error = nil; step = .setup(token: token, sms: setupSms)
         case .setupPhone(let token): attempt += 1; busy = false; code = ""; error = nil; step = .setupPhone(token: token)
         }
@@ -528,6 +482,7 @@ final class SignInModel: ObservableObject {
         // The address goes too: the next sign-in here may be another person's (the web page clears it the same way).
         attempt += 1; busy = false; watch?.cancel(); email = ""; code = ""; error = nil; issued = nil; step = .email
         agreement = SignUp.Agreement(); companyURL = nil   // nothing of a sign-up carries into the next person's
+        setupSms = false
         passkeysAsked = false; passkeys = false; passkeysGen += 1   // asked again when the email step shows: it may have changed
         reviewAsked = false; reviewDoor = false; password = ""
         client?.cancelPasskey()
@@ -635,6 +590,7 @@ final class SignInModel: ObservableObject {
         // kosmos#9670: the list of computers (ContentView gives the sample rows).
         case "allowlist": step = .allow(matchCode: "QR-RX", hasComputer: true)
         case "nomac": step = .allow(matchCode: nil, hasComputer: false)
+        // kosmos#9727 item 8: the same step right after Create account (KOSMOS_SAMPLE_STOREFRONT=USA shows the link).
         case "denied": step = .denied(asking: true)
         case "deniedlist": step = .denied(asking: true)   // kosmos#9670: the asked-again step shows the list too
         // kosmos#9727: a first company sign-in's terms, and the company page this iPhone could not open.
@@ -657,11 +613,11 @@ final class SignInModel: ObservableObject {
         case "company": step = .code(email: email); companyURL = URL(string: "https://login.kosmosplus.com/v1/sso/begin?email=x")
         case "companyerror": step = .email; error = SignIn.companyWords["not_provisioned"]
         // kosmos#9615 (b): making an account here.
-        case "signup": step = .signUp
-        case "signupagreed": step = .signUp; agreement.agreed = true
-        case "signupmoved": step = .signUpCode(email: email); error = SignUp.termsMoved
-        case "signupcode": step = .signUpCode(email: email)
-        case "signuperror": step = .signUp; error = SignUp.mustAgree
+        // kosmos#9727: New to Kosmos?, the address it went to, and Kosmos+ asking to wait.
+        case "newhere": step = .newHere
+        case "stepssent": step = .stepsSent(email: email)
+        case "stepswait": step = .newHere; error = "We just sent the steps. Try again in a minute."
+        case "companytermsmoved": step = .companyTerms(email: email, grant: "g"); error = SignUp.termsMoved
         default: step = .email
         }
     }
@@ -875,38 +831,31 @@ struct SignInView: View {
             }
         case .done:
             HStack(spacing: 8) { SweepDots(scales: false); Text("Signed in").font(.footnote).foregroundColor(Palette.secondary) }
-        // kosmos#9615 (b): making an account here (SignUpLogic.swift). The same screens for any address.
-        case .signUp:
-            title(SignUp.title)
-            line(SignUp.intro)
+        // kosmos#9727 (Josh 12-02 15:53): no account is made here. Set Kosmos up on a computer first; Kosmos+ emails the
+        // steps. The same screens for any address.
+        case .newHere:
+            title(SignUp.newTitle)
+            line(SignUp.newIntro)
             TextField("Email address", text: $model.email)
                 .textContentType(.username).keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .submitLabel(.send).onSubmit(model.signUpSendCode)
+                .submitLabel(.send).onSubmit(model.sendSteps)
                 .focused($focused).field()
                 .onChange(of: model.email) { _ in model.error = nil }
-            termsRow
             errorLine
-            primary("Send code", action: model.signUpSendCode)
-        case .signUpCode(let email):
-            title("Check your email")
+            primary(SignUp.sendSteps, action: model.sendSteps)
+        case .stepsSent(let email):
+            title(SignUp.sentTitle)
             VStack(alignment: .leading, spacing: 2) {
-                line("We sent a six-digit code to")
+                line(SignUp.sentLead)
                 Text(SignIn.wrappable(email: email) + ".").font(.body.weight(.semibold)).foregroundColor(Palette.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            codeField(submit: model.signUpVerify)
-            // kosmos#9620: the terms moved while signing up: the box again, unticked, with the pages to read. It stays once
-            // shown, so a tap that ticks it can be taken back and nothing jumps under the finger.
-            if !model.agreement.agreed || model.agreement.askedAgain { termsRow }
+            line(SignUp.sentAfter)
             errorLine
-            primary(SignUp.continueWord, action: model.signUpVerify)
-            VStack(spacing: 8) {   // kosmos#9727: outlined pills need a gap
-                // As on sign-in's code step: an address whose company has its own sign-in can use that instead.
-                if model.companyURL != nil && !model.fixedEmail { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
-                link("Send the code again", action: model.signUpSendCode).disabled(model.busy)
-            }
-            footnote(SignUp.noCode)
+            primary(SignUp.haveAccount, action: model.backToSignIn)
+            link(SignUp.sendAgain, action: model.sendSteps).disabled(model.busy)
+            footnote(SignUp.noEmail)
         }
     }
 
@@ -1073,15 +1022,15 @@ struct SignInView: View {
     private func link(_ label: String, action: @escaping () -> Void) -> some View { pill(label, action: action) }
     /// An outlined pill; `filled` takes the card colour inside its outline, for the row's main way (Create account).
     private func pill(_ label: String, filled: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary).multilineTextAlignment(.center)
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Capsule().fill(filled ? Palette.card : Color.clear))
-                .overlay(Capsule().stroke(Palette.tertiary, lineWidth: 1.5))   // separator is 1.24:1, under the 3:1 an outline needs
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+        Button(action: action) { pillLabel(label, filled: filled) }.buttonStyle(.plain)
+    }
+    private func pillLabel(_ label: String, filled: Bool = false) -> some View {
+        Text(label).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary).multilineTextAlignment(.center)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Capsule().fill(filled ? Palette.card : Color.clear))
+            .overlay(Capsule().stroke(Palette.tertiary, lineWidth: 1.5))   // separator is 1.24:1, under the 3:1 an outline needs
+            .contentShape(Capsule())
     }
     /// kosmos#9727: Back at the top left of every step that has a step before it (SignIn.back), in ink, as iOS draws it.
     @ViewBuilder private var backButton: some View {

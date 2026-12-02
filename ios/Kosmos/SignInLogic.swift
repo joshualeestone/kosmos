@@ -500,9 +500,10 @@ enum SignIn {
         /// company's pass, still unspent (Kosmos+ spends it only once the terms are agreed).
         case companyTerms(email: String, grant: String)
         case done
-        /// kosmos#9615 (b): making an account here (SignUpLogic.swift): the email and the terms, then the emailed code.
-        case signUp
-        case signUpCode(email: String)
+        /// kosmos#9727 (Josh 12-02 15:53): no account is made here. "New to Kosmos?" takes an email and Kosmos+ emails
+        /// the setup steps (SignUpLogic.swift); then the address they went to.
+        case newHere
+        case stepsSent(email: String)
     }
 
     /// The step a verify or second answer leads to, and the session to hand over when there is one.
@@ -531,10 +532,12 @@ enum SignIn {
     }
 
     /// kosmos#9615: Kosmos+ sends no sign-in code to an address without an account (so nobody can learn which addresses
-    /// have one). The email and code steps therefore offer every address alike the app's own sign-up step (startSignUp,
-    /// (b) slice 1). The code-step line gives the typo and spam check first, as the board's own sign-up link does
-    /// (web/index.html, "Nothing yet? Check the address above for a typo, and look in spam.").
-    static let newHere = "Create account"
+    /// have one). The email and code steps therefore offer every address alike "New to Kosmos?" (since kosmos#9727, the
+    /// setup steps by email; no account is made on the iPhone). The code-step line gives the typo and spam check first,
+    /// as the board's own sign-up link does (web/index.html, "Nothing yet? Check the address above for a typo, and look
+    /// in spam.").
+    /// kosmos#9727: the email step's right button (Josh 15:53: no account is made here, so it does not say "Create").
+    static let newHere = "New to Kosmos?"
     /// kosmos#9727: the email step's left button: a passkey on this iPhone, or App Review's password while its window is
     /// open (passwords exist for no other account). Nil leaves "Create account" alone in the row.
     static func otherWay(passkeys: Bool, reviewDoor: Bool) -> String? {
@@ -554,8 +557,10 @@ enum SignIn {
     static let keyNotKept = "This iPhone could not keep its sign-in key. Check that it has a passcode set, restart it, then try again."
     static let unknownAnswer = "Kosmos+ answered in a way this version of Kosmos does not know. Update Kosmos from the App Store, then try again."
     static let companyTermsLost = "Your company's sign-in needs to make your account first. Sign in with your company's account again."
-    static let companyTermsTitle = "Create your Kosmos+ account"
-    static let companyTermsIntro = "Your company's sign-in worked. Agree to the terms to make your account."
+    /// Josh 12-02 15:53: the iPhone makes no account, so these say finish signing in (the company's own sign-in made the
+    /// account; Kosmos+ asks for the terms before its first session).
+    static let companyTermsTitle = "Agree to the terms"
+    static let companyTermsIntro = "Your company's sign-in worked. Agree to the terms to finish signing in."
 
     // MARK: - Setting up a required second step (kosmos#7046)
 
@@ -645,15 +650,15 @@ enum SignIn {
     /// kosmos#9727 (Josh 12-02): every step has Back, to the step before it, never Close. Nil where nothing is behind it:
     /// the first screen, a fresh sign-in's fixed address (its way out is Not now), and the steps after a session was issued
     /// (the Allow and its answer, where Back would sign out: they keep "Continue to the app").
-    enum Back: Equatable { case email, signUp, setup(token: String), setupPhone(token: String) }
+    enum Back: Equatable { case email, newHere, setup(token: String), setupPhone(token: String) }
     static func back(from step: Step, fixedEmail: Bool) -> Back? {
         switch step {
         case .email, .done, .allow, .denied(asking: true): return nil
         case .setupConfirm(let token, _, _): return .setup(token: token)
         case .setupPhone(let token): return .setup(token: token)
         case .setupTextConfirm(let token, _): return .setupPhone(token: token)
-        case .signUpCode: return fixedEmail ? nil : .signUp
-        case .code, .password, .second, .denied(asking: false), .setup, .signUp, .companyTerms: return fixedEmail ? nil : .email
+        case .stepsSent: return fixedEmail ? nil : .newHere
+        case .code, .password, .second, .denied(asking: false), .setup, .newHere, .companyTerms: return fixedEmail ? nil : .email
         }
     }
 }
