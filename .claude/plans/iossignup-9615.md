@@ -2,8 +2,9 @@
 
 Splinter's split (12-01 10:42): Mona builds slice 1 (email, terms and code against the existing /v1/signup routes, the
 same screens for every address), branch only, for TestFlight 79 or later; Angel keeps the plan, the second step and the
-passkey, and reviews. Angel's seam (m8073): her lines in SignInLogic.swift and SignInView.swift (the newHere link and
-its notes), TextSetupUITests.swift and ui-sample.sh are not touched here.
+passkey, and reviews. Angel's seam (m8073) kept her lines out of this slice until #9624 merged; since then this slice
+rewires the newHere link, removes its note and updates its UI test (see "After #9624 merged (12-02)"). ui-sample.sh is
+not touched.
 
 ## What it does
 - SignUpLogic.swift (`enum SignUp`): the two routes, start's and verify's bodies (the device proof signed for the
@@ -107,5 +108,9 @@ on a throwaway coordinator.
   asks for the terms on the web page. Rejected: hiding the box when a company is known (the app only learns it from
   the start answer, after the tick). Weakest premise: a person sees the agreement twice; rare (a company address with
   its own sign-in choosing sign-up).
-- Not yet: a UI test that drives the five sample screens (the moved-terms state included), and a model-level test of
+- Review round 7: a UI test of the moved sample (sentence and box shown, the first keystroke clears the sentence, the
+  box stays); the clear-by-app flag spares only the empty value it was set for; the relay check pins that verify's
+  refusal names terms_version, and a newer TERMS_VERSION there is a note (the app's date is only a fallback).
+- Known, as on sign-in: a company sign-in taken from the sign-up code step and refused lands on the email step.
+- Not yet: a UI test that drives the other four sample screens (the moved-terms state included), and a model-level test of
   the error line across a resend. Said in the PR.

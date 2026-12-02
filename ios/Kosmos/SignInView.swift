@@ -980,7 +980,12 @@ struct SignInView: View {
             .focused($focused).onSubmit(submit).field()
             // The person's edit clears the error line (a backspace to empty too); the app's own emptying on a resend
             // does not, so the sentence set with it, the terms having moved, stays.
-            .onChange(of: model.code) { _ in if model.codeClearedByApp { model.codeClearedByApp = false } else { model.error = nil } }
+            .onChange(of: model.code) { new in
+                // The flag spares the error only for the empty field it was set for; any other value is the person's.
+                let byApp = model.codeClearedByApp && new.isEmpty
+                model.codeClearedByApp = false
+                if !byApp { model.error = nil }
+            }
     }
     /// The error, directly under the field it is about, in the danger colour; VoiceOver reads it when it appears.
     @ViewBuilder private var errorLine: some View {
