@@ -54,13 +54,17 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertTrue(create.waitForExistence(timeout: 10) && password.exists, "the row's two buttons are not both there")
         XCTAssertEqual(password.frame.midY, create.frame.midY, accuracy: 2, "the two buttons are not in one row")
         XCTAssertLessThan(password.frame.minX, create.frame.minX, "the password button is not on the left")
+        // The UI run of 12-02: "Sign in with password" wraps and New to Kosmos? does not; the row keeps them one height.
+        XCTAssertEqual(password.frame.height, create.frame.height, accuracy: 1, "the row's two buttons are not one height")
         XCTAssertFalse(app.staticTexts["It opens the Kosmos+ sign-in page here in the app. Choose Create one there."].exists, "the web-page note is still there")
         keep(app, "email-buttons")
         app.terminate()
         app = launch("code")
         let field = app.textFields["Six-digit code"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "no code field")
-        XCTAssertGreaterThan(field.frame.height, 50, "the code is not drawn as large boxes")
+        XCTAssertGreaterThan(field.frame.height, 50, "the code field does not cover the large boxes")
+        // Review 6: the step opens focused, so the keyboard's code suggestion needs no tap. Before any tap here.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the code step did not open with the keyboard up")
         // A paste fills all six at once (done-when 7). No typing fallback: if Paste never shows, this fails.
         UIPasteboard.general.string = "Your code: 482 913"
         field.tap()
@@ -112,6 +116,24 @@ final class TextSetupUITests: XCTestCase {
         keep(app, "steps-sent")
         app.buttons["signin-back"].tap()
         XCTAssertTrue(app.buttons["Email me the steps"].waitForExistence(timeout: 5), "Back did not return to New to Kosmos?")
+    }
+
+    // kosmos#9615 (b) slice 2, kept by kosmos#9727 (review 7): an account with no computer yet sees what a computer is for, a link to send to it, and that
+    // the screen moves on by itself. The share sheet opens on the button (nothing is sent: the sample has no client).
+    func testNoComputerYetSaysWhatToDoAndSharesTheLink() {
+        let app = launch("nomac")
+        XCTAssertTrue(app.staticTexts["Set up your computer"].waitForExistence(timeout: 10), "the no-computer screen is not showing")
+        XCTAssertTrue(app.staticTexts["Waiting for your computer to sign in. This screen moves on by itself."].exists, "it does not say it waits for the sign-in and moves on by itself")
+        XCTAssertFalse(app.staticTexts["Waiting for your computer"].exists, "the Allow step's wait shows with no computer")
+        let send = app.buttons["signin-send-link"]
+        XCTAssertTrue(send.exists, "no link to send to the computer")
+        keep(app, "no-computer")
+        send.tap()
+        // The system share sheet: its list view, or its Copy (no Kosmos screen on this path draws a Copy button; if one
+        // ever does, this fallback stops proving the sheet opened).
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10) || app.buttons["Copy"].waitForExistence(timeout: 5), "the share sheet did not open")
+        keep(app, "no-computer-share")
     }
 
     func testTextsOpenTheNumberScreen() {
