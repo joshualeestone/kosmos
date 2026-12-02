@@ -214,9 +214,11 @@ test('#8951 review 1 W1: a message written behind a turn is still in flight at t
   q.pub.wrote(); q.pub.event(init); q.pub.wrote();
   q.timers.splice(0);                                // the first write's deadline, disarmed by its turn
   q.pub.event(result);
-  assert.equal(q.timers.length, 1, 'the waiting message must open its own turn by the deadline');
+  /* kosmos#9649 reverses this part: a message written behind a turn whose own turn never opens was folded into that
+     turn (Homer 12-01, a queue `remove` with no turn of its own), so it is not reported; reporting it paged the person. */
+  assert.equal(q.timers.length, 0, 'kosmos#9649: no deadline for a message written behind a turn');
   q.fire();
-  assert.equal(q.last().unstarted && q.last().unstarted.count, 1, 'it did not: reported');
+  assert.equal(q.last().unstarted, undefined, 'kosmos#9649: not reported as never started');
   const ok = recording();
   ok.pub.started(6368, 'sid-1');
   ok.pub.wrote(); ok.pub.event(init); ok.pub.wrote(); ok.pub.event(result); ok.pub.event(init);
@@ -639,7 +641,8 @@ test('#8951 review 11: two messages waiting at a result run as two turns, so the
   q.pub.event(init); q.pub.event(result);             // m2's turn ends; m3 never opens one
   q.timers.splice(0, q.timers.length - 1);            // only the latest deadline is live
   q.fire();
-  assert.equal(q.last().unstarted && q.last().unstarted.count, 1);
+  // kosmos#9649: m3 was written behind a turn and never opened its own, so it was folded: not reported.
+  assert.equal(q.last().unstarted, undefined);
 });
 
 test('#8951 review 11: a message written after a carried report that joins a turn ends the report in that same event', () => {
@@ -661,9 +664,9 @@ test('#8951 review 12: a subagent\'s event is not a turn opening: it neither sta
   const r = recording();
   r.pub.started(6368, 'sid-1');
   r.pub.wrote(); r.pub.event(init);
-  r.pub.wrote();                                       // B waits behind A
-  r.pub.event(result);                                 // A done; B's own turn is next, deadline armed
-  r.timers.splice(0, r.timers.length - 1);
+  r.pub.event(result);                                 // A done
+  r.timers.splice(0);
+  r.pub.wrote();                                       // B, written into the idle agent (kosmos#9649: not behind a turn)
   r.pub.event({ type: 'assistant', parent_tool_use_id: 'task_1', message: { content: [] } });   // a background subagent
   r.fire();                                            // B's turn never opens
   assert.equal(r.last().unstarted && r.last().unstarted.count, 1, 'B is reported');
@@ -710,14 +713,30 @@ test('#8951 review 18: a write just after a turn opened on no message waits behi
   r.clock.t += 200;
   r.pub.wrote();
   r.pub.event(result); r.timers.splice(0, r.timers.length - 1); r.fire();
-  assert.equal(r.last().unstarted && r.last().unstarted.count, 1, 'reported, never silently dropped');
+  // kosmos#9649: written behind the open turn and no turn of its own after: folded into it, not reported.
+  assert.equal(r.last().unstarted, undefined, 'kosmos#9649: behind a turn, no turn of its own: folded');
+  /* Reviews 2 to 4 of #9649: and it was NOT credited to the turn already open (review 13's guess). It waits, and the
+     next turn (1.5 s after the result, no fresh write) is credited to it: a stop 9.5 s into that turn finds it died
+     there. Had it been credited at the write, 11.8 s before the stop, it would be past LOST_WINDOW_MS: nothing reported. */
+  const g = recording();
+  g.pub.started(6368, 'sid-1');
+  g.pub.event(init);
+  g.clock.t += 200;
+  g.pub.wrote();
+  g.clock.t += 800; g.pub.event(result);
+  g.clock.t += 1500; g.pub.event(init);                  // within QUEUE_TAKE_MS of the result: the queued one's turn
+  g.clock.t += 9500;
+  g.pub.stopped(); g.pub.started(7001, 'sid-1');
+  assert.equal(g.last().unstarted && g.last().unstarted.count, 1, 'credited to the turn after it, not to the one before');
   const q = recording();
   q.pub.started(6368, 'sid-1');
   q.pub.event(init);
   q.clock.t += 5000;                                        // long after: it waits behind the turn
   q.pub.wrote();
+  q.pub.event(result);
+  q.clock.t += 40; q.pub.event(init);                       // its own turn, 40 ms after the result (the next queued)
   q.pub.event(result); q.timers.splice(0, q.timers.length - 1); q.fire();
-  assert.equal(q.last().unstarted && q.last().unstarted.count, 1, 'CONTROL: written well after, its own turn never opened');
+  assert.equal(q.last().unstarted, undefined, 'CONTROL: its own turn opened right after: credited to it');
 });
 
 test('#8951 review 13: the per-process record list is capped at MSGS_MAX', () => {
@@ -850,7 +869,22 @@ test('#8951 review 18: a message written before a turn opened does not join it w
   r.pub.event(result);                                // A done
   r.timers.splice(0, r.timers.length - 1);
   r.fire();                                           // B's turn never opens
-  assert.equal(r.last().unstarted && r.last().unstarted.count, 1, 'B is reported');
+  /* kosmos#9649 (review 6) retires "B is reported": B waited in Claude Code's queue behind A's turn, so with no turn of
+     its own it was folded into A's (Homer's 18:01 shape); reporting it paged for a message that ran. */
+  assert.equal(r.last().unstarted, undefined, 'kosmos#9649: B, queued behind A\'s turn with no turn of its own, is not reported');
+  // This test's subject still holds: B did not JOIN A's turn at its tool result. Its own turn, 40 ms after A's result,
+  // is credited to it, and a death 3 s into that turn finds it died there.
+  const q = recording();
+  q.pub.started(6368, 'sid-1');
+  q.pub.wrote(); q.pub.wrote();
+  q.pub.event(init);
+  q.pub.event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'x' } }] } });
+  q.clock.t += 20000;
+  q.pub.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } });
+  q.pub.event(result);
+  q.clock.t += 40; q.pub.event(init);
+  q.clock.t += 3000; q.pub.stopped(); q.pub.started(7001, 'sid-1');
+  assert.equal(q.last().unstarted && q.last().unstarted.count, 1, 'B was credited to its own turn, not joined 23 s earlier');
 });
 
 test('#8951 review 19: a second reported message does not join the first one\'s late turn, so its own turn is tracked', () => {
