@@ -23,6 +23,8 @@ check(U.stepsAnswer(status: 429, json: ["error": "wait a minute", "retry_after_s
 check(U.stepsAnswer(status: 429, json: ["retry_after_secs": 999999]) == .wait("We just sent the steps. Try again in a minute.", seconds: 3600)
       && U.stepsAnswer(status: 429, json: ["retry_after_secs": -5]) == .wait("We just sent the steps. Try again in a minute.", seconds: 1),
       "a wait is held to between a second and an hour")
+check(U.stepsAnswer(status: 429, json: ["error": "slow down", "code": "slow_down"]) == .wait("Slow down.", seconds: 60),
+      "the coordinator's general limiter (Kitty m8817): no retry_after_secs, so a minute")
 for st in [404, 500, 503, 302] { check(U.stepsAnswer(status: st, json: ["error": "x"]) == .unreachable, "\(st): could not reach") }
 
 // Nothing on these screens sells or makes an account (Josh 15:53; App Store 3.1.3(f)).
