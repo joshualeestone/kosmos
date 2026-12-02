@@ -43,6 +43,7 @@
   "reportsMissing": false,
   "lostReports": null,
   "because": "it says it is working",
+  "reason": null,
   "disruption": null,
   "activeWhileWaiting": false,
   "waitingSince": null,
