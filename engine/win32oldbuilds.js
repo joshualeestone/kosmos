@@ -11,7 +11,12 @@
  *   2. anything reached through a link: a junction or symlink is neither followed nor removed;
  *   3. the rollback copy (`keep`: the build keptPreviousBuild offers, or H9's previous-<from>);
  *   4. a folder something still runs from: Kosmos never kills a process to free one, it names the held file and waits;
- *   5. anything while an update is unfinished (the caller's check: H9 runs inside the update, the start sweep refuses);
+ *   5. anything an update or rollback still needs. H9 runs inside the update and asks ownership before each removal. The
+ *      start sweep refuses to START during one; once started (review 4) it is safe against one that begins later because
+ *      (a) it reads the folder list ONCE, so nothing an update creates afterwards (previous-<from>, staged) is on it,
+ *      (b) it may remove only builds strictly OLDER than the version installed when it started, never the rollback copy
+ *      as it stood then, and (c) a rollback that claims one of those builds renames it, and one rename wins atomically
+ *      (the loser gets ENOENT). A change that re-lists the folder mid-sweep or re-reads the installed version breaks this;
  *   6. a folder that fails the proof below.
  *
  * HOW A FOLDER IS PROVED AN OLD BUILD OF OURS (oldBuildOf, all of it):

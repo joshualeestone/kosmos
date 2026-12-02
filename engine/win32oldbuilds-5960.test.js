@@ -17,6 +17,7 @@ const path = require('node:path');
 const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'oldbuilds-5960-')));
 process.env.LOCALAPPDATA = path.join(SANDBOX, 'localappdata');   // update.sweepOldBuilds' anchor, never the real one
 process.env.APPDATA = path.join(SANDBOX, 'appdata');
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');   // never the real data root; a board with its own reads as a sandbox (#9557)
 const ob = require('./win32oldbuilds');
 const win32update = require('./win32update');
 const win32apply = require('./win32apply');
@@ -410,6 +411,32 @@ test('review 3: the rollback copy named by another spelling (a linked parent) is
   const r = ob.sweep(work, { keep: path.join(alias, 'previous-0.8.39'), installed: '0.8.40', allowed: ALLOWED });
   assert.deepEqual(r.removed, [], 'the rollback copy was removed when named through another path');
   assert.ok(fs.existsSync(keep));
+});
+
+/* Review 4: the two gates no test held (a board that does not own its install; an update or rollback in flight here). */
+test('review 4: the board-start sweep does not run for a board that does not own its install, or while an update runs here', () => {
+  const update = require('./update');
+  const { r } = root('0.8.40');
+  const anchor = path.join(SANDBOX, 'anchor-' + (++n));
+  fs.mkdirSync(anchor, { recursive: true });
+  let ran = 0;
+  const sweep = () => { ran += 1; return { removed: [], held: [], left: [] }; };
+  try {
+    update.setPlatform('win32'); update.setInstalledRoot(() => r); update.setKeptPreviousBuild(() => null);
+    update.sweepOldBuilds({ sweep, anchor });
+    assert.equal(ran, 1, 'CONTROL: the sweep did not run with every gate open');
+    update.setInstallOwnerCheckForTests(true);   // the real owner lookup: this test's own data root makes it a sandbox (#9557)
+    assert.deepEqual(update.sweepOldBuilds({ sweep, anchor }), { skipped: 'this board does not own the install' });
+    update.setInstallOwnerCheckForTests(false);
+    assert.equal(typeof update.setInFlightForTests, 'function', 'no seam to put an update in flight');
+    update.setInFlightForTests('update');
+    assert.deepEqual(update.sweepOldBuilds({ sweep, anchor }), { skipped: 'an update or rollback is running' });
+    assert.equal(ran, 1, 'the sweep ran past a gate');
+  } finally {
+    update.setInstallOwnerCheckForTests(false);
+    if (typeof update.setInFlightForTests === 'function') update.setInFlightForTests(null);
+    update.setPlatform(null); update.setInstalledRoot(null); update.setKeptPreviousBuild(null);
+  }
 });
 
 test('review 3: from a test, the board-start sweep never starts a child (the seam is the test path)', () => {
