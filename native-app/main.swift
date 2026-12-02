@@ -4099,6 +4099,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     @objc(webView:decidePolicyForNavigationAction:decisionHandler:)
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        /* kosmos#9673 (Josh, 12-01): WebKit's Backspace (and Delete) outside a text field goes BACK in a WKWebView, and
+           showing another computer through Kosmos+ is a navigation, so Back left that computer for this one's board.
+           This app never goes back or forward through its history (no Back control calls goBack; the page never calls
+           history.back), so every back/forward navigation of the window's page is a stray key: refused. Leaving another
+           computer is View > Back to This Computer. A text field still deletes: that never navigates. */
+        if navigationAction.navigationType == .backForward, navigationAction.targetFrame?.isMainFrame ?? true {
+            logLine("#9673: refused a back/forward navigation (a stray key)")
+            decisionHandler(.cancel)
+            return
+        }
         /* #5167: a download the page asked for (`<a download>`: #4930's attachments, #5165's Files lists
            over Kosmos+) is SAVED when the page is a board and the file is from its origin, after the person
            allows it for a Kosmos+ computer (mayDownload). */
@@ -7963,6 +7973,82 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
 // IN A STANDALONE WKWebView: it does not. Both rows fire. Keeping the hidden
 // row means a future reader who reaches for that theory is answered by the
 // gate instead of rewriting five inputs for no reason.
+/* kosmos#9673: Backspace and Delete outside a text field must not leave the page (WebKit's Backspace goes Back in a
+   WKWebView, and another computer is a navigation away from this one's board). The real web view and delegate, in an
+   off-screen window: load page A, then page B (so Back has somewhere to go), press each key with nothing focused, and
+   the page must still be B; CONTROL: in a text field Backspace still deletes a character. Prints one line per arm:
+     back-history:<yes|no>  backspace:<stayed|left>  delete:<stayed|left>  field-backspace:<deleted|not>
+   Exit 0 once every arm printed (the build gate compares the lines); 3 when it timed out; 4 with no back history. */
+if CommandLine.arguments.contains("--kosmos-app-backspace-selftest") {
+    setvbuf(stdout, nil, _IONBF, 0)
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let d = AppDelegate()
+    let frame = NSRect(x: 0, y: 0, width: 600, height: 300)
+    let web = AppDelegate.makeWebView(frame: frame, delegate: d)
+    let win = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: frame.width, height: frame.height),
+                       styleMask: [.titled], backing: .buffered, defer: false)
+    win.contentView = web
+    win.orderFrontRegardless()
+    win.makeFirstResponder(web)
+    // Two real files, and B reached by the PAGE navigating (as showing another computer is), so Back has an entry:
+    // loadHTMLString leaves no back history, which made a first version of this test unable to fail.
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kosmos-selftest-9673-\(ProcessInfo.processInfo.processIdentifier)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    for name in ["A", "B"] {
+        let html = "<!doctype html><html><body><h1 id=n>\(name)</h1><input id=f value=abc></body></html>"
+        try? html.write(to: dir.appendingPathComponent("\(name).html"), atomically: true, encoding: .utf8)
+    }
+    defer { try? FileManager.default.removeItem(at: dir) }
+    func runFor(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
+    func waitLoaded(_ name: String) -> Bool {
+        for _ in 0..<100 {
+            runFor(0.1)
+            if !web.isLoading, let u = web.url, u.lastPathComponent == "\(name).html" { return true }
+        }
+        return false
+    }
+    func js(_ code: String) -> String {
+        var out = "?"
+        var done = false
+        web.evaluateJavaScript(code) { v, _ in out = v.map { "\($0)" } ?? "nil"; done = true }
+        for _ in 0..<50 where !done { runFor(0.05) }
+        return out
+    }
+    func press(_ keyCode: UInt16, _ chars: String) {
+        guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: win.windowNumber, context: nil, characters: chars,
+                                       charactersIgnoringModifiers: chars, isARepeat: false, keyCode: keyCode),
+              let u = NSEvent.keyEvent(with: .keyUp, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: win.windowNumber, context: nil, characters: chars,
+                                       charactersIgnoringModifiers: chars, isARepeat: false, keyCode: keyCode) else { return }
+        web.keyDown(with: e)
+        web.keyUp(with: u)
+        runFor(1.0)
+    }
+    withExtendedLifetime(d) {
+        web.loadFileURL(dir.appendingPathComponent("A.html"), allowingReadAccessTo: dir)
+        guard waitLoaded("A") else { print("backspace selftest TIMED OUT loading A"); exit(3) }
+        _ = js("location.href = 'B.html'; 1")
+        guard waitLoaded("B") else { print("backspace selftest TIMED OUT loading B"); exit(3) }
+        let hasBack = web.backForwardList.backItem != nil
+        print("back-history:\(hasBack ? "yes" : "no")")
+        guard hasBack else { print("backspace selftest SETUP INCONCLUSIVE: no back history, so a key could not leave"); exit(4) }
+        _ = js("document.activeElement && document.activeElement.blur(); document.body.focus(); 1")
+        press(51, "\u{7f}")                                  // Backspace (the Mac's Delete key)
+        print("backspace:\(web.url?.lastPathComponent == "B.html" ? "stayed" : "left")")
+        if web.url?.lastPathComponent != "B.html" { web.goForward(); _ = waitLoaded("B") }
+        _ = js("document.activeElement && document.activeElement.blur(); 1")
+        press(117, "\u{F728}")                               // forward Delete (fn-Delete)
+        print("delete:\(web.url?.lastPathComponent == "B.html" ? "stayed" : "left")")
+        _ = js("var f=document.getElementById('f'); f.focus(); f.setSelectionRange(3,3); 1")
+        press(51, "\u{7f}")
+        let v = js("document.getElementById('f') ? document.getElementById('f').value : 'gone'")
+        print("field-backspace:\(v == "ab" ? "deleted" : "not (\(v))")")
+    }
+    exit(0)
+}
+
 if CommandLine.arguments.contains("--kosmos-app-filepanel-selftest") {
     /* #2807: make this hatch's stdout UNBUFFERED. The build gate captures this
        output through a pipe ($(...)), where Swift block-buffers stdout, so if an
