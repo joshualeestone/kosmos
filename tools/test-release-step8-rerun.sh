@@ -198,9 +198,18 @@ if [ "$rc" = 3 ] && grep -q 'TEST SEAM: stopped after step 8' "$F/out" && grep -
    && cmp -s "$F/served/dist/Kosmos.pkg" "$SITE/dist/Kosmos.pkg"; then
   ok "happy: the kept build deploys, is seen served, and the Download pkg is the one served before"
 else bad "happy: rc=$rc; $(tail -5 "$F/out" | tr '\n' '|')"; fi
+grep -q 'nothing else ships with this build' "$F/out" && ok "happy: no later site commit, and it says so" \
+  || bad "happy: no 'nothing else ships' line"
 [ "$(kept_state)" = "$before" ] && [ -n "$before" ] && ok "happy: the kept folder is as it was" || bad "happy: the kept folder changed"
 cmp -s "$SITE/dist/kosmos-$V-arm64.tar.gz" "$KEPT/kosmos-$V-arm64.tar.gz" && ok "happy: the served pair is copied into the site checkout's dist/" || bad "happy: the site checkout did not get the served pair"
 [ -z "$(git -C "$SITE" status --porcelain)" ] && ok "happy: the site checkout has no tracked change and nothing new to commit" || bad "happy: the site checkout is dirty: $(git -C "$SITE" status --porcelain | head -3 | tr '\n' '|')"
+
+fixture laterpage; printf '<p>later</p>\n' > "$SITE/later.html"; git -C "$SITE" add later.html
+git -C "$SITE" -c user.name=t -c user.email=t@t commit -qm "a later page" && git -C "$SITE" push -q origin main
+run; rc=$?
+if [ "$rc" = 3 ] && deployed && grep -q 'these ship with this build too' "$F/out" && grep -q ' a later page$' "$F/out"; then
+  ok "a site commit after the cut's pointer commit is listed before the deploy"
+else bad "later page: rc=$rc; $(grep -n 'ship' "$F/out" | tr '\n' '|')"; fi
 
 # ---- a deploy that never lands leaves the kept folder whole and can be run again ------------------------
 fixture fails; before="$(kept_state)"; VERCEL_MODE=fail run; rc=$?
@@ -252,6 +261,9 @@ printf '%s  kosmos-9.9.10-arm64.tar.gz\n' "$(sha_of "$SITE/dist/kosmos-9.9.10-ar
 refuses "a leftover tarball of another version in the site's dist/" "which the host does not serve"
 fixture oldother; before="$(kept_state)"; printf '%s  kosmos-9.9.8-arm64.tar.gz\n' "$(printf '5%.0s' $(seq 64))" > "$F/served/dist/kosmos-9.9.8-arm64.tar.gz.sha256"
 refuses "an older tarball the host serves other bytes for" "the host serves another build under that name"
+fixture strayv; before="$(kept_state)"; printf 'linux' > "$SITE/dist/kosmos-$V-linux-x64.tar.gz"
+printf '%s  kosmos-%s-linux-x64.tar.gz\n' "$(sha_of "$SITE/dist/kosmos-$V-linux-x64.tar.gz")" "$V" > "$SITE/dist/kosmos-$V-linux-x64.tar.gz.sha256"
+refuses "a Linux tarball of this version the kept folder does not hold" "the kept folder holds no Linux pair"
 fixture pkgmoved; before="$(kept_state)"; printf '%s  Kosmos.pkg\n' "$(printf '1%.0s' $(seq 64))" > "$F/served/dist/Kosmos.pkg.sha256"
 refuses "the served Download pkg is not the export's" "is not the one served now"
 fixture stagingpkg; before="$(kept_state)"; pkg_triple "$SITE/dist" Kosmos-staging.pkg "another staging pkg" "$(printf '2%.0s' $(seq 64))"

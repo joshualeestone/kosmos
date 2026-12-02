@@ -20,7 +20,7 @@ pkg_upload_filter_excludes, kosmos_setup_floor_tree_ok, release_linux_export_ok,
 release_leftovers_mark_served), called with the kept build in place of the site checkout's copy.
 **Steps 9 to 11 are release.sh's own lines, copied byte for byte** between a BEGIN and an END marker:
 they define functions inline (9c's _pkg_served_check), so they cannot be called. The test extracts
-release.sh's block (from `step "== 9. verify what is SERVED` to the `_REL_FINISHED=1` comment) and
+release.sh's block (from `step "== 9. verify what is SERVED` to just before the line `# kosmos#6831: the cut reached its end`) and
 fails when the two differ, with a control showing a one-character change is seen. So a change to
 release.sh's steps 9 to 11 reds until the copy follows it.
 
@@ -51,7 +51,8 @@ release.sh's steps 9 to 11 reds until the copy follows it.
    marks itself as a cut first (kosmos_mark_run cut), so a cut or a second rerun started meanwhile refuses.
 7. **The Linux half** is bound by its own .sha256 and the committed Linux staging pointer; the cut log
    records no Linux sha, so the log check binds the Mac build only.
-8. **Every other tarball the export carries** (the site's dist/ holds the served history, and every
+8. **Every other tarball the export carries** (and any tarball of V that is not a kept, verified pair is
+   refused) (the site's dist/ holds the served history, and every
    deploy carries it) must be what the host already serves under that name: a leftover of another aborted
    cut would otherwise be published on a cache-immutable name. release.sh clears those at step 1g, which a
    rerun never runs.
@@ -72,8 +73,8 @@ release.sh's steps 9 to 11 reds until the copy follows it.
 The frozen tree is release_freeze at the manifest's `app.commit` (fetched if this checkout lacks it),
 removed on every exit. The connector, native-app and Secure Enclave sums are taken from the kept
 tarball the same way release.sh takes them from the one it built. Staging pkg: Kosmos-staging.pkg's
-inputs must be the frozen tree's, and its bytes the ones the staging pointer's pkg_sha256 names
-(kosmos#8172), before the deploy, since step 9 would refuse otherwise. The export's copy of the kept
+inputs must be the frozen tree's, and its bytes the ones the staging pointer's pkg_sha256 names,
+when it names one (kosmos#8172; with none, only the inputs are checked here and 9c checks it after), before the deploy, since step 9 would refuse otherwise. The export's copy of the kept
 tarball is hashed again against the sha checked at the start, and the landed check reads the export's
 .sha256, so the bytes that deploy are the bytes that were verified. Then 9 (verify-served.sh, prod pointer unchanged on staging), 9b, 9c (Kosmos.pkg
 unchanged on staging), 9d, 9e, 10, 11, and the staging hand-off text.
@@ -115,4 +116,5 @@ sources. The cut marker was probed outside the test: a marked rerun makes a seco
   fake and pin steps 9 to 11 to release.sh's text; steps 9 to 11 themselves never run in the test.
 - **Weakest premise:** that origin/main's tip is the right commit to deploy. If someone pushes an
   unrelated page change after the failed cut, the rerun deploys it too (the cut would have, at its next
-  deploy). The pointer, manifest and Linux checks only prove the release files still name this build.
+  deploy). The pointer, manifest and Linux checks only prove the release files still name this build. It
+  lists the site commits after the cut's pointer commit before deploying, so the operator sees them.
