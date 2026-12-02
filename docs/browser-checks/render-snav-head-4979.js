@@ -7,6 +7,9 @@
  * 16px below the header, whose height is measured (51px on a wide window, 77px at 900px, where it
  * wraps).
  *
+ * Every page load first waits (up to 20s) for the loading cover (#boot-cover) to lift, reds if it
+ * never does, and logs a COVER line (kosmos#9695; see coverLifted below).
+ *
  * Boots a sandboxed board. On chromium and webkit, with each saved layout (tabs, consolidated), at
  * 900 and 1200px wide, opens the Settings TAB on two long sections (Mac, Connections) and scrolls to
  * the end. Every nav pill's top must be at or below the header's bottom, and the point at the first
@@ -95,11 +98,13 @@ async function coverLifted(page, where) {
       String((e && e.message) || e).slice(0, 160));
     return;
   }
-  const t = await page.evaluate(() => [Math.round(window.__coverPollAt), Math.round(window.__coverGoneAt)]).catch(() => null);
-  if (!t) return;
-  // Past the page's own 3s fallback (setTimeout(revealBoot, 3000)) the line is marked SLOW. It does not fail: the
-  // hosted runner is slow by nature, and a hard bound there would bring back the red this wait removes.
-  const slow = t[1] > 3500 ? ' SLOW (past the page\'s 3s fallback)' : '';
+  const t = await page.evaluate(() => [Math.round(window.__coverPollAt), Math.round(window.__coverGoneAt),
+    Math.round((performance.getEntriesByType('navigation')[0] || {}).domInteractive || -1)]).catch(() => null);
+  if (!t) { console.log(`COVER ${where}: cleared, but its times could not be read`); return; }
+  // Past 3.5s after navigation the line is marked SLOW. It does not fail: the hosted runner is slow by nature, and a
+  // hard bound there would bring back the red this wait removes. The page's own 3s fallback (setTimeout(revealBoot,
+  // 3000)) starts only once its script runs, so the line also gives domInteractive, roughly when that timer was set.
+  const slow = t[1] > 3500 ? ` SLOW (past 3.5s after navigation; the page was interactive at ${t[2]}ms)` : '';
   console.log(t[0] === t[1] ? `COVER ${where}: #boot-cover already gone when first checked at ${t[1]}ms after navigation${slow}`
     : `COVER ${where}: #boot-cover cleared at ${t[1]}ms after navigation (checked from ${t[0]}ms)${slow}`);
 }
@@ -136,7 +141,7 @@ async function coverLifted(page, where) {
               const tag = `${engineName} ${layout} ${width}px ${sec}`;
               await page.goto(URL + '/?tab=settings&sec=' + sec);
               await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
-              await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
+              await coverLifted(page, tag);
               await page.waitForTimeout(300);
               const drawnTop = await page.evaluate(() => document.getElementById('s-nav').getBoundingClientRect().top + window.scrollY);
               await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -169,7 +174,7 @@ async function coverLifted(page, where) {
           const page = await browser.newPage({ viewport: { width, height } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
-          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
+          await coverLifted(page, `${engineName} short ${width}x${height} mac`);
           await page.waitForTimeout(300);
           for (const where of ['halfway', 'the end']) {
             const tag = `${engineName} short ${width}x${height} mac, scrolled ${where}`;
@@ -194,7 +199,7 @@ async function coverLifted(page, where) {
           const page = await browser.newPage({ viewport: { width, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
-          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
+          await coverLifted(page, `${engineName} ${fits ? 'fits' : 'does not fit'} ${width}x${TALL} mac`);
           await page.waitForTimeout(300);
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
           await page.waitForTimeout(150);
@@ -238,7 +243,7 @@ async function coverLifted(page, where) {
           const page = await browser.newPage({ viewport: { width: 1200, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
-          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
+          await coverLifted(page, `${engineName} header that wraps, 1200x${TALL} mac`);
           await page.waitForTimeout(300);
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
           await page.waitForTimeout(150);
@@ -262,7 +267,7 @@ async function coverLifted(page, where) {
           const page = await browser.newPage({ viewport: { width: 1200, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
-          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
+          await coverLifted(page, `${engineName} header +${extra}px, 1200x${TALL} mac`);
           await page.evaluate((px) => { const d = document.createElement('div'); d.style.height = px + 'px'; d.dataset.check4979 = '1'; document.querySelector('.apphead').appendChild(d); }, extra);
           await page.waitForTimeout(300);
           for (const where of ['halfway', 'the end']) {
@@ -288,7 +293,7 @@ async function coverLifted(page, where) {
           const page = await browser.newPage({ viewport: { width: 900, height: 740 } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
-          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
+          await coverLifted(page, `${engineName} a floating notice, 900x740 mac`);
           await page.evaluate(() => {
             // Its own slot div in the stack (the status poll empties #login-adv-slot every 5s, and would remove it).
             const slot = document.createElement('div'); slot.dataset.check5018 = 'slot';
@@ -337,7 +342,7 @@ async function coverLifted(page, where) {
           const page = await browser.newPage({ viewport: { width: 375, height: 667 }, hasTouch: true });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
-          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
+          await coverLifted(page, `${engineName} a floating notice on phone, 375x667 mac`);
           await page.evaluate(() => {
             const conn = document.getElementById('conn'); if (conn) conn.hidden = true;
             const slot = document.createElement('div'); slot.dataset.check5301 = 'slot';
@@ -401,7 +406,7 @@ async function coverLifted(page, where) {
           });
           await page.goto(URL + '/?tab=projects');
           await page.waitForSelector('#userpop-settings', { state: 'attached', timeout: 20000 });
-          await coverLifted(page, engineName + ' /?tab=projects');
+          await coverLifted(page, tag);
           /* #5018: the Settings link opens in place only once the layout is applied (userpopSettingsGo keys on
              body.consolidated); clicked before that, on a slow CI runner, it took the tab-view path and the pills
              never showed. Wait for the same class the handler reads, so the click always means the consolidated one. */

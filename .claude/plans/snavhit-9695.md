@@ -50,7 +50,11 @@ the same condition `revealBoot` sets.
   <ms>ms)", or "already gone when first checked at <ms>ms" when the poll began after the clear (then the clear
   was at or before that time). A runner with multi-second covers then shows whether real slow computers get a
   cover that eats taps. Only a timeout is worded "never cleared"; any other error in the wait is named as such.
-- A clear past 3.5s (the page's own fallback is 3s) is marked SLOW on its COVER line but does not fail. The
+- Each COVER line and each never-cleared red names its arm (engine, size, and layout where the arm has one).
+  If the times cannot be read, the line says so rather than being left out.
+- A clear past 3.5s after navigation is marked SLOW on its COVER line, with the page's domInteractive time,
+  but does not fail. The page's 3s fallback starts only once its script runs, so SLOW alone does not say the
+  fallback was late; the domInteractive time shows roughly when that timer was set. The
   trade-off, stated so a green is not read as "the cover is fast": a hard bound near 3s would re-red the slow
   hosted runner this card is about; only a cover that never clears in 20s fails. The SLOW lines are the data
   for whether real slow computers need a page fix.
