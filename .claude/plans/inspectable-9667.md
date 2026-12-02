@@ -34,6 +34,12 @@ Weakest premise: that the inspector gives nothing to anyone who did not already 
 
 - **What it gives:** live access to the page, including what the page holds only in memory (its session, the chats on
   screen), and running script as the signed-in page.
+- **The app's bridges:** script typed into the inspector runs as the page, so it can call what the page can: the
+  microphone bridge (kosmosVoice, under the app's own microphone permission), downloads, the window mode and the sign-in
+  hand-off. A program running as the same user cannot borrow the app's microphone permission from a file; it needs a
+  person at Safari with the Develop menu on, and that person can already press the microphone in the app itself.
+- **No payment page in this view:** a Stripe checkout always opens in the browser, never here (main.swift, the #5169
+  navigation rule and its self-test cases for checkout.stripe.com).
 - **Who can reach it:** the same user account, through Safari's Develop menu, which that user must turn on.
 - **Why that adds little:** anything already running as that user can read the board's token file and drive the board's
   own routes. The Kosmos+ pages this view opens (another computer's board, the sign-in page) keep their sessions in the
