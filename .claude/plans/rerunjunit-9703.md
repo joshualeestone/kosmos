@@ -22,8 +22,9 @@ fails closed (a red it cannot read aborts the cut), so it can stop a good cut bu
 ## Call
 1. `test-support/failing-files-reporter.js`: a custom node reporter (node's documented reporter event stream, not
    text). It records every non-todo `test:fail` event's file, and writes one JSON object at the end of the stream:
-   `{"complete":true,"fails":N,"files":[...absolute paths, unique],"unattributed":K}`. A failure with no file is
-   counted in `unattributed`. The object is written only when the stream ends, so a killed run leaves no report.
+   `{"complete":B,"fails":N,"files":[...absolute paths, unique],"unattributed":K,"summary":{failed,cancelled}}`
+   (see the completeness and describe() sections below). A failure with no file is counted in `unattributed`. A run
+   stopped by TERM or INT leaves an empty file (measured, node 26), and run-tests.sh removes any old file at start.
 2. `tools/run-tests.sh`: when `KOSMOS_TEST_FAILURES_REPORT` names a file, the node --test line also gets
    `--test-reporter=spec --test-reporter-destination=stdout --test-reporter=<reporter> --test-reporter-destination=<file>`.
    The variable is read once and UNSET before anything runs, so a shell test that runs run-tests.sh itself cannot
@@ -35,8 +36,8 @@ fails closed (a red it cannot read aborts the cut), so it can stop a good cut bu
    so the guard's own whole-gate rerun does not inherit it), and both files are removed afterwards.
 4. `tools/lib/cut-rerun-guard.sh`: `kosmos_isolation_rerun_verdict` reads `<log>.failures.json` through node. No
    report, an incomplete one, an unreadable one, or `unattributed > 0`, or a failing file that is not a `.test.js`
-   under the repo: abort (the same fail-closed rule as today). `fails == 0`: the whole-gate rerun as today. Otherwise
-   the file-by-file rerun as today. The text parsing is removed.
+   under the repo: abort (the same fail-closed rule as today). No failing file named: the whole-gate rerun as today.
+   Otherwise the file-by-file rerun as today. The text parsing is removed.
 
 ## Rejected
 - JUnit (`--test-reporter=junit`): also node's own, but it is XML to parse in bash and its attribute layout is
@@ -60,6 +61,13 @@ the same check on events.
 A test registered in one .test.js by requiring ANOTHER .test.js is named by the file it was written in, so the guard
 would rerun that file alone, not the one whose run it failed in. Measured: no test file in the repo requires another
 (one hit, a string inside an assertion). Helper-registered tests (non-.test.js) already abort.
+
+## Pre-existing gap this widens (kosmos#9713)
+run-tests.sh runs the shell part (and the gates after it) only when node was green, so a node red the file-by-file path
+dismisses ships with the shell stage never run in the cut. That has been true of every dismissable node red since
+#2006. This change adds shapes to that path: a failure inside a `t.test()` group (the text parse always aborted it)
+and a cancelled-only red (the text parse sent it to the whole-gate rerun, which runs the shell part). The fix belongs
+to the whole dismissal path, not to the report, and changes what every dismissal costs in cut time.
 
 ## What would change my mind
 A reporter error that changes node's exit status. Pre-existing and out of scope here: a node red that is contention

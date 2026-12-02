@@ -292,10 +292,11 @@ else
   bad "errexit-safety (deep): rc=$eset2_rc out=[$eset2_out]"
 fi
 
-# --- SAFE FALLBACK: a red naming no node file cannot be isolated -> verdict 1 ---
+# --- SAFE FALLBACK: a red log with no failures report (a stage before node failed) cannot be isolated -> verdict 1 ---
 if out="$(kosmos_isolation_rerun_verdict "$log_none" "$WORK" 1)"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && ok "a failure that names no node file -> verdict 1 (not auto-dismissed)" \
-  || bad "no-file case: rc=$rc, expected 1"
+{ [ "$rc" -eq 1 ] && case "$out" in *"there is no failures report"*) true ;; *) false ;; esac; } \
+  && ok "a red log with no failures report -> verdict 1 (not auto-dismissed), naming the missing report" \
+  || bad "no-report red log: rc=$rc, expected 1 naming the missing report: $out"
 
 # --- SAFE FALLBACK: a named-but-missing file cannot be isolated -> verdict 1 ---
 log_missing="$WORK/log-missing"

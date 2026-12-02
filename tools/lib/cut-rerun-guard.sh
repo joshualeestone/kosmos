@@ -111,7 +111,7 @@ kosmos_whole_suite_rerun_verdict() {
   esac
   local cmd="${KOSMOS_SUITE_RERUN_CMD:-yarn test}"
   local sleep_s="${KOSMOS_SUITE_RERUN_SLEEP:-5}"
-  echo "isolation-rerun: node reported 0 failing tests, so the red is not an isolable node test file (a node process-error with no failing test, the shell stage, or the browser-check gate). Re-running the WHOLE 'yarn test' gate alone reproduces a real red in any of those stages; a tally of 0 is not proof node passed, so guessing the stage is unsafe."
+  echo "isolation-rerun: node named no failing test file, so the red is not an isolable node test file (a node process-error with no failing test, the shell stage, or the browser-check gate). Re-running the WHOLE 'yarn test' gate alone reproduces a real red in any of those stages; a tally of 0 is not proof node passed, so guessing the stage is unsafe."
   echo "isolation-rerun: re-running 'yarn test' ALONE (the cut's own claim cookie self-excludes it, run-tests.sh #1962), so an unrelated live page layer has room to clear (contention makes false reds, never false greens; a single green proves the gate passes)."
   attempt=1
   while [ "$attempt" -le "$max" ]; do
