@@ -265,7 +265,8 @@ cut's sha before it starts waiting:
   up to 4 tries 60 s apart, when it ends on `Error: fetch failed` as well as on `Not authorized`. Before each
   retry it first asks whether the failed try is served after all, then runs the freeze and served checks and,
   on a staging cut, the served `Kosmos.pkg` check (kosmos#8167). If the failed try is served, or any of those
-  checks refuses, there is no retry and the landed check below decides whether the cut goes on. If the cut still fails, its unserved version-named files (the tarballs, their
+  checks refuses, there is no retry and the landed check below decides whether the cut goes on: a refusal's
+  "nothing was deployed" means no new deploy, and the failed try can still go live late, as on 0.7.26. If the cut still fails, its unserved version-named files (the tarballs, their
   `.sha256` files and the manifest) are moved out of the site's `dist/` into `<site>.aborted-<V>-<UTC stamp>/`
   beside the checkout instead of being deleted: never deployed from there, kept so the build the suite tested is not
   lost. Remove the folder by hand once `<V>` serves. Deploying step 8 again from that folder alone is not a tool yet,
