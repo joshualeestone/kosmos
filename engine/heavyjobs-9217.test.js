@@ -185,7 +185,6 @@ test('a label is stored with brackets as parentheses, and direction marks are re
   }
 });
 
-/* defaultStartOf looks restoresink's functions up on every call, so a stand-in on the module counts and steers them. */
 // kosmos#9718: a setup record that fails to be written must fail as setup, naming why, not later as a product
 // verdict ("a record judged without a read was deleted" reads as a drop the code under test cannot make here).
 function setupStart(opts) {
@@ -194,6 +193,7 @@ function setupStart(opts) {
   return s;
 }
 
+/* defaultStartOf looks restoresink's functions up on every call, so a stand-in on the module counts and steers them. */
 function withProcesses(fn) {
   const rs = require('./restoresink');
   const was = { processStart: rs.processStart, pidAlive: rs.pidAlive };
@@ -274,7 +274,7 @@ test('one read stops running ps once its time is spent', () => {
     const r = root();
     const now = Date.now() + 2 * 60 * 60 * 1000;
     for (let a = 0; a < 2; a++) for (let i = 0; i < hj.MAX_PER_AGENT; i++) {
-      hj.start({ root: r, agent: 'slow' + a, label: 'j' + i, pid: 93000 + a * 10 + i, now, startOf: () => 'A' });
+      setupStart({ root: r, agent: 'slow' + a, label: 'j' + i, pid: 93000 + a * 10 + i, now, startOf: () => 'A' });
     }
     ps = 0;
     assert.equal(hj.live({ root: r, now: now + 60 * 1000 }).length, 8);
@@ -311,7 +311,7 @@ test('a ps read for a heavy job is given a short timeout, not the 5 s default', 
 test('a start runs ps once, for its own record; the agent\'s other records are judged by signal 0 and the cache', () => withProcesses((seen) => {
   const r = root();
   const now = Date.now() + 4 * 60 * 60 * 1000;
-  for (let i = 0; i < 3; i++) hj.start({ root: r, agent: 'renet', label: 'j' + i, pid: 95000 + i, now, startOf: () => 'A' });
+  for (let i = 0; i < 3; i++) setupStart({ root: r, agent: 'renet', label: 'j' + i, pid: 95000 + i, now, startOf: () => 'A' });
   seen.ps = 0;
   assert.equal(hj.start({ root: r, agent: 'renet', label: 'new', pid: 95009, now: now + 60 * 1000 }).ok, true);
   assert.equal(seen.ps, 1, 'ps ran ' + seen.ps + ' times inside one start');
