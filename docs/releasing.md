@@ -292,9 +292,11 @@ cut's sha before it starts waiting:
      `tools/promote-channel.sh` reads that local pointer. Fast-forward to origin's main (on 0.7.27 the
      only local change was `versions.html`, identical to origin's, so it was discarded first). That also
      brings back the tracked manifest and installer files.
-  2. **The tarball pair, from the served host.** The trap deleted the untracked
-     `dist/kosmos-<V>-arm64.tar.gz` and `.sha256` if this cut created them, and a refresh cannot bring back
-     gitignored files, so promote-channel.sh would refuse on a missing artifact:
+  2. **The tarball pair, from the served host.** The trap moved the untracked
+     `dist/kosmos-<V>-arm64.tar.gz` and `.sha256` out of `dist/` into `<site>.aborted-<V>-<UTC stamp>/` if this
+     cut created them (kosmos#9685), and a refresh cannot bring back gitignored files, so promote-channel.sh
+     would refuse on a missing artifact. Fetch them from the host; the kept copies are a cross-check (the same
+     bytes, when it landed late):
 
      ```
      cd <site>/dist
@@ -312,8 +314,9 @@ cut's sha before it starts waiting:
   The cut's own record still shows it failing, with the CLI's exit code.
 
 The cut prints this sha before it deploys, so it is in the log however the cut ends. Keep the log: once a
-failed cut ends, its trap deletes the local `.sha256` (if this cut created it), and that log line is then
-the only record of it. A terminal Ctrl-C usually ends the whole cut through its own trap. A deploy stopped
+failed cut ends, its trap moves the local `.sha256` (if this cut created it) out of the site into
+`<site>.aborted-<V>-<UTC stamp>/` (kosmos#9685), and if that move fails it deletes it, leaving the log line as
+the only record. A terminal Ctrl-C usually ends the whole cut through its own trap. A deploy stopped
 by an interrupt or terminate that reached vercel alone (exit 130 or 143), or a cut whose own
 `.sha256` cannot be read (it printed `<unreadable>`), fails at once without waiting. Any other failure,
 including one before anything was uploaded (not authorized, no project link), waits the full time first;

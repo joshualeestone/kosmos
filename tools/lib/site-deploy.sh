@@ -332,9 +332,9 @@ site_deploy_serves_this_build() {   # <host> <local .sha256 file> <name>
 # is an 8-hour OAuth token the CLI refreshes just before its next request, and the deploy that made that refresh has
 # answered "Error: Not authorized" in the same minute, while reads on the new token work. So any refresh is done first by
 # `vercel whoami`, whose failure means nothing, and a deploy that exits 1 with those words is tried again
-# KOSMOS_VERCEL_RETRY_S apart (default 60), up to KOSMOS_VERCEL_TRIES tries in all (default 4). kosmos#9685: so is one
-# that exits 1 with "Error: fetch failed", the CLI's network error (0.8.42's first cut lost its last step to it, at the
-# start of the upload, with no deployment made). Any other failure returns at once. KOSMOS_VERCEL_BEFORE_RETRY, if set, runs before each retry, in this shell. KOSMOS_VERCEL_TMP holds the capture.
+# KOSMOS_VERCEL_RETRY_S apart (default 60), up to KOSMOS_VERCEL_TRIES tries in all (default 4).
+# kosmos#9685: so is one that exits 1 with "Error: fetch failed", the CLI's network error.
+# Any other failure returns at once. KOSMOS_VERCEL_BEFORE_RETRY, if set, runs before each retry, in this shell. KOSMOS_VERCEL_TMP holds the capture.
 # Why Vercel refuses a new token is not known; each try prints the token's time left so the next refusal can be read
 # against it.
 # site_vercel_deploy <dir> <command that deploys...>: output as vercel gave it; returns the last try's exit code.
@@ -359,6 +359,11 @@ site_vercel_deploy() {
     if grep -q 'Not authorized' "$out"; then echo "   (#7711) Vercel said Not authorized; trying again in ${wait}s"
     else echo "   (#9685) vercel said Error: fetch failed (a network error); trying again in ${wait}s"; fi
     sleep "$wait"
+    # kosmos#9685: a failed try may have landed late (0.7.26); KOSMOS_VERCEL_LANDED_IF, if set and true, ends the
+    # retries with the failed try's code, for the caller's own landed check to read.
+    if [ -n "${KOSMOS_VERCEL_LANDED_IF:-}" ] && "$KOSMOS_VERCEL_LANDED_IF"; then
+      echo "   (#9685) the failed try is served after all; not deploying again"; break
+    fi
     [ -z "${KOSMOS_VERCEL_BEFORE_RETRY:-}" ] || "$KOSMOS_VERCEL_BEFORE_RETRY"
     try=$(( try + 1 ))
   done
