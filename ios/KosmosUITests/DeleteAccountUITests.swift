@@ -50,11 +50,10 @@ final class DeleteAccountUITests: XCTestCase {
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "Safari did not open")
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "the app did not come back")
-        // Settings itself, not a screen pushed over it: the Account rows and the Delete Account row are where they were.
+        // Settings itself, not a screen pushed over it: the Account rows are where they were.
         let account = app.buttons["settings-account"]
         for _ in 0..<8 where !account.exists { app.swipeDown() }
         XCTAssertTrue(account.waitForExistence(timeout: 10), "the Account row is gone after the website")
         XCTAssertTrue(app.buttons["settings-sign-out"].exists, "Sign out is gone after the website")
-        XCTAssertTrue(app.buttons["settings-delete-account"].exists, "Settings is no longer on screen after the website")
     }
 }

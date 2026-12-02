@@ -16,7 +16,7 @@ These are listed roughly in the order they would stop a submission.
    The app lets people create an account, so Apple requires a way to start deleting it from inside the app. The
    last row of Settings, "Delete Account" with the open-outside icon, opens the Kosmos+ website's deletion page in
    Safari, which confirms with an emailed code and deletes the account. Nothing is deleted inside the app. The App
-   Review notes in `listing.md` say where it is. Ships from build 82.
+   Review notes in `listing.md` say where it is. Ships in the first build that carries kosmos #9725.
 2. **The App Privacy answers** in `privacy-label.md` are yours to submit. Five
    items are marked UNSURE there. Purchase History is declared, matching the
    Google Play draft, even though nothing is bought in the app.
