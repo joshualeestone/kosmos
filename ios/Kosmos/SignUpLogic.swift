@@ -111,7 +111,7 @@ enum SignUp {
 
     // MARK: - Words
 
-    static let title = "Make your Kosmos+ account"
+    static let title = "Create your Kosmos+ account"
     static let intro = "Type your email address. We will send you a six-digit code."
     /// A pin, not the text shown: the screen's sentence is a literal with its two links, and the logic tests hold it to this.
     static let agree = "I agree to the Terms of Service and Privacy Policy."

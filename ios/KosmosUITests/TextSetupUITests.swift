@@ -22,7 +22,7 @@ final class TextSetupUITests: XCTestCase {
     // make one. The same line for every address. Since (b) slice 1, tapping it opens the app's own sign-up step: no web
     // view, and the app stays in front. Nothing is sent by the tap.
     func testANewPersonHasAWayOutOnTheEmailAndCodeSteps() {
-        let label = "New to Kosmos+? Make your account"
+        let label = "Create account"   // kosmos#9727: a button, no longer a blue line
         var app = launch("email")
         XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 10), "the email step offers no way to make an account")
         keep(app, "email-new-here")
@@ -35,11 +35,45 @@ final class TextSetupUITests: XCTestCase {
         keep(app, "code-new-here")
         out.tap()
         XCTAssertTrue(app.staticTexts["Check your email"].waitForNonExistence(timeout: 10), "tapping it did not leave the sign-in screen")
-        XCTAssertTrue(app.staticTexts["Make your Kosmos+ account"].waitForExistence(timeout: 10), "the app's own sign-up step did not open")
+        XCTAssertTrue(app.staticTexts["Create your Kosmos+ account"].waitForExistence(timeout: 10), "the app's own sign-up step did not open")
         XCTAssertTrue(app.buttons["Send code"].exists, "the sign-up step has no Send code")
         XCTAssertFalse(app.webViews.firstMatch.exists, "a web view opened: the line should open the app's own sign-up")
         XCTAssertEqual(app.state, .runningForeground, "it left the app")
         keep(app, "code-new-here-tapped")
+        // kosmos#9727: Back, never Close, to the sign-in screen it came from.
+        XCTAssertFalse(app.buttons["Close this page"].exists, "a Close bar is showing")
+        app.buttons["signin-back"].tap()
+        XCTAssertTrue(app.staticTexts["Sign in to Kosmos+"].waitForExistence(timeout: 5), "Back did not return to the sign-in screen")
+    }
+
+    // kosmos#9727 (Josh 12-02): the email step's buttons in one row, no blue links; the code is six boxes that a paste
+    // fills at once; a company's first sign-in asks for the terms on the app's own screen.
+    func testTheSignInScreenIsButtonsAndSixBoxes() {
+        var app = launch("review")
+        let password = app.buttons["Sign in with password"], create = app.buttons["Create account"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10) && password.exists, "the row's two buttons are not both there")
+        XCTAssertEqual(password.frame.midY, create.frame.midY, accuracy: 2, "the two buttons are not in one row")
+        XCTAssertLessThan(password.frame.minX, create.frame.minX, "the password button is not on the left")
+        XCTAssertFalse(app.staticTexts["It opens the Kosmos+ sign-in page here in the app. Choose Create one there."].exists, "the web-page note is still there")
+        keep(app, "email-buttons")
+        app.terminate()
+        app = launch("code")
+        let field = app.textFields["Six-digit code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "no code field")
+        XCTAssertGreaterThan(field.frame.height, 50, "the code is not drawn as large boxes")
+        field.tap()
+        UIPasteboard.general.string = "Your code: 482 913"
+        field.doubleTap()
+        let paste = app.menuItems["Paste"]
+        if paste.waitForExistence(timeout: 3) { paste.tap() } else { field.typeText("482913") }
+        XCTAssertEqual(field.value as? String, "4 8 2 9 1 3", "the six digits did not all land")
+        keep(app, "code-six-boxes")
+        app.terminate()
+        app = launch("companyterms")
+        XCTAssertTrue(app.staticTexts["Create your Kosmos+ account"].waitForExistence(timeout: 10), "the company terms step is not showing")
+        XCTAssertTrue(app.buttons["Agree to the terms"].exists && app.buttons["Continue"].exists, "the company terms step has no box or Continue")
+        XCTAssertFalse(app.webViews.firstMatch.exists, "a web view is showing")
+        keep(app, "company-terms")
     }
 
     // kosmos#9620: the terms moved while signing up. The box is shown with the sentence under the code, and the person's

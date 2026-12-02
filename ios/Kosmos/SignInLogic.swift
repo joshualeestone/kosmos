@@ -89,6 +89,9 @@ enum SignIn {
     }
 
     /// A six-digit code, as the web page checks before sending (spaces a person may type between groups dropped).
+    /// kosmos#9727: what the six boxes keep of what was typed, pasted or filled in by iOS: its ASCII digits, the first six.
+    static func typedCode(_ raw: String) -> String { String(raw.filter { $0.isASCII && $0.isNumber }.prefix(6)) }
+
     static func code(_ raw: String) -> String? {
         let digits = raw.filter { !$0.isWhitespace }
         return digits.count == 6 && digits.allSatisfy({ $0.isASCII && $0.isNumber }) ? digits : nil
@@ -139,10 +142,14 @@ enum SignIn {
 
     /// The verify body, with the proof. The email goes exactly as signed: the coordinator checks the proof over the
     /// email as sent, before it normalises it.
-    static func verifyBody(email: String, code: String, deviceName: String, key: DeviceKey) throws -> [String: Any] {
+    /// kosmos#9727: `terms`, the version agreed on the app's own screen, only for a first company sign-in that makes the
+    /// account (the relay's sign-in page sends the same field with the company's pass).
+    static func verifyBody(email: String, code: String, deviceName: String, key: DeviceKey, terms: String? = nil) throws -> [String: Any] {
         let sig = try key.sign(proofMessage(email: email, code: code, deviceID: key.id))
-        return ["email": email, "device_id": key.id, "device_name": deviceName, "code": code,
-                "device_key": base64url(key.spki), "device_sig": base64url(sig)]
+        var body: [String: Any] = ["email": email, "device_id": key.id, "device_name": deviceName, "code": code,
+                                   "device_key": base64url(key.spki), "device_sig": base64url(sig)]
+        if let terms { body["accepted_terms"] = terms }
+        return body
     }
 
     static func secondBody(challenge: String, code: String) -> [String: Any] { ["challenge": challenge, "code": code] }
@@ -169,10 +176,11 @@ enum SignIn {
         case needsSetup(token: String, sms: Bool)
         /// Refused, with the coordinator's own sentence when it sent one. `proofRefused`: the device key was refused.
         case refused(message: String?, proofRefused: Bool)
-        /// Not an answer this screen understands (a newer coordinator): the web sign-in page takes over.
+        /// Not an answer this screen understands (a newer coordinator): the app says to update (kosmos#9727).
         case unknown
-        /// kosmos#7045: a first company sign-in makes the account, and its terms are agreed on the sign-in page.
-        case needsTerms
+        /// kosmos#7045: a first company sign-in makes the account, and its terms must be agreed first. Since kosmos#9727
+        /// on the app's own screen (Step.companyTerms), with the version Kosmos+ named (nil from an older one).
+        case needsTerms(version: String?)
     }
 
     static func answer(status: Int, json: Any?) -> Answer {
@@ -180,7 +188,7 @@ enum SignIn {
         guard (200..<300).contains(status) else {
             let code = body["code"] as? String
             // kosmos#7045: a first company sign-in creates the account, and the terms are agreed on the page.
-            if code == "terms_required" { return .needsTerms }
+            if code == "terms_required" { return .needsTerms(version: body["terms_version"] as? String) }
             return .refused(message: refusal(body["error"]), proofRefused: code == "device_proof_refused")
         }
         if body["enrol"] as? Bool == true {
@@ -487,8 +495,9 @@ enum SignIn {
         /// the masked tail Kosmos+ sends back, never the whole number).
         case setupPhone(token: String)
         case setupTextConfirm(token: String, sentTo: String)
-        /// Over to the web sign-in page, with why (one line the screen shows first).
-        case web(reason: String)
+        /// kosmos#9727: a first company sign-in makes the account, so the terms are agreed here first; `grant` is the
+        /// company's pass, still unspent (Kosmos+ spends it only once the terms are agreed).
+        case companyTerms(email: String, grant: String)
         case done
         /// kosmos#9615 (b): making an account here (SignUpLogic.swift): the email and the terms, then the emailed code.
         case signUp
@@ -509,12 +518,14 @@ enum SignIn {
         case .needsSetup(let token, let sms):
             return (.setup(token: token, sms: sms), nil, nil)
         case .refused(let message, let proofRefused):
-            return (proofRefused ? .web(reason: webForKey) : .code(email: email), nil,
-                    proofRefused ? nil : (message ?? "That code is not right or has expired."))
+            return (proofRefused ? .email : .code(email: email), nil,
+                    proofRefused ? keyRefused : (message ?? "That code is not right or has expired."))
         case .unknown:
-            return (.web(reason: webForUnknown), nil, nil)
+            return (.email, nil, unknownAnswer)
         case .needsTerms:
-            return (.web(reason: webForTerms), nil, nil)
+            // Only a company's pass makes an account at sign-in's verify, and that path asks for the terms itself
+            // (SignInModel.companySignIn); an emailed code never reaches here, so this is said, not shown as a step.
+            return (.email, nil, companyTermsLost)
         }
     }
 
@@ -522,14 +533,23 @@ enum SignIn {
     /// have one). The email and code steps therefore offer every address alike the app's own sign-up step (startSignUp,
     /// (b) slice 1). The code-step line gives the typo and spam check first, as the board's own sign-up link does
     /// (web/index.html, "Nothing yet? Check the address above for a typo, and look in spam.").
-    static let newHere = "New to Kosmos+? Make your account"
+    static let newHere = "Create account"
+    /// kosmos#9727: the email step's left button: a passkey on this iPhone, or App Review's password while its window is
+    /// open (passwords exist for no other account). Nil leaves "Create account" alone in the row.
+    static func otherWay(passkeys: Bool, reviewDoor: Bool) -> String? {
+        reviewDoor ? "Sign in with password" : passkeys ? "Use a passkey" : nil
+    }
     static let noCodeWithoutAccount = "No code yet? Check the address for a typo, and look in spam. Codes go only to addresses with a Kosmos+ account."
 
-    static let webForCompany = "This continues on the Kosmos+ sign-in page, where your company's own sign-in opens."
-    static let webForSetup = "Your account needs its second sign-in step set up first. That continues on the sign-in page."
-    static let webForKey = "This iPhone could not prove its key to Kosmos+, so this continues on the sign-in page."
-    static let webForTerms = "Your company's sign-in will make your Kosmos+ account, and that starts with agreeing to its terms on the sign-in page."
-    static let webForUnknown = "Kosmos+ answered in a way this app does not know yet, so this continues on the sign-in page."
+    // kosmos#9727 (Josh 12-02): no web page anywhere in signing in. Each case the page used to take is said here instead.
+    /// The address's company signs it in with its own page, which this iPhone could not open (before iOS 17.4, or an
+    /// address Kosmos+ gave that is not one this app opens).
+    static let companyCannotOpen = "Your company signs you in with its own page, and this iPhone could not open it. Update iOS, then try again."
+    static let keyRefused = "Kosmos+ could not check this iPhone's sign-in key. Send a new code to try again."
+    static let unknownAnswer = "Kosmos+ answered in a way this version of Kosmos does not know. Update Kosmos from the App Store, then try again."
+    static let companyTermsLost = "Your company's sign-in needs to make your account first. Sign in with your company's account again."
+    static let companyTermsTitle = "Create your Kosmos+ account"
+    static let companyTermsIntro = "Your company's sign-in worked. Agree to the terms to make your account."
 
     // MARK: - Setting up a required second step (kosmos#7046)
 
@@ -616,8 +636,18 @@ enum SignIn {
         email.replacingOccurrences(of: "@", with: "@\u{200B}").replacingOccurrences(of: ".", with: ".\u{200B}")
     }
 
-    /// The hand-over screen's title: a company sign-in names itself; the others say what happens next.
-    static func webTitle(reason: String) -> String {
-        reason == webForCompany ? "Your company signs you in" : "Finish signing in on the next page"
+    /// kosmos#9727 (Josh 12-02): every step has Back, to the step before it, never Close. Nil where nothing is behind it:
+    /// the first screen, a fresh sign-in's fixed address (its way out is Not now), and the steps after a session was issued
+    /// (the Allow and its answer, where Back would sign out: they keep "Continue to the app").
+    enum Back: Equatable { case email, signUp, setup(token: String), setupPhone(token: String) }
+    static func back(from step: Step, fixedEmail: Bool) -> Back? {
+        switch step {
+        case .email, .done, .allow, .denied(asking: true): return nil
+        case .setupConfirm(let token, _, _): return .setup(token: token)
+        case .setupPhone(let token): return .setup(token: token)
+        case .setupTextConfirm(let token, _): return .setupPhone(token: token)
+        case .signUpCode: return fixedEmail ? nil : .signUp
+        case .code, .password, .second, .denied(asking: false), .setup, .signUp, .companyTerms: return fixedEmail ? nil : .email
+        }
     }
 }

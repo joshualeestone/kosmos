@@ -69,7 +69,7 @@ struct NewProjectView: View {
         .interactiveDismissDisabled(sending)   // never closed mid-send, so an answer always has a sheet to land on
         .fullScreenCover(isPresented: Binding(get: { fresh.model != nil && fresh.place == .newProject }, set: { if !$0, fresh.model != nil { fresh.end() } })) {
             if let m = fresh.model {
-                SignInView(model: m, useWeb: { fresh.end(); freshWaiting = false; freshWhy = SignIn.Fresh.notHere }, notNow: { fresh.end() }).tint(Palette.primary)
+                SignInView(model: m, notNow: { fresh.end() }).tint(Palette.primary)
             }
         }
         .onChange(of: fresh.taken) { _ in retryAfterFresh() }
