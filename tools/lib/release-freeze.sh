@@ -357,6 +357,7 @@ release_site_keep_aside() {
     rmdir "$dest" 2>/dev/null || true
     rm -f "$f" && echo "   removed: $rel ($why; it could not be moved aside to $dest)"
   fi
+  return 0   # it runs from the EXIT trap under set -e: one file that can neither move nor go must not end the restore
 }
 
 # A cut that fails after it began writing into the site checkout leaves that

@@ -307,6 +307,11 @@ case "$_kept" in "") bad "no keep-aside folder was made" ;; "$SITE"/*) bad "the 
 _fd="$T/fallback-dest"; : > "$_fd"   # a FILE where the folder should go, so mkdir -p fails
 printf 'x' > "$T/fb.tar.gz"; out="$(release_site_keep_aside "$_fd" "$T/fb.tar.gz" dist/fb.tar.gz test)"
 [ ! -e "$T/fb.tar.gz" ] && printf '%s' "$out" | grep -q "removed: dist/fb.tar.gz (test; it could not be moved aside" && ok "a keep-aside that cannot move deletes, as before, and says why (kosmos#9685)" || bad "the fallback did not delete or did not say so: $out"
+# kosmos#9685: under set -e (the EXIT trap's shell), a file that can neither move nor be deleted does not end the caller.
+r=$( set -e; _fd3="$T/ro-dest3"; mkdir -p "$_fd3" "$T/ro-src3"; printf 'x' > "$T/ro-src3/f.tar.gz"; chmod 555 "$_fd3" "$T/ro-src3"
+     release_site_keep_aside "$_fd3" "$T/ro-src3/f.tar.gz" dist/f.tar.gz test >/dev/null 2>&1; echo reached; chmod 755 "$_fd3" "$T/ro-src3" )
+chmod 755 "$T/ro-dest3" "$T/ro-src3" 2>/dev/null
+[ "$r" = reached ] && ok "a file that can neither move nor go does not end a set -e caller (kosmos#9685)" || bad "keep-aside ended a set -e caller: '$r'"
 # and when the folder exists but the move into it fails, the empty folder is not left behind
 _fd2="$T/ro-dest"; mkdir -p "$_fd2"; chmod 555 "$_fd2"; printf 'x' > "$T/fb2.tar.gz"
 out="$(release_site_keep_aside "$_fd2" "$T/fb2.tar.gz" dist/fb2.tar.gz test)"; chmod 755 "$_fd2" 2>/dev/null
