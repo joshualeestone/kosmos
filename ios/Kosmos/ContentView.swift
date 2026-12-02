@@ -546,7 +546,8 @@ struct ContentView: View {
             // start their run again on a return (a locked phone's run will have stopped at not answering).
             // kosmos#9670 review: not while the Allow list runs: a start() there would end its ask and open a computer
             // the board picks by itself; the list goes on as it was.
-            if newPhase == .active, knocking, !signIn.askingEach { board.start() }
+            // Review iteration 6: a list that stopped meanwhile is asked again (askEachComputer does nothing while one runs).
+            if newPhase == .active, knocking { if signIn.askingEach { board.askEachComputer() } else { board.start() } }
             // kosmos#7416 review 3: a not-answering screen left up overnight says this morning's time on the return.
             if newPhase == .active, shell.failure == .macUnreachable { board.refreshLastSeen() }
             // kosmos#7042 review round 2: a launch before the phone's first unlock reads no session, so the sign-in may

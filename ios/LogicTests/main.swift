@@ -5169,6 +5169,21 @@ section("native board loop: connecting")
         check(asked, "after the account change the list still lists Mini and knocks (\(c.allowRows.map(\.state)))")
         c.stop(); c.stopAllowing()
     }
+    // Review iteration 6: an account change after the list ended (Ask again showing) asks the list again, so no old
+    // account's rows stay.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"denied":true}"#)
+        c.askEachComputer()
+        let no = await settle { c.allowRows.map(\.state) == [.saidNo] }
+        check(no, "Mini says no; the list has ended")
+        w.sessionByHost["mini.kosmosplus.com"] = (200, #"{"ok":true}"#)
+        c.accountChanged(why: "signed in")
+        let yes = await settle { c.allowRows.map(\.state) == [.allowed] }
+        check(yes, "the account change asks the ended list again (\(c.allowRows.map(\.state)))")
+        c.stop(); c.stopAllowing()
+    }
     // Review iteration 3: a start() mid-list leaves no row waiting for a run that is gone: the list reads done.
     do {
         let (c, w, _, _) = make("kst1")
@@ -5188,7 +5203,15 @@ section("native board loop: connecting")
         w.macsStatus = 503
         c.askEachComputer()
         let down = await settle { c.phase == .kosmosPlusDown }
-        check(down && !c.allowNoList, "a failed read says Kosmos+ is down and keeps the list in charge (its retry asks the list again)")
+        check(down && !c.allowNoList, "a failed read says Kosmos+ is down and keeps the list in charge")
+        let reads = w.count("/v1/account/macs")
+        let retried = await settle { w.count("/v1/account/macs") >= reads + 2 }
+        check(retried, "review iteration 6: the list retries the read on its own, more than once (\(w.count("/v1/account/macs")) reads)")
+        w.macsStatus = 200
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"pending":true,"code":"QRRX"}"#)
+        let back = await settle { c.allowRows.first?.state == .asking }
+        check(back, "and once Kosmos+ answers, Mini is listed and asked (\(c.allowRows.map(\.state)))")
         c.stopAllowing()
         w.macsStatus = 200
         w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
