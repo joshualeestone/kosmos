@@ -47,7 +47,8 @@ release.sh's steps 9 to 11 reds until the copy follows it.
 4. **Not frozen** (pointer_freeze_fetch, as step 8).
 5. **Served already?** release_leftovers_guard_deploy: another build of `<V>` served refuses. This
    build served (a late landing, as 0.7.26) skips the deploy and goes to step 9.
-6. **No cut running here** (kosmos_refuse_if_cut_live): it could be deploying this very site.
+6. **No cut running here** (kosmos_refuse_if_cut_live): it could be deploying this very site. The rerun
+   marks itself as a cut first (kosmos_mark_run cut), so a cut or a second rerun started meanwhile refuses.
 7. **The Linux half** is bound by its own .sha256 and the committed Linux staging pointer; the cut log
    records no Linux sha, so the log check binds the Mac build only.
 
@@ -73,19 +74,28 @@ unchanged on staging), 9d, 9e, 10, 11, and the staging hand-off text.
 ## On failure (card item 5)
 
 Nothing is moved or deleted from the kept folder at any point: it is only read and copied. The site
-checkout is only read until the build is seen served; then the served pair is copied into its dist/
+checkout's working tree is only read (the freeze checks `git fetch` it) until the build is seen served; then the served pair is copied into its dist/
 (docs/releasing.md asks for that after a late landing) and the version is marked served.
 
 ## Tests
 
-`tools/test-release-step8-rerun.sh` (in test:shell, 9 s): a fake site repo with a bare origin, a kept
-folder, a fake log, a `curl` on PATH serving a folder, a `vercel` on PATH that copies the export there,
-and a throwaway kosmos repo for the frozen tree. A test seam (KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy)
-stops after step 8 with exit 3, so it can never read as a finished release. 24 checks: parity and its
-control, the happy path (deployed, kept folder unchanged, pair copied, site clean), a failed deploy then
-a second run, 13 refusals each on a fresh fixture whose untouched twin is the happy arm, a late landing,
-and no frozen worktree left. Mutations measured: switching off the log check, the pair check, the
-staging-pkg check or the served check each reds its arm.
+`tools/test-release-step8-rerun.sh` (in test:shell, so it runs on the Linux shell shards too; about 15 s):
+a fake site repo with a bare origin, a kept folder, a fake log, a `curl` on PATH serving a folder, a
+`vercel` on PATH that copies the export there, and a throwaway kosmos repo for the frozen tree. A test seam
+(KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy) stops after step 8 with exit 3, so it can never read as a
+finished release. The checks, each with a control that can fail:
+- parity of steps 9-11 with release.sh; every variable they read and do not set is checked before them
+  (derived from the block); every function they call is defined once the rerun's libs are sourced;
+- the happy path (deployed, kept folder unchanged, pair copied, site clean), a Linux pair, a failed deploy
+  then a second run, a late landing (no deploy);
+- refusals, each on a fresh fixture whose untouched twin is the happy arm: log names another build, no
+  record line, tampered tarball, wrong folder name, pointer moved on, prod cut, frozen, manifest names
+  another build, Linux pointer without a pair, half a Linux pair, Linux pointer names another build,
+  another build served, Download pkg moved, staging pkg from another tree, a promote between retries,
+  a cut running.
+Mutations measured red: the log check, the pair check, the staging-pkg check, the served check, the pkg
+re-read on retry, the Linux sha compare, a name dropped from the needs list, a lib dropped from the
+sources. The cut marker was probed outside the test: a marked rerun makes a second one refuse.
 
 ## Not covered
 

@@ -56,6 +56,25 @@ missing="$(reads_not_sets "$T/b.rerun" | grep -vxF -f <(printf '%s\n' "$listed")
 reads_not_sets "$T/b.more" | grep -vxF -f <(printf '%s\n' "$listed") | grep -cx SOME_NEW_INPUT >/dev/null \
   && ok "needs control: a new name the block reads is seen as unchecked" || bad "needs control: a new name was not seen"
 
+# ---- every function steps 9-11 call is defined in a lib the rerun sources, or by the rerun itself ---------
+# A release.sh change could make the block call a helper defined in release.sh itself; parity would pass once
+# the copy follows, and the rerun would die at that line, after the deploy. Candidates are every name in the
+# block that is a function somewhere in release.sh or tools/lib.
+calls_unmet() {   # <block file>
+  local fns cand own n
+  fns="$(grep -hoE '^[A-Za-z_][A-Za-z0-9_]*\(\)' tools/release.sh tools/lib/*.sh | tr -d '()' | sort -u)"
+  cand="$(grep -oE '[A-Za-z_][A-Za-z0-9_]*' "$1" | sort -u | comm -12 - <(printf '%s\n' "$fns"))"
+  own="$( { grep -oE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\(\)' "$1"; grep -oE '^[A-Za-z_][A-Za-z0-9_]*\(\)' tools/release-step8-rerun.sh; } | tr -d '() \t' | sort -u)"
+  for n in $(comm -23 <(printf '%s\n' "$cand") <(printf '%s\n' "$own")); do
+    ( REPO="$PWD"; while IFS= read -r l; do eval "$l"; done < <(grep -E '^\. "\$REPO/tools/lib/[a-z0-9-]+\.sh"$' tools/release-step8-rerun.sh)
+      [ "$(type -t "$n")" = function ] ) >/dev/null 2>&1 || echo "$n"
+  done
+}
+unmet="$(calls_unmet "$T/b.rerun")"
+[ -z "$unmet" ] && ok "every function steps 9-11 call is defined once the rerun's libs are sourced" || bad "steps 9-11 call functions the rerun never defines: $(printf '%s' "$unmet" | tr '\n' ' ')"
+{ cat "$T/b.rerun"; echo 'cut_record_done 0'; } > "$T/b.call"
+calls_unmet "$T/b.call" | grep -cx cut_record_done >/dev/null && ok "calls control: a helper defined only in release.sh is seen as undefined" || bad "calls control: cut_record_done was not seen"
+
 # ---- shared pieces ----------------------------------------------------------------------------------------
 mkdir -p "$T/bin"
 cat > "$T/bin/curl" <<'EOS'
@@ -189,7 +208,7 @@ refuses() {   # <label> <expected text>
   else bad "refuses: $1 (rc=$rc, deployed=$(deployed && echo yes || echo no)); $(grep -v '^ ' "$F/out" | tail -3 | tr '\n' '|')"; fi
 }
 fixture logother; before="$(kept_state)"
-sed -i '' "s/$SHA_K/$(printf 'c%.0s' $(seq 64))/" "$LOG"; refuses "the cut log names another build" "refusing to deploy a build no suite ran"
+printf "   (#5471 record) THIS cut's build is sha256 %s; once deployed it is served as https://h/dist/kosmos-%s-arm64.tar.gz.sha256\n" "$(printf 'c%.0s' $(seq 64))" "$V" > "$LOG"; refuses "the cut log names another build" "refusing to deploy a build no suite ran"
 fixture lognone; before="$(kept_state)"; printf 'nothing\n' > "$LOG"; refuses "the log has no step 8 record for this version" "has no step 8 record line"
 fixture tamper; printf 'x' >> "$KEPT/kosmos-$V-arm64.tar.gz"; before="$(kept_state)"; refuses "the kept tarball is not its .sha256's bytes" "is not the build its .sha256 names"
 fixture name; RUN_KEPT="$F/elsewhere.aborted-$V-20261202T081500Z"; mkdir -p "$RUN_KEPT"; cp "$KEPT"/* "$RUN_KEPT/"; before="$(kept_state)"

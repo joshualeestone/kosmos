@@ -19,6 +19,8 @@
 #     this version and this build, its prod pointer does not (staging cuts only), and its Linux staging
 #     pointer agrees with whether a Linux pair was kept;
 #   - no other build of this version is served (a build of it served already skips the deploy);
+#   - no cut is running on this machine (and this run marks itself as one, so a cut or a second rerun
+#     started meanwhile refuses);
 #   - the Download button's Kosmos.pkg in the export is the one served now, and the staging pkg's inputs
 #     are the frozen tree's.
 # Then it deploys an export of origin/main plus the kept files, with step 8's checks before the deploy and
@@ -27,8 +29,9 @@
 # fails when the two differ).
 #
 # It never moves or deletes anything in the kept folder, and the site checkout is only read until the
-# build is served; then the served pair is copied into its dist/, as docs/releasing.md asks after a cut
-# that landed late, and the version is recorded as served (release_leftovers_mark_served).
+# build is served (its working tree, that is: the freeze checks `git fetch` it, which moves its remote refs);
+# then the served pair is copied into its dist/, as docs/releasing.md asks after a cut that landed late, and
+# the version is recorded as served (release_leftovers_mark_served).
 set -euo pipefail
 
 V="${1:-}"; KEPT="${2:-}"; LOG=""
@@ -68,6 +71,9 @@ step() { echo "$1" || true; }
 
 step "== 8r. refuse unless the kept build is the tested one and the site still names it (kosmos#9686) =="
 # Never beside a running cut: it may be deploying this very site.
+# Marked as a cut (kosmos#1796), as release.sh marks itself, BEFORE the check: the check then excludes this
+# run by its cookie, and a cut or a second rerun started while this one deploys or restarts the board sees it.
+kosmos_mark_run cut
 kosmos_refuse_if_cut_live "the step 8 rerun" || exit 1
 rerun_kept_folder_ok "$SITE" "$V" "$KEPT" || { echo "nothing was deployed"; exit 1; }
 echo "   kept build: kosmos-$V-arm64.tar.gz ${RERUN_SHA:0:12}${RERUN_LINUX_SHA:+, and kosmos-$V-linux-x64.tar.gz ${RERUN_LINUX_SHA:0:12}}"
@@ -99,7 +105,9 @@ _rerun_exit() {
   if [ -n "$BUILD" ]; then release_thaw "$MAIN_REPO" "$BUILD" || true; fi
   rm -rf "$BUILD_ROOT"
   if [ "$rc" != 0 ]; then
-    if [ "${DEPLOYED:-0}" = 1 ]; then
+    if [ "$rc" = 3 ] && [ "${KOSMOS_STEP8_RERUN_TEST_STOP:-}" = after-deploy ]; then
+      : # the test seam said so itself
+    elif [ "${DEPLOYED:-0}" = 1 ]; then
       echo "release-step8-rerun: stopped (exit $rc) AFTER the build was served: $V is live on staging and a step from 9 on failed (read it above); do not rerun the deploy. The kept folder $KEPT is as it was." >&2
     else
       echo "release-step8-rerun: stopped (exit $rc) before anything was served; the kept folder $KEPT is as it was, so this can be run again" >&2
@@ -135,9 +143,13 @@ _pkg_want="$(pkg_input_sha "$REPO")" || { echo "could not compute the pkg input 
 PKG_NAMES="$(pkg_names_for_channel "$CUT_CHANNEL")" || { echo "could not work out the pkg names for $CUT_CHANNEL; nothing was deployed"; exit 1; }
 
 step "== 8. deploy, from an export of the site's origin/main plus the kept build (kosmos#9686) =="
+# The checks below gate the deploy. On a late landing there is no deploy, but they also set what 9c holds the
+# served files to, so they still run; a refusal then must not read as "nothing happened".
+if [ "$_ALREADY_SERVED" = 1 ]; then _nd="this build of $V is ALREADY SERVED (a late landing) and was NOT verified: run steps 9 on by hand (docs/releasing.md, after a failed cut)"
+else _nd="nothing was deployed"; fi
 _site_export="$BUILD_ROOT/site-export"
-site_deploy_export "$SITE" "$_site_export" "$SITE_SHA" || { echo "could not export the site for deploy; nothing was deployed"; exit 1; }
-rerun_export_add_kept "$_site_export" "$KEPT" "$V" || exit 1
+site_deploy_export "$SITE" "$_site_export" "$SITE_SHA" || { echo "could not export the site for deploy; $_nd"; exit 1; }
+rerun_export_add_kept "$_site_export" "$KEPT" "$V" || { echo "$_nd"; exit 1; }
 # kosmos#8167: the Download button's installer must be the one served now. The failed cut never deployed,
 # so served now is what was served before it.
 _rerun_pkg_now() {
@@ -146,31 +158,31 @@ _rerun_pkg_now() {
   printf '%s' "${now%%[[:space:]]*}"
 }
 PKG_PROD_SERVED_SHA="$(_rerun_pkg_now)"
-case "$PKG_PROD_SERVED_SHA" in *[!0-9a-f]*|'') echo "could not read the served $PKG_PROD_NAME.sha256 (read '${PKG_PROD_SERVED_SHA:0:20}'); nothing was deployed (kosmos#8167)"; exit 1 ;; esac
-[ "${#PKG_PROD_SERVED_SHA}" = 64 ] || { echo "the served $PKG_PROD_NAME.sha256 names no sha256; nothing was deployed (kosmos#8167)"; exit 1; }
+case "$PKG_PROD_SERVED_SHA" in *[!0-9a-f]*|'') echo "could not read the served $PKG_PROD_NAME.sha256 (read '${PKG_PROD_SERVED_SHA:0:20}'); $_nd (kosmos#8167)"; exit 1 ;; esac
+[ "${#PKG_PROD_SERVED_SHA}" = 64 ] || { echo "the served $PKG_PROD_NAME.sha256 names no sha256; $_nd (kosmos#8167)"; exit 1; }
 _pkg_exp="$(pkg_triple_check "$_site_export/dist" "$PKG_PROD_NAME")" \
-  || { echo "the site export has no whole $PKG_PROD_NAME triple (above); nothing was deployed (kosmos#8167)"; exit 1; }
+  || { echo "the site export has no whole $PKG_PROD_NAME triple (above); $_nd (kosmos#8167)"; exit 1; }
 [ "$_pkg_exp" = "$PKG_PROD_SERVED_SHA" ] \
-  || { echo "the site export's $PKG_PROD_NAME (${_pkg_exp:0:12}) is not the one served now (${PKG_PROD_SERVED_SHA:0:12}); deploying would change the Download button's installer; nothing was deployed (kosmos#8167)"; exit 1; }
+  || { echo "the site export's $PKG_PROD_NAME (${_pkg_exp:0:12}) is not the one served now (${PKG_PROD_SERVED_SHA:0:12}); deploying would change the Download button's installer; $_nd (kosmos#8167). To fix: put the served Kosmos.pkg, .sha256 and .inputs back into $SITE/dist, as release.sh's step 3c does"; exit 1; }
 echo "   the export's $PKG_PROD_NAME is the one served now (${PKG_PROD_SERVED_SHA:0:12})"
 for _pkg_name in $PKG_NAMES; do
   [ "$_pkg_name" = "$PKG_PROD_NAME" ] && continue
   pkg_triple_check "$_site_export/dist" "$_pkg_name" >/dev/null \
-    || { echo "the site export has no whole $_pkg_name triple (above); nothing was deployed"; exit 1; }
+    || { echo "the site export has no whole $_pkg_name triple (above); $_nd"; exit 1; }
   [ "$(pkg_sidecar_inputs "$_site_export/dist/$_pkg_name.inputs")" = "$_pkg_want" ] \
-    || { echo "the export's $_pkg_name was not built from this build's tree (inputs $(pkg_sidecar_inputs "$_site_export/dist/$_pkg_name.inputs" | cut -c1-12), the tree's ${_pkg_want:0:12}); step 9c would refuse it, so nothing was deployed"; exit 1; }
+    || { echo "the export's $_pkg_name was not built from this build's tree (inputs $(pkg_sidecar_inputs "$_site_export/dist/$_pkg_name.inputs" | cut -c1-12), the tree's ${_pkg_want:0:12}); step 9c would refuse it, so $_nd"; exit 1; }
   echo "   the export's $_pkg_name was built from this build's tree (inputs ${_pkg_want:0:12})"
 done
 if [ "$CUT_LINUX" = yes ]; then
-  release_linux_export_ok "$_site_export" "$V" || { echo "nothing was deployed"; exit 1; }
+  release_linux_export_ok "$_site_export" "$V" || { echo "$_nd"; exit 1; }
 fi
-kosmos_setup_floor_tree_ok "the rerun's site export" "$_site_export" || { echo "nothing was deployed"; exit 1; }
+kosmos_setup_floor_tree_ok "the rerun's site export" "$_site_export" || { echo "$_nd"; exit 1; }
 set +e; _dep_dropped="$(pkg_upload_filter_excludes "$_site_export/.vercelignore")"; _dep_frc=$?; set -e
-if [ "$_dep_frc" = 1 ]; then echo "the export has no .vercelignore; nothing was deployed"; exit 1
-elif [ "$_dep_frc" != 0 ]; then echo "could not evaluate the export's .vercelignore (rc=$_dep_frc); nothing was deployed"; exit 1
-elif [ -n "$_dep_dropped" ]; then echo "the export's .vercelignore would drop $_dep_dropped; nothing was deployed"; exit 1
+if [ "$_dep_frc" = 1 ]; then echo "the export has no .vercelignore; $_nd"; exit 1
+elif [ "$_dep_frc" != 0 ]; then echo "could not evaluate the export's .vercelignore (rc=$_dep_frc); $_nd"; exit 1
+elif [ -n "$_dep_dropped" ]; then echo "the export's .vercelignore would drop $_dep_dropped; $_nd"; exit 1
 fi
-site_deploy_landed_args_ok "${KOSMOS_DEPLOY_LANDED_TRIES:-24}" "${KOSMOS_DEPLOY_LANDED_WAIT_S:-15}" || { echo "nothing was deployed"; exit 1; }
+site_deploy_landed_args_ok "${KOSMOS_DEPLOY_LANDED_TRIES:-24}" "${KOSMOS_DEPLOY_LANDED_WAIT_S:-15}" || { echo "$_nd"; exit 1; }
 
 if [ "$_ALREADY_SERVED" = 0 ]; then
   echo "   (#5471 record) THIS rerun deploys build sha256 $RERUN_SHA; once deployed it is served as ${HOST:-https://installkosmos.com}/dist/kosmos-$V-arm64.tar.gz.sha256"

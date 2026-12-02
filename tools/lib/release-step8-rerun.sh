@@ -127,15 +127,15 @@ rerun_export_add_kept() {
     [ -f "$f" ] || continue
     n="$(basename "$f")"
     if [ -e "$out/dist/$n" ]; then
-      cmp -s "$f" "$out/dist/$n" || { echo "the export already holds a different dist/$n (the site's dist/ has another build of $v); nothing was deployed" >&2; return 1; }
+      cmp -s "$f" "$out/dist/$n" || { echo "the export already holds a different dist/$n (the site's dist/ has another build of $v)" >&2; return 1; }
     else
-      cp "$f" "$out/dist/$n" || { echo "could not copy $n into the export; nothing was deployed" >&2; return 1; }
+      cp "$f" "$out/dist/$n" || { echo "could not copy $n into the export" >&2; return 1; }
     fi
     echo "   carried from the kept folder: dist/$n"
   done
   f="$kept/kosmos-$v-arm64.manifest.json"
   if [ -f "$f" ]; then
-    cmp -s "$f" "$out/dist/kosmos-$v-arm64.manifest.json" || { echo "the kept manifest is not the one committed on the site's origin/main; nothing was deployed" >&2; return 1; }
+    cmp -s "$f" "$out/dist/kosmos-$v-arm64.manifest.json" || { echo "the kept manifest is not the one committed on the site's origin/main" >&2; return 1; }
   fi
   return 0
 }
