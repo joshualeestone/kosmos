@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: statuspoll2-9486
-diff_hash: 06b39fa9811028cc485a6cab07a91f6399a00a913f152623fedce20c7175226e
+diff_hash: 07a2dc1f51429d7d8457e2a0cd0f3f91cdfe12a2b3ff4e600b240fa240a30470
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T05:39:00Z
+timestamp: 2026-12-02T11:02:54Z
 iterations: 2
 converged: false
 ---
@@ -62,3 +62,7 @@ None.
 
 Rebased onto main 0cb29903c9 (which now holds slice 2, #9628) on 2026-12-01; clean, no conflicts.
 Validation after the rebase: test:pre-pr on 0cb29903c9: 1233 tests, 1231 pass, 0 fail (queued turn, rc=0). Proof refreshed 23:39 CST.
+
+### After the 0.8.42 lift (rebased onto 51e2bdd455)
+- Rebased onto 40d8b114d5 (one conflict in engine/status.js's export list: both sides added a name; kept both). test:pre-pr on that tree: PASSED, NODE rc=0 (135 test files and the gates).
+- Main then moved server.js again; rebased onto 51e2bdd455 with no conflict. CI runs the full suite on the push.
