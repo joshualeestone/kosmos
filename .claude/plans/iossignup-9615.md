@@ -94,5 +94,9 @@ on a throwaway coordinator.
 - Review round 4: the resend rule is SignUp.resendKeepsCode (three logic checks; a mutant keeping digits on every
   resend fails one); restart() drops the agreement and company address too; the company path's unsaid move is named in a
   comment (that path never sends the tick); the update sentence no longer says App Store (TestFlight builds read it).
+- Review round 5: a resend retires the old code on Kosmos+ (db.rs create_code: one live code per address), so keeping
+  the typed digits (round 3) left a dead code behind the moved sentence. The resend always clears them now, and the code
+  field clears the error line only on a typed character, not when the app empties it; resendKeepsCode is gone. The
+  sign-up code step offers the company sign-in link as sign-in's does. A test of an unreachable state is dropped.
 - Not yet: a UI test that drives the five sample screens (the moved-terms state included), and a model-level test of
   the error line across a resend. Said in the PR.
