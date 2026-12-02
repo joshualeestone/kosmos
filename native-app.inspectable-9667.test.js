@@ -40,6 +40,7 @@ test('the web view makeWebView builds is inspectable', () => {
   // under #if DEBUG, an if, or an #available that never holds fails here.
   assert.match(code, /let web = WKWebView\(frame: frame, configuration: config\)\s*\n\s*web\.isInspectable\s*=\s*true\b/,
     'web.isInspectable = true must come straight after the web view is built, under no condition (kosmos#9667)');
+  assert.doesNotMatch(code, /^\s*#if\b/m, 'makeWebView has a compile-time branch: a second WKWebView in it could skip isInspectable (kosmos#9667)');
 });
 
 test('the property needs no availability check on the floor this app is built for', () => {
