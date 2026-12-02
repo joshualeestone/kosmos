@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: sendwhat-9634
-diff_hash: c1d004ec6081bcc616a9158be47a016e8ac6d8f0b76968f9489af978e0eedaf2
+diff_hash: 72fb1667f66bc6f7a3c9f50a0c1101ca6653ca7f91549f55d165391c01717645
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T20:27:12Z
+timestamp: 2026-12-02T20:58:57Z
 iterations: 8
 converged: false
 ---
@@ -150,3 +150,4 @@ Rebased onto d1b6ee39ad; ios/tools/ui-sample.sh conflicted with #9639's TableBub
 
 ### Rebase onto main 2a10f99c01 (#9645, #9690, #9712 merged), 12-02
 Clean rebase. ui-sample.sh keeps ChatDiagSendUITests in both arms beside main's new lines. diff_hash recomputed.
+After the rebase, the room suite's heading check read the old builder (var lines = [); main's #7420 made it diagLines(...) returning the lines. The check now reads that function; a reworded heading fails it (control run).
