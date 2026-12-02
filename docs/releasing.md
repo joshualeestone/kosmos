@@ -262,7 +262,8 @@ cut's sha before it starts waiting:
   cut, confirm prod's `latest.json` and `/setup` did not move.
 
   **The tested build is kept, and a network error is retried (kosmos#9685).** Step 8 tries `vercel deploy` again,
-  up to 4 tries 60 s apart, when it ends on `Error: fetch failed` as well as on `Not authorized`. Before each
+  up to 4 tries 60 s apart, when it ends on `Error: fetch failed` as well as on `Not authorized` (a promote through `tools/deploy-site.sh`
+  still retries only `Not authorized`: it has no landed check). Before each
   retry it first asks whether the failed try is served after all, then runs the freeze and served checks and, on a
   staging cut, the served `Kosmos.pkg` check (kosmos#8167). If the failed try is served, or any of those checks
   refuses, there is no retry and the landed check below decides whether the cut goes on: a refusal's "nothing was

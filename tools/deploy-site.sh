@@ -1081,8 +1081,10 @@ else
   if [ -n "$_vercel_token" ]; then
     ( _ds_vercel_once ) || _ds_vrc=$?
   else
-    # Its temp files go in a directory of this run's own, removed whatever the retry did: the hook's `exit 75/76` ends
-    # site_vercel_deploy before its own clean-up, which left kosmos-vercel.* files behind (the suite's #4273 leak check).
+    # Its temp files go in a directory of this run's own, removed whatever the retry did (the #4273 leak check). Since
+    # kosmos#9685 the hook runs in a subshell and its 75/76 come back as the helper's code after its own clean-up; the
+    # folder stays as belt and braces. This path does not set KOSMOS_VERCEL_RETRY_FETCH_FAILED, so it retries only
+    # "Not authorized", as before: it has no landed check to tell a late landing from nothing deployed.
     _ds_vtmp=$(mktemp -d "${TMPDIR:-/tmp}/deploy-site-vercel-tries.XXXXXX") \
       || { echo "deploy-site: could not make a temp folder for the deploy's tries"; rm -f "$VRC" "$VOUT" "$VLAST" "$VRC1"; rm -rf "$EXPORT"; exit 1; }
     ( KOSMOS_VERCEL_TMP=$_ds_vtmp KOSMOS_VERCEL_BEFORE_RETRY=_ds_before_retry site_vercel_deploy "$EXPORT" _ds_vercel_once ) || _ds_vrc=$?
