@@ -1,6 +1,7 @@
 #!/bin/bash
 # Shows archive.sh's signing-settings checks can refuse as well as pass (kosmos #4089), on scratch copies of
-# ios/Signing.xcconfig: run with --check-config, so nothing is archived or uploaded.
+# ios/Signing.xcconfig: run with --check-config, so nothing is archived or uploaded. The kosmos#9693 key cases at the
+# end run archive.sh with stand-ins for xcodebuild and xcrun, so nothing is archived or uploaded there either.
 set -u
 unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE   # #6262: an inherited value would run every default case in hand-signing mode
 here=$(cd "$(dirname "$0")" && pwd)
@@ -125,5 +126,83 @@ if printf '%s\n' "$args" | grep -qx 'CODE_SIGN_STYLE=Manual' && printf '%s\n' "$
   && [ "$(/usr/libexec/PlistBuddy -c 'Print :provisioningProfiles:io.kosmos.app' "$plist" 2>/dev/null)" = 'Kosmos App Store' ] \
   && [ "$(/usr/libexec/PlistBuddy -c 'Print :provisioningProfiles:io.kosmos.app.notice' "$plist" 2>/dev/null)" = 'Kosmos Notice App Store' ]; then echo "PASS  archive.sh with a profile hands xcodebuild the hand-signing settings and the export options"
 else echo "FAIL  archive.sh with a profile: $args"; fail=1; fi
+# kosmos#9693: a key under the fleet's own name (secrets-map.sh path kosmos-ios) is handed to the tools as a link named
+# AuthKey_<id>.p8 in a private folder that is gone when archive.sh exits; the key itself is never copied. A second
+# stand-in xcodebuild records, while the run is going, what the key path is and what it reads.
+mkdir -p "$work/bin2" "$work/keys"
+printf 'KEYBODY-9693\n' > "$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8"
+printf 'KEYBODY-BARE\n' > "$work/keys/AuthKey_TESTKEY123.p8"
+cat > "$work/bin2/xcodebuild" <<EOF2
+#!/bin/bash
+p=""; prev=""; for a in "\$@"; do [ "\$prev" = -authenticationKeyPath ] && p="\$a"; prev="\$a"; done
+{ echo "path=\$p"; echo "link=\$( [ -L "\$p" ] && echo yes || echo no )"; echo "mode=\$(stat -f %Lp "\$(dirname "\$p")")"; echo "body=\$(cat "\$p" 2>/dev/null)"; } >> "$work/keyseen"
+EOF2
+chmod +x "$work/bin2/xcodebuild"
+keyrun() {   # $1: key file; $2: folder to run from (default: here); prints what the stand-in saw, then
+            # "after=<exists|gone>" for the key path and "dirafter=<exists|gone>" for its folder
+  rm -f "$work/keyseen"
+  ( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; cd "${2:-$here}" || exit 9
+    PATH="$work/bin2:$PATH" ASC_KEY_PATH="$1" ASC_KEY_ID=TESTKEY123 ASC_ISSUER_ID=issuer-9693 "$here/archive.sh" --build 999999 ) >/dev/null 2>&1
+  seen=$(head -4 "$work/keyseen" 2>/dev/null); p=$(printf '%s\n' "$seen" | sed -n 's/^path=//p')
+  printf '%s\nafter=%s\ndirafter=%s\n' "$seen" "$( [ -n "$p" ] && [ -e "$p" ] && echo exists || echo gone )" \
+    "$( [ -n "$p" ] && [ -e "$(dirname "$p")" ] && echo exists || echo gone )"
+}
+seen=$(keyrun "$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8")
+if printf '%s\n' "$seen" | grep -q '^path=.*/AuthKey_TESTKEY123\.p8$' && ! printf '%s\n' "$seen" | grep -q "^path=$work/keys/" \
+  && printf '%s\n' "$seen" | grep -qx 'link=yes' && printf '%s\n' "$seen" | grep -qx 'mode=700' \
+  && printf '%s\n' "$seen" | grep -qx 'body=KEYBODY-9693' && printf '%s\n' "$seen" | grep -qx 'after=gone' \
+  && printf '%s\n' "$seen" | grep -qx 'dirafter=gone' \
+  && [ "$(cat "$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8")" = KEYBODY-9693 ]; then
+  echo "PASS  a key under another name reaches the tools as a private AuthKey_<id>.p8 link, removed on exit"
+else echo "FAIL  a key under another name: $seen"; fail=1; fi
+# The same key given as a path relative to where archive.sh runs: the link must still reach it.
+seen=$(keyrun "app-store-connect-kosmos-AuthKey_TESTKEY123.p8" "$work/keys")
+if printf '%s\n' "$seen" | grep -qx 'link=yes' && printf '%s\n' "$seen" | grep -qx 'body=KEYBODY-9693' \
+  && printf '%s\n' "$seen" | grep -qx 'dirafter=gone'; then
+  echo "PASS  a relative key path reaches the tools through the link"
+else echo "FAIL  a relative key path: $seen"; fail=1; fi
+# A key ID that is not the App Store Connect form is refused.
+out=$( ( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin2:$PATH" ASC_KEY_PATH="$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" ASC_KEY_ID=../TESTKEY ASC_ISSUER_ID=issuer-9693 "$here/archive.sh" --build 999999 ) 2>&1 ); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'ASC_KEY_ID must be 10 uppercase letters or digits'; then
+  echo "PASS  a key ID that is not the App Store Connect form is refused (rc=$rc)"
+else echo "FAIL  a key ID of ../TESTKEY was not refused (rc=$rc): $out"; fail=1; fi
+# A key file named for another key ID is a typo, refused before anything runs.
+out=$( ( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin2:$PATH" ASC_KEY_PATH="$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" ASC_KEY_ID=OTHERKEY99 ASC_ISSUER_ID=issuer-9693 "$here/archive.sh" --build 999999 ) 2>&1 ); rc=$?
+if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q 'named for key ID TESTKEY123, not ASC_KEY_ID'; then
+  echo "PASS  a key file named for another key ID is refused (rc=$rc)"
+else echo "FAIL  a key file named for another key ID was not refused (rc=$rc): $out"; fail=1; fi
+# The upload is the step that needs the name: altool looks for AuthKey_<id>.p8 in API_PRIVATE_KEYS_DIR. To reach it, a
+# copy of archive.sh runs in a throwaway ios/ tree under $work whose entitlement check is a stand-in, with stand-ins
+# for xcodebuild (the export writes an empty .ipa) and xcrun (records what altool would find).
+fake="$work/fake/ios"
+mkdir -p "$fake/tools" "$work/bin3"
+cp "$here/archive.sh" "$here/export-options.sh" "$here/ExportOptions.plist" "$fake/tools/"
+cp "$here/../Signing.xcconfig" "$fake/"
+printf '#!/bin/bash\nexit 0\n' > "$fake/tools/check-ipa-entitlements.sh"
+cat > "$work/bin3/xcodebuild" <<'EOF3'
+#!/bin/bash
+e=""; prev=""; for a in "$@"; do [ "$prev" = -exportPath ] && e="$a"; prev="$a"; done
+[ -z "$e" ] || { mkdir -p "$e" && : > "$e/Kosmos.ipa"; }
+EOF3
+cat > "$work/bin3/xcrun" <<EOF3
+#!/bin/bash
+k=""; prev=""; for a in "\$@"; do [ "\$prev" = --apiKey ] && k="\$a"; prev="\$a"; done
+{ echo "tool=\$1"; echo "found=\$(cat "\$API_PRIVATE_KEYS_DIR/AuthKey_\$k.p8" 2>/dev/null)"; echo "dir=\$API_PRIVATE_KEYS_DIR"; } > "$work/uploadseen"
+EOF3
+chmod +x "$fake/tools/check-ipa-entitlements.sh" "$work/bin3/xcodebuild" "$work/bin3/xcrun"
+( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin3:$PATH" ASC_KEY_PATH="$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" \
+  ASC_KEY_ID=TESTKEY123 ASC_ISSUER_ID=issuer-9693 "$fake/tools/archive.sh" --build 999999 --upload ) >/dev/null 2>&1; rc=$?
+seen=$(cat "$work/uploadseen" 2>/dev/null)
+updir=$(printf '%s\n' "$seen" | sed -n 's/^dir=//p')
+if [ "$rc" -eq 0 ] && printf '%s\n' "$seen" | grep -qx 'tool=altool' && printf '%s\n' "$seen" | grep -qx 'found=KEYBODY-9693' \
+  && [ -n "$updir" ] && [ ! -e "$updir" ]; then
+  echo "PASS  the upload finds the key as AuthKey_<id>.p8 in API_PRIVATE_KEYS_DIR, and the folder is gone after a clean exit"
+else echo "FAIL  the upload did not find the key by name (rc=$rc): $seen"; fail=1; fi
+# Control: a key already named AuthKey_<id>.p8 is passed as it is, with no link made (and so nothing removed).
+seen=$(keyrun "$work/keys/AuthKey_TESTKEY123.p8")
+if printf '%s\n' "$seen" | grep -qx "path=$work/keys/AuthKey_TESTKEY123.p8" && printf '%s\n' "$seen" | grep -qx 'link=no' \
+  && printf '%s\n' "$seen" | grep -qx 'body=KEYBODY-BARE' && printf '%s\n' "$seen" | grep -qx 'after=exists'; then
+  echo "PASS  a key already named AuthKey_<id>.p8 is passed unchanged"
+else echo "FAIL  a key already named AuthKey_<id>.p8: $seen"; fail=1; fi
 [ "$fail" -eq 0 ] && echo "VERDICT: PASS" || echo "VERDICT: FAIL"
 exit "$fail"
