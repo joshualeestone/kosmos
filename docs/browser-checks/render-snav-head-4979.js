@@ -71,6 +71,20 @@ function chk(ok, label, extra) {
   console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
   if (!ok) fail.push(label);
 }
+/* kosmos#9695: the loading cover (#boot-cover) lies over the whole board until boot lifts it, and on a slow
+   runner the nav is already visible underneath. Nobody can click through the cover, so every arm measures once
+   it is hidden or gone; if it never lifts, that is the red, named.
+   Every run logs when the cover cleared (ms since the page's navigation began), so a slow runner shows whether
+   a real slow computer would get a cover that eats taps. */
+async function coverLifted(page, where) {
+  try {
+    await page.waitForFunction(() => { const c = document.getElementById('boot-cover'); return !c || c.hidden; }, null, { timeout: 20000 });
+    const ms = await page.evaluate(() => Math.round(performance.now()));
+    console.log(`COVER ${where}: #boot-cover cleared by ${ms}ms after navigation`);
+  } catch (e) {
+    chk(false, `${where}: the boot cover never cleared (#boot-cover still up after 20s)`, String((e && e.message) || e).slice(0, 160));
+  }
+}
 
 (async () => {
   fleet.install([fleet.agent('beatrix', { state: 'idle', displayName: 'Beatrix', role: 'Collections Coordinator' })]);
@@ -104,6 +118,7 @@ function chk(ok, label, extra) {
               const tag = `${engineName} ${layout} ${width}px ${sec}`;
               await page.goto(URL + '/?tab=settings&sec=' + sec);
               await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
+              await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
               await page.waitForTimeout(300);
               const drawnTop = await page.evaluate(() => document.getElementById('s-nav').getBoundingClientRect().top + window.scrollY);
               await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -136,6 +151,7 @@ function chk(ok, label, extra) {
           const page = await browser.newPage({ viewport: { width, height } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
+          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
           await page.waitForTimeout(300);
           for (const where of ['halfway', 'the end']) {
             const tag = `${engineName} short ${width}x${height} mac, scrolled ${where}`;
@@ -160,6 +176,7 @@ function chk(ok, label, extra) {
           const page = await browser.newPage({ viewport: { width, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
+          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
           await page.waitForTimeout(300);
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
           await page.waitForTimeout(150);
@@ -203,6 +220,7 @@ function chk(ok, label, extra) {
           const page = await browser.newPage({ viewport: { width: 1200, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
+          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
           await page.waitForTimeout(300);
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
           await page.waitForTimeout(150);
@@ -226,6 +244,7 @@ function chk(ok, label, extra) {
           const page = await browser.newPage({ viewport: { width: 1200, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
+          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
           await page.evaluate((px) => { const d = document.createElement('div'); d.style.height = px + 'px'; d.dataset.check4979 = '1'; document.querySelector('.apphead').appendChild(d); }, extra);
           await page.waitForTimeout(300);
           for (const where of ['halfway', 'the end']) {
@@ -251,6 +270,7 @@ function chk(ok, label, extra) {
           const page = await browser.newPage({ viewport: { width: 900, height: 740 } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
+          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
           await page.evaluate(() => {
             // Its own slot div in the stack (the status poll empties #login-adv-slot every 5s, and would remove it).
             const slot = document.createElement('div'); slot.dataset.check5018 = 'slot';
@@ -299,6 +319,7 @@ function chk(ok, label, extra) {
           const page = await browser.newPage({ viewport: { width: 375, height: 667 }, hasTouch: true });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
+          await coverLifted(page, engineName + ' ' + page.url().replace(URL, ''));
           await page.evaluate(() => {
             const conn = document.getElementById('conn'); if (conn) conn.hidden = true;
             const slot = document.createElement('div'); slot.dataset.check5301 = 'slot';
