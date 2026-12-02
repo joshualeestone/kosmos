@@ -10,8 +10,8 @@
 // throws emits only a suite-type test:fail and node's summary counts it nowhere, so it must still be named, or a
 // red in that file could be dismissed beside a contended one. K counts failures that name no file: the guard
 // cannot rerun those, so it aborts on any. S is the run's root test:summary counts ({failed, cancelled}), and B
-// is true only once that summary arrived, so a run cut off before node finished reads as incomplete. The guard
-// (tools/lib/failures-report-read.js) aborts unless N == failed + cancelled.
+// is true only once that summary arrived, so a run cut off before node finished reads as incomplete. The reader
+// (tools/lib/failures-report-read.js) owns every check on the values: it aborts unless N == failed + cancelled.
 module.exports = async function* failingFilesReporter(source) {
   const files = new Set();
   let fails = 0;

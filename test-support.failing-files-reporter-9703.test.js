@@ -85,6 +85,29 @@ test('#9703 a suite whose body throws fails no test, and its file is still named
     { complete: true, fails: 0, files: abs('suitebody.test.js'), unattributed: 0, summary: { failed: 0, cancelled: 0 } });
 });
 
+// Measured on node 26: each shape below emits a test:fail naming its file, and the report's count equals node's own
+// failed + cancelled, so the reader accepts it and names the file. A shape that broke either would abort the cut.
+test('#9703 hooks, a late error, a late rejection, process.exit and SIGKILL mid-run each name their file and match node\'s count', () => {
+  const H = "const { test, before, after, beforeEach } = require('node:test');\n";
+  const shapes = {
+    'hbefore.test.js': `${H}before(() => { throw new Error('h'); });\ntest('a', () => {});\n`,
+    'hafter.test.js': `${H}test('a', () => {});\nafter(() => { throw new Error('h'); });\n`,
+    'hbeach.test.js': `${H}beforeEach(() => { throw new Error('h'); });\ntest('a', () => {});\n`,
+    'late.test.js': `${H}test('a', () => { setTimeout(() => { throw new Error('late'); }, 10); });\n`,
+    'rej.test.js': `${H}test('a', () => { setTimeout(() => { Promise.reject(new Error('rej')); }, 10); });\n`,
+    'exits.test.js': `${H}test('a', () => {});\ntest('b', () => new Promise(() => setTimeout(() => process.exit(1), 20)));\n`,
+    'killed.test.js': `${H}test('a', () => {});\ntest('b', () => new Promise(() => setTimeout(() => process.kill(process.pid, 'SIGKILL'), 20)));\n`,
+  };
+  for (const [name, body] of Object.entries(shapes)) {
+    write(name, body);
+    const report = path.join(dir, `${name}.failures.json`);
+    const r = suite([name], report);
+    assert.notEqual(r.status, 0, `${name} is red`);
+    const v = spawnSync(process.execPath, [READER, report, dir], { encoding: 'utf8' });
+    assert.match(v.stdout, new RegExp(`^ok [1-9][0-9]*\\n${name.replace('.', '\\.')}\\n$`), `${name}: ${v.stdout} ${fs.readFileSync(report, 'utf8')}`);
+  }
+});
+
 test('#9703 a green run reports 0 failures and no file (the guard then re-runs the whole gate, never a file)', () => {
   const report = path.join(dir, 'green.json');
   const r = suite(['pass.test.js', 'todo.test.js'], report);
