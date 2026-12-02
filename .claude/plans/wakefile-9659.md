@@ -64,3 +64,15 @@ an existing #8669 behaviour, unchanged here.
   read: the read-permission sentence. At appearance the real path is lstat'ed, so a link swapped in reads as not a file.
 - Symlink tests skip on Windows (rights). Mutants for the tidy, the absolute check and the missing-folder words are
   each caught.
+
+## Review 3 (no blocker; one warning fixed)
+- Tidying `..` by text changed WHICH file is watched after a link (`cd` into a link, then `../notes.md`: main watched
+  the link's real parent's file; the branch watched a missing one). Now only `.` parts, repeated separators and a
+  trailing separator are tidied by text; a `..` stays, is decided by the real path for an existing file (as on main),
+  and a file not made yet is never accepted through one (the one refusal, so no `..` can tell whether a hidden folder
+  exists). Test: a link then `..` to an existing file is watched (fingerprint), with the main behaviour.
+- A refused read while a waiting wake is checked now answers like any other no. On Windows a missing name like an 8.3
+  short name (`SSH~1`) is the one refusal (it can stand for a hidden folder).
+- Decided, not changed: the moment between judging the appearing file's real path and its lstat is the same gap
+  #8669's stat has (nothing is read); a task copy without local paths drops `from`, but every view today computes the
+  words before the paths are dropped. Windows has no AppData rule (main; outside this card).

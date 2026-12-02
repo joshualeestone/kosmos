@@ -81,21 +81,28 @@ test('#9659: a link to a forbidden place made at the path later is refused when 
   assert.deepEqual(await taskwake.probe(r.wake, IN, 'k2'), { met: true, words: 'it was made' });
 });
 
-test('#9659 reviews 1 and 2: a path is tidied by its text, so `..` through a hidden folder answers the same either way', async () => {
+test('#9659 reviews 1 to 3: `.` and separators are tidied; a file not made yet through `..` is the one refusal either way', async () => {
   mkdir('.ssh', 'sub'); mkdir('work');
   const want = nodePath.join(HOME, 'work', 'new.md');
-  for (const p of [
-    nodePath.join(HOME, '.ssh', 'sub') + '/../../work/new.md',     // .ssh/sub exists
-    nodePath.join(HOME, '.ssh', 'nosub') + '/../../work/new.md',   // .ssh/nosub does not: the same answer
-    nodePath.join(HOME, 'work', 'x') + '/../new.md',               // (path.join would tidy the .. away)
-    nodePath.join(HOME, 'work') + '/./new.md',                     // what the Mac CLI sends for ./new.md
-    want + '/',                                                    // a trailing separator
-  ]) {
+  for (const p of [nodePath.join(HOME, 'work') + '/./new.md', want + '/', nodePath.join(HOME, 'work') + '//new.md']) {
     const r = await taskwake.prepare({ file: p }, IN);
     assert.ok(r.wake, p + ' ' + JSON.stringify(r));
     assert.equal(r.wake.path, want, 'stored tidied: ' + p);
-    assert.equal(r.wake.from, 'missing');
   }
+  for (const p of [
+    nodePath.join(HOME, '.ssh', 'sub') + '/../../work/new.md',     // .ssh/sub exists
+    nodePath.join(HOME, '.ssh', 'nosub') + '/../../work/new.md',   // .ssh/nosub does not: the same answer
+    nodePath.join(HOME, 'work', 'x') + '/../new.md',
+  ]) assert.equal((await taskwake.prepare({ file: p }, IN)).problem, CANNOT, p);
+});
+
+test('#9659 review 3: `..` after a link means the link\'s real parent, as on main: an existing file there is watched', { skip: process.platform === 'win32' && 'symlinks need rights on Windows' }, async () => {
+  const sub = mkdir('other', 'sub');
+  fs.writeFileSync(nodePath.join(HOME, 'other', 'notes.md'), 'n');
+  fs.symlinkSync(sub, nodePath.join(mkdir('work3'), 'lnk'));
+  const r = await taskwake.prepare({ file: nodePath.join(HOME, 'work3', 'lnk') + '/../notes.md' }, IN);   // cd into the link, then ../notes.md
+  assert.ok(r.wake, JSON.stringify(r));
+  assert.match(r.wake.from, /^sha256:/, 'the existing ~/other/notes.md, not a missing ~/work3/notes.md');
 });
 
 test('#9659 review 2: a drive-letter path is refused off Windows; a wake stored with an untidy path stays readable', { skip: process.platform === 'win32' && 'a drive letter is a full path there' }, async () => {

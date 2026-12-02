@@ -251,6 +251,8 @@ function fileAllowed(p, deps = {}) {
 function waitingFor(p, deps = {}) {
   const fs = deps.fs || require('node:fs');
   const nodePath = require('node:path');
+  // Review 3: never through a `..` (it is decided by real paths, which a file not made yet does not have).
+  if (p.split(/[\\/]+/).includes('..')) return {};
   try { fs.lstatSync(p); return {}; } catch (e) { if (!e || e.code !== 'ENOENT') return {}; }
   const missing = [nodePath.basename(p)];
   let dir = nodePath.dirname(p);
@@ -271,6 +273,8 @@ function waitingFor(p, deps = {}) {
       const where = real === home ? { real } : fileAllowed(dir, deps);
       if (!where.real) return {};
       if (missing.some((x) => !x || x.startsWith('.'))) return {};
+      // Review 3: on Windows a short 8.3 name (SSH~1) can stand for a hidden folder; a missing one is not said either way.
+      if (process.platform === 'win32' && missing.some((x) => /~\d/.test(x))) return {};
       if (where.real === home && missing[0].toLowerCase() === 'library') return {};
       return missing.length === 1 ? { waiting: true } : { noFolder: missing[0] };
     }
@@ -314,15 +318,22 @@ async function prepare(ask, deps = {}) {
       return { wake: { kind: 'branch', repo: t.repo, branch: t.branch, from: r.sha } };
     }
     if (k === 'file') {
-      /* kosmos#9659 reviews 1 and 2: a full path for THIS computer (a drive letter only on Windows), tidied by its TEXT
-         before anything reads the disk: `.` and `..` parts and a trailing separator go, so `..` walked through a hidden
-         folder or Library is never looked at (no answer can say whether such a folder exists), and the Mac CLI's
-         `$PWD/./notes.md` works as it did. The tidied path is what is stored. Stored wakes keep #8669's shape rule. */
+      /* kosmos#9659 reviews 1 to 3: a full path for THIS computer (a drive letter only on Windows), with its `.` parts,
+         repeated separators and a trailing separator taken out by TEXT (they never change which file is meant, so the
+         Mac CLI's `$PWD/./notes.md` works). A `..` is NOT tidied: after a link it means the link's real parent (review 3:
+         `cd` into a link, then `../notes.md`), so it is left for the real path to decide, as on main; and a file not made
+         yet is never accepted through one (the one refusal), so no `..` walked through a hidden folder or Library can say
+         whether that folder exists. The tidied path is what is stored. Stored wakes keep #8669's shape rule. */
       const P = require('node:path');
       const raw = typeof ask.file === 'string' ? ask.file : '';
       if (raw && /[\u0000-\u001f\u007f]/.test(raw)) { const bad = wakeProblem({ kind: 'file', path: raw, from: 'stat:0:0' }); if (bad) return { problem: bad }; }
       if (raw && !P.isAbsolute(raw)) return { problem: 'say the file as its full path' };
-      const p = raw ? P.resolve(raw) : '';
+      const tidy = (x) => {
+        const root = P.parse(x).root;
+        const parts = x.slice(root.length).split(/[\\/]+/).filter((y) => y && y !== '.');
+        return root + parts.join(P.sep);
+      };
+      const p = raw ? tidy(raw) : '';
       const shape = wakeProblem({ kind: 'file', path: p, from: 'stat:0:0' });
       if (shape) return { problem: shape };
       /* The board reads the file, so it watches only files it should: an ordinary file in the person's home folder,
@@ -392,7 +403,7 @@ async function probe(w, deps = {}, key = '', seen = new Map()) {
            into a forbidden place); otherwise the same words as a forbidden file found there, so the answer does not say
            whether anything exists behind that link. */
         try { fs.lstatSync(w.path); } catch (e) {
-          if (e && (e.code === 'EPERM' || e.code === 'EACCES')) return { met: false, problem: 'this Mac has not let Kosmos read that file' };
+          // Review 3: a refused read here answers as any other no, so a link swapped onto an unreadable place says nothing.
           if (!e || e.code !== 'ENOENT') return cannotNow;
           const still = waitingFor(w.path, deps);
           if (still.waiting) return { met: false };
