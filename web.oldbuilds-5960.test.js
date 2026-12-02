@@ -15,7 +15,7 @@ const page = require('./test-support/page');
 
 const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
-const FNS = ['machineSize', 'oldBuildsSay', 'oldBuildsOutcome', 'paintOldBuilds', 'loadOldBuilds', 'oldBuildsPress', 'oldBuildsOldClick', 'oldBuildsArmedLabel', 'oldBuildsClearArmSentence', 'oldBuildsDisarm', 'oldBuildsKeptClick'];
+const FNS = ['machineSize', 'oldBuildsSay', 'oldBuildsOutcome', 'oldBuildsText', 'paintOldBuilds', 'loadOldBuilds', 'oldBuildsPress', 'oldBuildsOldClick', 'oldBuildsArmedLabel', 'oldBuildsClearArmSentence', 'oldBuildsDisarm', 'oldBuildsKeptClick'];
 
 function el(extra) {
   const classes = new Set();
@@ -113,14 +113,14 @@ test('when the rollback copy is removed, Roll back goes with it; when it was lef
   await held.api.oldBuildsPress({ which: 'rollback', expect: '0.8.39' });
   assert.equal(held.els['upd-rollback'].hidden, false, 'Roll back was hidden though its copy was left whole');
   assert.equal(held.els['upd-oldbuilds-msg'].textContent,
-    'The copy kept for Roll back to 0.8.39 is still in use by a part of Kosmos that has not restarted, so it was left whole. You can press Remove it again after Kosmos restarts.');
+    'The copy kept for Roll back to 0.8.39 is still in use (perhaps by a part of Kosmos that has not restarted), or Kosmos could not tell, so it was left whole. You can press Remove it again later.');
 });
 
 test('the outcome sentences', () => {
   const { api } = harness([]);
   assert.equal(api.oldBuildsOutcome({ which: 'old', removed: 2, held: 0, finished: true }), 'Removed 2 older versions.');
   assert.equal(api.oldBuildsOutcome({ which: 'old', removed: 1, held: 2, finished: true }),
-    'Removed 1 older version. 2 are still in use by a part of Kosmos that has not restarted, so they were left whole. Kosmos tries again when it next starts.');
+    'Removed 1 older version. 2 are still in use (perhaps by a part of Kosmos that has not restarted), or Kosmos could not tell, so they were left whole. Kosmos tries again when it next starts.');
   assert.match(api.oldBuildsOutcome({ which: 'old', removed: 0, held: 0, finished: true }), /^Nothing could be removed\./);
   assert.match(api.oldBuildsOutcome({ which: 'old', removed: 0, held: 0, finished: false }), /could not finish/);
   for (const s of [api.oldBuildsOutcome({ which: 'rollback', removed: 1, held: 0, finished: true })]) assert.doesNotMatch(s, /—/);
@@ -200,16 +200,28 @@ test('review 2: a press that had the keyboard hands it to the outcome; one that 
   assert.equal(k.els['upd-oldbuilds-msg'].focused, false, 'CONTROL: focus was taken from someone who never pressed with the keyboard');
 });
 
-test('review 2: a read that fails after a press keeps the outcome for the next read', async () => {
-  const h = harness([{ removing: 'old', old: { count: 1, bytes: 1 }, rollback: null }, 'fail',
-    { removing: null, old: null, rollback: null, last: { which: 'old', removed: 3, held: 0, aside: 0, left: 0, finished: true } }]);
+test('review 2 and 4: a read that fails during a removal keeps polling, leaves the rows, and the outcome is still said', async () => {
+  const h = harness([{ removing: 'old', old: { count: 3, bytes: 1 }, rollback: null }, 'fail', 'fail',
+    { removing: null, old: null, rollback: null, last: { which: 'old', version: null, removed: 3, held: 0, aside: 0, left: 0, finished: true } }]);
+  h.api.paintOldBuilds({ old: { count: 3, bytes: 1 }, rollback: null });
   await h.api.oldBuildsPress({ which: 'old' });
-  assert.equal(h.els['upd-oldbuilds-msg'].textContent, '', 'an outcome was said before it was read');
-  await h.api.loadOldBuilds();   // Settings opened again, or the next read
+  assert.equal(h.calls.filter((c) => c.url === '/api/update/old-builds').length, 4, 'the poll stopped at a failed read');
   assert.equal(h.els['upd-oldbuilds-msg'].textContent, 'Removed 3 older versions.', 'the outcome was lost with the failed read');
+  /* CONTROL: a failed read with nothing running ends the poll and hides the row, as before. */
+  const idle = harness(['fail']);
+  idle.els['upd-oldbuilds-row'].hidden = false;
+  await idle.api.loadOldBuilds();
+  assert.equal(idle.calls.length, 1);
+  assert.equal(idle.els['upd-oldbuilds-row'].hidden, true);
 });
 
-/* ---- review 3 ------------------------------------------------------------------------------------------ */
+test('review 4: a failed read while busy does not hide the rows', async () => {
+  /* Every read after the first fails ('fail' repeats), so the poll runs to its cap of 450 reads and then stops. */
+  const h = harness([{ removing: 'old', old: { count: 2, bytes: 1 }, rollback: null }, 'fail']);
+  await h.api.loadOldBuilds();
+  assert.equal(h.calls.length, 450, 'the poll did not stop at its cap');
+  assert.equal(h.els['upd-oldbuilds-row'].hidden, false, 'a failed read hid the row while a removal ran');
+});
 
 test('review 3: the arming\'s lapse clears only its own sentence, never an outcome written since; the other press disarms it', async () => {
   const h = harness([{ removing: 'old', old: { count: 2, bytes: 1 }, rollback: { version: '0.8.39', bytes: 1 } },
@@ -236,7 +248,7 @@ test('review 3: no sentence about the rollback copy promises a retry the start s
   const unfinished = api.oldBuildsOutcome({ which: 'rollback', version: '0.8.39', removed: 0, held: 0, aside: 0, finished: false });
   const held = api.oldBuildsOutcome({ which: 'rollback', version: '0.8.39', removed: 0, held: 1, aside: 0, finished: true });
   for (const t of [unfinished, held]) assert.doesNotMatch(t, /tries again when it next starts/, t);
-  assert.match(unfinished, /press Remove it again later/);
+  assert.match(unfinished, /If it is still listed, you can press Remove it again; anything already set aside is removed when Kosmos next starts\./);
   /* CONTROL: old builds are retried at the next start, and say so. */
   assert.match(api.oldBuildsOutcome({ which: 'old', removed: 0, held: 0, finished: false }), /tries again when it next starts/);
 });

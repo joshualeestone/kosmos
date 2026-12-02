@@ -592,7 +592,7 @@ test('slice 2: nothing is measured or removed during an update, and a second pre
     let second = null;
     update.setOldBuildsChildForTests((mode, params, done) => { second = update.removeOldBuilds('old', undefined, { anchor }); done('', { code: 1 }); });
     assert.deepEqual(update.removeOldBuilds('old', undefined, { anchor }), { started: true });
-    assert.match(second.refused, /still looking/, 'a second press ran beside the first');
+    assert.match(second.refused, /already removing old versions/, 'a second press ran beside the first');
     assert.deepEqual(update.oldBuildsState({ anchor }).last, { which: 'old', version: null, removed: 0, held: 0, aside: 0, left: 0, finished: false },
       'a child that ended with no result read as finished');
   });
@@ -688,5 +688,43 @@ test('slice 2 review 2: the state says what Roll back restores now, so an older 
     const after = update.oldBuildsState({ anchor });
     assert.equal(after.last.version, '0.8.39');
     assert.deepEqual(after.offer, { version: '0.8.30' });
+  });
+});
+
+/* ---- slice 2, review 4 --------------------------------------------------------------------------------- */
+
+test('slice 2 review 4: the board-start sweep runs through the same child, and a press while it runs is refused, saying why', () => {
+  withBoard(({ update, work, anchor, runs, keep }) => {
+    keep(build(work, '0.8.39'));
+    build(work, '0.8.30');
+    let finish = null;
+    update.setOldBuildsChildForTests((mode, params, done) => {
+      runs.push({ mode, params });
+      const c = require('node:child_process').spawnSync(process.execPath, [require.resolve('./win32oldbuilds'), mode],
+        { input: JSON.stringify(params), encoding: 'utf8', timeout: 30000 });
+      finish = () => done(c.stdout, null);
+    });
+    const logged = [];
+    assert.deepEqual(update.sweepOldBuilds({ anchor, log: (l) => logged.push(l) }), { started: true });
+    assert.equal(runs[0].mode, '--sweep');
+    assert.equal(runs[0].params.keep, path.join(work, 'previous-0.8.39'), 'the start sweep was not told to keep the rollback copy');
+    assert.equal(update.oldBuildsState({ anchor }).removing, 'start');
+    assert.equal(update.removeOldBuilds('old', undefined, { anchor }).refused, 'Kosmos is already removing old versions. Try again when it has finished.');
+    assert.deepEqual(update.sweepOldBuilds({ anchor }), { skipped: 'a removal is already running' }, 'a second start sweep ran beside the first');
+    finish();
+    assert.match(logged.join('\n'), /old build previous-0\.8\.30: removed/);
+    const after = update.oldBuildsState({ anchor });
+    assert.equal(after.removing, null, 'the start sweep stayed marked as running');
+    assert.deepEqual(fs.readdirSync(work), ['previous-0.8.39']);
+  });
+});
+
+test('slice 2 review 4: a measured copy that is not the kept version (it changed while measuring) is not offered', () => {
+  withBoard(({ update, work, anchor, keep }) => {
+    keep(build(work, '0.8.39'));
+    update.setOldBuildsChildForTests((mode, params, done) => {
+      done(JSON.stringify({ old: { count: 0, bytes: 0 }, rollback: { name: 'previous-0.8.38', version: '0.8.38', bytes: 5 } }) + '\n', null);
+    });
+    assert.equal(update.oldBuildsState({ anchor }).rollback, null, 'a copy other than the kept one was offered for removal');
   });
 });
