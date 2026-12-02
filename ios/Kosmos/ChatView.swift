@@ -3542,7 +3542,8 @@ struct MessageBody: View {
 // build 79: a three-column table lost its whole third column past the bubble's edge): when those widths are more than
 // Board.tableBudget, the wider columns are narrowed (Board.tableColumnWidths), none below its longest word. The budget is
 // an estimate from the pane's width, never the width a pass offers. A table wider than the width it is given scrolls
-// sideways inside the bubble. No ViewThatFits, no GeometryReader, no measured state.
+// sideways inside the bubble. No ViewThatFits; no column width or row height is read from the width a layout pass offers
+// (FitWidth reads it only to size the bubble).
 struct MessageTableView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.paneWidth) private var paneWidth   // kosmos#9696: the bubble's budget comes from the pane, as its width does
@@ -3557,7 +3558,6 @@ struct MessageTableView: View {
     @ScaledMetric(relativeTo: .body) private var columnCap: CGFloat = 200
     // kosmos#9696: the narrowest a column is made to fit the bubble, growing with the text size: a few short words a line.
     @ScaledMetric(relativeTo: .body) private var columnFloor: CGFloat = 72
-    // kosmos#9696: the body text's point size at the reader's text size, to measure a column's longest word with.
     @Environment(\.dynamicTypeSize) private var typeSize   // kosmos#9696: which body font to measure words in
     private let cellInset: CGFloat = 8   // a cell's space on each side of its words
 
@@ -3613,23 +3613,9 @@ struct MessageTableView: View {
         Self.keptFloors.setObject(out as NSArray, forKey: key as NSString)
         return out
     }
-    // The text size SwiftUI is drawing at, as UIKit names it, to ask UIKit for the same body font.
+    // The text size SwiftUI is drawing at, as UIKit names it (Board.contentSizeNames), to ask UIKit for the same body font.
     static func category(_ size: DynamicTypeSize) -> UIContentSizeCategory {
-        switch size {
-        case .xSmall: return .extraSmall
-        case .small: return .small
-        case .medium: return .medium
-        case .large: return .large
-        case .xLarge: return .extraLarge
-        case .xxLarge: return .extraExtraLarge
-        case .xxxLarge: return .extraExtraExtraLarge
-        case .accessibility1: return .accessibilityMedium
-        case .accessibility2: return .accessibilityLarge
-        case .accessibility3: return .accessibilityExtraLarge
-        case .accessibility4: return .accessibilityExtraExtraLarge
-        case .accessibility5: return .accessibilityExtraExtraExtraLarge
-        @unknown default: return .large
-        }
+        UIContentSizeCategory(rawValue: Board.contentSizeName(typeSizeIndex: DynamicTypeSize.allCases.firstIndex(of: size)))
     }
     private let wordSlack: CGFloat = 2              // what a measured word may differ from the drawn one by
     private static let wordFloorShare: CGFloat = 0.6  // of columnCap: the widest a word holds its column

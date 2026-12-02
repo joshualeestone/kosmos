@@ -4238,6 +4238,19 @@ extension Board {
         max(0, paneWidth * share - 2 * inset)
     }
 
+    // kosmos#9696: UIKit's names for the text sizes (UIContentSizeCategory raw values), in the order of SwiftUI's
+    // DynamicTypeSize.allCases (xSmall through accessibility5), so a SwiftUI text size can ask UIKit for its body font.
+    static let contentSizeNames = [
+        "UICTContentSizeCategoryXS", "UICTContentSizeCategoryS", "UICTContentSizeCategoryM", "UICTContentSizeCategoryL",
+        "UICTContentSizeCategoryXL", "UICTContentSizeCategoryXXL", "UICTContentSizeCategoryXXXL",
+        "UICTContentSizeCategoryAccessibilityM", "UICTContentSizeCategoryAccessibilityL", "UICTContentSizeCategoryAccessibilityXL",
+        "UICTContentSizeCategoryAccessibilityXXL", "UICTContentSizeCategoryAccessibilityXXXL",
+    ]
+    static func contentSizeName(typeSizeIndex i: Int?) -> String {
+        guard let i, contentSizeNames.indices.contains(i) else { return contentSizeNames[3] }   // unknown: the default, L
+        return contentSizeNames[i]
+    }
+
     // kosmos#9696: the styles a cell's words can be drawn in: plain body text, the header's semibold, bold markers, code.
     enum TableWordStyle { case regular, semibold, strong, code }
 
@@ -4278,7 +4291,8 @@ extension Board {
         guard capped.reduce(0, +) > budget else { return capped }
         let low = capped.indices.map { min(capped[$0], max(0, $0 < floors.count ? floors[$0] : 0)) }
         func at(_ level: Double) -> [Double] { capped.indices.map { min(capped[$0], max(low[$0], level)) } }
-        // The total only grows with the level, so the highest level that fits is found by halving.
+        // The total only grows with the level, so the highest level that fits is found by halving. 60 halvings take any
+        // width a column can have far below the whole point the level is then rounded down to.
         var lo = 0.0, hi = capped.max() ?? 0
         for _ in 0..<60 {
             let mid = (lo + hi) / 2

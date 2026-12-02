@@ -179,7 +179,7 @@ struct TaskPageView: View {
         if let page = model.page, !model.gone {
             // Redrawn every 30 seconds, so "2 minutes ago" and "today" move on while nothing else changes.
             TimelineView(.periodic(from: .now, by: 30)) { _ in
-                ScrollView { pageBody(page).padding(16) }.measuresPaneWidth()   // #9696: a table's budget is this page's width
+                ScrollView { pageBody(page).padding(16) }.measuresPaneWidth()   // #9696: the width a table here is budgeted against (the pane's, in two panes)
                     // A drag closes the keyboard, for every box on the page. The Repeats minutes box needs it most: a number pad
                     // has no return key.
                     .scrollDismissesKeyboard(.interactively)

@@ -18,7 +18,8 @@ Fit first, scroll last.
   with UIFont at the body point size UIKit gives for the reader's DynamicTypeSize, each weight a step heavier with Bold
   Text on, and keeps the floors in an NSCache by text, text size and Bold Text. History: iteration 1 added the word
   floor, iteration 2 the cap, styles, slack and cache, iteration 3 Bold Text and bold-at-bold, iteration 4 the real body
-  size and the move into BoardLogic so it is tested.
+  size and the move into BoardLogic so it is tested; iteration 5 the text-size names into BoardLogic
+  (`contentSizeNames`, checked against UIKitCore's own strings) and exact checks on every caller's share.
 - `Board.tableBudget(paneWidth:share:inset:)` = share x pane - 2 x inset. `MessageBody` takes `tableShare` and
   `tableInset` from what it sits in: a chat bubble passes its widthShare (0.78, or 0.85 at accessibility sizes), a room
   post the default `Board.bubbleShare`, the choices and file cards `max(widthShare, Board.cardShare)`, the task page 1
@@ -43,7 +44,9 @@ Fit first, scroll last.
 That the word widths UIFont.systemFont measures (with the weight steps the code takes for bold markers, the header and
 Bold Text, plus 2 pt slack) are at least what SwiftUI draws for `.body`; italic is not measured separately. Not
 measured on a device. And that each caller's share and inset (MessageBody's tableShare and tableInset) is what its
-container really gives; a container with extra padding not counted there scrolls by the difference.
+container really gives; a container with extra padding not counted there scrolls by the difference. measuresPaneWidth
+measures only in two panes; elsewhere \.paneWidth is the screen's, so a page narrower than the screen (a sheet on a
+larger device) gets a budget wider than it is, and its table scrolls as before #9696.
 Second: that a sideways swipe reaches the table's ScrollView inside the chat list on a device (unproven since #9619).
 Fitting removes the need for it in the common case.
 
