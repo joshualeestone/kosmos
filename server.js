@@ -12011,6 +12011,8 @@ const server = http.createServer(async (req, res) => {
             if (create.nameProblem(m.name)) return { m, dead: false };
             try {
               const liveness = await create.accountConnectable({ provider: m.provider, accountDir: m.account });
+              // #9701: this route keeps only `because` (liveness.code is dropped). Nothing routes on a team refusal's
+              // words today; a reader that starts to should read liveness.code, as POST /api/agents passes it on.
               if (liveness && liveness.ok === false) return { m, dead: true, because: liveness.because };
             } catch { /* a failed liveness check is not a reason to block a create (#1916) */ }
             /* #2140/#2191 parity with POST /api/agents: an OpenAI member with an
