@@ -171,4 +171,8 @@ enum Settings {
     // connected, since otherwise nothing is sent whatever they say.
     static func kindsShown(_ s: PhoneNotify) -> Bool { s.available && s.connected && s.on }
 
+    // kosmos#9725 (Josh 12-02 15:21): the account is deleted on the Kosmos+ website, never inside the app. Settings' last
+    // row opens this page in the browser; the page confirms with an emailed code. App Review 5.1.1(v) is met by the row.
+    static func deleteAccountURL(coordinator: URL) -> URL { URL(string: "/delete-account", relativeTo: coordinator)!.absoluteURL }
+
 }

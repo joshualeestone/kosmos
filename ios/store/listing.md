@@ -164,11 +164,15 @@ Native screens (Guideline 4.2): sign-in (email code, then a second step);
 Agents, a live list of the person's agents and what each is doing; a
 conversation with any agent, with photos, files, voice dictation and emoji;
 Projects, with each project's shared room; Tasks, grouped by project, and a
-page per task; Settings, including account deletion (Guideline 5.1.1(v)); push
+page per task; Settings; push
 notifications that open the agent or room that asked, with Allow and Deny on a
 permission question. A few deeper pages show the person's own board (on
-their own computer), and their Kosmos+ account pages such as Delete account,
-in an in-app view; links to any other site open in Safari.
+their own computer); links to any other site open in Safari.
+
+Account deletion (Guideline 5.1.1(v)): the last row of Settings, "Delete Account"
+(Settings tab, scroll to the bottom), opens the Kosmos+ website's deletion page in
+Safari, where the person confirms with a code we email them and the account is
+deleted. Nothing is deleted inside the app itself.
 
 Shared rooms (Guideline 1.2): a project can be shared with people the owner
 invites; nothing is public. Long-press a message from someone outside your
