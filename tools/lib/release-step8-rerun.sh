@@ -36,7 +36,7 @@ rerun_kept_folder_ok() {
   local site="${1%/}" v="$2" kept="${3%/}" base want_parent have_parent
   RERUN_SHA=""; RERUN_LINUX_SHA=""; CUT_LINUX=no
   case "$v" in *[!0-9.]*|.*|*.|*..*|'') echo "'$v' is not a version like 0.8.42" >&2; return 1 ;; esac
-  [ -d "$kept" ] || { echo "$kept is not a folder" >&2; return 1; }
+  [ -d "$kept" ] && [ ! -L "$kept" ] || { echo "$kept is not a folder (a link is not taken for one)" >&2; return 1; }
   base="$(basename "$kept")"
   case "$base" in
     "$(basename "$site").aborted-$v-"[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) ;;

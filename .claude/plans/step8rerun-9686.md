@@ -44,10 +44,12 @@ release.sh's steps 9 to 11 reds until the copy follows it.
    names the kept sha and an app commit; and latest-linux-staging.json agrees with whether a Linux pair
    was kept. The manifest's SIGNATURE is checked at step 9d (verify-manifest.sh, KOSMOS_REQUIRE_SIG=1)
    after the deploy, exactly as in a cut; before the deploy only its sha and app commit are read.
-6. **No cut running here** (kosmos_refuse_if_cut_live): it could be deploying this very site.
 4. **Not frozen** (pointer_freeze_fetch, as step 8).
 5. **Served already?** release_leftovers_guard_deploy: another build of `<V>` served refuses. This
    build served (a late landing, as 0.7.26) skips the deploy and goes to step 9.
+6. **No cut running here** (kosmos_refuse_if_cut_live): it could be deploying this very site.
+7. **The Linux half** is bound by its own .sha256 and the committed Linux staging pointer; the cut log
+   records no Linux sha, so the log check binds the Mac build only.
 
 ## The deploy (card items 2 and 4)
 

@@ -12,7 +12,9 @@
 # Before anything is changed it refuses unless:
 #   - the kept folder is this site's, for this version, and holds a whole Mac pair (and a whole Linux pair
 #     if any Linux file is there), each .sha256 being its tarball's bytes;
-#   - the failed cut's log names that same build in its step 8 record line: the build its suite tested;
+#   - the failed cut's log names that same Mac build in its step 8 record line: the build its suite
+#     tested (the log records no Linux sha; a kept Linux pair is bound by its own .sha256 and by the
+#     committed Linux staging pointer, which the cut wrote after its gates);
 #   - the site's origin/main, fetched now, is not frozen, its staging pointer and committed manifest name
 #     this version and this build, its prod pointer does not (staging cuts only), and its Linux staging
 #     pointer agrees with whether a Linux pair was kept;
@@ -96,7 +98,13 @@ _rerun_exit() {
   local rc=$?
   if [ -n "$BUILD" ]; then release_thaw "$MAIN_REPO" "$BUILD" || true; fi
   rm -rf "$BUILD_ROOT"
-  [ "$rc" = 0 ] || echo "release-step8-rerun: stopped (exit $rc); the kept folder $KEPT is as it was" >&2
+  if [ "$rc" != 0 ]; then
+    if [ "${DEPLOYED:-0}" = 1 ]; then
+      echo "release-step8-rerun: stopped (exit $rc) AFTER the build was served: $V is live on staging and a step from 9 on failed (read it above); do not rerun the deploy. The kept folder $KEPT is as it was." >&2
+    else
+      echo "release-step8-rerun: stopped (exit $rc) before anything was served; the kept folder $KEPT is as it was, so this can be run again" >&2
+    fi
+  fi
   exit "$rc"
 }
 trap _rerun_exit EXIT
@@ -132,8 +140,12 @@ site_deploy_export "$SITE" "$_site_export" "$SITE_SHA" || { echo "could not expo
 rerun_export_add_kept "$_site_export" "$KEPT" "$V" || exit 1
 # kosmos#8167: the Download button's installer must be the one served now. The failed cut never deployed,
 # so served now is what was served before it.
-_pkg_now="$(curl -fsSL -m 30 -H 'Cache-Control: no-cache' "${HOST:-https://installkosmos.com}/dist/$PKG_PROD_NAME.sha256" 2>/dev/null)" || _pkg_now=""
-PKG_PROD_SERVED_SHA="${_pkg_now%%[[:space:]]*}"
+_rerun_pkg_now() {
+  local now
+  now="$(curl -fsSL -m 30 -H 'Cache-Control: no-cache' "${HOST:-https://installkosmos.com}/dist/$PKG_PROD_NAME.sha256" 2>/dev/null)" || now=""
+  printf '%s' "${now%%[[:space:]]*}"
+}
+PKG_PROD_SERVED_SHA="$(_rerun_pkg_now)"
 case "$PKG_PROD_SERVED_SHA" in *[!0-9a-f]*|'') echo "could not read the served $PKG_PROD_NAME.sha256 (read '${PKG_PROD_SERVED_SHA:0:20}'); nothing was deployed (kosmos#8167)"; exit 1 ;; esac
 [ "${#PKG_PROD_SERVED_SHA}" = 64 ] || { echo "the served $PKG_PROD_NAME.sha256 names no sha256; nothing was deployed (kosmos#8167)"; exit 1; }
 _pkg_exp="$(pkg_triple_check "$_site_export/dist" "$PKG_PROD_NAME")" \
@@ -176,7 +188,14 @@ if [ "$_ALREADY_SERVED" = 0 ]; then
   }
   _vdep_freeze_check
   _rerun_served_check
-  _vdep_before_retry() { _vdep_freeze_check; _rerun_served_check; }
+  # The Download pkg too: a promote that lands during a retry wait moves it, and deploying this export
+  # then would put the older one back (kosmos#8167). release.sh reads it once; a rerun's retries are the
+  # same, but re-reading costs one request.
+  _rerun_pkg_check() {
+    local now; now="$(_rerun_pkg_now)"
+    [ "$now" = "$PKG_PROD_SERVED_SHA" ] || { echo "the served $PKG_PROD_NAME is now ${now:-unreadable}, not ${PKG_PROD_SERVED_SHA:0:12} as when this export was checked (a promote, or it could not be read); nothing more is deployed (kosmos#8167)"; exit 1; }
+  }
+  _vdep_before_retry() { _vdep_freeze_check; _rerun_served_check; _rerun_pkg_check; }
   _vdep_rc=0
   _vdep_once() { ( cd "$_site_export" && vercel deploy --prod --yes ); }
   KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_TMP="$BUILD_ROOT" site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?
@@ -208,10 +227,22 @@ release_leftovers_mark_served "$SITE" "$V"
 DEPLOYED=1
 
 if [ "${KOSMOS_STEP8_RERUN_TEST_STOP:-}" = after-deploy ]; then
-  # Test seam (tools/test-release-step8-rerun.sh). Exits non-zero so it can never read as a finished release.
+  # TEST-ONLY seam (tools/test-release-step8-rerun.sh); no operator sets it. It exits 3, never 0, so a run
+  # that stops here can never read as a finished release.
   echo "release-step8-rerun: TEST SEAM: stopped after step 8; steps 9 onward were NOT run" >&2
   exit 3
 fi
+
+# Everything the block below reads and does not set itself (tools/test-release-step8-rerun.sh derives this
+# list from the block and fails when a name is missing). Empty is allowed only for the second group.
+RERUN_BLOCK_NEEDS="_pkg_want _site_export BUILD BUILD_ROOT CUT_CHANNEL KOSMOS_SIGN_TEAM_ID MAIN_REPO NATIVE_APP_SHA PKG_NAMES PKG_PROD_NAME PKG_PROD_SERVED_SHA POINTER_FILE REPO SETUP_FILE SHA SITE TUNNEL_SHA V"
+RERUN_BLOCK_MAY_BE_EMPTY="SE_SHA PKG_NAMES_PUBLISHED"
+for _n in $RERUN_BLOCK_NEEDS; do
+  [ -n "${!_n:-}" ] || { echo "release-step8-rerun: $_n is empty before steps 9-11; refusing to verify with it"; exit 1; }
+done
+for _n in $RERUN_BLOCK_MAY_BE_EMPTY; do
+  [ "${!_n+set}" = set ] || { echo "release-step8-rerun: $_n is unset before steps 9-11"; exit 1; }
+done
 
 # ---- BEGIN release.sh steps 9-11, byte for byte (kosmos#9686; tools/test-release-step8-rerun.sh pins it) ----
 step "== 9. verify what is SERVED, from the code that fetches it =="

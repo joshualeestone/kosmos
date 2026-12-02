@@ -272,8 +272,21 @@ cut's sha before it starts waiting:
   its unserved version-named files (the tarballs, their `.sha256` files and the manifest) are moved out of the
   site's `dist/` into `<site>.aborted-<V>-<UTC stamp>/` beside the checkout instead of being deleted: never
   deployed from there, kept so the build the suite tested is not lost. Remove the folder by hand once the cut is
-  resolved: `<V>` serves, or it is re-cut as a new version. Deploying step 8 again from that folder alone is not a
-  tool yet, so a failed step 8 is still re-cut, pinned at the pushed bump.
+  resolved: `<V>` serves, or it is re-cut as a new version.
+
+  **Deploy that kept build without re-cutting (kosmos#9686), staging cuts only.** On the machine that ran the cut,
+  from the kosmos checkout, once no cut is running there:
+
+  ```
+  tools/release-step8-rerun.sh <V> <site>.aborted-<V>-<UTC stamp> --log <the failed cut's log>
+  ```
+
+  It refuses unless the kept build is the one the log's step 8 record line says was tested, and the site's
+  origin/main still names it on staging (pointer, committed manifest, Linux pointer). It then deploys an export of
+  origin/main plus the kept files with step 8's checks, and runs release.sh's steps 9 to 11. It never changes the
+  kept folder, so a failed rerun can be run again. Once the build is served it copies the pair into the site's
+  `dist/`. A prod cut (`KOSMOS_CUT_CHANNEL=prod`) is still re-cut, pinned at the pushed bump: a prod cut also
+  rewrites the unversioned download, which the rerun does not do.
 
   **Hold automatic site deploys for the promote (kosmos#6305).** The site-deploy backstop (kosmos#6266, a job on
   Mortals) asks GitHub for a site deploy whenever the site's main is ahead of what is served. Before promoting, set
