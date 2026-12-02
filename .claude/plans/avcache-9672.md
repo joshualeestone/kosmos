@@ -44,3 +44,12 @@ the emulation reloads on localhost, not through the tunnel's origin.
 - NITs not taken, with reasons: ?v=0 while hasAvatar (the file cannot be stat'd) is never cached and rare; second-
   granularity file times (HFS+, exFAT) could share a version between two saves in one second: Kosmos data lives on
   the system volume (APFS/NTFS/ext4).
+
+## Review 2 (blind, whole branch, 20:38): no blockers, no warnings
+- Minor FIXED: tick's hook could redraw a swarm's cluster at 88 px while laid out at width 0; it now stands aside
+  while the swarm cluster shows (renderAvatarSwarmOnly already repaints it every poll with #718's rule).
+- Nit FIXED: the blue arm waits for the src to change (Saved. is written before the save's poll), not 500 ms.
+- Nit FIXED: render-avatar-4038.js now proves the cache: fetch(src, {cache: 'only-if-cached'}) answers 200, and a
+  wrong version is not cached. With main's server.js (no-store) that arm FAILS (measured).
+- Not taken: initials tint after a rename without a picture change (main never repainted it either); private
+  immutable pictures stay in a shared browser's disk cache after sign-out (pictures only).
