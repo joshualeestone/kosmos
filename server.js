@@ -31225,6 +31225,8 @@ function start(port = PORT) {
   // Fast only for a day: a marker that stays unclear that long (Kosmos+ switched off, say) falls back to the hourly pass.
   // Each of these asks also restarts the hourly clock (orgEnrollRefresh records when it asked).
   setInterval(() => { try { const oe = require('./engine/orgenroll'); const age = oe.joinUnknownAge(); if (oe.joinUnknown() && age !== null && age < 24 * 60 * 60 * 1000) orgEnrollRefresh();   /* an unreadable time: the hourly pass */ } catch { /* best effort */ } }, ORG_UNSURE_MS).unref();
+  // kosmos#9655 slice B: when Kosmos was not running, so a repeating task's missed run can say so (engine/boardup.js).
+  try { const up = require('./engine/boardup'); up.atStart(); up.startBeating(); } catch { /* best effort */ }
   /* kosmos#7404: a personal backup's own tick, the same hour, idle unless personalbackup.mayBackUp says yes. */
   try { require('./engine/backuptick').startPersonal(); } catch { /* best effort */ }
   /* kosmos#8710: the leaving member's computer packs a company hand-over (engine/handoversend.js). Off unless

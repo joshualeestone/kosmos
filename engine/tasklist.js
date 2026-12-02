@@ -429,6 +429,8 @@ function showLines(body, num, project) {
     for (const m of here) lines.push('    check ' + m.check + ' of task ' + m.from + ', reported not met there' + (m.words ? ': "' + m.words + '"' : ''));   // another task's words: quoted, as q() quotes them
   }
   if (!x.isClosed && x.repeatWords) field('Repeats', one(x.repeatWords) + (x.repeatNextWords ? ', next ' + one(x.repeatNextWords) : ''));
+  // kosmos#9655: the runs that did not happen, said from the last run (taskrepeat.missedLine). Only here: the page keeps its own count line.
+  if (!x.isClosed && typeof x.repeatMissedLine === 'string' && x.repeatMissedLine) field('Missed', one(x.repeatMissedLine));
   /* kosmos#8669: what the task waits for (kosmos task wake), or what it woke on and who was told, in the board's words. */
   if (!x.isClosed && x.wakeWords) field('Wake', one(x.wakeWords) + (x.wakeProblem ? ' (not checked just now: ' + one(x.wakeProblem) + ')' : ''));
   if (!x.isClosed && x.wakeMetWords) {

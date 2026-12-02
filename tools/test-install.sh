@@ -224,6 +224,9 @@ DATA_PATHS_BEFORE="$(data_paths)"
 #   engine/restartnote.js atStart() reads the previous beat, then writes store.ROOT/board-alive.json ({ at }) and
 #   rewrites it once a minute, so it lands on first boot like the boot markers above. It holds only a timestamp.
 #   #5497 added the boot-time write without updating this list, so the 0.7.28 cut red-flagged it here; blessed now.
+# ⇒ board-up.json (kosmos#9655): engine/boardup.js atStart() writes store.ROOT/board-up.json ({ lastBeatAt, downs })
+#   at board start and rewrites it once a minute, so a repeating task's missed run can say Kosmos was not running
+#   then. Only timestamps. 'board-u' sorts after 'board-a'.
 # Order matters: ADDED is `find . | sort`ed and compared as a literal string, so
 # EXPECTED_ADDS must be in sort order too. `.world-confirmed.json` sorts FIRST
 # (the leading '.' 0x2E collates before 'bin' 0x62), so it leads the list; ping.json ('p')
@@ -239,7 +242,7 @@ DATA_PATHS_BEFORE="$(data_paths)"
 # gate stopped it. That deliberate runtime record is created by guidestate.js.
 # kosmos#7411: the board records the version it starts on and when (engine/restartline.js atStart), so the
 # restart line can name the agents started before an update. version-start.json ('v') sorts last.
-EXPECTED_ADDS="$(printf '%s\n' ./Kosmos/.world-confirmed.json ./Kosmos/bin/agent-supervisor.sh ./Kosmos/bin/agy-report-bridge.js ./Kosmos/bin/codex-report-bridge.js ./Kosmos/bin/engine-path ./Kosmos/bin/gemini-report-bridge.js ./Kosmos/bin/grok-report-bridge.js ./Kosmos/board-alive.json ./Kosmos/community.json ./Kosmos/ping.json ./Kosmos/prompter-nudges.json ./Kosmos/setup-guide-state.json ./Kosmos/source-channel ./Kosmos/version-start.json)"
+EXPECTED_ADDS="$(printf '%s\n' ./Kosmos/.world-confirmed.json ./Kosmos/bin/agent-supervisor.sh ./Kosmos/bin/agy-report-bridge.js ./Kosmos/bin/codex-report-bridge.js ./Kosmos/bin/engine-path ./Kosmos/bin/gemini-report-bridge.js ./Kosmos/bin/grok-report-bridge.js ./Kosmos/board-alive.json ./Kosmos/board-up.json ./Kosmos/community.json ./Kosmos/ping.json ./Kosmos/prompter-nudges.json ./Kosmos/setup-guide-state.json ./Kosmos/source-channel ./Kosmos/version-start.json)"
 
 # ⚠️ THE PRODUCT'S DEFAULT PORT, RECORDED BEFORE ANYTHING RUNS, and checked
 # again at the end. Found by Splinter, 2026-08-21: a test run left a board
