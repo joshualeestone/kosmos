@@ -49,14 +49,27 @@ enum SignUp {
     struct Agreement: Equatable {
         private(set) var version: String = SignUp.termsVersion
         var agreed = false
-        /// start's answer: the version Kosmos+ names now (an older Kosmos+ names none: this app's own is sent).
-        mutating func started(named: String?) { if let named { version = named } }
+        /// The version an earlier start named, if one did (an older Kosmos+ names none).
+        private(set) var named: String? = nil
+        /// Asked again after a move: the box then stays on the code step, ticked or not, so a tap can be taken back.
+        private(set) var askedAgain = false
+        /// start's answer: the version Kosmos+ names now (an older Kosmos+ names none: this app's own is sent). The first
+        /// start takes it. A later one (Send the code again) naming a different version than an earlier start did means
+        /// the pages moved since the box was ticked, so it is unticked and asked again: the sentence it returns says so.
+        mutating func started(named new: String?) -> String? {
+            guard let new else { return nil }
+            let earlier = named
+            named = new; version = new
+            guard let earlier, earlier != new, agreed else { return nil }
+            agreed = false; askedAgain = true
+            return SignUp.termsMoved
+        }
         /// A terms refusal. With a new version named: take it and ask again (the sentence says so). With none, or the
         /// same one again: this app cannot agree to anything newer, so it says to update.
-        mutating func refused(named: String?) -> String {
-            guard let named, named != version else { return SignUp.termsChanged }
-            version = named
-            agreed = false
+        mutating func refused(named new: String?) -> String {
+            guard let new, new != version else { return SignUp.termsChanged }
+            named = new; version = new
+            agreed = false; askedAgain = true
             return SignUp.termsMoved
         }
     }
@@ -97,7 +110,7 @@ enum SignUp {
     static let mustAgree = "Tick the box to agree to the Terms of Service and Privacy Policy."
     static let termsChanged = "The Terms of Service and Privacy Policy have changed since this version of Kosmos was made. Update Kosmos from the App Store, then try again."
     /// kosmos#9620: the pages changed while this person was signing up; the box is unticked and shown again.
-    static let termsMoved = "The Terms of Service and Privacy Policy changed while you were signing up. Read them again, tick the box to agree, then press Continue."
+    static let termsMoved = "The Terms of Service and Privacy Policy changed while you were signing up. Read them again, tick the box to agree, then tap Continue."
     static let haveAccount = "Already have an account? Sign in"
     /// The code step's button: the same for an address that has an account (it signs in) and one that has none.
     static let continueWord = "Continue"
