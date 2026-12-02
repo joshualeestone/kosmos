@@ -92,6 +92,9 @@ check(resent == U.termsMoved && !r.agreed && r.askedAgain && r.version == "2031-
 check(r.started(named: "2032-01-01") == nil && !r.agreed && r.version == "2032-01-01", "moved again while unticked: the newest, no second sentence")
 r.agreed = true
 check(r.askedAgain, "ticked again after a move: the box stays shown, so the tick can be taken back")
+check(!U.resendKeepsCode(moved: nil, onCodeStep: true), "a resend with nothing moved clears the old digits, as sign-in's does")
+check(U.resendKeepsCode(moved: U.termsMoved, onCodeStep: true), "a resend that found the pages moved keeps them, so the sentence stays")
+check(!U.resendKeepsCode(moved: U.termsMoved, onCodeStep: false), "the first send (from the email step) starts with an empty field")
 // An older Kosmos+ at the first start (none named: this app's own version), a newer one at the resend.
 var o = U.Agreement(); o.agreed = true
 check(o.started(named: nil) == nil && o.agreed && o.version == U.termsVersion, "the first start names none: this app's own version")
