@@ -44,10 +44,11 @@ function scene() {
 const real = (p) => fs.realpathSync.native(p);
 const found = (dir) => oi.outsideImports(dir, { home: HOME }).outside.map((f) => [f.from, f.as]);
 const rel = (s, f) => real(path.join(s.outside, f));
-/* kosmos#9689: an absolute import is written with forward slashes, the spelling Claude Code reads on every platform. Its
-   import grammar (engine/startimports.js, read from its one bundle, #5774) ends a path at a backslash, so on Windows
-   `@C:\Users\x.md` names `C:` and imports nothing; the test below holds that. `C:/Users/x.md` is read as a path there. */
-const slashed = (p) => p.split(path.sep).join('/');
+/* kosmos#9689: an absolute import is written with forward slashes (a space escaped). Claude Code's import grammar
+   (engine/startimports.js, read from its one bundle, #5774; not run on Windows) ends a path at a backslash, so on Windows
+   `@C:\Users\x.md` names `C:` and imports nothing; the test below holds that. By the same reading, and by
+   path.win32.resolve, `C:/Users/x.md` names the file. */
+const slashed = (p) => p.split(path.sep).join('/').replaceAll(' ', '\\ ');
 
 test('the card\'s ask: a skipped outside import and a normal inside one, in one CLAUDE.md', () => {
   const s = scene();
@@ -87,7 +88,9 @@ test('every shape the measures named: nested, ~/, absolute, CLAUDE.local.md, .cl
 test('kosmos#9689: a backslash path is not an import (Claude Code\'s grammar ends a path at a backslash), so nothing is left out', () => {
   const s = scene();
   write(path.join(s.outside, 'abs.md'), 'x\n');
-  const backslashed = 'C:\\Users\\someone\\abs.md';
+  // On Windows the scene's own file, spelled natively (the nightly's shape): if the grammar ever read backslashes, found()
+  // would list it. Elsewhere a backslashed spelling; the importsIn check below fails on either platform.
+  const backslashed = process.platform === 'win32' ? path.join(s.outside, 'abs.md') : 'C:\\Users\\someone\\abs.md';
   const file = path.join(s.agent, 'CLAUDE.md');
   write(file, `@${backslashed}\n`);
   assert.deepEqual(si.importsIn(`@${backslashed}\n`, file, HOME).filter((t) => t.endsWith('abs.md')), [],
