@@ -192,8 +192,9 @@ kosmos_isolation_rerun_verdict() {
   fi
 
   files=()
+  rc=0   # the first line is the count line: skip it by position, not by its "ok " prefix, which a file name could share
   while IFS= read -r line; do
-    case "$line" in "ok "*) continue ;; esac
+    if [ "$rc" -eq 0 ]; then rc=1; continue; fi
     [ -n "$line" ] && files+=("$line")
   done <<< "$report"
 

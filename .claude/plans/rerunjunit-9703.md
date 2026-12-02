@@ -23,7 +23,9 @@ fails closed (a red it cannot read aborts the cut), so it can stop a good cut bu
    `--test-reporter=spec --test-reporter-destination=stdout --test-reporter=<reporter> --test-reporter-destination=<file>`.
    The variable is read once and UNSET before anything runs, so a shell test that runs run-tests.sh itself cannot
    overwrite the cut's report. On Windows (chunked node --test) no report is written: each chunk would overwrite it,
-   and a report of the last chunk alone could hide a failure in an earlier one.
+   and a report of the last chunk alone could hide a failure in an earlier one. No dismissal is lost by that: the only
+   caller that asks for a report is tools/release.sh, the Mac cut; Windows ships from its own build, which does not
+   use the rerun guard.
 3. `tools/release.sh` step 3: the suite runs with `KOSMOS_TEST_FAILURES_REPORT="$_suite_log.failures.json"` (inline,
    so the guard's own whole-gate rerun does not inherit it), and both files are removed afterwards.
 4. `tools/lib/cut-rerun-guard.sh`: `kosmos_isolation_rerun_verdict` reads `<log>.failures.json` through node. No
