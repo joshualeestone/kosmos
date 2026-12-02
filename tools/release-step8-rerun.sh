@@ -105,7 +105,7 @@ _rerun_exit() {
   if [ -n "$BUILD" ]; then release_thaw "$MAIN_REPO" "$BUILD" || true; fi
   rm -rf "$BUILD_ROOT"
   if [ "$rc" != 0 ]; then
-    if [ "$rc" = 3 ] && [ "${KOSMOS_STEP8_RERUN_TEST_STOP:-}" = after-deploy ]; then
+    if [ "$rc" = 3 ] && [ "${KOSMOS_STEP8_RERUN_TEST:-}" = 1 ] && [ "${KOSMOS_STEP8_RERUN_TEST_STOP:-}" = after-deploy ]; then
       : # the test seam said so itself
     elif [ "${DEPLOYED:-0}" = 1 ]; then
       echo "release-step8-rerun: stopped (exit $rc) AFTER the build was served: $V is live on staging and a step from 9 on failed (read it above); do not rerun the deploy. The kept folder $KEPT is as it was." >&2
@@ -150,6 +150,8 @@ else _nd="nothing was deployed"; fi
 _site_export="$BUILD_ROOT/site-export"
 site_deploy_export "$SITE" "$_site_export" "$SITE_SHA" || { echo "could not export the site for deploy; $_nd"; exit 1; }
 rerun_export_add_kept "$_site_export" "$KEPT" "$V" || { echo "$_nd"; exit 1; }
+rerun_export_others_served "$_site_export" "${HOST:-https://installkosmos.com}" "$V" || { echo "$_nd"; exit 1; }
+echo "   every other tarball the export carries is the one the host already serves under its name"
 # kosmos#8167: the Download button's installer must be the one served now. The failed cut never deployed,
 # so served now is what was served before it.
 _rerun_pkg_now() {
@@ -238,15 +240,9 @@ done
 release_leftovers_mark_served "$SITE" "$V"
 DEPLOYED=1
 
-if [ "${KOSMOS_STEP8_RERUN_TEST_STOP:-}" = after-deploy ]; then
-  # TEST-ONLY seam (tools/test-release-step8-rerun.sh); no operator sets it. It exits 3, never 0, so a run
-  # that stops here can never read as a finished release.
-  echo "release-step8-rerun: TEST SEAM: stopped after step 8; steps 9 onward were NOT run" >&2
-  exit 3
-fi
-
 # Everything the block below reads and does not set itself (tools/test-release-step8-rerun.sh derives this
-# list from the block and fails when a name is missing). Empty is allowed only for the second group.
+# list from the block and fails when a name is missing). Empty is allowed only for the second group. Checked
+# here, before the test seam, so the tests run it too.
 RERUN_BLOCK_NEEDS="_pkg_want _site_export BUILD BUILD_ROOT CUT_CHANNEL KOSMOS_SIGN_TEAM_ID MAIN_REPO NATIVE_APP_SHA PKG_NAMES PKG_PROD_NAME PKG_PROD_SERVED_SHA POINTER_FILE REPO SETUP_FILE SHA SITE TUNNEL_SHA V"
 RERUN_BLOCK_MAY_BE_EMPTY="SE_SHA PKG_NAMES_PUBLISHED"
 for _n in $RERUN_BLOCK_NEEDS; do
@@ -255,6 +251,15 @@ done
 for _n in $RERUN_BLOCK_MAY_BE_EMPTY; do
   [ "${!_n+set}" = set ] || { echo "release-step8-rerun: $_n is unset before steps 9-11"; exit 1; }
 done
+echo "   steps 9-11 have every value they read (${RERUN_BLOCK_NEEDS// /, })"
+
+if [ "${KOSMOS_STEP8_RERUN_TEST:-}" = 1 ] && [ "${KOSMOS_STEP8_RERUN_TEST_STOP:-}" = after-deploy ]; then
+  # TEST-ONLY seam (tools/test-release-step8-rerun.sh): it takes BOTH variables, so one left in an operator's
+# environment does nothing. It exits 3, never 0, so a run
+  # that stops here can never read as a finished release.
+  echo "release-step8-rerun: TEST SEAM: stopped after step 8; steps 9 onward were NOT run" >&2
+  exit 3
+fi
 
 # ---- BEGIN release.sh steps 9-11, byte for byte (kosmos#9686; tools/test-release-step8-rerun.sh pins it) ----
 step "== 9. verify what is SERVED, from the code that fetches it =="

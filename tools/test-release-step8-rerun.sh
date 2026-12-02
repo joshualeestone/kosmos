@@ -170,6 +170,10 @@ fixture() {
   pkg_triple "$SITE/dist" Kosmos-staging.pkg "the staging pkg" "$PKG_WANT"
   git -C "$SITE" add -A && git -C "$SITE" -c user.name=t -c user.email=t@t commit -qm "release $V" && git -C "$SITE" push -q origin main
   cp "$SITE/dist/Kosmos.pkg" "$SITE/dist/Kosmos.pkg.sha256" "$SITE/dist/Kosmos.pkg.inputs" "$F/served/dist/"
+  # A served older build in the site's dist/, as a real checkout holds: every deploy carries it again.
+  printf 'old build' > "$SITE/dist/kosmos-9.9.8-arm64.tar.gz"
+  printf '%s  kosmos-9.9.8-arm64.tar.gz\n' "$(sha_of "$SITE/dist/kosmos-9.9.8-arm64.tar.gz")" > "$SITE/dist/kosmos-9.9.8-arm64.tar.gz.sha256"
+  cp "$SITE/dist/kosmos-9.9.8-arm64.tar.gz" "$SITE/dist/kosmos-9.9.8-arm64.tar.gz.sha256" "$F/served/dist/"
   printf "== 8. deploy\n   (#5471 record) THIS cut's build is sha256 %s; once deployed it is served as https://h/dist/kosmos-%s-arm64.tar.gz.sha256 (equal: this cut landed)\n" "$SHA_K" "$V" > "$LOG"
 }
 # The kept folder's names and bytes, to show a run left it as it was.
@@ -177,14 +181,14 @@ kept_state() { ( cd "$KEPT" && for f in *; do printf '%s %s\n' "$f" "$(sha_of "$
 run() {   # runs the tool on the current fixture; prints its output to $F/out, returns its exit status
   PATH="$T/bin:$PATH" HOST=https://h KOSMOS_SITE="$SITE" KOSMOS_CUT_PROBE="$T/bin/no-cut" KOSMOS_RUN_MARKER_DIR="$F/markers" \
     KOSMOS_DEPLOY_LANDED_TRIES=2 KOSMOS_DEPLOY_LANDED_WAIT_S=0 KOSMOS_VERCEL_TRIES="${KOSMOS_VERCEL_TRIES:-1}" KOSMOS_VERCEL_RETRY_S="${KOSMOS_VERCEL_RETRY_S:-0}" KOSMOS_LEFTOVERS_TRIES=1 \
-    KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy TMPDIR="$F" \
+    KOSMOS_STEP8_RERUN_TEST=1 KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy TMPDIR="$F" \
     bash "$K/tools/release-step8-rerun.sh" "$V" "${RUN_KEPT:-$KEPT}" --log "$LOG" > "$F/out" 2>&1
 }
 deployed() { [ -s "$VERCEL_CALLS" ] && grep -q '^deploy' "$VERCEL_CALLS"; }
 
 # ---- the happy path, and the control for every refusal below ---------------------------------------------
 fixture happy; before="$(kept_state)"; run; rc=$?
-if [ "$rc" = 3 ] && grep -q 'TEST SEAM: stopped after step 8' "$F/out" && deployed \
+if [ "$rc" = 3 ] && grep -q 'TEST SEAM: stopped after step 8' "$F/out" && grep -q 'steps 9-11 have every value they read' "$F/out" && deployed \
    && cmp -s "$F/served/dist/kosmos-$V-arm64.tar.gz" "$KEPT/kosmos-$V-arm64.tar.gz" \
    && cmp -s "$F/served/dist/Kosmos.pkg" "$SITE/dist/Kosmos.pkg"; then
   ok "happy: the kept build deploys, is seen served, and the Download pkg is the one served before"
@@ -232,13 +236,18 @@ git -C "$SITE" add -A && git -C "$SITE" -c user.name=t -c user.email=t@t commit 
 refuses "a Linux pointer for this version with no Linux pair kept" "no Linux pair was kept"
 fixture other; before="$(kept_state)"; printf '%s  kosmos-%s-arm64.tar.gz\n' "$(printf 'f%.0s' $(seq 64))" "$V" > "$F/served/dist/kosmos-$V-arm64.tar.gz.sha256"
 refuses "another build of this version is served" "another build of $V is served"
+fixture stray; before="$(kept_state)"; printf 'stray' > "$SITE/dist/kosmos-9.9.10-arm64.tar.gz"
+printf '%s  kosmos-9.9.10-arm64.tar.gz\n' "$(sha_of "$SITE/dist/kosmos-9.9.10-arm64.tar.gz")" > "$SITE/dist/kosmos-9.9.10-arm64.tar.gz.sha256"
+refuses "a leftover tarball of another version in the site's dist/" "which the host does not serve"
+fixture oldother; before="$(kept_state)"; printf '%s  kosmos-9.9.8-arm64.tar.gz\n' "$(printf '5%.0s' $(seq 64))" > "$F/served/dist/kosmos-9.9.8-arm64.tar.gz.sha256"
+refuses "an older tarball the host serves other bytes for" "the host serves another build under that name"
 fixture pkgmoved; before="$(kept_state)"; printf '%s  Kosmos.pkg\n' "$(printf '1%.0s' $(seq 64))" > "$F/served/dist/Kosmos.pkg.sha256"
 refuses "the served Download pkg is not the export's" "is not the one served now"
 fixture stagingpkg; before="$(kept_state)"; pkg_triple "$SITE/dist" Kosmos-staging.pkg "another staging pkg" "$(printf '2%.0s' $(seq 64))"
 refuses "the staging pkg was not built from this build's tree" "was not built from this build's tree"
 fixture cutlive; before="$(kept_state)"; printf '#!/bin/bash\necho "4242 bash tools/release.sh 9.9.9"\nexit 0\n' > "$F/cut"; chmod +x "$F/cut"
 rc=0; PATH="$T/bin:$PATH" HOST=https://h KOSMOS_SITE="$SITE" KOSMOS_CUT_PROBE="$F/cut" KOSMOS_RUN_MARKER_DIR="$F/markers" \
-  KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy TMPDIR="$F" bash "$K/tools/release-step8-rerun.sh" "$V" "$KEPT" --log "$LOG" > "$F/out" 2>&1 || rc=$?
+  KOSMOS_STEP8_RERUN_TEST=1 KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy TMPDIR="$F" bash "$K/tools/release-step8-rerun.sh" "$V" "$KEPT" --log "$LOG" > "$F/out" 2>&1 || rc=$?
 [ "$rc" != 0 ] && ! deployed && grep -q 'a cut is running on this Mac' "$F/out" && [ "$(kept_state)" = "$before" ] && ok "refuses: a cut is running on this machine" || bad "refuses: a running cut (rc=$rc); $(tail -2 "$F/out" | tr '\n' '|')"
 
 # ---- a Linux pair kept beside the Mac one ----------------------------------------------------------------
