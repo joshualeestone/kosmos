@@ -709,18 +709,21 @@ fi
 # showing another computer through Kosmos+ is a navigation, so Back left that computer (Josh 12-01).
 # The app refuses every back/forward navigation of the main frame. This measures it in the real web
 # view and delegate: page A, then the PAGE goes to B, then each key with nothing focused. The
-# expected lines are a table; field-backspace is the control (a text field still deletes), and
-# back-history:yes proves a key COULD have left (without it the gate cannot fail). Needs a window
+# expected lines are a table; field-backspace is the control (a text field still deletes),
+# back-history:yes proves a key COULD have left, and backspace-control:left (the refusal switched
+# off for one press) proves the key really reaches WebKit's go-back, so the gate can fail. Needs a window
 # server, like the gates above: skipped LOUDLY on a box with no console.
 if [ "$(stat -f%Su /dev/console 2>/dev/null)" = "$(id -un)" ]; then
   _bs_expected='back-history:yes
 backspace:stayed
+back-cursor:B
 delete:stayed
-field-backspace:deleted'
+field-backspace:deleted
+backspace-control:left'
   _bs_rc=0
   # stderr kept apart (WebKit logs there), so stdout compares exactly and a failure still shows what it said.
   _bs_stderr="$(mktemp "${TMPDIR:-/tmp}/backspace-stderr.XXXXXXXXXX")"
-  _bs_out="$(perl -e 'alarm 40; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-backspace-selftest 2>"$_bs_stderr")" || _bs_rc=$?
+  _bs_out="$(perl -e 'alarm 60; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-backspace-selftest 2>"$_bs_stderr")" || _bs_rc=$?
   printf '%s\n' "$_bs_out" | sed 's/^/    /'
   if [ "$_bs_rc" -ne 0 ] || [ "$_bs_out" != "$_bs_expected" ]; then
     echo "    its stderr:" >&2; sed 's/^/      /' "$_bs_stderr" >&2
@@ -734,7 +737,7 @@ field-backspace:deleted'
       exit 1 ;;
   esac
   if [ "$_bs_rc" -ne 0 ]; then
-    echo "the #9673 gate did not finish (exit $_bs_rc; 142 is the build's own 40s alarm): a crash, a hang or a drifted hatch flag. It could not judge the Delete key." >&2
+    echo "the #9673 gate did not finish (exit $_bs_rc; 142 is the build's own 60s alarm; the run's own waits can reach about 50 s): a crash, a hang or a drifted hatch flag. It could not judge the Delete key." >&2
     exit 1
   fi
   if [ "$_bs_out" != "$_bs_expected" ]; then

@@ -59,5 +59,15 @@ a deliberate app control (Back to This Computer, the switcher).
 - Deferred: the gate skips on a box with no console session, like every sibling window-server gate (loud SKIPPED;
   the source test still pins the shape). The plan file name follows this repo's branch-name pattern.
 
+## Review round 3 (2026-12-01, opus, blind)
+- W: `backspace:stayed` could also mean the key never reached WebKit's go-back. FIXED: a CONTROL arm presses Backspace
+  with the refusal switched off (`AppDelegate.allowBackForwardForSelftest`, set only there, the source test counts it)
+  and must print `backspace-control:left`; the build's table has the line.
+- W: only `web.url` was checked after the refused Back, while reload and recovery read `backForwardList.currentItem`.
+  FIXED: `back-cursor:B` in the table.
+- N: worst-case waits could pass the build's 40 s alarm. FIXED: 60 s.
+- N: the premise scans missed the `goBack:` selector string and the Navigation API (`navigation.back()` and kin).
+  FIXED. Mutants for all four new guards each turn the source test red.
+
 ## Not measured
 The selftest uses local file pages, not a real Kosmos+ remote page. Josh's own laptop is the real check after release.

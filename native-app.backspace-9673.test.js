@@ -41,7 +41,7 @@ test('#9673: a main-frame back/forward navigation is refused FIRST in the naviga
   assert.notEqual(at, -1, 'the navigation-action policy is gone or its signature changed');
   const head = SRC.slice(at + sig.length, SRC.indexOf('\n    }\n', at));
   const firstCode = head.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('//'));
-  assert.match(firstCode[0] || '', /^if navigationAction\.navigationType == \.backForward, navigationAction\.targetFrame\?\.isMainFrame \?\? true \{$/,
+  assert.match(firstCode[0] || '', /^if navigationAction\.navigationType == \.backForward, navigationAction\.targetFrame\?\.isMainFrame \?\? true, !AppDelegate\.allowBackForwardForSelftest \{$/,
     'the #9673 refusal is not the first statement of decidePolicyFor; a branch above it could let Back through. First: ' + firstCode[0]);
   assert.match(head, /navigationType == \.backForward[^{]*\{\s*\n\s*logLine\([^\n]*\)[^\n]*\n\s*decisionHandler\(\.cancel\)\s*\n\s*return\s*\n\s*\}/,
     'the #9673 branch no longer cancels and returns');
@@ -50,11 +50,11 @@ test('#9673: a main-frame back/forward navigation is refused FIRST in the naviga
 test('#9673: the premise holds: neither the app nor the page goes back or forward on purpose', () => {
   const outside = SRC.replace(SELFTEST, '');
   assert.ok(outside.length < SRC.length && outside.length > SRC.length - 8000, 'the premise scan removed more than the selftest');
-  assert.doesNotMatch(outside, /\bgoBack\s*\(|\bgoForward\s*\(|\bgo\s*\(\s*to:|history\s*(?:\.\s*(?:back|forward|go)|\[\s*['"`](?:back|forward|go)['"`]\s*\])\s*\(/,
+  assert.doesNotMatch(outside, /\bgoBack\s*\(|\bgoForward\s*\(|\bgo\s*\(\s*to:|goBack:|goForward:|history\s*(?:\.\s*(?:back|forward|go)|\[\s*['"`](?:back|forward|go)['"`]\s*\])\s*\(/,
     'the app now navigates its history on purpose; the #9673 refusal would cancel it. Give that path its own exception');
   // Only THIS repo's page: the Kosmos+ sign-in site, a checkout hand-off and another computer's (maybe older) board
   // are out of its reach, and a Back there is refused too (the plan's weakest premise).
-  assert.doesNotMatch(WEB, /history\s*(?:\.\s*(?:back|forward|go)|\[\s*['"`](?:back|forward|go)['"`]\s*\])\s*\(/,
+  assert.doesNotMatch(WEB, /history\s*(?:\.\s*(?:back|forward|go)|\[\s*['"`](?:back|forward|go)['"`]\s*\])\s*\(|\bnavigation\s*\.\s*(?:back|forward|traverseTo)\s*\(/,
     'this repo\'s page now navigates its history; in the Mac app the #9673 refusal cancels it. Give that path its own exception');
 });
 
@@ -66,13 +66,17 @@ test('#9673: the selftest can fail: it builds back history, presses both keys ou
   assert.match(SELFTEST, /press\(117, "\\u\{F728\}"\)[^\n]*\n\s*print\("delete:/, 'the forward Delete arm is gone');
   assert.match(SELFTEST, /f\.focus\(\)[\s\S]*press\(51[\s\S]*field-backspace:/, 'the in-field control is gone');
   assert.match(SELFTEST, /AppDelegate\.makeWebView\(frame: frame, delegate: d\)/, 'the selftest must use the real web view and delegate');
+  assert.match(SELFTEST, /print\("back-cursor:[^\n]*backForwardList\.currentItem/, 'the history-cursor arm is gone (review 3)');
+  assert.match(SELFTEST, /allowBackForwardForSelftest = true\s*\n\s*press\(51, "\\u\{7f\}"\)\s*\n\s*AppDelegate\.allowBackForwardForSelftest = false\s*\n\s*print\("backspace-control:/,
+    'the control arm (the refusal off, the key must leave) is gone; without it backspace:stayed cannot tell a held refusal from a key that never arrived');
+  assert.equal((SRC.match(/allowBackForwardForSelftest = true/g) || []).length, 1, 'only the selftest\'s control arm may switch the refusal off');
 });
 
 test('#9673: the bundle build runs the selftest and compares every line to a table', () => {
   assert.ok(BUILD.includes('"$STAGE/app/bin/kosmos-app" ' + HATCH), 'the bundle build does not run ' + HATCH);
   const m = BUILD.match(/_bs_expected='([^']*)'/);
   assert.ok(m, 'the #9673 expected table is gone');
-  assert.deepEqual(m[1].split('\n'), ['back-history:yes', 'backspace:stayed', 'delete:stayed', 'field-backspace:deleted']);
+  assert.deepEqual(m[1].split('\n'), ['back-history:yes', 'backspace:stayed', 'back-cursor:B', 'delete:stayed', 'field-backspace:deleted', 'backspace-control:left']);
   assert.match(BUILD, /if \[ "\$_bs_out" != "\$_bs_expected" \]; then[^\n]*\n[^\n]*\n\s*exit 1/, 'a mismatch must fail the build');
   assert.match(BUILD, /SKIPPED \(no console session\): the #9673 gate/, 'a skip must say so loudly');
 });

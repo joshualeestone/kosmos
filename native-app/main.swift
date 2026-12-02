@@ -4105,7 +4105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
            This app never goes back or forward through its history (no Back control calls goBack; the page never calls
            history.back), so every back/forward navigation of the window's page is a stray key: refused. Leaving another
            computer is View > Back to This Computer. A text field still deletes: that never navigates. */
-        if navigationAction.navigationType == .backForward, navigationAction.targetFrame?.isMainFrame ?? true {
+        if navigationAction.navigationType == .backForward, navigationAction.targetFrame?.isMainFrame ?? true, !AppDelegate.allowBackForwardForSelftest {
             logLine("#9673: refused a back/forward navigation (a stray key) to \(navigationAction.request.url.map(urlForLog) ?? "no URL")")   // #6358: never the token
             decisionHandler(.cancel)
             return
@@ -4320,6 +4320,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// Only --kosmos-app-download-selftest sets this (kosmos#7952): its loopback page is treated as a Kosmos+ computer's
     /// for the same-origin mark, since no Kosmos+ computer can be served there.
     static var markBoardDownloadsForSelftest = false
+    /// Only --kosmos-app-backspace-selftest sets this (kosmos#9673), for its CONTROL arm: with it on, the #9673 refusal is
+    /// skipped, so the run shows a stray Backspace WOULD leave the page. Without that, `backspace:stayed` could also mean
+    /// the key never reached WebKit's go-back at all.
+    static var allowBackForwardForSelftest = false
     /* kosmos#8121 (Josh, 11-06: "always allow downloads from Kosmos or something"): the computers the person answered
        Always Allow for, kept across quits in the app's own preferences. Only an Allow is ever kept; a Don't Allow still
        lasts until the app quits, so nobody is stuck on a misclick. Kosmos > Forget Always-Allowed Computers clears it. */
@@ -7964,8 +7968,12 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
    view and delegate, in an off-screen window: load page A, then page B (so Back has somewhere to go), press each key
    with nothing focused, and the page must still be B; CONTROL: in a text field Backspace still deletes a character.
    Prints one line per arm:
-     back-history:<yes|no>  backspace:<stayed|left>  delete:<stayed|left>  field-backspace:<deleted|not>
-   Only backspace: discriminates (12-01: a build without the refusal prints backspace:left). delete: (forward Delete,
+     back-history:<yes|no>  backspace:<stayed|left>  back-cursor:<B|other>  delete:<stayed|left>
+     field-backspace:<deleted|not>  backspace-control:<left|stayed>
+   Only backspace: discriminates (12-01: a build without the refusal prints backspace:left). back-cursor: says the
+   cancelled Back left the history list on B too, since reload and recovery read currentItem. backspace-control: is
+   the same key with the refusal switched off (allowBackForwardForSelftest): it must LEAVE, so the run itself proves
+   the key reaches WebKit's go-back (review 3). delete: (forward Delete,
    fn-Delete) never navigated, with or without the refusal; it is kept so a WebKit that starts to is caught. There is
    no forward arm (Shift-Backspace): a forward entry exists only after a Back, and the refusal cancels every Back,
    so the app never has one to go to.
@@ -8029,6 +8037,7 @@ if CommandLine.arguments.contains("--kosmos-app-backspace-selftest") {
         _ = js("document.activeElement && document.activeElement.blur(); document.body.focus(); 1")
         press(51, "\u{7f}")                                  // Backspace (the Mac's Delete key)
         print("backspace:\(web.url?.lastPathComponent == "B.html" ? "stayed" : "left")")
+        print("back-cursor:\(web.backForwardList.currentItem?.url.lastPathComponent == "B.html" ? "B" : "other")")
         // Reached only when Backspace left (no refusal), so this Forward is never cancelled: back to B for the next arm.
         if web.url?.lastPathComponent != "B.html" { web.goForward(); _ = waitLoaded("B") }
         _ = js("document.activeElement && document.activeElement.blur(); 1")
@@ -8038,6 +8047,12 @@ if CommandLine.arguments.contains("--kosmos-app-backspace-selftest") {
         press(51, "\u{7f}")
         let v = js("document.getElementById('f') ? document.getElementById('f').value : 'gone'")
         print("field-backspace:\(v == "ab" ? "deleted" : "not (\(v))")")
+        // CONTROL (review 3): the refusal switched off, the same key with nothing focused must LEAVE B. Last, as it leaves.
+        _ = js("document.activeElement && document.activeElement.blur(); document.body.focus(); 1")
+        AppDelegate.allowBackForwardForSelftest = true
+        press(51, "\u{7f}")
+        AppDelegate.allowBackForwardForSelftest = false
+        print("backspace-control:\(web.url?.lastPathComponent == "B.html" ? "stayed" : "left")")
     }
     finish(0)
 }
