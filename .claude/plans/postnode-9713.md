@@ -24,20 +24,26 @@ The command has a test seam, KOSMOS_SHELL_RERUN_CMD, which release.sh refuses in
 - Reusing KOSMOS_SUITE_RERUN_CMD as the seam. It would make every dismissal arm in the test run its seam twice for
   two different meanings, and a seam that means two things cannot be refused precisely.
 
-## Cost
-A cut runs the shell part one command at a time (the command pins KOSMOS_SHELL_PARALLEL=1, as a cut does), so CI's
-per-shard times (19 to 26 min on 12-02) understate it. The bound is a cut suite's whole length, 30 to 36 min (#5907),
-which includes node. Every file-by-file dismissal now holds the box up to that long more.
+## Cost (measured)
+One real attempt of the default command through the guard, on this Mac at d65e66dd50 (12-02, a queued machine turn):
+336 of 336 shell commands, green, **2952 s (49 min)**. That is longer than #5907's 30 to 36 min for a whole cut suite,
+because the part runs one command at a time (KOSMOS_SHELL_PARALLEL=1). So every file-by-file dismissal now adds
+about 49 min to the cut.
 Claim renewals: in a parallel cut, 3 and 3b are one step, already about 67 min, and #5134's renewer stops after 12
 renewals (about 2 h) per step. So release.sh restarts the renewer just before the rerun
 (`_cut_renew_restart_if_ours`), and the rerun stretch gets its own 2 h. Unlike step(), it re-claims only a claim that is
 still ours or none: a claim another run took while ours had lapsed is left alone and no renewer starts (the rerun's
 run-tests.sh then queues behind it, the safe side; if that queue gives up, the attempt prints no shell-shard start line
-and is reported as "did not start", route shell_part_not_started, not as a red shell part). The shell-part budget is held to 3 attempts so it fits those 2 h.
-A red shell part tells the operator to re-cut, not to raise KOSMOS_SUITE_RERUN_MAX. The whole-gate abort still
-suggests KOSMOS_SUITE_RERUN_MAX=3; on a re-cut that also gives this part 3 attempts, which wastes time but can still
-only abort. Like the suite's own shell stage, the part has no time limit (run-tests.sh's file watchdog covers node
-files only). Not measured on a cut: no cut has run this path yet.
+and is reported as "did not start", route shell_part_not_started, not as a red shell part). The shell-part budget is
+held to 2 attempts (98 min) so it fits those 2 h.
+A red shell part tells the operator to re-cut, not to raise KOSMOS_SUITE_RERUN_MAX. Like the suite's own shell stage,
+the part has no time limit (run-tests.sh's file watchdog covers node files only).
+
+## Measured end to end
+The same run above is the integration the guard's tests stub: the real `KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1
+KOSMOS_SHELL_PARALLEL=1 bash tools/run-tests.sh` printed `shell-shard 1/1: 336 of 336 test:shell commands` and
+`shell-shard 1/1: all 336 passed`, the guard's count from `list 1 1` was 336, and the verdict was green (rc 0). This
+also measures the weakest premise below: with the inherited part variables, all 336 shell commands passed.
 
 ## Proof it ran
 Exit 0 alone is not trusted. A cut runs the part as one shard, and the real command must also print
@@ -72,7 +78,7 @@ refusal there). A red from contention here aborts (the safe direction) rather th
 - `tools/test-cut-rerun-guard.sh`: the shell part's verdicts (red after dismissal aborts with a green control; runs in
   the repo; not run after a real node red or on the whole-gate path), the proof (exit status first, exact count from
   shell-shard's list, this attempt's bytes only, empty seam held to it, no count aborts), attempts (2, default 1,
-  more than 3 held to 3), the default command's variables, the kept log, the route for each path from real verdict
+  more than 2 held to 2), the default command's variables, the kept log, the route for each path from real verdict
   output, errexit safety, and release.sh's refusal, log removal order and wiring.
 - `tools/test-cut-claim-renew-5134.sh` arms 9 and 10: the mid-step restart replaces the renewer and keeps renewing
   our claim, and leaves a foreign claim alone with no renewer.

@@ -249,11 +249,12 @@ kosmos_isolation_rerun_verdict() {
 # whole gate: the whole gate re-runs node with its file parallelism intact, which is the self-contention the
 # file-by-file path exists to take away, so it would abort cuts the node rerun just proved clean.
 # This is the shell part's FIRST run in the cut, not a rerun of something seen red, so a red here aborts like any red.
-# Attempts: KOSMOS_SUITE_RERUN_MAX (default 1; 1 to 5 is read, more than 3 is held to 3), the same operator setting as
+# Attempts: KOSMOS_SUITE_RERUN_MAX (default 1; 1 to 5 is read, more than 2 is held to 2), the same operator setting as
 # the whole-gate rerun. A cut runs
 # the shell part one command at a time (release.sh exports KOSMOS_SHELL_PARALLEL=1), so one attempt costs at most a cut
-# suite's length (30 to 36 min, #5907), node included. release.sh restarts the #5134 renewer before this rerun, which
-# gives it about 2 h: hence the hold to 3 attempts below.
+# suite's length: measured 2952 s (49 min) for one real attempt on this Mac on 12-02, longer than #5907's 30 to 36
+# min for a whole suite, because the shell commands run one at a time. release.sh restarts the #5134 renewer before
+# this rerun, which gives it about 2 h: hence the hold to 2 attempts below.
 # Leak guards and browser-check gates run too, but they judge only THIS run, not the node run that was dismissed
 # (a leak from that run is kosmos#9708).
 # Output: every attempt is appended to $3 (the suite log's name plus .shell-part.log) as it runs, because this part
@@ -271,8 +272,8 @@ kosmos_shell_part_rerun_verdict() {
     [1-5]) ;;
     *) echo "isolation-rerun: shell-part budget '$max' is not a whole number from 1 to 5; running the shell part once."; max=1 ;;
   esac
-  # At most 3: each attempt can take a suite's length, and the cut's renewals for this stretch last about 2 h (#5134).
-  if [ "$max" -gt 3 ]; then echo "isolation-rerun: shell-part budget $max is more than 3, which would outlast the cut's claim renewals; running it at most 3 times."; max=3; fi
+  # At most 2: one attempt took 49 min on 12-02, and the cut's renewals for this stretch last about 2 h (#5134).
+  if [ "$max" -gt 2 ]; then echo "isolation-rerun: shell-part budget $max is more than 2, which would outlast the cut's claim renewals; running it at most 2 times."; max=2; fi
   echo "isolation-rerun: node was red, so the suite never ran its shell part (test:shell and the gates after it). Running that part now, alone; the cut goes on only if it is green (kosmos#9713)."
   # The log must be a real file: the proof below is read from it.
   if [ -z "$out_log" ]; then
