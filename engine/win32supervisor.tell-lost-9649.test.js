@@ -538,3 +538,15 @@ test('#9649 review 7: CONTROL: with no tool call in the told turn, the message o
   assert.equal(r.told.length, 1, JSON.stringify(r.told));
   r.h.stop();
 });
+
+test('#9649 review 8 B1: a message written behind a told line that got only an error result is credited by its own turn', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);
+  r.h.send(B);                                                              // written while the told line is pending
+  r.stream.event({ type: 'result', is_error: true, subtype: 'error_during_execution' });   // the told line: no turn opened
+  r.turn();                                                                 // B's own turn, no tool call
+  r.clock.t += 5 * 60 * 1000 + 1;
+  r.fireDeadline();
+  assert.equal(r.told.length, 1, 'B ran and is never reported unstarted: ' + JSON.stringify(r.told));
+  r.h.stop();
+});
