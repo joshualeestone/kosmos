@@ -704,6 +704,43 @@ else
   echo "==> SKIPPED (no console session): the #5167 download gate needs a window server. Downloads in the app were NOT checked by this build." >&2
 fi
 
+# ---- a stray Delete key never leaves the page (kosmos#9673) -------------------
+# WebKit's Backspace (the Mac's Delete key) outside a text field goes Back in a WKWebView, and
+# showing another computer through Kosmos+ is a navigation, so Back left that computer (Josh 12-01).
+# The app refuses every back/forward navigation of the main frame. This measures it in the real web
+# view and delegate: page A, then the PAGE goes to B, then each key with nothing focused. The
+# expected lines are a table; field-backspace is the control (a text field still deletes), and
+# back-history:yes proves a key COULD have left (without it the gate cannot fail). Needs a window
+# server, like the gates above: skipped LOUDLY on a box with no console.
+if [ "$(stat -f%Su /dev/console 2>/dev/null)" = "$(id -un)" ]; then
+  _bs_expected='back-history:yes
+backspace:stayed
+delete:stayed
+field-backspace:deleted'
+  _bs_rc=0
+  _bs_out="$(perl -e 'alarm 40; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-backspace-selftest 2>/dev/null)" || _bs_rc=$?
+  printf '%s\n' "$_bs_out" | sed 's/^/    /'
+  case "$_bs_out" in
+    *"SETUP INCONCLUSIVE"*)
+      echo "the #9673 gate built no back history, so no key could have left the page: it cannot judge the Delete key either way. This is the gate, not a verdict on the product." >&2
+      exit 1 ;;
+    *"TIMED OUT"*)
+      echo "the #9673 gate's pages never loaded (exit $_bs_rc), so it could not judge the Delete key either way." >&2
+      exit 1 ;;
+  esac
+  if [ "$_bs_rc" -ne 0 ]; then
+    echo "the #9673 gate did not finish (exit $_bs_rc; 142 is the build's own 40s alarm): a crash, a hang or a drifted hatch flag. It could not judge the Delete key." >&2
+    exit 1
+  fi
+  if [ "$_bs_out" != "$_bs_expected" ]; then
+    printf '%s\n' "a stray Delete or Backspace leaves the page in the native app, or a text field no longer deletes (#9673). Expected:" "$_bs_expected" >&2
+    exit 1
+  fi
+  echo "==> native app: Delete and Backspace outside a text field stay on the page; in a field they still delete (#9673)"
+else
+  echo "==> SKIPPED (no console session): the #9673 gate needs a window server. The Delete key in the app was NOT checked by this build." >&2
+fi
+
 # ---- a connect computer's update look (kosmos#4382) ---------------------------
 # A connect computer runs no board, so the app runs `kosmos update --if-newer` and reads its last
 # line. The reading is pure, with its own rows: an answer it cannot read is unknown, never current.
