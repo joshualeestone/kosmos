@@ -50,7 +50,7 @@ object AppTabs {
 
     /** In Mona Lisa's order; Tasks is earned (shown only once the board says so) on the old five-tab bar. */
     fun visible(tasksTab: Boolean, todayTab: Boolean = AppTabs.todayTab): List<Tab> =
-        Tab.allCases.filter { (it != Tab.TASKS || tasksTab || !todayTab) && (it != Tab.TODAY || todayTab) }
+        Tab.allCases.filter { (it != Tab.TASKS || tasksTab) && (it != Tab.TODAY || todayTab) }
 
     /** Every tab the app draws itself (kosmos#7010/7030/7031/7032: all of them now). */
     fun isNative(tab: Tab): Boolean =
@@ -148,7 +148,9 @@ object AppTabs {
         return CreateFallback.Load(rebuilt)
     }
 
-    /** Marks every page the app loads, at document start, so the board hides its own navigation. */
+    /** Marks the board's own pages (the coordinator origin only: BoardSessionScripts allows no other origin), at
+     *  document start, so the board hides its own navigation. Mac-hosted board pages are NOT marked by this
+     *  script; that gap is recorded on the PR, not fixed here. */
     val markScript = """
     (function () {
       function mark() { document.documentElement.classList.add('kapptabs'); }

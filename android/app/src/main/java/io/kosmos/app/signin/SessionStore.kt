@@ -18,9 +18,8 @@ interface SessionStore {
 }
 
 /**
- * An in-memory store for tests and previews. The real, hardware-backed store (KeystoreSessionStore, built on
- * EncryptedSharedPreferences / the Android Keystore) is a SEPARATE, isolated implementation added in a
- * following increment, so the security-sensitive code lands and reviews on its own.
+ * An in-memory store for tests and previews. The app itself uses KeystoreSessionStore, which seals the token with an
+ * AndroidKeyStore key (AES-GCM) and is the store the launcher reads and writes.
  */
 class InMemorySessionStore(initial: String? = null) : SessionStore {
     private var token: String? = initial

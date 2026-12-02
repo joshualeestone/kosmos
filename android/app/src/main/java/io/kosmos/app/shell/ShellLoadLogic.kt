@@ -40,7 +40,8 @@ object ShellLoad {
         OTHER,
     }
 
-    /** Codes that mean the far end was reached but could not serve the page. */
+    /** Codes that mean the page could not be loaded at all. ERROR_HOST_LOOKUP is here as a failure to load, but it is
+     *  the phone's own DNS lookup, so it is kept out of the no-answer set below. */
     private val unreachableCodes = setOf(ERROR_HOST_LOOKUP, ERROR_CONNECT, ERROR_IO, ERROR_TIMEOUT, ERROR_FAILED_SSL_HANDSHAKE)
 
     /** The codes that mean NOTHING answered at the far end (so a Mac's own address failing is the Mac asleep).

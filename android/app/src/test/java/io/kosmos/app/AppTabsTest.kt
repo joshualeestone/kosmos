@@ -23,6 +23,9 @@ class AppTabsTest {
     @Test fun visibleAndKeep() {
         assertEquals("five tabs once Tasks is earned", listOf(Tab.TODAY, Tab.AGENTS, Tab.PROJECTS, Tab.TASKS, Tab.SETTINGS), AppTabs.visible(tasksTab = true, todayTab = true))
         assertEquals("four before it, Tasks left out", listOf(Tab.TODAY, Tab.AGENTS, Tab.PROJECTS, Tab.SETTINGS), AppTabs.visible(tasksTab = false, todayTab = true))
+        // The shipped configuration (Today off, Tasks not yet earned): Tasks must NOT be drawn.
+        assertEquals("shipped: Tasks is hidden until the board earns it", listOf(Tab.AGENTS, Tab.PROJECTS, Tab.SETTINGS), AppTabs.visible(tasksTab = false, todayTab = false))
+        assertEquals("shipped: Tasks shows once the board earns it", listOf(Tab.AGENTS, Tab.PROJECTS, Tab.TASKS, Tab.SETTINGS), AppTabs.visible(tasksTab = true, todayTab = false))
         assertEquals("Tasks leaving the bar while showing goes to Today", Tab.TODAY, AppTabs.keep(Tab.TASKS, tasksTab = false, todayTab = true))
         assertEquals("any other tab stays", Tab.PROJECTS, AppTabs.keep(Tab.PROJECTS, tasksTab = false))
         assertEquals("Tasks stays while in the bar", Tab.TASKS, AppTabs.keep(Tab.TASKS, tasksTab = true))
