@@ -148,3 +148,27 @@ third mode there touches the update path for a cleanup); a synchronous measure i
 thousands of files); one button for both (removing the rollback copy must be its own decision).
 **Weakest premise:** that a cached size is good enough. It can be up to the cache age stale; after any removal the
 cache is dropped and re-measured, and the press acts on the folders as they are then, not on the number shown.
+
+### Slice 2 built (12-01, 19:05 to 19:15 CST)
+engine/win32oldbuilds.js measure/sizeOf/`only`/--measure and --sweep's result line; engine/update.js oldBuildsParams (the
+start sweep's gates, shared), oldBuildsState, removeOldBuilds, rollbackOffer null while the kept copy is being removed;
+server.js the two routes (the POST in REMOTE_STEP_UP_EXACT); web/index.html the row. One web test pinned the number of
+paintUpdateCard callers: rather than a fourth caller, the Roll back button is hidden directly after its copy goes (the
+status poll agrees, since the server reads the folders). Browser gates: the coarse one by trailer; the surface one by
+per-check trailers (two are the token `msg` from upd-oldbuilds-msg; the win32 check's board answers {"state":null}, so
+its Roll back paint is unchanged). Running that check for real stopped at the first-run dialog, on main too (measured),
+and a cut may be running, so it was not pursued. Mutants: five engine, four page, all red.
+
+### Slice 2, review 1 (sonnet): 0 BLOCKER, 2 WARNING, 3 NIT
+- WARNING, fixed: the cached answer outlived an update or rollback (a row about the old kept copy, and a refused press,
+  for up to ten minutes). The answer is keyed to the installed version and the kept copy's version and dropped when
+  either changes; a refused press drops it too. Arm and two mutants: red.
+- WARNING, fixed: a copy renamed aside but not wholly removed read as "not removed" and kept the Roll back button,
+  though it is no longer a previous-*. sweep marks it `aside`; the state counts it; the page says it was set aside and
+  hides Roll back. Arms (engine and page) and mutants: red.
+- NIT, fixed: the armed press never lapsed. It lasts ten seconds, names the version ("Remove it? Roll back to X goes
+  too"), and each arming has its own number, so an earlier timer never ends a later arming (my first version used the
+  clock, and two armings in one millisecond would have shared it). Arm and two mutants: red.
+- NIT, fixed: a single old build's press read "Remove it", like the rollback copy's. Now "Remove the older version".
+- NIT recorded: a measure can run beside the board-start sweep and show a number that is gone moments later; it
+  corrects at the next measure.
