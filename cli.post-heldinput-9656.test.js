@@ -56,8 +56,8 @@ function postAgainst(file, delivery) {
   });
 }
 
-const HELD_LINE = /Held for casey, kit: their input boxes hold text not yet sent\. The post waits for the box to clear; it is in the room meanwhile\. Do not re-post\./;
-const HELD_ONE = /Held for casey: its input box holds text not yet sent\. The post waits for the box to clear; it is in the room meanwhile\. Do not re-post\./;
+const HELD_LINE = /Held for casey, kit: their input boxes hold text not yet sent, so the post is not typed to them yet; it is in the room meanwhile\. Do not re-post\./;
+const HELD_ONE = /Held for casey: its input box holds text not yet sent, so the post is not typed to them yet; it is in the room meanwhile\. Do not re-post\./;
 
 for (const [label, file] of [['bash', CLI], ['Windows', WIN_CLI]]) {
   const skip = file === CLI && SKIP_POSIX_SHELL;

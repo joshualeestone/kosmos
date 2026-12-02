@@ -3828,8 +3828,8 @@ cmd_post() {
     _hi=$(printf '%s' "$body" | sed -n 's/.*"heldInput":\[\([^]]*\)\].*/\1/p' | tr ',' '\n' | sed -n 's/^"\([^"]*\)"$/\1/p' | paste -sd ',' - | sed 's/,/, /g') || true
     if [ -z "$_hi" ]; then return 0; fi
     case "$_hi" in
-      *,*) say "Held for $_hi: their input boxes hold text not yet sent. The post waits for the box to clear; it is in the room meanwhile. Do not re-post." ;;
-      *) say "Held for $_hi: its input box holds text not yet sent. The post waits for the box to clear; it is in the room meanwhile. Do not re-post." ;;
+      *,*) say "Held for $_hi: their input boxes hold text not yet sent, so the post is not typed to them yet; it is in the room meanwhile. Do not re-post." ;;
+      *) say "Held for $_hi: its input box holds text not yet sent, so the post is not typed to them yet; it is in the room meanwhile. Do not re-post." ;;
     esac
   }
   # Three states, the same contract as msg -- but a post's placed means

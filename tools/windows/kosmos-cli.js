@@ -638,7 +638,7 @@ function keepPipedCopy(ctx, text, maybe) {   // maybe (#4934): a first try may h
 function sayHeldInput(ctx, d, out) {
   const held = d && Array.isArray(d.heldInput) ? d.heldInput.filter((n) => typeof n === 'string' && n) : [];
   if (held.length) (out || ctx.out)('Held for ' + held.join(', ') + (held.length > 1 ? ': their input boxes hold' : ': its input box holds')
-    + ' text not yet sent. The post waits for the box to clear; it is in the room meanwhile. Do not re-post.');
+    + ' text not yet sent, so the post is not typed to them yet; it is in the room meanwhile. Do not re-post.');
 }
 /* kosmos#8961, as install/kosmos _say_msg_id: after a send, its id and the command that says later what happened to it. */
 function sayMsgId(ctx, d) {
