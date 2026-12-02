@@ -76,7 +76,7 @@ function chk(ok, label, extra) {
 }
 /* kosmos#9695: the loading cover (#boot-cover) lies over the whole board until boot lifts it, and on a slow
    runner the nav is already visible underneath. Nobody can click through the cover, so every arm measures once
-   it is hidden or gone; if it never lifts, that is the red, named (the arm's later checks then also fail under
+   it is hidden or gone; if it never lifts, that is the red, named (the arm's later checks may also fail under
    the cover; the named line comes first).
    Every run logs the page's own poll: when it began and when it first saw the cover gone (ms since that page's
    navigation began). When the two are the same moment the cover was already gone, so the clear was at or before
@@ -98,15 +98,17 @@ async function coverLifted(page, where) {
       String((e && e.message) || e).slice(0, 160));
     return;
   }
-  const t = await page.evaluate(() => [Math.round(window.__coverPollAt), Math.round(window.__coverGoneAt),
-    Math.round((performance.getEntriesByType('navigation')[0] || {}).domInteractive || -1)]).catch(() => null);
+  const t = await page.evaluate(() => [window.__coverPollAt, window.__coverGoneAt,
+    (performance.getEntriesByType('navigation')[0] || {}).domInteractive]).catch(() => null);
   if (!t || !Number.isFinite(t[0]) || !Number.isFinite(t[1])) { console.log(`COVER ${where}: cleared, but its times could not be read`); return; }
+  const [pollAt, goneAt] = [Math.round(t[0]), Math.round(t[1])];
+  const inter = t[2] > 0 ? `${Math.round(t[2])}ms` : 'unknown';
   // Past 3.5s after navigation the line is marked SLOW. It does not fail: the hosted runner is slow by nature, and a
   // hard bound there would bring back the red this wait removes. The page's own 3s fallback (setTimeout(revealBoot,
   // 3000)) starts only once its script runs, so the line also gives domInteractive, roughly when that timer was set.
   // SLOW only where the poll saw the cover up, so the time is a measured clear; a poll that began late says so.
-  if (t[0] === t[1]) console.log(`COVER ${where}: #boot-cover already gone when first checked at ${t[1]}ms after navigation${t[0] > 3500 ? ' (the poll began late, so this is not a slow clear)' : ''}`);
-  else console.log(`COVER ${where}: #boot-cover cleared at ${t[1]}ms after navigation (checked from ${t[0]}ms)${t[1] > 3500 ? ` SLOW (past 3.5s after navigation; the page was interactive at ${t[2]}ms)` : ''}`);
+  if (t[0] === t[1]) console.log(`COVER ${where}: #boot-cover already gone when first checked at ${goneAt}ms after navigation${goneAt > 3500 ? ' (the poll began late, so this cannot say whether the clear was slow)' : ''}`);
+  else console.log(`COVER ${where}: #boot-cover cleared at ${goneAt}ms after navigation (checked from ${pollAt}ms)${goneAt > 3500 ? ` SLOW (past 3.5s after navigation; the page was interactive at ${inter})` : ''}`);
 }
 
 (async () => {
@@ -199,7 +201,7 @@ async function coverLifted(page, where) {
           const page = await browser.newPage({ viewport: { width, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
-          await coverLifted(page, `${engineName} ${fits ? 'fits' : 'does not fit'} ${width}x${TALL} mac`);
+          await coverLifted(page, `${engineName} ${fits ? '6px taller than' : '6px shorter than'} the nav needs, ${width}px mac`);
           await page.waitForTimeout(300);
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
           await page.waitForTimeout(150);
@@ -243,7 +245,7 @@ async function coverLifted(page, where) {
           const page = await browser.newPage({ viewport: { width: 1200, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
-          await coverLifted(page, `${engineName} header that wraps, 1200x${TALL} mac`);
+          await coverLifted(page, `${engineName} resized 1200 -> 900px`);
           await page.waitForTimeout(300);
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
           await page.waitForTimeout(150);
