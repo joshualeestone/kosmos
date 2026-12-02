@@ -17,41 +17,47 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/test-cut-rerun-guard.XXXXXXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 # A scratch repo with one file that passes alone and one that fails alone.
-cat > "$WORK/pass.test.js" <<'EOF'
+cat > "$WORK/pass.test.js" <<'EOF2'
 const { test } = require('node:test'); const a = require('node:assert');
 test('passes alone', () => { a.equal(1, 1); });
-EOF
-cat > "$WORK/fail.test.js" <<'EOF'
+EOF2
+cat > "$WORK/fail.test.js" <<'EOF2'
 const { test } = require('node:test'); const a = require('node:assert');
 test('fails alone', () => { a.equal(1, 2); });
-EOF
+EOF2
 
-# A node-suite tally line, as node prints it (aggregate "ℹ fail N").
-tally() { printf '\xe2\x84\xb9 tests %s\n\xe2\x84\xb9 pass %s\n\xe2\x84\xb9 fail %s\n' "$1" "$2" "$3"; }
+# kosmos#9703: the guard reads which files failed from the report the cut's suite writes beside its log
+# (<log>.failures.json, by test-support/failing-files-reporter.js), never from the log's wording. Each fixture is a log
+# with NO node wording in it plus a report. report <log> <fails> <unattributed> [file...]: the files are given relative
+# to $WORK and written absolute, as node's events name them.
+report() {
+  local log="$1" n="$2" u="$3" f list="" sep=""
+  shift 3
+  : > "$log"
+  for f in "$@"; do list="$list$sep\"$WORK/$f\""; sep=","; done
+  printf '{"complete":true,"fails":%s,"files":[%s],"unattributed":%s}\n' "$n" "$list" "$u" > "$log.failures.json"
+}
 
-# --- kosmos_failing_test_files: extraction ---
+# --- kosmos_failures_report_read: reading the report ---
 log_pass="$WORK/log-pass"
-{
-  echo "failing tests:"
-  echo ""
-  echo "test at pass.test.js:2:1"
-  echo "  passes alone (5ms)"
-  echo "      at TestContext.<anonymous> (/abs/pass.test.js:2:1)"
-  tally 3 2 1
-} > "$log_pass"
-got="$(kosmos_failing_test_files "$log_pass")"
-[ "$got" = "pass.test.js" ] && ok "extracts the failing file and ignores the indented stack frame" \
-  || bad "extraction got [$got], expected [pass.test.js]"
+report "$log_pass" 1 0 pass.test.js
+got="$(kosmos_failures_report_read "$log_pass" "$WORK")"
+[ "$got" = "ok 1
+pass.test.js" ] && ok "reads the fail count and the failing file, relative to the repo" \
+  || bad "report read got [$got], expected [ok 1 / pass.test.js]"
+# The control that the log's wording is no longer read: a log full of node's spec wording and NO report must abort.
+log_wordsonly="$WORK/log-wordsonly"
+{ echo "test at pass.test.js:2:1"; printf '\xe2\x84\xb9 fail 1\n'; } > "$log_wordsonly"
+got="$(kosmos_failures_report_read "$log_wordsonly" "$WORK")"
+case "$got" in "bad there is no failures report"*) ok "a log with node's spec wording but no report reads as no report (the wording is not read)" ;;
+  *) bad "a log with only spec wording read as [$got]" ;; esac
 
 log_none="$WORK/log-none"
 { echo "a shell test failed"; echo "not ok 3 - something"; } > "$log_none"
-got="$(kosmos_failing_test_files "$log_none")"
-[ -z "$got" ] && ok "a red with no 'test at <file>' line extracts nothing (a shell/gate failure names no node file)" \
-  || bad "expected empty extraction, got [$got]"
 
 # --- CONTENTION: a file that passes alone is dismissed -> verdict 0 ---
 if out="$(kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 0 ] && ok "a file that passes alone (tally accounts for it) -> verdict 0 (contention dismissed)" \
+[ "$rc" -eq 0 ] && ok "a file that passes alone (the report accounts for it) -> verdict 0 (contention dismissed)" \
   || bad "contention case: rc=$rc, expected 0"
 printf '%s\n' "$out" | grep -q "Dismissed" && ok "narration says the file was dismissed (re-ran and why)" \
   || bad "narration missing 'Dismissed'"
@@ -60,14 +66,14 @@ printf '%s\n' "$out" | grep -q "The cut proceeds" && ok "narration says the cut 
 
 # --- CONTROL (dangerous answer): a file that stays red alone must NOT be dismissed -> verdict 1 ---
 log_fail="$WORK/log-fail"
-{ echo "failing tests:"; echo "test at fail.test.js:2:1"; echo "  fails alone (5ms)"; tally 2 1 1; } > "$log_fail"
+report "$log_fail" 1 0 fail.test.js
 if out="$(kosmos_isolation_rerun_verdict "$log_fail" "$WORK" 2)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && ok "a file red in isolation across all attempts -> verdict 1 (abort), NOT dismissed" \
   || bad "real-red case: rc=$rc, expected 1"
 printf '%s\n' "$out" | grep -q "real failure" && ok "narration names it a real failure" \
   || bad "narration missing 'real failure'"
 
-# --- #2006 POST-NODE EXTENSION: a fail-0 red (node tally 0) is NOT an isolable node
+# --- #2006 POST-NODE EXTENSION: a fail-0 red (the report counts 0) is NOT an isolable node
 # file. A tally of 0 is not proof node passed (node can exit non-zero with `ℹ fail 0`
 # and no 'test at' line), so the guard re-runs the WHOLE `yarn test` gate alone and
 # dismisses ONLY on a green -- reproducing a real red in any stage (node, shell, or
@@ -78,7 +84,8 @@ printf '%s\n' "$out" | grep -q "real failure" && ok "narration names it a real f
 export KOSMOS_SUITE_RERUN_SLEEP=0
 unset KOSMOS_SUITE_RERUN_MAX   # #5907: the arms below set it themselves; an inherited one would change their counts
 log_shellred="$WORK/log-shellred"
-{ tally 100 100 0; echo "test at pass.test.js:2:1"; echo "some later stage then failed"; } > "$log_shellred"
+report "$log_shellred" 0 0
+{ echo "test at pass.test.js:2:1"; echo "some later stage then failed"; } > "$log_shellred"
 
 # CONTROL (dangerous answer): a gate that STAYS red alone must NOT be dismissed.
 if out="$(KOSMOS_SUITE_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 1)"; then rc=0; else rc=$?; fi
@@ -161,57 +168,82 @@ else
 fi
 unset KOSMOS_SUITE_RERUN_SLEEP
 
-# --- COMPLETENESS: an INCOMPLETE parse (more failures than 'test at' lines) -> verdict 1 ---
-# node says 2 failed but only one has a parseable 'test at' line: do NOT dismiss on the parseable one.
-log_incomplete="$WORK/log-incomplete"
-{ echo "test at pass.test.js:2:1"; echo "  passes alone"; tally 5 3 2; } > "$log_incomplete"
-if out="$(kosmos_isolation_rerun_verdict "$log_incomplete" "$WORK" 1)"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && ok "2 failures reported but 1 parseable -> verdict 1 (incomplete parse, abort)" \
-  || bad "incomplete-parse case: rc=$rc, expected 1"
+# --- COMPLETENESS (kosmos#9703): a report that cannot prove every failure is a re-runnable .test.js -> verdict 1 ---
+# Each arm also lists pass.test.js, which passes alone: a guard that skipped the check would dismiss on it.
+abort_arm() {   # abort_arm <name> <log> <narration that must appear>
+  if out="$(kosmos_isolation_rerun_verdict "$2" "$WORK" 1)"; then rc=0; else rc=$?; fi
+  { [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qF "$3" && printf '%s\n' "$out" | grep -q "cannot be proven complete"; } \
+    && ok "$1 -> verdict 1 (abort, not dismissed)" || bad "$1: rc=$rc, expected 1 naming [$3]: $out"
+}
+log_unattr="$WORK/log-unattr"; report "$log_unattr" 2 1 pass.test.js
+abort_arm "a failure that names no file beside a dismissable one" "$log_unattr" "1 failing test(s) name no file"
+# A failure registered from a helper names the helper, not a .test.js: it cannot be re-run alone.
+log_helper="$WORK/log-helper"; report "$log_helper" 2 0 pass.test.js engine/helper.js
+abort_arm "a failure on a non-.test.js path (helper) beside a dismissable .test.js" "$log_helper" "is not a .test.js file under"
+log_outside="$WORK/log-outside"; report "$log_outside" 2 0 pass.test.js ../elsewhere.test.js
+abort_arm "a failing .test.js OUTSIDE the repo beside a dismissable one" "$log_outside" "is not a .test.js file under"
+log_nofile="$WORK/log-nofile"; report "$log_nofile" 1 0
+abort_arm "fail 1 but no file named" "$log_nofile" "names no file"
+log_half="$WORK/log-half"; : > "$log_half"; printf '{"complete":false,"fails":1,"files":["%s"],"unattributed":0}\n' "$WORK/pass.test.js" > "$log_half.failures.json"
+abort_arm "a report not marked complete" "$log_half" "is incomplete or not in the reporter's shape"
+log_garbled="$WORK/log-garbled"; : > "$log_garbled"; printf '{"complete":true,"fails":1,"fi' > "$log_garbled.failures.json"
+abort_arm "a cut-off report (not JSON)" "$log_garbled" "is not JSON"
+log_strfail="$WORK/log-strfail"; : > "$log_strfail"; printf '{"complete":true,"fails":"1","files":["%s"],"unattributed":0}\n' "$WORK/pass.test.js" > "$log_strfail.failures.json"
+abort_arm "a fail count that is not a number" "$log_strfail" "is incomplete or not in the reporter's shape"
 
-# --- COMPLETENESS control (pattern mismatch): a 'test at' line naming a NON-.test.js path
-# (a test registered in a required helper) must NOT count toward completeness, or a real
-# failure it represents would be dropped from the rerun set while a dismissable .test.js
-# failure gets the cut waved through. Here: pass.test.js (dismissable) + engine/helper.js
-# (a real failure, not a .test.js) + fail 2. testat_count must count only the .test.js line
-# (1) < fail 2 -> abort. If it counted the broad '^test at ' pattern (2 == 2) it would
-# dismiss on pass.test.js and let the helper.js failure through. ---
-log_helper="$WORK/log-helper"
-{ echo "test at pass.test.js:2:1"; echo "  passes alone"; echo "test at engine/helper.js:5:3"; echo "  a real failure registered from a helper"; tally 4 2 2; } > "$log_helper"
-if out="$(kosmos_isolation_rerun_verdict "$log_helper" "$WORK" 1)"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && ok "a failure on a non-.test.js path (helper) + a dismissable .test.js -> verdict 1 (abort, not dismissed)" \
-  || bad "pattern-mismatch case: rc=$rc, expected 1 (a broad testat_count would wrongly dismiss)"
-
-# --- DEDUP: one file with MULTIPLE failing tests (testat_count 2 > files 1, both == fail 2) ---
-# The count is per-test (2 'test at' lines), the file list dedups to 1; the check compares
-# testat_count to fail_count (both 2), so it is accounted for and, passing alone, dismissed.
-log_multi="$WORK/log-multi"
-{ echo "test at pass.test.js:2:1"; echo "  first"; echo "test at pass.test.js:2:38"; echo "  second"; tally 3 1 2; } > "$log_multi"
+# --- DEDUP: one file with MULTIPLE failing tests: the count is per test, the list per file ---
+log_multi="$WORK/log-multi"; report "$log_multi" 3 0 pass.test.js
 if out="$(kosmos_isolation_rerun_verdict "$log_multi" "$WORK" 1)"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 0 ] && ok "one file with 2 failing tests (dedup, testat 2 == fail 2) passes alone -> verdict 0 (dismissed)" \
-  || bad "multi-test-single-file case: rc=$rc, expected 0"
+[ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q "1 node test file(s) (3 failing test(s))" \
+  && ok "one file with 3 failing tests passes alone -> verdict 0 (dismissed), narrating both counts" \
+  || bad "multi-test-single-file case: rc=$rc, expected 0: $out"
 
-# --- fail>0 but ZERO parseable .test.js files -> the empty-files abort branch ---
-log_onlyhelper="$WORK/log-onlyhelper"
-{ echo "test at helper.js:1:1"; echo "  a non-.test.js failure, alone"; tally 2 1 1; } > "$log_onlyhelper"
-if out="$(kosmos_isolation_rerun_verdict "$log_onlyhelper" "$WORK" 1)"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && ok "fail 1 but no parseable .test.js file (only a helper.js line) -> verdict 1 (abort)" \
-  || bad "no-parseable-file case: rc=$rc, expected 1"
+# --- END TO END with the real reporter (kosmos#9703): node --test writes the report, the guard reads it. The file
+# fails under the suite only (SUITE_RED=1), as a contended file does, and its failure is INSIDE a group: spec prints
+# no "test at" line for the group, so the old text parse counted fewer lines than "fail N" and always aborted. ---
+mkdir -p "$WORK/e2e"
+cat > "$WORK/e2e/flaky.test.js" <<'EOF2'
+const { test } = require('node:test'); const a = require('node:assert');
+test('group', async (t) => { await t.test('inner', () => { a.equal(process.env.SUITE_RED === '1', false); }); });
+EOF2
+cat > "$WORK/e2e/broken.test.js" <<'EOF2'
+const { test } = require('node:test'); const a = require('node:assert');
+test('group', async (t) => { await t.test('inner', () => { a.equal(1, 2); }); });
+EOF2
+e2e() {   # e2e <log> <file...>: run the files as a suite with the reporter, as run-tests.sh does for the cut
+  local log="$1"; shift
+  # NODE_TEST_CONTEXT unset: when this file runs inside a node --test, a nested one with it set runs nothing.
+  ( unset NODE_TEST_CONTEXT; cd "$WORK/e2e" && SUITE_RED=1 node --test --test-reporter=spec --test-reporter-destination=stdout \
+      "--test-reporter=$REPO/test-support/failing-files-reporter.js" "--test-reporter-destination=$log.failures.json" "$@" ) > "$log" 2>&1
+}
+log_e2e="$WORK/log-e2e"; e2e "$log_e2e" flaky.test.js
+got="$(kosmos_failures_report_read "$log_e2e" "$WORK/e2e")"
+[ "$got" = "ok 2
+flaky.test.js" ] && ok "the real reporter's report reads as 2 failures (the group and its test) in flaky.test.js" \
+  || bad "real report read as [$got]: $(cat "$log_e2e.failures.json" 2>&1)"
+if out="$(kosmos_isolation_rerun_verdict "$log_e2e" "$WORK/e2e" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 0 ] && ok "a failure inside a group that passes alone -> verdict 0 (dismissed; the text parse always aborted this)" \
+  || bad "end-to-end contention: rc=$rc, expected 0: $out"
+log_e2e2="$WORK/log-e2e2"; e2e "$log_e2e2" flaky.test.js broken.test.js
+if out="$(kosmos_isolation_rerun_verdict "$log_e2e2" "$WORK/e2e" 1)"; then rc=0; else rc=$?; fi
+{ [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q "broken.test.js: red in isolation"; } \
+  && ok "CONTROL: the same run with a file that stays red alone -> verdict 1 (abort, naming it)" \
+  || bad "end-to-end real red: rc=$rc, expected 1: $out"
 
-# --- COMPLETENESS: no readable tally at all -> verdict 1 ---
+# --- COMPLETENESS: no report at all (the suite was killed before node finished) -> verdict 1 ---
 log_notally="$WORK/log-notally"
-{ echo "test at pass.test.js:2:1"; echo "  killed before the tally"; } > "$log_notally"
+{ echo "test at pass.test.js:2:1"; echo "  killed before node finished"; printf '\xe2\x84\xb9 fail 1\n'; } > "$log_notally"   # node wording, and no report
 if out="$(kosmos_isolation_rerun_verdict "$log_notally" "$WORK" 1)"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && ok "no 'fail N' tally (suite killed) -> verdict 1 (cannot prove completeness, abort)" \
-  || bad "no-tally case: rc=$rc, expected 1"
+[ "$rc" -eq 1 ] && ok "no report (suite killed), even with node's wording in the log -> verdict 1 (cannot prove completeness, abort)" \
+  || bad "no-report case: rc=$rc, expected 1"
 
 # --- ERREXIT regression guard: as a DIRECT caller under set -euo pipefail (release.sh's
-# context, but WITHOUT its if-wrapper that suspends errexit), the no-tally path must RETURN
+# context, but WITHOUT its if-wrapper that suspends errexit), the no-report path must RETURN
 # and narrate, not abort at the fail_count assignment. Runs in a fresh set -e shell. ---
 export REPO WORK log_notally
 eset_out="$(bash -c 'set -euo pipefail; . "$REPO/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$log_notally" "$WORK" 1' 2>&1)"; eset_rc=$?
 if [ "$eset_rc" -eq 1 ] && printf '%s\n' "$eset_out" | grep -q "cannot be proven complete"; then
-  ok "as a DIRECT caller under set -euo pipefail, no-tally returns 1 and narrates (errexit-safe, early branch)"
+  ok "as a DIRECT caller under set -euo pipefail, no report returns 1 and narrates (errexit-safe, early branch)"
 else
   bad "errexit-safety: a direct set -e caller aborted before narrating -- rc=$eset_rc out=[$eset_out]"
 fi
@@ -233,7 +265,7 @@ if out="$(kosmos_isolation_rerun_verdict "$log_none" "$WORK" 1)"; then rc=0; els
 
 # --- SAFE FALLBACK: a named-but-missing file cannot be isolated -> verdict 1 ---
 log_missing="$WORK/log-missing"
-{ echo "test at ghost.test.js:1:1"; echo "  ghost"; tally 2 1 1; } > "$log_missing"
+report "$log_missing" 1 0 ghost.test.js
 if out="$(kosmos_isolation_rerun_verdict "$log_missing" "$WORK" 1)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && ok "a named-but-missing file -> verdict 1 (cannot isolate, abort)" \
   || bad "missing-file case: rc=$rc, expected 1"
@@ -242,7 +274,7 @@ printf '%s\n' "$out" | grep -q "NOT FOUND" && ok "narration says NOT FOUND" \
 
 # --- MIXED: one dismissable + one real -> verdict 1 (a real failure among contention still aborts) ---
 log_mixed="$WORK/log-mixed"
-{ echo "test at pass.test.js:2:1"; echo "  passes alone"; echo "test at fail.test.js:2:1"; echo "  fails alone"; tally 4 2 2; } > "$log_mixed"
+report "$log_mixed" 2 0 pass.test.js fail.test.js
 if out="$(kosmos_isolation_rerun_verdict "$log_mixed" "$WORK" 2)"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && ok "mixed (a real failure alongside a dismissable one) -> verdict 1 (abort)" \
   || bad "mixed case: rc=$rc, expected 1"

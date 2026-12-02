@@ -44,7 +44,7 @@ out="$(/bin/bash "$T/run-none.sh" 2>&1)"; rc=$?
 # Step 3's suite calls, every non-comment line that runs `yarn test` into the suite log, go through cut_suite_env.
 calls="$(grep -nE 'yarn test >"\$_suite_log"' "$RS" | grep -vE '^[0-9]+:[[:space:]]*#')"
 n="$(printf '%s\n' "$calls" | grep -c . )"
-wrapped="$(printf '%s\n' "$calls" | grep -cE 'cut_suite_env (nice -n 19 )?yarn test >"\$_suite_log"')"   # the wrap's shape, not just the word
+wrapped="$(printf '%s\n' "$calls" | grep -cE 'cut_suite_env (KOSMOS_TEST_FAILURES_REPORT="\$_suite_log\.failures\.json" )?(nice -n 19 )?yarn test >"\$_suite_log"')"   # the wrap's shape, not just the word (kosmos#9703: plus the report it hands the suite)
 { [ "$n" = 2 ] && [ "$wrapped" = 2 ]; } && pass "both step-3 suite runs (serial, and the parallel 3+3b one) go through cut_suite_env" \
   || bad "step-3 suite runs: $n found, $wrapped wrapped: $calls"
 # Any OTHER line that runs `yarn test` (a new suite run with another redirect) must go through it too (review 4).

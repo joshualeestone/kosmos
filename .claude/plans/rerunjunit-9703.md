@@ -1,0 +1,55 @@
+# kosmos#9703: the cut's rerun guard reads failing files from a machine-readable report
+
+## Problem
+`tools/lib/cut-rerun-guard.sh` decides which node test files to rerun alone, and whether its list is complete, by
+reading node's spec reporter TEXT: `^test at [^ ]+\.test\.js` and `^ℹ fail [0-9]+`. Wording is not an interface. It
+fails closed (a red it cannot read aborts the cut), so it can stop a good cut but never pass a bad one.
+
+## Measured before building (node v26.8.1, this Mac)
+- A failing test inside a `t.test()` group: spec prints `ℹ fail 4` but only 3 `test at` lines (the group counts as a
+  failure with no line of its own). So today the guard ALWAYS aborts on such a red, contention or not.
+- Node's reporter events: one `test:fail` per counted failure, each with `data.file` (absolute), including the group
+  and a whole-file crash. A failing `todo` test also emits `test:fail` (with `todo` set) but is not counted in
+  `ℹ fail`; a skipped one emits none. Non-todo events = `ℹ fail` exactly (4 = 4).
+- `--test-reporter=spec --test-reporter-destination=stdout` beside a second reporter leaves stdout byte-identical to
+  the default (timings masked), so nothing that reads the suite's stdout changes.
+
+## Call
+1. `test-support/failing-files-reporter.js`: a custom node reporter (node's documented reporter event stream, not
+   text). It records every non-todo `test:fail` event's file, and writes one JSON object at the end of the stream:
+   `{"complete":true,"fails":N,"files":[...absolute paths, unique],"unattributed":K}`. A failure with no file is
+   counted in `unattributed`. The object is written only when the stream ends, so a killed run leaves no report.
+2. `tools/run-tests.sh`: when `KOSMOS_TEST_FAILURES_REPORT` names a file, the node --test line also gets
+   `--test-reporter=spec --test-reporter-destination=stdout --test-reporter=<reporter> --test-reporter-destination=<file>`.
+   The variable is read once and UNSET before anything runs, so a shell test that runs run-tests.sh itself cannot
+   overwrite the cut's report. On Windows (chunked node --test) no report is written: each chunk would overwrite it,
+   and a report of the last chunk alone could hide a failure in an earlier one.
+3. `tools/release.sh` step 3: the suite runs with `KOSMOS_TEST_FAILURES_REPORT="$_suite_log.failures.json"` (inline,
+   so the guard's own whole-gate rerun does not inherit it), and both files are removed afterwards.
+4. `tools/lib/cut-rerun-guard.sh`: `kosmos_isolation_rerun_verdict` reads `<log>.failures.json` through node. No
+   report, an incomplete one, an unreadable one, or `unattributed > 0`, or a failing file that is not a `.test.js`
+   under the repo: abort (the same fail-closed rule as today). `fails == 0`: the whole-gate rerun as today. Otherwise
+   the file-by-file rerun as today. The text parsing is removed.
+
+## Rejected
+- JUnit (`--test-reporter=junit`): also node's own, but it is XML to parse in bash and its attribute layout is
+  formatting, not an interface. The event stream is the documented reporter API.
+- Pinning node: a pin is the thing that gets bumped, and the bump would land as an un-dismissed red on a cut night.
+- Keeping the text parse as a fallback when the report is missing: it would keep the class alive. A missing report
+  aborts, which is what the text parse does on wording it cannot read.
+
+## Weakest premise
+That nothing else relies on the suite running with node's DEFAULT reporter when the variable is set. Measured above:
+stdout is identical. Only the cut sets the variable.
+
+## What would change my mind
+A node version whose `test:fail` events do not match its own fail count (then the count check aborts, safely), or a
+reporter error that changes node's exit status.
+
+## Tests
+- `tools/test-cut-rerun-guard.sh`: every case now writes a report beside the log. New cases: no report -> abort;
+  incomplete report -> abort; unattributed failure -> abort; a nested failure (group + child, same file) that passes
+  alone -> dismissed (the case today's text parse always aborted).
+- A new node test for the reporter, against real node --test runs: failing test, nested failure, whole-file crash,
+  failing todo (not counted), skip (no event); and the run's stdout is identical with and without the report.
+- run-tests.sh: the variable is unset before the suite (a nested run-tests cannot overwrite), and no report on Windows.

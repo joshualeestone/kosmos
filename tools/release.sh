@@ -1237,7 +1237,9 @@ if [ "$_cut_parallel" = 1 ]; then
   # never trips errexit; its exit is reaped by `wait` below. nice -n 19 means the
   # foreground render checks always win the scheduler, so their timing -- and thus
   # their flake-rate -- stays near-serial.
-  ( cd "$REPO" && cut_suite_env nice -n 19 yarn test >"$_suite_log" 2>&1 ) &   # #7363
+  # kosmos#9703: KOSMOS_TEST_FAILURES_REPORT makes run-tests.sh also write which files failed, from node's reporter
+  # events, beside the log; the isolation rerun reads that, not the spec wording. Given to this command only.
+  ( cd "$REPO" && cut_suite_env KOSMOS_TEST_FAILURES_REPORT="$_suite_log.failures.json" nice -n 19 yarn test >"$_suite_log" 2>&1 ) &   # #7363
   _suite_bg_pid=$!
   # The render checks, foreground at NORMAL priority: the SAME command, env
   # exclusion (#2724) and strict version pin (#1708) as the serial step 3b below.
@@ -1267,7 +1269,8 @@ step "== 3. the whole suite, on the tree that ships =="
 # summary lines, and names the log a red run's detail lives in.
 _suite_log="$(mktemp)"
 _suite_exit=0
-( cd "$REPO" && cut_suite_env yarn test >"$_suite_log" 2>&1 ) || _suite_exit=$?   # #7363
+# kosmos#9703: as in the parallel arm above, the suite also writes its failing files beside the log for the rerun guard.
+( cd "$REPO" && cut_suite_env KOSMOS_TEST_FAILURES_REPORT="$_suite_log.failures.json" yarn test >"$_suite_log" 2>&1 ) || _suite_exit=$?   # #7363
 fi
 grep -E '^ℹ (tests|pass|fail)' "$_suite_log" || true
 # 📌 AN AUDIT TRAIL, NOT A GUARD (Splinter, 2026-08-25 05:30; the guard reading
@@ -1321,7 +1324,7 @@ if [ "$_suite_exit" -ne 0 ]; then
   fi
   echo "the suite red was CONTENTION, not the change: every failing file (or the whole gate) passed when re-run alone. Continuing the cut (#2006)."
 fi
-rm -f "$_suite_log"
+rm -f "$_suite_log" "$_suite_log.failures.json"
 
 if [ "$_cut_parallel" != 1 ]; then
 step "== 3b. the page layer, headless (#39) =="
