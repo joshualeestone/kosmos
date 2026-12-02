@@ -400,11 +400,39 @@ function main(argv, deps) {
     if (presence && typeof presence.stop === 'function') presence.stop();
     if (hostWatch && typeof hostWatch.stop === 'function') hostWatch.stop();
   };
-  process.on('SIGINT', handle.stop);
-  process.on('SIGTERM', handle.stop);
+  /* 🛑 kosmos#9705: NO WAY OUT IS SILENT. reh-a's supervisor ended with task result 0 and not one line in its log. Every
+     deliberate exit above writes a line first, but a signal did not: SIGINT and SIGTERM stopped it unsaid, and SIGHUP
+     (a console close, CTRL_CLOSE_EVENT on its headless conhost) and SIGBREAK (Ctrl+Break, Windows) had no handler, so
+     Node ended at once with no line. Each now writes one line and stops the agent. Synchronous (the log's line() is
+     appendFileSync): after a console close Windows gives the process only a few seconds (Homer, 12-02). And an `exit`
+     line says the end itself, whatever led to it. A hard kill (taskkill /F) runs neither; the board's notice
+     (engine/stopnotice.js) covers that. `d.onProcess` is the test seam; the default is the real process. */
+  const onProcess = d.onProcess || ((ev, fn) => process.on(ev, fn));
+  const offProcess = d.offProcess || ((ev, fn) => process.removeListener(ev, fn));
+  const signalled = {};
+  for (const sig of EXIT_SIGNALS) {
+    signalled[sig] = () => {
+      say(new Date().toISOString() + ' ' + spec.name + ' signal -- it was sent ' + sig + ', so its agent is being stopped');
+      handle.stop();
+    };
+    onProcess(sig, signalled[sig]);
+  }
+  /* An end no stop path saw (the event loop ran dry, an uncaught throw): said with its code. */
+  const exiting = (code) => say(new Date().toISOString() + ' ' + spec.name + ' supervisor-exiting -- code ' + code);
+  onProcess('exit', exiting);
+  const stopAndHandlers = handle.stop;
+  handle.stop = function stop() {
+    stopAndHandlers();
+    for (const sig of EXIT_SIGNALS) offProcess(sig, signalled[sig]);
+    offProcess('exit', exiting);   // every stop path says its own line first (a signal, host-gone), so none is lost
+  };
   handle.channel = channel;
   return handle;
 }
+
+/* kosmos#9705: the signals that end a supervisor, each said on its log before it stops (main above). SIGBREAK and
+   SIGHUP are how Windows delivers Ctrl+Break and a console close to Node. */
+const EXIT_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'];
 
 /* istanbul ignore next -- the process wrapper; the state machine above is what
    the tests drive. */
