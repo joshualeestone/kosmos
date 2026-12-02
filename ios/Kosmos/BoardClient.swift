@@ -2254,6 +2254,12 @@ final class BoardClient: ObservableObject {
         }
     }
 
+    /// The sign-in screen went away (backed out, signed out): the asking stops and the list goes.
+    func stopAllowing() {
+        allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil
+        allowRows = []; allowCode = nil; allowAsking = nil
+    }
+
     /// Skip the computer being asked (or one still waiting): it is left for later, and the next is asked.
     func skipAllow(_ address: String) {
         allowRows = Board.settle(allowRows, address: address, as: .skipped)

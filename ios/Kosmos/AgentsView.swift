@@ -916,6 +916,9 @@ enum Palette {
     static let dangerWord = pair(0xb3261e, 0xff6b5e)
     // kosmos#7030: the board's built colour (--pj-mention), the dot before a ready-to-check card's "Marked built" line.
     static let built = pair(0x0a58d8, 0x5aa2ff)
+    // kosmos#9670: Kosmos+ blue, the one action colour of the Allow step on the Mac (web .askreq .btn.uprime #2f57c4) and
+    // the phone (spinner, check marks); the board's lighter focus blue in dark, so it stays readable there.
+    static let plusBlue = pair(0x2f57c4, 0x9ab6ff)
 
     // kosmos#7341: the presence dot, the board's green and grey (unsure is drawn as a ring of the grey).
     static func presence(_ p: Board.Presence) -> Color {

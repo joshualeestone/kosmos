@@ -405,6 +405,10 @@ final class SignInModel: ObservableObject {
         client?.cancelPasskey()
     }
 
+    /// kosmos#9670: set while the board asks each computer in turn (ContentView), so an Allow on the first does not end
+    /// this screen before the others are asked.
+    var askingEach = false
+
     /// Signed in already; the app opens without waiting for the Allow (its tabs say so until the Mac answers).
     func continueToApp() { attempt += 1; watch?.cancel(); step = .done }
 
@@ -458,7 +462,9 @@ final class SignInModel: ObservableObject {
                 // Re-checked after the wait: a way back pressed while the answer was coming wins (review round 1).
                 guard !Task.isCancelled, mine == self.attempt else { return }
                 switch read {
-                case .status(.acked, _, _): self.step = .done; return
+                // kosmos#9670: one computer's Allow makes the account's answer acked, but while the list asks the others
+                // the screen stays (it ends on the list's own Done or Continue).
+                case .status(.acked, _, _): if self.askingEach { continue }; self.step = .done; return
                 // Denied at sign-in and still denied: the Mac said no again. Asked again from waiting: it said no now.
                 case .status(.denied, _, _): self.step = .denied(asking: false); return
                 case .status(.pending, let code, true):
@@ -523,6 +529,8 @@ struct SignInView: View {
     var useWebNote: String? = nil
     /// kosmos#8791/#8795: a fresh sign-in (model.fixedEmail) closes with Not now; the session held now was never ended.
     var notNow: (() -> Void)? = nil
+    /// kosmos#9670: the account's computers, asked one by one (BoardClient.askEachComputer); nil until the list is read.
+    var allowList: AllowList? = nil
     @FocusState private var focused: Bool
     @Environment(\.openURL) private var openURL
 
@@ -626,6 +634,9 @@ struct SignInView: View {
             errorLine
             primary("Sign in", action: model.verifySecond)
             if !model.fixedEmail { link("Use a different email", action: model.differentEmail) }
+        case .allow(let matchCode, true) where !(allowList?.rows.isEmpty ?? true):
+            // kosmos#9670 (Josh 12-01 20:06): every computer, asked one by one, a check mark as each allows.
+            allowListSteps(allowList!, code: allowList!.code ?? matchCode)
         case .allow(let matchCode, let hasComputer):
             title(hasComputer ? "Allow this iPhone on your computer" : "Signed in")
             if hasComputer {
@@ -723,6 +734,63 @@ struct SignInView: View {
     /// kosmos#8791/#8795: only on a fresh sign-in (one with a way out that ends nothing), never once it is done.
     @ViewBuilder private var notNowLink: some View {
         if model.fixedEmail, model.step != .done, let notNow { link("Not now", action: notNow).disabled(model.busy) }
+    }
+
+    // kosmos#9670: the shared look (card comment 7332824265): the phone icon, one code for every computer in the code
+    // chip's style, a row per computer, Kosmos+ blue for the spinner and the check marks.
+    @ViewBuilder private func allowListSteps(_ list: AllowList, code: String?) -> some View {
+        Image(systemName: "iphone").font(.system(size: 34, weight: .light)).foregroundColor(Palette.primary).accessibilityHidden(true)
+        title(Board.allowTitle)
+        if let code {
+            Text(code).font(.system(.largeTitle, design: .monospaced).weight(.bold)).kerning(4.5)
+                .foregroundColor(Palette.primary)
+                .accessibilityLabel("Code \(code.map { String($0) }.joined(separator: " "))")
+        }
+        line(Board.allowLine)
+        VStack(spacing: 0) {
+            ForEach(list.rows, id: \.address) { row in
+                allowRow(row, skip: { list.skip(row.address) })
+                if row.address != list.rows.last?.address { Divider().background(Palette.separator) }
+            }
+        }
+        .padding(.horizontal, 14).background(Palette.card).clipShape(RoundedRectangle(cornerRadius: 12))
+        if Board.allowDone(list.rows) && Board.allowOpens(list.rows, remembered: nil) == nil { line(Board.allowNoneLine) }
+        if list.rows.contains(where: { $0.state == .allowed }) || Board.allowDone(list.rows) {
+            primary(Board.allowDone(list.rows) ? "Done" : "Continue", action: list.finish)
+        } else {
+            link("Continue to the app", action: list.finish)
+        }
+    }
+
+    private func allowRow(_ row: Board.AllowRow, skip: @escaping () -> Void) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+          HStack(alignment: .center, spacing: 12) {
+            Group {
+                switch row.state {
+                case .asking: SweepDots(colour: Palette.plusBlue, label: Board.allowWord(.asking), scales: false)
+                case .allowed: Image(systemName: "checkmark.circle.fill").foregroundColor(Palette.plusBlue)
+                case .saidNo: Image(systemName: "xmark.circle").foregroundColor(Palette.secondary)
+                default: Image(systemName: "laptopcomputer").foregroundColor(Palette.secondary)
+                }
+            }
+            .font(.title3).frame(width: 32).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.name).font(.body.weight(.semibold)).foregroundColor(Palette.primary)
+                Text(row.state == .asking ? Board.allowAskingLine(row.name) : Board.allowWord(row.state))
+                    .font(.footnote).foregroundColor(Palette.secondary)
+            }
+          }
+          // The icon and the words are one element; Skip stays its own button for VoiceOver.
+          .accessibilityElement(children: .combine)
+          .accessibilityLabel("\(row.name), \(row.state == .asking ? Board.allowAskingLine(row.name) : Board.allowWord(row.state))")
+          .accessibilityIdentifier("allow-row-\(row.name)")
+            Spacer(minLength: 0)
+            if row.state == .asking {
+                Button("Skip", action: skip).font(.subheadline).foregroundColor(Palette.link)
+                    .frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("allow-skip")
+            }
+        }
+        .frame(minHeight: 56)
     }
 
     private func title(_ text: String) -> some View {
@@ -885,4 +953,12 @@ final class FreshSignInCenter: ObservableObject {
     /// Design shots (KOSMOS_SAMPLE_FRESH=1): the first step, with a sample address and no client (nothing is sent).
     func showSample(at place: Place) { show(email: "ada@example.com", client: nil, at: place) }
     #endif
+}
+
+/// kosmos#9670: what the sign-in screen needs from the board for the Allow list.
+struct AllowList {
+    let rows: [Board.AllowRow]
+    let code: String?
+    let skip: (String) -> Void
+    let finish: () -> Void
 }

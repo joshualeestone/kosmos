@@ -383,6 +383,23 @@ enum Board {
         }
     }
 
+    // The words for the Allow step on the phone (the shared look on kosmos#9670, comment 7332824265).
+    static let allowTitle = "Allow this iPhone"
+    static let allowLine = "Each computer asks once. Press Allow on it if it shows this code."
+    static let allowNoneLine = "None of your computers has allowed this iPhone yet. You can ask them again later in Settings, Kosmos+."
+    static func allowWord(_ state: AllowState) -> String {
+        switch state {
+        case .waiting: return "Waiting"
+        case .asking: return "Asking now"
+        case .allowed: return "Allowed"
+        case .offline: return "Offline, ask later"
+        case .notAnswering: return "Not answering, ask later"
+        case .skipped: return "Skipped"
+        case .saidNo: return "Said no"
+        }
+    }
+    static func allowAskingLine(_ name: String) -> String { "Press Allow on \(name)." }
+
     // Every row is settled: the screen has nothing left to ask.
     static func allowDone(_ rows: [AllowRow]) -> Bool { rows.allSatisfy(\.state.settled) }
 
