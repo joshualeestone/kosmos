@@ -507,13 +507,17 @@ printf 'checked\nsomething else\n' > "$log_g.failures.json.gates"
 got="$(kosmos_red_gates_read "$log_g")"; case "$got" in "unchecked "*) ok "#9708 a line it does not understand reads as unchecked" ;; *) bad "#9708 odd record read as [$got]" ;; esac
 : > "$log_g.failures.json.gates"
 got="$(kosmos_red_gates_read "$log_g")"; case "$got" in "unchecked "*) ok "#9708 an empty record reads as unchecked" ;; *) bad "#9708 empty record read as [$got]" ;; esac
+printf 'checked\nred\n' > "$log_g.failures.json.gates"
+got="$(kosmos_red_gates_read "$log_g")"; case "$got" in "red "*) ok "#9708 a red line with no name still reads as red" ;; *) bad "#9708 nameless red read as [$got]" ;; esac
+printf '\nchecked\n' > "$log_g.failures.json.gates"
+got="$(kosmos_red_gates_read "$log_g")"; case "$got" in "unchecked "*) ok "#9708 'checked' must be the first line, not after a blank one" ;; *) bad "#9708 late checked read as [$got]" ;; esac
 mv "$log_g.failures.json.gates" "$log_g.failures.json.moved"
 got="$(kosmos_red_gates_read "$log_g")"; case "$got" in "unchecked "*) ok "#9708 no record reads as unchecked" ;; *) bad "#9708 missing record read as [$got]" ;; esac
 
 # The verdict. The node file passes alone, so without the leak record this red would be dismissed (the control).
 log_l="$WORK/log-leak"; report "$log_l" 1 0 pass.test.js
 if out="$(kosmos_isolation_rerun_verdict "$log_l" "$WORK" 1)"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 0 ] && ok "#9708 CONTROL: the same red with a clean leak record is dismissed" || bad "#9708 control: rc=$rc: $out"
+case "$rc:$out" in 0:*"re-running each ALONE"*) ok "#9708 CONTROL: the same red with a clean leak record is re-run and dismissed" ;; *) bad "#9708 control: rc=$rc: $out" ;; esac
 printf 'checked\nred #3011 a LaunchAgent plist leaked\n' > "$log_l.failures.json.gates"
 if out="$(kosmos_isolation_rerun_verdict "$log_l" "$WORK" 1)"; then rc=0; else rc=$?; fi
 case "$rc:$out" in 1:*"a leak guard was red in this suite (#3011 a LaunchAgent plist leaked)"*) ok "#9708 a node red beside a red #3011 aborts, though the node file passes alone" ;;
