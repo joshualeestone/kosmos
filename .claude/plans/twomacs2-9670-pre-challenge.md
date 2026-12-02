@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: twomacs2-9670
-diff_hash: 7bb087da704b7dc5878c3a1e400016a498c7794bdf80de9baff016283be996b9
+diff_hash: bbefc96cd1c933961d61e8630703eb7b699a1ddb18f1c98f0b99e8e6efeab977
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T11:08:01Z
+timestamp: 2026-12-02T15:24:22Z
 iterations: 8
 converged: true
 ---
@@ -136,3 +136,6 @@ Every other WARNING is FIXED in the commit named in its iteration above.
 
 ### Rebase onto main after #9624 merged (2026-12-02T11:08:01Z)
 The branch was stacked on #9624 (ef3b0ae8b0). After #9624 merged, its 18 commits were moved onto main b0ca1262cb with no conflicts; the code is unchanged and the diff now holds only this card's 12 files. Re-run on head 6632f23b91: 30/30 logic suites, the build, 6/6 UI tests passed (AllowList 2, SettingsComputers 1, TextSetup 3), pre-pr PASSED (77 test files and the gates), VALIDATION rc=0 AUDIT rc=0, tree clean. diff_hash recomputed against the new base.
+
+### Rebase onto main ad67683835 (12-02)
+Clean rebase (merge-tree exit 0, no markers). On d1b6ee39ad: 19 ios node files 119/119, 30/30 logic suites, the build, AllowList/SettingsComputers/TextSetup UI 6/6. On ad67683835, after CI's AttachMenuUITests red on the old merge base: the whole AttachMenuUITests class twice, 28/28, on this tree and on main alike. diff_hash recomputed for the rebased diff.
