@@ -77,6 +77,7 @@ function tracker() {
     for (const [name, s] of seen) {
       if (!reading.has(name) || reading.get(name) === false) {
         wentDown.add(name);   // dead or gone while watched (a clean stop removes the record: gone, never dead)
+        s.nulls = 0;          // "in a row" means in a row
         if (s.notBefore && now < s.notBefore) continue;   // a try again waits its turn (it already counts as down)
         s.downs += 1;
         if (s.downs === 1 && !s.downAt) s.downAt = now;   // the first reading that found it down: when it stopped
@@ -140,6 +141,11 @@ function judge(facts) {
   if (t.registered !== true) return { own: false, why: 'its task is gone (the agent was removed)' };
   if (t.enabled !== true) return { own: false, why: 'its task is switched off (it was stopped or paused)' };
   return { own: true };
+}
+
+/* How long a change on file still excuses a stop, from judge's verdict. */
+function windowLeft(verdict) {
+  return verdict.ageMs === null ? DISRUPTION_WINDOW_MS : Math.max(0, DISRUPTION_WINDOW_MS - verdict.ageMs);
 }
 
 /* The start budget: per name, the times of its automatic starts inside WINDOW_MS. */
@@ -220,7 +226,14 @@ async function tick(deps, t, b) {
     try { task = await d.task(name); } catch { task = null; }
     const verdict = judge({ disruption, task, pidSince: null });
     if (verdict.own === false) {
-      await safe(d.log, 'agent-stopped: ' + name + ' was started again and is not back, because ' + verdict.why + '; nothing to do');
+      if (verdict.by === 'disruption') {
+        /* A change began after our start: looked at again when it is over, the same way as a stop it excused. */
+        t.retry({ name, upAt: null, pid: null, pidSince: null, firstAt: seenAt, rechecks: 1 }, seenAt + windowLeft(verdict) + 1000);
+        await safe(d.log, 'agent-stopped: ' + name + ' was started again and is not back, because ' + verdict.why
+          + '; will look again when it is over');
+      } else {
+        await safe(d.log, 'agent-stopped: ' + name + ' was started again and is not back, because ' + verdict.why + '; nothing to do');
+      }
       done.push({ name, act: 'not-back-deliberate' });
       continue;
     }
@@ -244,9 +257,15 @@ async function tick(deps, t, b) {
          which drops the look. */
       const rechecks = stop.rechecks || 0;
       if (verdict.by === 'disruption' && rechecks < RECHECKS) {
-        const left = verdict.ageMs === null ? DISRUPTION_WINDOW_MS : Math.max(0, DISRUPTION_WINDOW_MS - verdict.ageMs);
-        t.retry(Object.assign({}, stop, { firstAt: firstAt, rechecks: rechecks + 1 }), now + left + 1000);
+        t.retry(Object.assign({}, stop, { firstAt: firstAt, rechecks: rechecks + 1 }), now + windowLeft(verdict) + 1000);
         await safe(d.log, stopLine(name, at, verdict, '').replace(/; nothing to do$/, '; will look again when it is over'));
+      } else if (verdict.by === 'disruption') {
+        /* Changes kept coming at every look: we cannot tell whether it is down on its own, so the person is told. */
+        const told = await safe(d.notify, name, 'stopnoticechanges:' + name + ':' + firstAt);
+        await safe(d.log, stopLine(name, at, verdict, '').replace(/; nothing to do$/, '; it is still down after '
+          + (RECHECKS + 1) + ' looks with a Kosmos change on file each time; not started; ' + toldWords(told)));
+        done.push({ name, act: 'changes-gave-up' });
+        continue;
       } else {
         await safe(d.log, stopLine(name, at, verdict, ''));
       }
@@ -272,7 +291,7 @@ async function tick(deps, t, b) {
     };
     if (verdict.own === null) { await giveUpOrRetry('unknown', stopLine(name, at, verdict, '')); continue; }
     if (!b.allowed(name, now)) {
-      const told = await safe(d.notify, name, 'stopnotice:' + name + ':' + b.firstAt(name, now));
+      const told = await safe(d.notify, name, 'stopnotice:' + name + ':' + b.firstAt(name, now) + ':' + firstAt);   // one notice per capped stop
       await safe(d.log, stopLine(name, at, verdict, 'not starting it again: it was started again ' + b.count(name, now)
         + ' times in the last ' + (WINDOW_MS / 60000) + ' min and keeps stopping; ' + toldWords(told), stop.rechecks > 0));
       done.push({ name, act: 'capped' });

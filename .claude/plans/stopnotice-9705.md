@@ -41,7 +41,7 @@ Two halves, one branch.
 - One occurrence.
 
 ## Tests
-- engine/stopnotice-9705.test.js (47): the transitions (up, dead, gone, undecided), each judgement including the pid
+- engine/stopnotice-9705.test.js (49): the transitions (up, dead, gone, undecided), each judgement including the pid
   "came back" rule, the start cap and window, retries with their growing waits and their give-up line, a start that
   brings nothing back, a failed read, a throwing log, the real presence reader's `detail` and `pids` answers (and that
   its other readers get the old answer), the async task forms against the sync ones (sandbox refusal included), and a
@@ -50,7 +50,7 @@ Two halves, one branch.
   signal stops the agent and sets the exit backstop once; a second signal is said and repeats the stop; the signal
   listeners STAY after a stop and only the exit listener comes off; the exit line says its code; on the real process
   the same holds, and the test takes its listeners back off so a runner's SIGTERM still ends it.
-- Every rule has a mutant that turns a test red (72 in all across the rounds; see each round below).
+- Every rule has a mutant that turns a test red (77 in all across the rounds; see each round below).
 
 ## What would change my mind
 Homer finding that the close came from Kosmos itself (an update, a stop path): then that path is recorded as
@@ -164,3 +164,18 @@ Mutants after round 4: 8 more, each red.
   logon trigger's, round 4 W3).
 Mutants after round 5: 18 more, each red. Three that first survived led to: a test placed at the wrong reading time,
 a redundant deadline arm (removed: 20 undecided readings always pass the 90 s deadline), and a wording no test pinned.
+
+## Review round 6 (sonnet, blind, with its own probe): 0 BLOCKERs, 3 WARNINGs (2 measured), 3 NITs
+- W1 (measured) a change on file at the first look and every second look ended in "nothing to do" with the agent still
+  down: after RECHECKS it is now told to the person ("still down after 4 looks with a Kosmos change on file each time;
+  not started"). Never "nothing to do" for a stop only a change excused.
+- W2 (reasoned) a change that began inside the 90 s after our start excused "not back" for good: it is now looked at
+  again when the change is over, like any stop a change excused, and started then if still down.
+- W3 (measured) the undecided count was not reset by a down reading, so "20 readings in a row" could be untrue: a down
+  reading now resets it.
+- NIT taken: a capped stop's phone id carries the stop's own time, so each capped stop is its own notice.
+- NITs recorded: signals end the supervisor after the 2 s grace (as host-gone; round 3 W2); a signal's clean stop
+  removes the presence record, so the board reads gone and starts it again unless its task is off, which is the rule
+  (a person's or Kosmos's stop switches the task off first; a console close or a stray Ctrl+C is not a stop anyone
+  meant). The server pin is a source pin; the tick itself is covered by behaviour tests.
+Mutants after round 6: 5 more, each red.
