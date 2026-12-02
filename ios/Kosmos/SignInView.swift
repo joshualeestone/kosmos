@@ -411,11 +411,15 @@ final class SignInModel: ObservableObject {
 
     /// Back to signing in, keeping the address typed.
     func backToSignIn() {
-        attempt += 1; busy = false; code = ""; error = nil; step = .email
+        attempt += 1; busy = false; code = ""; error = nil; step = .email; endWait(); sentAgain = false
     }
 
     /// Review 3: Kosmos+ asked to wait (a 429's retry_after_secs). Both send buttons stay off until it passes.
     @Published var waiting = false
+    /// Review 4: which wait is current, so an older wait's end never lifts a newer one.
+    private var waitGen = 0
+    /// Review 4: a wait belongs to the address and the screen it was for; a new address, Back or a restart ends it.
+    func endWait() { waitGen += 1; waiting = false }
     /// Review 3: Send again went (the screen is the same one, so without this nothing shows it worked).
     @Published var sentAgain = false
 
@@ -425,7 +429,7 @@ final class SignInModel: ObservableObject {
         guard !busy, let client else { return }
         switch step { case .newHere, .stepsSent: break; default: return }
         let typed = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard typed.contains("@") else { error = "Type your email address first."; return }
+        guard SignIn.looksLikeEmail(typed) else { error = "Type your email address first."; return }
         guard !waiting else { return }
         attempt += 1; let mine = attempt
         busy = true; error = nil; sentAgain = false
@@ -439,8 +443,8 @@ final class SignInModel: ObservableObject {
                 email = typed; step = .stepsSent(email: typed)
             case .refused(let sentence): error = sentence
             case .wait(let sentence, let seconds):
-                error = sentence; waiting = true
-                Task { try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000); waiting = false }
+                error = sentence; waitGen += 1; let gen = waitGen; waiting = true
+                Task { try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000); if gen == waitGen { waiting = false } }
             case .unreachable: error = SignUp.unreachable
             }
         }
@@ -493,6 +497,7 @@ final class SignInModel: ObservableObject {
         setupSms = false
         passkeysAsked = false; passkeys = false; passkeysGen += 1   // asked again when the email step shows: it may have changed
         reviewAsked = false; reviewDoor = false; password = ""
+        endWait(); sentAgain = false
         client?.cancelPasskey()
     }
 
@@ -695,6 +700,10 @@ struct SignInView: View {
             HStack(spacing: 12) {
                 if let other = SignIn.otherWay(passkeys: model.passkeys, reviewDoor: model.reviewDoor) {
                     pill(other, action: model.reviewDoor ? model.usePassword : model.passkeySignIn).disabled(model.busy)
+                } else {
+                    // Review 4: an empty left half, so New to Kosmos? stays on the right (Josh's layout) and does not
+                    // jump when a passkey or the review door is found a moment later.
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1).accessibilityHidden(true)
                 }
                 pill(SignIn.newHere, filled: true, action: model.startSignUp).disabled(model.busy)
             }
@@ -775,8 +784,6 @@ struct SignInView: View {
             if asking {
                 line("Your computer did not let this iPhone in before. It is asking again now: if that was a mistake, allow it there, and this screen moves on.")
                 HStack(spacing: 8) { SweepDots(scales: false); Text("Waiting for your computer").font(.footnote).foregroundColor(Palette.secondary) }
-                // Review 2: this step has no Back (the wait is the point), so a way out that keeps the address.
-                if !model.fixedEmail { link("Sign in again", action: model.differentEmail) }
             } else {
                 line("Your computer did not let this iPhone in. If that was a mistake, sign in again and it will ask again.")
             }
@@ -852,7 +859,7 @@ struct SignInView: View {
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.send).onSubmit(model.sendSteps)
                 .focused($focused).field()
-                .onChange(of: model.email) { _ in model.error = nil }
+                .onChange(of: model.email) { _ in model.error = nil; model.endWait() }
             errorLine
             primary(SignUp.sendSteps, action: model.sendSteps).disabled(model.busy || model.waiting)
         case .stepsSent(let email):
@@ -865,7 +872,7 @@ struct SignInView: View {
             line(SignUp.sentAfter)
             errorLine
             if model.sentAgain { footnote(SignUp.sentAgain) }
-            primary(SignUp.haveAccount, action: model.backToSignIn)
+            primary(SignUp.haveAccount, action: model.backToSignIn).disabled(model.busy)
             link(SignUp.sendAgain, action: model.sendSteps).disabled(model.busy || model.waiting)
             footnote(SignUp.noEmail)
         }
