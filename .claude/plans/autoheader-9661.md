@@ -17,3 +17,10 @@ Weakest premise: the opening is only ever written by Kosmos (messages.js neutral
   message words, which is this plan's stated weakest premise.
 - Control (measured, not reasoned): main's engine/win32supervisor.js with this test, in a throwaway worktree: both
   #9661 arms red (36 pass, 2 fail).
+
+## Review 2 (blind, whole branch, 21:21): no blockers, no warnings, one nit. CONVERGED.
+- [NIT] the told line's "To read them" sentence gives no reader for an automatic line, so `kosmos inbox --since` might
+  not find it. REJECTED on evidence: the inbox lists automatic lines, marked "[sent automatically, not typed by the
+  person]" (server.js:20814 and 20839), which review 1 also cited. Nothing to change.
+
+Validation: test:pre-pr on 6d2df71f7a (queued turn 21:28:48 to 21:30:12 CST): 1299 tests, 1295 pass, 0 fail, rc=0.
