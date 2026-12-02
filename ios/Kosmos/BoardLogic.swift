@@ -420,9 +420,10 @@ enum Board {
 
     // kosmos#9670 slice 3: Settings, Kosmos+ lists every computer on the account and whether it has allowed this iPhone,
     // with Ask on one that has not (the sign-in list's "ask them again later in Settings, Kosmos+"). Kosmos+'s own answer
-    // is where a row starts; a row asked since shows that ask's state until the next ask or sign-in list (an asked
-    // offline never: it is read live), except that an allow from either side wins, since a computer that allowed did allow. By name, so a row does not move while it is asked.
-    // in: the computer the app is let in to now, which did allow, whatever Kosmos+ has recorded (review iteration 5).
+    // is where a row starts. A row asked since shows that ask's state until the next ask or sign-in list, except an
+    // offline one, which is always read live. An allow from either side wins: a computer that allowed did allow. `in` is
+    // the computer the app is let in to now, which did allow, whatever Kosmos+ recorded (review iteration 5). By name,
+    // so a row does not move while it is asked.
     static func settingsAllowRows(_ macs: [Mac], asked: [AllowRow], in shown: String? = nil) -> [AllowRow] {
         macs.filter(\.usable)
             .sorted { ($0.name.lowercased(), $0.address) < ($1.name.lowercased(), $1.address) }

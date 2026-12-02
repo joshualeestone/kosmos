@@ -1517,7 +1517,8 @@ final class BoardClient: ObservableObject {
         let running = loop != nil
         // kosmos#9670 review iteration 3: the sign-in that started the Allow list changes the account itself, just after;
         // the list is asked again under it, as the run is, or nothing would knock at all.
-        let listing = allowRun != nil && allowRunIsList
+        // Review iteration 6: a list that has ended still showing (Ask again on screen) is asked again too.
+        let listing = allowRunIsList && (allowRun != nil || !allowRows.isEmpty)
         stop()
         forget(why: why)
         inviteStep = nil; inviteStepOf = nil; inviteStepAskedOf = nil   // kosmos#6255: the last account's link must not stay up
@@ -2317,17 +2318,27 @@ final class BoardClient: ObservableObject {
     }
 
     private func runAllowList(session: String, _ gen: Int, _ token: Int, only: String? = nil) async {
-        let result = await env.send(Board.macsRequest(coordinator: coordinator, session: session))
-        let status = result?.1.statusCode ?? 0
+        var result = await env.send(Board.macsRequest(coordinator: coordinator, session: session))
+        var status = result?.1.statusCode ?? 0
         guard gen == generation, token == allowToken else { return }
+        // Review iteration 6: the sign-in list's own retry while Kosmos+ is not answering (15 s, doubling to two minutes),
+        // so it keeps trying with nothing else changing; a sign-out (401) or a refusal (403) is not retried.
+        var tries = 0
+        while only == nil, !(200...299).contains(status), status != 401, status != 403 {
+            kosmosPlusFailed(status: status, gen)
+            await env.sleep(min(15 * pow(2, Double(min(tries, 3))), 120)); tries += 1
+            guard !Task.isCancelled, gen == generation, token == allowToken else { return }
+            result = await env.send(Board.macsRequest(coordinator: coordinator, session: session))
+            status = result?.1.statusCode ?? 0
+            guard !Task.isCancelled, gen == generation, token == allowToken else { return }
+        }
         guard (200...299).contains(status), let data = result?.0, let listed = Board.parseMacs(data) else {
             // Settings' Ask covers the computer in use: a failed read leaves its screen alone, and the row says to ask
             // later (review iteration 2: a tap that shows nothing reads as broken).
             if let only, let mac = macs.first(where: { $0.address == only }) {
                 allowRows = [Board.AllowRow(name: mac.name, address: only, state: .notAnswering)]
             } else if only == nil {
-                // The screen says Kosmos+ is down; its retry (ContentView's knock-again timer) asks the list again, never
-                // one computer picked by itself.
+                // A sign-out or a refusal: the screen says so (a 401 signs out); nothing is picked by itself.
                 kosmosPlusFailed(status: status, gen)
             }
             return

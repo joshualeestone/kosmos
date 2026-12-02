@@ -26,3 +26,14 @@ its own Allow); a separate one-computer screen (one look to learn).
 ## Weakest premise
 That knocking at a computer's gate shows the request on that computer only (relay kosmos#6407), read, not watched with
 two real computers. The real two-computer check stays open on the card.
+
+## Added in the challenge loop
+- The list runs apart from the app's own screen (phase): its asks report through a sink, and each run carries its own
+  token, so a start(), stop(), new run or account change never leaves a row spinning or writes into a newer list.
+- The account change caused by the sign-in itself asks the list again (it used to stop it before the first read).
+- None allowed and a computer asleep: the list reads the computers again (15 s, doubling to two minutes) and asks one
+  that woke. A failed read retries on the same backoff; a 401 or 403 is not retried.
+- Ask again replaces a list still running; a return to the front asks a list that has stopped.
+- Settings: the computer the app is in reads allowed; a Settings Ask whose read fails says Not answering.
+- Deferred, on the card: with none allowed, Continue opens the app as today (comment 7341598667); Skip cannot take the
+  request back off the computer (7341736526).
