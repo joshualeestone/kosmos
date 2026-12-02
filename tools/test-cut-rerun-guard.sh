@@ -409,7 +409,17 @@ if out="$(KOSMOS_SHELL_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_pass
 [ "$(route_of "$out" "$rc")" = shell_part_red ] && ok "#9713 route: shell part red -> shell_part_red" || bad "#9713 route red: $(route_of "$out" "$rc")"
 printf '%s\n' 'process.exit(1);' > "$stub/tools/shell-shard.js"
 if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
-[ "$(route_of "$out" "$rc")" = shell_part_red ] && ok "#9713 route: a shell part that could not even start (no count) -> shell_part_red, not other" || bad "#9713 route no-count: $(route_of "$out" "$rc")"
+[ "$(route_of "$out" "$rc")" = shell_part_not_started ] && ok "#9713 route: a shell part that could not even start (no count) -> shell_part_not_started" || bad "#9713 route no-count: $(route_of "$out" "$rc")"
+# A run-tests.sh that stops before shell-shard starts (its queue wait refused behind a foreign claim) is "did not start",
+# not a red verdict on the part; one where shell-shard started and something failed is red.
+printf '%s\n' "if (process.argv[2] === 'list') console.log('a\\nb\\nc');" > "$stub/tools/shell-shard.js"
+printf '%s\n' 'echo "run-tests: refusing: the machine is held by someone else"; exit 1' > "$stub/tools/run-tests.sh"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && [ "$(route_of "$out" "$rc")" = shell_part_not_started ] && case "$out" in *"did not start on attempt 1/1"*) true ;; *) false ;; esac \
+  && ok "#9713 a run-tests.sh that refuses before shell-shard starts -> 'did not start', route shell_part_not_started" || bad "#9713 refusal (rc=$rc, route $(route_of "$out" "$rc")): $out"
+printf '%s\n' 'echo "shell-shard 1/1: 3 of 3 test:shell commands"; exit 1' > "$stub/tools/run-tests.sh"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && [ "$(route_of "$out" "$rc")" = shell_part_red ] && ok "#9713 a shell-shard that started and failed -> red, route shell_part_red" || bad "#9713 started red (rc=$rc, route $(route_of "$out" "$rc")): $out"
 if out="$(kosmos_isolation_rerun_verdict "$log_fail" "$WORK" 1)"; then rc=0; else rc=$?; fi
 [ "$(route_of "$out" "$rc")" = node_files ] && ok "#9713 route: a node file red alone -> node_files" || bad "#9713 route node red: $(route_of "$out" "$rc")"
 if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 1)"; then rc=0; else rc=$?; fi
