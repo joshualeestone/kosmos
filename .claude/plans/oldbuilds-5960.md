@@ -125,3 +125,26 @@ a timeout kill, the board exiting, two children across a restart: none reaches a
   what it removed; the folders say it anyway); an H9 overlapping the child logs a build the child took as "not a plain
   folder (a link, or gone)".
 **Slice 1 converged at round 4.** Next: slice 2 (Settings).
+
+### Slice 2, design (12-01 19:15 CST)
+**The call:** Settings, under Updates, says what old builds use and offers two presses, both through the same proof,
+lock probe and rename-first removal as slice 1, run in the same child process (never on the board's thread).
+- engine/win32oldbuilds.js: `measure(work, o)` -> `{ old: { count, bytes }, rollback: { name, version, bytes } | null }`.
+  `old` is every proved old build except the rollback copy, plus removing-* leftovers that pass the same checks; sizes
+  by lstat, links never followed. `rollback` is the kept copy only when IT passes the proof (after a rollback the kept
+  build can be newer than the one in use; then it is not offered for removal). Child mode `--measure` prints one JSON
+  line. `sweep` takes `only` (folder names to consider), so the rollback press removes exactly the kept copy.
+- engine/update.js: `oldBuildsState()` (poll-cheap: cached answer, starts a measure when stale or never read) and
+  `removeOldBuilds(which, expect)`: which = 'old' (the start sweep, now) or 'rollback' (only the kept copy, and only if
+  it is still the version the person saw: `expect`). The gates of sweepOldBuilds. While a rollback-copy removal runs,
+  rollbackOffer answers null, so the Roll back press is refused rather than racing it.
+- server.js: `GET /api/update/old-builds`, `POST /api/update/old-builds/remove` (in REMOTE_STEP_UP_EXACT: it deletes).
+- web/index.html: a row under Updates, shown only when the state says there is something: "Older versions of Kosmos
+  use 1.2 GB on this computer. [Remove them]" (one press: it removes nothing the next start would not) and "The copy
+  kept for Roll back uses 310 MB. [Remove it]" with a second press reading "Remove it? Roll back to 0.8.40 goes too."
+  The page polls the state while it is measuring or removing, then repaints the update card.
+**Rejected:** reusing the update confirm dialog for the rollback copy (it switches the update press's endpoint, and a
+third mode there touches the update path for a cleanup); a synchronous measure in the status poll (a build is
+thousands of files); one button for both (removing the rollback copy must be its own decision).
+**Weakest premise:** that a cached size is good enough. It can be up to the cache age stale; after any removal the
+cache is dropped and re-measured, and the press acts on the folders as they are then, not on the number shown.
