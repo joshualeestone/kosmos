@@ -8,6 +8,10 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 . "$REPO/tools/lib/cut-rerun-guard.sh"
+# kosmos#9713: once every failing node file is dismissed, the guard runs the suite's shell part (which node's red kept
+# from running) and goes on only on a green. Every dismissal arm below expects that part green, so the seam is set
+# here; the #9713 arms near the end set it themselves. Without this the arms would run the real shell part.
+export KOSMOS_SHELL_RERUN_CMD=true
 
 fails=0
 ok()  { echo "  PASS  $1"; }
@@ -314,6 +318,50 @@ if out="$(kosmos_isolation_rerun_verdict "$log_mixed" "$WORK" 2)"; then rc=0; el
 [ "$rc" -eq 1 ] && ok "mixed (a real failure alongside a dismissable one) -> verdict 1 (abort)" \
   || bad "mixed case: rc=$rc, expected 1"
 
+# --- kosmos#9713: after a dismissed node red, the shell part runs, and the cut goes on only on its green ---
+# DANGEROUS ANSWER: every node file passes alone but the shell part (never run in the suite) is red -> abort.
+if out="$(KOSMOS_SHELL_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && case "$out" in *"shell part: red"*"the cut aborts"*) true ;; *) false ;; esac \
+  && ok "#9713 node files dismissed but the shell part red -> verdict 1 (abort)" || bad "#9713 shell-red not aborted (rc=$rc): $out"
+# The same file with the shell part green is dismissed (the control: the abort above is the shell part's doing).
+if out="$(KOSMOS_SHELL_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 0 ] && case "$out" in *"shell part: green"*"The cut proceeds"*) true ;; *) false ;; esac \
+  && ok "#9713 node files dismissed and the shell part green -> verdict 0" || bad "#9713 shell-green not dismissed (rc=$rc): $out"
+# The shell part runs in the repo the cut gave (a command that only passes there).
+if out="$(KOSMOS_SHELL_RERUN_CMD='test -f pass.test.js' kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 0 ] && ok "#9713 the shell part runs in the cut's repo" || bad "#9713 shell part not run in the repo (rc=$rc): $out"
+# A file that stays red aborts BEFORE the shell part (its 20+ minutes are not spent on a cut that is already lost).
+marker="$WORK/shell-ran"
+if out="$(KOSMOS_SHELL_RERUN_CMD="touch $marker" kosmos_isolation_rerun_verdict "$log_fail" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && [ ! -e "$marker" ] && ok "#9713 a node file red alone aborts without running the shell part" \
+  || bad "#9713 shell part ran after a real node red (rc=$rc, marker $( [ -e "$marker" ] && echo present || echo absent))"
+# The whole-gate path (node named no file) already re-runs the shell part inside yarn test; it does not run it twice.
+if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_CMD=true KOSMOS_SHELL_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 0 ] && ok "#9713 the whole-gate path does not run the shell part separately" || bad "#9713 whole-gate path ran the shell part (rc=$rc): $out"
+# KOSMOS_SUITE_RERUN_MAX is the attempt budget: red then green dismisses with 2 attempts, aborts with 1.
+sflip="$WORK/shell-flip.sh"; scount="$WORK/shell-flip.count"
+printf '%s\n' "n=\$(cat \"$scount\" 2>/dev/null || echo 0); n=\$((n + 1)); echo \"\$n\" > \"$scount\"; [ \"\$n\" -ge 2 ]" > "$sflip"
+: > "$scount"
+if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=2 KOSMOS_SHELL_RERUN_CMD="sh $sflip" kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 0 ] && case "$out" in *"green on attempt 2/2"*) true ;; *) false ;; esac \
+  && ok "#9713 KOSMOS_SUITE_RERUN_MAX=2 gives the shell part a second attempt" || bad "#9713 second attempt not taken (rc=$rc): $out"
+: > "$scount"
+if out="$(env -u KOSMOS_SUITE_RERUN_MAX KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SHELL_RERUN_CMD="sh $sflip" bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_pass" "$WORK")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && case "$out" in *"KOSMOS_SUITE_RERUN_MAX=3"*) true ;; *) false ;; esac \
+  && ok "#9713 the default budget is one attempt, and the abort names the override" || bad "#9713 default budget wrong (rc=$rc): $out"
+# The DEFAULT command (no seam) runs run-tests.sh in the repo with only the shell part asked for, said on purpose.
+stub="$WORK/stub"; mkdir -p "$stub/tools"; cp "$WORK/pass.test.js" "$stub/pass.test.js"
+printf '%s\n' 'echo "${KOSMOS_TEST_PART:-unset} ${KOSMOS_TEST_PART_LOCAL:-unset} $#" > "$(dirname "$0")/../seen"' > "$stub/tools/run-tests.sh"
+log_stub="$WORK/log-stub"; report "$log_stub" 1 0 stub/pass.test.js
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 0 ] && [ "$(cat "$stub/seen" 2>/dev/null)" = "shell 1 0" ] \
+  && ok "#9713 the default shell-part command is run-tests.sh with KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1, no arguments" \
+  || bad "#9713 default command wrong (rc=$rc, saw [$(cat "$stub/seen" 2>/dev/null)]): $out"
+# Errexit-safe: under release.sh's set -euo pipefail a red shell part returns 1, it does not kill the caller.
+export log_pass
+eset5_out="$(KOSMOS_SHELL_RERUN_CMD=false bash -c 'set -euo pipefail; . "$REPO/tools/lib/cut-rerun-guard.sh"; if kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1; then echo V=0; else echo V=1; fi' 2>&1)"
+case "$eset5_out" in *"V=1"*) ok "#9713 a red shell part returns 1 under set -euo pipefail" ;; *) bad "#9713 errexit: $eset5_out" ;; esac
+
 # --- #5932: release.sh refuses a cut with the rerun seam exported, before the bump (step 2) ---
 R="$REPO/tools/release.sh"
 # Anchored on the guard's if line in ANY expansion form, so a mutant that weakens the test (+x to :+x) is still found
@@ -339,6 +387,24 @@ out="$(env -u KOSMOS_SUITE_RERUN_CMD bash -c "$G5932_SRC" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "#5932 a clean environment passes (control)" || bad "#5932 refused a clean env (rc=$rc): $out"
 else
   bad "#5932 no guard line to extract; its four behaviour arms were skipped"
+fi
+
+# --- kosmos#9713: release.sh refuses KOSMOS_SHELL_RERUN_CMD the same way, before the bump ---
+g9713="$(grep -n '^if \[ -n "\${KOSMOS_SHELL_RERUN_CMD[^}]*}" \]; then$' "$R" | head -1 | cut -d: -f1)"
+[ -n "$g9713" ] && [ -n "$bump" ] && [ "$g9713" -lt "$bump" ] \
+  && ok "#9713 release.sh refuses KOSMOS_SHELL_RERUN_CMD before the bump ($g9713 < $bump)" \
+  || bad "#9713 guard missing or misplaced (guard=$g9713 bump=$bump)"
+if [ -n "$g9713" ]; then
+G9713_SRC="$(sed -n "${g9713},\$p" "$R" | sed '/^fi$/q')"
+out="$(KOSMOS_SHELL_RERUN_CMD=true bash -c "$G9713_SRC" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && case "$out" in *"KOSMOS_SHELL_RERUN_CMD is set"*) true ;; *) false ;; esac \
+  && ok "#9713 an exported KOSMOS_SHELL_RERUN_CMD=true refuses the cut" || bad "#9713 not refused (rc=$rc): $out"
+out="$(KOSMOS_SHELL_RERUN_CMD= bash -c "$G9713_SRC" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && ok "#9713 an EMPTY export refuses too" || bad "#9713 an empty export passed (rc=$rc): $out"
+out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c "$G9713_SRC" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "#9713 a clean environment passes (control)" || bad "#9713 refused a clean env (rc=$rc): $out"
+else
+  bad "#9713 no guard line to extract; its behaviour arms were skipped"
 fi
 
 echo ""

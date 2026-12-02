@@ -863,6 +863,11 @@ done
 if [ -n "${KOSMOS_SUITE_RERUN_CMD+x}" ]; then
   echo "KOSMOS_SUITE_RERUN_CMD is set in this shell (even an empty value counts). A cut's contention rerun always runs the real suite (#5932): unset it and run again."; exit 1
 fi
+# kosmos#9713: KOSMOS_SHELL_RERUN_CMD is the same kind of seam for the shell-part run that follows a dismissed node
+# red. A green from it lets the cut go on with test:shell never run, so it is refused the same way.
+if [ -n "${KOSMOS_SHELL_RERUN_CMD+x}" ]; then
+  echo "KOSMOS_SHELL_RERUN_CMD is set in this shell (even an empty value counts). A cut runs the real shell part after a dismissed node red (#9713): unset it and run again."; exit 1
+fi
 # #5934: run-tests.sh runs only the node or shell part when KOSMOS_TEST_PART says so, honoured outside CI only with
 # KOSMOS_TEST_PART_LOCAL=1 (#4317). Step 3's `yarn test` inherits this shell, so both left exported (or KOSMOS_TEST_PART
 # alone beside a leftover GITHUB_ACTIONS=true) would let a cut pass on half a suite, said only on stderr in a log
@@ -1322,7 +1327,7 @@ if [ "$_suite_exit" -ne 0 ]; then
     echo "the suite is genuinely red: a failing file (or the whole gate) stayed red when re-run alone, or the failure could not be isolated. Aborting the cut. Full output: $_suite_log"
     exit 1
   fi
-  echo "the suite red was CONTENTION, not the change: every failing file (or the whole gate) passed when re-run alone. Continuing the cut (#2006)."
+  echo "the suite red was CONTENTION, not the change: every failing file passed alone and the shell part was then green (#9713), or the whole gate passed alone. Continuing the cut (#2006)."
 fi
 rm -f "$_suite_log" "$_suite_log.failures.json"
 
