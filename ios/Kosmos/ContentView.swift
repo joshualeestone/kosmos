@@ -194,6 +194,25 @@ struct ContentView: View {
         Board.AllowRow(name: "Studio Mac", address: "studio.kosmosplus.com", state: .waiting),
         Board.AllowRow(name: "Attic", address: "attic.kosmosplus.com", state: .offline),
     ]
+    /// kosmos#9670 slice 3: KOSMOS_SAMPLE_COMPUTERS=1 (a Debug build only): Settings' computer list without Kosmos+:
+    /// one allowed, one not asked yet, one offline, one that said no. Ask turns that row to asking.
+    @State private var sampleComputerRows: [Board.AllowRow] = [
+        Board.AllowRow(name: "Annex", address: "annex.kosmosplus.com", state: .saidNo),
+        Board.AllowRow(name: "Attic", address: "attic.kosmosplus.com", state: .offline),
+        Board.AllowRow(name: "Studio Mac", address: "studio.kosmosplus.com", state: .waiting),
+        Board.AllowRow(name: "tmnt", address: "tmnt.kosmosplus.com", state: .allowed),
+    ]
+    private var sampleComputers: [Board.AllowRow]? {
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_COMPUTERS"] == "1" ? sampleComputerRows : nil
+        #else
+        return nil
+        #endif
+    }
+    private func sampleAsk(_ address: String) {
+        sampleComputerRows = sampleComputerRows.map { var r = $0; if r.address == address { r.state = .asking }; return r }
+    }
+
     private var sampleAllowList: AllowList? {
         #if DEBUG
         // deniedlist: the same list on a sign-in refused before and asked again (SignInView's .denied(asking: true)).
@@ -849,7 +868,13 @@ struct ContentView: View {
                 return SessionKeychain.live.load() == fresh
             }, accountGeneration: pushManager.accountChanges,
             youName: youName, youPicture: youPicture,
-            openAgent: { target in pushManager.agentToOpen = target })
+            openAgent: { target in pushManager.agentToOpen = target },
+            // kosmos#9670 slice 3: each computer and whether it allowed this iPhone, with Ask on one that has not.
+            computers: sampleComputers ?? Board.settingsAllowRows(board.macs, asked: board.allowRows),
+            allowCode: sampleComputers == nil ? board.allowCode : "QR-RX",
+            askComputer: { address in
+                if sampleComputers != nil { sampleAsk(address) } else { board.askOne(address) }
+            })
         } else {
             webBoard(which)
         }

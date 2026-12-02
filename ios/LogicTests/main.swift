@@ -897,6 +897,38 @@ do {
         }
         check(Board.allowAskingLine("tmnt") == "Press Allow on tmnt.", "the asking row names the computer to press Allow on")
     }
+    // kosmos#9670 slice 3: Settings, Kosmos+ lists each computer and whether it allowed this iPhone, with Ask on one that has not.
+    do {
+        let parsed = Board.parseMacs(Data(#"{"macs":[{"name":"A","address":"a.kosmosplus.com","this_device":"acked"},{"name":"B","address":"b.kosmosplus.com","this_device":"held"},{"name":"C","address":"c.kosmosplus.com"}]}"#.utf8)) ?? []
+        check(parsed.map(\.allowedThisDevice) == [true, false, false], "only this_device \"acked\" reads as allowed: held and absent are not")
+        let ok = Board.Mac(name: "tmnt", address: "tmnt.kosmosplus.com", usable: true, allowedThisDevice: true)
+        let fresh = Board.Mac(name: "Studio", address: "studio.kosmosplus.com", usable: true)
+        let away = Board.Mac(name: "attic", address: "attic.kosmosplus.com", usable: true, connected: false)
+        let no = Board.Mac(name: "Annex", address: "annex.kosmosplus.com", usable: true, refusedThisDevice: true)
+        let gone = Board.Mac(name: "Old", address: "old.kosmosplus.com", usable: false)
+        var rows = Board.settingsAllowRows([ok, fresh, away, no, gone], asked: [])
+        check(rows.map(\.name) == ["Annex", "attic", "Studio", "tmnt"], "every usable computer, by name; an unusable one is not listed")
+        check(rows.map(\.state) == [.saidNo, .offline, .waiting, .allowed], "Kosmos+'s own answer is where each row starts")
+        check(rows.map { Board.settingsCanAsk($0, in: rows) } == [true, false, true, false],
+              "Ask on one not allowed (a no included); never on one offline or already allowed")
+        check(Board.settingsAllowWord(.waiting) == "Not allowed yet" && Board.settingsAllowWord(.waiting) != Board.settingsAllowWord(.saidNo),
+              "a computer not asked yet never reads as one that said no")
+        var asked = [Board.AllowRow(name: "Studio", address: "studio.kosmosplus.com", state: .asking)]
+        rows = Board.settingsAllowRows([ok, fresh, away, no], asked: asked)
+        check(rows[2].state == .asking, "a row being asked shows it")
+        check(!rows.contains { Board.settingsCanAsk($0, in: rows) }, "one at a time: no Ask anywhere while one is asked")
+        asked[0].state = .notAnswering
+        rows = Board.settingsAllowRows([ok, fresh, away, no], asked: asked)
+        check(rows[2].state == .notAnswering && Board.settingsCanAsk(rows[2], in: rows), "not answering: Ask again")
+        let stale = [Board.AllowRow(name: "tmnt", address: "tmnt.kosmosplus.com", state: .skipped)]
+        check(Board.settingsAllowRows([ok], asked: stale)[0].state == .allowed, "an allow on Kosmos+ wins over an older ask's state")
+        check(Board.settingsAllowRows([fresh], asked: [Board.AllowRow(name: "Studio", address: "studio.kosmosplus.com", state: .allowed)])[0].state == .allowed,
+              "an allow from the ask shows before the list is read again")
+        let all: [Board.AllowState] = [.waiting, .asking, .allowed, .offline, .notAnswering, .skipped, .saidNo]
+        for w in all.map(Board.settingsAllowWord) + [Board.settingsAllowFooter] {
+            check(!w.contains("\u{2014}") && !w.contains("\u{2013}") && !w.contains(" - "), "no dash in Settings' computer words: \(w)")
+        }
+    }
     let refused = #"{"macs":[{"address":"new.kosmosplus.com","last_seen":900,"this_device":"denied"},{"address":"old.kosmosplus.com","last_seen":100}]}"#
     check(Board.pickMac(Board.parseMacs(Data(refused.utf8)) ?? [], remembered: nil)?.address == "old.kosmosplus.com", "a Mac that refused this iPhone is passed over while another can be tried")
     let onlyRefused = #"{"macs":[{"address":"new.kosmosplus.com","last_seen":900,"this_device":"denied"}]}"#
