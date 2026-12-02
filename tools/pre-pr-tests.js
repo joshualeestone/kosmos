@@ -8,7 +8,8 @@
  *      require it, when there are at most MAX_REQUIRERS of those (a module half the suite requires is CI's);
  *   4. when it changes web/, the page tests (web*.test.js) that start nothing, except the slow ones (WEB_SLOW);
  *   5. kosmos#9657: for a changed file in ANY folder, the tests whose text names it by its whole file name (8+ characters,
- *      with a dot), at most MAX_REQUIRERS; for a web/ file, not those that start something or are slow, as in 4.
+ *      with a dot), and also its folder's name when another tracked file has the same name; at most MAX_REQUIRERS for
+ *      one file and MAX_READERS in all; for a web/ file, not those that start something or are slow, as in 4.
  * A test a limit or the web/ rule leaves out, and not chosen another way, is NAMED in the notes ("LEFT TO CI"), never
  * dropped silently.
  *
@@ -23,6 +24,7 @@ const cp = require('node:child_process');
 const ROOT = path.join(__dirname, '..');
 const GUARDS = path.join(__dirname, 'pre-pr-guards.txt');
 const MAX_REQUIRERS = 40;
+const MAX_READERS = 3 * MAX_REQUIRERS;   // kosmos#9657: rule 5's tests in all, so a wide branch is not most of the suite
 // Measured 2026-11-30: these took 200 of the 284 seconds of all 479 page tests; without them 456 ran in 82 s.
 const WEB_SLOW = /^web\.(org|newlook)/;
 const WEB_STARTS = /playwright|chromium|child_process|createServer|require\('\.\/server'\)/;
@@ -46,7 +48,7 @@ function moduleName(file) {
 }
 
 /** `tests`: every test file's path. `read(path)`: its text. Returns { files, notes }. */
-function choose({ changed, tests, guardList, read: readFile }) {
+function choose({ changed, tests, guardList, read: readFile, tracked = [] }) {
   const cache = new Map();   // each test file is read once, however many changed files ask
   const read = (t) => { if (!cache.has(t)) cache.set(t, readFile(t)); return cache.get(t); };
   const all = new Set(tests);
@@ -57,6 +59,9 @@ function choose({ changed, tests, guardList, read: readFile }) {
   notes.push('changed test files: ' + own.length);
   const over = new Map();   // kosmos#9657: file -> the tests a limit or the web/ rule left out, listed once all is chosen
   const leave = (file, list) => { if (list.length) over.set(file, new Set([...(over.get(file) || []), ...list])); };
+  const sameName = new Map();   // file name -> how many tracked files carry it
+  for (const t of tracked) sameName.set(path.basename(t), (sameName.get(path.basename(t)) || 0) + 1);
+  let readerBudget = MAX_READERS;
   for (const file of changed) {
     const name = moduleName(file);
     let named = []; let requirers = []; let use = [];
@@ -70,12 +75,15 @@ function choose({ changed, tests, guardList, read: readFile }) {
       if (use.length !== requirers.length) leave(file, requirers);
     }
     // kosmos#9657: the tests whose text names the file (they read it, run it or build from it), for any folder.
-    const found = readersOf(file, all, tests, read);
-    const webOk = (t) => !WEB_SLOW.test(path.basename(t)) && !WEB_STARTS.test(read(t));
+    const found = readersOf(file, all, tests, read, (sameName.get(path.basename(file)) || 0) > 1);
+    const webOk = (t) => !WEB_SLOW.test(t) && !WEB_STARTS.test(read(t));
     const readers = file.startsWith('web/') ? found.filter(webOk) : found;   // a page change starts nothing, as in 4
     leave(file, found.filter((t) => !readers.includes(t)));
-    const useReaders = readers.length <= MAX_REQUIRERS ? readers : [];
+    let useReaders = readers.length <= MAX_REQUIRERS ? readers : [];
     if (useReaders.length !== readers.length) leave(file, readers);
+    const fresh = useReaders.filter((t) => !picked.has(t));
+    if (fresh.length > readerBudget) { leave(file, fresh.slice(readerBudget)); useReaders = useReaders.filter((t) => !fresh.slice(readerBudget).includes(t)); }
+    readerBudget = Math.max(0, readerBudget - fresh.length);
     if (!name && !found.length) { if (!all.has(file) && !file.startsWith('web/') && !file.startsWith('.claude/')) notes.push(file + ': no tests chosen'); continue; }
     const chosen = new Set([...named, ...use, ...useReaders]);
     for (const t of chosen) picked.add(t);
@@ -90,20 +98,23 @@ function choose({ changed, tests, guardList, read: readFile }) {
   // kosmos#9657: a limit never drops a test silently. Each one it left out, and not chosen another way, is named here.
   for (const [file, list] of over) {
     const left = [...list].filter((t) => !picked.has(t)).sort();
-    if (left.length) notes.push(file + ': LEFT TO CI (over the limit of ' + MAX_REQUIRERS + ', or a page test that starts something), ' + left.length + ' tests: ' + left.join(' '));
+    if (left.length) notes.push(file + ': LEFT TO CI (over a limit, ' + MAX_REQUIRERS + ' a file or ' + MAX_READERS + ' named in all, or a page test that starts something), ' + left.length + ' tests: ' + left.join(' '));
   }
   return { files: [...picked].sort(), notes };
 }
 
 /** kosmos#9657: the tests whose text names a changed file by its file name, "KosmosApp.swift" or "kosmos-report-hook.sh",
- *  as a whole name (not inside a longer one). Not for a test file (it runs itself), .claude/, or a name under 8 characters
- *  or without a dot, which is a word in too many tests. */
-function readersOf(file, all, tests, read) {
+ *  as a whole name (not inside a longer one). When `shared` (another tracked file has this name), the test must also
+ *  name the file's folder ("room" for ios/LogicTests/room/main.swift). Not for a test file still in the tree (it runs
+ *  itself; a deleted one is searched for), .claude/, or a name under 8 characters or without a dot. */
+function readersOf(file, all, tests, read, shared = false) {
   const base = path.basename(file);
   if (all.has(file) || file.startsWith('.claude/') || base.length < 8 || !base.includes('.')) return [];
   // A following "." ends the name when no word character comes after it ("see KosmosApp.swift." in prose).
   const re = new RegExp('(?:^|[^\\w.-])' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-]|\\.\\w)');
-  return tests.filter((t) => re.test(read(t)));
+  const dir = path.basename(path.dirname(file));
+  const inDir = shared && dir !== '.' ? new RegExp('(?:^|[^\\w.-])' + dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-]|\\.\\w)') : null;
+  return tests.filter((t) => re.test(read(t)) && (!inDir || inDir.test(read(t))));
 }
 
 function allTests(root) { return git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '*.test.js']).split('\0').filter((f) => f && fs.existsSync(path.join(root, f))); }
@@ -112,10 +123,11 @@ function main() {
   const guardList = guards(fs.readFileSync(GUARDS, 'utf8'));
   if (process.argv[2] === '--shell') { process.stdout.write(guardList.filter((f) => f.endsWith('.sh')).map((f) => f + '\n').join('')); return; }
   if (process.argv[2] === '--parse') { process.stdout.write(changedFiles(ROOT).filter((f) => f.endsWith('.sh') && fs.existsSync(path.join(ROOT, f))).map((f) => f + '\n').join('')); return; }
-  const r = choose({ changed: changedFiles(ROOT), tests: allTests(ROOT), guardList, read: (f) => fs.readFileSync(path.join(ROOT, f), 'utf8') });
+  const tracked = git(ROOT, ['ls-files', '-z']).split('\0').filter(Boolean);
+  const r = choose({ changed: changedFiles(ROOT), tests: allTests(ROOT), guardList, read: (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), tracked });
   for (const n of r.notes) console.error('pre-pr: ' + n);
   process.stdout.write(r.files.join('\n') + '\n');
 }
 
-module.exports = { guards, moduleName, choose, readersOf, changedFiles, allTests, MAX_REQUIRERS };
+module.exports = { guards, moduleName, choose, readersOf, changedFiles, allTests, MAX_REQUIRERS, MAX_READERS };
 if (require.main === module) main();
