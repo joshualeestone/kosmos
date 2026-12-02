@@ -74,12 +74,17 @@ function chk(ok, label, extra) {
 /* kosmos#9695: the loading cover (#boot-cover) lies over the whole board until boot lifts it, and on a slow
    runner the nav is already visible underneath. Nobody can click through the cover, so every arm measures once
    it is hidden or gone; if it never lifts, that is the red, named.
-   Every run logs when the cover cleared (ms since the page's navigation began), so a slow runner shows whether
-   a real slow computer would get a cover that eats taps. */
+   Every run logs when the page's own poll first saw the cover gone (ms since its navigation began, within one
+   animation frame), so a slow runner shows whether a real slow computer would get a cover that eats taps. */
 async function coverLifted(page, where) {
   try {
-    await page.waitForFunction(() => { const c = document.getElementById('boot-cover'); return !c || c.hidden; }, null, { timeout: 20000 });
-    const ms = await page.evaluate(() => Math.round(performance.now()));
+    await page.waitForFunction(() => {
+      const c = document.getElementById('boot-cover');
+      const gone = !c || c.hidden;
+      if (gone && window.__coverGoneAt === undefined) window.__coverGoneAt = performance.now();
+      return gone;
+    }, null, { timeout: 20000 });
+    const ms = await page.evaluate(() => Math.round(window.__coverGoneAt));
     console.log(`COVER ${where}: #boot-cover cleared by ${ms}ms after navigation`);
   } catch (e) {
     chk(false, `${where}: the boot cover never cleared (#boot-cover still up after 20s)`, String((e && e.message) || e).slice(0, 160));
@@ -382,6 +387,7 @@ async function coverLifted(page, where) {
           });
           await page.goto(URL + '/?tab=projects');
           await page.waitForSelector('#userpop-settings', { state: 'attached', timeout: 20000 });
+          await coverLifted(page, engineName + ' /?tab=projects');
           /* #5018: the Settings link opens in place only once the layout is applied (userpopSettingsGo keys on
              body.consolidated); clicked before that, on a slow CI runner, it took the tab-view path and the pills
              never showed. Wait for the same class the handler reads, so the click always means the consolidated one. */
