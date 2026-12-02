@@ -295,18 +295,28 @@ test('#9735 a release that told one project and was refused in another tries the
   assert.match(asked[2], /other-room/);
 }));
 
-test('#9735 a kept post says it waits until the next local midnight, and its age for the stale rule counts from then', () => withBoard((board) => {
+test('#9735 the person\'s own post, refused for a limit-paused swarm, notes the older posts it took out and put back', () => withBoard((board) => {
+  roomhold.hold('april', PROJECT, roomhold.addressedId('m0'));
+  assert.deepEqual(roomhold.pausedProjects('april'), [], 'the fixture starts with a note');
   arm();
-  const before = new Date();
-  const sent = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@april please check the lease' }, roster(board, 'limit'), MEMBERS);
-  const midnight = new Date(before); midnight.setHours(24, 0, 0, 0);
-  assert.equal(sent.heldUntil && sent.heldUntil.april, midnight.toISOString(), 'the sender was not told when: ' + JSON.stringify(sent.heldUntil));
-  const row = messages.readLog().find((r) => r && r.id === sent.id);
-  assert.equal(row.heldUntil.april, midnight.toISOString(), 'not on the post\'s row');
-  // Two hours before the resume, a post made twenty hours earlier is not stale for april.
-  const at = midnight.getTime() - 2 * 3600e3;
-  const old = { ...row, at: new Date(midnight.getTime() - 22 * 3600e3).toISOString() };
-  assert.equal(messages.staleHeld(PROJECT, [sent.id], [old], at, 'april').has(sent.id), false, 'dropped before the swarm came back');
-  const bare = { ...old }; delete bare.heldUntil;
-  assert.equal(messages.staleHeld(PROJECT, [sent.id], [bare], at, 'april').has(sent.id), true, 'CONTROL: without heldUntil the same post is stale');
+  const own = messages.sendPost({ operator: true, project: PROJECT, text: '@april please check the lease' }, roster(board, 'limit'), MEMBERS);
+  assert.equal(own.outcomes.april, chat.DELIVERY.COULD_NOT);
+  assert.ok(roomhold.heldIn('april', PROJECT).includes(roomhold.addressedId('m0')), 'the older post was not put back');
+  assert.deepEqual(roomhold.pausedProjects('april'), [PROJECT], 'the older post was put back with no note');
+  // CONTROL: the same refusal for a member that is not limit-paused notes nothing.
+  roomhold.forget('april');
+  roomhold.hold('april', PROJECT, roomhold.addressedId('m0'));
+  messages.sendPost({ operator: true, project: PROJECT, text: '@april please check the lease' }, roster(board, 'stopped'), MEMBERS);
+  assert.deepEqual(roomhold.pausedProjects('april'), []);
+}));
+
+test('#9735 a switched-on Claude swarm with text in its input box is not flushed', () => withBoard(async (board) => {
+  roomhold.hold('april', PROJECT, roomhold.addressedId('m9'));
+  roomhold.notePaused('april', PROJECT, 'm9');
+  const tmux = arm();
+  const on = roster(board, null);
+  assert.deepEqual(await roomhold.flushReleased(on, { ...flushDeps(on), boxEmpty: () => false }), [], 'flushed over text in the box');
+  assert.deepEqual(tmux.pastedTo('april'), []);
+  const done = await roomhold.flushReleased(on, { ...flushDeps(on), boxEmpty: () => true });
+  assert.deepEqual(done.map((d) => [d.name, d.why]), [['april', 'paused']], 'CONTROL: an empty box is flushed');
 }));
