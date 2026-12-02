@@ -275,7 +275,9 @@ test('#6668 a run whose watchdog could not start says the per-file limit was off
     let writable = true;
     try { fs.writeFileSync(path.join(ro, 'probe'), ''); fs.rmSync(path.join(ro, 'probe')); } catch { writable = false; }
     if (writable) { t.skip('the 0555 directory is still writable for this user, so the flag file cannot be refused here'); return; }
-    const r = run(['--only', RED], { TMPDIR: ro, KOSMOS_TEST_FILE_TIMEOUT_S: '' });
+    /* kosmos#9636: off here, whatever the calling run set. With it on, the runner needs a per-run temp dir in this
+       read-only TMPDIR and stops before the watchdog, so this arm would test the cut home's refusal, not the watchdog. */
+    const r = run(['--only', RED], { TMPDIR: ro, KOSMOS_TEST_FILE_TIMEOUT_S: '', KOSMOS_TEST_CUT_HOME: '0' });
     assert.notEqual(r.code, 0, r.out.slice(-800));
     assert.match(r.out, /could not make the file watchdog's flag file/, 'the watchdog started anyway, so this arm tested nothing: ' + r.out.slice(-800));
     assert.match(r.out, /Limits this run: per-file limit: off \(the watchdog could not start\), per-test limit \d+ ms/);
