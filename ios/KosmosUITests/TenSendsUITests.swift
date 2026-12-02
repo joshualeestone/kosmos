@@ -22,6 +22,8 @@ final class TenSendsUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
         Thread.sleep(forTimeInterval: 1.5)   // the keyboard's own move has finished
         let send = app.buttons["composer-send"]
+        let list = app.collectionViews["chat-list-uikit"]
+        XCTAssertTrue(list.waitForExistence(timeout: 10), "the UIKit list was not found")
         for i in 1...10 {
             // Distinct words per send: "Send 1 here" never matches inside "Send 10 here".
             let words = "Send \(i) here"
@@ -30,10 +32,25 @@ final class TenSendsUITests: XCTestCase {
             send.tap()
             let mine = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             XCTAssertTrue(mine.waitForExistence(timeout: 10), "send \(i): the sent message never appeared")
-            XCTAssertTrue(mine.isHittable, "send \(i): the sent message is not on screen")
+            let shown = onScreen(mine, list, box)
+            XCTAssertTrue(shown.0, "send \(i): the sent message is not on screen: \(shown.1)")
             Thread.sleep(forTimeInterval: 2)   // past the sample's 1 s answer and the read after it
-            XCTAssertTrue(mine.exists && mine.isHittable, "send \(i): the sent message left the screen as the send settled")
+            let settled = onScreen(mine, list, box)
+            XCTAssertTrue(settled.0, "send \(i): the sent message left the screen as the send settled: \(settled.1)")
         }
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "ten-sends-uikit"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    /// On screen by position, not isHittable. CI (iOS 26.5, run 46773264334) threw "Failed to determine hittability ...
+    /// Activation point invalid" on the newest bubble while its own hierarchy showed it whole and inside the list, at send 3
+    /// on one try and send 9 on the other: the hit test raced the row growing its time line (40.3 to 57.7 tall). The question
+    /// here is whether the message is drawn where the person looks: a real, non-empty frame inside the list's visible band
+    /// and above the message box. A blank (no row, or a row with no size) fails both halves.
+    private func onScreen(_ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
+        guard el.exists else { return (false, "gone") }
+        let f = el.frame, band = list.frame
+        let bottom = min(band.maxY, box.frame.minY)
+        let ok = f.width > 1 && f.height > 1 && f.minY >= band.minY - 1 && f.maxY <= bottom + 1
+        return (ok, "\(f), visible band \(band.minY) to \(bottom)")
     }
 }
