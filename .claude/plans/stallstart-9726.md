@@ -25,8 +25,9 @@ The sample's report now also carries:
 - moves (scrollViewDidScroll calls while watched, the list's own included), up (the highest point reached above y0)
   content2 (the content height at the report) and onscreen2 (whether this list is still on screen then).
 
-The next sighting then names its cause: moves 0 means the scroll never started; moves above 0 with up above 0 and moved
-0 means something undid it; content2 different from content means the ask raced the layout; onscreen2 false means the list was made again and
+The next sighting then names its cause: moves 0 means the scroll never started (moves above 0 alone does not prove it
+did, since layout moves count too); up above 0 with moved 0 means something undid a move up, and a negative up means
+the list only went down; content2 different from content means the ask raced the layout; onscreen2 false means the list was made again and
 this one reported off screen. target is computed as the animated modes compute theirs, just before the ask (which
 moves nothing), so it applies to those modes only. The fields come before "newest shown" and "from the end", which stay last
 (A11yScrollUITests asserts the last word, and UIKitListArm reads "newest shown true"). The test looks words up by key,
