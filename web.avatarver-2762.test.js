@@ -5,7 +5,7 @@
  * 🔑 THE DEFECT. A renderer painted through an identical-HTML repaint skip
  * (`setLive`: `if (el.__lastLive === html) return`) never recreates its <img>, so a
  * BARE `/api/agent/<name>/avatar` keeps the OLD picture after a profile-image update.
- * The route is `no-store`, so the fix is only to make the markup differ: `?v=` the
+ * The route was `no-store` (since kosmos#9672 a current-version ask may be kept), so the fix is only to make the markup differ: `?v=` the
  * avatar version. #2698 fixed the org chart; #2762 was the same bug on three project
  * surfaces, found separately months later; `pjRoomRow` is the same bug again and is
  * carded (#2770).
@@ -171,11 +171,12 @@ test('kosmos#9672 review 1: the poll redraws the agent page picture when its key
   assert.match(t, /__avKey !== avatarKey\(fresh\)\) renderAvatar\(fresh\)/,
     'tick no longer redraws the agent page picture when the card carries a new one: a save whose own poll failed keeps '
     + 'showing the old picture until the page is reopened');
-  /* review 3: only the newest answered poll may redraw it, or a poll sent before a save that lands after it puts the old
-     picture back (from the browser's cache, since that address was kept). */
+  /* review 2: not while a swarm cluster stands in for the picture. */
   assert.match(t, /\(!dsw \|\| dsw\.hidden\) && dimg\.__avKey !== avatarKey\(fresh\)/,
     'the picture redraw in tick no longer stands aside while a swarm cluster shows: renderAvatar would redraw the '
     + 'cluster at 88 px while it is laid out at width 0, which renderAvatarSwarmOnly avoids (#718)');
+  /* review 3: only the newest answered poll may redraw it, or a poll sent before a save that lands after it puts the old
+     picture back (from the browser's cache, since that address was kept). */
   assert.match(t, /if \(fresh && !\(tick\.answeredSeq > pollSeq\)\) \{[^}]*renderAvatar\(fresh\)/,
     'the picture redraw in tick is no longer limited to the newest answered poll: a late, older poll can redraw the '
     + 'picture from before a save or a remove');

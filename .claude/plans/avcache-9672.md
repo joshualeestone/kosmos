@@ -70,3 +70,14 @@ the emulation reloads on localhost, not through the tunnel's origin.
   cache, costing a fetch). Server test arm sets a whole-second time with utimes and expects no-store (red without the
   rule, measured); the kept-answer fixtures save until the time has milliseconds, so they cannot flake 1 in 1000.
 - Not taken: the hook also runs with the agent page closed (CURRENT stays set): one fetch per actual picture change.
+
+## Review 5 (blind, whole branch, 20:52): no blockers, one warning
+- WARNING FIXED (caused by review 4's rule): render-avatar-4038.js required the page picture to be cached, but a save
+  landing on a whole second is no-store by design, so the check went red 1 run in 1000 on correct code. It now expects
+  NOT kept in exactly that case (and says so in the line).
+- Nit FIXED: the cache control now fetches the same picture at its unversioned (no-store) address and shows it is not
+  kept, instead of probing an address never requested.
+- Nit FIXED: stale header line and a misplaced comment in web.avatarver-2762.test.js.
+- Not taken: a remove whose own poll fails keeps the removed picture (from cache) beside "Picture removed." until the
+  next poll that answers (seconds; main showed a broken image instead). LAST is written by late polls too (predates
+  this branch; one poll cycle).
