@@ -98,7 +98,12 @@ test('kosmos#9574: any other xcrun call goes straight through', { skip: NO_BASH 
 
 test('kosmos#9574: every logic-test runner sources the helper before it builds, and the helper is outside what check-logic-onone reads', () => {
   const runners = fs.readdirSync(LOGIC).filter((f) => /^run.*\.sh$/.test(f));
-  assert.ok(runners.length >= 30, 'found only ' + runners.length + ' runners; a moved folder looks like this');
+  // kosmos#9730: not a fixed floor (deleting a runner on purpose broke one), but the same set CI runs: a moved folder finds
+  // none of the runners the workflow names, and a runner deleted on purpose has to leave the workflow too.
+  const ci = [...new Set([...fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'ios.yml'), 'utf8')
+    .matchAll(/LogicTests\/(run[a-z0-9-]*\.sh)/g)].map((m) => m[1]))].sort();
+  assert.ok(ci.length > 0, 'the iOS workflow names no logic-test runner; its path or its form moved');
+  assert.deepEqual([...runners].sort(), ci, 'the runners in ios/LogicTests are not the ones the iOS workflow runs; a moved folder looks like this');
   for (const f of runners) {
     const src = fs.readFileSync(path.join(LOGIC, f), 'utf8');
     const at = src.indexOf('. "$here/../../tools/ios-logic-build-cache.sh"');
