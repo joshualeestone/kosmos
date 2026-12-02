@@ -92,6 +92,14 @@ check(resent == U.termsMoved && !r.agreed && r.askedAgain && r.version == "2031-
 check(r.started(named: "2032-01-01") == nil && !r.agreed && r.version == "2032-01-01", "moved again while unticked: the newest, no second sentence")
 r.agreed = true
 check(r.askedAgain, "ticked again after a move: the box stays shown, so the tick can be taken back")
+// An older Kosmos+ at the first start (none named: this app's own version), a newer one at the resend.
+var o = U.Agreement(); o.agreed = true
+check(o.started(named: nil) == nil && o.agreed && o.version == U.termsVersion, "the first start names none: this app's own version")
+check(o.started(named: "2031-05-06") == U.termsMoved && !o.agreed && o.version == "2031-05-06",
+      "a resend naming a newer version straight after none: unticked and asked again")
+var o2 = U.Agreement(); o2.agreed = true
+_ = o2.started(named: nil)
+check(o2.started(named: U.termsVersion) == nil && o2.agreed, "a resend naming the same version as this app's own: nothing moved")
 check(U.next(after: .answer(.refused(message: nil, proofRefused: true)), email: e).step == .web(reason: SignIn.webForKey),
       "a refused key goes to the web page, as on sign-in")
 check(U.next(after: .answer(.second(kind: "sms", challenge: "c", sentTo: "x")), email: e).step == .second(email: e, kind: "sms", challenge: "c", sentTo: "x"),
