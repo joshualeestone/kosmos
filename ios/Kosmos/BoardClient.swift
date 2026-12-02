@@ -1515,10 +1515,14 @@ final class BoardClient: ObservableObject {
     // started again if it was running, under whoever is signed in now.
     func accountChanged(why: String) {
         let running = loop != nil
+        // kosmos#9670 review iteration 3: the sign-in that started the Allow list changes the account itself, just after;
+        // the list is asked again under it, as the run is, or nothing would knock at all.
+        let listing = allowRun != nil && allowRunIsList
         stop()
         forget(why: why)
         inviteStep = nil; inviteStepOf = nil; inviteStepAskedOf = nil   // kosmos#6255: the last account's link must not stay up
         if running { start() }
+        if listing { allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil; askEachComputer() }
     }
 
     // Who the chats belong to (a fingerprint of the Kosmos+ session they were made under).
@@ -2255,10 +2259,13 @@ final class BoardClient: ObservableObject {
     func askEachComputer() {
         guard let session = sessionStore.load() else { return }
         if allowRun != nil && allowRunIsList { return }
+        // Ask again keeps the list on screen, every row waiting, until it is read again (review iteration 3: an empty list
+        // shows the one-computer screen for a moment). A Settings Ask's rows never carry over.
+        let shown = allowRunIsList ? allowRows.map { Board.AllowRow(name: $0.name, address: $0.address, state: .waiting) } : []
         allowRun?.cancel(); allowAsk?.cancel(); allowRunIsList = true
         allowToken += 1
         let token = allowToken, gen = generation
-        allowRows = []; allowCode = nil; allowAsking = nil; allowNoList = false
+        allowRows = shown; allowCode = nil; allowAsking = nil; allowNoList = false
         allowRun = Task { [weak self] in
             await self?.runAllowList(session: session, gen, token)
             if self?.allowToken == token { self?.allowRun = nil }
@@ -2294,7 +2301,7 @@ final class BoardClient: ObservableObject {
     /// The list is over: the computer used last if it allowed, else the first that did, opens and is remembered. With
     /// none allowed nothing is chosen here, and the app opens as it does today: its run asks the computer it picks.
     func finishAllowing() {
-        allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil; allowToken += 1
+        allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil; allowToken += 1; allowNoList = false
         let open = Board.allowOpens(allowRows, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
         // The list's answers end with it: Settings then reads each computer from Kosmos+ (an offline one there now is not
         // left offline).
@@ -2316,7 +2323,11 @@ final class BoardClient: ObservableObject {
             // later (review iteration 2: a tap that shows nothing reads as broken).
             if let only, let mac = macs.first(where: { $0.address == only }) {
                 allowRows = [Board.AllowRow(name: mac.name, address: only, state: .notAnswering)]
-            } else if only == nil { kosmosPlusFailed(status: status, gen) }
+            } else if only == nil {
+                // Review iteration 3: the screen now says Kosmos+ is down, and its own retry is the board's run; the
+                // sign-in watches that run's answers again, as before the list.
+                allowNoList = true; kosmosPlusFailed(status: status, gen)
+            }
             return
         }
         // Settings' Ask (askOne): that computer only.
@@ -2356,7 +2367,13 @@ final class BoardClient: ObservableObject {
             // Review: a start() or stop() in the middle (a return from the lock screen, Continue) ends this run; the row it
             // was asking becomes "not answering", which Settings offers to ask again, never a spinner left for good.
             guard gen == generation else {
-                allowRows = Board.settle(allowRows, address: row.address, as: allowed ? .allowed : .notAnswering); return
+                allowRows = Board.settle(allowRows, address: row.address, as: allowed ? .allowed : .notAnswering)
+                // Review iteration 3: and the rows still waiting, since no run is left to ask them: the list reads done,
+                // with Ask again, never "Waiting" for good.
+                for r in allowRows where r.state == .waiting {
+                    allowRows = Board.settle(Board.settle(allowRows, address: r.address, as: .asking), address: r.address, as: .notAnswering)
+                }
+                return
             }
             allowRows = Board.settle(allowRows, address: row.address, as: allowed ? .allowed : ended)
         }
