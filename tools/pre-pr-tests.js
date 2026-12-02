@@ -49,24 +49,50 @@ function choose({ changed, tests, guardList, read }) {
   const own = changed.filter((f) => all.has(f));
   for (const f of own) picked.add(f);
   notes.push('changed test files: ' + own.length);
+  const over = [];   // kosmos#9657: [file, the tests a limit left out], listed once everything is chosen
   for (const file of changed) {
     const name = moduleName(file);
-    if (!name) { if (!all.has(file) && !file.startsWith('web/') && !file.startsWith('.claude/')) notes.push(file + ': no tests chosen'); continue; }
-    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const byName = new RegExp('(?:^|[.-])' + esc + '(?:[.-]|$)');
-    const named = name.length < 5 ? [] : tests.filter((t) => byName.test(path.basename(t)));   // a short name is a word in other tests' names
-    const needle = new RegExp('require\\([^)]*[\'"`/]' + esc + '(?:\\.js)?[\'"`]\\)');
-    const requirers = file.endsWith('.js') ? tests.filter((t) => needle.test(read(t))) : [];
-    const use = requirers.length <= MAX_REQUIRERS ? requirers : [];
-    for (const t of [...named, ...use]) picked.add(t);
-    notes.push(file + ': ' + new Set([...named, ...use]).size + ' tests' + (use.length === requirers.length ? '' : ' by name; not the ' + requirers.length + ' that require it'));
+    let named = []; let requirers = []; let use = [];
+    if (name) {
+      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const byName = new RegExp('(?:^|[.-])' + esc + '(?:[.-]|$)');
+      named = name.length < 5 ? [] : tests.filter((t) => byName.test(path.basename(t)));   // a short name is a word in other tests' names
+      const needle = new RegExp('require\\([^)]*[\'"`/]' + esc + '(?:\\.js)?[\'"`]\\)');
+      requirers = file.endsWith('.js') ? tests.filter((t) => needle.test(read(t))) : [];
+      use = requirers.length <= MAX_REQUIRERS ? requirers : [];
+      if (use.length !== requirers.length) over.push([file, requirers]);
+    }
+    // kosmos#9657: the tests whose text names the file (they read it, run it or build from it), for any folder.
+    const readers = readersOf(file, all, tests, read);
+    const useReaders = readers.length <= MAX_REQUIRERS ? readers : [];
+    if (useReaders.length !== readers.length) over.push([file, readers]);
+    if (!name && !readers.length) { if (!all.has(file) && !file.startsWith('web/') && !file.startsWith('.claude/')) notes.push(file + ': no tests chosen'); continue; }
+    const chosen = new Set([...named, ...use, ...useReaders]);
+    for (const t of chosen) picked.add(t);
+    notes.push(file + ': ' + chosen.size + ' tests' + (use.length === requirers.length ? '' : ' by name; not the ' + requirers.length + ' that require it')
+      + (readers.length ? '; ' + readers.length + ' name the file' + (useReaders.length === readers.length ? '' : ', over the limit of ' + MAX_REQUIRERS + ', so not those') : ''));
   }
   if (changed.some((f) => f.startsWith('web/'))) {
     const pages = tests.filter((t) => /^web[^/]*\.test\.js$/.test(t) && !WEB_SLOW.test(t) && !WEB_STARTS.test(read(t)));
     for (const t of pages) picked.add(t);
     notes.push('web/: ' + pages.length + ' page tests, not the slow ones or those that start something');
   }
+  // kosmos#9657: a limit never drops a test silently. Each one it left out, and not chosen another way, is named here.
+  for (const [file, list] of over) {
+    const left = list.filter((t) => !picked.has(t));
+    if (left.length) notes.push(file + ': LEFT TO CI (over the limit of ' + MAX_REQUIRERS + '), ' + left.length + ' tests: ' + left.sort().join(' '));
+  }
   return { files: [...picked].sort(), notes };
+}
+
+/** kosmos#9657: the tests whose text names a changed file by its file name, "KosmosApp.swift" or "kosmos-report-hook.sh",
+ *  as a whole name (not inside a longer one). Not for a test file (it runs itself), .claude/, or a name under 8 characters
+ *  or without a dot, which is a word in too many tests. */
+function readersOf(file, all, tests, read) {
+  const base = path.basename(file);
+  if (all.has(file) || file.startsWith('.claude/') || base.length < 8 || !base.includes('.')) return [];
+  const re = new RegExp('(?:^|[^\\w.-])' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w.-])');
+  return tests.filter((t) => re.test(read(t)));
 }
 
 function allTests(root) { return git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '*.test.js']).split('\0').filter((f) => f && fs.existsSync(path.join(root, f))); }
@@ -80,5 +106,5 @@ function main() {
   process.stdout.write(r.files.join('\n') + '\n');
 }
 
-module.exports = { guards, moduleName, choose, changedFiles, allTests, MAX_REQUIRERS };
+module.exports = { guards, moduleName, choose, readersOf, changedFiles, allTests, MAX_REQUIRERS };
 if (require.main === module) main();

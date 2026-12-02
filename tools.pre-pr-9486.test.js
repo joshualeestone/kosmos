@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const cp = require('node:child_process');
-const { guards, moduleName, choose, MAX_REQUIRERS } = require('./tools/pre-pr-tests');
+const { guards, moduleName, choose, readersOf, MAX_REQUIRERS } = require('./tools/pre-pr-tests');
 
 const LIST = guards(fs.readFileSync(path.join(__dirname, 'tools', 'pre-pr-guards.txt'), 'utf8'));
 
@@ -92,4 +92,55 @@ test('#9486: the real list for this checkout is non-empty, and test:pre-pr runs 
     assert.ok(out.length >= LIST.filter((f) => f.endsWith('.test.js')).length, String(out.length));
   }
   assert.equal(require('./package.json').scripts['test:pre-pr'], 'bash tools/pre-pr.sh');
+});
+
+/* kosmos#9657: a test that READS a changed file (an iPhone source, an install script) is chosen for it, from any folder,
+   and a limit names every test it leaves to CI. Two CI rounds were lost on 12-01 to exactly these two files. */
+test('#9657: a test naming a changed file outside engine/tools is chosen; a longer name containing it is not', () => {
+  const text = { 'ios.fresh.test.js': "read('KosmosApp.swift')", 'hook.test.js': "path.join(ROOT, 'install', 'kosmos-report-hook.sh')",
+    'other.test.js': "read('OtherKosmosApp.swift'); read('KosmosApp.swiftx')", 'none.test.js': '' };
+  const r = choose({ changed: ['ios/Kosmos/KosmosApp.swift', 'install/kosmos-report-hook.sh'], tests: Object.keys(text), guardList: [], read: (f) => text[f] });
+  assert.deepEqual(r.files, ['hook.test.js', 'ios.fresh.test.js']);
+  assert.deepEqual(r.notes.filter((n) => /no tests chosen/.test(n)), [], 'CONTROL: neither file is "no tests chosen" any more');
+  assert.match(r.notes.join('\n'), /ios\/Kosmos\/KosmosApp\.swift: 1 tests; 1 name the file/);
+  const before = choose({ changed: ['ios/Kosmos/KosmosApp.swift'], tests: ['other.test.js', 'none.test.js'], guardList: [], read: (f) => text[f] });
+  assert.deepEqual(before.notes.filter((n) => /no tests chosen/.test(n)), ['ios/Kosmos/KosmosApp.swift: no tests chosen'], 'CONTROL: with no test naming it, it still says so');
+});
+
+test('#9657: a short or dotless file name is not matched by text (it is a word in too many tests)', () => {
+  const text = { 'a.test.js': "'main.go' 'Makefile' 'x.sh'" };
+  for (const f of ['main.go', 'Makefile', 'tools/x.sh']) assert.deepEqual(readersOf(f, new Set(['a.test.js']), ['a.test.js'], (t) => text[t]), [], f);
+  assert.deepEqual(readersOf('ios/Kosmos/main.swift', new Set(['a.test.js']), ['a.test.js'], () => "'main.swift'"), ['a.test.js'], 'CONTROL: 8 characters with a dot is matched');
+});
+
+test('#9657: over the limit, the tests that name a file are left to CI AND each is named in the notes', () => {
+  const many = Array.from({ length: MAX_REQUIRERS + 1 }, (_, i) => 'n' + String(i).padStart(2, '0') + '.test.js');
+  const r = choose({ changed: ['server.js'], tests: many, guardList: [], read: () => "spawn('server.js')" });
+  assert.deepEqual(r.files, []);
+  const left = r.notes.find((n) => /LEFT TO CI/.test(n));
+  assert.ok(left, r.notes.join('\n'));
+  assert.match(left, new RegExp('^server\\.js: LEFT TO CI \\(over the limit of ' + MAX_REQUIRERS + '\\), ' + many.length + ' tests: '));
+  for (const t of many) assert.ok(left.split(' ').includes(t), t + ' is named');
+  const at = choose({ changed: ['server.js'], tests: many.slice(0, MAX_REQUIRERS), guardList: [], read: () => "spawn('server.js')" });
+  assert.equal(at.files.length, MAX_REQUIRERS, 'CONTROL: at the limit they run');
+  assert.ok(!at.notes.some((n) => /LEFT TO CI/.test(n)), 'CONTROL: and nothing is said to be left');
+});
+
+test('#9657: the require() limit names what it leaves too, but not a test chosen another way', () => {
+  const tests = Array.from({ length: MAX_REQUIRERS + 1 }, (_, i) => 't' + i + '.test.js');
+  const r = choose({ changed: ['engine/store.js'], tests: [...tests, 'engine/store.test.js'], guardList: [], read: () => "require('./engine/store')" });
+  const left = r.notes.find((n) => /LEFT TO CI/.test(n)) || '';
+  assert.match(left, new RegExp('^engine/store\\.js: LEFT TO CI .*, ' + tests.length + ' tests: '));
+  assert.ok(!left.includes('engine/store.test.js'), 'it ran by name, so it is not left');
+});
+
+test('#9657: on this repository, the two files behind the 12-01 reds choose the tests that went red', () => {
+  const ROOT = __dirname;
+  const { allTests } = require('./tools/pre-pr-tests');
+  const tests = allTests(ROOT);
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  for (const [file, red] of [['ios/Kosmos/KosmosApp.swift', 'ios.fresh-install-9471.test.js'], ['install/kosmos-report-hook.sh', 'report-hook-shapeguard-9001.test.js']]) {
+    assert.ok(tests.includes(red), 'CONTROL: ' + red + ' exists');
+    assert.ok(choose({ changed: [file], tests, guardList: [], read }).files.includes(red), file + ' chooses ' + red);
+  }
 });
