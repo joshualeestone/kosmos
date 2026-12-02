@@ -3791,14 +3791,9 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
             unspill(spilled[name]);
             for (const x of heldIds) roomhold.notePaused(name, projectId, x);
             outcomes[name] = roomhold.HELD;
-            /* The daily sweep switches a limit-paused swarm back on at the next local midnight (swarm.sweepOnce), so
-               that is when it is kept until. Recorded on the post's row, staleHeld counts the post's age from then. */
-            const resume = new Date();
-            resume.setHours(24, 0, 0, 0);
-            heldUntil[name] = resume.toISOString();
             reached += 1;
             logCarried('held');
-            return { ...sent, held: true, heldBy: 'paused', heldUntil: heldUntil[name] };
+            return { ...sent, held: true, heldBy: 'paused' };
           }
         }
       }
@@ -3807,6 +3802,9 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       if (sent.state !== chat.DELIVERY.COULD_NOT) reached += 1;
       else {
         restoreHeld(name, projectId, heldIds);
+        /* kosmos#9735: older posts put back for a limit-paused swarm are noted again, as flushOnIdle's put-back does:
+           pausedProjects may have dropped their note while they were taken out for this delivery. */
+        try { if (heldIds.length && roomhold.pausedByLimit(chat.resolveCard(roster, name))) for (const x of heldIds) roomhold.notePaused(name, projectId, x); } catch { /* best effort */ }
         unspill(spilled[name]);   // #4447: nothing left for a member it never reached
       }
       return sent;

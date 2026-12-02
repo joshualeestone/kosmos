@@ -794,14 +794,15 @@ async function flushReleased(roster, { isAgy, isLimitable, readReport, now, deca
         }
       }
       /* kosmos#9735: posts kept while this member's swarm was paused at its daily token limit are told once the card
-         no longer reads switched off, the member is not in a fresh working turn, it can be typed into, and no usage
-         limit, sign-out or menu holds it. A minute in which every line was refused is not tried again for
+         no longer reads switched off, the member is not in a fresh working turn, it can be typed into, no usage
+         limit, sign-out or menu holds it, and a Claude member's input box reads empty. A minute in which every line was refused is not tried again for
          CAP_RETRY_MS (#4797, as the cap path backs off). A minute that tells something skips the rest of this loop for
          the member, as the cap path does. */
       const pausedIn = pausedProjects(inName);
       if (pausedIn.length && !(card.swarm && card.swarm.active === false) && !workingNow(readReport, inName, now, decayMs) && !pausedBackingOff(inName, now)) {
         const chatMod = require('./chat');
-        if (chatMod.addressable(inName, roster).ok === true && !chatMod.accountHeldVerdict(inName, roster) && !chatMod.menuHeld(inName, roster)) {
+        if (chatMod.addressable(inName, roster).ok === true && !chatMod.accountHeldVerdict(inName, roster) && !chatMod.menuHeld(inName, roster)
+          && (String(card.runner || 'claude') !== 'claude' || typeof boxEmpty !== 'function' || boxEmpty(card) === true)) {   // as the cap path: only a Claude box can be read
           const done = await flushOnIdle(inName, { deliver, roster, shownOf, DELIVERY, env, stale, afterOf, only: pausedIn, modeOf, now });
           for (const d of done) out.push({ name: inName, why: 'paused', ...d });
           if (done.length && done.every((d) => !d.state || d.state === DELIVERY.COULD_NOT)) pausedTried.set(inName, now); else pausedTried.delete(inName);
