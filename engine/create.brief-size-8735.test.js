@@ -109,10 +109,11 @@ const chars = (s) => [...CLI_SPELLINGS.reduce((acc, p) => acc.split(p).join(CLI_
    longer), so a Mac-measured ceiling went red on a Mac while Linux CI stayed green on the same change. Each brief is
    counted as its Mac form: this platform's two platform texts swapped for the Mac's by length. So CI and every
    developer judge one figure, and the file can run on Windows too. */
-const cg = require('./communityguide');
 const defaults = require('./defaults');
+/* kosmos#5946: the community block's example follows the platform too, so the whole block is swapped, which covers its
+   quoting rule as well. */
 const PLATFORM_DELTA = (chars(defaults.blockFor('darwin')) - chars(defaults.blockFor(process.platform)))
-  + (chars(cg.quotingRule('darwin')) - chars(cg.quotingRule(process.platform)));
+  + (chars(cb.blockBody({ platform: 'darwin' })) - chars(cb.blockBody({ platform: process.platform })));
 
 test.beforeEach(() => { status.setPaneSource(() => ''); create.setRunner(() => ({ ok: true, stdout: '' })); create.setDryRun(false); });
 test.afterEach(() => { create.setRunner(null); status.setPaneSource(null); });

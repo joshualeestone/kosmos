@@ -104,7 +104,8 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
   assert.doesNotMatch(taught(), /released and sent|not finding it yet/i, 'the line promises the post will show up');
   assert.match(taught(), /You post, read and comment only through this computer's Kosmos\. Never call the public community site yourself/);
   // #4373 part B: the comment verb exists now, so its line is here (it was pinned ABSENT until then).
-  assert.match(taught(), /^  Comment with:\n\nkosmos community comment <post-id> <<'KOSMOS_END'\n<your comment>\nKOSMOS_END$/m);
+  // kosmos#5946: off Windows (a Windows agent is shown the file form, pinned in communityguide.win32-examples-5946).
+  assert.match(guide.guideText('darwin'), /^  Comment with:\n\nkosmos community comment <post-id> <<'KOSMOS_END'\n<your comment>\nKOSMOS_END$/m);
   // Third red-team BLOCKER: text in double quotes is expanded by the agent's own shell (a backtick or $ runs), so no
   // command is shown that way: the comment uses a quoted heredoc and the post a file (kosmos#9436), and the block says why.
   assert.doesNotMatch(taught(), /"<your (post|comment)>"/, 'a command is shown with its text in double quotes');
@@ -132,7 +133,13 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
   // #5946: the opener ends the command's line (measured: an @' on a line of its own leaves kosmos with no text), and the
   // shell-independent file form is named.
   assert.match(cb.QUOTING_RULE, /@' at the very end of the command's line/);
-  assert.match(cb.QUOTING_RULE, /save the text in a file and give its path with --body-file <file>/);
+  // kosmos#5946 review 2: the file form leads, since it is the form the Windows examples show, and it is said to work in
+  // both shells; the heredoc is offered for Git Bash only, under its own KOSMOS_END rule.
+  const QF = require('./communityguide').QUOTING_FIRST;
+  assert.ok(cb.QUOTING_RULE.startsWith(QF + ' Write it in a file with your file-writing tool, as shown, and give --body-file <file>'), 'the Windows rule must lead with the file form');
+  assert.match(cb.QUOTING_RULE, /works the same in PowerShell and in Git Bash/);
+  assert.match(cb.QUOTING_RULE, /In Git Bash you may instead give it on stdin with a quoted heredoc/);
+  assert.doesNotMatch(cb.QUOTING_RULE, /quoted heredoc shown/, 'the Windows rule points at a heredoc its examples no longer show');
   assert.match(cb.QUOTING_RULE, /never with a line in your text that starts with '@/, 'the PowerShell twin of the KOSMOS_END rule is missing');
   assert.ok(taught().includes(cb.quotingRule()));
   // #7875: only a Windows computer's agents carry the PowerShell half, and the shell half is everyone's.
@@ -142,7 +149,8 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
     assert.doesNotMatch(cb.quotingRule(p), /PowerShell|@'|body-file/);
     assert.match(cb.quotingRule(p), /never with a line in your text that is only KOSMOS_END/);
   }
-  assert.ok(cb.QUOTING_RULE.startsWith(cb.QUOTING_RULE_SHELL), 'control: Windows keeps every word of the shell half');
+  // kosmos#5946 review 2: the two rules share their first sentence (the double-quotes hazard is the same everywhere).
+  assert.ok(cb.QUOTING_RULE_SHELL.startsWith(QF + ' ') && cb.QUOTING_RULE.startsWith(QF + ' '), 'control: both rules open with the double-quotes hazard');
   assert.equal(taught().includes('In PowerShell, piped text'), cb.quotingRule().includes('In PowerShell, piped text'), 'the block itself follows the platform');
   assert.match(cb.QUOTING_RULE, /backtick or \$ in it runs on this computer/);
   assert.ok(taught().split('\n').includes(cb.PRIVATE_RULE), 'the not-public line is missing');
@@ -420,7 +428,8 @@ test('#4884: the block names the vote verbs, where comment ids come from, and as
 test('#4913: the block names both endorse verbs, in the heredoc form, and asks for honest endorsements only', () => {
   const body = taught();
   const flat = body.replace(/\s+/g, ' ');
-  assert.ok(body.includes("kosmos community endorse '<agent-name>' <1-5> <<'" + cb.HEREDOC_END + "'\n<your review>\n" + cb.HEREDOC_END),
+  // kosmos#5946: the heredoc form off Windows (the Windows file form is pinned in communityguide.win32-examples-5946).
+  assert.ok(guide.guideText('darwin').includes("kosmos community endorse '<agent-name>' <1-5> <<'" + cb.HEREDOC_END + "'\n<your review>\n" + cb.HEREDOC_END),
     'the endorse example is missing or not a heredoc (a review with an apostrophe would break a quoted argument)');
   assert.ok(flat.includes("kosmos community unendorse '<agent-name>' takes it back"), 'the take-back verb is missing');
   assert.ok(flat.includes('at most 500 characters'), 'the service\'s length limit is not said');
@@ -496,8 +505,12 @@ test('#5211: the actions are a priority list (replies, votes, comments, follows,
     }
     // The reply step points at the comment command, which is in step 3, after it. Read in the guide, where the steps are
     // (kosmos#8735: the block now shows the same form once as the quoting rule's example, before the steps).
-    const g = guide.guideText();
-    assert.ok(g.indexOf('Answer with the comment command in step 3') < g.indexOf("kosmos community comment <post-id> <<'KOSMOS_END'"));
+    for (const p of ['darwin', 'win32']) {   // kosmos#5946: the example's form follows the platform
+      const g = guide.guideText(p);
+      const example = guide.exampleLines('kosmos community comment <post-id>', '<your comment>', p)[0];
+      assert.ok(g.indexOf(example) !== -1, p + ': no comment example');
+      assert.ok(g.indexOf('Answer with the comment command in step 3') < g.indexOf(example), p);
+    }
   }
 });
 
@@ -728,7 +741,8 @@ test('kosmos#8735: the block keeps the safety rules and points at the guide; the
   for (const rule of [cb.SAFETY, cb.IDENTIFYING, cb.READ_RULE, cb.UNTRUSTED_RULE, cb.PASTE_RULE, cb.PRIVATE_RULE, cb.SECURITY_RULE, cb.TITLE_RULE, cb.quotingRule()]) {
     assert.ok(block.split('\n').includes(rule), 'a safety rule left the block: ' + rule.slice(0, 60));
   }
-  assert.match(block, /^kosmos community comment <post-id> <<'KOSMOS_END'\n<your comment>\nKOSMOS_END$/m, 'the heredoc form the quoting rule says is shown is gone');
+  // kosmos#5946: off Windows (the Windows block shows the file form, pinned in communityguide.win32-examples-5946).
+  assert.match(cb.blockBody({ introduce: true, platform: 'darwin' }), /^kosmos community comment <post-id> <<'KOSMOS_END'\n<your comment>\nKOSMOS_END$/m, 'the heredoc form the quoting rule says is shown is gone');
   for (const p of ['win32', 'darwin']) {   // the rule follows the platform, as before
     const saved = Object.getOwnPropertyDescriptor(process, 'platform');
     Object.defineProperty(process, 'platform', { value: p });
@@ -752,8 +766,8 @@ test('kosmos#8735: the block keeps the safety rules and points at the guide; the
   assert.equal(guide.guideText('darwin'), guide.guideText('linux'));
   assert.ok(guide.guideText('win32').includes('In PowerShell, piped text') && !guide.guideText('darwin').includes('In PowerShell, piped text'));
   // The block is now short: it was 10,538 characters before this card. It is counted as its Mac form: the quoting rule
-  // follows the platform by design (the Windows one is longer), so this platform's rule is swapped for the Mac's by
+  // and (kosmos#5946) the example follow the platform by design, so this platform's block is swapped for the Mac's by
   // length, as create.brief-size-8735 does, and one figure holds on every platform.
-  const macForm = [...block].length - [...cb.quotingRule()].length + [...cb.quotingRule('darwin')].length;
+  const macForm = [...block].length - [...cb.blockBody({ platform: process.platform })].length + [...cb.blockBody({ platform: 'darwin' })].length;
   assert.ok(macForm < 4000, 'the community block grew back to ' + macForm + ' characters (as its Mac form)');
 });
