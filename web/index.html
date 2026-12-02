@@ -58942,7 +58942,8 @@ async function askAct(act, id, at) {
   try {
     res = await fetch('/api/remote/devices/' + verb, { method: 'POST', headers: { 'content-type': 'application/json' },
       /* #4794, #6404: Allow for a joining computer carries the code the person TYPED; the tunnel refuses any other. */
-      body: JSON.stringify({ device_id: id, name: d.name || undefined, code: typedCode }) });
+      /* kosmos#9667: and the code this sheet showed, which a remote session's Allow must match (server.js remoteAllowCheck). */
+      body: JSON.stringify({ device_id: id, name: d.name || undefined, code: typedCode, shown_code: act === 'allow' && d.code ? d.code : undefined }) });
   } catch { res = null; }
   if (res && res.ok) {
     if (ASK.typed) delete ASK.typed[id];
@@ -59136,6 +59137,7 @@ async function paintDevices() {
        change (Mona owns the copy); a device this computer allowed reads exactly as before. */
     /* kosmos#5786 (b): one allowed because this computer opened it says so. */
     const meta = (d.on_this_computer ? 'on this computer &middot; ' : '') + (d.allowed_on ? 'allowed on ' + askEsc(d.allowed_on) + ' &middot; ' : '') +
+      (d.allowed_from ? 'allowed from ' + askEsc(d.allowed_from) + ' &middot; ' : '') +   // kosmos#9667: from a remote session
       'let in ' + askEsc(d.allowed_at ? askAgo(d.allowed_at).replace(/^on /, '') : 'today') +
       (d.last_seen ? ' &middot; last used ' + askEsc(askAgo(d.last_seen)) : ' &middot; not used yet');
     const confirming = ASK.confirm === d.device_id;
