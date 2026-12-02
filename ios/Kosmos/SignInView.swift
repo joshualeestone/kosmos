@@ -965,14 +965,12 @@ struct SignInView: View {
                 .onAppear { UIAccessibility.post(notification: .announcement, argument: error) }
         }
     }
-    // kosmos#9615: the way out for a person with no account (SignIn.newHere says why it is useWeb). The note is read
-    // once, as the line after the button, in the app's hand-off note (#8957), so the button carries no hint repeating
-    // it. Only where useWeb opens a page: a caller says so by passing useWebNote, and one whose useWeb only closes a
-    // sheet passes none, so it never shows this.
+    // kosmos#9615: the way in for a person with no account. Since (b) slice 1 it opens the app's own sign-up step
+    // (startSignUp), not the web page, so it carries no hand-off note. Never on a fresh sign-in (fixedEmail), which
+    // signs one known person in again and has no account to make.
     @ViewBuilder private var newHere: some View {
-        if useWebNote != nil {
-            link(SignIn.newHere, action: useWeb).disabled(model.busy)
-            OpensOnBoardNote(words: SignIn.newHereNote)
+        if !model.fixedEmail {
+            link(SignIn.newHere, action: model.startSignUp).disabled(model.busy)
         }
     }
 
