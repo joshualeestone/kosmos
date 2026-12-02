@@ -217,7 +217,8 @@ struct ChatList: UIViewRepresentable {
             // whether the scroll never moved or moved and was undone by another writer (a layout, an anchoring, a cancelled
             // animation). These tell the causes apart at the next sighting: the state as the scroll is asked for (where the
             // animated modes' page up would go, the list's size, whether it is on screen), then in the report how many moves
-            // were seen while watched, the highest point reached ("up" = y0 - lowest offset), and the content height again.
+            // were seen while watched, the highest point reached ("up" = y0 - lowest offset), the content height again, and whether
+            // this list is still on screen (a list made again after the ask leaves this one off screen, reporting).
             // Int(exactly:) of a rounded value, so an odd number reads -1 instead of trapping in the very run it measures.
             func n(_ v: CGFloat) -> Int { Int(exactly: v.rounded()) ?? -1 }
             let target = max(-list.adjustedContentInset.top, y0 - list.bounds.height * 0.8)
@@ -263,7 +264,7 @@ struct ChatList: UIViewRepresentable {
             ChatView.trace("uikit list: debug accessibility scroll up, from the end \(wasAtEnd)", ring: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { [weak self] in
                 guard let self, let list = self.list else { return }
-                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), newest shown \(newestWasShown), from the end \(wasAtEnd)")
+                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), newest shown \(newestWasShown), from the end \(wasAtEnd)")
             }
         }
 
