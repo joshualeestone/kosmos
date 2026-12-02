@@ -293,11 +293,14 @@ enum Account {
     // browser and is hidden in the apps (CAN_LINK_OUT); kosmos#9615 (b) slice 2 adds a share link instead (AccountView),
     // which sends the install page to the computer rather than opening it on the phone (agreed with Angel, m8140).
     static let noComputerHead = "No computer is connected yet."
+    // kosmos#9615 (b) slice 2 review 7: "choose Sign in" names the control. The computer's Kosmos+ section leads with
+    // "Join Kosmos+" (which asks for a card) and offers sign-in as a smaller "Already have Kosmos+? Sign in"; a person
+    // who just made an account must not press Join. The page's own sentence does not say it yet.
     static let noComputerHow = "On the computer you want to reach, open Kosmos, go to Settings, then Kosmos+, "
-        + "and sign in with this email. If Kosmos isn't on it yet, install it there first."
+        + "choose Sign in, and use this email. If Kosmos isn't on it yet, install it there first."
     // Review 3: "this email" points at the Signed in as line; with no email shown, the sentence says which one.
     static func noComputerHow(email: String?) -> String {
-        email == nil ? noComputerHow.replacingOccurrences(of: "with this email", with: "with the email you signed in with")
+        email == nil ? noComputerHow.replacingOccurrences(of: "use this email", with: "use the email you signed in with")
                      : noComputerHow
     }
 

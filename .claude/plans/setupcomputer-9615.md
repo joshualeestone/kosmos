@@ -83,3 +83,15 @@ sells.
   a deliberate exception, written beside that rule now: it sends the page to the computer, nothing opens on the phone.
 - Decided: "This screen moves on by itself." stays. Weakest premise: it is reasoned from watchAllow, not measured;
   the card closes only after the live check on a throwaway coordinator, which would catch it.
+
+## Review round 6 (12-02)
+- Not changed, read: a full stop after the email could join the address when copied. The line is a plain Text (line(),
+  no textSelection, a String so no link detection), so it can be neither copied nor tapped; the Account page's
+  sentence is the same. The share-sheet fallback was decided in round 2.
+
+## Review round 7 (12-02)
+- Both phone sentences (this screen and the Account page's) now say "choose Sign in, and use <email>": the computer's
+  Settings > Kosmos+ leads with "Join Kosmos+", which asks for a card (web/index.html 20805-20810), and sign-in is the
+  smaller "Already have Kosmos+? Sign in". "On the computer you want to reach", as the Account page says it.
+- The held-computer gap reaches the Account page's link too (sayNoComputer counts held rows as none); on the card.
+- The UI test and "moves on by itself" stay as recorded (queued run; live check before the card closes).
