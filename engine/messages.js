@@ -2074,6 +2074,7 @@ function storedZone() {
 /* kosmos#9656: an instant as HH:MM in `zone`, with " tomorrow" when it falls on the day after `now` there (the times
    said here are at most 2 hours ahead). '--:--' when unreadable, as roomClock. */
 function heldClock(ms, zone, now) {
+  if (!Number.isFinite(ms) || !Number.isFinite(now)) return '--:--';
   const iso = new Date(ms).toISOString();
   const day = roomDay(iso, zone, now);
   const today = roomDay(new Date(now).toISOString(), zone, now);

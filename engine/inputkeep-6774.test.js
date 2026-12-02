@@ -285,4 +285,5 @@ test('kosmos#9656: a time on the next day in the zone says " tomorrow"; the same
   const afternoon = Date.parse('2026-12-01T21:00:00Z');   // 15:00 on 1 Dec in Chicago
   assert.equal(messages.heldClock(afternoon + 2 * 60 * 60 * 1000, zone, afternoon), '17:00', 'CONTROL: no midnight crossed');
   assert.equal(messages.heldClock(lateEvening - 24 * 60 * 60 * 1000, zone, lateEvening), '23:30', 'a past time is never "tomorrow"');
+  assert.equal(messages.heldClock(NaN, zone, lateEvening), '--:--', 'an unreadable time is said as unreadable, never a throw');
 });
