@@ -427,12 +427,12 @@ final class SignInModel: ObservableObject {
                 let moved = agreement.started(named: named)   // kosmos#9620: a resend can find the pages moved
                 companyURL = started.company
                 if started.codeComing {
-                    // The old digits go, as on sign-in's resend; except when the pages moved, where clearing the field
-                    // would clear the moved sentence with it (the field's own change clears the error line).
-                    let keep = moved != nil && step == .signUpCode(email: typed)
+                    let keep = SignUp.resendKeepsCode(moved: moved, onCodeStep: step == .signUpCode(email: typed))
                     email = typed; if !keep { code = "" }; step = .signUpCode(email: typed); error = moved; return
                 }
                 // The company makes its people's accounts through its own sign-in: no code is coming, as on sign-in.
+                // A move found here (moved) is not said: this path never sends the tick, its terms are agreed on the web
+                // page (below), and a box left unticked only asks again if the person comes back to sign up.
                 guard let url = started.company else { step = .web(reason: SignIn.webForCompany); return }
                 email = typed
                 handedOver = true
@@ -475,6 +475,7 @@ final class SignInModel: ObservableObject {
     func restart() {
         // The address goes too: the next sign-in here may be another person's (the web page clears it the same way).
         attempt += 1; busy = false; watch?.cancel(); email = ""; code = ""; error = nil; issued = nil; step = .email
+        agreement = SignUp.Agreement(); companyURL = nil   // nothing of a sign-up carries into the next person's
         passkeysAsked = false; passkeys = false; passkeysGen += 1   // asked again when the email step shows: it may have changed
         reviewAsked = false; reviewDoor = false; password = ""
         client?.cancelPasskey()
