@@ -2254,23 +2254,39 @@ final class BoardClient: ObservableObject {
     // late writes nothing into a newer list and never clears the newer run's handle.
     private var allowToken = 0
     private var allowRunIsList = false   // the run going is the sign-in's list, not a Settings Ask
+    private var allowInterrupted = false   // the list's run ended early (start(), stop()), not by settling
 
     /// Lists the account's computers and asks each in turn. A second call while one runs does nothing. The sign-in comes
     /// first: a Settings Ask still running is ended, and its row is not shown on the new list.
     /// again: the person's Ask again, or the account change of the same sign-in: a list still running (its re-read of
     /// offline computers, say) is replaced, never ignored (review iteration 5).
     func askEachComputer(again: Bool = false) {
+        // Ask again (the person, or the account change): every computer not allowed is asked again, except a cloud computer
+        // that wants a fresh sign-in, which asking cannot cure.
+        startList(again: again, keep: again ? [.allowed, .signInAgain] : [])
+    }
+
+    /// Review iteration 7: a list interrupted (a start() or stop() mid-run, the phone locked) is asked again on a return
+    /// or the screen's retry, keeping every answer it had: only the computers left unasked or not answering are asked.
+    /// A list that ended by itself (said no, skipped) is never asked again without the person.
+    func resumeAllowing() {
+        guard allowRunIsList, allowRun == nil, allowInterrupted || allowRows.isEmpty else { return }
+        startList(again: true, keep: [.allowed, .saidNo, .skipped, .signInAgain])
+    }
+
+    private func startList(again: Bool, keep: Set<Board.AllowState>) {
         guard let session = sessionStore.load() else { if again { stopAllowing() }; return }
         if allowRun != nil && allowRunIsList && !again { return }
-        // Ask again keeps the list on screen, every row waiting, until it is read again (review iteration 3: an empty list
-        // shows the one-computer screen for a moment). A Settings Ask's rows never carry over.
-        let shown = allowRunIsList ? allowRows.map { Board.AllowRow(name: $0.name, address: $0.address, state: .waiting) } : []
-        allowRun?.cancel(); allowAsk?.cancel(); allowRunIsList = true
+        // The list stays on screen until it is read again (review iteration 3: an empty list showed the one-computer screen
+        // for a moment): kept answers as they were, the rest waiting. A Settings Ask's rows never carry over.
+        let kept = allowRunIsList ? allowRows.map { r in Board.AllowRow(name: r.name, address: r.address, state: keep.contains(r.state) ? r.state : .waiting) } : []
+        allowRun?.cancel(); allowAsk?.cancel(); allowRunIsList = true; allowInterrupted = false
         allowToken += 1
         let token = allowToken, gen = generation
-        allowRows = shown; allowCode = nil; allowAsking = nil; allowNoList = false
+        allowRows = kept; allowCode = nil; allowAsking = nil; allowNoList = false
+        let carry = Dictionary(kept.filter { keep.contains($0.state) }.map { ($0.address, $0.state) }, uniquingKeysWith: { a, _ in a })
         allowRun = Task { [weak self] in
-            await self?.runAllowList(session: session, gen, token)
+            await self?.runAllowList(session: session, gen, token, keep: carry)
             if self?.allowToken == token { self?.allowRun = nil }
         }
     }
@@ -2283,7 +2299,7 @@ final class BoardClient: ObservableObject {
         allowToken += 1; allowRunIsList = false
         let token = allowToken, gen = generation
         allowRun = Task { [weak self] in
-            await self?.runAllowList(session: session, gen, token, only: address)
+            await self?.runAllowList(session: session, gen, token, keep: [:], only: address)
             if self?.allowToken == token { self?.allowRun = nil }
             await self?.rereadMacs()
         }
@@ -2317,21 +2333,26 @@ final class BoardClient: ObservableObject {
         if switcherShown == nil { start() }
     }
 
-    private func runAllowList(session: String, _ gen: Int, _ token: Int, only: String? = nil) async {
+    private func runAllowList(session: String, _ gen: Int, _ token: Int, keep: [String: Board.AllowState], only: String? = nil) async {
         var result = await env.send(Board.macsRequest(coordinator: coordinator, session: session))
         var status = result?.1.statusCode ?? 0
-        guard gen == generation, token == allowToken else { return }
+        guard gen == generation, token == allowToken else { if only == nil, token == allowToken { allowInterrupted = true }; return }
         // Review iteration 6: the sign-in list's own retry while Kosmos+ is not answering (15 s, doubling to two minutes),
-        // so it keeps trying with nothing else changing; a sign-out (401) or a refusal (403) is not retried.
+        // so it keeps trying with nothing else changing; a sign-out (401) or a refusal (403) is not retried. Iteration 7:
+        // an answer that does not read as the list is retried too, and the screen is put back once the list is read.
         var tries = 0
-        while only == nil, !(200...299).contains(status), status != 401, status != 403 {
+        func readable() -> Bool { (200...299).contains(status) && result.flatMap { Board.parseMacs($0.0) } != nil }
+        while only == nil, !readable(), status != 401, status != 403 {
             kosmosPlusFailed(status: status, gen)
             await env.sleep(min(15 * pow(2, Double(min(tries, 3))), 120)); tries += 1
             guard !Task.isCancelled, gen == generation, token == allowToken else { return }
             result = await env.send(Board.macsRequest(coordinator: coordinator, session: session))
             status = result?.1.statusCode ?? 0
-            guard !Task.isCancelled, gen == generation, token == allowToken else { return }
+            guard !Task.isCancelled, gen == generation, token == allowToken else {
+                if token == allowToken { allowInterrupted = true }; return
+            }
         }
+        if tries > 0, phase == .kosmosPlusDown { set(.starting, gen) }
         guard (200...299).contains(status), let data = result?.0, let listed = Board.parseMacs(data) else {
             // Settings' Ask covers the computer in use: a failed read leaves its screen alone, and the row says to ask
             // later (review iteration 2: a tap that shows nothing reads as broken).
@@ -2349,7 +2370,8 @@ final class BoardClient: ObservableObject {
         // empty list with nothing asked.
         let rows = Board.allowRows(reachable, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
         if only == nil && rows.isEmpty { allowNoList = true; start(); return }
-        allowRows = rows
+        // A list asked again keeps the answers it was told to keep (resumeAllowing, Ask again).
+        allowRows = rows.map { r in var r = r; if let k = keep[r.address] { r.state = k }; return r }
         var looks = 0
         while true {
             while !Task.isCancelled, gen == generation, token == allowToken, let i = Board.nextToAsk(allowRows) {
@@ -2382,6 +2404,7 @@ final class BoardClient: ObservableObject {
                 // Review: a start() or stop() in the middle (a return from the lock screen, Continue) ends this run; the row it
                 // was asking becomes "not answering", which Settings offers to ask again, never a spinner left for good.
                 guard gen == generation else {
+                    if only == nil { allowInterrupted = true }
                     allowRows = Board.settle(allowRows, address: row.address, as: allowed ? .allowed : .notAnswering)
                     // Review iteration 3: and the rows still waiting, since no run is left to ask them: the list reads done,
                     // with Ask again, never "Waiting" for good.
@@ -2398,9 +2421,9 @@ final class BoardClient: ObservableObject {
             guard only == nil, !allowRows.contains(where: { $0.state == .allowed }), allowRows.contains(where: { $0.state == .offline })
             else { return }
             await env.sleep(min(15 * pow(2, Double(min(looks, 3))), 120)); looks += 1
-            guard !Task.isCancelled, gen == generation, token == allowToken else { return }
+            guard !Task.isCancelled, gen == generation, token == allowToken else { if token == allowToken { allowInterrupted = true }; return }
             let again = await env.send(Board.macsRequest(coordinator: coordinator, session: session))
-            guard !Task.isCancelled, gen == generation, token == allowToken else { return }
+            guard !Task.isCancelled, gen == generation, token == allowToken else { if token == allowToken { allowInterrupted = true }; return }
             guard (200...299).contains(again?.1.statusCode ?? 0), let d = again?.0, let now = Board.parseMacs(d) else { continue }
             reachable = Board.reachableMacs(now, coordinator: coordinator)
             let woke = Set(reachable.filter { $0.connected && $0.usable }.map(\.address))

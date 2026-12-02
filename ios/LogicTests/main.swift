@@ -5169,8 +5169,8 @@ section("native board loop: connecting")
         check(asked, "after the account change the list still lists Mini and knocks (\(c.allowRows.map(\.state)))")
         c.stop(); c.stopAllowing()
     }
-    // Review iteration 6: an account change after the list ended (Ask again showing) asks the list again, so no old
-    // account's rows stay.
+    // Review iteration 6: an account change after the list ended (Ask again showing) asks the list again under the new
+    // account; the rows read waiting until it is read.
     do {
         let (c, w, _, _) = make("kst1")
         w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
@@ -5219,8 +5219,47 @@ section("native board loop: connecting")
         c.askEachComputer()
         let no = await settle { Board.allowDone(c.allowRows) && !c.allowRows.isEmpty }
         check(no && c.allowRows.map(\.state) == [.saidNo], "Mini says no")
-        c.askEachComputer()
+        c.resumeAllowing()
+        let still = await settle { false }
+        check(!still && c.allowRows.map(\.state) == [.saidNo], "review iteration 7: a return to the front leaves a list that ended alone (\(c.allowRows.map(\.state)))")
+        c.askEachComputer(again: true)
         check(c.allowRows.map(\.state) == [.waiting], "Ask again keeps Mini on screen, waiting, not an empty list (\(c.allowRows.map(\.state)))")
+        c.stop(); c.stopAllowing()
+    }
+    // Review iteration 7: a list that ended by itself with a computer not answering is not asked again on a return; only
+    // the person's Ask again does that.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (502, "not json")
+        c.askEachComputer()
+        let ended = await settle { c.allowRows.map(\.state) == [.notAnswering] && !c.allowRows.isEmpty }
+        check(ended, "Mini ends not answering (\(c.allowRows.map(\.state)))")
+        let knocks = w.knocksByHost["mini.kosmosplus.com"] ?? 0, reads = w.count("/v1/account/macs")
+        c.resumeAllowing()
+        let again = await settle { (w.knocksByHost["mini.kosmosplus.com"] ?? 0) > knocks || w.count("/v1/account/macs") > reads }
+        check(!again, "a return leaves a list that ended alone: no read, no knock")
+        c.stop(); c.stopAllowing()
+    }
+    // Review iteration 7: a list interrupted mid-run is asked again on a return, keeping its answers: a computer that
+    // said no is not asked again, the one left not answering is.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Attic","address":"attic.kosmosplus.com","last_seen":300},{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
+        w.sessionByHost["attic.kosmosplus.com"] = (403, #"{"denied":true}"#)
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"pending":true,"code":"QRRX"}"#)
+        c.askEachComputer()
+        let asking = await settle { c.allowRows.map(\.state) == [.saidNo, .asking] }
+        check(asking, "Attic says no, Mini is asked (\(c.allowRows.map(\.state)))")
+        c.start()
+        let cut = await settle { c.allowRows.map(\.state) == [.saidNo, .notAnswering] }
+        check(cut, "a start() mid-ask leaves Mini not answering")
+        let atticKnocks = w.knocksByHost["attic.kosmosplus.com"] ?? 0
+        w.sessionByHost["mini.kosmosplus.com"] = (200, #"{"ok":true}"#)
+        c.resumeAllowing()
+        let back = await settle { c.allowRows.map(\.state) == [.saidNo, .allowed] }
+        check(back && (w.knocksByHost["attic.kosmosplus.com"] ?? 0) == atticKnocks,
+              "the return asks Mini again and leaves Attic's no alone (\(c.allowRows.map(\.state)))")
         c.stop(); c.stopAllowing()
     }
     // Review iteration 4: every computer asleep at sign-in: the screen keeps looking, and one that wakes is asked.
