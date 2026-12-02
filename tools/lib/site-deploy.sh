@@ -336,6 +336,7 @@ site_deploy_serves_this_build() {   # <host> <local .sha256 file> <name>
 # kosmos#9685: so is one that exits 1 with "Error: fetch failed", the CLI's network error.
 # Any other failure returns at once.
 # KOSMOS_VERCEL_BEFORE_RETRY, if set, runs before each retry in a subshell; a refusal ends the retries (kosmos#9685).
+# KOSMOS_VERCEL_LANDED_IF, if set and true before a retry, ends the retries: the failed try went live (kosmos#9685).
 # KOSMOS_VERCEL_TMP holds the capture.
 # Why Vercel refuses a new token is not known; each try prints the token's time left so the next refusal can be read
 # against it.

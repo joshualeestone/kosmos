@@ -263,14 +263,15 @@ cut's sha before it starts waiting:
 
   **The tested build is kept, and a network error is retried (kosmos#9685).** Step 8 tries `vercel deploy` again,
   up to 4 tries 60 s apart, when it ends on `Error: fetch failed` as well as on `Not authorized`. Before each
-  retry it first asks whether the failed try is served after all, then runs the freeze and served checks and,
-  on a staging cut, the served `Kosmos.pkg` check (kosmos#8167). If the failed try is served, or any of those
-  checks refuses, there is no retry and the landed check below decides whether the cut goes on: a refusal's
-  "nothing was deployed" means no new deploy, and the failed try can still go live late, as on 0.7.26. If the cut still fails, its unserved version-named files (the tarballs, their
-  `.sha256` files and the manifest) are moved out of the site's `dist/` into `<site>.aborted-<V>-<UTC stamp>/`
-  beside the checkout instead of being deleted: never deployed from there, kept so the build the suite tested is not
-  lost. Remove the folder by hand once `<V>` serves. Deploying step 8 again from that folder alone is not a tool yet,
-  so a failed step 8 is still re-cut, pinned at the pushed bump.
+  retry it first asks whether the failed try is served after all, then runs the freeze and served checks and, on a
+  staging cut, the served `Kosmos.pkg` check (kosmos#8167). If the failed try is served, or any of those checks
+  refuses, there is no retry and the landed check below decides whether the cut goes on: a refusal's "nothing was
+  deployed" means no new deploy, and the failed try can still go live late, as on 0.7.26. If the cut still fails,
+  its unserved version-named files (the tarballs, their `.sha256` files and the manifest) are moved out of the
+  site's `dist/` into `<site>.aborted-<V>-<UTC stamp>/` beside the checkout instead of being deleted: never
+  deployed from there, kept so the build the suite tested is not lost. Remove the folder by hand once the cut is
+  resolved: `<V>` serves, or it is re-cut as a new version. Deploying step 8 again from that folder alone is not a
+  tool yet, so a failed step 8 is still re-cut, pinned at the pushed bump.
 
   **Hold automatic site deploys for the promote (kosmos#6305).** The site-deploy backstop (kosmos#6266, a job on
   Mortals) asks GitHub for a site deploy whenever the site's main is ahead of what is served. Before promoting, set
