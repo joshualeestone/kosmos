@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: step8rerun-9686
-diff_hash: 268b7fd358559195580c1f1243c973b871023b76b1fc48f729ff4a4fee217a65
+diff_hash: 2471e8c11a6aa034867ff70e0e8dd03511f5e4a5dfe99180a5e3f35fa2caa950
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T10:19:20Z
+timestamp: 2026-12-02T13:30:15Z
 iterations: 8
 converged: false
 ---
@@ -123,3 +123,6 @@ The log check, the pair check, the staging-pkg check, the served check, the pkg 
 - The build is bound by its .sha256, the cut log's record line, the staging pointer and the committed manifest, and the export's copy is re-hashed (iterations 4-8)
 - The Download pkg cannot move: held to the served sha before the deploy and before every retry (iterations 1-8)
 - Every refusal arm runs on a fresh fixture whose untouched twin is the passing happy arm (iterations 3-8)
+
+#### After the loop: #9687 merged, rebased onto main 5a51584bd6 (Baron, 07:28 CST)
+#9687 was squash-merged, so its commits were dropped with `git rebase --onto origin/main 8fc202c45a`: the 15 commits of this branch replayed cleanly. The code is unchanged: the diff of this branch against main now hashes to 2471e8c1..., the same as the diff 8fc202c45a..(the pre-rebase head) did. The earlier 268b7fd3... was the stacked diff, #9687's changes included. `tools/test-release-step8-rerun.sh` on the rebased tree: 49 PASS, rc 0.
