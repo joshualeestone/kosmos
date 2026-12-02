@@ -160,8 +160,8 @@ test('#9703 run-tests.sh: the report is asked for only by name, read once and un
   assert.ok(take > 0 && take < 40, 'run-tests.sh reads KOSMOS_TEST_FAILURES_REPORT near its top');
   assert.equal(lines[take + 1], 'unset KOSMOS_TEST_FAILURES_REPORT',
     'and unsets it at once, so a test that runs run-tests.sh itself cannot overwrite the cut\'s report');
-  assert.ok(lines.slice(take + 2, take + 6).includes('if [ -n "$_RT_FAILURES_REPORT" ]; then rm -f "${_RT_FAILURES_REPORT:?}"; fi'),
-    'and removes a file already at that path, so a run killed before node writes cannot leave an older one to be read');
+  assert.ok(lines.slice(take + 2, take + 6).includes('if [ -n "$_RT_FAILURES_REPORT" ]; then rm -f "${_RT_FAILURES_REPORT:?}" "${_RT_FAILURES_REPORT:?}.gates"; fi'),
+    'and removes a file already at that path, and the leak guards\' record beside it (kosmos#9708), so a run killed before node writes cannot leave an older one to be read');
   assert.match(src, /\nif \[ -n "\$_RT_FAILURES_REPORT" \] && \[ "\$_RT_WIN" != 1 \]; then\n  _rt_report_args=\(--test-reporter=spec --test-reporter-destination=stdout\n    "--test-reporter=\$REPO\/test-support\/failing-files-reporter\.js" "--test-reporter-destination=\$_RT_FAILURES_REPORT"\)\n/);
   // The #1934 guard lets this array sit before the counted files because it only holds the reporter options; one
   // assignment, and nothing appending to it, keeps a filter such as --test-name-pattern from riding in later.
@@ -179,6 +179,8 @@ test('#9703 release.sh: both step-3 suite runs ask for the report beside their l
   for (const l of runs) assert.match(l, /cut_suite_env KOSMOS_TEST_FAILURES_REPORT="\$_suite_log\.failures\.json" /);
   // kosmos#9713 adds the shell part's log to the same line; more files after the report are allowed.
   assert.match(src, /\nrm -f "\$_suite_log" "\$_suite_log\.failures\.json"( "[^"\n]+")*\n/);
+  // kosmos#9708: the leak guards' record beside the report is removed on the next line.
+  assert.match(src, /\nrm -f "\$_suite_log\.failures\.json\.gates"   # kosmos#9708/);
 });
 
 // The reporter fed event streams directly, for the shapes a real run cannot be made to produce on demand: a stream
