@@ -899,7 +899,7 @@ enum Board {
     // touched reads on. ChatView.uikitListChosen reads it, and LogicTests room calls this same function.
     static func uikitListChosen(_ d: UserDefaults, key: String) -> Bool { (d.object(forKey: key) as? Bool) ?? true }
 
-    // kosmos#9698 (build 81): every phone is put on the New chat list once, whatever its switch says, as the old list is being
+    // kosmos#9698: every phone is put on the New chat list once, whatever its switch says, as the old list is being
     // retired (Splinter 12-02). The marker makes it once: a person who turns the switch off afterwards keeps that. Called from
     // KosmosApp.init only when storage can be read (FreshInstall.run()), so a launch before the first unlock does nothing and
     // the next readable launch does it. Returns whether it set the switch this launch.

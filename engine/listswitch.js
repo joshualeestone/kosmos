@@ -12,8 +12,8 @@
  * app's preferences were gone (or the note's first build). Per build the board keeps the first report it was given and
  * when, the time of the latest, and how many.
  *
- * kosmos#9698: build 81 sets the switch on once on every phone (Board.newListOnce), after its report, so from build 82 a
- * `prev` of on may be that once rather than the person's choice.
+ * kosmos#9698: the first build carrying Board.newListOnce sets the switch on once on every phone, after its report. That
+ * build's report shows the value from before, and from the next build a `prev` of on may be that once, not a choice.
  *
  * Read with GET /api/phone/list-switch, or from the file on this Mac (store.ROOT/phone-list-switch.json). Never throws
  * to a caller. A file that cannot be read reads as no builds with ok false and is never overwritten from that reading.
@@ -27,7 +27,7 @@ const VALUES = ['on', 'off', 'unset'];
 const PREVS = [...VALUES, 'none'];
 // Digits and dots, with the build in brackets, as engine/chatopens.js: no room for a word.
 const VERSION_RE = /^[0-9]{1,4}(\.[0-9]{1,4}){0,3} \([0-9]{1,8}\)$/;
-const NOTE = 'Whether the iPhone New chat list switch came through an update. Per build, first is the report the phone made at its first launch of that build (at is when this board received it, which can be a later run): value is the switch as stored then (on, off, or unset when never touched), prev the last value the phone had seen before (none when it had no note). prev on with value off means the update lost a stored on. Build 81 set the switch on once on every phone, so from 82 a prev of on may be that, not a choice. Definitions: engine/listswitch.js.';
+const NOTE = 'Whether the iPhone New chat list switch came through an update. Per build, first is the report the phone made at its first launch of that build (at is when this board received it, which can be a later run): value is the switch as stored then (on, off, or unset when never touched), prev the last value the phone had seen before (none when it had no note). prev on with value off means the update lost a stored on. One build set the switch on once on every phone, just after its report (which shows the value from before), so from the build after it a prev of on may be that, not a choice. Definitions: engine/listswitch.js.';
 
 const file = () => path.join(store.ROOT, 'phone-list-switch.json');
 

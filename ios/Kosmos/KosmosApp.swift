@@ -17,7 +17,7 @@ struct KosmosApp: App {
     // kosmos#7684: once, before any view reads it, a sort saved before this build is forgotten (Board.resetOldAgentSort).
     // kosmos#9697: at a launch that could read storage (not before the first unlock), whether the New chat list switch came
     // through an update, for the board (Board.listSwitchLaunch). Not read, nothing is noted or sent that run.
-    // kosmos#9698 (build 81): then the New chat list, once (Board.newListOnce); after the capture, so the report says what
+    // kosmos#9698: then the New chat list, once (Board.newListOnce); after the capture, so the report says what
     // came through the update, and the note moves to the value set, so the next build does not read it as a gained on.
     // kosmos#8058: no orb to warm since the dots replaced it.
     init() {

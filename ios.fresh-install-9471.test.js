@@ -16,7 +16,7 @@ test('#9471: the app init asks FreshInstall before it writes the mark, and only 
   const src = read('KosmosApp.swift');
   const init = src.match(/\n {4}init\(\) \{(.*)\}/) || src.match(/\n {4}init\(\) \{\n([\s\S]*?)\n {4}\}\n/);
   assert.ok(init, 'the app has an init');
-  // kosmos#9698: build 81 adds the New chat list once inside it, after the kosmos#9697 capture.
+  // kosmos#9698: it adds the New chat list once inside it, after the kosmos#9697 capture.
   const code = init[1].split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ');
   const first = 'if FreshInstall.run() { Board.resetOldAgentSort(UserDefaults.standard) ' +
     'let app = Board.appVersion(Bundle.main.infoDictionary) ' +
