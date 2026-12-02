@@ -21,6 +21,12 @@
 # written to be errexit-safe (no bare command whose non-zero exit should not
 # abort). bash 3.2 compatible (macOS system bash): no mapfile/readarray.
 
+# #5073: the locale pin run-tests.sh applies to the suite, so the isolation rerun below judges a red the same way the
+# suite saw it. Without it, a cut with no locale (one launched through `tmux run-shell`) re-ran a tmux-reading file
+# alone, saw it red again for the locale, and called the red real. Sourced from beside this file: the rerun's $repo
+# can be a scratch tree with no tools/lib.
+. "$(dirname "${BASH_SOURCE[0]}")/test-locale.sh"
+
 # kosmos#9703: which NODE test files failed, read from the machine-readable report the cut's suite writes beside its
 # log (`<log>.failures.json`, by test-support/failing-files-reporter.js from node's reporter EVENTS), not from node's
 # spec reporter TEXT. This used to grep "test at <file>" and "ℹ fail N" out of the log; node's wording is not an
@@ -32,12 +38,6 @@
 # before node finished, or a stage before node failed), it is not JSON or not the reporter's shape, a failure names no
 # file, or a failing file is not a .test.js under $repo (a test registered from a helper cannot be re-run alone).
 # Always returns 0, so a caller under errexit reads the verdict from the text. Needs node, which the suite just ran.
-# #5073: the locale pin run-tests.sh applies to the suite, so the isolation rerun below judges a red the same way the
-# suite saw it. Without it, a cut with no locale (one launched through `tmux run-shell`) re-ran a tmux-reading file
-# alone, saw it red again for the locale, and called the red real. Sourced from beside this file: the rerun's $repo
-# can be a scratch tree with no tools/lib.
-. "$(dirname "${BASH_SOURCE[0]}")/test-locale.sh"
-
 kosmos_failures_report_read() {
   local log="$1" repo="$2" out
   # Beside this file, not in $repo: the rerun's $repo can be a scratch tree (see the locale pin above).
