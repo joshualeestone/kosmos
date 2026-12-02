@@ -1,0 +1,55 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#9608 (Josh, 2026-12-01): the agent page's "Direct Message to <agent>" title is one line at every width, cut
+ * with an ellipsis, and carries the whole title as its hover title. The paint itself is
+ * docs/browser-checks/render-titletrunc-9608.js; this pins the rule and the setter in the page's source.
+ *
+ *   node --test web.titletrunc-9608.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const HTML = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+
+test('#9608: the #d-talk-label rule keeps the title on one line and cuts it with an ellipsis', () => {
+  const m = /\n#d-talk-label \{([^}]*)\}/.exec(HTML);
+  assert.ok(m, 'the #d-talk-label rule was not found');
+  for (const decl of [/white-space:\s*nowrap/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/]) assert.match(m[1], decl);
+});
+
+/* The innermost rules only (`[^{}]*` inside the braces), so the first rule in an @media block is read as itself, not
+   swallowed with the block's opening line. */
+const UNDO = /white-space:\s*(normal|pre-wrap|pre-line|break-spaces|unset|initial|revert)|text-wrap(-mode)?:\s*wrap|overflow(-x)?:\s*(visible|unset|initial|revert)|text-overflow:\s*(clip|unset|initial|revert)/;
+const undoers = (css) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /#d-talk-label/.test(m[1]) && UNDO.test(m[2])).map((m) => m[1].trim());
+test('#9608: no other rule naming #d-talk-label undoes the one-line cut (wrap, overflow shown, or clip)', () => {
+  assert.deepEqual(undoers(HTML.slice(0, HTML.indexOf('</style>'))), []);
+});
+
+test('#9608 control: that scan sees an undoing rule first in an @media block, across lines', () => {
+  assert.equal(undoers('@media (max-width: 9rem) {\n  .x,\n  #d-talk-label {\n  white-space: normal; }\n}').length, 1);
+  assert.equal(undoers('#d-talk-label { text-overflow: unset; }').length, 1);
+  assert.equal(undoers('#d-talk-label { text-wrap-mode: wrap; }').length, 1);
+  assert.equal(undoers('#d-talk-label { white-space: nowrap; overflow: hidden; }').length, 0, 'CONTROL: the rule itself is flagged');
+});
+
+test('#9608: the setter gives the label its whole text as the hover title too', () => {
+  assert.match(HTML, /talkLabel\.textContent = 'Direct Message to ' \+ name;\s*\n\s*talkLabel\.title = talkLabel\.textContent;/);
+});
+
+test('#9608: in the new look, above the phone width, the search then the crumb lead give way before the title', () => {
+  // Found by its contents, not its query, so a query edit cannot make this read a neighbouring block (round 6).
+  const blocks = [...HTML.matchAll(/(@media [^{]*)\{((?:[^{}]*\{[^{}]*\})*\s*)\}/g)].filter((m) => /#d-talk-search-wrap \{[^}]*flex-shrink: 100000000/.test(m[2]));
+  assert.equal(blocks.length, 1, 'exactly one @media block sets the search to give way first');
+  const [, query, inside] = blocks[0];
+  // The exact complement of the phone block's query (max-width: 40rem, or hover: none and landscape and
+  // max-height: 30rem and max-width: 56rem), so no width that shows this title is left with default shrink.
+  assert.equal(query.trim(), '@media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem)');
+  assert.match(HTML, /@media \(max-width: 40rem\), \(hover: none\) and \(orientation: landscape\) and \(max-height: 30rem\) and \(max-width: 56rem\) \{/, 'the phone block this complements');
+  assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*flex-shrink: 100000000;[^}]*min-width: 5\.5rem;/);
+  assert.match(inside, /#d-talk-box \.d-crumb-rootwrap \{[^}]*flex-shrink: 1000000;[^}]*min-width: 3rem;/);
+  assert.doesNotMatch(inside, /#d-talk-label \{[^}]*max-width:/, 'no size is written into a cap for the title');
+  assert.match(inside, /\n  #d-talk-box \.d-talk-caprow #d-talk-search-wrap \{/, 'the search rule is not look-scoped, so the classic look gives way the same (review 7)');
+});

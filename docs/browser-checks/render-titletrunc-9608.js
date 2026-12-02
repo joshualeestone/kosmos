@@ -1,0 +1,131 @@
+// Browser-check-surface: d-talk-label d-talk-box d-talk-caprow d-talk-search-wrap d-crumb-rootwrap
+'use strict';
+
+/**
+ * kosmos#9608 (Josh, 2026-12-01): on a narrow window the agent page's "Direct Message to <agent>" title stays on ONE
+ * line, cut with an ellipsis, instead of wrapping to two beside the search. The whole title stays the element's text
+ * (what a screen reader reads) and its title attribute (hover). Checked at the widths Josh looked at (790, 730) and
+ * two more above the phone width (700, 660: at 40rem and below the page hides this title, so a narrower width
+ * could not test it), in the classic and the new look, light and dark, with a long agent name. The title must be shown
+ * at every one of these widths. CONTROL: a short name fits uncut. Red with the three declarations removed (recorded in
+ * the plan). Run in Chromium and in WebKit, the Mac and iOS apps' engine (WKWebView), since the shrink order rests on
+ * flex-shrink factors of 1e8 and 1e6 and each engine does that arithmetic itself (review 8).
+ *
+ * Harness as render-agentdm-3414.js: load over file://, answer the thread poll from a fixture, set CURRENT, call
+ * paintTalk.
+ *
+ *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-titletrunc-9608.js
+ */
+const path = require('node:path');
+const { chromium, webkit } = require('playwright');
+
+const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
+
+const fail = [];
+const chk = (ok, label, extra) => {
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!ok) fail.push(label);
+};
+
+const FX = {
+  messages: [{ from: 'X', at: new Date().toISOString(), text: 'hello' }],
+  olderCount: 0, historyBecause: null, historyUnfilable: false,
+  presence: 'on', presenceBecause: null, asking: false, question: null, questionBecause: null, options: null,
+};
+// Long enough to be cut at every width checked, in both looks (about 90 characters).
+const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Launch and Everything After It';
+// Classic look: the search's basis is 40% of the row, so without the shrink order a title wider than about 60% of the row
+// is cut while the search keeps 40%. This title (about 450 px) is wider than that at 730 and 790 px and narrower than the
+// row less the search's 5.5rem floor, so it fits only when the search gives way first. ('Ice Cream Kitty' alone, about
+// 340 px, fit either way: measured, so it could not go red.)
+const MEDIUM = 'Ice Cream Kitty, Releases';
+
+(async () => {
+  for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]]) {
+  const browser = await engine.launch(engineName === 'chromium' ? { headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] } : { headless: process.env.HEADED === '0' });
+  try {
+    for (const look of ['classic', 'new']) for (const theme of ['light', 'dark']) {
+      for (const width of [1300, 790, 730, 700, 660]) {
+        const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme: theme });
+        const errs = [];
+        page.on('pageerror', (e) => errs.push('pageerror ' + e.message));
+        await page.addInitScript(() => {
+          window.__fx = null;
+          const enc = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+          window.setInterval = () => 0;
+          window.fetch = async (url) => {
+            const u = String(url);
+            if (u.includes('/thread')) return enc(window.__fx);
+            if (u.includes('/api/status')) return enc({ agents: [], version: '0.0.0' });
+            return enc({});
+          };
+        });
+        await page.goto(PAGE);
+        const measure = (name) => page.evaluate(({ f, n, lk }) => {
+          window.__fx = f;
+          if (lk === 'new') document.documentElement.dataset.look = 'new'; else delete document.documentElement.dataset.look;
+          CURRENT = { sessionName: 'longname', name: n };
+          document.getElementById('panel-detail').hidden = false;
+          const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true;
+          document.querySelectorAll('body > *').forEach((el) => { el.inert = false; });
+          paintTalk('longname', n);
+          const el = document.getElementById('d-talk-label');
+          const cs = getComputedStyle(el);
+          const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+          const row = el.parentElement, wOf = (s) => { const x = row && row.querySelector(s); return x && x.getClientRects().length ? Math.round(x.getBoundingClientRect().width) : 0; };
+          const why = { sw: el.scrollWidth, cw: el.clientWidth, row: row ? Math.round(row.getBoundingClientRect().width) : 0, back: wOf('#d-crumb-back'), lead: wOf('.d-crumb-rootwrap'), search: wOf('#d-talk-search-wrap'), conv: wOf('#d-conv'), flex: cs.flex };
+          return { why, conv: why.conv, back: why.back, lead: why.lead, search: why.search, shown: el.getClientRects().length > 0 && el.clientWidth > 1, h: el.getBoundingClientRect().height, lh,
+            cut: el.scrollWidth > el.clientWidth, text: el.textContent, title: el.title, ws: cs.whiteSpace, to: cs.textOverflow };
+        }, { f: FX, n: name, lk: look });
+        const at = engineName + ' ' + look + ' look ' + theme + ' ' + width + 'px';
+        const m = await measure(LONG);
+        chk(m.shown, at + ': the title is shown (above the phone width it always is)');
+        if (!m.shown) { await page.close(); continue; }
+        chk(m.h < m.lh * 1.5, at + ': a long title is one line', 'height ' + m.h.toFixed(1) + ', line ' + m.lh.toFixed(1));
+        chk(m.ws === 'nowrap' && m.to === 'ellipsis', at + ': cut with an ellipsis', m.ws + ' / ' + m.to);
+        chk(m.text === 'Direct Message to ' + LONG && m.title === m.text, at + ': the whole title is the text and the hover title');
+        chk(m.cut, at + ': the long title is actually cut (its text is wider than its box)', m.text.length + ' characters');
+        const s = await measure('Ada');
+        chk(!s.cut && s.h < s.lh * 1.5, at + ': CONTROL a short name fits, uncut', JSON.stringify(s.why));
+        if (look === 'classic' && (width === 790 || width === 730)) {
+          const md = await measure(MEDIUM);
+          chk(md.why.sw > md.why.row * 0.6 && !md.cut && md.h < md.lh * 1.5, at + ': a medium name, wider than 60% of the row, fits whole (the search gives way first)', JSON.stringify(md.why));
+        }
+        // A wide window beside the My Agents column leaves the new look's row about 440 px (Back, the crumb lead, the title,
+        // the search): pin the row there and a short title must still fit whole, the long one still be cut.
+        if (look === 'new' && width === 790) {
+          await page.evaluate(() => { const r = document.querySelector('#d-talk-box .d-talk-caprow'); r.style.width = '440px'; r.style.flex = 'none'; });
+          const ns = await measure('Ada');
+          chk(!ns.cut && ns.h < ns.lh * 1.5, at + ' (row pinned to 440 px): CONTROL a short name fits, uncut', JSON.stringify(ns.why));
+          const nl = await measure(LONG);
+          chk(nl.cut && nl.h < nl.lh * 1.5, at + ' (row pinned to 440 px): the long title is cut on one line', JSON.stringify(nl.why));
+          // With read-aloud on, its button joins the row. At 440 px the row is truly too short for the title (Back, the
+          // lead and the search at their floors, the button and four gaps leave about 180 px): the title is cut only after
+          // the search and the lead have given all they can. At 500 px there is room, and a short title fits whole.
+          await page.evaluate(() => document.documentElement.classList.add('has-speak', 'conv-on'));
+          const cs1 = await measure('Ada');
+          chk(cs1.conv > 0, at + ' (440 px, read-aloud on): the read-aloud button is in the row', JSON.stringify(cs1.why));
+          chk(!cs1.cut || (cs1.search <= 89 && cs1.lead <= 49), at + ' (440 px, read-aloud on): the title is cut only once the search (5.5rem) and the lead (3rem) are at their floors', JSON.stringify(cs1.why));
+          await page.evaluate(() => { document.querySelector('#d-talk-box .d-talk-caprow').style.width = '500px'; });
+          const cs2 = await measure('Ada');
+          chk(!cs2.cut, at + ' (500 px, read-aloud on): CONTROL a short name fits, uncut', JSON.stringify(cs2.why));
+          await page.evaluate(() => { document.documentElement.classList.remove('has-speak', 'conv-on'); document.querySelector('#d-talk-box .d-talk-caprow').style.width = '440px'; });
+          // Opened from All agents beside My Agents: Back and the lead are hidden, the title has their room.
+          await page.evaluate(() => { document.body.classList.add('has-myagents'); document.getElementById('panel-detail').setAttribute('data-to-all', ''); });
+          const ma = await measure('Ada');
+          chk(ma.back === 0 && ma.lead === 0, at + ' (440 px, My Agents, from All agents): Back and the lead are hidden', JSON.stringify(ma.why));
+          chk(!ma.cut, at + ' (440 px, My Agents): CONTROL a short name fits, uncut', JSON.stringify(ma.why));
+          const ml = await measure(LONG);
+          chk(ml.cut && ml.h < ml.lh * 1.5, at + ' (440 px, My Agents): the long title is cut on one line', JSON.stringify(ml.why));
+        }
+        chk(errs.length === 0, at + ': no page errors', errs.join(' | '));
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  }
+  if (fail.length) { console.log('\nFAILED: ' + fail.length + '\n - ' + fail.join('\n - ')); process.exit(1); }
+  console.log('\nALL PASS');
+})().catch((e) => { console.error(e); process.exit(1); });
