@@ -157,7 +157,8 @@ enum Settings {
     static func masterNote(_ s: PhoneNotify) -> String {
         if !s.available { return "Phone notifications are not available on this computer yet." }
         if !s.connected { return "This computer is not connected to Kosmos+, so nothing can reach your phone." }
-        if s.on { return "Kosmos will notify you when an agent sends you a message or needs something from you." }   // kosmos#9671 (Josh). What Kosmos+ learns is on the Kosmos+ privacy page
+        // kosmos#9671: Josh's words. What Kosmos+ learns from a notification is on the Kosmos+ privacy page.
+        if s.on { return "Kosmos will notify you when an agent sends you a message or needs something from you." }
         // As the board says it (web/index.html, "Not on yet."), and always a whole sentence.
         if let why = s.defaultBecause, !why.trimmingCharacters(in: .whitespaces).isEmpty { return "Not on yet. " + sentence(why) }
         return "Off. Nothing about your agents leaves your computer."
