@@ -5241,6 +5241,7 @@ test('kosmos#9667: "allowed from" names the device a remote session allowed from
   for (let i = 0; i < 60; i++) remote.noteAllowedFrom('dev-n' + i, 'Phone ' + i);
   const kept = remote.read().allowed_from;
   assert.equal(Object.keys(kept).length, 50, 'the notes were not bounded to 50');
+  assert.ok(kept['dev-n59'], 'the newest note was dropped (all 60 share one second, so only the order can keep it)');
   remote.setOn(false);
 });
 
