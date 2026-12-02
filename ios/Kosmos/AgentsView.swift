@@ -498,14 +498,14 @@ struct AgentsView: View {
         .dotsRefresh { await client.refreshNow() }
     }
 
-    // kosmos#7222: the one ask for notification permission, with one line saying why. "Turn on notifications" shows
+    // kosmos#7222: the one ask for notification permission, with one line saying why. kosmos#9671: Josh's words (12-01), word for word. "Turn on notifications" shows
     // iOS's own box; "Not now" hides this for good (iOS Settings still turns them on).
     private var notifyAsk: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Get a buzz when an agent needs you")
+            Text("Get notifications from your agents")
                 .font(.headline).foregroundColor(Palette.primary)
                 .accessibilityAddTraits(.isHeader)
-            Text("Kosmos can tell you when an agent asks you something or needs your permission, even when this app is closed.")
+            Text("Kosmos will notify you when an agent sends you a message or needs something from you.")
                 .font(.subheadline).foregroundColor(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // Review 1: side by side, or stacked at the accessibility text sizes so neither label is squeezed.
