@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: resumetell-9649
-diff_hash: cdb09c59d0629855f0d3fbf35cc04f46373092f375b566609e9fe7ded7271e6c
+diff_hash: 317152382a67a44416024c821337bbeda8fed1193bffd96370cad97a531d4047
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T00:19:28Z
+timestamp: 2026-12-02T00:24:37Z
 iterations: 8
 converged: true
 ---
@@ -16,8 +16,10 @@ converged: true
 a BLOCKER is taken, so round 8's two nits went to follow-up card #9661.
 **Converged:** Yes, under the cap rule: rounds 3 to 7 found no blocker; round 8's blocker is fixed and pinned.
 
-Final validation (6j): test:pre-pr on f0b2f8f68a, rebased on origin/main 8a9f76c7b9: 84 test files and the gates, 896 tests, 891 pass,
-0 fail. A queued turn that ended 18:19:13 CST. The related suites by hand: 252 of 252.
+Final validation (6j): test:pre-pr on cb4240ccfc (Splinter's ruling applied after the cap: review 7's change reverted,
+so a message behind the told line runs as its own turn), on origin/main 8a9f76c7b9: 84 test files and the gates, 897
+tests, 892 pass, 0 fail; a queued turn that ended 18:24:20 CST. The related suites by hand: 253 of 253. April read round
+8's fix (SOUND) before the ruling; the ruling removed it with the change that needed it.
 
 ### Per-Iteration Breakdown (detail and reasons in .claude/plans/resumetell-9649.md)
 #### Iteration 1 (opus): 3 blockers. The told line looped (a death on it was a new loss); a told turn that crashed dropped
@@ -38,4 +40,4 @@ not run). Doc comments restored.
 Fixed: ready again on that result. Nits to #9661.
 
 ### Mutants
-33 mutants from every round, re-run together at the head before this proof: every one red (list in the plan file).
+32 mutants, re-run together at cb4240ccfc: every one red, including round 7's behaviour as a mutant (list in the plan file).
