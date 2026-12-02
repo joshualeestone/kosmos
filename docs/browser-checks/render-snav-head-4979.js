@@ -82,10 +82,11 @@ function chk(ok, label, extra) {
 async function coverLifted(page, where) {
   try {
     await page.waitForFunction(() => {
-      if (window.__coverPollAt === undefined) window.__coverPollAt = performance.now();
+      const now = performance.now();
+      if (window.__coverPollAt === undefined) window.__coverPollAt = now;
       const c = document.getElementById('boot-cover');
       const gone = !c || c.hidden;
-      if (gone && window.__coverGoneAt === undefined) window.__coverGoneAt = performance.now();
+      if (gone && window.__coverGoneAt === undefined) window.__coverGoneAt = now;
       return gone;
     }, null, { timeout: 20000 });
   } catch (e) {
@@ -96,8 +97,11 @@ async function coverLifted(page, where) {
   }
   const t = await page.evaluate(() => [Math.round(window.__coverPollAt), Math.round(window.__coverGoneAt)]).catch(() => null);
   if (!t) return;
-  console.log(t[0] === t[1] ? `COVER ${where}: #boot-cover already gone when first checked at ${t[1]}ms after navigation`
-    : `COVER ${where}: #boot-cover cleared at ${t[1]}ms after navigation (checked from ${t[0]}ms)`);
+  // Past the page's own 3s fallback (setTimeout(revealBoot, 3000)) the line is marked SLOW. It does not fail: the
+  // hosted runner is slow by nature, and a hard bound there would bring back the red this wait removes.
+  const slow = t[1] > 3500 ? ' SLOW (past the page\'s 3s fallback)' : '';
+  console.log(t[0] === t[1] ? `COVER ${where}: #boot-cover already gone when first checked at ${t[1]}ms after navigation${slow}`
+    : `COVER ${where}: #boot-cover cleared at ${t[1]}ms after navigation (checked from ${t[0]}ms)${slow}`);
 }
 
 (async () => {
@@ -352,8 +356,9 @@ async function coverLifted(page, where) {
             const ab = active.getBoundingClientRect();
             const px = ab.left + ab.width / 2, py = ab.top + ab.height / 2;
             const hit = document.elementFromPoint(px, py);
-            /* kosmos#9695: WebKit on the hosted runner misses this click now and then; name what it hit, with the point,
-               the viewport, the scroll and the pill's box, so a red says why. */
+            /* kosmos#9695: name what the point hits, with the point, the viewport, the scroll and the pill's box, so a
+               red says why. These fields named the loading cover on the hosted runner, which the wait above now
+               clears first; they stay for any future miss. */
             const name = (el) => (el ? el.tagName.toLowerCase() + (typeof el.id === 'string' && el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).join('.') : '') : null);
             const chain = []; for (let el = hit; el && chain.length < 6; el = el.parentElement) { chain.push(name(el)); if (el !== hit && typeof el.id === 'string' && el.id) break; }
             /* Every element under the point, and the visual viewport (kosmos#9695). */
