@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: step8-9685
-diff_hash: ac8e2eb5ef37e59e600e91a363d41836a36351cd62d2596b5a35fe5d4f99b195
+diff_hash: a92018de1ed7d6c6297c7498dc2cf703d021ac50111603a2f8ea1588698e817e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T09:18:47Z
-iterations: 7
-converged: true
+timestamp: 2026-12-02T10:03:22Z
+iterations: 9
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 7
-**Converged:** Yes (iteration 7: NITs only, two wording NITs fixed)
-**Total findings:** 30 (1 BLOCKER, 16 WARNINGs, 1 CONVENTION, 12 NITs)
-**Fixed:** 22 | **Deferred:** 8 | **Asked (awaiting user):** 0
+**Iterations:** 9
+**Converged:** No. Iteration 7 returned NITs only and a first proof was written; PR CI (shell 2/2) then found a BLOCKER the loop had missed (a second caller, deploy-site.sh), so two more rounds ran. The loop stopped after iteration 9 under Splinter's standing usage rule (2026-10-22, restated 2026-10-26: "a review loop stops at 8 rounds unless a BLOCKER is still open"); no BLOCKER is open and iteration 9's findings were fixed, not reviewed again.
+**Total findings:** 42 (2 BLOCKERs, 20 WARNINGs, 2 CONVENTIONs, 18 NITs)
+**Fixed:** 31 | **Deferred:** 11 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -97,6 +97,31 @@ converged: true
 - [NIT] kept folders --> DEFERRED (duplicate)
 **Converged** - no new actionable findings.
 
+#### CI finding after iteration 7 (PR #9687, suite shell 2/2)
+- [BLOCKER] tools/test-deploy-site-promote.sh (8656 arms) - the hook's exit code was replaced by the failed try's, so deploy-site.sh lost its 75/76 --> FIXED (14eec23494: the hook's own code is returned)
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above
+- [WARNING] tools/lib/release-freeze.sh:351 - keep-aside can return 1 inside the EXIT trap under set -e --> FIXED (a7bb1be973, with a set -e test; mutant red)
+- [WARNING] tools/deploy-site.sh:1088 - fetch-failed retry on the promote path untested --> FIXED in iteration 9 by scoping it out
+- [NIT] release.sh - retry after an Inspect URL --> DEFERRED: weakest premise (updated)
+- [NIT] hook subshell has set -e off --> FIXED (a7bb1be973, comment)
+- [NIT] kept folders --> DEFERRED (duplicate)
+
+#### Iteration 9
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 3 NITs
+**Self-generated:** 2 of the above
+- [WARNING] tools/deploy-site.sh:1088 - promote path now retries fetch failed with no landed check; a late landing reads "nothing has been deployed" --> FIXED (60eb66019e: KOSMOS_VERCEL_RETRY_FETCH_FAILED=1, set by release.sh only; control test)
+- [WARNING] tools/test-deploy-site-promote.sh - no arm for the new promote behaviour --> FIXED by removal of the behaviour (60eb66019e)
+- [CONVENTION] tools/deploy-site.sh:1084 - comment says the hook exit skips the helper's clean-up --> FIXED (60eb66019e)
+- [NIT] site-deploy.sh:345 - signature line --> FIXED (60eb66019e)
+- [NIT] site-deploy.sh:364 - literal "Error:" prefix --> FIXED (60eb66019e: matches "fetch failed")
+- [NIT] plan weakest premise omits the Inspect-URL case --> FIXED (60eb66019e)
+**Stopped** - Splinter's 8-round usage rule; no BLOCKER open. Not re-reviewed after the iteration 9 fixes; the affected tests were run by hand (7711 38/0, 8562, deploy-site-promote ALL PASS, deploy-site-exit0, release-detached) and pre-pr passed (734, 0 fail).
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -120,6 +145,12 @@ converged: true
 | 17 | 5 | WARNING | releasing.md | BRANCH | cleanup wording | FIXED | 545f6f17f7 |
 | 18 | 6 | WARNING | release.sh:2111 | SELF | failure text cause | FIXED | 91efd14a61 |
 | 19 | 6 | WARNING | site-deploy.sh:204 | BRANCH | double upload on polling error | DEFERRED | weakest premise |
+| 20 | CI | BLOCKER | test-deploy-site-promote.sh | SELF | hook code lost for deploy-site 75/76 | FIXED | 14eec23494 |
+| 21 | 8 | WARNING | release-freeze.sh:351 | SELF | keep-aside non-zero in trap | FIXED | a7bb1be973 |
+| 22 | 8 | WARNING | deploy-site.sh:1088 | SELF | promote fetch-failed untested | FIXED | 60eb66019e |
+| 23 | 9 | WARNING | deploy-site.sh:1088 | SELF | promote retry without landed check | FIXED | 60eb66019e |
+| 24 | 9 | WARNING | test-deploy-site-promote.sh | SELF | no promote arm | FIXED | 60eb66019e |
+| 25 | 9 | CONVENTION | deploy-site.sh:1084 | SELF | stale clean-up comment | FIXED | 60eb66019e |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 None.
