@@ -109,15 +109,18 @@ let signedIn = U.next(after: .answer(.signedIn(session)), email: e)
 check(signedIn.step == .allow(matchCode: "K7Q2", hasComputer: false) && signedIn.session == session, "a session, as on sign-in")
 
 // The words: no em dash anywhere, and every sentence ends with its stop.
-let words = [U.title, U.intro, U.agree, U.mustAgree, U.termsChanged, U.termsMoved, U.haveAccount, U.continueWord]
+let words = [U.title, U.intro, U.agree, U.noCode, U.mustAgree, U.termsChanged, U.termsMoved, U.haveAccount, U.continueWord]
 check(!words.joined().contains("\u{2014}"), "no em dash in the words")
-for w in [U.intro, U.agree, U.mustAgree, U.termsChanged, U.termsMoved] { check(w.hasSuffix("."), "a full stop: \(w)") }
+for w in [U.intro, U.agree, U.noCode, U.mustAgree, U.termsChanged, U.termsMoved] { check(w.hasSuffix("."), "a full stop: \(w)") }
 
 // The screen's terms line links the same two pages (Markdown links must be literal in SwiftUI's Text).
 if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
    let view = try? String(contentsOfFile: viewPath, encoding: .utf8) {
     check(view.contains("[Terms of Service](\(U.termsURL.absoluteString))"), "the screen links the Terms page this file names")
     check(view.contains("[Privacy Policy](\(U.privacyURL.absoluteString))"), "the screen links the Privacy page this file names")
+    // The sentence shown is a literal in the view (Markdown links): it must read as SignUp.agree, links aside.
+    check(view.contains("Text(\"I agree to the [Terms of Service](\(U.termsURL.absoluteString)) and [Privacy Policy](\(U.privacyURL.absoluteString)).\")")
+          && U.agree == "I agree to the Terms of Service and Privacy Policy.", "the screen's sentence is SignUp.agree with its two links")
 } else {
     check(false, "KOSMOS_SIGNUP_VIEW names SignInView.swift (run-signup.sh sets it)")
 }

@@ -84,5 +84,12 @@ on a throwaway coordinator.
   error clear and wiped the moved sentence); a first start naming none (an older Kosmos+) then a resend naming a newer
   version now asks again too (a mutant that compares only to a named version fails it); back to sign-in drops the
   agreement and the company address; the box's VoiceOver label is short, the sentence beside it reads the pages.
+- Review round 3: a resend clears the old digits unless the pages moved (then they stay, with the sentence); the box is
+  disabled while a request is out; the code step gives the typo and spam hint (SignUp.noCode); a check that the
+  screen's literal sentence is SignUp.agree with its two links (a reworded mutant fails it).
+- Decided, round 3: the Terms and Privacy links open in Safari. Rejected: the app's web view. Those two pages carry no
+  price or purchase (measured 12-02: no price, no buy, no checkout; the Terms page names Kosmos+ as a subscription in
+  its legal text), and a privacy link is one Apple asks for. Weakest premise: both pages link the home page, which does
+  mention buying; if App Review objects to that hop, the fix is pages without the home link, not a change here.
 - Not yet: a UI test that drives the five sample screens (the moved-terms state included), and a model-level test of
   the error line across a resend. Said in the PR.

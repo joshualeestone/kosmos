@@ -114,6 +114,8 @@ enum SignUp {
     static let title = "Make your Kosmos+ account"
     static let intro = "Type your email address. We will send you a six-digit code."
     static let agree = "I agree to the Terms of Service and Privacy Policy."
+    /// The code step's hint: sign-in's typo and spam check, without its "only addresses with an account" half.
+    static let noCode = "No code yet? Check the address for a typo, and look in spam."
     static let mustAgree = "Tick the box to agree to the Terms of Service and Privacy Policy."
     static let termsChanged = "The Terms of Service and Privacy Policy have changed since this version of Kosmos was made. Update Kosmos from the App Store, then try again."
     /// kosmos#9620: the pages changed while this person was signing up; the box is unticked and shown again.
