@@ -24,7 +24,12 @@ function board(readings, opts) {
   const calls = { log: [], start: [], notify: [], task: [], disruption: [] };
   let i = 0; let clock = T0;
   const deps = {
-    read: async () => { const r = readings[Math.min(i, readings.length - 1)]; i += 1; if (r === 'throw') throw new Error('no read'); return r; },
+    read: async (pids) => {
+      let r = readings[Math.min(i, readings.length - 1)]; i += 1;
+      if (r === 'throw') throw new Error('no read');
+      if (Array.isArray(r)) { for (const [n, pid] of Object.entries(r[1])) pids.set(n, pid); r = r[0]; }   // [reading, { name: pid }]
+      return r;
+    },
     disruption: async (n) => { calls.disruption.push(n); return o.disruption ? o.disruption(n, clock) : null; },
     task: async (n) => { calls.task.push(n); return o.task ? o.task(n) : ON; },
     start: async (n) => { calls.start.push(n); return o.start ? o.start(n) : { ok: true }; },
@@ -92,14 +97,30 @@ test('#9705: a Kosmos change in progress is deliberate: logged in words, not sta
   assert.match(f.calls.log[0], /because a Kosmos model change was in progress; nothing to do$/);
 });
 
-test('#9705: a change the agent already came back from does not excuse a later stop', async () => {
-  // began at T0, the agent was seen up at T0+60s (the new supervisor), then stopped on its own
-  const up = m({ a: true });
-  const f = board([up, up, up, up, up, m({ a: false }), m({ a: false })], { disruption: () => ({ cause: 'restart', startedAt: new Date(T0).toISOString() }) });
+test('#9705: a change the agent came back from (a NEW supervisor, first seen after it began) does not excuse a later stop', async () => {
+  // the change began at T0+20s; supervisor 100 was up before it, 200 is first seen at T0+45s, then it stops on its own
+  const began = () => ({ cause: 'restart', startedAt: new Date(T0 + 20 * 1000).toISOString() });
+  const old = [m({ a: true }), { a: 100 }]; const neu = [m({ a: true }), { a: 200 }]; const down = m({ a: false });
+  const f = board([old, old, old, neu, neu, down, down], { disruption: began });
   assert.deepStrictEqual(await f.run(7), [{ name: 'a', act: 'started' }]);
-  // but a record with no readable start is taken as current
-  const g = board([up, up, up, up, up, m({ a: false }), m({ a: false })], { disruption: () => ({ cause: 'restart' }) });
-  assert.deepStrictEqual(await g.run(7), [{ name: 'a', act: 'deliberate' }]);
+});
+
+test('#9705: the OLD supervisor still up after a change began is not a return: its death is the change\'s own', async () => {
+  // supervisor 100 is still read up at T0+30s and T0+45s (it takes a while to die), long after the change began at T0+5s
+  const began = () => ({ cause: 'restart', startedAt: new Date(T0 + 5 * 1000).toISOString() });
+  const old = [m({ a: true }), { a: 100 }]; const down = m({ a: false });
+  const f = board([old, old, old, old, down, down], { disruption: began });
+  assert.deepStrictEqual(await f.run(6), [{ name: 'a', act: 'deliberate' }]);
+  assert.deepStrictEqual(f.calls.start, []);
+});
+
+test('#9705: with no pid known, or a record with no readable start, a change on file is taken as current', async () => {
+  const up = m({ a: true }); const down = m({ a: false });
+  const nopid = board([up, up, up, up, up, down, down], { disruption: () => ({ cause: 'restart', startedAt: new Date(T0).toISOString() }) });
+  assert.deepStrictEqual(await nopid.run(7), [{ name: 'a', act: 'deliberate' }]);
+  const neu = [m({ a: true }), { a: 200 }];
+  const nostart = board([neu, neu, neu, down, down], { disruption: () => ({ cause: 'restart' }) });
+  assert.deepStrictEqual(await nostart.run(5), [{ name: 'a', act: 'deliberate' }]);
 });
 
 test('#9705: a switched-off task and a removed task are deliberate', async () => {
@@ -116,7 +137,7 @@ test('#9705: a task we could not read: say we could not tell, start nothing', as
   const f = board([m({ a: true }), m({ a: false }), m({ a: false })], { task: () => ({ known: false, because: 'schtasks timed out' }) });
   assert.deepStrictEqual(await f.run(3), [{ name: 'a', act: 'unknown' }]);
   assert.deepStrictEqual(f.calls.start, []);
-  assert.match(f.calls.log[0], /we could not read its task \(schtasks timed out\), so we did not start it again$/);
+  assert.match(f.calls.log[0], /we could not read its task \(schtasks timed out\), so we did not start it again; will look again$/);
   const t = board([m({ a: true }), m({ a: false }), m({ a: false })], { task: () => { throw new Error('boom'); } });
   assert.deepStrictEqual(await t.run(3), [{ name: 'a', act: 'unknown' }]);
 });
@@ -124,7 +145,7 @@ test('#9705: a task we could not read: say we could not tell, start nothing', as
 test('#9705: a start that fails is logged with its reason and still counted', async () => {
   const f = board([m({ a: true }), m({ a: false }), m({ a: false })], { start: () => ({ ok: false, because: 'access denied' }) });
   assert.deepStrictEqual(await f.run(3), [{ name: 'a', act: 'start-failed' }]);
-  assert.match(f.calls.log[0], /tried to start it again and could not: access denied$/);
+  assert.match(f.calls.log[0], /tried to start it again and could not: access denied; will try again$/);
   assert.strictEqual(f.b.count('a', f.now()), 1);
 });
 
@@ -231,7 +252,8 @@ test('#9705: the board wires the tick on Windows only, async, from the detailed 
   const guard = "if (process.platform === 'win32') {\n        const stopnotice = require('./engine/stopnotice');";
   assert.ok(src.includes(guard), 'the stop notice is not the first thing inside a Windows-only block');
   const block = src.slice(at, src.indexOf('resolve(server);', at));
-  assert.match(block, /read: \(\) => require\('\.\/engine\/win32presence'\)\.presenceByName\(\{ detail: true \}\)/);
+  assert.match(block, /read: \(pids\) => require\('\.\/engine\/win32presence'\)\.presenceByName\(\{ detail: true, pids \}\)/);
+  assert.match(block, /\}, STOP_NOTICE_TICK_MS\);/);
   assert.match(block, /disruption: \(name\) => require\('\.\/engine\/disruption'\)\.active\(name\)/);
   assert.match(block, /task: \(name\) => require\('\.\/engine\/win32job'\)\.taskEnabledAsync\(name\)/);
   assert.match(block, /start: \(name\) => require\('\.\/engine\/win32job'\)\.startAsync\(name\)/);
@@ -275,4 +297,47 @@ test('#9705: in a sandboxed board, startAsync refuses a task it did not create e
     assert.deepStrictEqual(asyncAnswer, sync);
     assert.deepStrictEqual(runs, [], 'a refused start still ran the task');
   } finally { job.setSandboxGuard(false); job.setRunner(null); }
+});
+
+test('#9705: one task read that fails is tried again at the next reading, and a readable task then starts it', async () => {
+  let reads = 0;
+  const down = m({ a: false });
+  const f = board([m({ a: true }), down, down, down, down], { task: () => (++reads === 1 ? { known: false, because: 'schtasks timed out' } : ON) });
+  assert.deepStrictEqual((await f.run(5)).map((x) => x.act), ['unknown', 'started']);
+  assert.deepStrictEqual(f.calls.start, ['a']);
+  // tried again at the VERY NEXT reading (02:18:45), not after another two
+  assert.match(f.calls.log[0], /stopped at 2026-12-02T02:18:30\.000Z /);
+  assert.match(f.calls.log[1], /stopped at 2026-12-02T02:18:45\.000Z on its own/);
+});
+
+test('#9705: a task that can never be read is tried MAX_STARTS times, then said and told, never left silent', async () => {
+  const down = m({ a: false });
+  const f = board([m({ a: true })].concat(Array(12).fill(down)), { task: () => ({ known: false, because: 'access denied' }) });
+  const acts = (await f.run(13)).map((x) => x.act);
+  assert.deepStrictEqual(acts, ['unknown', 'unknown', 'unknown', 'unknown-gave-up']);
+  assert.strictEqual(f.calls.notify.length, 1);
+  assert.match(f.calls.notify[0][1], /^stopnotice-unknown:a:/);
+  assert.match(f.calls.log[3], /gave up after 3 tries in the last 30 min; told the person$/);
+  assert.deepStrictEqual(f.calls.start, []);
+});
+
+test('#9705: a start that keeps failing is tried again each reading, up to the cap, then told', async () => {
+  const down = m({ a: false });
+  const f = board([m({ a: true })].concat(Array(12).fill(down)), { start: () => ({ ok: false, because: 'access denied' }) });
+  const acts = (await f.run(13)).map((x) => x.act);
+  assert.deepStrictEqual(acts, ['start-failed', 'start-failed', 'start-failed', 'capped']);
+  assert.deepStrictEqual(f.calls.start, ['a', 'a', 'a']);
+  assert.strictEqual(f.calls.notify.length, 1);
+});
+
+test('#9705: presenceByName fills `pids` for the names it reads up, and only those', () => {
+  const dir = path.join(require('./store').ROOT, 'win32-state');
+  fs.rmSync(dir, { recursive: true, force: true });
+  writeRecord('up', 301, PIPE);
+  writeRecord('dead', 302, PIPE);
+  const pids = new Map();
+  const r = presence.presenceByName({ detail: true, pids, pipeExists: (p) => p === PIPE, isAlive: (pid) => pid !== 302 });
+  assert.strictEqual(r.get('up'), true);
+  assert.strictEqual(r.get('dead'), false);
+  assert.deepStrictEqual([...pids], [['up', 301]]);
 });

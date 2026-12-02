@@ -409,13 +409,18 @@ function main(argv, deps) {
      (engine/stopnotice.js) covers that. `d.onProcess` is the test seam; the default is the real process. */
   const onProcess = d.onProcess || ((ev, fn) => process.on(ev, fn));
   const offProcess = d.offProcess || ((ev, fn) => process.removeListener(ev, fn));
-  const signalled = {};
+  /* The signal listeners STAY after the first stop (round 2): with none, Node's default would end the process at once on
+     a second signal (a console close, then Ctrl+Break), cutting off the child's stop and the presence record's removal,
+     and a dead pid with its record left behind reads to the board as a stop on its own. A second signal is said and
+     asks for the same stop again, which is safe to repeat (each part has its own stopped flag). */
+  let stopping = false;
   for (const sig of EXIT_SIGNALS) {
-    signalled[sig] = () => {
-      say(new Date().toISOString() + ' ' + spec.name + ' signal -- it was sent ' + sig + ', so its agent is being stopped');
+    onProcess(sig, () => {
+      say(new Date().toISOString() + ' ' + spec.name + ' signal -- it was sent ' + sig
+        + (stopping ? ' again while stopping' : ', so its agent is being stopped'));
+      stopping = true;
       handle.stop();
-    };
-    onProcess(sig, signalled[sig]);
+    });
   }
   /* An end no stop path saw (the event loop ran dry, an uncaught throw): said with its code. */
   const exiting = (code) => say(new Date().toISOString() + ' ' + spec.name + ' supervisor-exiting -- code ' + code);
@@ -423,7 +428,6 @@ function main(argv, deps) {
   const stopAndHandlers = handle.stop;
   handle.stop = function stop() {
     stopAndHandlers();
-    for (const sig of EXIT_SIGNALS) offProcess(sig, signalled[sig]);
     offProcess('exit', exiting);   // every stop path says its own line first (a signal, host-gone), so none is lost
   };
   handle.channel = channel;

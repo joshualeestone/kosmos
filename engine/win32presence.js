@@ -161,6 +161,8 @@ function start(name, opts) {
  * maps to null rather than being left out, so a name missing from the map means its record file is really gone; and a
  * folder that exists but cannot be listed THROWS rather than reading as empty, so a failed look is never "every agent
  * stopped". A folder that does not exist is still an empty map. Without it, nothing changes for the other readers.
+ * `opts.pids`, a Map, is filled with name -> the record's supervisor pid for every name read up, so a reader can tell
+ * one supervisor from the next (a restart's new one from its old one).
  */
 function presenceByName(opts) {
   const o = opts || {};
@@ -184,12 +186,12 @@ function presenceByName(opts) {
     try { pidAlive = isAlive(rec.pid) === true; } catch { pidAlive = true; }   // could not tell: decide nothing
     /* A pipe up counts only with its supervisor's pid alive: pipe names can be listed on Windows, so once a supervisor
        has died another process could take its old name; a live pipe with a dead pid is that stranger's, not ours. */
-    if (up && pidAlive) { out.set(name, true); continue; }
+    if (up && pidAlive) { out.set(name, true); if (o.pids instanceof Map) o.pids.set(name, rec.pid); continue; }
     if (!pidAlive) { out.set(name, false); continue; }   // a dead process holds no pipe: one look is enough, no pause
     /* Its pid is alive, so the look may have met a busy pipe: one more look after a short pause. Still gone: this
        record decides nothing (the pid may be someone else's now), and the state file answers. */
     try { pause(RETRY_PAUSE_MS); up = pipeExists(rec.pipe) === true; } catch { up = false; }
-    if (up) out.set(name, true);
+    if (up) { out.set(name, true); if (o.pids instanceof Map) o.pids.set(name, rec.pid); }
     else if (detail) out.set(name, null);
   }
   return out;

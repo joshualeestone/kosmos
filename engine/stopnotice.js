@@ -17,9 +17,14 @@
  *  - STOPPED: a name that read up, then read false or went missing on STOP_READINGS readings in a row. A null reading
  *    counts for nothing either way. Told once per stop: the name is not watched again until it reads up again.
  *  - ON ITS OWN, unless something says Kosmos or a person did it: a disruption record (a restart, a model, account,
- *    provider or instructions change, a world switch) that began less than RESTART_SETTLE_MS before the agent was last
- *    seen up (an older one is a change the agent already came back from), a task that is switched off or gone, or a
- *    task we could not read (then we say we could not tell, and do nothing). Decided by `judge`.
+ *    provider or instructions change, a world switch) the agent has not come back from, a task that is switched off or
+ *    gone, or a task we could not read (then we say we could not tell, and try again next reading). Decided by `judge`.
+ *    "Came back" is decided by the supervisor's pid, never by time alone: the supervisor last seen up must have been
+ *    FIRST seen after the change began, so it is the new one. An old supervisor still up after the change began (it can
+ *    take seconds to die) is not a return, and its death is the change's own.
+ *  - TRIED AGAIN: a reading we could not judge (its task unreadable) or a start that failed puts the name back, so the
+ *    next reading that still finds it down judges it again. Bounded like the starts: MAX_STARTS tries in WINDOW_MS, then
+ *    it is said and told to the person. One slow schtasks call must never leave an agent down for good.
  *  - BOUNDED: at most MAX_STARTS automatic starts per name in WINDOW_MS. Past that the board does not start it again
  *    and tells the person instead, the way the crash-loop notice does (engine/crashloop.js uses the same numbers).
  *  - SEEN BACK: after a start the name is expected up within COMEBACK_MS. One that never comes back is said and told to
@@ -30,29 +35,34 @@
 const STOP_READINGS = 2;
 const MAX_STARTS = 3;
 const WINDOW_MS = 30 * 60 * 1000;
-const RESTART_SETTLE_MS = 30 * 1000;
 const COMEBACK_MS = 90 * 1000;
 
 /* The causes disruption.js records, in words a person reads. An unknown one reads as a restart, as disruption.js does. */
 const CAUSE_WORDS = { restart: 'restart', model: 'model change', provider: 'provider change', account: 'account change', instructions: 'instructions change' };
 
-/* A tracker over successive readings. `observe(reading, now)` takes a Map (name -> true | false | null) and returns
-   { stopped: [{ name, upAt }], missing: [name] }: the names that stopped at this reading (upAt: when last seen up), and
-   the names started again (`expect`) that have not come back by their deadline. A reading that is not a Map is skipped
-   entirely (a failed read must never count toward a stop). */
+/* A tracker over successive readings. `observe(reading, now, pids)` takes a Map (name -> true | false | null) and,
+   optionally, a Map name -> supervisor pid for the names read up. It returns { stopped: [{ name, upAt, pidSince }],
+   missing: [name] }: the names that stopped at this reading (upAt: when last seen up; pidSince: when the supervisor last
+   seen up was first seen, null when no pid was known), and the names started again (`expect`) that have not come back
+   by their deadline. A reading that is not a Map is skipped entirely (a failed read must never count toward a stop). */
 function tracker() {
-  const seen = new Map();      // name -> { downs, upAt }
+  const seen = new Map();      // name -> { downs, upAt, pid, pidSince }
   const expected = new Map();  // name -> deadline (ms)
-  function observe(reading, now) {
+  function observe(reading, now, pids) {
     const out = { stopped: [], missing: [] };
     if (!(reading instanceof Map)) return out;
     for (const [name, v] of reading) {
-      if (v === true) { seen.set(name, { downs: 0, upAt: now }); expected.delete(name); }
+      if (v !== true) continue;
+      const pid = pids instanceof Map && Number.isInteger(pids.get(name)) ? pids.get(name) : null;
+      const was = seen.get(name);
+      const pidSince = pid === null ? null : (was && was.pid === pid && was.pidSince !== null ? was.pidSince : now);
+      seen.set(name, { downs: 0, upAt: now, pid, pidSince });
+      expected.delete(name);
     }
     for (const [name, s] of seen) {
       if (!reading.has(name) || reading.get(name) === false) {
         s.downs += 1;
-        if (s.downs >= STOP_READINGS) { out.stopped.push({ name, upAt: s.upAt }); seen.delete(name); }
+        if (s.downs >= STOP_READINGS) { out.stopped.push({ name, upAt: s.upAt, pidSince: s.pidSince, pid: s.pid }); seen.delete(name); }
       }
       // true: set above; null: decides nothing, so neither counts nor clears a count
     }
@@ -64,6 +74,9 @@ function tracker() {
   return {
     observe,
     expect: (name, now) => { expected.set(name, now + COMEBACK_MS); },
+    /* Put a stop back to be judged again at the next reading that still finds it down (a reading we could not judge,
+       or a start that failed). Its last-up facts are kept, so the next judgement sees what this one saw. */
+    retry: (stop) => { if (!seen.has(stop.name)) seen.set(stop.name, { downs: STOP_READINGS - 1, upAt: stop.upAt, pid: stop.pid, pidSince: stop.pidSince }); },
     size: () => seen.size,
   };
 }
@@ -71,7 +84,7 @@ function tracker() {
 /* Was a stop on purpose? `facts` is what the tick found for this name at the moment of the stop:
      disruption: the disruption.active() answer (an object while a Kosmos change is on file, else null)
      task:       the win32job taskEnabled answer ({known, registered, enabled} or {known: false, because})
-     upAt:       when the name was last seen up (ms), from the tracker
+     pidSince:   when the supervisor last seen up was first seen (ms), from the tracker; null when no pid was known
    Returns { own: true } for a stop on its own, { own: false, why } for one Kosmos or a person made, and
    { own: null, why } when we cannot tell (do nothing, say so). */
 function judge(facts) {
@@ -79,9 +92,9 @@ function judge(facts) {
   const d = f.disruption;
   if (d && typeof d === 'object') {
     const began = Date.parse(d.startedAt);
-    /* A change it already came back from: seen up well after it began, so that up was the new supervisor. A record
-       with no readable start is taken as current (the safe side: do nothing). */
-    const cameBack = Number.isFinite(began) && Number.isFinite(f.upAt) && f.upAt - began >= RESTART_SETTLE_MS;
+    /* A change it already came back from: the supervisor last seen up was first seen after the change began, so it is
+       the new one. No pid, or a record with no readable start, is taken as current (the safe side: do nothing). */
+    const cameBack = Number.isFinite(began) && Number.isFinite(f.pidSince) && f.pidSince > began;
     if (!cameBack) return { own: false, why: 'a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart') + ' was in progress' };
   }
   const t = f.task;
@@ -121,8 +134,8 @@ function toldWords(told) { return told ? 'told the person' : 'the person could n
 
 /* One tick. Every dependency is passed in (any may return a promise), so the board wires the real ones and the tests
    fake them:
-     read()               -> Map name -> true | false | null (win32presence.presenceByName({ detail: true })); a throw
-                             skips the tick
+     read(pids)           -> Map name -> true | false | null (win32presence.presenceByName({ detail: true, pids })),
+                             filling `pids` with each up name's supervisor pid; a throw skips the tick
      disruption(name)     -> disruption.active(name)
      task(name)           -> win32job.taskEnabledAsync(name)
      start(name)          -> win32job.startAsync(name): { ok } or { ok: false, because }
@@ -134,25 +147,42 @@ async function tick(deps, t, b) {
   const d = deps || {};
   const done = [];
   let reading;
-  try { reading = await d.read(); } catch { return done; }
+  const pids = new Map();
+  try { reading = await d.read(pids); } catch { return done; }
   const seenAt = d.now();
-  const { stopped, missing } = t.observe(reading, seenAt);
+  const { stopped, missing } = t.observe(reading, seenAt, pids);
   for (const name of missing) {
     const told = await safe(d.notify, name, 'stopnotice-missing:' + name + ':' + seenAt);
     await safe(d.log, 'agent-stopped: ' + name + ' was started again and has not come back after ' + (COMEBACK_MS / 1000)
       + ' s; ' + toldWords(told));
     done.push({ name, act: 'not-back' });
   }
-  for (const { name, upAt } of stopped) {
+  for (const stop of stopped) {
+    const name = stop.name;
     const now = d.now();
     const at = new Date(now).toISOString();
     let disruption = null; let task = null;
     try { disruption = await d.disruption(name); } catch { disruption = null; }
     try { task = await d.task(name); } catch (e) { task = { known: false, because: (e && e.message) || 'it threw' }; }
-    const verdict = judge({ disruption, task, upAt });
-    if (verdict.own !== true) {
+    const verdict = judge({ disruption, task, pidSince: stop.pidSince });
+    if (verdict.own === false) {
       await safe(d.log, stopLine(name, at, verdict, ''));
-      done.push({ name, act: verdict.own === false ? 'deliberate' : 'unknown' });
+      done.push({ name, act: 'deliberate' });
+      continue;
+    }
+    if (verdict.own === null) {
+      /* Could not tell: tried again at the next reading, within the same budget as the starts. */
+      if (!b.allowed(name, now)) {
+        const told = await safe(d.notify, name, 'stopnotice-unknown:' + name + ':' + b.firstAt(name, now));
+        await safe(d.log, stopLine(name, at, verdict, '') + '; gave up after ' + b.count(name, now) + ' tries in the last '
+          + (WINDOW_MS / 60000) + ' min; ' + toldWords(told));
+        done.push({ name, act: 'unknown-gave-up' });
+        continue;
+      }
+      b.record(name, now);
+      t.retry(stop);
+      await safe(d.log, stopLine(name, at, verdict, '') + '; will look again');
+      done.push({ name, act: 'unknown' });
       continue;
     }
     if (!b.allowed(name, now)) {
@@ -167,11 +197,12 @@ async function tick(deps, t, b) {
     let r;
     try { r = await d.start(name); } catch (e) { r = { ok: false, because: (e && e.message) || 'it threw' }; }
     if (r && r.ok) {
-      t.expect(name, now);
+      t.expect(name, d.now());   // from when the start returned: a slow schtasks does not eat the comeback window
       await safe(d.log, stopLine(name, at, verdict, 'started it again'));
       done.push({ name, act: 'started' });
     } else {
-      await safe(d.log, stopLine(name, at, verdict, 'tried to start it again and could not: ' + ((r && r.because) || 'no reason given')));
+      t.retry(stop);   // tried again at the next reading still down, within the budget (this start counted)
+      await safe(d.log, stopLine(name, at, verdict, 'tried to start it again and could not: ' + ((r && r.because) || 'no reason given') + '; will try again'));
       done.push({ name, act: 'start-failed' });
     }
   }
@@ -181,4 +212,4 @@ async function tick(deps, t, b) {
 /* A log or notice never stops the tick; resolves to what it returned (false when it threw). */
 async function safe(fn, ...args) { try { return typeof fn === 'function' ? Boolean(await fn(...args)) : false; } catch { return false; } }
 
-module.exports = { STOP_READINGS, MAX_STARTS, WINDOW_MS, RESTART_SETTLE_MS, COMEBACK_MS, CAUSE_WORDS, tracker, judge, budget, stopLine, tick };
+module.exports = { STOP_READINGS, MAX_STARTS, WINDOW_MS, COMEBACK_MS, CAUSE_WORDS, tracker, judge, budget, stopLine, tick };

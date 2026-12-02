@@ -73,3 +73,26 @@ deliberate, rather than started again after.
 
 Mutants after round 1: 22 across stopnotice.js, win32presence.js and win32job.js, plus 7 on the supervisor, each red.
 A pre-pr run at bb576e9042 is void: I edited the tree while it ran. Rerun on the committed head.
+
+## Review round 2 (sonnet, blind): 0 BLOCKERs, 3 WARNINGs, 5 NITs
+- W1 one slow schtasks read (verdict unknown) or one failed /Run dropped the name for good, the 11-hour outage again
+  with a log line: both now put the name back (`tracker.retry`), judged again at the very next reading still down,
+  within the same budget (MAX_STARTS in WINDOW_MS); past it, one line and one phone notice ("gave up" / "capped").
+- W2 removing the signal listeners on the first stop let a second signal end the process at once (Node's default),
+  cutting off the child's stop and the presence record's removal, which the board would then read as a stop on its
+  own: the signal listeners now STAY; a second signal is said ("again while stopping") and repeats the stop, which is
+  safe to repeat. Only the exit listener comes off at a stop. This reverses round 1's N4 direction on purpose.
+- W3 "came back" by time alone could take an old supervisor that took 30 s or more to die as the return, so the change's
+  own stop read as on its own and was started again beside the change's own start: "came back" is now by pid
+  (`presenceByName({ pids })`): the supervisor last seen up must have been first seen after the change began. No pid, or
+  no readable start, is taken as current (do nothing).
+- NIT taken: the comeback window starts when the start returns, not before; the server pin also requires the interval.
+- NIT not taken, recorded: an agent of another world reads "its task is gone" (fails safe, nothing started; each world
+  has its own data root, so presence names do not collide); an undecided (null) record has no time limit (a hung
+  supervisor with its pid alive is never called stopped; correct, since its pid is alive); a SIGHUP line cannot tell a
+  Kosmos /End from a person closing a console (the board's own line says which, from the task and disruption).
+- A restart whose relaunch fails clears its disruption (remove.js), so the next readings start the agent: kept on
+  purpose; an agent a restart failed to bring back being started again is the point of this card.
+
+Mutants after round 2: 13 more (pid rule, retries, caps, pids fill, listeners), each red. Two that first survived were
+fixed: one never applied (a loop over an empty list), one changed only timing (now pinned to the next reading).
