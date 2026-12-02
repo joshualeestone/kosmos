@@ -307,6 +307,10 @@ case "$_kept" in "") bad "no keep-aside folder was made" ;; "$SITE"/*) bad "the 
 _fd="$T/fallback-dest"; : > "$_fd"   # a FILE where the folder should go, so mkdir -p fails
 printf 'x' > "$T/fb.tar.gz"; out="$(release_site_keep_aside "$_fd" "$T/fb.tar.gz" dist/fb.tar.gz test)"
 [ ! -e "$T/fb.tar.gz" ] && printf '%s' "$out" | grep -q "removed: dist/fb.tar.gz (test; it could not be moved aside" && ok "a keep-aside that cannot move deletes, as before, and says why (kosmos#9685)" || bad "the fallback did not delete or did not say so: $out"
+# and when the folder exists but the move into it fails, the empty folder is not left behind
+_fd2="$T/ro-dest"; mkdir -p "$_fd2"; chmod 555 "$_fd2"; printf 'x' > "$T/fb2.tar.gz"
+out="$(release_site_keep_aside "$_fd2" "$T/fb2.tar.gz" dist/fb2.tar.gz test)"; chmod 755 "$_fd2" 2>/dev/null
+[ ! -e "$T/fb2.tar.gz" ] && [ ! -d "$_fd2" ] && printf '%s' "$out" | grep -q "removed: dist/fb2.tar.gz" && ok "a move that fails into a made folder deletes, and leaves no empty folder (kosmos#9685)" || bad "the mv-fails fallback: file=$([ -e "$T/fb2.tar.gz" ] && echo left) dir=$([ -d "$_fd2" ] && echo left) out=$out"
 printf 'served' > "$SITE/dist/kosmos-1.0.1-arm64.tar.gz"; printf 'sha' > "$SITE/dist/kosmos-1.0.1-arm64.tar.gz.sha256"
 release_site_restore "$SITE" "1.0.1" 1 >/dev/null
 [ "$(cat "$SITE/dist/kosmos-1.0.1-arm64.tar.gz")" = served ] && ok "CONTROL: a pair that existed before the cut (an earlier, served cut's) is not ours to remove" || bad "restore removed a pair it did not create"
