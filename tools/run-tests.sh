@@ -27,6 +27,12 @@
 set -uo pipefail
 REPO="$(CDPATH= cd "$(dirname "$0")/.." && pwd)"   # CDPATH= : #4929 review 16, an exported CDPATH bends a relative cd
 cd "$REPO"
+# kosmos#9703: the cut (tools/release.sh step 3) names a file here, and the node part then also writes which test FILES
+# failed, as JSON from node's reporter events (test-support/failing-files-reporter.js), for its rerun guard to read
+# instead of the spec reporter's wording. Read once and unset at once, so no test that runs this script itself can
+# overwrite the cut's report.
+_RT_FAILURES_REPORT="${KOSMOS_TEST_FAILURES_REPORT:-}"
+unset KOSMOS_TEST_FAILURES_REPORT
 
 # #4317: CI runs the two halves as separate parallel jobs. KOSMOS_TEST_PART picks one:
 #   all   (the default, and what `yarn test` runs): the node suite, then test:shell, as before;
@@ -234,6 +240,16 @@ case "${KOSMOS_TEST_CUT_HOME:-0}" in
   0|1) ;;
   *) echo "run-tests: KOSMOS_TEST_CUT_HOME must be 0 or 1 (got '$KOSMOS_TEST_CUT_HOME')" >&2; exit 2 ;;
 esac
+
+# kosmos#9703: the failing-files report's reporter options. They must sit BEFORE the files (node ignores a reporter
+# named after them: measured on node 26, no report was written). Spec stays the stdout reporter, so the suite's output
+# is byte for byte what it was. Not on Windows: the node part runs there in chunks, each would rewrite the file, and a
+# report of the last chunk alone could hide a failure in an earlier one; the guard aborts on a missing report.
+_rt_report_args=()
+if [ -n "$_RT_FAILURES_REPORT" ] && [ "$_RT_WIN" != 1 ]; then
+  _rt_report_args=(--test-reporter=spec --test-reporter-destination=stdout
+    "--test-reporter=$REPO/test-support/failing-files-reporter.js" "--test-reporter-destination=$_RT_FAILURES_REPORT")
+fi
 
 # --- #6668: a wall-clock limit per test FILE, outside node ---------------------
 # A test blocked in a sync call (spawnSync, execSync, execFileSync with no timeout) blocks its own event loop, so
@@ -1254,7 +1270,7 @@ _rt_wd_found=0
 _rt_wd_blind=0
 rt_file_watchdog_start   # not for a shell-only run
 if [ "$KOSMOS_TEST_PART" != shell ]; then
-node --test --require "$REPO/test-support/launch-guard.js" --require "$REPO/test-support/tool-guard.js" --require "$REPO/test-support/fresh-connections.js" --test-timeout="$RT_TEST_TIMEOUT_MS" "${KOSMOS_TEST_FILES[@]}" "$@"
+node --test --require "$REPO/test-support/launch-guard.js" --require "$REPO/test-support/tool-guard.js" --require "$REPO/test-support/fresh-connections.js" ${_rt_report_args[@]+"${_rt_report_args[@]}"} --test-timeout="$RT_TEST_TIMEOUT_MS" "${KOSMOS_TEST_FILES[@]}" "$@"
 NODE_STATUS=$?
 fi
 rt_file_watchdog_stop

@@ -21,25 +21,32 @@
 # written to be errexit-safe (no bare command whose non-zero exit should not
 # abort). bash 3.2 compatible (macOS system bash): no mapfile/readarray.
 
-# Echo the failing NODE test files named in a suite log, one per line, sorted
-# unique. node --test prints, inside its "failing tests:" block, a FLUSH-LEFT
-# `test at <file>:<line>:<col>` line before each failing test. Measured on node
-# 26 for BOTH shapes: a test-level assertion failure (`test at
-# server.doorflight-1618.test.js:NN`) and a whole-file failure under process
-# isolation (`test at web.url-state.test.js:1:1`). Stack-trace frames are
-# INDENTED ("      at ..."), so the `^` anchor excludes them, and a passing test
-# produces no such line. `|| true` so "no matches" is empty output, not an error.
+# kosmos#9703: which NODE test files failed, read from the machine-readable report the cut's suite writes beside its
+# log (`<log>.failures.json`, by test-support/failing-files-reporter.js from node's reporter EVENTS), not from node's
+# spec reporter TEXT. This used to grep "test at <file>" and "ℹ fail N" out of the log; node's wording is not an
+# interface, and a wording change would have made every red un-dismissable on a cut night (and it already missed a
+# failing group: spec prints no "test at" line for one, so `fail N` exceeded the lines and every such red aborted).
+#
+# Prints `ok <fail count>` and then each failing file, relative to $repo, one per line. Prints one `bad <reason>` line
+# instead when the report cannot prove the failure list complete and re-runnable: there is none (the suite was killed
+# before node finished, or a stage before node failed), it is not JSON or not the reporter's shape, a failure names no
+# file, or a failing file is not a .test.js under $repo (a test registered from a helper cannot be re-run alone).
+# Always returns 0, so a caller under errexit reads the verdict from the text. Needs node, which the suite just ran.
 # #5073: the locale pin run-tests.sh applies to the suite, so the isolation rerun below judges a red the same way the
 # suite saw it. Without it, a cut with no locale (one launched through `tmux run-shell`) re-ran a tmux-reading file
 # alone, saw it red again for the locale, and called the red real. Sourced from beside this file: the rerun's $repo
 # can be a scratch tree with no tools/lib.
 . "$(dirname "${BASH_SOURCE[0]}")/test-locale.sh"
 
-kosmos_failing_test_files() {
-  local log="$1"
-  [ -f "$log" ] || return 0
-  { grep -oE '^test at [^ ]+\.test\.js' "$log" 2>/dev/null || true; } \
-    | sed 's/^test at //' | sort -u
+kosmos_failures_report_read() {
+  local log="$1" repo="$2" out
+  # Beside this file, not in $repo: the rerun's $repo can be a scratch tree (see the locale pin above).
+  out="$(node "$(dirname "${BASH_SOURCE[0]}")/failures-report-read.js" "$log.failures.json" "$repo" 2>&1)" || true
+  case "$out" in
+    "ok "*|"bad "*) printf '%s\n' "$out" ;;
+    *) printf 'bad the failures report could not be read (node said: %s)\n' "$(printf '%s' "$out" | head -1)" ;;
+  esac
+  return 0
 }
 
 # #2006 (post-node extension): a red that is NOT an isolable node test file
@@ -136,58 +143,47 @@ kosmos_whole_suite_rerun_verdict() {
 # handled by re-running the whole gate (#2006 post-node extension,
 # kosmos_whole_suite_rerun_verdict). The `max` argument (default 3) is the
 # file-by-file budget only; the whole-gate rerun reads KOSMOS_SUITE_RERUN_MAX
-# (default 1) instead (#5907). A red with no readable node tally at all (a
+# (default 1) instead (#5907). A red with no failures report at all (a
 # killed suite, a coverage mismatch that fired before the node suite) still aborts:
 # it cannot be proven a dismissable stage. Narrates every rerun and the reason to
 # stdout, so the cut's log shows it re-ran and why (the card's acceptance).
 kosmos_isolation_rerun_verdict() {
   local log="$1" repo="$2" max="${3:-3}"
-  local line files file attempt rc dismissed fail_count testat_count
+  local line files file attempt rc dismissed fail_count report
 
-  # A COMPLETENESS cross-check, so an incomplete parse cannot false-green. The
-  # whole safety of dismissing rests on having found EVERY failure: if a real
-  # regression were reported in a shape with no flush-left "test at <file>" line
-  # WHILE another failing file is dismissable, the missed one would sail through
-  # as "contention". node prints an aggregate "ℹ fail N" summary and one "test
-  # at" line per failing test (measured, node 26), so cross-check the two:
-  #  - no readable tally (the suite was killed before printing one) => cannot
-  #    prove completeness => abort;
+  # COMPLETENESS, so an incomplete list cannot false-green. The whole safety of
+  # dismissing rests on having found EVERY failure: a real regression missing from
+  # the list while another failing file is dismissable would sail through as
+  # "contention". kosmos#9703: the list comes from node's reporter events (one
+  # test:fail per failure, each naming its file), via kosmos_failures_report_read:
+  #  - no report, or one that cannot prove every failure is a re-runnable .test.js
+  #    file => cannot prove completeness => abort;
   #  - node reported ZERO failing tests => the red is NOT an isolable node test
   #    file. It is usually a post-node stage (the shell &&-chain, or the browser-
-  #    check gate), but a tally of 0 is NOT proof node passed -- node can exit
-  #    non-zero with `ℹ fail 0` and no "test at" line (a top-level unhandled
-  #    rejection, a lingering handle), in which case the shell stage never ran. So
-  #    do not guess the stage: hand it to kosmos_whole_suite_rerun_verdict, which
-  #    re-runs the exact `yarn test` gate the cut ran and reproduces a real red in
-  #    ANY stage (#2006 post-node extension). A coverage mismatch fires BEFORE node
-  #    with no tally and is caught by the empty-tally abort above, never reaching
-  #    here; a stray "test at" echoed by a later stage is irrelevant (this branch
-  #    never reads the node file list);
-  #  - fewer "test at" lines than node's fail count => a failure is in a shape
-  #    this does not parse => abort.
+  #    check gate), but a count of 0 is NOT proof node passed -- node can exit
+  #    non-zero with no failing test (a top-level unhandled rejection, a lingering
+  #    handle), in which case the shell stage never ran. So do not guess the stage:
+  #    hand it to kosmos_whole_suite_rerun_verdict, which re-runs the exact
+  #    `yarn test` gate the cut ran and reproduces a real red in ANY stage (#2006
+  #    post-node extension). A coverage mismatch fires BEFORE node, so node writes
+  #    no report and it aborts above, never reaching here.
   # A node red proceeds to the file-by-file rerun only when fully accounted for; a
-  # fail-0 red proceeds to the whole-suite rerun. When unsure (no tally, incomplete
-  # parse) this aborts exactly as the cut would without the feature: it only ever
-  # makes the cut more lenient when PROVEN safe.
-  fail_count="$(grep -E '^ℹ fail [0-9]+' "$log" 2>/dev/null | tail -1 | grep -oE '[0-9]+' | tail -1 || true)"
-  # MUST use the SAME '\.test\.js' anchor as kosmos_failing_test_files: a failing
-  # test whose "test at" line names a NON-.test.js path (node emits e.g. "test at
-  # engine/helper.js:5:3" when a failing test() is registered from a required
-  # helper) is dropped from `files` and cannot be re-run, so it must also NOT be
-  # counted here -- otherwise it inflates testat_count to meet fail_count and the
-  # completeness gate passes while a real failure is silently unaccounted for.
-  # Counting the narrow pattern makes such a line drop testat_count below
-  # fail_count -> abort. (Raw line count, not ${#files[@]}: files is deduped, so a
-  # multi-test file legitimately has more lines than files; the count must match
-  # node's per-test fail tally, and it does when every failing test is in a .test.js.)
-  testat_count="$({ grep -cE '^test at [^ ]+\.test\.js' "$log" 2>/dev/null || true; })"
-  if [ -z "$fail_count" ]; then
-    echo "isolation-rerun: could not read node's 'fail N' tally from the log (the suite may have been killed before printing one), so the failure list cannot be proven complete. Not dismissing; the cut aborts."
-    return 1
-  fi
+  # fail-0 red proceeds to the whole-suite rerun. When unsure this aborts exactly as
+  # the cut would without the feature: it only ever makes the cut more lenient when
+  # PROVEN safe.
+  report="$(kosmos_failures_report_read "$log" "$repo")"
+  case "$report" in
+    "ok "*) ;;
+    *)
+      echo "isolation-rerun: ${report#bad }, so the failure list cannot be proven complete. Not dismissing; the cut aborts."
+      return 1
+      ;;
+  esac
+  line="${report%%$'\n'*}"
+  fail_count="${line#ok }"
   if [ "$fail_count" -eq 0 ]; then
     # #2006 post-node extension: the red is not an isolable node test file (a
-    # coverage mismatch has no tally and aborted above). A tally of 0 is not proof
+    # coverage mismatch has no report and aborted above). A count of 0 is not proof
     # node passed, so re-run the whole `yarn test` gate the cut ran: a green
     # reproduces nothing, proving the red was contention in whatever stage.
     # #5907: its own budget, not the file-by-file "$max" (see COST above); the callee checks it.
@@ -196,11 +192,13 @@ kosmos_isolation_rerun_verdict() {
 
   files=()
   while IFS= read -r line; do
+    case "$line" in "ok "*) continue ;; esac
     [ -n "$line" ] && files+=("$line")
-  done < <(kosmos_failing_test_files "$log")
+  done <<< "$report"
 
-  if [ "${#files[@]}" -eq 0 ] || [ "$testat_count" -lt "$fail_count" ]; then
-    echo "isolation-rerun: found $testat_count 'test at' failure line(s) for ${#files[@]} file(s), but node reported $fail_count failing test(s), so at least one failure is in a shape this does not parse. Not dismissing; the cut aborts."
+  # The reader refuses a non-zero count with no file; kept here so this function never re-runs nothing and dismisses.
+  if [ "${#files[@]}" -eq 0 ]; then
+    echo "isolation-rerun: node reported $fail_count failing test(s) but no failing file could be named. Not dismissing; the cut aborts."
     return 1
   fi
 
