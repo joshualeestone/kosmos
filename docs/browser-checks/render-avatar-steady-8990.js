@@ -7,7 +7,7 @@
  * still rewritten and every avatar in it fetched again. That case is kosmos#9004. Measured on main 87918b0c75 with a
  * project room open: every status poll rewrote the board's card grid (#grid, painted even while hidden behind the
  * room) and the agents rail (#alist) with innerHTML, so each member's avatar node was destroyed and rebuilt every
- * poll, and agent avatars are served no-store, so each rebuild fetched the picture again (32 rebuilds and 16 fetches
+ * poll, and agent avatars were served no-store, so each rebuild fetched the picture again (32 rebuilds and 16 fetches
  * in 40 s for two agents). The fix writes each of the two only when its markup changed (setGridHtml, ALIST_HTML).
  *
  * Four arms, run in the order 1, 3, 4, 2 (arm 2 ends a session), because a guard that skips writes can fail in either

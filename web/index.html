@@ -28287,7 +28287,7 @@ function paintAgentList() {
   if (typeof keepStarFocus === 'function') keepStarFocus(paintAgentListNow); else paintAgentListNow();
 }
 /* kosmos#8990: the markup this function last wrote into #alist, so a poll that changes nothing writes nothing.
-   Rewriting identical rows rebuilt every avatar <img>, and agent avatars are served no-store, so each rebuild fetched
+   Rewriting identical rows rebuilt every avatar <img>, and agent avatars were served no-store, so each rebuild fetched
    the picture again. Compared against the string last WRITTEN, never innerHTML, which the browser reserializes (the
    compare MY_AGENTS_HTML uses). null means "write whole next time" (kosmos#9094: patchBoardHtml patches only from a known last write): the
    empty-board branch and the failed-poll path write the list behind this memo, so they clear it. */
@@ -42997,7 +42997,7 @@ function paintOrg() {
          Without it the URL is byte-identical after an update, the repaint guard
          below (html === ORG_HTML) skips, and this node's <img> is never recreated,
          so the org chart keeps the OLD picture. The grid and the list follow the
-         same rule since kosmos#8990, which made them skip identical markup too. The avatar route is no-store, so a recreated
+         same rule since kosmos#8990, which made them skip identical markup too. A changed address is always fetched, so a recreated
          <img> refetches the current image; this only has to make the markup differ. */
       ? '<img src="/api/agent/' + encodeURIComponent(a.sessionName) + '/avatar?v=' + (a.avatarVer || 0) + '" alt="" draggable="false">'
       /* ⚠️ WRAPPED, so the rule above has an element to reach. Bare text in the
@@ -43541,7 +43541,7 @@ function keepStarFocus(paint, follow) {
   }
 }
 /* kosmos#8990: the grid's one writer. A poll that changes no card writes nothing, so the cards' SVG avatar <image>s are
-   not rebuilt and fetched again every poll (agent avatars are served no-store; the grid is painted even while hidden,
+   not rebuilt and fetched again every poll (agent avatars were served no-store; the grid is painted even while hidden,
    behind a project room). Compared against the string last WRITTEN, never innerHTML, which the browser reserializes.
    Both paint sites go through here, so neither can rewrite the grid behind the other's memo. */
 let GRID_HTML = null;
@@ -74738,7 +74738,7 @@ function tkFace(p, sessionName) {
        Without it this markup is byte-identical after a profile-image update, the
        `html !== TK_LIST_HTML` guard below skips the repaint, this <img> is never
        recreated, and the face stays stale while grid and list (which rebuild their
-       imgs every poll) update. The avatar route is no-store, so a recreated <img>
+       imgs every poll) update. A changed address is always fetched, so a recreated <img>
        refetches; this only has to make the HTML differ. */
     ? '<span class="lav" aria-hidden="true"><img src="/api/agent/' + encodeURIComponent(sessionName) + '/avatar?v=' + (m.avatarVer || 0) + '" alt=""></span>'
     : '<span class="lav" aria-hidden="true" style="background:' + discTint(shown)
@@ -85615,7 +85615,7 @@ function pjFoldRoomRows(rows) {
    version does not travel on the project member row -- p.agents (from
    projects.describe) carries hasAvatar but not avatarVer. Read it from LAST,
    the board snapshot, which IS the source the org chart versions its own
-   avatars from (#2698). The avatar route is no-store, so a URL that changes
+   avatars from (#2698). A changed address is always fetched, so a URL that changes
    is all that is needed: without ?v= the markup is byte-identical after a
    picture change, setLive's identical-HTML skip keeps the old <img>, and the
    room shows the stale face. A sender not currently on the board has no card
