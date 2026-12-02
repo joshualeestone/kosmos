@@ -196,3 +196,18 @@ and a cut may be running, so it was not pursued. Mutants: five engine, four page
   re-enables its button and drops its hand-off (it would otherwise fire at a removal another tab started).
 - Mutants on the fixes: nine; two stayed green at first (the lapse arm let the other press disarm first, so the timer
   never ran; the refusal arm never saw a later removal). Two arms added that can see them; both red now.
+
+### Slice 2, review 4 (opus): 0 BLOCKER, 2 WARNING, 4 NIT. Removal safety and the page's overlapping loops traced clean.
+- WARNING, fixed: one failed read during a removal ended the poll (my round 2 fix kept the outcome but nothing read it
+  again) and hid the rows. A failed read while busy or after a press now keeps the rows and keeps polling.
+- WARNING, fixed: "still in use by a part of Kosmos that has not restarted" claimed a cause the probe cannot know (a
+  read-only image, a refused rename from any program's working folder). Now "still in use (perhaps by a part of Kosmos
+  that has not restarted), or Kosmos could not tell", as the board log says; the rollback copy's sentence no longer
+  promises a restart will help.
+- NITs fixed: an unfinished rollback-copy removal no longer offers a press that may not exist ("If it is still listed");
+  a press during a removal says "already removing", not "still looking"; the board-start sweep runs through the same
+  child seam and is marked running (`removing: 'start'`), so a press in the minute after a start is refused rather than
+  racing it, and the page never treats its end as its own press; the rollback-version filter on a measure has an arm;
+  the poll writes text only when it changes.
+- Mutants: nine, then two more after two stayed green (the busy arm was also covered by the remembered press; nothing
+  showed the start sweep's end). Arms sharpened; all red.
