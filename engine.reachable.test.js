@@ -404,6 +404,7 @@ const SEAMS_5548 = {
   setInstallProbeRoot: 'engine/boardrestart.js',   // kosmos#9559: points the real installed-CLI lookup at a stand-in layout
   setInstallOwnerCheckForTests: 'engine/update.js',   // kosmos#9560: turns the install-owner check on for an injected root
   setInFlightForTests: 'engine/update.js',   // kosmos#5960: puts an update in flight, for the gates that refuse during one
+  setOldBuildsChildForTests: 'engine/update.js',   // kosmos#5960 slice 2: stands in for the old-builds child process
   setBoardOps: 'engine/boardrestart.js',
   setUid: 'engine/boardrestart.js',
   setReaderForTests: 'engine/claudeloginlive.js',
