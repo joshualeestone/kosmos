@@ -95,3 +95,6 @@ Claimed 12-01 17:39 CST with Homer's yes through Splinter. Base: main 8a9f76c7b9
 - NIT recorded: H9's older builds are one tidy removal, so an unexpected throw skips the rest (retried at the next start).
 - Mutants on the probe (no held check; no removing-* check; no recursion; a read-only open instead of r+; links followed;
   every file probed): all red.
+- Hosted Windows run 46779333957 (the lock probe): 270 tests, 0 fail. All five Windows-host arms pass: a running node.exe
+  keeps its build whole and the build goes once it ends; a junction named previous-* and a junction inside a build are
+  never followed; a build MOVED while its node.exe runs is held (the BLOCKER's case); a removing-* in use is left whole.
