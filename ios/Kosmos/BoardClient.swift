@@ -2117,6 +2117,12 @@ final class BoardClient: ObservableObject {
         if gen == generation { phase = p }
     }
 
+    // kosmos#9670: the app's screen, or (with a sink) one computer's row on the Allow list, which leaves the screen alone.
+    private func say(_ p: Phase, _ gen: Int, _ sink: ((Phase) -> Void)?) {
+        guard gen == generation else { return }
+        if let sink { sink(p) } else { phase = p }
+    }
+
     private var restoredCookie: String?
 
     private func restoreCookie(_ value: String, for url: URL) {
@@ -2225,6 +2231,85 @@ final class BoardClient: ObservableObject {
         rereading = nil
     }
 
+    // MARK: - Allowing this iPhone on each computer (kosmos#9670)
+
+    // Josh 12-01 20:06: one screen lists every computer on the account and the phone asks them one by one, a spinner on
+    // the one asked and a check mark as each allows. Each computer keeps its own list of allowed devices, so each is
+    // knocked on at its own gate (as opening it does) and only the one asked shows the request. The rows are
+    // Board.allowRows; nothing here touches the app's own screen (phase), and nothing is opened until the list ends.
+    @Published private(set) var allowRows: [Board.AllowRow] = []
+    // The code to match, from the gate being asked: the same on every computer (made from this phone's id).
+    @Published private(set) var allowCode: String?
+    private var allowRun: Task<Void, Never>?
+    private var allowAsk: Task<Bool, Never>?
+    private var allowAsking: String?
+
+    /// Lists the account's computers and asks each in turn. A second call while one runs does nothing.
+    func askEachComputer() {
+        guard allowRun == nil, let session = sessionStore.load() else { return }
+        let gen = generation
+        allowRun = Task { [weak self] in
+            await self?.runAllowList(session: session, gen)
+            self?.allowRun = nil
+        }
+    }
+
+    /// Skip the computer being asked (or one still waiting): it is left for later, and the next is asked.
+    func skipAllow(_ address: String) {
+        allowRows = Board.settle(allowRows, address: address, as: .skipped)
+        if allowAsking == address { allowAsk?.cancel() }
+    }
+
+    /// The list is over: the computer used last if it allowed, else the first that did, opens and is remembered. With
+    /// none allowed nothing is chosen here, and the app opens as it does today.
+    func finishAllowing() {
+        allowRun?.cancel(); allowAsk?.cancel()
+        let open = Board.allowOpens(allowRows, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
+        // Already showing a computer (the list asked from Settings): switch the way the switcher does, which clears the
+        // other computer's lists. Otherwise it is remembered and the run opens it (pickMac takes the remembered one
+        // while it is connected, and one that has just allowed is).
+        if let open, switcherShown != nil, open != switcherShown { showMac(address: open); return }
+        if let open { env.defaults.set(open, forKey: Board.rememberedMacKey) }
+        if switcherShown == nil { start() }
+    }
+
+    private func runAllowList(session: String, _ gen: Int) async {
+        let result = await env.send(Board.macsRequest(coordinator: coordinator, session: session))
+        let status = result?.1.statusCode ?? 0
+        guard gen == generation else { return }
+        guard (200...299).contains(status), let data = result?.0, let listed = Board.parseMacs(data) else {
+            kosmosPlusFailed(status: status, gen); return
+        }
+        let reachable = Board.reachableMacs(listed, coordinator: coordinator)
+        allowRows = Board.allowRows(reachable, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
+        while !Task.isCancelled, gen == generation, let i = Board.nextToAsk(allowRows) {
+            let row = allowRows[i]
+            guard let mac = reachable.first(where: { $0.address == row.address }),
+                  let url = Board.macURL(address: mac.address, coordinator: coordinator) else {
+                allowRows = Board.settle(Board.settle(allowRows, address: row.address, as: .asking), address: row.address, as: .notAnswering)
+                continue
+            }
+            allowRows = Board.settle(allowRows, address: row.address, as: .asking)
+            allowAsking = row.address
+            var ended: Board.AllowState = .notAnswering
+            let ask = Task { [weak self] () -> Bool in
+                guard let self else { return false }
+                return await self.openSession(session: session, mac: mac, url: url, gen, to: { phase in
+                    switch phase {
+                    case .waitingForAllow(_, let code): if let code { self.allowCode = code }
+                    case .denied: ended = .saidNo
+                    default: break   // connecting stays asking; any other end is "not answering, ask later"
+                    }
+                })
+            }
+            allowAsk = ask
+            let allowed = await ask.value
+            allowAsk = nil; allowAsking = nil
+            guard gen == generation else { return }
+            allowRows = Board.settle(allowRows, address: row.address, as: allowed ? .allowed : ended)
+        }
+    }
+
     private func chooseMac(session: String, _ gen: Int) async -> Board.Mac? {
         macsTicket += 1
         let ticket = macsTicket
@@ -2251,15 +2336,17 @@ final class BoardClient: ObservableObject {
     }
 
     // nil when it failed, with the phase already set to say why.
-    private func handoff(session: String, mac: Board.Mac, _ gen: Int) async -> String? {
+    private func handoff(session: String, mac: Board.Mac, _ gen: Int, to sink: ((Phase) -> Void)? = nil) async -> String? {
         let result = await env.send(Board.handoffRequest(coordinator: coordinator, session: session, address: mac.address,
                                                          fresh: mac.hosted))
         let status = result?.1.statusCode ?? 0
         guard (200...299).contains(status), let data = result?.0, let token = Board.parseHandoffToken(data) else {
             if mac.hosted, status == 403, Board.isStepUpRequired(result?.0) {
-                if gen == generation { set(.signInAgain(mac: mac.name), gen) }
+                if gen == generation { say(.signInAgain(mac: mac.name), gen, sink) }
                 return nil
             }
+            // kosmos#9670: asking one computer of the list is not the app's screen; only a sign-out (401) is everyone's.
+            if let sink, status != 401 { if gen == generation { sink(status == 403 ? .kosmosPlusRefused : .kosmosPlusDown) }; return nil }
             kosmosPlusFailed(status: status, gen); return nil
         }
         return token
@@ -2268,8 +2355,8 @@ final class BoardClient: ObservableObject {
     // A handoff token from Kosmos+, then the Mac's gate. While the Mac shows Allow it asks again every 3 s, rides
     // out a slow network, and fetches a new handoff when the old one is refused (it expires during a long wait, and
     // a Mac that has just started refuses for a while), up to six times (about 30 s) in a row.
-    private func openSession(session: String, mac: Board.Mac, url: URL, _ gen: Int) async -> Bool {
-        guard gen == generation, var token = await handoff(session: session, mac: mac, gen) else { return false }
+    private func openSession(session: String, mac: Board.Mac, url: URL, _ gen: Int, to sink: ((Phase) -> Void)? = nil) async -> Bool {
+        guard gen == generation, var token = await handoff(session: session, mac: mac, gen, to: sink) else { return false }
         var waiting = false
         var fresh = 0
         var misses = 0
@@ -2287,7 +2374,7 @@ final class BoardClient: ObservableObject {
                 guard gen == generation else { return false }
                 misses += 1
                 if misses < 3 { await env.sleep(3); continue }
-                set(.unreachable(mac: mac.name), gen); return false
+                say(.unreachable(mac: mac.name), gen, sink); return false
             }
             guard gen == generation else { return false }
             let result = await env.send(Board.sessionRequest(mac: url, handoffToken: token, proof: proof))
@@ -2298,8 +2385,8 @@ final class BoardClient: ObservableObject {
                 // where ONE miss used to say it (Josh, 10-26 08:29, with that Mac answering minutes later).
                 misses += 1
                 if misses < 3 { await env.sleep(3); continue }
-                if gen == generation { failingAddress = mac.address }
-                set(.unreachable(mac: mac.name), gen); return false
+                if gen == generation && sink == nil { failingAddress = mac.address }
+                say(.unreachable(mac: mac.name), gen, sink); return false
             }
             let answer = Board.classifySession(status: status, body: result?.0, waiting: waiting)
             // A busy gate and a run of re-signs are misses of their own; any other answer means the gate is answering.
@@ -2311,13 +2398,13 @@ final class BoardClient: ObservableObject {
             case .pending(let code):
                 waiting = true
                 fresh = 0
-                set(.waitingForAllow(mac: mac.name, code: code), gen)
+                say(.waitingForAllow(mac: mac.name, code: code), gen, sink)
                 await env.sleep(3)
             case .retry:
                 await env.sleep(3)
             case .busy:
                 misses += 1
-                if misses >= 3 { set(.unreachable(mac: mac.name), gen); return false }
+                if misses >= 3 { say(.unreachable(mac: mac.name), gen, sink); return false }
                 await env.sleep(3)
             case .resign:
                 // kosmos#7337: a spent nonce, or a hosted box that has just allowed this key: sign again with a new nonce
@@ -2327,30 +2414,30 @@ final class BoardClient: ObservableObject {
                 if resigned <= 5 { await env.sleep(0.3); continue }
                 resigned = 0
                 misses += 1
-                if misses >= 3 { set(.unreachable(mac: mac.name), gen); return false }
+                if misses >= 3 { say(.unreachable(mac: mac.name), gen, sink); return false }
                 await env.sleep(3)
             case .denied:
-                set(.denied(mac: mac.name), gen); return false
+                say(.denied(mac: mac.name), gen, sink); return false
             case .held(let because):
-                set(.macHeld(mac: mac.name, because: because), gen); return false
+                say(.macHeld(mac: mac.name, because: because), gen, sink); return false
             case .refused:
                 // Review 4: a cloud machine refuses a sign-in that proved no key (relay gate.rs NO_KEY), and no fresh
                 // handoff cures that: only signing in here again, natively, which keeps a key. Said at once, not after
                 // six more handoffs.
-                if mac.hosted && proof == nil { set(.signInHere(mac: mac.name), gen); return false }
+                if mac.hosted && proof == nil { say(.signInHere(mac: mac.name), gen, sink); return false }
                 // Refused handoffs are retried a few times: one expires during a long wait for Allow, and a Mac that
                 // has just started refuses until it knows its account again (gate.rs ACCOUNT_NOT_KNOWN_YET).
                 guard fresh < Self.freshHandoffs else {
                     // Logged for the first runs on a phone: this is where the plan's weakest premise would show. Only
                     // the status: the Mac's own words are not written to the device log.
                     NSLog("[Board] the Mac's gate refused the sign-in (\(status))")
-                    set(.macRefused(mac: mac.name), gen); return false
+                    say(.macRefused(mac: mac.name), gen, sink); return false
                 }
                 fresh += 1
-                if !waiting { set(.connecting(mac: mac.name), gen) }
+                if !waiting { say(.connecting(mac: mac.name), gen, sink) }
                 await env.sleep(5)
                 guard gen == generation else { return false }
-                guard let next = await handoff(session: session, mac: mac, gen) else { return false }
+                guard let next = await handoff(session: session, mac: mac, gen, to: sink) else { return false }
                 token = next
             }
         }
