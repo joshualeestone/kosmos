@@ -31,9 +31,8 @@
 #
 # The Team ID comes from ios/Signing.xcconfig and nowhere else. Signing is automatic by default, so the Mac
 # running this needs Xcode signed in to an Apple ID on that team (Xcode, Settings, Accounts), or an
-# App Store Connect API key given as ASC_KEY_PATH (the .p8 file, under any name:
-# secrets-map.sh path kosmos-ios), ASC_KEY_ID and
-# ASC_ISSUER_ID. --upload needs the key.
+# App Store Connect API key given as ASC_KEY_PATH (the .p8 file, under any name, such as the one
+# secrets-map.sh path kosmos-ios prints), ASC_KEY_ID and ASC_ISSUER_ID. --upload needs the key.
 #
 # Nothing is uploaded unless the exported .ipa passes check-ipa-entitlements.sh (aps-environment
 # production, this team, this bundle id), and the upload sends that same .ipa file. That makes the
@@ -146,7 +145,7 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
   : "${ASC_ISSUER_ID:?ASC_KEY_PATH is set, so ASC_ISSUER_ID must be too}"
   [ -f "$ASC_KEY_PATH" ] || { echo "archive.sh: no key file at ASC_KEY_PATH=$ASC_KEY_PATH" >&2; exit 2; }
   # The key ID becomes part of a file name below, so only the App Store Connect form (10 uppercase letters or digits).
-  [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "archive.sh: ASC_KEY_ID must be 10 uppercase letters or digits" >&2; exit 2; }
+  printf '%s' "$ASC_KEY_ID" | LC_ALL=C grep -Eq '^[A-Z0-9]{10}$' || { echo "archive.sh: ASC_KEY_ID must be 10 uppercase letters or digits" >&2; exit 2; }
   # altool finds the key only by name (AuthKey_<id>.p8) in API_PRIVATE_KEYS_DIR. kosmos#9693: the fleet keeps the key
   # under another name (secrets-map.sh path kosmos-ios), so a key with any other name gets a link with the right name in
   # a fresh private folder (mktemp -d: mode 700), removed when this script exits. The key itself is never copied.

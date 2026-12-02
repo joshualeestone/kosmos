@@ -26,6 +26,8 @@ turn. Build 78 had worked only from a stray copy of the key outside the secrets 
   io.kosmos.app: altool reads the key through a link.
 - The same call with `API_PRIVATE_KEYS_DIR=~/.config/secrets` fails with -43 "AuthKey_3M63HJVBV7.p8 could not be
   found": the name is what altool needs.
+- TestFlight 79 (12-02 06:28, Delivery a34e25f7) was archived, exported and uploaded with ASC_KEY_PATH set to a symlink
+  named AuthKey_3M63HJVBV7.p8 in a mode-700 folder: xcodebuild archive and export read the key through a link as well.
 
 ## Rejected
 

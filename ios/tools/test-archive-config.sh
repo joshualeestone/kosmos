@@ -160,11 +160,36 @@ if printf '%s\n' "$seen" | grep -qx 'link=yes' && printf '%s\n' "$seen" | grep -
   && printf '%s\n' "$seen" | grep -qx 'dirafter=gone'; then
   echo "PASS  a relative key path reaches the tools through the link"
 else echo "FAIL  a relative key path: $seen"; fail=1; fi
-# A key ID that is not the App Store Connect form is refused before any folder or link is made.
+# A key ID that is not the App Store Connect form is refused.
 out=$( ( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin2:$PATH" ASC_KEY_PATH="$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" ASC_KEY_ID=../TESTKEY ASC_ISSUER_ID=issuer-9693 "$here/archive.sh" --build 999999 ) 2>&1 ); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'ASC_KEY_ID must be 10 uppercase letters or digits'; then
   echo "PASS  a key ID that is not the App Store Connect form is refused (rc=$rc)"
 else echo "FAIL  a key ID of ../TESTKEY was not refused (rc=$rc): $out"; fail=1; fi
+# The upload is the step that needs the name: altool looks for AuthKey_<id>.p8 in API_PRIVATE_KEYS_DIR. To reach it, a
+# copy of archive.sh runs in a throwaway ios/ tree under $work whose entitlement check is a stand-in, with stand-ins
+# for xcodebuild (the export writes an empty .ipa) and xcrun (records what altool would find).
+fake="$work/fake/ios"
+mkdir -p "$fake/tools" "$work/bin3"
+cp "$here/archive.sh" "$here/export-options.sh" "$here/ExportOptions.plist" "$fake/tools/"
+cp "$here/../Signing.xcconfig" "$fake/"
+printf '#!/bin/bash\nexit 0\n' > "$fake/tools/check-ipa-entitlements.sh"
+cat > "$work/bin3/xcodebuild" <<'EOF3'
+#!/bin/bash
+e=""; prev=""; for a in "$@"; do [ "$prev" = -exportPath ] && e="$a"; prev="$a"; done
+[ -z "$e" ] || { mkdir -p "$e" && : > "$e/Kosmos.ipa"; }
+EOF3
+cat > "$work/bin3/xcrun" <<EOF3
+#!/bin/bash
+k=""; prev=""; for a in "\$@"; do [ "\$prev" = --apiKey ] && k="\$a"; prev="\$a"; done
+{ echo "tool=\$1"; echo "found=\$(cat "\$API_PRIVATE_KEYS_DIR/AuthKey_\$k.p8" 2>/dev/null)"; } > "$work/uploadseen"
+EOF3
+chmod +x "$fake/tools/check-ipa-entitlements.sh" "$work/bin3/xcodebuild" "$work/bin3/xcrun"
+( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin3:$PATH" ASC_KEY_PATH="$work/keys/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" \
+  ASC_KEY_ID=TESTKEY123 ASC_ISSUER_ID=issuer-9693 "$fake/tools/archive.sh" --build 999999 --upload ) >/dev/null 2>&1; rc=$?
+seen=$(cat "$work/uploadseen" 2>/dev/null)
+if [ "$rc" -eq 0 ] && printf '%s\n' "$seen" | grep -qx 'tool=altool' && printf '%s\n' "$seen" | grep -qx 'found=KEYBODY-9693'; then
+  echo "PASS  the upload finds the key as AuthKey_<id>.p8 in API_PRIVATE_KEYS_DIR"
+else echo "FAIL  the upload did not find the key by name (rc=$rc): $seen"; fail=1; fi
 # Control: a key already named AuthKey_<id>.p8 is passed as it is, with no link made (and so nothing removed).
 seen=$(keyrun "$work/keys/AuthKey_TESTKEY123.p8")
 if printf '%s\n' "$seen" | grep -qx "path=$work/keys/AuthKey_TESTKEY123.p8" && printf '%s\n' "$seen" | grep -qx 'link=no' \
