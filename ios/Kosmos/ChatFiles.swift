@@ -35,7 +35,7 @@ struct FilesBubble: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !text.isEmpty {
-                MessageBody(text: text).font(.body).foregroundColor(Palette.primary).tint(Palette.link)   // kosmos#9619
+                MessageBody(text: text, tableShare: Double(max(widthShare, CGFloat(Board.cardShare)))).font(.body).foregroundColor(Palette.primary).tint(Palette.link)   // kosmos#9619, #9696: the bubble's own width
                     .padding(.bottom, 4)
                     // The bubble's own label already says the words (kosmos#7071), so they are not heard twice.
                     .accessibilityHidden(spoken != nil)
@@ -69,7 +69,7 @@ struct FilesBubbleBackground: ViewModifier {
                 .padding(.vertical, 10).padding(.horizontal, CGFloat(Board.bubbleInset))   // kosmos#7347
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.personBubble))
                 .overlay(PressedBubbleMark())   // kosmos#7419 build 11: the bubble itself, before its width frame
-                .frame(maxWidth: paneWidth * max(widthShare, 0.85), alignment: .trailing)
+                .frame(maxWidth: paneWidth * max(widthShare, CGFloat(Board.cardShare)), alignment: .trailing)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             content.modifier(AgentBubbleBackground(widthShare: widthShare))
