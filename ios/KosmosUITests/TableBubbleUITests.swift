@@ -31,6 +31,7 @@ final class TableBubbleUITests: XCTestCase {
         let narrow = bubble("Mug prices by size", in: app), wide = bubble("Here is the full stock sheet", in: app)
         XCTAssertTrue(wide.waitForExistence(timeout: 20), "CONTROL: the wide table's bubble was not found")
         XCTAssertTrue(narrow.waitForExistence(timeout: 5), "CONTROL: the narrow table's bubble was not found")
+        XCTAssertTrue(stillFrame(wide), "CONTROL: the list never came to rest")
         let said = "narrow \(narrow.frame.width), wide \(wide.frame.width), screen \(app.frame.width)"
         print("UI-NOTE kosmos#9639 " + said)
         shot(app, "table-bubble-widths")
@@ -39,22 +40,40 @@ final class TableBubbleUITests: XCTestCase {
         XCTAssertLessThan(narrow.frame.width, wide.frame.width - 60, "a narrow table's bubble is as wide as a wide one's: " + said)
     }
 
-    /// A sideways drag that starts on a table's cells scrolls the table, and does not open the bubble's menu (its long
-    /// press). The narrow table is the control: it has nothing to scroll, so the same drag leaves its pixels as they were,
-    /// which shows the comparison can tell a scroll from no scroll.
+    /// A sideways drag that starts on a table's cells scrolls the table, and does not open the bubble's actions sheet.
+    /// Two controls: the narrow table has nothing to scroll, so the same drag leaves its pixels as they were (the comparison
+    /// can tell a scroll from no scroll); and a real long press on that bubble does open the sheet, found by its "Copy text"
+    /// button (MessageActionsSheet), so the sheet check can fail. The drag's press is 0.05 s, shorter than the long press,
+    /// so this shows the table's pan wins once the finger moves, not that a slow press-then-drag is ignored.
     func testASidewaysDragOnAWideTableScrollsItAndOpensNoMenu() throws {
         let app = launch()
         let narrow = bubble("Mug prices by size", in: app), wide = bubble("Here is the full stock sheet", in: app)
         XCTAssertTrue(wide.waitForExistence(timeout: 20), "CONTROL: the wide table's bubble was not found")
         XCTAssertTrue(narrow.waitForExistence(timeout: 5), "CONTROL: the narrow table's bubble was not found")
-        Thread.sleep(forTimeInterval: 1.5)   // the list settles at the newest message
+        XCTAssertTrue(stillFrame(wide), "CONTROL: the list never came to rest")
+        let sheet = app.buttons["Copy text"]
 
         XCTAssertFalse(dragChanges(narrow), "CONTROL: a drag on a table with nothing to scroll changed its pixels")
-        XCTAssertFalse(app.buttons["Copy"].exists, "CONTROL: a drag on the narrow table opened the bubble's menu")
+        XCTAssertFalse(sheet.exists, "CONTROL: a drag on the narrow table opened the actions sheet")
 
         XCTAssertTrue(dragChanges(wide), "a sideways drag on the wide table did not scroll it")
         shot(app, "table-bubble-after-drag")
-        XCTAssertFalse(app.buttons["Copy"].exists, "a sideways drag on a table opened the bubble's menu")
+        XCTAssertFalse(sheet.waitForExistence(timeout: 2), "a sideways drag on a table opened the actions sheet")
+
+        narrow.press(forDuration: 1.0)
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "CONTROL: a long press opened no actions sheet, so its absence above proves nothing")
+    }
+
+    /// Waits until the element's frame reads the same twice, 0.5 s apart (the list scrolling to the newest message moves it).
+    private func stillFrame(_ el: XCUIElement) -> Bool {
+        var last = el.frame
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.5)
+            let now = el.frame
+            if now == last { return true }
+            last = now
+        }
+        return false
     }
 
     /// Drags right to left across the lower part of the bubble (the table, under its line of words) with a short press, and
