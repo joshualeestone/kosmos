@@ -262,8 +262,9 @@ cut's sha before it starts waiting:
   cut, confirm prod's `latest.json` and `/setup` did not move.
 
   **The tested build is kept, and a network error is retried (kosmos#9685).** Step 8 tries `vercel deploy` again,
-  up to 4 tries 60 s apart, when it ends on `Error: fetch failed` as well as on `Not authorized`, with the freeze
-  and served checks before each try. If the cut still fails, its unserved version-named files (the tarballs, their
+  up to 4 tries 60 s apart, when it ends on `Error: fetch failed` as well as on `Not authorized`. Before each
+  try it first asks whether the failed one is served after all (then it stops and the landed check takes over),
+  then runs the freeze and served checks and, on a staging cut, the served `Kosmos.pkg` check (kosmos#8167). If the cut still fails, its unserved version-named files (the tarballs, their
   `.sha256` files and the manifest) are moved out of the site's `dist/` into `<site>.aborted-<V>-<UTC stamp>/`
   beside the checkout instead of being deleted: never deployed from there, kept so the build the suite tested is not
   lost. Remove the folder by hand once `<V>` serves. Deploying step 8 again from that folder alone is not a tool yet,
