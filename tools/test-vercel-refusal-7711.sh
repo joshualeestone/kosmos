@@ -35,7 +35,10 @@ case "$out" in *"Not authorized"*"trying again"*"https://x.vercel.app"*) r=yes ;
 run refuse refuse refuse ok; ok "up to the fourth try" "$rc $deploys" "0 4"
 run refuse refuse refuse refuse ok; ok "and no further, returning its code" "$rc $deploys" "1 4"
 run other ok; ok "any other failure is not retried" "$rc $deploys" "1 1"
-# kosmos#9685: the CLI's network error is tried again, like a refusal (0.8.42's first cut lost step 8 to it).
+# kosmos#9685: without KOSMOS_VERCEL_RETRY_FETCH_FAILED=1 (deploy-site.sh), a network error is not retried, as before.
+run netfail ok; ok "CONTROL: without the opt-in a fetch failed is not retried (deploy-site.sh's path)" "$rc $deploys" "1 1"
+# with it (release.sh's step 8), it is tried again like a refusal (0.8.42's first cut lost step 8 to it).
+export KOSMOS_VERCEL_RETRY_FETCH_FAILED=1
 run netfail ok; ok "a fetch failed is tried again (kosmos#9685)" "$rc $deploys" "0 2"
 case "$out" in *"fetch failed"*"trying again"*"https://x.vercel.app"*) r=yes ;; *) r="$out" ;; esac; ok "and the log names it" yes "$r"
 run netfail refuse netfail ok; ok "fetch failed and Not authorized mix, up to the fourth try" "$rc $deploys" "0 4"
@@ -72,7 +75,8 @@ l=$(site_vercel_token_left); case "$l" in 9?s|100s) r=ok ;; *) r="$l" ;; esac; o
 rm -f "$T/auth.json"; ok "no file reads unknown" "$(site_vercel_token_left)" unknown
 # The wiring: release.sh's one deploy goes through the helper.
 ok "release.sh's retry hook runs the freeze, served (kosmos#8562) and staging installer (kosmos#8167, #9685) checks" "$(grep -c '^_vdep_before_retry() { _vdep_freeze_check; _vdep_served_check 8; \[ "$CUT_CHANNEL" != staging \] || _vdep_pkg_check; }$' "$HERE/release.sh")" 1
-ok "release.sh deploys through the helper, with that hook and the landed test" "$(grep -c 'KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_LANDED_IF=_vdep_landed_now .*site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?$' "$HERE/release.sh")" 1
+ok "release.sh deploys through the helper, with that hook and the landed test" "$(grep -c 'KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_LANDED_IF=_vdep_landed_now KOSMOS_VERCEL_RETRY_FETCH_FAILED=1 .*site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?$' "$HERE/release.sh")" 1
+ok "release.sh opts in to the network-error retry; deploy-site.sh does not (kosmos#9685)" "$(grep -c 'KOSMOS_VERCEL_RETRY_FETCH_FAILED=1' "$HERE/release.sh") $(grep -c 'KOSMOS_VERCEL_RETRY_FETCH_FAILED=1' "$HERE/deploy-site.sh")" "1 0"
 ok "the landed test reads this cut's own arm64 .sha256 against the host (kosmos#9685)" "$(grep -c '^_vdep_landed_now() { \[ -n "$_my_sha" \] && site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$SITE/dist/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; }$' "$HERE/release.sh")" 1
 ok "the freeze check also runs before the first try" "$(grep -c '^_vdep_freeze_check$' "$HERE/release.sh")" 1
 ok "and its one deploy line is the helper's command" "$(grep -cE '^[^#]*vercel deploy --prod --yes' "$HERE/release.sh")" 1

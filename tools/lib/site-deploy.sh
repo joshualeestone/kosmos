@@ -333,7 +333,8 @@ site_deploy_serves_this_build() {   # <host> <local .sha256 file> <name>
 # answered "Error: Not authorized" in the same minute, while reads on the new token work. So any refresh is done first by
 # `vercel whoami`, whose failure means nothing, and a deploy that exits 1 with those words is tried again
 # KOSMOS_VERCEL_RETRY_S apart (default 60), up to KOSMOS_VERCEL_TRIES tries in all (default 4).
-# kosmos#9685: so is one that exits 1 with "Error: fetch failed", the CLI's network error.
+# kosmos#9685: with KOSMOS_VERCEL_RETRY_FETCH_FAILED=1 (release.sh's step 8 only), so is one whose output says
+# "fetch failed", the CLI's network error. deploy-site.sh does not set it: it has no landed check to tell a late landing.
 # Any other failure returns at once.
 # KOSMOS_VERCEL_BEFORE_RETRY, if set, runs before each retry in a subshell; a refusal ends the retries and returns
 # the hook's own code (kosmos#9685).
@@ -342,7 +343,7 @@ site_deploy_serves_this_build() {   # <host> <local .sha256 file> <name>
 # KOSMOS_VERCEL_TMP holds the capture.
 # Why Vercel refuses a new token is not known; each try prints the token's time left so the next refusal can be read
 # against it.
-# site_vercel_deploy <dir> <command that deploys...>: output as vercel gave it; returns the last try's exit code.
+# site_vercel_deploy <dir> <command that deploys...>: output as vercel gave it; returns the last try's exit code, or the refusing hook's.
 site_vercel_token_left() {
   local f="${KOSMOS_VERCEL_AUTH_FILE:-$HOME/Library/Application Support/com.vercel.cli/auth.json}" at
   at=$(sed -nE 's/.*"expiresAt"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$f" 2>/dev/null | head -1)
@@ -350,7 +351,7 @@ site_vercel_token_left() {
 }
 site_vercel_deploy() {
   SITE_VERCEL_RETRY_REFUSED=
-  local dir="$1" tries="${KOSMOS_VERCEL_TRIES:-4}" wait="${KOSMOS_VERCEL_RETRY_S:-60}" try=1 rc out hrc
+  local dir="$1" tries="${KOSMOS_VERCEL_TRIES:-4}" wait="${KOSMOS_VERCEL_RETRY_S:-60}" try=1 rc out hrc _vpat
   shift
   case "$tries" in ''|*[!0-9]*) tries=4 ;; esac
   case "$wait" in ''|*[!0-9]*) wait=60 ;; esac
@@ -361,7 +362,8 @@ site_vercel_deploy() {
     echo "   (#7711) vercel deploy, try $try of $tries; sign-in token left: $(site_vercel_token_left)"
     { rc=0; "$@" || rc=$?; echo "$rc" > "$out.rc"; } 2>&1 | tee "$out" || true
     rc=$(cat "$out.rc" 2>/dev/null); rc=${rc:-1}
-    if [ "$rc" != 1 ] || [ "$try" -ge "$tries" ] || ! grep -qE 'Not authorized|Error: fetch failed' "$out"; then break; fi
+    _vpat='Not authorized'; [ "${KOSMOS_VERCEL_RETRY_FETCH_FAILED:-}" != 1 ] || _vpat='Not authorized|fetch failed'
+    if [ "$rc" != 1 ] || [ "$try" -ge "$tries" ] || ! grep -qE "$_vpat" "$out"; then break; fi
     if grep -q 'Not authorized' "$out"; then echo "   (#7711) Vercel said Not authorized; trying again in ${wait}s"
     else echo "   (#9685) vercel said Error: fetch failed (a network error); trying again in ${wait}s"; fi
     sleep "$wait"
