@@ -2280,12 +2280,15 @@ final class BoardClient: ObservableObject {
     }
 
     /// The list is over: the computer used last if it allowed, else the first that did, opens and is remembered. With
-    /// none allowed nothing is chosen here, and the app opens as it does today.
+    /// none allowed nothing is chosen here, and the app opens as it does today: its run asks the computer it picks.
     func finishAllowing() {
-        allowRun?.cancel(); allowAsk?.cancel()
+        allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil
         let open = Board.allowOpens(allowRows, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
-        // Already showing a computer (the list asked from Settings): switch the way the switcher does, which clears the
-        // other computer's lists. Otherwise it is remembered and the run opens it (pickMac takes the remembered one
+        // The list's answers end with it: Settings then reads each computer from Kosmos+ (an offline one there now is not
+        // left offline).
+        allowRows = []; allowCode = nil; allowAsking = nil
+        // Already showing a computer (a fresh sign-in over a running app): switch the way the switcher does, which clears
+        // the other computer's lists. Otherwise it is remembered and the run opens it (pickMac takes the remembered one
         // while it is connected, and one that has just allowed is).
         if let open, switcherShown != nil, open != switcherShown { showMac(address: open); return }
         if let open { env.defaults.set(open, forKey: Board.rememberedMacKey) }
@@ -2297,7 +2300,9 @@ final class BoardClient: ObservableObject {
         let status = result?.1.statusCode ?? 0
         guard gen == generation else { return }
         guard (200...299).contains(status), let data = result?.0, let listed = Board.parseMacs(data) else {
-            kosmosPlusFailed(status: status, gen); return
+            // Settings' Ask covers the computer in use: a failed read leaves its screen alone and the Ask offered again.
+            if only == nil { kosmosPlusFailed(status: status, gen) }
+            return
         }
         // Settings' Ask (askOne): that computer only.
         let reachable = Board.reachableMacs(listed, coordinator: coordinator).filter { only == nil || $0.address == only }
@@ -2326,7 +2331,11 @@ final class BoardClient: ObservableObject {
             allowAsk = ask
             let allowed = await ask.value
             allowAsk = nil; allowAsking = nil
-            guard gen == generation else { return }
+            // Review: a start() or stop() in the middle (a return from the lock screen, Continue) ends this run; the row it
+            // was asking becomes "not answering", which Settings offers to ask again, never a spinner left for good.
+            guard gen == generation else {
+                allowRows = Board.settle(allowRows, address: row.address, as: allowed ? .allowed : .notAnswering); return
+            }
             allowRows = Board.settle(allowRows, address: row.address, as: allowed ? .allowed : ended)
         }
     }

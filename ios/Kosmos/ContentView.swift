@@ -258,7 +258,8 @@ struct ContentView: View {
                 // The sign-in page itself, freshly loaded, whatever the tabs showed before (review round 6).
                 SignInView(model: signIn, useWeb: { nativeSignIn = false; showBoardToday() }, useWebNote: Board.opensSignInPage,
                            allowList: sampleAllowList ?? (knocking && !board.allowRows.isEmpty
-                               ? AllowList(rows: board.allowRows, code: board.allowCode, skip: board.skipAllow, finish: finishAllowList) : nil))
+                               ? AllowList(rows: board.allowRows, code: board.allowCode, skip: board.skipAllow, finish: finishAllowList,
+                                           again: board.askEachComputer) : nil))
                     // Mona Lisa's spec: the app's tint is the board's ink, here as on the tabs.
                     .tint(Palette.primary)
             } else if isUnlocked {
@@ -534,7 +535,9 @@ struct ContentView: View {
             if newPhase == .background { signIn.appLeft() }
             // kosmos#9111 review 1: back at the front while the sign-in screen waits for the Mac: knock again, as the tabs
             // start their run again on a return (a locked phone's run will have stopped at not answering).
-            if newPhase == .active, knocking { board.start() }
+            // kosmos#9670 review: not while the Allow list runs: a start() there would end its ask and open a computer
+            // the board picks by itself; the list goes on as it was.
+            if newPhase == .active, knocking, !signIn.askingEach { board.start() }
             // kosmos#7416 review 3: a not-answering screen left up overnight says this morning's time on the return.
             if newPhase == .active, shell.failure == .macUnreachable { board.refreshLastSeen() }
             // kosmos#7042 review round 2: a launch before the phone's first unlock reads no session, so the sign-in may

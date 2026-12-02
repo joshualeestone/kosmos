@@ -412,8 +412,7 @@ enum Board {
     static func allowDone(_ rows: [AllowRow]) -> Bool { rows.allSatisfy(\.state.settled) }
 
     // Which computer the phone opens when the screen ends: the one used last if it allowed, else the first that allowed
-    // in the screen's order. nil when none allowed (the app then opens nothing by itself: it never asks a computer on its
-    // own after this screen).
+    // in the screen's order. nil when none allowed.
     static func allowOpens(_ rows: [AllowRow], remembered: String?) -> String? {
         if let r = remembered, rows.contains(where: { $0.address == r && $0.state == .allowed }) { return r }
         return rows.first { $0.state == .allowed }?.address
@@ -428,7 +427,7 @@ enum Board {
             .sorted { ($0.name.lowercased(), $0.address) < ($1.name.lowercased(), $1.address) }
             .map { m in
                 let known: AllowState = m.allowedThisDevice ? .allowed : m.refusedThisDevice ? .saidNo : m.connected ? .waiting : .offline
-                guard known != .allowed, let ask = asked.first(where: { $0.address == m.address }) else {
+                guard known != .allowed, let ask = asked.first(where: { $0.address == m.address }), ask.state != .offline else {
                     return AllowRow(name: m.name, address: m.address, state: known)
                 }
                 return AllowRow(name: m.name, address: m.address, state: ask.state)

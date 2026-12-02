@@ -294,7 +294,8 @@ struct SettingsView: View {
             .accessibilityIdentifier("settings-computer-\(row.name)")
             Spacer(minLength: 0)
             if row.state == .asking {
-                SweepDots(colour: Palette.plusBlue, label: Board.allowWord(.asking), scales: false)
+                // The row's label already says it is being asked (as on the sign-in row).
+                SweepDots(colour: Palette.plusBlue, label: Board.allowWord(.asking), scales: false).accessibilityHidden(true)
             } else if row.state == .allowed {
                 Image(systemName: "checkmark.circle.fill").foregroundColor(Palette.plusBlue).accessibilityHidden(true)
             } else if Board.settingsCanAsk(row, in: computers) {

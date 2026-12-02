@@ -765,7 +765,10 @@ struct SignInView: View {
         }
         .padding(.horizontal, 14).background(Palette.card).clipShape(RoundedRectangle(cornerRadius: 12))
         if Board.allowDone(list.rows) && Board.allowOpens(list.rows, remembered: nil) == nil { line(Board.allowNoneLine) }
-        if list.rows.contains(where: { $0.state == .allowed }) || Board.allowDone(list.rows) {
+        if Board.allowDone(list.rows) && Board.allowOpens(list.rows, remembered: nil) == nil {
+            primary("Ask again", action: list.again)
+            link("Continue to the app", action: list.finish)
+        } else if list.rows.contains(where: { $0.state == .allowed }) || Board.allowDone(list.rows) {
             primary(Board.allowDone(list.rows) ? "Done" : "Continue", action: list.finish)
         } else {
             link("Continue to the app", action: list.finish)
@@ -801,7 +804,7 @@ struct SignInView: View {
                     Text("Skip").font(.subheadline).foregroundColor(Palette.link)
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityIdentifier("allow-skip")
+                .buttonStyle(.plain).accessibilityLabel("Skip \(row.name)").accessibilityIdentifier("allow-skip")
             }
         }
         .frame(minHeight: 56)
@@ -975,4 +978,6 @@ struct AllowList {
     let code: String?
     let skip: (String) -> Void
     let finish: () -> Void
+    // kosmos#9670 review: every computer settled and none allowed: ask the list again.
+    var again: () -> Void = {}
 }

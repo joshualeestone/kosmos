@@ -5083,6 +5083,49 @@ section("native board loop: connecting")
               "item 6: the cloud computer reads Sign in again and Mini is still asked (\(c.allowRows.map(\.state)))")
         c.stop()
     }
+    // Review (challenge loop): a start() in the middle of an ask (the app back from the lock screen, Continue) ends the
+    // run, and the row it was asking is left "not answering", which Settings offers to ask again: never a spinner for good.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"pending":true,"code":"QRRX"}"#)
+        c.askOne("mini.kosmosplus.com")
+        let asking = await settle { c.allowRows.first?.state == .asking }
+        check(asking, "Settings' Ask puts a spinner on Mini")
+        c.start()
+        let settledRow = await settle { c.allowRows.first.map { $0.state != .asking } ?? false }
+        check(settledRow && c.allowRows.first?.state == .notAnswering, "a start() mid-ask leaves Mini not answering (\(c.allowRows.map(\.state)))")
+        let rowsNow = Board.settingsAllowRows(c.macs.isEmpty ? (Board.parseMacs(Data(w.macsBody.utf8)) ?? []) : c.macs, asked: c.allowRows)
+        check(rowsNow.contains { Board.settingsCanAsk($0, in: rowsNow) }, "and Settings offers Ask again, nothing stuck asking (\(rowsNow.map(\.state)))")
+        c.stop()
+    }
+    // Review: the end of the sign-in list clears it, so Settings reads each computer from Kosmos+ again.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200},{"name":"Attic","address":"attic.kosmosplus.com","last_seen":50,"not_connected":true}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (200, #"{"ok":true}"#)
+        c.askEachComputer()
+        let done = await settle { !c.allowRows.isEmpty && Board.allowDone(c.allowRows) }
+        check(done, "the list settles (Mini allowed, Attic offline)")
+        c.finishAllowing()
+        check(c.allowRows.isEmpty && c.allowCode == nil, "finishing the list clears its rows and code")
+        let attic = Board.Mac(name: "Attic", address: "attic.kosmosplus.com", usable: true, connected: true)
+        check(Board.settingsAllowRows([attic], asked: [Board.AllowRow(name: "Attic", address: attic.address, state: .offline)]).first?.state == .waiting,
+              "an asked offline never outlives the list: Attic online now reads Not allowed yet")
+        c.stop()
+    }
+    // Review: Settings' Ask whose read of the computers fails leaves the app's own screen alone.
+    do {
+        let (c, w, _, _) = make("kst1")
+        c.start()
+        let live = await settle { isLive(c) }
+        check(live, "the app is showing Studio")
+        w.macsStatus = 503
+        c.askOne("studio.kosmosplus.com")
+        let after = await settle { false }
+        check(!after && isLive(c), "a failed read for Settings' Ask does not cover the app with Kosmos+ is down (phase \(c.phase))")
+        c.stop()
+    }
 }
 
 // MARK: - The app's tab bar (#6846 part b)
