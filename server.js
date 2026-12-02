@@ -20636,6 +20636,17 @@ const server = http.createServer(async (req, res) => {
          7 days. Review 3: the Mac hook's at=startup asks before its `started` lands, so the session it ends is counted
          now (endingNow); the Windows hook's as=hook asks after, and its `started` closes that session itself. */
       if (wait) { try { if (away.sessionsSinceWait(hist, wait.atMs, { endingNow: startup }) >= away.REMIND_SESSIONS) wait = null; } catch { /* keep it */ } }
+      /* kosmos#9605: as=hook without at=startup is also a hook's later ask of a missed startup read (#9601, #9605), at a
+         prompt after this session's `started`: a wait the agent reported since then is this session's own, still on the
+         board, and is not reminded as one from before it. The Windows startup's as=hook is asked only once its
+         `started` was recorded (engine/kosmos-report-hook.js, verdict.ok), so that row is the newest and a wait from
+         before it keeps its reminder. */
+      if (wait && !startup) {
+        let lastStarted = NaN;
+        // hist is oldest first (selfreport.history reads the file in order), so the last `started` met is the newest.
+        for (const r of Array.isArray(hist) ? hist : []) { if (r && r.state === 'started' && Number.isFinite(r.at)) lastStarted = r.at; }
+        if (Number.isFinite(lastStarted) && wait.atMs > lastStarted) wait = null;
+      }
       let digest = away.build({ name, sinceMs: NaN, untilMs: NaN });
       let unread = false;   // a record that could not be read: "nothing arrived" would then be a guess
       if (win) {

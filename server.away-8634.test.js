@@ -140,3 +140,24 @@ test('the Windows hook (as=hook, asked AFTER its own started) carries the wait t
     } finally { sendertoken.revoke('leo'); }
   });
 });
+
+/* kosmos#9605: as=hook without at=startup is also a hook's later ask of a missed startup read, at a prompt after this
+   session's `started`. A wait the agent reported since that `started` is this session's own, still on the board, and
+   is not reminded as one from before it. (The test above is the control: a wait from before `started` is reminded.) */
+test('#9605: a later as=hook does not remind a wait the agent reported after this session\'s started', async () => {
+  await withBoard(async () => {
+    const now = Date.now();
+    const file = selfreport.fileFor('leo');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const rows = [{ state: 'started', by: 'auto', at: now - 10 * 60 * 1000 },
+      { state: 'needs_you', by: 'agent', because: 'which colour', at: now - 60 * 1000 }];
+    fs.writeFileSync(file, rows.map((r) => JSON.stringify({ ...r, at: new Date(r.at).toISOString() })).join('\n') + '\n');
+    const tok = sendertoken.mint('leo').token;
+    try {
+      const res = await fetch(base + '/api/away?as=hook', { headers: { 'x-kosmos-agent-token': tok } });
+      const text = await res.text();
+      assert.equal(res.status, 200, text);
+      assert.doesNotMatch(text, /last reported that it was waiting/, 'this session\'s own wait was reminded as an older one: ' + text);
+    } finally { sendertoken.revoke('leo'); }
+  });
+});

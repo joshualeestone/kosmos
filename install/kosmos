@@ -4990,10 +4990,11 @@ cmd_file_notices() {
 # messages), as counts, post ids and names. Nothing is cleared. --hook is what Kosmos's Claude Code hook runs at a real
 # startup, BEFORE it reports `started`, so the window starts at your last report: it prints the SessionStart hook JSON only
 # when something arrived or (kosmos#8634) your own last report was a wait nothing has ended, nothing otherwise, always
-# exits 0, with a 1 s cap. Run by hand, it shows the same window your newest startup had, without the wait reminder.
+# exits 0, with a 1 s cap (kosmos#9605: KOSMOS_AWAY_MISS_EXIT changes the exit, KOSMOS_AWAY_AGAIN the ask and the cap; see below).
+# Run by hand, it shows the same window your newest startup had, without the wait reminder.
 # kosmos#9049: --hook --wait-only is what the hook runs at a SessionStart that CONTINUES a conversation after its
 # SessionEnd (a /clear, or a resume after a quit): only the reminder of your own last wait, never the digest (that
-# session already saw it). Same contract as --hook (exit 0, 1 s cap), printing the hook JSON, or {"pending":true} when
+# session already saw it). Same contract as --hook (exit 0 unless KOSMOS_AWAY_MISS_EXIT, 1 s cap), printing the hook JSON, or {"pending":true} when
 # the board has not yet heard the session end that would set the wait aside (the hook then asks once more), or nothing.
 cmd_away() {
   local _hook=0 _waitonly=0 _afterclear=0
@@ -5018,14 +5019,22 @@ cmd_away() {
   local _pane_q; _pane_q=$(printf '%s' "${TMUX_PANE:-}" | sed 's/%/%25/g')
   local _body _rc=0 _code
   if [ "$_hook" = 1 ]; then
-    local _ask="as=hook&at=startup"
+    local _ask="as=hook&at=startup" _cap=1 _miss=0
     [ "$_waitonly" = 1 ] && _ask="as=waithook"
     [ "$_waitonly" = 1 ] && [ "$_afterclear" = 1 ] && _ask="as=waithook&src=clear"
-    _body=$(_KOSMOS_CURL_ONCE=1 kosmos_curl "$_bt" "$_tok" -sS -m 1 -w $'\n%{http_code}' "$URL/api/away?${_ask}&from_pane=$_pane_q" 2>/dev/null) || _rc=$?
-    [ "$_rc" -eq 0 ] || exit 0
+    # kosmos#9605: set by install/kosmos-report-hook.sh, as variables (not flags) so a CLI that predates them ignores
+    # them. KOSMOS_AWAY_MISS_EXIT=1: exit 3 when the board did not answer (no answer, a 5xx, or for an agent a 4xx: see the case below), so the hook can
+    # ask again later. KOSMOS_AWAY_AGAIN=1: that later ask, after this session's `started`, so without at=startup (the
+    # window that `started` closed), with a 3 s cap.
+    [ "${KOSMOS_AWAY_MISS_EXIT:-}" = 1 ] && _miss=3
+    if [ "${KOSMOS_AWAY_AGAIN:-}" = 1 ] && [ "$_waitonly" != 1 ]; then _ask="as=hook"; _cap=3; fi
+    _body=$(_KOSMOS_CURL_ONCE=1 kosmos_curl "$_bt" "$_tok" -sS -m "$_cap" -w $'\n%{http_code}' "$URL/api/away?${_ask}&from_pane=$_pane_q" 2>/dev/null) || _rc=$?
+    [ "$_rc" -eq 0 ] || exit "$_miss"
     _code="${_body##*$'\n'}"
     _body="${_body%$'\n'*}"
-    [ "$_code" = 200 ] || exit 0
+    # A 4xx to an agent (a token) can be a board just up that does not list its pane yet: a miss. To the person's own
+    # session (no token) a refusal stays a refusal (kosmos#9605 review 7).
+    case "$_code" in 200) ;; 5??|000|'') exit "$_miss" ;; 4??) [ -n "$_tok" ] && exit "$_miss"; exit 0 ;; *) exit 0 ;; esac
     case "$_body" in
       '{"hookSpecificOutput":'*) printf '%s\n' "$_body" ;;
       '{"pending":true}') [ "$_waitonly" = 1 ] && printf '%s\n' "$_body" ;;   # kosmos#9049: the hook asks once more

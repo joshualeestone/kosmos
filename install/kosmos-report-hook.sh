@@ -633,6 +633,7 @@ allow_hook_allows() {
 # Worked out only here (UserPromptSubmit), not at the top: the hash is two processes, and every other event (PreToolUse
 # runs on every tool call) has no use for it.
 FILE_NOTICE_EVERY=300
+AWAY_TRIES=2   # kosmos#9605: asks of a missed startup greeting at later prompts, in all
 FN_MARK=""
 file_notices_due() {
   # No agent token and no pane (the person's own Claude session): the board cannot tell who is asking, so the call is
@@ -696,6 +697,10 @@ case "$EVENT" in
     # kosmos#9422: an earlier session's lost turn end is not this one's. Only a new conversation (startup, clear, or a
     # Claude Code that names no source) clears it; compact and resume carry on the same one, so its loss is still told.
     case "$(json_field '.source' 'source')" in startup|clear|'') rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" "$THROTTLE_DIR/$PANE_KEY.agentseen" 2>/dev/null ;; esac
+    # kosmos#9605: a missed startup greeting is dropped by a newer startup (it asks its own) or a resume (a relaunch
+    # after a crash, whose reminder is the resume path's, #9602). A /clear and its SessionEnd keep it: the conversation
+    # after a /clear never saw that greeting, and the resume path does not replay it. A compaction keeps it too.
+    case "$(json_field '.source' 'source')" in startup|resume|'') rm -f "$THROTTLE_DIR/$PANE_KEY.awaymissed" 2>/dev/null ;; esac
     if [ -z "$KOSMOS" ] || [ ! -f "$KOSMOS" ] || [ ! -x "$KOSMOS" ]; then
       say_loudly "Kosmos reporting is OFF for this session: no runnable kosmos CLI was found beside the reporting hook${KOSMOS:+ (looked at $KOSMOS)}. The board is falling back to reading the screen."
       exit 0
@@ -772,9 +777,10 @@ case "$EVENT" in
     # most before `report started` and its own AUTO_REPORT_TOTAL_S (12 s, install/kosmos), inside
     # the hook's 15 s ceiling. No agent token and no pane (the person's own Claude session): the board cannot tell who
     # is asking and refuses every time, so it is not asked, as file_notices_due does.
-    AWAY_OUT=""
+    AWAY_OUT=""; AWAY_RC=0
     if [ -n "${KOSMOS_AGENT_TOKEN:-}" ] || [ -n "${TMUX_PANE:-}" ]; then
-      AWAY_OUT=$("$KOSMOS" away --hook </dev/null 2>/dev/null) || AWAY_OUT=""
+      # kosmos#9605: KOSMOS_AWAY_MISS_EXIT makes the CLI exit 3 when the board gave no 200 (see install/kosmos cmd_away).
+      AWAY_OUT=$(KOSMOS_AWAY_MISS_EXIT=1 "$KOSMOS" away --hook </dev/null 2>/dev/null) || { AWAY_RC=$?; AWAY_OUT=""; }
     fi
     STARTED_OUT=$("$KOSMOS" report started --auto 2>&1); STARTED_RC=$?
     if [ "$STARTED_RC" -ne 0 ]; then
@@ -786,6 +792,10 @@ case "$EVENT" in
       case "$AWAY_OUT" in
         '{"hookSpecificOutput":'*) printf '%s\n' "$AWAY_OUT" ;;
       esac
+      # kosmos#9605: a read the board gave no 200 to (a board just up after a reboot or a sleep can miss the 1 s cap)
+      # used to drop the greeting with no sign. It is marked, and the next prompts ask again (UserPromptSubmit, below).
+      # Only a pane of its own: with no TMUX_PANE every session shares the key "nopane", and one would answer another's mark.
+      if [ "$AWAY_RC" = 3 ] && [ -n "${TMUX_PANE:-}" ]; then mkdir -p "$THROTTLE_DIR" 2>/dev/null; printf '0' > "$THROTTLE_DIR/$PANE_KEY.awaymissed" 2>/dev/null; fi
     fi ;;
   UserPromptSubmit)
     date +%s 2>/dev/null > "$MARK" || true
@@ -812,6 +822,30 @@ case "$EVENT" in
       _lost_say="Your last report to the board, at the end of a turn, did not reach it (${_lost:-no reason was given}). The board may show you as still working, or as unknown, until a later report lands. If this keeps happening, tell your person."
       printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s%s"}}\n' "$REPORT_OFF_NOTICE" "$(json_text "$_lost_say")"
       exit 0
+    fi
+    # kosmos#9605: the startup's greeting read got no 200 (marked at SessionStart). Ask again, after `started`, so
+    # without at=startup (KOSMOS_AWAY_AGAIN, 3 s cap), at this prompt and, if the board still gives no 200, at the
+    # next: AWAY_TRIES asks in all. This hook's working report goes out detached, so unlike the Windows hook (#9601) it
+    # cannot wait for a prompt whose report the board took; the count bounds the wait instead. Each ask holds the prompt
+    # up to its 3 s cap plus the CLI's start, inside this hook's 15 s entry cap. The try is counted before the ask, so a
+    # hook killed mid-ask has spent it. Two prompts of one pane at once can both read the same count and both ask: a
+    # greeting said twice at most, accepted rather than locked. A retry that prints ends the hook, so on that prompt the
+    # file-owner notices wait for the next one (their throttle is not spent), as after a lost-report notice.
+    MISS="$THROTTLE_DIR/$PANE_KEY.awaymissed"
+    if [ -n "$KOSMOS" ] && [ -f "$MISS" ]; then
+      _tries=$(head -c 4 "$MISS" 2>/dev/null); case "$_tries" in ''|*[!0-9]*) _tries=0 ;; esac
+      _tries=$((10#$_tries + 1))   # base 10: a damaged "08" would otherwise stop the hook at every prompt (review 8)
+      if [ "$_tries" -ge "$AWAY_TRIES" ]; then rm -f "$MISS"; else printf '%s' "$_tries" > "$MISS" 2>/dev/null; fi
+      _ag_rc=0
+      _ag=$(KOSMOS_AWAY_AGAIN=1 KOSMOS_AWAY_MISS_EXIT=1 "$KOSMOS" away --hook </dev/null 2>/dev/null) || _ag_rc=$?
+      [ "$_ag_rc" = 3 ] || rm -f "$MISS"   # answered: not asked again
+      _ag_pre='{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"'
+      case "$_ag" in
+        "$_ag_pre"*)
+          _ag_say="The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from the person that came with this prompt may be counted in it:"
+          printf '%s%s\\n\\n%s\n' '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"' "$(json_text "$_ag_say")" "${_ag#"$_ag_pre"}"
+          exit 0 ;;
+      esac
     fi
     # kosmos#7989 slice 3: hand this agent the file-owner notices Kosmos kept for it (another agent was about to change a
     # project file it was the first seen changing), as context for this turn: Claude Code adds a UserPromptSubmit hook's
