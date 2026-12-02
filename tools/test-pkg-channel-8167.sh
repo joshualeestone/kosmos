@@ -166,6 +166,21 @@ out="$(runx staging "$(psha "$EXP/dist/Kosmos.pkg")")"; rc=$?
 [ "$rc" != 0 ] && case "$out" in *"it moved during this cut"*) true;; *) false;; esac && pass "export guard: a served Kosmos.pkg that moved during the cut refuses (no rollback)" || bad "export guard moved arm (rc=$rc out=$out)"
 out="$(runx prod "$BEFORE")"; rc=$?
 [ "$rc" = 0 ] && pass "export guard: CONTROL a prod cut is not held to the pre-cut sha" || bad "export guard prod control (rc=$rc out=$out)"
+# kosmos#9685: an UNREADABLE served sha is read again (3 reads, 2 waits); a different one refuses with no wait.
+# sleep is stubbed: it counts, and the arm that heals puts the file on the host at the first wait.
+runxs() {   # <served-sha-before> <heal: 0|1>
+  ( set -e; sleep() { echo w >> "$T/slept"; [ "$HEAL" = 1 ] && cp "$EXP/dist/Kosmos.pkg.sha256" "$WWW/dist/"; return 0; }
+    HEAL="$2"; CUT_CHANNEL=staging; PKG_PROD_SERVED_SHA="$1"; _site_export="$EXP"; HOST="http://127.0.0.1:$PORT"; eval "$CX"; echo "EXPORT-OK" ) 2>&1
+}
+serve; mk "$EXP/dist" Kosmos.pkg "PROD" "$OLDIN"; BEFORE="$(psha "$EXP/dist/Kosmos.pkg")"; rm -f "$T/slept"
+out="$(runxs "$BEFORE" 1)"; rc=$?
+[ "$rc" = 0 ] && case "$out" in *EXPORT-OK*) true;; *) false;; esac && [ "$(wc -l < "$T/slept" | tr -d ' ')" = 1 ] && pass "export guard: an unreadable served sha is read again, and deploys once it reads right (kosmos#9685)" || bad "export guard heal arm (rc=$rc out=$out)"
+serve; mk "$EXP/dist" Kosmos.pkg "PROD" "$OLDIN"; rm -f "$T/slept"
+out="$(runxs "$BEFORE" 0)"; rc=$?
+[ "$rc" != 0 ] && case "$out" in *"now unreadable"*) true;; *) false;; esac && [ "$(wc -l < "$T/slept" | tr -d ' ')" = 2 ] && pass "export guard: one that stays unreadable refuses after 3 reads (kosmos#9685)" || bad "export guard unreadable arm (rc=$rc out=$out slept=$(cat "$T/slept" 2>/dev/null | wc -l))"
+serve; mk "$EXP/dist" Kosmos.pkg "PROD" "$OLDIN"; mk "$WWW/dist" Kosmos.pkg "PROMOTED-ELSEWHERE" "$WANT"; rm -f "$T/slept"
+out="$(runxs "$(psha "$EXP/dist/Kosmos.pkg")" 0)"; rc=$?
+[ "$rc" != 0 ] && [ ! -f "$T/slept" ] && pass "export guard: a different served sha refuses at once, with no wait (kosmos#9685)" || bad "export guard moved-no-wait arm (rc=$rc)"
 
 # ---- kosmos#8172: the pointer names its installer pkg (pkg_sha256) ------------------------------------------
 WR="$REPO_REAL/tools/lib/write-latest-pointer.js"; PJ="$T/ptr8172.json"; G="$(printf 'pkg' | shasum -a 256 | awk '{print $1}')"

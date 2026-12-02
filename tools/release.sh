@@ -2105,6 +2105,9 @@ _vdep_freeze_check
 # kosmos#8562: and again here, just before vercel (and before each retry, below): a build of $V that went live since 7b
 # asked is not published over. Defined at 7b.
 _vdep_served_check 8
+# kosmos#9685: before a retry the helper runs these in a subshell, so a refusal there ends the retries, not the cut: the
+# failed try's code comes back and the #5471 landed check below still asks whether that try went live late. And the
+# helper first asks _vdep_landed_now, so a failed try that is already served is never deployed again.
 _vdep_before_retry() { _vdep_freeze_check; _vdep_served_check 8; [ "$CUT_CHANNEL" != staging ] || _vdep_pkg_check; }
 _vdep_landed_now() { [ -n "$_my_sha" ] && site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$SITE/dist/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; }
 _vdep_rc=0

@@ -334,7 +334,7 @@ site_deploy_serves_this_build() {   # <host> <local .sha256 file> <name>
 # `vercel whoami`, whose failure means nothing, and a deploy that exits 1 with those words is tried again
 # KOSMOS_VERCEL_RETRY_S apart (default 60), up to KOSMOS_VERCEL_TRIES tries in all (default 4).
 # kosmos#9685: so is one that exits 1 with "Error: fetch failed", the CLI's network error.
-# Any other failure returns at once. KOSMOS_VERCEL_BEFORE_RETRY, if set, runs before each retry, in this shell. KOSMOS_VERCEL_TMP holds the capture.
+# Any other failure returns at once. KOSMOS_VERCEL_BEFORE_RETRY, if set, runs before each retry, in a subshell: if it fails or exits, there is no retry and the failed try's code is returned (kosmos#9685). KOSMOS_VERCEL_TMP holds the capture.
 # Why Vercel refuses a new token is not known; each try prints the token's time left so the next refusal can be read
 # against it.
 # site_vercel_deploy <dir> <command that deploys...>: output as vercel gave it; returns the last try's exit code.
@@ -364,7 +364,11 @@ site_vercel_deploy() {
     if [ -n "${KOSMOS_VERCEL_LANDED_IF:-}" ] && "$KOSMOS_VERCEL_LANDED_IF"; then
       echo "   (#9685) the failed try is served after all; not deploying again"; break
     fi
-    [ -z "${KOSMOS_VERCEL_BEFORE_RETRY:-}" ] || "$KOSMOS_VERCEL_BEFORE_RETRY"
+    # kosmos#9685: the hook runs in a subshell, so a refusal ends the RETRIES, not the caller: it returns the failed try's
+    # code, and the caller's own failure path (release.sh: the #5471 landed check) still asks whether that try landed late.
+    if [ -n "${KOSMOS_VERCEL_BEFORE_RETRY:-}" ] && ! ( "$KOSMOS_VERCEL_BEFORE_RETRY" ); then
+      echo "   (#9685) a check before the retry refused (above), so no retry; the failed try is still checked for a late landing"; break
+    fi
     try=$(( try + 1 ))
   done
   rm -f "$out" "$out.rc"
