@@ -33133,6 +33133,7 @@ function start(port = PORT) {
             return sent;
           },
           now: () => Date.now(),
+          tickMs: STOP_NOTICE_TICK_MS,
         };
         let stopTickRunning = false;   // a slow schtasks answer never stacks a second tick on the first
         const stopTick = setInterval(() => {
