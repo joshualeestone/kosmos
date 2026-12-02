@@ -2108,6 +2108,7 @@ _vdep_served_check 8
 # kosmos#9685: before a retry the helper runs these in a subshell, so a refusal there ends the retries, not the cut: its
 # exit 1 comes back and the #5471 landed check below still asks whether the failed try went live late. And the
 # helper first asks _vdep_landed_now, so a failed try that is already served is never deployed again.
+# ⚠️ In that subshell set -e is off (it is the left side of a ||), so every refusal in these checks must be an explicit exit.
 _vdep_before_retry() { _vdep_freeze_check; _vdep_served_check 8; [ "$CUT_CHANNEL" != staging ] || _vdep_pkg_check; }
 _vdep_landed_now() { [ -n "$_my_sha" ] && site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$SITE/dist/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; }
 _vdep_rc=0
