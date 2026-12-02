@@ -126,8 +126,8 @@ if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
 
 // kosmos#9615 (b) slice 2: no computer yet. What it is, the link to send, and nothing that sells.
 check(U.setupTitle == "Set up your computer", "the no-computer screen's title")
-check(U.setupWhat(email: "ada@example.com") == "Kosmos runs your agents on a computer. On it, open Kosmos, go to Settings, then Kosmos+, and sign in with ada@example.com. If Kosmos isn't on it yet, install it there first.", "it says what a computer is for and which email to use there")
-check(U.setupWhat(email: "ada@example.com\n").contains("sign in with ada@example.com. If Kosmos") && U.setupWhat(email: "\n").contains("the email you used here"), "a pasted address with a newline is still named (Angel m8153)")
+check(U.setupWhat(email: "ada@example.com") == "Kosmos runs your agents on a computer. On the computer you want to reach, open Kosmos, go to Settings, then Kosmos+, choose Sign in, and use ada@example.com. If Kosmos isn't on it yet, install it there first.", "it says what a computer is for and which email to use there")
+check(U.setupWhat(email: "ada@example.com\n").contains("use ada@example.com. If Kosmos") && U.setupWhat(email: "\n").contains("the email you used here"), "a pasted address with a newline is still named (Angel m8153)")
 check(U.setupWhat(email: nil).contains("the email you used here") && U.setupWhat(email: "  ").contains("the email you used here"), "with no email: says which")
 check(U.installURL.absoluteString == "https://installkosmos.com/#install" && U.installURL.scheme == "https", "the link is the install page's downloads (both computers; never /setup, the raw script)")
 let setupWords = [U.setupTitle, U.setupWhat(email: "ada@example.com"), U.sendLink, U.sendLinkMessage, U.setupWaiting]
