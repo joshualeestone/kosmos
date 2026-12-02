@@ -309,7 +309,12 @@ test('status.importsLeftOutOf: a Windows Claude agent\'s card carries it; other 
   assert.equal(require('./create').workerDir(name), dir, 'the folder this test wrote is the one status reads');
   const win = { name, command: WIN32_COMMAND, runner: 'claude' };
   const got = status.importsLeftOutOf(win);
-  assert.deepEqual(got, { files: [{ as: real(path.join(outside, 'x.md')), from: 'CLAUDE.md' }], more: 0 });
+  /* kosmos#9689: status reads the computer's own home folder, and a Windows runner's temp folder is inside it, so there
+     the card names the file `~/AppData/...`; on a Mac the temp folder is outside it, and the card gives the full path. */
+  const x = real(path.join(outside, 'x.md'));
+  const underHome = path.relative(real(os.homedir()), x);
+  const as = underHome && !underHome.startsWith('..') && !path.isAbsolute(underHome) ? '~/' + underHome.split(path.sep).join('/') : x;
+  assert.deepEqual(got, { files: [{ as, from: 'CLAUDE.md' }], more: 0 });
   assert.equal(status.importsLeftOutOf({ ...win, runner: 'codex' }), null, 'only Claude Code reads CLAUDE.md imports this way');
   assert.equal(status.importsLeftOutOf({ name, command: 'claude' }), null, 'a Mac pane Kosmos cannot tie to the agent');
   // The answer is read through readJob and trust for real: a Yes recorded on the default account hides it.
