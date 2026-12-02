@@ -2318,6 +2318,7 @@ final class BoardClient: ObservableObject {
                     switch phase {
                     case .waitingForAllow(_, let code): if let code { self.allowCode = code }
                     case .denied: ended = .saidNo
+                    case .signInAgain, .signInHere: ended = .signInAgain   // item 6: a cloud computer; asking again cannot cure it
                     default: break   // connecting stays asking; any other end is "not answering, ask later"
                     }
                 })

@@ -890,7 +890,7 @@ do {
         check(Board.allowDone(both) && Board.allowOpens(both, remembered: nil) == nil && Board.nextToAsk(both) == nil,
               "with every computer offline: nothing asked, nothing opened, the screen does not hang")
         check(Board.allowRows([], remembered: nil).isEmpty && Board.allowDone([]), "no computer: no rows, nothing to wait for")
-        let states: [Board.AllowState] = [.waiting, .asking, .allowed, .offline, .notAnswering, .skipped, .saidNo]
+        let states: [Board.AllowState] = [.waiting, .asking, .allowed, .offline, .notAnswering, .skipped, .saidNo, .signInAgain]
         check(Set(states.map(Board.allowWord)).count == states.count, "each state has its own word on the row")
         for w in states.map(Board.allowWord) + [Board.allowTitle, Board.allowLine, Board.allowNoneLine, Board.allowAskingLine("tmnt")] {
             check(!w.contains("\u{2014}") && !w.contains("\u{2013}") && !w.contains(" - "), "no dash in the Allow step's words: \(w)")
@@ -924,7 +924,10 @@ do {
         check(Board.settingsAllowRows([ok], asked: stale)[0].state == .allowed, "an allow on Kosmos+ wins over an older ask's state")
         check(Board.settingsAllowRows([fresh], asked: [Board.AllowRow(name: "Studio", address: "studio.kosmosplus.com", state: .allowed)])[0].state == .allowed,
               "an allow from the ask shows before the list is read again")
-        let all: [Board.AllowState] = [.waiting, .asking, .allowed, .offline, .notAnswering, .skipped, .saidNo]
+        let all: [Board.AllowState] = [.waiting, .asking, .allowed, .offline, .notAnswering, .skipped, .saidNo, .signInAgain]
+        let cloud = [Board.AllowRow(name: "Cloud", address: "cloud.kosmosplus.com", state: .signInAgain)]
+        check(!Board.settingsCanAsk(cloud[0], in: cloud) && cloud[0].state.settled && !cloud[0].state.askLater,
+              "item 6: a cloud computer that wants a fresh sign-in is settled and never offered Ask: asking cannot cure it")
         for w in all.map(Board.settingsAllowWord) + [Board.settingsAllowFooter] {
             check(!w.contains("\u{2014}") && !w.contains("\u{2013}") && !w.contains(" - "), "no dash in Settings' computer words: \(w)")
         }
@@ -5064,6 +5067,20 @@ section("native board loop: connecting")
         let knocks = w.knocksByHost["mini.kosmosplus.com"] ?? 0
         let after = await settle { false }
         check(!after && (w.knocksByHost["mini.kosmosplus.com"] ?? 0) == knocks, "a skipped computer is not knocked on again")
+        c.stop()
+    }
+    // kosmos#9670 item 6: a cloud computer that refuses a key-less phone (the gate's NO_KEY) reads Sign in again, not
+    // "not answering, ask later"; the next computer is still asked.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Your cloud machine","address":"josh.kosmosplus.com","last_seen":300,"hosted":true},{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
+        w.sessionByHost["josh.kosmosplus.com"] = (403, #"{"because":"this browser has not shown the key this computer allowed; sign in again on this browser, and allow it on this computer if it asks"}"#)
+        w.sessionByHost["mini.kosmosplus.com"] = (200, #"{"ok":true}"#)
+        c.askEachComputer()
+        let done = await settle { !c.allowRows.isEmpty && Board.allowDone(c.allowRows) }   // an empty list is done too: wait for the rows
+        let byName = Dictionary(uniqueKeysWithValues: c.allowRows.map { ($0.name, $0.state) })
+        check(done && byName["Your cloud machine"] == .signInAgain && byName["Mini"] == .allowed,
+              "item 6: the cloud computer reads Sign in again and Mini is still asked (\(c.allowRows.map(\.state)))")
         c.stop()
     }
 }
