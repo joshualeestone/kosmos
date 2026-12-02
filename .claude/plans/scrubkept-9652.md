@@ -26,3 +26,7 @@ agent's name would no longer be redacted from feedback.
 ## Tests
 engine/feedbacksend.test.js: the card's sentence keeps "kept" with a leftover profile; a real agent in the same
 sentence is still redacted; controls for a live temp folder, a gone non-temp folder and no folder. Each guard has a mutant that turns a test red (leftoverRoots too, through its exported pure form).
+
+## Review round 4 (sonnet)
+- Fixed: the test's fixtures followed os.tmpdir(), which the fix ignores off Windows; they now sit under a literal /tmp with a precondition. Mutant (existence check deleted, odd TMPDIR) goes red.
+- Declined: narrowing the skip to "key equals the folder's last name" or "never drop a displayName that differs from the key". Both narrow the weakest premise above, but a test's leftover need not match either shape, so they would trade a known false redaction for a guess. Would change my mind: a real report of an agent kept under /tmp and then wiped.
