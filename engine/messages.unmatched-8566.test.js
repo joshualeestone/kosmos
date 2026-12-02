@@ -57,9 +57,12 @@ test.beforeEach(() => { chat.resetForTests(); messages.resetForTests(); roomloop
 test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 const MEMBER_LIST = 'Members you can address: @kano, Sub-Zero (@subzero), @mara.';
+// kosmos#8699: the sentence ends by saying how to reach the person, whose name may be one About you has not saved.
+const REACH = ' The person who runs this computer is never a member of a room: to reach them, use kosmos reply.';
+const REACH_RE = REACH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 test('a post that woke no one, headed to a name no member has, is told which name and whom it can address', () => {
   assert.equal(note('Leo -> Josh: done'),
-    'Josh is not the name of any member of this project, so this post woke no one by it (the person still sees every post here). ' + MEMBER_LIST);
+    'Josh is not the name of any member of this project, so this post woke no one by it (the person still sees every post here). ' + MEMBER_LIST + REACH);
   assert.match(note('Leo → Josh: arrow'), /^Josh is not the name/);
   assert.match(note('Leo -> the team: hi'), /^The team is not the name/, 'a group word that woke no one is worth saying (capitalised to start the sentence)');
 });
@@ -165,13 +168,13 @@ test('a long name is cut to 60 characters, and a long member display name to 40'
   const long = 'Abcdefghijklmnopqrstuvwxyz Bcdefghijklmnopqrstuvwxyz Cdefghijklmnopqrstuvwxyz';
   assert.ok(note('Leo -> ' + long + ': hi').startsWith(long.slice(0, 60) + ' is not the name'));
   const agents = [fleet.agent('leo', { state: 'idle' }), fleet.agent('longone', { state: 'idle', displayName: 'Q'.repeat(70) })];
-  assert.match(note('Leo -> Josh: hi', agents, ['leo', 'longone']), new RegExp('Members you can address: ' + 'Q'.repeat(40) + ' \\(@longone\\)\\.$'));
+  assert.match(note('Leo -> Josh: hi', agents, ['leo', 'longone']), new RegExp('Members you can address: ' + 'Q'.repeat(40) + ' \\(@longone\\)\\.' + REACH_RE + '$'));
 });
 
 test('the member list is capped and says how many more', () => {
   const many = ['leo', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10'];
   const n = note('Leo -> Josh: hi', many.map((m) => fleet.agent(m, { state: 'idle' })), many);
-  assert.match(n, /Members you can address: @m1, @m2, @m3, @m4, @m5, @m6, @m7, @m8 and 2 more\.$/);
+  assert.match(n, new RegExp('Members you can address: @m1, @m2, @m3, @m4, @m5, @m6, @m7, @m8 and 2 more\\.' + REACH_RE + '$'));
 });
 
 test('the note carries no double quote (kosmos post reads it with sed up to the first one) and stays the last key', () => {
