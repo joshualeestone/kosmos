@@ -3546,6 +3546,7 @@ struct MessageBody: View {
 struct MessageTableView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.paneWidth) private var paneWidth   // kosmos#9696: the bubble's budget comes from the pane, as its width does
+    @Environment(\.legibilityWeight) private var legibility   // kosmos#9696: Bold Text draws every word heavier
     let table: Board.MessageTable
     // How a cell's text is drawn: the bubble's own prose reader, so a room's cells mark mentions as the board's do.
     var format: (String) -> AttributedString = { Board.messageTextKept($0) }
@@ -3592,18 +3593,23 @@ struct MessageTableView: View {
     }
 
     // kosmos#9696: each column's floor: columnFloor, or its longest word plus the cell's side padding when that is wider,
-    // so narrowing a column wraps between words. A word is measured in each font its cell may draw it in (monospaced for a
-    // code span, semibold in the header or with bold markers), plus wordSlack. The word part stops at wordFloorShare of
-    // columnCap, so text with no spaces (Chinese, Japanese, a long URL) cannot hold its column wide. Read from the text and
-    // the text size only, never from a layout, and kept by both.
+    // so narrowing a column wraps between words. A word is measured in each font its cell may draw it in (semibold in the
+    // header, bold where the cell has bold markers, monospaced where it has a code span; each a step heavier with Bold
+    // Text on), plus wordSlack. The word part stops at wordFloorShare of columnCap, so text with no spaces (Chinese,
+    // Japanese, a long URL) cannot hold its column wide. Read from the text, the text size and Bold Text only, never from a
+    // layout, and kept in keptFloors by all three.
     private func columnFloors(_ raw: Board.MessageTable, drawn t: Board.MessageTable) -> [CGFloat] {
-        let key = "\(bodySize)\u{1F}" + ([t.header] + t.rows + [raw.header] + raw.rows).map { $0.joined(separator: "\u{1F}") }.joined(separator: "\u{1E}")
+        let heavier = legibility == .bold
+        let key = "\(bodySize)\(heavier ? "b" : "")\u{1F}" + ([t.header] + t.rows + [raw.header] + raw.rows).map { $0.joined(separator: "\u{1F}") }.joined(separator: "\u{1E}")
         if let hit = Self.keptFloors.object(forKey: key as NSString) as? [CGFloat], hit.count == t.header.count { return hit }
-        let plain = UIFont.systemFont(ofSize: bodySize), bold = UIFont.systemFont(ofSize: bodySize, weight: .semibold)
-        let code = UIFont.monospacedSystemFont(ofSize: bodySize, weight: .regular)
+        // With Bold Text on, SwiftUI draws each weight a step heavier; UIFont.systemFont does not, so the step is taken here.
+        let regular: UIFont.Weight = heavier ? .semibold : .regular, semibold: UIFont.Weight = heavier ? .bold : .semibold
+        let plain = UIFont.systemFont(ofSize: bodySize, weight: regular), bold = UIFont.systemFont(ofSize: bodySize, weight: semibold)
+        let strong = UIFont.systemFont(ofSize: bodySize, weight: heavier ? .heavy : .bold)   // inside bold markers
+        let code = UIFont.monospacedSystemFont(ofSize: bodySize, weight: regular)
         func font(_ rawCell: String, header: Bool) -> [UIFont] {
             var fonts = [header ? bold : plain]
-            if !header && (rawCell.contains("**") || rawCell.contains("__")) { fonts.append(bold) }
+            if rawCell.contains("**") || rawCell.contains("__") { fonts.append(strong) }
             if rawCell.contains("`") { fonts.append(code) }
             return fonts
         }

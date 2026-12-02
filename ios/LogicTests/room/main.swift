@@ -2333,6 +2333,8 @@ do {
     let chatSource = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
     check(chatSource.contains("\": \" + Board.messageSpoken(text)"), "#9619: every chat bubble's spoken label (a pending one too) goes through messageSpoken")
     check(chatSource.contains("MessageBody(text: text, room: room"), "#9619 review 2: the chat bubble draws through MessageBody")
+    check(chatSource.contains("MessageBody(text: text, room: room, tableShare: Double(widthShare))"),
+          "#9696: a chat bubble gives its table its own share of the pane (0.85 at accessibility sizes)")
     // Review 3: a file bubble's words and a choices bubble's question draw tables too.
     for f in ["ChatFiles.swift", "ChatChoices.swift"] {
         let src = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/" + f), encoding: .utf8)) ?? ""
