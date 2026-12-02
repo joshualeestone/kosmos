@@ -496,6 +496,7 @@ const SITE_COUNTS = {
   'render-provider-order-3651.js': [2, 1],
   'render-push-718.js': [1, 0],
   'render-pwa-installable-718.js': [2, 1],
+  'render-railkeep-9608.js': [1, 0],
   'render-reactions-2255.js': [1, 0],
   'render-reassign-restart-2829.js': [1, 0],
   'render-reassign-update-3050.js': [1, 0],

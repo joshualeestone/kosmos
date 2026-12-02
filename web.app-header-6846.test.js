@@ -202,6 +202,6 @@ test('#6846: the app header is scoped to the app (kapptabs) on a phone over Kosm
     assert.ok(inPhone.includes(rule), 'missing inside the phone block: ' + rule);
   }
   assert.ok(PAGE.includes('.kapp-comp, .kapp-me { display: none; }'), 'the controls are drawn off the app');
-  assert.match(PAGE, /@media \(max-width: 40rem\), \(hover: none\) and \(orientation: landscape\) and \(max-height: 30rem\) and \(max-width: 56rem\) \{\n\s*html\.kremote \.kplus-bar \{/,
-    'the phone block is no longer the #4823 phone query');
+  assert.match(PAGE, /@media \(max-width: 40rem\) and \(hover: none\), \(max-width: 40rem\) and \(pointer: coarse\), \(max-width: 40rem\) and \(pointer: none\), \(hover: none\) and \(orientation: landscape\) and \(max-height: 30rem\) and \(max-width: 56rem\) \{\n\s*html\.kremote \.kplus-bar \{/,
+    'the phone block is no longer the #4823 phone query (narrow AND touch since #9608)');
 });
