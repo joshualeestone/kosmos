@@ -24,4 +24,4 @@ import (a false entry on the card).
 
 ## Weakest premise
 That Claude Code's bundle on Windows uses the same import pattern as on the Mac. It is one bundle, but nobody has
-watched `@C:\...` on Windows. If it does load, startimports' grammar is wrong for Windows, and that needs its own card.
+watched `@C:\...` on Windows, nor `@C:/...` load (that half is read from the grammar and path.win32.resolve). If it does load, startimports' grammar is wrong for Windows, and that needs its own card.
