@@ -300,7 +300,7 @@ test('trust.importsAnswerOf reads the account\'s Yes, No and none for the folder
   fs.writeFileSync(cfg, JSON.stringify({ projects: {} }));
 });
 
-test('status.importsLeftOutOf: a Windows Claude agent\'s card carries it; other runners and untied panes do not', () => {
+test('status.importsLeftOutOf: a Windows Claude agent\'s card carries it; other runners and untied panes do not', (t) => {
   const name = 'oi8142';
   const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, name);
   const outside = mk('workers-outside');
@@ -310,16 +310,17 @@ test('status.importsLeftOutOf: a Windows Claude agent\'s card carries it; other 
   const win = { name, command: WIN32_COMMAND, runner: 'claude' };
   const got = status.importsLeftOutOf(win);
   /* kosmos#9689: status reads the computer's own home folder, and a Windows runner's temp folder is inside it, so there
-     the card names the file `~/AppData/...`; on a Mac the temp folder is outside it, and the card gives the full path. */
+     the card names the file `~/AppData/...`; on a Mac and on Linux the temp folder is outside it, and the card gives the
+     full path. */
   const x = real(path.join(outside, 'x.md'));
   // Built by a plain string prefix, not by the card's own rule (path.relative), so a break in that rule cannot hide here.
   const homeDir = real(os.homedir()) + path.sep;
-  const fold = process.platform === 'win32' || process.platform === 'darwin';
+  const fold = process.platform === 'win32';   // as path.relative compares: case-blind on Windows only
   const isUnder = (fold ? x.toLowerCase() : x).startsWith(fold ? homeDir.toLowerCase() : homeDir);
   const as = isUnder ? '~/' + x.slice(homeDir.length).split(path.sep).join('/') : x;
-  // The comment above, checked: a red here means this machine's temp folder moved, not an engine bug.
-  if (process.platform === 'win32') assert.ok(isUnder, 'the machine: this Windows temp folder is not under the home folder');
-  else assert.ok(!isUnder, 'the machine: this temp folder is under the home folder (HOME pointed at a temp folder?)');
+  // Which naming this machine takes, said, not asserted: a temp folder inside or outside the home folder is the machine's
+  // choice, and both are named correctly above.
+  t.diagnostic(`the card names the file ${isUnder ? 'from the home folder (~/)' : 'by its full path'} on this machine`);
   assert.deepEqual(got, { files: [{ as, from: 'CLAUDE.md' }], more: 0 });
   assert.equal(status.importsLeftOutOf({ ...win, runner: 'codex' }), null, 'only Claude Code reads CLAUDE.md imports this way');
   assert.equal(status.importsLeftOutOf({ name, command: 'claude' }), null, 'a Mac pane Kosmos cannot tie to the agent');
