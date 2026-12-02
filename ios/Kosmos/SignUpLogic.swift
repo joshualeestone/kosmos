@@ -6,7 +6,8 @@ import Foundation
 //   POST /v1/setup-email  { email }   no auth
 //   202 { sent: true }      the same for every well-formed address, so it says nothing about which have an account
 //   400 { error }           a malformed address, the sentence shown under the field
-//   429 { error, retry_after_secs, code: "rate_limited" }  too many for this address or network (sign-in's 429 field)
+//   429 { error, retry_after_secs } too many for this address or network, or { error, code: "slow_down" } from the
+//       coordinator's general limiter (no wait named: a minute). The app never reads code (Kitty m8826).
 // Also here: the terms a company's first sign-in agrees to (Step.companyTerms), and the screen for an account with no
 // computer yet. UIKit-free, so ios/LogicTests/run-signup.sh proves it on a Mac.
 enum SignUp {
