@@ -935,6 +935,8 @@ body:has(#panel-settings:not([hidden]) #s-sec-accounts:not([hidden])) #login-adv
 .acct-actions > button { align-self: center; }
 .acct-actions > button:not(:first-child) { border-left: 1px solid var(--k-rule); margin-left: 10px; padding-left: 10px; }
 .acct-remove.armed { font-weight: 600; color: var(--danger, #b3261e); }
+/* kosmos#5960: the rollback copy's Remove, armed on its first press, is the same one-press-from-gone state. */
+#upd-keptbuild-remove.armed { font-weight: 600; color: var(--danger, #b3261e); }
 /* #1710: the armed (one-press-from-disconnect) state was invisible -- the handler
    adds .armed but there was no rule, so only the word changed. This is the most
    destructive of the three arm-in-place controls and was the only one with no visual
@@ -20630,6 +20632,18 @@ window.kosmosMeasureScrollbarWidth();
              "Roll back to X" label from that offer in script, so it carries no platform-copy key. -->
         <button class="btn-quiet" type="button" id="upd-rollback" hidden aria-describedby="upd-line">Roll back</button>
       </div>
+      <!-- kosmos#5960 slice 2: what old Windows builds use, and two presses (Windows only: the state is null elsewhere,
+           and the row stays hidden). "Remove them" removes what the next start would anyway; the copy kept for Roll back
+           has its own words and its own press, armed on the first. -->
+      <div class="setrow" id="upd-oldbuilds-row" hidden>
+        <div><span id="upd-oldbuilds-line"></span></div>
+        <button class="btn-quiet" type="button" id="upd-oldbuilds-remove" hidden>Remove them</button>
+      </div>
+      <div class="setrow" id="upd-keptbuild-row" hidden>
+        <div><span id="upd-keptbuild-line"></span></div>
+        <button class="btn-quiet" type="button" id="upd-keptbuild-remove">Remove it</button>
+      </div>
+      <p class="dhint" id="upd-oldbuilds-msg" role="status" hidden></p>
       <ol class="dhint upd-manual-steps" id="upd-manual-steps" hidden></ol>
       <!-- kosmos#7935: a board that cannot replace itself (Linux) is updated by re-running its installer; the
            manual arm shows that command here. -->
@@ -27160,6 +27174,106 @@ async function updCheckNowClick() {
 }
 document.getElementById('upd-btn').addEventListener('click', updCheckNowClick);
 
+/* kosmos#5960 slice 2: Settings' old-builds row. GET /api/update/old-builds is a cached answer; while the board is
+   measuring or removing, the row asks again every two seconds (at most 15 minutes, the child's own limit). */
+let OLD_BUILDS_GEN = 0;
+let OLD_BUILDS_WAS_REMOVING = null;
+function oldBuildsSay(text) {
+  const msg = document.getElementById('upd-oldbuilds-msg');
+  if (!msg) return;
+  msg.textContent = text || '';
+  msg.hidden = !text;
+}
+function oldBuildsOutcome(last) {
+  if (!last) return '';
+  if (!last.finished) return 'Kosmos could not finish removing them. It tries again when it next starts.';
+  const parts = [];
+  if (last.which === 'rollback') parts.push(last.removed ? 'The copy kept for Roll back was removed. Roll back comes back after the next update.' : 'The copy kept for Roll back was not removed.');
+  else if (last.removed) parts.push('Removed ' + last.removed + (last.removed === 1 ? ' older version.' : ' older versions.'));
+  if (last.held) parts.push((last.held === 1 ? 'One is' : last.held + ' are') + ' still in use by a part of Kosmos that has not restarted, so ' + (last.held === 1 ? 'it was' : 'they were') + ' left whole. Kosmos tries again when it next starts.');
+  if (!last.removed && !last.held) parts.push('Nothing could be removed. Kosmos tries again when it next starts.');
+  return parts.join(' ');
+}
+function paintOldBuilds(state) {
+  const row = document.getElementById('upd-oldbuilds-row');
+  const line = document.getElementById('upd-oldbuilds-line');
+  const btn = document.getElementById('upd-oldbuilds-remove');
+  const krow = document.getElementById('upd-keptbuild-row');
+  const kline = document.getElementById('upd-keptbuild-line');
+  const kbtn = document.getElementById('upd-keptbuild-remove');
+  if (!row || !line || !btn || !krow || !kline || !kbtn) return;
+  const old = state && state.old && state.old.count > 0 ? state.old : null;
+  const kept = state && state.rollback && state.rollback.version ? state.rollback : null;
+  const busy = !!(state && state.removing);
+  row.hidden = !old;
+  if (old) {
+    line.textContent = (old.count === 1 ? 'An older version of Kosmos uses ' : old.count + ' older versions of Kosmos use ')
+      + (machineSize(old.bytes / 1048576) || 'some space') + ' on this computer.';
+    btn.textContent = state.removing === 'old' ? 'Removing\u2026' : (old.count === 1 ? 'Remove it' : 'Remove them');
+    btn.hidden = false;
+    btn.disabled = busy;
+  }
+  krow.hidden = !kept;
+  if (kept) {
+    kline.textContent = 'The copy kept for Roll back to ' + kept.version + ' uses ' + (machineSize(kept.bytes / 1048576) || 'some space') + '.';
+    if (kbtn.dataset.version !== kept.version) { kbtn.dataset.version = kept.version; delete kbtn.dataset.armed; kbtn.classList.remove('armed'); }
+    kbtn.textContent = state.removing === 'rollback' ? 'Removing\u2026' : (kbtn.dataset.armed ? 'Remove it? Roll back goes too' : 'Remove it');
+    kbtn.disabled = busy;
+  }
+}
+async function loadOldBuilds() {
+  const gen = ++OLD_BUILDS_GEN;
+  for (let i = 0; i < 450; i++) {
+    let state = null;
+    try { state = (await (await fetch('/api/update/old-builds')).json()).state; } catch { state = null; }
+    if (gen !== OLD_BUILDS_GEN) return;
+    paintOldBuilds(state);
+    const removing = state && state.removing;
+    if (OLD_BUILDS_WAS_REMOVING && !removing) {
+      oldBuildsSay(oldBuildsOutcome(state && state.last));
+      /* A removed rollback copy takes the Roll back button with it. Hidden here at once; the status poll's next paint
+         agrees (the server's rollbackOffer reads the folders), so this is not a second derivation of the offer. */
+      const last = state && state.last;
+      if (OLD_BUILDS_WAS_REMOVING === 'rollback' && last && last.which === 'rollback' && last.removed > 0) {
+        const rb = document.getElementById('upd-rollback');
+        if (rb) { rb.hidden = true; if (rb.dataset) delete rb.dataset.version; }
+      }
+    }
+    OLD_BUILDS_WAS_REMOVING = removing || null;
+    if (!state || !(state.measuring || state.removing)) return;
+    await new Promise((r) => setTimeout(r, 2000));
+    if (gen !== OLD_BUILDS_GEN) return;
+  }
+}
+async function oldBuildsPress(body) {
+  oldBuildsSay('');
+  let out = null; let ok = false;
+  try {
+    const res = await fetch('/api/update/old-builds/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    ok = res.ok;
+    out = await res.json();
+  } catch { out = null; }
+  if (!ok) { oldBuildsSay((out && out.error) || 'Kosmos could not remove its old versions just now.'); return loadOldBuilds(); }
+  OLD_BUILDS_WAS_REMOVING = body.which;
+  return loadOldBuilds();
+}
+function oldBuildsOldClick(e) {
+  const btn = e.currentTarget;
+  if (btn) btn.disabled = true;
+  return oldBuildsPress({ which: 'old' });
+}
+function oldBuildsKeptClick(e) {
+  const btn = e.currentTarget;
+  if (!btn || !btn.dataset.version) return null;
+  /* Its own decision: the first press arms and says what goes with it; the second removes, naming the version shown. */
+  if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = 'Remove it? Roll back goes too'; return null; }
+  delete btn.dataset.armed; btn.classList.remove('armed');
+  btn.disabled = true;
+  return oldBuildsPress({ which: 'rollback', expect: btn.dataset.version });
+}
+(document.getElementById('upd-oldbuilds-remove') || { addEventListener() {} }).addEventListener('click', oldBuildsOldClick);
+(document.getElementById('upd-keptbuild-remove') || { addEventListener() {} }).addEventListener('click', oldBuildsKeptClick);
+
 /* ⚠️ THE CONFIRM GETS THE SAME MODAL MACHINERY AS rm-modal, not adjacency:
    aria-modal promises focus is held, Escape leaves, the backdrop leaves, and
    closing returns the keyboard to the button that opened it. A new sibling
@@ -30819,6 +30933,7 @@ async function paintSettings() {
   } catch {
     // The card keeps its last honest paint; the poll repaints it.
   }
+  loadOldBuilds();   // kosmos#5960 slice 2: not awaited; it repaints its own row
   /* #881: NOT awaited here, deliberately. GET /api/accounts now confirms
      each account live with Anthropic (a real subprocess call per account,
      parallel across accounts but each with its own timeout) instead of
