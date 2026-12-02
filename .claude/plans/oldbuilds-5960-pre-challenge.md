@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: oldbuilds-5960
-diff_hash: 0542f40089fc4dcf92763dcd19ddd4aff84c5c2d319ed2c01c6df93ceaf54ee0
+diff_hash: 8f3119d87970b1db7bb1f3f7f858c6a49281068be16e28cebfdeb01ce1880a32
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-02T01:48:32Z
-iterations: 9
+iterations: 10
 converged: true
 ---
 
@@ -61,3 +61,8 @@ know: both FIXED; the start sweep now runs through the same child seam, marked r
 
 #### Iteration 9 (slice 2, sonnet)
 CONVERGED: 0 BLOCKER, 0 WARNING, 3 NIT (recorded). The reviewer probed the production child path outside the harness.
+
+#### Iteration 10 (after the PR: Homer's partly removed build, opus)
+CONVERGED: 0 BLOCKER, 0 WARNING, 4 NIT. A build whose app\package.json is gone (Homer's previous-0.8.33) is now proved
+ours and removed; on the review's probe the first version was narrowed so its app folder must still be there (an empty
+folder, one with no app, or one whose app is a file is left, pinned by an arm). Contract text corrected.
