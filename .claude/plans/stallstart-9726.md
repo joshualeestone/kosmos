@@ -23,11 +23,12 @@ cancelled animation. The report alone cannot say which.
 The sample's report now also carries:
 - y0, target, height, content and onscreen, read as the scroll is asked for;
 - moves (scrollViewDidScroll calls while watched, the list's own included), up (the highest point reached above y0)
-  and content2 (the content height at the report).
+  content2 (the content height at the report) and onscreen2 (whether this list is still on screen then).
 
 The next sighting then names its cause: moves 0 means the scroll never started; moves above 0 with up above 0 and moved
-0 means something undid it; content2 different from content means the ask raced the layout. target applies only to
-the animated modes. The fields come before "newest shown" and "from the end", which stay last
+0 means something undid it; content2 different from content means the ask raced the layout; onscreen2 false means the list was made again and
+this one reported off screen. target is computed as the animated modes compute theirs, just before the ask (which
+moves nothing), so it applies to those modes only. The fields come before "newest shown" and "from the end", which stay last
 (A11yScrollUITests asserts the last word, and UIKitListArm reads "newest shown true"). The test looks words up by key,
 and none of the new keys matches an existing one. No behaviour changes; DEBUG sample code only.
 
