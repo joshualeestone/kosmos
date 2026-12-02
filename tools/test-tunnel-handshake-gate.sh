@@ -39,7 +39,8 @@ openssl x509 -req -in "$W/leaf.csr" -CA "$W/ca.pem" -CAkey "$W/ca.key" -CAcreate
 
 # The server: /v1/meta answers per $W/meta (ok -> 200, down -> 502, as Caddy does with the
 # coordinator down); any other path is "the visit" and answers per $W/mode (ok -> the session
-# page, wrong -> another page, boom -> 500, down -> 502). A stub that comes "up" writes its page and its pid into
+# page, wrong -> another page, boom -> 500, down -> the connection closed with no answer, as the relay does for a name with
+# no tunnel). A stub that comes "up" writes its page and its pid into
 # $W/mode, so each connector serves its own page, and only while it is alive (kosmos#9679: the gate visits while it
 # waits, so a page left by a stopped connector must not answer).
 PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
@@ -61,8 +62,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if pid:
             try: os.kill(int(pid[0]), 0)
             except OSError: mode = "down"
-        if mode == "down":   # kosmos#9679: no connector has come up, so the relay has nothing to serve
-            self.send_response(502); self.end_headers(); return
+        if mode == "down":   # kosmos#9679: no tunnel, so the relay closes without an answer (serve.rs place_visitor)
+            self.close_connection = True; return
         if mode == "boom":
             self.send_response(500); self.end_headers(); return
         body = b"<html><head><title>Kosmos+</title></head></html>" if mode == "ok" else b"<html><title>Something else</title></html>"
@@ -180,7 +181,7 @@ run_linger() {  # <seconds the page's writer lives> <want exit> <want text> <lab
   if [ "$rc" -eq "$2" ] && printf '%s' "$out" | grep -qF -- "$3" && { [ "$2" != 0 ] || ! printf '%s' "$out" | grep -q RETRY; }; then pass=$((pass + 1)); echo "  ok    $4"
   else fail=$((fail + 1)); echo "  FAIL  $4: exit $rc (wanted $2)"; printf '%s\n' "$out" | sed 's/^/        /'; fi
   kill "$LINGER" 2>/dev/null; wait "$LINGER" 2>/dev/null; }
-run_linger 60 2 "already answering (or no answer came) before this connector started" "a page already answering throughout -> CANNOT TELL"
+run_linger 60 2 "already answering before this connector started" "a page already answering throughout -> CANNOT TELL"
 run_linger 5  0 "waiting for it to go" "a page that goes within the wait -> the gate waits, then PASS"
 # The deadline path WITH an ended session (the connector keeps retrying, as the real one does):
 run "a ticket failure that keeps retrying -> FAIL at ticket, at the deadline" 1 "no relay ticket within 3s" "ticketh" "up" --timeout 3
