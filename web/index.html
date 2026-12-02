@@ -4571,8 +4571,9 @@ html:not(.kremote) #alist .lname .namego { line-height: 1.2; margin-block: calc(
    min-width: 1.15rem; height: 1.15rem; padding: 0 .35rem; box-sizing: border-box;
    font: 700 .6875rem var(--k-mono); font-variant-numeric: tabular-nums; line-height: 1;
    color: #fff; background: #b3261e; border-radius: 100px; vertical-align: middle;
-   margin-block: -.5rem; }   /* #9741: equal negative margins keep the badge's middle where it was but stop it making its
-                                tab's line taller, which raised a badged tab's label above the others (Josh 12-02) */
+   /* #9741 (Josh 12-02): equal negative margins keep the badge's middle where it was but stop it making its tab's
+      line taller, which raised a badged tab's label above the others */
+   margin-block: -.5rem; }
 .panel { max-width: 720px; margin: 0 auto; background: var(--bg-elevated);
          border: 0.5px solid var(--separator); border-radius: var(--radius-card);
          box-shadow: var(--shadow-card); padding: var(--space-8); }
