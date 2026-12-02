@@ -82,8 +82,9 @@ can be mistaken for an older board.
 
 ## Tests
 
-- `tools/test-staging-agent-online-check.sh`: six new arms on a mock board that sends codes, each with words chosen
-  so that only the code can produce the expected exit:
+- `tools/test-staging-agent-online-check.sh`: six new arms on a mock board that sends codes. Five use words chosen
+  so that only the code can produce the expected exit; `reason: null` idle is a parse check (a null field must not
+  break the tab split) and exits 0 either way:
   - a reworded trust prompt (WEDGED, 1);
   - trust words without the code (not the wedge, 1);
   - limit words on a needs_you (no hold by words, 1);
@@ -100,5 +101,8 @@ can be mistaken for an older board.
   verified red: the paneless field removed. The server's offline row (`reason: null`) is not exercised by a test: it
   needs launchd state for a job with no pane.
 - `engine/create.account-connectable-1903.test.js`: a lapsed Grok subscription has `code: 'sign_in'`; a rejected Grok
-  key has `code: 'account_unusable'`.
+  key has `code: 'account_unusable'`; the dead Claude, default Claude, OpenAI and default Grok sign-ins each have
+  `code: 'sign_in'`. Mutant verified red: the OpenAI code removed. The rule that every refusal has a code is stated
+  in accountConnectable's header comment; the other `account_unusable` refusals (no account, Qwen, compatible) are
+  not asserted one by one.
 - `server.create-live-1903.test.js`: the refusal's `code` is `sign_in`. Mutant verified red: the code removed.
