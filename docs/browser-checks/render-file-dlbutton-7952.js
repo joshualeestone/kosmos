@@ -39,9 +39,9 @@ const AGENT = 'ana';
 const BROWSE = { ok: true, dir: '', stamp: 's7952', dirs: [{ name: 'reports', modified: '2026-11-01T10:00:00Z' }],
   files: [{ name: 'chart.png', size: 2048, modified: '2026-11-03T10:00:00Z' }, { name: 'notes.docx', size: 4096, modified: '2026-11-02T10:00:00Z' }] };
 
-async function openPage(engine, origin, viewport = { width: 1280, height: 800 }) {
+async function openPage(engine, origin, viewport = { width: 1280, height: 800 }, touch = false) {
   const browser = await pw[engine].launch({ headless: process.env.HEADED === '0' });
-  const ctx = await browser.newContext({ viewport, acceptDownloads: true });
+  const ctx = await browser.newContext({ viewport, acceptDownloads: true, hasTouch: touch });
   const pg = await ctx.newPage();
   const asked = [];
   const errors = [];
@@ -146,7 +146,7 @@ async function runRemote(engine) {
 }
 
 async function runPhone(engine) {
-  const { browser, pg, errors } = await openPage(engine, 'http://kosmos-remote.test', { width: 390, height: 844 });
+  const { browser, pg, errors } = await openPage(engine, 'http://kosmos-remote.test', { width: 390, height: 844 }, true);   // kosmos#9608 2b: a phone is narrow AND touch
   try {
     const files = (await measure(pg)).filter((r) => r.doc);
     const vw = await pg.evaluate(() => document.documentElement.clientWidth);

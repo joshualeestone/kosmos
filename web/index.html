@@ -1471,12 +1471,12 @@ body:has(> .restart-back, > .upd-back, > .cswitch-back) > .stepup-ask { display:
 }
 /* The Kosmos+ phone gives the row its own 16px (html.kremote #boardbar, under this same media condition); keep it as the
    floor there, so with no notice nothing moves. Scoped exactly like that rule: wider, it would add 16px where none was. */
-@media (max-width: 40rem), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
+@media (max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse), (max-width: 40rem) and (pointer: none), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
   html.kremote body:has(#grid > .pj-empty) #askcard[hidden] + #conn[hidden] ~ #boardbar:not([hidden]) { margin-top: max(16px, var(--topnotes-clear, 0px)); }
 }
 /* Scoped to the two ranges where the talk view's own #conn gap applies (the rules beside #3708's), so between them
    nothing changes with no notice. */
-@media (min-width: 56.01rem), (max-width: 40rem), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
+@media (min-width: 56.01rem), (max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse), (max-width: 40rem) and (pointer: none), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
   body:has(> #panel-detail:not([hidden]) #d-sec-talk:not([hidden])) > #askcard[hidden] + #conn:not([hidden]) {
     margin-top: calc(var(--space-6) + var(--topnotes-h, 0px)); }
 }
@@ -1684,16 +1684,16 @@ html:has(> body > #cswitch-screen) { overflow: hidden; scrollbar-gutter: auto; }
 .kplus-bar-end { display: flex; align-items: center; gap: 12px; }
 html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { margin: 0; }
 /* #4823 (Josh 2026-09-30 20:54, mockups navigation-mock.png and agents-listview-mock.png): on a phone viewing the board
-   through Kosmos+ (html.kremote, set by kplusBar, AND the 40rem phone width) the bar IS the header: apple.com's
+   through Kosmos+ (html.kremote, set by kplusBar, AND a phone: narrow AND touch since #9608) the bar IS the header: apple.com's
    48px, the Kosmos+ mark left, two lines right. The board's own header row keeps only its notices: the K mark, the
    Kosmos menu, the person's name and the tab menu go (the two lines open #pnav instead), and Log out moves into the
    menu's Settings. A local window at the same width keeps today's header: it has no Kosmos+ session or brand.
    Numbers are measured off Josh's mock at 3x: mark 14px tall at 16px, lines 17px wide 9px apart at 16px.
-   "A phone" is the board's own definition (PHONE_WIDTH, #3969): 40rem, or a touch screen held sideways up to 56rem
+   "A phone" is the board's own definition (PHONE_WIDTH, #3969): 40rem AND touch (#9608), or a touch screen held sideways up to 56rem
    wide and 30rem tall, so turning most phones does not bring the old header back (review round 3). The widest phones
    sideways (over 56rem) are past that definition, here as everywhere else on the board. */
 .kplus-bar-menu { display: none; }
-@media (max-width: 40rem), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
+@media (max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse), (max-width: 40rem) and (pointer: none), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
   html.kremote .kplus-bar { display: flex; height: 48px; min-height: 48px; padding: 0 16px; border-bottom: 0; margin-bottom: 0;
     box-shadow: inset 0 -1px 0 var(--k-rule); }   /* kosmos#9608: the hairline inside the 48px, as the app bar has it */
   html.kremote .kplus-bar-menu { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px;
@@ -4012,7 +4012,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
      matching-width request) and needs the same restatement for the same
      reason. */
   #panel-settings .dbody, #panel-detail .dbody { grid-template-columns: minmax(0, 1fr); }
-  /* (kosmos#9499: from 40rem to 56rem this is superseded by the icon rail just below; it still holds under that.)
+  /* (kosmos#9499: from 40rem to 56rem, and below 40rem with a mouse (#9608), this is superseded by the icon rail just below; it still holds on a touch phone.)
      Narrow width stacks the identity block and nav (~400px) above the Talk box, so a window-tall
      panel would leave the box a sliver. Here the page scrolls and the box is its own window-tall
      block; the header stops being sticky in this view so it scrolls away and never covers the top
@@ -4041,7 +4041,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 .drail-head, #d-rail-files { display: none; }
 /* Not on a phone turned sideways: it keeps the phone's own full-height layout (the hover: none landscape blocks far below), and this
    list is the exact opposite of that condition. The same words are in drailSet's matchMedia. */
-@media (min-width: 40.01rem) and (max-width: 56rem) and (min-height: 30.01rem), (min-width: 40.01rem) and (max-width: 56rem) and (hover: hover), (min-width: 40.01rem) and (max-width: 56rem) and (orientation: portrait) {
+@media (min-width: 40.01rem) and (max-width: 56rem) and (min-height: 30.01rem), (min-width: 40.01rem) and (max-width: 56rem) and (hover: hover), (min-width: 40.01rem) and (max-width: 56rem) and (orientation: portrait), (max-width: 40rem) and (hover: hover) and (pointer: fine) {
   #panel-detail .dbody { grid-template-columns: 56px minmax(0, 1fr); gap: 16px; align-items: stretch; }
   #panel-detail .dsecs { grid-column: 2; min-width: 0; }
   #panel-detail > .back { display: none; }   /* the rail's own first control */
@@ -11794,7 +11794,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 :root[data-look="new"] body:not(.consolidated) #panel-create :is(.btn, .btn-quiet) { border-radius: 999px; }
 /* The phone chat (the same condition as its layout block) is sized to the pixel for the nav row and the thread, so
    there the column keeps today's geometry: no box, no padding. The open section is then a grey tile on the page. */
-@media (max-width: 40rem), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
+@media (max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse), (max-width: 40rem) and (pointer: none), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
   :root[data-look="new"] body:not(.consolidated) #panel-detail:has(#d-sec-talk:not([hidden])) .dleft { background: none; border-radius: 0; padding: 0; }
   :root[data-look="new"] body:not(.consolidated) #panel-detail:has(#d-sec-talk:not([hidden])) #d-nav.dnav-boxed button:not(.dnav-swarm).on { background: var(--nl-grey); }
 }
@@ -12886,10 +12886,10 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
        the frame's phone rules; it is 0 today because the board does not opt into
        viewport-fit=cover, per Johnny's ruling). The height is --kosmos-visible-height when the script below has set it (the
        visual viewport, which shrinks when the on-screen keyboard opens), else 100dvh.
-   Other sections and desktop keep their layout; 40rem to 56rem is the icon rail (#9499).
+   Other sections and desktop keep their layout; 40rem to 56rem, and a narrow window with a mouse, is the icon rail (#9499, #9608).
    Stated weakest part: verified in Playwright Chromium and WebKit with a simulated smaller visual
    viewport, not on a device; WebKit is an engine approximation, not Safari or WKWebView. */
-@media (max-width: 40rem), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
+@media (max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse), (max-width: 40rem) and (pointer: none), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
   body:has(> #panel-detail:not([hidden]) #d-sec-talk:not([hidden])) {
     display: flex; flex-direction: column; padding-bottom: 0;
     height: var(--kosmos-visible-height, 100dvh); }
@@ -13154,7 +13154,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
    colour and its word lives only in .vh (#3131), which render-agent-lines checks against the row's text. The pill is
    aria-hidden; a screen reader still hears the .vh word. */
 .lpill::after { content: attr(data-word); }
-@media (max-width: 40rem), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
+@media (max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse), (max-width: 40rem) and (pointer: none), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
   html.kremote #boardbar.boardbar { grid-template-columns: auto minmax(0, 1fr); margin-top: 16px; margin-bottom: 20px; }
   html.kremote #boardbar.boardbar > .stats { display: none; }
   html.kremote #boardbar > #new-agent { width: 44px; height: 44px; min-height: 44px; padding: 0; gap: 0; justify-content: center; }
@@ -23183,7 +23183,7 @@ function pnavThemeRove() {
 }
 /* #5510: on a phone the room composer's hint, "Write something or @name to message someone...", is cut after "Write
    something c". There it reads as the agent chat's does; wider screens keep the @name tip. The query is the portrait
-   phone width only, the same as the CSS that hides the room's emoji button on a phone; not PNAV_PHONE_MQ, which also
+   phone width only (narrow, mouse or touch: the hint is about room, not the pointer; the emoji button's rule is touch-only); not PNAV_PHONE_MQ, which also
    takes a phone turned sideways, where the row has room for the long hint. */
 const ROOM_HINT_MQ = '(max-width: 40rem)';
 (function roomHintFits() {
@@ -23196,8 +23196,12 @@ const ROOM_HINT_MQ = '(max-width: 40rem)';
   if (mq.addEventListener) mq.addEventListener('change', fit);
   else if (mq.addListener) mq.addListener(fit);   // Safari before 14
 })();
-/* The board's phone (PHONE_WIDTH, #3969), the same query as this menu's CSS. */
-const PNAV_PHONE_MQ = '(max-width: 40rem), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem)';
+/* The board's phone (PHONE_WIDTH, #3969), the same query as this menu's CSS. kosmos#9608: a phone is narrow AND touch
+   (its PRIMARY pointer coarse, none, or unable to hover), not narrow alone: a desktop window can be any width (the Mac app
+   sets no minimum), and a narrow one with a mouse or trackpad keeps the desktop layout and the agent page's icon rail
+   (whose query gains the exact complement below 40rem). The same string is in six @media rules and PHONE_WIDTH; a unit
+   test pins all eight equal. */
+const PNAV_PHONE_MQ = '(max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse), (max-width: 40rem) and (pointer: none), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem)';
 /* The level on screen, and the trail back to the first one. */
 let PNAV_TRAIL = ['main'];
 /* #6846: the control that opened the menu when it was not the two lines (the app header's), so closing gives focus
@@ -49637,8 +49641,8 @@ function detailGo(section, opts) {
     if (typeof fitDetailName === 'function') fitDetailName();
   });
 }
-/* #718: the height a phone can actually see, for the chat-first layout (the 40rem
-   CHAT FIRST ON A PHONE block reads it). 100dvh does not shrink when the on-screen
+/* #718: the height a phone can actually see, for the chat-first layout (the
+   CHAT FIRST ON A PHONE block reads it: a narrow touch screen since #9608). 100dvh does not shrink when the on-screen
    keyboard opens, so a composer pinned to the bottom of 100dvh ends up under the
    keyboard; the visual viewport does shrink. Written as --kosmos-visible-height on
    <html> on every visual-viewport resize; the CSS falls back to 100dvh wherever
@@ -49675,8 +49679,8 @@ function detailGo(section, opts) {
      handled: unobserved (no iOS simulator on this Mac), on Johnny's simulator checklist. */
   // The controls that count as typing; the CSS block's :is(...) list is the same, pinned by render-dm-chatfirst-718.
   const KOSMOS_TYPING_SELECTOR = '#d-say, #d-send, #d-emoji-btn, #d-emoji button';
-  // Same query as the CSS block "#718 CHAT FIRST ON A PHONE" (a narrow screen, or a phone held sideways, #3969); change both together.
-  const PHONE_WIDTH = window.matchMedia('(max-width: 40rem), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem)');
+  // Same query as the CSS block "#718 CHAT FIRST ON A PHONE" (a narrow touch screen (#9608), or a phone held sideways, #3969); change both together.
+  const PHONE_WIDTH = window.matchMedia('(max-width: 40rem) and (hover: none), (max-width: 40rem) and (pointer: coarse), (max-width: 40rem) and (pointer: none), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem)');
   viewport.addEventListener('resize', () => {
     write();
     const talk = document.getElementById('d-sec-talk');
@@ -58149,7 +58153,7 @@ function drailSet(open, focus) {
   for (const id of ['d-files-all', 'd-reauth']) { const e = document.getElementById(id); if (e) e.addEventListener('click', () => drailSet(false, false)); }
   // Only a key pressed in the panel itself, so no other layer (a menu, the guide, a dialog) loses its Escape to this one.
   p.querySelector('.dleft').addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229 && p.classList.contains('drail-open')) { e.preventDefault(); e.stopPropagation(); drailSet(false, true); } });
-  window.matchMedia('(min-width: 40.01rem) and (max-width: 56rem) and (min-height: 30.01rem), (min-width: 40.01rem) and (max-width: 56rem) and (hover: hover), (min-width: 40.01rem) and (max-width: 56rem) and (orientation: portrait)').addEventListener('change', () => drailSet(false, false));
+  window.matchMedia('(min-width: 40.01rem) and (max-width: 56rem) and (min-height: 30.01rem), (min-width: 40.01rem) and (max-width: 56rem) and (hover: hover), (min-width: 40.01rem) and (max-width: 56rem) and (orientation: portrait), (max-width: 40rem) and (hover: hover) and (pointer: fine)').addEventListener('change', () => drailSet(false, false));
   // The icons' words as tooltips, and the Files icon only while there are files.
   for (const b of document.querySelectorAll('#d-nav button')) { const l = b.querySelector('.dnav-lab'); if (l && !b.title) b.title = l.textContent.trim(); }
   const files = () => document.getElementById('d-rail-files').classList.toggle('shown', !document.getElementById('d-files').hidden);

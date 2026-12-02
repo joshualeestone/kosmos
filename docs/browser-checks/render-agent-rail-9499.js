@@ -10,7 +10,8 @@
  *   R4  Profile from the rail opens Profile and closes the panel; Files and Back press the page's own controls;
  *   R5  a short window scrolls the rail and squashes nothing;
  *   R7  what the rail hides is pointed at, every way out closes the panel, Back says where it goes, the ring fits, Settings is unchanged;
- *   R6  CONTROLS: at 1400, 1000 and 500 wide, and on a phone turned sideways, there is no rail.
+ *   R6  CONTROLS: at 1400, 1000 and 500 wide (500 a touch phone), and on a phone turned sideways, there is no rail.
+ *   R8  kosmos#9608: at 500 wide with a mouse (a narrow desktop window) the rail stays.
  * ENGINES=chromium,webkit adds WebKit. SHOTS=<dir> writes pictures.
  *
  *   ENGINES=chromium,webkit HEADED=0 NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-agent-rail-9499.js
@@ -114,7 +115,10 @@ async function runOn(engine) {
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, t2.replace(/ /g, '-') + '.png') });
       if (m.fold) { await page.click('#d-rail-fold'); await settle(page); const bg = await page.evaluate(() => getComputedStyle(document.querySelector('#panel-detail .dleft')).backgroundColor); say(!/rgba\(.*, 0\)|transparent/.test(bg), t2 + ' R7 the open panel is opaque', bg); if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, t2.replace(/ /g, '-') + '-open.png') }); }
       await ctx.close(); }
-    for (const w of [1400, 1000, 500]) { const { ctx, page } = await open(browser, { viewport: { width: w, height: 720 } }); const m = await look(page); say(!!m.left && m.left.w > 100 && !m.fold && !m.back && !m.files, engine + ' ' + w + ' R6 CONTROL: no rail', JSON.stringify(m)); await ctx.close(); }
+    // kosmos#9608 2b: a phone is narrow AND touch, so the 500 px control is a touch phone (no rail); the same width with a
+    // mouse is a narrow desktop window and keeps the rail (R8).
+    for (const w of [1400, 1000, 500]) { const { ctx, page } = await open(browser, { viewport: { width: w, height: 720 }, hasTouch: w <= 640 }); const m = await look(page); say(!!m.left && m.left.w > 100 && !m.fold && !m.back && !m.files, engine + ' ' + w + ' R6 CONTROL: no rail', JSON.stringify(m)); await ctx.close(); }
+    { const { ctx, page } = await open(browser, { viewport: { width: 500, height: 720 } }); const m = await look(page); say(!!m.left && m.left.w <= 100, engine + ' 500 R8 kosmos#9608: a narrow window with a mouse keeps the rail', JSON.stringify(m)); await ctx.close(); }
     { const { ctx, page } = await open(browser, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
       const mq = await page.evaluate(() => matchMedia('(hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem)').matches); const m = await look(page);
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, engine + '-sideways.png') });
