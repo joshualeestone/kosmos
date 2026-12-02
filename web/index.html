@@ -1672,15 +1672,19 @@ html:has(> body > #cswitch-screen) { overflow: hidden; scrollbar-gutter: auto; }
    The first row of the sticky header (so it stays with it), pulled to the page edges as the header is (its side
    margins are set from the header's own padding by kplusBarFit, which follows the scrollbar gutter; #5379 padded it
    by the width where none is reserved, until #6718). The bar's fills
-   are Kosmos+ navy and blue (the gate's own values), never gold (the 09-16 ruling); the mark keeps its own colours. */
+   were Kosmos+ navy and blue until kosmos#9608 (Josh 12-01: no navy header), now the page's own ground; the mark
+   keeps its own colours. */
 .kplus-bar { display: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px;
   margin: calc(-1 * var(--space-8)) calc(-1 * var(--space-8)) var(--space-6); padding: 4px var(--space-8);
-  background: #17233d; border-bottom: 1px solid #2a3f6b; color: #e6ebf7; }
+  /* kosmos#9608 (Josh 12-01, as #9101 did inside the iPhone app): no navy header in the app; the bar stands on the
+     board's own ground and ink, in a browser and the desktop app too, with a hairline under it. (Over Settings > Kosmos+ in a
+     browser the page's own skin, body.plus-active, still sets the tokens navy: that page is left as it is, Splinter 12-01.) */
+  background: var(--k-bg); border-bottom: 1px solid var(--k-rule); color: var(--k-ink); }
 .kplus-bar-mark { display: block; height: 14px; width: auto; }
 .kplus-bar-end { display: flex; align-items: center; gap: 12px; }
 html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { margin: 0; }
 /* #4823 (Josh 2026-09-30 20:54, mockups navigation-mock.png and agents-listview-mock.png): on a phone viewing the board
-   through Kosmos+ (html.kremote, set by kplusBar, AND the 40rem phone width) the navy bar IS the header: apple.com's
+   through Kosmos+ (html.kremote, set by kplusBar, AND the 40rem phone width) the bar IS the header: apple.com's
    48px, the Kosmos+ mark left, two lines right. The board's own header row keeps only its notices: the K mark, the
    Kosmos menu, the person's name and the tab menu go (the two lines open #pnav instead), and Log out moves into the
    menu's Settings. A local window at the same width keeps today's header: it has no Kosmos+ session or brand.
@@ -1690,10 +1694,11 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
    sideways (over 56rem) are past that definition, here as everywhere else on the board. */
 .kplus-bar-menu { display: none; }
 @media (max-width: 40rem), (hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem) {
-  html.kremote .kplus-bar { display: flex; height: 48px; min-height: 48px; padding: 0 16px; border-bottom: 0; margin-bottom: 0; }
+  html.kremote .kplus-bar { display: flex; height: 48px; min-height: 48px; padding: 0 16px; border-bottom: 0; margin-bottom: 0;
+    box-shadow: inset 0 -1px 0 var(--k-rule); }   /* kosmos#9608: the hairline inside the 48px, as the app bar has it */
   html.kremote .kplus-bar-menu { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px;
-    margin-right: -16px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  html.kremote .kplus-bar-menu:focus-visible { outline: 2px solid #fff; outline-offset: -7px; }
+    margin-right: -16px; padding: 0; border: 0; background: none; color: var(--k-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  html.kremote .kplus-bar-menu:focus-visible { outline: 2px solid var(--k-ink); outline-offset: -7px; }
   html.kremote .kplus-bar-menu svg { display: block; }
   html.kremote .apphead header .kmark, html.kremote .apphead header .klink, html.kremote .apphead header .worldsw, html.kremote .apphead header .userpop,
   html.kremote .apphead header .burger, html.kremote .apphead .tabs { display: none; }
@@ -1701,7 +1706,7 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
      phone still gets the rule that matters: the full card only after two unanswered polls. */
   html.kremote .apphead .hdr-reconnect { display: none; }
   /* With those gone the header row holds only notices, which are empty on a quiet board: no gap, no padding, no rule,
-     so the Kosmos+ bar (navy in a browser; the page's ground in the app, kosmos#9101) is the whole header. */
+     so the Kosmos+ bar (on the page's own ground, kosmos#9608) is the whole header. */
   html.kremote .apphead { border-bottom: 0; }
   html.kremote .apphead header { padding: 0; gap: 0; }
   html.kremote .apphead header .headleft { gap: 8px; }
@@ -1710,8 +1715,8 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
      two lines (the native bar does their job); this computer's name left when there is another computer to switch to,
      the person's face right, both opening the phone menu. */
   /* kosmos#9101 (Josh 11-25 16:49: no blue background anywhere in the app): inside the app the bar stands on the board's
-     own ground and ink, with a hairline under it (a shadow, so the 44px of content are kept); Kosmos+ in a browser keeps
-     its navy bar. */
+     own ground and ink, with a hairline under it (a shadow, so the 44px of content are kept); since kosmos#9608 a
+     browser and the desktop app do the same. */
   html.kremote.kapptabs .kplus-bar { height: 44px; min-height: 44px; background: var(--k-bg); color: var(--k-ink);
     box-shadow: inset 0 -1px 0 var(--k-rule); }
   html.kremote.kapptabs .kplus-bar-mark, html.kremote.kapptabs .kplus-bar-menu { display: none; }
@@ -1733,8 +1738,9 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
 /* Off the app's header (a browser, an older app, the Mac itself, a wide window) the two controls are never drawn. */
 .kapp-comp, .kapp-me { display: none; }
 /* #4823: the phone menu, Josh's navigation-mock.png ("copied almost identically from Apple's website"): full screen,
-   Kosmos+ navy in both themes, large white type, red bubbles, an X where the two lines were. Settings goes one level
-   deeper the way apple.com's menu does (Josh 20:56), measured from apple.com's own globalheader.css: the words of the
+   on the board's own ground (kosmos#9608; once Kosmos+ navy), large type, red bubbles, an X where the two lines
+   were. Settings goes one level deeper the way apple.com's menu does (Josh 20:56),
+   measured from apple.com's own globalheader.css: the words of the
    level you leave fade while drifting 8px left (240ms), the next level fades in from 8px right 160ms later, a back
    chevron fades in with it, and back is the mirror; every move on cubic-bezier(.4,0,.6,1). Only the board builds
    #pnav, and only through a Kosmos+ address (kplusBar). */
@@ -1788,18 +1794,19 @@ html.pnav-up { overflow: hidden; scrollbar-gutter: auto; }
 .pnav-state { display: block; font-size: .9375rem; color: rgba(255,255,255,.62); margin-top: 2px; }
 .pnav-item.pnav-comp { flex-direction: column; align-items: flex-start; justify-content: center; padding-top: 6px; padding-bottom: 6px; }
 .pnav-item.pnav-off { color: rgba(255,255,255,.55); cursor: default; }
-/* kosmos#9103 (Josh 11-25 16:49: "we are not going to have the blue background anywhere in the app"): inside the app the
-   menu stands on the board's own ground and ink, as #9101 does for the bar above it. The mock's layout and words stay; only
-   the colours change. Kosmos+ in a browser keeps its navy menu. The red badge and dot are meaning, so they stay red. */
-html.kapptabs .pnav, html.kapptabs .pnav-top { background: var(--k-bg); }
-html.kapptabs .pnav, html.kapptabs .pnav-x, html.kapptabs .pnav-back, html.kapptabs .pnav-item { color: var(--k-ink); }
-html.kapptabs :is(.pnav-small, .pnav-stamp, .pnav-theme-l, .pnav-state, .pnav-item.pnav-off) { color: var(--k-ink-2); }
+/* kosmos#9103 (Josh 11-25 16:49: "we are not going to have the blue background anywhere in the app") put the menu on the
+   board's own ground and ink inside the iPhone app; kosmos#9608 does the same in a browser and the desktop app (html.kremote,
+   which the app also has; #pnav is built only by kplusBar, after it sets kremote). The mock's layout and words stay; only
+   the colours change. The red badge and dot are meaning, so they stay red. */
+html.kremote .pnav, html.kremote .pnav-top { background: var(--k-bg); }
+html.kremote .pnav, html.kremote .pnav-x, html.kremote .pnav-back, html.kremote .pnav-item { color: var(--k-ink); }
+html.kremote :is(.pnav-small, .pnav-stamp, .pnav-theme-l, .pnav-state, .pnav-item.pnav-off) { color: var(--k-ink-2); }
 /* After the :is() rule on purpose (review, navyweb-9101): both are (0,3,1), so the later wins, and the checked Light or
    Dark option must be ink, not ink-2 like the unchecked ones. */
-html.kapptabs .pnav-themeopt[aria-checked="true"] { color: var(--k-ink); }
-html.kapptabs .pnav-msg { color: var(--danger); }
-html.kapptabs :is(.pnav-x, .pnav-back, .pnav-item, .pnav-small):focus-visible { outline-color: var(--k-ink); }
-html.kapptabs .pnav-level:focus-visible { outline-color: var(--k-rule); }
+html.kremote .pnav-themeopt[aria-checked="true"] { color: var(--k-ink); }
+html.kremote .pnav-msg { color: var(--danger); }
+html.kremote :is(.pnav-x, .pnav-back, .pnav-item, .pnav-small):focus-visible { outline-color: var(--k-ink); }
+html.kremote .pnav-level:focus-visible { outline-color: var(--k-ink-2); }   /* kosmos#9608: a ring that shows on the ground (--k-rule was about 1.2:1) */
 @keyframes pnav-fwd-out { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(-8px); } }
 @keyframes pnav-fwd-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes pnav-back-out { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(8px); } }

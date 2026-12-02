@@ -4,7 +4,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * app (html.kapptabs) Settings > Kosmos Plus is shown without its navy skin (body.plus-active), while Kosmos+ in a
  * browser keeps it. This runs the page's own syncPlusChrome with the section on screen, once with the app's class on
  * <html> and once without, and reads body.plus-active. It also checks that the app's colour rules are all scoped to
- * html.kapptabs, so none can reach the browser. */
+ * html.kapptabs, so none can reach the browser; since kosmos#9608 the phone menu's rules are scoped to html.kremote
+ * (every Kosmos+ view, the app included), and the same check covers them. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -55,13 +56,17 @@ function unscopedParts(css) {
   let found = 0;
   for (const m of css.matchAll(/([^{}]+)\{[^}]*\}/g)) {
     const sel = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
-    if (!sel.includes('html.kapptabs') || !APP_TARGET.test(sel)) continue;
+    // kosmos#9608: only the phone menu may be scoped to html.kremote (every Kosmos+ view); any other in-app target there
+    // would reach the browser. A menu rule there is held to the same full scoping.
+    if (sel.includes('html.kremote') && !sel.includes('html.kapptabs') && sel.split(/,(?![^(]*\))/).some((pt) => APP_TARGET.test(pt) && !/\.pnav/.test(pt))) { found += 1; bad.push(sel); continue; }   // each part: a menu part cannot carry another
+    const scope = sel.includes('html.kapptabs') ? /^html\.kapptabs\b/ : sel.includes('html.kremote') ? /^html\.kremote\b/ : null;
+    if (!scope || !APP_TARGET.test(sel)) continue;
     found += 1;
-    for (const part of sel.split(/,(?![^(]*\))/)) if (part.trim() && !/^html\.kapptabs\b/.test(part.trim())) bad.push(part.trim());
+    for (const part of sel.split(/,(?![^(]*\))/)) if (part.trim() && !scope.test(part.trim())) bad.push(part.trim());
   }
   return { found, bad };
 }
-test('#9103: every rule the change adds for the app is scoped to html.kapptabs', () => {
+test('#9103: every rule the change adds for the app is scoped to html.kapptabs (the phone menu: html.kremote, kosmos#9608)', () => {
   const css = HTML.slice(0, HTML.indexOf('</style>'));
   const { found, bad } = unscopedParts(css);
   assert.ok(found >= 30, 'the app rules are present (found ' + found + ')');
@@ -88,7 +93,8 @@ test('#9103: every navy-era colour in the app-visible scopes has an in-app overr
   const appRules = [];
   for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
     const sel = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
-    if (!sel.includes('html.kapptabs')) continue;
+    // kosmos#9608: the phone menu's ground and ink are set for every Kosmos+ view (html.kremote, which the app also has).
+    if (!sel.includes('html.kapptabs') && !(sel.includes('html.kremote') && /\.pnav/.test(sel))) continue;   // kremote: the menu only
     const kinds = new Set([...m[2].matchAll(/(?:^|;)\s*([a-z-]+)\s*:/g)].map((p) => KIND(p[1])));
     appRules.push({ sel, kinds });
   }
@@ -112,4 +118,18 @@ test('#9103: every navy-era colour in the app-visible scopes has an in-app overr
     }
   }
   assert.deepEqual(missing, [], 'navy-era colours with no in-app override:\n' + missing.join('\n'));
+});
+
+test('kosmos#9608 control: the scope check catches an unscoped part in an html.kremote rule too', () => {
+  assert.deepEqual(unscopedParts('html.kremote .pnav-x,\n  .pnav-back { color: red; }\n').bad, ['.pnav-back']);
+  assert.deepEqual(unscopedParts('html.kremote .pnav-x,\n  html.kremote .pnav-back { color: red; }\n').bad, [], 'CONTROL: a fully scoped list was flagged');
+});
+
+test('kosmos#9608 control: an html.kremote rule outside the phone menu fails the scope check', () => {
+  assert.deepEqual(unscopedParts('html.kremote #plus-x, #plus-y { color: red; }\n').bad, ['html.kremote #plus-x, #plus-y']);
+  assert.deepEqual(unscopedParts('html.kremote .pnav-x { color: red; }\n').bad, [], 'CONTROL: a menu rule was flagged');
+});
+
+test('kosmos#9608 control: a menu part does not let another in-app part ride in the same html.kremote list', () => {
+  assert.equal(unscopedParts('html.kremote .pnav-x, html.kremote #plus-y { color: red; }\n').bad.length, 1);
 });
