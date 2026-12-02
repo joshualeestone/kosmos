@@ -320,12 +320,17 @@ function chk(ok, label, extra) {
             /* kosmos#9695: WebKit on the hosted runner misses this click now and then; name what it hit, with the point,
                the viewport, the scroll and the pill's box, so a red says why. */
             const name = (el) => (el ? el.tagName.toLowerCase() + (typeof el.id === 'string' && el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).join('.') : '') : null);
-            const chain = []; for (let el = hit; el && chain.length < 4; el = el.parentElement) chain.push(name(el));
+            const chain = []; for (let el = hit; el && chain.length < 6; el = el.parentElement) { chain.push(name(el)); if (el !== hit && typeof el.id === 'string' && el.id) break; }
+            /* Every element under the point, and the visual viewport (kosmos#9695). */
+            const stack = document.elementsFromPoint(px, py);
+            const vv = window.visualViewport;
             return { notesH: Math.round(nb.height), navPos: getComputedStyle(document.getElementById('s-nav')).position,
               underNotes: pills.filter((x) => x.getBoundingClientRect().top < nb.bottom - 0.5).length, activeTakesClick: Boolean(hit && active.contains(hit)),
               active: name(active), hit: chain.length ? chain.join(' < ') : null, at: [Math.round(px), Math.round(py)],
               viewport: [window.innerWidth, window.innerHeight], scrollY: Math.round(window.scrollY),
-              pill: [Math.round(ab.left), Math.round(ab.top), Math.round(ab.width), Math.round(ab.height)] };
+              pill: [Math.round(ab.left), Math.round(ab.top), Math.round(ab.width), Math.round(ab.height)],
+              pillInStack: stack.some((el) => active.contains(el)), stackTop: stack.slice(0, 3).map(name),
+              vv: vv ? [Math.round(vv.offsetLeft), Math.round(vv.offsetTop), Math.round(vv.width), Math.round(vv.height), vv.scale] : null };
           });
           const tag = `${engineName} a floating notice on phone, 375x667 mac`;
           chk(r.notesH >= 65 && r.navPos === 'static', `${tag}: control: notice shows and nav is static below 56rem`, JSON.stringify(r));
