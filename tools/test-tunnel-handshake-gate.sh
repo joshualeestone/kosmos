@@ -46,7 +46,7 @@ echo ok > "$W/mode"; echo ok > "$W/meta"
 # Started from inside the repo (its cwd is HERE), so a liveness check reads it as this repo's work
 # whoever runs the test; the trap is dropped before the exec (a pre-exec kill would run it).
 ( trap - EXIT; cd "$HERE" && exec python3 - "$W" "$PORT" ) <<'PY' >/dev/null 2>&1 &
-import http.server, ssl, sys
+import http.server, os, ssl, sys
 w, port = sys.argv[1], int(sys.argv[2])
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -54,7 +54,14 @@ class H(http.server.BaseHTTPRequestHandler):
             if open(w + "/meta").read().strip() == "down":
                 self.send_response(502); self.end_headers(); return
             self.send_response(200); self.end_headers(); self.wfile.write(b"{}"); return
-        mode = open(w + "/mode").read().strip()
+        mode, *pid = open(w + "/mode").read().split()
+        # kosmos#9679: the page is served only while the stub connector that wrote it is alive (it execs into the
+        # hold, so its pid survives), as a relay serves only while the tunnel is up.
+        if pid:
+            try: os.kill(int(pid[0]), 0)
+            except OSError: mode = "down"
+        if mode == "down":   # kosmos#9679: no connector has come up, so the relay has nothing to serve
+            self.send_response(502); self.end_headers(); return
         if mode == "boom":
             self.send_response(500); self.end_headers(); return
         body = b"<html><head><title>Kosmos+</title></head></html>" if mode == "ok" else b"<html><title>Something else</title></html>"
@@ -86,7 +93,7 @@ state=""; while [ $# -gt 0 ]; do [ "$1" = --state-dir ] && state="$2"; shift; do
 n=$(( $(cat "$STUB_MODE_FILE.n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STUB_MODE_FILE.n"
 mode="$(sed -n "${n}p" "$STUB_MODE_FILE")"; [ -n "$mode" ] || mode="$(tail -1 "$STUB_MODE_FILE")"
 hold() { exec -a "kosmos-gate-stub-$STUB_TAG" sleep 60; }
-up() { echo "$1" > "$STUB_PAGE_FILE"; echo "2026-09-28T01:21:47Z  INFO kosmos_tunnel_client::session: tunnel up relay=x hostname=y"; }
+up() { echo "$1 $$" > "$STUB_PAGE_FILE"; echo "2026-09-28T01:21:47Z  INFO kosmos_tunnel_client::session: tunnel up relay=x hostname=y"; }
 case "$mode" in
   up)       up ok; hold ;;
   wrong)    up wrong; hold ;;
@@ -104,6 +111,10 @@ case "$mode" in
   renewbad) echo bad-crt > "$state/tls.crt"; echo bad-key > "$state/tls.key"; echo "session ended: relay TLS handshake: bad certificate"; exit 1 ;;
   exits)    echo "error: something broke"; exit 1 ;;
   silent)   hold ;;
+  # kosmos#9679: a connector built with relay #889 prints no "tunnel up" line. quietup serves the session page;
+  # quietwrong serves another page, so no visit proves it up.
+  quietup)  echo "ok $$" > "$STUB_PAGE_FILE"; hold ;;
+  quietwrong) echo "wrong $$" > "$STUB_PAGE_FILE"; hold ;;
 esac
 STUB
 chmod +x "$W/stub-tunnel"
@@ -114,7 +125,9 @@ run() {
   local label="$1" want="$2" text="$3" cmodes="$4" kmodes="$5"; shift 5
   printf '%s\n' $cmodes > "$W/cand.mode"; rm -f "$W/cand.mode.n"
   printf '%s\n' $kmodes > "$W/ctl.mode"; rm -f "$W/ctl.mode.n"
-  echo ok > "$W/mode"
+  # kosmos#9679: the page is down until a stub connector comes up (up/quietup write it), since the gate now visits while
+  # it waits.
+  echo down > "$W/mode"
   local ctl=(--control-tunnel "$W/control-tunnel"); [ "$kmodes" = - ] && ctl=()
   local out rc
   out=$(TMPDIR="$GT" STUB_TAG="$TAG" STUB_PAGE_FILE="$W/mode" bash "$GATE" \
@@ -141,7 +154,15 @@ run "the connector exits, control passes -> FAIL at dial-auth"       1 "the conn
 # #5907: these two are the deadline paths, waiting out the whole timeout on each attempt, so they get 3 s, not run()'s 6
 # (the last --timeout wins in the gate's parser). The gate counts whole seconds, so this is about 2 to 3 s; their
 # control comes up at once.
-run "no tunnel up in time, control passes -> FAIL at dial-auth"      1 "no \"tunnel up\" within 3s"         "silent"        "up"   --timeout 3
+run "no tunnel up in time, control passes -> FAIL at dial-auth"      1 "dial, auth or serve failed"         "silent"        "up"   --timeout 3
+# kosmos#9679 (0.8.42's held promote): a connector with no "tunnel up" line is proved up by a visit, and one that
+# never serves the session page still FAILS.
+run "no tunnel up line, the session page serves -> PASS by a visit"  0 "a visit reached the session page"   "quietup"       "up"
+run "the served build prints the line, the candidate does not -> PASS" 0 "tunnel-gate: PASS"                "quietup"       "up"
+run "no line and the wrong page -> FAIL, says dial, auth or serve"   1 "dial, auth or serve failed"         "quietwrong"    "up"   --timeout 3
+run "no line on either connector, the control serves -> PASS"        0 "tunnel-gate: PASS"                  "quietup"       "quietup"
+# The control's page must not pass a silent candidate's retry: the page goes when the control is stopped.
+run "silent candidate around a quiet control -> FAIL, not a RETRY pass" 1 "dial, auth or serve failed"     "silent"        "quietup" --timeout 3
 # The deadline path WITH an ended session (the connector keeps retrying, as the real one does):
 run "a ticket failure that keeps retrying -> FAIL at ticket, at the deadline" 1 "no relay ticket within 3s" "ticketh" "up" --timeout 3
 run "a different page, control passes -> FAIL at serve"              1 "not the connector's session page"   "wrong"         "up"
@@ -381,6 +402,6 @@ if [ "$left" = 0 ]; then pass=$((pass + 1)); echo "  ok    no connector left run
 else fail=$((fail + 1)); echo "  FAIL  $left stub connector(s) left running"; LC_ALL=C pkill -f "kosmos-gate-stub-$TAG"; fi
 
 echo "test-tunnel-handshake-gate: $pass passed, $fail failed"
-# 74 = every row above (57, plus nine kosmos#9149 rows, plus eight kosmos#9385 rows); equal to the count so a dropped
-# row cannot pass.
-[ "$fail" -eq 0 ] && [ "$pass" -eq 74 ]
+# 79 = every row above (57, plus nine kosmos#9149 rows, plus eight kosmos#9385 rows, plus five kosmos#9679 rows); equal
+# to the count so a dropped row cannot pass.
+[ "$fail" -eq 0 ] && [ "$pass" -eq 79 ]
