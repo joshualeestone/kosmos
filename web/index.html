@@ -27180,7 +27180,8 @@ document.getElementById('upd-btn').addEventListener('click', updCheckNowClick);
 let OLD_BUILDS_GEN = 0;
 let OLD_BUILDS_WAS_REMOVING = null;
 let OLD_BUILDS_ARMS = 0;   // each arming's own number, so an earlier arming's timer never ends a later one
-let OLD_BUILDS_FOCUS = false;   // review 2: the press had the keyboard; its outcome takes it (the button disables or hides)
+let OLD_BUILDS_FOCUS = null;   // review 2: the button pressed with the keyboard; its outcome takes the keyboard (it disables or hides)
+const OLD_BUILDS_ARM_SAYS = 'Press again to remove it.';   // review 3: the arming sentence's start, so only it is ever cleared as one
 function oldBuildsSay(text) {
   const msg = document.getElementById('upd-oldbuilds-msg');
   if (!msg) return;
@@ -27189,7 +27190,12 @@ function oldBuildsSay(text) {
 /* `offer` (review 2): what Roll back restores now. Removing the kept copy can leave an older kept build in its place. */
 function oldBuildsOutcome(last, offer) {
   if (!last) return '';
-  if (!last.finished) return 'Kosmos could not finish removing them. It tries again when it next starts.';
+  /* Review 3: the start sweep never touches the copy kept for Roll back, so no sentence about it promises a retry. */
+  if (!last.finished) return last.which === 'rollback' ? 'Kosmos could not finish removing the copy kept for Roll back. You can press Remove it again later.'
+    : 'Kosmos could not finish removing them. It tries again when it next starts.';
+  if (last.which === 'rollback' && last.held && !last.removed && !(last.aside | 0)) {
+    return 'The copy kept for Roll back' + (last.version ? ' to ' + last.version : '') + ' is still in use by a part of Kosmos that has not restarted, so it was left whole. You can press Remove it again after Kosmos restarts.';
+  }
   const parts = [];
   const aside = last.aside | 0;   // review 1: renamed aside, not wholly removed; no longer a version Kosmos can go back to
   if (last.which === 'rollback') {
@@ -27226,9 +27232,10 @@ function paintOldBuilds(state) {
     btn.disabled = busy;
   }
   krow.hidden = !kept;
+  if (!kept && kbtn.dataset.armed) { oldBuildsDisarm(kbtn); oldBuildsClearArmSentence(); }   // review 3: no arming outlives its row
   if (kept) {
     kline.textContent = 'The copy kept for Roll back to ' + kept.version + ' uses ' + (machineSize(kept.bytes / 1048576) || 'some space') + '.';
-    if (kbtn.dataset.version !== kept.version) { kbtn.dataset.version = kept.version; delete kbtn.dataset.armed; kbtn.classList.remove('armed'); }
+    if (kbtn.dataset.version !== kept.version) { kbtn.dataset.version = kept.version; if (kbtn.dataset.armed) oldBuildsClearArmSentence(); delete kbtn.dataset.armed; kbtn.classList.remove('armed'); }
     kbtn.textContent = state.removing === 'rollback' ? 'Removing\u2026' : (kbtn.dataset.armed ? oldBuildsArmedLabel(kept.version) : 'Remove it');
     kbtn.disabled = busy;
   }
@@ -27243,7 +27250,12 @@ async function loadOldBuilds() {
     const removing = state && state.removing;
     if (OLD_BUILDS_WAS_REMOVING && state && !removing) {
       oldBuildsSay(oldBuildsOutcome(state.last, state.offer));
-      if (OLD_BUILDS_FOCUS) { OLD_BUILDS_FOCUS = false; const msg = document.getElementById('upd-oldbuilds-msg'); if (msg && msg.focus) msg.focus(); }
+      /* Review 3: only when the keyboard is still where the press left it (on the pressed button, or nowhere); a removal
+         can take minutes, and the person may be typing elsewhere by then. */
+      const pressed = OLD_BUILDS_FOCUS;
+      OLD_BUILDS_FOCUS = null;
+      const at = document.activeElement;
+      if (pressed && (!at || at === pressed || at === document.body)) { const msg = document.getElementById('upd-oldbuilds-msg'); if (msg && msg.focus) msg.focus(); }
       /* A removed rollback copy takes the Roll back button with it. Hidden here at once; the status poll's next paint
          agrees (the server's rollbackOffer reads the folders), so this is not a second derivation of the offer. */
       const last = state.last;
@@ -27271,17 +27283,29 @@ async function oldBuildsPress(body) {
     ok = res.ok;
     out = await res.json();
   } catch { out = null; }
-  if (!ok) { oldBuildsSay((out && out.error) || 'Kosmos could not remove its old versions just now.'); return loadOldBuilds(); }
+  if (!ok) {
+    oldBuildsSay((out && out.error) || 'Kosmos could not remove its old versions just now.');
+    /* Review 3: a refused press leaves nothing pending: its button works again even if the next read fails, and its
+       keyboard hand-off is dropped (it would otherwise fire at some later removal's end). */
+    OLD_BUILDS_FOCUS = null;
+    for (const id of ['upd-oldbuilds-remove', 'upd-keptbuild-remove']) { const b = document.getElementById(id); if (b) b.disabled = false; }
+    return loadOldBuilds();
+  }
   OLD_BUILDS_WAS_REMOVING = body.which;
   return loadOldBuilds();
 }
 function oldBuildsOldClick(e) {
   const btn = e.currentTarget;
-  OLD_BUILDS_FOCUS = !!btn && document.activeElement === btn;
+  oldBuildsDisarm(document.getElementById('upd-keptbuild-remove'));   // review 3: the other press ends an arming
+  OLD_BUILDS_FOCUS = btn && document.activeElement === btn ? btn : null;
   if (btn) btn.disabled = true;
   return oldBuildsPress({ which: 'old' });
 }
 function oldBuildsArmedLabel(version) { return 'Remove it? Roll back to ' + version + ' goes too'; }
+function oldBuildsClearArmSentence() {
+  const msg = document.getElementById('upd-oldbuilds-msg');
+  if (msg && String(msg.textContent || '').startsWith(OLD_BUILDS_ARM_SAYS)) oldBuildsSay('');
+}
 function oldBuildsDisarm(btn) {
   if (!btn || !btn.dataset.armed) return;
   delete btn.dataset.armed; btn.classList.remove('armed'); btn.textContent = 'Remove it';
@@ -27294,11 +27318,12 @@ function oldBuildsKeptClick(e) {
   if (!btn.dataset.armed) {
     const armedAt = String(++OLD_BUILDS_ARMS);
     btn.dataset.armed = armedAt; btn.classList.add('armed'); btn.textContent = oldBuildsArmedLabel(btn.dataset.version);
-    oldBuildsSay('Press again to remove it. Roll back to ' + btn.dataset.version + ' goes with it.');   // review 2: announced, not only relabelled
-    setTimeout(() => { if (btn.dataset.armed === armedAt) { oldBuildsDisarm(btn); oldBuildsSay(''); } }, 10000);
+    oldBuildsSay(OLD_BUILDS_ARM_SAYS + ' Roll back to ' + btn.dataset.version + ' goes with it.');   // review 2: announced, not only relabelled
+    /* Review 3: the lapse clears the arming sentence only, never an outcome written since. */
+    setTimeout(() => { if (btn.dataset.armed === armedAt) { oldBuildsDisarm(btn); oldBuildsClearArmSentence(); } }, 10000);
     return null;
   }
-  OLD_BUILDS_FOCUS = document.activeElement === btn;
+  OLD_BUILDS_FOCUS = document.activeElement === btn ? btn : null;
   delete btn.dataset.armed; btn.classList.remove('armed');
   btn.disabled = true;
   return oldBuildsPress({ which: 'rollback', expect: btn.dataset.version });
