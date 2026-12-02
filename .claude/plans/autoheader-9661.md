@@ -8,3 +8,12 @@ Stacked on resumetell-9649 (PR #9663); rebase on main once #9663 merges, then op
 - Test in engine/win32supervisor.tell-lost-9649.test.js; red with the old pattern (measured), 170/170 with the related suites.
 - Item 2 of #9661 (measure the boot-time queueing premise on the Windows box) needs the box; not in this branch.
 Weakest premise: the opening is only ever written by Kosmos (messages.js neutralises it inside message words, line 434).
+
+## Review 1 (blind, whole branch, after the rebase onto c42c93e27c, 21:20): no blockers, no warnings, two nits
+- [NIT] the test typed the time label by hand ('7:15 PM'); real lines carry a zone. FIXED: the label is built with
+  messages.js operatorNowLabel('America/Chicago', <fixed date>) -> "7:15 PM CST", so a label that ever carried a ']'
+  would show here. 38/38.
+- [NIT] HEADER_RE's automatic branch accepts anything after "computer". KEPT: messages.js refuses that opening inside
+  message words, which is this plan's stated weakest premise.
+- Control (measured, not reasoned): main's engine/win32supervisor.js with this test, in a throwaway worktree: both
+  #9661 arms red (36 pass, 2 fail).

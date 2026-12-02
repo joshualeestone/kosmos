@@ -573,8 +573,9 @@ test('#9649 review 8 B1: a message written behind a told line that got only an e
 });
 
 // The header comes from messages.js automaticWake itself, so a change to its words cannot leave this test passing on a
-// hand-written copy; both forms, with and without the person's local time.
-for (const label of [null, '7:15 PM']) {
+// hand-written copy; both forms, with and without the person's local time. The time label is the real one too
+// (operatorNowLabel, as server.js builds it), so a label that ever carried a ']' would show here (review 1).
+for (const label of [null, require('./messages').operatorNowLabel('America/Chicago', new Date(Date.UTC(2026, 11, 2, 1, 15)))]) {
   test('#9661: a Kosmos automatic line is named by its header, and is not taken for the person\'s message (time ' + label + ')', () => {
     const header = require('./messages').automaticWake(label);
     const r = rig();
