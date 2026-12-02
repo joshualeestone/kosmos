@@ -258,7 +258,9 @@ if [ "$_ALREADY_SERVED" = 0 ]; then
   _vdep_landed_now() { site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$_site_export/dist/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; }
   _vdep_rc=0
   _vdep_once() { ( cd "$_site_export" && vercel deploy --prod --yes ); }
-  KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_LANDED_IF=_vdep_landed_now KOSMOS_VERCEL_TMP="$BUILD_ROOT" site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?
+  # KOSMOS_VERCEL_RETRY_FETCH_FAILED=1, as release.sh's step 8: the network error is the case this tool exists
+  # for, and the landed check below covers a failed try that landed (kosmos#9685 made that retry opt-in).
+  KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_LANDED_IF=_vdep_landed_now KOSMOS_VERCEL_RETRY_FETCH_FAILED=1 KOSMOS_VERCEL_TMP="$BUILD_ROOT" site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?
   case "$_vdep_rc" in
     130|143) echo "vercel deploy was stopped by a signal (exit $_vdep_rc); not waiting to see whether it landed"; exit "$_vdep_rc" ;;
   esac
