@@ -44,6 +44,10 @@ function scene() {
 const real = (p) => fs.realpathSync.native(p);
 const found = (dir) => oi.outsideImports(dir, { home: HOME }).outside.map((f) => [f.from, f.as]);
 const rel = (s, f) => real(path.join(s.outside, f));
+/* kosmos#9689: an absolute import is written with forward slashes, the spelling Claude Code reads on every platform. Its
+   import grammar (engine/startimports.js, read from its one bundle, #5774) ends a path at a backslash, so on Windows
+   `@C:\Users\x.md` names `C:` and imports nothing; the test below holds that. `C:/Users/x.md` is read as a path there. */
+const slashed = (p) => p.split(path.sep).join('/');
 
 test('the card\'s ask: a skipped outside import and a normal inside one, in one CLAUDE.md', () => {
   const s = scene();
@@ -68,7 +72,7 @@ test('every shape the measures named: nested, ~/, absolute, CLAUDE.local.md, .cl
   for (const f of ['nested.md', 'abs.md', 'fromlocal.md', 'fromdotclaude.md']) write(path.join(s.outside, f), f + '\n');
   write(path.join(HOME, '.claude', 'personal.md'), 'personal\n');
   write(path.join(s.agent, 'sub', 'deep.md'), '@../../outside/nested.md\n');
-  write(path.join(s.agent, 'CLAUDE.md'), `@sub/deep.md\n@~/.claude/personal.md\n@${path.join(s.outside, 'abs.md')}\n`);
+  write(path.join(s.agent, 'CLAUDE.md'), `@sub/deep.md\n@~/.claude/personal.md\n@${slashed(path.join(s.outside, 'abs.md'))}\n`);
   write(path.join(s.agent, 'CLAUDE.local.md'), '@../outside/fromlocal.md\n');
   write(path.join(s.agent, '.claude', 'CLAUDE.md'), '@../../outside/fromdotclaude.md\n');
   assert.deepEqual(found(s.agent), [
@@ -78,6 +82,20 @@ test('every shape the measures named: nested, ~/, absolute, CLAUDE.local.md, .cl
     ['.claude/CLAUDE.md', rel(s, 'fromdotclaude.md')],
     ['sub/deep.md', rel(s, 'nested.md')],
   ]);
+});
+
+test('kosmos#9689: a backslash path is not an import (Claude Code\'s grammar ends a path at a backslash), so nothing is left out', () => {
+  const s = scene();
+  write(path.join(s.outside, 'abs.md'), 'x\n');
+  const backslashed = 'C:\\Users\\someone\\abs.md';
+  const file = path.join(s.agent, 'CLAUDE.md');
+  write(file, `@${backslashed}\n`);
+  assert.deepEqual(si.importsIn(`@${backslashed}\n`, file, HOME).filter((t) => t.endsWith('abs.md')), [],
+    'the path stops at the first backslash');
+  assert.deepEqual(found(s.agent), []);
+  // CONTROL: the same file named with forward slashes is read, and reported as left out.
+  write(file, `@${slashed(path.join(s.outside, 'abs.md'))}\n`);
+  assert.deepEqual(found(s.agent), [['CLAUDE.md', rel(s, 'abs.md')]]);
 });
 
 test('not an import: code spans, fenced blocks, an email, prose mentions that name no file', () => {
@@ -284,7 +302,7 @@ test('status.importsLeftOutOf: a Windows Claude agent\'s card carries it; other 
   const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, name);
   const outside = mk('workers-outside');
   write(path.join(outside, 'x.md'), 'x\n');
-  write(path.join(dir, 'CLAUDE.md'), `@${path.join(outside, 'x.md')}\n`);
+  write(path.join(dir, 'CLAUDE.md'), `@${slashed(path.join(outside, 'x.md'))}\n`);
   assert.equal(require('./create').workerDir(name), dir, 'the folder this test wrote is the one status reads');
   const win = { name, command: WIN32_COMMAND, runner: 'claude' };
   const got = status.importsLeftOutOf(win);
