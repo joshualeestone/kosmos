@@ -1,12 +1,11 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
  * kosmos#9667: the Mac app's web view can be opened in Safari's Web Inspector.
  *
- * On 2026-12-01 the Kosmos+ notice's Review and the request sheet's buttons did nothing in the Mac app only (the same board
- * worked in Safari and Chrome), and nothing could say why: a shipped WKWebView cannot be inspected unless the app sets
- * isInspectable. Read from source, because the property is set where the app builds its web view (makeWebView), which no
- * page check runs.
+ * A shipped WKWebView cannot be inspected unless the app sets isInspectable. Read from source, because the property is set
+ * where the app builds its web view (makeWebView), which no page check runs.
  *
  *   node --test native-app.inspectable-9667.test.js
  */
