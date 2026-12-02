@@ -351,6 +351,8 @@ if out="$(env -u KOSMOS_SUITE_RERUN_MAX KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SHELL_
   && ok "#9713 the default budget is one attempt, and the abort says to re-cut" || bad "#9713 default budget wrong (rc=$rc): $out"
 # The DEFAULT command (no seam) runs run-tests.sh in the repo with only the shell part asked for, said on purpose.
 stub="$WORK/stub"; mkdir -p "$stub/tools"; cp "$WORK/pass.test.js" "$stub/pass.test.js"
+# The stub's shell-shard lists 3 commands for `list 1 1`, so the proof the guard wants is "all 3 passed".
+printf '%s\n' "if (process.argv[2] === 'list') console.log('a\\nb\\nc');" > "$stub/tools/shell-shard.js"
 printf '%s\n' 'echo "${KOSMOS_TEST_PART:-unset} ${KOSMOS_TEST_PART_LOCAL:-unset} $#" > "$(dirname "$0")/../seen"' 'echo "shell-shard 1/1: all 3 passed"' > "$stub/tools/run-tests.sh"
 log_stub="$WORK/log-stub"; report "$log_stub" 1 0 stub/pass.test.js
 if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
@@ -374,6 +376,31 @@ printf '%s\n' 'exit 127' > "$stub/tools/run-tests.sh"
 if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 1 ] && case "$out" in *"exit 127: a program could not be run"*) true ;; *) false ;; esac \
   && ok "#9713 exit 127 is red and says a program could not be run" || bad "#9713 exit 127 (rc=$rc): $out"
+# DANGEROUS ANSWER: shell-shard green but a leak guard or browser-check gate after it red. The proof line is present
+# and the exit is non-zero: the exit status must win.
+printf '%s\n' 'echo "shell-shard 1/1: all 3 passed"; echo "run-tests: #4273 LEAK"; exit 1' > "$stub/tools/run-tests.sh"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && ok "#9713 the proof line beside a red exit (a gate after shell-shard) is red" || bad "#9713 proof beside red exit dismissed (rc=$rc): $out"
+# A summary with the wrong count (a nested run inside a shell test prints its own) is not the proof.
+printf '%s\n' 'echo "shell-shard 1/1: all 2 passed"; exit 0' > "$stub/tools/run-tests.sh"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && case "$out" in *"all 3 passed"*) true ;; *) false ;; esac \
+  && ok "#9713 'all 2 passed' when shell-shard lists 3 is red" || bad "#9713 wrong-count proof dismissed (rc=$rc): $out"
+# Only this attempt's bytes count: a proof line already in the log from an earlier write does not.
+printf '%s\n' 'exit 0' > "$stub/tools/run-tests.sh"
+echo "shell-shard 1/1: all 3 passed" > "$log_stub.shell-part.log"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && ok "#9713 a proof line from before this attempt does not count" || bad "#9713 stale proof dismissed (rc=$rc): $out"
+# An EMPTY seam runs the real command, so it is held to the proof too.
+if out="$(KOSMOS_SHELL_RERUN_CMD= bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && case "$out" in *"cannot be shown to have run"*) true ;; *) false ;; esac \
+  && ok "#9713 an empty KOSMOS_SHELL_RERUN_CMD runs the real command and still needs the proof" || bad "#9713 empty seam skipped the proof (rc=$rc): $out"
+# No count, no pass: a shell-shard that lists nothing aborts before running the part.
+printf '%s\n' 'echo "shell-shard 1/1: all 3 passed"' > "$stub/tools/run-tests.sh"
+printf '%s\n' 'process.exit(1);' > "$stub/tools/shell-shard.js"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && case "$out" in *"could not count its commands"*) true ;; *) false ;; esac \
+  && ok "#9713 a shell-shard list that fails aborts" || bad "#9713 uncountable list (rc=$rc): $out"
 # Errexit-safe: under release.sh's set -euo pipefail a red shell part returns 1, it does not kill the caller.
 export log_pass
 eset5_out="$(KOSMOS_SHELL_RERUN_CMD=false bash -c 'set -euo pipefail; . "$REPO/tools/lib/cut-rerun-guard.sh"; if kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1; then echo V=0; else echo V=1; fi' 2>&1)"

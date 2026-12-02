@@ -29,15 +29,20 @@ times (19 to 26 min on 12-02) understate it. The bound is a cut suite's whole le
 includes node. Every file-by-file dismissal now holds the box up to that long more. With the default single attempt,
 step 3 stays inside its claim renewals (12 x 10 min, #5134); more than 2 attempts can outlast them, which makes a
 later attempt queue behind others and can only end in an abort, never a false green. So a red shell part tells the
-operator to re-cut, not to raise KOSMOS_SUITE_RERUN_MAX. Not measured on a cut: no cut has run this path yet.
+operator to re-cut, not to raise KOSMOS_SUITE_RERUN_MAX. The whole-gate abort still suggests KOSMOS_SUITE_RERUN_MAX=3;
+on a re-cut that also gives this part 3 attempts, which wastes time but can still only abort. Like the suite's own
+shell stage, the part has no time limit (run-tests.sh's file watchdog covers node files only). Not measured on a cut: no cut has run this path yet.
 
 ## Proof it ran
-Exit 0 alone is not trusted: the real command must also print shell-shard's `shell-shard i/n: all N passed`, which it
-prints only after every command passed and never for an empty shard. A run that exits 0 without it is red.
+Exit 0 alone is not trusted. A cut runs the part as one shard, and the real command must also print
+`shell-shard 1/1: all N passed`, where N is the count `node tools/shell-shard.js list 1 1` gives in the repo (so a
+summary printed by a nested run inside a shell test cannot stand in), read from this attempt's own bytes of the log.
+The exit status is checked first, so a red leak guard or browser-check gate after a green shell-shard stays red. An
+empty seam runs the real command and is held to the proof too. No count, no run.
 
 ## Output
 The shell part never ran in the suite, so its red is new information the suite log does not hold. Every attempt is
-appended to `<suite log>.shell-part.log`; the abort names it, and release.sh removes it with the log when the cut goes
+written straight into `<suite log>.shell-part.log` as it runs (so it survives an interrupted cut); the abort names it, and release.sh removes it with the log when the cut goes
 on (on an abort it stays, like the log).
 
 ## Weakest premise

@@ -253,8 +253,9 @@ kosmos_isolation_rerun_verdict() {
 # suite's length (30 to 36 min, #5907), node included; more than 2 can outlast the step's claim renewals (#5134).
 # Leak guards and browser-check gates run too, but they judge only THIS run, not the node run that was dismissed
 # (a leak from that run is kosmos#9708).
-# Output: every attempt is appended to $3 (the suite log's name plus .shell-part.log), because this part never ran in
-# the suite, so the suite log holds nothing about it; the abort names that file.
+# Output: every attempt is appended to $3 (the suite log's name plus .shell-part.log) as it runs, because this part
+# never ran in the suite, so the suite log holds nothing about it; the abort names that file. Not bounded in time: like
+# the suite's own shell stage, a hung shell test holds the cut (run-tests.sh's file watchdog is for node files only).
 # SEAMS (tests only; release.sh refuses KOSMOS_SHELL_RERUN_CMD in a cut, #9713):
 #   KOSMOS_SHELL_RERUN_CMD   the command run in $repo (default: run-tests.sh with KOSMOS_TEST_PART=shell)
 #   KOSMOS_SUITE_RERUN_SLEEP seconds between attempts (default 5)
@@ -262,35 +263,52 @@ kosmos_isolation_rerun_verdict() {
 # Environment: the run inherits KOSMOS_TEST_PART=shell and KOSMOS_TEST_PART_LOCAL=1 (run-tests.sh does not unset them),
 # which neither a local whole run nor CI exports; every nested run-tests.sh in the shell tests pins its own part.
 kosmos_shell_part_rerun_verdict() {
-  local repo="$1" max="${2:-1}" out_log="${3:-/dev/null}" attempt rc att_out why need_proof=0
+  local repo="$1" max="${2:-1}" out_log="${3:-}" made_log=0 attempt rc why need_proof=0 want="" before
   case "$max" in
     [1-5]) ;;
     *) echo "isolation-rerun: shell-part budget '$max' is not a whole number from 1 to 5; running the shell part once."; max=1 ;;
   esac
+  # The log must be a real file: the proof below is read from it.
+  if [ -z "$out_log" ]; then
+    out_log="$(mktemp "${TMPDIR:-/tmp}/cut-shell-part.XXXXXXXXXX")" || out_log=""
+    made_log=1
+  fi
+  if [ -z "$out_log" ] || ! : >> "$out_log" 2>/dev/null; then
+    echo "  shell part: could not open a file for its output, so it was not run. The cut aborts."
+    return 1
+  fi
   local cmd="${KOSMOS_SHELL_RERUN_CMD:-KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1 bash tools/run-tests.sh}"
-  # The real command must show it RAN the shell part, not only exit 0: tools/shell-shard.js prints
-  # "shell-shard i/n: all N passed" only after every command passed (and refuses an empty shard). A seam prints none.
-  [ -n "${KOSMOS_SHELL_RERUN_CMD+x}" ] || need_proof=1
+  # The real command must show it RAN the WHOLE shell part, not only exit 0. A cut runs it as one shard
+  # (KOSMOS_SHELL_PARALLEL=1), and tools/shell-shard.js prints "shell-shard 1/1: all N passed" only after all N of its
+  # commands passed (it refuses an empty shard). N must equal the count its own `list 1 1` gives, so a line printed by
+  # a nested run inside a shell test cannot stand in for it. Whenever the default command runs (an EMPTY seam
+  # included), the proof is required; a non-empty seam prints none.
+  if [ -z "${KOSMOS_SHELL_RERUN_CMD:-}" ]; then
+    need_proof=1
+    want="$( (cd "$repo" && node tools/shell-shard.js list 1 1) 2>/dev/null | grep -c . )" || want=""
+    case "$want" in
+      ''|0|*[!0-9]*)
+        echo "  shell part: could not count its commands (tools/shell-shard.js list 1 1), so a pass could not be checked. The cut aborts."
+        return 1 ;;
+    esac
+  fi
   local sleep_s="${KOSMOS_SUITE_RERUN_SLEEP:-5}"
   echo "isolation-rerun: node was red, so the suite never ran its shell part (test:shell and the gates after it). Running that part now, alone; the cut goes on only if it is green (kosmos#9713)."
   attempt=1
   while [ "$attempt" -le "$max" ]; do
-    echo "=== shell part, attempt $attempt/$max ===" >> "$out_log" 2>/dev/null || true
-    att_out="$(mktemp "${TMPDIR:-/tmp}/cut-shell-part.XXXXXXXXXX")" || att_out=""
-    if [ -z "$att_out" ]; then
-      echo "  shell part: could not make a file for its output, so it was not run. The cut aborts."
-      return 1
-    fi
-    if ( cd "$repo" && eval "$cmd" ) > "$att_out" 2>&1; then rc=0; else rc=$?; fi
-    cat "$att_out" >> "$out_log" 2>/dev/null || true
-    if [ "$rc" -eq 0 ] && [ "$need_proof" = 1 ] && ! grep -Eq '^shell-shard [0-9]+/[0-9]+: all [0-9]+ passed$' "$att_out"; then
-      echo "  shell part: exited 0, but its output has no 'shell-shard ...: all N passed' line, so it cannot be shown to have run. Treated as red."
+    echo "=== shell part, attempt $attempt/$max ===" >> "$out_log"
+    before="$(wc -c < "$out_log" | tr -d ' ')"
+    # Written straight into the log, so it grows while the part runs and survives an interrupted cut.
+    if ( cd "$repo" && eval "$cmd" ) >> "$out_log" 2>&1; then rc=0; else rc=$?; fi
+    # Exit status first: a red leak guard or browser-check gate after a green shell-shard still makes this red.
+    if [ "$rc" -eq 0 ] && [ "$need_proof" = 1 ] && ! grep -Eqx "shell-shard 1/1: all $want passed" < <(tail -c "+$((before + 1))" "$out_log"); then
+      echo "  shell part: exited 0, but this attempt's output has no 'shell-shard 1/1: all $want passed' line, so the whole part cannot be shown to have run. Treated as red."
       rc=1
     fi
-    rm -f "${att_out:?}"
     if [ "$rc" -eq 0 ]; then
       echo "  shell part: green on attempt $attempt/$max."
       echo "isolation-rerun: the node red was contention and the shell part is green. The cut proceeds (#2006, #9713)."
+      if [ "$made_log" = 1 ]; then rm -f "${out_log:?}"; fi
       return 0
     fi
     why=""
