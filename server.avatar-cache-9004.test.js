@@ -34,8 +34,19 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000
 const KEEP = 'private, max-age=31536000, immutable';
 let base;
 
+/* kosmos#9672: a picture whose time is a whole second is never kept (a disk that records only seconds could give two
+   saves one version), so the fixtures that expect a kept answer save until the time has milliseconds. */
+function saveWithMillis() {
+  for (let i = 0; i < 50; i++) {
+    store.saveAvatar('alpha', 'image/png', PNG);
+    if (store.avatarVersion('alpha') % 1000 !== 0) return;
+    const until = Date.now() + 2; while (Date.now() < until) { /* the next save lands on another millisecond */ }
+  }
+  throw new Error('50 saves in a row landed on a whole second: this disk records only seconds, so nothing here can be kept');
+}
+
 test.before(async () => {
-  store.saveAvatar('alpha', 'image/png', PNG);
+  saveWithMillis();
   await start(0);
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -78,9 +89,20 @@ test('a new picture gets a new version, and the old version stops being cacheabl
   const before = store.avatarVersion('alpha');
   // mtime resolution: make sure the replacement lands on a later millisecond.
   const until = Date.now() + 5; while (Date.now() < until) { /* spin a few ms */ }
-  store.saveAvatar('alpha', 'image/png', PNG);
+  saveWithMillis();
   const after = store.avatarVersion('alpha');
   assert.notEqual(after, before, 'saving a picture did not change its version, so the URL would not change with it');
   assert.deepEqual(await ask(`?v=${before}`), { status: 200, cache: 'no-store' });
   assert.deepEqual(await ask(`?v=${after}`), { status: 200, cache: KEEP });
+});
+
+test('kosmos#9672: a picture whose time is a whole second is never kept, even asked for at its version', async () => {
+  const file = store.avatarPath('alpha');
+  const whole = new Date(Math.floor(Date.now() / 1000) * 1000 + 3000);   // a later whole second
+  fs.utimesSync(file, whole, whole);
+  const v = store.avatarVersion('alpha');
+  assert.equal(v % 1000, 0, 'the fixture did not land on a whole second, so this arm proves nothing');
+  assert.deepEqual(await ask(`?v=${v}`), { status: 200, cache: 'no-store' },
+    'a whole-second time may come from a disk that records only seconds, where two saves share a version');
+  saveWithMillis();   // leave the picture as the other arms expect it
 });

@@ -173,6 +173,9 @@ test('kosmos#9672 review 1: the poll redraws the agent page picture when its key
     + 'showing the old picture until the page is reopened');
   /* review 3: only the newest answered poll may redraw it, or a poll sent before a save that lands after it puts the old
      picture back (from the browser's cache, since that address was kept). */
+  assert.match(t, /\(!dsw \|\| dsw\.hidden\) && dimg\.__avKey !== avatarKey\(fresh\)/,
+    'the picture redraw in tick no longer stands aside while a swarm cluster shows: renderAvatar would redraw the '
+    + 'cluster at 88 px while it is laid out at width 0, which renderAvatarSwarmOnly avoids (#718)');
   assert.match(t, /if \(fresh && !\(tick\.answeredSeq > pollSeq\)\) \{[^}]*renderAvatar\(fresh\)/,
     'the picture redraw in tick is no longer limited to the newest answered poll: a late, older poll can redraw the '
     + 'picture from before a save or a remove');

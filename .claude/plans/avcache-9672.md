@@ -62,3 +62,11 @@ the emulation reloads on localhost, not through the tunnel's origin.
   be swallowed and fail its last arm).
 - NIT not taken: reopening an agent whose picture FAILED to load no longer retries at once; avatarRetrySoon's backoff
   (5 s doubling to 60 s) already retries the same address. Main's ?t= per open was an accidental manual retry.
+
+## Review 4 (blind, whole branch, 20:48): no blockers, no warnings, three nits
+- FIXED: the swarm stand-aside had no test; the web test now pins it (red with the guard removed, measured).
+- FIXED: on a disk recording only seconds (HFS+, FAT, some shares) two saves in one second share a version, and with
+  immutable the first would be kept a year. A whole-second mtime now stays no-store (1 save in 1000 on APFS loses its
+  cache, costing a fetch). Server test arm sets a whole-second time with utimes and expects no-store (red without the
+  rule, measured); the kept-answer fixtures save until the time has milliseconds, so they cannot flake 1 in 1000.
+- Not taken: the hook also runs with the agent page closed (CURRENT stays set): one fetch per actual picture change.
