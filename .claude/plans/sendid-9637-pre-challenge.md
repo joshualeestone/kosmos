@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: sendid-9637
-diff_hash: ce8c5de4cfff1d51f4ecf689fad43b8a80a098b3328002b8acfe56ae8d4f00cd
+diff_hash: d2ba34284f0f02ac70cf56bb3c4352a9ef2054151415bf0ef11a93214ce58d18
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-01T21:36:11Z
+timestamp: 2026-12-02T03:39:19Z
 iterations: 2
 converged: true
 ---
@@ -26,3 +26,6 @@ Final validation (6j): test:pre-pr on fdd7ebeebd, rebased on origin/main 62afbc0
 - nit: Windows added send_id after the size check. Fixed.
 #### Iteration 2 (opus)
 Nits only: a leftover pending file after a refusal; the id kept on a wrongWorld answer (on purpose); unsubmitted not carried on a fold (as #4580 already does). Converged.
+
+Rebased onto main 2026-12-01 for Baron's 0.8.42 wave (files it changes moved on main); clean, no conflicts.
+Validation after the rebase: test:pre-pr on c2c6e26841: 2563 tests, 2553 pass, 0 fail (queued turn, rc=0). Proof refreshed 21:39 CST.
