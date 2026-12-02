@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: statuspoll2-9486
-diff_hash: 39e95dbd3471cd9604237434b17dce78a3ede8a3c9b3c8d1e2eeb4543dd5f53c
+diff_hash: 06b39fa9811028cc485a6cab07a91f6399a00a913f152623fedce20c7175226e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-01T19:19:20Z
+timestamp: 2026-12-02T05:39:00Z
 iterations: 2
 converged: false
 ---
@@ -59,3 +59,6 @@ None.
 - The thread-hold tests use a real slow fake tmux with controls, and each piece has a mutant that fails it.
 - /api/react keeps claim order: one await between the read and messages.react, pinned.
 - The plan names what is not in the branch (about 25 sending sweeps, ranked later by the tally) with the call, the rejected option and the weakest premise.
+
+Rebased onto main 0cb29903c9 (which now holds slice 2, #9628) on 2026-12-01; clean, no conflicts.
+Validation after the rebase: test:pre-pr on 0cb29903c9: 1233 tests, 1231 pass, 0 fail (queued turn, rc=0). Proof refreshed 23:39 CST.
