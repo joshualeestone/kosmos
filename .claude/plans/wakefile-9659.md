@@ -37,3 +37,17 @@ an existing #8669 behaviour, unchanged here.
   no real-path check on the existing folder.
 - taskwake-8669, web.task-wake-8669, cli.task-listmarks-render-9203, cli.task-wake-8669, cli.task-show-8202,
   cli.task-8734: green.
+
+## Review 1 (no blocker; two warnings fixed)
+- A `..` through a hidden folder or Library answered differently by whether that folder existed (#8669 had the same
+  through an existing file): `wakeProblem` now takes only a full path for this computer in its plain form (no `.` or
+  `..` part, no trailing separator, a drive letter only on Windows). The CLIs already send that form. Also fixes a
+  trailing slash (a wake that could never fire) and a drive path read relative to the board's folder on a Mac.
+- A link on the way (to nothing, or a folder swapped for a link after the wake was set) answered differently by
+  whether its target existed: a link to nothing on the way is the one refusal; at the check, a path that no longer
+  qualifies answers "Kosmos cannot watch that file" whether or not anything is behind it.
+- Tests (7 in the new file): the `..` and trailing-slash forms, a link to nothing on the way, a forbidden folder with
+  several missing names (and through a link), and a folder swapped for a link after the wake (same answer with the
+  file there or not). Mutants for each of the three fixes are caught.
+- Not changed: a hard link made at the path is not a link to the board (it only runs stat; nothing is read). A file wake
+  fires once, as #8669's do (the card's "again on later changes" describes the existing file wake, not a re-arm).

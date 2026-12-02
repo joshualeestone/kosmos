@@ -159,6 +159,10 @@ function wakeProblem(w) {
   if (w.kind === 'branch') return repoProblem(w.repo) || branchProblem(w.branch) || (typeof w.from === 'string' && SHA_RE.test(w.from) ? null : 'the branch\'s commit could not be read');
   if (w.kind === 'file') {
     if (typeof w.path !== 'string' || !(w.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(w.path)) || w.path.length > 1024 || /[\u0000-\u001f\u007f]/.test(w.path)) return 'say the file as its full path';
+    /* kosmos#9659 review 1: a full path for THIS computer, already in its plain form: no `.` or `..` part, no trailing
+       separator, and a drive letter only on Windows. A `..` walked through a hidden folder or Library would otherwise
+       answer differently by whether that folder exists. The CLIs send this form already. */
+    { const P = require('node:path'); if (!P.isAbsolute(w.path) || P.normalize(w.path) !== w.path || (w.path.length > 1 && /[\\/]$/.test(w.path))) return 'say the file as its full path'; }
     if (typeof w.from !== 'string' || !(PRINT_RE.test(w.from) || /^stat:\d+:\d+(?:\.\d+)?$/.test(w.from) || w.from === 'missing')) return 'the file could not be fingerprinted';   // 'missing': not made yet (#9659)
     return null;
   }
@@ -256,7 +260,11 @@ function waitingFor(p, deps = {}) {
   let dir = nodePath.dirname(p);
   for (let i = 0; i < 64; i += 1) {
     let st = null;
-    try { st = fs.statSync(dir); } catch (e) { if (!e || e.code !== 'ENOENT') return {}; }
+    try { st = fs.statSync(dir); } catch (e) {
+      if (!e || e.code !== 'ENOENT') return {};
+      // Review 1: something IS there (a link to nothing): it is not a missing folder, and what it points at is not said.
+      try { fs.lstatSync(dir); return {}; } catch { /* truly missing: go up */ }
+    }
     if (st) {
       if (!st.isDirectory()) return {};
       const resolve = (x) => (fs.realpathSync ? (fs.realpathSync.native || fs.realpathSync)(x) : x);
@@ -375,10 +383,17 @@ async function probe(w, deps = {}, key = '', seen = new Map()) {
       /* kosmos#9659: a file not made yet. Nothing there: still waiting (never "removed"). Something there: judged now by
          its real path, as any watched file is, so a link made there into a hidden folder or Library is refused. */
       if (w.from === 'missing') {
-        try { fs.lstatSync(w.path); } catch (e) { return e && e.code === 'ENOENT' ? { met: false } : { met: false, problem: 'Kosmos could not check it' }; }
+        const cannotNow = { met: false, problem: 'Kosmos cannot watch that file' };
+        /* Review 1: nothing there is still waiting only while the path still qualifies (its folder not swapped for a link
+           into a forbidden place); otherwise the same words as a forbidden file found there, so the answer does not say
+           whether anything exists behind that link. */
+        try { fs.lstatSync(w.path); } catch (e) {
+          if (!e || e.code !== 'ENOENT') return cannotNow;
+          return waitingFor(w.path, deps).waiting ? { met: false } : cannotNow;
+        }
         const made = fileAllowed(w.path, deps);
         if (made.denied) return { met: false, problem: 'this Mac has not let Kosmos read that file' };
-        if (!made.real) return { met: false, problem: 'Kosmos cannot watch that file any more' };
+        if (!made.real) return cannotNow;
         let st;
         try { st = fs.statSync(made.real); } catch { return { met: false, problem: 'the file cannot be read' }; }
         return st.isFile() ? { met: true, words: 'it was made' } : { met: false, problem: 'that is not a file' };

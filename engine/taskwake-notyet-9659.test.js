@@ -75,8 +75,43 @@ test('#9659: a link to a forbidden place made at the path later is refused when 
   const hidden = mkdir('.private');
   fs.writeFileSync(nodePath.join(hidden, 'keys.txt'), 'x');
   fs.symlinkSync(nodePath.join(hidden, 'keys.txt'), f);
-  assert.deepEqual(await taskwake.probe(r.wake, IN, 'k2'), { met: false, problem: 'Kosmos cannot watch that file any more' });
+  assert.deepEqual(await taskwake.probe(r.wake, IN, 'k2'), { met: false, problem: 'Kosmos cannot watch that file' });
   // CONTROL: the same wake on an ordinary file made there fires.
   fs.unlinkSync(f); fs.writeFileSync(f, 'ok');
   assert.deepEqual(await taskwake.probe(r.wake, IN, 'k2'), { met: true, words: 'it was made' });
+});
+
+test('#9659 review 1: a `..` through a hidden folder or Library answers the same whether that folder exists or not', async () => {
+  mkdir('.ssh', 'sub'); mkdir('work');
+  const FULL = 'say the file as its full path';
+  for (const p of [
+    nodePath.join(HOME, '.ssh', 'sub') + '/../../work/new.md',     // .ssh/sub exists
+    nodePath.join(HOME, '.ssh', 'nosub') + '/../../work/new.md',   // .ssh/nosub does not
+    nodePath.join(HOME, 'work', 'x') + '/../new.md',               // (path.join would tidy the .. away)
+    nodePath.join(HOME, 'work') + '/./new.md',
+    nodePath.join(HOME, 'work', 'new.md') + '/',                    // a trailing separator: could never fire
+  ]) assert.equal((await taskwake.prepare({ file: p }, IN)).problem, FULL, p);
+});
+
+test('#9659 review 1: a link to nothing on the way, or a forbidden folder with several missing names, is the one refusal', async () => {
+  mkdir('work2'); mkdir('.ssh2');
+  fs.symlinkSync(nodePath.join(HOME, '.ssh2', 'nosub'), nodePath.join(HOME, 'work2', 'L2'));   // a link to nothing
+  assert.equal((await taskwake.prepare({ file: nodePath.join(HOME, 'work2', 'L2', 'x.md') }, IN)).problem, CANNOT);
+  assert.equal((await taskwake.prepare({ file: nodePath.join(HOME, '.ssh2', 'Sub', 'x.md') }, IN)).problem, CANNOT);
+  fs.symlinkSync(nodePath.join(HOME, '.ssh2'), nodePath.join(HOME, 'Vault2'));
+  assert.equal((await taskwake.prepare({ file: nodePath.join(HOME, 'Vault2', 'Sub', 'new.md') }, IN)).problem, CANNOT);
+});
+
+test('#9659 review 1: a folder swapped for a link into a hidden folder after the wake is set answers the same either way', async () => {
+  const f = nodePath.join(mkdir('swap', 'f'), 'x.txt');
+  const r = await taskwake.prepare({ file: f }, IN);
+  assert.equal(r.wake.from, 'missing');
+  const hidden = mkdir('.hid');
+  fs.rmSync(nodePath.dirname(f), { recursive: true });
+  fs.symlinkSync(hidden, nodePath.dirname(f));
+  const missingThere = await taskwake.probe(r.wake, IN, 'k3');                 // .hid/x.txt does not exist
+  fs.writeFileSync(nodePath.join(hidden, 'x.txt'), 'secret');
+  const presentThere = await taskwake.probe(r.wake, IN, 'k3');                 // .hid/x.txt exists
+  assert.deepEqual(missingThere, { met: false, problem: 'Kosmos cannot watch that file' });
+  assert.deepEqual(presentThere, missingThere, 'the same answer whether or not the file exists behind the link');
 });
