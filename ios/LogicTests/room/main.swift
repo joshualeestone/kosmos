@@ -2311,6 +2311,17 @@ do {
     check(chatSource.contains("MessageBody(text: text, room: room"), "#9619 review 2: the chat bubble draws through MessageBody")
     check(chatSource.contains("MessageBody(text: text, room: room, tableShare: Double(widthShare))"),
           "#9696: a chat bubble gives its table its own share of the pane (0.85 at accessibility sizes)")
+    // #9696: every other caller gives its table the width of what it sits in, not the narrow bubble's default.
+    for f in ["ChatFiles.swift", "ChatChoices.swift"] {
+        let src = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/" + f), encoding: .utf8)) ?? ""
+        check(src.contains("MessageBody(text: text, tableShare: Double(max(widthShare, CGFloat(Board.cardShare))))")
+              && src.contains("paneWidth * max(widthShare, CGFloat(Board.cardShare))"),
+              "#9696: \(f) gives its table the card's own share, the one its frame uses")
+    }
+    let taskSrc9696 = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/TaskPageView.swift"), encoding: .utf8)) ?? ""
+    check(taskSrc9696.contains("MessageBody(text: detail, tableShare: 1, tableInset: 16)")
+          && taskSrc9696.contains("ScrollView { pageBody(page).padding(16) }.measuresPaneWidth()"),
+          "#9696: the task page gives its table the page's width inside its 16 pt, measured in two panes")
     // Review 3: a file bubble's words and a choices bubble's question draw tables too.
     for f in ["ChatFiles.swift", "ChatChoices.swift"] {
         let src = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/" + f), encoding: .utf8)) ?? ""
@@ -2429,6 +2440,14 @@ do {
     let ragged = tbl(["A", "B"], [["only one"]])
     check(floors(ragged, ragged).count == 2, "#9696: a row missing a cell still gives every column a floor")
     check(floors(tbl([], []), tbl([], [])) == [], "#9696: no columns, no floors")
+    // UIKit's names for SwiftUI's twelve text sizes, in order; an unknown size asks for the default.
+    check(Board.contentSizeNames.count == 12 && Set(Board.contentSizeNames).count == 12, "#9696: twelve distinct text-size names")
+    check(Board.contentSizeName(typeSizeIndex: 3) == "UICTContentSizeCategoryL", "#9696: SwiftUI's large is UIKit's L (the default)")
+    check(Board.contentSizeName(typeSizeIndex: 6) == "UICTContentSizeCategoryXXXL", "#9696: xxxLarge is XXXL, the last ordinary size")
+    check(Board.contentSizeName(typeSizeIndex: 7) == "UICTContentSizeCategoryAccessibilityM", "#9696: accessibility1 is AccessibilityM")
+    check(Board.contentSizeName(typeSizeIndex: 11) == "UICTContentSizeCategoryAccessibilityXXXL", "#9696: accessibility5 is AccessibilityXXXL")
+    check(Board.contentSizeName(typeSizeIndex: nil) == "UICTContentSizeCategoryL" && Board.contentSizeName(typeSizeIndex: 12) == "UICTContentSizeCategoryL",
+          "#9696: a size not in the list asks for the default")
     // Every case: never wider than capped, never under min(capped, floor), fits whenever the floors allow, and narrows
     // no more than it must (the level is rounded down to a whole point, so at most a point a column short of the budget).
     var seed: UInt64 = 9696
