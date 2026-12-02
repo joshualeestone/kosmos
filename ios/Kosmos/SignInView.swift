@@ -427,8 +427,8 @@ final class SignInModel: ObservableObject {
                 let moved = agreement.started(named: named)   // kosmos#9620: a resend can find the pages moved
                 companyURL = started.company
                 if started.codeComing {
-                    let keep = SignUp.resendKeepsCode(moved: moved, onCodeStep: step == .signUpCode(email: typed))
-                    email = typed; if !keep { code = "" }; step = .signUpCode(email: typed); error = moved; return
+                    // A new code retires the old one (Kosmos+ keeps one live code per address), so the old digits go.
+                    email = typed; code = ""; step = .signUpCode(email: typed); error = moved; return
                 }
                 // The company makes its people's accounts through its own sign-in: no code is coming, as on sign-in.
                 // A move found here (moved) is not said: this path never sends the tick, its terms are agreed on the web
@@ -852,6 +852,8 @@ struct SignInView: View {
             errorLine
             primary(SignUp.continueWord, action: model.signUpVerify)
             VStack(spacing: 0) {
+                // As on sign-in's code step: an address whose company has its own sign-in can use that instead.
+                if model.companyURL != nil && !model.fixedEmail { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
                 link("Send the code again", action: model.signUpSendCode).disabled(model.busy)
                 // Back to the first step, box unticked: a new address starts a new agreement.
                 link("Use a different email", action: model.startSignUp).disabled(model.busy)
@@ -967,7 +969,9 @@ struct SignInView: View {
             .textContentType(.oneTimeCode).keyboardType(.numberPad)
             .font(model.code.isEmpty ? .body : .system(.title2, design: .monospaced))
             .focused($focused).onSubmit(submit).field()
-            .onChange(of: model.code) { _ in model.error = nil }
+            // A typed character clears the error line; the app emptying the field (a resend) does not, so a sentence
+            // set with it, such as the terms having moved, stays.
+            .onChange(of: model.code) { new in if !new.isEmpty { model.error = nil } }
     }
     /// The error, directly under the field it is about, in the danger colour; VoiceOver reads it when it appears.
     @ViewBuilder private var errorLine: some View {
