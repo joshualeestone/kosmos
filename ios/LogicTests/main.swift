@@ -890,6 +890,12 @@ do {
         check(Board.allowDone(both) && Board.allowOpens(both, remembered: nil) == nil && Board.nextToAsk(both) == nil,
               "with every computer offline: nothing asked, nothing opened, the screen does not hang")
         check(Board.allowRows([], remembered: nil).isEmpty && Board.allowDone([]), "no computer: no rows, nothing to wait for")
+        let states: [Board.AllowState] = [.waiting, .asking, .allowed, .offline, .notAnswering, .skipped, .saidNo]
+        check(Set(states.map(Board.allowWord)).count == states.count, "each state has its own word on the row")
+        for w in states.map(Board.allowWord) + [Board.allowTitle, Board.allowLine, Board.allowNoneLine, Board.allowAskingLine("tmnt")] {
+            check(!w.contains("\u{2014}") && !w.contains("\u{2013}") && !w.contains(" - "), "no dash in the Allow step's words: \(w)")
+        }
+        check(Board.allowAskingLine("tmnt") == "Press Allow on tmnt.", "the asking row names the computer to press Allow on")
     }
     let refused = #"{"macs":[{"address":"new.kosmosplus.com","last_seen":900,"this_device":"denied"},{"address":"old.kosmosplus.com","last_seen":100}]}"#
     check(Board.pickMac(Board.parseMacs(Data(refused.utf8)) ?? [], remembered: nil)?.address == "old.kosmosplus.com", "a Mac that refused this iPhone is passed over while another can be tried")

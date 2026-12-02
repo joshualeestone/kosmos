@@ -186,14 +186,27 @@ struct ContentView: View {
     /// change that same session causes restarts it (BoardClient.accountChanged), and the tab's start() later replaces it
     /// (a new generation); neither runs beside it. Backed out of the wait: the run stops. Moved on to the app: the run is
     /// left for the tab, which is already let in.
+    /// kosmos#9670: the Allow list is over (Done, Continue, or every row settled with one allowed): the computer that
+    /// allowed opens, and the app with it.
+    private func finishAllowList() {
+        guard knocking else { return }
+        signIn.askingEach = false
+        board.finishAllowing()
+        signIn.continueToApp()
+    }
+
     private func knockIfWaiting() {
         #if !KOSMOS_STORE_SHOTS
         let waits = nativeSignIn && BoardClient.Phase.knocks(during: signIn.step)
             && signIn.issued != nil && SessionKeychain.live.load() == signIn.issued   // stored first, where the run reads it
-        if waits && !knocking { knocking = true; knockRetries = 0; gateNoSince = nil; board.start() }
+        // kosmos#9670 (Josh 12-01 20:06): every computer on the account is asked in turn (BoardClient.askEachComputer),
+        // not the one the run would pick, since each keeps its own list of allowed devices. The run starts only when the
+        // list ends (finishAllowList), on the computer that allowed.
+        if waits && !knocking { knocking = true; knockRetries = 0; gateNoSince = nil; signIn.askingEach = true; board.askEachComputer() }
         else if !waits && knocking {
             knocking = false
-            if signIn.step != .done { board.stop() }
+            signIn.askingEach = false
+            if signIn.step != .done { board.stopAllowing(); board.stop() }
         }
         #endif
     }
@@ -202,7 +215,9 @@ struct ContentView: View {
         Group {
             if isUnlocked && nativeSignIn {
                 // The sign-in page itself, freshly loaded, whatever the tabs showed before (review round 6).
-                SignInView(model: signIn, useWeb: { nativeSignIn = false; showBoardToday() }, useWebNote: Board.opensSignInPage)
+                SignInView(model: signIn, useWeb: { nativeSignIn = false; showBoardToday() }, useWebNote: Board.opensSignInPage,
+                           allowList: knocking && !board.allowRows.isEmpty
+                               ? AllowList(rows: board.allowRows, code: board.allowCode, skip: board.skipAllow, finish: finishAllowList) : nil)
                     // Mona Lisa's spec: the app's tint is the board's ink, here as on the tabs.
                     .tint(Palette.primary)
             } else if isUnlocked {
@@ -299,6 +314,10 @@ struct ContentView: View {
         .onChange(of: signIn.step) { step in
             if step == .done { nativeSignIn = false; todayBoard = false; tab = AppTabs.todayTab ? .today : .agents }
             knockIfWaiting()
+        }
+        // kosmos#9670: every computer settled and one of them allowed: the list is done and the app opens that one.
+        .onChange(of: board.allowRows) { rows in
+            if knocking, Board.allowDone(rows), rows.contains(where: { $0.state == .allowed }) { finishAllowList() }
         }
         // kosmos#9111: while the sign-in screen knocks, the run's answers move it: the Mac's own code, let in, or a no
         // that has lasted (one alone can be old).
