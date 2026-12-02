@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: sendwhat-9634
-diff_hash: 2c922a17ef116b57d22bb80b4bcf48aa4b65bd9fb09bb10d8e5095671f04d2ba
+diff_hash: f7a02eb78379d615d99007393b10a6c871b0f0b3ece87ef5c66d8bb0dea64837
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-01T21:05:45Z
+timestamp: 2026-12-02T15:10:08Z
 iterations: 8
 converged: false
 ---
@@ -144,3 +144,6 @@ None.
 - A retry reuses its id and the board keeps it once; a late answer for an older report changes nothing (iterations 1, 3, 7, 8)
 - engine/chatdiags.js follows chatshifts: re-validated on read, never overwrites an unreadable file, board's own time (every iteration)
 - The plan names its weakest premise and what is not yet proven (iterations 1, 6, 8)
+
+### Rebase onto main (12-02)
+Rebased onto d1b6ee39ad; ios/tools/ui-sample.sh conflicted with #9639's TableBubbleUITests line and was resolved by hand, keeping both lines (no other change). On bc027d8b9b: 19 ios node files 119/119, 30/30 logic suites, the build, and ui-sample.sh UI both arms (lazy and UIKit) green. diff_hash recomputed for the rebased diff.
