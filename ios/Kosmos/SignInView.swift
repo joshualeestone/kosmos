@@ -789,8 +789,12 @@ struct SignInView: View {
           .accessibilityIdentifier("allow-row-\(row.name)")
             Spacer(minLength: 0)
             if row.state == .asking {
-                Button("Skip", action: skip).font(.subheadline).foregroundColor(Palette.link)
-                    .frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("allow-skip")
+                // The 44 pt frame goes inside the label: outside it, the target stayed the word's 18 pt (AllowListUITests).
+                Button(action: skip) {
+                    Text("Skip").font(.subheadline).foregroundColor(Palette.link)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("allow-skip")
             }
         }
         .frame(minHeight: 56)
