@@ -352,6 +352,10 @@ struct SettingsView: View {
         Section {
             Toggle("New chat list", isOn: $newChatList).foregroundColor(Palette.primary)
                 .accessibilityIdentifier("settings-new-chat-list")
+                // kosmos#9697: the phone's note of the last value seen moves with the switch (Board.listSwitchLaunch).
+                .onChange(of: newChatList) { on in
+                    Board.listSwitchChanged(UserDefaults.standard, on: on, app: Board.appVersion(Bundle.main.infoDictionary))
+                }
         } header: {
             Text("Chat").id("chat")
         } footer: {

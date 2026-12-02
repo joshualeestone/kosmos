@@ -13392,6 +13392,30 @@ const server = http.createServer(async (req, res) => {
       .catch(() => sendJson(res, 400, { error: 'we could not keep that record' }));
     return;
   }
+  /* kosmos#9697: what the iPhone's New chat list switch reads in storage, per build (engine/listswitch.js). As the
+     chat-open routes above: POST comes from the person's phone, GET is for an agent on this Mac. */
+  if (pathname === '/api/phone/list-switch' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const ls = require('./engine/listswitch');
+    const r = ls.read();
+    sendJson(res, 200, { builds: r.builds, ok: r.ok, note: ls.NOTE });
+    return;
+  }
+  if (pathname === '/api/phone/list-switch' && req.method === 'POST') {
+    if (presentedAgentToken(req, {})) { sendJson(res, 403, { error: 'this comes from the person\'s phone, not an agent' }); return; }
+    readBody(req, 4096)
+      .then((buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}'); }
+        catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        if (presentedAgentToken(req, body && typeof body === 'object' ? body : {})) { sendJson(res, 403, { error: 'this comes from the person\'s phone, not an agent' }); return; }
+        const r = require('./engine/listswitch').add(body);
+        if (r.refused) { sendJson(res, 400, { error: r.refused }); return; }
+        if (!r.ok) { sendJson(res, 500, { error: 'we could not keep that report' }); return; }
+        sendJson(res, 200, { ok: true });
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not keep that report' }));
+    return;
+  }
   if (pathname === '/api/undo/keep' && req.method === 'POST') {
     readBody(req)
       .then((buf) => {
