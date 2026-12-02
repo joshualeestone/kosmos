@@ -2141,6 +2141,7 @@ if [ "$_vdep_rc" != 0 ]; then
   else
     # 10# is safe here only because step 1 and step 8 validated the value (site_deploy_landed_args_ok).
     echo "vercel deploy exited $_vdep_rc and this cut's $V build was not seen served after $((10#${KOSMOS_DEPLOY_LANDED_TRIES:-24})) checks. It may still land."
+    [ -z "${SITE_VERCEL_RETRY_REFUSED:-}" ] || echo "   The cause: a check before the retry refused, printed above, so no retry was made (kosmos#9685)."
     echo "   Before any revert or re-cut: compare the served .sha256 with this cut's sha, printed above ($_my_sha). The local copy is about to be moved aside, out of the site (kosmos#9685)."
     echo "   If it did land: do not revert or re-cut; before any promote, fast-forward $SITE to origin and fetch the served tarball pair back into its dist (docs/releasing.md, after a failed cut)."
     echo "   This cut now restores the site checkout and moves its local tarball aside if it created it, as on any failure before step 8 finished; its \"moved aside: ... (this cut created it and never served it ...)\" lines (or \"removed: ...\", when the move failed) mean \"not seen served\". A build kept there is the one this cut tested (kosmos#9685)."

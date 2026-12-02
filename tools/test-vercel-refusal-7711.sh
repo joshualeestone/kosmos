@@ -61,6 +61,8 @@ unset KOSMOS_VERCEL_LANDED_IF KOSMOS_VERCEL_BEFORE_RETRY
 # The hook runs before each retry, not before the first try, and may stop the cut.
 hook() { echo x >> "$T/hooked"; }; rm -f "$T/hooked"; KOSMOS_VERCEL_BEFORE_RETRY=hook; run refuse refuse ok; ok "the hook runs before each retry" "$(wc -l < "$T/hooked" | tr -d ' ')" 2
 hook() { echo FROZEN; exit 3; }; printf 'refuse\nok\n' > "$T/script"; rm -f "$T/calls"; out=$(site_vercel_deploy "$T/site" once 2>&1; echo "after rc=$?"); ok "a hook that exits stops the retries, returns the failed try's code, and the caller goes on to its own failure path (kosmos#9685)" "$(grep -c '^deploy' "$T/calls") $(printf '%s' "$out" | grep -c 'FROZEN') $(printf '%s' "$out" | grep -o 'after rc=[0-9]*')" "1 1 after rc=1"
+hook() { exit 1; }; printf 'refuse\nok\n' > "$T/script"; rm -f "$T/calls"; site_vercel_deploy "$T/site" once >/dev/null 2>&1; ok "and it says so to the caller in SITE_VERCEL_RETRY_REFUSED (kosmos#9685)" "${SITE_VERCEL_RETRY_REFUSED:-empty}" 1
+hook() { :; }; site_vercel_deploy "$T/site" once >/dev/null 2>&1; ok "CONTROL: a call with no refusal clears it" "${SITE_VERCEL_RETRY_REFUSED:-empty}" empty
 unset KOSMOS_VERCEL_BEFORE_RETRY
 KOSMOS_VERCEL_TMP="$T/kt"; mkdir -p "$T/kt"; run ok; ok "the capture goes in KOSMOS_VERCEL_TMP and is removed" "$(ls "$T/kt" | wc -l | tr -d ' ')" 0; KOSMOS_VERCEL_TMP="$T/tmp"
 # The token note: time left, never the token.
