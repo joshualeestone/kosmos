@@ -135,9 +135,9 @@ kosmos_whole_suite_rerun_verdict() {
 
 # Re-run each failing file ALONE (a single file => no cross-file concurrency =>
 # no self-contention) up to `max` attempts. A pass on ANY attempt dismisses that
-# file as contention. Returns 0 when EVERY failing file went green alone AND the
-# suite's shell part, which node's red kept from running, is then green
-# (kosmos#9713; the cut may proceed), and 1 otherwise -- a file that stayed red
+# file as contention. On this file-by-file path it returns 0 when EVERY failing
+# file went green alone AND the suite's shell part, which node's red kept from
+# running, is then green (kosmos#9713; the cut may proceed), and 1 otherwise -- a file that stayed red
 # across all attempts, a named file that is missing, or a red shell part.
 #
 # Two red shapes reach here: a NODE test-file failure (fail_count > 0), handled by
@@ -251,6 +251,8 @@ kosmos_isolation_rerun_verdict() {
 # Attempts: KOSMOS_SUITE_RERUN_MAX (default 1, 1 to 5), the same operator setting as the whole-gate rerun. A cut runs
 # the shell part one command at a time (release.sh exports KOSMOS_SHELL_PARALLEL=1), so one attempt costs at most a cut
 # suite's length (30 to 36 min, #5907), node included; more than 2 can outlast the step's claim renewals (#5134).
+# Leak guards and browser-check gates run too, but they judge only THIS run, not the node run that was dismissed
+# (a leak from that run is kosmos#9708).
 # Output: every attempt is appended to $3 (the suite log's name plus .shell-part.log), because this part never ran in
 # the suite, so the suite log holds nothing about it; the abort names that file.
 # SEAMS (tests only; release.sh refuses KOSMOS_SHELL_RERUN_CMD in a cut, #9713):
@@ -260,24 +262,40 @@ kosmos_isolation_rerun_verdict() {
 # Environment: the run inherits KOSMOS_TEST_PART=shell and KOSMOS_TEST_PART_LOCAL=1 (run-tests.sh does not unset them),
 # which neither a local whole run nor CI exports; every nested run-tests.sh in the shell tests pins its own part.
 kosmos_shell_part_rerun_verdict() {
-  local repo="$1" max="${2:-1}" out_log="${3:-/dev/null}" attempt rc
+  local repo="$1" max="${2:-1}" out_log="${3:-/dev/null}" attempt rc att_out why need_proof=0
   case "$max" in
     [1-5]) ;;
     *) echo "isolation-rerun: shell-part budget '$max' is not a whole number from 1 to 5; running the shell part once."; max=1 ;;
   esac
   local cmd="${KOSMOS_SHELL_RERUN_CMD:-KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1 bash tools/run-tests.sh}"
+  # The real command must show it RAN the shell part, not only exit 0: tools/shell-shard.js prints
+  # "shell-shard i/n: all N passed" only after every command passed (and refuses an empty shard). A seam prints none.
+  [ -n "${KOSMOS_SHELL_RERUN_CMD+x}" ] || need_proof=1
   local sleep_s="${KOSMOS_SUITE_RERUN_SLEEP:-5}"
   echo "isolation-rerun: node was red, so the suite never ran its shell part (test:shell and the gates after it). Running that part now, alone; the cut goes on only if it is green (kosmos#9713)."
   attempt=1
   while [ "$attempt" -le "$max" ]; do
     echo "=== shell part, attempt $attempt/$max ===" >> "$out_log" 2>/dev/null || true
-    if ( cd "$repo" && eval "$cmd" ) >> "$out_log" 2>&1; then rc=0; else rc=$?; fi
+    att_out="$(mktemp "${TMPDIR:-/tmp}/cut-shell-part.XXXXXXXXXX")" || att_out=""
+    if [ -z "$att_out" ]; then
+      echo "  shell part: could not make a file for its output, so it was not run. The cut aborts."
+      return 1
+    fi
+    if ( cd "$repo" && eval "$cmd" ) > "$att_out" 2>&1; then rc=0; else rc=$?; fi
+    cat "$att_out" >> "$out_log" 2>/dev/null || true
+    if [ "$rc" -eq 0 ] && [ "$need_proof" = 1 ] && ! grep -Eq '^shell-shard [0-9]+/[0-9]+: all [0-9]+ passed$' "$att_out"; then
+      echo "  shell part: exited 0, but its output has no 'shell-shard ...: all N passed' line, so it cannot be shown to have run. Treated as red."
+      rc=1
+    fi
+    rm -f "${att_out:?}"
     if [ "$rc" -eq 0 ]; then
       echo "  shell part: green on attempt $attempt/$max."
       echo "isolation-rerun: the node red was contention and the shell part is green. The cut proceeds (#2006, #9713)."
       return 0
     fi
-    echo "  shell part: red on attempt $attempt/$max (exit $rc)."
+    why=""
+    if [ "$rc" -eq 126 ] || [ "$rc" -eq 127 ]; then why=": a program could not be run, not a failing test"; fi
+    echo "  shell part: red on attempt $attempt/$max (exit $rc$why)."
     attempt=$((attempt + 1))
     if [ "$attempt" -le "$max" ] && [ "$sleep_s" -gt 0 ]; then sleep "$sleep_s"; fi
   done
