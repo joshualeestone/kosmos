@@ -58,7 +58,8 @@
 #   --state-dir DIR --coordinator URL --relay HOST:PORT --relay-ca FILE
 #   --visit-resolve HOST:PORT:IP (curl --resolve) --visitor-ca FILE --timeout SECS (per attempt, the wait for "tunnel up" or a visit that
 #     reaches the session page, each such visit up to 5 s, so the wait can run up to 5 s past it; the serve visit has its own 20 s;
-#     before each attempt the gate also waits, about 10 tries a second apart, for no session page to be answering)
+#     before each attempt the gate also checks no session page is answering: two visits in a row that do not get it,
+#     within 10 tries a second apart)
 set -u
 
 TUNNEL=""; TARBALL=""; CTUNNEL=""; CTARBALL=""
@@ -340,23 +341,27 @@ attempt() {
   [ -n "$RELAY_CA" ] && args+=(--tunnel-ca "$RELAY_CA")
   say "attempt $N ($2): connector $(shasum -a 256 "$1" | cut -c1-12) -> coordinator $COORD, relay $RELAY, as $ADDRESS"
   # kosmos#9679: a visit below can show this connector is up, so the session page must not already be answering before
-  # it starts (the relay still serving the last attempt's tunnel). Up to 10 tries, a second apart (each visit up to 5 s);
-  # the first HTTP answer that is not the session page ends the wait. Past them this run cannot tell one connector from
-  # another.
-  local gone="" waited=""
+  # it starts (the relay still serving the last attempt's tunnel). For a name with no tunnel the relay closes the
+  # connection without an answer (kosmos-relay serve.rs, place_visitor: an SNI relay has no certificate to answer with),
+  # so any visit that does not get the session page is a miss. Two misses in a row end the wait (one alone could be a
+  # dropped probe); up to 10 tries, a second apart, each visit up to 5 s. Past them this run cannot tell one connector
+  # from another.
+  local gone="" waited="" misses=0
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    # Gone only on an HTTP answer that is not the session page; a visit that got no answer at all says nothing, so the
-    # wait goes on.
-    if ! visit "$WORK/a$N/before.html" 5 || { [ "$VCODE" = 200 ] && grep -q '<title>Kosmos+</title>' "$WORK/a$N/before.html"; }; then
+    if visit "$WORK/a$N/before.html" 5 && [ "$VCODE" = 200 ] && grep -q '<title>Kosmos+</title>' "$WORK/a$N/before.html"; then
+      misses=0
       [ -n "$waited" ] || say "  a session page was answering before this connector started; waiting for it to go"
       waited=1
       sleep 1
-    else gone=1; break; fi
+    else
+      misses=$((misses + 1))
+      [ "$misses" -ge 2 ] && { gone=1; break; }
+    fi
   done
   if [ -z "$gone" ]; then
     # As every other CANNOT TELL after the first control: keep that control's proven renewal.
     [ -n "${CONTROL1_STATE:-}" ] && keep_renewed_cert "$CONTROL1_STATE"
-    cannot "the gate's session page was already answering (or no answer came) before this connector started, and still was after about 10 tries a second apart, so a visit cannot show which connector is up"
+    cannot "the gate's session page was already answering before this connector started, and did not go in 10 tries a second apart, so a visit cannot show which connector is up"
   fi
   # The child drops the EXIT trap before it execs: a TERM that lands before the exec would
   # otherwise run cleanup() IN THE CHILD, removing the work dir and the lock under the gate.

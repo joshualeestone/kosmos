@@ -39,8 +39,10 @@ could not make the gate pass; for a connector that prints none, a visit is the o
 mid-attempt would count. The gate identity lives only on Mortals.
 
 ## Weakest premise
-That nothing else answers the gate URL with a 200 page titled "Kosmos+" when no connector is up. The relay answers its
-own error pages for an absent tunnel; Baron's wrong-port arm (no answer in 20 s) is the measured control.
+That nothing else answers the gate URL with a 200 page titled "Kosmos+" when no connector is up. For a name with no
+tunnel the relay closes the connection without any answer (kosmos-relay serve.rs place_visitor: an SNI relay has no
+certificate to answer with), and the stand-in server does the same; Baron's wrong-port arm (no answer in 20 s) is the
+measured control. So before an attempt, a visit with no answer is a miss, and two misses in a row mean no page is up.
 
 ## Tests (tools/test-tunnel-handshake-gate.sh, 80 rows)
 quietup passes by a visit; quietwrong fails at serve; silent fails at "dial, auth or serve"; a silent candidate cannot
