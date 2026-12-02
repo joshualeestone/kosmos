@@ -302,7 +302,11 @@ printf '%s' "$out" | grep -q "put back: dist/latest.json" && printf '%s' "$out" 
 _kept=$(ls -d "$SITE".aborted-1.0.1-* 2>/dev/null | head -1)
 [ -n "$_kept" ] && [ "$(cat "$_kept/kosmos-1.0.1-arm64.tar.gz" 2>/dev/null)" = tgz ] && [ "$(cat "$_kept/kosmos-1.0.1-arm64.tar.gz.sha256" 2>/dev/null)" = sha ] && [ -f "$_kept/kosmos-1.0.1-arm64.manifest.json" ] && ok "and all three are kept, with their bytes, in one folder beside the site, outside dist/ (kosmos#9685)" || bad "the unserved build was not kept aside (folder: ${_kept:-none})"
 [ "$(ls -d "$SITE".aborted-1.0.1-* 2>/dev/null | wc -l | tr -d ' ')" = 1 ] && ok "one folder for the whole restore, not one per file (kosmos#9685)" || bad "the restore made more than one keep-aside folder"
-case "$_kept" in "$SITE"/*) bad "the keep-aside folder is inside the site checkout" ;; *) ok "and that folder is outside the site checkout, so no deploy or commit can carry it (kosmos#9685)" ;; esac
+case "$_kept" in "") bad "no keep-aside folder was made" ;; "$SITE"/*) bad "the keep-aside folder is inside the site checkout" ;; *) ok "and that folder is outside the site checkout, so no deploy or commit can carry it (kosmos#9685)" ;; esac
+# kosmos#9685: a move that cannot be made falls back to the delete, leaves no short copy and says so.
+_fd="$T/fallback-dest"; : > "$_fd"   # a FILE where the folder should go, so mkdir -p fails
+printf 'x' > "$T/fb.tar.gz"; out="$(release_site_keep_aside "$_fd" "$T/fb.tar.gz" dist/fb.tar.gz test)"
+[ ! -e "$T/fb.tar.gz" ] && printf '%s' "$out" | grep -q "removed: dist/fb.tar.gz (test; it could not be moved aside" && ok "a keep-aside that cannot move deletes, as before, and says why (kosmos#9685)" || bad "the fallback did not delete or did not say so: $out"
 printf 'served' > "$SITE/dist/kosmos-1.0.1-arm64.tar.gz"; printf 'sha' > "$SITE/dist/kosmos-1.0.1-arm64.tar.gz.sha256"
 release_site_restore "$SITE" "1.0.1" 1 >/dev/null
 [ "$(cat "$SITE/dist/kosmos-1.0.1-arm64.tar.gz")" = served ] && ok "CONTROL: a pair that existed before the cut (an earlier, served cut's) is not ours to remove" || bad "restore removed a pair it did not create"

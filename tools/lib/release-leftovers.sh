@@ -2,7 +2,7 @@
 #
 # A cut writes the versioned files (dist/kosmos-<v>-arm64.* and dist/kosmos-<v>-linux-x64.*) into the site checkout.
 # They are gitignored, so a site reset keeps them, and the EXIT trap's release_site_restore (release-freeze.sh)
-# removes them only when this cut wrote them and had not finished step 8. Since kosmos#8494, step 8 finishes only once
+# moves them out of the site (kosmos#9685) only when this cut wrote them and had not finished step 8. Since kosmos#8494, step 8 finishes only once
 # it has SEEN this cut's build served, and at that moment release.sh records it (release_leftovers_mark_served). So a
 # leftover is one of:
 #   - a cut whose build WAS served (it finished step 8, then failed later): the marker is there. Refused: the

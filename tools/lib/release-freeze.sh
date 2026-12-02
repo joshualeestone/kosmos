@@ -353,6 +353,8 @@ release_site_keep_aside() {
   if mkdir -p "$dest" 2>/dev/null && mv -f -- "$f" "$dest/" 2>/dev/null; then
     echo "   moved aside: $rel to $dest ($why; kept, not deleted, kosmos#9685)"
   else
+    rm -f "$dest/$(basename "$f")" 2>/dev/null   # a move that failed part way must not leave a short copy under the real name
+    rmdir "$dest" 2>/dev/null || true
     rm -f "$f" && echo "   removed: $rel ($why; it could not be moved aside to $dest)"
   fi
 }

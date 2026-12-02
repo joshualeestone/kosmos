@@ -53,6 +53,11 @@ r=$(set -eo pipefail; printf 'refuse\nok\n' > "$T/script"; rm -f "$T/calls"; sit
 # A signal is never retried, whatever it printed first.
 printf '#!/bin/bash\necho "Error: Not authorized"; exit 130\n' > "$T/bin/vercel-sig"; chmod +x "$T/bin/vercel-sig"
 sigd() { "$T/bin/vercel-sig"; }; rm -f "$T/calls"; out=$(site_vercel_deploy "$T/site" sigd 2>&1); rc=$?; n=$(printf '%s\n' "$out" | grep -c 'try [0-9] of'); ok "exit 130 after the words is not retried" "$rc $n" "130 1"
+# kosmos#9685: KOSMOS_VERCEL_LANDED_IF true after a failed try ends the retries with that try's code, and no hook runs.
+landed() { return 0; }; hook() { echo x >> "$T/hooked"; }; rm -f "$T/hooked"
+KOSMOS_VERCEL_LANDED_IF=landed KOSMOS_VERCEL_BEFORE_RETRY=hook; run netfail ok; ok "a failed try that is served is not deployed again (kosmos#9685)" "$rc $deploys $([ -f "$T/hooked" ] && echo hooked || echo none)" "1 1 none"
+landed() { return 1; }; run netfail ok; ok "CONTROL: one that is not served is tried again" "$rc $deploys" "0 2"
+unset KOSMOS_VERCEL_LANDED_IF KOSMOS_VERCEL_BEFORE_RETRY
 # The hook runs before each retry, not before the first try, and may stop the cut.
 hook() { echo x >> "$T/hooked"; }; rm -f "$T/hooked"; KOSMOS_VERCEL_BEFORE_RETRY=hook; run refuse refuse ok; ok "the hook runs before each retry" "$(wc -l < "$T/hooked" | tr -d ' ')" 2
 hook() { echo FROZEN; exit 3; }; printf 'refuse\nok\n' > "$T/script"; rm -f "$T/calls"; out=$( (site_vercel_deploy "$T/site" once) 2>&1 ); rc=$?; ok "a hook that exits stops the deploy" "$rc $(grep -c '^deploy' "$T/calls")" "3 1"
@@ -64,8 +69,8 @@ run ok; case "$out" in *SECRET*) r=leaked ;; *"token left"*s*) r=clean ;; *) r="
 l=$(site_vercel_token_left); case "$l" in 9?s|100s) r=ok ;; *) r="$l" ;; esac; ok "it prints the seconds left" "$r" ok
 rm -f "$T/auth.json"; ok "no file reads unknown" "$(site_vercel_token_left)" unknown
 # The wiring: release.sh's one deploy goes through the helper.
-ok "release.sh's retry hook runs the freeze check (kosmos#8562 wraps it with the served check)" "$(grep -c '^_vdep_before_retry() { _vdep_freeze_check; _vdep_served_check 8; }$' "$HERE/release.sh")" 1
-ok "release.sh deploys through the helper, with that hook" "$(grep -c 'KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry .*site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?$' "$HERE/release.sh")" 1
+ok "release.sh's retry hook runs the freeze, served (kosmos#8562) and staging installer (kosmos#8167, #9685) checks" "$(grep -c '^_vdep_before_retry() { _vdep_freeze_check; _vdep_served_check 8; \[ "$CUT_CHANNEL" != staging \] || _vdep_pkg_check; }$' "$HERE/release.sh")" 1
+ok "release.sh deploys through the helper, with that hook and the landed test" "$(grep -c 'KOSMOS_VERCEL_BEFORE_RETRY=_vdep_before_retry KOSMOS_VERCEL_LANDED_IF=_vdep_landed_now .*site_vercel_deploy "$_site_export" _vdep_once || _vdep_rc=$?$' "$HERE/release.sh")" 1
 ok "the freeze check also runs before the first try" "$(grep -c '^_vdep_freeze_check$' "$HERE/release.sh")" 1
 ok "and its one deploy line is the helper's command" "$(grep -cE '^[^#]*vercel deploy --prod --yes' "$HERE/release.sh")" 1
 ok "inside _vdep_once" "$(grep -c '^_vdep_once() { ( cd "$_site_export" && vercel deploy --prod --yes ); }$' "$HERE/release.sh")" 1

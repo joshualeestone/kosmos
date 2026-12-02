@@ -58,7 +58,7 @@ release_linux_decide() {
     CUT_LINUX=yes
     return 0
   fi
-  # Tracked or not: an untracked one is an aborted cut's leftover, and release_site_restore removes it; either way a
+  # Tracked or not: an untracked one is an aborted cut's leftover, and release_site_restore moves it out of the site (kosmos#9685); either way a
   # pointer on disk means a Linux family is (or was about to be) published on this channel.
   if [ -f "$site/dist/$LINUX_POINTER_FILE" ] || git -C "$site" cat-file -e "origin/main:dist/$LINUX_POINTER_FILE" 2>/dev/null; then
     echo "release-linux: this channel already publishes the Linux family (dist/$LINUX_POINTER_FILE), and its pointer must move with the Mac one (kosmos#7281 lockstep). Set KOSMOS_CUT_LINUX=1 and give the cut the Linux connector." >&2
