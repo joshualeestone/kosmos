@@ -67,7 +67,11 @@ for (const sig of ['SIGHUP', 'SIGBREAK', 'SIGTERM', 'SIGINT']) {
       // Read straight after the handler returns: the line is on disk already (no await, no tick in between).
       assert.match(s.logText(), new RegExp(' ' + name + ' signal -- it was sent ' + sig + ', so its agent is being stopped\\n'));
       assert.deepEqual(s.stopped, [name], 'the signal did not stop the supervisor');
-      assert.equal(s.listeners.size, 0, 'a stopped supervisor left its process listeners behind: ' + [...s.listeners.keys()]);
+      assert.deepEqual([...s.listeners.keys()].sort(), ['SIGBREAK', 'SIGHUP', 'SIGINT', 'SIGTERM'],
+        'after a stop the signal listeners must stay (a second signal would otherwise end the process at once) and exit must go');
+      // a second signal while stopping is said, and asks for the same stop again without throwing
+      s.listeners.get('SIGBREAK')();
+      assert.match(s.logText(), new RegExp(' ' + name + ' signal -- it was sent SIGBREAK again while stopping\\n'));
     } finally { try { s.handle.stop(); } catch { /* already stopped */ } s.done(); }   // a red run must not leave a supervisor holding the test open
   });
 }
@@ -80,16 +84,16 @@ test('#9705: an exit no stop path saw is said with its code', () => {
   } finally { s.handle.stop(); s.done(); }
 });
 
-test('#9705: a stop removes every listener it added, so nothing is said twice or after', () => {
+test('#9705: a stop takes the exit line off (its own path said why) and keeps the signal listeners', () => {
   const s = start('clean');
   s.handle.stop();
   s.done();
-  assert.equal(s.listeners.size, 0);
-  assert.deepEqual(s.removed.sort(), ['SIGBREAK', 'SIGHUP', 'SIGINT', 'SIGTERM', 'exit']);
+  assert.deepEqual(s.removed, ['exit']);
+  assert.deepEqual([...s.listeners.keys()].sort(), ['SIGBREAK', 'SIGHUP', 'SIGINT', 'SIGTERM']);
   assert.doesNotMatch(s.logText(), /signal --|supervisor-exiting/);
 });
 
-test('#9705: by default main() listens on the real process, and its stop takes every listener back off', () => {
+test('#9705: by default main() listens on the real process, and its stop takes only the exit listener back off', () => {
   const evs = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK', 'exit'];
   const count = () => evs.map((e) => process.listenerCount(e));
   const before = count();
@@ -104,5 +108,5 @@ test('#9705: by default main() listens on the real process, and its stop takes e
   try {
     assert.deepEqual(count(), before.map((n) => n + 1), 'main() did not add one listener per signal and one for exit');
   } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
-  assert.deepEqual(count(), before, 'its stop left a listener on the process');
+  assert.deepEqual(count(), before.map((n, i) => n + (evs[i] === 'exit' ? 0 : 1)), 'after its stop the signal listeners stay and exit goes');
 });
