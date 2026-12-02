@@ -3781,12 +3781,15 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       if (sent && sent.state === chat.DELIVERY.COULD_NOT && operator !== true && !roomhold.off(process.env)) {
         let card = null;
         try { card = chat.resolveCard(roster, name); } catch { card = null; }
-        if (roomhold.pausedByLimit(card)) {
+        /* The note is written first: a post kept with no note would wait for a wake a switched-off agent never has, so
+           when the note cannot be written the post is refused as before (a note left without its post is dropped by
+           pausedProjects). The older held ids put back here are noted too, since they wait on the same switch. */
+        if (roomhold.pausedByLimit(card) && roomhold.notePaused(name, projectId, id)) {
           const asksIt = asksMember(name);
           if (roomhold.hold(name, projectId, asksIt ? roomhold.addressedId(id) : id)) {
             restoreHeld(name, projectId, heldIds);
             unspill(spilled[name]);
-            for (const x of [id, ...heldIds]) roomhold.notePaused(name, projectId, x);
+            for (const x of heldIds) roomhold.notePaused(name, projectId, x);
             outcomes[name] = roomhold.HELD;
             reached += 1;
             logCarried('held');

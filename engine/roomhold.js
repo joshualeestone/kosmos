@@ -782,15 +782,18 @@ async function flushReleased(roster, { isAgy, isLimitable, readReport, now, deca
         }
       }
       /* kosmos#9735: posts kept while this member's swarm was paused at its daily token limit are told once the card
-         no longer reads switched off, the member is not in a fresh working turn, and it can be typed into. While it
-         still reads paused nothing is taken or typed (a try would only be refused and its ids put back, every minute,
-         #4797). A minute that tells something skips the rest of this loop for the member, as the cap path does. */
+         no longer reads switched off, the member is not in a fresh working turn, it can be typed into, and no usage
+         limit, sign-out or menu holds it. Until then nothing is taken or typed (a try would only be held or refused and
+         its ids put back, every minute, #4797). A minute that tells something skips the rest of this loop for the
+         member, as the cap path does. */
       const pausedIn = pausedProjects(inName);
-      if (pausedIn.length && !(card.swarm && card.swarm.active === false) && !workingNow(readReport, inName, now, decayMs)
-        && require('./chat').addressable(inName, roster).ok === true) {
-        const done = await flushOnIdle(inName, { deliver, roster, shownOf, DELIVERY, env, stale, afterOf, only: pausedIn, modeOf, now });
-        for (const d of done) out.push({ name: inName, why: 'paused', ...d });
-        if (done.length) continue;
+      if (pausedIn.length && !(card.swarm && card.swarm.active === false) && !workingNow(readReport, inName, now, decayMs)) {
+        const chatMod = require('./chat');
+        if (chatMod.addressable(inName, roster).ok === true && !chatMod.accountHeldVerdict(inName, roster) && !chatMod.menuHeld(inName, roster)) {
+          const done = await flushOnIdle(inName, { deliver, roster, shownOf, DELIVERY, env, stale, afterOf, only: pausedIn, modeOf, now });
+          for (const d of done) out.push({ name: inName, why: 'paused', ...d });
+          if (done.length) continue;
+        }
       }
       const agy = isAgy(card);
       // Read from the card before any file: only a capped or released Claude card has anything for #5805 below.
