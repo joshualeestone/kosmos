@@ -42,6 +42,21 @@ final class TextSetupUITests: XCTestCase {
         keep(app, "code-new-here-tapped")
     }
 
+    // kosmos#9620: the terms moved while signing up. The box is shown with the sentence under the code, and the person's
+    // first keystroke clears the sentence (the code field's handler). The sample has no client, so nothing is sent.
+    func testTheTermsMovedSentenceShowsUntilThePersonTypes() {
+        let app = launch("signupmoved")
+        let moved = app.descendants(matching: .any)["Error: The Terms of Service and Privacy Policy changed while you were signing up. Read them again, tick the box to agree, then tap Continue."]
+        XCTAssertTrue(moved.waitForExistence(timeout: 10), "the moved sentence is not shown on the sign-up code step")
+        XCTAssertTrue(app.buttons["Agree to the terms"].exists, "the terms box is not shown with the sentence")
+        keep(app, "signup-moved")
+        let field = app.textFields["Six-digit code"]
+        XCTAssertTrue(field.exists, "no code field")
+        field.tap(); field.typeText("1")
+        XCTAssertTrue(moved.waitForNonExistence(timeout: 5), "typing did not clear the moved sentence")
+        XCTAssertTrue(app.buttons["Agree to the terms"].exists, "the box went with the sentence")
+    }
+
     func testTextsOpenTheNumberScreen() {
         let app = launch("setup")
         let texts = app.buttons["Use text messages instead"]
