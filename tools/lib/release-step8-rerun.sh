@@ -62,7 +62,7 @@ rerun_log_names_build() {
   [ -f "$log" ] || { echo "no cut log at $log" >&2; return 1; }
   line="$(grep -F "(#5471 record) THIS cut's build is sha256 " "$log" 2>/dev/null | grep -F "/dist/kosmos-$v-arm64.tar.gz.sha256" | tail -1 || true)"
   [ -n "$line" ] || { echo "$log has no step 8 record line for $v (\"(#5471 record) THIS cut's build is sha256 ...\"); it is not the log of a cut of $v that reached its deploy" >&2; return 1; }
-  got="${line#*"$pre"}"; got="${got%%;*}"   # the pattern from a variable: no quoting that bash 3 and 5 read differently
+  got="${line#*"$pre"}"; got="${got%%;*}"   # the pattern as a quoted variable: literal in bash 3.2 and 5 alike (a \' inside the pattern is not)
   case "$got" in *[!0-9a-f]*|'') echo "the cut log's step 8 record names no readable sha ('${got:0:20}')" >&2; return 1 ;; esac
   [ "${#got}" = 64 ] || { echo "the cut log's step 8 record names no readable sha ('${got:0:20}')" >&2; return 1; }
   [ "$got" = "$sha" ] || { echo "the kept build (${sha:0:12}) is not the one the failed cut tested and tried to deploy (${got:0:12}, its log's step 8 record); refusing to deploy a build no suite ran" >&2; return 1; }
