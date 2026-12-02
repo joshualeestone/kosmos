@@ -147,12 +147,12 @@ enum SignUp {
         let who = email.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
         // Where to sign in, as the Account page says it (AccountLogic: Settings, then Kosmos+): the screen moves on only
         // once the computer has signed in.
-        return "Kosmos runs your agents on a computer. Open Kosmos there (install it first if it isn't on it yet), go to Settings, then Kosmos+, and sign in with "
-            + (who ?? "the email you used here") + ". Then allow this iPhone there."
+        return "Kosmos runs your agents on a computer. If Kosmos isn't on it yet, install it there first. Then open Kosmos, go to Settings, then Kosmos+, and sign in with "
+            + (who ?? "the email you used here") + ". After that, allow this iPhone there."
     }
     static let sendLink = "Send the link to your computer"
     /// What the share sheet carries beside the link (Messages, Mail, AirDrop).
-    static let sendLinkMessage = "Install Kosmos on this computer"
+    static let sendLinkMessage = "Install Kosmos on your computer"
     /// One footnote: the wait and that it ends by itself (the Allow step's wait is "Waiting for your computer").
     static let setupWaiting = "Waiting for your computer to sign in. This screen moves on by itself."
 }
