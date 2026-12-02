@@ -3182,7 +3182,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     /* kosmos#8699: any agent post that names the person, whatever else it woke (12-01: the sender must learn at once that
        the room does not reach them, and how to). Not a reply to the person's own post: that one reaches them as the
        names-you notice a reply gets (repliesToPerson). personWord is null when personOff. */
-    !personWord || (answered && answered.operator === true) ? '' : personNote(personWord, mentioned.size === 0 && !(answeredAsked && answered.operator !== true))].filter(Boolean).join(' ');
+    !personWord || (answered && answered.operator === true) ? '' : personNote(personWord, mentioned.size === 0 && !answeredAsked)].filter(Boolean).join(' ');
   const projectsMod = require('./projects');   // lazy: projects requires this module
   const offInProject = projectsMod.swarmOffSet(projectId);
   /* #3564: a swarm switched OFF in this project is not woken by the room, unless the

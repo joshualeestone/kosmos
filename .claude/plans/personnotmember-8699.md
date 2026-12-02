@@ -47,3 +47,8 @@ pointer.
   asked author: answeredAsked moved above the note).
 - Fixed: the two CLI fixtures now hold the engine's current #8566 sentence.
 - Each fix has a mutant that turns a test red (measured). 37 engine tests, 20 CLI tests pass.
+
+## Review round 2 (sonnet)
+- Fixed (nit 1): woke-none reads `!answeredAsked`; the reply-to-person case is already excluded above it.
+- Accepted (nit 2): a reply to one's own post that addressed oneself reads "also"; asksMember has the same reading, so the
+  note and delivery agree.
