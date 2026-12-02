@@ -28,6 +28,9 @@ write('fail.test.js', `${T}test('passes', () => {});\ntest('fails', () => { asse
 write('nested.test.js', `${T}test('group', async (t) => { await t.test('inner', () => { throw new Error('x'); }); });\n`);
 write('crash.test.js', "throw new Error('the file itself');\n");
 write('slow.test.js', `${T}test('times out', { timeout: 50 }, () => new Promise((r) => setTimeout(r, 2000)));\n`);
+write('describe.test.js', "const { describe, it } = require('node:test'); const assert = require('node:assert');\n" +
+  "describe('suite', () => { it('fails', () => { assert.equal(1, 2); }); });\n");
+write('suitebody.test.js', "const { describe } = require('node:test');\ndescribe('suite', () => { throw new Error('body'); });\n");
 write('todo.test.js', `${T}test('todo fails', { todo: true }, () => { throw new Error('t'); });\n` +
   `test('skipped', { skip: true }, () => { throw new Error('s'); });\n`);
 
@@ -60,6 +63,26 @@ test('#9703 a failing test, a failing group with its test, a crashed file and a 
   assert.deepEqual({ ...got, files: real(got.files) },
     { complete: true, fails: 5, files: abs('crash.test.js', 'fail.test.js', 'nested.test.js', 'slow.test.js'), unattributed: 0,
       summary: { failed: 4, cancelled: 1 } });
+});
+
+test('#9703 describe(): node counts the failing test, not its suite, so the count matches its summary', () => {
+  const report = path.join(dir, 'describe.json');
+  suite(['describe.test.js'], report);
+  const got = read(report);
+  // Measured on node 26: the suite also emits a test:fail (details.type suite) that the summary does not count.
+  assert.deepEqual({ ...got, files: real(got.files) },
+    { complete: true, fails: 1, files: abs('describe.test.js'), unattributed: 0, summary: { failed: 1, cancelled: 0 } });
+});
+
+test('#9703 a suite whose body throws fails no test, and its file is still named for the rerun', () => {
+  const report = path.join(dir, 'suitebody.json');
+  const r = suite(['suitebody.test.js', 'pass.test.js'], report);
+  assert.notEqual(r.status, 0, 'the run is red');
+  const got = read(report);
+  // node's summary counts nothing here; without its file named, a contended file beside it would be rerun alone,
+  // pass, and wave this red through.
+  assert.deepEqual({ ...got, files: real(got.files) },
+    { complete: true, fails: 0, files: abs('suitebody.test.js'), unattributed: 0, summary: { failed: 0, cancelled: 0 } });
 });
 
 test('#9703 a green run reports 0 failures and no file (the guard then re-runs the whole gate, never a file)', () => {
@@ -96,7 +119,7 @@ test('#9703 run-tests.sh: the report is asked for only by name, read once and un
   assert.match(src, /\nif \[ -n "\$_RT_FAILURES_REPORT" \] && \[ "\$_RT_WIN" != 1 \]; then\n  _rt_report_args=\(--test-reporter=spec --test-reporter-destination=stdout\n    "--test-reporter=\$REPO\/test-support\/failing-files-reporter\.js" "--test-reporter-destination=\$_RT_FAILURES_REPORT"\)\n/);
   // The #1934 guard lets this array sit before the counted files because it only holds the reporter options; one
   // assignment, and nothing appending to it, keeps a filter such as --test-name-pattern from riding in later.
-  assert.deepEqual(lines.filter((l) => /_rt_report_args\+?=/.test(l)).map((l) => l.trim().split('(')[0]),
+  assert.deepEqual(lines.filter((l) => /_rt_report_args(\[[^\]]*\])?\+?=/.test(l)).map((l) => l.trim().split('(')[0]),
     ['_rt_report_args=', '_rt_report_args='], 'the empty start and the one reporter assignment, nothing else');
   const node = lines.find((l) => /^node --test /.test(l));
   // Before the files: node ignores a reporter named after them (measured on node 26: no report was written).

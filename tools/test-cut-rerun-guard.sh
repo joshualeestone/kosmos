@@ -217,6 +217,14 @@ cat > "$WORK/e2e/broken.test.js" <<'EOF2'
 const { test } = require('node:test'); const a = require('node:assert');
 test('group', async (t) => { await t.test('inner', () => { a.equal(1, 2); }); });
 EOF2
+cat > "$WORK/e2e/flakysuite.test.js" <<'EOF2'
+const { describe, it } = require('node:test'); const a = require('node:assert');
+describe('suite', () => { it('inner', () => { a.equal(process.env.SUITE_RED === '1', false); }); });
+EOF2
+cat > "$WORK/e2e/suitebody.test.js" <<'EOF2'
+const { describe } = require('node:test');
+describe('suite', () => { throw new Error('a real failure no test is counted for'); });
+EOF2
 e2e() {   # e2e <log> <file...>: run the files as a suite with the reporter, as run-tests.sh does for the cut
   local log="$1"; shift
   # NODE_TEST_CONTEXT unset: when this file runs inside a node --test, a nested one with it set runs nothing.
@@ -236,6 +244,25 @@ if out="$(kosmos_isolation_rerun_verdict "$log_e2e2" "$WORK/e2e" 1)"; then rc=0;
 { [ "$rc" -eq 1 ] && case "$out" in *"broken.test.js: red in isolation"*) true ;; *) false ;; esac; } \
   && ok "CONTROL: the same run with a file that stays red alone -> verdict 1 (abort, naming it)" \
   || bad "end-to-end real red: rc=$rc, expected 1: $out"
+# describe(): node emits a test:fail for the suite too, but counts only its test, so the report must still match.
+log_e2e3="$WORK/log-e2e3"; e2e "$log_e2e3" flakysuite.test.js
+if out="$(kosmos_isolation_rerun_verdict "$log_e2e3" "$WORK/e2e" 1)"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 0 ] && ok "a contended failure inside describe() that passes alone -> verdict 0 (dismissed)" \
+  || bad "end-to-end describe contention: rc=$rc, expected 0: $out"
+# A suite whose body throws counts as no failing test at all, yet it is real; beside a contended file it must still
+# be re-run alone (and stay red), never left out while the contended one is dismissed.
+log_e2e4="$WORK/log-e2e4"; e2e "$log_e2e4" flaky.test.js suitebody.test.js
+if out="$(kosmos_isolation_rerun_verdict "$log_e2e4" "$WORK/e2e" 1)"; then rc=0; else rc=$?; fi
+{ [ "$rc" -eq 1 ] && case "$out" in *"suitebody.test.js: red in isolation"*) true ;; *) false ;; esac; } \
+  && ok "CONTROL: a suite-body failure (no test counted) beside a contended file -> verdict 1 (abort, naming it)" \
+  || bad "end-to-end suite-body real red: rc=$rc, expected 1: $out"
+# The same suite-body failure ALONE: 0 failing tests, one file named. It must take the file-by-file path (the file stays
+# red alone), not the whole-gate rerun, which is stubbed to pass here so taking that path would visibly dismiss.
+log_e2e5="$WORK/log-e2e5"; e2e "$log_e2e5" suitebody.test.js
+if out="$(KOSMOS_SUITE_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_e2e5" "$WORK/e2e" 1)"; then rc=0; else rc=$?; fi
+{ [ "$rc" -eq 1 ] && case "$out" in *"suitebody.test.js: red in isolation"*) true ;; *) false ;; esac; } \
+  && ok "a suite-body failure alone (0 failing tests, a file named) is re-run by file -> verdict 1, not the whole-gate path" \
+  || bad "suite-body alone: rc=$rc, expected 1 by file: $out"
 
 # --- COMPLETENESS: no report at all (the suite was killed before node finished) -> verdict 1 ---
 log_notally="$WORK/log-notally"

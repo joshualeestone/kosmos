@@ -10,7 +10,12 @@ fails closed (a red it cannot read aborts the cut), so it can stop a good cut bu
   failure with no line of its own). So today the guard ALWAYS aborts on such a red, contention or not.
 - Node's reporter events: one `test:fail` per counted failure, each with `data.file` (absolute), including the group
   and a whole-file crash. A failing `todo` test also emits `test:fail` (with `todo` set) but is not counted in
-  `ℹ fail`; a skipped one emits none. Non-todo events = `ℹ fail` exactly (4 = 4).
+  `ℹ fail`; a skipped one emits none. For `test()` and `t.test()` alone, non-todo events = `ℹ fail` (4 = 4).
+- `describe()` suites (challenge loop iteration 3): a failing suite ALSO emits a `test:fail` (`details.type` suite) that
+  node's summary does not count. A suite whose body or `after` hook throws emits ONLY that suite event, and the summary
+  counts 0 failed, 0 cancelled. So the report counts tests only (matching the summary) but names the file of every
+  failure, suites included; the guard re-runs every named file alone, and takes the whole-gate path only when no file
+  is named. A suite-body red beside a contended file is therefore re-run and aborts (tested end to end).
 - `--test-reporter=spec --test-reporter-destination=stdout` beside a second reporter leaves stdout byte-identical to
   the default (timings masked), so nothing that reads the suite's stdout changes.
 
