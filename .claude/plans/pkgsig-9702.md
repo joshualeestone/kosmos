@@ -11,7 +11,7 @@ Installer". It read that from `pkgutil --check-signature`'s printed wording; it 
 
 A new `tools/lib/pkg-signer.sh` defines `kosmos_pkg_signer_check <pkg> <team id>`, and verify-served calls it
 (the copy beside verify-served first: the check's logic comes with the checker, while the team id is read from
-the release being verified). A refusal prints "NOT accepted: <the step that failed>", so a check that could
+the release being verified). A header that is not xar's 28 bytes is refused as such. A refusal prints "NOT accepted: <the step that failed>", so a check that could
 not run is never worded as a verdict about the signer.
 We now verify the certificates and the CMS signature ourselves. It checks, in order, and names the first step
 that failed:
@@ -62,7 +62,9 @@ its first 14,414 bytes (header, compressed table of contents, checksum and signa
   size over the bound.
 - **Controls:** the test chain carries our installer's name, so only its root can refuse it; the two-OU leaf
   really has two OUs; a pkg rebuilt from the served blobs passes; the other key's CMS blob verifies over the
-  checksum; the trust-store chain verifies against that store.
+  checksum; the trust-store chain verifies against that store, reached the same way (SSL_CERT_DIR). LibreSSL does not read
+  SSL_CERT_DIR, so there the trust-store arm prints that it is not armed; under OpenSSL 3 and later it is armed, and
+  switching the library from `-trusted` to `-CAfile` turns it red (measured under OpenSSL 4.1).
 
 `tools/test-pkg-channel-8167.sh` runs verify-served's pkg block. Its pkgutil stub used to print our name;
 pkgutil now exits 0, xar hands over the served table of contents, and a `dd` stand-in reads the served pkg's

@@ -140,7 +140,8 @@ kosmos_pkg_signer_check() {
       END { if (n != 28 || v[1] != 120 || v[2] != 97 || v[3] != 114 || v[4] != 33) exit 1
             t = 0; for (i = 9; i <= 16; i++) t = t * 256 + v[i]; if (t > 1048576) exit 1; printf "%d %.0f\n", v[5] * 256 + v[6], t }')"
     # xar's header is 28 bytes: pkgutil reads the table of contents from there, so read it from nowhere else.
-    if [ -z "$tc" ] || [ "$hs" != 28 ]; then echo "team $ou, but its xar header could NOT be read"; break; fi
+    if [ -z "$tc" ]; then echo "team $ou, but its xar header could NOT be read"; break; fi
+    if [ "$hs" != 28 ]; then echo "team $ou, but its xar header is $hs bytes, not the 28 this check reads"; break; fi
     heap=$((hs + tc))
     if ! _kps_bytes "$pkg" "$hs" "$tc" "$d/toc.z" || ! _kps_bytes "$pkg" "$((heap + co))" "$cs" "$d/sum.bin" \
        || ! _kps_bytes "$pkg" "$((heap + xo))" "$xz" "$d/cms.der"; then

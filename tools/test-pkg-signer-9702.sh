@@ -257,14 +257,19 @@ has "$out" "carries 4 certificate(s)" && has "$out" "RC=1" && pass "a signature 
 #     refuse it.
 if fake "$T/t" "$TEAM" yes "Kosmos Test Root"; then
   mkdir -p "$T/store"; cp "$T/t/root.pem" "$T/store/$(openssl x509 -hash -noout -in "$T/t/root.pem").0"
-  openssl verify -ignore_critical -purpose any -CApath "$T/store" -untrusted "$T/t/inter.pem" "$T/t/leaf.pem" >/dev/null 2>&1 \
-    && pass "CONTROL: the store makes the test chain verify" || bad "the store does not make the test chain verify"
+  # The control is the same store, reached the same way (SSL_CERT_DIR, no flag naming it). An openssl that does not
+  # read SSL_CERT_DIR (LibreSSL) cannot be fooled by the store, so the arm below proves nothing there and says so.
+  if SSL_CERT_DIR="$T/store" openssl verify -ignore_critical -purpose any -untrusted "$T/t/inter.pem" "$T/t/leaf.pem" >/dev/null 2>&1; then
+    pass "CONTROL: this openssl trusts the store through SSL_CERT_DIR, so the arm below is armed"; armed=1
+  else
+    echo "  NOTE  this openssl does not read SSL_CERT_DIR, so the trust-store arm below is not armed here (it is under OpenSSL 3 and later)"; armed=0
+  fi
   openssl cms -sign -binary -in "$T/sum.bin" -signer "$T/t/leaf.pem" -inkey "$T/t/leaf.key" -certfile "$T/t/inter.pem" -outform DER -out "$T/cmst.der" 2>/dev/null
   mkpkg "$T/ac.pkg" "$T/sum.bin" "$T/rsa.bin" "$T/cmst.der"
   toc "$T/ac.xml" "$T/t/leaf.pem" "$T/t/inter.pem" "$T/real/c3.pem"
   sed "s|<size>9216</size>|<size>$(wc -c < "$T/cmst.der" | tr -d ' ')</size>|" "$T/ac.xml" > "$T/ac2.xml"
   out="$(SSL_CERT_DIR="$T/store" check "$T/ac2.xml" "$TEAM" 0 "$T/ac.pkg")"
-  has "$out" "does NOT chain to Apple Root CA" && has "$out" "RC=1" && pass "a root in the machine's store is not trusted in place of Apple Root CA" || bad "trust store: $out"
+  has "$out" "does NOT chain to Apple Root CA" && has "$out" "RC=1" && pass "a root in the machine's store is not trusted in place of Apple Root CA$([ "$armed" = 1 ] || printf ' (not armed under this openssl)')" || bad "trust store: $out"
 else bad "could not make the test-root chain"; fi
 
 # 29. A sha256 checksum (32 bytes) is checked as sha256: the served certificates, the sha256 of the served
@@ -285,7 +290,7 @@ has "$out" "xar header could NOT be read" && has "$out" "RC=1" && pass "a table 
 # 31. A header that says it is not 28 bytes (here 27) refuses: the table of contents is read from byte 28.
 { printf 'xar!\000\033'; tail -c +7 "$T/r.pkg"; } > "$T/af.pkg"
 out="$(check "$REAL_TOC" "$TEAM" 0 "$T/af.pkg")"
-has "$out" "xar header could NOT be read" && has "$out" "RC=1" && pass "a header size other than 28 refuses" || bad "header size: $out"
+has "$out" "xar header is 27 bytes, not the 28 this check reads" && has "$out" "RC=1" && pass "a header size other than 28 refuses" || bad "header size: $out"
 
 echo ""
 if [ "$fail" = 0 ]; then echo "test-pkg-signer-9702: ALL PASS"; else echo "test-pkg-signer-9702: FAILURES above"; exit 1; fi
