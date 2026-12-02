@@ -338,6 +338,9 @@ enum Board {
         case notAnswering   // stopped answering while it was asked
         case skipped        // the person skipped it
         case saidNo
+        // kosmos#9670 item 6: a cloud computer refused this sign-in in a way only a fresh sign-in on this iPhone cures (a
+        // step-up, or no key it allowed: BoardClient.Phase.signInAgain / signInHere). Asking again cannot help.
+        case signInAgain
 
         // Settled rows are never asked again on this screen; Settings can ask them later.
         var settled: Bool { self != .waiting && self != .asking }
@@ -400,6 +403,7 @@ enum Board {
         case .notAnswering: return "Not answering, ask later"
         case .skipped: return "Skipped"
         case .saidNo: return "Said no"
+        case .signInAgain: return "Sign in again to use it"
         }
     }
     static func allowAskingLine(_ name: String) -> String { "Press Allow on \(name)." }
@@ -438,7 +442,7 @@ enum Board {
         guard !rows.contains(where: { $0.state == .asking }) else { return false }
         switch row.state {
         case .waiting, .notAnswering, .skipped, .saidNo: return true
-        case .asking, .allowed, .offline: return false
+        case .asking, .allowed, .offline, .signInAgain: return false
         }
     }
 
@@ -451,6 +455,7 @@ enum Board {
         case .offline: return "Offline"
         case .notAnswering: return "Not answering"
         case .saidNo: return "Said no"
+        case .signInAgain: return "Sign in again to use it"
         }
     }
     static let settingsAllowFooter = "Each computer decides for itself whether this iPhone may reach it. Ask shows the request on that computer: press Allow there if it shows the same code."
