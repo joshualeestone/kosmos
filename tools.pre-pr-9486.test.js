@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const cp = require('node:child_process');
-const { guards, moduleName, choose, readersOf, MAX_REQUIRERS } = require('./tools/pre-pr-tests');
+const { guards, moduleName, choose, readersOf, MAX_REQUIRERS, MAX_READERS } = require('./tools/pre-pr-tests');
 
 const LIST = guards(fs.readFileSync(path.join(__dirname, 'tools', 'pre-pr-guards.txt'), 'utf8'));
 
@@ -110,7 +110,8 @@ test('#9657: a test naming a changed file outside engine/tools is chosen; a long
 test('#9657: a short or dotless file name is not matched by text (it is a word in too many tests)', () => {
   const text = { 'a.test.js': "'main.go' 'Makefile' 'x.sh'" };
   for (const f of ['main.go', 'Makefile', 'tools/x.sh']) assert.deepEqual(readersOf(f, new Set(['a.test.js']), ['a.test.js'], (t) => text[t]), [], f);
-  assert.deepEqual(readersOf('ios/Kosmos/main.swift', new Set(['a.test.js']), ['a.test.js'], () => "'main.swift'"), ['a.test.js'], 'CONTROL: 8 characters with a dot is matched');
+  assert.deepEqual(readersOf('ios/Kosmos/abcd.efg', new Set(['a.test.js']), ['a.test.js'], () => "'abcd.efg'"), ['a.test.js'], 'CONTROL: 8 characters with a dot is matched');
+  assert.deepEqual(readersOf('ios/Kosmos/abc.efg', new Set(['a.test.js']), ['a.test.js'], () => "'abc.efg'"), [], '7 characters is not');
 });
 
 test('#9657: over the limit, the tests that name a file are left to CI AND each is named in the notes', () => {
@@ -119,7 +120,7 @@ test('#9657: over the limit, the tests that name a file are left to CI AND each 
   assert.deepEqual(r.files, []);
   const left = r.notes.find((n) => /LEFT TO CI/.test(n));
   assert.ok(left, r.notes.join('\n'));
-  assert.match(left, new RegExp('^server\\.js: LEFT TO CI \\(over the limit of ' + MAX_REQUIRERS + ', or a page test that starts something\\), ' + many.length + ' tests: '));
+  assert.match(left, new RegExp('^server\\.js: LEFT TO CI \\(over a limit, ' + MAX_REQUIRERS + ' a file or ' + MAX_READERS + ' named in all, or a page test that starts something\\), ' + many.length + ' tests: '));
   for (const t of many) assert.ok(left.split(' ').includes(t), t + ' is named');
   const at = choose({ changed: ['server.js'], tests: many.slice(0, MAX_REQUIRERS), guardList: [], read: () => "spawn('server.js')" });
   assert.equal(at.files.length, MAX_REQUIRERS, 'CONTROL: at the limit they run');
@@ -137,11 +138,12 @@ test('#9657: the require() limit names what it leaves too, but not a test chosen
 test('#9657: on this repository, the two files behind the 12-01 reds choose the tests that went red', () => {
   const ROOT = __dirname;
   const { allTests } = require('./tools/pre-pr-tests');
+  const tracked = cp.execFileSync('git', ['-C', ROOT, 'ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
   const tests = allTests(ROOT);
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   for (const [file, red] of [['ios/Kosmos/KosmosApp.swift', 'ios.fresh-install-9471.test.js'], ['install/kosmos-report-hook.sh', 'report-hook-shapeguard-9001.test.js']]) {
     assert.ok(tests.includes(red), 'CONTROL: ' + red + ' exists');
-    assert.ok(choose({ changed: [file], tests, guardList: [], read }).files.includes(red), file + ' chooses ' + red);
+    assert.ok(choose({ changed: [file], tests, guardList: [], read, tracked }).files.includes(red), file + ' chooses ' + red);
   }
 });
 
@@ -171,4 +173,24 @@ test('#9657 review 1: a name that ends a sentence still counts; a longer name th
   assert.deepEqual(r('// see KosmosApp.swift.'), ['a.test.js']);
   assert.deepEqual(r("read('KosmosApp.swift')"), ['a.test.js']);
   for (const t of ["'KosmosApp.swift.bak'", "'KosmosApp.swiftx'", "'KosmosApp.swift-old'", "'MyKosmosApp.swift'"]) assert.deepEqual(r(t), [], t);
+});
+
+test('#9657 review 3: when another tracked file has the same name, a test must also name the folder', () => {
+  const text = { 'room.test.js': "path.join('ios', 'LogicTests', 'room', 'main.swift')", 'chat.test.js': "path.join('ios', 'LogicTests', 'chat', 'main.swift')" };
+  const go = (tracked) => choose({ changed: ['ios/LogicTests/room/main.swift'], tests: Object.keys(text), guardList: [], read: (f) => text[f], tracked }).files;
+  assert.deepEqual(go(['ios/LogicTests/room/main.swift', 'ios/LogicTests/chat/main.swift']), ['room.test.js']);
+  assert.deepEqual(go(['ios/LogicTests/room/main.swift']), ['chat.test.js', 'room.test.js'], 'CONTROL: a name only one file has needs no folder');
+});
+
+test('#9657 review 3: rule 5 runs at most MAX_READERS tests in all, and names the rest as left', () => {
+  const per = MAX_REQUIRERS;   // each changed file is named by exactly the limit, so no file is over on its own
+  const n = Math.ceil(MAX_READERS / per) + 1;
+  const changed = Array.from({ length: n }, (_, i) => 'install/file' + i + '-long.sh');
+  const tests = []; const text = {};
+  changed.forEach((c, i) => { for (let j = 0; j < per; j++) { const t = 'f' + i + 't' + String(j).padStart(2, '0') + '.test.js'; tests.push(t); text[t] = "'" + path.basename(c) + "'"; } });
+  const r = choose({ changed, tests, guardList: [], read: (f) => text[f] });
+  assert.equal(r.files.length, MAX_READERS);
+  const named = r.notes.filter((x) => /LEFT TO CI/.test(x)).flatMap((x) => x.split(' tests: ')[1].split(' '));
+  assert.equal(named.length, tests.length - MAX_READERS, 'every test over the total is named');
+  assert.deepEqual([...new Set([...named, ...r.files])].sort(), [...tests].sort(), 'chosen plus named is every test');
 });
