@@ -41,10 +41,11 @@
 kosmos_failures_report_read() {
   local log="$1" repo="$2" out
   # Beside this file, not in $repo: the rerun's $repo can be a scratch tree (see the locale pin above).
-  out="$(node "$(dirname "${BASH_SOURCE[0]}")/failures-report-read.js" "$log.failures.json" "$repo" 2>&1)" || true
+  # stdout only: a node warning on stderr (NODE_OPTIONS, a deprecation) must not become a line of the verdict.
+  out="$(node "$(dirname "${BASH_SOURCE[0]}")/failures-report-read.js" "$log.failures.json" "$repo" 2>/dev/null)" || true
   case "$out" in
     "ok "*|"bad "*) printf '%s\n' "$out" ;;
-    *) printf 'bad the failures report could not be read (node said: %s)\n' "$(printf '%s' "$out" | head -1)" ;;
+    *) echo "bad the failures report could not be read (its reader printed no verdict)" ;;
   esac
   return 0
 }
