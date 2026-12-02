@@ -1,11 +1,11 @@
-# forcelist-9698: build 81 puts every phone on the New chat list once
+# forcelist-9698: the next build (82) puts every phone on the New chat list once
 
 Card: kosmos#9698. Angel, 2026-12-02. On main after #9645 and #9710 (#9697), both merged.
 
 ## Why
 
 Splinter's call (12-02 06:58), on Josh's 12-01 question of why the new list is not the default: the old list is being
-retired, so build 81 puts every phone on the New chat list once, whatever its switch says. Josh's phone read off after
+retired, so the next build (82; 81 is out) puts every phone on the New chat list once, whatever its switch says. Josh's phone read off after
 updating to 79, and #9645 alone keeps a stored off.
 
 ## Finished looks like
@@ -18,7 +18,7 @@ updating to 79, and #9645 alone keeps a stored off.
   control: a second launch does nothing.
 - ios.fresh-install-9471.test.js reads the init's whole first statement (control: the call moved outside
   FreshInstall.run() fails it).
-- The board's chat-open counts for 81 show new-list opens from Josh's phone from its first open (read after release).
+- The board's chat-open counts for 82 show new-list opens from Josh's phone from its first open (read after release).
 
 ## Decided
 
@@ -36,5 +36,5 @@ That overriding a deliberate off on every phone is wanted: it rests on Splinter'
 on a ruling from Josh himself. Reversible (a later build can stop forcing), and in policy on a beta with no users.
 
 Also: a run that began before the first unlock (a push launch) keeps the stored off for that whole run and flips at the
-next cold launch, so the 81 count can miss a first open or two without the fix having failed. And the marker and the
+next cold launch, so the 82 count can miss a first open or two without the fix having failed. And the marker and the
 switch share storage: a wipe that took the marker but kept a stored off would force on once more, the intended state.

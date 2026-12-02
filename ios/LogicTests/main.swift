@@ -7353,7 +7353,7 @@ do {
     }
 }
 
-// kosmos#9698 (build 81): every phone is put on the New chat list once, whatever its switch says; a later off is kept.
+// kosmos#9698: every phone is put on the New chat list once, whatever its switch says; a later off is kept.
 do {
     let suite = "kosmos-logic-9698"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
     let key = "kosmos.chat.uikitlist"
