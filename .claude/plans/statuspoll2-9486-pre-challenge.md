@@ -2,8 +2,8 @@
 pre_challenge: true
 method: challenge-loop
 branch: statuspoll2-9486
-diff_hash: 07a2dc1f51429d7d8457e2a0cd0f3f91cdfe12a2b3ff4e600b240fa240a30470
-validation: passed
+diff_hash: a7e126d4adac900591e8215543fcab60545197540457c486393a96152534a20c
+validation: passed (test:pre-pr on the rebase onto 6c77cf93eb: 1232 pass, 0 fail, rc 0, 2026-12-02 07:50 CST)
 subdir_audit: passed
 timestamp: 2026-12-02T11:02:54Z
 iterations: 2
