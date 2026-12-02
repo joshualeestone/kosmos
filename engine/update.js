@@ -482,9 +482,9 @@ function sweepOldBuilds(o = {}) {
    child as the start sweep (`--measure`), never on the board's thread. */
 const OLD_BUILDS_TTL = 10 * 60 * 1000;
 const RESULT_PREFIX = 'old builds result: ';   // the child's last line (win32oldbuilds.js RESULT_PREFIX)
-let oldBuilds = { at: 0, measuring: false, removing: null, answer: null, last: null };
+let oldBuilds = { at: 0, key: null, measuring: false, removing: null, answer: null, last: null };
 let oldBuildsChildFn = null;   // tests inject (mode, params, done(stdout)); production starts win32oldbuilds.js
-function setOldBuildsChildForTests(f) { oldBuildsChildFn = typeof f === 'function' ? f : null; oldBuilds = { at: 0, measuring: false, removing: null, answer: null, last: null }; }
+function setOldBuildsChildForTests(f) { oldBuildsChildFn = typeof f === 'function' ? f : null; oldBuilds = { at: 0, key: null, measuring: false, removing: null, answer: null, last: null }; }
 function oldBuildsChild(mode, params, done) {
   if (oldBuildsChildFn) return oldBuildsChildFn(mode, params, done);
   if (require('./live-execution').inTestRun()) throw new Error('not from a test (the child seam is the test path)');
@@ -504,9 +504,14 @@ function oldBuildsState(o = {}) {
     /* An update in flight hides the row (the folders are about to change), as does anything that refuses the sweep. */
     return null;
   }
+  /* Review 1: the answer belongs to the install as it was measured. An update or rollback since (another version in
+     use, another copy kept) makes it wrong at once, not in ten minutes: it is dropped, and the row hides until measured. */
+  const key = !g.skipped ? g.params.installed + '|' + ((g.kept && g.kept.version) || '') : oldBuilds.key;
+  if (!g.skipped && key !== oldBuilds.key && !oldBuilds.measuring && !oldBuilds.removing) { oldBuilds.answer = null; oldBuilds.at = 0; }
   const stale = Date.now() - oldBuilds.at > OLD_BUILDS_TTL || o.fresh;
   if (!g.skipped && stale && !oldBuilds.measuring && !oldBuilds.removing) {
     oldBuilds.measuring = true;
+    oldBuilds.key = key;
     const keptVersion = g.kept && g.kept.version;
     try {
       oldBuildsChild('--measure', g.params, (stdout) => {
@@ -532,13 +537,15 @@ function oldBuildsState(o = {}) {
 function removeOldBuilds(which, expect, o = {}) {
   if (which !== 'old' && which !== 'rollback') return { refused: 'Kosmos did not understand which builds to remove.' };
   if (oldBuilds.removing || oldBuilds.measuring) return { refused: 'Kosmos is still looking at its old versions. Try again in a moment.' };
+  /* Review 1: a refused press means the row the person saw was wrong; the next read measures again. */
+  const refuse = (sentence) => { oldBuilds.at = 0; return { refused: sentence }; };
   const g = oldBuildsParams(o);
-  if (g.skipped) return { refused: 'Kosmos cannot remove its old versions right now (' + g.skipped + ').' };
+  if (g.skipped) return refuse('Kosmos cannot remove its old versions right now (' + g.skipped + ').');
   const params = { ...g.params };
   if (which === 'rollback') {
-    if (!g.kept || !g.kept.dir || !g.kept.version) return { refused: 'There is no copy kept for Roll back any more.' };
+    if (!g.kept || !g.kept.dir || !g.kept.version) return refuse('There is no copy kept for Roll back any more.');
     if (typeof expect !== 'string' || g.kept.version !== expect) {
-      return { refused: 'The copy kept for Roll back is now ' + g.kept.version + ', not ' + expect + ', so nothing was removed.' };
+      return refuse('The copy kept for Roll back is now ' + g.kept.version + ', not ' + expect + ', so nothing was removed.');
     }
     params.only = [path.basename(g.kept.dir)];
     params.keep = null;
@@ -553,8 +560,12 @@ function removeOldBuilds(which, expect, o = {}) {
     let r = null;
     const tail = lines.filter((l) => l.startsWith(RESULT_PREFIX)).pop();
     try { r = tail ? JSON.parse(tail.slice(RESULT_PREFIX.length)) : null; } catch { r = null; }
+    /* Review 1: `aside` counts folders renamed aside and not wholly removed: no longer a previous-*, so (for the rollback
+       copy) Roll back is already gone, and the next start finishes them. */
+    const left = Array.isArray(r && r.left) ? r.left : [];
     oldBuilds.last = r && Array.isArray(r.removed) ? { which, removed: r.removed.length, held: (r.held || []).length,
-      left: (r.left || []).length, finished: !err } : { which, removed: 0, held: 0, left: 0, finished: false };
+      aside: left.filter((x) => x && x.aside).length, left: left.length, finished: !err }
+      : { which, removed: 0, held: 0, aside: 0, left: 0, finished: false };
     oldBuilds.removing = null;
     oldBuilds.at = 0;   // measure again: the number shown must follow the folders
   };

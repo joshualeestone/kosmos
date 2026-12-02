@@ -216,7 +216,7 @@ function sweep(work, o = {}) {
     log(`old build ${name}: ${describe(r)}`);
     if (r.removed || r.gone) { if (r.removed) out.removed.push(name); }
     else if (r.held) out.held.push({ name, file: r.file });
-    else out.left.push({ name, because: r.because });
+    else out.left.push(r.leftover ? { name, because: r.because, aside: true } : { name, because: r.because });   // slice 2: set aside, not wholly removed
   }
   return out;
 }

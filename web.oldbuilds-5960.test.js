@@ -15,7 +15,7 @@ const page = require('./test-support/page');
 
 const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
-const FNS = ['machineSize', 'oldBuildsSay', 'oldBuildsOutcome', 'paintOldBuilds', 'loadOldBuilds', 'oldBuildsPress', 'oldBuildsOldClick', 'oldBuildsKeptClick'];
+const FNS = ['machineSize', 'oldBuildsSay', 'oldBuildsOutcome', 'paintOldBuilds', 'loadOldBuilds', 'oldBuildsPress', 'oldBuildsOldClick', 'oldBuildsArmedLabel', 'oldBuildsDisarm', 'oldBuildsKeptClick'];
 
 function el(extra) {
   const classes = new Set();
@@ -36,11 +36,14 @@ function harness(answers, post = { status: 200, body: { ok: true } }) {
     return { ok: true, json: async () => ({ state: a }) };
   };
   const doc = { getElementById: (id) => els[id] || null };
+  /* The poller's two-second wait runs at once; any other timer (the arming's ten seconds) waits for the test to fire it. */
+  const timers = [];
+  const setTimeout = (f, ms) => { if (ms === 2000) f(); else timers.push({ f, ms }); };
   // eslint-disable-next-line no-new-func
   const api = new Function('document', 'fetch', 'setTimeout',
-    'let OLD_BUILDS_GEN = 0; let OLD_BUILDS_WAS_REMOVING = null;\n' + page.liftAll(SCRIPT, FNS)
-    + '\nreturn { ' + FNS.join(', ') + ' };')(doc, fetch, (f) => f());
-  return { els, calls, api };
+    'let OLD_BUILDS_GEN = 0; let OLD_BUILDS_WAS_REMOVING = null; let OLD_BUILDS_ARMS = 0;\n' + page.liftAll(SCRIPT, FNS)
+    + '\nreturn { ' + FNS.join(', ') + ' };')(doc, fetch, setTimeout);
+  return { els, calls, api, timers };
 }
 const GB = 1024 * 1024 * 1024;
 
@@ -58,6 +61,9 @@ test('the row says what old builds use, and hides when there is nothing (or no a
   assert.equal(els['upd-keptbuild-remove'].textContent, 'Remove it');
   api.paintOldBuilds({ old: { count: 1, bytes: 400 * 1048576 }, rollback: null, removing: 'old' });
   assert.equal(els['upd-oldbuilds-line'].textContent, 'An older version of Kosmos uses 400 MB on this computer.');
+  api.paintOldBuilds({ old: { count: 1, bytes: 400 * 1048576 }, rollback: null });
+  assert.equal(els['upd-oldbuilds-remove'].textContent, 'Remove the older version', 'one old build\'s press reads like the rollback copy\'s');
+  api.paintOldBuilds({ old: { count: 1, bytes: 400 * 1048576 }, rollback: null, removing: 'old' });
   assert.equal(els['upd-oldbuilds-remove'].disabled, true, 'a press was offered while a removal runs');
   assert.equal(els['upd-oldbuilds-remove'].textContent, 'Removing…');
   assert.equal(els['upd-keptbuild-row'].hidden, true);
@@ -69,7 +75,7 @@ test('the rollback copy\'s press arms first, then removes exactly the version it
   const btn = els['upd-keptbuild-remove'];
   api.oldBuildsKeptClick({ currentTarget: btn });
   assert.equal(calls.length, 0, 'the first press removed something');
-  assert.equal(btn.textContent, 'Remove it? Roll back goes too');
+  assert.equal(btn.textContent, 'Remove it? Roll back to 0.8.39 goes too');
   assert.ok(btn.classList.has('armed'));
   await api.oldBuildsKeptClick({ currentTarget: btn });
   const post = calls.find((c) => c.url === '/api/update/old-builds/remove');
@@ -113,4 +119,36 @@ test('the outcome sentences', () => {
   assert.match(api.oldBuildsOutcome({ which: 'old', removed: 0, held: 0, finished: true }), /^Nothing could be removed\./);
   assert.match(api.oldBuildsOutcome({ which: 'old', removed: 0, held: 0, finished: false }), /could not finish/);
   for (const s of [api.oldBuildsOutcome({ which: 'rollback', removed: 1, held: 0, finished: true })]) assert.doesNotMatch(s, /—/);
+});
+
+test('review 1: the arming lasts ten seconds; a press after it arms again instead of removing', async () => {
+  const { els, calls, api, timers } = harness([{ old: null, rollback: { version: '0.8.39', bytes: 1 } }]);
+  api.paintOldBuilds({ old: null, rollback: { version: '0.8.39', bytes: 1 } });
+  const btn = els['upd-keptbuild-remove'];
+  api.oldBuildsKeptClick({ currentTarget: btn });
+  assert.equal(timers.length, 1); assert.equal(timers[0].ms, 10000);
+  timers[0].f();
+  assert.equal(btn.dataset.armed, undefined, 'the arming outlived its ten seconds');
+  assert.equal(btn.textContent, 'Remove it');
+  api.oldBuildsKeptClick({ currentTarget: btn });
+  assert.equal(calls.length, 0, 'a press after the arming lapsed removed the copy');
+  assert.ok(btn.dataset.armed, 'the press after the lapse did not arm again');
+  /* An earlier arming's timer never ends a later arming; the later one's own timer does. */
+  timers[0].f();
+  assert.ok(btn.dataset.armed, 'an earlier arming\'s timer ended a later one');
+  timers[1].f();
+  assert.equal(btn.dataset.armed, undefined, 'CONTROL: the arming\'s own timer did not end it');
+});
+
+test('review 1: a rollback copy set aside but not wholly removed takes Roll back with it, and says so', async () => {
+  const h = harness([{ removing: 'rollback', old: null, rollback: { version: '0.8.39', bytes: 1 } },
+    { removing: null, old: null, rollback: null, last: { which: 'rollback', removed: 0, held: 0, aside: 1, left: 1, finished: true } }]);
+  await h.api.oldBuildsPress({ which: 'rollback', expect: '0.8.39' });
+  assert.equal(h.els['upd-rollback'].hidden, true, 'Roll back still offered a copy that was set aside');
+  assert.match(h.els['upd-oldbuilds-msg'].textContent, /set aside, so Roll back is gone until the next update/);
+  const { api } = harness([]);
+  assert.equal(api.oldBuildsOutcome({ which: 'old', removed: 1, held: 0, aside: 1, finished: true }),
+    'Removed 1 older version. One more was set aside, and Kosmos finishes removing it when it next starts.');
+  assert.equal(api.oldBuildsOutcome({ which: 'old', removed: 0, held: 0, aside: 2, finished: true }),
+    '2 more were set aside, and Kosmos finishes removing them when it next starts.');
 });
