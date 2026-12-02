@@ -225,3 +225,21 @@ real --measure then answered. Three mutants of its own on the start sweep: red.
 - NIT recorded: if an update starts right after a removal ends, the outcome is said at the next Settings paint, not in
   the same poll (not lost: the engine keeps `last`).
 **Slice 2 converged at round 5.** Next: yarn test:pre-pr (queued-heavy), the hosted Windows run, the proof, the PR.
+
+### After the PR (#9668): Homer's reading of a real machine (12-01 19:59 CST, through Splinter)
+Homer's .kosmos-update held previous-0.8.33 with NO app\package.json (89 MB, last written 11-30, still there two
+updates later: the old H9's rmSync had emptied part of it), a whole previous-0.8.39 (the rollback copy), and the
+update's prepare-status.json and update-apply.log. Nothing ran from it.
+**What #9668 did with that, before this change:** safe but useless. The proof needs app\package.json, so the sweep
+left previous-0.8.33 forever and Settings never counted it. That is the card's own case, so it is fixed here:
+- oldBuildOf: a build whose app\package.json is GONE (lstat ENOENT) is a partly removed build, proved by everything
+  else (exact name, older than the build in use, a real folder, nothing but an update's entries, no links). A
+  package.json that is there and names anything else is refused, as before; one that cannot be looked at (EACCES and
+  the like) or read is refused too. keptPreviousBuild reads the same file, so such a folder is never offered for Roll
+  back; it is still lock-probed and renamed aside first.
+- measure counts it (`old.partial`), and Settings says "(1 partly removed by an earlier update)".
+- Arms in Homer's exact shape (sweep removes 0.8.33, keeps 0.8.39 and both files; Roll back never offers it, even with
+  no whole build left), and the refusals (a person's file, newer, wrong name, a package.json that is a folder, one that
+  cannot be looked at, one naming another program). Mutants: six, all red (one needed the EACCES arm first).
+**Weakest premise:** a folder of someone else's, named exactly previous-<older version> inside .kosmos-update, holding
+only entries named like a build's and no app\package.json, would now be removed. Nothing but an update writes there.
