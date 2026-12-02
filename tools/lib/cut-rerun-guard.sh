@@ -68,8 +68,8 @@ kosmos_failures_report_read() {
 # stage failed from the tally -- re-run the exact gate the cut ran (`yarn test`),
 # which reproduces a real red in ANY stage (node process-error, shell test, or the
 # browser-check gate) and dismisses only when the whole gate goes green. The coverage
-# mismatch fires before node with no tally at all and is caught by the empty-tally
-# abort above, so it never reaches here.
+# mismatch fires before node, so node writes no failures report and the guard aborts
+# on that (kosmos#9703), so it never reaches here.
 #
 # The SAME asymmetry the node path relies on holds: contention manufactures false
 # REDS, never false greens, so a single GREEN re-run proves the red was starvation.
@@ -150,7 +150,7 @@ kosmos_whole_suite_rerun_verdict() {
 # stdout, so the cut's log shows it re-ran and why (the card's acceptance).
 kosmos_isolation_rerun_verdict() {
   local log="$1" repo="$2" max="${3:-3}"
-  local line files file attempt rc dismissed fail_count report
+  local line files file attempt rc dismissed fail_count report first
 
   # COMPLETENESS, so an incomplete list cannot false-green. The whole safety of
   # dismissing rests on having found EVERY failure: a real regression missing from
@@ -159,8 +159,9 @@ kosmos_isolation_rerun_verdict() {
   # test:fail per failure, each naming its file), via kosmos_failures_report_read:
   #  - no report, or one that cannot prove every failure is a re-runnable .test.js
   #    file => cannot prove completeness => abort;
-  #  - node reported ZERO failing tests => the red is NOT an isolable node test
-  #    file. It is usually a post-node stage (the shell &&-chain, or the browser-
+  #  - no failing file named (no failing test, and no failing describe() suite,
+  #    whose file the report names though node's count leaves suites out) => the
+  #    red is NOT an isolable node test file. It is usually a post-node stage (the shell &&-chain, or the browser-
   #    check gate), but a count of 0 is NOT proof node passed -- node can exit
   #    non-zero with no failing test (a top-level unhandled rejection, a lingering
   #    handle), in which case the shell stage never ran. So do not guess the stage:
@@ -182,26 +183,20 @@ kosmos_isolation_rerun_verdict() {
   esac
   line="${report%%$'\n'*}"
   fail_count="${line#ok }"
-  if [ "$fail_count" -eq 0 ]; then
+  files=()
+  first=1   # the first line is the count line: skip it by position, not by its "ok " prefix, which a file name could share
+  while IFS= read -r line; do
+    if [ "$first" -eq 1 ]; then first=0; continue; fi
+    [ -n "$line" ] && files+=("$line")
+  done <<< "$report"
+  # No failing file named (the reader refuses a non-zero count with none): node failed no test and no suite.
+  if [ "${#files[@]}" -eq 0 ]; then
     # #2006 post-node extension: the red is not an isolable node test file (a
     # coverage mismatch has no report and aborted above). A count of 0 is not proof
     # node passed, so re-run the whole `yarn test` gate the cut ran: a green
     # reproduces nothing, proving the red was contention in whatever stage.
     # #5907: its own budget, not the file-by-file "$max" (see COST above); the callee checks it.
     if kosmos_whole_suite_rerun_verdict "$repo" "${KOSMOS_SUITE_RERUN_MAX:-1}"; then return 0; else return 1; fi
-  fi
-
-  files=()
-  rc=0   # the first line is the count line: skip it by position, not by its "ok " prefix, which a file name could share
-  while IFS= read -r line; do
-    if [ "$rc" -eq 0 ]; then rc=1; continue; fi
-    [ -n "$line" ] && files+=("$line")
-  done <<< "$report"
-
-  # The reader refuses a non-zero count with no file; kept here so this function never re-runs nothing and dismisses.
-  if [ "${#files[@]}" -eq 0 ]; then
-    echo "isolation-rerun: node reported $fail_count failing test(s) but no failing file could be named. Not dismissing; the cut aborts."
-    return 1
   fi
 
   echo "isolation-rerun: the suite was red on ${#files[@]} node test file(s) ($fail_count failing test(s)): ${files[*]}"

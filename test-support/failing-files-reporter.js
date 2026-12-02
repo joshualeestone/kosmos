@@ -5,12 +5,13 @@
 //
 // One JSON object, written when the event stream ends:
 //   {"complete": B, "fails": N, "files": [absolute paths, unique, sorted], "unattributed": K, "summary": S}
-// N counts every test:fail event except a failing todo test, which node does not count as a failure. K counts
-// failures that name no file: the guard cannot rerun those, so it aborts on any. S is the run's own root
-// test:summary counts ({failed, cancelled}), and B is true only once that summary arrived, so a run cut off
-// before node finished reads as incomplete. The guard (tools/lib/failures-report-read.js) aborts unless
-// N == failed + cancelled: node emits a test:fail for each cancelled test too, so a failure node counted
-// without an event to name its file cannot be waved through as contention.
+// N counts the failing TESTS: test:fail events of type test, minus failing todo tests, which node does not count.
+// FILES names the file of every failure, failing describe() suites included: a suite whose body or after hook
+// throws emits only a suite-type test:fail and node's summary counts it nowhere, so it must still be named, or a
+// red in that file could be dismissed beside a contended one. K counts failures that name no file: the guard
+// cannot rerun those, so it aborts on any. S is the run's root test:summary counts ({failed, cancelled}), and B
+// is true only once that summary arrived, so a run cut off before node finished reads as incomplete. The guard
+// (tools/lib/failures-report-read.js) aborts unless N == failed + cancelled.
 module.exports = async function* failingFilesReporter(source) {
   const files = new Set();
   let fails = 0;
@@ -24,7 +25,7 @@ module.exports = async function* failingFilesReporter(source) {
     }
     if (event.type !== 'test:fail') continue;
     if (data.todo !== undefined && data.todo !== false) continue;
-    fails += 1;
+    if (!(data.details && data.details.type === 'suite')) fails += 1;   // node's summary counts tests, not suites
     if (typeof data.file === 'string' && data.file !== '') files.add(data.file);
     else unattributed += 1;
   }
