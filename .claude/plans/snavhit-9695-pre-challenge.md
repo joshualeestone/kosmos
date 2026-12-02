@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: snavhit-9695
-diff_hash: 5cc46220f5eb151a065bcb5b62600c46f8883c8dcd074b53b19f598e92a35b5a
+diff_hash: 1cc81418e89835bafc8bd35239b48190d64956fa73aa86ec486a63748b57c022
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-02T16:01:18Z
@@ -21,6 +21,11 @@ Order note: step 1 converged at a80c3929be. Step 2 (the boot-cover wait, b527e04
 asked for once the hosted red named div#boot-cover) reopened the loop as iterations 5 to 11. Validation and the
 browser check ran through the machine queue on the final head 0327d031c6: pre-pr 520 tests, 0 fail; validation-log PASSED (hash 5cc46220f5eb); subdir audit rc 0; browser check
 (KOSMOS_BC_CI_ALLOWLIST=render-snav-head-4979) 158 PASS, 0 FAIL, 42 COVER lines, none SLOW.
+Rebased onto main afterwards (77 commits), at Splinter's ask, for a fresh merge ref after an unrelated CI red
+(engine/heavyjobs-9217.test.js). The added and removed lines are identical in all three files (compared per
+file); the diff hash moved only because main added a README row beside this branch's row, which changes the
+diff's context. Validation (hash 5cc46220f5eb) ran before the rebase; CI on the rebased head is the check of it
+against current main.
 
 ### Per-Iteration Breakdown
 
