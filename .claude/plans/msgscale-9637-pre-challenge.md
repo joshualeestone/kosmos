@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: msgscale-9637
-diff_hash: e9531642ce314fbbfd43552c842ee58bdec84aa633f049839931feb9f7ee1cea
+diff_hash: 7a1167fd436f594e47c9bf7cc931e775560ba5e3a28c71088a515ac7eab7e728
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-01T22:38:44Z
+timestamp: 2026-12-02T03:27:42Z
 iterations: 1
 converged: true
 ---
@@ -33,3 +33,6 @@ Final validation (6j): test:pre-pr on b29ac19166, on origin/main 62afbc0d24: 65 
 - F: remove the null-row guard: red (both tests)
 - G: remove the no-time skip: survives (equivalent except times before 1970)
 - Control: the new test on the parent commit's server.js: test 2 red (6012 reads of 501 row times), test 1 green as intended.
+
+Rebased onto main 2026-12-01 for Baron's 0.8.42 wave (files it changes moved on main); clean, no conflicts.
+Validation after the rebase: test:pre-pr on afb31cbd24: 487 tests, 486 pass, 0 fail (queued turn, rc=0). Proof refreshed 21:27 CST.
