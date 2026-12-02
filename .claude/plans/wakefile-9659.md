@@ -15,7 +15,8 @@ refused with the sentence for a forbidden place, even in an ordinary folder.
 - `probe` for `from: 'missing'`: nothing there yet is `{ met: false }` (never "removed", so it does not spend the
   wake); something there is judged NOW by its real path, as any watched file is: a link made there into a hidden folder
   or Library is refused ("Kosmos cannot watch that file any more"); an ordinary file fires "it was made".
-- The CLIs (Mac and Windows) only resolve the path to a full one; neither checks the file exists, so no CLI change.
+- The CLIs (Mac and Windows) only make the path a full one (the Mac CLI as `$PWD/<what was typed>`, untidied);
+  neither checks the file exists, so no CLI change.
 
 ## Rejected
 - Saying "that file does not exist" for every missing path: it would tell whether a path exists in a place the board
@@ -51,3 +52,15 @@ an existing #8669 behaviour, unchanged here.
   file there or not). Mutants for each of the three fixes are caught.
 - Not changed: a hard link made at the path is not a link to the board (it only runs stat; nothing is read). A file wake
   fires once, as #8669's do (the card's "again on later changes" describes the existing file wake, not a re-arm).
+
+## Review 2 (no blocker; two warnings fixed)
+- My review-1 claim "the CLIs already send that form" was wrong: the Mac CLI sends `$PWD/./notes.md` for ./notes.md,
+  which the strict check refused, and wakes stored under #8669 in that form would have been skipped by pending/owed.
+  Now `prepare` tidies the path by its TEXT (path.resolve) before any disk read and stores the tidied path; a path
+  not absolute for this computer is refused (a drive letter off Windows); `wakeProblem` keeps #8669's shape rule, so
+  stored wakes stay readable. A `..` through a hidden folder is resolved as text and never looked at: the same answer
+  whether that folder exists or not (tested).
+- A waiting file's folder removed (in an allowed place): "the folder is not there just now", still waiting. A refused
+  read: the read-permission sentence. At appearance the real path is lstat'ed, so a link swapped in reads as not a file.
+- Symlink tests skip on Windows (rights). Mutants for the tidy, the absolute check and the missing-folder words are
+  each caught.

@@ -159,10 +159,6 @@ function wakeProblem(w) {
   if (w.kind === 'branch') return repoProblem(w.repo) || branchProblem(w.branch) || (typeof w.from === 'string' && SHA_RE.test(w.from) ? null : 'the branch\'s commit could not be read');
   if (w.kind === 'file') {
     if (typeof w.path !== 'string' || !(w.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(w.path)) || w.path.length > 1024 || /[\u0000-\u001f\u007f]/.test(w.path)) return 'say the file as its full path';
-    /* kosmos#9659 review 1: a full path for THIS computer, already in its plain form: no `.` or `..` part, no trailing
-       separator, and a drive letter only on Windows. A `..` walked through a hidden folder or Library would otherwise
-       answer differently by whether that folder exists. The CLIs send this form already. */
-    { const P = require('node:path'); if (!P.isAbsolute(w.path) || P.normalize(w.path) !== w.path || (w.path.length > 1 && /[\\/]$/.test(w.path))) return 'say the file as its full path'; }
     if (typeof w.from !== 'string' || !(PRINT_RE.test(w.from) || /^stat:\d+:\d+(?:\.\d+)?$/.test(w.from) || w.from === 'missing')) return 'the file could not be fingerprinted';   // 'missing': not made yet (#9659)
     return null;
   }
@@ -318,7 +314,15 @@ async function prepare(ask, deps = {}) {
       return { wake: { kind: 'branch', repo: t.repo, branch: t.branch, from: r.sha } };
     }
     if (k === 'file') {
-      const p = typeof ask.file === 'string' ? ask.file : '';
+      /* kosmos#9659 reviews 1 and 2: a full path for THIS computer (a drive letter only on Windows), tidied by its TEXT
+         before anything reads the disk: `.` and `..` parts and a trailing separator go, so `..` walked through a hidden
+         folder or Library is never looked at (no answer can say whether such a folder exists), and the Mac CLI's
+         `$PWD/./notes.md` works as it did. The tidied path is what is stored. Stored wakes keep #8669's shape rule. */
+      const P = require('node:path');
+      const raw = typeof ask.file === 'string' ? ask.file : '';
+      if (raw && /[\u0000-\u001f\u007f]/.test(raw)) { const bad = wakeProblem({ kind: 'file', path: raw, from: 'stat:0:0' }); if (bad) return { problem: bad }; }
+      if (raw && !P.isAbsolute(raw)) return { problem: 'say the file as its full path' };
+      const p = raw ? P.resolve(raw) : '';
       const shape = wakeProblem({ kind: 'file', path: p, from: 'stat:0:0' });
       if (shape) return { problem: shape };
       /* The board reads the file, so it watches only files it should: an ordinary file in the person's home folder,
@@ -388,14 +392,19 @@ async function probe(w, deps = {}, key = '', seen = new Map()) {
            into a forbidden place); otherwise the same words as a forbidden file found there, so the answer does not say
            whether anything exists behind that link. */
         try { fs.lstatSync(w.path); } catch (e) {
+          if (e && (e.code === 'EPERM' || e.code === 'EACCES')) return { met: false, problem: 'this Mac has not let Kosmos read that file' };
           if (!e || e.code !== 'ENOENT') return cannotNow;
-          return waitingFor(w.path, deps).waiting ? { met: false } : cannotNow;
+          const still = waitingFor(w.path, deps);
+          if (still.waiting) return { met: false };
+          // Review 2: its folder is gone, in a place the board may look (nothing to hide): still waiting, said plainly.
+          return still.noFolder ? { met: false, problem: 'the folder is not there just now' } : cannotNow;
         }
         const made = fileAllowed(w.path, deps);
         if (made.denied) return { met: false, problem: 'this Mac has not let Kosmos read that file' };
         if (!made.real) return cannotNow;
         let st;
-        try { st = fs.statSync(made.real); } catch { return { met: false, problem: 'the file cannot be read' }; }
+        // Review 2: lstat, not stat: a real path never ends in a link, so a link swapped in after the check is "not a file".
+        try { st = fs.lstatSync(made.real); } catch { return { met: false, problem: 'the file cannot be read' }; }
         return st.isFile() ? { met: true, words: 'it was made' } : { met: false, problem: 'that is not a file' };
       }
       // The path is checked again on every look: a link set up after the wake must not point the board elsewhere.

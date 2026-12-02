@@ -61,13 +61,13 @@ test('#9659 case 2: a missing folder is said plainly; a disallowed place keeps t
   ]) assert.equal((await taskwake.prepare({ file: p }, IN)).problem, CANNOT, p);
 });
 
-test('#9659 case 3: the folder is judged by its real path: a link to a hidden folder is refused', async () => {
+test('#9659 case 3: the folder is judged by its real path: a link to a hidden folder is refused', { skip: process.platform === 'win32' && 'symlinks need rights on Windows' }, async () => {
   const hidden = mkdir('.vault');
   fs.symlinkSync(hidden, nodePath.join(HOME, 'Vault'));
   assert.equal((await taskwake.prepare({ file: nodePath.join(HOME, 'Vault', 'new.md') }, IN)).problem, CANNOT);
 });
 
-test('#9659: a link to a forbidden place made at the path later is refused when it appears', async () => {
+test('#9659: a link to a forbidden place made at the path later is refused when it appears', { skip: process.platform === 'win32' && 'symlinks need rights on Windows' }, async () => {
   const dir = mkdir('Inbox');
   const f = nodePath.join(dir, 'later.txt');
   const r = await taskwake.prepare({ file: f }, IN);
@@ -81,19 +81,42 @@ test('#9659: a link to a forbidden place made at the path later is refused when 
   assert.deepEqual(await taskwake.probe(r.wake, IN, 'k2'), { met: true, words: 'it was made' });
 });
 
-test('#9659 review 1: a `..` through a hidden folder or Library answers the same whether that folder exists or not', async () => {
+test('#9659 reviews 1 and 2: a path is tidied by its text, so `..` through a hidden folder answers the same either way', async () => {
   mkdir('.ssh', 'sub'); mkdir('work');
-  const FULL = 'say the file as its full path';
+  const want = nodePath.join(HOME, 'work', 'new.md');
   for (const p of [
     nodePath.join(HOME, '.ssh', 'sub') + '/../../work/new.md',     // .ssh/sub exists
-    nodePath.join(HOME, '.ssh', 'nosub') + '/../../work/new.md',   // .ssh/nosub does not
+    nodePath.join(HOME, '.ssh', 'nosub') + '/../../work/new.md',   // .ssh/nosub does not: the same answer
     nodePath.join(HOME, 'work', 'x') + '/../new.md',               // (path.join would tidy the .. away)
-    nodePath.join(HOME, 'work') + '/./new.md',
-    nodePath.join(HOME, 'work', 'new.md') + '/',                    // a trailing separator: could never fire
-  ]) assert.equal((await taskwake.prepare({ file: p }, IN)).problem, FULL, p);
+    nodePath.join(HOME, 'work') + '/./new.md',                     // what the Mac CLI sends for ./new.md
+    want + '/',                                                    // a trailing separator
+  ]) {
+    const r = await taskwake.prepare({ file: p }, IN);
+    assert.ok(r.wake, p + ' ' + JSON.stringify(r));
+    assert.equal(r.wake.path, want, 'stored tidied: ' + p);
+    assert.equal(r.wake.from, 'missing');
+  }
 });
 
-test('#9659 review 1: a link to nothing on the way, or a forbidden folder with several missing names, is the one refusal', async () => {
+test('#9659 review 2: a drive-letter path is refused off Windows; a wake stored with an untidy path stays readable', { skip: process.platform === 'win32' && 'a drive letter is a full path there' }, async () => {
+  assert.equal((await taskwake.prepare({ file: 'C:/new.md' }, IN)).problem, 'say the file as its full path');
+  assert.equal(taskwake.wakeProblem({ kind: 'file', path: nodePath.join(HOME, 'proj') + '/./notes.md', from: 'stat:1:1' }), null, 'a #8669 wake stored as the CLI sent it is not dropped');
+});
+
+test('#9659 review 2: a waiting file\'s folder removed and made again: said plainly, still waiting, then fires', async () => {
+  const dir = mkdir('Gone', 'Inner');
+  const f = nodePath.join(dir, 'g.txt');
+  const r = await taskwake.prepare({ file: f }, IN);
+  assert.equal(r.wake.from, 'missing');
+  fs.rmSync(dir, { recursive: true });
+  assert.deepEqual(await taskwake.probe(r.wake, IN, 'k4'), { met: false, problem: 'the folder is not there just now' });
+  fs.mkdirSync(dir);
+  assert.deepEqual(await taskwake.probe(r.wake, IN, 'k4'), { met: false });
+  fs.writeFileSync(f, 'x');
+  assert.deepEqual(await taskwake.probe(r.wake, IN, 'k4'), { met: true, words: 'it was made' });
+});
+
+test('#9659 review 1: a link to nothing on the way, or a forbidden folder with several missing names, is the one refusal', { skip: process.platform === 'win32' && 'symlinks need rights on Windows' }, async () => {
   mkdir('work2'); mkdir('.ssh2');
   fs.symlinkSync(nodePath.join(HOME, '.ssh2', 'nosub'), nodePath.join(HOME, 'work2', 'L2'));   // a link to nothing
   assert.equal((await taskwake.prepare({ file: nodePath.join(HOME, 'work2', 'L2', 'x.md') }, IN)).problem, CANNOT);
@@ -102,7 +125,7 @@ test('#9659 review 1: a link to nothing on the way, or a forbidden folder with s
   assert.equal((await taskwake.prepare({ file: nodePath.join(HOME, 'Vault2', 'Sub', 'new.md') }, IN)).problem, CANNOT);
 });
 
-test('#9659 review 1: a folder swapped for a link into a hidden folder after the wake is set answers the same either way', async () => {
+test('#9659 review 1: a folder swapped for a link into a hidden folder after the wake is set answers the same either way', { skip: process.platform === 'win32' && 'symlinks need rights on Windows' }, async () => {
   const f = nodePath.join(mkdir('swap', 'f'), 'x.txt');
   const r = await taskwake.prepare({ file: f }, IN);
   assert.equal(r.wake.from, 'missing');
