@@ -37,6 +37,25 @@ else bad "parity control: the mutation did not apply or was not seen"; fi
 grep -q '^# kosmos#6831: the cut reached its end' tools/release.sh && grep -q '^step "== 9\. verify what is SERVED' tools/release.sh \
   && ok "parity: release.sh still has both markers the block is cut at" || bad "parity: a marker the block is cut at is gone from release.sh"
 
+# ---- the names steps 9-11 read and do not set are all checked before the block runs ----------------------
+# Derived from the block, so a release.sh change that makes the block read a new name reds here until the
+# rerun sets it and lists it in RERUN_BLOCK_NEEDS (or RERUN_BLOCK_MAY_BE_EMPTY).
+reads_not_sets() {   # <block file>: the names it reads and never assigns (HOST is read only as ${HOST:-...})
+  local used set
+  used="$(grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$1" | sed 's/^\$[{]*//' | sort -u)"
+  set="$( { grep -oE '(^|[ ;(])(local )?[A-Za-z_][A-Za-z0-9_]*=' "$1" | sed -E 's/^[ ;(]//; s/^local //; s/=$//'
+            grep -oE 'local [a-z_ ]+' "$1" | tr ' ' '\n' | grep -v '^local$'
+            grep -oE 'for [A-Za-z_]+ in' "$1" | awk '{print $2}'; } | sort -u)"
+  comm -23 <(printf '%s\n' "$used") <(printf '%s\n' "$set") | grep -vx HOST
+}
+listed="$(sed -n 's/^RERUN_BLOCK_NEEDS="\(.*\)"$/\1/p; s/^RERUN_BLOCK_MAY_BE_EMPTY="\(.*\)"$/\1/p' tools/release-step8-rerun.sh | tr ' ' '\n')"
+missing="$(reads_not_sets "$T/b.rerun" | grep -vxF -f <(printf '%s\n' "$listed") || true)"
+[ -n "$listed" ] && [ -z "$missing" ] && ok "every name steps 9-11 read and do not set is checked before them ($(reads_not_sets "$T/b.rerun" | wc -l | tr -d ' ') names)" \
+  || bad "steps 9-11 read names the rerun does not check first: $(printf '%s' "$missing" | tr '\n' ' ')"
+{ cat "$T/b.rerun"; echo 'echo "$SOME_NEW_INPUT"'; } > "$T/b.more"
+reads_not_sets "$T/b.more" | grep -vxF -f <(printf '%s\n' "$listed") | grep -qx SOME_NEW_INPUT \
+  && ok "needs control: a new name the block reads is seen as unchecked" || bad "needs control: a new name was not seen"
+
 # ---- shared pieces ----------------------------------------------------------------------------------------
 mkdir -p "$T/bin"
 cat > "$T/bin/curl" <<'EOS'
@@ -75,6 +94,7 @@ case "$1" in
   deploy)
     case "${VERCEL_MODE:-ok}" in
       fail) echo "Error: fetch failed"; exit 1 ;;
+      fail-promote) printf '%s  Kosmos.pkg\n' "$(printf '3%.0s' $(seq 64))" > "$FAKE_SERVED/dist/Kosmos.pkg.sha256"; echo "Error: fetch failed"; exit 1 ;;
       ok) rm -rf "$FAKE_SERVED" && cp -R "$PWD" "$FAKE_SERVED" && echo "https://fake.vercel.app"; exit 0 ;;
     esac ;;
 esac
@@ -110,6 +130,12 @@ fixture() {
   mkdir -p "$KEPT"; tar -czf "$KEPT/kosmos-$V-arm64.tar.gz" -C "$F/build" app
   SHA_K="$(sha_of "$KEPT/kosmos-$V-arm64.tar.gz")"
   printf '%s  kosmos-%s-arm64.tar.gz\n' "$SHA_K" "$V" > "$KEPT/kosmos-$V-arm64.tar.gz.sha256"
+  SHA_L=""
+  if [ "${WITH_LINUX:-0}" = 1 ]; then
+    printf 'linux build' > "$F/build/linux"; tar -czf "$KEPT/kosmos-$V-linux-x64.tar.gz" -C "$F/build" linux
+    SHA_L="$(sha_of "$KEPT/kosmos-$V-linux-x64.tar.gz")"
+    printf '%s  kosmos-%s-linux-x64.tar.gz\n' "$SHA_L" "$V" > "$KEPT/kosmos-$V-linux-x64.tar.gz.sha256"
+  fi
   git init -q --bare -b main "$F/origin.git"
   git init -q -b main "$SITE"; git -C "$SITE" remote add origin "$F/origin.git"
   mkdir -p "$SITE/dist" "$SITE/.vercel"
@@ -120,6 +146,7 @@ fixture() {
   printf '{"version":"%s","sha256":"%s","artifact":"kosmos-%s-arm64.tar.gz"}\n' "$V" "$SHA_K" "$V" > "$SITE/dist/latest-staging.json"
   printf '{"manifest":1,"version":"%s","sha256":"%s","app":{"commit":"%s","dirty":false}}\n' "$V" "$SHA_K" "$APP" > "$SITE/dist/kosmos-$V-arm64.manifest.json"
   printf '<html></html>\n' > "$SITE/index.html"
+  [ -z "$SHA_L" ] || printf '{"version":"%s","sha256":"%s","artifact":"kosmos-%s-linux-x64.tar.gz"}\n' "$V" "$SHA_L" "$V" > "$SITE/dist/latest-linux-staging.json"
   pkg_triple "$SITE/dist" Kosmos.pkg "the download button's pkg" "$(printf 'b%.0s' $(seq 64))"
   pkg_triple "$SITE/dist" Kosmos-staging.pkg "the staging pkg" "$PKG_WANT"
   git -C "$SITE" add -A && git -C "$SITE" -c user.name=t -c user.email=t@t commit -qm "release $V" && git -C "$SITE" push -q origin main
@@ -130,7 +157,7 @@ fixture() {
 kept_state() { ( cd "$KEPT" && for f in *; do printf '%s %s\n' "$f" "$(sha_of "$f")"; done ) 2>/dev/null; }
 run() {   # runs the tool on the current fixture; prints its output to $F/out, returns its exit status
   PATH="$T/bin:$PATH" HOST=https://h KOSMOS_SITE="$SITE" KOSMOS_CUT_PROBE="$T/bin/no-cut" KOSMOS_RUN_MARKER_DIR="$F/markers" \
-    KOSMOS_DEPLOY_LANDED_TRIES=2 KOSMOS_DEPLOY_LANDED_WAIT_S=0 KOSMOS_VERCEL_TRIES=1 KOSMOS_LEFTOVERS_TRIES=1 \
+    KOSMOS_DEPLOY_LANDED_TRIES=2 KOSMOS_DEPLOY_LANDED_WAIT_S=0 KOSMOS_VERCEL_TRIES="${KOSMOS_VERCEL_TRIES:-1}" KOSMOS_VERCEL_RETRY_S="${KOSMOS_VERCEL_RETRY_S:-0}" KOSMOS_LEFTOVERS_TRIES=1 \
     KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy TMPDIR="$F" \
     bash "$K/tools/release-step8-rerun.sh" "$V" "${RUN_KEPT:-$KEPT}" --log "$LOG" > "$F/out" 2>&1
 }
@@ -193,7 +220,24 @@ refuses "the staging pkg was not built from this build's tree" "was not built fr
 fixture cutlive; before="$(kept_state)"; printf '#!/bin/bash\necho "4242 bash tools/release.sh 9.9.9"\nexit 0\n' > "$F/cut"; chmod +x "$F/cut"
 rc=0; PATH="$T/bin:$PATH" HOST=https://h KOSMOS_SITE="$SITE" KOSMOS_CUT_PROBE="$F/cut" KOSMOS_RUN_MARKER_DIR="$F/markers" \
   KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy TMPDIR="$F" bash "$K/tools/release-step8-rerun.sh" "$V" "$KEPT" --log "$LOG" > "$F/out" 2>&1 || rc=$?
-[ "$rc" != 0 ] && ! deployed && [ "$(kept_state)" = "$before" ] && ok "refuses: a cut is running on this machine" || bad "refuses: a running cut (rc=$rc); $(tail -2 "$F/out" | tr '\n' '|')"
+[ "$rc" != 0 ] && ! deployed && grep -q 'a cut is running on this Mac' "$F/out" && [ "$(kept_state)" = "$before" ] && ok "refuses: a cut is running on this machine" || bad "refuses: a running cut (rc=$rc); $(tail -2 "$F/out" | tr '\n' '|')"
+
+# ---- a Linux pair kept beside the Mac one ----------------------------------------------------------------
+WITH_LINUX=1 fixture linuxok; before="$(kept_state)"; run; rc=$?
+[ "$rc" = 3 ] && deployed && cmp -s "$F/served/dist/kosmos-$V-linux-x64.tar.gz" "$KEPT/kosmos-$V-linux-x64.tar.gz" \
+  && cmp -s "$SITE/dist/kosmos-$V-linux-x64.tar.gz" "$KEPT/kosmos-$V-linux-x64.tar.gz" && [ "$(kept_state)" = "$before" ] \
+  && ok "a Linux pair deploys with the Mac one, passes the Linux export check, and is copied into the site" || bad "Linux pair: rc=$rc; $(tail -3 "$F/out" | tr '\n' '|')"
+WITH_LINUX=1 fixture linuxhalf; rm "$KEPT/kosmos-$V-linux-x64.tar.gz.sha256"; before="$(kept_state)"
+refuses "half a Linux pair" "has kosmos-$V-linux-x64.tar.gz but not"
+WITH_LINUX=1 fixture linuxother; before="$(kept_state)"
+printf '{"version":"%s","sha256":"%s"}\n' "$V" "$(printf '4%.0s' $(seq 64))" > "$SITE/dist/latest-linux-staging.json"
+git -C "$SITE" -c user.name=t -c user.email=t@t commit -qam l && git -C "$SITE" push -q origin main
+refuses "the Linux pointer names another Linux build" "not the kept Linux one"
+# ---- a promote lands during a retry wait: the second try does not deploy ---------------------------------
+fixture promote; before="$(kept_state)"; rc=0
+VERCEL_MODE=fail-promote KOSMOS_VERCEL_TRIES=2 KOSMOS_VERCEL_RETRY_S=0 run || rc=$?
+[ "$rc" = 1 ] && [ "$(grep -c '^deploy' "$VERCEL_CALLS")" = 1 ] && grep -q 'Kosmos.pkg is now' "$F/out" && [ "$(kept_state)" = "$before" ] \
+  && ok "refuses: a promote moved the Download pkg between tries (one deploy attempt, no second)" || bad "promote between tries: rc=$rc tries=$(grep -c '^deploy' "$VERCEL_CALLS"); $(grep -v '^ ' "$F/out" | tail -2 | tr '\n' '|')"
 
 # ---- already served: no deploy, straight on to verification ---------------------------------------------
 fixture late; cp "$KEPT/kosmos-$V-arm64.tar.gz" "$KEPT/kosmos-$V-arm64.tar.gz.sha256" "$F/served/dist/"; run; rc=$?
