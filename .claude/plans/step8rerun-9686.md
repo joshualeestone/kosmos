@@ -14,13 +14,15 @@ A new tool, `tools/release-step8-rerun.sh <V> <kept folder> --log <the failed cu
 the kept build is the one the failed cut tested and that the site still points at it, deploys it with
 the same checks step 8 runs, and then runs steps 9 onward.
 
-**It calls the same library functions step 8 and 9 call; it copies none of them.** The ~400 lines of
-step 8 to 11 in release.sh are glue around functions in tools/lib (site_deploy_export,
-site_vercel_deploy, site_deploy_landed, site_deploy_serves_this_build, release_leftovers_guard_deploy,
-pkg_triple_check, release_bundle_matches_tree, kosmos_setup_floor_tree_ok, ...) and scripts
-(verify-served.sh, verify-manifest.sh, kosmos-artifact-check.sh, restart-local-board.sh,
-refresh-local-cli.sh). A parity test lists every check release.sh's steps 8 to 11 run and fails if
-the rerun neither runs it nor names it as deliberately skipped, so the two cannot drift silently.
+**Step 8's checks are the same library functions** (site_deploy_export, site_vercel_deploy,
+site_deploy_landed, site_deploy_serves_this_build, release_leftovers_guard_deploy, pkg_triple_check,
+pkg_upload_filter_excludes, kosmos_setup_floor_tree_ok, release_linux_export_ok,
+release_leftovers_mark_served), called with the kept build in place of the site checkout's copy.
+**Steps 9 to 11 are release.sh's own lines, copied byte for byte** between a BEGIN and an END marker:
+they define functions inline (9c's _pkg_served_check), so they cannot be called. The test extracts
+release.sh's block (from `step "== 9. verify what is SERVED` to the `_REL_FINISHED=1` comment) and
+fails when the two differ, with a control showing a one-character change is seen. So a change to
+release.sh's steps 9 to 11 reds until the copy follows it.
 
 **Rejected:**
 - A `release.sh` mode that skips steps 1b to 7b. The script is 2,466 lines of sequential state;
@@ -36,10 +38,13 @@ the rerun neither runs it nor names it as deliberately skipped, so the two canno
    kept, must verify the same way, or the run refuses.
 2. **The cut log** names this build: its step 8 line "(#5471 record) THIS cut's build is sha256 X" for
    `<V>` must equal the kept `.sha256`. Never deploy a build the suite did not test.
-3. **The site still points at it.** origin/main of the site, freshly fetched: the channel is the
-   pointer that names `<V>` (latest-staging.json for staging, latest.json for prod; neither or both
-   refuses), its sha is the kept one, and the committed manifest `dist/kosmos-<V>-arm64.manifest.json`
-   names the same sha, with a signature that verifies.
+3. **The site still points at it.** origin/main of the site, freshly fetched: latest-staging.json
+   names `<V>` and the kept sha; latest.json does NOT name `<V>` (a prod cut also rewrites the
+   unversioned download, which a rerun does not, so **staging cuts only**); the committed manifest
+   names the kept sha and an app commit; and latest-linux-staging.json agrees with whether a Linux pair
+   was kept. The manifest's SIGNATURE is checked at step 9d (verify-manifest.sh, KOSMOS_REQUIRE_SIG=1)
+   after the deploy, exactly as in a cut; before the deploy only its sha and app commit are read.
+6. **No cut running here** (kosmos_refuse_if_cut_live): it could be deploying this very site.
 4. **Not frozen** (pointer_freeze_fetch, as step 8).
 5. **Served already?** release_leftovers_guard_deploy: another build of `<V>` served refuses. This
    build served (a late landing, as 0.7.26) skips the deploy and goes to step 9.
@@ -57,24 +62,35 @@ the rerun neither runs it nor names it as deliberately skipped, so the two canno
 
 ## Steps 9 onward
 
-The frozen tree is `git archive` of the manifest's `app.commit` (it must be a commit in this repo),
-and the connector and native-app hashes come from the signed manifest, not from a build folder the
-trap deleted. Then 9 (verify-served.sh, prod pointer unchanged on staging), 9b, 9c (Kosmos.pkg
+The frozen tree is release_freeze at the manifest's `app.commit` (fetched if this checkout lacks it),
+removed on every exit. The connector, native-app and Secure Enclave sums are taken from the kept
+tarball the same way release.sh takes them from the one it built. Staging pkg: Kosmos-staging.pkg's
+inputs must be the frozen tree's before the deploy, since 9c would refuse otherwise. Then 9 (verify-served.sh, prod pointer unchanged on staging), 9b, 9c (Kosmos.pkg
 unchanged on staging), 9d, 9e, 10, 11, and the staging hand-off text.
 
 ## On failure (card item 5)
 
-Nothing is moved or deleted from the kept folder at any point: it is only read and copied.
+Nothing is moved or deleted from the kept folder at any point: it is only read and copied. The site
+checkout is only read until the build is seen served; then the served pair is copied into its dist/
+(docs/releasing.md asks for that after a late landing) and the version is marked served.
 
 ## Tests
 
-`tools/test-release-step8-rerun.sh`, hermetic: a fake site repo with a pushed pointer commit, a kept
-folder, a fake log, stubbed `vercel` and `curl`, a fake served host. Arms for every refusal (each with
-its passing control), a deploy that lands, a deploy that fails and leaves the kept folder whole, and a
-build already served (no deploy). The parity test as above.
+`tools/test-release-step8-rerun.sh` (in test:shell, 9 s): a fake site repo with a bare origin, a kept
+folder, a fake log, a `curl` on PATH serving a folder, a `vercel` on PATH that copies the export there,
+and a throwaway kosmos repo for the frozen tree. A test seam (KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy)
+stops after step 8 with exit 3, so it can never read as a finished release. 24 checks: parity and its
+control, the happy path (deployed, kept folder unchanged, pair copied, site clean), a failed deploy then
+a second run, 13 refusals each on a fresh fixture whose untouched twin is the happy arm, a late landing,
+and no frozen worktree left. Mutations measured: switching off the log check, the pair check, the
+staging-pkg check or the served check each reds its arm.
 
 ## Not covered
 
 - It is run by hand after a failed step 8, on the machine that ran the cut; it does not detect a
   failed cut by itself.
-- The whole flow cannot be run for real without a real failed cut. The tests drive it against a fake.
+- The whole flow cannot be run for real without a real failed cut. The tests drive step 8 against a
+  fake and pin steps 9 to 11 to release.sh's text; steps 9 to 11 themselves never run in the test.
+- **Weakest premise:** that origin/main's tip is the right commit to deploy. If someone pushes an
+  unrelated page change after the failed cut, the rerun deploys it too (the cut would have, at its next
+  deploy). The pointer, manifest and Linux checks only prove the release files still name this build.
