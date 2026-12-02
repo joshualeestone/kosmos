@@ -98,5 +98,14 @@ on a throwaway coordinator.
   the typed digits (round 3) left a dead code behind the moved sentence. The resend always clears them now, and the code
   field clears the error line only on a typed character, not when the app empties it; resendKeepsCode is gone. The
   sign-up code step offers the company sign-in link as sign-in's does. A test of an unreachable state is dropped.
+- Review round 6: the shared code field again clears the error on any edit by the person (a backspace to empty too);
+  only the app's own emptying on a resend (clearCodeKeepingError, flag set only on a real change) leaves it. A move
+  found on a resend says "type the new code we sent" (termsMovedResend), not "tap Continue". The relay comparison
+  reads kosmos-relay's origin/main signin.rs (not its working tree, weeks behind here) and names the commit, and also
+  checks signup_start still names terms_version.
+- Decided, round 6: on the company path from sign-up the box is ticked but not sent; the company's own sign-in then
+  asks for the terms on the web page. Rejected: hiding the box when a company is known (the app only learns it from
+  the start answer, after the tick). Weakest premise: a person sees the agreement twice; rare (a company address with
+  its own sign-in choosing sign-up).
 - Not yet: a UI test that drives the five sample screens (the moved-terms state included), and a model-level test of
   the error line across a resend. Said in the PR.

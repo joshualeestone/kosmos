@@ -403,6 +403,15 @@ final class SignInModel: ObservableObject {
     }
 
     /// Back to signing in, keeping the address typed.
+    /// Set while the app empties the code field itself, so the field's change handler leaves the error line alone.
+    var codeClearedByApp = false
+    /// Empties the code field without the error line going with it. Only a real change fires the handler, so the flag
+    /// is set only then; an already empty field would leave it set and swallow the person's next edit.
+    func clearCodeKeepingError() {
+        guard !code.isEmpty else { return }
+        codeClearedByApp = true; code = ""
+    }
+
     func backToSignIn() {
         attempt += 1; busy = false; code = ""; error = nil; step = .email
         agreement = SignUp.Agreement(); companyURL = nil   // nothing of the sign-up carries into signing in
@@ -428,7 +437,7 @@ final class SignInModel: ObservableObject {
                 companyURL = started.company
                 if started.codeComing {
                     // A new code retires the old one (Kosmos+ keeps one live code per address), so the old digits go.
-                    email = typed; code = ""; step = .signUpCode(email: typed); error = moved; return
+                    email = typed; clearCodeKeepingError(); step = .signUpCode(email: typed); error = moved; return
                 }
                 // The company makes its people's accounts through its own sign-in: no code is coming, as on sign-in.
                 // A move found here (moved) is not said: this path never sends the tick, its terms are agreed on the web
@@ -969,9 +978,9 @@ struct SignInView: View {
             .textContentType(.oneTimeCode).keyboardType(.numberPad)
             .font(model.code.isEmpty ? .body : .system(.title2, design: .monospaced))
             .focused($focused).onSubmit(submit).field()
-            // A typed character clears the error line; the app emptying the field (a resend) does not, so a sentence
-            // set with it, such as the terms having moved, stays.
-            .onChange(of: model.code) { new in if !new.isEmpty { model.error = nil } }
+            // The person's edit clears the error line (a backspace to empty too); the app's own emptying on a resend
+            // does not, so the sentence set with it, the terms having moved, stays.
+            .onChange(of: model.code) { _ in if model.codeClearedByApp { model.codeClearedByApp = false } else { model.error = nil } }
     }
     /// The error, directly under the field it is about, in the danger colour; VoiceOver reads it when it appears.
     @ViewBuilder private var errorLine: some View {

@@ -11,4 +11,11 @@ out="$(mktemp -d)"
 trap 'rm -rf "${out:?}"' EXIT
 xcrun swiftc -Onone -o "$out/signup-logic-tests" \
   "$src/SignInLogic.swift" "$src/SignUpLogic.swift" "$here/signup/main.swift"
-KOSMOS_SIGNUP_VIEW="$src/SignInView.swift" "$out/signup-logic-tests"
+# The coordinator's signin.rs as kosmos-relay's origin/main has it (as fresh as that clone's last fetch), never its
+# working tree, which can sit weeks behind.
+relay="${KOSMOS_RELAY-$HOME/work/kosmos-relay}"; signin=""
+if [ -n "$relay" ] && git -C "$relay" show origin/main:coordinator/src/signin.rs > "$out/signin.rs" 2>/dev/null; then
+  signin="$out/signin.rs"
+  echo "NOTE: terms compared with kosmos-relay origin/main $(git -C "$relay" rev-parse --short=10 origin/main)"
+fi
+KOSMOS_SIGNUP_VIEW="$src/SignInView.swift" KOSMOS_RELAY_SIGNIN="$signin" "$out/signup-logic-tests"
