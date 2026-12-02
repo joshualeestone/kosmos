@@ -167,7 +167,7 @@ test('a build renamed aside but not wholly removed is never offered as a rollbac
   const { r, work } = root('0.8.40');
   build(work, '0.8.30');
   const first = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, now: () => 1000, rm: () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); } });
-  assert.deepEqual(first.left, [{ name: 'previous-0.8.30', because: 'EBUSY' }]);
+  assert.deepEqual(first.left, [{ name: 'previous-0.8.30', because: 'EBUSY', aside: true }]);
   assert.deepEqual(fs.readdirSync(work), ['removing-previous-0.8.30-1000']);
   assert.equal(win32update.keptPreviousBuild(r), null, 'a half-removed build was offered as a rollback');
   const second = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED });
@@ -593,7 +593,7 @@ test('slice 2: nothing is measured or removed during an update, and a second pre
     update.setOldBuildsChildForTests((mode, params, done) => { second = update.removeOldBuilds('old', undefined, { anchor }); done('', { code: 1 }); });
     assert.deepEqual(update.removeOldBuilds('old', undefined, { anchor }), { started: true });
     assert.match(second.refused, /still looking/, 'a second press ran beside the first');
-    assert.deepEqual(update.oldBuildsState({ anchor }).last, { which: 'old', removed: 0, held: 0, left: 0, finished: false },
+    assert.deepEqual(update.oldBuildsState({ anchor }).last, { which: 'old', removed: 0, held: 0, aside: 0, left: 0, finished: false },
       'a child that ended with no result read as finished');
   });
 });
@@ -608,4 +608,44 @@ test('slice 2: from a test, the presses never start a real child (the seam is th
     update.setOldBuildsChildForTests(null);
     assert.match(update.removeOldBuilds('old', undefined, { anchor }).refused, /not from a test/);
   } finally { update.setPlatform(null); update.setInstalledRoot(null); update.setKeptPreviousBuild(null); }
+});
+
+/* ---- slice 2, review 1 --------------------------------------------------------------------------------- */
+
+test('slice 2 review 1: an update or rollback since the measure drops the answer at once, and a refused press measures again', () => {
+  withBoard(({ update, r, work, anchor, runs, keep }) => {
+    keep(build(work, '0.8.39'));
+    build(work, '0.8.30');
+    assert.equal(update.oldBuildsState({ anchor }).rollback.version, '0.8.39');
+    assert.equal(runs.length, 1);
+    update.oldBuildsState({ anchor });
+    assert.equal(runs.length, 1, 'CONTROL: an unchanged install measured again');
+    /* An update to 0.8.41 keeps 0.8.40: the answer about 0.8.39 is dropped, and the next read measures. */
+    fs.writeFileSync(path.join(r, 'app', 'package.json'), JSON.stringify({ name: 'agent-workforce', version: '0.8.41' }));
+    keep(build(work, '0.8.40'));
+    const after = update.oldBuildsState({ anchor });
+    assert.equal(runs.length, 2, 'the answer about the old install was kept');
+    assert.equal(after.rollback.version, '0.8.40');
+    assert.equal(after.old.count, 2);
+    /* A refused press: the next read measures again, so the row follows the folders. */
+    assert.ok(update.removeOldBuilds('rollback', '0.8.39', { anchor }).refused);
+    update.oldBuildsState({ anchor });
+    assert.equal(runs.length, 3, 'a refused press left the stale answer in place');
+  });
+});
+
+test('slice 2 review 1: a copy set aside but not wholly removed is counted apart from one left whole', () => {
+  withBoard(({ update, work, anchor, keep }) => {
+    const kept = build(work, '0.8.39');
+    keep(kept);
+    /* The real child cannot be made to fail rm, so this child runs the real sweep in-process with an rm that fails. */
+    update.setOldBuildsChildForTests((mode, params, done) => {
+      const out = ob.sweep(params.work, { ...params, rm: () => { const e = new Error('busy'); e.code = 'EPERM'; throw e; } });
+      done(ob.RESULT_PREFIX + JSON.stringify(out) + '\n', null);
+    });
+    assert.deepEqual(update.removeOldBuilds('rollback', '0.8.39', { anchor }), { started: true });
+    const last = update.oldBuildsState({ anchor }).last;
+    assert.deepEqual({ removed: last.removed, held: last.held, aside: last.aside }, { removed: 0, held: 0, aside: 1 }, JSON.stringify(last));
+    assert.equal(fs.existsSync(kept), false, 'the kept copy is still a previous-*, so Roll back would still offer it');
+  });
 });
