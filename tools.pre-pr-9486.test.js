@@ -194,3 +194,9 @@ test('#9657 review 3: rule 5 runs at most MAX_READERS tests in all, and names th
   assert.equal(named.length, tests.length - MAX_READERS, 'every test over the total is named');
   assert.deepEqual([...new Set([...named, ...r.files])].sort(), [...tests].sort(), 'chosen plus named is every test');
 });
+
+test('#9657 review 4: a NEW file sharing a tracked file name needs its folder named too', () => {
+  const text = { 'room.test.js': "path.join('room', 'main.swift')", 'chat.test.js': "path.join('chat', 'main.swift')" };
+  const r = choose({ changed: ['ios/LogicTests/chat/main.swift'], tests: Object.keys(text), guardList: [], read: (f) => text[f], tracked: ['ios/LogicTests/room/main.swift'] });
+  assert.deepEqual(r.files, ['chat.test.js']);
+});

@@ -60,7 +60,7 @@ function choose({ changed, tests, guardList, read: readFile, tracked = [] }) {
   const over = new Map();   // kosmos#9657: file -> the tests a limit or the web/ rule left out, listed once all is chosen
   const leave = (file, list) => { if (list.length) over.set(file, new Set([...(over.get(file) || []), ...list])); };
   const sameName = new Map();   // file name -> how many tracked files carry it
-  for (const t of tracked) sameName.set(path.basename(t), (sameName.get(path.basename(t)) || 0) + 1);
+  for (const t of new Set([...tracked, ...changed])) sameName.set(path.basename(t), (sameName.get(path.basename(t)) || 0) + 1);
   let readerBudget = MAX_READERS;
   for (const file of changed) {
     const name = moduleName(file);
