@@ -25,7 +25,9 @@ function el(extra) {
 function harness(answers, post = { status: 200, body: { ok: true } }) {
   const els = {};
   for (const id of ['upd-oldbuilds-row', 'upd-oldbuilds-line', 'upd-oldbuilds-remove', 'upd-keptbuild-row', 'upd-keptbuild-line', 'upd-keptbuild-remove', 'upd-oldbuilds-msg', 'upd-rollback']) els[id] = el();
-  els['upd-rollback'].hidden = false; els['upd-rollback'].dataset.version = '0.8.39';
+  els['upd-rollback'].hidden = false; els['upd-rollback'].dataset.version = '0.8.39'; els['upd-rollback'].textContent = 'Roll back to 0.8.39';
+  els['upd-oldbuilds-msg'].hidden = false;   // as in the markup: never hidden, only empty
+  els['upd-oldbuilds-msg'].focused = false; els['upd-oldbuilds-msg'].focus = function () { this.focused = true; doc.activeElement = this; };
   const calls = [];
   let i = 0;
   const fetch = async (url, opts) => {
@@ -33,9 +35,10 @@ function harness(answers, post = { status: 200, body: { ok: true } }) {
     if (url === '/api/update/old-builds/remove') return { ok: post.status < 300, json: async () => post.body };
     if (url !== '/api/update/old-builds') throw new Error('unexpected fetch ' + url);
     const a = answers[Math.min(i++, answers.length - 1)];
+    if (a === 'fail') throw new Error('the read failed');   // a read that does not reach the board
     return { ok: true, json: async () => ({ state: a }) };
   };
-  const doc = { getElementById: (id) => els[id] || null };
+  const doc = { activeElement: null, getElementById: (id) => els[id] || null };
   /* The poller's two-second wait runs at once; any other timer (the arming's ten seconds) waits for the test to fire it. */
   const timers = [];
   const setTimeout = (f, ms) => { if (ms === 2000) f(); else timers.push({ f, ms }); };
@@ -43,7 +46,7 @@ function harness(answers, post = { status: 200, body: { ok: true } }) {
   const api = new Function('document', 'fetch', 'setTimeout',
     'let OLD_BUILDS_GEN = 0; let OLD_BUILDS_WAS_REMOVING = null; let OLD_BUILDS_ARMS = 0;\n' + page.liftAll(SCRIPT, FNS)
     + '\nreturn { ' + FNS.join(', ') + ' };')(doc, fetch, setTimeout);
-  return { els, calls, api, timers };
+  return { els, calls, api, timers, doc };
 }
 const GB = 1024 * 1024 * 1024;
 
@@ -142,13 +145,64 @@ test('review 1: the arming lasts ten seconds; a press after it arms again instea
 
 test('review 1: a rollback copy set aside but not wholly removed takes Roll back with it, and says so', async () => {
   const h = harness([{ removing: 'rollback', old: null, rollback: { version: '0.8.39', bytes: 1 } },
-    { removing: null, old: null, rollback: null, last: { which: 'rollback', removed: 0, held: 0, aside: 1, left: 1, finished: true } }]);
+    { removing: null, old: null, rollback: null, offer: null, last: { which: 'rollback', version: '0.8.39', removed: 0, held: 0, aside: 1, left: 1, finished: true } }]);
   await h.api.oldBuildsPress({ which: 'rollback', expect: '0.8.39' });
   assert.equal(h.els['upd-rollback'].hidden, true, 'Roll back still offered a copy that was set aside');
-  assert.match(h.els['upd-oldbuilds-msg'].textContent, /set aside, so Roll back is gone until the next update/);
+  assert.equal(h.els['upd-oldbuilds-msg'].textContent,
+    'The copy kept for Roll back to 0.8.39 was set aside, and Kosmos finishes removing it when it next starts. Roll back comes back after the next update.');
   const { api } = harness([]);
   assert.equal(api.oldBuildsOutcome({ which: 'old', removed: 1, held: 0, aside: 1, finished: true }),
     'Removed 1 older version. One more was set aside, and Kosmos finishes removing it when it next starts.');
   assert.equal(api.oldBuildsOutcome({ which: 'old', removed: 0, held: 0, aside: 2, finished: true }),
-    '2 more were set aside, and Kosmos finishes removing them when it next starts.');
+    '2 were set aside, and Kosmos finishes removing them when it next starts.');
+});
+
+test('review 2: the status line is in the markup and never hidden, so what is written into it is announced', () => {
+  const m = /<p [^>]*id="upd-oldbuilds-msg"[^>]*>/.exec(PAGE);
+  assert.ok(m, 'no status line');
+  assert.match(m[0], /role="status"/);
+  assert.doesNotMatch(m[0], /\shidden[\s>]/, 'the status line starts hidden, and an unhide in the same step is not announced');
+});
+
+test('review 2: removing the kept copy with an older build left: the button names that build, and the sentence says so', async () => {
+  const h = harness([{ removing: 'rollback', old: null, rollback: { version: '0.8.39', bytes: 1 }, offer: { version: '0.8.39' } },
+    { removing: null, measuring: true, old: null, rollback: null, offer: { version: '0.8.30' }, last: { which: 'rollback', version: '0.8.39', removed: 1, held: 0, aside: 0, left: 0, finished: true } }]);
+  await h.api.oldBuildsPress({ which: 'rollback', expect: '0.8.39' });
+  assert.equal(h.els['upd-rollback'].hidden, false, 'Roll back was hidden though 0.8.30 is still kept');
+  assert.equal(h.els['upd-rollback'].textContent, 'Roll back to 0.8.30', 'the button still named the removed copy');
+  assert.equal(h.els['upd-rollback'].dataset.version, '0.8.30');
+  assert.equal(h.els['upd-oldbuilds-msg'].textContent, 'The copy kept for Roll back to 0.8.39 was removed. Roll back now goes to 0.8.30.');
+});
+
+test('review 2: while a measure runs no press is offered, and the arming is announced', () => {
+  const { els, api } = harness([]);
+  api.paintOldBuilds({ measuring: true, old: { count: 2, bytes: 1 }, rollback: { version: '0.8.39', bytes: 1 } });
+  assert.equal(els['upd-oldbuilds-remove'].disabled, true, 'Remove them was live during a measure');
+  assert.equal(els['upd-keptbuild-remove'].disabled, true);
+  api.paintOldBuilds({ old: { count: 2, bytes: 1 }, rollback: { version: '0.8.39', bytes: 1 } });
+  assert.equal(els['upd-oldbuilds-remove'].disabled, false, 'CONTROL: the press stayed off with nothing running');
+  api.oldBuildsKeptClick({ currentTarget: els['upd-keptbuild-remove'] });
+  assert.equal(els['upd-oldbuilds-msg'].textContent, 'Press again to remove it. Roll back to 0.8.39 goes with it.');
+});
+
+test('review 2: a press that had the keyboard hands it to the outcome; one that did not, does not', async () => {
+  const done = { removing: null, old: null, rollback: null, last: { which: 'old', removed: 1, held: 0, aside: 0, left: 0, finished: true } };
+  const h = harness([{ removing: 'old', old: { count: 1, bytes: 1 }, rollback: null }, done]);
+  const btn = h.els['upd-oldbuilds-remove'];
+  h.doc.activeElement = btn;
+  await h.api.oldBuildsOldClick({ currentTarget: btn });
+  assert.equal(h.els['upd-oldbuilds-msg'].textContent, 'Removed 1 older version.');
+  assert.equal(h.els['upd-oldbuilds-msg'].focused, true, 'the keyboard was left on a disabled button');
+  const k = harness([{ removing: 'old', old: { count: 1, bytes: 1 }, rollback: null }, done]);
+  await k.api.oldBuildsOldClick({ currentTarget: k.els['upd-oldbuilds-remove'] });
+  assert.equal(k.els['upd-oldbuilds-msg'].focused, false, 'CONTROL: focus was taken from someone who never pressed with the keyboard');
+});
+
+test('review 2: a read that fails after a press keeps the outcome for the next read', async () => {
+  const h = harness([{ removing: 'old', old: { count: 1, bytes: 1 }, rollback: null }, 'fail',
+    { removing: null, old: null, rollback: null, last: { which: 'old', removed: 3, held: 0, aside: 0, left: 0, finished: true } }]);
+  await h.api.oldBuildsPress({ which: 'old' });
+  assert.equal(h.els['upd-oldbuilds-msg'].textContent, '', 'an outcome was said before it was read');
+  await h.api.loadOldBuilds();   // Settings opened again, or the next read
+  assert.equal(h.els['upd-oldbuilds-msg'].textContent, 'Removed 3 older versions.', 'the outcome was lost with the failed read');
 });

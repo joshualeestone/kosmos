@@ -489,7 +489,7 @@ function oldBuildsChild(mode, params, done) {
   if (oldBuildsChildFn) return oldBuildsChildFn(mode, params, done);
   if (require('./live-execution').inTestRun()) throw new Error('not from a test (the child seam is the test path)');
   const child = require('node:child_process').execFile(process.execPath, [require.resolve('./win32oldbuilds'), mode],
-    { windowsHide: true, timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 }, (err, stdout) => done(String(stdout || ''), err));
+    { windowsHide: true, timeout: 15 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => done(String(stdout || ''), err));   // review 2: room for many lines
   if (child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(params)); }
 }
 
@@ -525,7 +525,12 @@ function oldBuildsState(o = {}) {
     } catch { oldBuilds.measuring = false; oldBuilds.at = Date.now(); }
   }
   const a = oldBuilds.answer;
-  return { removing: oldBuilds.removing, measuring: oldBuilds.measuring, old: a ? a.old : null, rollback: a ? a.rollback : null, last: oldBuilds.last };
+  /* Review 2: `offer` is what Roll back restores now (rollbackOffer, as the status sends it), so the page can say where
+     Roll back goes after its copy is removed: another, older kept build can take its place. */
+  let offer = null;
+  try { offer = rollbackOffer(); } catch { offer = null; }
+  return { removing: oldBuilds.removing, measuring: oldBuilds.measuring, old: a ? a.old : null, rollback: a ? a.rollback : null,
+    offer, last: oldBuilds.last };
 }
 
 /**
@@ -563,11 +568,15 @@ function removeOldBuilds(which, expect, o = {}) {
     /* Review 1: `aside` counts folders renamed aside and not wholly removed: no longer a previous-*, so (for the rollback
        copy) Roll back is already gone, and the next start finishes them. */
     const left = Array.isArray(r && r.left) ? r.left : [];
-    oldBuilds.last = r && Array.isArray(r.removed) ? { which, removed: r.removed.length, held: (r.held || []).length,
+    const version = which === 'rollback' ? expect : null;   // review 2: the copy the person removed, for the sentence
+    oldBuilds.last = r && Array.isArray(r.removed) ? { which, version, removed: r.removed.length, held: (r.held || []).length,
       aside: left.filter((x) => x && x.aside).length, left: left.length, finished: !err }
-      : { which, removed: 0, held: 0, aside: 0, left: 0, finished: false };
+      : { which, version, removed: 0, held: 0, aside: 0, left: 0, finished: false };
     oldBuilds.removing = null;
-    oldBuilds.at = 0;   // measure again: the number shown must follow the folders
+    /* Review 2: the number shown must follow the folders. The answer itself goes, not only its age: kept, it was shown
+       (pre-removal counts beside "Removed 2") for as long as the new measure took. */
+    oldBuilds.at = 0;
+    oldBuilds.answer = null;
   };
   try { oldBuildsChild('--sweep', params, done); } catch (e) {
     oldBuilds.removing = null;
