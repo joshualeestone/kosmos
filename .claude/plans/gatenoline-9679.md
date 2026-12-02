@@ -33,6 +33,11 @@ Tested: a page answering throughout is CANNOT TELL; one that goes within the wai
 after each visit that this connector still runs is defensive and has no row of its own (the harness cannot make a
 connector die mid-visit).
 
+## Not covered, now on the visit path
+A copy of the gate identity on another machine was already outside the gate (its header). With a "tunnel up" line it
+could not make the gate pass; for a connector that prints none, a visit is the only evidence, so such a copy serving
+mid-attempt would count. The gate identity lives only on Mortals.
+
 ## Weakest premise
 That nothing else answers the gate URL with a 200 page titled "Kosmos+" when no connector is up. The relay answers its
 own error pages for an absent tunnel; Baron's wrong-port arm (no answer in 20 s) is the measured control.

@@ -180,7 +180,7 @@ run_linger() {  # <seconds the page's writer lives> <want exit> <want text> <lab
   if [ "$rc" -eq "$2" ] && printf '%s' "$out" | grep -qF -- "$3" && { [ "$2" != 0 ] || ! printf '%s' "$out" | grep -q RETRY; }; then pass=$((pass + 1)); echo "  ok    $4"
   else fail=$((fail + 1)); echo "  FAIL  $4: exit $rc (wanted $2)"; printf '%s\n' "$out" | sed 's/^/        /'; fi
   kill "$LINGER" 2>/dev/null; wait "$LINGER" 2>/dev/null; }
-run_linger 60 2 "already answering before this connector started" "a page already answering throughout -> CANNOT TELL"
+run_linger 60 2 "already answering (or no answer came) before this connector started" "a page already answering throughout -> CANNOT TELL"
 run_linger 5  0 "waiting for it to go" "a page that goes within the wait -> the gate waits, then PASS"
 # The deadline path WITH an ended session (the connector keeps retrying, as the real one does):
 run "a ticket failure that keeps retrying -> FAIL at ticket, at the deadline" 1 "no relay ticket within 3s" "ticketh" "up" --timeout 3

@@ -42,7 +42,8 @@
 # (keepalives, the reconnect loop, a renewal on reconnect); how the APP launches the connector
 # (its flags and env, supervision across an update, the path the 2026-09-27 drop went through);
 # first enrolment (the gate reuses an enrolled identity); a copy of the identity on ANOTHER
-# machine, which the lock and the stale check cannot see; and a leftover connector of an earlier gate
+# machine, which the lock and the stale check cannot see (for a connector that prints no "tunnel up"
+# line, kosmos#9679, a visit is the only evidence, so such a copy serving mid-attempt would count); and a leftover connector of an earlier gate
 # that ran under ANOTHER temp root AND whose copied state can no longer be read (one whose state
 # still names this identity is seen wherever it is; kosmos#4352).
 #
@@ -310,7 +311,7 @@ nc -z -G 5 -w 5 "${RELAY%:*}" "${RELAY##*:}" >/dev/null 2>&1 \
 N=0; STEP=""; WHY=""; LAST_LOG=""; LAST_STATE=""
 # classify <log text> <" within Ns" or ""> <why when no session ended> <suffix>: sets STEP and WHY
 # from the LAST "session ended" line (a relay-ticket failure is the ticket step, anything else is
-# dial-auth).
+# dial-auth). With no ended session its callers say which steps it could be, never one guessed (kosmos#9679).
 classify() {
   local ended
   ended="$(printf '%s\n' "$1" | grep 'session ended' | tail -1)"
@@ -340,10 +341,13 @@ attempt() {
   say "attempt $N ($2): connector $(shasum -a 256 "$1" | cut -c1-12) -> coordinator $COORD, relay $RELAY, as $ADDRESS"
   # kosmos#9679: a visit below can show this connector is up, so the session page must not already be answering before
   # it starts (the relay still serving the last attempt's tunnel). Up to 10 tries, a second apart (each visit up to 5 s);
-  # the first that does not get the session page ends the wait. Past them this run cannot tell one connector from another.
+  # the first HTTP answer that is not the session page ends the wait. Past them this run cannot tell one connector from
+  # another.
   local gone="" waited=""
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if visit "$WORK/a$N/before.html" 5 && [ "$VCODE" = 200 ] && grep -q '<title>Kosmos+</title>' "$WORK/a$N/before.html"; then
+    # Gone only on an HTTP answer that is not the session page; a visit that got no answer at all says nothing, so the
+    # wait goes on.
+    if ! visit "$WORK/a$N/before.html" 5 || { [ "$VCODE" = 200 ] && grep -q '<title>Kosmos+</title>' "$WORK/a$N/before.html"; }; then
       [ -n "$waited" ] || say "  a session page was answering before this connector started; waiting for it to go"
       waited=1
       sleep 1
@@ -352,7 +356,7 @@ attempt() {
   if [ -z "$gone" ]; then
     # As every other CANNOT TELL after the first control: keep that control's proven renewal.
     [ -n "${CONTROL1_STATE:-}" ] && keep_renewed_cert "$CONTROL1_STATE"
-    cannot "the gate's session page was already answering before this connector started, and still was after about 10 tries a second apart, so a visit cannot show which connector is up"
+    cannot "the gate's session page was already answering (or no answer came) before this connector started, and still was after about 10 tries a second apart, so a visit cannot show which connector is up"
   fi
   # The child drops the EXIT trap before it execs: a TERM that lands before the exec would
   # otherwise run cleanup() IN THE CHILD, removing the work dir and the lock under the gate.
@@ -367,8 +371,9 @@ attempt() {
     printf '%s' "$plain" | grep -q 'tunnel up' && { upby=line; break; }
     # kosmos#9679: a connector built with relay #889 writes only its up-and-down warnings, so a tunnel that comes up
     # prints no "tunnel up" line (0.8.42's promote was held on exactly that). Without the line, a visit that gets the
-    # connector's session page shows the tunnel is up: dial, auth and serve all worked. Only this connector can serve
-    # the gate's address (the preflight refuses while another holds its identity). The serve step below still visits.
+    # connector's session page shows the tunnel is up: dial, auth and serve all worked. No other connector of this gate
+    # can serve the address (the preflight refuses while one on this machine holds the identity; one on another
+    # machine is NOT COVERED, see the header). The serve step below still visits.
     # A visit counts only while THIS connector runs, before and after it (an exited one falls to the check below).
     if [ "$(date +%s)" -ge "$next_visit" ] && kill -0 "$PID" 2>/dev/null; then
       next_visit=$(( $(date +%s) + 2 )); seen=""
@@ -393,7 +398,10 @@ attempt() {
       stop_connector; return 1
     fi
     if [ "$(date +%s)" -ge "$deadline" ]; then
-      # The connector retries on its own backoff; the LAST ended session names the step.
+      # The connector retries on its own backoff; the LAST ended session names the step. Read again: a visit above can
+      # take 5 s, and a line written meanwhile must count.
+      plain="$(sed 's/\x1b\[[0-9;]*m//g' "$log" 2>/dev/null)"
+      printf '%s' "$plain" | grep -q 'tunnel up' && { upby=line; break; }
       classify "$plain" " within ${TIMEOUT}s" "the tunnel did not come up within ${TIMEOUT}s: no \"tunnel up\" line and no visit reached the connector's session page" ""
       # kosmos#9679: with no line and no ended session, the step is not known; with a 200 that was another page, it
       # is serve. Never a guessed step.
