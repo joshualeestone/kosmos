@@ -28,7 +28,7 @@ enum Settings {
         }
     }
 
-    static let masterLabel = "Buzz my phone about my agents"
+    static let masterLabel = "Agent Notifications"   // kosmos#9671: Josh, 12-01 20:13, word for word
 
     // What GET /api/phone-notify answers (engine/phonenotify.js status()). Never a token.
     struct PhoneNotify: Decodable, Equatable {
@@ -157,7 +157,7 @@ enum Settings {
     static func masterNote(_ s: PhoneNotify) -> String {
         if !s.available { return "Phone notifications are not available on this computer yet." }
         if !s.connected { return "This computer is not connected to Kosmos+, so nothing can reach your phone." }
-        if s.on { return "Kosmos+ is told the agent's name, its project and the time, never what they said." }
+        if s.on { return "Kosmos will notify you when an agent sends you a message or needs something from you." }   // kosmos#9671 (Josh). What Kosmos+ learns is on the Kosmos+ privacy page
         // As the board says it (web/index.html, "Not on yet."), and always a whole sentence.
         if let why = s.defaultBecause, !why.trimmingCharacters(in: .whitespaces).isEmpty { return "Not on yet. " + sentence(why) }
         return "Off. Nothing about your agents leaves your computer."
