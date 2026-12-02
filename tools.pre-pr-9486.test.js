@@ -26,7 +26,7 @@ test('#9486: a module more than the limit of tests require is left to CI, and th
   const tests = Array.from({ length: MAX_REQUIRERS + 1 }, (_, i) => 't' + i + '.test.js');
   const r = choose({ changed: ['engine/store.js'], tests: [...tests, 'engine/store.test.js'], guardList: [], read: () => "require('./engine/store')" });
   assert.deepEqual(r.files, ['engine/store.test.js']);
-  assert.match(r.notes.join('\n'), /engine\/store\.js: 1 tests by name; not the 42 that require it/);
+  assert.match(r.notes.join('\n'), /engine\/store\.js: 1 tests; not the 42 that require it/);
   const few = choose({ changed: ['engine/store.js'], tests: tests.slice(0, MAX_REQUIRERS), guardList: [], read: () => "require('./engine/store')" });
   assert.equal(few.files.length, MAX_REQUIRERS, 'CONTROL: at the limit they run');
 });
@@ -119,7 +119,7 @@ test('#9657: over the limit, the tests that name a file are left to CI AND each 
   assert.deepEqual(r.files, []);
   const left = r.notes.find((n) => /LEFT TO CI/.test(n));
   assert.ok(left, r.notes.join('\n'));
-  assert.match(left, new RegExp('^server\\.js: LEFT TO CI \\(over the limit of ' + MAX_REQUIRERS + '\\), ' + many.length + ' tests: '));
+  assert.match(left, new RegExp('^server\\.js: LEFT TO CI \\(over the limit of ' + MAX_REQUIRERS + ', or a page test that starts something\\), ' + many.length + ' tests: '));
   for (const t of many) assert.ok(left.split(' ').includes(t), t + ' is named');
   const at = choose({ changed: ['server.js'], tests: many.slice(0, MAX_REQUIRERS), guardList: [], read: () => "spawn('server.js')" });
   assert.equal(at.files.length, MAX_REQUIRERS, 'CONTROL: at the limit they run');
@@ -143,4 +143,32 @@ test('#9657: on this repository, the two files behind the 12-01 reds choose the 
     assert.ok(tests.includes(red), 'CONTROL: ' + red + ' exists');
     assert.ok(choose({ changed: [file], tests, guardList: [], read }).files.includes(red), file + ' chooses ' + red);
   }
+});
+
+test('#9657 review 1: a web/ file does not run the tests that name it but start something or are slow; they are named as left', () => {
+  const text = { 'web.a.test.js': '', 'web.reads.test.js': "read('whats-new.json')", 'server.boots.test.js': "require('./server'); 'whats-new.json'",
+    'web.org-x.test.js': "'whats-new.json'", 'cli.reads.test.js': "fs.readFileSync('web/whats-new.json')" };
+  const r = choose({ changed: ['web/whats-new.json'], tests: Object.keys(text), guardList: [], read: (f) => text[f] });
+  assert.deepEqual(r.files, ['cli.reads.test.js', 'web.a.test.js', 'web.reads.test.js']);
+  const left = r.notes.find((n) => /LEFT TO CI/.test(n)) || '';
+  assert.match(left, /^web\/whats-new\.json: LEFT TO CI .*, 2 tests: server\.boots\.test\.js web\.org-x\.test\.js$/);
+  const other = choose({ changed: ['install/whats-new.json'], tests: Object.keys(text), guardList: [], read: (f) => text[f] });
+  assert.ok(other.files.includes('server.boots.test.js'), 'CONTROL: outside web/ a test that names the file runs even if it starts something');
+});
+
+test('#9657 review 1: a module over both limits gets ONE left line, without repeats; each test file is read once', () => {
+  const tests = Array.from({ length: MAX_REQUIRERS + 1 }, (_, i) => 'r' + String(i).padStart(2, '0') + '.test.js');
+  const reads = new Map();
+  const r = choose({ changed: ['engine/storage.js', 'engine/storage2.js'], tests, guardList: [], read: (t) => { reads.set(t, (reads.get(t) || 0) + 1); return "require('./engine/storage'); 'storage.js'"; } });
+  const lines = r.notes.filter((n) => /^engine\/storage\.js: LEFT TO CI/.test(n));
+  assert.equal(lines.length, 1, r.notes.join('\n'));
+  assert.equal(lines[0].split(': ').pop().split(' ').length, tests.length, 'each test once');
+  assert.deepEqual([...new Set(reads.values())], [1], 'read once each, though two changed files asked');
+});
+
+test('#9657 review 1: a name that ends a sentence still counts; a longer name that only starts with it does not', () => {
+  const r = (txt) => readersOf('ios/Kosmos/KosmosApp.swift', new Set(['a.test.js']), ['a.test.js'], () => txt);
+  assert.deepEqual(r('// see KosmosApp.swift.'), ['a.test.js']);
+  assert.deepEqual(r("read('KosmosApp.swift')"), ['a.test.js']);
+  for (const t of ["'KosmosApp.swift.bak'", "'KosmosApp.swiftx'", "'KosmosApp.swift-old'", "'MyKosmosApp.swift'"]) assert.deepEqual(r(t), [], t);
 });
