@@ -781,3 +781,17 @@ test('a partly removed build is still refused when anything else about it is not
   build(work, '0.8.22', { pkgName: 'someone-else' });
   assert.equal(ob.oldBuildOf(work, 'previous-0.8.22', '0.8.40', ALLOWED).ok, false);
 });
+
+test('a package.json that cannot be looked at (not "gone", only unreadable) is never read as a partly removed build', { skip: (process.platform === 'win32' || (process.getuid && process.getuid() === 0)) && 'POSIX modes, not as root' }, () => {
+  const { work } = root('0.8.40');
+  const dir = build(work, '0.8.30');
+  fs.chmodSync(path.join(dir, 'app'), 0o000);
+  try {
+    let code = null;
+    try { fs.lstatSync(path.join(dir, 'app', 'package.json')); } catch (e) { code = e.code; }
+    assert.equal(code, 'EACCES', 'CONTROL: the fixture did not make the file unreadable');
+    const r = ob.oldBuildOf(work, 'previous-0.8.30', '0.8.40', ALLOWED);
+    assert.equal(r.ok, false, 'an unreadable package.json was taken as gone');
+    assert.equal(r.because, 'its app could not be read');
+  } finally { fs.chmodSync(path.join(dir, 'app'), 0o755); }
+});
