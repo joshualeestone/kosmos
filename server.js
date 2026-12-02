@@ -6389,7 +6389,10 @@ const REMOTE_NOT_ALLOWED = Object.freeze({
    bound keeps these rare acts behind a recent sign-in in the page and the apps; for the reason above it slows a thief
    who holds a full session, and does not stop one.
    Left out on purpose, though they also last: making agents, entering keys and tokens, updating, and personal backups.
-   Those are the owner's own evening's work on their own computer, which is what the ruling is for. Matched by path
+   Those are the owner's own evening's work on their own computer, which is what the ruling is for. Allowing a device
+   (POST /api/remote/devices/allow, kosmos#9667) lets another party in and is left out too, by Josh's ruling (12-01 20:02,
+   from any of his computers): for the reason above the bound would slow a thief and not stop one, and it would ask him
+   to sign in again for every Allow. remoteAllowCheck holds what else it needs. Matched by path
    for every writing method, as needsRemoteStepUp matches. */
 const REMOTE_RECENT_ONLY = new Set(['/api/remote/second-reset',
   '/api/remote/signin-start', '/api/remote/signin-register', '/api/remote/setup-start', '/api/remote/setup-complete',
@@ -6574,6 +6577,9 @@ const REMOTE_STEP_UP_STARTING = Object.freeze({
      sends the code from the same list read here); the real check is the person comparing it with the new device. A
      joining computer is checked by the code the person typed (deviceAllow, and the tunnel's pairing check), and a cloud
      machine has no code by design.
+   - not on a board the person put their own reverse proxy in front of (AGENT_WORKFORCE_ALLOWED_HOSTS): there a forwarded
+     request may be the proxy's, whose visitor can write every header above, and the board cannot tell it from Kosmos+.
+   The "allowed from" name is the device's own (it gave it when it asked), shown as text; the id is in the log line.
    Returns { from: { name, device } } or { refuse, status }. */
 const REMOTE_ALLOW_WORDS = Object.freeze({
   self: Object.freeze({ code: 'allow_self', error: 'A device cannot allow itself. Allow it from another device you have already let in, or at the computer.' }),
@@ -6581,16 +6587,17 @@ const REMOTE_ALLOW_WORDS = Object.freeze({
   code: Object.freeze({ code: 'allow_code_changed', error: 'The code on this request has changed since it was shown. Check the code on the new device again, then press Allow.' }),
   noCode: Object.freeze({ code: 'allow_no_code', error: 'This request has no code to compare yet, so it cannot be allowed from a remote session. Wait for its code, or allow it at the computer.' }),
   notListed: Object.freeze({ code: 'allow_not_listed', error: "The device you are using is not on this computer's list of devices you let in, so it cannot allow another." }),
-  unchecked: Object.freeze({ code: 'allow_unchecked', error: 'We could not check the device you are using, so nothing was allowed. Try again in a moment.' }),
-  unnamed: Object.freeze({ code: 'allow_unchecked', error: 'Kosmos+ did not say which device you are using, so nothing was allowed. Reload the page and try again.' }),
-  connector: Object.freeze({ code: 'allow_unchecked', error: "This computer's Kosmos+ connector cannot say which device you are using, so a device cannot be allowed from a remote session yet. Allow it at the computer, or update Kosmos." }),
+  unchecked: Object.freeze({ code: 'allow_list_unread', error: 'We could not check the device you are using, so nothing was allowed. Try again in a moment.' }),
+  unnamed: Object.freeze({ code: 'allow_unnamed', error: 'Kosmos+ did not say which device you are using, so nothing was allowed. Reload the page and try again.' }),
+  connector: Object.freeze({ code: 'allow_connector', error: "This computer's Kosmos+ connector cannot say which device you are using, so a device cannot be allowed from a remote session yet. Allow it at the computer, or update Kosmos." }),
+  proxy: Object.freeze({ code: 'allow_proxy', error: 'This Kosmos is set up behind a proxy of your own, which cannot say who is asking, so a device cannot be allowed from a remote session here. Allow it at the computer.' }),
 });
-const REMOTE_ALLOW_DEVICE = /^(?:[A-Za-z0-9_-]{1,128}|k1\.[A-Za-z0-9_-]{32}|computer:[0-9a-f]{32})$/;   // engine/remote.js REQUEST_ID
 async function remoteAllowCheck(headers, id, body, caps) {
+  if (ALLOWED_HOSTS.size) return { refuse: REMOTE_ALLOW_WORDS.proxy, status: 403 };
   const said = caps || remote.connectorCapabilities();
   if (!said.has(stepup.CAPABILITY)) return { refuse: REMOTE_ALLOW_WORDS.connector, status: 403 };
   const raw = headers && headers['x-kosmos-session-device'];
-  if (raw !== undefined && !(typeof raw === 'string' && REMOTE_ALLOW_DEVICE.test(raw))) return { refuse: REMOTE_ALLOW_WORDS.unnamed, status: 403 };
+  if (raw !== undefined && !(typeof raw === 'string' && remote.REQUEST_ID.test(raw))) return { refuse: REMOTE_ALLOW_WORDS.unnamed, status: 403 };
   const device = raw || null;
   const signedIn = remoteSessionHeaders(headers).second;
   // No device named: only a window from another computer (the gate's session id, no sign-in of its own) may go on.
