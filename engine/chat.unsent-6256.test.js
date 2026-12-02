@@ -220,6 +220,9 @@ test('#6256 item 1: a room post held by text in the box notes it at the hold sit
     // kosmos#7246 slice 2: the post @-names al, so it reaches al's box (unaddressed, al would be quiet, not held).
     const sent = messages.sendPost({ fromPane: '%7', project: 'lease', text: '@al an update for the room' }, board.agents, ['leo', 'al']);
     assert.deepEqual(roomhold.heldIn('al', 'lease').map(roomhold.plainId), [sent.id], 'PRECONDITION: held, not typed');
+    // kosmos#9656: the answer names the member whose box held it, so the sender is told at once; only that one.
+    assert.deepEqual(sent.heldInput, ['al'], JSON.stringify(sent));
+    assert.equal(sent.outcomes.al, roomhold.HELD);
     const al = board.agents.find((c) => c.sessionName === 'al');
     // The hold site noted it: the sweep tells this project once the box reads empty (a real read of the box).
     const told = [];

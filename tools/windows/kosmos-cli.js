@@ -633,6 +633,13 @@ function keepPipedCopy(ctx, text, maybe) {   // maybe (#4934): a first try may h
   }
 }
 
+/* kosmos#9656, parity with install/kosmos _say_held_input: name each member whose own input box held the post (unsent
+   text in it), at once. `out` defaults to ctx.out; the unconfirmed branch passes ctx.err, as its other lines go. */
+function sayHeldInput(ctx, d, out) {
+  const held = d && Array.isArray(d.heldInput) ? d.heldInput.filter((n) => typeof n === 'string' && n) : [];
+  if (held.length) (out || ctx.out)('Held for ' + held.join(', ') + (held.length > 1 ? ': their input boxes hold' : ': its input box holds')
+    + ' text not yet sent, so the post is not typed there yet; it is in the room meanwhile. Do not re-post.');
+}
 /* kosmos#8961, as install/kosmos _say_msg_id: after a send, its id and the command that says later what happened to it. */
 function sayMsgId(ctx, d) {
   // kosmos#9243, as install/kosmos: a duplicate prints its id too (the usual one is this CLI's own retry after a timeout).
@@ -763,7 +770,12 @@ async function verbMsg(ctx, args) {
     return 0;
   }
   if (d.held === true && d.heldBy === 'limit' && d.heldFor === 'input') {   // #6774
-    ctx.out('Held for ' + to + ': its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send.');
+    // kosmos#9656: the clock times the board sends (an older board sends none: the words read as before).
+    const hhmm = (v, later) => (typeof v === 'string' && (later ? /^\d\d:\d\d( tomorrow)?$/ : /^\d\d:\d\d$/).test(v) ? v : '');
+    const found = hhmm(d.foundClock), drop = hhmm(d.dropClock, true);
+    ctx.out(found && drop
+      ? 'Held for ' + to + ': its input box holds text not yet sent (found full at ' + found + '). Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you (not before ' + drop + '); do not re-send.'
+      : 'Held for ' + to + ': its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send.');
     sayMsgId(ctx, d);
     return 0;
   }
@@ -1090,8 +1102,9 @@ async function verbPost(ctx, args) {
       : quiet && why ? 'Posted to ' + project + '.'
       : quiet && outs.every((o) => o === 'quiet') ? 'Posted to ' + project + '. It woke no one: it addresses no member, so it is only in the room.' + hint
         : quiet ? 'Posted to ' + project + '. It reached only the members it addresses; the others can read it in the room.' + hint
-          : 'Posted to ' + project + '. Everyone on it has it waiting' + (d.duplicate === true ? ' (it had arrived the first time; it was not posted twice).' : '.'));
+          : 'Posted to ' + project + '. Everyone' + (d.duplicate !== true && Array.isArray(d.heldInput) && d.heldInput.length ? ' else' : '') + ' on it has it waiting' + (d.duplicate === true ? ' (it had arrived the first time; it was not posted twice).' : '.'));   // kosmos#9656: the held ones are named below
     if (why) ctx.out('Note: ' + why + '.');
+    sayHeldInput(ctx, d);   // kosmos#9656
     // #6925 parity with install/kosmos: it went through a held room as this member's one summary.
     if (d.closing === true) ctx.out('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
     if (ambig) ctx.out(ambig);
@@ -1117,6 +1130,7 @@ async function verbPost(ctx, args) {
       } else ctx.err('Every member it was typed to has it. Do not re-post: a repeat sent soon after is usually skipped, and a later one would reach them twice.');
     } else {
       code = maybe(ctx.err, 'Posted, but not everyone is confirmed' + (d.because ? ': ' + clause(d.because) : '') + '.');
+      sayHeldInput(ctx, d, ctx.err);   // kosmos#9656
       if (whose('unconfirmed').length) ctx.err('Kosmos may have typed it in, but could not confirm it, for: ' + whose('unconfirmed').join(', ') + '. It may well have arrived.');
       if (whose('could_not').length) {
         ctx.err('Not reached: ' + whose('could_not').join(', ') + '. Kosmos could not deliver it to them, so they will see it only when they read the room (kosmos room ' + project + ').');
