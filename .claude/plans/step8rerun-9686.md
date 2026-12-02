@@ -49,12 +49,12 @@ release.sh's steps 9 to 11 reds until the copy follows it.
    build served (a late landing, as 0.7.26) skips the deploy and goes to step 9.
 6. **No cut running here** (kosmos_refuse_if_cut_live): it could be deploying this very site. The rerun
    marks itself as a cut first (kosmos_mark_run cut), so a cut or a second rerun started meanwhile refuses.
+7. **The Linux half** is bound by its own .sha256 and the committed Linux staging pointer; the cut log
+   records no Linux sha, so the log check binds the Mac build only.
 8. **Every other tarball the export carries** (the site's dist/ holds the served history, and every
    deploy carries it) must be what the host already serves under that name: a leftover of another aborted
    cut would otherwise be published on a cache-immutable name. release.sh clears those at step 1g, which a
    rerun never runs.
-7. **The Linux half** is bound by its own .sha256 and the committed Linux staging pointer; the cut log
-   records no Linux sha, so the log check binds the Mac build only.
 
 ## The deploy (card items 2 and 4)
 
