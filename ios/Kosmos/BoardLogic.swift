@@ -4036,6 +4036,35 @@ extension Board {
         max(0, paneWidth * share - 2 * inset)
     }
 
+    // kosmos#9696: the styles a cell's words can be drawn in: plain body text, the header's semibold, bold markers, code.
+    enum TableWordStyle { case regular, semibold, strong, code }
+
+    // kosmos#9696: each column's floor for tableColumnWidths: `floor`, or the column's longest word plus `inset` on each
+    // side when that is wider. A word is measured (by `measure`) in each style its cell may draw it in, plus `slack`, and
+    // counts for at most `wordCap`, so text with no spaces (Chinese, Japanese, a long URL) cannot hold its column wide.
+    // `drawn` is the table as its cells are drawn; `raw` the same table as typed, whose markers say which styles a cell has.
+    static func tableColumnFloors(drawn: MessageTable, raw: MessageTable, measure: (String, TableWordStyle) -> Double,
+                                  floor: Double, wordCap: Double, inset: Double, slack: Double) -> [Double] {
+        func styles(_ typed: String, header: Bool) -> [TableWordStyle] {
+            var out: [TableWordStyle] = [header ? .semibold : .regular]
+            if typed.contains("**") || typed.contains("__") { out.append(.strong) }
+            if typed.contains("`") { out.append(.code) }
+            return out
+        }
+        func longest(_ text: String, _ st: [TableWordStyle]) -> Double {
+            text.split(whereSeparator: { $0.isWhitespace }).map { word in st.map { measure(String(word), $0) }.max() ?? 0 }.max() ?? 0
+        }
+        func cell(_ row: [String], _ k: Int) -> String { k < row.count ? row[k] : "" }
+        return drawn.header.indices.map { k in
+            var words = longest(drawn.header[k], styles(cell(raw.header, k), header: true))
+            for r in drawn.rows.indices {
+                let typed = r < raw.rows.count ? cell(raw.rows[r], k) : ""
+                words = max(words, longest(cell(drawn.rows[r], k), styles(typed, header: false)))
+            }
+            return max(floor, words > 0 ? min(words + slack, wordCap) + 2 * inset : 0)
+        }
+    }
+
     // kosmos#9696 (Josh, build 79): a table's column widths in a bubble. `natural` is each column's widest cell, `cap` the
     // most any column takes, `floors` the least each column is narrowed to (its longest word, so words are not split), and
     // `budget` the width for the whole table. Capped columns that fit are kept. Otherwise every column above one common

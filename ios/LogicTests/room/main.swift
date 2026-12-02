@@ -2408,6 +2408,27 @@ do {
     check(Board.tableBudget(paneWidth: 430, share: 1, inset: 16) == 398, "#9696: a full-width page gives the pane less its own inset")
     check(Board.tableBudget(paneWidth: 430, share: Board.cardShare) > budget, "#9696: a card's wider share gives a table more room")
     check(Board.tableBudget(paneWidth: 10) == 0, "#9696: a pane narrower than the inset gives no budget, never a negative one")
+    // The floors: each word measured in each style its cell is drawn in. A fixed-width stand-in for the font: ten points a
+    // character, eleven semibold, twelve bold, thirteen code, so each case's answer can be worked out by hand.
+    let per: [Board.TableWordStyle: Double] = [.regular: 10, .semibold: 11, .strong: 12, .code: 13]
+    func floors(_ drawn: Board.MessageTable, _ raw: Board.MessageTable) -> [Double] {
+        Board.tableColumnFloors(drawn: drawn, raw: raw, measure: { word, st in Double(word.count) * (per[st] ?? 0) },
+                                floor: 72, wordCap: 120, inset: 8, slack: 2)
+    }
+    func tbl(_ h: [String], _ r: [[String]]) -> Board.MessageTable { Board.MessageTable(header: h, aligns: h.map { _ in .unset }, rows: r) }
+    let plain = tbl(["Release", "What"], [["iPhone 79", "New chat list on by default"]])
+    check(floors(plain, plain) == [95, 88], "#9696: a column's floor is its longest word in its own style, padded (\(floors(plain, plain)))")
+    check(floors(tbl(["A"], [["a b"]]), tbl(["A"], [["a b"]])) == [72], "#9696: short words leave the column at the general floor")
+    let cjk = tbl(["Notes"], [["\u{4E00}\u{4E8C}\u{4E09}\u{56DB}\u{4E94}\u{516D}\u{4E03}\u{516B}\u{4E5D}\u{5341}\u{767E}\u{5343}\u{4E07}\u{5104}"]])
+    check(floors(cjk, cjk) == [136], "#9696: text with no spaces holds its column at the word cap, no wider (\(floors(cjk, cjk)))")
+    let codeDrawn = tbl(["Key"], [["config"]]), codeRaw = tbl(["Key"], [["`config`"]])
+    check(floors(codeDrawn, codeRaw) == [96] && floors(codeDrawn, codeDrawn) == [78],
+          "#9696: a cell with a code span measures its words as code (\(floors(codeDrawn, codeRaw)) vs \(floors(codeDrawn, codeDrawn)))")
+    let boldDrawn = tbl(["Who"], [["Angelica"]]), boldRaw = tbl(["Who"], [["**Angelica**"]])
+    check(floors(boldDrawn, boldRaw) == [114], "#9696: a cell with bold markers measures its words bold (\(floors(boldDrawn, boldRaw)))")
+    let ragged = tbl(["A", "B"], [["only one"]])
+    check(floors(ragged, ragged).count == 2, "#9696: a row missing a cell still gives every column a floor")
+    check(floors(tbl([], []), tbl([], [])) == [], "#9696: no columns, no floors")
     // Every case: never wider than capped, never under min(capped, floor), fits whenever the floors allow, and narrows
     // no more than it must (the level is rounded down to a whole point, so at most a point a column short of the budget).
     var seed: UInt64 = 9696
