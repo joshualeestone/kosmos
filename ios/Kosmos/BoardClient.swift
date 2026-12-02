@@ -2240,17 +2240,28 @@ final class BoardClient: ObservableObject {
     @Published private(set) var allowRows: [Board.AllowRow] = []
     // The code to match, from the gate being asked: the same on every computer (made from this phone's id).
     @Published private(set) var allowCode: String?
+    // The sign-in found no computer it can ask: the old one-computer wait takes over (ContentView turns the list off).
+    @Published private(set) var allowNoList = false
     private var allowRun: Task<Void, Never>?
-    private var allowAsk: Task<Bool, Never>?
+    private var allowAsk: Task<(Bool, Board.AllowState), Never>?
     private var allowAsking: String?
+    // Review (iteration 2): each run's own token, moved by every new run, stop and finish, so a cancelled run that wakes
+    // late writes nothing into a newer list and never clears the newer run's handle.
+    private var allowToken = 0
+    private var allowRunIsList = false   // the run going is the sign-in's list, not a Settings Ask
 
-    /// Lists the account's computers and asks each in turn. A second call while one runs does nothing.
+    /// Lists the account's computers and asks each in turn. A second call while one runs does nothing. The sign-in comes
+    /// first: a Settings Ask still running is ended, and its row is not shown on the new list.
     func askEachComputer() {
-        guard allowRun == nil, let session = sessionStore.load() else { return }
-        let gen = generation
+        guard let session = sessionStore.load() else { return }
+        if allowRun != nil && allowRunIsList { return }
+        allowRun?.cancel(); allowAsk?.cancel(); allowRunIsList = true
+        allowToken += 1
+        let token = allowToken, gen = generation
+        allowRows = []; allowCode = nil; allowAsking = nil; allowNoList = false
         allowRun = Task { [weak self] in
-            await self?.runAllowList(session: session, gen)
-            self?.allowRun = nil
+            await self?.runAllowList(session: session, gen, token)
+            if self?.allowToken == token { self?.allowRun = nil }
         }
     }
 
@@ -2259,18 +2270,19 @@ final class BoardClient: ObservableObject {
     /// account's computers are read again, so Kosmos+'s own answer shows. A second ask while one runs does nothing.
     func askOne(_ address: String) {
         guard allowRun == nil, let session = sessionStore.load() else { return }
-        let gen = generation
+        allowToken += 1; allowRunIsList = false
+        let token = allowToken, gen = generation
         allowRun = Task { [weak self] in
-            await self?.runAllowList(session: session, gen, only: address)
-            self?.allowRun = nil
+            await self?.runAllowList(session: session, gen, token, only: address)
+            if self?.allowToken == token { self?.allowRun = nil }
             await self?.rereadMacs()
         }
     }
 
     /// The sign-in screen went away (backed out, signed out): the asking stops and the list goes.
     func stopAllowing() {
-        allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil
-        allowRows = []; allowCode = nil; allowAsking = nil
+        allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil; allowToken += 1
+        allowRows = []; allowCode = nil; allowAsking = nil; allowNoList = false
     }
 
     /// Skip the computer being asked (or one still waiting): it is left for later, and the next is asked.
@@ -2282,7 +2294,7 @@ final class BoardClient: ObservableObject {
     /// The list is over: the computer used last if it allowed, else the first that did, opens and is remembered. With
     /// none allowed nothing is chosen here, and the app opens as it does today: its run asks the computer it picks.
     func finishAllowing() {
-        allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil
+        allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil; allowToken += 1
         let open = Board.allowOpens(allowRows, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
         // The list's answers end with it: Settings then reads each computer from Kosmos+ (an offline one there now is not
         // left offline).
@@ -2295,19 +2307,26 @@ final class BoardClient: ObservableObject {
         if switcherShown == nil { start() }
     }
 
-    private func runAllowList(session: String, _ gen: Int, only: String? = nil) async {
+    private func runAllowList(session: String, _ gen: Int, _ token: Int, only: String? = nil) async {
         let result = await env.send(Board.macsRequest(coordinator: coordinator, session: session))
         let status = result?.1.statusCode ?? 0
-        guard gen == generation else { return }
+        guard gen == generation, token == allowToken else { return }
         guard (200...299).contains(status), let data = result?.0, let listed = Board.parseMacs(data) else {
-            // Settings' Ask covers the computer in use: a failed read leaves its screen alone and the Ask offered again.
-            if only == nil { kosmosPlusFailed(status: status, gen) }
+            // Settings' Ask covers the computer in use: a failed read leaves its screen alone, and the row says to ask
+            // later (review iteration 2: a tap that shows nothing reads as broken).
+            if let only, let mac = macs.first(where: { $0.address == only }) {
+                allowRows = [Board.AllowRow(name: mac.name, address: only, state: .notAnswering)]
+            } else if only == nil { kosmosPlusFailed(status: status, gen) }
             return
         }
         // Settings' Ask (askOne): that computer only.
         let reachable = Board.reachableMacs(listed, coordinator: coordinator).filter { only == nil || $0.address == only }
-        allowRows = Board.allowRows(reachable, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
-        while !Task.isCancelled, gen == generation, let i = Board.nextToAsk(allowRows) {
+        // Review (iteration 2): no computer to list: the one-computer wait the app had before takes over, rather than an
+        // empty list with nothing asked.
+        let rows = Board.allowRows(reachable, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
+        if only == nil && rows.isEmpty { allowNoList = true; start(); return }
+        allowRows = rows
+        while !Task.isCancelled, gen == generation, token == allowToken, let i = Board.nextToAsk(allowRows) {
             let row = allowRows[i]
             guard let mac = reachable.first(where: { $0.address == row.address }),
                   let url = Board.macURL(address: mac.address, coordinator: coordinator) else {
@@ -2316,20 +2335,23 @@ final class BoardClient: ObservableObject {
             }
             allowRows = Board.settle(allowRows, address: row.address, as: .asking)
             allowAsking = row.address
-            var ended: Board.AllowState = .notAnswering
-            let ask = Task { [weak self] () -> Bool in
-                guard let self else { return false }
-                return await self.openSession(session: session, mac: mac, url: url, gen, to: { phase in
+            let ask = Task { [weak self] () -> (Bool, Board.AllowState) in
+                guard let self else { return (false, .notAnswering) }
+                var ended: Board.AllowState = .notAnswering
+                let ok = await self.openSession(session: session, mac: mac, url: url, gen, to: { phase in
                     switch phase {
-                    case .waitingForAllow(_, let code): if let code { self.allowCode = code }
+                    case .waitingForAllow(_, let code): if let code, token == self.allowToken { self.allowCode = code }
                     case .denied: ended = .saidNo
                     case .signInAgain, .signInHere: ended = .signInAgain   // item 6: a cloud computer; asking again cannot cure it
                     default: break   // connecting stays asking; any other end is "not answering, ask later"
                     }
                 })
+                return (ok, ended)
             }
             allowAsk = ask
-            let allowed = await ask.value
+            let (allowed, ended) = await ask.value
+            // A newer run, a stop or a finish owns the list now: nothing is written into it.
+            guard token == allowToken else { return }
             allowAsk = nil; allowAsking = nil
             // Review: a start() or stop() in the middle (a return from the lock screen, Continue) ends this run; the row it
             // was asking becomes "not answering", which Settings offers to ask again, never a spinner left for good.

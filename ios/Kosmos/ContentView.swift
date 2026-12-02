@@ -358,6 +358,9 @@ struct ContentView: View {
             knockIfWaiting()
         }
         // kosmos#9670: every computer settled and one of them allowed: the list is done and the app opens that one.
+        // Review (iteration 2): no computer could be listed: the board's own one-computer wait has started, so the sign-in
+        // watches its answers again as it did before the list.
+        .onChange(of: board.allowNoList) { none in if none && knocking { signIn.askingEach = false } }
         .onChange(of: board.allowRows) { rows in
             if knocking, Board.allowDone(rows), rows.contains(where: { $0.state == .allowed }) { finishAllowList() }
         }
