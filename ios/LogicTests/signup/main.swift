@@ -128,7 +128,12 @@ if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
 // writes that file and names the commit; not on CI).
 let signin = ProcessInfo.processInfo.environment["KOSMOS_RELAY_SIGNIN"] ?? ""
 if !signin.isEmpty, let rs = try? String(contentsOfFile: signin, encoding: .utf8) {
-    check(rs.contains("pub const TERMS_VERSION: &str = \"\(U.termsVersion)\";"), "the terms version is kosmos-relay's TERMS_VERSION")
+    // Only a fallback since #9620 (an older Kosmos+ names none): a newer date there is a note, not a failure.
+    if !rs.contains("pub const TERMS_VERSION: &str = \"\(U.termsVersion)\";") {
+        print("NOTE: kosmos-relay's TERMS_VERSION is not \(U.termsVersion); this app's fallback is older (harmless: Kosmos+ names its own)")
+    }
+    check(rs.contains("respond_with(&[(\"terms_version\", serde_json::json!(TERMS_VERSION))])"),
+          "a terms refusal still names the current version (verify's refusal takes it)")
     check(rs.contains("pub async fn signup_verify(") && rs.contains("require_terms(req.accepted_terms.as_deref(), false)"),
           "signup_verify still reads accepted_terms this way")
     check(rs.contains("terms_version: Some(TERMS_VERSION)"), "a sign-up start still names its terms version (the resend compares it)")
