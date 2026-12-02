@@ -20,7 +20,7 @@ to it from the phone, and the screen moves on to the Allow code by itself when t
 sells.
 
 ## Built
-- SignUpLogic.swift: the words (setupTitle, setupWhat(email:), sendLink, sendLinkMessage, setupWaiting, setupMovesOn)
+- SignUpLogic.swift: the words (setupTitle, setupWhat(email:), sendLink, sendLinkMessage, setupWaiting; setupMovesOn merged into setupWaiting in round 3)
   and installURL.
 - SignInView.swift: the no-computer branch of `.allow` shows them, a ShareLink for the install link, the waiting dots.
   Moving on is watchAllow's existing one-way switch (pending + a computer -> the Allow code). "Continue to the app" stays.
@@ -74,3 +74,12 @@ sells.
 - The Account-page check reads only the no-computer branch (its `if` to the next `} else if`), not a fixed window.
 - The held-computer gap is now on the card, not only here. Decided: the title stays "Set up your computer" (a held
   computer is rare and is waiting for an Allow from an existing device, which the sign-in cannot see).
+
+## Review round 5 (12-02)
+- The sentence now has the Account page's order and words ("On it, open Kosmos, go to Settings, then Kosmos+, and sign
+  in with <email>. If Kosmos isn't on it yet, install it there first."); round 4's note claimed that order wrongly.
+  "allow this iPhone" is dropped: the screen it moves on to says so itself.
+- The Account page's comment said no download link is shown in the apps (CAN_LINK_OUT, signin.html). The share link is
+  a deliberate exception, written beside that rule now: it sends the page to the computer, nothing opens on the phone.
+- Decided: "This screen moves on by itself." stays. Weakest premise: it is reasoned from watchAllow, not measured;
+  the card closes only after the live check on a throwaway coordinator, which would catch it.
