@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: pkgsig-9702
-diff_hash: ed5ad722f05465dd6780b8f9e32e90bb34a6d29b273fb3248ba9676b15ea10e9
+diff_hash: cba90c14a9bf595ca355fca2de0b3d226e0f17b564a88b1a7d134cfe815c30e0
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T16:08:29Z
-iterations: 7
-converged: true
+timestamp: 2026-12-02T17:22:37Z
+iterations: 8
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 7
-**Converged:** Yes
-**Total findings:** 1 BLOCKER, 13 WARNINGs, 1 CONVENTION, and NITs (counted per iteration below)
-**Fixed:** 1 BLOCKER, 11 WARNINGs, 1 CONVENTION | **Deferred:** 2 WARNINGs (iteration 7, reasons below) | **Asked (awaiting user):** 0
+**Iterations:** 8
+**Converged:** No - stopped at 8 by the fleet usage rule (Splinter, 10-22 and 10-26: "stop at 8 unless a BLOCKER is open"); iteration 8 had no BLOCKER, and its one WARNING is fixed
+**Total findings:** 1 BLOCKER, 14 WARNINGs, 1 CONVENTION, and NITs (counted per iteration below)
+**Fixed:** 1 BLOCKER, 12 WARNINGs, 1 CONVENTION | **Deferred:** 2 WARNINGs (iteration 7, reasons below) | **Asked (awaiting user):** 0
 
 Order note: the branch was squashed into one commit and rebased onto origin/main after iteration 6 (package.json
 resolved by hand, keeping main's additions and the new test entry); iteration 7 reviewed the rebased head.
@@ -68,7 +68,22 @@ Validation ran through the machine queue on the final head d6c38a2a60: pre-pr 48
 - [WARNING] tools/verify-served.sh - the block is gated on pkgutil but also needs xar, dd, od, openssl --> DEFERRED: a missing tool refuses with "its certificates could NOT be read", failing closed with a named line; verify-served runs on macOS where all are present
 - [NIT] digest picked by checksum size --> not acted on: only 20 and 32 are accepted and a mismatched digest cannot match
 - [NIT] name the critical extension behind -ignore_critical --> not acted on: the comment states why the step ignores it
-**Converged** - no new actionable findings.
+**Converged** at this point: no new actionable findings (two WARNINGs deferred with reasons).
+
+#### After iteration 7: a CI red, then iteration 8
+CI (job "suite (shell 1/2)") reddened on the PR: tools/test-cut-sign-preflight.sh allows the signing team id only in
+tools/lib/signing-identity.sh, and the new arm in test-pkg-channel-8167.sh named it. Fixed (c6d7af58af): the test
+sources the library. That reopened the loop.
+
+#### Iteration 8
+**Reviewer model:** opus
+- [WARNING] tools/test-pkg-signer-9702.sh:258 - the trust-store arm passed whatever the library did under LibreSSL, which does not read SSL_CERT_DIR; its control used -CApath --> FIXED (9369ddb6f2): the control reaches the store through SSL_CERT_DIR like the arm, and the arm says when it is not armed; under OpenSSL 4.1, switching the library to -CAfile turns it red (measured)
+- [NIT] a header that is not 28 bytes read like corruption --> FIXED (9369ddb6f2): named as such
+- [NIT] two-OU message opens with our team --> not acted on: the full OU list is in the line
+- [NIT] cnf() is defined inside fake() --> not acted on: works, defined by arm 5 before any use
+- [NIT] the served header's compressed table of contents names the build account --> not acted on: it is in the publicly served pkg already
+Stopped here under the usage rule; validation ran on the final head 9369ddb6f2 (pre-pr 488 tests, 0 fail;
+validation-log PASSED, hash cba90c14a9bf; subdir audit rc 0), after a rebase onto current main.
 
 ### Final Ledger
 
@@ -83,6 +98,7 @@ Validation ran through the machine queue on the final head d6c38a2a60: pre-pr 48
 | 12 | 6 | WARNING | tools/lib/pkg-signer.sh | BRANCH | header size | FIXED |
 | 13 | 7 | WARNING | tools/lib/pkg-signer.sh | BRANCH | no trap | DEFERRED |
 | 14 | 7 | WARNING | tools/verify-served.sh | BRANCH | tool gating | DEFERRED |
+| 15 | 8 | WARNING | tools/test-pkg-signer-9702.sh | BRANCH | trust-store arm unarmed under LibreSSL | FIXED |
 
 ### Strengths (across all iterations)
 - Every check has a refusal arm with a control, and each library check was mutated and measured red on its own arm
