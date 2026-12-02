@@ -88,3 +88,12 @@ an existing #8669 behaviour, unchanged here.
 - Decided, not changed (main's behaviour, outside this card): the System Settings sentence for a protected folder can
   show it exists; the disk is read before the home check for paths outside home (autofs, shares other than `//`); on
   Windows a `/`-rooted path without a drive letter is read against the board's drive.
+
+## Review 5 (no blocker; one warning fixed)
+- Review 4's TEXT check was bypassed three ways (measured): home spelled in another letter case, a link from outside
+  home into home, and a link inside home into Library (the iCloud shape). Each `..` is now judged by the REAL path of
+  what comes before it: that folder must exist and be the home folder or pass fileAllowed; missing, forbidden, a link
+  to nothing or a refused read are all the one refusal. Tests: each bypass with the folder present and absent (the
+  same sentence), and Library present and absent in a second home. The review 4 version fails the new test.
+- Noted: a board downgraded to a version before this change would read a stored `from: 'missing'` as a fingerprint
+  and, after two looks with no file, say "it was removed". Only on a downgrade.

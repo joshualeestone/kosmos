@@ -165,3 +165,38 @@ test('#9659 review 4: on a Mac a backslash is part of a name, and a network shar
   assert.equal(r.wake && r.wake.path, nodePath.join(HOME, 'bs4', 'a\\b.md'), JSON.stringify(r));
   assert.equal((await taskwake.prepare({ file: '//host/share/x.md' }, IN)).problem, 'say the file as its full path');
 });
+
+test('#9659 review 5: `..` judged by real path: another letter case for home, a link into home, a link into Library', { skip: process.platform === 'win32' && 'symlinks need rights on Windows' }, async () => {
+  fs.writeFileSync(nodePath.join(HOME, 'todo5.md'), 't');
+  const pair = async (made, absent) => [
+    (await taskwake.prepare({ file: made }, IN)).problem,
+    (await taskwake.prepare({ file: absent }, IN)).problem,
+  ];
+  // 1. The home folder spelled in another case (this Mac's disk ignores case).
+  const alt = nodePath.join(nodePath.dirname(HOME), nodePath.basename(HOME).toUpperCase());
+  if (fs.existsSync(alt)) {
+    mkdir('.dotc');
+    assert.deepEqual(await pair(alt + '/.dotc/../todo5.md', alt + '/.dotcx/../todo5.md'), [CANNOT, CANNOT], 'case');
+  }
+  // 2. A link outside home that points at home.
+  const outside = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-notyet-out-'));
+  fs.symlinkSync(HOME, nodePath.join(outside, 'h'));
+  mkdir('.dotl');
+  assert.deepEqual(await pair(nodePath.join(outside, 'h') + '/.dotl/../todo5.md', nodePath.join(outside, 'h') + '/.dotlx/../todo5.md'), [CANNOT, CANNOT], 'link into home');
+  fs.rmSync(outside, { recursive: true, force: true });
+  // 3. A link in an allowed folder that points under Library (the iCloud shape).
+  const mobile = mkdir('Library', 'Mobile');
+  fs.symlinkSync(mobile, nodePath.join(HOME, 'iCloud5'));
+  fs.mkdirSync(nodePath.join(mobile, 'Secret'));
+  assert.deepEqual(await pair(nodePath.join(HOME, 'iCloud5') + '/Secret/../../../todo5.md', nodePath.join(HOME, 'iCloud5') + '/Nope/../../../todo5.md'), [CANNOT, CANNOT], 'link into Library');
+});
+
+test('#9659 review 5: through Library, present or absent, the same answer (a second home without Library)', async () => {
+  const home2 = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-notyet-home2-'));
+  fs.writeFileSync(nodePath.join(home2, 'todo6.md'), 't');
+  const absent = (await taskwake.prepare({ file: nodePath.join(home2, 'Library') + '/../todo6.md' }, { home: home2 })).problem;
+  fs.mkdirSync(nodePath.join(home2, 'Library'));
+  const present = (await taskwake.prepare({ file: nodePath.join(home2, 'Library') + '/../todo6.md' }, { home: home2 })).problem;
+  fs.rmSync(home2, { recursive: true, force: true });
+  assert.deepEqual([absent, present], [CANNOT, CANNOT]);
+});

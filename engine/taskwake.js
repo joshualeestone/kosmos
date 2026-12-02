@@ -322,8 +322,8 @@ async function prepare(ask, deps = {}) {
          repeated separators and a trailing separator taken out by TEXT (they never change which file is meant, so the
          Mac CLI's `$PWD/./notes.md` works). A `..` is NOT tidied: after a link it means the link's real parent (review 3:
          `cd` into a link, then `../notes.md`), so it is left for the real path to decide, as on main; but (review 4) when
-         the TEXT before a `..` is inside the home folder and passes through a dot folder or Library, the one refusal is
-         given before any disk read, so no `..` can say whether such a folder exists, for a file made or not; and a file
+         the folder before a `..` is missing or not one the board may watch (judged by its real path, review 5), the one
+         refusal is given, so no `..` can say whether such a folder exists, for a file made or not; and a file
          not made yet is never accepted through a `..` at all. On a Mac only `/` separates (a backslash is part of a name).
          Two leading separators (a network share) are refused before any read. Stored wakes keep #8669's shape rule. */
       const P = require('node:path');
@@ -337,21 +337,24 @@ async function prepare(ask, deps = {}) {
         return root + parts.join(P.sep);
       };
       const p = raw ? tidy(raw) : '';
-      // Review 4: the text before any `..`, inside home, through a dot folder or Library: the one refusal, no disk read.
+      /* Review 5: each `..` is judged by the REAL path of what comes before it, not its text (a different letter case for
+         home, a link from outside into home, or a link into Library all slipped past a text check): that folder must
+         exist and be the home folder or pass fileAllowed. Missing, forbidden, a link to nothing or a refused read: all
+         the one refusal, so a `..` cannot say whether a hidden folder or one under Library exists. */
       if (p) {
+        const fsx = deps.fs || require('node:fs');
+        const resolve = (x) => (fsx.realpathSync ? (fsx.realpathSync.native || fsx.realpathSync)(x) : x);
         const root = P.parse(p).root;
         const parts = p.slice(root.length).split(SEP);
-        let homes = [];
-        try { const hd = deps.home || require('node:os').homedir(); homes = [hd]; const fsx = deps.fs || require('node:fs'); try { homes.push((fsx.realpathSync.native || fsx.realpathSync)(hd)); } catch { /* the typed one */ } } catch { /* none */ }
+        let homeReal = null;
+        try { homeReal = resolve(deps.home || require('node:os').homedir()); } catch { /* no home: nothing passes */ }
+        const cannotDots = { problem: 'Kosmos can watch an ordinary file in your home folder, outside hidden folders and Library; it cannot watch that one' };
         for (let i = 0; i < parts.length; i += 1) {
           if (parts[i] !== '..') continue;
           const before = root + parts.slice(0, i).join(P.sep);
-          for (const h of homes) {
-            const rel = P.relative(h, before);
-            if (!rel || rel.startsWith('..') || P.isAbsolute(rel)) continue;
-            const bits = rel.split(P.sep);
-            if (bits[0].toLowerCase() === 'library' || bits.some((x) => x.startsWith('.'))) return { problem: 'Kosmos can watch an ordinary file in your home folder, outside hidden folders and Library; it cannot watch that one' };
-          }
+          let real;
+          try { real = resolve(before); } catch { return cannotDots; }
+          if (real !== homeReal && !fileAllowed(before, deps).real) return cannotDots;
         }
       }
       const shape = wakeProblem({ kind: 'file', path: p, from: 'stat:0:0' });
