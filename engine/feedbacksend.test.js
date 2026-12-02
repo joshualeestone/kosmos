@@ -1118,3 +1118,17 @@ test('kosmos#9652: a leftover recorded under the resolved temp path (/private/va
   store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.join(real, 'aw-gone-' + process.pid, 'work', 'kept') });
   assert.ok(feedbacksend.scrub('the list kept going blank').includes(' kept '), 'a /private leftover was still read as a name');
 });
+
+test('kosmos#9652: a custom TMPDIR is a temp root; TMPDIR set to the home folder is not', { skip: process.platform === 'win32' && 'TMPDIR does not steer the temp folder on Windows' }, () => {
+  const before = process.env.TMPDIR;
+  const custom = nodePath.join(os.homedir(), 'kosmos-9652-custom-tmp');   // outside the fixed roots, below home
+  try {
+    process.env.TMPDIR = custom;
+    assert.equal(os.tmpdir(), custom, 'PRECONDITION: the temp folder follows TMPDIR');
+    store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.join(custom, 'aw-gone', 'kept') });
+    assert.ok(feedbacksend.scrub('the list kept going blank').includes(' kept '), 'a leftover under a custom TMPDIR was read as a name');
+    process.env.TMPDIR = os.homedir();
+    store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.join(os.homedir(), 'agents-gone', 'kept') });
+    assert.ok(!feedbacksend.scrub('the list kept going blank').includes(' kept '), 'TMPDIR=home turned a removed agent into a leftover');
+  } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
+});

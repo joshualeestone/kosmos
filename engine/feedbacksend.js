@@ -177,16 +177,16 @@ const NAME_STOP = new Set(['kosmos']); // the product is the report's SUBJECT, n
 /* kosmos#9652: a profile whose folder was inside a temp folder and is gone is a test's leftover in the live data, not
    one of this person's agents, so its words are not names ("kept" was redacted out of an ordinary sentence). Both
    conditions, so an agent whose folder is gone elsewhere, or a temp folder that still exists, keeps its names. The temp
-   roots are fixed, as sandboxed() below keeps them, never os.tmpdir() alone: it follows TMPDIR, and TMPDIR=/ would make
-   every gone folder a leftover. Windows adds its own temp folder, but never a drive root or a folder above home. */
+   roots: the fixed ones sandboxed() below also uses, and os.tmpdir() (it follows TMPDIR, so a custom one is covered)
+   only when it is not a drive root and not the home folder or above it: TMPDIR=/ must not make every gone folder a
+   leftover. */
 const LEFTOVER_ROOTS = ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'];
 function leftoverRoots() {
   const roots = process.platform === 'win32' ? [] : LEFTOVER_ROOTS.slice();
-  if (process.platform === 'win32') {
-    const t = path.resolve(os.tmpdir());
-    const aboveHome = !path.relative(t, os.homedir()).startsWith('..');
-    if (path.parse(t).root !== t && !aboveHome) roots.push(t);
-  }
+  const t = path.resolve(os.tmpdir());
+  const rel = path.relative(t, os.homedir());
+  const homeOrAbove = rel === '' || !(rel === '..' || rel.startsWith('..' + path.sep)) && !path.isAbsolute(rel);
+  if (path.parse(t).root !== t && !homeOrAbove) roots.push(t);
   return roots;
 }
 function testLeftover(dir) {

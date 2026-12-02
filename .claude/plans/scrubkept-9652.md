@@ -7,7 +7,11 @@
   before it was sandboxed. No agent is named "kept".
 
 ## Call
-- Skip a profile whose `dir` is inside os.tmpdir() (or its realpath) AND no longer exists. It is a test's leftover.
+- Skip a profile whose `dir` is inside a temp folder AND no longer exists (stat says ENOENT or ENOTDIR; any other error
+  keeps the name). It is a test's leftover. Temp folders: /tmp, /private/tmp, /var/folders, /private/var/folders (the
+  roots sandboxed() uses), plus os.tmpdir() only when it is not a drive root and not the home folder or above it.
+- Rejected (review round 1): os.tmpdir() alone. It follows TMPDIR, and TMPDIR=/ would make every gone folder a
+  leftover, leaking a removed agent's name. Same reason sandboxed() refuses it.
 - Rejected: skip any profile whose folder is gone. A removed agent's name is still the person's own word and should
   stay redacted. Rejected: skip any temp-folder profile. A live test-board agent in a temp folder still has a real name.
 - Rejected: deleting the two leftover files on this Mac. Not needed for the fix, and other installs may hold their own.
