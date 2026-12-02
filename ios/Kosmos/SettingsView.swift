@@ -481,11 +481,11 @@ struct SettingsView: View {
             }
             .accessibilityIdentifier("settings-delete-account")
             .accessibilityHint("Opens the Kosmos+ website")
+            .id("delete")   // the KOSMOS_SAMPLE_SCROLL target, on the row as the other targets are on a visible element
         } footer: {
             Text("Opens the Kosmos+ website, where you confirm with a code we email you.")
                 .font(.footnote).foregroundColor(Palette.secondary)
         }
-        .id("delete")
     }
 
     private func row(_ title: String, detail: String?) -> some View {
