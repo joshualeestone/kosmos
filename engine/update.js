@@ -447,9 +447,22 @@ function sweepOldBuilds(o = {}) {
   let installed = null;
   try { installed = JSON.parse(fs.readFileSync(path.join(root, 'app', 'package.json'), 'utf8')).version; } catch { installed = null; }
   if (typeof installed !== 'string') return skip('the installed version could not be read');
-  return (o.sweep || require('./win32oldbuilds').sweep)(path.join(root, win32update.WORK_DIRNAME), {
-    keep: kept && kept.dir, installed, allowed: [...win32update.ENTRIES, require('./win32apply').ANCHORED_NODE_COPY_NAME], log,
-  });
+  const params = { work: path.join(root, win32update.WORK_DIRNAME), keep: (kept && kept.dir) || null, installed,
+    allowed: [...win32update.ENTRIES, require('./win32apply').ANCHORED_NODE_COPY_NAME] };
+  if (o.sweep) return o.sweep(params.work, { keep: params.keep, installed, allowed: params.allowed, log });
+  /* Review 3: the probe walks every file of a build and the removal deletes them (Defender scans each), which on the
+     board's own thread froze it for seconds. The gates above are the board's (only it knows an update is in flight); the
+     walk and the removal run in a child node process, whose lines come back to this log. */
+  if (require('./live-execution').inTestRun()) return skip('not from a test (the sweep seam is the test path)');
+  try {
+    const child = require('node:child_process').execFile(process.execPath, [require.resolve('./win32oldbuilds'), '--sweep'],
+      { windowsHide: true, timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+        for (const line of String(stdout || '').split(/\r?\n/)) if (line.trim()) log(line.trim());
+        if (err) log('the sweep did not finish (' + (err.code || err.signal || 'unknown') + ')');
+      });
+    if (child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(params)); }
+  } catch (e) { return skip('the sweep could not start (' + ((e && e.code) || 'unknown') + ')'); }
+  return { started: true };
 }
 
 /** kosmos#7935, kosmos#8786: the command for a Linux board that cannot take the press. It is this install's own

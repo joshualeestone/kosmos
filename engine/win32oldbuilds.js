@@ -46,6 +46,7 @@ function samePath(a, b) {
   const y = path.resolve(b);
   return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 }
+function sameReal(a, b) { try { return samePath(fs.realpathSync.native(a), fs.realpathSync.native(b)); } catch { return false; } }
 function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }
 /* a.b.c strictly newer than x.y.z. */
 function newer(a, b) {
@@ -196,7 +197,8 @@ function sweep(work, o = {}) {
       continue;
     }
     if (!name.startsWith('previous-')) continue;
-    if (o.keep && samePath(dir, o.keep)) continue;   // the rollback copy
+    // the rollback copy, by spelling and (review 3) by real path, so a short name or a \\?\ spelling of it is still it
+    if (o.keep && (samePath(dir, o.keep) || sameReal(dir, o.keep))) continue;
     const proof = oldBuildOf(work, name, o.installed, o.allowed);
     if (!proof.ok) { out.left.push({ name, because: proof.because }); log(`old build ${name}: left (${proof.because})`); continue; }
     /* Review 1: the caller's check before each removal (H9: that this update still owns the install), as each removal had. */
@@ -211,3 +213,22 @@ function sweep(work, o = {}) {
 }
 
 module.exports = { oldBuildOf, removeOldBuild, sweep, heldFile, describe, PACKAGE_NAME, NAME_RE, REMOVING_RE, REMOVING_PREFIX };
+
+/* Review 3: the board's start sweep runs here, in a child node process (update.sweepOldBuilds starts it), so the walk and
+   the removal never hold the board's own thread. Its parameters come on stdin as JSON; its lines go to stdout. */
+if (require.main === module && process.argv[2] === '--sweep') {
+  let input = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (d) => { input += d; });
+  process.stdin.on('end', () => {
+    let p = null;
+    try { p = JSON.parse(input); } catch { p = null; }
+    if (!p || typeof p.work !== 'string' || typeof p.installed !== 'string' || !Array.isArray(p.allowed)) {
+      process.stdout.write('old builds: not swept (the board sent nothing usable)\n');
+      return;
+    }
+    try {
+      sweep(p.work, { keep: p.keep || null, installed: p.installed, allowed: p.allowed, log: (line) => process.stdout.write(line + '\n') });
+    } catch (e) { process.stdout.write('old builds: the sweep stopped (' + ((e && e.code) || 'unknown') + ')\n'); }
+  });
+}
