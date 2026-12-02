@@ -93,7 +93,8 @@ test('#8669: prepare reads the condition once, so a wake starts from what is tru
   assert.match(fw.from, /^sha256:[0-9a-f]{64}$/);
   // One sentence for every file it will not watch, so a refusal does not say whether a path exists.
   const CANNOT = 'Kosmos can watch an ordinary file in your home folder, outside hidden folders and Library; it cannot watch that one';
-  assert.equal((await taskwake.prepare({ file: nodePath.join(FILES, 'nope.md') }, IN_HOME)).problem, CANNOT);
+  // kosmos#9659: a file not made yet in an allowed folder is accepted (its own test file); a missing one elsewhere is not.
+  assert.equal((await taskwake.prepare({ file: nodePath.join(FILES, 'nope.md') }, IN_HOME)).wake.from, 'missing');
   assert.equal((await taskwake.prepare({ file: FILES }, IN_HOME)).problem, CANNOT);
   assert.equal((await taskwake.prepare({ file: f }, { home: nodePath.join(FILES, 'elsewhere') })).problem, CANNOT, 'outside the home folder');
   for (const inside of [['.ssh', 'config'], ['Library', 'prefs.plist'], ['library', 'Keychains', 'login.db'], ['LIBRARY', 'x.plist'], ['work', '.git', 'HEAD']]) {
