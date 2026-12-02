@@ -1522,7 +1522,7 @@ final class BoardClient: ObservableObject {
         forget(why: why)
         inviteStep = nil; inviteStepOf = nil; inviteStepAskedOf = nil   // kosmos#6255: the last account's link must not stay up
         if running { start() }
-        if listing { allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil; askEachComputer() }
+        if listing { stopAllowing(); askEachComputer() }
     }
 
     // Who the chats belong to (a fingerprint of the Kosmos+ session they were made under).
@@ -2324,19 +2324,21 @@ final class BoardClient: ObservableObject {
             if let only, let mac = macs.first(where: { $0.address == only }) {
                 allowRows = [Board.AllowRow(name: mac.name, address: only, state: .notAnswering)]
             } else if only == nil {
-                // Review iteration 3: the screen now says Kosmos+ is down, and its own retry is the board's run; the
-                // sign-in watches that run's answers again, as before the list.
-                allowNoList = true; kosmosPlusFailed(status: status, gen)
+                // The screen says Kosmos+ is down; its retry (ContentView's knock-again timer) asks the list again, never
+                // one computer picked by itself.
+                kosmosPlusFailed(status: status, gen)
             }
             return
         }
         // Settings' Ask (askOne): that computer only.
-        let reachable = Board.reachableMacs(listed, coordinator: coordinator).filter { only == nil || $0.address == only }
+        var reachable = Board.reachableMacs(listed, coordinator: coordinator).filter { only == nil || $0.address == only }
         // Review (iteration 2): no computer to list: the one-computer wait the app had before takes over, rather than an
         // empty list with nothing asked.
         let rows = Board.allowRows(reachable, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
         if only == nil && rows.isEmpty { allowNoList = true; start(); return }
         allowRows = rows
+        var looks = 0
+        while true {
         while !Task.isCancelled, gen == generation, token == allowToken, let i = Board.nextToAsk(allowRows) {
             let row = allowRows[i]
             guard let mac = reachable.first(where: { $0.address == row.address }),
@@ -2376,6 +2378,22 @@ final class BoardClient: ObservableObject {
                 return
             }
             allowRows = Board.settle(allowRows, address: row.address, as: allowed ? .allowed : ended)
+        }
+        // Review iteration 4: none allowed yet and a computer was offline (asleep, say): while the screen is up, the list
+        // is read again, 15 s then doubling to two minutes, and one that has come online is asked, as the one-computer
+        // wait picked up a Mac that woke. Settings' Ask never waits.
+        guard only == nil, !allowRows.contains(where: { $0.state == .allowed }), allowRows.contains(where: { $0.state == .offline })
+        else { return }
+        await env.sleep(min(15 * pow(2, Double(min(looks, 3))), 120)); looks += 1
+        guard !Task.isCancelled, gen == generation, token == allowToken else { return }
+        let again = await env.send(Board.macsRequest(coordinator: coordinator, session: session))
+        guard !Task.isCancelled, gen == generation, token == allowToken else { return }
+        guard (200...299).contains(again?.1.statusCode ?? 0), let d = again?.0, let now = Board.parseMacs(d) else { continue }
+        reachable = Board.reachableMacs(now, coordinator: coordinator)
+        let woke = Set(reachable.filter { $0.connected && $0.usable }.map(\.address))
+        allowRows = allowRows.map { r in
+            var r = r; if r.state == .offline && woke.contains(r.address) { r.state = .waiting }; return r
+        }
         }
     }
 

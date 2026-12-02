@@ -5180,8 +5180,8 @@ section("native board loop: connecting")
         let (c, w, _, _) = make("kst1")
         w.macsStatus = 503
         c.askEachComputer()
-        let fell = await settle { c.allowNoList }
-        check(fell, "a failed read of the computers hands the sign-in back to the board's own wait")
+        let down = await settle { c.phase == .kosmosPlusDown }
+        check(down && !c.allowNoList, "a failed read says Kosmos+ is down and keeps the list in charge (its retry asks the list again)")
         c.stopAllowing()
         w.macsStatus = 200
         w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
@@ -5191,6 +5191,31 @@ section("native board loop: connecting")
         check(no && c.allowRows.map(\.state) == [.saidNo], "Mini says no")
         c.askEachComputer()
         check(c.allowRows.map(\.state) == [.waiting], "Ask again keeps Mini on screen, waiting, not an empty list (\(c.allowRows.map(\.state)))")
+        c.stop(); c.stopAllowing()
+    }
+    // Review iteration 4: every computer asleep at sign-in: the screen keeps looking, and one that wakes is asked.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200,"not_connected":true}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (200, #"{"ok":true}"#)
+        c.askEachComputer()
+        let off = await settle { c.allowRows.map(\.state) == [.offline] }
+        check(off && (w.knocksByHost["mini.kosmosplus.com"] ?? 0) == 0, "Mini asleep: offline, not knocked on")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":900}]}"#
+        let woke = await settle { c.allowRows.map(\.state) == [.allowed] }
+        check(woke, "Mini wakes: the list reads it again, asks it, and it allows (\(c.allowRows.map(\.state)))")
+        c.stop(); c.stopAllowing()
+    }
+    // CONTROL: once one computer allowed, an offline one is not waited for (the list ends; Settings asks it later).
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200},{"name":"Attic","address":"attic.kosmosplus.com","last_seen":50,"not_connected":true}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (200, #"{"ok":true}"#)
+        c.askEachComputer()
+        let done = await settle { c.allowRows.map(\.state) == [.allowed, .offline] }
+        let reads = w.count("/v1/account/macs")
+        let after = await settle { false }
+        check(done && !after && w.count("/v1/account/macs") == reads, "CONTROL: one allowed, the offline one is not read for again")
         c.stop(); c.stopAllowing()
     }
 }
