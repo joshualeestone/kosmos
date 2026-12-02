@@ -21,8 +21,8 @@
   each reddens 1. On #9645's branch: 65 -> 76 files, main.swift now chooses its room tests (no overflow).
 - Deferred: shortening the LEFT TO CI list. Splinter (12-01 17:50) requires every left test to be named; the lines
   print last, after the other notes.
-- Measured on #9645's branch: 65 -> 75 files; main.swift (generic) over the limit, listed.
+- Measured on #9645's branch before review 3: 65 -> 75 files, main.swift over the limit and listed (superseded above).
 
 ## Weakest premise
 A test that builds the path from pieces without the file name is still missed; and a name shared by several files is matched only with its folder name,
-so a test that names neither the folder nor the file is missed.
+so a test that names the file but builds the folder from a variable is missed.
