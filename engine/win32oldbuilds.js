@@ -22,8 +22,11 @@
  * HOW A FOLDER IS PROVED AN OLD BUILD OF OURS (oldBuildOf, all of it):
  *   - a direct child of ROOT\.kosmos-update named exactly previous-<x.y.z>;
  *   - a real directory (lstat, and its real path is its path);
- *   - app\package.json names "agent-workforce" at that same x.y.z, strictly older than the build in ROOT;
- *   - nothing in it beyond the update's own entries (win32update.ENTRIES) and the node.exe safety copy.
+ *   - app\package.json names "agent-workforce" at that same x.y.z, strictly older than the build in ROOT; OR (a build an
+ *     earlier update emptied part of, as found on a real machine 12-01) app\package.json is GONE (ENOENT) while app is
+ *     still a real folder, and the name's x.y.z is strictly older than the build in ROOT;
+ *   - nothing in it beyond the update's own entries (win32update.ENTRIES) and the node.exe safety copy (the TOP LEVEL is
+ *     checked by name; what is inside those entries is not, for a whole build or a partly removed one).
  *
  * NEVER EMPTIED UNDER A RUNNING PROGRAM: before anything moves, every program image in the folder (.exe, .dll, .node) is
  * opened for writing (heldFile). Windows refuses that for an image a running process has mapped, WHATEVER PATH IT WAS
@@ -86,6 +89,14 @@ function oldBuildOf(work, name, installed, allowedEntries) {
      cannot be read is refused too. keptPreviousBuild never offers such a folder (it reads that same file). */
   let partial = false;
   try { fs.lstatSync(pkgFile); } catch (e) { if (e && e.code === 'ENOENT') partial = true; else return { ok: false, because: 'its app could not be read' }; }
+  /* Review: "partly removed" needs what Homer's folder had, an `app` that is a REAL FOLDER, with only its package.json
+     gone. An empty previous-*, one with no app, or one whose app is a file (Windows answers ENOENT through a file, the
+     Mac ENOTDIR) is not shown to be a build of ours, and is left. */
+  if (partial) {
+    let st = null;
+    try { st = fs.lstatSync(path.join(dir, 'app')); } catch { st = null; }
+    if (!st || !st.isDirectory() || st.isSymbolicLink()) return { ok: false, because: 'it has no app folder, so it cannot be told to be a build of Kosmos' };
+  }
   if (!partial) {
     const pkg = readJson(pkgFile);
     if (!pkg || pkg.name !== PACKAGE_NAME || pkg.version !== m[1]) return { ok: false, because: 'its app does not say it is Kosmos ' + m[1] };
