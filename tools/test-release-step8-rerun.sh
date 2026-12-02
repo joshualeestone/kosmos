@@ -40,13 +40,18 @@ grep -q '^# kosmos#6831: the cut reached its end' tools/release.sh && grep -q '^
 # ---- the names steps 9-11 read and do not set are all checked before the block runs ----------------------
 # Derived from the block, so a release.sh change that makes the block read a new name reds here until the
 # rerun sets it and lists it in RERUN_BLOCK_NEEDS (or RERUN_BLOCK_MAY_BE_EMPTY).
-reads_not_sets() {   # <block file>: the names it reads and never assigns (HOST is read only as ${HOST:-...})
+# A NAME="$NAME" prefix (SITE="$SITE" bash ...) passes a value on, so it counts as a read, not a set. Known
+# limit: any other NAME=... text (a prefix with another value, or one inside an echo string) still counts as a
+# set, so such a name relies on being listed by hand.
+# A name read only with a default (${HOST:-...}) needs nothing set; a bare read anywhere makes it needed.
+reads_not_sets() {   # <block file>: the names it reads without a default and never assigns
   local used set
-  used="$(grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$1" | sed 's/^\$[{]*//' | sort -u)"
+  used="$(grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*(:[-+])?' "$1" | grep -vE ':[-+]$' | sed 's/^\$[{]*//' | sort -u)"
   set="$( { grep -oE '(^|[ ;(])(local )?[A-Za-z_][A-Za-z0-9_]*=' "$1" | sed -E 's/^[ ;(]//; s/^local //; s/=$//'
             grep -oE 'local [a-z_ ]+' "$1" | tr ' ' '\n' | grep -v '^local$'
-            grep -oE 'for [A-Za-z_]+ in' "$1" | awk '{print $2}'; } | sort -u)"
-  comm -23 <(printf '%s\n' "$used") <(printf '%s\n' "$set") | grep -vx HOST
+            grep -oE 'for [A-Za-z_]+ in' "$1" | awk '{print $2}'; } | sort -u \
+          | grep -vxF -f <(grep -oE '([A-Za-z_][A-Za-z0-9_]*)="\$\{?[A-Za-z_][A-Za-z0-9_]*' "$1" | awk -F'="' '{n=$2; gsub(/[${]/,"",n); if (n==$1) print $1}' | sort -u; echo __none__))"
+  comm -23 <(printf '%s\n' "$used") <(printf '%s\n' "$set")
 }
 listed="$(sed -n 's/^RERUN_BLOCK_NEEDS="\(.*\)"$/\1/p; s/^RERUN_BLOCK_MAY_BE_EMPTY="\(.*\)"$/\1/p' tools/release-step8-rerun.sh | tr ' ' '\n')"
 missing="$(reads_not_sets "$T/b.rerun" | grep -vxF -f <(printf '%s\n' "$listed") || true)"
@@ -217,6 +222,12 @@ fixture lognone; before="$(kept_state)"; printf 'nothing\n' > "$LOG"; refuses "t
 fixture tamper; printf 'x' >> "$KEPT/kosmos-$V-arm64.tar.gz"; before="$(kept_state)"; refuses "the kept tarball is not its .sha256's bytes" "is not the build its .sha256 names"
 fixture name; RUN_KEPT="$F/elsewhere.aborted-$V-20261202T081500Z"; mkdir -p "$RUN_KEPT"; cp "$KEPT"/* "$RUN_KEPT/"; before="$(kept_state)"
 refuses "a folder not named for this site" "is not a folder a failed cut of $V kept for this site"; unset RUN_KEPT
+fixture notbeside; RUN_KEPT="$F/elsewhere/$(basename "$KEPT")"; mkdir -p "$RUN_KEPT"; cp "$KEPT"/* "$RUN_KEPT/"; before="$(kept_state)"
+refuses "a rightly named folder that is not beside the site" "is not beside"; unset RUN_KEPT
+fixture stagingbytes; before="$(kept_state)"
+printf '{"version":"%s","sha256":"%s","artifact":"kosmos-%s-arm64.tar.gz","pkg_sha256":"%s"}\n' "$V" "$SHA_K" "$V" "$(printf '6%.0s' $(seq 64))" > "$SITE/dist/latest-staging.json"
+git -C "$SITE" -c user.name=t -c user.email=t@t commit -qam p && git -C "$SITE" push -q origin main
+refuses "a staging pkg that is not the one the staging pointer names" "is not the one the site's staging pointer names"
 fixture moved; before="$(kept_state)"
 printf '{"version":"9.9.10","sha256":"%s"}\n' "$SHA_K" > "$SITE/dist/latest-staging.json"; git -C "$SITE" -c user.name=t -c user.email=t@t commit -qam next && git -C "$SITE" push -q origin main
 refuses "origin/main's staging pointer names another version" "names 9.9.10, not $V"

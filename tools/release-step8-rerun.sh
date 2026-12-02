@@ -92,9 +92,9 @@ _rerun_served_check() {
   fi
 }
 _rerun_served_check
-_ALREADY_SERVED=0
+_ALREADY_SERVED=0; _SERVED_SEEN=0
 if site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$KEPT/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; then
-  _ALREADY_SERVED=1
+  _ALREADY_SERVED=1; _SERVED_SEEN=1
   echo "   this build of $V is served already (the failed cut's upload landed late): no deploy; verifying from step 9"
 fi
 
@@ -107,8 +107,8 @@ _rerun_exit() {
   if [ "$rc" != 0 ]; then
     if [ "$rc" = 3 ] && [ "${KOSMOS_STEP8_RERUN_TEST:-}" = 1 ] && [ "${KOSMOS_STEP8_RERUN_TEST_STOP:-}" = after-deploy ]; then
       : # the test seam said so itself
-    elif [ "${DEPLOYED:-0}" = 1 ]; then
-      echo "release-step8-rerun: stopped (exit $rc) AFTER the build was served: $V is live on staging and a step from 9 on failed (read it above); do not rerun the deploy. The kept folder $KEPT is as it was." >&2
+    elif [ "${DEPLOYED:-0}" = 1 ] || [ "${_SERVED_SEEN:-0}" = 1 ]; then
+      echo "release-step8-rerun: stopped (exit $rc) AFTER the build was seen served: $V is live on staging and a later step failed (read it above); do not rerun the deploy, verify it. The kept folder $KEPT is as it was." >&2
     else
       echo "release-step8-rerun: stopped (exit $rc) before anything was served; the kept folder $KEPT is as it was, so this can be run again" >&2
     fi
@@ -150,6 +150,14 @@ else _nd="nothing was deployed"; fi
 _site_export="$BUILD_ROOT/site-export"
 site_deploy_export "$SITE" "$_site_export" "$SITE_SHA" || { echo "could not export the site for deploy; $_nd"; exit 1; }
 rerun_export_add_kept "$_site_export" "$KEPT" "$V" || { echo "$_nd"; exit 1; }
+# The bytes that deploy are the export's copy, so they are the ones held to the verified sha (the kept folder
+# could change between the check above and this copy).
+[ "$(shasum -a 256 "$_site_export/dist/kosmos-$V-arm64.tar.gz" | awk '{print $1}')" = "$RERUN_SHA" ] \
+  || { echo "the export's kosmos-$V-arm64.tar.gz is not the build checked at the start (${RERUN_SHA:0:12}): the kept folder changed during the run; $_nd"; exit 1; }
+if [ "$CUT_LINUX" = yes ]; then
+  [ "$(shasum -a 256 "$_site_export/dist/kosmos-$V-linux-x64.tar.gz" | awk '{print $1}')" = "$RERUN_LINUX_SHA" ] \
+    || { echo "the export's kosmos-$V-linux-x64.tar.gz is not the build checked at the start; the kept folder changed during the run; $_nd"; exit 1; }
+fi
 rerun_export_others_served "$_site_export" "${HOST:-https://installkosmos.com}" "$V" || { echo "$_nd"; exit 1; }
 echo "   every other tarball the export carries is the one the host already serves under its name"
 # kosmos#8167: the Download button's installer must be the one served now. The failed cut never deployed,
@@ -169,8 +177,12 @@ _pkg_exp="$(pkg_triple_check "$_site_export/dist" "$PKG_PROD_NAME")" \
 echo "   the export's $PKG_PROD_NAME is the one served now (${PKG_PROD_SERVED_SHA:0:12})"
 for _pkg_name in $PKG_NAMES; do
   [ "$_pkg_name" = "$PKG_PROD_NAME" ] && continue
-  pkg_triple_check "$_site_export/dist" "$_pkg_name" >/dev/null \
+  _pkg_got="$(pkg_triple_check "$_site_export/dist" "$_pkg_name")" \
     || { echo "the site export has no whole $_pkg_name triple (above); $_nd"; exit 1; }
+  # kosmos#8172: step 9 holds the served staging pkg to the bytes the staging pointer names.
+  if [ -n "$RERUN_PKG_SHA" ] && [ "$_pkg_got" != "$RERUN_PKG_SHA" ]; then
+    echo "the export's $_pkg_name (${_pkg_got:0:12}) is not the one the site's staging pointer names (${RERUN_PKG_SHA:0:12}): it changed after the failed cut; step 9 would refuse it, so $_nd"; exit 1
+  fi
   [ "$(pkg_sidecar_inputs "$_site_export/dist/$_pkg_name.inputs")" = "$_pkg_want" ] \
     || { echo "the export's $_pkg_name was not built from this build's tree (inputs $(pkg_sidecar_inputs "$_site_export/dist/$_pkg_name.inputs" | cut -c1-12), the tree's ${_pkg_want:0:12}); step 9c would refuse it, so $_nd"; exit 1; }
   echo "   the export's $_pkg_name was built from this build's tree (inputs ${_pkg_want:0:12})"
@@ -218,7 +230,8 @@ if [ "$_ALREADY_SERVED" = 0 ]; then
   esac
   echo "   vercel deploy exited $_vdep_rc; checking that this build is served (up to about $((10#${KOSMOS_DEPLOY_LANDED_TRIES:-24} * 10#${KOSMOS_DEPLOY_LANDED_WAIT_S:-15}))s)"
   if site_deploy_landed "${KOSMOS_DEPLOY_LANDED_TRIES:-24}" "${KOSMOS_DEPLOY_LANDED_WAIT_S:-15}" \
-       site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$KEPT/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; then
+       site_deploy_serves_this_build "${HOST:-https://installkosmos.com}" "$_site_export/dist/kosmos-$V-arm64.tar.gz.sha256" "kosmos-$V-arm64.tar.gz"; then
+    _SERVED_SEEN=1
     echo "   this build is served: the served kosmos-$V-arm64.tar.gz.sha256 is ${RERUN_SHA:0:12}"
   else
     echo "vercel deploy exited $_vdep_rc and this build of $V was not seen served after $((10#${KOSMOS_DEPLOY_LANDED_TRIES:-24})) checks. It may still land: compare the served .sha256 with $RERUN_SHA before trying again. The kept folder is as it was, so this rerun can be run again."
@@ -255,8 +268,8 @@ echo "   steps 9-11 have every value they read (${RERUN_BLOCK_NEEDS// /, })"
 
 if [ "${KOSMOS_STEP8_RERUN_TEST:-}" = 1 ] && [ "${KOSMOS_STEP8_RERUN_TEST_STOP:-}" = after-deploy ]; then
   # TEST-ONLY seam (tools/test-release-step8-rerun.sh): it takes BOTH variables, so one left in an operator's
-# environment does nothing. It exits 3, never 0, so a run
-  # that stops here can never read as a finished release.
+  # environment does nothing. It exits 3, never 0, so a run that stops here can never read as a finished
+  # release.
   echo "release-step8-rerun: TEST SEAM: stopped after step 8; steps 9 onward were NOT run" >&2
   exit 3
 fi

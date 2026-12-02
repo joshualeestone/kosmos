@@ -82,10 +82,12 @@ rerun_json_field() {
 # Reads the site's origin/main AS FETCHED (the caller fetched it): it must not be frozen, the staging pointer
 # must name this version and this build, the prod pointer must not name this version (this tool reruns
 # STAGING cuts only), the committed manifest must name this build, and the Linux staging pointer must
-# agree with whether a Linux pair was kept. Sets SITE_SHA (origin/main) and SHA (the manifest's app commit).
+# agree with whether a Linux pair was kept. Sets SITE_SHA (origin/main), SHA (the manifest's app commit) and
+# RERUN_PKG_SHA (the staging pointer's pkg_sha256, the Kosmos-staging.pkg step 9 holds the served one to;
+# empty when the pointer names none).
 rerun_site_names_build() {
   local site="$1" v="$2" sha="$3" lsha="$4" ptr got lptr
-  SITE_SHA=""; SHA=""
+  SITE_SHA=""; SHA=""; RERUN_PKG_SHA=""
   SITE_SHA="$(git -C "$site" rev-parse -q --verify 'origin/main^{commit}' 2>/dev/null)" || { echo "$site has no origin/main" >&2; return 1; }
   if git -C "$site" cat-file -e "origin/main:dist/POINTER_FROZEN" 2>/dev/null; then
     echo "the site's origin/main is FROZEN (dist/POINTER_FROZEN, kosmos#6620); nothing is deployed while it is" >&2; return 1
@@ -97,6 +99,7 @@ rerun_site_names_build() {
   ptr="$(git -C "$site" show "origin/main:dist/latest-staging.json" 2>/dev/null || true)"
   got="$(printf '%s' "$ptr" | rerun_json_field version)"
   [ "$got" = "$v" ] || { echo "the site's origin/main staging pointer names ${got:-no version}, not $v: the failed cut's site commit is not the current one (another cut or a revert came after it), so deploying its build now would serve something the pointer does not name" >&2; return 1; }
+  RERUN_PKG_SHA="$(printf '%s' "$ptr" | rerun_json_field pkg_sha256)"
   got="$(printf '%s' "$ptr" | rerun_json_field sha256)"
   [ "$got" = "$sha" ] || { echo "the site's staging pointer names build ${got:0:12} for $v, not the kept one (${sha:0:12})" >&2; return 1; }
   got="$(git -C "$site" show "origin/main:dist/kosmos-$v-arm64.manifest.json" 2>/dev/null | rerun_json_field sha256)"
