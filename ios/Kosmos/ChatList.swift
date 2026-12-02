@@ -204,6 +204,8 @@ struct ChatList: UIViewRepresentable {
         var debugPins = 0
         var debugWindowOpened = false
         var debugGraced = false   // kosmos#8442 review 3: whether a lapse check gave the stall grace during the sample scroll
+        var debugMoves = 0                      // kosmos#9726: scrollViewDidScroll calls while the sample is watched
+        var debugLowY: CGFloat = .greatestFiniteMagnitude   // kosmos#9726: the lowest offset y (the highest point) reached
         func sampleA11yScroll(_ report: ((String) -> Void)?) {
             guard !ChatList.sampleA11yDone, let list else { return }
             ChatList.sampleA11yDone = true
@@ -211,12 +213,17 @@ struct ChatList: UIViewRepresentable {
             // kosmos#8221 (CI flake, 11-12): whether the newest message is on screen at this moment, a fact of where the list
             // is (atEnd is what the list means to do). The check reads it when its first look comes after this action.
             let wasAtEnd = atEnd, newestWasShown = newestOnScreen(), y0 = list.contentOffset.y
-            // kosmos#9726: where an up scroll would go and the list's state as the scroll is asked for. A CI run read "pins 0,
-            // moved 0, window false": the list never left the end at all (a scroll that moved, then was put back, counts a
-            // pin), so either the scroll had nowhere to go (target equal to y0: no height, or already at the top), or it was
-            // asked of a list not on screen. These tell the two apart at the next sighting.
+            // kosmos#9726: a CI run read "pins 0, moved 0, window false". pin() counts only its own writes, so that leaves open
+            // whether the scroll never moved or moved and was undone by another writer (a layout, an anchoring, a cancelled
+            // animation). These tell the causes apart at the next sighting: the state as the scroll is asked for (where the
+            // animated modes' page up would go, the list's size, whether it is on screen), then in the report how many moves
+            // were seen while watched, the highest point reached ("up" = y0 - lowest offset), and the content height again.
+            // Int(exactly:) of a rounded value, so an odd number reads -1 instead of trapping in the very run it measures.
+            func n(_ v: CGFloat) -> Int { Int(exactly: v.rounded()) ?? -1 }
             let target = max(-list.adjustedContentInset.top, y0 - list.bounds.height * 0.8)
-            let shape = "y0 \(Int(y0)), target \(Int(target)), height \(Int(list.bounds.height)), content \(Int(list.contentSize.height)), onscreen \(list.window != nil)"
+            let shape = "y0 \(n(y0)), target \(n(target)), height \(n(list.bounds.height)), content \(n(list.contentSize.height)), onscreen \(list.window != nil)"
+            debugMoves = 0
+            debugLowY = .greatestFiniteMagnitude
             let watch: TimeInterval = mode == "stalled" ? 4.0 : mode == "stalledAnimated" ? 2.5 : mode == "stepped" ? 3.0 : 1.5   // kosmos#8442: a stall of 0.6 s, watched 1 s longer
             debugPins = 0
             debugWindowOpened = false
@@ -256,7 +263,7 @@ struct ChatList: UIViewRepresentable {
             ChatView.trace("uikit list: debug accessibility scroll up, from the end \(wasAtEnd)", ring: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { [weak self] in
                 guard let self, let list = self.list else { return }
-                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), newest shown \(newestWasShown), from the end \(wasAtEnd)")
+                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), newest shown \(newestWasShown), from the end \(wasAtEnd)")
             }
         }
 
@@ -493,6 +500,11 @@ struct ChatList: UIViewRepresentable {
         // with no drag before it, so a deceleration counts as the person's only after a drag of theirs.
         func scrollViewDidScroll(_ sv: UIScrollView) {
             let own = pinning || applying || (list?.laying ?? false)   // the list's own writes are never the person's
+            #if DEBUG
+            // kosmos#9726: every move while the a11y scroll sample is watched, the list's own included, and the highest
+            // point it reached: a move up that something other than pin() then undid leaves "moved 0" and "pins 0".
+            if CACurrentMediaTime() < debugPinsUntil { debugMoves += 1; debugLowY = min(debugLowY, sv.contentOffset.y) }
+            #endif
             // kosmos#8221 slice 11: the first move of a scroll the person asked for without a finger opens its window, and
             // each later move keeps it open a little longer, so it closes only once the moves stop, however long they take.
             let fingerless = !(sv.isTracking || sv.isDragging || sv.isDecelerating)
