@@ -1710,6 +1710,7 @@ const prompternudge = require('./engine/prompternudge'); // #3508: the Prompter'
 const class1autohandle = require('./engine/class1-autohandle'); // #2808 class-1 (c): invisible auto-handle
 const connlostHeal = require('./engine/connlost-heal'); // #3410 PR 2b: nudge a network-wedged agent when the network is back
 const crashloop = require('./engine/crashloop'); // #5154 slice A: an agent that keeps crashing on start, said on its card
+const STOP_NOTICE_TICK_MS = 15 * 1000; // kosmos#9705: how often a Windows board reads its supervisors' presence (two readings make a stop)
 const stuckterminal = require('./engine/stuckterminal'); // #5154 slice C: an agent stuck on a recurring terminal error (auth_failed / rate_limited), said on its card
 const ownbounds = require('./engine/ownbounds'); // #5154 slice B: a Kosmos helper (quota resume / idle nudge / first-reply nudge) gave up on an agent, said on its card instead of only in a log
 /* kosmos#7633: when each own-bounds needs-you was handed to Kosmos+ (ownboundsPushKey(session, class) -> { at }), so the stall push skips
@@ -33112,6 +33113,26 @@ function start(port = PORT) {
         } catch { /* never breaks the board */ }
       }, 60 * 1000);
       if (crashLoopTick && typeof crashLoopTick.unref === 'function') crashLoopTick.unref();
+      /* kosmos#9705: a Windows agent whose supervisor ends on its own is noticed within two readings (about 30 s), said
+         on board.log, and started again, at most stopnotice.MAX_STARTS times in its window, then told to the phone. A
+         Windows task has only a logon trigger, so without this nothing starts it until the person next signs in (reh-a
+         stayed down 11 hours). Windows only: launchd's KeepAlive already does this on a Mac. engine/stopnotice.js. */
+      if (process.platform === 'win32') {
+        const stopnotice = require('./engine/stopnotice');
+        const stopTracker = stopnotice.tracker();
+        const stopBudget = stopnotice.budget();
+        const stopDeps = {
+          read: () => require('./engine/win32presence').presenceByName(),
+          disruption: (name) => require('./engine/disruption').active(name),
+          task: (name) => require('./engine/win32job').taskEnabled(name),
+          start: (name) => require('./engine/win32job').start(name),
+          log: (line) => process.stdout.write(line + '\n'),
+          notify: (name, id) => phonenotify.happened({ kind: 'needs_you', id, agent: name, session: name, project: null }),
+          now: () => Date.now(),
+        };
+        const stopTick = setInterval(() => { try { stopnotice.tick(stopDeps, stopTracker, stopBudget); } catch { /* never stops the board */ } }, STOP_NOTICE_TICK_MS);
+        if (stopTick && typeof stopTick.unref === 'function') stopTick.unref();
+      }
       resolve(server);
     };
     server.once('error', onError);

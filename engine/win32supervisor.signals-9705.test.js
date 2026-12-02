@@ -1,0 +1,90 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#9705: a Windows supervisor never ends without a line in its own log. reh-a's ended with task result 0 and
+ * nothing written; a console close (SIGHUP) or Ctrl+Break (SIGBREAK) had no handler, and SIGINT and SIGTERM stopped it
+ * unsaid. main() now says each signal and its own exit, synchronously, through its persisted log.
+ *
+ *   node --test engine/win32supervisor.signals-9705.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ws9705-')));
+process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+fs.writeFileSync(process.env.AGENT_WORKFORCE_CLAUDE_CONFIG, JSON.stringify({ projects: {} }));
+process.env.AGENT_WORKFORCE_CLAUDE_SETTINGS = path.join(SANDBOX, 'settings.json');
+
+const sup = require('./win32supervisor');
+const launcher = require('./win32launch');
+const supLog = require('./win32supervisorlog');
+
+/* main() with every outside effect faked; `listeners` is what it registered on the (fake) process. */
+function start(name) {
+  const listeners = new Map();
+  const removed = [];
+  const stopped = [];
+  launcher.setSpawn(() => { const c = new EventEmitter(); c.pid = 4242; c.stdin = { destroyed: false, write() {}, end() { this.destroyed = true; } }; return c; });
+  sup.setLiveReader(() => []);
+  const cwd = path.join(SANDBOX, 'work', name);
+  fs.mkdirSync(cwd, { recursive: true });
+  const handle = sup.main([name, cwd, '-', '-', 'claude'], {
+    watchHost: () => ({ stop() {} }),
+    exitLater: () => {},
+    hostAlive: () => true,
+    agentBrowser: () => 'b.json',
+    agentPermission: () => 'p.json',
+    presence: () => ({ stop() { stopped.push(name); } }),
+    onProcess: (ev, fn) => { assert.ok(!listeners.has(ev), 'registered ' + ev + ' twice'); listeners.set(ev, fn); },
+    offProcess: (ev, fn) => { if (listeners.get(ev) === fn) { listeners.delete(ev); removed.push(ev); } },
+  });
+  const logText = () => { try { return fs.readFileSync(supLog.logger(name).file, 'utf8'); } catch { return ''; } };
+  const done = () => { launcher.setSpawn(null); sup.setLiveReader(null); };
+  return { handle, listeners, removed, stopped, logText, done };
+}
+
+test('#9705: main() listens for SIGINT, SIGTERM, SIGHUP, SIGBREAK and exit', () => {
+  const s = start('sigs');
+  try {
+    assert.deepEqual([...s.listeners.keys()].sort(), ['SIGBREAK', 'SIGHUP', 'SIGINT', 'SIGTERM', 'exit']);
+  } finally { s.handle.stop(); s.done(); }
+});
+
+for (const sig of ['SIGHUP', 'SIGBREAK', 'SIGTERM', 'SIGINT']) {
+  test('#9705: ' + sig + ' writes its line to the persisted log at once, then stops the agent', () => {
+    const name = 'sig-' + sig.toLowerCase();
+    const s = start(name);
+    try {
+      const fn = s.listeners.get(sig);
+      assert.equal(typeof fn, 'function', 'main() does not listen for ' + sig);
+      fn();
+      // Read straight after the handler returns: the line is on disk already (no await, no tick in between).
+      assert.match(s.logText(), new RegExp(' ' + name + ' signal -- it was sent ' + sig + ', so its agent is being stopped\\n'));
+      assert.deepEqual(s.stopped, [name], 'the signal did not stop the supervisor');
+      assert.equal(s.listeners.size, 0, 'a stopped supervisor left its process listeners behind: ' + [...s.listeners.keys()]);
+    } finally { try { s.handle.stop(); } catch { /* already stopped */ } s.done(); }   // a red run must not leave a supervisor holding the test open
+  });
+}
+
+test('#9705: an exit no stop path saw is said with its code', () => {
+  const s = start('drained');
+  try {
+    s.listeners.get('exit')(0);
+    assert.match(s.logText(), / drained supervisor-exiting -- code 0\n/);
+  } finally { s.handle.stop(); s.done(); }
+});
+
+test('#9705: a stop removes every listener it added, so nothing is said twice or after', () => {
+  const s = start('clean');
+  s.handle.stop();
+  s.done();
+  assert.equal(s.listeners.size, 0);
+  assert.deepEqual(s.removed.sort(), ['SIGBREAK', 'SIGHUP', 'SIGINT', 'SIGTERM', 'exit']);
+  assert.doesNotMatch(s.logText(), /signal --|supervisor-exiting/);
+});
