@@ -70,16 +70,28 @@ for bad: Any in ["", 7, "2030-01-02\nx", String(repeating: "9", count: 33), "a b
 check(U.namedVersion(json: ["ok": true]) == nil, "an older Kosmos+ names none")
 var a = U.Agreement()
 check(a.version == U.termsVersion && !a.agreed, "before start: the app's own version, unticked")
-a.started(named: nil)
+_ = a.started(named: nil)
 check(a.version == U.termsVersion, "an older Kosmos+: the app's own version is sent")
-a.started(named: "2030-01-02"); a.agreed = true
+_ = a.started(named: "2030-01-02"); a.agreed = true
 check(a.version == "2030-01-02", "the version Kosmos+ named at start is the one sent")
 let movedWords = a.refused(named: "2031-05-06")
-check(a.version == "2031-05-06" && !a.agreed && movedWords == U.termsMoved,
-      "moved mid-way: the new version, the box unticked, and the person asked again")
+check(a.version == "2031-05-06" && !a.agreed && movedWords == U.termsMoved && a.askedAgain,
+      "moved mid-way: the new version, the box unticked, and the person asked again (the box then stays shown)")
 a.agreed = true
 check(a.refused(named: "2031-05-06") == U.termsChanged && a.agreed, "refused again for the same version: update the app, nothing moved")
 check(a.refused(named: nil) == U.termsChanged, "refused naming none (an older Kosmos+): update the app")
+// kosmos#9620 review: Send the code again starts again, and the pages can move between the two starts.
+var r = U.Agreement(); r.agreed = true   // the box is ticked before the first Send code
+check(r.started(named: "2030-01-02") == nil && r.agreed && !r.askedAgain && r.version == "2030-01-02",
+      "the first start takes the named version and keeps the tick (the links open the live pages)")
+check(r.started(named: "2030-01-02") == nil && r.agreed && !r.askedAgain, "a resend naming the same version: nothing moved")
+check(r.started(named: nil) == nil && r.agreed && r.version == "2030-01-02", "a resend naming none (an older Kosmos+): nothing moved")
+let resent = r.started(named: "2031-05-06")
+check(resent == U.termsMoved && !r.agreed && r.askedAgain && r.version == "2031-05-06",
+      "a resend naming a new version: unticked, asked again, never sent under a version the person did not tick")
+check(r.started(named: "2032-01-01") == nil && !r.agreed && r.version == "2032-01-01", "moved again while unticked: the newest, no second sentence")
+r.agreed = true
+check(r.askedAgain, "ticked again after a move: the box stays shown, so the tick can be taken back")
 check(U.next(after: .answer(.refused(message: nil, proofRefused: true)), email: e).step == .web(reason: SignIn.webForKey),
       "a refused key goes to the web page, as on sign-in")
 check(U.next(after: .answer(.second(kind: "sms", challenge: "c", sentTo: "x")), email: e).step == .second(email: e, kind: "sms", challenge: "c", sentTo: "x"),
