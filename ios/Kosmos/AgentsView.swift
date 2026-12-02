@@ -498,8 +498,8 @@ struct AgentsView: View {
         .dotsRefresh { await client.refreshNow() }
     }
 
-    // kosmos#7222: the one ask for notification permission, with one line saying why. kosmos#9671: Josh's words (12-01), word for word. "Turn on notifications" shows
-    // iOS's own box; "Not now" hides this for good (iOS Settings still turns them on).
+    // kosmos#7222: the one ask for notification permission, with one line saying why (kosmos#9671: Josh's words).
+    // "Turn on notifications" shows iOS's own box; "Not now" hides this for good (iOS Settings still turns them on).
     private var notifyAsk: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Get notifications from your agents")

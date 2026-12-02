@@ -14,8 +14,9 @@
   kind is a room post that does not name the person, which is not a message to them.
 - The old privacy line: the Kosmos+ privacy page (chaoskosmos-site privacy.html, "a record of each notification: which
   agent, what kind, which project, and when. Never the words") already states it, so per Josh's comment nothing is added.
-- No Android or board equivalent of the iPhone card exists (Android asks through the system prompt), so the card's words
-  are iPhone only.
+- The Android app wraps the phone web page in kosmos-relay, whose "Notify me on this phone" confirmation says "This phone
+  will be notified when an agent posts or needs you." That repo gets its own PR (review 2), so this PR stays out of
+  the relay's release.
 
 ## Weakest premise
 That the privacy page is where a person looks. The switch no longer says it in place.
@@ -27,3 +28,5 @@ exactly and the label drift against the board (46/46). web.no-email-hint-6489.te
 
 ## Review
 Round 1 (sonnet, whole branch): no blockers. Fixed: three docs named the old switch; the test now pins the board row too.
+Round 2 (opus, whole branch): no blockers. Taken: the Android phone page has its own line (kosmos-relay PR, separate);
+the card now lists what does not notify; two long comments wrapped. The shots are queued behind another agent's run.
