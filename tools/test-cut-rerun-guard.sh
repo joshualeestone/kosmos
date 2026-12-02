@@ -172,7 +172,8 @@ unset KOSMOS_SUITE_RERUN_SLEEP
 # Each arm also lists pass.test.js, which passes alone: a guard that skipped the check would dismiss on it.
 abort_arm() {   # abort_arm <name> <log> <narration that must appear>
   if out="$(kosmos_isolation_rerun_verdict "$2" "$WORK" 1)"; then rc=0; else rc=$?; fi
-  { [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qF "$3" && printf '%s\n' "$out" | grep -q "cannot be proven complete"; } \
+  # case, not printf | grep -q: under pipefail an early reader can fail a pipeline because it matched (#8195).
+  case "$rc:$out" in 1:*"$3"*"cannot be proven complete"*) true ;; *) false ;; esac \
     && ok "$1 -> verdict 1 (abort, not dismissed)" || bad "$1: rc=$rc, expected 1 naming [$3]: $out"
 }
 log_unattr="$WORK/log-unattr"; report "$log_unattr" 2 1 pass.test.js
@@ -194,7 +195,7 @@ abort_arm "a fail count that is not a number" "$log_strfail" "is incomplete or n
 # --- DEDUP: one file with MULTIPLE failing tests: the count is per test, the list per file ---
 log_multi="$WORK/log-multi"; report "$log_multi" 3 0 pass.test.js
 if out="$(kosmos_isolation_rerun_verdict "$log_multi" "$WORK" 1)"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q "1 node test file(s) (3 failing test(s))" \
+[ "$rc" -eq 0 ] && case "$out" in *"1 node test file(s) (3 failing test(s))"*) true ;; *) false ;; esac \
   && ok "one file with 3 failing tests passes alone -> verdict 0 (dismissed), narrating both counts" \
   || bad "multi-test-single-file case: rc=$rc, expected 0: $out"
 
@@ -226,7 +227,7 @@ if out="$(kosmos_isolation_rerun_verdict "$log_e2e" "$WORK/e2e" 1)"; then rc=0; 
   || bad "end-to-end contention: rc=$rc, expected 0: $out"
 log_e2e2="$WORK/log-e2e2"; e2e "$log_e2e2" flaky.test.js broken.test.js
 if out="$(kosmos_isolation_rerun_verdict "$log_e2e2" "$WORK/e2e" 1)"; then rc=0; else rc=$?; fi
-{ [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q "broken.test.js: red in isolation"; } \
+{ [ "$rc" -eq 1 ] && case "$out" in *"broken.test.js: red in isolation"*) true ;; *) false ;; esac; } \
   && ok "CONTROL: the same run with a file that stays red alone -> verdict 1 (abort, naming it)" \
   || bad "end-to-end real red: rc=$rc, expected 1: $out"
 
