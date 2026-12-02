@@ -79,6 +79,17 @@ A behaviour change on an uncoded refusal that the words used to match: "there is
 computer" contains "sign-in", so it used to REFUSE (1); coded `account_unusable`, it now HOLDS (2). The gate never
 reaches it: it stops before a create when an account dir is missing.
 
+The same shift, by decision, for a dead Qwen or compatible account ("that Qwen account cannot be used: <vendor
+text>"): when the vendor's text said "sign in" it used to REFUSE; coded `account_unusable`, it now HOLDS. Coding it
+`sign_in` was rejected because the vendor text is not ours to classify: "cannot be used" covers a rejected key as
+often as a lapsed sign-in, and calling every one a sign-in would refuse on a guess. The gate's agent arms create on
+Claude and OpenAI, so it does not reach these.
+
+Two `state: unknown` objects built by spreading a scraped reading set `reason: null`: the held-unread fallback and
+the stale-sign-in re-entry. A trust code therefore never sits on an unknown card. Deferred: tools/capture-agent-card.js
+neutralises unpinned strings, so a recording taken at a trust prompt would hold a placeholder for `reason`; the
+committed fixture holds null, and the pin list has its own guard, so it is left for a re-capture that needs it.
+
 The gate tells "this board sends codes" from a separate key-present flag, never from the code's value, so no code
 can be mistaken for an older board.
 
