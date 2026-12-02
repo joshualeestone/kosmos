@@ -1101,3 +1101,20 @@ test('kosmos#9652: a test\'s leftover profile (a temp folder that is gone) is no
   assert.equal(store.readProfile('kept').dir, undefined, 'PRECONDITION: no dir');
   assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a profile with no dir lost its redaction');
 });
+
+test('kosmos#9652: TMPDIR set to / never turns a gone folder outside the temp roots into a leftover', { skip: process.platform === 'win32' && 'TMPDIR does not steer the temp folder on Windows' }, () => {
+  const before = process.env.TMPDIR;
+  process.env.TMPDIR = '/';
+  try {
+    assert.equal(os.tmpdir(), '/', 'PRECONDITION: the temp folder follows TMPDIR');
+    store.writeProfile('kept', { displayName: 'Kept', dir: '/opt/kosmos-test-absent/kept' });
+    assert.ok(!feedbacksend.scrub('the list kept going blank').includes(' kept '), 'a removed agent lost its redaction under TMPDIR=/');
+  } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
+});
+
+test('kosmos#9652: a leftover recorded under the resolved temp path (/private/var/folders on a Mac) is a leftover too', { skip: process.platform !== 'darwin' && 'only a Mac resolves its temp folder through /private' }, () => {
+  const real = fs.realpathSync(os.tmpdir());
+  assert.notEqual(real, os.tmpdir(), 'PRECONDITION: the resolved form differs, or this arm proves nothing');
+  store.writeProfile('kept', { displayName: 'Kept', dir: nodePath.join(real, 'aw-gone-' + process.pid, 'work', 'kept') });
+  assert.ok(feedbacksend.scrub('the list kept going blank').includes(' kept '), 'a /private leftover was still read as a name');
+});

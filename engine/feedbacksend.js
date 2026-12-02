@@ -174,17 +174,26 @@ function setOn(on) {
 // must never throw -- the same fail-soft the module's send layer keeps.
 const NAME_MINLEN = 4; // shorter than this, a name is too likely a common word to redact safely
 const NAME_STOP = new Set(['kosmos']); // the product is the report's SUBJECT, never identifying
-/* kosmos#9652: a profile whose folder was inside the OS temp folder and is gone is a test's leftover in the live data
-   (a run on 2026-09-06 left "kept" and "loose"), not one of this person's agents, so its words are not names: "kept"
-   was redacted out of an ordinary sentence. Both conditions, so a real agent is never dropped: one whose folder is
-   gone but was not a temp folder, or a temp folder that still exists, keeps its names. */
+/* kosmos#9652: a profile whose folder was inside a temp folder and is gone is a test's leftover in the live data, not
+   one of this person's agents, so its words are not names ("kept" was redacted out of an ordinary sentence). Both
+   conditions, so an agent whose folder is gone elsewhere, or a temp folder that still exists, keeps its names. The temp
+   roots are fixed, as sandboxed() below keeps them, never os.tmpdir() alone: it follows TMPDIR, and TMPDIR=/ would make
+   every gone folder a leftover. Windows adds its own temp folder, but never a drive root or a folder above home. */
+const LEFTOVER_ROOTS = ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'];
+function leftoverRoots() {
+  const roots = process.platform === 'win32' ? [] : LEFTOVER_ROOTS.slice();
+  if (process.platform === 'win32') {
+    const t = path.resolve(os.tmpdir());
+    const aboveHome = !path.relative(t, os.homedir()).startsWith('..');
+    if (path.parse(t).root !== t && !aboveHome) roots.push(t);
+  }
+  return roots;
+}
 function testLeftover(dir) {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
-  try { if (fs.existsSync(dir)) return false; } catch { return false; }
-  const roots = [os.tmpdir()];
-  try { roots.push(fs.realpathSync(os.tmpdir())); } catch { /* the plain one only */ }
+  try { fs.statSync(dir); return false; } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) return false; }
   const inside = (root) => { const rel = path.relative(root, path.resolve(dir)); return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); };
-  return roots.some(inside);
+  return leftoverRoots().some(inside);
 }
 function installNames() {
   const names = new Set();
