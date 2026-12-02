@@ -210,7 +210,9 @@ function installNames() {
       // One unreadable/garbled profile must not lose the display names of the rest, and still gives its key.
       let profile = null;
       try { profile = JSON.parse(fs.readFileSync(path.join(store.PROFILES, f), 'utf8')); } catch { profile = null; }
-      if (profile && testLeftover(profile.dir)) continue;
+      // Review 5: an agent a person connected by hand records connectedAs (registerOnly, since #8112), and connect accepts
+      // a temp folder, so such an agent is never a leftover even once its folder is wiped. A test's leftover has none.
+      if (profile && !profile.connectedAs && testLeftover(profile.dir)) continue;
       add(f.slice(0, -5));
       if (profile) add(profile.displayName);
     }

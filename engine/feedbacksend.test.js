@@ -1108,6 +1108,38 @@ test('kosmos#9652: a test\'s leftover profile (a temp folder that is gone) is no
   assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a profile with no dir lost its redaction');
 });
 
+test('kosmos#9652 review 5: a gone temp folder that cannot be judged, or is not absolute, or was connected by hand, keeps its name', () => {
+  const tmpBase = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+  assert.ok(feedbacksend.leftoverRoots().includes(tmpBase), 'PRECONDITION: the fixtures sit under a temp root');
+  const body = 'the default chat list kept going blank.';
+  const gone = nodePath.join(tmpBase, 'aw-discover-gone-r5-' + process.pid, 'work', 'kept');   // never created
+  const fresh = (fields) => { fs.rmSync(nodePath.join(store.PROFILES, 'kept.json'), { force: true }); store.writeProfile('kept', fields); };
+  // CONTROL: the plain leftover is skipped, so each arm below is a real contrast.
+  fresh({ displayName: 'Kept', dir: gone });
+  assert.ok(feedbacksend.scrub(body).includes(' kept '), 'CONTROL: the plain leftover was still read as a name');
+  // A person connected this agent to a temp folder that has since been wiped: still a name.
+  fresh({ displayName: 'Kept', dir: gone, connectedAs: 'Kept' });
+  assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a connected agent lost its redaction when its temp folder went');
+  // A folder that cannot be read (a permission refusal, not gone) is not judged a leftover.
+  fresh({ displayName: 'Kept', dir: gone });
+  const orig = fs.statSync;
+  const target = nodePath.resolve(gone);
+  fs.statSync = function statSync(p) {
+    if (nodePath.resolve(String(p)) === target) throw Object.assign(new Error('EACCES: permission denied, stat (kosmos#9652 review 5)'), { code: 'EACCES' });
+    return orig.apply(this, arguments);
+  };
+  try { assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a folder that could not be read was judged gone'); }
+  finally { fs.statSync = orig; }
+  // A relative folder is never judged against wherever the board happens to run: run from inside the temp root, where
+  // a relative path WOULD resolve to a gone temp folder, so dropping the absolute check turns this red.
+  fresh({ displayName: 'Kept', dir: nodePath.join('aw-discover-gone-r5', 'work', 'kept') });
+  const cwd = process.cwd();
+  process.chdir(tmpBase);
+  try { assert.ok(!feedbacksend.scrub(body).includes(' kept '), 'a relative folder was judged a leftover'); }
+  finally { process.chdir(cwd); }
+  fs.rmSync(nodePath.join(store.PROFILES, 'kept.json'), { force: true });
+});
+
 test('kosmos#9652: TMPDIR set to / never turns a gone folder outside the temp roots into a leftover', { skip: process.platform === 'win32' && 'TMPDIR does not steer the temp folder on Windows' }, () => {
   const before = process.env.TMPDIR;
   process.env.TMPDIR = '/';

@@ -30,3 +30,9 @@ sentence is still redacted; controls for a live temp folder, a gone non-temp fol
 ## Review round 4 (sonnet)
 - Fixed: the test's fixtures followed os.tmpdir(), which the fix ignores off Windows; they now sit under a literal /tmp with a precondition. Mutant (existence check deleted, odd TMPDIR) goes red.
 - Declined: narrowing the skip to "key equals the folder's last name" or "never drop a displayName that differs from the key". Both narrow the weakest premise above, but a test's leftover need not match either shape, so they would trade a known false redaction for a guess. Would change my mind: a real report of an agent kept under /tmp and then wiped.
+
+## Review round 5 (opus)
+- Fixed: connect (registerOnly) accepts a temp folder, so the weakest premise was reachable. A profile with connectedAs is never a leftover; the real leftovers had none (measured on the two moved files).
+- Fixed: tests for a stat error other than gone (EACCES, stubbed), a relative folder (run from inside the temp root so the arm can fail), and a connected agent. Each guard's mutant turns its own arm red (measured).
+- Residual, accepted: an agent connected to a temp folder BEFORE 11-07 (no connectedAs yet) whose folder is later wiped loses its redaction. No sturdier field exists: the leftovers' fields are a subset of ordinary profiles'.
+- Declined (nits 3, 4): a fixed Windows list and 8.3 short-name resolution. TEMP pointed at a lasting folder, or at home in short form, is rare, and the connectedAs guard now covers connected agents there too. Would change my mind: a Windows report of a removed agent's name leaking.
