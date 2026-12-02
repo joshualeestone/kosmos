@@ -128,12 +128,49 @@ const MUST_VERSION = [
   ['renderAvatar', 'a.avatarVer', 'the agent page picture, which used a fresh ?t= per open (kosmos#9672)'],
 ];
 
-test('kosmos#9672: the agent page picture leaves src alone when the address has not changed', () => {
-  const src = fnSource('renderAvatar');
-  assert.ok(!/avatar\?t=|Date\.now\(\)/.test(src), 'renderAvatar builds its picture address from the time again: '
-    + 'every open fetches the picture anew, which the browser can never keep (kosmos#9672)');
-  assert.match(src, /if \(img\.getAttribute\('src'\) !== src\) img\.src = src;/,
-    'renderAvatar sets img.src without comparing it to the address already there');
+/* kosmos#9672, behavioural: the page's own avatarKey + renderAvatar, run against a fake element that counts every write
+   to src. Main's ?t=Date.now() writes a new address on every call, so arm (b) is red there. */
+function runRenderAvatar() {
+  const vm = require('node:vm');
+  const writes = [];
+  const attrs = {};
+  const img = {
+    hidden: true, style: {},
+    getAttribute(k) { return k in attrs ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    get src() { return attrs.src || ''; },
+    set src(v) { writes.push(v); attrs.src = v; },
+  };
+  const ini = { hidden: false, style: {}, parentElement: { style: {} } };
+  const doc = { getElementById(id) { return id === 'd-img' ? img : id === 'd-initials' ? ini : null; } };
+  const ctx = { document: doc, discTint: () => '#000', discInk: () => '#fff', Date };
+  vm.createContext(ctx);
+  vm.runInContext(fnSource('avatarKey') + '\n' + fnSource('renderAvatar') + '\nthis.avatarKey = avatarKey; this.renderAvatar = renderAvatar;', ctx);
+  return { ctx, img, writes };
+}
+
+test('kosmos#9672: the agent page picture is fetched once per picture, and again only when it changes', () => {
+  const { ctx, img, writes } = runRenderAvatar();
+  const a = (v) => ({ sessionName: 'alpha', name: 'Alpha', hasAvatar: true, avatarVer: v });
+  ctx.renderAvatar(a(111));
+  assert.deepEqual(writes, ['/api/agent/alpha/avatar?v=111'], '(a) the first draw asks for the current version');
+  ctx.renderAvatar(a(111));
+  ctx.renderAvatar(a(111));
+  assert.equal(writes.length, 1, '(b) drawing the same picture again must not set src again (each set is a fetch through '
+    + 'the tunnel): ' + JSON.stringify(writes));
+  ctx.renderAvatar(a(222));
+  assert.equal(writes[writes.length - 1], '/api/agent/alpha/avatar?v=222', '(c) a new picture gets a new address');
+  assert.equal(img.__avKey, ctx.avatarKey(a(222)), '(d) renderAvatar records what it drew, which the poll compares against');
+  assert.notEqual(ctx.avatarKey(a(222)), ctx.avatarKey({ ...a(222), sessionName: 'beta' }), '(e) another agent is another key');
+  assert.notEqual(ctx.avatarKey(a(222)), ctx.avatarKey({ ...a(222), hasAvatar: false }), '(f) a removed picture is another key');
+});
+
+test('kosmos#9672 review 1: the poll redraws the agent page picture when its key changed', () => {
+  /* The save handler polls and then repaints; if that poll fails, only a later poll can bring the new version. */
+  const t = fnSource('tick');
+  assert.match(t, /\.__avKey !== avatarKey\(fresh\)\) renderAvatar\(fresh\)/,
+    'tick no longer redraws the agent page picture when the card carries a new one: a save whose own poll failed keeps '
+    + 'showing the old picture until the page is reopened');
 });
 
 for (const [name, from, why] of MUST_VERSION) {

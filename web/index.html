@@ -28779,6 +28779,11 @@ async function tick() {
          could sit beside "Working" and restart a running agent (review, iteration 11). */
       if (fresh) refreshStartAffordance(fresh);
       followCard(fresh);   // #4423: the title line and Reports-to menu, drawn once at open, follow the card too
+      /* kosmos#9672 review 1: the picture follows the card too. A save repaints it after its own poll, and if that poll
+         failed (tick swallows the error; a remote board times out most) the page kept the old picture until reopened,
+         which the old ?t= per open hid. Redrawn only when the picture itself changed (avatarKey), so this costs nothing
+         on a poll that changes nothing. */
+      if (fresh) { const dimg = document.getElementById('d-img'); if (dimg && dimg.__avKey !== avatarKey(fresh)) renderAvatar(fresh); }
       /* #3614: the Files list, on the same tab-and-panel gate as the Talk poll above. */
       if (!document.hidden && !document.getElementById('panel-detail').hidden) paintAgentFiles(CURRENT.sessionName);
       /* The same tab gate as the poll above, for the same reason: this is a
@@ -44604,8 +44609,12 @@ let DETAIL_FROM_PROJECT = null;
  * textarea and refetches from disk, so typing new instructions and then
  * swapping the picture threw the typing away with no prompt.
  */
+/* kosmos#9672: what renderAvatar last drew for the agent page (whose picture, whether there is one, its version), so a
+   poll redraws it only when that changed. */
+function avatarKey(a) { return a ? a.sessionName + ':' + (a.hasAvatar ? 1 : 0) + ':' + (a.avatarVer || 0) : ''; }
 function renderAvatar(a) {
   const img = document.getElementById('d-img');
+  img.__avKey = avatarKey(a);
   const ini = document.getElementById('d-initials');
   /* #3564: a swarm's page shows its cluster in place of the picture (and it is repainted every poll, see tick). */
   const swEl = document.getElementById('d-swarm');

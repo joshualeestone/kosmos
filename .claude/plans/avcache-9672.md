@@ -31,3 +31,16 @@ Two runs each. The first visit is unchanged by design; every later open of the b
   ask Baron which account his first-sign-in check uses). The "Opening..." DM and the 62.6 s attachment.
 Weakest premise: that a browser keeps the immutable answer across a remote session (Kosmos+ cookies, private cache);
 the emulation reloads on localhost, not through the tunnel's origin.
+
+## Review 1 (blind, 20:31): no blockers
+- W1 FIXED: a save whose own poll failed (tick swallows it; likeliest on a remote board) kept the old picture on the
+  agent page, which main's ?t= hid. tick now redraws the page picture when the card's avatarKey (name, has picture,
+  version) differs from what renderAvatar last drew; nothing on a poll that changes nothing.
+- W2 FIXED: render-avatar-4038.js gains #9672 arms: a DIFFERENT (blue) picture reaches the page with a ?v= address,
+  and a green one saved while every /api/status fails is NOT shown (control) until polls answer, then is, without
+  reopening. Run headless: all pass; with the tick hook removed the last arm FAILS (measured).
+- NIT taken: the text-matching no-re-set arm is replaced by a behavioural one (the page's own avatarKey + renderAvatar
+  in a vm against an element counting src writes). Controls: main's page 3 red, no comparison 1 red, no hook 1 red.
+- NITs not taken, with reasons: ?v=0 while hasAvatar (the file cannot be stat'd) is never cached and rare; second-
+  granularity file times (HFS+, exFAT) could share a version between two saves in one second: Kosmos data lives on
+  the system volume (APFS/NTFS/ext4).
