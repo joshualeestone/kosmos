@@ -137,8 +137,9 @@ kosmos_whole_suite_rerun_verdict() {
 # no self-contention) up to `max` attempts. A pass on ANY attempt dismisses that
 # file as contention. On this file-by-file path it returns 0 when EVERY failing
 # file went green alone AND the suite's shell part, which node's red kept from
-# running, is then green (kosmos#9713; the cut may proceed), and 1 otherwise -- a file that stayed red
-# across all attempts, a named file that is missing, or a red shell part.
+# running, is then green (kosmos#9713; the cut may proceed), and 1 otherwise:
+# a file that stayed red across all attempts, a named file that is missing, or
+# a red shell part.
 #
 # Two red shapes reach here: a NODE test-file failure (fail_count > 0), handled by
 # the file-by-file rerun below; and a non-isolable-node-file red (fail_count == 0),
@@ -277,9 +278,9 @@ kosmos_shell_part_rerun_verdict() {
     echo "  shell part: could not open a file for its output, so it was not run. The cut aborts."
     return 1
   fi
-  local cmd="${KOSMOS_SHELL_RERUN_CMD:-KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1 bash tools/run-tests.sh}"
-  # The real command must show it RAN the WHOLE shell part, not only exit 0. A cut runs it as one shard
-  # (KOSMOS_SHELL_PARALLEL=1), and tools/shell-shard.js prints "shell-shard 1/1: all N passed" only after all N of its
+  local cmd="${KOSMOS_SHELL_RERUN_CMD:-KOSMOS_TEST_PART=shell KOSMOS_TEST_PART_LOCAL=1 KOSMOS_SHELL_PARALLEL=1 bash tools/run-tests.sh}"
+  # The real command must show it RAN the WHOLE shell part, not only exit 0. It runs as one shard (the command pins
+  # KOSMOS_SHELL_PARALLEL=1, as a cut does, rather than leaning on the cut's export), and tools/shell-shard.js prints "shell-shard 1/1: all N passed" only after all N of its
   # commands passed (it refuses an empty shard). N must equal the count its own `list 1 1` gives, so a line printed by
   # a nested run inside a shell test cannot stand in for it. Whenever the default command runs (an EMPTY seam
   # included), the proof is required; a non-empty seam prints none.
