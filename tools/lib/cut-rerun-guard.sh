@@ -293,7 +293,7 @@ kosmos_isolation_rerun_verdict() {
 # min for a whole suite, because the shell commands run one at a time. release.sh restarts the #5134 renewer before
 # this rerun, which gives it about 2 h: hence the hold to 2 attempts below.
 # Leak guards and browser-check gates run too, but they judge only THIS run, not the node run that was dismissed
-# (a leak from that run is kosmos#9708).
+# (a leak from that run is caught by its leak record before any rerun, kosmos#9708).
 # Output: every attempt is appended to $3 (the suite log's name plus .shell-part.log) as it runs, because this part
 # never ran in the suite, so the suite log holds nothing about it; the abort names that file. Not bounded in time: like
 # the suite's own shell stage, a hung shell test holds the cut (run-tests.sh's file watchdog is for node files only).

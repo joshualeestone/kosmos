@@ -51,5 +51,11 @@ Rejected:
 - **Weakest premise (the card's):** that a leak-guard red is never itself caused by contention. A test killed
   mid-teardown by the per-file watchdog could leave a LaunchAgent or a process. If that shape appears, the right
   answer is a rerun of the whole gate on it, not a dismissal; today it aborts, the safe direction.
+- **Accepted: the fail-0 path now aborts where it used to re-run.** With node green and only a leak guard red,
+  the cut used to re-run the whole gate, which re-ran both guards: a leak that did not come back was dismissed.
+  Now any red guard aborts. That includes the reds run-tests.sh's own #3011 message names as not a test's leak:
+  an agent created on the board during the suite, or another checkout's suite running at the same time. A cut
+  aborted that way is re-cut. If it starts costing cuts, the record line can carry the kind of leak (a plist whose
+  working folder is not a temp folder) so the reader can tell the cases apart; today it cannot, so it aborts.
 - **Windows** writes no failures report, so the guard already aborts there; no record is written either.
 - The block test stubs the two guard functions; their own behaviour is covered by their existing tests.
