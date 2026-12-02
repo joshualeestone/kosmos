@@ -175,3 +175,54 @@ test('#9735 pausedByLimit reads only a limit pause of one of our agents', () => 
   assert.equal(roomhold.pausedByLimit(card(null)), false);
   assert.equal(roomhold.pausedByLimit(null), false);
 });
+
+test('#9735 a note that cannot be written refuses the post as before, rather than keeping it where nothing will tell it', () => withBoard((board) => {
+  // A directory where the note file goes: the note cannot be read or written.
+  fs.mkdirSync(path.join(roomhold.dir(), store.safeKey('april') + '.paused'), { recursive: true });
+  const tmux = arm();
+  const sent = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@april please check the lease' }, roster(board, 'limit'), MEMBERS);
+  assert.equal(sent.id, null, 'a post was kept with no note to release it: ' + JSON.stringify(sent.outcomes));
+  assert.match(sent.because, /could not get this post to anybody/);
+  assert.deepEqual(roomhold.heldIn('april', PROJECT), [], 'held without a note');
+  assert.deepEqual(tmux.pastedTo('april'), []);
+}));
+
+test('#9735 under the room-hold brake a post to a limit-paused swarm is refused as before', () => withBoard((board) => {
+  process.env.AGENT_WORKFORCE_ROOM_HOLD_OFF = '1';
+  try {
+    const sent = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@april please check the lease' }, roster(board, 'limit'), MEMBERS);
+    assert.equal(sent.id, null, 'kept under the brake: ' + JSON.stringify(sent.outcomes));
+    assert.deepEqual(roomhold.heldIn('april', PROJECT), []);
+    assert.deepEqual(roomhold.pausedProjects('april'), []);
+  } finally { delete process.env.AGENT_WORKFORCE_ROOM_HOLD_OFF; }
+}));
+
+test('#9735 a swarm switched back on while a usage limit or sign-out holds it is not flushed: its posts wait, untouched', () => withBoard(async (board) => {
+  arm();
+  const sent = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@april please check the lease' }, roster(board, 'limit'), MEMBERS);
+  assert.equal(sent.outcomes.april, roomhold.HELD);
+  const real = chat.accountHeldVerdict;
+  let asked = 0;
+  chat.accountHeldVerdict = (n, r) => { if (n === 'april') { asked += 1; return { state: chat.DELIVERY.COULD_NOT, held: true, heldBy: 'limit' }; } return real(n, r); };
+  try {
+    const tmux = arm();
+    const on = roster(board, null);
+    assert.deepEqual(await roomhold.flushReleased(on, flushDeps(on)), [], 'flushed while a usage limit holds it');
+    assert.ok(asked > 0, 'the account hold was never asked');
+    assert.deepEqual(tmux.pastedTo('april'), []);
+    assert.deepEqual(roomhold.heldIn('april', PROJECT), [roomhold.addressedId(sent.id)]);
+  } finally { chat.accountHeldVerdict = real; }
+}));
+
+test('#9735 older posts held for the member are noted too, so the project stays noted once the new post has gone', () => withBoard((board) => {
+  roomhold.hold('april', PROJECT, roomhold.addressedId('m0'));
+  arm();
+  const sent = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@april please check the lease' }, roster(board, 'limit'), MEMBERS);
+  assert.equal(sent.outcomes.april, roomhold.HELD);
+  const held = roomhold.heldIn('april', PROJECT);
+  assert.ok(held.includes(roomhold.addressedId('m0')), 'the older post was not put back: ' + JSON.stringify(held));
+  // The new post leaves the hold (told, or dropped as stale); the older one is still waiting on the same switch.
+  roomhold.take('april', PROJECT);
+  roomhold.restore('april', PROJECT, [roomhold.addressedId('m0')]);
+  assert.deepEqual(roomhold.pausedProjects('april'), [PROJECT], 'the older post lost its note');
+}));

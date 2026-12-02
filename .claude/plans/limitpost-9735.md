@@ -23,3 +23,6 @@
 
 ## Tests
 engine/roomhold-paused-9735.test.js (7): kept not refused; controls (stopped pause, person's post); sweep waits while paused, tells once on resume, not twice; no note means no flush; note on disk and forgotten; pausedByLimit truth table. Perturbations of every site killed except a redundant prune, which was removed.
+
+## Review rounds
+- Round 1 (sonnet): W1 the paused flush lacked the usage-limit, sign-out and menu checks its siblings have (it would take, try and put back every minute): fixed. W3 a post kept when its note could not be written would wait forever: fixed, the note is written first and a failed note refuses as before. W2 the release flushes the whole project, not only the noted ids: deferred, by design and as the cap path does; flushOnIdle's own gates still apply (a digest room tells only asks, an input-held post is held again by inputHold and put back). Tests added: note failure, brake, still-limited after resume, older held ids noted. NIT isNamedOurs strictness: kept, a swarm is always our agent and addressable requires it anyway.
