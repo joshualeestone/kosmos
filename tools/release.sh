@@ -1306,7 +1306,9 @@ if [ "$_suite_exit" -ne 0 ]; then
   # `yarn test` gate alone, which reproduces a real red in any stage, #2006 post-node
   # extension). Either way: green alone was starvation, not the change (contention
   # makes false reds, never false greens); a red that stays red alone, or a failure
-  # that cannot be isolated, is real and aborts.
+  # that cannot be isolated, is real and aborts. When the node files are dismissed,
+  # the shell part (which node's red kept from running) then runs once, and the cut
+  # goes on only on its green (kosmos#9713).
   # SCOPE: this guards the step-3 suite (`yarn test`: the node suite AND the shell
   # stage). It does NOT cover step 3b, the headless browser checks below (a
   # separate runner), and it does NOT shed EXTERNAL box load: a heavy background
@@ -1324,12 +1326,12 @@ if [ "$_suite_exit" -ne 0 ]; then
     printf '%s version=%s isolation_rerun=%s suite_exit=%s\n' "$(date -u +%FT%TZ)" "$V" "$_rr_word" "$_suite_exit"
   } >> "$HOME/.claude/logs/cut-suite-runs.log" 2>/dev/null || true
   if [ "$_rr_rc" -ne 0 ]; then
-    echo "the suite is genuinely red: a failing file (or the whole gate) stayed red when re-run alone, or the failure could not be isolated. Aborting the cut. Full output: $_suite_log"
+    echo "the suite is genuinely red: a failing file (or the whole gate) stayed red when re-run alone, the shell part was red on its first run after the node files were dismissed (#9713; its output: $_suite_log.shell-part.log), or the failure could not be isolated. Aborting the cut. Full output: $_suite_log"
     exit 1
   fi
   echo "the suite red was CONTENTION, not the change: every failing file passed alone and the shell part was then green (#9713), or the whole gate passed alone. Continuing the cut (#2006)."
 fi
-rm -f "$_suite_log" "$_suite_log.failures.json"
+rm -f "$_suite_log" "$_suite_log.failures.json" "$_suite_log.shell-part.log"
 
 if [ "$_cut_parallel" != 1 ]; then
 step "== 3b. the page layer, headless (#39) =="
