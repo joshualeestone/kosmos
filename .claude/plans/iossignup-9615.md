@@ -91,5 +91,8 @@ on a throwaway coordinator.
   price or purchase (measured 12-02: no price, no buy, no checkout; the Terms page names Kosmos+ as a subscription in
   its legal text), and a privacy link is one Apple asks for. Weakest premise: both pages link the home page, which does
   mention buying; if App Review objects to that hop, the fix is pages without the home link, not a change here.
+- Review round 4: the resend rule is SignUp.resendKeepsCode (three logic checks; a mutant keeping digits on every
+  resend fails one); restart() drops the agreement and company address too; the company path's unsaid move is named in a
+  comment (that path never sends the tick); the update sentence no longer says App Store (TestFlight builds read it).
 - Not yet: a UI test that drives the five sample screens (the moved-terms state included), and a model-level test of
   the error line across a resend. Said in the PR.
