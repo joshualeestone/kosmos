@@ -167,15 +167,16 @@ test('#9735 the note is on disk (a board restart keeps it) and goes when the mem
   assert.deepEqual(roomhold.pausedProjects('april'), []);
 });
 
-test('#9735 pausedByLimit reads only a limit pause of one of our agents', () => {
-  const card = (swarm, ours = true) => ({ sessionName: 'april', isNamedOurs: ours, swarm });
+test('#9735 pausedByLimit reads only a limit pause of one of our agents', () => withBoard((board) => {
+  const april = board.agents.find((c) => c.sessionName === 'april');
+  const card = (swarm, ours = true) => ({ ...april, isNamedOurs: ours, swarm });
   assert.equal(roomhold.pausedByLimit(card({ active: false, pausedBecause: 'limit' })), true);
   assert.equal(roomhold.pausedByLimit(card({ active: false, pausedBecause: 'stopped' })), false);
   assert.equal(roomhold.pausedByLimit(card({ active: true, pausedBecause: null })), false);
   assert.equal(roomhold.pausedByLimit(card({ active: false, pausedBecause: 'limit' }, false)), false);
   assert.equal(roomhold.pausedByLimit(card(null)), false);
   assert.equal(roomhold.pausedByLimit(null), false);
-});
+}));
 
 test('#9735 a note that cannot be written refuses the post as before, rather than keeping it where nothing will tell it', () => withBoard((board) => {
   // A directory where the note file goes: the note cannot be read or written.
