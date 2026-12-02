@@ -898,6 +898,19 @@ enum Board {
     // kosmos#7420 (build 79): whether a chat opens on the New chat list (#8221). A person's stored choice is kept; a switch never
     // touched reads on. ChatView.uikitListChosen reads it, and LogicTests room calls this same function.
     static func uikitListChosen(_ d: UserDefaults, key: String) -> Bool { (d.object(forKey: key) as? Bool) ?? true }
+
+    // kosmos#9698 (build 81): every phone is put on the New chat list once, whatever its switch says, as the old list is being
+    // retired (Splinter 12-02). The marker makes it once: a person who turns the switch off afterwards keeps that. Called from
+    // KosmosApp.init only when storage can be read (FreshInstall.run()), so a launch before the first unlock does nothing and
+    // the next readable launch does it. Returns whether it set the switch this launch.
+    static let newListOnceKey = "kosmos.chat.newlist.once9698"
+    @discardableResult
+    static func newListOnce(_ d: UserDefaults, key: String) -> Bool {
+        guard !d.bool(forKey: newListOnceKey) else { return false }
+        d.set(true, forKey: key)
+        d.set(true, forKey: newListOnceKey)
+        return true
+    }
     // A showing end counts only with a send on its way, whose bubble can fill the list and is not counted as a row; otherwise the end
     // flag can read as showing with nothing drawn.
     static func listBlank(rows: Int, drawn: Int, endShowing: Bool, sending: Bool, visible: Bool, searching: Bool) -> Bool {
