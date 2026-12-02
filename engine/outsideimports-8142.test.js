@@ -312,12 +312,14 @@ test('status.importsLeftOutOf: a Windows Claude agent\'s card carries it; other 
   /* kosmos#9689: status reads the computer's own home folder, and a Windows runner's temp folder is inside it, so there
      the card names the file `~/AppData/...`; on a Mac the temp folder is outside it, and the card gives the full path. */
   const x = real(path.join(outside, 'x.md'));
-  const underHome = path.relative(real(os.homedir()), x);
-  const outsideHome = underHome === '..' || underHome.startsWith('..' + path.sep) || path.isAbsolute(underHome);
-  const as = underHome && !outsideHome ? '~/' + underHome.split(path.sep).join('/') : x;
-  // The comment above, checked: if a runner's temp folder moved, this says so instead of switching branch quietly.
-  if (process.platform === 'win32') assert.ok(as.startsWith('~/'), 'a Windows runner\'s temp folder is under its home folder');
-  if (process.platform === 'darwin') assert.equal(as, x, 'a Mac\'s temp folder is outside its home folder');
+  // Built by a plain string prefix, not by the card's own rule (path.relative), so a break in that rule cannot hide here.
+  const homeDir = real(os.homedir()) + path.sep;
+  const fold = process.platform === 'win32' || process.platform === 'darwin';
+  const isUnder = (fold ? x.toLowerCase() : x).startsWith(fold ? homeDir.toLowerCase() : homeDir);
+  const as = isUnder ? '~/' + x.slice(homeDir.length).split(path.sep).join('/') : x;
+  // The comment above, checked: a red here means this machine's temp folder moved, not an engine bug.
+  if (process.platform === 'win32') assert.ok(isUnder, 'the machine: this Windows temp folder is not under the home folder');
+  else assert.ok(!isUnder, 'the machine: this temp folder is under the home folder (HOME pointed at a temp folder?)');
   assert.deepEqual(got, { files: [{ as, from: 'CLAUDE.md' }], more: 0 });
   assert.equal(status.importsLeftOutOf({ ...win, runner: 'codex' }), null, 'only Claude Code reads CLAUDE.md imports this way');
   assert.equal(status.importsLeftOutOf({ name, command: 'claude' }), null, 'a Mac pane Kosmos cannot tie to the agent');
