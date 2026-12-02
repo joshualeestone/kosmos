@@ -18,6 +18,11 @@ path.win32.resolve gives the real file.
 Test only: a `slashed` helper for the two absolute imports, and a new test that `@C:\Users\someone\abs.md` imports
 nothing, with a forward-slash control that is reported.
 
+Then, from the PR's own Windows shard (run 46864921952, which ran this file): the absolute arm passed, and the card
+arm found the import but named it `~/AppData/Local/Temp/...`. status.importsLeftOutOf passes no home, so the card uses
+os.homedir(), and a Windows runner's temp folder is inside it. That naming is right; the card arm's expectation now
+follows the card's rule for a file under the home folder, and asserts which branch each platform takes.
+
 ## Rejected
 Teaching startimports to read backslash paths: it would report as left out a line Claude Code never treats as an
 import (a false entry on the card).

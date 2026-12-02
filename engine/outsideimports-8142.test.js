@@ -313,7 +313,11 @@ test('status.importsLeftOutOf: a Windows Claude agent\'s card carries it; other 
      the card names the file `~/AppData/...`; on a Mac the temp folder is outside it, and the card gives the full path. */
   const x = real(path.join(outside, 'x.md'));
   const underHome = path.relative(real(os.homedir()), x);
-  const as = underHome && !underHome.startsWith('..') && !path.isAbsolute(underHome) ? '~/' + underHome.split(path.sep).join('/') : x;
+  const outsideHome = underHome === '..' || underHome.startsWith('..' + path.sep) || path.isAbsolute(underHome);
+  const as = underHome && !outsideHome ? '~/' + underHome.split(path.sep).join('/') : x;
+  // The comment above, checked: if a runner's temp folder moved, this says so instead of switching branch quietly.
+  if (process.platform === 'win32') assert.ok(as.startsWith('~/'), 'a Windows runner\'s temp folder is under its home folder');
+  if (process.platform === 'darwin') assert.equal(as, x, 'a Mac\'s temp folder is outside its home folder');
   assert.deepEqual(got, { files: [{ as, from: 'CLAUDE.md' }], more: 0 });
   assert.equal(status.importsLeftOutOf({ ...win, runner: 'codex' }), null, 'only Claude Code reads CLAUDE.md imports this way');
   assert.equal(status.importsLeftOutOf({ name, command: 'claude' }), null, 'a Mac pane Kosmos cannot tie to the agent');
