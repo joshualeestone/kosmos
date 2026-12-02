@@ -36,6 +36,10 @@ test('the web view makeWebView builds is inspectable', () => {
   // Code only: a commented-out line must not count.
   const code = body.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n');
   assert.match(code, /\bweb\.isInspectable\s*=\s*true\b/, 'makeWebView must set web.isInspectable = true (kosmos#9667)');
+  // In every build, unconditionally: the line follows the constructor with nothing but comments between, so moving it
+  // under #if DEBUG, an if, or an #available that never holds fails here.
+  assert.match(code, /let web = WKWebView\(frame: frame, configuration: config\)\s*\n\s*web\.isInspectable\s*=\s*true\b/,
+    'web.isInspectable = true must come straight after the web view is built, under no condition (kosmos#9667)');
 });
 
 test('the property needs no availability check on the floor this app is built for', () => {
