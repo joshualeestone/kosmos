@@ -2071,6 +2071,14 @@ const HELD_STATE = 'held';
 function storedZone() {
   try { return (store.readSettings() || {}).timezone || null; } catch { return null; }
 }
+/* kosmos#9656: an instant as HH:MM in `zone`, with " tomorrow" when it falls on the day after `now` there (the times
+   said here are at most 2 hours ahead). '--:--' when unreadable, as roomClock. */
+function heldClock(ms, zone, now) {
+  const iso = new Date(ms).toISOString();
+  const day = roomDay(iso, zone, now);
+  const today = roomDay(new Date(now).toISOString(), zone, now);
+  return roomClock(iso, zone) + (day && today && day !== today && ms > now ? ' tomorrow' : '');
+}
 /* kosmos#9656: a message held on its recipient's input box gives, at once, clock times from the message's own time:
    when Kosmos found the box full, and the earliest times of the drop and of the "still held" line (limitqueue's sweep
    decides the real ones, which can be later). null when the time cannot be read (the words then read as before). */
@@ -2079,10 +2087,11 @@ function heldClocks(at) {
   if (!Number.isFinite(t)) return null;
   const zone = storedZone();
   const lq = require('./limitqueue');
-  const clock = (ms) => roomClock(new Date(ms).toISOString(), zone);
+  const now = Date.now();
+  const clock = (ms) => heldClock(ms, zone, now);
   // A repeat of a message kept earlier (its own time) whose 10-minute line is already due or past: no "told again at".
-  const out = { found: clock(t), drop: clock(t + lq.INPUT_DROP_AFTER_MS), still: t + lq.STILL_HELD_TELL_MS > Date.now() ? clock(t + lq.STILL_HELD_TELL_MS) : null };
-  return Object.values(out).includes('--:--') ? null : out;
+  const out = { found: clock(t), drop: clock(t + lq.INPUT_DROP_AFTER_MS), still: t + lq.STILL_HELD_TELL_MS > now ? clock(t + lq.STILL_HELD_TELL_MS) : null };
+  return Object.values(out).some((v) => typeof v === 'string' && v.startsWith('--:--')) ? null : out;
 }
 /* #6774: `more.input`, kept because its input box held text not yet sent; `more.behindInput`, kept behind messages any
    of which were kept for that reason (so the sentence names the real one). */
@@ -2136,8 +2145,8 @@ async function tellHeldDropped(entry, roster, short) {
    pane, that it has not arrived, why, and when it is dropped, while the round it belongs to is still open. */
 async function tellHeldStill(entry, roster, dropAt) {
   // kosmos#9656: the drop time as a clock time in the stored zone, as the at-once line says it; a raw value when unreadable.
-  const shown = roomClock(dropAt, storedZone());
-  if (shown !== '--:--') dropAt = shown;
+  const shown = heldClock(Date.parse(dropAt), storedZone(), Date.now());
+  if (!shown.startsWith('--:--')) dropAt = shown;
   const line = '[from Kosmos] Your message ' + entry.id + ' to ' + entry.to + ' is still held: ' + entry.to + "'s input box"
     + ' holds text not yet sent. Kosmos types it once the box is clear, or drops it at ' + dropAt + ' if the box is still full then, and tells you.'
     + ' Do not re-send; if it cannot wait, reach someone else.';
@@ -5356,7 +5365,7 @@ module.exports = {
   react, reactionsFor, normalizeReactionEmoji, claimOf, claimMembers, claimAge, isClaimEmoji, freeClaim,
   messageIdOf, // #4631
   answeredIds, // kosmos#9422
-  operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock, roomDay, heldClocks,
+  operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock, roomDay, heldClocks, heldClock,
   START, END, blockBody,
   LOG,
   unanswered, sweepUnanswered, setUnansweredAfterForTests,

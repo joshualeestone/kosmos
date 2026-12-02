@@ -91,8 +91,9 @@ test('#6774: two messages refused by a stuck box are kept, then typed in order, 
     const at = Date.parse(a.at);
     const clock = (ms) => messages.roomClock(new Date(ms).toISOString(), zone);
     assert.equal(a.foundClock, clock(at));
-    assert.equal(a.dropClock, clock(at + limitqueue.INPUT_DROP_AFTER_MS));
-    assert.equal(a.stillClock, clock(at + limitqueue.STILL_HELD_TELL_MS));
+    // A time on the next day there carries " tomorrow" (run after 22:00 local, the drop time does).
+    assert.match(a.dropClock, new RegExp('^' + clock(at + limitqueue.INPUT_DROP_AFTER_MS) + '( tomorrow)?$'));
+    assert.match(a.stillClock, new RegExp('^' + clock(at + limitqueue.STILL_HELD_TELL_MS) + '( tomorrow)?$'));
     assert.ok(a.because.includes('(not before ' + a.dropClock + '). If it is still held, you are told again, not before ' + a.stillClock), a.because);
     const b = await send(board, 'second, and then the release');
     assert.equal(b.held, true, JSON.stringify(b));
@@ -262,4 +263,14 @@ test('kosmos#9656: the "told again" time is given only while it is still ahead; 
   assert.equal(late.still, null, JSON.stringify(late));
   assert.match(late.drop, /^\d\d:\d\d$/, 'the drop time is still given');
   assert.equal(messages.heldClocks('not a time'), null);
+});
+
+test('kosmos#9656: a time on the next day in the zone says " tomorrow"; the same day, or a time already past, does not', () => {
+  const zone = 'America/Chicago';
+  const lateEvening = Date.parse('2026-12-01T05:30:00Z');   // 23:30 on 30 Nov in Chicago
+  assert.equal(messages.heldClock(lateEvening + 2 * 60 * 60 * 1000, zone, lateEvening), '01:30 tomorrow');
+  assert.equal(messages.heldClock(lateEvening + 10 * 60 * 1000, zone, lateEvening), '23:40', 'CONTROL: the same day');
+  const afternoon = Date.parse('2026-12-01T21:00:00Z');   // 15:00 on 1 Dec in Chicago
+  assert.equal(messages.heldClock(afternoon + 2 * 60 * 60 * 1000, zone, afternoon), '17:00', 'CONTROL: no midnight crossed');
+  assert.equal(messages.heldClock(lateEvening - 24 * 60 * 60 * 1000, zone, lateEvening), '23:30', 'a past time is never "tomorrow"');
 });

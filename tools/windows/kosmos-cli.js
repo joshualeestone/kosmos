@@ -638,7 +638,7 @@ function keepPipedCopy(ctx, text, maybe) {   // maybe (#4934): a first try may h
 function sayHeldInput(ctx, d, out) {
   const held = d && Array.isArray(d.heldInput) ? d.heldInput.filter((n) => typeof n === 'string' && n) : [];
   if (held.length) (out || ctx.out)('Held for ' + held.join(', ') + (held.length > 1 ? ': their input boxes hold' : ': its input box holds')
-    + ' text not yet sent, so the post is not typed to them yet; it is in the room meanwhile. Do not re-post.');
+    + ' text not yet sent, so the post is not typed there yet; it is in the room meanwhile. Do not re-post.');
 }
 /* kosmos#8961, as install/kosmos _say_msg_id: after a send, its id and the command that says later what happened to it. */
 function sayMsgId(ctx, d) {
@@ -771,8 +771,8 @@ async function verbMsg(ctx, args) {
   }
   if (d.held === true && d.heldBy === 'limit' && d.heldFor === 'input') {   // #6774
     // kosmos#9656: the clock times the board sends (an older board sends none: the words read as before).
-    const hhmm = (v) => (typeof v === 'string' && /^\d\d:\d\d$/.test(v) ? v : '');
-    const found = hhmm(d.foundClock), drop = hhmm(d.dropClock), still = hhmm(d.stillClock);
+    const hhmm = (v, later) => (typeof v === 'string' && (later ? /^\d\d:\d\d( tomorrow)?$/ : /^\d\d:\d\d$/).test(v) ? v : '');
+    const found = hhmm(d.foundClock), drop = hhmm(d.dropClock, true), still = hhmm(d.stillClock, true);
     ctx.out(found && drop
       ? 'Held for ' + to + ': its input box holds text not yet sent (found full at ' + found + '). Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you (not before ' + drop + ')' + (still ? '. If it is still held, you are told again, not before ' + still : '') + '; do not re-send.'
       : 'Held for ' + to + ': its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send.');

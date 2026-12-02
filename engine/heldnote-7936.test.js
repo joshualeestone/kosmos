@@ -88,7 +88,7 @@ test('#7936: an input-held message: its sender is told once, ten minutes in, tha
     // kosmos#9656: said as a clock time in the stored zone (else the machine's), never the raw ISO instant.
     const shownAt = messages.roomClock(dropAt, (store.readSettings() || {}).timezone || null);
     assert.match(shownAt, /^\d\d:\d\d$/);
-    assert.ok(lines[0].includes('drops it at ' + shownAt + ' if the box is still full then, and tells you.'), lines[0]);
+    assert.match(lines[0], new RegExp('drops it at ' + shownAt + '( tomorrow)? if the box is still full then, and tells you\\.'));
     assert.ok(!lines[0].includes(dropAt), lines[0]);
     await sweep(board, at + limitqueue.STILL_HELD_TELL_MS + 5 * MIN);
     assert.equal(tmux.pastedTo('leo').length, 1, 'told twice');

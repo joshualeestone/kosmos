@@ -3228,8 +3228,8 @@ cmd_msg() {
         *'"heldFor":"input"'*|*'"heldFor": "input"'*)   # #6774, #7936
           # kosmos#9656: the clock times the board sends (an older board sends none: the words read as before).
           _hf=$(printf '%s' "$body" | sed -n 's/.*"foundClock":"\([0-9][0-9]:[0-9][0-9]\)".*/\1/p') || true
-          _hd=$(printf '%s' "$body" | sed -n 's/.*"dropClock":"\([0-9][0-9]:[0-9][0-9]\)".*/\1/p') || true
-          _hs=$(printf '%s' "$body" | sed -n 's/.*"stillClock":"\([0-9][0-9]:[0-9][0-9]\)".*/\1/p') || true
+          _hd=$(printf '%s' "$body" | sed -n 's/.*"dropClock":"\([0-9][0-9]:[0-9][0-9]\( tomorrow\)\{0,1\}\)".*/\1/p') || true
+          _hs=$(printf '%s' "$body" | sed -n 's/.*"stillClock":"\([0-9][0-9]:[0-9][0-9]\( tomorrow\)\{0,1\}\)".*/\1/p') || true
           if [ -n "$_hf" ] && [ -n "$_hd" ]; then
             say "Held for $to: its input box holds text not yet sent (found full at $_hf). Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you (not before $_hd)${_hs:+. If it is still held, you are told again, not before $_hs}; do not re-send."
           else say "Held for $to: its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send."; fi ;;
@@ -3828,8 +3828,8 @@ cmd_post() {
     _hi=$(printf '%s' "$body" | sed -n 's/.*"heldInput":\[\([^]]*\)\].*/\1/p' | tr ',' '\n' | sed -n 's/^"\([^"]*\)"$/\1/p' | paste -sd ',' - | sed 's/,/, /g') || true
     if [ -z "$_hi" ]; then return 0; fi
     case "$_hi" in
-      *,*) say "Held for $_hi: their input boxes hold text not yet sent, so the post is not typed to them yet; it is in the room meanwhile. Do not re-post." ;;
-      *) say "Held for $_hi: its input box holds text not yet sent, so the post is not typed to them yet; it is in the room meanwhile. Do not re-post." ;;
+      *,*) say "Held for $_hi: their input boxes hold text not yet sent, so the post is not typed there yet; it is in the room meanwhile. Do not re-post." ;;
+      *) say "Held for $_hi: its input box holds text not yet sent, so the post is not typed there yet; it is in the room meanwhile. Do not re-post." ;;
     esac
   }
   # Three states, the same contract as msg -- but a post's placed means
