@@ -115,6 +115,47 @@ const chk = (ok, label, extra) => {
     chk(md[0] === 255 && md[1] === 140 && md[2] === 130, 'dark via @media prefers-color-scheme: badge swaps to the family red (#ff8c82)', dMedia.bg);
     chk(dMedia.ink === 'rgb(12, 13, 15)', 'dark via @media prefers-color-scheme: count ink is the family dark ink (#0c0d0f)', dMedia.ink);
 
+    /* kosmos#9741 (Josh 12-02): a badge must not move its tab's label. The badge's box made its tab's line taller, so a
+       badged "Projects" sat about 1.5px above Agents and Tasks. Measured as each label's text box (a Range over the label's
+       own text node; one font, so equal bottoms are equal baselines), with Tasks shown, a Projects badge of 0, 9 and 99+,
+       light and dark, both looks, two row widths, and the narrow burger menu (where the tabs are a column, so each label
+       is compared with its own tab's top). The CONTROL is the same measure with no badge: the arm compares against it. */
+    for (const look of ['', 'new']) for (const scheme of ['light', 'dark']) for (const w of [1440, 1000, 700]) {
+      const bp = await browser.newPage({ viewport: { width: w, height: 800 }, colorScheme: scheme });
+      bp.on('pageerror', (e) => errs.push(e.message));
+      await bp.addInitScript(() => { window.fetch = async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); });
+      await bp.goto(PAGE);
+      const m = await bp.evaluate(([look, w]) => {
+        if (look) document.documentElement.dataset.look = look;
+        const nav = document.getElementById('tabs');
+        const tasks = nav.querySelector('.tab[data-tab="tasks"]'); if (tasks) tasks.hidden = false;
+        const burger = document.querySelector('.apphead .burger');
+        if (w < 900 && burger) { burger.click(); }
+        const measure = () => [...nav.querySelectorAll('.tab')].filter((t) => !t.hidden).map((t) => {
+          const tn = [...t.childNodes].find((c) => c.nodeType === 3 && c.textContent.trim());
+          const rg = document.createRange(); rg.selectNodeContents(tn);
+          const tr = rg.getBoundingClientRect(), bx = t.getBoundingClientRect();
+          return { tab: t.dataset.tab, bottom: tr.bottom, inTab: tr.bottom - bx.top, h: bx.height };
+        });
+        const out = { column: getComputedStyle(nav).flexDirection === 'column' };
+        for (const n of [null, 0, 9, 100]) { setNavBadge('nav-badge-projects', n); setNavBadge('nav-badge-agents', null); out[String(n)] = measure(); }
+        return out;
+      }, [look, w]);
+      await bp.close();
+      const where = (look || 'default') + ' look, ' + scheme + ', ' + w + 'px' + (m.column ? ' (menu open)' : '');
+      const key = m.column ? 'inTab' : 'bottom';
+      const ctl = m['null'];
+      chk(ctl.length === 3, '#9741 ' + where + ': all three tabs are measured (Agents, Projects, Tasks)', ctl.map((t) => t.tab).join(','));
+      for (const n of ['0', '9', '100']) {
+        const row = m[n];
+        const spread = Math.max(...row.map((t) => t[key])) - Math.min(...row.map((t) => t[key]));
+        const moved = Math.max(...row.map((t, i) => Math.abs(t[key] - ctl[i][key])));
+        chk(spread < 0.5 && moved < 0.5,
+          '#9741 ' + where + ', Projects badge ' + (n === '100' ? '99+' : n) + ': every label sits on one baseline, where it sits with no badge',
+          row.map((t) => t.tab + ' ' + t[key].toFixed(2)).join(' / ') + ' (no badge ' + ctl.map((t) => t[key].toFixed(2)).join(' / ') + ')');
+      }
+    }
+
     /* (c) data wiring, by source: seeding real dmUnread/p.unread hermetically is not feasible. */
     const src = fs.readFileSync(nodePath.join(ROOT, 'web', 'index.html'), 'utf8');
     chk(/setNavBadge\('nav-badge-agents',\s*dmTotal\)/.test(src), 'the Agents badge is wired to the fleet dmTotal (tick), the same total as the #st-dm tile');
