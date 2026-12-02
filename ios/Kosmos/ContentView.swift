@@ -180,12 +180,6 @@ struct ContentView: View {
         #endif
         return board.youPicture
     }
-    /// kosmos#9111: the sign-in screen's "Waiting for your Mac" is only true if the phone has knocked at the Mac's gate,
-    /// and before, only the Agents tab knocked, after "Continue to the app". So while that screen waits, the board's own
-    /// run (the Macs list, a handoff, the gate) starts here with the session just issued. One run at a time: the account
-    /// change that same session causes restarts it (BoardClient.accountChanged), and the tab's start() later replaces it
-    /// (a new generation); neither runs beside it. Backed out of the wait: the run stops. Moved on to the app: the run is
-    /// left for the tab, which is already let in.
     /// kosmos#9670: KOSMOS_SAMPLE_SIGNIN=allowlist (a Debug build only): four computers, one allowed, one asked, one
     /// waiting and one offline. Skip moves the asking one on, as the real list does (Board.settle, Board.nextToAsk).
     @State private var sampleAllowRows: [Board.AllowRow] = [
@@ -236,6 +230,12 @@ struct ContentView: View {
         signIn.continueToApp()
     }
 
+    /// kosmos#9111: the sign-in screen's "Waiting for your Mac" is only true if the phone has knocked at the Mac's gate,
+    /// and before, only the Agents tab knocked, after "Continue to the app". So while that screen waits, the board's own
+    /// run (the Macs list, a handoff, the gate) starts here with the session just issued. One run at a time: the account
+    /// change that same session causes restarts it (BoardClient.accountChanged), and the tab's start() later replaces it
+    /// (a new generation); neither runs beside it. Backed out of the wait: the run stops. Moved on to the app: the run is
+    /// left for the tab, which is already let in.
     private func knockIfWaiting() {
         #if !KOSMOS_STORE_SHOTS
         let waits = nativeSignIn && BoardClient.Phase.knocks(during: signIn.step)
@@ -245,9 +245,13 @@ struct ContentView: View {
         // list ends (finishAllowList), on the computer that allowed.
         if waits && !knocking { knocking = true; knockRetries = 0; gateNoSince = nil; signIn.askingEach = true; board.askEachComputer() }
         else if !waits && knocking {
+            let listing = signIn.askingEach
             knocking = false
             signIn.askingEach = false
             if signIn.step != .done { board.stopAllowing(); board.stop() }
+            // Review iteration 4: "Continue to the app" on the one-computer screen shown while the list is still read
+            // ends the list as the list's own Continue does (finishAllowList clears askingEach first, so not twice).
+            else if listing { board.finishAllowing() }
         }
         #endif
     }
@@ -391,7 +395,9 @@ struct ContentView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
                     guard knocking, mine == knockTimers, signIn.step == waitedOn,
                           board.phase.allowScreen(step: signIn.step) == .knockAgain else { return }   // gateNoFor 0: a no knocks again
-                    board.start()
+                    // kosmos#9670 review iteration 4: while the Allow list is in charge (a failed read of the computers),
+                    // the retry asks the list again, never one computer picked by itself.
+                    if signIn.askingEach { board.askEachComputer() } else { board.start() }
                 }
             }
         }
