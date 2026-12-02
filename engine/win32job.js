@@ -1234,6 +1234,18 @@ async function statusAsync(name, worldId) {
   return p.registered ? { registered: true, enabled: p.enabled } : { registered: false };
 }
 
+/* kosmos#9705: `taskEnabled` and `start` without holding the board's thread, for the board's stop notice
+   (engine/stopnotice.js), which runs on a timer. The same reads and the same answers as the sync forms (taskEnabled
+   decodes through the same taskEnabledFromQuery; start refuses a sandbox's task the same way), over runAsync. */
+async function taskEnabledAsync(name, worldId) {
+  return taskEnabledFromQuery(await runAsync(['/Query', '/TN', taskName(name, worldId), '/XML']));
+}
+async function startAsync(name, worldId) {
+  const refused = sandboxRefusal(name, worldId);   // kosmos#9549
+  if (refused) return refused;
+  return startedOk(await runAsync(['/Run', '/TN', taskName(name, worldId)]));
+}
+
 /* The reverse of xmlEscape. `&amp;` is undone LAST: xmlEscape escapes `&` FIRST,
    so a literal `&lt;` in a path was written `&amp;lt;`, and undoing `&amp;` before
    `&lt;` would wrongly collapse it to `<`. Undo the named entities first, the
@@ -1462,4 +1474,4 @@ module.exports = {
   cachedTaskSpec, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
   sandboxBootPath, sandboxRefusal, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
-  setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */ };
+  setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };

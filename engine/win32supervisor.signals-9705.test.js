@@ -88,3 +88,21 @@ test('#9705: a stop removes every listener it added, so nothing is said twice or
   assert.deepEqual(s.removed.sort(), ['SIGBREAK', 'SIGHUP', 'SIGINT', 'SIGTERM', 'exit']);
   assert.doesNotMatch(s.logText(), /signal --|supervisor-exiting/);
 });
+
+test('#9705: by default main() listens on the real process, and its stop takes every listener back off', () => {
+  const evs = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK', 'exit'];
+  const count = () => evs.map((e) => process.listenerCount(e));
+  const before = count();
+  launcher.setSpawn(() => { const c = new EventEmitter(); c.pid = 4243; c.stdin = { destroyed: false, write() {}, end() { this.destroyed = true; } }; return c; });
+  sup.setLiveReader(() => []);
+  const cwd = path.join(SANDBOX, 'work', 'real');
+  fs.mkdirSync(cwd, { recursive: true });
+  const handle = sup.main(['real', cwd, '-', '-', 'claude'], {
+    watchHost: () => ({ stop() {} }), exitLater: () => {}, hostAlive: () => true,
+    agentBrowser: () => 'b.json', agentPermission: () => 'p.json', presence: () => ({ stop() {} }),
+  });
+  try {
+    assert.deepEqual(count(), before.map((n) => n + 1), 'main() did not add one listener per signal and one for exit');
+  } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
+  assert.deepEqual(count(), before, 'its stop left a listener on the process');
+});
