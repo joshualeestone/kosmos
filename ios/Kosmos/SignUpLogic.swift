@@ -147,7 +147,7 @@ enum SignUp {
         let who = email.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
         // Where to sign in, as the Account page says it (AccountLogic: Settings, then Kosmos+): the screen moves on only
         // once the computer has signed in.
-        return "Kosmos runs your agents on a computer. On it, open Kosmos, go to Settings, then Kosmos+, and sign in with "
+        return "Kosmos runs your agents on a computer. On the computer you want to reach, open Kosmos, go to Settings, then Kosmos+, choose Sign in, and use "
             + (who ?? "the email you used here") + ". If Kosmos isn't on it yet, install it there first."
     }
     static let sendLink = "Send the link to your computer"
