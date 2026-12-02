@@ -2,28 +2,34 @@
 pre_challenge: true
 method: challenge-loop
 branch: leakgate-9708
-diff_hash: 442543cce8bb99c795045c1711acc9099bcb121af8bbf9708e4413caf72d5e16
+diff_hash: 350615fc6a4d020adb35283575dce9018aafb4cad4c08dd4feaf416aaac8541f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T21:03:20Z
-iterations: 5
+timestamp: 2026-12-02T22:13:07Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5
-**Converged:** Yes - iteration 5 raised no new actionable finding (its two WARNINGs describe the deliberate abort when the record is missing, which the plan already chooses and the reviewer said needs no change)
-**Total findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, and NITs (counted per iteration below)
-**Fixed:** 1 WARNING and 6 NITs | **Deferred:** 2 WARNINGs (iteration 5, the planned direction) | **Asked (awaiting user):** 0
+**Iterations:** 7
+**Converged:** Yes - iteration 7 raised no BLOCKER, WARNING or CONVENTION
+**Total findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, and NITs (counted per iteration below)
+**Fixed:** 2 WARNINGs and 7 NITs | **Deferred:** 2 WARNINGs (iteration 5, the planned direction) | **Asked (awaiting user):** 0
 
 Order note: iterations 1 to 3 converged on a90a62c7eb. The validation that followed found a #9703 test pinning the two
 cleanup lines this branch changes; the pins were updated (and shown to red without the cleanup), which reopened the
 loop for iterations 4 and 5. The branch was then rebased onto origin/main 2a10f99c01; package.json conflicted on the
 one-line test:shell entry and was resolved by keeping main's line and re-adding this branch's one test. Every other
 file's changed lines are identical before and after the rebase (compared by hash of the +/- lines).
-Validation ran through the machine queue on the final head aae26e0cd4: pre-pr 805 tests, 0 fail; validation-log
-PASSED (hash 442543cce8bb); subdir audit rc 0. A sweep of the 142 test files that name run-tests.sh,
+After iteration 5 the PR could not merge: kosmos#9713 (postnode-9713, April) landed on main and changes the same files
+(the rerun guard, release.sh, test-cut-rerun-guard.sh, the #9703 pin test). The branch was rebased onto b5b8fb3353:
+the two new test blocks were kept side by side; release.sh removes the record on its own line after #9713's rm
+line, which #9713's test pins exactly; the #9703 pin keeps #9713's form and adds one for the new line (removing that
+line reds it, measured). The gate check sits before both rerun paths and #9713's shell-part rerun. That reopened the
+loop for iterations 6 and 7.
+Validation ran through the machine queue on the final head 6b9daf4ce9: pre-pr 805 tests, 0 fail; validation-log
+PASSED (hash 350615fc6a4d); subdir audit rc 0. A sweep of the 142 test files that name run-tests.sh,
 cut-rerun-guard.sh or release.sh ran on a90a62c7eb: three red, the #9703 pin (fixed) and two install tests that skip
 without a built dist/ (unrelated).
 
@@ -58,6 +64,17 @@ without a built dist/ (unrelated).
 - [WARNING] tools/run-tests.sh - no record when node's report is missing --> DEFERRED: the planned direction; the guard already aborts on a missing report
 - [WARNING] tools/run-tests.sh - a hard kill between node and the record leaves no record --> DEFERRED: reads as unchecked and aborts, the planned direction
 - Converged.
+
+#### Iteration 6
+**Reviewer model:** opus (after the rebase onto #9713)
+- [WARNING] .claude/plans/leakgate-9708.md - the fail-0 path now aborts on a red leak guard it used to re-run, including reds that are not a test's leak (an agent created during the suite, another checkout's suite), and the plan did not say so --> FIXED: the plan accepts it by name, with the way to tell the cases apart if it costs cuts
+- [NIT] tools/lib/cut-rerun-guard.sh - #9713's comment still called the dismissed run's leak an open gap --> FIXED
+- [NIT] tools/run-tests.sh - an unarmed guard still writes "checked" --> DEFERRED: documented, matches the exit code
+- [NIT] tools/release.sh - the record is removed on its own line --> no change: deliberate, #9713's test pins the line above
+
+#### Iteration 7
+**Reviewer model:** sonnet
+- No BLOCKERs, WARNINGs or CONVENTIONs. NITs: the record comment's wording; the accepted fail-0 trade-off restated. Converged.
 
 ### Mutations (each measured red on its own arm, then restored)
 - dropping the #3011 record line; dropping the #4273 record line; dropping "checked"; letting a red gate fall through in the verdict; skipping the "checked" check in the reader
