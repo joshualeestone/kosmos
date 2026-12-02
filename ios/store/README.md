@@ -12,17 +12,11 @@ for review.
 
 These are listed roughly in the order they would stop a submission.
 
-1. **Account deletion (App Review 5.1.1(v), will be rejected as things stand; filed as kosmos #3868, a blocker for both stores).**
-   The sign-in page inside the app offers "No account yet? Create one", and
-   there is no way to delete an account from the app or the website. Behind
-   the scenes the only route is an operator script, `tools/reset-account.sh` in
-   kosmos-relay, which also leaves some rows behind. Apple requires in-app deletion from any app
-   that lets people create an account. **Decide:** build self-service account
-   deletion before submitting, or hide "Create one" inside the app. Hiding it is
-   a weaker defence, because App Review may still expect deletion from an app
-   with sign-in. The privacy page now says to email hello@installkosmos.com to
-   have an account deleted. That is a real route, but Apple asks for deletion
-   to start inside the app, so an email address alone is not expected to pass.
+1. **Account deletion (App Review 5.1.1(v)): settled 2026-12-02 (kosmos #9725, Josh 15:21 and 15:22).**
+   The app lets people create an account, so Apple requires a way to start deleting it from inside the app. The
+   last row of Settings, "Delete Account" with the open-outside icon, opens the Kosmos+ website's deletion page in
+   Safari, which confirms with an emailed code and deletes the account. Nothing is deleted inside the app. The App
+   Review notes in `listing.md` say where it is. Ships from build 82.
 2. **The App Privacy answers** in `privacy-label.md` are yours to submit. Five
    items are marked UNSURE there. Purchase History is declared, matching the
    Google Play draft, even though nothing is bought in the app.

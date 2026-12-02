@@ -3,7 +3,7 @@ import SwiftUI
 
 // kosmos#7010 (slice 10 of #6838): the native Settings tab. The phone switches (the computer's own setting, read and
 // written as the board's Settings does), the computer this phone shows, Face ID (only while the app asks for it), the
-// Kosmos+ account (native since kosmos#8959 slice B1a, AccountView; deleting it since slice C, DeleteAccountView), every board
+// Kosmos+ account (native since kosmos#8959 slice B1a, AccountView; deleting it on the Kosmos+ website, kosmos#9725), every board
 // Settings section a phone can use (kosmos#8959 D1, D2), and one row to the board's own Settings for the three that are about
 // the computer itself: Kosmos+ on this computer, Advanced and Computer (the D3 decision on the card). The logic is SettingsLogic.swift.
 struct SettingsView: View {
@@ -38,6 +38,7 @@ struct SettingsView: View {
     }
 
     @AppStorage(ChatView.uikitListKey) private var newChatList = true   // kosmos#8221 slice 5; on by default since build 79 (kosmos#7420)
+    @Environment(\.openURL) private var openURL
     @State private var load: Load = .reading
     // The switch being saved and the value the person chose for it, shown until the computer answers.
     @State private var saving: (key: String, on: Bool)?
@@ -74,6 +75,7 @@ struct SettingsView: View {
                     blocked
                     board
                     about
+                    deleteAccount
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
@@ -98,7 +100,7 @@ struct SettingsView: View {
                     // Screenshots of the lower sections (KOSMOS_SAMPLE_SCROLL=account, a Debug build only).
                     // kosmos#8221 slice 5: =chat for the Chat section, which is below the screen at the largest text sizes.
                     // kosmos#9670 slice 3: =plus for the Kosmos+ computer list.
-                    if Self.sample, let to = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLL"], to == "account" || to == "chat" || to == "plus" {
+                    if Self.sample, let to = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLL"], to == "account" || to == "chat" || to == "plus" || to == "delete" {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { scroller.scrollTo(to, anchor: .top) }
                     }
                     #endif
@@ -330,18 +332,8 @@ struct SettingsView: View {
                 Text("Sign out").foregroundColor(Palette.primary)
             }
             .accessibilityIdentifier("settings-sign-out")
-            // kosmos#8959 slice C: native too, over the same four Kosmos+ routes the web page uses.
-            NavigationLink {
-                DeleteAccountView(coordinator: coordinator, currentSession: currentSession, deleted: signedOut, sample: Self.sample)
-            } label: {
-                Text("Delete account").foregroundColor(Palette.dangerWord)
-            }
-            .accessibilityIdentifier("settings-delete-account")
         } header: {
             Text("Account").id("account")
-        } footer: {
-            Text("Deleting your account takes a few steps on Kosmos+ and asks you to confirm with a code we email you.")
-                .font(.footnote).foregroundColor(Palette.secondary)
         }
     }
 
@@ -475,6 +467,29 @@ struct SettingsView: View {
         } header: {
             Text("About")
         }
+    }
+
+    // kosmos#9725 (Josh 12-02 15:21 and 15:22): "Delete Account" at the very bottom, opening the Kosmos+ website's deletion
+    // page in the browser with the open-outside icon; nothing is deleted inside the app (App Review 5.1.1(v) asks for an
+    // entry in the app, and lets it send people to a website to finish).
+    private var deleteAccount: some View {
+        Section {
+            Button {
+                openURL(Settings.deleteAccountURL(coordinator: coordinator))
+            } label: {
+                HStack {
+                    Text("Delete Account").foregroundColor(Palette.dangerWord)
+                    Spacer()
+                    Image(systemName: "arrow.up.forward.square").foregroundColor(Palette.tertiary).accessibilityHidden(true)
+                }
+            }
+            .accessibilityIdentifier("settings-delete-account")
+            .accessibilityHint("Opens the Kosmos+ website")
+        } footer: {
+            Text("Opens the Kosmos+ website, where you confirm with a code we email you.")
+                .font(.footnote).foregroundColor(Palette.secondary)
+        }
+        .id("delete")
     }
 
     private func row(_ title: String, detail: String?) -> some View {

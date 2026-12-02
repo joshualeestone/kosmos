@@ -112,6 +112,15 @@ do {
     check(Settings.blocked(status: 503, data: Data(#"{"blocked":[]}"#.utf8)) == nil, "a failed read is not an empty list")
 }
 
+
+// kosmos#9725: Delete Account opens the Kosmos+ website's deletion page on the coordinator's host, never another.
+do {
+    let url = Settings.deleteAccountURL(coordinator: URL(string: "https://login.kosmosplus.com/")!)
+    check(url.absoluteString == "https://login.kosmosplus.com/delete-account", "kosmos#9725: the delete row opens the website's /delete-account")
+    check(Settings.deleteAccountURL(coordinator: URL(string: "https://login.kosmosplus.com/some/path")!).absoluteString
+          == "https://login.kosmosplus.com/delete-account", "kosmos#9725: the page is at the host's root, whatever path the coordinator has")
+}
+
 print("")
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
