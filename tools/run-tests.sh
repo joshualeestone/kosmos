@@ -33,6 +33,9 @@ cd "$REPO"
 # overwrite the cut's report.
 _RT_FAILURES_REPORT="${KOSMOS_TEST_FAILURES_REPORT:-}"
 unset KOSMOS_TEST_FAILURES_REPORT
+# A file already at that path is never this run's: node writes it only when its run ends, so a run killed before
+# that must leave nothing for the guard to read as its own.
+if [ -n "$_RT_FAILURES_REPORT" ]; then rm -f "${_RT_FAILURES_REPORT:?}"; fi
 
 # #4317: CI runs the two halves as separate parallel jobs. KOSMOS_TEST_PART picks one:
 #   all   (the default, and what `yarn test` runs): the node suite, then test:shell, as before;

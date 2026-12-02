@@ -108,6 +108,27 @@ test('#9703 hooks, a late error, a late rejection, process.exit and SIGKILL mid-
   }
 });
 
+// A run stopped by a signal before node finished (run-tests.sh's own stop, kosmos#9159, sends TERM) must not leave a
+// report the guard accepts. Measured on node 26: the file exists and is empty.
+test('#9703 a run stopped with SIGTERM or SIGINT leaves a report the reader refuses', async () => {
+  write('hang.test.js', `${T}test('quick', () => {});\ntest('hang', () => new Promise((r) => setTimeout(r, 30000)));\n`);
+  const { spawn } = require('node:child_process');
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  for (const sig of ['SIGTERM', 'SIGINT']) {
+    const report = path.join(dir, `stopped-${sig}.json`);
+    const child = spawn(process.execPath, ['--test', '--test-reporter=spec', '--test-reporter-destination=stdout',
+      `--test-reporter=${REPORTER}`, `--test-reporter-destination=${report}`, 'pass.test.js', 'hang.test.js'],
+    { cwd: dir, env, stdio: 'ignore' });
+    await new Promise((r) => setTimeout(r, 1500));
+    const done = new Promise((r) => child.on('exit', r));
+    child.kill(sig);   // this test's own child, by its handle
+    await done;
+    const v = spawnSync(process.execPath, [READER, report, dir], { encoding: 'utf8' });
+    assert.match(v.stdout, /^bad /, `${sig}: the reader accepted ${fs.existsSync(report) ? fs.readFileSync(report, 'utf8') : '(no file)'}`);
+  }
+});
+
 test('#9703 a green run reports 0 failures and no file (the guard then re-runs the whole gate, never a file)', () => {
   const report = path.join(dir, 'green.json');
   const r = suite(['pass.test.js', 'todo.test.js'], report);
@@ -139,6 +160,8 @@ test('#9703 run-tests.sh: the report is asked for only by name, read once and un
   assert.ok(take > 0 && take < 40, 'run-tests.sh reads KOSMOS_TEST_FAILURES_REPORT near its top');
   assert.equal(lines[take + 1], 'unset KOSMOS_TEST_FAILURES_REPORT',
     'and unsets it at once, so a test that runs run-tests.sh itself cannot overwrite the cut\'s report');
+  assert.ok(lines.slice(take + 2, take + 6).includes('if [ -n "$_RT_FAILURES_REPORT" ]; then rm -f "${_RT_FAILURES_REPORT:?}"; fi'),
+    'and removes a file already at that path, so a run killed before node writes cannot leave an older one to be read');
   assert.match(src, /\nif \[ -n "\$_RT_FAILURES_REPORT" \] && \[ "\$_RT_WIN" != 1 \]; then\n  _rt_report_args=\(--test-reporter=spec --test-reporter-destination=stdout\n    "--test-reporter=\$REPO\/test-support\/failing-files-reporter\.js" "--test-reporter-destination=\$_RT_FAILURES_REPORT"\)\n/);
   // The #1934 guard lets this array sit before the counted files because it only holds the reporter options; one
   // assignment, and nothing appending to it, keeps a filter such as --test-name-pattern from riding in later.
