@@ -1369,7 +1369,8 @@ if [ "${TMPDIR:-}" = "$KOSMOS_RUN_TMPDIR" ]; then
   fi
   [ -n "$_tl_labels_before" ] && rm -f "$_tl_labels_before"
 fi
-# kosmos#9708: "checked" first, so a record cut short reads as unchecked, never as clean. "checked" means the guards
+# kosmos#9708: "checked" first, so a record that is missing or cut short before it reads as unchecked, never as
+# clean. The record is one small printf, so a cut between "checked" and a red line is not a case it guards. "checked" means the guards
 # that were armed ran (a guard this run could not arm reds nothing, here or in the exit). Only when node wrote its
 # report: the guard reads the two together.
 if [ -n "$_RT_FAILURES_REPORT" ] && [ -f "$_RT_FAILURES_REPORT" ]; then
