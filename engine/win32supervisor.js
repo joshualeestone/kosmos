@@ -419,7 +419,9 @@ const NO_STREAM = { started() {}, event() {}, wrote() {}, wroteUntracked() {}, s
    answer, run: kosmos reply]", "[message from your colleague leo \u00b7 m2 \u00b7 ...]", a room post's with its project),
    or null. Only the header, never the words after it: a session told of a lost message is told who sent it and how to
    answer, not handed the message to run again (replaying can repeat work; #9601's and #9602's choice). */
-const HEADER_RE = /^\[(?:message |background )?from your (?:operator|colleague)[^\]\r\n]{0,400}\]/;   // review 3 N3: '[background from your colleague' too   // N1: a whole-room post opens '[from your operator in project'
+/* N1: a whole-room post opens '[from your operator in project'; review 3 N3: '[background from your colleague';
+   kosmos#9661: a Kosmos automatic line opens '[sent automatically on this computer' (messages.js, musefront.js). */
+const HEADER_RE = /^\[(?:(?:message |background )?from your (?:operator|colleague)|sent automatically on this computer)[^\]\r\n]{0,400}\]/;
 const HEADER_MAX = 300;
 const HEADS_KEPT = 50;
 /* How many times one lost message is told: a second try covers a told session that died before reading it (a resume
