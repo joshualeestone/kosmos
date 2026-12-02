@@ -123,7 +123,18 @@ const MUST_VERSION = [
   ['pjMember', 'm.avatarVer', 'project member rows, painted via setIfChanged -> setLive'],
   ['projectCard', 'a.avatarVer', 'project tree cards, painted via setIfChanged(list, pjTreeRows(active))'],
   ['addAgentsHtml', 'a.avatarVer', 'the add-agents picker, painted via setLive(box, addAgentsHtml())'],
+  /* kosmos#9672: not behind a repaint skip; the reverse. It set a fresh ?t= on every open, so the browser could never
+     keep the agent page's picture, and a remote board paid a tunnel round trip for it each time. */
+  ['renderAvatar', 'a.avatarVer', 'the agent page picture, which used a fresh ?t= per open (kosmos#9672)'],
 ];
+
+test('kosmos#9672: the agent page picture leaves src alone when the address has not changed', () => {
+  const src = fnSource('renderAvatar');
+  assert.ok(!/avatar\?t=|Date\.now\(\)/.test(src), 'renderAvatar builds its picture address from the time again: '
+    + 'every open fetches the picture anew, which the browser can never keep (kosmos#9672)');
+  assert.match(src, /if \(img\.getAttribute\('src'\) !== src\) img\.src = src;/,
+    'renderAvatar sets img.src without comparing it to the address already there');
+});
 
 for (const [name, from, why] of MUST_VERSION) {
   test('#2762: ' + name + ' versions its avatar URL from avatarVer (' + why + ')', () => {
