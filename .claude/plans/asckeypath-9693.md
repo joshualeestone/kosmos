@@ -15,6 +15,8 @@ turn. Build 78 had worked only from a stray copy of the key outside the secrets 
   is a fresh `mktemp -d` folder (mode 700) holding only a symlink to the real key, removed when archive.sh exits.
 - A key already named `AuthKey_<id>.p8` is passed unchanged (no link, nothing removed).
 - The key is never copied.
+- An `ASC_KEY_ID` that is not 10 uppercase letters or digits is refused (exit 2) whenever a key is given, named or
+  not. It becomes part of a file name, and every App Store Connect key ID has that form, so no working setup changes.
 - `ios/tools/test-archive-config.sh` (run in CI by .github/workflows/ios.yml) covers both, and the new case fails
   against the old archive.sh.
 

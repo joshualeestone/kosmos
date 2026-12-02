@@ -155,7 +155,7 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
     # The only EXIT trap in this script: a later trap would replace it and leave the link behind.
     trap 'rm -rf "$keydir"' EXIT
     case "$ASC_KEY_PATH" in /*) keysrc=$ASC_KEY_PATH ;; *) keysrc="$PWD/$ASC_KEY_PATH" ;; esac
-    ln -s "$keysrc" "$keydir/AuthKey_$ASC_KEY_ID.p8"
+    ln -s "$keysrc" "$keydir/AuthKey_$ASC_KEY_ID.p8" || { echo "archive.sh: could not link the key into $keydir" >&2; exit 2; }
     ASC_KEY_PATH="$keydir/AuthKey_$ASC_KEY_ID.p8"
   fi
   auth+=(-authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
