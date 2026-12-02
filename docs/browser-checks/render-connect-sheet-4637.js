@@ -72,7 +72,21 @@ const WORST_CONTRAST = `(el) => {
   const nums = (v) => (v.match(/[\\d.]+/g) || []).map(Number);
   const lum = ([r, g, b]) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const host = el.closest('.askreq') || el.closest('#askcard');
-  const stops = (getComputedStyle(host).backgroundImage.match(/rgba?\\([^)]*\\)/g) || []).map(nums);
+  let stops = (getComputedStyle(host).backgroundImage.match(/rgba?\\([^)]*\\)/g) || []).map(nums);
+  /* kosmos#9670: the sheet and notice now sit on the board's own translucent card fill (--k-sunk), not a gradient: blend
+     every translucent fill from the host outward over the first opaque ground, as render-plus-panel-3829 does. */
+  if (!stops.length) {
+    let n = host, ground = null; const layers = [];
+    while (n && n.nodeType === 1) {
+      const cs = getComputedStyle(n), v = nums(cs.backgroundColor), g = (cs.backgroundImage.match(/rgba?\\([^)]*\\)/) || [])[0];
+      if (v.length >= 3) { const al = v.length >= 4 ? v[3] : 1; if (al >= 0.95) { ground = v.slice(0, 3); break; } if (al > 0) layers.push([v[0], v[1], v[2], al]); }
+      if (g) { ground = nums(g).slice(0, 3); break; }
+      n = n.parentElement;
+    }
+    if (!ground) ground = [255, 255, 255];
+    for (let i = layers.length - 1; i >= 0; i--) { const [r, g2, b2, al] = layers[i]; ground = [r * al + ground[0] * (1 - al), g2 * al + ground[1] * (1 - al), b2 * al + ground[2] * (1 - al)]; }
+    stops = [ground];
+  }
   const fg = lum(nums(getComputedStyle(el).color));
   return stops.length ? Math.min(...stops.map((st) => { const b = lum(st); return (Math.max(fg, b) + 0.05) / (Math.min(fg, b) + 0.05); })) : 0;
 }`;
@@ -139,7 +153,7 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
       chk(note.shown && /2 devices want to connect to your Kosmos\./.test(note.text) && note.review && /kosmos\+/i.test(note.text), `${tag} on another page: a Kosmos+ notice with Review`, JSON.stringify(note));
       const noteContrast = await page.evaluate((fn) => { const w = eval(fn); const n = document.querySelector('#askcard .asknote');
         return n ? [...n.querySelectorAll(':scope > span')].map((e) => Math.round(w(e) * 100) / 100) : []; }, WORST_CONTRAST);   // #6315: the words, not the close button's glyph
-      chk(noteContrast.length === 2 && noteContrast.every((r) => r >= 4.5), `${tag} the notice's words read on its navy (4.5:1)`, JSON.stringify(noteContrast));
+      chk(noteContrast.length === 2 && noteContrast.every((r) => r >= 4.5), `${tag} the notice's words read on its card (4.5:1)`, JSON.stringify(noteContrast));
       /* Review W2: the notice's edges line up with the banner under it (#conn). Fails if the banner is not shown. */
       const edges = await page.evaluate(() => {
         const a = document.getElementById('askcard').getBoundingClientRect(), c = document.getElementById('conn');
@@ -179,7 +193,7 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
       const nowrap = await page.evaluate(() => { const t = [...document.querySelectorAll('#plus-ask-rows .askreq .askwho span')]; return t.length === 1 && t.every((e) => getComputedStyle(e).whiteSpace === 'nowrap'); });
       const contrast = await page.evaluate((fn) => { const w = eval(fn); const pick = (sel) => document.querySelector('#plus-ask-rows ' + sel);
         return Object.fromEntries([['time', '.askwho span'], ['notme', '.btn.quiet'], ['say', '.asksay'], ['codelabel', '.askcodetype label']].map(([k, sel]) => [k, pick(sel) ? Math.round(w(pick(sel)) * 100) / 100 : 0])); }, WORST_CONTRAST);
-      chk(Object.values(contrast).every((r) => r >= 4.5), `${tag} the sheet's small text reads on the navy (4.5:1 against every stop of its gradient)`, JSON.stringify(contrast));
+      chk(Object.values(contrast).every((r) => r >= 4.5), `${tag} the sheet's small text reads on its card (4.5:1 against its ground)`, JSON.stringify(contrast));
       /* kosmos#6314 (Josh 11:30): a NEW request scrolls the Kosmos+ section's requests into view; the same requests
          repainting never move the page again. Precondition first, so this cannot pass on a page too short to scroll. */
       const scroll = await page.evaluate(async () => {
@@ -198,8 +212,9 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
       const ph = sheets.find((x) => /iPhone/.test(x.head)) || {};
       chk(pc.head === 'Your computer "windowsbox" wants to join' && pc.say === '',   // #6522: named once, in the heading
         `${tag} a computer joining reads as one of your own computers`, JSON.stringify(pc));
-      chk(ph.head === 'iPhone wants to connect to your Kosmos' && /Allow only if this code is showing on the device in your hand\./.test(ph.say) && !/signed it in/.test(ph.say),
-        `${tag} CONTROL: a phone keeps its own name and the device-in-your-hand line`, JSON.stringify(ph));
+      // kosmos#9670 (the shared look): the iPhone app's request says what the phone's own screen says.
+      chk(ph.head === 'iPhone wants to connect to your Kosmos' && ph.say === 'Allow only if your iPhone shows this code.',
+        `${tag} CONTROL: a phone keeps its own name, and the iPhone's line matches its screen (#9670)`, JSON.stringify(ph));
       chk(sheets.length === 2 && sheets.every((x) => x.brand === '' && x.boxes === 0 && x.size >= 28 && x.aboveActs && x.inside && x.headShare >= 0.5 && JSON.stringify(x.acts) === JSON.stringify(['Allow', 'Not me'])),
         `${tag} each sheet: no Kosmos+ brand line (#6519), a headline across the sheet, the code once and large (no boxes), directly above Allow and Not me`, JSON.stringify(sheets));
       chk(ph.code === 'K7-4M' && ph.label === 'K 7, 4 M', `${tag} the code is read out a character at a time`, JSON.stringify([ph.code, ph.label]));
