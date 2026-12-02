@@ -19,6 +19,7 @@
 - Weakest premise: that the reporter's member was a swarm paused by its daily limit. The report's words match swarm.pausedSentence and the sweep's own message; a provider limit would read "usage limit".
 
 ## Not covered
+- A kept post that asks nothing of the member is usually dropped as stale (#4926, 2 hours) before the swarm comes back, with a board log line; it stays in the room, and "kept" does not mean it will be told. The post that names the member, the reported case, is told.
 - An asked post is still dropped a day after it was posted (#4926 R2, HELD_ASKED_MAX_MS), as for every other hold; the resume is always within that day.
 
 ## Tests
@@ -30,3 +31,4 @@ engine/roomhold-paused-9735.test.js: kept not refused; controls (stopped pause, 
 - Round 3 (sonnet): W1 the sender is not told when a kept post goes. I set heldUntil to the next midnight; round 4 showed that was wrong (below) and it was reverted, so W1 stands DEFERRED: the CLI prints no heldUntil for posts, and "Everyone on it has it waiting" is accurate. W2 the stale rule could drop a kept post before the swarm comes back: DEFERRED, an asked post is never dropped by the 2-hour rule, only a day after it was posted, as for every hold.
 - Round 4 (opus): W1/W2 (SELF, round 3's heldUntil) did not protect an asked post, and for unasked posts it kept a whole day of background posts to tell at midnight, the wake #4926's 2-hour rule prevents; its test measured a value that does not decide the outcome: REVERTED. W3 heldUntil from the wall clock: moot after the revert. W4 the ordinary refusal branch put older ids back with no note while the swarm is limit-paused (the person's own post, an earlier gate): fixed, noted again there too. NIT boxEmpty as the cap path: added.
 - Round 5 (sonnet): W1 the release gate passes a card with no swarm block: DEFERRED, chat's paused gate does not refuse such a card either, so the flush delivers, which is right (a card that is not a swarm is not paused); requiring the block would strand posts for an agent whose swarm settings were removed.
+- Round 6 (opus): W1 (SELF, code) the release did not pre-check the shared Google quota or the working-at-once cap, so it tried, was refused and put back each backoff: fixed, pausedQuotaFree reads both as the cap path does. W2 the plan did not say an unasked kept post is usually dropped as stale before the swarm returns: added under Not covered. NITs: the gate is named typingGate now; the comment reflowed.
