@@ -103,7 +103,7 @@ BUILD=""
 _rerun_exit() {
   local rc=$?
   if [ -n "$BUILD" ]; then release_thaw "$MAIN_REPO" "$BUILD" || true; fi
-  rm -rf "$BUILD_ROOT"
+  rm -rf "${BUILD_ROOT:?}"
   if [ "$rc" != 0 ]; then
     if [ "$rc" = 3 ] && [ "${KOSMOS_STEP8_RERUN_TEST:-}" = 1 ] && [ "${KOSMOS_STEP8_RERUN_TEST_STOP:-}" = after-deploy ]; then
       : # the test seam said so itself
@@ -158,8 +158,17 @@ if [ "$CUT_LINUX" = yes ]; then
   [ "$(shasum -a 256 "$_site_export/dist/kosmos-$V-linux-x64.tar.gz" | awk '{print $1}')" = "$RERUN_LINUX_SHA" ] \
     || { echo "the export's kosmos-$V-linux-x64.tar.gz is not the build checked at the start; the kept folder changed during the run; $_nd"; exit 1; }
 fi
-rerun_export_others_served "$_site_export" "${HOST:-https://installkosmos.com}" "$V" || { echo "$_nd"; exit 1; }
+rerun_export_others_served "$_site_export" "${HOST:-https://installkosmos.com}" "$V" "$CUT_LINUX" || { echo "$_nd"; exit 1; }
 echo "   every other tarball the export carries is the one the host already serves under its name"
+# The deploy is origin/main's tip, not the failed cut's own site commit (plan: weakest premise). Name what
+# landed on the site after the cut's pointer commit, so the operator sees what ships with this build.
+_ptr_commit="$(git -C "$SITE" log -1 --format=%H origin/main -- "dist/$POINTER_FILE" 2>/dev/null || true)"
+if [ -n "$_ptr_commit" ] && [ "$_ptr_commit" != "$SITE_SHA" ]; then
+  echo "   NOTE: the site moved after the cut's pointer commit ${_ptr_commit:0:10}; these ship with this build too:"
+  git -C "$SITE" log --format='     %h %s' "$_ptr_commit..$SITE_SHA" 2>/dev/null || true
+else
+  echo "   the site's tip is the cut's pointer commit: nothing else ships with this build"
+fi
 # kosmos#8167: the Download button's installer must be the one served now. The failed cut never deployed,
 # so served now is what was served before it.
 _rerun_pkg_now() {

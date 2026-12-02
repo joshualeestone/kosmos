@@ -119,14 +119,25 @@ rerun_site_names_build() {
   return 0
 }
 
-# rerun_export_others_served <export> <host> <version>
+# rerun_export_others_served <export> <host> <version> <linux kept: yes|no>
 # site_deploy_export carries every tarball in the site checkout's dist/ (the served history rides along on
 # every deploy). Any one that is not this version's must be what the host serves under that name already,
 # or this deploy would publish it: a leftover of another aborted cut, on a cache-immutable name, would then
 # make that version's real cut refuse as "another build is served". release.sh clears those at step 1g,
-# which a rerun never runs.
+# which a rerun never runs. A tarball of THIS version must be one of the kept pairs the run verified: any
+# other (a Linux pair the kept folder does not hold, say) was never checked against anything.
 rerun_export_others_served() {
-  local out="$1" host="${2%/}" v="$3" f n mine got bad=0
+  local out="$1" host="${2%/}" v="$3" linux="${4:-no}" f n mine got bad=0
+  for f in "$out/dist/kosmos-$v-"*.tar.gz*; do
+    [ -f "$f" ] || continue
+    n="$(basename "$f")"
+    case "$n" in
+      "kosmos-$v-arm64.tar.gz"|"kosmos-$v-arm64.tar.gz.sha256") ;;
+      "kosmos-$v-linux-x64.tar.gz"|"kosmos-$v-linux-x64.tar.gz.sha256") [ "$linux" = yes ] || {
+           echo "the export carries dist/$n, but the kept folder holds no Linux pair, so it was never verified (move it out of the site's dist/ first)" >&2; bad=1; } ;;
+      *) echo "the export carries dist/$n, a file of $v that is not one of the kept pairs, so it was never verified (move it out of the site's dist/ first)" >&2; bad=1 ;;
+    esac
+  done
   for f in "$out"/dist/*.tar.gz; do
     [ -f "$f" ] || continue
     n="$(basename "$f")"
