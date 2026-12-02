@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: sendwhat-9634
-diff_hash: f7a02eb78379d615d99007393b10a6c871b0f0b3ece87ef5c66d8bb0dea64837
+diff_hash: c1d004ec6081bcc616a9158be47a016e8ac6d8f0b76968f9489af978e0eedaf2
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T15:10:08Z
+timestamp: 2026-12-02T20:27:12Z
 iterations: 8
 converged: false
 ---
@@ -147,3 +147,6 @@ None.
 
 ### Rebase onto main (12-02)
 Rebased onto d1b6ee39ad; ios/tools/ui-sample.sh conflicted with #9639's TableBubbleUITests line and was resolved by hand, keeping both lines (no other change). On bc027d8b9b: 19 ios node files 119/119, 30/30 logic suites, the build, and ui-sample.sh UI both arms (lazy and UIKit) green. diff_hash recomputed for the rebased diff.
+
+### Rebase onto main 2a10f99c01 (#9645, #9690, #9712 merged), 12-02
+Clean rebase. ui-sample.sh keeps ChatDiagSendUITests in both arms beside main's new lines. diff_hash recomputed.
