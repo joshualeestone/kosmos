@@ -12,7 +12,12 @@
 - tools/pre-pr-tests.js: readersOf(); the loop applies it to every changed file; `over` collects limit overflows and
   the notes list them after everything is chosen.
 - tools.pre-pr-9486.test.js: five #9657 tests (folders, short names, name limit lists, require limit lists, real repo).
-- Perturbed: readersOf returning [] reds 4 tests; dropping the LEFT TO CI note reds 2.
+- Perturbed at 42e1171e0f: readersOf returning [] reddened 4 tests; dropping the LEFT TO CI note reddened 2.
+- Review 1 (a0f2cff0a6): web/ readers keep the start-nothing rule, one deduplicated LEFT line per file, each test read
+  once, a name ending a sentence counts. Perturbed there: no web filter, no cache, the old lookahead: each reddens 1.
+- Cost measured (review 2), 2,514 test files: 50 changed files 0.61 s, 200 changed files 0.64 s, heap about 61 MB.
+- Deferred: shortening the LEFT TO CI list. Splinter (12-01 17:50) requires every left test to be named; the lines
+  print last, after the other notes.
 - Measured on #9645's branch: 65 -> 75 files; main.swift (generic) over the limit, listed.
 
 ## Weakest premise
