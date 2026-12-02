@@ -87,7 +87,7 @@ checkout's working tree is only read (the freeze checks `git fetch` it) until th
 
 ## Tests
 
-`tools/test-release-step8-rerun.sh` (in test:shell, so it runs on the Linux shell shards too; about 15 s):
+`tools/test-release-step8-rerun.sh` (in test:shell, so it runs on the Linux shell shards too; about 25 s):
 a fake site repo with a bare origin, a kept folder, a fake log, a `curl` on PATH serving a folder, a
 `vercel` on PATH that copies the export there, and a throwaway kosmos repo for the frozen tree. A test seam
 (KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy) stops after step 8 with exit 3, so it can never read as a
@@ -101,14 +101,23 @@ finished release. The checks, each with a control that can fail:
   another build, Linux pointer without a pair, half a Linux pair, Linux pointer names another build,
   another build served, Download pkg moved, staging pkg from another tree, a promote between retries,
   a cut running, a rightly named folder not beside the site, a staging pkg the pointer does not name,
-  a leftover tarball of another version, an older tarball the host serves other bytes for.
+  a kept manifest that is not the committed one, an orphan .sha256 of another version, the served
+  Download pkg unreadable (asked three times first), a leftover tarball of another version, an older tarball the host serves other bytes for.
+- step 8's retry contract as release.sh has it since kosmos#9685's review rounds: a failed try that landed
+  is not deployed again (KOSMOS_VERCEL_LANDED_IF), a refusal before a retry ends the retries and is named
+  as the cause, vercel exiting 0 with nothing served fails;
+- a death bash 3.2 hands the EXIT trap as 0 fails the run (kosmos#6831's finished flag, as release.sh);
 - the names steps 9-11 need are checked at run time BEFORE the test seam, so every test run checks them.
   The seam takes two variables (KOSMOS_STEP8_RERUN_TEST=1 and ..._STOP=after-deploy).
 Mutations measured red: the log check, the pair check, the staging-pkg check, the served check, the pkg
-re-read on retry, the Linux sha compare, the other-tarballs check, a name dropped from the needs list, a lib dropped from the
+re-read on retry, the Linux sha compare, the other-tarballs check, the finished flag, LANDED_IF, the three pkg reads, the orphan
+.sha256 check, the refused-retry text, a name dropped from the needs list, a lib dropped from the
 sources. The cut marker was probed outside the test: a marked rerun makes a second one refuse.
 
 ## Not covered
+
+- The export's re-hash after the copy guards a race (the kept folder changing mid-run) the test cannot
+  stage between two lines of the script; it is read, not exercised.
 
 - It is run by hand after a failed step 8, on the machine that ran the cut; it does not detect a
   failed cut by itself.

@@ -97,6 +97,7 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
+[ -z "${CURL_CALLS:-}" ] || echo "$url" >> "$CURL_CALLS"
 upath="${url#*://}"; upath="/${upath#*/}"; upath="${upath%%\?*}"
 f="$FAKE_SERVED$upath"
 if [ -f "$f" ]; then code=200; else code=404; fi
@@ -120,6 +121,8 @@ case "$1" in
       fail) echo "Error: fetch failed"; exit 1 ;;
       fail-promote) printf '%s  Kosmos.pkg\n' "$(printf '3%.0s' $(seq 64))" > "$FAKE_SERVED/dist/Kosmos.pkg.sha256"; echo "Error: fetch failed"; exit 1 ;;
       ok) rm -rf "$FAKE_SERVED" && cp -R "$PWD" "$FAKE_SERVED" && echo "https://fake.vercel.app"; exit 0 ;;
+      nothing) echo "https://fake.vercel.app"; exit 0 ;;   # kosmos#8494: exit 0, no deployment made
+      fail-land) rm -rf "$FAKE_SERVED" && cp -R "$PWD" "$FAKE_SERVED"; echo "Error: fetch failed"; exit 1 ;;   # failed, landed anyway
     esac ;;
 esac
 exit 1
@@ -149,7 +152,7 @@ pkg_triple() {   # <dir> <name> <bytes> <inputs sha>
 fixture() {
   F="$T/$1"; mkdir -p "$F/build/app/bin" "$F/served/dist"
   SITE="$F/chaoskosmos-site"; KEPT="$SITE.aborted-$V-20261202T081500Z"; LOG="$F/cut.log"
-  export FAKE_SERVED="$F/served" VERCEL_CALLS="$F/vercel.calls"; : > "$VERCEL_CALLS"
+  export FAKE_SERVED="$F/served" VERCEL_CALLS="$F/vercel.calls" CURL_CALLS="$F/curl.calls"; : > "$VERCEL_CALLS"; : > "$CURL_CALLS"
   printf 'tunnel' > "$F/build/app/bin/kosmos-tunnel"; printf 'app' > "$F/build/app/bin/kosmos-app"
   mkdir -p "$KEPT"; tar -czf "$KEPT/kosmos-$V-arm64.tar.gz" -C "$F/build" app
   SHA_K="$(sha_of "$KEPT/kosmos-$V-arm64.tar.gz")"
@@ -185,7 +188,7 @@ fixture() {
 kept_state() { ( cd "$KEPT" && for f in *; do printf '%s %s\n' "$f" "$(sha_of "$f")"; done ) 2>/dev/null; }
 run() {   # runs the tool on the current fixture; prints its output to $F/out, returns its exit status
   PATH="$T/bin:$PATH" HOST=https://h KOSMOS_SITE="$SITE" KOSMOS_CUT_PROBE="$T/bin/no-cut" KOSMOS_RUN_MARKER_DIR="$F/markers" \
-    KOSMOS_DEPLOY_LANDED_TRIES=2 KOSMOS_DEPLOY_LANDED_WAIT_S=0 KOSMOS_VERCEL_TRIES="${KOSMOS_VERCEL_TRIES:-1}" KOSMOS_VERCEL_RETRY_S="${KOSMOS_VERCEL_RETRY_S:-0}" KOSMOS_LEFTOVERS_TRIES=1 \
+    KOSMOS_DEPLOY_LANDED_TRIES=2 KOSMOS_DEPLOY_LANDED_WAIT_S=0 KOSMOS_VERCEL_TRIES="${KOSMOS_VERCEL_TRIES:-1}" KOSMOS_VERCEL_RETRY_S="${KOSMOS_VERCEL_RETRY_S:-0}" KOSMOS_LEFTOVERS_TRIES=1 KOSMOS_RERUN_PKG_READ_WAIT_S=0 \
     KOSMOS_STEP8_RERUN_TEST=1 KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy TMPDIR="$F" \
     bash "$K/tools/release-step8-rerun.sh" "$V" "${RUN_KEPT:-$KEPT}" --log "$LOG" > "$F/out" 2>&1
 }
@@ -287,8 +290,45 @@ refuses "the Linux pointer names another Linux build" "not the kept Linux one"
 # ---- a promote lands during a retry wait: the second try does not deploy ---------------------------------
 fixture promote; before="$(kept_state)"; rc=0
 VERCEL_MODE=fail-promote KOSMOS_VERCEL_TRIES=2 KOSMOS_VERCEL_RETRY_S=0 run || rc=$?
-[ "$rc" = 1 ] && [ "$(grep -c '^deploy' "$VERCEL_CALLS")" = 1 ] && grep -q 'Kosmos.pkg is now' "$F/out" && [ "$(kept_state)" = "$before" ] \
+[ "$rc" = 1 ] && [ "$(grep -c '^deploy' "$VERCEL_CALLS")" = 1 ] && grep -q 'Kosmos.pkg is now' "$F/out" && grep -q 'The cause: a check before the retry refused' "$F/out" && [ "$(kept_state)" = "$before" ] \
   && ok "refuses: a promote moved the Download pkg between tries (one deploy attempt, no second)" || bad "promote between tries: rc=$rc tries=$(grep -c '^deploy' "$VERCEL_CALLS"); $(grep -v '^ ' "$F/out" | tail -2 | tr '\n' '|')"
+
+# ---- a failed try that landed anyway is not deployed again (kosmos#9685's KOSMOS_VERCEL_LANDED_IF) --------
+fixture failland; rc=0
+VERCEL_MODE=fail-land KOSMOS_VERCEL_TRIES=2 KOSMOS_VERCEL_RETRY_S=0 run || rc=$?
+[ "$rc" = 3 ] && [ "$(grep -c '^deploy' "$VERCEL_CALLS")" = 1 ] && grep -q 'served after all' "$F/out" \
+  && ok "a failed try that landed is seen served and not deployed again" || bad "fail-land: rc=$rc tries=$(grep -c '^deploy' "$VERCEL_CALLS"); $(grep -v '^ ' "$F/out" | tail -2 | tr '\n' '|')"
+
+# ---- vercel exits 0 and nothing is served (kosmos#8494) ---------------------------------------------------
+fixture nothing; before="$(kept_state)"; rc=0; VERCEL_MODE=nothing run || rc=$?
+[ "$rc" = 1 ] && grep -q 'was not seen served' "$F/out" && grep -q 'before this build was seen served' "$F/out" && [ "$(kept_state)" = "$before" ] \
+  && ok "vercel exits 0 with nothing served: not a success, and the kept folder is as it was" || bad "nothing served: rc=$rc; $(tail -3 "$F/out" | tr '\n' '|')"
+
+# ---- the served Download pkg unreadable: asked three times, then refused ----------------------------------
+fixture pkgunread; before="$(kept_state)"; rm -f "$F/served/dist/Kosmos.pkg.sha256"
+refuses "the served Download pkg cannot be read" "could not read the served Kosmos.pkg.sha256"
+n_pkg="$(awk '/\/Kosmos\.pkg\.sha256$/ {n++} END {print n+0}' "$CURL_CALLS")"
+[ "$n_pkg" -ge 3 ] && ok "an unreadable Download pkg is asked three times before refusing" || bad "unreadable pkg asked $n_pkg times"
+
+# ---- a kept manifest that is not the committed one ------------------------------------------------------
+fixture keptman; printf '{"version":"%s","sha256":"other"}\n' "$V" > "$KEPT/kosmos-$V-arm64.manifest.json"; before="$(kept_state)"
+refuses "a kept manifest that is not the committed one" "the kept manifest is not the one committed"
+
+# ---- an orphan .sha256 of another version in the site's dist/ -------------------------------------------
+fixture orphan; before="$(kept_state)"; printf '%s  kosmos-9.9.11-arm64.tar.gz\n' "$(printf '7%.0s' $(seq 64))" > "$SITE/dist/kosmos-9.9.11-arm64.tar.gz.sha256"
+refuses "an orphan .sha256 of another version" "with no dist/kosmos-9.9.11-arm64.tar.gz beside it"
+
+# ---- a death that bash 3.2 hands the EXIT trap as 0 still fails the run (kosmos#6831) -------------------
+fixture die; cp "$K/tools/release-step8-rerun.sh" "$K/tools/release-step8-rerun-die.sh"
+python3 - "$K/tools/release-step8-rerun-die.sh" <<'PYD'
+import sys;p=sys.argv[1];s=open(p).read();o="trap 'exit 143' TERM\n";assert s.count(o)==1
+open(p,'w').write(s.replace(o,o+': "${RERUN_TEST_NEVER_SET:?a death on an unset name}"\n'))
+PYD
+rc=0; PATH="$T/bin:$PATH" HOST=https://h KOSMOS_SITE="$SITE" KOSMOS_CUT_PROBE="$T/bin/no-cut" KOSMOS_RUN_MARKER_DIR="$F/markers" \
+  KOSMOS_LEFTOVERS_TRIES=1 KOSMOS_RERUN_PKG_READ_WAIT_S=0 TMPDIR="$F" \
+  bash "$K/tools/release-step8-rerun-die.sh" "$V" "$KEPT" --log "$LOG" > "$F/out" 2>&1 || rc=$?
+rm -f "$K/tools/release-step8-rerun-die.sh"
+[ "$rc" != 0 ] && ! deployed && ok "a death on an unset name fails the run (rc=$rc), never a 0" || bad "a death exited 0: $(tail -2 "$F/out" | tr '\n' '|')"
 
 # ---- already served: no deploy, straight on to verification ---------------------------------------------
 fixture late; cp "$KEPT/kosmos-$V-arm64.tar.gz" "$KEPT/kosmos-$V-arm64.tar.gz.sha256" "$F/served/dist/"; run; rc=$?
