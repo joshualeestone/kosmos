@@ -894,7 +894,7 @@ let roomView = (try? String(contentsOf: here.appendingPathComponent("../../Kosmo
 // Review 2: aimed at the drawing itself, so a revert of either branch goes red.
 // Only RoomBubble's own source: Kosmos's lines (drawn elsewhere in the file, never with files) keep their raw text.
 let bubbleSource = roomView.components(separatedBy: "struct RoomBubble").dropFirst().first?.components(separatedBy: "\nstruct ").first ?? ""
-check(!bubbleSource.isEmpty && bubbleSource.contains("Board.roomWords(row)") && bubbleSource.contains("AttributedString(words)") && bubbleSource.contains("Board.messageText(words)")
+check(!bubbleSource.isEmpty && bubbleSource.contains("Board.roomWords(row)") && bubbleSource.contains("AttributedString(words)") && bubbleSource.contains("MessageBody(text: words,") && bubbleSource.contains("Self.withMentions(Board.messageText($0)")
       && !bubbleSource.contains("AttributedString(row.text)") && !bubbleSource.contains("Board.messageText(row.text)") && !bubbleSource.contains("Text(row.text)"),
       "RoomBubble shows roomWords, not the stored text")
 let filesItems = Board.roomItems(filesRows, now: now, calendar: cal)
@@ -2260,6 +2260,89 @@ check(w3?.label == "Also answers" && w3?.away == "2 more not shown here", "none 
 check(boardPage.contains("'<span class=\"msg-alsoans\">Also answers' + (here.length ? ':' : '') + '</span>'")
       && boardPage.contains("(here.length ? 'and ' : '') + away + ' more not shown here</span>'"),
       "the page still says the same words (web/index.html, kosmos#9424), so a change there fails here")
+
+// kosmos#9619: a Markdown table in a message, by the board's own rules. The cases are test-support/mdtable-cases.json,
+// which web.mdtable-cases-9619.test.js runs against the board's renderers, so the two cannot disagree unnoticed.
+do {
+    let casesURL = repo.appendingPathComponent("test-support/mdtable-cases.json")
+    let raw = (try? Data(contentsOf: casesURL)) ?? Data()
+    let cases = ((try? JSONSerialization.jsonObject(with: raw)) as? [String: Any])?["cases"] as? [[String: Any]] ?? []
+    check(cases.count >= 15, "#9619: the shared table cases were read (\(cases.count))")
+    for c in cases {
+        let name = c["name"] as? String ?? "?"
+        let text = c["text"] as? String ?? ""
+        let blocks = Board.messageBlocks(text)
+        let tables: [Board.MessageTable] = blocks.compactMap { if case .table(let t) = $0 { return t } else { return nil } }
+        let want: [Board.MessageTable] = (c["tables"] as? [[String: Any]] ?? []).map { t in
+            Board.MessageTable(header: t["header"] as? [String] ?? [],
+                               aligns: (t["aligns"] as? [String] ?? []).map { Board.TableAlign(rawValue: $0) ?? .unset },
+                               rows: t["rows"] as? [[String]] ?? [])
+        }
+        check(tables == want, "#9619 case '\(name)': the tables found")
+        let kept = blocks.compactMap { b -> String? in if case .text(let s) = b { return s } else { return nil } }.joined(separator: "\n")
+        for k in c["text_kept"] as? [String] ?? [] { check(kept.contains(k), "#9619 case '\(name)': kept as text: \(k)") }
+        if want.isEmpty { check(blocks == [.text(text)], "#9619 case '\(name)': no table, so the message is one piece, exactly as given") }
+        // Review 2: a room post reads fences as the board's pjBody does; room_tables is what it finds where that differs.
+        let roomWant: [Board.MessageTable] = ((c["room_tables"] ?? c["tables"]) as? [[String: Any]] ?? []).map { t in
+            Board.MessageTable(header: t["header"] as? [String] ?? [],
+                               aligns: (t["aligns"] as? [String] ?? []).map { Board.TableAlign(rawValue: $0) ?? .unset },
+                               rows: t["rows"] as? [[String]] ?? [])
+        }
+        let roomTables: [Board.MessageTable] = Board.messageBlocks(text, room: true).compactMap { if case .table(let t) = $0 { return t } else { return nil } }
+        check(roomTables == roomWant, "#9619 case '\(name)': the tables a room post finds")
+    }
+    check(cases.contains { $0["room_tables"] != nil }, "#9619 control: a case where a room post and a chat message differ")
+    // Controls: the reader can see a table, and a table's row reads each cell after its header.
+    let t = Board.MessageTable(header: ["Agent", "", "Red"], aligns: [.unset, .unset, .right], rows: [["Ana", "x", "0"]])
+    check(Board.tableRowLabel(t, row: 0) == "Agent: Ana, x, Red: 0", "#9619: VoiceOver reads a row as its cells after their headers")
+    check(Board.tableRowLabel(t, row: 3) == "", "#9619: a row that is not there reads as nothing")
+    if case .table = Board.messageBlocks("| a |\n|---|\n| 1 |").first {} else { check(false, "#9619 control: a bare table is read as one") }
+    // Review 1: the empty lines around a table are dropped from the pieces beside it (the stack spaces them).
+    let one = Board.MessageTable(header: ["a"], aligns: [.unset], rows: [["1"]])
+    check(Board.messageBlocks("intro\n\n| a |\n|---|\n| 1 |\n\n\nafter\n") == [.text("intro"), .table(one), .text("after")],
+          "#9619: a table's neighbours lose their edge blank lines")
+    check(Board.messageBlocks("no pipe here\n\n") == [.text("no pipe here\n\n")], "#9619: a message with no pipe is kept exactly")
+    // Review 1: a bubble is one VoiceOver element whose label is the message; a table in it is read as rows, not pipes.
+    check(Board.messageSpoken("Here:\n| Agent | Red |\n|---|--:|\n| Ana | 0 |") == "Here:\nTable: Agent, Red. Agent: Ana, Red: 0",
+          "#9619: VoiceOver reads a table in a message as its rows")
+    check(Board.messageSpoken("plain | words") == "plain | words", "#9619: a message with no table is read as written")
+    let chatSource = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
+    check(chatSource.contains("\": \" + Board.messageSpoken(text)"), "#9619: every chat bubble's spoken label (a pending one too) goes through messageSpoken")
+    check(chatSource.contains("MessageBody(text: text, room: room)"), "#9619 review 2: the chat bubble draws through MessageBody")
+    // Review 3: a file bubble's words and a choices bubble's question draw tables too.
+    for f in ["ChatFiles.swift", "ChatChoices.swift"] {
+        let src = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/" + f), encoding: .utf8)) ?? ""
+        check(src.contains("MessageBody(text: text)") && !src.contains("BubbleText.formatted("), "#9619 review 3: \(f) draws through MessageBody")
+    }
+    let roomSrc = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+    check(roomSrc.contains("faded: true, room: true)"), "#9619 review 3: a room post on its way parses as a room post")
+    // Review 4: a file bubble's spoken words read a table as rows; empty cells and an empty header are not read.
+    check(Board.filesRowSpoken(who: "Ana", at: nil, text: "| a | b |\n|---|---|\n| 1 |  |", count: 1, notSent: nil)
+          == "Ana: Table: a, b. a: 1, 1 file", "#9619 review 4: a files bubble reads its table as rows")
+    check(Board.filesRowSpoken(who: "Ana", at: nil, text: "plain", count: 2, notSent: nil) == "Ana: plain, 2 files", "#9619 review 4: control, plain words unchanged")
+    check(Board.tableSpoken(Board.MessageTable(header: ["", ""], aligns: [.unset, .unset], rows: [["", ""]])) == "Table", "#9619 review 4: an empty table reads as just Table")
+    // Review 6: a cell is read as drawn, never as typed.
+    let marked = Board.MessageTable(header: ["**Name**", "Note"], aligns: [.unset, .unset], rows: [["`Ana`", "see [the card](https://example.com)"]])
+    check(Board.tableSpoken(marked) == "Table: Name, Note. Name: Ana, Note: see the card", "#9619 review 6: cells are spoken as drawn, without their Markdown marks")
+    // Review 7: cells already drawn are read as they are, not read a second time.
+    check(Board.tableSpoken(Board.MessageTable(header: ["*x*"], aligns: [.unset], rows: [["a"]]), cell: { $0 }) == "Table: *x*. *x*: a",
+          "#9619 review 7: tableSpoken with drawn cells does not read them again")
+    // Review 7: a \r is dropped only before a \n, as /\r?\n/ splits; the last line keeps its own (trimmed with the cell).
+    check(Board.messageBlocks("| a |\r\n|---|\r\n| 1 |\r") == [.table(Board.MessageTable(header: ["a"], aligns: [.unset], rows: [["1"]]))],
+          "#9619 review 7: a trailing \\r on the last row is trimmed with its cell")
+    let chatSrc7 = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
+    check(chatSrc7.contains("Board.tableSpoken(drawn, cell: { $0 })") && !chatSrc7.contains("Board.messageLinks($0)"),
+          "#9619 review 7: the table reads each cell once (drawing, links and words from one reading)")
+    let taskSrc = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/TaskPageView.swift"), encoding: .utf8)) ?? ""
+    check(taskSrc.contains("MessageBody(text: detail)") && !taskSrc.contains("Text(Board.messageText(detail))"), "#9619 review 4: a task's detail draws tables")
+    check(chatSource.contains("MessageTableView(table: t, format: prose)"), "#9619 review 4: a table's cells use the bubble's prose reader (a room's mentions)")
+    check(bubbleSource.contains("names: mentionNames) }, room: true)"), "#9619 review 2: a room post reads its fences as a room does")
+    check(Board.tableSpoken(Board.MessageTable(header: ["Agent", "", "Red"], aligns: [.unset, .unset, .unset], rows: []))
+          == "Table: Agent, Red", "#9619 review 2: an empty header is not read as an empty item")
+    check(Board.tableCells("| a\u{0085} | b |") == ["a\u{0085}", "b"], "#9619 review 2: U+0085 is kept, as JavaScript's trim() keeps it")
+    // A cell keeps JavaScript's trim: a byte-order mark and a form feed at a cell's edge go, as in the board.
+    check(Board.tableCells("|\u{FEFF} a \u{000C}| b |") == ["a", "b"], "#9619: cells trim as the board's trim() does")
+}
 
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

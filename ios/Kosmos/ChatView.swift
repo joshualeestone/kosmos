@@ -3234,8 +3234,10 @@ struct ChatBubble: View {
         }
     }
 
+    // kosmos#9619: a table in the message is read as its rows, never pipe by pipe (every bubble's label comes through here,
+    // a pending one too, review 2).
     static func spoken(who: String, at: Date?, text: String) -> String {
-        who + (at.map { ", " + $0.formatted(date: .omitted, time: .shortened) } ?? "") + ": " + text
+        who + (at.map { ", " + $0.formatted(date: .omitted, time: .shortened) } ?? "") + ": " + Board.messageSpoken(text)
     }
 }
 
@@ -3400,9 +3402,10 @@ struct BubbleText: View {
     let tail: Bool
     let widthShare: CGFloat
     var faded = false
+    var room = false   // kosmos#9619: a room post on its way reads its fences as the room's row will
 
     var body: some View {
-        Text(Self.formatted(text))
+        MessageBody(text: text, room: room)   // kosmos#9619: a table draws as a table; any other message is the one Text it was
             .font(.body)
             .foregroundColor(Palette.primary.opacity(faded ? 0.6 : 1))
             .tint(Palette.link)
@@ -3422,8 +3425,152 @@ struct BubbleText: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    // The message as drawn (Board.messageText, under ios/LogicTests).
-    static func formatted(_ s: String) -> AttributedString { Board.messageText(s) }
+}
+
+// kosmos#9619: a message's text as the bubble draws it. A message with no Markdown table is the one Text it has always
+// been; one with a table is its pieces in order, each table drawn as a table. `prose` draws the text pieces and the cells
+// (the room adds its mention marks there), so a cell reads inline Markdown as a sentence does.
+struct MessageBody: View {
+    let text: String
+    var prose: (String) -> AttributedString = { Board.messageText($0) }
+    var room = false   // a room post reads its fences as the board's pjBody does (Board.messageBlocks)
+
+    var body: some View {
+        let blocks = Board.messageBlocks(text, room: room)
+        if blocks.count == 1, case .text(let only) = blocks[0] {
+            Text(prose(only))
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    switch block {
+                    case .text(let s): Text(prose(s))
+                    case .table(let t): MessageTableView(table: t, format: prose)   // review 4: a room's cells mark mentions too
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A table inside a bubble. Angel's call on #9619 (m8085): its height must be the same on every layout pass, at every
+// width the list offers, so nothing here depends on the offered width. Each column is as wide as its widest cell, capped
+// at columnCap, and cells wrap inside that; each row is as tall as its tallest cell at those widths. A table wider than
+// the bubble scrolls sideways inside it and never widens it. No ViewThatFits, no GeometryReader, no measured state.
+struct MessageTableView: View {
+    @Environment(\.openURL) private var openURL
+    let table: Board.MessageTable
+    // How a cell's text is drawn: the bubble's own prose reader, so a room's cells mark mentions as the board's do.
+    var format: (String) -> AttributedString = { Board.messageText($0) }
+    // 200 pt at the default text size, growing with it (review 4), so the largest sizes are not a few letters a line.
+    // It reads the text size, never the offered width, so a row's height still depends only on its cells.
+    @ScaledMetric(relativeTo: .body) private var columnCap: CGFloat = 200
+
+    var body: some View {
+        // Review 7: each cell is read once; its drawing, its links and its spoken words all come from that one reading.
+        let head = table.header.map(format)
+        let rows = table.rows.map { $0.map(format) }
+        let drawn = Board.MessageTable(header: head.map { String($0.characters) }, aligns: table.aligns,
+                                       rows: rows.map { $0.map { String($0.characters) } })
+        let links = (head + rows.flatMap { $0 }).flatMap { Board.links(in: $0) }
+        // Review 2: a horizontal ScrollView takes all the width it is offered, so on its own a narrow table stretched its
+        // bubble to full width. FitWidth gives it the table's own width, or the offered width when the table is wider.
+        return FitWidth { ScrollView(.horizontal, showsIndicators: true) {
+            TableCellsLayout(columns: max(1, head.count), cap: columnCap) {
+                ForEach(head.indices, id: \.self) { k in cell(head[k], column: k, header: true) }
+                ForEach(rows.indices, id: \.self) { r in
+                    ForEach(rows[r].indices, id: \.self) { k in cell(rows[r][k], column: k, header: false) }
+                }
+            }
+        } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Board.tableSpoken(drawn, cell: { $0 }))
+        // Review 2: hidden children take their links with them, and a room post (merged with .combine) has no list of its
+        // own, so each link in a cell is offered here as an action, as a chat bubble names them. A chat bubble ignores its
+        // children, so there these are dropped and its own list (from the whole message) is the one heard.
+        .accessibilityActions {
+            ForEach(Array(links.enumerated()), id: \.offset) { i, url in
+                Button("Open link \(links.count > 1 ? "\(i + 1) " : "")to \(url.host ?? url.absoluteString)") { openURL(url) }
+            }
+        }
+    }
+
+    private func cell(_ text: AttributedString, column: Int, header: Bool) -> some View {
+        let align = column < table.aligns.count ? table.aligns[column] : .unset
+        return Text(text)
+            .font(header ? .body.weight(.semibold) : .body)
+            .multilineTextAlignment(align == .right ? .trailing : align == .center ? .center : .leading)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: align == .right ? .topTrailing : align == .center ? .top : .topLeading)
+            .background(header ? Palette.ringTrack : Color.clear)
+            .overlay(Rectangle().strokeBorder(Palette.primary.opacity(0.18), lineWidth: 0.5))
+    }
+
+}
+
+// Holds one view at its own width (what it asks for with no width given), or at the width offered when that is less;
+// its height is the view's at that width. A table's ScrollView is the one view: its height does not depend on its width
+// (TableCellsLayout never reads one), so this never changes a row's height, only how wide the bubble is (review 2).
+struct FitWidth: Layout {
+    private func width(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        let own = subviews.first?.sizeThatFits(.unspecified).width ?? 0
+        return min(own, proposal.width ?? own)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let v = subviews.first else { return .zero }
+        let w = width(proposal, subviews)
+        return CGSize(width: w, height: v.sizeThatFits(ProposedViewSize(width: w, height: nil)).height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
+// Lays a table's cells out row by row (subviews in reading order, `columns` to a row). Its size depends only on the cells:
+// the width it is offered is never read, so every layout pass gives the same size (kosmos#9619, #7420).
+struct TableCellsLayout: Layout {
+    let columns: Int
+    let cap: CGFloat
+
+    // Each cell is measured once per change of the cells (review 3), not once for the size and again for the placing.
+    struct Cache { var widths: [CGFloat] = []; var heights: [CGFloat] = [] }
+    func makeCache(subviews: Subviews) -> Cache { measure(subviews) }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = measure(subviews) }
+
+    private func measure(_ subviews: Subviews) -> Cache {
+        var widths = [CGFloat](repeating: 0, count: columns)
+        for (i, v) in subviews.enumerated() {
+            widths[i % columns] = max(widths[i % columns], min(cap, v.sizeThatFits(.unspecified).width.rounded(.up)))
+        }
+        let rows = (subviews.count + columns - 1) / columns
+        var heights = [CGFloat](repeating: 0, count: rows)
+        for (i, v) in subviews.enumerated() {
+            let h = v.sizeThatFits(ProposedViewSize(width: widths[i % columns], height: nil)).height.rounded(.up)
+            heights[i / columns] = max(heights[i / columns], h)
+        }
+        return Cache(widths: widths, heights: heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        CGSize(width: cache.widths.reduce(0, +), height: cache.heights.reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        var y = bounds.minY
+        for r in cache.heights.indices {
+            var x = bounds.minX
+            for k in 0..<columns {
+                let i = r * columns + k
+                // Review 7: the cache is rebuilt whenever the cells change; these guards make a stale one harmless.
+                guard i < subviews.count, k < cache.widths.count, r < cache.heights.count else { break }
+                subviews[i].place(at: CGPoint(x: x, y: y), anchor: .topLeading,
+                                  proposal: ProposedViewSize(width: cache.widths[k], height: cache.heights[r]))
+                x += cache.widths[k]
+            }
+            y += cache.heights[r]
+        }
+    }
 }
 
 // The small tail on the last bubble of a run, at the bottom corner on the speaker's side (Messages' convention).

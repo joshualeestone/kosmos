@@ -1283,7 +1283,7 @@ struct RoomView: View {
 
     private func pendingView(_ p: RoomStore.Pending) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            BubbleText(text: p.text, mine: true, tail: true, widthShare: 0.78, faded: true)
+            BubbleText(text: p.text, mine: true, tail: true, widthShare: 0.78, faded: true, room: true)
             Text(p.line ?? "Sending…").font(.caption2).foregroundColor(p.line == nil ? Palette.tertiary : Palette.dangerWord)
             if p.line != nil {
                 Button("Delete") { store.discard(p.id, in: project.id) }.font(.caption2).frame(minHeight: 44)
@@ -1879,7 +1879,14 @@ struct RoomBubble: View {
                 if let away = also.away { Text(away).font(.footnote).foregroundColor(Palette.tertiary) }
             }
             if !words.isEmpty || row.attachments.isEmpty {
-                Text(row.kind == .external ? AttributedString(words) : Self.withMentions(Board.messageText(words), mentioned: row.mentioned, names: mentionNames))
+                Group {
+                    if row.kind == .external {
+                        Text(AttributedString(words))
+                    } else {
+                        // kosmos#9619: a Markdown table draws as a table; the text around it keeps its mention marks.
+                        MessageBody(text: words, prose: { Self.withMentions(Board.messageText($0), mentioned: row.mentioned, names: mentionNames) }, room: true)
+                    }
+                }
                     .font(.body).foregroundColor(Palette.primary).tint(Palette.link)
                     .fixedSize(horizontal: false, vertical: true)
             }

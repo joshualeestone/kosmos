@@ -239,7 +239,8 @@ struct TaskPageView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let detail = p.detail {
-                Text(Board.messageText(detail)).font(.body).foregroundColor(Palette.primary).tint(Palette.link)
+                // kosmos#9619 review 4: the board draws a task's detail with pjRich, so a table in it draws as a table.
+                MessageBody(text: detail).font(.body).foregroundColor(Palette.primary).tint(Palette.link)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // kosmos#8958 slice B1: the board's "Edit title or detail", on every task (closed ones too, as the board).
