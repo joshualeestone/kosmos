@@ -64,8 +64,8 @@ final class TextSetupUITests: XCTestCase {
     func testNoComputerYetSaysWhatToDoAndSharesTheLink() {
         let app = launch("nomac")
         XCTAssertTrue(app.staticTexts["Set up your computer"].waitForExistence(timeout: 10), "the no-computer screen is not showing")
-        XCTAssertTrue(app.staticTexts["This screen moves on by itself when your computer signs in."].exists, "it does not say it moves on by itself")
-        XCTAssertFalse(app.staticTexts["Allow this iPhone on your computer"].exists, "CONTROL: the Allow step's title shows with no computer")
+        XCTAssertTrue(app.staticTexts["Waiting for your computer to sign in"].exists && app.staticTexts["This screen moves on by itself when it does."].exists, "it does not say it waits for the sign-in and moves on by itself")
+        XCTAssertFalse(app.staticTexts["Waiting for your computer"].exists, "the Allow step's wait shows with no computer")
         let send = app.buttons["signin-send-link"]
         XCTAssertTrue(send.exists, "no link to send to the computer")
         keep(app, "no-computer")
