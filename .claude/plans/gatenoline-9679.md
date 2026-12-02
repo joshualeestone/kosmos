@@ -12,7 +12,7 @@ port wrong (8444) there was no answer for 20 s.
   the attempt timeout. A 200 with the connector's session page title proves dial, auth and serve.
 - The serve step still visits after (20 s), unchanged.
 - At the deadline with no ended session: "FAIL at dial, auth or serve", not a guessed step; if a visit got a 200 that
-  was another page, "FAIL at serve" (round 1).
+  was another page, "FAIL at serve".
 - `visit()` holds the curl call used by both.
 
 ## Ruled (Baron 05:30, Splinter's conditions)
@@ -23,6 +23,12 @@ port fail); honest wording. Fix 2 (the connector writes its first "tunnel up" at
 Only a connector holding the gate identity serves the gate address, and the preflight refuses while another one does.
 A page left behind cannot pass: the relay serves only while a tunnel is up, and the test's page now lives only while
 the stub that wrote it is alive.
+
+## A tunnel the relay still serves from the last attempt
+Without a "tunnel up" line, a visit cannot tell this connector's tunnel from one the relay has not dropped yet. So each
+attempt first checks the session page is NOT answering (waiting up to 10 s, else CANNOT TELL), and a visit counts only
+while this connector is running, checked before and after it. Baron's real run on Mortals saw a silent stand-in fail
+right after a control had served the page, so the relay drops a stopped tunnel within the first probe's 2 s.
 
 ## Weakest premise
 That nothing else answers the gate URL with a 200 page titled "Kosmos+" when no connector is up. The relay answers its

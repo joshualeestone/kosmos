@@ -163,6 +163,18 @@ run "no line and the wrong page -> FAIL at serve"                    1 "FAIL at 
 run "no line on either connector, the control serves -> PASS"        0 "tunnel-gate: PASS"                  "quietup"       "quietup"
 # The control's page must not pass a silent candidate's retry: the page goes when the control is stopped.
 run "silent candidate around a quiet control -> FAIL, not a RETRY pass" 1 "FAIL at dial, auth or serve"    "silent"        "quietup" --timeout 3
+# kosmos#9679 round 2: a session page already answering before a connector starts (another live process wrote it)
+# means a visit cannot tell which connector is up: CANNOT TELL, never a PASS.
+sleep 60 & LINGER=$!
+run_linger() { printf '%s\n' quietup > "$W/cand.mode"; rm -f "$W/cand.mode.n"; printf '%s\n' up > "$W/ctl.mode"; rm -f "$W/ctl.mode.n"
+  echo "ok $LINGER" > "$W/mode"
+  local out rc
+  out=$(TMPDIR="$GT" STUB_TAG="$TAG" STUB_PAGE_FILE="$W/mode" bash "$GATE" --tunnel "$W/cand-tunnel" --control-tunnel "$W/control-tunnel" \
+        --state-dir "$W/state" --coordinator "https://127.0.0.1:$PORT" --relay "127.0.0.1:$PORT" \
+        --visit-resolve "$HOST:$PORT:127.0.0.1" --visitor-ca "$W/ca.pem" --timeout 6 2>&1); rc=$?
+  if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -qF "still answering 10 s after"; then pass=$((pass + 1)); echo "  ok    a page already answering -> CANNOT TELL"
+  else fail=$((fail + 1)); echo "  FAIL  a page already answering -> CANNOT TELL: exit $rc"; printf '%s\n' "$out" | sed 's/^/        /'; fi; }
+run_linger; kill "$LINGER" 2>/dev/null; wait "$LINGER" 2>/dev/null
 # The deadline path WITH an ended session (the connector keeps retrying, as the real one does):
 run "a ticket failure that keeps retrying -> FAIL at ticket, at the deadline" 1 "no relay ticket within 3s" "ticketh" "up" --timeout 3
 run "a different page, control passes -> FAIL at serve"              1 "not the connector's session page"   "wrong"         "up"
@@ -402,6 +414,6 @@ if [ "$left" = 0 ]; then pass=$((pass + 1)); echo "  ok    no connector left run
 else fail=$((fail + 1)); echo "  FAIL  $left stub connector(s) left running"; LC_ALL=C pkill -f "kosmos-gate-stub-$TAG"; fi
 
 echo "test-tunnel-handshake-gate: $pass passed, $fail failed"
-# 78 = every row above (57, plus nine kosmos#9149 rows, plus eight kosmos#9385 rows, plus four kosmos#9679 rows); equal
+# 79 = every row above (57, plus nine kosmos#9149 rows, plus eight kosmos#9385 rows, plus five kosmos#9679 rows); equal
 # to the count so a dropped row cannot pass.
-[ "$fail" -eq 0 ] && [ "$pass" -eq 78 ]
+[ "$fail" -eq 0 ] && [ "$pass" -eq 79 ]
