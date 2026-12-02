@@ -33,7 +33,8 @@ fails closed (a red it cannot read aborts the cut), so it can stop a good cut bu
    caller that asks for a report is tools/release.sh, the Mac cut; Windows ships from its own build, which does not
    use the rerun guard.
 3. `tools/release.sh` step 3: the suite runs with `KOSMOS_TEST_FAILURES_REPORT="$_suite_log.failures.json"` (inline,
-   so the guard's own whole-gate rerun does not inherit it), and both files are removed afterwards.
+   so the guard's own whole-gate rerun does not inherit it), and both files are removed when the cut goes on (on an
+   abort both stay beside each other for a person to read, as the log always did).
 4. `tools/lib/cut-rerun-guard.sh`: `kosmos_isolation_rerun_verdict` reads `<log>.failures.json` through node. No
    report, an incomplete one, an unreadable one, or `unattributed > 0`, or a failing file that is not a `.test.js`
    under the repo: abort (the same fail-closed rule as today). No failing file named: the whole-gate rerun as today.
@@ -73,6 +74,14 @@ to the whole dismissal path, not to the report, and changes what every dismissal
 A reporter error that changes node's exit status. Pre-existing and out of scope here: a node red that is contention
 beside a real red from a stage run-tests.sh adds after node (the leak guards) is still dismissed by the file-by-file
 path, exactly as before; carded separately.
+
+## Measured end to end (challenge loop iteration 6)
+`KOSMOS_TEST_FAILURES_REPORT=<file> bash tools/run-tests.sh --only test-support.failing-files-reporter-9703.test.js
+tools.all-node-tests-considered-1934.test.js`, on a queued machine turn at 5fe1c76941: 15 of 15 pass, a stale file at
+the path was removed, and the report written was `{"complete":true,"fails":0,"files":[],"unattributed":0,
+"summary":{"failed":0,"cancelled":0}}`, which kosmos_failures_report_read read as `ok 0`. Not a committed test: a
+test that runs run-tests.sh needs the machine turn, which a suite file cannot take; the wiring is pinned by the
+source checks in the reporter test (each killed by a mutant).
 
 ## Tests
 - `tools/test-cut-rerun-guard.sh`: every case now writes a report beside the log. New cases: no report -> abort;
