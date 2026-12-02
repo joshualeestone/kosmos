@@ -58,11 +58,11 @@ rerun_kept_folder_ok() {
 # record line). The kept build must be that one: a build the suite never ran must never be deployed.
 # The LAST record line for this version counts (one log can hold an earlier attempt).
 rerun_log_names_build() {
-  local log="$1" v="$2" sha="$3" line got
+  local log="$1" v="$2" sha="$3" line got pre="THIS cut's build is sha256 "
   [ -f "$log" ] || { echo "no cut log at $log" >&2; return 1; }
   line="$(grep -F "(#5471 record) THIS cut's build is sha256 " "$log" 2>/dev/null | grep -F "/dist/kosmos-$v-arm64.tar.gz.sha256" | tail -1 || true)"
   [ -n "$line" ] || { echo "$log has no step 8 record line for $v (\"(#5471 record) THIS cut's build is sha256 ...\"); it is not the log of a cut of $v that reached its deploy" >&2; return 1; }
-  got="${line#*THIS cut\'s build is sha256 }"; got="${got%%;*}"
+  got="${line#*"$pre"}"; got="${got%%;*}"   # the pattern from a variable: no quoting that bash 3 and 5 read differently
   case "$got" in *[!0-9a-f]*|'') echo "the cut log's step 8 record names no readable sha ('${got:0:20}')" >&2; return 1 ;; esac
   [ "${#got}" = 64 ] || { echo "the cut log's step 8 record names no readable sha ('${got:0:20}')" >&2; return 1; }
   [ "$got" = "$sha" ] || { echo "the kept build (${sha:0:12}) is not the one the failed cut tested and tried to deploy (${got:0:12}, its log's step 8 record); refusing to deploy a build no suite ran" >&2; return 1; }
@@ -114,6 +114,31 @@ rerun_site_names_build() {
     echo "the site's Linux staging pointer names $v but no Linux pair was kept: deploying would serve a pointer to a file that is not there" >&2; return 1
   fi
   return 0
+}
+
+# rerun_export_others_served <export> <host> <version>
+# site_deploy_export carries every tarball in the site checkout's dist/ (the served history rides along on
+# every deploy). Any one that is not this version's must be what the host serves under that name already,
+# or this deploy would publish it: a leftover of another aborted cut, on a cache-immutable name, would then
+# make that version's real cut refuse as "another build is served". release.sh clears those at step 1g,
+# which a rerun never runs.
+rerun_export_others_served() {
+  local out="$1" host="${2%/}" v="$3" f n mine got bad=0
+  for f in "$out"/dist/*.tar.gz; do
+    [ -f "$f" ] || continue
+    n="$(basename "$f")"
+    case "$n" in "kosmos-$v-"*) continue ;; esac
+    mine="$(rerun_sha_of "$f.sha256")" || { echo "the export carries dist/$n without a readable .sha256" >&2; bad=1; continue; }
+    got="$(release_leftovers_get "$host/dist/$n.sha256")"
+    case "${got%% *}" in
+      200) [ "$(printf '%s' "${got#* }" | awk '{print $1}')" = "$mine" ] && continue
+           echo "the export carries dist/$n (${mine:0:12}), but the host serves another build under that name" >&2 ;;
+      404) echo "the export carries dist/$n, which the host does not serve (a leftover of another cut; move it out of the site's dist/ first)" >&2 ;;
+      *)   echo "could not read $host/dist/$n.sha256 (answer ${got%% *}), so whether the export's dist/$n is what is served is unknown" >&2 ;;
+    esac
+    bad=1
+  done
+  [ "$bad" = 0 ]
 }
 
 # rerun_export_add_kept <export> <kept folder> <version>

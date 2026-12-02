@@ -49,6 +49,10 @@ release.sh's steps 9 to 11 reds until the copy follows it.
    build served (a late landing, as 0.7.26) skips the deploy and goes to step 9.
 6. **No cut running here** (kosmos_refuse_if_cut_live): it could be deploying this very site. The rerun
    marks itself as a cut first (kosmos_mark_run cut), so a cut or a second rerun started meanwhile refuses.
+8. **Every other tarball the export carries** (the site's dist/ holds the served history, and every
+   deploy carries it) must be what the host already serves under that name: a leftover of another aborted
+   cut would otherwise be published on a cache-immutable name. release.sh clears those at step 1g, which a
+   rerun never runs.
 7. **The Linux half** is bound by its own .sha256 and the committed Linux staging pointer; the cut log
    records no Linux sha, so the log check binds the Mac build only.
 
@@ -92,9 +96,11 @@ finished release. The checks, each with a control that can fail:
   record line, tampered tarball, wrong folder name, pointer moved on, prod cut, frozen, manifest names
   another build, Linux pointer without a pair, half a Linux pair, Linux pointer names another build,
   another build served, Download pkg moved, staging pkg from another tree, a promote between retries,
-  a cut running.
+  a cut running, a leftover tarball of another version, an older tarball the host serves other bytes for.
+- the names steps 9-11 need are checked at run time BEFORE the test seam, so every test run checks them.
+  The seam takes two variables (KOSMOS_STEP8_RERUN_TEST=1 and ..._STOP=after-deploy).
 Mutations measured red: the log check, the pair check, the staging-pkg check, the served check, the pkg
-re-read on retry, the Linux sha compare, a name dropped from the needs list, a lib dropped from the
+re-read on retry, the Linux sha compare, the other-tarballs check, a name dropped from the needs list, a lib dropped from the
 sources. The cut marker was probed outside the test: a marked rerun makes a second one refuse.
 
 ## Not covered
