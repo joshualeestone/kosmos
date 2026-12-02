@@ -36,5 +36,5 @@ as the signed-in page. Who can reach it: the same user account, through Safari's
 on. Anything already running as that user can read the board's token file and drive the board's own routes, which is
 more than the inspector adds. The same holds for the Kosmos+ pages this view opens (another computer's board, the
 sign-in page): their sessions are in the view's own cookie store, a file under this user's Library (the app is not
-sandboxed), so the same user and the same software can already read them. Not measured here: that another user account on the same computer cannot attach (WebKit's
+sandboxed), so the same user and the same software can already read them. Someone else at this user's keyboard (a screen share with control, remote support) can open Terminal and read the same files, so the inspector widens nothing for them either; a screen share without control sees only what is on screen, inspector or not. Not measured here: that another user account on the same computer cannot attach (WebKit's
 inspector runs per user; read from Apple's documentation, not tested).
