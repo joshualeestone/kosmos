@@ -122,6 +122,8 @@ case "$1" in
       fail-promote) printf '%s  Kosmos.pkg\n' "$(printf '3%.0s' $(seq 64))" > "$FAKE_SERVED/dist/Kosmos.pkg.sha256"; echo "Error: fetch failed"; exit 1 ;;
       ok) rm -rf "$FAKE_SERVED" && cp -R "$PWD" "$FAKE_SERVED" && echo "https://fake.vercel.app"; exit 0 ;;
       nothing) echo "https://fake.vercel.app"; exit 0 ;;   # kosmos#8494: exit 0, no deployment made
+      fail-sitemove) git -C "$FAKE_SITE" -c user.name=t -c user.email=t@t commit --allow-empty -qm "a later deploy" && git -C "$FAKE_SITE" push -q origin main
+                     echo "Error: fetch failed"; exit 1 ;;   # someone else's site push lands during the retry wait
       fail-land) rm -rf "$FAKE_SERVED" && cp -R "$PWD" "$FAKE_SERVED"; echo "Error: fetch failed"; exit 1 ;;   # failed, landed anyway
     esac ;;
 esac
@@ -152,7 +154,7 @@ pkg_triple() {   # <dir> <name> <bytes> <inputs sha>
 fixture() {
   F="$T/$1"; mkdir -p "$F/build/app/bin" "$F/served/dist"
   SITE="$F/chaoskosmos-site"; KEPT="$SITE.aborted-$V-20261202T081500Z"; LOG="$F/cut.log"
-  export FAKE_SERVED="$F/served" VERCEL_CALLS="$F/vercel.calls" CURL_CALLS="$F/curl.calls"; : > "$VERCEL_CALLS"; : > "$CURL_CALLS"
+  export FAKE_SITE="$SITE" FAKE_SERVED="$F/served" VERCEL_CALLS="$F/vercel.calls" CURL_CALLS="$F/curl.calls"; : > "$VERCEL_CALLS"; : > "$CURL_CALLS"
   printf 'tunnel' > "$F/build/app/bin/kosmos-tunnel"; printf 'app' > "$F/build/app/bin/kosmos-app"
   mkdir -p "$KEPT"; tar -czf "$KEPT/kosmos-$V-arm64.tar.gz" -C "$F/build" app
   SHA_K="$(sha_of "$KEPT/kosmos-$V-arm64.tar.gz")"
@@ -187,7 +189,7 @@ fixture() {
 # The kept folder's names and bytes, to show a run left it as it was.
 kept_state() { ( cd "$KEPT" && for f in *; do printf '%s %s\n' "$f" "$(sha_of "$f")"; done ) 2>/dev/null; }
 run() {   # runs the tool on the current fixture; prints its output to $F/out, returns its exit status
-  PATH="$T/bin:$PATH" HOST=https://h KOSMOS_SITE="$SITE" KOSMOS_CUT_PROBE="$T/bin/no-cut" KOSMOS_RUN_MARKER_DIR="$F/markers" \
+  PATH="$T/bin:$PATH" HOST=https://h KOSMOS_SITE="$SITE" KOSMOS_CUT_PROBE="$T/bin/no-cut" KOSMOS_HARNESS_PROBE="${HARNESS_PROBE:-$T/bin/no-cut}" KOSMOS_RUN_MARKER_DIR="$F/markers" \
     KOSMOS_DEPLOY_LANDED_TRIES=2 KOSMOS_DEPLOY_LANDED_WAIT_S=0 KOSMOS_VERCEL_TRIES="${KOSMOS_VERCEL_TRIES:-1}" KOSMOS_VERCEL_RETRY_S="${KOSMOS_VERCEL_RETRY_S:-0}" KOSMOS_LEFTOVERS_TRIES=1 KOSMOS_RERUN_PKG_READ_WAIT_S=0 \
     KOSMOS_STEP8_RERUN_TEST=1 KOSMOS_STEP8_RERUN_TEST_STOP=after-deploy TMPDIR="$F" \
     bash "$K/tools/release-step8-rerun.sh" "$V" "${RUN_KEPT:-$KEPT}" --log "$LOG" > "$F/out" 2>&1
@@ -299,6 +301,21 @@ VERCEL_MODE=fail-land KOSMOS_VERCEL_TRIES=2 KOSMOS_VERCEL_RETRY_S=0 run || rc=$?
 [ "$rc" = 3 ] && [ "$(grep -c '^deploy' "$VERCEL_CALLS")" = 1 ] && grep -q 'served after all' "$F/out" \
   && ok "a failed try that landed is seen served and not deployed again" || bad "fail-land: rc=$rc tries=$(grep -c '^deploy' "$VERCEL_CALLS"); $(grep -v '^ ' "$F/out" | tail -2 | tr '\n' '|')"
 
+# ---- someone else's site deploy lands during the retry wait: no retry over it ---------------------------
+fixture sitemove; before="$(kept_state)"; rc=0
+VERCEL_MODE=fail-sitemove KOSMOS_VERCEL_TRIES=2 KOSMOS_VERCEL_RETRY_S=0 run || rc=$?
+[ "$rc" = 1 ] && [ "$(grep -c '^deploy' "$VERCEL_CALLS")" = 1 ] && grep -q "origin/main moved to" "$F/out" && [ "$(kept_state)" = "$before" ] \
+  && ok "refuses: the site moved between tries (one deploy attempt, no second)" || bad "site moved between tries: rc=$rc tries=$(grep -c '^deploy' "$VERCEL_CALLS"); $(grep -v '^ ' "$F/out" | tail -2 | tr '\n' '|')"
+
+# ---- an install harness running on this Mac ------------------------------------------------------------
+cat > "$T/bin/harness-live" <<'EOSH'
+#!/bin/bash
+echo "12345 bash tools/test-install.sh"
+EOSH
+chmod +x "$T/bin/harness-live"
+fixture harness; before="$(kept_state)"; HARNESS_PROBE="$T/bin/harness-live"
+refuses "an install harness running" "an install harness (tools/test-install.sh) is already running"; unset HARNESS_PROBE
+
 # ---- vercel exits 0 and nothing is served (kosmos#8494) ---------------------------------------------------
 fixture nothing; before="$(kept_state)"; rc=0; VERCEL_MODE=nothing run || rc=$?
 [ "$rc" = 1 ] && grep -q 'was not seen served' "$F/out" && grep -q 'before this build was seen served' "$F/out" && [ "$(kept_state)" = "$before" ] \
@@ -324,7 +341,7 @@ python3 - "$K/tools/release-step8-rerun-die.sh" <<'PYD'
 import sys;p=sys.argv[1];s=open(p).read();o="trap 'exit 143' TERM\n";assert s.count(o)==1
 open(p,'w').write(s.replace(o,o+': "${RERUN_TEST_NEVER_SET:?a death on an unset name}"\n'))
 PYD
-rc=0; PATH="$T/bin:$PATH" HOST=https://h KOSMOS_SITE="$SITE" KOSMOS_CUT_PROBE="$T/bin/no-cut" KOSMOS_RUN_MARKER_DIR="$F/markers" \
+rc=0; PATH="$T/bin:$PATH" HOST=https://h KOSMOS_SITE="$SITE" KOSMOS_CUT_PROBE="$T/bin/no-cut" KOSMOS_HARNESS_PROBE="$T/bin/no-cut" KOSMOS_RUN_MARKER_DIR="$F/markers" \
   KOSMOS_LEFTOVERS_TRIES=1 KOSMOS_RERUN_PKG_READ_WAIT_S=0 TMPDIR="$F" \
   bash "$K/tools/release-step8-rerun-die.sh" "$V" "$KEPT" --log "$LOG" > "$F/out" 2>&1 || rc=$?
 rm -f "$K/tools/release-step8-rerun-die.sh"

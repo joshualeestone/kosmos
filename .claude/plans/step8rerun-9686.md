@@ -102,7 +102,8 @@ finished release. The checks, each with a control that can fail:
   another build served, Download pkg moved, staging pkg from another tree, a promote between retries,
   a cut running, a rightly named folder not beside the site, a staging pkg the pointer does not name,
   a kept manifest that is not the committed one, an orphan .sha256 of another version, the served
-  Download pkg unreadable (asked three times first), a leftover tarball of another version, an older tarball the host serves other bytes for.
+  Download pkg unreadable (asked three times first), an install harness running, the site moved
+  between tries, a leftover tarball of another version, an older tarball the host serves other bytes for.
 - step 8's retry contract as release.sh has it since kosmos#9685's review rounds: a failed try that landed
   is not deployed again (KOSMOS_VERCEL_LANDED_IF), a refusal before a retry ends the retries and is named
   as the cause, vercel exiting 0 with nothing served fails;
@@ -116,6 +117,11 @@ sources. The cut marker was probed outside the test: a marked rerun makes a seco
 
 ## Not covered
 
+- Left as they are, deliberately: a live cut's refusal text names release.sh's override and its log
+  line, which do not apply to a rerun; the served check's refusal mentions step 7b; on a late landing the
+  deploy-only checks (leftover and orphan tarballs) still refuse, in the safe direction; one unreadable
+  answer for another version's tarball refuses without a retry (nothing is deployed). The death-on-an-
+  unset-name arm can fail only on bash 3.2 (macOS); on bash 5 that death already exits 1.
 - The export's re-hash after the copy guards a race (the kept folder changing mid-run) the test cannot
   stage between two lines of the script; it is read, not exercised.
 
