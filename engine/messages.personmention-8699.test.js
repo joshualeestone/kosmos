@@ -62,7 +62,7 @@ test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(S
 
 // kosmos#8699 (12-01): the person is never a member of a room, so the sender is told so and how to reach them, at once.
 const NAMED = /^This post names Dana, the person who runs this computer, who is not a member of this room, so it woke no one; they see it when they read the room\. To reach them, use kosmos reply\.$/;
-const ALSO = /^This post also names Dana, the person who runs this computer, who is not a member of this room; they see it when they read the room\. To reach them, use kosmos reply\.$/;
+const ALSO = /^This post names Dana, the person who runs this computer, who is not a member of this room; they see it when they read the room\. To reach them, use kosmos reply\.$/;
 
 test('an @-name of the person by their first name is reported as naming them, and the sender is told', () => {
   saveName('Dana Reyes');

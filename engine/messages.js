@@ -2800,7 +2800,7 @@ function personNote(word, wokeNone) {
   const w = printableName(String(word || '').slice(0, 40)) || 'the person';
   return wokeNone
     ? 'This post names ' + w + ', the person who runs this computer, who is not a member of this room, so it woke no one; they see it when they read the room. ' + PERSON_REACH
-    : 'This post also names ' + w + ', the person who runs this computer, who is not a member of this room; they see it when they read the room. ' + PERSON_REACH;
+    : 'This post names ' + w + ', the person who runs this computer, who is not a member of this room; they see it when they read the room. ' + PERSON_REACH;
 }
 
 function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
