@@ -423,13 +423,16 @@ final class SignInModel: ObservableObject {
             do {
                 let (started, named) = try await client.signUpStart(email: typed)
                 guard mine == attempt else { return }
-                agreement.started(named: named)
+                let moved = agreement.started(named: named)   // kosmos#9620: a resend can find the pages moved
                 companyURL = started.company
-                if started.codeComing { email = typed; code = ""; step = .signUpCode(email: typed); return }
+                if started.codeComing { email = typed; code = ""; step = .signUpCode(email: typed); error = moved; return }
                 // The company makes its people's accounts through its own sign-in: no code is coming, as on sign-in.
                 guard let url = started.company else { step = .web(reason: SignIn.webForCompany); return }
                 email = typed
                 handedOver = true
+                // The company's sign-in spends its grant through sign-in's verify, which sends no terms: the tick here
+                // is not recorded on that path, and a first sign-in that makes the account is sent to the web page to
+                // agree there (SignIn.webForTerms), as on sign-in.
                 companySignIn(url, mine: mine)
             } catch { if mine == attempt { fail(error) } }
         }
@@ -594,7 +597,7 @@ final class SignInModel: ObservableObject {
 
 struct SignInView: View {
     @ObservedObject var model: SignInModel
-    /// Today's web sign-in page, for what this screen does not do yet (and for making an account).
+    /// Today's web sign-in page, for what this screen does not do yet (a company's sign-in, among others).
     let useWeb: () -> Void
     // kosmos#8957: what useWeb opens, said under its button, or nil when it opens nothing (a sheet that only closes).
     var useWebNote: String? = nil
@@ -816,12 +819,14 @@ struct SignInView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             codeField(submit: model.signUpVerify)
-            // kosmos#9620: the terms moved while signing up: the box again, unticked, with the pages to read.
-            if !model.agreement.agreed { termsRow }
+            // kosmos#9620: the terms moved while signing up: the box again, unticked, with the pages to read. It stays once
+            // shown, so a tap that ticks it can be taken back and nothing jumps under the finger.
+            if !model.agreement.agreed || model.agreement.askedAgain { termsRow }
             errorLine
             primary(SignUp.continueWord, action: model.signUpVerify)
             VStack(spacing: 0) {
                 link("Send the code again", action: model.signUpSendCode).disabled(model.busy)
+                // Back to the first step, box unticked: a new address starts a new agreement.
                 link("Use a different email", action: model.startSignUp).disabled(model.busy)
             }
         }

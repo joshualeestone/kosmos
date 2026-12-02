@@ -13,7 +13,8 @@ its notes), TextSetupUITests.swift and ui-sample.sh are not touched here.
 - SignInClient: signUpStart and signUpVerify. SignInModel: startSignUp, backToSignIn, signUpSendCode, signUpVerify,
   and `land`, shared with sign-in's take, so an enrol answer goes to the native second-step setup (Angel's).
 - SignInView: the two screens (email, a 44 pt terms box with both pages as links, Send code, "Already have an account?
-  Sign in"; then the code, Continue, Send the code again, Use a different email) and four DEBUG sample screens.
+  Sign in"; then the code, Continue, Send the code again, Use a different email) and five DEBUG sample screens
+  (signup, signupagreed, signupcode, signupmoved, signuperror), none yet driven by a UI test.
 
 ## Where slice 1 ends
 verify answers `{"enrol": true, "token", "sms_available"}` for a new account, and SignIn.next turns that into
@@ -68,6 +69,15 @@ on a throwaway coordinator.
 ## For the PR
 - `land` now carries sign-in's own landing too, so sign-in is touched: the logic runners cover the mapping, the native
   screens only a UI check on CI. Say so, and run SignInUITests' sample screens there (Angel, m8092).
-- The terms version is pinned in the app: when the pages change, every app sign-up says to update Kosmos until an App
-  Store update ships, and the comparison with signin.rs runs only beside kosmos-relay (not on CI). Accepted for slice
-  1; a card to read the current version from Kosmos+ instead was asked of Splinter (Angel's note 1).
+- The terms version: since kosmos#9620 (c532c56bbc) the app sends the version Kosmos+ names at start; the built-in one
+  is only the answer to an older Kosmos+. The comparison with signin.rs runs only beside kosmos-relay (not on CI), and
+  against ~/work/kosmos-relay when KOSMOS_RELAY is unset, which can be behind origin.
+
+## After #9624 merged (12-02)
+- Rebased onto main 966b7f5358 with no conflicts. Angel's "New to Kosmos+? Make your account" line opens startSignUp,
+  not the web page; not on a fresh sign-in (fixedEmail: every caller but ContentView's main sign-in). Her
+  TextSetupUITests test now expects the sign-up step and no web view.
+- Review after the rebase: a resend (Send the code again) naming a different version than the first start now unticks
+  the box and asks again (Agreement.started returns termsMoved; three logic checks, a mutant without the untick fails
+  them); after a move the box stays shown even when ticked (askedAgain), so a tick can be taken back.
+- Not yet: a UI test that drives the five sample screens (the moved-terms state included). Said in the PR.
