@@ -188,7 +188,7 @@ function gitOf(dir, opts) {
   const gd = gitDir(dir, refuse);
   if (!gd) return null;
   if (gd.refused) return gd.offMachine ? { remote: null, repo: null, notRead: true, offMachine: true } : { remote: null, repo: null, notRead: true };
-  const remote = refuse(gd) ? undefined : remoteOf(gd, refuse);
+  const remote = !okTo(refuse, gd) ? undefined : remoteOf(gd, refuse);
   return remote === undefined ? { remote: null, repo: null, notRead: true } : { remote, repo: remote ? repoOf(remote) : null };
 }
 
