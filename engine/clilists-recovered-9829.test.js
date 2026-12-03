@@ -1,0 +1,37 @@
+'use strict';
+/* kosmos#9829 item 4: `kosmos agent list` names the agents that were "Can't tell" at the caller's last look and are
+   not now, so a shrinking list reads as shrinking rather than as rows that silently vanished. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const lists = require('./clilists');
+
+const row = (name, state, cantTell) => ({ name, role: 'r', state, ...(cantTell ? { cantTell } : {}) });
+
+test('kosmos#9829 recoveredSince: only names last shown as Can\'t tell, present now, and no longer Can\'t tell', () => {
+  const now = [row('Ada', 'Working'), row('Bo', "Can't tell", 'unread'), row('Cy', 'Idle')];
+  assert.deepEqual(lists.recoveredSince(['Ada', 'Bo', 'Gone'], now), [{ name: 'Ada', state: 'Working' }]);
+  // Cy was never on the last look; Bo is still Can't tell; Gone left the board (left, not recovered).
+  assert.deepEqual(lists.recoveredSince(undefined, now), [], 'a first look has nothing to compare');
+  assert.deepEqual(lists.recoveredSince([], now), []);
+});
+
+test('kosmos#9829 agentLines prints one recovered line after the rows, and none when there is none', () => {
+  const now = [row('Ada', 'Working'), row('Bo', "Can't tell", 'unread')];
+  const withBack = lists.agentLines(now, false, [{ name: 'Ada', state: 'Working' }]).lines;
+  assert.equal(withBack[withBack.length - 1], "No longer Can't tell since your last look: Ada (Working)");
+  const without = lists.agentLines(now, false).lines;
+  assert.ok(!without.some((l) => /since your last look/.test(l)), 'a board too old to send recovered says nothing');
+  assert.ok(!lists.agentLines(now, false, []).lines.some((l) => /since your last look/.test(l)));
+  // A state carrying a line break is printed on one line.
+  const odd = lists.agentLines(now, false, [{ name: 'Ada', state: 'Work\ning' }]).lines;
+  assert.equal(odd[odd.length - 1], "No longer Can't tell since your last look: Ada (Work ing)");
+  // Malformed entries are dropped, not printed.
+  assert.ok(!lists.agentLines(now, false, [null, { state: 'x' }, 'Ada']).lines.some((l) => /since your last look/.test(l)));
+});
+
+test('kosmos#9829 both CLIs pass the route\'s recovered list to agentLines', () => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const root = path.join(__dirname, '..');
+  assert.match(fs.readFileSync(path.join(root, 'install', 'kosmos'), 'utf8'), /\.agentLines\(j\.agents,j\.partial===true,j\.recovered\)/);
+  assert.match(fs.readFileSync(path.join(root, 'tools', 'windows', 'kosmos-cli.js'), 'utf8'), /lists\.agentLines\(agents, r\.json\.partial === true, r\.json\.recovered\)/);
+});

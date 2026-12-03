@@ -3359,7 +3359,7 @@ async function agentList(ctx, args) {
   if (!agents) { ctx.err('Kosmos gave an answer we could not read when listing the agents.'); return 1; }
   let lists;
   try { lists = ctx.engine('clilists'); } catch { ctx.err('Kosmos could not find its own list reader; this install looks incomplete.'); return 1; }
-  const out = lists.agentLines(agents, r.json.partial === true);
+  const out = lists.agentLines(agents, r.json.partial === true, r.json.recovered);   // kosmos#9829: recovered rows
   for (const l of out.lines) ctx.out(l);
   return out.code;
 }

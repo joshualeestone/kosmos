@@ -147,10 +147,26 @@ function agentLine(a) {
 /* A model name comes from a transcript or a job file; it is printed on one line, never as a line break it carries. */
 function oneLine(s) { return String(s).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim(); }
 
-/* `partial`: the board could not read every agent, so a stopped one may be missing and an empty list proves nothing. */
-function agentLines(agents, partial) {
+/* kosmos#9829 item 4: the agents that were "Can't tell" at this caller's last look and are not now, so a shrinking list
+   reads as shrinking (one that recovered otherwise just leaves it, which looks the same as one that was never there).
+   `before`: the names the caller was last shown as Can't tell. `rows`: this answer's rows. -> [{ name, state }], in the
+   order of `rows`; a name gone from the board entirely is not listed (it did not recover, it left). */
+function recoveredSince(before, rows) {
+  const was = new Set(Array.isArray(before) ? before : []);
+  return (Array.isArray(rows) ? rows : [])
+    .filter((a) => a && typeof a.name === 'string' && was.has(a.name) && !a.cantTell)
+    .map((a) => ({ name: a.name, state: typeof a.state === 'string' && a.state ? a.state : 'state not known' }));
+}
+
+/* `partial`: the board could not read every agent, so a stopped one may be missing and an empty list proves nothing.
+   `recovered` (kosmos#9829): recoveredSince's answer, as the route sends it; a board too old to send it says nothing. */
+function agentLines(agents, partial, recovered) {
   const rows = (Array.isArray(agents) ? agents : []).filter((a) => a && typeof a.name === 'string' && a.name);
   const lines = rows.flatMap((a) => [agentLine(a), ...stateLines(a)]);
+  const back = (Array.isArray(recovered) ? recovered : []).filter((r) => r && typeof r.name === 'string' && r.name);
+  if (back.length) {
+    lines.push('No longer Can\'t tell since your last look: ' + back.map((r) => r.name + ' (' + oneLine(typeof r.state === 'string' && r.state ? r.state : 'state not known') + ')').join(', '));
+  }
   if (partial) lines.push('This list may be incomplete: Kosmos could not read every agent just now, so a stopped one may be missing.');
   else if (!rows.length) lines.push('There are no agents on this board yet.');
   return { lines, code: 0 };
@@ -182,4 +198,4 @@ function roleLines(roles, word) {
   return { lines, code: 0 };
 }
 
-module.exports = { agentLines, roleLines, rosterRow, modelWordsOf };
+module.exports = { agentLines, recoveredSince, roleLines, rosterRow, modelWordsOf };

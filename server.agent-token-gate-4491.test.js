@@ -679,3 +679,29 @@ test('#5581: an agent token alone cannot download an agent as a file; the board 
   const withBoard = await call('GET', p, { headers: { 'x-kosmos-board-token': BOARD } });
   assert.ok(!refusedAtGate(withBoard), 'CONTROL: the board token did not pass the gate for the export: ' + withBoard.code);
 });
+
+test('kosmos#9829 item 4: the list names an agent that was Can\'t tell at THIS caller\'s last look and is not now', async (t) => {
+  let board = null;
+  t.after(() => { if (board && board.restore) board.restore(); });
+  const look = async (cards, headers) => {
+    if (board && board.restore) board.restore();
+    board = fleet.install(cards);
+    const r = await call('GET', '/api/agents/list', { headers });
+    assert.equal(r.code, 200, r.text.slice(0, 120));
+    return JSON.parse(r.text);
+  };
+  const me = { 'x-kosmos-agent-token': agentToken };
+  const quiet = [fleet.agent('poc-agent', { state: 'idle' }), fleet.agent('rhea', { state: 'unknown' })];
+  const back = [fleet.agent('poc-agent', { state: 'idle' }), fleet.agent('rhea', { state: 'idle' })];
+  const first = await look(quiet, me);
+  assert.equal(first.agents.find((a) => a.name === 'rhea').state, "Can't tell", 'CONTROL: the fixture makes a Can\'t tell card');
+  const second = await look(back, me);
+  assert.deepEqual(second.recovered, [{ name: 'rhea', state: second.agents.find((a) => a.name === 'rhea').state }]);
+  // The look that said so is now the last look: asking again lists nothing.
+  assert.equal((await look(back, me)).recovered, undefined, 'a recovery was reported twice');
+  // Per caller: the person's own look never saw rhea as Can't tell, so it lists nothing even after this caller did.
+  await look(quiet, me);
+  const person = await look(back, { 'x-kosmos-board-token': BOARD });
+  assert.equal(person.recovered, undefined, 'one caller\'s last look leaked into another\'s: ' + JSON.stringify(person.recovered));
+  assert.deepEqual((await look(back, me)).recovered.map((r) => r.name), ['rhea'], 'CONTROL: this caller still sees it');
+});
