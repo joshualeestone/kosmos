@@ -56,6 +56,8 @@ class AllowList(
     val state: StateFlow<State> = _state
 
     @Volatile private var askJob: Pair<String, Job>? = null
+    /** Set when a newer run replaces this one (Ask again, a resume): its rows are no longer saved as the answers. */
+    @Volatile var retired = false
     /** The whole run's job: a cookie is handed on while it lives (a skipped computer's late allow too), never after. */
     @Volatile private var runJob: Job? = null
     private val coordinatorHost = (try { java.net.URI(coordinator).host } catch (_: Exception) { null } ?: "").lowercase()
@@ -74,6 +76,12 @@ class AllowList(
 
     private suspend fun stillAsking(address: String) =
         currentCoroutineContext().isActive && rowState(address) == AllowState.ASKING
+
+    /**
+     * Whether a list left while the app was away is worth asking again on its return (the iPhone's resumeAllowing): a
+     * row left not answering or never settled. One that said no, was skipped, or allowed is never asked again.
+     */
+    fun worthResuming(): Boolean = _state.value.rows.any { !it.state.settled || it.state == AllowState.NOT_ANSWERING || it.state == AllowState.OFFLINE }
 
     /** The answers Ask again keeps: an allow, and a cloud computer's sign-in-again, which asking cannot cure. */
     fun againKeeps(): Map<String, AllowState> = againKeeps(_state.value.rows)
