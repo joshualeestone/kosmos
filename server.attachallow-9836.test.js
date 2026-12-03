@@ -211,3 +211,28 @@ test('kosmos#9836: an agent reads only its own allowance; nobody, a dead token, 
   }
   clearLeo();
 }));
+
+/* Challenge iteration 3: a room post's attach (scope project, onlyProject) is refused past the day with the same words,
+   through POST /api/post. */
+test('kosmos#9836: a room post past the allowance is refused with the left, the fit time and the hand-over', () => withLeo(async () => {
+  clearLeo();
+  const made = [];
+  try {
+    fakeRecord(made, replyfile.DAILY_BYTES - 50, 60 * 60 * 1000);
+    replyfile.seed();
+    const src = write(path.join(PROJ, 'notes', 'room.txt'), 'x'.repeat(100));
+    const res = await fetch(base + '/api/post', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': LEO_TOKEN },
+      body: JSON.stringify({ from_pane: '%3', new_post: true, project: 'proj-9836', text: 'x', file: src }),
+    });
+    const text = await res.text();
+    const j = JSON.parse(text);
+    assert.equal(j.delivery && j.delivery.state, 'could_not', 'DANGEROUS: past the day it was posted: ' + text);
+    const because = String(j.delivery.because);
+    assert.match(because, /up to 200 MB a day, so 50 bytes is left and this file is 100 bytes\. It fits from \d\d:\d\d/);
+    assert.match(because, /it is in a project folder whose page lists it/);
+  } finally {
+    for (const d of made) fs.rmSync(d, { recursive: true, force: true });
+    clearLeo();
+  }
+}));

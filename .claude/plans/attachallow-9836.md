@@ -6,7 +6,7 @@ that the person can actually open from where they read Kosmos (or says plainly t
 
 **Built:**
 - `engine/replyfile.js`: `allowanceOf(key)` reads the existing ledger (used, left, each entry's free time) and
-  `sentToday` now goes through it, so the command and the refusal count the same way. `fitsAt` is when a file of a
+  it replaces `sentToday` (its test callers read `allowance(name).used`), so the command and the refusal count the same way. `fitsAt` is when a file of a
   given size would fit. `allowanceText` is the words both CLIs print. The refusal in `attach` uses them, and asks
   `projects.resolveListedFile` (the download route's own rules) whether the file is one the person can download from
   the Files list or the project's page.
@@ -21,3 +21,5 @@ not asked. Changing every agent's instructions block: help and the refusal both 
 
 **Weakest premise:** clock words use this computer's local time; a person reading on a phone in another zone sees the
 board's zone. The agent is on this computer, and it is the agent who reads them.
+
+**Known gap:** the listed check applies the list's rules, not its length: a page shows the newest files first up to a cap, so an old file in a crowded folder can pass and still sit past the end of the page.
