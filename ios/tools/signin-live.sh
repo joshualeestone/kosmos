@@ -44,18 +44,27 @@ child=""
 # The program is stopped with this script (a TERM sent to this script alone would otherwise leave it signing in, with
 # its folder gone under it), and the fetcher it may be waiting on with it; then the folder is removed.
 cleanup() {
-  if [ -n "$child" ]; then pkill -TERM -P "$child" 2>/dev/null; kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; fi
+  if [ -n "$child" ]; then
+    # Its own children are listed first: once it is gone they have another parent and cannot be found by it. It is
+    # stopped before them, so it never sees its fetcher die and report that as a failure.
+    kids="$(pgrep -P "$child" 2>/dev/null)"
+    kill "$child" 2>/dev/null; wait "$child" 2>/dev/null
+    # shellcheck disable=SC2086  # a list of pids
+    [ -n "$kids" ] && kill $kids 2>/dev/null
+  fi
   rm -rf "${work:?}"
 }
 trap cleanup EXIT
 stopped() { echo "STOPPED signin-live: stopped by a signal, no verdict"; exit "$1"; }
 trap 'stopped 143' TERM; trap 'stopped 130' INT; trap 'stopped 129' HUP
 ( umask 077; secrets-map.sh value "$totp_target" > "$work/otp" 2>/dev/null ) && [ -s "$work/otp" ] \
-  || { echo "FAIL  signin-live: no authenticator for $totp_target (none filed, or not filed as a bare token)"; exit 1; }
+  || { echo "FAIL  signin-live: no authenticator for $totp_target (none filed, or filed in a form secrets-map.sh value does not hand over)"; exit 1; }
 xcrun swiftc -Onone -o "$work/signin-live" "$here/../Kosmos/SignInLogic.swift" "$here/signin-live/main.swift" > "$work/build.log" 2>&1 \
   || { echo "FAIL  signin-live: it did not compile; the last lines:"; tail -n 20 "$work/build.log"; exit 1; }
 # The place in the inbox is taken BEFORE the code is asked for, so an older code is never read as this run's.
-anchor="$("$code_cmd" anchor 2>/dev/null)"
+"$code_cmd" anchor > "$work/anchor" 2>/dev/null &   # waited for, so a TERM stops a fetcher that hangs here too
+child=$!; wait "$child"; child=""
+anchor="$(cat "$work/anchor" 2>/dev/null)"
 [ -n "$anchor" ] || { echo "FAIL  signin-live: the code fetcher gave no place in the inbox ($code_cmd anchor)"; exit 1; }
 # In the background and waited for, so the traps above run when a signal arrives, not after the program ends.
 SIGNIN_LIVE_ORIGIN="$origin" SIGNIN_LIVE_EMAIL="$email" SIGNIN_LIVE_CODE_CMD="$code_cmd" SIGNIN_LIVE_ANCHOR="$anchor" \

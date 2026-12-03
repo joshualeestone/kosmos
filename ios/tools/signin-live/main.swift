@@ -8,6 +8,8 @@ import CryptoKit
 // A TEST account only. No code, token or key is printed. A refusal's own sentence from the server is (one line, capped).
 // One difference from the app that the server could see: the User-Agent is this Mac program's, not the iOS app's.
 setvbuf(stdout, nil, _IOLBF, 0)   // each line as it happens, also into a pipe: the wait for the email is minutes
+// Stopped by the script (TERM): end at once and say nothing, so no verdict follows the script's own STOPPED line.
+signal(SIGTERM) { _ in _exit(143) }
 func env(_ k: String) -> String { ProcessInfo.processInfo.environment[k] ?? "" }
 func step(_ s: String) { print("signin-live: " + s) }
 func fail(_ s: String) -> Never { print("FAIL  signin-live: " + s); exit(1) }
@@ -30,13 +32,25 @@ final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
 }
 let http = URLSession(configuration: config, delegate: RefuseRedirects(), delegateQueue: nil)
 
+// Why a request got no answer. Only "this Mac is offline or cannot find the server" is excused; a timeout, a refused
+// TLS handshake or a broken answer can be the server's or the app's, so those are named and left to the reader.
+func why(_ error: Error) -> String {
+    guard let e = error as? URLError else { return "\(error)" }
+    switch e.code {
+    case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost: return "this Mac could not reach the server (URLError \(e.code.rawValue)); not the app's failure"
+    default: return "URLError \(e.code.rawValue)"
+    }
+}
+
 func post(_ path: String, _ body: [String: Any]) async -> (Int, Any?) {
     var request = URLRequest(url: origin.appendingPathComponent(path))
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     guard let sent = try? JSONSerialization.data(withJSONObject: body) else { fail("the request to \(path) could not be written") }
     request.httpBody = sent
-    guard let (data, response) = try? await http.data(for: request), let answer = response as? HTTPURLResponse else { fail("no answer from \(path): the server could not be reached from this Mac (not the app's failure)") }
+    let data: Data, response: URLResponse
+    do { (data, response) = try await http.data(for: request) } catch { fail("no answer from \(path): \(why(error))") }
+    guard let answer = response as? HTTPURLResponse else { fail("no answer from \(path): not an http answer") }
     return (answer.statusCode, try? JSONSerialization.jsonObject(with: data))
 }
 
@@ -49,7 +63,7 @@ func run(_ cmd: String, _ args: [String], limit: TimeInterval) -> (Int32, String
           let out = FileHandle(forWritingAtPath: path) else { return (127, "") }
     defer { try? FileManager.default.removeItem(atPath: path) }
     let p = Process(); p.executableURL = URL(fileURLWithPath: cmd); p.arguments = args
-    p.standardOutput = out; p.standardError = FileHandle.nullDevice
+    p.standardOutput = out; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
     // The fetcher can print where the email landed after the code when this is set; the code alone is wanted here.
     var environment = ProcessInfo.processInfo.environment; environment["KOSMOS_SIGNIN_PLACEMENT"] = nil; p.environment = environment
     do { try p.run() } catch { return (127, "") }
@@ -125,7 +139,7 @@ func say(_ a: SignIn.Answer) -> String {
 }
 step("   verify answered \(s2): the app reads it as: \(say(answer))")
 if case .refused(_, let proof) = answer, !proof {
-    fail("the emailed code was refused. The fetcher can hand over an older code when the new one is late, so run this again after a minute before reading it as the app's")
+    fail("verify was refused (the server's sentence is on the line above). It is the app's, unless the code itself was old: the fetcher can hand over an earlier code when the new one is late. One more run after a minute tells the two apart")
 }
 
 var secondAsked = false
@@ -152,7 +166,7 @@ if case .second(let kind, let challenge, _) = answer {
     answer = SignIn.answer(status: s3, json: j3)
     step("   second answered \(s3): the app reads it as: \(say(answer))")
     if case .refused = answer {
-        fail("the authenticator's code was refused. A code is good once: one used by another run in the same 30 s is refused, so run this again after a minute before reading it as the app's")
+        fail("the second step was refused (the server's sentence is on the line above). It is the app's, unless the code was already used: a code is good once, so another run in the same 30 s spends it. One more run after a minute tells the two apart")
     }
 } else if case .signedIn = answer {
     // Every run signs with a new device key, so no device is trusted, and the account has an authenticator (the script
@@ -166,7 +180,9 @@ guard !session.token.isEmpty else { fail("signed in with an empty token") }
 step("5. the session is used: asking Kosmos+ who this is")
 var me = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))
 me.setValue("Bearer " + session.token, forHTTPHeaderField: "Authorization")
-guard let (data, response) = try? await http.data(for: me), let got = response as? HTTPURLResponse else { fail("no answer from \(SignIn.mePath)") }
+let data: Data, response: URLResponse
+do { (data, response) = try await http.data(for: me) } catch { fail("no answer from \(SignIn.mePath): \(why(error))") }
+guard let got = response as? HTTPURLResponse else { fail("no answer from \(SignIn.mePath): not an http answer") }
 let json = try? JSONSerialization.jsonObject(with: data)
 let who = SignIn.accountEmail(status: got.statusCode, json: json)
 guard who?.lowercased() == email.lowercased() else { fail("the session's account address differs from the one typed, or was not given (status \(got.statusCode))") }
@@ -182,14 +198,16 @@ var parts = session.token.components(separatedBy: ".")
 var lastPart = Array(parts[parts.count - 1])
 guard lastPart.count >= 3 else { fail("control: the token's last part is too short to change") }
 let at = lastPart.count / 2
-lastPart[at] = lastPart[at] == "A" ? "B" : "A"
+// Swapped for another character the part already holds, so the token keeps its own alphabet.
+guard let other = lastPart.first(where: { $0 != lastPart[at] }) else { fail("control: the token's last part is one repeated character") }
+lastPart[at] = other
 parts[parts.count - 1] = String(lastPart)
 let wrong = parts.joined(separator: ".")
 guard wrong != session.token, wrong.count == session.token.count else { fail("control: could not make a different token") }
 var bad = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))
 bad.setValue("Bearer " + wrong, forHTTPHeaderField: "Authorization")
 guard let (_, r2) = try? await http.data(for: bad), let badGot = r2 as? HTTPURLResponse else { fail("no answer to the control") }
-guard SignIn.allowRead(status: badGot.statusCode, json: nil) == .ended else { fail("control: a token one character off was not refused as the app expects (status \(badGot.statusCode))") }
+guard SignIn.allowRead(status: badGot.statusCode, json: nil) == .ended else { fail("control: a token one character off was answered \(badGot.statusCode), not the 401 the app reads as signed out") }
 step("   control: a token one character off is refused (\(badGot.statusCode))")
 
 print("PASS  signin-live: start, emailed code, verify, the second step and a working session (\(allowWords)), against \(origin.host ?? "?")")
