@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: projfind-9761
-diff_hash: 7e62f4fa458ab8d90de7b13b8e980b0b01793ba4480fc8d393556ade4c67f164
+diff_hash: b1d7a811ccde6f5bee0cbeb0b1840250a2a2f417668f89c9ab67450c4849caa5
 validation: related tests passed on c499d6c023 (1946 tests, 1944 pass, 2 skipped, 0 fail); rerun with the review-14 change, and the full Mortals validation, on this head
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
 timestamp: 2026-12-03T04:16:29Z
