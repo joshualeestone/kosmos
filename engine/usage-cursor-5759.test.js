@@ -269,28 +269,43 @@ test('#5759: with the mtime put back, the size and the inode still catch a shrin
 });
 
 /* kosmos#9397: on Windows two different files can share a number st.ino (kosmos#7229), so the arm above can see a
-   replacement as the same file now and then (it failed once on a runner). Here a replacement is MADE with a colliding
-   number id, same size, seam and mtime, and the cursor must still rebuild: it compares the exact id there. */
-test('#9397: a replacement whose number id collides with the old file\'s is still a replacement (Windows)', { skip: process.platform !== 'win32' && 'Windows file ids (elsewhere an id fits a number)' }, async () => {
+   replacement as the same file now and then (it failed once on a runner). Here a replacement collides on its NUMBER
+   id, same size, seam and mtime, and the cursor must still rebuild: it compares the exact id there.
+   kosmos#9753: the collision is INJECTED, not searched for. A real colliding pair depends on the disk handing back
+   reused NTFS records, and on a busy Windows runner the 45 s search found none (run 47000273805) and failed a shard.
+   The cursor reads every id through projects.exactOpenedStatAsync, so the test hands it two real, different files
+   whose number ino is one shared value and whose exact ids are their real ones. That is the Windows shape, and it now
+   runs on every platform. That NTFS really produces such pairs is engine/bigint-ino.win32-7229.test.js's job: the one
+   real-disk search left. */
+test('#9397: a replacement whose number id collides with the old file\'s is still a replacement', async (t) => {
   reset();
-  const got = require('../test-support/colliding-ino').collidingFiles(nodePath.join(SANDBOX, 'ids'));
-  if (!got.pair) assert.fail('no colliding pair could be made on this disk (never a silent skip): ' + got.gaveUp);
-  const [a, b] = got.pair;
+  const projects = require('./projects');
+  const real = projects.exactOpenedStatAsync;
+  const SHARED = 4242;   // one number id for every file: the collision
+  const seen = [];
+  projects.exactOpenedStatAsync = async (st, fh) => {
+    const big = await fh.stat({ bigint: true });
+    const out = { ...st, ino: SHARED, inoExact: BigInt.asUintN(64, big.ino), devExact: big.dev };
+    seen.push(out);
+    return out;
+  };
+  t.after(() => { projects.exactOpenedStatAsync = real; });
   const whole = Math.floor(Date.now() / 1000) * 1000 - 60000;
   const tailRow = row('t1', 1);
-  fs.writeFileSync(a, cwdLine('/w/b') + row('b1', 30) + tailRow, 'utf8');
-  fs.writeFileSync(b, cwdLine('/w/z') + row('b1', 20) + tailRow, 'utf8');   // same size, same last bytes
-  assert.equal(fs.statSync(a).size, fs.statSync(b).size, 'precondition: the same size');
-  for (const f of [a, b]) fs.utimesSync(f, new Date(whole), new Date(whole));
-  fs.mkdirSync(P('p'), { recursive: true });
-  const g = P('p/b.jsonl');
-  fs.renameSync(a, g);
+  const g = write('p/b.jsonl', cwdLine('/w/b') + row('b1', 30) + tailRow, whole);
   await same('b read', { rebuilt: true });
-  const before = fs.statSync(g).ino;
-  fs.renameSync(b, g);
-  fs.utimesSync(g, new Date(whole), new Date(whole));
-  assert.equal(fs.statSync(g).ino, before, 'precondition: the replacement has the same NUMBER id (the collision)');
+  const other = P('p/b.other');
+  fs.writeFileSync(other, cwdLine('/w/z') + row('b1', 20) + tailRow, 'utf8');   // same size, same last bytes
+  assert.equal(fs.statSync(other).size, fs.statSync(g).size, 'precondition: the same size');
+  const oldExact = BigInt.asUintN(64, fs.statSync(g, { bigint: true }).ino);
+  fs.utimesSync(other, new Date(whole), new Date(whole));
+  fs.renameSync(other, g);
+  const newExact = BigInt.asUintN(64, fs.statSync(g, { bigint: true }).ino);
+  assert.notEqual(newExact, oldExact, 'precondition: a different file (its exact id differs)');
+  seen.length = 0;
   await same('replaced by a file with a colliding number id, same size, seam and mtime: the exact id', { rebuilt: true });
+  // CONTROL that the injection was in the path: the cursor read the replacement through it, number id shared.
+  assert.ok(seen.some((x) => x.ino === SHARED && x.inoExact === newExact), 'the cursor read the injected, colliding stat');
 });
 
 test('#5759: a transcript too big to decode is counted unreadable, never thrown out of the call', async (t) => {
