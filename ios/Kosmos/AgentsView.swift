@@ -333,7 +333,8 @@ struct AgentsView: View {
             return
         }
         let change = client.lastTabsChange
-        let why = Board.chatClosedWhy(cause, lastChange: change?.what, secondsBefore: change.map { Date().timeIntervalSince($0.at) })
+        let why = Board.chatClosedWhy(cause, lastChange: change?.what, secondsBefore: change.map { Date().timeIntervalSince($0.at) },
+                                     connection: client.phase.word)
         NSLog("[Chat] an open chat closed: %@", why)
         // kosmos#9833 review 2: with the switch off the note is never kept, only logged, so turning the switch on later
         // cannot bring back a note that was already passed over. Review 8: a close FOUND later (recorded while this tab
@@ -401,24 +402,14 @@ struct AgentsView: View {
     // from a single place: a list drawn from several switch branches is a new list at every phase change, which throws
     // the person back to the top and cancels a pull in progress.
     private var shownList: Bool? {
-        // kosmos#8055 review 1, 4, 5: while a chat is open through a brief state (Phase.passing) the page under it stays a
-        // list, even an empty one (the first start after a return can show no agents yet). Not covered (review 5): a Keychain
-        // read that misses on a return reads as signed out, which is not brief, so that still closes the chat.
-        // (Phase.passing is today the same set as keepsList, so only an empty list reaches here; a logic test pins it.)
-        if Board.keepsPageUnderOpen(open: openAgent != nil, passing: client.phase.passing), client.agents.isEmpty {
-            if case .live = client.phase { return client.agentsListStale }
-            return true
-        }
-        guard !client.agents.isEmpty else { return nil }
-        // The reaching spinner is only for a first connect with nothing to show yet (spec frame 3); the rule for "not
-        // updating" is the client's, shared with the tab badge (kosmos#7342 review 1).
-        /* kosmos#8055 (Josh 11-17 12:52): swapping the page for the connection screen closed an open chat (measured: a
-           reconnect with no agents on a return did it; WarmReturnChatUITests). An open chat through a brief state with no
-           list is kept above; an open chat in a phase that needs the person (Allow, Try again, sign in) still reaches the
-           guard below and closes, as before. Back on the list a wait shows as before; pressing Back during one is expected to show the list
-           while the chat slides away, then the connection screen (not measured). */
-        guard client.phase.keepsList else { return nil }
-        return client.agentsListStale
+        // kosmos#8055: swapping the page under an open chat closes it (measured 11-17: a reconnect with no agents on a return
+        // did it; WarmReturnChatUITests). Since Josh's 12-03 drop the page is kept under an open chat in every phase, not
+        // only the brief ones: a phase that needs the person waits under the chat and shows when they go back.
+        // kosmos#8055 (Josh 12-03): the decision is Board.agentsPage, so a logic test walks every phase with a chat open.
+        var live = false
+        if case .live = client.phase { live = true }
+        return Board.agentsPage(chatOpen: openAgent != nil, hasAgents: !client.agents.isEmpty, keepsList: client.phase.keepsList,
+                                live: live, stale: client.agentsListStale)
     }
 
     // kosmos#7120, a Debug build only: KOSMOS_SAMPLE_STALE=1 shows the list as not updating, for its screenshots.

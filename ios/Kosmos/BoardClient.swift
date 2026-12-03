@@ -506,7 +506,20 @@ final class BoardClient: ObservableObject {
             // with no agents for one second before the board answers again, the flip that closed an open chat, for
             // WarmReturnChatUITests.
             // gen > 1 skips the launch's own start; cameBackAt is set only once the app has really come back.
-            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_RETURN_FLIP"] == "1", gen > 1, cameBackAt != nil, !sampleFlipDone {
+            // kosmos#8055 (Josh 12-03): KOSMOS_SAMPLE_RETURN_FLIP=down is the same return, but through a phase that needs the
+            // person (Kosmos+ not answering) with the list still read, the kind of phase that still closed an open chat.
+            let flipKind = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_RETURN_FLIP"]
+            if flipKind == "down", gen > 1, cameBackAt != nil, !sampleFlipDone {
+                sampleFlipDone = true
+                sampleFlipped = true
+                phase = .kosmosPlusDown
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    self.start()
+                }
+                return
+            }
+            if flipKind == "1", gen > 1, cameBackAt != nil, !sampleFlipDone {
                 sampleFlipDone = true
                 sampleFlipped = true
                 // review 7: a reconnect with the list not read yet (the client empties it and starts again), the state an
