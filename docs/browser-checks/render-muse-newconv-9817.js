@@ -1,10 +1,12 @@
-// Browser-check-surface: d-newconv d-newconv-text d-newconv-go d-newconv-msg
+// Browser-check-surface: d-newconv d-newconv-text d-newconv-go d-newconv-msg acct-muse-warn
 'use strict';
 /**
  * kosmos#9817: a Meta Muse agent whose conversation Meta will not continue (card.conversationRefused) gets one
  * sentence and one remedy on its page, "Start a new conversation". The button opens the shared restart confirm in
  * its new-conversation form (its own title and words, no handoff offered), and the press sends
  * { newConversation: true } to the restart route.
+ * And part 4: the Muse sign-in step says, before the press, that Meta may refuse to go on with the conversations of the
+ * Meta Muse agents on this computer (#acct-muse-warn), for a sign-in here or the same account on another computer.
  *
  * HERMETIC (file://), like render-pluginreach-5309.js: it loads web/index.html directly, calls the real
  * paintDetailState() with fixture cards, presses the real buttons, and answers the routes from a window.fetch stub.
@@ -130,6 +132,35 @@ function initStub() {
     });
     chk(plain.title === 'Restart Mira?' && plain.go === 'Restart Mira' && plain.handoffHidden === false, 'CONTROL: a plain Restart opens the ordinary confirm, handoff offered', JSON.stringify(plain));
     chk(plain.posted.length === 1 && !/newConversation/.test(plain.posted[0].body || ''), 'CONTROL: a plain Restart sends no newConversation', JSON.stringify(plain.posted));
+
+    // Part 4: the warning before a Muse sign-in, written from the cards the page holds when the step is shown.
+    const warn = await page.evaluate(() => {
+      if (typeof acctMuseShow !== 'function' || typeof museSigninWarning !== 'function') return { error: 'acctMuseShow or museSigninWarning is missing (re-anchor this check)' };
+      const w = document.getElementById('acct-muse-warn');
+      if (!w) return { error: 'the #acct-muse-warn line is missing (re-anchor this check)' };
+      const muse = (n) => ({ sessionName: n.toLowerCase(), name: n, runner: 'muse' });
+      const show = (cards) => { LAST = cards; acctMuseShow(true); return { hidden: w.hidden, text: w.textContent }; };
+      const out = {
+        one: show([muse('Mira'), { sessionName: 'april', name: 'April', runner: 'claude' }]),
+        two: show([muse('Mira'), muse('Noor')]),
+        four: show([muse('Mira'), muse('Noor'), muse('Odo'), muse('Pax')]),
+        none: show([{ sessionName: 'april', name: 'April', runner: 'claude' }, { sessionName: 'gem', name: 'Gem', runner: 'antigravity' }]),
+      };
+      LAST = [muse('Mira')]; acctMuseShow(true); acctMuseShow(false);
+      out.putAway = { hidden: w.hidden, text: w.textContent };
+      return out;
+    });
+    if (warn.error) chk(false, warn.error);
+    else {
+      chk(warn.one.hidden === false && /^Mira has a Meta Muse conversation on this computer\./.test(warn.one.text), 'one Muse agent: the sign-in step names it before the press', warn.one.text);
+      chk(/a new sign-in here, or the same Meta account signing in on another computer/.test(warn.one.text) && /may refuse to go on with it\./.test(warn.one.text),
+        'the warning covers both a sign-in here and the same account on another computer, and says may', warn.one.text);
+      chk(/offers \u201cStart a new conversation\u201d; the earlier one is kept aside\.$/.test(warn.one.text), 'it says what the person can do if it happens', warn.one.text);
+      chk(/^Mira and Noor have /.test(warn.two.text) && /go on with them\./.test(warn.two.text), 'two Muse agents are both named', warn.two.text);
+      chk(/^Mira, Noor and 2 more have /.test(warn.four.text), 'more than two are counted, not listed', warn.four.text);
+      chk(warn.none.hidden === true && warn.none.text === '', 'CONTROL: with no Muse agent there is no warning', JSON.stringify(warn.none));
+      chk(warn.putAway.hidden === true && warn.putAway.text === '', 'the warning goes when the step is put away', JSON.stringify(warn.putAway));
+    }
 
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
     await page.close();
