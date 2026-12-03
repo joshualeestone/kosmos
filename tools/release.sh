@@ -442,6 +442,9 @@ SITE="${KOSMOS_SITE:-$HOME/work/chaoskosmos-site}"
 # #2017: the load guard for the gated steps (3, 3b). Sourced UNguarded under
 # set -e like the libs above: a lib the cut cannot load should abort, not skip.
 . "$REPO/tools/lib/cut-load-guard.sh"
+# kosmos#9785: the page layer's failed checks, read from the runner's FAILED-LIST line, so the cut log names every one
+# (a search for one per-check phrase found two of four and cost a cut). Sourced UNguarded under set -e, as above.
+. "$REPO/tools/lib/page-failed-list.sh"
 # #2860: the ONE board deploy-shape classifier, shared with tools/restart-local-board.sh
 # so the cut's step-10a refresh decision and the restart's decision cannot drift. Sourced
 # HERE (before the freeze), so the functions are in memory and unaffected if the shared
@@ -1313,6 +1316,14 @@ printf '%s version=%s frozen_sha=%s suite_exit=%s\n' "$(date -u +%FT%TZ)" "$V" "
 if [ "$_suite_exit" -eq 126 ] || [ "$_suite_exit" -eq 127 ]; then echo "the suite COULD NOT RUN (exit $_suite_exit: yarn, node or a program a shell test calls is missing or not executable); this is not a failing test. Full output: $_suite_log"; exit 1; fi
 if [ "$_suite_exit" -ne 0 ]; then
   echo "the suite is red (exit $_suite_exit); full output: $_suite_log"
+  # kosmos#9785: the failing files, from the failures report the suite already writes, so the cut log names them.
+  _suite_failed="$(kosmos_failures_report_read "$_suite_log" "$REPO")" || true
+  case "$_suite_failed" in
+    "ok "*) _suite_first="${_suite_failed%%$'\n'*}"
+            echo "${_suite_first#ok } failing tests, in these files (from the suite's failures report):"
+            printf '%s\n' "$_suite_failed" | sed -n '2,$p' | sed 's/^/  FAILED  /' ;;
+    *) echo "which test files failed cannot be read: ${_suite_failed#bad }" ;;
+  esac
   # #2006: a cut runs the suite under the load the cut itself creates, so a
   # load-sensitive concurrency test can red a release for a reason unrelated to
   # the change. Before aborting, apply run-tests.sh:190's own discriminator
@@ -1409,7 +1420,19 @@ fi
 # #4160: QUARANTINED lines too, so a cut refused for a quarantine says so here.
 grep -E '^PASS |^FAIL |^COULD NOT RUN|^‼️|^QUARANTINED|^quarantined|retried:|all page|every page check' "$_page_log" || true
 if [ "$_page_exit" -eq 126 ] || [ "$_page_exit" -eq 127 ]; then echo "the page gate COULD NOT RUN (exit $_page_exit: bash, node or a program it needs is missing or not executable); this is not a red check. Full output: $_page_log"; exit 1; fi
-[ "$_page_exit" -eq 0 ] || { echo "the page checks are red (exit $_page_exit); full output: $_page_log"; exit 1; }
+if [ "$_page_exit" -ne 0 ]; then
+  # kosmos#9785: name every failed check here, from the runner's own list, so nobody counts them by searching the full
+  # output (which is on this machine only). A red run whose list cannot be read says so, never "none".
+  _page_rc=0; _page_failed="$(kosmos_page_failed_list "$_page_log" 2>/dev/null)" || _page_rc=$?
+  if [ "$_page_rc" -eq 0 ]; then
+    echo "the page checks are red (exit $_page_exit): $(printf '%s\n' "$_page_failed" | grep -c .) failed, from the runner's FAILED-LIST:"
+    printf '%s\n' "$_page_failed" | sed 's/^/  FAILED  /'
+  else
+    echo "the page checks are red (exit $_page_exit), and WHICH checks failed cannot be read: the runner printed no FAILED-LIST line (cut short, or its summary changed). Do not count failures from the full output by a phrase."
+  fi
+  echo "full output: $_page_log"
+  exit 1
+fi
 rm -f "$_page_log"
 # <<< #2760-P1 gated-steps region END <<<
 

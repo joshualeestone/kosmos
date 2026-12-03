@@ -18,6 +18,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$HERE/.." && pwd)"
 GUARD="$REPO_ROOT/tools/lib/cut-load-guard.sh"
+PFL="$REPO_ROOT/tools/lib/page-failed-list.sh"   # kosmos#9785: the region's page-red abort reads the failed list with it
 RELEASE="$REPO_ROOT/tools/release.sh"
 
 fails=0
@@ -101,8 +102,9 @@ run() {
   repo="$(mktemp -d "$WORK/repo.XXXXXX")"; bin="$(mktemp -d "$WORK/bin.XXXXXX")"
   local fhome; fhome="$(mktemp -d "$WORK/home.XXXXXX")"
   mkdir -p "$repo/tools" "$fhome/.claude/logs"
-  # the page gate stub: print a PASS line the region greps for, then exit PAGE_EXIT.
-  printf '%s\n' 'echo "PASS stub-page-check"; exit "${PAGE_EXIT:-0}"' > "$repo/tools/browser-checks.sh"
+  # the page gate stub: print a PASS line the region greps for, then (kosmos#9785) the runner's FAILED-LIST line when
+  # PAGE_LIST is set, then exit PAGE_EXIT.
+  printf '%s\n' 'echo "PASS stub-page-check"; [ -z "${PAGE_LIST:-}" ] || echo "FAILED-LIST:  $PAGE_LIST"; exit "${PAGE_EXIT:-0}"' > "$repo/tools/browser-checks.sh"
   # the suite stub: print the tally lines the region greps for, then exit YARN_EXIT.
   {
     printf '%s\n' '#!/usr/bin/env bash'
@@ -116,6 +118,9 @@ run() {
     set -euo pipefail
     . "'"$GUARD"'"
     . "'"$HELPERS"'"
+    . "'"$PFL"'"
+    # kosmos#9785: the suite-red abort names the failing files from the failures report; stubbed like the verdict.
+    kosmos_failures_report_read(){ if [ -n "${REPORT_BAD:-}" ]; then echo "bad stub report unreadable"; else printf "ok 1\nstub-red.test.js\n"; fi; }
     step(){ echo "STEP: $1" >&2; }
     kosmos_isolation_rerun_verdict(){ return "${RERUN_RC:-0}"; }
     source "'"$REGION"'"
@@ -140,6 +145,12 @@ run "serial: REAL red suite (rerun stays red) -> ABORTS"            "YARN_EXIT=1
 run "serial: red suite dismissed as contention -> completes"        "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0"  0
 run "serial: green suite + RED page -> ABORTS"                      "YARN_EXIT=0 PAGE_EXIT=1"             1
 run "serial: page COULD-NOT-RUN (127) -> ABORTS"                    "YARN_EXIT=0 PAGE_EXIT=127"           1
+# kosmos#9785: the aborts name what failed, from the runner's own lists, and say so when a list cannot be read.
+run "serial: RED page names every check in its FAILED-LIST"         "YARN_EXIT=0 PAGE_EXIT=1 PAGE_LIST=chk-a|chk-b|chk-c" 1 "3 failed, from the runner's FAILED-LIST"
+run "serial: RED page names a check that printed no FAIL line"      "YARN_EXIT=0 PAGE_EXIT=1 PAGE_LIST=chk-a|chk-b|chk-c" 1 "  FAILED  chk-c"
+run "serial: RED page with no FAILED-LIST says it cannot read it"   "YARN_EXIT=0 PAGE_EXIT=1"             1 "WHICH checks failed cannot be read"
+run "serial: RED suite names its failing files"                     "YARN_EXIT=1 RERUN_RC=1"              1 "  FAILED  stub-red.test.js"
+run "serial: RED suite with an unreadable report says so"           "YARN_EXIT=1 RERUN_RC=1 REPORT_BAD=1" 1 "which test files failed cannot be read: stub report unreadable"
 
 echo "--- PARALLEL mode (opt-in + quiet box -> overlap) ---"
 # Pin BOTH cores and max-load so the parallel arms take the overlap branch on ANY host,
@@ -155,6 +166,8 @@ run "parallel: REAL red suite (rerun stays red) -> ABORTS"          "$P YARN_EXI
 run "parallel: red suite dismissed as contention -> completes"      "$P YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0" 0
 run "parallel: green suite + RED page -> ABORTS"                    "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0" 1
 run "parallel: page COULD-NOT-RUN (127) -> ABORTS"                  "$P YARN_EXIT=0 PAGE_EXIT=127 RERUN_RC=0" 1
+run "parallel: RED page names every check in its FAILED-LIST"       "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_LIST=chk-a|chk-b" 1 "2 failed, from the runner's FAILED-LIST"
+run "parallel: RED page with no FAILED-LIST says it cannot read it" "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0" 1 "WHICH checks failed cannot be read"
 
 echo
 echo "FAILS: $fails"
