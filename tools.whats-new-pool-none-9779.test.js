@@ -190,10 +190,13 @@ test('kosmos#9779 review 3: through the syncs, a file naming the version that to
     const before = fs.readFileSync(pf.file, 'utf8');
     const mac = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, dir);
     assert.equal(mac.ok, false);
-    assert.match(mac.because, /today's window rules reject it.*If it showed its window, record it with node tools\/whats-new-pool\.js shown 0\.8\.42 --promoted --from-history --ref=[0-9a-f]{40}; ONLY if it showed none, shown 0\.8\.42 --promoted --none/);
+    assert.match(mac.because, /today's window rules reject it.*If it showed its window, record it with node tools\/whats-new-pool\.js shown 0\.8\.42 --promoted --from-history --ref=[0-9a-f]{40} \(when [^)]*\); ONLY if it showed none, shown 0\.8\.42 --promoted --none/);
     const win = tool.syncWithWinProd(tool.readPool(pf.file), pf.file, p.env, dir);
     assert.equal(win.ok, false);
     assert.match(win.because, /^Windows prod serves 0\.8\.42 .*today's window rules reject it/);
+    // Review 4: never `shown` for Windows (it moves the Mac record); the Windows record by hand.
+    assert.doesNotMatch(win.because, /whats-new-pool\.js shown/);
+    assert.match(win.because, /set "lastProdWin": "0\.8\.42" by hand/);
     assert.equal(fs.readFileSync(pf.file, 'utf8'), before, 'a refusal writes nothing');
     // And prod-check stops on it: it is not 'nothing'.
     assert.equal(check(pf, p, dir).code, 3);
