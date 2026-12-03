@@ -54,11 +54,18 @@ class KeystoreDeviceKey private constructor(
          * with. null when there is none (a review sign-in dropped it) or it cannot be read now; the gate is then asked
          * with the token alone, as the gate page does.
          */
-        fun kept(): KeystoreDeviceKey? = try {
-            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            (ks.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry)?.let { KeystoreDeviceKey(it.privateKey, it.certificate.publicKey.encoded) }
-        } catch (_: Exception) {
-            null
+        fun kept(): KeystoreDeviceKey? {
+            // Read twice: the Keystore fails a read for a moment around boot (as orCreate). Never made, never dropped.
+            repeat(2) { attempt ->
+                try {
+                    val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+                    val e = ks.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry ?: return null
+                    return KeystoreDeviceKey(e.privateKey, e.certificate.publicKey.encoded)
+                } catch (_: Exception) {
+                    if (attempt == 0) Thread.sleep(300)
+                }
+            }
+            return null
         }
 
         /** The device's key, generated on first use and reused after. */
