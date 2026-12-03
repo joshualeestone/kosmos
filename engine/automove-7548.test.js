@@ -611,12 +611,13 @@ test('#7548: Settings\' recent() draws the mover\'s lines, newest first, and nev
   sweep.append(file, { kind: 'decision', at: NOW - 9000, moves: [{ agent: 'ada', from: '/u/.claude-work', to: '/u/.claude-spare', kind: 'usage' }], held: [], atRisk: [] });
   sweep.append(file, { ...base, kind: 'move', at: NOW - 8000, outcome: 'started' });
   sweep.append(file, { ...base, kind: 'move', at: NOW - 7000, outcome: 'changed' });
-  sweep.append(file, { ...base, kind: 'works', at: NOW - 6000, works: 'yes' });
+  sweep.append(file, { ...base, kind: 'works', at: NOW - 6000, works: 'no' });   // kosmos#9795: works yes is no longer drawn
   sweep.append(file, { ...base, kind: 'skipped', at: NOW - 5000 });
   sweep.append(file, { ...base, kind: 'released', at: NOW - 4000 });
   sweep.append(file, { kind: 'person', at: NOW - 3000, agent: 'bo' });
   sweep.append(file, { kind: 'works', at: NOW - 2000, works: 'yes' });   // names no agent
-  assert.deepEqual(sweep.recent(file).map((l) => l.kind + (l.outcome ? ':' + l.outcome : '')), ['released', 'skipped', 'works', 'move:changed', 'decision']);
+  /* kosmos#9795: a decision (what it would have moved) is no longer drawn, so it is not sent. */
+  assert.deepEqual(sweep.recent(file).map((l) => l.kind + (l.outcome ? ':' + l.outcome : '')), ['released', 'skipped', 'works', 'move:changed']);
 });
 
 test('#7548: the board wires the mover through the bulk move\'s own deps, and only a reported move says it moves', () => {
@@ -902,9 +903,9 @@ test('#7548 review round 6: the record\'s history is in time order and holds onl
     { kind: 'move', at: t + 3000, agent: 'cy', from: '/a', to: '/b', outcome: 'started' },
     { kind: 'move', at: t + 4000, agent: 'cy', from: '/a', to: '/b', outcome: 'something-new' },
     { kind: 'works', at: t + 5000, agent: 'cy', from: '/a', to: '/b', works: 'maybe' },
-    { kind: 'works', at: t + 6000, agent: 'bo', from: '/a', to: '/b', works: 'yes' },
+    { kind: 'works', at: t + 6000, agent: 'bo', from: '/a', to: '/b', works: 'no' },   // kosmos#9795: works yes is no longer drawn
   ]);
-  assert.deepEqual(sweep.recent(file).map((l) => l.agent + ' ' + (l.outcome || l.works)), ['bo yes', 'bo changed', 'ada unknown'],
+  assert.deepEqual(sweep.recent(file).map((l) => l.agent + ' ' + (l.outcome || l.works)), ['bo no', 'bo changed', 'ada unknown'],
     'the history is out of time order, or holds a line the page cannot draw');
 });
 

@@ -119,7 +119,8 @@ test('#7152 slice 3 review 10: the end of a risk is written, so a risk that come
   await run.tick(risky, NOW);
   assert.equal((await run.tick(calm, NOW + 1000)).did, 'cleared', 'the end of the risk was not written');
   await sweep.create({ file, nowMs: NOW + 2000 }).tick(risky, NOW + 2000);   // a restart, then the risk is back
-  assert.equal(sweep.recent(file).length, 2, 'a risk that came back after a restart was not recorded');
+  /* kosmos#9795: Settings is no longer sent decision lines, so this reads the record itself. */
+  assert.equal(sweep.readLines(file).filter((l) => l.kind === 'decision' && l.moves.some((m) => m.kind !== 'login')).length, 2, 'a risk that came back after a restart was not recorded');
 });
 
 test('#7152 slice 3 review 10: the sweep uses the board\'s own login rule when it is given one', () => {
@@ -160,14 +161,15 @@ test('#7152 slice 3 review 9: a record that cannot be read is not taken for an e
   assert.doesNotThrow(() => sweep.create({ file: path.join(TMP, 'never-written.jsonl') }), 'CONTROL: a record not written yet is an empty one');
 });
 
-test('#7152 slice 3: recent is newest first, keeps only decisions with a move, and the record keeps its newest lines', () => {
+test('#7152 slice 3: recent is newest first, keeps only lines Settings draws, and the record keeps its newest lines', () => {
   const file = fileFor();
   fs.writeFileSync(file, 'not json\n');
-  for (let i = 0; i < sweep.KEEP_LINES + 3; i += 1) sweep.append(file, { kind: 'decision', at: i, moves: i % 2 ? [{ agent: 'ada' }] : [], held: [], atRisk: [] });
+  /* kosmos#9795: the mover's lines, which Settings draws; a started move (even i) draws nothing. */
+  for (let i = 0; i < sweep.KEEP_LINES + 3; i += 1) sweep.append(file, { kind: 'move', at: i, agent: 'ada', from: '/a', to: '/b', outcome: i % 2 ? 'stopped' : 'started' });
   const lines = sweep.readLines(file);
   assert.equal(lines.length, sweep.KEEP_LINES);
   assert.equal(lines[0].at, 3);
-  assert.deepEqual(sweep.recent(file, 2).map((l) => l.at), [sweep.KEEP_LINES + 1, sweep.KEEP_LINES - 1], 'recent is not newest first, or counted a decision with no move');
+  assert.deepEqual(sweep.recent(file, 2).map((l) => l.at), [sweep.KEEP_LINES + 1, sweep.KEEP_LINES - 1], 'recent is not newest first, or counted a line it cannot draw');
 });
 
 test('#7152 slice 3: rows from the cheap readings: a working usage call is signed in, only a 401 or 403 is a stopped login', () => {
@@ -239,9 +241,9 @@ test('#7152 slice 3 review 9: a five-hour reading with no reset time still keeps
 
 test('#7152 slice 3 review 10: Settings is not handed a record line stamped in the future', () => {
   const file = fileFor();
-  sweep.append(file, { kind: 'decision', at: NOW - 1000, moves: [{ agent: 'ada' }], held: [], atRisk: [] });
-  sweep.append(file, { kind: 'decision', at: Date.now() + 10 * sweep.CLOCK_SLACK_MS, moves: [{ agent: 'bo' }], held: [], atRisk: [] });
-  assert.deepEqual(sweep.recent(file).map((l) => l.moves[0].agent), ['ada'], 'a line from the future reached Settings as the newest');
+  sweep.append(file, { kind: 'skipped', at: NOW - 1000, agent: 'ada', from: '/a', to: '/b' });
+  sweep.append(file, { kind: 'skipped', at: Date.now() + 10 * sweep.CLOCK_SLACK_MS, agent: 'bo', from: '/a', to: '/b' });
+  assert.deepEqual(sweep.recent(file).map((l) => l.agent), ['ada'], 'a line from the future reached Settings as the newest');
 });
 
 test('#7152 slice 3 review 12: one blip on the target does not flip the decision, and a refused login still stops it', () => {
@@ -255,11 +257,11 @@ test('#7152 slice 3 review 12: one blip on the target does not flip the decision
   assert.equal(at({ at: NOW, state: 'unreachable' }).moves.length, 0, 'CONTROL: a target with no fresh measurement is not one');
 });
 
-test('#7152 slice 3 review 12: a would-move off a stopped login is kept in the record but not drawn as one', () => {
+test('#7152 slice 3 review 12, kosmos#9795: would-moves (a usage one, and one off a stopped login) are kept in the record but never sent to Settings', () => {
   const file = fileFor();
   sweep.append(file, { kind: 'decision', at: NOW - 2000, moves: [{ agent: 'ada', kind: 'usage' }], held: [], atRisk: [] });
   sweep.append(file, { kind: 'decision', at: NOW - 1000, moves: [{ agent: 'bo', kind: 'login' }], held: [], atRisk: [] });
-  assert.deepEqual(sweep.recent(file).map((l) => l.moves[0].agent), ['ada'], 'a move slice 3b will never make reached Settings');
+  assert.deepEqual(sweep.recent(file), [], 'a would-move reached Settings, which no longer draws them');
   assert.equal(sweep.readLines(file).length, 2, 'CONTROL: it is kept in the file');
 });
 
