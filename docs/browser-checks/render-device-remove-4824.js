@@ -180,10 +180,18 @@ async function open(browser, BASE, answer, listExtra) {
           owed: removedWords({ removed: true, everywhere_asked: true, signed_out: false, local_cutoff: true }),
           notlistedNocut: removedWords({ removed: false, everywhere_asked: true, signed_out: true, local_cutoff: false }),
           notlistedOwed: removedWords({ removed: false, everywhere_asked: true, signed_out: false, local_cutoff: true }),
+          unread: removedWords(null, true),
+          unaskedNocut: removedWords({ removed: true, signed_out: false, local_cutoff: false }, true),
+          unaskedNotlisted: removedWords({ removed: false, signed_out: true, local_cutoff: false }, true),
+          plainWidened: removedWords({ removed: true, everywhere_asked: true, signed_out: true, local_cutoff: true }),
         }));
         chk(/could not record the end of its current sign-in/.test(w.nocut), 'everywhere: a cutoff not recorded is still said', JSON.stringify(w.nocut));
         chk(/^It was not on this computer's list\. Your other computers take it off their lists, each/.test(w.notlisted), 'everywhere: not on this list, so no "too"', JSON.stringify(w.notlisted));
-        chk(!/keeps asking/.test(w.notlistedOwed) && /remove it on each of your other computers/.test(w.notlistedOwed), 'everywhere: not on this list and not taken, no promise of retries', JSON.stringify(w.notlistedOwed));
+        chk(/^It was not on this computer's list\. Kosmos\+ has not taken the request yet.*keeps asking while Remote access is on here/.test(w.notlistedOwed), 'everywhere: not on this list and not taken, still retried (the relay owes it either way)', JSON.stringify(w.notlistedOwed));
+        chk(/^We could not read what happened\./.test(w.unread), 'everywhere: an unreadable answer claims nothing', JSON.stringify(w.unread));
+        chk(/^Removed here\. Kosmos\+ was not asked.*could not record the end/.test(w.unaskedNocut), 'unasked: keeps the cutoff line', JSON.stringify(w.unaskedNocut));
+        chk(/^It was not on this computer's list\. Kosmos\+ was not asked/.test(w.unaskedNotlisted) && !/could not record/.test(w.unaskedNotlisted), 'unasked, not on this list: no cutoff worry', JSON.stringify(w.unaskedNotlisted));
+        chk(/^Removed\. Your other computers take it off their lists too/.test(w.plainWidened), 'a plain Remove the tunnel widened to everywhere (an owed request): said as everywhere', JSON.stringify(w.plainWidened));
         chk(!/could not record/.test(w.notlistedNocut), 'everywhere: no cutoff worry for a device that was not on this list', JSON.stringify(w.notlistedNocut));
         chk(/Kosmos\+ has not taken the request yet/.test(w.owed) && !/could not record/.test(w.owed), 'everywhere: not yet taken, said as owed', JSON.stringify(w.owed));
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'device-remove-9731-everywhere.png') }); }

@@ -15361,7 +15361,7 @@ const server = http.createServer(async (req, res) => {
            everywhere says so first, rather than a reason about headers (review 7). */
         if (everywhere && !remote.removesEverywhere()) { sendJson(res, 400, { error: remote.NO_EVERYWHERE_WORDS }); return; }
         if (everywhere && id && isRemoteRequest(req) && !String(req.headers['x-kosmos-session-device'] || '').split(',').some((x) => x.trim())) {
-          sendJson(res, 409, { code: 'own_device_unknown', error: 'We could not tell which browser this is, so it is not removed from every computer. Remove it from every computer at this computer\'s own screen.' });
+          sendJson(res, 409, { code: 'own_device_unknown', error: 'We could not tell which browser this is, so it is not removed from every computer. Use another phone or browser, or remove it here only.' });
           return;
         }
         if ((verb === 'remove' || verb === 'deny') && id && isRemoteRequest(req) && (cloudHere || everywhere)) {

@@ -59450,22 +59450,28 @@ async function paintDevices() {
 }
 /* #4824: what a Remove reached, from the connector's answer (kosmos#4803). The removal on this
    computer always stands; the rest is said only when the answer says it happened. */
-function removedWords(said) {
+function removedWords(said, askedEverywhere) {
+  // kosmos#9731: an everywhere Remove whose answer could not be read: neither part is known.
+  if (askedEverywhere === true && (!said || typeof said !== 'object')) return 'We could not read what happened. If it is still on the list above, remove it again; check your other computers too.';
   if (!said || typeof said !== 'object') return 'Removed here.'; // an answer that could not be read says nothing more
   const s = said;
   if (s.timed_out === true) return 'This took too long to finish. If it is still on the list above, remove it again. If it is gone, it may still open your other computers until you remove it there too.';
   const here = s.removed === false ? 'It was not on this computer\'s list.' : s.signed_out === true ? 'Removed.' : 'Removed here.';
+  // kosmos#9731: asked for every computer, but the answer does not say Kosmos+ was asked: said plainly, never in the
+  // words of a plain Remove.
+  if (askedEverywhere === true && s.everywhere_asked !== true) {
+    return here + ' Kosmos+ was not asked to take it off your other computers, so remove it on each of them too.' + (s.removed !== false && s.local_cutoff !== true ? ' ' + REMOVE_CUT_WORDS : '');
+  }
   /* kosmos#9731: Remove everywhere (everywhere_asked). signed_out says whether Kosmos+ took the request; if not, the
-     tunnel owes it and retries while it runs (kosmos#6634). Each other computer takes the device off its own list the
+     tunnel owes it and retries while it runs (kosmos#6634), for a device that was not on this list too (kosmos-relay
+     remove_with records the debt whatever was_there says; Baron, 12-02). Each other computer takes the device off its own list the
      next time it checks in (one that is off, when it is next on). Said as asked, not as done: this computer cannot see
      the others. */
   if (s.everywhere_asked === true) {
     const too = s.removed === false ? '' : ' too';
     const out = [here + (s.signed_out === true
       ? ' Your other computers take it off their lists' + too + ', each the next time it checks in with Kosmos+ (one that is off, when it is next on).'
-      : ' Kosmos+ has not taken the request yet, so it still opens your other computers for now.' + (s.removed === false
-        ? ' If it is still there later, remove it on each of your other computers.'   // kosmos#9767: retry not confirmed for this case
-        : ' This computer keeps asking while Remote access is on here, and your other computers take it off once Kosmos+ has it.'))];
+      : ' Kosmos+ has not taken the request yet, so it still opens your other computers for now. This computer keeps asking while Remote access is on here, and your other computers take it off once Kosmos+ has it.')];
     if (s.removed !== false && s.local_cutoff !== true) out.push(REMOVE_CUT_WORDS);
     return out.join(' ');
   }
@@ -59480,7 +59486,7 @@ function removedWords(said) {
   if (s.local_cutoff !== true) out.push(REMOVE_CUT_WORDS);
   return out.join(' ');
 }
-// The cutoff sentence, said by removedWords and by the everywhere answer that Kosmos+ was not asked (kosmos#9731).
+// The cutoff sentence removedWords says (kosmos#9731: one copy for both of its arms).
 const REMOVE_CUT_WORDS = 'This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.';
 document.getElementById('plus-devlist').addEventListener('click', async (e) => {
   const a = e.target.closest('[data-ask]');
@@ -59507,13 +59513,7 @@ document.getElementById('plus-devlist').addEventListener('click', async (e) => {
       if (!res || !res.ok) { const said = res ? await res.json().catch(() => null) : null; ASK.said = plusWords((said && said.error) || 'we could not remove that'); }
       else {
         const got = await res.json().catch(() => null);
-        /* kosmos#9731 (review 2): asked for every computer, but the answer does not say Kosmos+ was asked: say so plainly
-           rather than in the words of a plain Remove. */
-            ASK.said = everywhere && !got
-          ? 'We could not read what happened. If it is still on the list above, remove it again; check your other computers too.'
-          : everywhere && got.everywhere_asked !== true && got.timed_out !== true
-            ? (got.removed === false ? 'It was not on this computer\'s list.' : got.signed_out === true ? 'Removed.' : 'Removed here.') + ' Kosmos+ was not asked to take it off your other computers, so remove it on each of them too.' + (got.local_cutoff !== true && got.removed !== false ? ' ' + REMOVE_CUT_WORDS : '')
-            : removedWords(got);
+        ASK.said = removedWords(got, everywhere);
       }
     } finally { ASK.removing = null; }
     ASK.saidAt = Date.now();
