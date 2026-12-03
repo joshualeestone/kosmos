@@ -9,7 +9,9 @@
  *
  * The SSA publishes them in names.zip at https://www.ssa.gov/oact/babynames/limits.html. The file records the years,
  * where the files came from (the SSA, or a copy of its files when ssa.gov is out of reach) and each file's SHA-256, so the list can be rebuilt and checked. web/index.html carries
- * the same lists (NAME_POOL_US); web.names-us-9794.test.js keeps the two equal, so after a rebuild copy them there too.
+ * the same lists (NAME_POOL_US, NAME_POOL_SKIP); web.names-us-9794.test.js keeps them equal, so after a rebuild copy
+ * them there too, and copy this file to joshualeestone/kosmos-catalogue's names-us.json, whose test checks every
+ * prebuilt-team member against it.
  */
 const fs = require('node:fs');
 const path = require('node:path');
