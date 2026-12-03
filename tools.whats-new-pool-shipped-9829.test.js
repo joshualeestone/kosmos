@@ -30,7 +30,7 @@ function history() {
   fs.mkdirSync(path.join(dir, 'release'));
   fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ lastProd: '0.8.41', items: [
     item('Old', 1, 'shown', { since: '0.8.30', shownIn: '0.8.31' }), item('P', 2, 'pending'), item('W', 3, 'pending', { platforms: ['windows'] }),
-    item('Pre', 4, 'pending', { shipped: { mac: '0.8.40' } }), item('H', 6, 'held') ] }));
+    item('Pre', 4, 'pending', { shipped: { mac: '0.8.40' } }), item('H', 6, 'held'), item('OldP', 7, 'pending', { since: '0.8.30' }) ] }));
   git('add', '.'); git('commit', '-q', '-m', 'cut 0.8.42');
   const cut = git('rev-parse', 'HEAD');
   fs.rmSync(path.join(dir, 'release'), { recursive: true });
@@ -51,7 +51,7 @@ function poolFile() {
   const file = path.join(dir, 'pool.json');
   fs.writeFileSync(file, JSON.stringify({ lastProd: '0.8.41', lastProdWin: '0.8.41', items: [
     item('Old', 1, 'shown', { since: '0.8.30', shownIn: '0.8.31' }), item('P', 2, 'pending'), item('W', 3, 'pending', { platforms: ['windows'] }),
-    item('Pre', 4, 'pending', { shipped: { mac: '0.8.40' } }), item('Later', 5, 'pending', { since: '0.8.42' }), item('H', 6, 'held') ] }));
+    item('Pre', 4, 'pending', { shipped: { mac: '0.8.40' } }), item('Later', 5, 'pending', { since: '0.8.42' }), item('H', 6, 'held'), item('OldP', 7, 'pending', { since: '0.8.30' }) ] }));
   return { dir, file };
 }
 const cleanup = (...dirs) => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); };
@@ -70,13 +70,16 @@ test('kosmos#9829: build stamps exactly the notes the promoted build carried, pe
     assert.deepEqual(s.Pre, { mac: '0.8.40' }, 'an earlier stamp is never moved');
     assert.equal(s.Later, null, 'written after the cut: not in that build');
     assert.equal(s.H, null, 'review 1: held, so that build\'s notes did not carry it');
+    assert.equal(s.OldP, null, 'review 3: pending but written before the floor, so it predates the stamps');
+    assert.deepEqual(tool.readPool(pf.file).stampsFloor, { mac: '0.8.41' }, 'review 3: the floor is set once, at the first stamp');
     const win = tool.syncWithWinProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
     assert.equal(win.ok, true, win.because);
     s = byTitle(pf.file);
     assert.deepEqual(s.P, { mac: '0.8.42', windows: '0.8.42' });
     assert.deepEqual(s.W, { windows: '0.8.42' });
     assert.deepEqual(s.Pre, { mac: '0.8.40', windows: '0.8.42' }, 'the Windows stamp is its own');
-    // Once recorded, a second build changes nothing.
+    assert.deepEqual(tool.readPool(pf.file).stampsFloor, { mac: '0.8.41', windows: '0.8.41' });
+    // Once recorded, a second build returns early ("already records"), so it writes nothing at all.
     const again = fs.readFileSync(pf.file, 'utf8');
     assert.equal(tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir).ok, true);
     assert.equal(fs.readFileSync(pf.file, 'utf8'), again);
@@ -120,18 +123,26 @@ const quiet = (fn) => { const w = process.stdout.write, e = process.stderr.write
 
 test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the pool, never moves a stamp, and refuses what it cannot do', () => {
   const h = history(); const pf = poolFile();
+  const recorded = (v) => { const j = JSON.parse(fs.readFileSync(pf.file, 'utf8')); j.lastProd = v; fs.writeFileSync(pf.file, JSON.stringify(j)); };
   try {
+    recorded('0.8.41');
+    const early = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut, '--after=0.8.41', '--pool=' + pf.file], h.dir));
+    assert.equal(early.code, 2, 'review 3: a version the pool does not record as prod is refused');
+    assert.match(early.said, /0\.8\.42 is not recorded as mac prod \(the pool records 0\.8\.41\)/);
+    recorded('0.8.43');
+    const noAfter = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut, '--pool=' + pf.file], h.dir));
+    assert.equal(noAfter.code, 2, 'review 3: before the first stamp, --after is required');
+    assert.match(noAfter.said, /mac has no stamp yet, so give --after=<the mac release before 0\.8\.42>/);
     const r = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut, '--after=0.8.41', '--pool=' + pf.file], h.dir));
     assert.equal(r.code, 0, r.said);
-    assert.match(r.said, /^1 note\(s\) stamped as shipped in 0\.8\.42 on mac$/m);
+    assert.match(r.said, /^1 note\(s\) stamped as shipped in 0\.8\.42 on mac: commit release\/whats-new-pool\.json on a branch and merge it to main$/m);
     assert.deepEqual(byTitle(pf.file).P, { mac: '0.8.42' }, 'written to the pool file');
     const again = fs.readFileSync(pf.file, 'utf8');
-    const r2 = quiet(() => tool.main(['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut, '--after=0.8.41', '--pool=' + pf.file], h.dir));
+    const r2 = quiet(() => tool.main(['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut, '--pool=' + pf.file], h.dir));   // floor set: no --after
     assert.equal(r2.code, 0, r2.said);
     assert.equal(fs.readFileSync(pf.file, 'utf8').replace(/\s/g, ''), again.replace(/\s/g, ''), 'a stamp is never moved');
     const refused = [
       [['stamp', '0.8.42', '--platform=linux', '--ref=' + h.cut, '--after=0.8.41'], /stamp needs <version> --platform=mac\|windows/],
-      [['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut], /stamp needs/],
       [['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut, '--after=0.8.42'], /--after=0\.8\.42 is not older than 0\.8\.42/],
       [['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut, '--after=0.8.41', '--out=/dev/null'], /--out=\/dev\/null does not go with stamp/],
       [['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut, '--after=0.8.41', '--from-history'], /--from-history does not go with stamp/],
@@ -156,8 +167,9 @@ test('kosmos#9829 review 2: `shown --promoted --from-history` stamps the release
     assert.match(r.said, /1 highlight\(s\) marked shown in prod 0\.8\.42 .*; 1 note\(s\) stamped as shipped in 0\.8\.42/);
     assert.deepEqual(byTitle(pf.file).P, { mac: '0.8.42' });
     assert.equal(tool.readPool(pf.file).lastProd, '0.8.42');
-    const again = quiet(() => tool.main(['shown', '0.8.42', '--promoted', '--from-history', '--ref=' + h.cut, '--pool=' + pf.file], h.dir));
-    assert.match(again.said, /0\.8\.42 was already recorded, so only notes written since it were looked at; for the rest: node tools\/whats-new-pool\.js stamp 0\.8\.42/);
+    const none = quiet(() => tool.main(['shown', '0.8.43', '--promoted', '--none', '--pool=' + pf.file], h.dir));
+    assert.equal(none.code, 0, none.said);
+    assert.match(none.said, /stamp 0\.8\.43 --platform=mac --ref=<the commit it was built from>$/m, 'review 3: the floor is set, so no --after');
   } finally { cleanup(h.dir, pf.dir); }
 });
 
@@ -182,5 +194,45 @@ test('kosmos#9829 review 2: a note already shown on that platform in an earlier 
     tool.stampShipped(win, 'windows', '0.8.42', dir, c, '0.8.41');
     assert.deepEqual(win.items.map((it) => it.shipped || null), [{ windows: '0.8.42' }, { windows: '0.8.42' }, null],
       'shown is the Mac\'s record: Windows had not shown Was; it had shown WinWas');
+  } finally { cleanup(dir); }
+});
+
+test('kosmos#9829 review 3: a note merged after a cut with an older since is stamped by the release that carries it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-late-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    fs.mkdirSync(path.join(dir, 'release'));
+    // 0.8.44's commit carries B, written as 0.8.42 (main's version that day) and merged after the 0.8.43 cut.
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ items: [item('B', 1, 'pending', { since: '0.8.42' })] }));
+    git('add', '.'); git('commit', '-q', '-m', 'cut 0.8.44');
+    const c = git('rev-parse', 'HEAD');
+    const pool = { lastProd: '0.8.44', stampsFloor: { mac: '0.8.42' }, items: [item('B', 1, 'pending', { since: '0.8.42' })] };
+    assert.equal(tool.stampShipped(pool, 'mac', '0.8.44', dir, c, '0.8.43').stamped, 1);
+    assert.deepEqual(pool.items[0].shipped, { mac: '0.8.44' });
+    assert.deepEqual(pool.stampsFloor, { mac: '0.8.42' }, 'the floor is never moved');
+    const noFloor = { lastProd: '0.8.44', items: [item('B', 1, 'pending', { since: '0.8.42' })] };
+    assert.equal(tool.stampShipped(noFloor, 'mac', '0.8.44', dir, c, '0.8.43').stamped, 0, 'CONTROL: a floor of the last release drops it');
+    const same = { lastProd: '0.8.44', items: [item('B', 1, 'pending', { since: '0.8.42' })] };
+    const st = tool.stampShipped(same, 'mac', '0.8.44', dir, c, '0.8.44');
+    assert.equal(st.stamped, 0); assert.equal(same.stampsFloor, undefined, 'a floor not older than the version is never set');
+    assert.match(st.note, /stamp 0\.8\.44 --platform=mac --ref=[0-9a-f]{40} --after=<the mac release before it>/);
+  } finally { cleanup(dir); }
+});
+
+test('kosmos#9829 review 3: readPool refuses a shipped or stampsFloor value no build could read', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-strict-'));
+  try {
+    const f = path.join(dir, 'p.json');
+    for (const bad of [{ shipped: { mac: ['0.8.42'] } }, { shipped: { mac: '0.8.1234567' } }]) {
+      fs.writeFileSync(f, JSON.stringify({ items: [item('X', 1, 'pending', bad)] }));
+      assert.throws(() => tool.readPool(f), /has shipped/, JSON.stringify(bad));
+    }
+    for (const bad of [['0.8.42'], { mac: 42 }, { linux: '0.8.42' }]) {
+      fs.writeFileSync(f, JSON.stringify({ stampsFloor: bad, items: [item('X', 1, 'pending')] }));
+      assert.throws(() => tool.readPool(f), /stampsFloor is/, JSON.stringify(bad));
+    }
+    fs.writeFileSync(f, JSON.stringify({ stampsFloor: { mac: '0.8.42' }, items: [item('X', 1, 'pending', { shipped: { mac: '0.8.43' } })] }));
+    assert.doesNotThrow(() => tool.readPool(f), 'CONTROL');
   } finally { cleanup(dir); }
 });

@@ -54,3 +54,11 @@ test('kosmos#9829 review 1: after a Mac promote, a Windows build never files a n
   const shownWin = { lastProd: '0.8.43', lastProdWin: '0.8.42', items: [item({ title: 'w', since: '0.8.42', status: 'shown', shownIn: '0.8.42', platforms: ['windows'] })] };
   assert.deepEqual(versions(shownWin, '0.8.44', 'windows'), ['w@0.8.42']);
 });
+
+test('kosmos#9829 review 3: after the first stamp, a note merged after a cut with an older since is the build\'s, not the old release\'s', () => {
+  const pool = { lastProd: '0.8.43', stampsFloor: { mac: '0.8.42' }, items: [item({ title: 'B', since: '0.8.42', status: 'pending' })] };
+  assert.deepEqual(versions(pool, '0.8.44', 'mac'), ['B@0.8.44']);
+  const { stampsFloor, ...noFloor } = pool;
+  assert.deepEqual(versions(noFloor, '0.8.44', 'mac'), ['B@0.8.42'], 'CONTROL: without a floor the last release is the line');
+  assert.deepEqual(versions(Object.assign({}, pool, { items: [item({ title: 'Old', since: '0.8.41', status: 'pending' })] }), '0.8.44', 'mac'), ['Old@0.8.41'], 'written before the floor: since');
+});
