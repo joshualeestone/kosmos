@@ -470,19 +470,20 @@ fun NativeSignInScreen(
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     val listNow by rememberUpdatedState(allowList)
     androidx.compose.runtime.DisposableEffect(lifecycle) {
-        var away = false
+        var atStop: List<Board.AllowRow>? = null
         val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> away = true
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> atStop = listNow?.state?.value?.rows
                 androidx.lifecycle.Lifecycle.Event.ON_START -> {
                     val list = listNow
-                    if (away && list != null && list.worthResuming()) {
+                    val before = atStop
+                    if (before != null && list != null && AllowList.resumeAfterAway(before, list.state.value.rows)) {
                         list.retired = true
                         allowAnswers = NativeSignIn.saveAllowAnswers(list.state.value.rows)
                         allowFinished = false
                         askRound++
                     }
-                    away = false
+                    atStop = null
                 }
                 else -> {}
             }
@@ -1219,7 +1220,6 @@ private fun AllowRowLine(row: Board.AllowRow, skip: () -> Unit) {
             Box(
                 modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
                     .clickable(onClickLabel = "Skip ${row.name}", role = Role.Button, onClick = skip)
-                    .semantics { contentDescription = "Skip ${row.name}" }
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("Skip", style = TextStyle(fontSize = 15.sp), color = p.ink) }
