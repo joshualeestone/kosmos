@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: signin-8046
-diff_hash: a7d37860e04818724edb5ed7bc71a708d2ec444b619b93aed95df47badac0fcf
+diff_hash: 4cbb1b3825064ddd3dec9b4f7eba95982a830611f07276e1857897c8397dccea
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-03T06:44:06Z
@@ -15,6 +15,7 @@ converged: false
 **Iterations:** 8 blind reviews, opus and sonnet alternating (the fleet's 8-round cap)
 **Converged:** No: stopped at the 8-round review cap (usage rule, 10-22). No BLOCKER after round 1. Round 8 read the whole branch with nothing marked settled and raised 3 WARNINGs: 1 fixed, 2 recorded with reasons on kosmos#8046.
 **Final validation:** Android unit suite (Robolectric) 185/185, 0 failures, and assembleDebug, on 59bb8b7c0a's code (testDebugUnitTest assembleDebug through the machine queue). The web suite does not cover android/. No Mortals run (merge hold, Baron m8991).
+**Hash base:** origin/main, the base the PR gate hashes against (as push-8046 did). The reviews covered this branch's own diff over android-shell-8046 (2237ee456a...HEAD); the shell's own commits were reviewed on their own branch.
 **Weakest premise:** nothing has run on a phone (no emulator while Josh is active). Layout and TalkBack behaviour are reasoned, not seen.
 
 ### Per-Iteration Breakdown
