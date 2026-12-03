@@ -17169,11 +17169,11 @@ const server = http.createServer(async (req, res) => {
     catch { sendJson(res, 500, { ok: false, error: 'we could not forget that just now' }); }
     return;
   }
-  /* Five exact addresses (#4960 added agree), not a startsWith family (#3957's route check counts only exact comparisons,
+  /* Six exact addresses (#4960 added agree, #9809 added switch), not a startsWith family (#3957's route check counts only exact comparisons,
      and an unknown sub-address falls through to the board's own 404). */
   if (pathname === '/api/antigravity/signin' || pathname === '/api/antigravity/signin/code'
     || pathname === '/api/antigravity/signin/show' || pathname === '/api/antigravity/signin/stop'
-    || pathname === '/api/antigravity/signin/agree') {
+    || pathname === '/api/antigravity/signin/agree' || pathname === '/api/antigravity/signin/switch') {
     const signin = require('./engine/agysignin');
     const agy = require('./engine/agystatus');
     const sub = pathname.slice('/api/antigravity/signin'.length);
@@ -17187,14 +17187,17 @@ const server = http.createServer(async (req, res) => {
     const refusal = (r) => signinRefusalStatus(r, signin.NOT_MINE);
     // Only STARTING needs the subscription to be offered: Stop and Show must work on a sign-in already
     // running, whatever changed since.
-    if (sub === '' && !agy.offered()) { req.resume(); sendJson(res, 400, { ok: false, error: 'Gemini on a Google subscription is not offered on this computer' }); return; }
-    if (sub === '') {
+    if ((sub === '' || sub === '/switch') && !agy.offered()) { req.resume(); sendJson(res, 400, { ok: false, error: 'Gemini on a Google subscription is not offered on this computer' }); return; }
+    /* #9809 "Use a different account": /switch is the same start, told to sign Antigravity out of its account first.
+       Antigravity itself asks nothing before it signs out (measured 12-03), so the page asks the person before it
+       ever posts here. */
+    if (sub === '' || sub === '/switch') {
       req.resume();
       /* A throw while starting (finding tmux resolves every runner's path) must not take the board
          down for everyone (review round 15): the board has no process-level uncaughtException handler.
          The live-execution gate's test-process throw is not caught here: it must stay loud in tests. */
       let r;
-      try { r = signin.start(); } catch (e) {
+      try { r = signin.start(sub === '/switch' ? { switchAccount: true } : undefined); } catch (e) {
         if (isGateThrowInTest(e)) throw e;
         sendJson(res, 500, { ok: false, error: 'Kosmos could not start Antigravity\'s sign-in just now' }); return;
       }
@@ -17232,7 +17235,7 @@ const server = http.createServer(async (req, res) => {
       }).catch(() => sendJson(res, 400, { ok: false, error: 'we could not read that request' }));
       return;
     }
-    // (every one of the four addresses was answered above; any other falls through to the board 404)
+    // (every one of the six addresses was answered above; any other falls through to the board 404)
     return;
   }
   /* #3939 slice 3: Meta's Muse Code. Behind the Muse switch (engine/musestatus.enabled decides):
