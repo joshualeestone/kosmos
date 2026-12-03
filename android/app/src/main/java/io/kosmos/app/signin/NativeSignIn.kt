@@ -48,8 +48,8 @@ object NativeSignIn {
         /** A code was texted to [sentTo] to confirm the number. */
         data class SetupTextConfirm(val token: String, val sentTo: String) : Screen
 
-        /** Waiting for the computer to allow this phone. [session] holds the token the watch polls with. */
         /**
+         * Waiting for the computer to allow this phone. [session] holds the token the watch polls with.
          * [oneTap] (kosmos#9731): this sign-in finished a texted second step, so the computer offers one tap and the
          * phone says to press Allow. It rides in the step itself, so it cannot outlive the sign-in that earned it.
          */
@@ -97,6 +97,31 @@ object NativeSignIn {
     fun oneTapAllow(secondKind: String): Boolean = secondKind == "sms"
     const val allowOneTap = "Press Allow on your computer."
     fun allowCodeAside(code: String): String = "If your computer shows a code, it is $code."
+    const val allowMatchCode = "Your computer is asking whether to let this phone in. Allow it there if it shows this code."
+    const val allowNoCode = "Your computer is asking whether to let this phone in. Allow it there."
+
+    /**
+     * What the Allow step says while a computer is asking, as the screen draws it: [bigCode] large when there is a
+     * code to match, [lead] the sentence (said strongly for one tap), [aside] the small line under it and
+     * [asideSpoken] the same line with the digits one by one, for TalkBack. The code is on the screen in both forms.
+     */
+    data class AllowWords(val bigCode: String?, val lead: String, val leadStrong: Boolean, val aside: String?, val asideSpoken: String?)
+
+    fun allowWords(allow: Screen.Allow): AllowWords {
+        val match = allow.session.matchCode
+        return when {
+            allow.oneTap -> AllowWords(
+                bigCode = null, lead = allowOneTap, leadStrong = true,
+                aside = match?.let { allowCodeAside(it) },
+                asideSpoken = match?.let { allowCodeAside(spoken(it)) },
+            )
+            match != null -> AllowWords(bigCode = match, lead = allowMatchCode, leadStrong = false, aside = null, asideSpoken = null)
+            else -> AllowWords(bigCode = null, lead = allowNoCode, leadStrong = false, aside = null, asideSpoken = null)
+        }
+    }
+
+    /** A code as TalkBack should say it: one digit at a time. */
+    fun spoken(code: String): String = code.toList().joinToString(" ")
 
     const val allowEnded = "This sign-in ended before your computer answered. Sign in again."
     const val noNumber = "Type your mobile number first."
@@ -296,7 +321,7 @@ object NativeSignIn {
         return when (val step = next.step) {
             is SignIn.Step.Done -> session?.let { Outcome(Screen.Done(it)) } ?: Outcome(Screen.Email, unknownAnswer)
             // Only afterSecond passes oneTap, and only for a texted code. A fresh Allow after a "no" (below) keeps
-            // the code words.
+            // the code words: the safer of the two, since whether the computer offers one tap then is not known here.
             is SignIn.Step.Allow -> session?.let { Outcome(Screen.Allow(it, oneTap)) } ?: Outcome(Screen.Email, unknownAnswer)
             is SignIn.Step.Denied -> session?.let {
                 // asking: Kosmos+ made a fresh Allow, so the screen keeps waiting rather than giving up.
@@ -320,7 +345,7 @@ object NativeSignIn {
     }
 
     /** One poll of the Allow (GET /v1/account/me), applied to the waiting [session]; a wait that goes on keeps [oneTap]. */
-    fun afterAllow(read: SignIn.AllowRead, session: SignIn.Session, oneTap: Boolean = false): Outcome = when (read) {
+    fun afterAllow(read: SignIn.AllowRead, session: SignIn.Session, oneTap: Boolean): Outcome = when (read) {
         is SignIn.AllowRead.Status -> {
             val updated = session.copy(deviceStatus = read.deviceStatus)
             when (read.deviceStatus) {

@@ -345,6 +345,7 @@ class NativeSignInTest {
     @Test fun aSavedStepThatCannotBeReadIsNull() {
         assertEquals(null, NativeSignIn.restore(listOf("code")))
         assertEquals(null, NativeSignIn.restore(listOf("allow", "tok", "NOT_A_STATUS")))
+        assertEquals(null, NativeSignIn.restore(listOf("allowtap", "tok", "NOT_A_STATUS")))
         assertEquals(null, NativeSignIn.restore(listOf("nonsense")))
         assertEquals(null, NativeSignIn.restore(emptyList()))
     }
@@ -363,8 +364,6 @@ class NativeSignInTest {
         assertFalse(NativeSignIn.oneTapAllow(""))
         assertEquals("Press Allow on your computer.", NativeSignIn.allowOneTap)
         assertEquals("If your computer shows a code, it is 482913.", NativeSignIn.allowCodeAside("482913"))
-        // What TalkBack is given: the same sentence, the digits one by one.
-        assertEquals("If your computer shows a code, it is 4 8 2 9 1 3.", NativeSignIn.allowCodeAside("482913".toList().joinToString(" ")))
     }
 
     private val pendingWithComputer = mapOf(
@@ -388,11 +387,28 @@ class NativeSignInTest {
         assertEquals(Screen.Allow(session("denied")), NativeSignIn.afterSecond(200, denied, texted).screen)
     }
 
-    @Test fun oneTapCannotOutliveItsSignIn() {
-        // Back from a one-tap Allow, then a new sign-in that reaches the Allow by its email code: the code words.
-        val oneTap = Screen.Allow(waiting, oneTap = true)
-        assertEquals(Screen.Email, NativeSignIn.back(oneTap))
-        assertEquals(Screen.Allow(waiting), NativeSignIn.afterVerify(200, pendingWithComputer, email).screen)
+    @Test fun theAllowStepsWordsForEachForm() {
+        // One tap: no large code, the strong sentence, and the code small beneath, spoken digit by digit.
+        assertEquals(
+            NativeSignIn.AllowWords(null, "Press Allow on your computer.", true,
+                "If your computer shows a code, it is 482913.", "If your computer shows a code, it is 4 8 2 9 1 3."),
+            NativeSignIn.allowWords(Screen.Allow(waiting, oneTap = true)),
+        )
+        // One tap before a computer has given a code: the sentence alone.
+        assertEquals(
+            NativeSignIn.AllowWords(null, "Press Allow on your computer.", true, null, null),
+            NativeSignIn.allowWords(Screen.Allow(session("pending", computer = true), oneTap = true)),
+        )
+        // A code to match: the code large, and the words about matching it. This is the form that must never lose its code.
+        assertEquals(
+            NativeSignIn.AllowWords("482913", "Your computer is asking whether to let this phone in. Allow it there if it shows this code.", false, null, null),
+            NativeSignIn.allowWords(Screen.Allow(waiting)),
+        )
+        assertEquals(
+            NativeSignIn.AllowWords(null, "Your computer is asking whether to let this phone in. Allow it there.", false, null, null),
+            NativeSignIn.allowWords(Screen.Allow(session("pending", computer = true))),
+        )
+        assertEquals("4 8 2 9 1 3", NativeSignIn.spoken("482913"))
     }
 
     @Test fun aWaitThatGoesOnKeepsItsWordsAndARestoreDoesToo() {
@@ -428,13 +444,13 @@ class NativeSignInTest {
 
     @Test fun acknowledgedAllowIsDoneAndKeepsTheToken() {
         val read = SignIn.AllowRead.Status(SignIn.DeviceStatus.ACKED, matchCode = null, hasComputer = true)
-        val out = NativeSignIn.afterAllow(read, session("pending", match = "472913", computer = true))
+        val out = NativeSignIn.afterAllow(read, session("pending", match = "472913", computer = true), false)
         assertEquals(Screen.Done(session("acked", match = "472913", computer = true)), out.screen)
     }
 
     @Test fun aComputerConnectingMeanwhileShowsItsCode() {
         val read = SignIn.AllowRead.Status(SignIn.DeviceStatus.PENDING, matchCode = "472913", hasComputer = true)
-        val out = NativeSignIn.afterAllow(read, session("pending"))
+        val out = NativeSignIn.afterAllow(read, session("pending"), false)
         assertEquals(Screen.Allow(session("pending", match = "472913", computer = true)), out.screen)
     }
 
@@ -442,25 +458,25 @@ class NativeSignInTest {
         // Only ever from no computer to one (iOS watchAllow): a reconnecting computer's empty poll changes nothing.
         val shown = session("pending", match = "472913", computer = true)
         val empty = SignIn.AllowRead.Status(SignIn.DeviceStatus.PENDING, matchCode = null, hasComputer = false)
-        assertEquals(Screen.Allow(shown), NativeSignIn.afterAllow(empty, shown).screen)
+        assertEquals(Screen.Allow(shown), NativeSignIn.afterAllow(empty, shown, false).screen)
         val other = SignIn.AllowRead.Status(SignIn.DeviceStatus.PENDING, matchCode = "111111", hasComputer = true)
-        assertEquals(Screen.Allow(shown), NativeSignIn.afterAllow(other, shown).screen)
+        assertEquals(Screen.Allow(shown), NativeSignIn.afterAllow(other, shown, false).screen)
     }
 
     @Test fun deniedAllowShowsTheDeniedScreen() {
         val read = SignIn.AllowRead.Status(SignIn.DeviceStatus.DENIED, matchCode = null, hasComputer = true)
-        val out = NativeSignIn.afterAllow(read, session("pending", computer = true))
+        val out = NativeSignIn.afterAllow(read, session("pending", computer = true), false)
         assertEquals(Screen.Denied(session("denied", computer = true)), out.screen)
     }
 
     @Test fun endedSessionReturnsToTheEmailStepWithALine() {
-        val out = NativeSignIn.afterAllow(SignIn.AllowRead.Ended, session("pending"))
+        val out = NativeSignIn.afterAllow(SignIn.AllowRead.Ended, session("pending"), false)
         assertEquals(Screen.Email, out.screen)
         assertEquals(NativeSignIn.allowEnded, out.error)
     }
 
     @Test fun unreadableAllowKeepsWaiting() {
-        val out = NativeSignIn.afterAllow(SignIn.AllowRead.Unknown, session("pending"))
+        val out = NativeSignIn.afterAllow(SignIn.AllowRead.Unknown, session("pending"), false)
         assertEquals(Screen.Allow(session("pending")), out.screen)
     }
 
