@@ -138,8 +138,9 @@ jobs:
           labels=""
           # The one reader of that line (kosmos#9785), shared with release.sh's page-red abort:
           # the last run's list, one entry per line, rejoined with "|". A log it cannot read
-          # (no list, a run cut short) leaves labels empty, so the fallback line below says so.
-          if [ -f "$log" ]; then labels=$(bash tools/lib/page-failed-list.sh "$log" 2>/dev/null | paste -sd'|' - || true); fi
+          # (no list, a run cut short) leaves labels empty, so the fallback line below says so; its
+          # reason goes to this step's log (stderr is not captured).
+          if [ -f "$log" ]; then labels=$(bash tools/lib/page-failed-list.sh "$log" | paste -sd'|' - || true); fi
           echo "labels=${labels:-(none captured; see the run log)}" >> "$GITHUB_OUTPUT"
 
   # 🔑 A nightly red must reach the fleet, not just the run's actor (GitHub mails only
