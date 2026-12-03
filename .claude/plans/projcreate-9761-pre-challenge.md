@@ -1,0 +1,64 @@
+---
+pre_challenge: true
+method: challenge-loop
+branch: projcreate-9761
+diff_hash: 013a1767d08739789b2cf9560bc542fa6b638812596d45d0351ba737f35fe734
+validation: pending (related tests queued on c054c45f28; the full Mortals validation follows on the pushed head)
+subdir_audit: passed (no subdirectory CLAUDE.md changed)
+timestamp: 2026-12-03T04:17:33Z
+iterations: 8
+converged: false
+---
+
+## [CHALLENGE-LOOP] Summary
+
+**Iterations:** 8 (the cap: Splinter's usage rule allows more only for a BLOCKER, and round 8 found none in this
+branch's own code). Reviewer models alternated default (1, 3, 5, 7) and sonnet (2, 4, 6, 8), each blind to earlier
+rounds. Rounds 5 to 8 reviewed the WHOLE diff against main, the stacked base projfind-9761 included, with nothing
+pre-cleared.
+**Converged:** No. Stopped at the cap. Round 8 found nothing in piece 6's own code; its WARNING was in the base and is
+fixed there (projfind-9761 review 14). Its three NITs go to the follow-up card (below).
+**Total findings:** BLOCKERs and WARNINGs per round below. Findings in the base's code were fixed on projfind-9761
+(rounds 9 to 14 of that branch) and this branch rebased onto them.
+**Fixed:** all BLOCKERs and WARNINGs | **Left for a follow-up card:** NITs (below) | **Asked:** 0
+
+### Per-Iteration Breakdown
+
+#### Iteration 1 (default), fixed in 7941a204fa
+- [WARNING] the create note stripped only C0 controls; a remote with C1 or bidi controls reached the terminal --> FIXED.
+
+#### Iteration 2 (sonnet), fixed in 67eb991a42 and 9ebc234e0a
+- [WARNING] no end-to-end test that a project in Documents is handled by the Mac rule --> FIXED.
+- [NIT] the plan did not say why the answer keeps detected --> FIXED.
+
+#### Iteration 3 (default), fixed in 96d73f20bf
+- [WARNING] the note said "did not look inside" for a folder the create had already used --> FIXED: its own place read.
+- [WARNING] a remote could carry U+061C --> FIXED.
+
+#### Iteration 4 (sonnet), fixed in 3ffcbaa5b9
+- [WARNING] allowing the folder's whole protected place opened other apps' data under ~/Library --> FIXED: only
+  Desktop, Documents and Downloads; ~/Library and other drives say they were not read.
+- [WARNING] invisible (Cf) characters reached the note --> FIXED.
+
+#### Iteration 5 (default), fixed in 0aabc83969 and on the base (projfind-9761 review 11)
+- [WARNING] a path through links via another protected place read a folder with no .git as "remote not read" --> FIXED.
+- [NIT] the plan stated a cautious choice as a macOS rule --> FIXED.
+- Base: remote text, link chains, network mounts --> FIXED there.
+
+#### Iteration 6 (sonnet), fixed on the base (projfind-9761 review 12)
+- [BLOCKER] a found path could start its own line in the find answer --> FIXED there.
+- [WARNING] history and walk roots on another computer were touched --> FIXED there.
+
+#### Iteration 7 (default), fixed in c054c45f28 and on the base (projfind-9761 review 13)
+- [WARNING] a project on another computer read as a git checkout --> FIXED: detect says offMachine; the note says so.
+- [WARNING] off a Mac, skipped Documents was silent --> FIXED there.
+
+#### Iteration 8 (sonnet), fixed on the base (projfind-9761 review 14)
+- [WARNING] the Mac find sent the person's board token for a token-only agent --> FIXED there.
+
+Each fix has a test, and each guard's removal was run and goes red.
+
+### Left for a follow-up card (NITs)
+- [NIT] U+2028 and U+2029 pass the note and find text (the Mac CLI prints line by line, so no line is forged there).
+- [NIT] a name of only tabs answers differently on Mac (exit 1) and Windows (usage, exit 2).
+- [NIT] historyDirs does not check leadsOffMachine on a config root's projects folder (the root comes from env or home).
