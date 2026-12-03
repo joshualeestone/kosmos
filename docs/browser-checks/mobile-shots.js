@@ -465,7 +465,15 @@ async function gemSwitch9809(page, stage) {
     if (stage === 'armed') return;
     await page.waitForTimeout(900);   // the second press counts only a moment after the first (the page's own gap)
     await btn.click();
-    await page.waitForFunction(() => /^Signing Antigravity out/.test((document.getElementById('acct-gemini-sub-code') || {}).textContent || ''), null, { timeout: 12000 });
+    try {
+      await page.waitForFunction(() => /^Signing Antigravity out/.test((document.getElementById('acct-gemini-sub-code') || {}).textContent || ''), null, { timeout: 12000 });
+    } catch (e) {
+      // Say what the page showed instead, so a failed shot names its cause.
+      const saw = await page.evaluate(() => { const t = (id) => { const el = document.getElementById(id); return el ? (el.hidden ? '(hidden) ' : '') + (el.textContent || '').trim().slice(0, 120) : '(none)'; };
+        const b = document.querySelector('#set-accounts [data-agy-row] [data-agy-switch]');
+        return 'modal ' + t('acct-add-modal').slice(0, 40) + ' | step ' + t('acct-gemini-sub-code') + ' | button ' + (b ? b.textContent : '(gone)'); });
+      throw new Error('the signing-out step did not show: ' + saw);
+    }
 }
 const at = async (page, qs) => {
   await page.goto(page.url().split('?')[0] + qs, { waitUntil: 'load' });
