@@ -239,6 +239,21 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
   // kosmos#9731 (option 1): a sign-in confirmed by email and phone asks once, with the device's own kind escaped.
   assert.equal(sayFull({ name: 'iPhone', code: 'QR-RX' }, null, esc, true, 'iPhone'), 'Your new iPhone signed in with your email and phone. Allow?');
   assert.equal(sayFull({ name: 'iPad', code: 'QR-RX' }, null, esc, true, 'device'), 'Your new device signed in with your email and phone. Allow?');
+  // Review 2: the page's own one-tap gate, run, not passed in.
+  const ot = JS.match(/const oneTap = (.+);\n/);
+  assert.ok(ot, 'oneTap moved; re-anchor');
+  const ac = JS.match(/function askComputerRow\(d\) \{ return (.+); \}/);
+  assert.ok(ac, 'askComputerRow moved; re-anchor');
+  const askComputerRowOf = new Function('d', 'return ' + ac[1] + ';');
+  const oneTapOf = (d, waitLine) => new Function('d', 'askComputerRow', 'waitLine', 'return ' + ot[1] + ';')(d, askComputerRowOf, waitLine || '');
+  const base = { device_id: 'p', name: 'iPhone', code: 'K7-4M', phone_confirmed: true };
+  assert.equal(oneTapOf(base), true, 'CONTROL: a marked phone row with a code is one tap');
+  for (const [what, d, wl] of [
+    ['no mark', { ...base, phone_confirmed: undefined }], ['a string mark', { ...base, phone_confirmed: 'true' }],
+    ['no code', { ...base, code: '' }], ['a computer joining', { ...base, joining_computer: 'mac' }],
+    ['a former computer', { ...base, code_wait: 'was_a_computer' }], ['a cloud machine', { ...base, cloud: true }],
+    ['a code check', { ...base, recheck: true }], ['a wait line', base, 'Working out the code'],
+  ]) assert.equal(oneTapOf(d, wl), false, what + ' took the one-tap card');
   // Review 1: the words are fixed, never the device's own name.
   const tk = JS.match(/const tapKind = (.+);\n/);
   assert.ok(tk, 'tapKind moved; re-anchor');
