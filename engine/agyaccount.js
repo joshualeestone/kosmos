@@ -90,4 +90,25 @@ function read() {
   return null;
 }
 
-module.exports = { read, fromToken, fromLog, setHomeForTests, LOGS_READ };
+/**
+ * Whether agy's NEWEST run signed in (its newest log names the account it authenticated as). Stricter than read(): one
+ * log only, so a run that did not sign in is never outvoted by an older one that did. engine/agyusage.js asks this
+ * before it starts a usage reading on a computer where agy keeps its sign-in in the keychain and so has no token file.
+ */
+function newestRunSignedIn() {
+  const dir = home();
+  if (!dir) return false;
+  try {
+    const logDir = path.join(dir, 'log');
+    let newest = null;
+    for (const n of fs.readdirSync(logDir)) {
+      if (!/^cli-.*\.log$/.test(n)) continue;
+      const f = path.join(logDir, n);
+      let at; try { at = fs.statSync(f).mtimeMs; } catch { continue; }
+      if (!newest || at > newest.at) newest = { f, at };
+    }
+    return !!(newest && fromLog(head(newest.f)));
+  } catch { return false; }
+}
+
+module.exports = { read, newestRunSignedIn, fromToken, fromLog, setHomeForTests, LOGS_READ };

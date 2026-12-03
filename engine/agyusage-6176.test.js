@@ -237,3 +237,24 @@ test('#6176 slice 4 review 6: an error printed with a clean exit stops the askin
     } finally { undo(); }
   }
 });
+
+test('#9809: a sign-in agy keeps in the keychain (no token file) still gets a usage reading, from its newest log', async () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const agyaccount = require('./agyaccount');
+  const home = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agyusage-9809-')), 'antigravity-cli');
+  fs.mkdirSync(path.join(home, 'log'), { recursive: true });
+  let runs = 0;
+  const undo = rig((bin, done) => { runs++; done(null, JSON.stringify(payload())); }, { token: path.join(home, 'antigravity-oauth-token') });   // a path with no file
+  agyaccount.setHomeForTests(home);
+  try {
+    assert.equal(agyusage.refresh(NOW), null, 'CONTROL: no token file and no log, and a run was started');
+    assert.equal(runs, 0);
+    fs.writeFileSync(path.join(home, 'log', 'cli-1.log'), 'I1203 09:53:15.768535       1 printmode.go:410] Print mode: not authenticated, trying silent auth\n');
+    assert.equal(agyusage.refresh(NOW), null, 'a newest run that did not sign in started a reading');
+    fs.writeFileSync(path.join(home, 'log', 'cli-1.log'), 'I1203 09:53:15.784663       1 server_oauth.go:226] OAuth: authenticated successfully as someone@example.com\n');
+    const p = agyusage.refresh(NOW);
+    assert.ok(p, 'a keychain sign-in got no usage reading');
+    assert.equal((await p).windows[0].usedPct, 75);
+    assert.equal(runs, 1);
+  } finally { agyaccount.setHomeForTests(null); undo(); }
+});
