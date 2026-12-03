@@ -59,26 +59,15 @@ function protectedDirs(home, platform) {
     .concat(['/volumes/']);
 }
 function isProtected(dir, prot) {
-  const d = String(dir).toLowerCase().replace(/\/+$/, '') + '/';
-  return prot.some((p) => d.startsWith(p));
+  // NFC on both sides (review 7): a link's text may spell the same home folder decomposed.
+  const d = String(dir).normalize('NFC').toLowerCase().replace(/\/+$/, '') + '/';
+  return prot.some((p) => d.startsWith(p.normalize('NFC')));
 }
 const NOT_LOOKED_IN = ['Desktop', 'Documents', 'Downloads'];
 /* Windows's own per-user data: thousands of folders an app made, never a project, which would use up the walk before it
    reached the clone folders (kosmos#9761 review 5). discover.js's skip list is the Mac's. */
 const WIN_SKIP = new Set(['appdata']);
 
-/* Whether a path of any kind (a file, a folder, a gitdir named in a .git file) leads into a protected place, worked
-   out as placeOf does: one component at a time, from each link's own text, comparing before touching. A missing
-   component leads nowhere (false). */
-/* A path's root and the components below it (kosmos#9761 review 7). Split from the root, not on the separator: on
-   Windows, C:\Users\a split on \ keeps "C:" as a component, and joining it to the root C:\ gave C:\C:, which lstat
-   never finds, so every folder read as missing and find offered only Kosmos projects. A UNC share's root
-   (\\host\share\) is one root the same way. `pm` is the path module, so a test can give path.win32. */
-function rootAndParts(p, pm = path) {
-  const full = pm.resolve(p);
-  const root = pm.parse(full).root;
-  return { root, parts: pm.relative(root, full).split(pm.sep).filter(Boolean) };
-}
 /* A refuse for projectfolder: one walk that stops at another computer or at a protected place, whichever comes first,
    touching neither (kosmos#9771 review 5). `stopAt` lets projectfolder make that one walk itself and say which. */
 function refuserFor(prot) {
@@ -114,8 +103,6 @@ async function historyDirs(configRoots, deadline, bounded, prot) {
   const seenRoots = new Set();
   let n = 0;
   for (const root of configRoots) {
-    /* Another computer first (kosmos#9771 review 1): the Mac privacy check walks a link's target with lstat, which on a
-       mounted /net would already reach the other host. */
     // One walk (review 5): a config root linked into iCloud Drive or to another computer is not opened.
     if (leadsProtected(path.join(root, 'projects'), prot)) continue;
     let real;
@@ -421,4 +408,4 @@ function createNote(r) {
   return lines.map((l) => l.replace(/["\\]/g, "'").replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, ' ')).join('\n');
 }
 
-module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, refuserFor, placeOf, detectForCreate, createNote };
+module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, protectedDirs, isProtected, refuserFor, placeOf, detectForCreate, createNote };
