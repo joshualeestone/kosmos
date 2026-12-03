@@ -238,7 +238,7 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
     ['no mark', { ...base, phone_confirmed: undefined }], ['a string mark', { ...base, phone_confirmed: 'true' }],
     ['no code', { ...base, code: '' }], ['a computer joining', { ...base, joining_computer: 'mac' }],
     ['a former computer', { ...base, code_wait: 'was_a_computer' }], ['a cloud machine', { ...base, cloud: true }],
-    ['a code check', { ...base, recheck: true }], ['a wait line', base, 'Working out the code'],
+    ['a code check', { ...base, recheck: true }], ['a device already turned away', { ...base, denied_at: 1756000000 }], ['a wait line', base, 'Working out the code'],
   ]) assert.equal(oneTapOf(d, wl), false, what + ' took the one-tap card');
   // Review 3: on a one-tap card any refusal that names a code is replaced, whether a tunnel tag or a sentence.
   const ew = JS.match(/: oneTap && \((.+)\) \? \(holdAllow\n\s*\? '([^']+)'\n\s*: '([^']+)'\)/);

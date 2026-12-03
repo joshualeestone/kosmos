@@ -11,7 +11,7 @@ is NOT built. Design: kosmos#9731 comment 7368811835.
   shown_code is read only by the remote-Allow stale-sheet guard (server.js remoteAllowCheck), which stays, worded for
   a card with no code (allow_code_changed / allow_no_code keep their codes, new sentences).
 - Without the mark (an older tunnel or Kosmos+, an email-only or authenticator sign-in) the card is today's.
-- A computer joining, a former computer (code_wait), a code check and a cloud machine never take the one-tap card,
+- A device already turned away (denied_at, review 7), a computer joining, a former computer (code_wait), a code check and a cloud machine never take the one-tap card,
   whatever the row says. The sentence uses fixed words (iPhone / browser / device), never the device's own name.
 
 ## Pieces

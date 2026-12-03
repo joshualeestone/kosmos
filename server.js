@@ -6578,7 +6578,9 @@ const REMOTE_STEP_UP_STARTING = Object.freeze({
      only another of the account's computers can mint) and on the second step typed on this page.
    - never the device being allowed (a waiting device has no session to ask with; this is the second lock).
    - a phone or browser row must carry a code, and shown_code must equal it. This guards a stale sheet only (the page
-     sends the code from the same list read here); the real check is the person comparing it with the new device. A
+     sends the code from the same list read here); the real check is the person comparing it with the new device, except
+     on a one-tap row (phone_confirmed, kosmos#9731), which has no eye check and where this guard only catches a stale
+     sheet. A
      joining computer is checked by the code the person typed (deviceAllow, and the tunnel's pairing check), and a cloud
      machine has no code by design.
    - not on a board the person put their own reverse proxy in front of (AGENT_WORKFORCE_ALLOWED_HOSTS): there a forwarded
