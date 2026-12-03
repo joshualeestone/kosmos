@@ -280,6 +280,15 @@ test('#3568/#3998: POST /api/antigravity/signin and /install answer through the 
       assert.equal(x.status, 200);
       assert.equal(json(await req('/api/antigravity/signin')).state, 'stopped');
       assert.equal((await req('/api/antigravity/signin/nowhere', { method: 'POST' })).status, 404);
+      // #9809: /switch is the same start, marked as one that signs the earlier account out first; a plain start is not.
+      assert.equal(json(o2).switching, undefined, 'CONTROL: a plain sign-in is not a switch');
+      const w1 = await req('/api/antigravity/signin/switch', { method: 'POST' });
+      assert.equal(w1.status, 200, w1.body);
+      assert.equal(json(w1).switching, true, 'Use a different account did not start as a switch');
+      assert.equal(json(w1).state, 'starting');
+      assert.notEqual(json(w1).id, id, 'the switch did not start a sign-in of its own');
+      assert.equal((await req('/api/antigravity/signin/switch')).status, 405, 'a GET on switch did something');
+      assert.equal((await stopAs(json(w1).id)).status, 200);
     } finally { signin.resetForTests(); }
     // CONTROL: a failed install is a 400 with its reason, not a 200.
     fs.rmSync(bin, { force: true });
