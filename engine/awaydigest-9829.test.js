@@ -1,0 +1,24 @@
+'use strict';
+/* kosmos#9829 item 2: kosmos away's sentence when it has no window says which of three things is true.
+   node --test engine/awaydigest-9829.test.js */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const away = require('./awaydigest');
+
+const now = Date.parse('2026-12-03T21:00:00Z');
+const M = 60000;
+
+test('kosmos#9829: no report at all, reports with no session start, and reports only from this session read differently', () => {
+  assert.equal(away.noWindowText([]), 'Kosmos has no earlier report from you, so it cannot tell when you were last running.');
+  assert.equal(away.noWindowText(null), 'Kosmos has no earlier report from you, so it cannot tell when you were last running.');
+  assert.match(away.noWindowText([{ state: 'working', at: now - 5 * M, by: 'agent' }]), /^Kosmos has reports from you, but none that marks when this session began/);
+  const mine = [{ state: 'started', at: now - 30 * M, by: 'agent' }, { state: 'working', at: now - 5 * M, by: 'agent' }];
+  assert.equal(away.windowFrom(mine, { startup: false, nowMs: now }), null, 'CONTROL: this is the no-window case');
+  assert.equal(away.noWindowText(mine), 'Kosmos has no report from you from before this session began (2026-12-03T20:30:00Z), so it cannot tell when you were last running. Your reports since then are what kosmos report show lists.');
+});
+
+test('kosmos#9829: the newest start is the one named, and a person\'s clear is not the agent being heard from', () => {
+  const rows = [{ state: 'started', at: now - 90 * M }, { state: 'started', at: now - 30 * M }, { state: 'working', at: now - 5 * M }];
+  assert.match(away.noWindowText(rows), /\(2026-12-03T20:30:00Z\)/);
+  assert.equal(away.noWindowText([{ state: 'idle', at: now - M, by: 'operator' }]), 'Kosmos has no earlier report from you, so it cannot tell when you were last running.', 'a clear by the person counted as a report from the agent');
+});

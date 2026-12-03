@@ -64,6 +64,21 @@ function windowFrom(history, { startup, nowMs }) {
   return null;
 }
 
+/* kosmos#9829 item 2: what `kosmos away` says when windowFrom found no window, by which of three things is true. It
+   used to say "no earlier report" in all three, which read as false to an agent whose `kosmos report show` showed a
+   report from minutes before: the record is the same one; what was missing was a report from BEFORE this session.
+   history: as windowFrom takes it (oldest first). A person's clear is not the agent being heard from, as there. */
+function noWindowText(history) {
+  const rows = Array.isArray(history) ? history.filter((r) => r && Number.isFinite(r.at) && r.by !== 'operator') : [];
+  const tail = ', so it cannot tell when you were last running.';
+  if (!rows.length) return 'Kosmos has no earlier report from you' + tail;
+  let began = NaN;
+  for (const r of rows) if (r.state === 'started') began = r.at;
+  if (!Number.isFinite(began)) return 'Kosmos has reports from you, but none that marks when this session began' + tail;
+  return 'Kosmos has no report from you from before this session began (' + isoSecond(began) + ')' + tail
+    + ' Your reports since then are what kosmos report show lists.';
+}
+
 /* kosmos#8634: a wait the agent reported before it went down. A new run's `started` replaces a deliberate wait on the
    board by design (#1058: only a real startup does; a compaction or a resume keeps it), and the startup turn then reads
    "working", then idle, so nothing on the board says the agent is still waiting. Nothing told the agent so either.
@@ -319,4 +334,4 @@ function hookJson(digest, wait, opts) {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } });
 }
 
-module.exports = { build, windowFrom, lastWait, lastWaitRow, openWorkText, OPEN_SHOWN, sessionAfter, sessionsSinceWait, REMIND_SESSIONS, waitText, contextText, hookJson, MAX_WINDOW_MS, SHOWN, MAX_ROOMS, MAX_SENDERS, INBOX_LIMIT };
+module.exports = { build, windowFrom, noWindowText, lastWait, lastWaitRow, openWorkText, OPEN_SHOWN, sessionAfter, sessionsSinceWait, REMIND_SESSIONS, waitText, contextText, hookJson, MAX_WINDOW_MS, SHOWN, MAX_ROOMS, MAX_SENDERS, INBOX_LIMIT };
