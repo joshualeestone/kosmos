@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: findleft-9771
-diff_hash: 3395bf9801b28084b5126c7e2f68304345451a52a6b489cc6493d174fc3f44c5
+diff_hash: b65ac05356da921c1dddd0f68843de178d3349d56675ce217f9f11d3e4572e5f
 validation: pending (related tests queued on 154f40966d; the full Mortals validation follows on the pushed head)
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
 timestamp: 2026-12-03T14:21:31Z
@@ -59,3 +59,10 @@ branches (drive-relative and root-relative link text) are reasoned, not run: the
 A clean rebase after the 0.8.43 hold lifted: no conflicts, and `git diff --stat` against main is identical before and after
 (same files, same insertions and deletions). Only the diff's index lines changed, so the hash moved from b73d7d938ea6 to 3395bf9801b2.
 The reviewed content is unchanged; no new review round.
+
+### Added after review (Windows CI, run 47125807527)
+Windows shard 3 failed four tests in server.project-find-9761.test.js on this stack. Fixed: the projfind-9761 and projcreate-9761 fixes below it, rebased in; one conflict (review 3's offMachine field beside the typed .git link) kept both sides.
+One blind review (Sonnet) of the fixes: 0 BLOCKER, 1 WARNING, 0 CONVENTION, 3 NIT. The WARNING: the share-link test died
+at its first line on Windows, so its later assertions have never run there; the Windows job on this push is the proof.
+Two NITs fixed (the backslash pin, the recorder's control and host name); one kept (a second lstat walk on create).
+The test file passes on the Mac (projfind 32, projcreate 40, findleft 55). diff_hash recomputed.
