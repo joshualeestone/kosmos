@@ -316,4 +316,126 @@ class BoardAllowTest {
         l.run()
         assertTrue(l.state.value.refused)
     }
+
+    @Test fun aSkippedComputerStuckInACallNeverHoldsUpTheNext() = runBlocking {
+        // Mini's gate takes its time answering; Skip, pressed on another thread, moves to Studio at once.
+        val release = java.util.concurrent.CountDownLatch(1)
+        val w = World(macsOf(
+            mapOf("name" to "Mini", "address" to "mini.kosmosplus.com"),
+            mapOf("name" to "Studio", "address" to "studio.kosmosplus.com"),
+        ))
+        w.sessions["studio.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
+        val net = io.kosmos.app.board.BoardNet { r ->
+            if (r.url.startsWith("https://mini.") && r.url.endsWith("/_kosmos/session")) {
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                BoardReply(403, mapOf("pending" to true, "code" to "LATE"))
+            } else w.send(r)
+        }
+        val l = AllowList(net = net, coordinator = coordinator, session = "kst1", key = { null }, remembered = null,
+            onLetIn = { _, _ -> }, sleep = { yield() })
+        val run = launch(kotlinx.coroutines.Dispatchers.IO) { l.run() }
+        while (l.state.value.asking != "mini.kosmosplus.com") kotlinx.coroutines.delay(5)
+        kotlinx.coroutines.delay(50)
+        Thread { l.skip("mini.kosmosplus.com") }.apply { start(); join() }
+        while (l.state.value.rows.getOrNull(1)?.state != AllowState.ALLOWED) kotlinx.coroutines.delay(5)
+        assertEquals("Studio was asked while Mini's call was still open", AllowState.SKIPPED, l.state.value.rows[0].state)
+        release.countDown()
+        run.join()
+        assertEquals(listOf(AllowState.SKIPPED, AllowState.ALLOWED), l.state.value.rows.map { it.state })
+        assertFalse("a skipped computer's late code never shows", l.state.value.code == "LATE")
+    }
+
+    @Test fun skipBeforeTheAskStartsStillSkips() = runBlocking {
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"), mapOf("name" to "B", "address" to "b.kosmosplus.com")))
+        w.sessions["a.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(403, mapOf("pending" to true))))
+        w.sessions["b.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
+        val l = list(w)
+        val run = launch { l.run() }
+        while (l.state.value.rows.firstOrNull()?.state != AllowState.ASKING) yield()
+        l.skip("a.kosmosplus.com")
+        run.join()
+        assertEquals(listOf(AllowState.SKIPPED, AllowState.ALLOWED), l.state.value.rows.map { it.state })
+        assertTrue("A is not knocked on for long after its skip", (w.knocks["a.kosmosplus.com"] ?: 0) <= 2)
+    }
+
+    @Test fun anOfflineComputerThatWakesIsAsked() = runBlocking {
+        val w = World(macsOf(
+            mapOf("name" to "A", "address" to "a.kosmosplus.com"),
+            mapOf("name" to "B", "address" to "b.kosmosplus.com", "not_connected" to true),
+        ))
+        w.sessions["a.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(403, mapOf("denied" to true))))
+        w.sessions["b.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
+        var reads = 0
+        val net = io.kosmos.app.board.BoardNet { r ->
+            if (r.url.endsWith("/v1/account/macs") && ++reads == 2) {
+                w.macs = macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"), mapOf("name" to "B", "address" to "b.kosmosplus.com"))
+            }
+            w.send(r)
+        }
+        val l = AllowList(net = net, coordinator = coordinator, session = "kst1", key = { null }, remembered = null,
+            onLetIn = { _, _ -> }, sleep = { yield() })
+        l.run()
+        assertEquals(listOf(AllowState.SAID_NO, AllowState.ALLOWED), l.state.value.rows.map { it.state })
+    }
+
+    @Test fun askAgainKeepsTheAllowedAndAsksTheRest() = runBlocking {
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"), mapOf("name" to "B", "address" to "b.kosmosplus.com")))
+        w.sessions["b.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
+        val start = listOf(Board.AllowRow("A", "a.kosmosplus.com", AllowState.ALLOWED), Board.AllowRow("B", "b.kosmosplus.com", AllowState.ASKING))
+        val l = AllowList(net = { w.send(it) }, coordinator = coordinator, session = "kst1", key = { null }, remembered = null,
+            onLetIn = { _, _ -> }, sleep = { yield() }, start = start)
+        assertEquals("shown at once, none left asking", listOf(AllowState.ALLOWED, AllowState.WAITING), l.state.value.rows.map { it.state })
+        l.run(mapOf("a.kosmosplus.com" to AllowState.ALLOWED))
+        assertNull("the allowed one is not asked again", w.knocks["a.kosmosplus.com"])
+        assertEquals(listOf(AllowState.ALLOWED, AllowState.ALLOWED), l.state.value.rows.map { it.state })
+    }
+
+    @Test fun busyAndResignCountAsMisses() = runBlocking {
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"), mapOf("name" to "B", "address" to "b.kosmosplus.com")))
+        w.sessions["a.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(503, mapOf("retry" to true))))
+        w.sessions["b.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(429, mapOf("because" to "busy"))))
+        val l = list(w)
+        l.run()
+        assertEquals(3, w.knocks["a.kosmosplus.com"])
+        assertEquals("held is not answering, asked once", 1, w.knocks["b.kosmosplus.com"])
+        assertEquals(listOf(AllowState.NOT_ANSWERING, AllowState.NOT_ANSWERING), l.state.value.rows.map { it.state })
+    }
+
+    @Test fun aSignedProofIsSent() = runBlocking {
+        val k = SoftKey()
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com")))
+        val sent = mutableListOf<Map<String, Any>?>()
+        val net = io.kosmos.app.board.BoardNet { r ->
+            when {
+                r.url.endsWith("/_kosmos/nonce") -> BoardReply(200, mapOf("nonce" to "n1"))
+                r.url.endsWith("/_kosmos/session") -> { sent.add(r.body); BoardReply(200, null) }
+                else -> w.send(r)
+            }
+        }
+        val l = AllowList(net = net, coordinator = coordinator, session = "kst1", key = { k }, remembered = null,
+            onLetIn = { _, _ -> }, sleep = { yield() })
+        l.run()
+        val b = sent.single()!!
+        assertEquals("n1", b["nonce"])
+        assertEquals(SignIn.base64url(k.spki), b["key"])
+        val tokenHash = SignIn.base64url(MessageDigest.getInstance("SHA-256").digest("hand".toByteArray()))
+        assertTrue(verifies(k.spki, SignIn.fromBase64url(b["sig"] as String)!!, "kosmos-gate-v2\na.kosmosplus.com\nn1\n$tokenHash\n${k.id}"))
+    }
+
+    @Test fun answersSurviveARecreation() {
+        val rows = listOf(
+            Board.AllowRow("Mini", "mini.kosmosplus.com", AllowState.ALLOWED),
+            Board.AllowRow("Stu\tdio", "studio.kosmosplus.com", AllowState.ASKING),
+            Board.AllowRow("Attic", "attic.kosmosplus.com", AllowState.SAID_NO),
+            Board.AllowRow("Den", "den.kosmosplus.com", AllowState.NOT_ANSWERING),
+        )
+        val (back, keep) = io.kosmos.app.signin.NativeSignIn.restoreAllowAnswers(io.kosmos.app.signin.NativeSignIn.saveAllowAnswers(rows))
+        assertEquals(listOf("Mini", "Stu dio", "Attic", "Den"), back.map { it.name })
+        assertEquals("a resumed list keeps allowed and said no, asks the rest",
+            mapOf("mini.kosmosplus.com" to AllowState.ALLOWED, "attic.kosmosplus.com" to AllowState.SAID_NO), keep)
+        val again = io.kosmos.app.signin.NativeSignIn.saveAllowAnswers(rows, keepOnly = setOf("mini.kosmosplus.com"))
+        assertEquals(mapOf("mini.kosmosplus.com" to AllowState.ALLOWED), io.kosmos.app.signin.NativeSignIn.restoreAllowAnswers(again).second)
+        assertTrue(io.kosmos.app.signin.NativeSignIn.restoreAllowAnswers("garbage").first.isEmpty())
+        assertTrue(io.kosmos.app.signin.NativeSignIn.restoreAllowAnswers("").first.isEmpty())
+    }
 }

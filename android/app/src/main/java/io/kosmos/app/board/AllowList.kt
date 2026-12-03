@@ -8,6 +8,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -21,6 +23,10 @@ import kotlin.math.pow
  *
  * Every network call goes through [net] (blocking; the caller's [run] scope must be on an IO dispatcher), and every wait
  * through [sleep], so the JVM tests script each computer's answers and skip the waits.
+ *
+ * One instance is one run: Ask again, or a run after the activity is recreated, makes a new one with [start] (the rows as
+ * they stood) and the answers it [keep]s, so nothing of an old run can write into the new one (the iPhone's allowToken).
+ * Every change to the state is an atomic update, because Skip arrives on the main thread while the run writes on IO.
  */
 class AllowList(
     private val net: BoardNet,
@@ -30,6 +36,7 @@ class AllowList(
     private val remembered: String?,
     private val onLetIn: (macUrl: String, cookie: String) -> Unit,
     private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+    start: List<Board.AllowRow> = emptyList(),
 ) {
     data class State(
         val rows: List<Board.AllowRow> = emptyList(),
@@ -42,17 +49,24 @@ class AllowList(
         val refused: Boolean = false,
     )
 
-    private val _state = MutableStateFlow(State())
+    // The list stays on screen while it is read again (the iPhone's startList): the rows as they stood, none asking.
+    private val _state = MutableStateFlow(State(rows = start.map { if (it.state == AllowState.ASKING) it.copy(state = AllowState.WAITING) else it }))
     val state: StateFlow<State> = _state
 
-    private var askJob: Job? = null
+    @Volatile private var askJob: Pair<String, Job>? = null
     private val coordinatorHost = coordinator.removePrefix("https://").substringBefore('/').lowercase()
 
-    /** Skip the computer being asked (or one still waiting): left for later, and the next is asked. */
+    /**
+     * Skip the computer being asked (or one still waiting): left for later, and the next is asked at once. The ask in
+     * flight is cancelled; one still inside a network call ends when the call returns, and its answer is dropped (a late
+     * allow excepted: that computer did allow).
+     */
     fun skip(address: String) {
-        _state.value = _state.value.copy(rows = Board.settle(_state.value.rows, address, AllowState.SKIPPED))
-        if (_state.value.asking == address) askJob?.cancel()
+        _state.update { it.copy(rows = Board.settle(it.rows, address, AllowState.SKIPPED)) }
+        askJob?.let { (a, job) -> if (a == address) job.cancel() }
     }
+
+    private fun rowState(address: String) = _state.value.rows.firstOrNull { it.address == address }?.state
 
     /** The answers Ask again keeps: an allow, and a cloud computer's sign-in-again, which asking cannot cure. */
     fun againKeeps(): Map<String, AllowState> = _state.value.rows
@@ -86,7 +100,8 @@ class AllowList(
         }
         _state.value = State(rows = rows.map { r -> keep[r.address]?.let { r.copy(state = it) } ?: r })
         var looks = 0
-        while (true) {
+        coroutineScope {
+          while (true) {
             while (currentCoroutineContext().isActive) {
                 val i = Board.nextToAsk(_state.value.rows) ?: break
                 val row = _state.value.rows[i]
@@ -97,38 +112,41 @@ class AllowList(
                     settle(row.address, AllowState.NOT_ANSWERING)
                     continue
                 }
-                settle(row.address, AllowState.ASKING)
-                _state.value = _state.value.copy(asking = row.address)
-                var outcome: Pair<Boolean, AllowState> = false to AllowState.NOT_ANSWERING
-                coroutineScope {
-                    val job = launch { outcome = ask(mac, url) }
-                    askJob = job
-                    job.join()
+                // Marked asking and its job recorded before it starts, so a Skip from now on always reaches it. The run
+                // waits for the ROW to settle, not for the job: a skipped computer stuck in a network call never holds up
+                // the next one. The job settles its own row (a late answer for a skipped row is dropped by settle).
+                _state.update { it.copy(rows = Board.settle(it.rows, row.address, AllowState.ASKING), asking = row.address, code = null) }
+                val job = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                    val (allowed, ended) = ask(mac, url)
+                    settle(row.address, if (allowed) AllowState.ALLOWED else ended)
                 }
+                askJob = row.address to job
+                job.start()
+                if (rowState(row.address) != AllowState.ASKING) job.cancel()   // skipped before the job was recorded
+                state.first { s -> s.rows.firstOrNull { it.address == row.address }?.state != AllowState.ASKING }
                 askJob = null
-                _state.value = _state.value.copy(asking = null, code = null)
-                val (allowed, ended) = outcome
-                settle(row.address, if (allowed) AllowState.ALLOWED else ended)
+                _state.update { if (it.asking == row.address) it.copy(asking = null, code = null) else it }
             }
-            if (!currentCoroutineContext().isActive) return
+            if (!currentCoroutineContext().isActive) return@coroutineScope
             // None allowed yet and one was offline: while the screen is up the list is read again, and a computer that
             // has come online is asked.
             val rowsNow = _state.value.rows
-            if (rowsNow.any { it.state == AllowState.ALLOWED } || rowsNow.none { it.state == AllowState.OFFLINE }) return
+            if (rowsNow.any { it.state == AllowState.ALLOWED } || rowsNow.none { it.state == AllowState.OFFLINE }) return@coroutineScope
             sleep(backoff(looks++))
-            if (!currentCoroutineContext().isActive) return
+            if (!currentCoroutineContext().isActive) return@coroutineScope
             val again = net.send(BoardRequests.macs(coordinator, session))
             val now = again.takeIf { it.status in 200..299 }?.let { Board.parseMacs(it.body) } ?: continue
             reachable = Board.reachableMacs(now, coordinatorHost)
             val woke = reachable.filter { it.connected && it.usable }.map { it.address }.toSet()
-            _state.value = _state.value.copy(rows = _state.value.rows.map { r ->
+            _state.update { s -> s.copy(rows = s.rows.map { r ->
                 if (r.state == AllowState.OFFLINE && r.address in woke) r.copy(state = AllowState.WAITING) else r
-            })
+            }) }
+          }
         }
     }
 
     private fun settle(address: String, state: AllowState) {
-        _state.value = _state.value.copy(rows = Board.settle(_state.value.rows, address, state))
+        _state.update { it.copy(rows = Board.settle(it.rows, address, state)) }
     }
 
     private fun readable(r: BoardReply) = r.status in 200..299 && Board.parseMacs(r.body) != null
@@ -177,7 +195,7 @@ class AllowList(
         var misses = 0
         var resigned = 0
         try {
-            while (currentCoroutineContext().isActive) {
+            while (currentCoroutineContext().isActive && rowState(mac.address) == AllowState.ASKING) {
                 val proof = when (val p = proof(url, host, token!!, k)) {
                     is Proof.Signed -> p.proof
                     Proof.Unproven -> null
@@ -203,7 +221,8 @@ class AllowList(
                     is Board.SessionAnswer.Pending -> {
                         waiting = true
                         fresh = 0
-                        _state.value = _state.value.copy(code = answer.code ?: _state.value.code)
+                        // Only while this computer is the one asked: a skipped one's code never shows over the next.
+                        _state.update { s -> if (s.asking == mac.address && answer.code != null) s.copy(code = answer.code) else s }
                         sleep(3_000)
                     }
                     Board.SessionAnswer.Retry -> sleep(3_000)
