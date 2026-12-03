@@ -288,11 +288,11 @@ test('#3998: Settings ends a signed-in Gemini subscription on the gold connected
   assert.equal(f.successes.length, 1, 'no success shown');
   /* kosmos#9809 (Josh, 12-03: he was never asked for an account and took that for a failure): a yes on the row's
      first check means the computer was signed in before he pressed anything, and the box says so. */
-  assert.equal(f.successes[0][1], 'BOX:Gemini is connected|This computer was already signed in to Antigravity, so Google did not ask you to sign in. Antigravity answered Kosmos just now, so it is working.');
+  assert.equal(f.successes[0][1], 'BOX:Gemini is connected|This computer was already signed in to Antigravity, so Google did not ask you to sign in. Antigravity answered Kosmos just now, so it is working. To use another Google account, close this and press Use a different account on its row.');
   // With the address the board's row names, it says which account.
   const named = agyFlow({ '/api/antigravity/check': [{ installed: true, signedIn: true }] }, { accounts: [{ authMode: 'subscription', email: 'other@example.com' }, { authMode: 'antigravity', email: 'someone@example.com' }] });
   await named.ACCT_AGY_SUB.start();
-  assert.equal(named.successes[0][1], 'BOX:Gemini is connected|This computer was already signed in to Antigravity as someone@example.com, so Google did not ask you to sign in. Antigravity answered Kosmos just now, so it is working.');
+  assert.equal(named.successes[0][1], 'BOX:Gemini is connected|This computer was already signed in to Antigravity as someone@example.com, so Google did not ask you to sign in. Antigravity answered Kosmos just now, so it is working. To use another Google account, close this and press Use a different account on its row.');
   // CONTROL: a yes that took a second check (the person did something in between) is not "already".
   const later = agyFlow({ '/api/antigravity/check': [{ installed: true, signedIn: null, because: 'may need signing in' }, { installed: true, signedIn: true }] }, { accounts: [{ authMode: 'antigravity', email: 'someone@example.com' }] });
   await later.ACCT_AGY_SUB.start();
@@ -708,4 +708,54 @@ test('#4960 round 3: a link Kosmos would not open is plain words, without "(open
     assert.equal(vh.hidden, true, '"(opens in your browser)" stayed on words that open nothing');
     assert.equal(f.el('fr-gemini-sub-terms-privacy').attrs.href, 'https://policies.google.com/privacy', 'CONTROL: the accepted link is set');
   } finally { f.FR_AGY_SUB.leave(); }
+});
+
+/* kosmos#9809: Use a different account. Antigravity signs out the moment it is told to and asks nothing (measured
+   12-03 on an isolated copy), so the page asks first and the step then starts at the switch address, once. */
+test('kosmos#9809: a step told to switch starts at the switch address once, says it is signing out, and a later press is the plain sign-in', async () => {
+  const f = agyFlow({
+    'POST /api/antigravity/signin/switch': [{ ok: true, id: 'a1b2c3d4e5f60718', state: 'starting', switching: true }],
+    'POST /api/antigravity/signin': [{ ok: true, id: 'b1b2c3d4e5f60718', state: 'starting' }],
+    'GET /api/antigravity/signin': [{ id: 'a1b2c3d4e5f60718', state: 'signing-out', switching: true }, { id: 'a1b2c3d4e5f60718', state: 'signing-out', switching: true },
+      { id: 'a1b2c3d4e5f60718', state: 'failed', because: 'the sign-in was not finished, so Kosmos stopped it' }],
+  });
+  const d = f.ACCT_AGY_SUB;
+  d.next = 'open'; d.switching = true;
+  const say = () => f.el('acct-gemini-sub-code').textContent;
+  let sawSigningOut = false, spinWhileSigningOut = null;
+  const started = d.start();
+  await started;
+  await f.settle(() => { if (/^Signing Antigravity out of its Google account/.test(say())) { sawSigningOut = true; spinWhileSigningOut = f.el('acct-gemini-sub-spin').hidden === false; } return /stopped it/.test(say()); });
+  assert.deepEqual(f.posts.filter((x) => /signin(\/switch)?$/.test(x) && x !== '/api/antigravity/signin').concat(f.posts.filter((x) => x === '/api/antigravity/signin/switch').length), ['/api/antigravity/signin/switch', 1], 'the switch address was not asked exactly once');
+  assert.equal(sawSigningOut, true, 'the step never said Antigravity was being signed out');
+  assert.equal(spinWhileSigningOut, true, 'signing out showed no progress mark (there is nothing for the person to press)');
+  assert.equal(f.el('acct-gemini-sub-paste-row').hidden, true, 'the code box showed while signing out');
+  assert.equal(d.switching, false, 'the switch outlived its one start');
+  // The next press from this step (Sign in with Google after a stop) is the plain sign-in: nothing is signed out twice.
+  const before = f.posts.length;
+  d.next = 'open';
+  await d.start();
+  const after = f.posts.slice(before).filter((x) => f.bodies.every(() => true) && /\/api\/antigravity\/signin(\/switch)?$/.test(x));
+  assert.ok(!f.posts.slice(before).includes('/api/antigravity/signin/switch'), 'a second press signed out again');
+  assert.ok(after.includes('/api/antigravity/signin'), 'CONTROL: the second press started a plain sign-in');
+  d.leave();
+});
+
+test('kosmos#9809: leaving the step drops a switch that never started, and a plain step never asks the switch address', async () => {
+  const f = agyFlow({ 'POST /api/antigravity/signin': [{ ok: true, id: 'b1b2c3d4e5f60718', state: 'starting' }], 'GET /api/antigravity/signin': [{ id: 'b1b2c3d4e5f60718', state: 'stopped' }] });
+  const d = f.ACCT_AGY_SUB;
+  d.switching = true;
+  d.leave();
+  assert.equal(d.switching, false, 'a closed dialog kept the switch for the next sign-in');
+  d.next = 'open';
+  await d.start();
+  assert.ok(!f.posts.includes('/api/antigravity/signin/switch'), 'a plain sign-in signed Antigravity out');
+  assert.ok(f.posts.includes('/api/antigravity/signin'), 'CONTROL: the plain sign-in started');
+  d.leave();
+});
+
+test('kosmos#9809: Sign in again passes no switch; only Use a different account does', () => {
+  assert.match(PAGE, /ACCT_AGY_SUB\.switching = switchAccount === true;/);
+  assert.match(PAGE, /btn\.addEventListener\('click', \(\) => \{ acctGeminiSignInAgain\(\)\.catch/, 'Sign in again passes an argument now');
+  assert.match(PAGE, /acctGeminiSignInAgain\(true\)\.catch/);
 });
