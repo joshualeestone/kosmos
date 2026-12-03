@@ -845,7 +845,7 @@ const resetStore = (state) => fs.writeFileSync(tipsStore.FILE(), JSON.stringify(
     await page.keyboard.press('Escape');
     // T32c: a window shorter than the card (a phone on its side). The words scroll inside the card, so the
     // whole card, its buttons included, still fits on screen.
-    // Touch from T32b carries through T32c to T32f on purpose (a phone on its side); it goes off before T32g, a desktop arm.
+    // Touch from T32b carries through T32c, T32d and T32f on purpose (a phone on its side); it goes off before T32g, a desktop arm.
     await page.setViewportSize({ width: 844, height: 300 });
     await page.waitForTimeout(300);
     await openRingTip(page);

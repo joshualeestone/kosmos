@@ -22,6 +22,14 @@ phone that opens with a mouse now tests a narrow desktop window and can still pa
   off before resizing back, so the page is never a touch tablet (TABLET_LAYOUT_MQ). `phoneAtIfChromium` for shared
   pages that also run WebKit: the WebKit pass stays a narrow mouse window and its result label says so.
 - Loops opening a desktop and a phone: `...(width <= 640 ? PHONE : {})` (640 px = 40rem).
+- Markers: `NARROW_MOUSE` (a narrow mouse window on purpose) and `WIDTH_ONLY` (a phone-width mouse arm whose rule reads
+  width alone, beside a touch arm), both defined in lib-phone.js.
+- render-update-toast's #5140 loop runs 320, 375 and 414 twice: as a narrow mouse window (the earlier review's case) and
+  as a phone (touch), with its own shot `update-toast-375-empty-touch.png`.
+- render-nomodel-8040's SHOTS block runs once, on the desktop pass, so its phone pass stays a phone.
+- render-phone-taps-5218 and render-task-taps-5200 drop `isMobile` (hasTouch only): both compare `scrollWidth` with
+  `innerWidth`, which `isMobile` makes unable to fail. The same class in about 20 other checks that already passed
+  `isMobile` is the follow-up card, not this branch.
 - Measured 2026-12-03 before relying on it: `hasTouch` alone matches the phone query on Chromium and WebKit. No
   `isMobile`: on Chromium it widens `innerWidth` to the content (a 600 px element on a 390 page reads 608), so a
   `scrollWidth > innerWidth` sideways-scroll check could never fail. CDP touch switches the media queries at once,
