@@ -57,12 +57,12 @@ improvement it gained would have died with the session that wrote it.
    `node tools/whats-new-pool.js build <V> --offline --out="$(mktemp)"`, whose highlights must equal the committed
    list's (if not, run the build on a branch and merge it); a non-zero exit stops the cut too, so fix the pool.
    A version that reached prod with no What's New at all (its `web/whats-new.json` missing, or for another version
-   with no `"also"` naming it) needs nothing by hand: when it is the very next version (and this checkout has that build's commit) `prod-check` lets it through,
-   and `build` records the version prod serves (kosmos#9779). When that build's commit cannot be read at all, or its file
-   names the version but today's rules reject it, `build` asks a person (its message says how, as it does for a version
-   in between and a Windows manifest it cannot use): on the Mac, `node
-   tools/whats-new-pool.js shown <version> --promoted --none` (or, if it did show, `--from-history --ref=<commit>`);
-   on Windows, by hand (`lastProdWin` and its Windows-only lines), since `shown` moves the Mac record. `icon` is one of `swarm`, `tasks`, `phone`,
+   with no `"also"` naming it) needs nothing by hand when it is the very next version and this checkout has that build's
+   commit: `prod-check` lets it through, and `build` records it (kosmos#9779). When it is further past, when that
+   build's commit cannot be read at all, or when its file names the version but today's rules reject it, `build` asks
+   a person and its message says how: on the Mac, `node tools/whats-new-pool.js shown <version> --promoted --none`
+   (or, if it did show, `--from-history --ref=<commit>`); on Windows, by hand (`lastProdWin` and its Windows-only
+   lines), since `shown` moves the Mac record. `icon` is one of `swarm`, `tasks`, `phone`,
    `list`, `chat`, `shield`, `spark`; a title of about 40 characters; one plain
    sentence for the line; no em dashes. A highlight about one platform carries
    `"platforms": ["mac"]` (or `["windows"]`) and shows only there (#5224). A title or

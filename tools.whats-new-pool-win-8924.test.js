@@ -227,7 +227,8 @@ test('#8924 review 3: a window for another version whose "also" lists the Window
   const p = prod({ win: '0.8.16', commit: h.cut });
   const pf = poolFile({ lastProd: '0.8.16', items: [item('W', 1, 'pending', { platforms: ['windows'] })] });
   const bare = prod({ win: '0.8.17', commit: h.cut });   // the file there names 0.8.15 and 0.8.16, not 0.8.17
-  const pf2 = poolFile({ lastProd: '0.8.16', items: [item('W', 1, 'pending', { platforms: ['windows'] })] });
+  const pf2 = poolFile({ lastProd: '0.8.16', lastProdWin: '0.8.16', items: [item('W', 1, 'pending', { platforms: ['windows'] })] });
+  const pf3 = poolFile({ lastProd: '0.8.16', items: [item('W', 1, 'pending', { platforms: ['windows'] })] });
   try {
     const r = tool.syncWithWinProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
     assert.equal(r.ok, true, r.because);
@@ -237,7 +238,13 @@ test('#8924 review 3: a window for another version whose "also" lists the Window
     assert.match(c.note, /Windows prod serves 0\.8\.17, which showed no What's New .*recorded with nothing marked/);
     assert.deepEqual(statuses(pf2.file), [['W', 'pending', null]], 'nothing it never showed may be retired');
     assert.equal(JSON.parse(fs.readFileSync(pf2.file, 'utf8')).lastProdWin, '0.8.17');
-  } finally { cleanup(h.dir, p.dir, pf.dir, bare.dir, pf2.dir); }
+    // kosmos#9779 review 10: only as the very next version; a pool with no Windows record refuses and names the hand step.
+    const before = fs.readFileSync(pf3.file, 'utf8');
+    const d = tool.syncWithWinProd(tool.readPool(pf3.file), pf3.file, bare.env, h.dir);
+    assert.equal(d.ok, false);
+    assert.match(d.because, /the pool records no Windows prod release.*set "lastProdWin": "0\.8\.17" by hand/);
+    assert.equal(fs.readFileSync(pf3.file, 'utf8'), before);
+  } finally { cleanup(h.dir, p.dir, pf.dir, bare.dir, pf2.dir, pf3.dir); }
 });
 
 test('#8924 review 3: the pointer\'s arch defaults to x64 when absent, and an arch that is not a plain word refuses', () => {

@@ -305,6 +305,14 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
   // Review 5: showedAt has just read this file and passed it, so only a git read failing in between lands here.
   if (!obj && showed === 'something') return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), and a git read of its What\'s New there failed just now: build again' };
   const before = pool.lastProd || null;
+  /* Review 10: a release that showed nothing is recorded by itself only as the very next version. Further past, a version
+     in between may have shown highlights, and recording this one first would leave `shown` refusing that one. */
+  if (showed === 'nothing' && !(before && nextPatch(before, served.version))) {
+    return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), which showed no What\'s New, but the pool records '
+      + (before || 'no prod release') + ', so a version in between may have reached prod and shown highlights. Record each one that did first,'
+      + ' oldest first (node tools/whats-new-pool.js shown <that version> --promoted --from-history --ref=<its commit>, or --none if it showed none),'
+      + ' then build again; if none did, node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none' };
+  }
   // kosmos#9779: a release that showed no What's New is recorded with nothing marked, by itself (it was a hand step).
   const r = showed === 'nothing'
     ? markShown(pool, served.version, { version: served.version, highlights: [] }, 'no What\'s New')
@@ -410,6 +418,13 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
       + ' ONLY if that Windows release cannot be read at all, set "lastProdWin": "' + served.version + '" in release/whats-new-pool.json by hand and commit it, and retire its Windows-only lines by hand (nothing else records a Windows release)' };
   }
   const before = pool.lastProdWin || null;
+  // Review 10: as on the Mac, a Windows release that showed nothing is recorded by itself only as the very next version.
+  if (showed === 'nothing' && !(before && nextPatch(before, served.version))) {
+    return { ok: false, because: 'Windows prod serves ' + served.version + ' (built from ' + served.commit + '), which showed no What\'s New, but the pool records '
+      + (before ? 'Windows prod ' + before : 'no Windows prod release') + ', so a Windows version in between may have shown Windows-only highlights.'
+      + ' Set the Windows-only lines each one showed to "status": "shown", "shownIn": "<that version>" in release/whats-new-pool.json by hand,'
+      + ' then set "lastProdWin": "' + served.version + '" by hand and commit it' };
+  }
   // kosmos#9779: a Windows release that showed no What's New moves lastProdWin with nothing marked, by itself.
   const r = markShownWin(pool, served.version, showed === 'nothing' ? { version: served.version, highlights: [] } : obj,
     showed === 'nothing' ? 'no What\'s New' : 'the What\'s New at ' + served.commit);
@@ -460,7 +475,7 @@ function prodCheck(pool, env = process.env, root = ROOT) {
   if (macCurrent) {
     // kosmos#8924: Windows prod too, read the same way: a Windows promote since the last build is a rebuild as well.
     const win = servedWinPointer(env);
-    if (!win.ok) { process.stderr.write(win.because + '\n'); return 4; }
+    if (!win.ok) { for (const n of notes) process.stdout.write(n + '\n'); process.stderr.write(win.because + '\n'); return 4; }
     let winPast = null;
     let winCurrent = !!pool.lastProdWin && newerFirst(win.version, pool.lastProdWin) >= 0;
     if (!winCurrent) {
