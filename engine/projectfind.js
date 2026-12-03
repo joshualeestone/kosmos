@@ -421,7 +421,9 @@ function createNote(r) {
       lines.push(`This folder has its own agent setup (${d.agentSetup.join(', ')}). Agents here should work with that setup, not replace it.`);
     }
   }
-  return lines.map((l) => l.replace(/["\\]/g, "'").replace(/[\u0000-\u001f\u007f]/g, ' ')).join('\n');
+  // Control characters (C0, DEL and C1), and bidi controls, become spaces: a remote from the folder's own .git/config
+  // must not add a line or a terminal escape, or reorder what a person reads.
+  return lines.map((l) => l.replace(/["\\]/g, "'").replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')).join('\n');
 }
 
 module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, placeOf, detectForCreate, createNote };
