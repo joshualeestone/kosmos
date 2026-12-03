@@ -342,7 +342,7 @@
     "authMode": "antigravity",
     "connection": {
      "badge": "signed_in_unverified",
-     "notConfirmedSince": 1795543200000
+     "checkedAt": "2026-11-24T18:00:00.000Z"
     }
    }
   },

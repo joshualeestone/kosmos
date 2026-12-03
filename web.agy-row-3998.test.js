@@ -111,31 +111,33 @@ test('kosmos#9796: every state of the row has Check now beside Sign in again and
   }
 });
 
-/* Check now's handler, run against one button and a stubbed board. `rowAfter` is the row a repaint draws: true for a
-   new button, false for no row (Antigravity gone). */
-function checkNow(answer, rowAfter = true) {
+/* Check now's handler, run against one button and a stubbed board. `rowAfter` is what a repaint draws: true for a
+   new button, false for no row (Antigravity gone). Focus starts on the page body, as it is once the pressed button
+   is disabled or replaced; `focusElsewhere` puts it on something else the person moved to meanwhile. */
+function checkNow(answer, rowAfter = true, focusElsewhere = false) {
   const at = PAGE.indexOf("for (const btn of box.querySelectorAll('[data-agy-check]')) {");
   const end = PAGE.indexOf("for (const btn of box.querySelectorAll('[data-agy-forget]')) {", at);
   assert.ok(at > 0 && end > at, 'the Check now handler moved: re-anchor this test');
   const mk = () => ({ disabled: false, textContent: 'Check now', title: 'the cost', isConnected: true, attrs: {}, focused: false,
     setAttribute(k, v) { this.attrs[k] = v; }, focus() { this.focused = true; }, addEventListener(ev, fn) { this.click = fn; } });
   const btn = mk(); const fresh = mk(); const addOpen = mk(); const msg = { textContent: '' };
-  const calls = []; const timers = []; let painted = 0; let cancelled = 0; let current = btn;
+  const calls = []; const timers = []; let painted = 0; let current = btn;
   const fetchStub = async (url, init) => {
     calls.push([url, init && init.method]);
     if (answer === 'throw') throw new Error('offline');
     return { json: async () => answer };
   };
-  const doc = { activeElement: null, body: {}, getElementById: (id) => (id === 'set-accounts-msg' ? msg : id === 'acct-add-open' ? addOpen : null) };
+  const body = {};
+  const doc = { activeElement: focusElsewhere ? { isConnected: true } : body, body, getElementById: (id) => (id === 'set-accounts-msg' ? msg : id === 'acct-add-open' ? addOpen : null) };
   // eslint-disable-next-line no-new-func
   new Function('box', 'fetch', 'paintAccounts', 'frCap', 'setTimeout', 'document', 'acctCancelSay', PAGE.slice(at, end))(
     { querySelectorAll: () => [btn], querySelector: () => current },
     fetchStub, async () => { painted += 1; btn.isConnected = false; current = rowAfter ? fresh : null; },
-    (t) => t.charAt(0).toUpperCase() + t.slice(1), (fn) => { timers.push(fn); }, doc, () => { cancelled += 1; });
-  return { btn, fresh, addOpen, msg, calls, timers, painted: () => painted, cancelled: () => cancelled };
+    (t) => t.charAt(0).toUpperCase() + t.slice(1), (fn) => { timers.push(fn); }, doc, () => {});
+  return { btn, fresh, addOpen, msg, calls, timers, painted: () => painted };
 }
 
-test('kosmos#9796: Check now asks the board for one check, repaints on a yes, says so and keeps the keyboard on the row', async () => {
+test('kosmos#9796: Check now asks the board for one check, repaints on a yes, says so and puts dropped focus on the row\'s new button', async () => {
   const f = checkNow({ installed: true, signedIn: true });
   const done = f.btn.click();
   assert.equal(f.btn.disabled, true, 'a second press could start a second request');
@@ -146,33 +148,38 @@ test('kosmos#9796: Check now asks the board for one check, repaints on a yes, sa
   assert.equal(f.painted(), 1, 'the row was not painted again after a yes');
   assert.equal(f.msg.textContent, 'Antigravity answered just now: the Google subscription is signed in.');
   assert.equal(f.fresh.focused, true, 'focus was left on a button the repaint removed');
+  // Focus the person moved elsewhere meanwhile is theirs: it is not taken back.
+  const g = checkNow({ installed: true, signedIn: true }, true, true);
+  await g.btn.click();
+  assert.equal(g.fresh.focused, false, 'focus was pulled away from where the person had moved it');
 });
 
-test('kosmos#9796: Check now learning Antigravity is gone repaints too (the row must not stay green), says so, and sends focus to Add a provider', async () => {
+test('kosmos#9796: Check now learning Antigravity is no longer on this computer repaints, says THAT (not "signed out"), and sends focus to Add a provider', async () => {
   const f = checkNow({ installed: false, signedIn: false }, false);
   await f.btn.click();
-  assert.equal(f.painted(), 1, 'a settled "not signed in" left the old row on screen');
-  assert.match(f.msg.textContent, /^Antigravity is not signed in on this computer any more\./);
+  assert.equal(f.painted(), 1, 'a settled "not here" left the old row on screen');
+  assert.match(f.msg.textContent, /^Antigravity is not on this computer any more, so Kosmos no longer lists the Google subscription\./);
+  assert.doesNotMatch(f.msg.textContent, /not signed in/, 'an uninstall was worded as a sign-out');
   assert.equal(f.addOpen.focused, true);
-  assert.notEqual(f.btn.textContent, 'Could not confirm', 'a settled no was worded as "could not confirm"');
 });
 
-test('kosmos#9796: a check that could not confirm says so on the button and in the status line, repaints nothing, and comes back to Check now with its tooltip', async () => {
+test('kosmos#9796 review 2: a check that could not confirm repaints too (the board took the green away), and says so on the NEW button and in the status line', async () => {
   for (const answer of [{ installed: true, signedIn: null, because: 'antigravity did not answer in time' }, 'throw']) {
     const f = checkNow(answer);
     await f.btn.click();
-    assert.equal(f.painted(), 0, 'an unconfirmed check repainted the row: ' + JSON.stringify(answer));
-    assert.equal(f.btn.textContent, 'Could not confirm');
-    assert.equal(f.btn.attrs['aria-label'], 'Could not confirm (the Google subscription)');
-    assert.equal(f.btn.disabled, false, 'the person cannot try again');
-    assert.match(f.btn.title, /Try again, or press Sign in again\.$/);
+    assert.equal(f.painted(), 1, 'the old, possibly green, row was left beside "Could not confirm": ' + JSON.stringify(answer));
+    assert.equal(f.fresh.textContent, 'Could not confirm', 'the result was written on the replaced button only');
+    assert.equal(f.fresh.attrs['aria-label'], 'Could not confirm (the Google subscription)');
+    assert.equal(f.fresh.disabled, false, 'the person cannot try again');
+    assert.equal(f.fresh.focused, true, 'focus the disabled button dropped was not put back');
+    assert.match(f.fresh.title, /Try again, or press Sign in again\.$/);
     assert.match(f.msg.textContent, /^Kosmos could not confirm the Google subscription just now\. /);
     if (answer !== 'throw') assert.match(f.msg.textContent, /Antigravity did not answer in time\. Try again/);
     assert.equal(f.timers.length, 1);
     f.timers[0]();
-    assert.equal(f.btn.textContent, 'Check now');
-    assert.equal(f.btn.attrs['aria-label'], 'Check the Google subscription now');
-    assert.equal(f.btn.title, 'the cost', 'the tooltip that says what a check costs did not come back');
+    assert.equal(f.fresh.textContent, 'Check now');
+    assert.equal(f.fresh.attrs['aria-label'], 'Check the Google subscription now');
+    assert.equal(f.fresh.title, 'the cost', 'the tooltip that says what a check costs did not come back');
   }
 });
 
@@ -187,11 +194,11 @@ test('kosmos#9796: a Check now in flight holds off the list\'s follow-up reads, 
 });
 
 /* The create form's "sign in first" hint (Josh, on the mini: told to sign in after he had). */
-function signedInNow(ready, createAccounts, accounts) {
-  const at = PAGE.indexOf('function agySignedInNow() {');
+function signedInNow(ready, createAccounts, accounts, list) {
+  const at = PAGE.indexOf('function agySignedInNow(list) {');
   assert.notEqual(at, -1, 'agySignedInNow is gone from the page');
   // eslint-disable-next-line no-new-func
-  return new Function('FR_AGY_READY', 'CREATE_ACCOUNTS', 'ACCOUNTS', PAGE.slice(at, PAGE.indexOf('\n}', at) + 2) + '\nreturn agySignedInNow();')(ready, createAccounts, accounts);
+  return new Function('FR_AGY_READY', 'CREATE_ACCOUNTS', 'ACCOUNTS', 'LIST', PAGE.slice(at, PAGE.indexOf('\n}', at) + 2) + '\nreturn agySignedInNow(LIST);')(ready, createAccounts, accounts, list);
 }
 
 test('kosmos#9796: a page that did not run the sign-in still knows Gemini is signed in, from the board\'s own list', () => {
@@ -201,8 +208,46 @@ test('kosmos#9796: a page that did not run the sign-in still knows Gemini is sig
   assert.equal(signedInNow(false, [], [SUB]), true, 'the Settings list has the row');
   assert.equal(signedInNow(true, [], []), true, 'the page that ran the sign-in still knows');
   assert.equal(signedInNow(false, [{ ...SUB, connection: { state: 'none' } }], []), false, 'a row that is not connected does not count');
+  // Review 2: first run asks it with the list it just read, so a reloaded first run still shows Gemini connected.
+  assert.equal(signedInNow(false, [], [], [SUB]), true, 'a list the caller hands over is not asked');
+  assert.match(PAGE, /const agyReady = provider === 'google' && agySignedInNow\(list\);/);
+  assert.match(PAGE, /const anyKeyed = agySignedInNow\(list\) \|\| /);
   // Both hints ask it, so neither tells a signed-in person to go and sign in.
   const asks = PAGE.match(/pv === 'antigravity' && !agySignedInNow\(\)/g) || [];
   assert.equal(asks.length, 2, 'the single create and the team create both ask the board-wide answer');
   assert.doesNotMatch(PAGE, /pv === 'antigravity' && !FR_AGY_READY/, 'a hint still reads only this page\'s own sign-in');
+});
+
+/* Make a Gemini agent (the connected card's next step), the page's own function against stubs. */
+function makeAgent({ keptAgoMs, formProvider, optionDisabled = false }) {
+  const src = grab('function acctMakeAgentOn(');
+  const calls = []; const stored = {};
+  const first = { focused: false, focus() { this.focused = true; } };
+  const prov = { value: formProvider, options: [{ value: 'xai', disabled: false }, { value: 'antigravity', disabled: optionDisabled }] };
+  const doc = { getElementById: (id) => (id === 'create-provider' ? prov : null), querySelector: (sel) => (sel === '#cstep-kind .nak-btn' ? first : null) };
+  const now = 1000000000;
+  // eslint-disable-next-line no-new-func
+  new Function('localStorage', 'CREATE_PREF_KEYS', 'closeAcctAdd', 'createEnter', 'applyCreateProviderUI', 'document', 'CREATE_KEPT', 'CREATE_KEPT_MS', 'CREATE_PROVIDER_TOUCHED', 'Date',
+    src + '\nacctMakeAgentOn("antigravity");')(
+    { setItem: (k, v) => { stored[k] = v; } }, { provider: 'kosmos.create.provider' }, () => calls.push('close'), () => calls.push('enter:' + prov.value),
+    () => calls.push('applyUI'), doc, keptAgoMs == null ? 0 : now - keptAgoMs, 30 * 60 * 1000, false, { now: () => now });
+  return { calls, stored, prov, first };
+}
+
+test('kosmos#9796: Make a Gemini agent records the provider, closes the dialog and opens a new form with focus on its first choice', () => {
+  const f = makeAgent({ keptAgoMs: null, formProvider: 'anthropic' });
+  assert.equal(f.stored['kosmos.create.provider'], 'antigravity');
+  assert.deepEqual(f.calls, ['close', 'enter:anthropic'], 'a new form is not switched by hand: it opens on the recorded provider itself');
+  assert.equal(f.first.focused, true, 'focus was left on a Settings button the form hides');
+});
+
+test('kosmos#9796 review 2: a form the person left to come and sign in comes back on Gemini, whatever provider it was left on', () => {
+  const f = makeAgent({ keptAgoMs: 60000, formProvider: 'xai' });
+  assert.deepEqual(f.calls, ['close', 'applyUI', 'enter:antigravity'], 'the kept form came back on the provider it was left on');
+  assert.equal(f.first.focused, false, 'a kept form keeps its own focus (its name field)');
+  // Already on Gemini: nothing to switch. Not offered in the menu: left alone, never set to a disabled option.
+  assert.deepEqual(makeAgent({ keptAgoMs: 60000, formProvider: 'antigravity' }).calls, ['close', 'enter:antigravity']);
+  assert.deepEqual(makeAgent({ keptAgoMs: 60000, formProvider: 'xai', optionDisabled: true }).calls, ['close', 'enter:xai']);
+  // CONTROL: a form kept too long ago is not a kept form.
+  assert.deepEqual(makeAgent({ keptAgoMs: 31 * 60 * 1000, formProvider: 'xai' }).calls, ['close', 'enter:xai']);
 });

@@ -156,9 +156,21 @@ function openForSignIn() {
 }
 function remember(r) {
   if (!r || r.offered === false) return;   // "not offered here" says nothing about a sign-in
-  if (r.signedIn !== true && !(r.signedIn === false && r.installed === false)) return;
   const file = lastFile();
   if (!file) return;
+  if (r.signedIn !== true && !(r.signedIn === false && r.installed === false)) {
+    /* #9796 review 2: a check that could NOT confirm does not erase a known sign-in (#3998), but it is newer
+       evidence than the yes before it. A signed-out Antigravity answers exactly this way (never a plain no), so
+       without a note of it the row stayed green beside "Could not confirm". The note is kept beside the yes;
+       connectionFor stops calling the row green while the note is the newer of the two. The next yes clears it. */
+    if (r.installed !== false && r.signedIn == null) {
+      const was = lastKnown();
+      if (was && was.signedIn === true) {
+        try { fs.writeFileSync(file, JSON.stringify({ signedIn: true, at: was.at, unconfirmedAt: new Date().toISOString() }), { mode: 0o600 }); } catch { /* best effort */ }
+      }
+    }
+    return;
+  }
   const rec = { signedIn: r.signedIn === true, at: new Date().toISOString() };
   /* #6176 slice 4: any confident answer starts the usage reading afresh, deliberately, same account or not: it may be a
      new Google account, and it is what lets a stopped reading resume. Only explicit checks and sign-ins get here. */
@@ -178,14 +190,19 @@ function lastKnown() {
    say "not confirmed since", as Muse's does (review 1): nothing but a check renews this record (an agent's finished
    turn does not), so that would nag a person whose Gemini agents work every day, every three days. */
 const SEEN_FRESH_MS = 3 * 24 * 60 * 60 * 1000;
+const CLOCK_SLACK_MS = 5 * 60 * 1000;
 /** PURE: the connection the Gemini subscription row carries, from lastKnown() ({ signedIn: true, at }). */
 function connectionFor(last, now = Date.now()) {
   const at = last && last.signedIn === true ? Date.parse(last.at) : NaN;
   if (!Number.isFinite(at)) return { state: 'connected', checkedLive: false, badge: 'signed_in_unverified' };
   const age = now - at;
-  /* A record dated after now (a clock stepped back) is not trusted as fresh. */
-  if (age < 0 || age > SEEN_FRESH_MS) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified' };
-  return { state: 'connected', checkedLive: true, checkedAt: last.at, badge: 'working', observedFrom: 'check', observedAgeMs: age };
+  /* A record dated well after now (a clock set back) is not trusted as fresh; a few minutes' step back, as a
+     clock sync makes, still is (review 2), and reads as "just now". */
+  if (age < -CLOCK_SLACK_MS || age > SEEN_FRESH_MS) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified' };
+  /* Review 2: a later check that could not confirm it outranks the yes (remember() keeps the note). */
+  const doubt = Date.parse(last.unconfirmedAt);
+  if (Number.isFinite(doubt) && doubt >= at) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified' };
+  return { state: 'connected', checkedLive: true, checkedAt: last.at, badge: 'working', observedFrom: 'check', observedAgeMs: Math.max(0, age) };
 }
 /** Forget it (Remove on the account row): Kosmos stops listing it; agy's own sign-in is untouched. */
 function forget() {
@@ -272,4 +289,4 @@ function setRunnerForTests(fn) { runAgy = fn; }
 
 REAL.runAgy = runAgy; REAL.openTerminal = openTerminal; REAL.runInstall = runInstall;
 module.exports = { platform, resetForTests, allowSandboxInstallForTests, installed, installedForScreen, offered, supported, check, openForSignIn, install, setRunnerForTests, setOpenerForTests, setInstallerForTests, setPlatformForTests, setWin32InstallerForTests, PROMPT, INSTALL_URL,
-  remember, lastKnown, forget, setLastFileForTests, connectionFor, SEEN_FRESH_MS };
+  remember, lastKnown, forget, setLastFileForTests, connectionFor, SEEN_FRESH_MS, CLOCK_SLACK_MS };
