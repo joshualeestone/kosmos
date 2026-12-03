@@ -68,7 +68,7 @@ test('#9794 namePoolFor offers short names from the half of the pool that matche
   const men = namePoolFor('man');
   const either = namePoolFor('nonbinary person');
   const any = namePoolFor(null);
-  // Names in both lists are fewer (15 of 3 to 5 letters); two catalogue members of 112 draw from them, a team is at most
+  // Names in both lists are fewer (14 of 3 to 5 letters, after the skip list); two catalogue members of 112 draw from them, a team is at most
   // six rows, so 10 is plenty and the floor says so.
   for (const [list, label, floor] of [[women, 'woman', 100], [men, 'man', 100], [either, 'nonbinary', 10], [any, 'none', 200]]) {
     assert.ok(list.length >= floor, `${label}: enough names to offer (${list.length} of at least ${floor})`);
