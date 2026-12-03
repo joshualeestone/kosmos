@@ -32,7 +32,9 @@ build ever set one (the app never sets a badge and no push carries one).
 - Reviews 3 and 4: one count at a time for this route (engine/phonenotice.js makeCounter). A notice joins the count
   running when it began after the notice's event (or after the phone asked, for a room post, whose id has no time);
   otherwise it waits for that count, then joins or starts a fresh one. A count running over 10 s is treated as stuck and
-  replaced (a monotonic clock decides that), and a notice waiting on it gives up after the same limit. Review 5: the
+  replaced (a monotonic clock decides that; review 7: STUCK_MS is 35 s, above a healthy slow count, which can wait out a
+  running gather and run its own, 15 s each). A notice waiting on a count never waits past its own 3 s deadline, and
+  past it starts no count that nobody would read. Review 5: the
   count asks for a pane capture begun after it started (snapshotUnheld({ after: true }), kosmos#9486), so it never
   shares a capture from before the event. All of it inside the 3 s cap. The icon is kept (not cleared) when
   the app merely cannot read its saved sign-in yet (a launch before first unlock) or Kosmos+ refuses; it is cleared on a
@@ -60,6 +62,7 @@ build ever set one (the app never sets a badge and no push carries one).
   (at most 3 s). Measured 12-02 19:05 on the fleet board (17 agents): the same build behind `kosmos agent list` took
   0.36 to 0.52 s over five runs; the board log shows five status reads over 5 s that day. So the cap holds a notice back
   only in a slow spell, and then the notice still shows, without a number.
+- A count of a billion or more: the extension shows 99,999, the app leaves the icon as it is.
 - Review 6: the app reads the icon's number from the status itself (Board.iconBadge(fromStatus:)): counts.waiting null
   clears it, a status with no counts.waiting at all (an older Mac) leaves it.
 - Two pushes close together each run their own extension; if the later push's answer lands first, the earlier
@@ -71,10 +74,12 @@ build ever set one (the app never sets a badge and no push carries one).
   needing the person when the phone asks: the 200 and the 404 answers carry one more than that read. CONTROL: the
   earlier read's number is asserted different. Mutation (answer the pre-event number): red on the control.
   Count switched off: 0 (with a control that it was a number while on). A garbage id and a sibling read: no number.
-  Mutations: the gate removed (red on the garbage arm); the sibling half removed (red on the sibling arm).
+  A read referred by another website: no number. Mutation: the gate removed (red on the garbage arm). The sibling
+  check is crossSiteRead alone (review 7: it already refuses every read isSiblingRead would).
 - makeCounter, with a controlled clock and hand-settled builds: join, wait-then-one-fresh-count for two waiters (a room
   post and a later event), cleared after settling, a stuck count replaced, a failed count rejecting its joiners and
-  cleared, a waiting notice whose count fails getting a fresh one. Mutation (every notice joins): red.
+  cleared, a waiting notice whose count fails getting a fresh one, a waiter past its deadline getting null and starting
+  nothing. Mutations: every notice joins (red); a late waiter asks again anyway (red, the test hangs and is cancelled).
 - The after-capture is pinned by source (the fake tmux seam returns before any real capture is shared, so no route
   test can see it).
 - Also not tested: the 3 s cap firing (it needs a status build that hangs); its effect is no `badge` key, which the extension

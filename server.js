@@ -10175,8 +10175,9 @@ const server = http.createServer(async (req, res) => {
        shared between notices that it covers (noticeCounter, engine/phonenotice.js makeCounter). */
     const counting = (() => {
       const parsed = require('./engine/phonenotice').parseId(noticeId);
-      if (!parsed || isSiblingRead(req) || crossSiteRead(req)) return null;
-      return noticeCounter.count(parsed.at ? Date.parse(parsed.at) : NaN, () => buildStatusBody({ after: true }));
+      if (!parsed || crossSiteRead(req)) return null;   // crossSiteRead also refuses every sibling read (isSiblingRead's rule)
+      const deadline = Date.now() + require('./engine/phonenotice').BADGE_WAIT_MS;
+      return noticeCounter.count(parsed.at ? Date.parse(parsed.at) : NaN, () => buildStatusBody({ after: true }), deadline);
     })();
     if (counting) counting.catch(() => {});   // handled even if the words lookup below throws before it is awaited
     const { got, why } = require('./engine/phonenotice').explain(noticeId, { mask: guideMasked });   // #3769: rows kept before the write-side mask
