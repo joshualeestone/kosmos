@@ -915,8 +915,11 @@ async function verbReply(ctx, args) {
     if (args.length !== 1) { ctx.err('kosmos reply --status takes nothing else, so nothing was sent.'); return 2; }
     const r = await ctx.call('GET', '/api/inbox?as=text&status=1&from_pane=');
     if (!r.reached) return ctx.unreachable('check whether your reply reached them');
-    ctx.out(String(r.text || '').replace(/\n$/, ''));
-    if (r.status >= 400) { tokenRefusedHint(ctx, r); return 1; }
+    const said = String(r.text || '').replace(/\n$/, '');
+    if (r.status >= 400) { ctx.out(said); tokenRefusedHint(ctx, r); return 1; }
+    // Review round 5, as install/kosmos: a board older than --status answers with the inbox; say so rather than print it.
+    if (!/^(Sent: |Not sent: |You have not replied )/.test(said)) { ctx.err('This Kosmos is older than kosmos reply --status, so it showed your messages instead. To see whether a reply reached them, read the newest lines: kosmos inbox --unanswered lists what you have not answered.'); return 1; }
+    ctx.out(said);
     return 0;
   }
   /* #4582: --stdin (leading) reads the reply from standard input, as msg and post do (#2909), via
@@ -944,7 +947,7 @@ async function verbReply(ctx, args) {
     if (got.code !== undefined) return got.code;
     text = got.text;
   }
-  if (!text && !file) { ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); return 2; }
+  if (!text && !file) { ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); ctx.err(USAGE_REPLY_STATUS); return 2; }   // kosmos#9810: as install/kosmos
   const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
   const body = file ? { text, from_pane: '', file } : { text, from_pane: '' };
   /* The board drops a request body over its read limit, which would read as unreachable. */

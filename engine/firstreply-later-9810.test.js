@@ -200,3 +200,10 @@ test('a book entry untouched for a month is dropped when the book is read', () =
     retryonly: { forAt: new Date(Date.now() - 40 * 24 * 60 * MIN).toISOString(), count: 0, tries: 2, retryAt: Date.now() - 40 * 24 * 60 * MIN } } }));
   assert.deepEqual([...nudge.loadLaterBook(file).keys()], ['fresh'], 'a retry-only entry with no lastAt is dropped too');
 });
+
+test('round 5: an agent that never replied is reminded of the messages after its first (the first is the one-time reminder\'s)', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  const lo = nudge.laterOwed({ messages: [person(at(90 * MIN), 'first'), person(at(60 * MIN), 'second'), person(at(30 * MIN), 'third')] }, null, s);
+  assert.equal(lo.state, 'owes'); assert.equal(lo.count, 2); assert.equal(lo.words, 'second');
+  assert.equal(nudge.laterOwed({ messages: [person(at(90 * MIN), 'only')] }, null, s).state, 'clear', 'CONTROL: one message is first contact');
+});
