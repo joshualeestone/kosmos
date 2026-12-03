@@ -41,7 +41,7 @@ const chk = (ok, label, extra) => {
 
 async function open(browser, w, h, theme, eng) {
   // A phone is a touch screen, as in the sibling checks (the page sizes its controls for touch there).
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, hasTouch: w < 700, isMobile: w < 700 && eng === 'chromium' });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, hasTouch: w < 700 });   // kosmos#9787: no isMobile; on Chromium it widens innerWidth to the content, so an overflow read against innerWidth cannot fail
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));

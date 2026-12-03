@@ -580,7 +580,7 @@ async function agentHeadLook(page, projectId) {
 /* #4470, Documents on a touch phone with the look on: under 400px the switch's segments share the row and may wrap
    (#4937), so the pill becomes taller; each segment's words must fit inside it, nothing clipped. Shown by hand. */
 async function docsPhoneSeg(browser, url, width, projectId) {
-  const ctx = await browser.newContext({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: true });   // kosmos#9787: no isMobile; on Chromium it widens innerWidth to the content, so an overflow read against innerWidth cannot fail
   try {
     const page = await ctx.newPage();
     await page.addInitScript(() => { try { localStorage.setItem('kosmos-look', 'new'); } catch {} });
@@ -607,7 +607,7 @@ async function docsPhoneSeg(browser, url, width, projectId) {
    A touch phone context of its own (so the page takes its touch sizes, the sort at 16px), the look stored before
    load; reads the boxes of Add Project, the sort and the toggle and reports any horizontal overlap on a shared line. */
 async function projectsPhoneRow(browser, url, width) {
-  const ctx = await browser.newContext({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: true });   // kosmos#9787: no isMobile; on Chromium it widens innerWidth to the content, so an overflow read against innerWidth cannot fail
   try {
     const page = await ctx.newPage();
     await page.addInitScript(() => { try { localStorage.setItem('kosmos-look', 'new'); } catch {} });

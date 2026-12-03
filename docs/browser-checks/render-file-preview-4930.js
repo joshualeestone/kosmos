@@ -715,7 +715,7 @@ async function runSheet(engine, say) {
     await ctx.close();
     // A phone (390 x 844, a finger): a 200 x 50 sheet scrolls inside the window, the tabs are a finger's size, and the
     // gold button is under the grid and on screen (review 1).
-    const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: engine === 'chromium' });
+    const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });   // kosmos#9787: no isMobile; on Chromium it widens innerWidth to the content, so an overflow read against innerWidth cannot fail
     const pp = await pctx.newPage(); const perr = []; pp.on('pageerror', (e) => perr.push(String(e && e.message)));
     await pp.route('**/*', routes);
     await pp.goto('http://kosmos-remote.test/', { waitUntil: 'load' });
