@@ -171,6 +171,21 @@ function lastKnown() {
   if (!file) return null;
   try { const r = JSON.parse(fs.readFileSync(file, 'utf8')); return r && typeof r.signedIn === 'boolean' ? r : null; } catch { return null; }
 }
+/* #9796 (Josh, 12-03: he signed in, it worked, and the row read a grey "Signed in"): every record lastKnown() holds
+   was written by check(), and check() IS a real request (agy answers one short prompt, or on Windows lists its
+   models). So a recent record is a sign-in Kosmos has seen work, and its row is green, as Meta Muse's is (#4569).
+   Past SEEN_FRESH_MS it says it is not confirmed since then (Muse's #8173 rule and window): a sign-in that died
+   later must not read green for ever. */
+const SEEN_FRESH_MS = 3 * 24 * 60 * 60 * 1000;
+/** PURE: the connection the Gemini subscription row carries, from lastKnown() ({ signedIn: true, at }). */
+function connectionFor(last, now = Date.now()) {
+  const at = last && last.signedIn === true ? Date.parse(last.at) : NaN;
+  if (!Number.isFinite(at)) return { state: 'connected', checkedLive: false, badge: 'signed_in_unverified' };
+  const age = now - at;
+  /* A record dated after now (a clock stepped back) is not trusted as fresh. */
+  if (age < 0 || age > SEEN_FRESH_MS) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified', notConfirmedSince: at };
+  return { state: 'connected', checkedLive: true, checkedAt: last.at, badge: 'working', observedFrom: 'check', observedAgeMs: age };
+}
 /** Forget it (Remove on the account row): Kosmos stops listing it; agy's own sign-in is untouched. */
 function forget() {
   try { require('./agyusage').clear(); } catch { /* none */ }   // #6176 slice 4: no reading outlives the row
@@ -256,4 +271,4 @@ function setRunnerForTests(fn) { runAgy = fn; }
 
 REAL.runAgy = runAgy; REAL.openTerminal = openTerminal; REAL.runInstall = runInstall;
 module.exports = { platform, resetForTests, allowSandboxInstallForTests, installed, installedForScreen, offered, supported, check, openForSignIn, install, setRunnerForTests, setOpenerForTests, setInstallerForTests, setPlatformForTests, setWin32InstallerForTests, PROMPT, INSTALL_URL,
-  remember, lastKnown, forget, setLastFileForTests };
+  remember, lastKnown, forget, setLastFileForTests, connectionFor, SEEN_FRESH_MS };

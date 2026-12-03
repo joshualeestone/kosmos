@@ -72,6 +72,21 @@ test('#6176 slice 4: the Antigravity row asks once, says a reading is coming, th
   };
   const r0 = await row('');
   assert.ok(r0, 'CONTROL: the signed-in subscription has its row');
+  // kosmos#9796: a sign-in a real request just confirmed is green on the row, not the muted "Signed in".
+  assert.equal(r0.connection.badge, 'working', 'a just-confirmed sign-in was not green: ' + JSON.stringify(r0.connection));
+  assert.equal(r0.connection.observedFrom, 'check');
+  assert.ok(r0.connection.observedAgeMs >= 0 && r0.connection.observedAgeMs < 60000);
+  {
+    // And the same record four days old says since when instead (written as the file agystatus reads).
+    const lastFile = path.join(dir, 'last.json');
+    const kept = fs.readFileSync(lastFile, 'utf8');
+    const old = new Date(Date.now() - 4 * 864e5).toISOString();
+    fs.writeFileSync(lastFile, JSON.stringify({ signedIn: true, at: old }));
+    const rOld = await row('');
+    assert.equal(rOld.connection.badge, 'signed_in_unverified', 'a four-day-old check still read green');
+    assert.equal(rOld.connection.notConfirmedSince, Date.parse(old));
+    fs.writeFileSync(lastFile, kept);
+  }
   assert.equal(runs, 0, 'a read that was not Settings (no ?agents=1) asked agy');
   const r1 = await row();
   assert.equal(runs, 1, 'the row did not ask agy for a reading');

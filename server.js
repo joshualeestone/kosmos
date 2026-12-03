@@ -16639,8 +16639,7 @@ const server = http.createServer(async (req, res) => {
         /* provider 'antigravity', NOT 'google': a 'google' row is a Gemini API KEY to every key path
            on the page (the create menu, the account list sent with a new agent, the move picker, the
            guided setup's key row), and this row has no key. Grouped under Gemini by providerName.
-           signed_in_unverified: a remembered answer, not a live one, so the muted "Signed in" Grok's
-           subscription row uses. Listed only while agy is still installed. */
+           Its badge is agystatus.connectionFor's (#9796). Listed only while agy is still installed. */
         /* Its own try: a fault in this one row must not turn every account into a 500. */
         let agySub = [];
         try {
@@ -16664,8 +16663,8 @@ const server = http.createServer(async (req, res) => {
             agySub = [{
               provider: 'antigravity', providerName: 'Gemini', dir: null, label: null, name: null, isDefault: false,
               email: null, authMode: 'antigravity', keyTail: null,
-              connection: { state: 'connected', checkedLive: false, checkedAt: agyLast.at, badge: 'signed_in_unverified',
-                ...(pending ? { liveCheckPending: true } : {}) },
+              /* #9796: green while the last real request (the sign-in's own check, or Check now) is recent. */
+              connection: { ...agy.connectionFor(agyLast), ...(pending ? { liveCheckPending: true } : {}) },
               // No limits field where no reading can be asked for (Windows): the page then draws nothing, never a promise.
               ...(usage ? { limits: usage.limits, ...(usage.stopped ? { usageStopped: true } : {}) } : {}),
             }];

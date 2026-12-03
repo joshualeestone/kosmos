@@ -171,7 +171,19 @@
   "name": "agy no email",
   "shown": "Google subscription",
   "words": "Signed in",
-  "tone": "unknown"
+  "tone": "connected"
+ },
+ {
+  "name": "agy working ago",
+  "shown": "Google subscription",
+  "words": "Signed in · confirmed 3 minutes ago",
+  "tone": "connected"
+ },
+ {
+  "name": "agy since",
+  "shown": "Google subscription",
+  "words": "Not confirmed since Nov 24",
+  "tone": "unverified"
  },
  {
   "name": "muse working",
