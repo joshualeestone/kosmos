@@ -19,14 +19,14 @@ const crypto = require('node:crypto');
 
 const TOP = 500;
 /* Popular names that are never suggested or given to an agent (a person can still type one): titles, brands and words
-   (King, Bentley, Chance), religious words and names (Messiah, Heaven, Nevaeh, Jesus, Muhammad: a made-up coworker should not
+   (King, Bentley, Chance), religious words and names (Messiah, Heaven, Nevaeh, Zion, Jesus, Muhammad: a made-up coworker should not
    carry a name many people hold sacred), virtue words that read oddly on a coworker (Destiny, Serenity), a singer's
    name, and the names of Kosmos's own agents. The board's NAME_POOL_SKIP and the catalogue's copy of this file match it. */
 const SKIP = Object.freeze(['Ace', 'Angel', 'Apollo', 'April', 'Armani', 'Bentley', 'Bishop', 'Blessing', 'Casey', 'Cash',
   'Chance', 'Destiny', 'Faith', 'Genesis', 'Gunner', 'Harmony', 'Heaven', 'Hope', 'Irma', 'Jesus', 'Josh', 'Joshua', 'Journey', 'Justice',
   'Kash', 'Kehlani', 'King', 'Kingston', 'Legend', 'Leo', 'Leonardo', 'Major', 'Maverick', 'Messiah', 'Miracle',
-  'Mohamed', 'Mohammad', 'Mohammed', 'Muhammad', 'Nevaeh', 'Prince', 'Promise', 'Royal', 'Royalty', 'Saint', 'Serenity',
-  'Trinity', 'Vivienne']);
+  'Mohamed', 'Mohammad', 'Mohammed', 'Muhammad', 'Nevaeh', 'Prince', 'Promise', 'Rafael', 'Raphael', 'Royal', 'Royalty', 'Saint', 'Serenity',
+  'Trinity', 'Vivienne', 'Zion']);
 
 /* Totals per name and sex over the years, then the top `top` of each, most births first (ties by name). */
 function build(dir, from, to, top = TOP) {
