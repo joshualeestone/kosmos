@@ -64,14 +64,14 @@ trap 'stopped 143' TERM; trap 'stopped 130' INT; trap 'stopped 129' HUP; trap 's
 xcrun swiftc -Onone -o "$work/signin-live" "$here/../Kosmos/SignInLogic.swift" "$here/../Kosmos/AccountLogic.swift" "$here/signin-live/main.swift" > "$work/build.log" 2>&1 \
   || { echo "FAIL  signin-live: it did not compile; the last lines:"; tail -n 20 "$work/build.log"; exit 1; }
 # The place in the inbox is taken BEFORE the code is asked for, so an older code is never read as this run's.
-# Waited for, so a TERM stops a fetcher that hangs here too (it has no time limit of its own here). Its own words on
-# failure are shown: it prints a place in the inbox, never a code.
+# Waited for, so a TERM stops a fetcher that hangs here too (it has no time limit of its own here). Only the first
+# line of what it said is shown, printable characters only: its reason, not a page that might carry an address.
 "$code_cmd" anchor > "$work/anchor" 2> "$work/anchor.err" &
 child=$!; wait "$child"; arc=$?; child=""
 anchor="$(cat "$work/anchor" 2>/dev/null)"
 if [ "$arc" -ne 0 ] || [ -z "$anchor" ]; then
   echo "FAIL  signin-live: the code fetcher gave no place in the inbox ($code_cmd anchor, exit $arc); not the app's failure"
-  head -c 600 "$work/anchor.err"
+  head -n 1 "$work/anchor.err" | tr -cd '[:print:]' | head -c 200; echo
   exit 1
 fi
 # Written only now, after the compile and the inbox place, and removed by the program as it starts.
