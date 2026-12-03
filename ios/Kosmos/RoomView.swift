@@ -286,6 +286,7 @@ struct RoomView: View {
             store.enterOwnCompare(project.id)   // kosmos#7137: this visit's own-compare read draws the line, never the last one's
             if countedThroughInfo {
                 countedThroughInfo = false   // review 5: back from the room's own page, the same showing goes on
+                ChatView.trace(Self.ringMark)   // review 7: a member's chat opened from that page clears the shared ring
             } else {
                 countEpoch = client.chatEpoch; endedInBackground = false
                 openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts
@@ -398,7 +399,10 @@ struct RoomView: View {
             // Review 6: with the room's info page open the showing is still the room's, so going to the background ends it too.
             if phase == .background, visible || countedThroughInfo { sendOpenCount(); endedInBackground = true; countedThroughInfo = false } else if phase == .active, visible {
                 openCount.shown(rowsDrawn: !roomDrawn.isEmpty)
-                if endedInBackground { endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark) }
+                if endedInBackground {
+                    endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark)
+                    if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }   // review 7, as onAppear
+                }
             }
         }
         // Handed-back words go in when they arrive, if the box is empty then (the board's restoreUnsent); otherwise they
@@ -418,7 +422,8 @@ struct RoomView: View {
     private func sendOpenCount() {
         let info = Bundle.main.infoDictionary
         let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
-        let excused = searchMode || archiveShown != nil || (endShown && !(store.pending[project.id] ?? []).isEmpty)
+        // Review 7: !visible is a room under its own info page (sent from the background), which no one can see go blank.
+        let excused = !visible || searchMode || archiveShown != nil || (endShown && !(store.pending[project.id] ?? []).isEmpty)
         guard countEpoch == client.chatEpoch else { openCount.reset(); return }   // review 1: another computer's now
         guard let body = openCount.finish(hasRows: !rows.isEmpty, excused: excused, app: app) else { return }
         let client = self.client, sentAt = countEpoch
