@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: projfind-9761
-diff_hash: 617d2112b82e65abf415dd5b209c8102dac47a26cfdbeb8d99a58b9e36b2aebb
+diff_hash: ed6ee93c2f4f28ab20652aae3b79ce0647e3de7972f91d8aba4ddbf8ea45b5c7
 validation: passed (Mortals, a134437d9, hash 617d2112b82e, base f519cbde6a, 2026-12-03T06:04Z)
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
-timestamp: 2026-12-03T04:16:29Z
+timestamp: 2026-12-03T14:21:30Z
 iterations: 8
 converged: false
 ---
@@ -81,3 +81,8 @@ back each other up go red only together).
 - [NIT] every match is fully detected before the cap of shown candidates.
 - [NIT] the route's empty-token refusal has no test of its own.
 - [NIT] a relative history cwd is skipped without a test.
+
+### Rebase onto main c9f6bbdf43 (2026-12-03 08:21 CST)
+A clean rebase after the 0.8.43 hold lifted: no conflicts, and `git diff --stat` against main is identical before and after
+(same files, same insertions and deletions). Only the diff's index lines changed, so the hash moved from 617d2112b82e to ed6ee93c2f4f.
+The reviewed content is unchanged; no new review round.
