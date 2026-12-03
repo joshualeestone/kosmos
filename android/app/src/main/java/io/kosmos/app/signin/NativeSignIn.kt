@@ -193,7 +193,10 @@ object NativeSignIn {
      */
     fun afterResend(status: Int, body: Map<String, Any?>?, at: Screen.Code, origin: String = ""): Outcome {
         val out = afterStart(status, body, at.email, origin)
-        return if (out.screen == Screen.Email && out.company == null) Outcome(at, out.error) else out
+        // Only a failed send stays: an answer that this address now signs in through its company (with no page this
+        // app can open) goes to the email step, as afterStart does, since Send the code again could never work.
+        val sendFailed = out.screen == Screen.Email && out.company == null && out.error != companyCannotOpen
+        return if (sendFailed) Outcome(at, out.error) else out
     }
 
     /** "Send again" on the steps-sent screen: a failure stays there with its line, as a failed code resend does. */
