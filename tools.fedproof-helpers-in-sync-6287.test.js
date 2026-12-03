@@ -39,7 +39,7 @@ const COMPANY = path.join(__dirname, 'tools', 'companybackup-e2e-8529.js');
 // kosmos#9740: a fourth copy, the two-account proof, made from FED.
 const TWO = path.join(__dirname, 'tools', 'fed-two-e2e-9740.js');
 
-/* The helpers whose code is the same in both harnesses (measured 2026-10-16 on main; ownedAlive, the orphan sweep,
+/* The helpers whose code is the same in the original and every copy (measured 2026-10-16 on main; ownedAlive, the orphan sweep,
    differs only by a comment). freePort, boardEnv, startBoard and main differ on purpose (each harness's own boards
    and ports) and are not here. */
 const SHARED = [
