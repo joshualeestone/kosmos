@@ -185,3 +185,17 @@ test('through the real chat store: an answer written in the session is not sent,
   chat.appendMessage(chat.DIRECT, s, { text: 'Here it is', from: s, at: new Date(NOW + MIN).toISOString() });
   assert.equal(nudge.sweepLater({ ...o, now: NOW + 2 * 24 * 60 * MIN }).results.length, 0, 'after a real kosmos reply, nothing');
 });
+
+test('old chatter starts nothing: a waiting message older than two days is not reminded of, a newer one is', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  const old = [agent(s, at(40 * 24 * 60 * MIN)), person(at(39 * 24 * 60 * MIN), 'thanks')];
+  assert.equal(sweep(roster, new Map(), old).results.length, 0, 'weeks-old "thanks"');
+  assert.equal(sweep(roster, new Map(), old.concat([person(at(30 * MIN), 'and now?')])).results.length, 1, 'CONTROL: a new message after it');
+});
+
+test('a book entry untouched for a month is dropped when the book is read', () => {
+  const file = path.join(SANDBOX, 'prune-' + Date.now() + '.json');
+  fs.writeFileSync(file, JSON.stringify({ book: { old: { forAt: at(0), count: 1, lastAt: NOW - 40 * 24 * 60 * MIN, tries: 0 },
+    fresh: { forAt: at(0), count: 1, lastAt: Date.now() - MIN, tries: 0 } } }));
+  assert.deepEqual([...nudge.loadLaterBook(file).keys()], ['fresh']);
+});
