@@ -4263,7 +4263,7 @@ test('kosmos#9765: an owner\'s post while the remove\'s check is out is held, th
   assert.strictEqual(ownerPost(id, 'right after the remove'), false);
   await settle();
   assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), [], 'the owner\'s post went under the key the removed member holds');
-  assert.ok(h.notes.some((n) => /is held on this computer: this shared room is moving to a new key after a removal\. It is sent once the person or computer removed no longer has this room.s key/.test(n.text)), JSON.stringify(h.notes));
+  assert.ok(h.notes.some((n) => /is held on this computer: this shared room is moving to a new key after a removal\. It is sent once the person or computer removed is no longer sent this room.s keys/.test(n.text)), JSON.stringify(h.notes));
   h.gate = null;
   go();
   assert.strictEqual(await removed, true, 'the remove\'s check did not rotate the room');
@@ -4376,4 +4376,19 @@ test('kosmos#9765: a seat replaced while the removed member is still pinned keep
   await settle();
   assert.strictEqual(ownerPost(id, 'through the new seat'), false, 'the new seat sent while the removed member was still pinned');
   assert.deepStrictEqual(openedTexts(fresh, 0, { 0: k0 }, room), [], 'a post went under the key the removed member holds');
+});
+
+test('kosmos#9765: a remove made while the rooms record cannot be read still holds the owner\'s posts', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
+  const id = 'proj-9765-unread';
+  const { h, seat, room } = await pinnedRoom(id, 'ur', 2);
+  const k0 = fedseal.roomState(id).keys[0];
+  h.gate = new Promise(() => {});   // the remove's check stays out
+  const load = t.mock.method(fedseal, 'roomState', () => { throw new Error('EIO'); });
+  fedseats.afterRemove(id, 'edge-inv-ur-0');
+  load.mock.restore();
+  await settle();
+  const from = lines(seat).length;
+  assert.strictEqual(ownerPost(id, 'after an unreadable moment'), false, 'a remove made while the record could not be read held nothing');
+  assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), [], 'a post went under the key the removed member holds');
 });

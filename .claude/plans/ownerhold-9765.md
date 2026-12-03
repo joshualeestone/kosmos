@@ -22,7 +22,9 @@ covered: a removed member's posts to the owner wait for a check after the remove
 - `afterRemove(projectId, edgeId)`: records the hold for that edge, and flushes the seat's held posts as soon as its
   check returns. server.js's remove route passes `body.edge_id`. Withdraw is unchanged (no edge, nobody holds a key).
 - `ownRemove`: records the hold for that computer, and flushes after its key step. A remove the screen is told did
-  not happen (the computer still pinned) drops its hold; one whose record cannot be read keeps it (it may have).
+  not happen (the computer still pinned) drops its hold. So does one whose record cannot be read afterwards: while it
+  cannot, posts are held for that anyway; once it can, the computer is still pinned (it did not happen) or gone.
+- A remove made while the rooms record cannot be read still records its hold (fail closed); the next post reads it.
 
 ## Not changed / not covered
 - The room's remove line ("New messages here are sealed with a new key they do not have"): now true for this
@@ -46,8 +48,11 @@ covered: a removed member's posts to the owner wait for a check after the remove
   without rotating keeps it held until the room moves; a rotation for someone else, with the removed member still
   pinned, keeps it held until they are dropped; a seat replaced keeps the hold; a failed check keeps it held; a never-pinned edge or no edge
   holds nothing. engine/fedseats.ownremove-7028.test.js: an own computer's remove holds then sends under the new key; a
-  computer let back in before any post holds nothing; a remove that did not happen holds nothing. server.fedmembers-4649: the route passes the edge.
+  computer let back in before any post holds nothing; a remove that did not happen holds nothing; nor does one
+  whose record could not be read, once it can. engine/fedseats.test.js: a remove made while the record is unreadable
+  still holds. server.fedmembers-4649: the route passes the edge.
 - Mutants, all caught: no hold; release on "check returned"; no ownRemove hold; pinned test ignored; release on the
-  epoch moving; pin time ignored; holds lost when the seat stops; a failed remove keeps its hold.
+  epoch moving; pin time ignored; holds lost when the seat stops; a failed remove keeps its hold; an unreadable-after remove keeps its
+  hold; noteKeyHold failing open on an unreadable record.
 - engine/fedseats*.test.js, server federation tests, engine.reachable, tools.every-test-runs, no-name-refs-3071,
   no-brand-refs-1881: 396/396.
