@@ -36,6 +36,8 @@ const FED = path.join(__dirname, 'tools', 'fed-own-e2e.js');
 const FAMILY = path.join(__dirname, 'tools', 'family-e2e-6239.js');
 // kosmos#8529: a third copy, the company backup proof, made from FAMILY. Held to the same helpers.
 const COMPANY = path.join(__dirname, 'tools', 'companybackup-e2e-8529.js');
+// kosmos#9740: a fourth copy, the two-account proof, made from FED.
+const TWO = path.join(__dirname, 'tools', 'fed-two-e2e-9740.js');
 
 /* The helpers whose code is the same in both harnesses (measured 2026-10-16 on main; ownedAlive, the orphan sweep,
    differs only by a comment). freePort, boardEnv, startBoard and main differ on purpose (each harness's own boards
@@ -112,6 +114,7 @@ test('kosmos#6287: the extractor sees a one-character change (control)', () => {
 for (const [title, file] of [
   ['kosmos#6287: the shared harness helpers are identical in fed-own-e2e.js and family-e2e-6239.js', FAMILY],
   ['kosmos#8529: the shared harness helpers are identical in fed-own-e2e.js and companybackup-e2e-8529.js', COMPANY],
+  ['kosmos#9740: the shared harness helpers are identical in fed-own-e2e.js and fed-two-e2e-9740.js', TWO],
 ]) {
   test(title, () => {
     const fed = fs.readFileSync(FED, 'utf8');
