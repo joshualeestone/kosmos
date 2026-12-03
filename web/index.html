@@ -38348,6 +38348,11 @@ function acctApikeyShow(which) {
       await agyAsk();
       if (visit !== ACCT_APIKEY_GEN || ACCT_APIKEY_WHICH !== which) return;
       // AGY_OFFERED stays null when the read failed: today's key path then, not a choice that may be refused.
+      /* #9809 (found by the design shots): Sign in again and Use a different account open this dialog and go straight
+         to the sign-in step. Where Antigravity is installed the availability read is already settled, so that
+         sign-in can start before this runner read answers; putting the choice back then would leave the step and
+         stop the sign-in just started (and a switch would never get past its first second). */
+      if (AGY_OFFERED === true && keyedSubReady('google') && (ACCT_AGY_SUB.busy || ACCT_AGY_SUB.signing)) return;
       if (AGY_OFFERED === true && keyedSubReady('google')) { acctGeminiShow('google'); return; }
     }
     if (info && info.present) { if (!again) acctKeyedReveal(which); return; }

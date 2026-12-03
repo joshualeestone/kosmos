@@ -151,6 +151,17 @@ tool cannot start under the full profile. The fleet's own sign-in was read by th
 - The trust wait has its own words ("Antigravity did not show its prompt") and carries on by itself when the prompt
   comes late.
 
+## Found by the design shots, after the review loop (12-03)
+
+- **On a computer where Antigravity is installed, the switch stopped itself.** The second press started the switch,
+  then the dialog's own runner read answered and put the Gemini choice back over the step, which stops the sign-in
+  (the page asked the switch address, then the stop address). Seven review rounds and the page check missed it: the
+  check's stub says "not installed", where the two reads finish together in the right order. Sign in again takes
+  the same path and has since September. Fixed: a late runner read does not put the choice back once a sign-in has
+  started. A page-check arm for the installed case was seen red before the fix.
+- Also after the loop: full validation was red on `web.models-ios-parity-8959.test.js` (it lifts the row code and
+  did not supply the Windows question). Fixed.
+
 ## Tests
 
 - `engine/agyaccount-9809.test.js`, `engine/agyusage-6176.test.js` (keychain arm), `engine/agysignin.test.js`
