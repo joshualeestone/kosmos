@@ -200,3 +200,27 @@ test('review 5: with reports already set aside, a mark that sends files is asked
   const noFile = tasks.setBuilt(id, n, { by: 'otto' });
   assert.match(noFile.because, /so report each one again against the new file/, 'CONTROL: a mark with no file is told to report first');
 });
+
+test('review 7: a mark that sends a file in place of the one the task holds is asked for a note first; a first file may report first', () => {
+  const { id, n } = fresh();
+  tasks.setCheckResult(id, n, 1, true, 'read it through', { by: 'mara' });
+  const firstFile = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A) });
+  assert.equal(firstFile.ok, false);
+  assert.match(firstFile.because, /so report each one first .*or mark it built with a note saying how each went \(the same command, with its --file arguments and a note\)/, 'CONTROL: no file held, reporting first works');
+  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A), note: 'check 2 to follow' }));
+  const again = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B) });
+  assert.equal(again.ok, false);
+  assert.match(again.because, /this mark sends a file in place of one it holds, so mark it built with a note .*the same command, with its --file arguments and a note.*then report/);
+  assert.doesNotMatch(again.because, /kosmos task built \S+ \d+ '/, 'no command without --file to copy');
+});
+
+test('review 7: a not-met refusal for a mark that sends files keeps the files in the command', () => {
+  const { id, n } = fresh();
+  tasks.setCheckResult(id, n, 1, true, 'read it through', { by: 'mara' });
+  tasks.setCheckResult(id, n, 2, false, 'a total is off', { by: 'mara' });
+  const r = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A) });
+  assert.equal(r.ok, false);
+  assert.match(r.because, /reported not met, so mark it built with a note saying what is left \(the same command, with its --file arguments and a note\)/);
+  const noFile = tasks.setBuilt(id, n, { by: 'mara' });
+  assert.match(noFile.because, /kosmos task built \S+ \d+ '<what is left>'/, 'CONTROL: a mark with no file keeps its example');
+});

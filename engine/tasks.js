@@ -118,7 +118,7 @@ function doneWhenWords(list) {
 }
 
 /* #8464 item 2: how each check went, as the agent reports it (`kosmos task check <p> <n> <i> met|unmet "<how>"`).
-   doneWhenResults is index-aligned with doneWhen: entry i is null (not reported) or { met, how, by, at, movedTo? }. A separate
+   doneWhenResults is index-aligned with doneWhen: entry i is null (not reported) or { met, how, by, at, movedTo?, replaced? } (replaced: { name, at }, kosmos#9803). A separate
    field, so doneWhen stays a list of strings and none of its readers change. It is an agent's REPORT, never a
    verification: every reader says the agent "says" or "reported" it, never that it is met. Nothing parses the built note (#5705). The results go when what
    they describe goes: a changed check drops its own result, a new list drops them all, and taking the built mark off,
@@ -1222,6 +1222,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let replacedSaid = '';   // kosmos#9803: reports made before a file was replaced (or by this mark), the file's name
   let replacingNow = false;   // kosmos#9803 review 2: this mark is the one replacing it (its file is not stored yet)
   let stampedNow = null;   // kosmos#9803 review 5: { count, name } of the reports this mark set aside, for the reply
+  let heldFile = false;   // kosmos#9803 review 7: the task already holds a file, so a mark that sends one may replace it
   let replacedNow = null;
   let sentNow = null;   // kosmos#9105: the names of the files this mark sent (null: it sent none)
   let replacedAll = [];   // kosmos#9105: every file this mark replaced or withdrew, each with its name
@@ -1255,6 +1256,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       const counts = checkCounts(t);
       if (!isPerson && !saidSomething && counts && counts.met < counts.total) {
         unsaid = counts.total;
+        heldFile = filesOf(t).some((e) => e && e.fingerprint);
         // kosmos#9803 review 1: a report made before a file was replaced was not said "not met"; it needs reporting again.
         // Review 2: a check reported not met keeps its own wording (it asks for what is left), whatever else was replaced.
         const rs = checkResultsOf(t) || [];
@@ -1521,6 +1523,23 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
     return { ok: false, needsNote: true, because: 'a done-when check on this task was reported before ' + replacedSaid + ' was replaced, so report '
       + (unsaid === 1 ? 'it' : 'each one') + ' again against the new file (kosmos task check ' + projectId + ' ' + n + " 1 met '<how you checked it>'"
       + '), or mark it built with a note saying how ' + (unsaid === 1 ? 'it' : 'each') + ' went' };
+  }
+  /* kosmos#9803 review 7: the two refusals below give a command with no --file, which, copied by a mark that sends files,
+     would withdraw the file instead of sending it; and a report made first is set aside if the mark replaces the file
+     the task holds. For a mark that sends files they say "the same command, with a note" instead. */
+  const sendsFile = !!(sentFiles || print);
+  if (unsaid && unmetSaid && sendsFile) {
+    return { ok: false, needsNote: true, because: 'a done-when check on this task is reported not met, so mark it built with a note saying what is left (the same command, with its --file arguments and a note)' };
+  }
+  if (unsaid && sendsFile && heldFile) {
+    return { ok: false, needsNote: true, because: 'this task has ' + (unsaid === 1 ? 'a done-when check' : unsaid + ' done-when checks') + ' not reported met, and this mark sends a file in place of one it holds,'
+      + ' so mark it built with a note saying how ' + (unsaid === 1 ? 'it' : 'each') + ' went (the same command, with its --file arguments and a note), then report '
+      + (unsaid === 1 ? 'it' : 'each one') + ' with kosmos task check (a report made first would be set aside if the file changes)' };
+  }
+  if (unsaid && sendsFile) {
+    return { ok: false, needsNote: true, because: 'this task has ' + (unsaid === 1 ? 'a done-when check' : unsaid + ' done-when checks')
+      + ', so report ' + (unsaid === 1 ? 'it' : 'each one') + ' first (kosmos task check ' + projectId + ' ' + n + " 1 met '<how you checked it>'"
+      + '), or mark it built with a note saying how ' + (unsaid === 1 ? 'it' : 'each') + ' went (the same command, with its --file arguments and a note)' };
   }
   if (unsaid && unmetSaid) {
     return { ok: false, needsNote: true, because: 'a done-when check on this task is reported not met, so mark it built with a note saying what is left (kosmos task built ' + projectId + ' ' + n + " '<what is left>')" };
