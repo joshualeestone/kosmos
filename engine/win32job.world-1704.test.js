@@ -57,6 +57,53 @@ test('#1704 the task line carries a NAMED world as argument seven, and a default
   });
 });
 
+/* kosmos#9764: a SANDBOXED board's task line carries the board's own data root as argument eight, because the task
+   starts its supervisor with no environment and it would otherwise use the person's real store. */
+function withData(data, body) {
+  const saved = process.env.AGENT_WORKFORCE_DATA;
+  if (data === undefined) delete process.env.AGENT_WORKFORCE_DATA; else process.env.AGENT_WORKFORCE_DATA = data;
+  try { return body(); } finally {
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_DATA; else process.env.AGENT_WORKFORCE_DATA = saved;
+  }
+}
+
+test('#9764 a sandboxed board\'s task line carries its data root as argument eight (the world kept in place)', () => {
+  const spec = { name: 'ava', cwd: 'C:\\work\\ava', node: 'C:\\n\\node.exe', supervisor: 'C:\\r\\supervisor-boot.js' };
+  const args = (exec) => (exec.args.match(/"[^"]*"/g) || []).map((q) => q.slice(1, -1)).slice(1);
+  win32job.setSandboxGuard(true);
+  try {
+    withData('C:\\sandbox\\data', () => {
+      inWorld(undefined, () => {
+        const a = args(win32job.taskExec(spec));
+        assert.deepEqual(a, ['ava', 'C:\\work\\ava', '-', '-', 'claude', '-', '-', 'C:\\sandbox\\data'],
+          'a default-world sandbox task keeps the world\'s place with "-"');
+        const back = win32argv.specFromArgv(a);
+        assert.equal(back.dataRoot, 'C:\\sandbox\\data', 'and the one parser reads it back');
+        assert.equal(back.world, undefined);
+      });
+      inWorld('test', () => {
+        assert.deepEqual(args(win32job.taskExec(spec)).slice(6), ['test', 'C:\\sandbox\\data'], 'a named world, then the root');
+      });
+      // A re-registration from a task's own line keeps the root it carried, whatever this process has.
+      assert.deepEqual(args(win32job.taskExec(Object.assign({}, spec, { dataRoot: 'C:\\other' }))).slice(7), ['C:\\other']);
+    });
+    // CONTROLS: no sandbox root (the product), and a relative one, write nothing past the world.
+    withData(undefined, () => inWorld(undefined, () => {
+      assert.deepEqual(args(win32job.taskExec(spec)), ['ava', 'C:\\work\\ava', '-', '-', 'claude', '-'], 'a real install\'s line changed');
+    }));
+    withData('relative\\data', () => inWorld(undefined, () => {
+      assert.equal(args(win32job.taskExec(spec)).length, 6, 'a relative root was written');
+    }));
+  } finally {
+    win32job.setSandboxGuard(false);
+  }
+  // CONTROL: where nothing can reach Task Scheduler (a test, the guard off), a sandbox root is not written, so the
+  // test files that set their own AGENT_WORKFORCE_DATA keep the lines they pin.
+  withData('C:\\sandbox\\data', () => inWorld(undefined, () => {
+    assert.equal(args(win32job.taskExec(spec)).length, 6);
+  }));
+});
+
 test('#1704 install names the task and hands the agent ONE world: the name and argument seven agree', () => {
   /* Review round 1: install used to name the task by the current world while the
      line honoured an explicit one, so a board could register `Kosmos\agent-ava`

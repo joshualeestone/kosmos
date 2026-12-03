@@ -300,10 +300,30 @@ function taskExec(spec) {
      anchored boot shim applies it before anything loads (win32anchor.BOOT_JS). */
   const world = s.world !== undefined ? s.world : launchidentity.currentWorldId();
   if (!launchidentity.isDefaultWorld(world)) argv.push(world);
+  /* kosmos#9764: the eighth is a SANDBOXED board's own data root, and only then (sandboxDataRoot), so the
+     supervisor the task starts reaches the sandbox's store and not the person's. The world's place is kept
+     with '-' when there is no named world, as the line is positional. */
+  const dataRoot = s.dataRoot !== undefined ? s.dataRoot : sandboxDataRoot();
+  if (typeof dataRoot === 'string' && dataRoot) {
+    while (argv.length < 7) argv.push('-');
+    argv.push(dataRoot);
+  }
   return {
     command: node,
     args: ['"' + supervisor + '"'].concat(argv.map((a) => '"' + String(a) + '"')).join(' '),
   };
+}
+
+/* kosmos#9764: the data root a task must carry so its supervisor uses this board's store: the board's own
+   AGENT_WORKFORCE_DATA from before any world (a world's is taken back out, as every world shares the install's
+   anchor, #1704), and only where this process could reach Task Scheduler (the same predicate as the sandbox guard,
+   guardBoot), so the test files that set their own AGENT_WORKFORCE_DATA keep the lines they pin. Production never
+   sets it, so a real install's line is unchanged. A test of this turns it on with setSandboxGuard(true). Only a
+   full path: a relative one would resolve against wherever the task happens to start. */
+function sandboxDataRoot() {
+  if (!sandboxGuardForced && (runFn || !schtasksMayRunInThisProcess())) return null;
+  const data = require('./worlds').preWorldEnv(process.env).AGENT_WORKFORCE_DATA;
+  return typeof data === 'string' && data && path.win32.isAbsolute(data) ? data : null;
 }
 
 /* XML, not a command line, so the five characters that end an element or an

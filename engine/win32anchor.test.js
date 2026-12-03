@@ -119,6 +119,29 @@ test('#570 anchoring lays down the interpreter, the pointer and the shim', () =>
   assert.equal(fs.readFileSync(r.pointer, 'utf8'), 'C:\\Kosmos\\0.6.24\\app\\engine');
 });
 
+test('#9764 an anchor made for a board with its own data folder names that folder beside the shim; the product\'s has none', () => {
+  const dir = tmp();
+  const src = path.join(dir, 'src-node.exe');
+  fs.writeFileSync(src, 'stand-in', 'utf8');
+  const r = anchor.ensureAnchored({
+    platform: 'win32', home: 'C:\\Users\\jo', env: { AGENT_WORKFORCE_DATA: dir },
+    node: src, engineDir: 'C:\\Kosmos\\0.6.24\\app\\engine',
+  });
+  assert.equal(r.ok, true, r.because || '');
+  assert.equal(fs.readFileSync(path.join(r.dir, anchor.DATA_ROOT_NAME), 'utf8'), dir, 'the sandbox\'s folder is not named');
+  // The product's anchor (no AGENT_WORKFORCE_DATA): a stale name left there is taken away, so it can never send an
+  // agent to another folder.
+  const local = tmp();
+  const product = { platform: 'win32', home: 'C:\\Users\\jo', env: { LOCALAPPDATA: local }, node: src, engineDir: 'C:\\Kosmos\\0.6.24\\app\\engine' };
+  const runtime = anchor.anchorDir('win32', 'C:\\Users\\jo', product.env);
+  fs.mkdirSync(runtime, { recursive: true });
+  fs.writeFileSync(path.join(runtime, anchor.DATA_ROOT_NAME), 'C:\\stale', 'utf8');
+  const p2 = anchor.ensureAnchored(product);
+  assert.equal(p2.ok, true, p2.because || '');
+  assert.equal(p2.dir, runtime);
+  assert.equal(fs.existsSync(path.join(runtime, anchor.DATA_ROOT_NAME)), false, 'a stale folder name stayed beside the product\'s shim');
+});
+
 test('#570 IT NEVER COPIES THE INTERPRETER ONTO ITSELF', () => {
   /* ⚠️ The hazard that would destroy a running fleet. A supervisor started by the
      task runs the ANCHORED node, so `process.execPath` is the anchor's own
