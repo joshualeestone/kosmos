@@ -5,6 +5,7 @@ import io.kosmos.app.shell.ShellLink.LinkDecision
 import io.kosmos.app.shell.ShellLink.Origin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,6 +74,15 @@ class ShellLinkLogicTest {
         assertFalse("the coordinator with a user part is not ours", ShellLink.isOurs("https://x@login.kosmosplus.com/", coordinator))
         assertTrue("a coordinator on a port: its own port is ours", ShellLink.isOurs("https://dev.example.org:8443/x", "https://dev.example.org:8443"))
         assertFalse("a coordinator on a port: another port is not ours", ShellLink.isOurs("https://dev.example.org/x", "https://dev.example.org:8443"))
+    }
+
+    @Test fun handOffPackageReadsTheOwnPackage() {
+        val link = "intent://open?address=x#Intent;scheme=kosmos-open;package=io.kosmos.app;S.address=x;end"
+        assertEquals("io.kosmos.app", ShellLink.handOffPackage(link))
+        assertNull("a plain https link is not a hand-off", ShellLink.handOffPackage("https://login.kosmosplus.com/"))
+        assertNull("no package field", ShellLink.handOffPackage("intent://open#Intent;scheme=kosmos-open;end"))
+        assertNull("an empty package is none", ShellLink.handOffPackage("intent://open#Intent;package=;end"))
+        assertNull("not the Intent block", ShellLink.handOffPackage("intent://open#Other;package=io.kosmos.app;end"))
     }
 
     @Test fun subframes() {

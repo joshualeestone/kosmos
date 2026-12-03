@@ -1,5 +1,6 @@
 package io.kosmos.app.shell
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -51,6 +52,10 @@ class BoardWebViewClient(
         // governs them through the chrome client in a later increment).
         if (!request.isForMainFrame) return false
         val url = request.url.toString()
+        // kosmos#8046 hand-off: a tap on the sign-in page's "Open my Kosmos" link opens OpenAddressActivity, and nothing else.
+        if (request.hasGesture() && !request.isRedirect && ShellLink.handOffPackage(url) != null) {
+            return handOff(url)
+        }
         return when (BoardWebRouting.mainFrameDecision(url, coordinatorOrigin, request.hasGesture(), request.isRedirect)) {
             ShellLink.LinkDecision.IN_APP -> false            // let the WebView load it
             ShellLink.LinkDecision.EXTERNAL -> { openExternally(url); true }
@@ -62,6 +67,24 @@ class BoardWebViewClient(
         if (!request.isForMainFrame) return
         val failure = ShellLoad.classify(isOnline(), error.errorCode, request.url.host, coordinatorHost)
         onLoadFailure(failure, request.url.host)
+    }
+
+    companion object {
+        /** The activity the sign-in page's hand-off opens (AndroidManifest; io.kosmos.app.OpenAddressActivity). */
+        const val OPEN_ADDRESS_ACTIVITY = "io.kosmos.app.OpenAddressActivity"
+    }
+
+    /** Hands an intent:// link to OpenAddressActivity when it names this app; anything else is swallowed (true). */
+    private fun handOff(url: String): Boolean {
+        val pkg = ShellLink.handOffPackage(url)
+        if (pkg != context.packageName) return true
+        runCatching {
+            val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+            intent.component = ComponentName(context.packageName, OPEN_ADDRESS_ACTIVITY)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+        return true
     }
 
     private fun openExternally(url: String) {

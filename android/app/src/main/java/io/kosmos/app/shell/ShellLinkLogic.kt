@@ -71,6 +71,20 @@ object ShellLink {
     }
 
     /**
+     * kosmos#8046 hand-off: the sign-in page's "Open my Kosmos" link is an intent:// URL naming this app's package
+     * (`#Intent;...;package=<pkg>;...;end`). Returns that package, or null when the URL is not an intent link.
+     * Pure; the caller checks the package is its own and sets the component itself, so the link can never reach
+     * an activity other than the one it means.
+     */
+    fun handOffPackage(url: String): String? {
+        if (!url.startsWith("intent:", ignoreCase = true)) return null
+        if (!url.contains('#')) return null
+        val parts = url.substringAfter('#').split(";")
+        if (parts.firstOrNull() != "Intent") return null
+        return parts.firstOrNull { it.startsWith("package=") }?.removePrefix("package=")?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
      * A navigation inside a frame of the page (an iframe), which [linkDecision] never sees. Embedded content
      * keeps working over https (and about:blank / about:srcdoc, which WebKit/Chromium use for frames); every
      * other scheme is refused, so a frame cannot do what the main frame may not.
