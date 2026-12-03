@@ -19,7 +19,8 @@ below).
 - Stored in the phone's defaults under its own key (`kosmos.showDiagnostics`); no account or computer change removes it.
 - The switch is enforced in one place, `noteClosed`: off means no note is kept at all (review 7; the drawing has no
   second condition, so the UI tests exercise that guard).
-- Off means the note is never made visible. Turned on later, earlier events do not appear; turned off, a showing note goes.
+- Off means the note is never made visible. Turned on later, a note already passed over does not come back; a
+  close FOUND later (recorded while the tab was away) follows the switch as it is when found (review 8); turned off, a showing note goes.
 - The section sits after the board's own settings and before About and Delete account (Delete account stays last).
 - Rejected: a hidden gesture or a Debug-only switch (Josh wants it in the live app); a note that shows once and offers to
   turn itself off (the raw line again, to everybody).
