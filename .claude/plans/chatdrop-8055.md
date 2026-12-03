@@ -35,7 +35,10 @@ no state closes the chat any more. The note now names the state, so the next rep
 - Weakest premise: that a page swap is the only thing that closes the link one second after a return. If something else
   does (the tab view rebuilt, the two-pane layout flipping), this does not fix it; the note's state word will show
   "live" for such a close, which is how we would know.
-- Not checked yet: what the chat itself shows while a state that needs the person waits under it.
+- What the chat shows while a state that needs the person waits under it (read in ChatView.bannerText, not run): its own
+  reads fail, so it shows its existing "not updating" banner with the last checked time. It does not say "sign in again"
+  or show the Allow code; the person sees that screen on going back. Accepted for now: the chat stays readable, and a
+  banner that names the state inside the chat is a design follow-up, not part of stopping the drop.
 
 ## Not done here
 - Sending the cause and state to the computer without a tap (Splinter 12-03): a follow-up; the send can fail in exactly
