@@ -12,9 +12,9 @@ then cannot fail (blind) or has a right edge that moves with the overflow (weake
 Every page check that sets isMobile and reads innerWidth (19 files). Four were handled in #9783 (phone-taps-5218,
 task-taps-5200, streak-6160, ownseal-4658: not affected). The other 15, read arm by arm:
 - BLIND: render-newlook-4470 :602 and :625 (contexts :583, :610); render-file-preview-4930 :735 (context :718);
-  render-recoveries-5536 :73 (context :28); render-tasks-view-3559 :499 (`scrollWidth - innerWidth`, context :200).
-- WEAKENED (a right edge against innerWidth): render-file-preview-4930 :734; render-tasks-view-3559 :309 and :390 (context
-  :200); render-reviewerptr-6817 :161; render-recoverynote-5536 :158; render-avatar-crop-6722 :396.
+  render-recoveries-5536 :73 (context :28).
+- WEAKENED (a right edge against innerWidth): render-file-preview-4930 :734; render-tasks-view-3559 :309 (context
+  :200; its :390 and :499 reads run in the :319 loop, a plain page with no isMobile); render-reviewerptr-6817 :161; render-recoverynote-5536 :158; render-avatar-crop-6722 :396.
 - WEAKENED: render-voice-4409 :928 (`micRight <= vw`, vw was innerWidth at :922, P14 on phoneCtx :508).
 - Not affected: room-msgbox-2806 (visualViewport / clientWidth), subback-4586, dm-chatfirst-718, agent-rail-9499,
   mobilenav-4823 (`iw` is only reported; the assertions use pageW).
