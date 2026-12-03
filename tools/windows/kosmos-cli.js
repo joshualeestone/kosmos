@@ -3263,8 +3263,9 @@ async function projectList(ctx, args) {
 async function projectFind(ctx, args) {
   const raw = args.join(' ');
   const name = raw.trim();
-  // A leading dash is read as install/kosmos reads it, before any trim.
-  if (!/[\p{L}\p{N}]/u.test(name) || /^-/.test(raw)) { ctx.err('Usage: kosmos project find "<name>"   (the name the person calls the project; folders that could be it, best first)'); return 2; }
+  /* As install/kosmos: a leading dash (read before any trim) or nothing at all is a usage answer here; whether the rest
+     holds a letter or digit is the board's to say, so both CLIs answer a name of only punctuation the same way. */
+  if (!name || /^-/.test(raw)) { ctx.err('Usage: kosmos project find "<name>"   (the name the person calls the project; folders that could be it, best first)'); return 2; }
   const r = await ctx.call('GET', '/api/projects/find?as=text&name=' + encodeURIComponent(name), undefined, { timeoutMs: 30000 });
   if (!r.reached) return ctx.unreachable('look for that project');
   if (r.status >= 400) {
