@@ -642,3 +642,14 @@ test('kosmos#9761 piece 6: the Mac CLI prints the same lines, each said on its o
   assert.match(r.out, /\n {2}Found in this folder: git, remote https:\/\/github\.com\/me\/sunrise-mac\.git\.\n {2}This folder has its own agent setup \(CLAUDE\.md\)\. Agents here should work with that setup, not replace it\.\n/);
   assert.doesNotMatch(r.out, /\\n/, 'the line break was printed as \\n');
 });
+
+test('kosmos#9761 piece 6: on a Mac, a project made in Documents comes back unread, through the real route', { skip: process.platform !== 'darwin' && 'the board checks the macOS rule only on a Mac' }, async (t) => {
+  const tok = setUp(t, false);
+  const dir = path.join(os.homedir(), 'Documents', 'sunrise-docs');   // the sandboxed home, never the person's
+  assert.ok(dir.startsWith(SANDBOX), 'the home was not sandboxed: ' + dir);
+  gitRepo(dir, 'https://github.com/me/sunrise-docs.git');
+  const r = await win(['project', 'create', 'Sunrise Docs', dir], tok.mara);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /did not look inside this folder: macOS asks before an app reads it/);
+  assert.doesNotMatch(r.out, /sunrise-docs\.git/, 'a folder in Documents was read');
+});
