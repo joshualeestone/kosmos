@@ -19,7 +19,7 @@
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-grok-subscription-3391.js
  */
 const path = require('node:path');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 let chromium;
 try { ({ chromium } = require('playwright')); }
 catch { console.log('render-grok-subscription-3391: playwright not on NODE_PATH - SKIPPED, not passed.'); process.exit(0); }
@@ -122,8 +122,8 @@ const chk = (ok, label, extra) => {
   }, id);
   const narrowOk = (b, text) => b.cells === text.length && b.inside && b.groupsWhole && b.minW >= 20;
   const atPhone = async (id) => {
-    const phoneTouchOff = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
-    await page.setViewportSize({ width: 360, height: 800 }); await page.waitForTimeout(150);
+    const phoneTouchOff = await phoneAt(page, { width: 360, height: 800 });   // kosmos#9783: a phone is narrow AND touch since #9608
+    await page.waitForTimeout(150);
     const b = await boxesIn(id);
     if (process.env.SHOTS) await page.locator('#' + id).screenshot({ path: require('node:path').join(process.env.SHOTS, id + '-360.png') });
     await phoneTouchOff();

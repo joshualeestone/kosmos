@@ -19,7 +19,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 /* Rendered text, not DOM text (#687): `innerText` honours CSS display and
    visibility, and an element with no box has no rendered text at all, so a
    sentence nobody can see reads as '' here and the assertion fails. */
@@ -172,8 +172,7 @@ const MEMBER = 'taskmate';
     /* kosmos#5956: New task grew a field. On a short phone window its box scrolls inside the backdrop, so the top
        stays on screen and Create can be reached; then the window goes back to the size this check runs at. */
     const wasSize = p.viewportSize();
-    const phoneTouchOff = await touchOn(p);   // kosmos#9783: a phone is narrow AND touch since #9608
-    await p.setViewportSize({ width: 375, height: 560 });
+    const phoneTouchOff = await phoneAt(p, { width: 375, height: 560 });   // kosmos#9783: a phone is narrow AND touch since #9608
     const fit = await p.evaluate(() => {
       const box = document.querySelector('#nt-modal .rm-box');
       const r = box.getBoundingClientRect();

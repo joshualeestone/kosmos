@@ -8,47 +8,62 @@
  * still pass.
  *
  * Measured 2026-12-03 (Playwright in ~/work/pw-runtime, Chromium and WebKit, a page with the board's
- * `<meta name="viewport" content="width=device-width, ...">`):
- *   - a context with `hasTouch: true` matches (hover: none), (pointer: coarse) and the phone query; so does
- *     `hasTouch: true, isMobile: true`. Without the viewport meta tag, isMobile lays a page out at 980 px and the phone
- *     query does NOT match, so a hermetic page built with setContent needs that tag too.
+ * `<meta name="viewport" content="width=device-width, ...">`, 390 px wide):
+ *   - `hasTouch: true` matches (hover: none), (pointer: coarse) and the phone query on both engines.
+ *   - PHONE is `hasTouch` ONLY, on purpose. With `isMobile: true` on Chromium, a page holding a 600 px element reports
+ *     `innerWidth` 608, not 390 (the mobile viewport widens to its content), so an arm that tests for sideways scroll
+ *     as `scrollWidth > innerWidth` can no longer fail. With `hasTouch` alone, `innerWidth` stays 390 and the same page
+ *     fails that test as it should. (WebKit kept 390 either way.)
  *   - touch cannot be added to an open context. On Chromium, CDP Emulation.setTouchEmulationEnabled does it for an
- *     open page and the media queries switch at once (`ontouchstart` appears only after a reload; the board reads
- *     media queries, not that). The CDP session must stay attached: detaching it drops the emulation. Turning it off
- *     again restores the mouse, so a later desktop arm on the same page is a desktop again.
+ *     open page: the media queries switch at once, the emulation survives a reload, and turning it off restores the
+ *     mouse. The CDP session must stay attached: detaching it drops the emulation.
  *
- * Use PHONE in every newPage / newContext that means a phone. Use touchOn only for a phone arm that resizes a page it
- * shares with desktop arms, and only on Chromium (it throws elsewhere: open a PHONE context there instead).
+ * Use PHONE in every newPage / newContext that means a phone. For a phone arm that resizes a page it shares with
+ * desktop arms, use phoneAt(page, size) on Chromium: it RESIZES FIRST and then turns touch on. That order matters: a
+ * 1280 px landscape page with touch is a tablet to the board (TABLET_LAYOUT_MQ), and turning touch on before narrowing
+ * would flip the layout for a moment. Its off() turns touch off; the caller then resizes back, so the page is a narrow
+ * mouse window for a moment on the way out, never a touch tablet.
  *
  * An arm that means a narrow MOUSE window (the desktop layout surviving narrow, or the contrast to a touch arm) opens
  * without PHONE on purpose, and says so with the marker NARROW_MOUSE in a comment, so the next sweep does not flag it.
  */
-const PHONE = Object.freeze({ hasTouch: true, isMobile: true });
+const PHONE = Object.freeze({ hasTouch: true });
 
-/* Turn touch on for an open Chromium page; returns an async off() that turns it off and detaches. */
-async function touchOn(page) {
-  const ctx = page.context();
-  const browser = ctx.browser();
-  const engine = browser && browser.browserType ? browser.browserType().name() : '';
-  if (engine !== 'chromium') throw new Error(`lib-phone touchOn: CDP touch emulation is Chromium-only (this is ${engine || 'unknown'}); open a PHONE context instead`);
-  const cdp = await ctx.newCDPSession(page);
-  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  const on = await page.evaluate(() => window.matchMedia('(hover: none)').matches);
-  if (!on) throw new Error('lib-phone touchOn: (hover: none) still does not match after CDP touch emulation');
-  return async () => {
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+const engineOf = (page) => {
+  const browser = page.context().browser();
+  return browser && browser.browserType ? browser.browserType().name() : '';
+};
+
+/* Resize an open Chromium page to a phone size, then turn touch on, and prove the page is a phone (the board's phone
+   query matches at that size). Returns an async off() that turns touch off and detaches; it leaves the size alone. */
+async function phoneAt(page, size) {
+  const engine = engineOf(page);
+  if (engine !== 'chromium') throw new Error(`lib-phone phoneAt: CDP touch emulation is Chromium-only (this is ${engine || 'unknown'}); open a PHONE context instead`);
+  await page.setViewportSize(size);
+  const cdp = await page.context().newCDPSession(page);
+  const off = async () => {
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
     await cdp.detach().catch(() => {});
   };
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const is = await page.evaluate(() => ({
+    hoverNone: window.matchMedia('(hover: none)').matches,
+    phone: window.matchMedia('(max-width: 40rem) and (hover: none)').matches,
+    landscapePhone: window.matchMedia('(hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem)').matches,
+  }));
+  if (!is.hoverNone || !(is.phone || is.landscapePhone)) {
+    await off();
+    throw new Error(`lib-phone phoneAt: the page is not a phone at ${size.width}x${size.height} with touch on ${JSON.stringify(is)}`);
+  }
+  return off;
 }
 
-/* For a file that runs the same arm on Chromium and WebKit on one shared page: touch on Chromium, and on any other engine
-   a no-op that leaves the arm a narrow mouse window there (said in the result as `touched: false`). Use it only where
-   opening a separate PHONE context would rewrite the arm; the Chromium pass is then the phone, the WebKit pass is not. */
-async function touchOnIfChromium(page) {
-  const browser = page.context().browser();
-  const engine = browser && browser.browserType ? browser.browserType().name() : '';
-  if (engine !== 'chromium') { const off = async () => {}; off.touched = false; return off; }
-  const off = await touchOn(page); off.touched = true; return off;
+/* For a file that runs the same arm on Chromium and WebKit on one shared page: phoneAt on Chromium; on any other engine
+   only the resize, so the arm runs there as a narrow MOUSE window. Each caller says so in its own result label. */
+async function phoneAtIfChromium(page, size) {
+  if (engineOf(page) === 'chromium') return phoneAt(page, size);
+  await page.setViewportSize(size);
+  return async () => {};
 }
 
-module.exports = { PHONE, touchOn, touchOnIfChromium };
+module.exports = { PHONE, phoneAt, phoneAtIfChromium };

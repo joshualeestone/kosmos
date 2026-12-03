@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 /**
  * The version "Later" remembered, from either stored shape.
@@ -403,8 +403,7 @@ const RELPORT = freePort();
 
     // Mobile pass: at 375 the toast must still clear whatever header
     // controls are visible. A phone is narrow AND touch since #9608 (kosmos#9783): touch on for this pass only.
-    const mobileTouchOff = await touchOn(p);
-    await p.setViewportSize({ width: 375, height: 812 });
+    const mobileTouchOff = await phoneAt(p, { width: 375, height: 812 });
     await p.evaluate(() => localStorage.removeItem('kosmos-update-later'));
     served = '9.9.9'; // the offer is back for the mobile pass
     await p.evaluate(async () => { await fetch('/api/update/check', { method: 'POST' }).then((r) => r.text()); });
@@ -439,9 +438,9 @@ const RELPORT = freePort();
     // made a phone narrow AND touch.
     for (const [width, touch] of [[320, false], [375, false], [414, false], [768, false], [834, false], [1024, false], [1280, false],
       [320, true], [375, true], [414, true]]) {
-      const touchOff = touch ? await touchOn(p) : null;
       const at = width + (touch ? ' with touch' : '');
-      await p.setViewportSize({ width, height: 900 });
+      let touchOff = null;
+      if (touch) touchOff = await phoneAt(p, { width, height: 900 }); else await p.setViewportSize({ width, height: 900 });
       // The passes above end in Settings > Updates and a reload keeps that page; a new user lands on the agents board.
       await p.goto(`http://127.0.0.1:${PORT}/?tab=agents`, { waitUntil: 'networkidle' });
       await pastFirstRun(p);   // kosmos#9519: until the page has asked, the boot cover takes the click New agent is measured for

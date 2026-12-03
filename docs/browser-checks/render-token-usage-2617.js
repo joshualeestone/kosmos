@@ -23,7 +23,7 @@
  *     node docs/browser-checks/render-token-usage-2617.js http://127.0.0.1:PORT
  */
 const { chromium } = require('playwright');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 const BASE = process.argv[2] || process.env.KOSMOS_URL || 'http://127.0.0.1:4399';
 const HEADED = process.env.HEADED !== '0';
 
@@ -251,8 +251,7 @@ function readUsage(page) {
     }
     // #2617 phone width: the fixed number columns used to leave a name a few pixels
     // and clip "% total" in both tables. Below 420px the share bar drops out.
-    const phoneTouchOff1 = await touchOn(p);   // kosmos#9783: a phone is narrow AND touch since #9608
-    await p.setViewportSize({ width: 390, height: 1100 });
+    const phoneTouchOff1 = await phoneAt(p, { width: 390, height: 1100 });   // kosmos#9783: a phone is narrow AND touch since #9608
     const narrow = await p.evaluate(() => {
       const fit = (id) => { const el = document.getElementById(id); return el ? el.scrollWidth <= el.clientWidth + 1 : null; };
       const clipped = [...document.querySelectorAll('#usage-atable .tv-num, #usage-mtable .tv-num, #usage-atable .tv-mrow.head > div, #usage-mtable .tv-mrow.head > div')]
@@ -379,8 +378,7 @@ function readUsage(page) {
     alignArms(await measureAlign(), 'desktop');
     // The phone width: the hero keeps its two tiles side by side; the stat tiles stack, one per row, so they have
     // nothing to be level with (the divider arm is desktop-only).
-    const phoneTouchOff2 = await touchOn(p);   // kosmos#9783: a phone is narrow AND touch since #9608
-    await p.setViewportSize({ width: 390, height: 1100 });
+    const phoneTouchOff2 = await phoneAt(p, { width: 390, height: 1100 });   // kosmos#9783: a phone is narrow AND touch since #9608
     await p.waitForTimeout(300);
     alignArms(await measureAlign(), 'phone');
     await phoneTouchOff2();

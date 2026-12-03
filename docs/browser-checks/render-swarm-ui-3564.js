@@ -32,7 +32,7 @@ const { closeQuietly } = require('./lib-close-quietly.js');   // #6022: a poll i
 const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 const tipsStore = require('../../engine/tips');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const SHOTS = process.argv[2] || null;
 const fail = [];
@@ -977,8 +977,7 @@ const waitFor = (page, fn, arg, ms = 6000) => page.waitForFunction(fn, arg, { ti
       await openSwarm();
       await page.waitForTimeout(400);
       await page.screenshot({ path: path.join(SHOTS, 'swarm-settings-dark.png') });
-      const phoneTouchOff = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
-      await page.setViewportSize({ width: 390, height: 844 });
+      const phoneTouchOff = await phoneAt(page, { width: 390, height: 844 });   // kosmos#9783: a phone is narrow AND touch since #9608
       await page.waitForTimeout(500);
       await page.screenshot({ path: path.join(SHOTS, 'swarm-settings-phone-dark.png') });
       /* The view itself at phone width (Mona's review): the cards stack. */
