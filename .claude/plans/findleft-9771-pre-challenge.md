@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: findleft-9771
-diff_hash: dbccee9fa0b8e290f9edbe8dc56c8aa0c22f181b6c9a341e49598749d6fad3ba
+diff_hash: e8035129f88a6e7150ef96a8a796c9e7e64bd113da1af767d7e1a5879ba01dc2
 validation: pending (related tests queued on 154f40966d; the full Mortals validation follows on the pushed head)
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
 timestamp: 2026-12-03T14:21:31Z
