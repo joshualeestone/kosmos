@@ -172,7 +172,8 @@ function judge(facts) {
   const f = facts || {};
   const d = f.disruption;
   const t = f.task;
-  /* kosmos#9737 item 9: a task known to be gone answers first. A task switched off during a change says so, rather than
+  /* kosmos#9737 item 9: a task known to be gone answers first, with no second look: only removal deletes a task
+     (win32job re-registers with /Create /F, an overwrite in place), so no Kosmos change leaves one gone for a moment. A task switched off during a change says so, rather than
      "a Kosmos restart was in progress" (a pause for a world switch switches the task off AND records a restart), but
      keeps the change's second look: a Kosmos restart switches the task off for a moment too, and a supervisor that died
      during one must not be left down as "switched off" (review 1). */
