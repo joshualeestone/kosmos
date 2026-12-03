@@ -4,7 +4,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * kosmos#9794 (Josh, 12-03): agent names come from the most popular U.S. first names, the top 500 female and male by
  * total births (Social Security Administration data). tools/names-us.json records the source and years; the page
- * carries the same lists as NAME_POOL_US, and the team screen's "Shorter names" and "Another" suggest from it, matching
+ * carries the same lists as NAME_POOL_US, and the team screen's "Use short names" and "Another" suggest from it, matching
  * the catalogue portrait's presentation.
  *
  *   node --test web.names-us-9794.test.js
@@ -91,7 +91,7 @@ test('#9794 namePoolFor offers short names from the half of the pool that matche
   // A title-like name is in the data but never offered.
   assert.ok(POOL.male.includes('King') && !men.includes('King'));
   // Spelling of the value: case and spaces do not matter, female/male mean the same, and a word it does not know offers
-  // either list rather than narrowing to the 15 names on both.
+  // either list rather than narrowing to the 14 names on both.
   assert.deepEqual([...namePoolFor(' Woman ')], [...women]);
   assert.deepEqual([...namePoolFor('female')], [...women]);
   assert.deepEqual([...namePoolFor('MALE')], [...men]);
