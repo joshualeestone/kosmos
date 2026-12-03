@@ -43,6 +43,8 @@ real request on the mini at 08:08). Four things made it look failed.
 - A kept New agent form comes back on Gemini when Make a Gemini agent is pressed, whatever it was left on.
 - `kosmos accounts` words a days-old Gemini confirmation as "signed in when Kosmos last checked, on <date>".
 - A clock stepped back a few minutes does not turn a just-confirmed row grey.
+- Review 3: after a check that could not confirm, the grey row's tooltip and `kosmos accounts` say that first
+  (`lastCheckUnconfirmedAt`); the record is written by rename, so a list read never finds it half written.
 - Deferred: the phone's New agent picker always shows its "If Antigravity is not signed in yet" hint (it is worded
   as a condition, and the phone does not read the account list there); the Windows check lists models rather than
   sending a prompt, so "one short request" overstates its cost there (Windows Antigravity is behind its own switch).
