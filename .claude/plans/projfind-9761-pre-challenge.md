@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: projfind-9761
-diff_hash: 5ec9366779ca33d5ac7351d5402271718832aa0ecbd9501ed8c8f810f4a0fc16
-validation: related tests passed on c499d6c023 (1946 tests, 1944 pass, 2 skipped, 0 fail, queued-heavy); the full Mortals validation runs on the same head
+diff_hash: 7e62f4fa458ab8d90de7b13b8e980b0b01793ba4480fc8d393556ade4c67f164
+validation: related tests passed on c499d6c023 (1946 tests, 1944 pass, 2 skipped, 0 fail); rerun with the review-14 change, and the full Mortals validation, on this head
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
-timestamp: 2026-12-03T04:13:54Z
+timestamp: 2026-12-03T04:16:29Z
 iterations: 8
 converged: false
 ---
@@ -16,8 +16,8 @@ converged: false
 default (1, 3, 5, 7) and sonnet (2, 4, 6, 8), each blind to earlier rounds.
 **Converged:** No. Stopped at the cap. After it, the stacked branch projcreate-9761 (piece 6) reviewed the WHOLE diff,
 this branch included, and found real defects in this code; those were fixed here as rounds 9 to 13 (below). Round 12
-was a BLOCKER. Rounds 9 to 11 were WARNINGs in the #7331 class (the board contacting another computer because a file
-names it), applied as security fixes rather than left for later. Round 13 was applied without a new round.
+was a BLOCKER. Rounds 9 to 11 and 14 were WARNINGs in the #7331 class (the board contacting another computer because a file
+names it), applied as security fixes rather than left for later. Rounds 13 and 14 were applied without a new round.
 **Fixed:** all BLOCKERs and WARNINGs | **Left for a follow-up card:** four NITs (below) | **Asked:** 0
 
 ### Per-Iteration Breakdown
@@ -67,6 +67,8 @@ names it), applied as security fixes rather than left for later. Round 13 was ap
   and walk roots on another computer were touched --> FIXED.
 - Round 13, c499d6c023: [WARNING] a share project read as a git checkout; [WARNING] off a Mac, skipped Documents was
   silent --> FIXED (Documents\GitHub walked on Windows).
+- Round 14 (piece 6's round 8, its last): [WARNING] on a Mac, project find sent the person's board token for a
+  token-only agent, so the route walked everything --> FIXED: agent_board_token, pinned in cli.agent-token-verbs-4491.
 
 Each fix has a test, and each guard's removal was run and goes red, except where noted in its commit (layers that
 back each other up go red only together).
