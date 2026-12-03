@@ -3,7 +3,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 
 /**
  * kosmos#9794 (Josh, 12-03): agent names come from the most popular U.S. first names, the top 500 female and male by
- * total births (Social Security Administration data). engine/names-us.json records the source and years; the page
+ * total births (Social Security Administration data). tools/names-us.json records the source and years; the page
  * carries the same lists as NAME_POOL_US, and the team screen's "Shorter names" and "Another" suggest from it, matching
  * the catalogue portrait's presentation.
  *
@@ -17,11 +17,11 @@ const os = require('node:os');
 const nodePath = require('node:path');
 const vm = require('node:vm');
 const page = require('./test-support/page');
-const { build } = require('./tools/names-us');
+const { build, main } = require('./tools/names-us');
 
 const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
-const POOL = JSON.parse(fs.readFileSync(nodePath.join(__dirname, 'engine', 'names-us.json'), 'utf8'));
+const POOL = JSON.parse(fs.readFileSync(nodePath.join(__dirname, 'tools', 'names-us.json'), 'utf8'));
 
 function pageScope() {
   const ctx = {};
@@ -29,7 +29,13 @@ function pageScope() {
     page.liftConst(SCRIPT, 'NAME_POOL_US'),
     page.liftConst(SCRIPT, 'NAME_POOL_SKIP'),
     page.lift(SCRIPT, 'namePoolFor'),
+    page.lift(SCRIPT, 'tcOneApart'),
+    page.lift(SCRIPT, 'tcTakenNames'),
+    page.lift(SCRIPT, 'tcShortName'),
+    'var TC = null;',
     'this.NAME_POOL_US = NAME_POOL_US; this.NAME_POOL_SKIP = NAME_POOL_SKIP; this.namePoolFor = namePoolFor;',
+    // The team screen's own suggestion, for a TC of the given rows and board names.
+    'this.suggest = (members, board, i) => { TC = { members, boardNames: board }; return tcShortName(members[i]); };',
   ].join('\n'), ctx);
   return ctx;
 }
@@ -82,12 +88,31 @@ test('#9794 namePoolFor offers short names from the half of the pool that matche
   assert.equal(new Set(any).size, any.length);
   // A title-like name is in the data but never offered.
   assert.ok(POOL.male.includes('King') && !men.includes('King'));
+  // Spelling of the value: case and spaces do not matter, female/male mean the same, and a word it does not know offers
+  // either list rather than narrowing to the 15 names on both.
+  assert.deepEqual([...namePoolFor(' Woman ')], [...women]);
+  assert.deepEqual([...namePoolFor('female')], [...women]);
+  assert.deepEqual([...namePoolFor('MALE')], [...men]);
+  assert.deepEqual([...namePoolFor('non-binary')], [...either]);
+  assert.deepEqual([...namePoolFor('person')], [...any]);
+});
+
+test('#9794 Another suggests from the row\'s own half of the pool, never a board or teammate name', () => {
+  const { suggest } = pageScope();
+  const team = () => [{ name: 'Maya', presentation: 'woman' }, { name: 'Leo', presentation: 'man' }, { name: 'Ana', presentation: 'woman' }];
+  const women = new Set(POOL.female), men = new Set(POOL.male);
+  for (let k = 0; k < 40; k++) {
+    const lead = suggest(team(), ['emma'], 0);
+    const writer = suggest(team(), ['emma'], 1);
+    assert.ok(women.has(lead) && lead !== 'Emma' && lead !== 'Maya', `the lead (a woman) got ${lead}`);
+    assert.ok(men.has(writer) && writer !== 'Leo', `the writer (a man) got ${writer}`);
+  }
+  // Control: the halves really differ here, so the loop above could fail.
+  assert.ok(!men.has('Emma') && !women.has('Liam'));
 });
 
 test('#9794 the old hand-picked list is gone from the page', () => {
   assert.ok(!SCRIPT.includes('TC_SHORT_NAMES'));
-  assert.ok(SCRIPT.includes('namePoolFor(m.presentation)'), 'the team screen suggests by the row\'s presentation');
-  assert.ok(SCRIPT.includes("presentation: typeof m.presentation === 'string' ? m.presentation : null"), 'TC rows keep the server\'s presentation');
 });
 
 test('#9794 the builder ranks by total births over the years and checks every line', () => {
@@ -101,4 +126,12 @@ test('#9794 the builder ranks by total births over the years and checks every li
   assert.deepEqual(Object.keys(b.files), ['yob2001.txt', 'yob2002.txt']);
   fs.writeFileSync(nodePath.join(dir, 'yob2003.txt'), 'Ann,X,5\n');
   assert.throws(() => build(dir, 2003, 2003), /not an SSA line/);
+  // main writes where --out says, with the source named in the file and its description.
+  const out = nodePath.join(dir, 'pool.json');
+  const realOut = process.stdout.write; process.stdout.write = () => true;
+  try { assert.equal(main([dir, '2001', '2002', '--source=https://example.com/copy', '--out=' + out]), 0); } finally { process.stdout.write = realOut; }
+  const written = JSON.parse(fs.readFileSync(out, 'utf8'));
+  assert.equal(written.source, 'https://example.com/copy');
+  assert.match(written.about, /read from https:\/\/example\.com\/copy, a copy of the files/);
+  assert.deepEqual(written.years, [2001, 2002]);
 });

@@ -1,5 +1,5 @@
 {
- "about": "Top 500 female and male first names by total U.S. births, 2015 to 2024, from the Social Security Administration's national baby-name data (kosmos#9794). Rebuild with tools/names-us.js.",
+ "about": "Top 500 female and male first names by total U.S. births, 2015 to 2024, from the Social Security Administration's national baby-name data (kosmos#9794). Rebuild with tools/names-us.js. The year files were read from https://github.com/dxdc/babynames/tree/master/raw, a copy of the files the publisher below distributes in names.zip; the checksums are of those copies.",
  "publisher": "https://www.ssa.gov/oact/babynames/limits.html",
  "source": "https://github.com/dxdc/babynames/tree/master/raw",
  "years": [

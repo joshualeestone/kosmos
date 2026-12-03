@@ -2,13 +2,13 @@
 'use strict';
 /**
  * kosmos#9794 (Josh, 12-03 07:56): agent names people in the U.S. find easy to say and remember. This builds
- * engine/names-us.json, the top 500 female and top 500 male first names by total births over a span of years, from the
+ * tools/names-us.json, the top 500 female and top 500 male first names by total births over a span of years, from the
  * Social Security Administration's national baby-name files (one per year, yobYYYY.txt, lines "Name,F|M,count").
  *
- *   node tools/names-us.js <folder holding yobYYYY.txt> <first year> <last year> [--source=<where the files came from>]
+ *   node tools/names-us.js <folder holding yobYYYY.txt> <first year> <last year> [--source=<where the files came from>] [--out=<file>]
  *
  * The SSA publishes them in names.zip at https://www.ssa.gov/oact/babynames/limits.html. The file records the years,
- * where the files came from and each file's SHA-256, so the list can be rebuilt and checked. web/index.html carries
+ * where the files came from (the SSA, or a copy of its files when ssa.gov is out of reach) and each file's SHA-256, so the list can be rebuilt and checked. web/index.html carries
  * the same lists (NAME_POOL_US); web.names-us-9794.test.js keeps the two equal, so after a rebuild copy them there too.
  */
 const fs = require('node:fs');
@@ -39,13 +39,15 @@ function build(dir, from, to, top = TOP) {
 function main(argv) {
   const pos = argv.filter((a) => !a.startsWith('--'));
   const src = (argv.find((a) => a.startsWith('--source=')) || '').slice('--source='.length);
+  const outArg = (argv.find((a) => a.startsWith('--out=')) || '').slice('--out='.length);
+  const outFile = outArg || path.join(__dirname, 'names-us.json');
   if (pos.length !== 3 || !/^\d{4}$/.test(pos[1]) || !/^\d{4}$/.test(pos[2]) || Number(pos[1]) > Number(pos[2])) {
-    process.stderr.write('usage: node tools/names-us.js <folder holding yobYYYY.txt> <first year> <last year> [--source=<where the files came from>]\n');
+    process.stderr.write('usage: node tools/names-us.js <folder holding yobYYYY.txt> <first year> <last year> [--source=<where the files came from>] [--out=<file>]\n');
     return 2;
   }
   const b = build(pos[0], Number(pos[1]), Number(pos[2]));
   const out = {
-    about: 'Top ' + TOP + ' female and male first names by total U.S. births, ' + b.years[0] + ' to ' + b.years[1] + ', from the Social Security Administration\'s national baby-name data (kosmos#9794). Rebuild with tools/names-us.js.',
+    about: 'Top ' + TOP + ' female and male first names by total U.S. births, ' + b.years[0] + ' to ' + b.years[1] + ', from the Social Security Administration\'s national baby-name data (kosmos#9794). Rebuild with tools/names-us.js.' + (src ? ' The year files were read from ' + src + ', a copy of the files the publisher below distributes in names.zip; the checksums are of those copies.' : ''),
     publisher: 'https://www.ssa.gov/oact/babynames/limits.html',
     source: src || null,
     years: b.years,
@@ -53,10 +55,10 @@ function main(argv) {
     female: b.female,
     male: b.male,
   };
-  fs.writeFileSync(path.join(__dirname, '..', 'engine', 'names-us.json'), JSON.stringify(out, null, 1) + '\n');
-  process.stdout.write('engine/names-us.json: ' + b.female.length + ' female and ' + b.male.length + ' male names, ' + b.years.join(' to ') + '\n');
+  fs.writeFileSync(outFile, JSON.stringify(out, null, 1) + '\n');
+  process.stdout.write(path.basename(outFile) + ': ' + b.female.length + ' female and ' + b.male.length + ' male names, ' + b.years.join(' to ') + '\n');
   return 0;
 }
 
-module.exports = { build, TOP };
+module.exports = { build, main, TOP };
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
