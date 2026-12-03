@@ -172,6 +172,9 @@ test('kosmos#9779 review 1: showedAt by shape: no file, a file that does not par
       ['a file for it that today\'s window rules would reject (an icon nobody has)', { 'web/whats-new.json': JSON.stringify({ version: '0.8.42', highlights: [{ icon: 'no-such-icon', title: 'T', line: 'x' }] }) }, 'rejected'],   // review 2: neither answer is safe
       ['a file for it that today\'s rules pass', { 'web/whats-new.json': JSON.stringify({ version: '0.8.42', highlights: [{ icon: 'tasks', title: 'T', line: 'What T does, in one sentence.' }] }) }, 'something'],
       ['no web/ folder at all', { 'README.md': 'x' }, 'unknown'],
+      ['a file that is JSON null', { 'web/whats-new.json': 'null' }, 'nothing'],
+      ['a file that is a list', { 'web/whats-new.json': '[]' }, 'nothing'],
+      ['a file for another version whose "also" names it beside a bad entry', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', also: ['0.8.42', 'x'], highlights: [{ icon: 'tasks', title: 'T', line: 'What T does, in one sentence.' }] }) }, 'rejected'],
     ];
     for (const [name, files, want] of shapes) assert.equal(tool.showedAt('0.8.42', dir, commitWith(files)), want, name);
   } finally { cleanup(dir); }
@@ -228,5 +231,22 @@ test('kosmos#9779 review 6: the Mac one past the pool with a manifest that canno
     fs.rmSync(path.join(p.dir, 'kosmos-0.8.42-arm64.manifest.json'));
     assert.equal(check(pf, p, h.dir).code, 3);
   } finally { cleanup(h.dir, p.dir, pf.dir); }
+});
+
+test('kosmos#9779 review 7: a Windows build one past that names its version but today\'s rules reject stops (3), with the Mac let through by its note, and says why', () => {
+  const h = history();
+  const dir = h.dir;
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  fs.writeFileSync(path.join(dir, 'web', 'whats-new.json'), JSON.stringify({ version: '0.8.42', highlights: [{ icon: 'no-such-icon', title: 'P', line: 'x' }] }));
+  git('add', '.'); git('commit', '-q', '-m', 'a Windows 0.8.42 today\'s rules reject');
+  const rej = git('rev-parse', 'HEAD');
+  const p = prod({ commit: h.none, winCommit: rej });
+  const pf = poolFile();
+  try {
+    const r = check(pf, p, dir);
+    assert.equal(r.code, 3, r.said);
+    assert.match(r.said, /^prod serves 0\.8\.42, one past the pool's 0\.8\.41, and it showed no What's New/m, 'the Mac was let through');
+    assert.match(r.said, /Windows prod serves 0\.8\.42 but the pool records Windows prod 0\.8\.41.*\(one past the pool, but its What's New at [0-9a-f]{40} names it but today's rules reject it/);
+  } finally { cleanup(dir, p.dir, pf.dir); }
 });
 

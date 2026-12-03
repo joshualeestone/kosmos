@@ -296,7 +296,7 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
   if (showed === 'rejected') return { ok: false, because: rejectedWords('prod', served) };
   if (showed === 'unknown') {
     return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), but this checkout cannot read that commit\'s What\'s New exactly'
-      + ' (not fetched, or a partial clone): git fetch, then build again. If that commit was never pushed, push it from the machine that cut ' + served.version + ' first.'
+      + ' (not fetched, a partial clone, or a commit with no web/ folder): git fetch, then build again. If that commit was never pushed, push it from the machine that cut ' + served.version + ' first.'
       + ' ONLY if that build cannot be read at all: if it showed no What\'s New, node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none;'
       + ' if it did, set its lines that are not Windows-only shown by hand and set "lastProd": "' + served.version + '"' };
   }
@@ -435,31 +435,41 @@ function prodCheck(pool, env = process.env, root = ROOT) {
   /* kosmos#9779: prod one version ahead of the pool, where that release showed NO What's New (read at its own commit),
      has nothing to record that could show again: it is not a reason to stop the cut (the next build records it).
      Only the very next version, so a release in between that did show something is never passed over. */
+  // Review 7: { commit } when it passes, else { why } (or null when it is not the next version at all), so the stop says why.
   const showedNothing = (last, ptrVersion, read) => {
     if (!last || !nextPatch(last, ptrVersion)) return null;
     const at = read();
-    if (!at.ok || at.version !== ptrVersion) return null;
-    return showedAt(ptrVersion, root, at.commit) === 'nothing' ? at.commit : null;
+    if (!at.ok) return { why: at.because };
+    if (at.version !== ptrVersion) return { why: 'prod changed while it was read (' + ptrVersion + ', then ' + at.version + '): cut again' };
+    const s = showedAt(ptrVersion, root, at.commit);
+    if (s === 'nothing') return { commit: at.commit };
+    return { why: s === 'unknown' ? 'this checkout cannot read ' + at.commit + ' (git fetch, or push it from the machine that cut ' + ptrVersion + ')'
+      : s === 'rejected' ? 'its What\'s New at ' + at.commit + ' names it but today\'s rules reject it (build: its message says what to do)'
+      : 'it showed a What\'s New at ' + at.commit };
   };
+  const why = (c) => (c && c.why ? ' (one past the pool, but ' + c.why + ')' : '');
   const notes = [];
   let macCurrent = pool.lastProd && newerFirst(served.version, pool.lastProd) >= 0;
+  let macPast = null;
   if (!macCurrent) {
-    const c = showedNothing(pool.lastProd, served.version, () => servedProd(env));
-    if (c) { macCurrent = true; notes.push('prod serves ' + served.version + ', one past the pool\'s ' + pool.lastProd + ', and it showed no What\'s New (none at ' + c + ' for it): nothing to record before this cut; the next build records it'); }
+    macPast = showedNothing(pool.lastProd, served.version, () => servedProd(env));
+    if (macPast && macPast.commit) { macCurrent = true; notes.push('prod serves ' + served.version + ', one past the pool\'s ' + pool.lastProd + ', and it showed no What\'s New (none at ' + macPast.commit + ' for it): nothing to record before this cut; the next build records it'); }
   }
   if (macCurrent) {
     // kosmos#8924: Windows prod too, read the same way: a Windows promote since the last build is a rebuild as well.
     const win = servedWinPointer(env);
     if (!win.ok) { process.stderr.write(win.because + '\n'); return 4; }
+    let winPast = null;
     let winCurrent = !!pool.lastProdWin && newerFirst(win.version, pool.lastProdWin) >= 0;
     if (!winCurrent) {
-      const c = showedNothing(pool.lastProdWin, win.version, () => servedWinProd(env));
-      if (c) { winCurrent = true; notes.push('Windows prod serves ' + win.version + ', one past the pool\'s ' + pool.lastProdWin + ', and it showed no What\'s New (none at ' + c + ' for it): nothing to record before this cut; the next build records it'); }
+      winPast = showedNothing(pool.lastProdWin, win.version, () => servedWinProd(env));
+      if (winPast && winPast.commit) { winCurrent = true; notes.push('Windows prod serves ' + win.version + ', one past the pool\'s ' + pool.lastProdWin + ', and it showed no What\'s New (none at ' + winPast.commit + ' for it): nothing to record before this cut; the next build records it'); }
     }
     if (!winCurrent) {
+      for (const n of notes) process.stdout.write(n + '\n');   // review 7: the Mac half's note, even when Windows stops
       process.stderr.write('Windows prod serves ' + win.version + ' but the pool records ' + (pool.lastProdWin ? 'Windows prod ' + pool.lastProdWin : 'no Windows prod release')
         + ': its Windows-only highlights are not recorded as shown, so this What\'s New may show them again. Run node tools/whats-new-pool.js build <version> and commit'
-        + ' release/whats-new-pool.json and web/whats-new.json to main, then cut again\n');
+        + ' release/whats-new-pool.json and web/whats-new.json to main, then cut again' + why(winPast) + '\n');
       return 3;
     }
     process.stdout.write('the pool records prod ' + pool.lastProd + '; prod serves ' + served.version + '; the pool records Windows prod ' + pool.lastProdWin + '; Windows prod serves ' + win.version + '\n');
@@ -468,7 +478,7 @@ function prodCheck(pool, env = process.env, root = ROOT) {
   }
   process.stderr.write('prod serves ' + served.version + ' but the pool records ' + (pool.lastProd || 'no prod release') + ': its highlights are not'
     + ' recorded as shown, so this What\'s New may show them again. Run node tools/whats-new-pool.js build <version> and commit'
-    + ' release/whats-new-pool.json and web/whats-new.json to main, then cut again (kosmos#9779: if ' + served.version + ' showed no What\'s New and is the next version, this checkout may lack its commit: git fetch, or push it from the machine that cut it)\n');
+    + ' release/whats-new-pool.json and web/whats-new.json to main, then cut again' + why(macPast) + '\n');
   return 3;
 }
 
