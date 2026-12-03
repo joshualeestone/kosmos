@@ -30,9 +30,9 @@
  * checked free before use; the live board and 16180-16199 are never touched)
  *   1. Starts the coordinator (KOSMOS_DEV_MODE=1: codes to stdout, REQUIRE_SECOND=0,
  *      FEDERATION_LIVE=1, KOSMOS_DOMAIN=fedproof.localhost) and waits on GET /v1/meta.
- *      Everything reaches it as http://login.fedproof.localhost:<port>, never by IP, kept from
- *      fed-own-e2e.js so the two harnesses stand up the same way (that one needs the computer domain,
- *      #4699; this one makes no own code). The coordinator and relay
+ *      Everything reaches it as http://login.fedproof.localhost:<port>, never by IP. That is only
+ *      for parity with fed-own-e2e.js, whose own codes need the computer domain (#4699); this
+ *      harness makes no own code. The coordinator and relay
  *      get an ALLOWLISTED environment (PATH, TMPDIR, a sandboxed HOME, and only the KOSMOS_*
  *      keys set here), never this shell's, which may carry real keys.
  *   2. Cuts dev relay certs and starts the relay, pinned to the coordinator pubkey
@@ -89,11 +89,8 @@ const BIN = {
   relay: path.join(BIN_DIR, 'kosmos-relay'),
   tunnel: path.join(BIN_DIR, 'kosmos-tunnel'),
 };
-/* kosmos#4693: the coordinator is reached by a NAME, not 127.0.0.1. Since #4699 a board refuses
-   an own code when its Kosmos+ address has no domain for computers to live under (an IP, a
-   localhost, a two-label host: engine/account-computers.js computerDomain), so an IP-addressed
-   coordinator fails the own-code join before anything is shared (that is fed-own-e2e.js; this harness makes no own
-   code and keeps the name so both stand up the same way). `.localhost` names resolve to
+/* The coordinator is reached by a NAME, not 127.0.0.1, only for parity with fed-own-e2e.js (#4693), whose own
+   codes a board refuses without a computer domain (#4699); this harness makes no own code. `.localhost` names resolve to
    this machine (RFC 6761), so login.<FEDPROOF_DOMAIN> gives the domain FEDPROOF_DOMAIN, and the
    coordinator's KOSMOS_DOMAIN is set to it so the computers it names are trusted under it. */
 const FEDPROOF_DOMAIN = 'fedproof.localhost';
@@ -112,7 +109,7 @@ const T0 = Date.now();
 const results = [];
 let halted = false;   // a signal or the watchdog is tearing the run down: main's late checks are not reported
 // kosmos#6287: the helpers and module state named in tools.fedproof-helpers-in-sync-6287.test.js are kept identical in
-// tools/fed-own-e2e.js and tools/family-e2e-6239.js (whole-line // comments may differ). A fix to one is made to both, or that test fails.
+// tools/fed-own-e2e.js and each harness copied from it (whole-line // comments may differ). A fix to one is made to all, or that test fails.
 function chk(ok, label, extra) {
   if (halted) return !!ok;
   results.push({ ok: !!ok, label });
@@ -682,17 +679,26 @@ async function main() {
   row = await waitFor(async () => { const x = await rowOf(inviteId); return x && x.state === 'removed' ? x : null; }, 30000, 1000);
   chk(!!row, 'step 8: A\'s Members list shows B as removed (it showed joined, above)', JSON.stringify(row || await rowOf(inviteId)));
   // #5404 (B's side is not told a post after removal was refused) is a known gap, so only delivery is asserted.
+  // Posted at once, not after waiting for the room's key to rotate (fedseats.afterRemove runs unawaited): from the
+  // moment of the remove A's room tells the person "New messages here are sealed with a new key they do not have", and
+  // B's posts are held on A until a check made after the remove (#5191). A post of A's crossing here is that promise
+  // broken, a product finding, not a harness race.
   const bAfter = 'after-remove-B-' + RUN;
   const aAfter = 'after-remove-A-' + RUN;
   const pb = await post(B, pidB, bAfter);
   const pa = await post(A, pidA, aAfter);
+  const aNote = (await linesAfter(A, pidA, aAfter) || []).find((l) => ANY_STAYED.test(l) || /is held on this computer:/i.test(l)) || null;
+  chk(pa.status === 200 && pa.json && pa.json.delivery && pa.json.delivery.state === 'placed' && !aNote,
+    'step 8: A\'s post after the remove is sent (placed, no stayed or held note after it), so its absence on B is not a post that never left',
+    pa.status + ' ' + (aNote || JSON.stringify(pa.json && pa.json.delivery)).slice(0, 160));
   info('after the remove: B\'s post ' + pb.status + ' ' + JSON.stringify(pb.json && pb.json.delivery && pb.json.delivery.state) + ', A\'s post ' + pa.status + ' '
     + JSON.stringify(pa.json && pa.json.delivery && pa.json.delivery.state) + '; seats in the room now: ' + relayMembers().filter((x) => x.room === seats.room).map((x) => x.member).join(', '));
   const leak = await waitFor(async () => (await hasExternal(A, pidA, bAfter)) || (await hasExternal(B, pidB, aAfter)), ABSENCE_MS);
   chk(!leak, 'step 8: after the remove, neither post crosses (watched ' + ABSENCE_MS / 1000 + ' s)');
-  // So the absence is the remove's doing, not a dead relay: it is still running and A is still seated in the room.
+  // So the absence is not a dead relay: at the end of the watch the relay runs and A holds a live seat in the room (the
+  // log parser nets connects and disconnects, so a reconnect in between reads the same).
   chk(alive(REL.proc.child.pid) && relayMembers().some((x) => x.room === seats.room && x.member === seatA),
-    'step 8 control: through that watch the relay ran and A kept its seat', relayMembers().map((x) => x.room.slice(0, 8) + ' ' + x.member).join(', '));
+    'step 8 control: at the end of that watch the relay runs and A holds a live seat in the room', relayMembers().map((x) => x.room.slice(0, 8) + ' ' + x.member).join(', '));
   chk((await roomText(A, pidA)).includes(aAfter) && (await roomText(B, pidB)).includes(bAfter),
     'step 8 control: both rooms were readable at the end of that watch (each holds its own post)');
   TYPED_WATCH.push({ board: A, text: bAfter, expect: false }, { board: B, text: aAfter, expect: false });
