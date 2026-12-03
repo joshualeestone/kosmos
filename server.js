@@ -6454,7 +6454,7 @@ const REMOTE_STEP_UP_EXACT = new Set([
   'POST /api/accounts/openai', 'POST /api/accounts/claude/apikey', 'POST /api/accounts/gemini/apikey',
   'POST /api/accounts/grok/apikey', 'POST /api/accounts/qwen', 'POST /api/cloudflare/token',
   'POST /api/accounts/openai/subscription/start', 'POST /api/accounts/grok/subscription/start',
-  'POST /api/antigravity/signin', 'POST /api/antigravity/win32signin', 'POST /api/muse/signin',
+  'POST /api/antigravity/signin', 'POST /api/antigravity/signin/switch', 'POST /api/antigravity/win32signin', 'POST /api/muse/signin',
   'POST /api/muse/signin/retry', 'POST /api/github/start', 'POST /api/github-device/start', 'POST /api/vercel/start',
   // Making an agent, including by copying one in with another Kosmos (which starts it at once).
   'POST /api/agents', 'POST /api/team', 'POST /api/connect-agent', 'POST /api/worlds', 'POST /api/worlds/import',

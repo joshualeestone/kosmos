@@ -59,6 +59,7 @@ function promptText(text) {
    look at agy's ready screen, plus one when agy exits: MAX_CHECKS + 2 at the very most. */
 const MAX_CHECKS = 3;
 const UNKNOWN = 'Antigravity is showing a step Kosmos does not recognise';
+const SIGN_OUT_IN_WINDOW = 'Antigravity is still signed in to the earlier account; sign out in the window (type /logout there), then sign in';
 // On agy's own ready screen the honest reason is that the sign-in could not be confirmed, not a strange step.
 const NOT_CONFIRMED = 'Kosmos could not confirm the sign-in with Antigravity just now';
 /* The steps after the person's code went in: only from here can agy be signed in, so only from here is
@@ -384,6 +385,7 @@ function step() {
       if (S.logoutSent || S.sawSignedIn) forgetSignIn();
       /* Not in the shown window (review 2): there the person is driving, and the panel keeps saying so. */
       if (name === 'menu' && !S.shown) { S.state = 'starting'; S.step = null; S.because = null; }
+      else if (S.shown && S.because === SIGN_OUT_IN_WINDOW) S.because = null;   // signed out there: the reason no longer holds
     } else if (name === 'ready' || (S.logoutTyped && LOGOUT_PICK.test(text))) {
       if (name !== S.screen) { S.screen = name; S.screenSince = now(); }
       S.sawSignedIn = true;
@@ -583,7 +585,8 @@ function signOutStep(text) {
      frame for longer than the usual moment) carries on once the ready screen is here, as the menu does. A stuck
      state of the sign-out's own (no suggestion line, no sign-out seen) stays. */
   if (S.state === 'stuck' && !S.shown && S.because === UNKNOWN) { S.state = 'signing-out'; S.because = null; }
-  if (S.state !== 'stuck') { S.state = 'signing-out'; S.because = null; }
+  if (S.shown) { S.state = 'stuck'; S.because = SIGN_OUT_IN_WINDOW; }   // review 3: never "signing out" in a window the person drives
+  else if (S.state !== 'stuck') { S.state = 'signing-out'; S.because = null; }
   /* S.step is left alone (review 1): after the trust question it stays 'trust', which is what keeps trust words left
      above agy's ready line from being read as the trust screen again (underReady) and answered with an Enter. */
   S.lastSeen = now();
@@ -596,9 +599,10 @@ function signOutStep(text) {
   if (!S.logoutSent) {
     if (LOGOUT_PICK.test(text)) {
       S.logoutSent = true; S.logoutAt = now();
-      /* Review 2: an Enter that MAY have gone (a timeout) is treated as gone, so the earlier sign-in is not kept for
-         an agy that did sign out; one that certainly did not go is pressed again on the next look (tick re-arms it). */
-      try { keys('Enter'); } catch (e) { if (tmuxsignin.deliveryUnknown(e)) forgetSignIn(); throw e; }
+      /* An Enter that certainly did not go is pressed again on the next look (tick re-arms it). One that MAY have gone
+         (a timeout) is never pressed twice, and the sign-in is NOT forgotten for it (review 3: it may not have landed,
+         and a working sign-in would leave the list): the menu or code screen that follows a real sign-out forgets it. */
+      try { keys('Enter'); } catch (e) { if (tmuxsignin.deliveryUnknown(e)) S.logoutForgot = true; throw e; }
       forgetSignIn(); S.logoutForgot = true;
       return;
     }
@@ -729,6 +733,9 @@ function show(id) {
     /* #4960 round 1: shown on the terms, the person answers them in the window (agree() refuses once shown), so the
        panel stops asking: the shown-window state, not 'terms' forever. */
     if (S.state === 'terms') { S.state = 'stuck'; S.because = 'Antigravity is showing its terms; answer them in the window'; }
+    /* #9809 review 3: shown while Kosmos was signing agy out. From here the person drives, Kosmos presses nothing
+       more, and the panel must not go on saying it is signing out. */
+    if (S.state === 'signing-out') { S.state = 'stuck'; S.because = SIGN_OUT_IN_WINDOW; }
     const mine = S;
     openFile(file, (err) => {
       /* An `open` that failed outright (not a timeout, which may have opened Terminal anyway) opened
