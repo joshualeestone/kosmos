@@ -43,7 +43,8 @@ async function phoneAt(page, size) {
   await page.setViewportSize(size);
   const cdp = await page.context().newCDPSession(page);
   const off = async () => {
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      .catch((e) => console.log(`lib-phone: turning touch off failed (${e.message}); detaching drops it anyway`));
     await cdp.detach().catch(() => {});
   };
   let is;

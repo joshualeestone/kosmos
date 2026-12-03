@@ -173,7 +173,10 @@ const STATES = {
         if (key === 'connected') { // #4744: at 640 and 600 wide (the Windows launcher's 640 window, less its frame and scrollbar) it is still one line.
           const vp = page.viewportSize();
           for (const wide of [640, 600, 560, 520, 360]) {
-            await page.setViewportSize({ width: wide, height: vp.height }); await page.waitForTimeout(250);
+            // kosmos#9783: 640 to 520 are the desktop app's narrow windows (a mouse); 360 is a phone, so narrow AND touch.
+            let wideTouchOff = null;
+            if (wide === 360) wideTouchOff = await phoneAt(page, { width: wide, height: vp.height }); else await page.setViewportSize({ width: wide, height: vp.height });
+            await page.waitForTimeout(250);
             const n = await page.evaluate(() => {
               const e = document.getElementById('plus-chip-say'), c = document.getElementById('plus-copy');
               const r = document.createRange(); r.selectNodeContents(e); const rs = [...r.getClientRects()].filter((x) => x.width > 0);
@@ -187,6 +190,7 @@ const STATES = {
             if (wide >= 600) chk(n.shown && n.inScreen && n.inPane && n.lines === 1 && n.spare >= 10 && n.clear >= 18 && parseFloat(n.font) >= 12, `${t} #4744: at ${wide} wide the sentence is one line at 12px or more, 10px+ inside its box and before Copy`, JSON.stringify(n));
             // A phone: it may wrap (the address may break), but nothing runs past its box or under Copy.
             else chk(n.shown && n.inScreen && n.inPane && n.lines >= 2 && parseFloat(n.font) >= 12 && n.spare >= 0 && n.clear >= 0, `${t} #4744: at ${wide} wide (narrower than the one-line box) the box stays on screen and inside its panel, and the sentence wraps inside it, clear of Copy`, JSON.stringify(n));
+            if (wideTouchOff) await wideTouchOff();
           }
           await page.setViewportSize(vp); await page.waitForTimeout(250);
         }

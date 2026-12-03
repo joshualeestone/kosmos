@@ -35,7 +35,9 @@ phone that opens with a mouse now tests a narrow desktop window and can still pa
 ## Verification
 Each changed check alone through `tools/browser-checks.sh` with `KOSMOS_BC_CI_ALLOWLIST`, via queued-heavy:
 before on main d588108c33 (43 checks: 41 pass; streak-6160 and newlook-4470 red for lack of touch), after on
-f51f65ec5c with hasTouch + isMobile (41 changed checks: 41 pass, 0 FAIL lines), and again after the review changes. Mortals validation after the 0.8.43 hold lifts.
+f51f65ec5c (41 changed checks: 41 pass, 0 FAIL lines). That run measured the FIRST version, PHONE = hasTouch + isMobile
+and touch turned on before the resize; the review changed both, so the current branch is re-run and its result recorded
+separately. Mortals validation after the 0.8.43 hold lifts.
 
 ## Weakest premise
 The PHONE/NARROW verdicts come from each arm's own words; an arm silent on intent was judged by what it asserts.
