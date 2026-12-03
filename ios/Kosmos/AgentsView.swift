@@ -33,6 +33,8 @@ struct AgentsView: View {
     @State private var openAgent: Board.Agent?
     /// kosmos#8055: why a chat closed without the person pressing back, shown once on the list until dismissed.
     @State private var closedNote: String?
+    /// A Debug sample run only: the sample close below was reported, so a test can tell "no note" from "nothing happened".
+    @State private var sampleClosedFired = false
     // kosmos#9833, a Debug build only: KOSMOS_SAMPLE_CLOSED_NOTE=1 reports one closed chat as the tab first appears, through
     // noteClosed itself (review 3: the real path, so its switch guard is what the UI test exercises). Once per launch.
     #if DEBUG
@@ -106,6 +108,12 @@ struct AgentsView: View {
     private var listPage: some View {
         content
             .safeAreaInset(edge: .bottom) { if showDiagnostics, let closedNote { closedLine(closedNote) } }
+            .overlay(alignment: .topLeading) {
+                if sampleClosedFired {   // set by the Debug sample hook only
+                    Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("sample close")
+                        .accessibilityIdentifier("sample-closed-fired")
+                }
+            }
             .navigationTitle("Agents")
             // kosmos#7343 (Josh 10-27, Mona Lisa's design): one bar on Agents, Projects and Tasks, no big title (the
             // tab bar names the screen): the Kosmos mark, the computer switcher, then order and + in one capsule.
@@ -196,14 +204,17 @@ struct AgentsView: View {
             // kosmos#7222: a change made in iOS Settings is seen here, and a yes given there registers (review 1).
             push.refreshPermission(registerIfAllowed: true)
             #if DEBUG
-            // kosmos#9833: KOSMOS_SAMPLE_CLOSED_NOTE=1 reports one closed chat through noteClosed, once a launch. Half a second
-            // in and only while the tab is still showing (review 4: a tab that appears and leaves during launch would
-            // clear the note for good). 1 s after a return is under Board.chatClosedSoonAfterReturn, so a note is made.
-            if !Self.sampleClosedDone, ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSED_NOTE"] == "1" {
+            // kosmos#9833: KOSMOS_SAMPLE_CLOSED_NOTE=1 reports one closed chat through noteClosed, once a launch; "each"
+            // reports one every time the tab appears (the test that turns the switch on in Settings and comes back). Half
+            // a second in and only while the tab is still showing (review 4: a tab that appears and leaves during launch
+            // would clear the note for good). 1 s after a return is under Board.chatClosedSoonAfterReturn, so a note is made.
+            let sampleClose = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSED_NOTE"]
+            if sampleClose == "each" || (sampleClose == "1" && !Self.sampleClosedDone) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    guard visible, !Self.sampleClosedDone else { return }
+                    guard visible, sampleClose == "each" || !Self.sampleClosedDone else { return }
                     Self.sampleClosedDone = true
                     noteClosed("Cleo", .popped(secondsSinceReturn: 1))
+                    sampleClosedFired = true
                 }
             }
             // The sample chat's screenshots (a Debug build only): KOSMOS_SAMPLE_OPEN=<agent> opens that chat, once a launch.
@@ -218,7 +229,7 @@ struct AgentsView: View {
             }
             #endif
         }
-        .onDisappear { visible = false; wasBackground = false; client.hide(BoardClient.agentsViewer); closedNote = nil }   // kosmos#8055: the line goes once the person has left the list
+        .onDisappear { visible = false; wasBackground = false; client.hide(BoardClient.agentsViewer); closedNote = nil; sampleClosedFired = false }   // kosmos#8055: the line goes once the person has left the list
         // kosmos#8055 (Josh 11-17 12:52: the screen closed a chat 2 s after the app came back): the list giving way to the
         // connection screen, and coming back.
         // In the device log only: with a chat open through a brief state the swap no longer happens, so it is not named as a

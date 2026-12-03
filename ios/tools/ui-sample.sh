@@ -163,7 +163,7 @@ classes="$classes ChatDiagSendUITests:2"
 classes="$classes RoomDiagSendUITests:2"
 # kosmos#9833: DiagnosticSwitchUITests, a diagnostic note shows only while "Show diagnostic messages" is on: off shows
 # nothing, and the same launch with it on shows the note under the word Diagnostic (the control).
-classes="$classes DiagnosticSwitchUITests:2"
+classes="$classes DiagnosticSwitchUITests:3"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then

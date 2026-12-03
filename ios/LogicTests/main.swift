@@ -7167,7 +7167,7 @@ do {
     // follows the switch is DiagnosticSwitchUITests, through the path a real close takes.
     do {
         check(Board.showDiagnosticsDefault == false, "9833: diagnostic notes are off when the person never set the switch (the one default both views start from)")
-        check(Board.showDiagnosticsKey != Board.openChatKey && Board.showDiagnosticsKey != Board.rememberedMacKey && Board.showDiagnosticsKey != Board.agentSortKey,
+        check(![Board.openChatKey, Board.openChatKeptKey, Board.rememberedMacKey, Board.agentSortKey].contains(Board.showDiagnosticsKey),
               "9833: the switch has its own key, none of the ones an account or computer change removes")
         check(Board.diagnosticsSwitchWord == "Show diagnostic messages" && Board.diagnosticWord == "Diagnostic", "9833: Josh's words for the switch, and the note's word")
     }
