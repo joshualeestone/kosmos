@@ -16,7 +16,7 @@ const MAC_ONLY = { skip: skipOnWin32('it runs a piece of ios/tools/ui-sample.sh 
 
 const SCRIPT = fs.readFileSync(path.join(__dirname, 'ios', 'tools', 'ui-sample.sh'), 'utf8');
 const START = '# kosmos#9811: xcodebuild can give up before ANY test starts';
-const END = 'echo "ui-sample: the second try started no test either (xcodebuild exited $rc)"\nfi\n';
+const END = 'echo "ui-sample: the second try started no test either (xcodebuild exited $rc)"\n  fi\nfi\n';
 function block() {
   const a = SCRIPT.indexOf(START);
   const b = SCRIPT.indexOf(END, a);
@@ -31,28 +31,31 @@ const failed = (c, t) => "Test Case '-[KosmosUITests." + c + ' ' + t + "]' faile
 // Each run is [what xcodebuild writes to the log, its exit code]. The first has already happened when the block starts,
 // as in the script (run_xcodebuild; rc=$?; then the block), so it is written before the block; the rest are what
 // run_xcodebuild does when the block calls it. Simulator calls are counted, never made.
-function run(runs) {
+function run(runs, { before = '', afterFirst = '', simFails = false, keepFor = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uiz-'));
   const log = path.join(dir, 'xcodebuild.log');
   runs.forEach(([text], i) => fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.txt'), text));
   runs.forEach(([, rc], i) => fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.rc'), String(rc)));
   fs.mkdirSync(path.join(dir, 'result.xcresult'));
   const sh = [
-    'work=' + JSON.stringify(dir), 'log=' + JSON.stringify(log), 'udid=FIRST', 'n=0', 'made=0',
+    'set -u', 'work=' + JSON.stringify(dir), 'log=' + JSON.stringify(log), 'udid=FIRST', 'n=0', 'made=0',
+    before, keepFor ? 'UI_SAMPLE_FAILED_RESULT=' + JSON.stringify(path.join(dir, 'kept.xcresult')) : '',
     // The result bundle's presence at the start of each run: xcodebuild refuses one that is already there.
+    'trap \'echo "AT-EXIT RUNS=$n"\' EXIT',
     'run_xcodebuild() { n=$((n + 1)); [ -e "$work/result.xcresult" ] && echo "BUNDLE-THERE-AT-RUN-$n"; [ -f "$work/run$n.txt" ] || { echo "NO-RUN-$n-SCRIPTED"; return 99; }; cat "$work/run$n.txt" >> "$log"; return "$(cat "$work/run$n.rc")"; }',
     // Both write to one file, in order (the script sends xcrun's own output nowhere).
-    'make_simulator() { made=$((made + 1)); udid="NEW$made"; echo "MADE-SIMULATOR $1" >> "$work/sim.txt"; }',
+    'make_simulator() { made=$((made + 1)); udid="NEW$made"; echo "MADE-SIMULATOR $1" >> "$work/sim.txt";' + (simFails ? ' echo "FAIL  ui-sample: the simulator did not boot" >&2; exit 1;' : '') + ' }',
     'xcrun() { echo "XCRUN $*" >> "$work/sim.txt"; }',
-    'run_xcodebuild', 'rc=$?',
+    'run_xcodebuild', 'rc=$?', afterFirst,
     block(),
     'echo "RUNS=$n MADE=$made RC=$rc UDID=$udid"',
   ].join('\n');
   const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000 });
   const out = r.stdout.split('\n').filter(Boolean);
-  const last = out[out.length - 1] || '';
+  const last = out.filter((l) => l.startsWith('RUNS='))[0] || '';
   const sim = fs.existsSync(path.join(dir, 'sim.txt')) ? fs.readFileSync(path.join(dir, 'sim.txt'), 'utf8').split('\n').filter(Boolean) : [];
-  return { out, last, sim, err: r.stderr, status: r.status, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '' };
+  const kept = fs.readdirSync(dir).filter((f) => f.endsWith('.xcresult')).sort();
+  return { out, last, sim, kept, err: r.stderr, status: r.status, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '' };
 }
 const NOISE = 'Testing started\nxcodebuild: error: Failed to begin testing on the destination.\n';
 
@@ -69,6 +72,10 @@ test('#9811: xcodebuild gave up before any test started: a new simulator and one
   assert.deepEqual(r.out.filter((l) => l.startsWith('BUNDLE-THERE')), ['BUNDLE-THERE-AT-RUN-1']);
   // Both runs are in the one log, the first kept: the follower counts its lines.
   assert.ok(r.log.startsWith(NOISE) && r.log.includes(passed('ConnUITests', 'testOne')));
+  // The first try's result is moved aside, not deleted: it is the only record of why xcodebuild gave up.
+  assert.deepEqual(r.kept, ['result-try1.xcresult']);
+  const k = run([[NOISE, 70], [passed('ConnUITests', 'testOne') + '\n', 0]], { keepFor: true });
+  assert.deepEqual(k.kept, ['kept-try1.xcresult', 'result-try1.xcresult'], k.out.join('\n'));
 });
 
 test('#9811: never a third run: a second try that starts no test either is the failure it was', MAC_ONLY, () => {
@@ -83,8 +90,13 @@ test('#9811: a real red is never tried away: a failed test, a test that only sta
     ['a test failed', started('ConnUITests', 'testOne') + '\n' + failed('ConnUITests', 'testOne') + '\n', 65],
     ['a test started and xcodebuild died under it', NOISE + started('ConnUITests', 'testOne') + '\n', 70],
     ['a test passed and then xcodebuild exited 70', passed('ConnUITests', 'testOne') + '\n' + NOISE, 70],
-    ['the test build failed', 'error: cannot find type\n** TEST BUILD FAILED **\n', 65],
-    ['the build failed', 'error: cannot find type\n** BUILD FAILED **\n', 65],
+    // Exit 70 on each of these too, so it is the log's words that hold the retry back, not only the exit code.
+    ['the test build failed', 'error: cannot find type\n** TEST BUILD FAILED **\n', 70],
+    ['the build failed', 'error: cannot find type\n** BUILD FAILED **\n', 70],
+    ['xcodebuild test could not build', 'Testing failed:\n\tCannot find x in scope\n\tTesting cancelled because the build failed.\n\n** TEST FAILED **\n', 70],
+    // Any exit but the measured one stands, with no test started: 65 is a failed build or a test bundle that would not load.
+    ['exit 65 with no test started', 'Testing failed:\n** TEST FAILED **\n', 65],
+    ['exit 1 with no test started', NOISE, 1],
   ]) {
     const r = run([[text, rc], again]);
     assert.equal(r.last, 'RUNS=1 MADE=0 RC=' + rc + ' UDID=FIRST', name + ': ' + r.out.join('\n'));
@@ -95,6 +107,27 @@ test('#9811: a real red is never tried away: a failed test, a test that only sta
 test('#9811: a clean exit is left alone, even with no test in the log (the count below it fails that run)', MAC_ONLY, () => {
   const r = run([['Testing started\n', 0], [passed('ConnUITests', 'testOne') + '\n', 0]]);
   assert.equal(r.last, 'RUNS=1 MADE=0 RC=0 UDID=FIRST', r.out.join('\n'));
+});
+
+test('#9811: too late in the job there is no second try, and the output says so', MAC_ONLY, () => {
+  const again = [passed('ConnUITests', 'testOne') + '\n', 0];
+  const late = run([[NOISE, 70], again], { before: 'SECONDS=1800' });
+  assert.equal(late.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', late.out.join('\n'));
+  assert.ok(late.out.some((l) => /30 minutes in: too late for a second try/.test(l)) && late.sim.length === 0, late.out.join('\n'));
+  // Control: one second earlier it tries again.
+  const early = run([[NOISE, 70], again], { before: 'SECONDS=1790' });
+  assert.equal(early.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1', early.out.join('\n'));
+});
+
+test('#9811: a new simulator that cannot be made ends the run red, with no second xcodebuild', MAC_ONLY, () => {
+  const r = run([[NOISE, 70], [passed('ConnUITests', 'testOne') + '\n', 0]], { simFails: true });
+  assert.equal(r.status, 1);
+  assert.ok(r.out.includes('AT-EXIT RUNS=1') && r.last === '', r.out.join('\n'));
+});
+
+test('#9811: no log at all is not tried again (xcodebuild never ran)', MAC_ONLY, () => {
+  const r = run([['', 70], [passed('ConnUITests', 'testOne') + '\n', 0]], { afterFirst: 'rm -f "$log"' });
+  assert.equal(r.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', r.out.join('\n'));
 });
 
 test('#9811: the block sits where the script needs it', () => {
@@ -108,4 +141,6 @@ test('#9811: the block sits where the script needs it', () => {
   assert.ok(!/[^>]> "\$log"/.test(fn), 'a run still overwrites the log');
   // The first simulator and the retry's are made by the same function.
   assert.ok(/\nmake_simulator\n/.test(SCRIPT) && block().includes('make_simulator "-again"'));
+  // A pass after a second try says so on the PASS line itself.
+  assert.ok(/echo "PASS  ui-sample: .*\$note\$retried"/.test(SCRIPT), 'the PASS line does not carry the retry note');
 });

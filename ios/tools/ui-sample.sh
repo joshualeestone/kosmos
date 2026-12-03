@@ -367,24 +367,40 @@ run_xcodebuild
 rc=$?
 # kosmos#9811: xcodebuild can give up before ANY test starts (exit 70 on a hosted Mac, 12-03: "0 of 44 ran", and the job
 # was red for a PR whose tests never ran). That says nothing about the tests, so the run is given a new simulator and one
-# more try, in this same job, and says so. Only when no test case started and nothing failed to build: once a test has
-# started, passed or failed, or the build itself failed, the result stands, so a real red is never tried away.
-# Once only: a second run that starts no test either is the failure it was.
+# more try, in this same job, and says so. Only on the sign that was measured, exit 70 with no test case started and no
+# failed build: any other exit (65 is a failed test, a failed build, a test bundle that would not load) stands, and so
+# does a run in which a test started, passed or failed, so a real red is never tried away. Widen it only for another
+# sign that has been seen in a real log. Once only: a second run that starts no test either is the failure it was.
+# Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (30 minutes): a half takes about 30 of the job's 75, and a
+# second run cut off at the job's limit would lose the summary below (kosmos#9346).
+retried=""
 no_test_started() {   # $1 the log, $2 xcodebuild's exit code
-  [ "$2" -ne 0 ] || return 1
-  [ -f "$1" ] || return 0
-  ! grep -q -E "^Test Case '-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]' (started|passed|failed|skipped)|^\*\* (TEST )?BUILD FAILED \*\*" "$1"
+  [ "$2" -eq 70 ] || return 1
+  [ -f "$1" ] || return 1   # no log at all: xcodebuild never ran, which a new simulator cannot mend
+  ! grep -q -E "^Test Case '-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]' (started|passed|failed|skipped)|^\*\* (TEST )?BUILD FAILED \*\*|Testing cancelled because the build failed" "$1"
 }
 if no_test_started "$log" "$rc"; then
-  echo "ui-sample: xcodebuild exited $rc before any test started; trying once more on a new simulator (kosmos#9811). Its last lines:"
-  tail -n 12 "$log" 2>/dev/null | cut -c1-300 | sed 's/^/ui-sample:   /'
-  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::xcodebuild exited $rc before any test started; tried once more on a new simulator"
-  xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; udid=""
-  rm -rf "${work:?}/result.xcresult"
-  make_simulator "-again"
-  run_xcodebuild
-  rc=$?
-  no_test_started "$log" "$rc" && echo "ui-sample: the second try started no test either (xcodebuild exited $rc)"
+  if [ "$SECONDS" -ge "${UI_SAMPLE_RETRY_BEFORE:-1800}" ]; then
+    echo "ui-sample: xcodebuild exited $rc before any test started, $((SECONDS / 60)) minutes in: too late for a second try in this job (kosmos#9811)"
+  else
+    echo "ui-sample: xcodebuild exited $rc before any test started; trying once more on a new simulator (kosmos#9811). Its last lines:"
+    tail -n 12 "$log" 2>/dev/null | cut -c1-300 | sed 's/^/ui-sample:   /'
+    [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::xcodebuild exited $rc before any test started; tried once more on a new simulator"
+    xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; udid=""
+    # The first try's result is the only record of why xcodebuild gave up, and xcodebuild refuses a bundle that is
+    # already there: so it is moved aside, and kept for CI beside the failed result whether or not the second try passes.
+    if [ -d "$work/result.xcresult" ]; then
+      mv "$work/result.xcresult" "$work/result-try1.xcresult" || rm -rf "${work:?}/result.xcresult"
+      if [ -n "${UI_SAMPLE_FAILED_RESULT:-}" ] && [ -d "$work/result-try1.xcresult" ]; then
+        cp -R "$work/result-try1.xcresult" "${UI_SAMPLE_FAILED_RESULT%.xcresult}-try1.xcresult" && echo "ui-sample: the first try's result kept for CI: ${UI_SAMPLE_FAILED_RESULT%.xcresult}-try1.xcresult"
+      fi
+    fi
+    retried=" (on a second try, a new simulator: xcodebuild exited $rc before any test started the first time)"
+    make_simulator "-again"
+    run_xcodebuild
+    rc=$?
+    no_test_started "$log" "$rc" && echo "ui-sample: the second try started no test either (xcodebuild exited $rc)"
+  fi
 fi
 # kosmos#9346: the run ended, so stop following and print what came after its last look (the follower's count is its own).
 # kosmos#9366: a flag, not a kill: the follower ends its current look before it stops, so its count is true.
@@ -435,7 +451,7 @@ if [ "$rc" -eq 0 ] && [ "$ran" -eq "$want" ] && [ "$failed" -eq 0 ] && [ -z "$sh
   # #7654: on GitHub Actions a skip is also an annotation on the run, so a green job that tested less is visible.
   [ "$skipped" -gt 0 ] && [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::$skipped UI check(s) SKIPPED (they tested nothing); named in this step's output"
   [ -n "$flaky" ] && note="$note ($(printf '%s\n' "$flaky" | wc -l | tr -d ' ') FLAKY: failed once, then did not, named below)"
-  echo "PASS  ui-sample: $ran of $want UI checks passed on a fresh simulator$note"
+  echo "PASS  ui-sample: $ran of $want UI checks passed on a fresh simulator$note$retried"
   flaky_report
   timedout_report
   # kosmos#7348: name them and why, since the log is deleted with the run.
