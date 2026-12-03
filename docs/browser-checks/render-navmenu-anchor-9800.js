@@ -69,7 +69,7 @@ function judge(m) {
   const edge = Math.round((m.list.r - m.burger.r) * 10) / 10;
   const gap = Math.round((m.list.t - m.burger.b) * 10) / 10;
   if (Math.abs(edge) > EDGE_PX) wrong.push(`the list's right edge is ${edge}px from the button's (allowed ${EDGE_PX}): list x ${Math.round(m.list.l)} to ${Math.round(m.list.r)}, button x ${Math.round(m.burger.l)} to ${Math.round(m.burger.r)}`);
-  if (m.header && Math.abs(m.list.r - m.header.r) > 1) wrong.push(`the list's right edge is ${Math.round((m.list.r - m.header.r) * 10) / 10}px from the header's right edge (allowed 1)`);
+  if (Math.abs(m.list.r - m.header.r) > 1) wrong.push(`the list's right edge is ${Math.round((m.list.r - m.header.r) * 10) / 10}px from the header's right edge (allowed 1)`);
   if (gap < 0 || gap > GAP_PX) wrong.push(`the list's top is ${gap}px below the button's bottom (allowed 0 to ${GAP_PX})`);
   if (m.list.l < 0 || m.list.r > m.vw) wrong.push(`the list runs out of the window (x ${Math.round(m.list.l)} to ${Math.round(m.list.r)}, window ${m.vw})`);
   return wrong;
@@ -101,12 +101,12 @@ function judge(m) {
         if (theme === 'light' && m.list) {
           await page.addStyleTag({ content: OLD_CENTRING });
           await page.waitForFunction(() => getComputedStyle(document.getElementById('tabs')).justifySelf === 'center', null, { timeout: 5000 }).catch(() => {});
-          const c = await page.evaluate(() => { const box = (el) => { const x = el.getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom }; }; return { burger: box(document.getElementById('burger')), list: box(document.getElementById('tabs')), header: box(document.querySelector('.apphead header')), vw: innerWidth }; });
+          const c = await page.evaluate(() => { const box = (el) => { if (!el) return null; const x = el.getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom }; }; return { burger: box(document.getElementById('burger')), list: box(document.getElementById('tabs')), header: box(document.querySelector('.apphead header')), vw: innerWidth }; });
           const cw = judge(c);
           // Both edge rules must go red on the old centring, so each is shown able to fail, not only one.
           if (!cw.some((x) => x.includes("from the button's"))) problems.push(`CONTROL failed at ${where}: the button-edge rule did not go red on the old centring`);
           if (!cw.some((x) => x.includes("from the header's right edge"))) problems.push(`CONTROL failed at ${where}: the header-edge rule did not go red on the old centring`);
-          if (!cw.length) problems.push(`CONTROL failed at ${where}: with the old centring forced back on, the list still reads as under the button (x ${Math.round(c.list.l)} to ${Math.round(c.list.r)}), so this check cannot see the bug`);
+          // (judge() names a missing button, list or header itself, so a vanished element is a named problem, not a crash.)
         }
         await ctx.close();
       }
