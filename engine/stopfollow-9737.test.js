@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#9737: follow-ups to the Windows stop notice (#9705). Each test names the card's item. */
 const test = require('node:test');
 const assert = require('node:assert');
