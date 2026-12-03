@@ -291,10 +291,19 @@ class BoardAllowTest {
         assertEquals(AllowState.NOT_ANSWERING, l.state.value.rows[0].state)
     }
 
-    @Test fun oneComputerLeavesTheOneComputerScreen() = runBlocking {
-        val l = list(World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"))))
+    @Test fun oneComputerIsAListOfOneAsOnTheIPhone() = runBlocking {
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com")))
+        w.sessions["a.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
+        val l = list(w)
         l.run()
-        assertTrue(l.state.value.fewerThanTwo)
+        assertEquals(listOf(AllowState.ALLOWED), l.state.value.rows.map { it.state })
+        assertEquals(mapOf("a.kosmosplus.com" to AllowState.ALLOWED), l.againKeeps())
+    }
+
+    @Test fun noComputerToAskLeavesTheOneComputerScreen() = runBlocking {
+        val l = list(World(macsOf(mapOf("name" to "Bad", "address" to "evil.example.com"))))
+        l.run()
+        assertTrue(l.state.value.noList)
         assertTrue(l.state.value.rows.isEmpty())
     }
 
