@@ -71,8 +71,9 @@ test('#9827: an unknown count keeps the last known one, so the next message is s
 test('#9827: the Guide is left out, as in the Messages tally; an agent seen for the first time only records', () => {
   const a = rises(null, cards(0, 0, [{ ...gil, dmUnread: 0, isGuide: true }]));
   assert.deepEqual(rises(a.next, cards(0, 0, [{ ...gil, dmUnread: 2, isGuide: true }])).rises, [], 'the Guide is left out');
-  // CONTROL: the same card without isGuide rings, so the line above is about isGuide.
+  // The Guide was never recorded, so gil without isGuide is a first sight here, and only records.
   assert.deepEqual(rises(a.next, cards(0, 0, [{ ...gil, dmUnread: 2 }])).rises, [], 'first sight of a non-Guide only records');
+  // CONTROL: the same card without isGuide, recorded first, does ring, so the Guide line above is about isGuide.
   const b = rises(a.next, cards(0, 0, [{ ...gil, dmUnread: 0 }]));
   assert.deepEqual(rises(b.next, cards(0, 0, [{ ...gil, dmUnread: 2 }])).rises.map((x) => x.session), [gil.sessionName]);
   // an agent seen for the first time (nova) only records, whatever its count
@@ -80,13 +81,15 @@ test('#9827: the Guide is left out, as in the Messages tally; an agent seen for 
 });
 
 /* macNoticeTell with a stand-in for the app's handler: what the page actually sends. */
-function tellWith(current, seen, agents) {
+/* A stand-in document whose Talk section is laid out (rects) or not, and a tab. */
+const docWith = (laidOut) => ({ getElementById: (id) => (id === 'd-sec-talk' ? { hidden: false, getClientRects: () => (laidOut ? [{}] : []) } : null) });
+function tellWith(current, seen, agents, { tab = 'agents', laidOut = true } = {}) {
   const sent = [];
   const window = { webkit: { messageHandlers: { kosmosNotify: { postMessage: (m) => sent.push(m) } } } };
-  const src = page.liftAll(SCRIPT, ['macNoticeRises', 'macNoticeTell']);
-  const fn = new Function('window', 'CURRENT', 'MAC_NOTICE', src + '\nreturn macNoticeTell;');
+  const src = page.liftAll(SCRIPT, ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen']);
+  const fn = new Function('window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', src + '\nreturn macNoticeTell;');
   const state = { seen };
-  fn(window, current, state)(agents);
+  fn(window, current, state, tab, docWith(laidOut))(agents);
   return { sent, state };
 }
 
@@ -101,10 +104,28 @@ test('#9827: the page tells the app the phone\'s kind, who, and whether that con
 });
 
 test('#9827: outside the Mac app the page sends nothing and keeps no record', () => {
-  const src = page.liftAll(SCRIPT, ['macNoticeRises', 'macNoticeTell']);
+  const src = page.liftAll(SCRIPT, ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen']);
   const state = { seen: null };
-  new Function('window', 'CURRENT', 'MAC_NOTICE', src + '\nreturn macNoticeTell;')({}, null, state)(cards(1, 1));
+  new Function('window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', src + '\nreturn macNoticeTell;')({}, null, state, 'agents', docWith(true))(cards(1, 1));
   assert.equal(state.seen, null);
+});
+
+test('#9827: open means the conversation is ON SCREEN, not merely the last agent opened', () => {
+  const seen = () => rises(null, cards(0, 0)).next;
+  const openOf = (opts) => tellWith(bo, seen(), cards(0, 1), opts).sent.map((m) => m.open);
+  assert.deepEqual(openOf({ tab: 'agents', laidOut: true }), [true], 'on the agents tab with the Talk section laid out');
+  assert.deepEqual(openOf({ tab: 'projects', laidOut: true }), [false], 'on another tab, CURRENT still set: not on screen');
+  assert.deepEqual(openOf({ tab: 'agents', laidOut: false }), [false], 'the Talk section not laid out: not on screen');
+  assert.deepEqual(tellWith(mara, seen(), cards(0, 1)).sent.map((m) => m.open), [false], 'another agent open: not this one');
+});
+
+test('#9827: a Don\'t Allow keeps the Dock badge; the notice has no sound of its own (the page\'s pop is the one sound)', () => {
+  const allowed = SWIFT.slice(SWIFT.indexOf('static func badgesAllowed('), SWIFT.indexOf('static func badgesAllowed(') + 1400);
+  assert.match(allowed, /let allowed = settings\.authorizationStatus == \.denied \|\| settings\.badgeSetting != \.disabled/);
+  const post = SWIFT.slice(SWIFT.indexOf('private func postMacNotice('), SWIFT.indexOf('private func tellPageNoticeSetting('));
+  assert.doesNotMatch(post, /content\.sound\s*=/, 'the notice plays a system sound beside the page\'s pop');
+  assert.match(SWIFT, /withCompletionHandler done: @escaping \(UNNotificationPresentationOptions\) -> Void\) \{\n\s+done\(\[\.banner, \.list\]\)/,
+    'in front, the notice shows without a sound');
 });
 
 /* The poll's own order: the notice reads the counts before paintTalk zeroes the open conversation's. */

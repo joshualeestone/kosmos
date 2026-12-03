@@ -20189,7 +20189,7 @@ window.kosmosMeasureScrollbarWidth();
       <h3 class="dlab">Notifications on this Mac</h3>
       <div class="setrow" id="mn-row" style="margin-top:14px;">
         <div><b>Notify me on this Mac when an agent messages me</b>
-          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification, and clicking it opens that conversation here. None while you are reading that conversation. On by default.</p>
+          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification, and clicking it opens that conversation here. None while you are reading that conversation. It makes no sound of its own: the Sounds switch below decides that. On by default. Turning it off takes full effect the next time Kosmos starts.</p>
           <p class="dhint" style="margin:6px 0 0;">If you also get the same message from your iPhone on this Mac, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
         <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this Mac when an agent messages me" hidden><i></i></button>
       </div>
@@ -28810,9 +28810,14 @@ function macNoticeTell(agents) {
   if (!h) return;
   const { next, rises } = macNoticeRises(MAC_NOTICE.seen, agents);
   MAC_NOTICE.seen = next;
-  for (const r of rises) {
-    h.postMessage({ kind: 'replied', session: r.session, agent: r.agent, open: !!(CURRENT && CURRENT.sessionName === r.session) });
-  }
+  for (const r of rises) h.postMessage({ kind: 'replied', session: r.session, agent: r.agent, open: macNoticeOnScreen(r.session) });
+}
+/* Whether this agent's conversation is on screen: the agent open (CURRENT), the agents tab showing, and its Talk section
+   laid out. CURRENT alone is the last agent opened, which stays set on the Projects, Tasks or Settings tab. */
+function macNoticeOnScreen(session) {
+  if (!(CURRENT && CURRENT.sessionName === session) || URL_TAB !== 'agents') return false;
+  const talk = document.getElementById('d-sec-talk');
+  return !!(talk && !talk.hidden && talk.getClientRects().length > 0);
 }
 /* The app calls this when the person clicks one of its notices: that agent's conversation. */
 function kosmosOpenFromNotice(session) {

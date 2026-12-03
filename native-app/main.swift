@@ -2175,7 +2175,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     private func postMacNotice(_ notice: MacNotice, from origin: String) {
         let content = UNMutableNotificationContent()
         content.title = notice.title
-        content.sound = .default
+        /* No sound of its own: the page already plays its pop for a new agent message, and that pop follows Kosmos's
+           Sounds switch and Do Not Disturb. A system sound here as well rang twice for one message. */
         content.threadIdentifier = notice.session
         content.userInfo = ["session": notice.session, "origin": origin]
         // One per agent: a newer message from the same agent replaces the older notice rather than stacking.
@@ -2193,7 +2194,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     // Shown even while Kosmos is in front: the page already left out the conversation the person is reading.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done([.banner, .list, .sound])
+        done([.banner, .list])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
@@ -6107,7 +6108,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard Bundle.main.bundleIdentifier != nil else { done(true); return }
         if let last = badgeSettingAnswer, ProcessInfo.processInfo.systemUptime - last.at < 300 { done(last.allowed); return }
         UNUserNotificationCenter.current().getNotificationSettings { settings in
-            let allowed = settings.badgeSetting != .disabled
+            /* kosmos#9827: Kosmos asks for notification permission now, and a person who says Don't Allow reads badgeSetting
+           .disabled. They refused notices, not the Dock count, which showed before Kosmos ever asked, so a refusal keeps it.
+           Badges turned off by name in System Settings, with notices allowed, still hide it. */
+        let allowed = settings.authorizationStatus == .denied || settings.badgeSetting != .disabled
             DispatchQueue.main.async { badgeSettingAnswer = (allowed, ProcessInfo.processInfo.systemUptime) }
             done(allowed)
         }
