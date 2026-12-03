@@ -73,7 +73,7 @@ const MSG = (page) => page.evaluate(() => (document.querySelector('#pj-fed-own .
           const ownerP = projects.create({ name: 'Owner ' + engineName + width + live + view });
           const quietP = projects.create({ name: 'Quiet ' + engineName + width + live + view });
           const ctx = await browser.newContext(view === 'tablet'
-            ? { viewport: { width, height: 1180 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
+            ? { viewport: { width, height: 1180 }, hasTouch: true, serviceWorkers: 'block' }   // kosmos#9783: no isMobile, it blinds the `wide` overflow read
             : { viewport: { width, height: 1000 }, serviceWorkers: 'block' });
           const page = await ctx.newPage();
           const errs = [];
