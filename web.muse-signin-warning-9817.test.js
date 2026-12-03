@@ -39,7 +39,7 @@ test('kosmos#9817 CONTROL: no Muse agent, no warning', () => {
 });
 
 test('kosmos#9817: the sign-in step holds the line, and showing the step writes it', () => {
-  assert.match(PAGE, /<p class="dhint" id="acct-muse-warn" role="note" hidden/);
+  assert.match(PAGE, /<p class="dwarn" id="acct-muse-warn" role="note" hidden/);
   const show = page.lift(SCRIPT, 'acctMuseShow');
   assert.match(show, /museSigninWarning\(/);
   assert.match(show, /warn\.hidden = !words;/);
