@@ -88,7 +88,19 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
 - The prune's existence test reads the worker folder under this board's workers root. An agent whose folder was
   moved by hand would lose its row after an hour; its next start records a new one.
 
+## Review 5 (sonnet, whole branch): 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 4 NITs
+- W1 FIXED: the roots file is now written BEFORE the shim, so a new shim never runs in a sandbox anchor without it.
+- W2 NAMED: AGENT_WORKFORCE_HOME now reaches a sandbox's agents, so a default-account sandbox agent looks for its
+  login under the sandbox home, as its board already does (same as the Mac sandbox seam). Added to Not tested.
+- W3 NAMED: argument eight alone carries only DATA; the roots file is the complete path. Argument eight is the
+  backstop for the store, which is what wrote into the real install.
+- NITs: the win32argv comment corrected (any board with its own data root). NOT CHANGED: the updater-folder and
+  downgrade early returns leave the file as they leave the shim; the shim's Windows arm is tested through the shared
+  WIN_FULL_PATH and the emitted text, not by running it on win32.
+
 ## Not tested here
+- On Windows: a sandbox started with AGENT_WORKFORCE_HOME gives its agents that home too, so a default-account agent
+  needs its login under the sandbox home (as the board already assumes).
 - The server.js wiring of the hourly prune (a timer in the board's Windows branch); pruneMissing itself is
   unit-tested with controls. Done-when on Windows: a source sandbox creates an agent that starts, logs and writes
   presence under the sandbox root; nothing appears under the real root; the board reports it started.
