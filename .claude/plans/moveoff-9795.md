@@ -50,3 +50,17 @@ engine.autobalance-recent-9795.test.js (2 of its 4 fail on main's engine; the 2 
 ## Weakest premise
 That the mover's skip lines ("did not move echo, because it was working") belong in the history. They are not the
 card's "was seen working" lines (those stay off); they say why a move did not happen, behind a closed Show history.
+
+Settled by Mona Lisa (design review, 2026-12-03 08:35 CST): the skip lines stay inside the closed history, because
+they say why a move did not happen, which is what a person opening the history is looking for.
+
+## The record trim (challenge rounds 6 and 7)
+The record keeps its newest 500 lines. It now also keeps the newest move that changed accounts, as its oldest line,
+marked keptFor 'settings', so Settings never loses "the last real move" to churn. The mover's rebuild skips that
+marked line: its works or released line may have been trimmed, and it must never be watched again.
+
+## Status-line wording, per the account row
+login ended (no stop time ahead): "X's login expired." / ended with agents working until a stop time: "X's sign-in
+has run out." / refused or signed out: "X is not connected." / a usage call refused while the row reads Working:
+"X needs signing in again." Two or more: "The logins for A and B expired." when all ended, else "A and B need
+signing in again."
