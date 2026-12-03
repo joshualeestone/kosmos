@@ -3655,12 +3655,20 @@ const AGENT_RESTART_USAGE = 'Usage: kosmos agent restart "<name>" [--yes]   (--y
 async function agentRestart(ctx, args) {
   const yes = args.includes('--yes');
   const words = args.filter((a) => a !== '--yes');
-  const name = typeof words[0] === 'string' ? words[0].trim() : words[0];
-  if (!name) { ctx.err(AGENT_RESTART_USAGE); return 2; }
+  const typed = typeof words[0] === 'string' ? words[0].trim() : words[0];
+  if (!typed) { ctx.err(AGENT_RESTART_USAGE); return 2; }
+  let name = typed;
   if (/^--[A-Za-z]/.test(name)) { refuseOption(ctx, 'agent restart', AGENT_RESTART_USAGE, name, 'target'); return 2; }
   if (name === '.' || name === '..') { ctx.err('There is no agent called ' + name + '.'); return 2; }
   if (tooManyWords(ctx, 'agent restart', 1, AGENT_RESTART_USAGE, words)) return 2;
   if (!yes && !ctx.canAsk()) { ctx.err('Nothing was restarted: there is no terminal here to confirm on. To restart ' + name + ' without being asked, add --yes.'); return 2; }
+  /* kosmos#9818: which agent the name means, before anything (the name as people see it, "Angel", is angel). Two agents
+     answering to it, or none, stop here with the board's words; the self-check and the restart use the name it resolved.
+     A board older than this answers no "ok" at all: the name goes on as typed, as it always did (the Mac does the same). */
+  const rv = await ctx.call('GET', '/api/agent/' + encodeURIComponent(name) + '/restart?resolve=1', undefined, { timeoutMs: 30000, person: true });
+  const rj = (rv && rv.reached && rv.json) || {};
+  if (rj.ok === true && typeof rj.name === 'string' && rj.name) name = rj.name;
+  else if (rj.ok === false && typeof rj.because === 'string') { ctx.err('Nothing was restarted: ' + clause(rj.because) + '.' + (rj.readFailed ? ' Try again in a moment.' : '')); return 1; }
   if (await refuseIfSelf(ctx, name, 'restarted', name + ' is you, and restarting yourself ends this session before you see the answer. Use "Write a handoff, then restart" on your page instead.')) return 2;
   ctx.out('Restarting ' + name + ' stops what it is doing now, if it is running, and starts it with its current settings, skills and hooks.');
   if (!yes) {
