@@ -175,7 +175,11 @@ const STATES = {
           for (const wide of [640, 600, 560, 520, 360]) {
             // kosmos#9783: 640 to 520 are the desktop app's narrow windows (a mouse); 360 is a phone, so narrow AND touch.
             let wideTouchOff = null;
-            if (wide === 360) wideTouchOff = await phoneAt(page, { width: wide, height: vp.height }); else await page.setViewportSize({ width: wide, height: vp.height });
+            if (wide === 360) {
+              wideTouchOff = await phoneAt(page, { width: wide, height: vp.height });
+            } else {
+              await page.setViewportSize({ width: wide, height: vp.height });
+            }
             await page.waitForTimeout(250);
             const n = await page.evaluate(() => {
               const e = document.getElementById('plus-chip-say'), c = document.getElementById('plus-copy');

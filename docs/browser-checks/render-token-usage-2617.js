@@ -427,6 +427,8 @@ function readUsage(page) {
     // The cards stack once the usage section is 540px or narrower (a container query on #s-sec-usage), so
     // a 541px section is the narrowest two-up section and 540 the widest stacked one. 1280 is the capped
     // 544px column, where the card is narrowest (the gap grows with the window).
+    // WIDTH_ONLY (kosmos#9783): the 'phone' view below is a 390 mouse window on purpose; the stacking it checks is the
+    // container query above (width alone), and the touch phone arms of this file are the two at 390 earlier.
     const views = [['desktop', 2, null, () => atWindow(1280)], ['a 541px section', 2, 541, () => atSection(541)], ['a 540px section', 1, 540, () => atSection(540)], ['phone', 1, null, () => atWindow(390)]];
     const armsAt = (at, cards) => {
       ok(cards.length === 4 && cards.every((c) => c.name && c.nameLines === 1), `${at}: each class card's name is on one line (#4242) -- ${JSON.stringify(cards.map((c) => c.name + ':' + c.nameLines))}`);
