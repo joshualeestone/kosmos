@@ -242,9 +242,10 @@ function shownAt(version, root, commit) {
    'nothing'   the commit has web/ but no web/whats-new.json, or the file does not parse, or it names another version
                and its "also" (when it is a list) does not name this one;
    'something' the file names this version and today's window rules pass it (then shownAt and markShown read it);
+   'rejected'  (review 2, 3) a file that names this version but today's rules reject: the build's own rules may have
+               shown it or not, so a person decides (its messages say how, either way);
    'unknown'   anything this checkout cannot answer exactly: the commit, its web/ folder or the file's bytes missing
-               (a fetch, a partial clone) or a git error; and (review 2) a file that names this version but today's
-               rules reject, where the build's own rules may have shown it or not. Never read as 'nothing'. */
+               (a fetch, a partial clone) or a git error. Neither is ever read as 'nothing'. */
 function showedAt(version, root, commit) {
   const cp = require('node:child_process');
   const git = (args) => cp.execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });
@@ -262,7 +263,16 @@ function showedAt(version, root, commit) {
   try { obj = JSON.parse(text); } catch { return 'nothing'; }   // the app cannot draw a file it cannot parse
   if (!obj || typeof obj !== 'object') return 'nothing';
   if (obj.version !== version && !(Array.isArray(obj.also) && obj.also.includes(version))) return 'nothing';
-  return require('../engine/whatsnew').problems(obj, version).length ? 'unknown' : 'something';
+  return require('../engine/whatsnew').problems(obj, version).length ? 'rejected' : 'something';
+}
+
+/* kosmos#9779 review 3: what to do when the file at prod's commit names it but today's rules reject it: whether it showed
+   cannot be told here, so both ways forward are named, the one for "it showed" first. */
+function rejectedWords(family, served) {
+  return family + ' serves ' + served.version + ' (built from ' + served.commit + '), and the What\'s New there names it, but today\'s window rules reject it,'
+    + ' so whether that build showed it cannot be told here. If it showed its window, record it with node tools/whats-new-pool.js shown ' + served.version
+    + ' --promoted --from-history --ref=' + served.commit + (family === 'prod' ? '' : ' (that records the Mac side; set its Windows-only lines shown by hand)')
+    + '; ONLY if it showed none, shown ' + served.version + ' --promoted --none' + (family === 'prod' ? '' : ' and set "lastProdWin" by hand');
 }
 
 function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
@@ -276,10 +286,10 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
   if (!served.ok) return { ok: false, because: served.because + '. Build again when the site answers, or pass --offline (the cut\'s prod-check then holds it until the pool is current)' };
   const showed = showedAt(served.version, root, served.commit);
   const obj = showed === 'something' ? shownAt(served.version, root, served.commit) : null;
+  if (showed === 'rejected') return { ok: false, because: rejectedWords('prod', served) };
   if (showed === 'unknown') {
     return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), but this checkout cannot read that commit\'s What\'s New exactly'
-      + ' (not fetched, a partial clone, or a file there that names it but today\'s rules reject): git fetch, then build again; ONLY if '
-      + served.version + ' showed no What\'s New window at all, record it with node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none' };
+      + ' (not fetched, or a partial clone): git fetch, then build again' };
   }
   if (!obj && showed === 'something') return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), and its What\'s New there names it but could not be read as a window;'
     + ' ONLY if it showed no window at all, record it with node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none' };
@@ -380,6 +390,7 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
     + ' set "lastProdWin": "' + ptr.version + '" in release/whats-new-pool.json by hand and commit it, and retire its Windows-only lines by hand' };
   const showed = showedAt(served.version, root, served.commit);
   const obj = showed === 'something' ? shownAt(served.version, root, served.commit) : null;
+  if (showed === 'rejected') return { ok: false, because: rejectedWords('Windows prod', served) };
   if (!obj && showed === 'something') return { ok: false, because: 'Windows prod serves ' + served.version + ' (built from ' + served.commit + '), and its What\'s New there names it but could not be read as a window' };
   if (showed === 'unknown') {
     return { ok: false, because: 'Windows prod serves ' + served.version + ' (built from ' + served.commit + '), but this checkout cannot read that commit\'s What\'s New exactly (not fetched, or a partial clone). It may be on a Windows release branch that was never pushed: push it, git fetch, then build again.'
@@ -408,7 +419,7 @@ function opt(args, name, dflt) {
 /* #5713 review 1, kosmos#9779: the body of `prod-check`, with the history root and the environment given (a test reads
    its own repo). Returns the exit code; writes its answer to stdout and stderr. */
 function prodCheck(pool, env = process.env, root = ROOT) {
-  const served = servedPointer(env);   // review 3: the version is all this check needs
+  const served = servedPointer(env);   // review 3: the version first; a manifest only for the next-patch case below
   if (!served.ok) { process.stderr.write(served.because + '\n'); return 4; }
   /* kosmos#9779: prod one version ahead of the pool, where that release showed NO What's New (read at its own commit),
      has nothing to record that could show again: it is not a reason to stop the cut (the next build records it).
@@ -446,7 +457,7 @@ function prodCheck(pool, env = process.env, root = ROOT) {
   }
   process.stderr.write('prod serves ' + served.version + ' but the pool records ' + (pool.lastProd || 'no prod release') + ': its highlights are not'
     + ' recorded as shown, so this What\'s New may show them again. Run node tools/whats-new-pool.js build <version> and commit'
-    + ' release/whats-new-pool.json and web/whats-new.json to main, then cut again\n');
+    + ' release/whats-new-pool.json and web/whats-new.json to main, then cut again (kosmos#9779: if ' + served.version + ' showed no What\'s New and is the next version, git fetch first: this checkout may lack its commit)\n');
   return 3;
 }
 
@@ -481,9 +492,7 @@ function main(argv) {
     process.stdout.write(out + ': ' + notes.length + ' release notes up to ' + positional[1] + '\n');
     return 0;
   }
-  /* #5713 review 1: `prod-check` is the cut's read-only check (release.sh 1b-ii): 0 when the pool records what Mac prod
-     serves (or newer) and, kosmos#8924, what Windows prod serves too; 3 when either is newer (a promote since the last build: build again and commit the pool),
-     4 when either cannot be read. Writes nothing. */
+  /* #5713 review 1, kosmos#8924, kosmos#9779: `prod-check` is the cut's read-only check (release.sh 1b-ii); see prodCheck. */
   if (positional.length === 1 && positional[0] === 'prod-check') return prodCheck(readPool(opt(argv, 'pool', POOL)));
   const [cmd, version] = positional;
   if (positional.length !== 2 || !['build', 'shown'].includes(cmd) || !version || !whatsnew.VERSION_RE.test(version)) {

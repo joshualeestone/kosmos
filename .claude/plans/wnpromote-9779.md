@@ -7,11 +7,13 @@ show a What's New, one two versions past, or a commit this checkout lacks still 
 tools.whats-new-pool-none-9779.test.js.
 
 ## The call
-- `showedAt(version, root, commit)`: reads web/whats-new.json at the build's own commit (from its manifest), by
-  structure only (review 1: never today's engine rules, which can differ from the ones that build ran). A web/ folder
-  with no such file, a file that does not parse, or one naming another version whose "also" does not name this one =
-  the app showed no window ('nothing'). A file naming this version = 'something' (read as before). A commit, folder or
-  file bytes this checkout cannot read (not fetched, partial clone, git error) = 'unknown', never 'nothing'.
+- `showedAt(version, root, commit)`: reads web/whats-new.json at the build's own commit (from its manifest). 'nothing'
+  is decided by structure only (review 1: never by today's engine rules): a web/ folder with no such file, a file that
+  does not parse, or one naming another version whose "also" does not name this one. A file naming this version is
+  'something' when today's rules pass it (read as before) and 'rejected' when they do not (review 2, 3: the build's
+  own rules may have shown it, so a person decides, and the message names both ways, "it showed" first). A commit,
+  folder or file bytes this checkout cannot read (not fetched, partial clone, git error) = 'unknown'. Only 'nothing'
+  is ever recorded or let through by itself.
 - `build`'s syncs (Mac and Windows) record a 'nothing' release with nothing marked, by themselves.
 - `prod-check` (now `prodCheck(pool, env, root)`, so a test can give its own history) passes prod that is exactly the
   next patch past the pool when that release showed nothing, per family, with a note. Two versions past still stops:
@@ -31,3 +33,8 @@ That the app opens no window for a file that names another version (engine/whats
 Y"), on the Mac and on Windows, in every build this reads; that rule is older than the pool. A
 Windows build whose "also" was edited on a release branch is read at that branch's commit, as today; if that commit
 was never pushed it is 'unknown' and still refuses.
+
+## Known, accepted (review 3 NITs)
+- Under the opt-out, a file naming V whose highlights are all Windows-only shows no Mac window but reads 'something',
+  so prod-check stops (3): the safe direction.
+- A Windows version republished from a second build overwrites its manifest; the sync reads only the current one.

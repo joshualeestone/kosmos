@@ -222,7 +222,7 @@ test('#5713 review 2: a prod version shipped with no What\'s New is recorded wit
   } finally { cleanup(pf.dir); }
 });
 
-test('#5713 review 3: prod-check reads only the pointer (a broken manifest cannot turn "prod newer" into a note)', () => {
+test('#5713 review 3, kosmos#9779: a broken manifest cannot turn "prod newer" into a note or a pass (prod-check reads one only for the next-patch case)', () => {
   const p = prod('0.7.36', 'c'.repeat(40), { manifest: false });
   const pf = poolFile({ lastProd: '0.7.35', items: [item('A', 1, 'pending')] });
   try {
