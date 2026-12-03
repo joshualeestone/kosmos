@@ -5957,6 +5957,12 @@ check(SignIn.Fresh.landing(refusedOn: nil, admittedOn: "mac-b", unchangedForm: t
 check(SignIn.Fresh.landing(refusedOn: "mac-a", admittedOn: "mac-a", unchangedForm: false) == .edited, "fresh landing: the form changed: said, not sent")
 
 section("sign-in: the steps")
+// kosmos#9731: one tap only after a texted second step on an account already on texts.
+check(SignIn.oneTapAllow(secondKind: "sms"), "a texted second step: press Allow on the computer")
+check(!SignIn.oneTapAllow(secondKind: "totp"), "an authenticator's second step: match the code as before")
+check(!SignIn.oneTapAllow(secondKind: ""), "no kind: match the code as before")
+check(SignIn.allowCodeAside("482913") == "If your computer shows a code, it is 482913.", "the code, small, for a computer that still shows one")
+check(!SignIn.allowOneTap.contains("\u{2014}") && !SignIn.allowCodeAside("1").contains("\u{2014}"), "no em dash")
 let s1 = SignIn.Session(token: "t", deviceStatus: .pending, matchCode: "AB12", hasComputer: true)
 check(SignIn.next(after: .signedIn(s1), email: "e").step == .allow(matchCode: "AB12", hasComputer: true) && SignIn.next(after: .signedIn(s1), email: "e").session == s1, "pending: the session is handed over, and the Allow is waited for")
 check(SignIn.next(after: .signedIn(.init(token: "t", deviceStatus: .denied, matchCode: nil, hasComputer: true)), email: "e").step == .denied(asking: true), "denied at sign-in: the Mac is asked again, so the screen still waits")
