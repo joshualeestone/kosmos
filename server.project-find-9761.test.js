@@ -183,7 +183,7 @@ test('kosmos#9761 review 1: a worktree whose repository is in Documents, a link 
 
 test('kosmos#9761: Windows paths are quoted as they are in the line that makes a project', () => {
   const text = projectfind.textOf('x', { candidates: [{ dir: 'C:\\Users\\me\\source\\repos\\x', why: ['found on this computer'], match: 3, detected: projectfolder.detect(''), notOpened: false, kosmosProject: null }], lookedIn: [], notLookedIn: [], bounded: {} }, { platform: 'win32' });
-  assert.ok(text.includes('kosmos project create "x" "C:\\Users\\me\\source\\repos\\x"'), text);
+  assert.ok(text.includes("kosmos project create 'x' 'C:\\Users\\me\\source\\repos\\x'"), text);
 });
 
 test('kosmos#9761 review 5: a repository that is itself a walk root (cloned straight into the home folder) is found, and not walked into', async () => {
@@ -308,9 +308,13 @@ test('kosmos#9761 review 8: a remote shows no query, no fragment and nothing aft
 
 test('kosmos#9761 review 8: the printed line is safe in PowerShell, and a folder macOS asks about is the person\'s to add', () => {
   const one = (dir, extra) => projectfind.textOf('x', { candidates: [{ dir, why: ['found on this computer'], match: 3, detected: projectfolder.detect(''), notOpened: false, kosmosProject: null, ...extra }], lookedIn: [], notLookedIn: [], bounded: {} }, { platform: 'win32' });
-  assert.ok(one('C:\\work\\my$app').includes("kosmos project create 'my$app' 'C:\\work\\my$app'"), one('C:\\work\\my$app'));
-  assert.ok(one("C:\\work\\it's`x").includes("'C:\\work\\it''s`x'"), 'a quote inside single quotes was not doubled');
-  assert.ok(one('C:\\work\\plain').includes('kosmos project create "plain" "C:\\work\\plain"'), 'CONTROL: a plain path keeps double quotes');
+  // kosmos#9771 review 1: PowerShell and Git Bash must read the line alike, and PowerShell ends a quote at a curly one.
+  for (const bad of ['C:\\work\\my$app', "C:\\work\\it's", 'C:\\work\\a`b', 'C:\\w\\x\u2019;echo PWNED1;#', "C:\\w\\it's\u201d;echo PWNED2;#", 'C:\\w\\q\u201cx']) {
+    const out = one(bad);
+    assert.doesNotMatch(out, /kosmos project create '|kosmos project create "/, 'a Windows path with a quote, $ or backtick was offered as a ready line: ' + JSON.stringify(bad));
+    assert.match(out, /quoted for your shell/);
+  }
+  assert.ok(one('C:\\work\\plain').includes("kosmos project create 'plain' 'C:\\work\\plain'"), 'CONTROL: a plain path is single-quoted');
   const asked = one('/Users/me/Documents/app', { notOpened: true, detected: null });
   assert.match(asked, /to make it a project: ask the person first/);
   assert.doesNotMatch(asked, /kosmos project create/, 'a folder macOS asks about was offered to an agent to create');

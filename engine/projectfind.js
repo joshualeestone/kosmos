@@ -335,9 +335,15 @@ async function findOnThisComputer(name, extra) {
    backslash is its separator, so it is quoted as it is; but PowerShell expands $ and reads ` as an escape inside
    double quotes, and both are legal in a folder name, so such a path is single-quoted, with ' doubled, which
    PowerShell reads literally (kosmos#9761 review 8). */
+/* On Windows an agent may run the line in PowerShell or in Git Bash (Claude Code's shell there), and PowerShell also
+   ends a quoted string at a curly quote (U+2018 to U+201E), so a folder name could close the quote and run what follows
+   (kosmos#9771 review 1). Single quotes are literal in both shells; a name holding any quote character, $ or a
+   backtick has no spelling both read alike, so it gets null and no ready line. */
+const WIN_UNSAFE = /['"$`\u2018-\u201e]/;
 function quoteArg(s, platform) {
-  if (platform === 'win32') return /[$`]/.test(String(s)) ? "'" + String(s).replace(/'/g, "''") + "'" : '"' + String(s) + '"';
-  return '"' + String(s).replace(/(["\\$`])/g, '\\$1') + '"';
+  const t = String(s);
+  if (platform === 'win32') return WIN_UNSAFE.test(t) ? null : "'" + t + "'";
+  return '"' + t.replace(/(["\\$`])/g, '\\$1') + '"';
 }
 /* Paths and names come from disk (a folder's name, a transcript's cwd) and are printed in Kosmos's voice, so a control,
    format or surrogate character (a newline, an escape, a bidi override) is shown as '?' and can never start a line of
@@ -367,7 +373,11 @@ function textOf(rawName, r, opts) {
     // A folder macOS asks about is the person's to make a project: an agent running the line would raise the prompt.
     else if (x.notOpened) lines.push('     to make it a project: ask the person first, since macOS will ask them before Kosmos can use it.');
     else if (isOdd(x.dir)) lines.push('     to make it a project: its path holds characters that cannot be shown, so ask the person to confirm it first.');
-    else lines.push(`     to make it a project: kosmos project create ${quoteArg((platform === 'win32' ? path.win32 : path.posix).basename(x.dir), platform)} ${quoteArg(x.dir, platform)}`);
+    else {
+      const qn = quoteArg((platform === 'win32' ? path.win32 : path.posix).basename(x.dir), platform), qd = quoteArg(x.dir, platform);
+      if (qn === null || qd === null) lines.push('     to make it a project: kosmos project create with its name and this path, quoted for your shell (it holds a quote, $ or `).');
+      else lines.push(`     to make it a project: kosmos project create ${qn} ${qd}`);
+    }
   });
   lines.push('Looked in: ' + shown(((r && r.lookedIn) || []).join(', ')) + '.');
   if (r && r.narrow) lines.push('An agent known only by its own token is shown only the Kosmos projects it is on. Ask the person for the folder\'s path, or run this where the board\'s own token is set up.');
