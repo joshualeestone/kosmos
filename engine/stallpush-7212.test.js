@@ -197,7 +197,10 @@ test('review 6: phonenotify takes a push back when Kosmos+ does not answer 2xx, 
   const src = fs.readFileSync(path.join(__dirname, 'phonenotify.js'), 'utf8');
   assert.match(src, /tell\(res\.statusCode < 500 && res\.statusCode !== 429\);/, 'a permanent refusal is retried forever');
   assert.match(src, /req\.on\('error', \(err\) => \{\n[^\n]*\n    tell\(false\);/, 'a network error is not reported');
-  assert.match(src, /body, typeof event\.onResult === 'function' \? event\.onResult : null\);/);
+  // kosmos#9773: onResult is read once, and both sends hand it on (the delayed one through its result, which tells it).
+  assert.match(src, /const onResult = typeof event\.onResult === 'function' \? event\.onResult : null;/);
+  assert.match(src, /JSON\.stringify\(payload\(s\.notifyId, event\)\), onResult\);/, 'the send at once does not pass onResult');
+  assert.match(src, /JSON\.stringify\(payload\(now\.notifyId, event, n, atThen\)\), result\);/, 'the delayed send does not pass its result');
   assert.match(src, /if \(last !== undefined && last <= now && now - last < route\.ms\) return false;/, 'a cooldown stamp from the future still holds');
 });
 

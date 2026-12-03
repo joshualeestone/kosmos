@@ -20,7 +20,8 @@
  *
  * What leaves the Mac per event is exactly `payload()` below: the kind, the
  * agent's shown name, its session name, the project name when there is one, an
- * event id, the time, and notifyId. Never a message's words. The coordinator
+ * event id, the time, notifyId, and (kosmos#9773) the icon number when the board
+ * counted one. Never a message's words. The coordinator
  * adds the Mac's own address, which is where a tap on the phone opens.
  *
  * The notify-only token is minted at the coordinator's
@@ -499,7 +500,7 @@ function addressed(notifyId, fields) {
   };
 }
 
-function payload(notifyId, { kind, id, agent, session, project, projectId }, badge = null) {
+function payload(notifyId, { kind, id, agent, session, project, projectId }, badge = null, at = null) {
   const fields = {
     id: cap(id, CAPS.id),
     kind,
@@ -510,7 +511,7 @@ function payload(notifyId, { kind, id, agent, session, project, projectId }, bad
     // room on her board (coordinator sw.js ?tab=projects&project=<id>). Always
     // present like project/session, null off a posted event or on an older board.
     projectId: cap(projectId, CAPS.project),
-    at: new Date().toISOString(),
+    at: at || new Date().toISOString(),   // kosmos#9773 review 4: a push sent after its count keeps the event's own time
   };
   // kosmos#9773: the icon number, as this board counted it after the event; absent when there is none to give.
   if (Number.isInteger(badge) && badge >= 0 && badge <= BADGE_MAX) fields.badge = badge;
@@ -540,6 +541,7 @@ let badgeRetries = 0;
    build that began before the event (or joined a capture that did) would send a number from before it. */
 const BADGE_SETTLE_MS = 2000;
 let eventsCounting = 0;
+const seenWhileCounting = new Set();   // review 4: numbers builds saw while an event counted; one unlike its own is counted again
 let lastEventAt = -Infinity;
 const eventsSending = new Set();   // review 1: the sends still waiting on their count, so an ack never overtakes its event
 /* Review 1: a board whose gates refuse every push (notices off, Kosmos+ off) does not read its state files on every
@@ -577,11 +579,11 @@ function sendBadgeNow() {
     const s = pushableState();
     if (!s) { badgeBlockedUntil = clock() + BADGE_BLOCKED_MS; return; }
     badgeOnlyAt = clock();
-    const before = lastBadge;
     lastBadge = n;
     // Review 1: a send a retry could land (no answer, 5xx, 429) does not count as had: the next build sends it again.
     const done = (ok) => {
-      if (ok === false) { if (lastBadge === n) lastBadge = before; retryLater(); } else badgeRetries = 0;
+      // Review 4: unknown, not the number before: two sends failing in turn could otherwise restore one the phones never got.
+      if (ok === false) { if (lastBadge === n) lastBadge = null; retryLater(); } else badgeRetries = 0;
     };
     (sender || defaultSend)(coordinatorUrl(BADGE_ROUTE), { 'content-type': 'application/json', 'x-kosmos-notify-token': s.token },
       JSON.stringify(addressed(s.notifyId, { badge: n })), done, 'an icon number');
@@ -592,6 +594,7 @@ function sendBadgeNow() {
     the event has settled, the board counts again (a fresh build, begun after it) and that number goes through badgeNow. */
 function recountLater() {
   if (recountTimer !== null || !badgeSource) return;
+  if (lastEventAt > clock() + BADGE_SETTLE_MS) lastEventAt = clock();   // review 4: a clock stepped back, as in badgeNow
   const wait = Math.max(0, lastEventAt + BADGE_SETTLE_MS - clock()) + 1;
   recountTimer = setTimeout(() => {
     recountTimer = null;
@@ -624,7 +627,7 @@ function badgeNow(n, began = null) {
     if (badgeBlockedUntil > now0 + BADGE_BLOCKED_MS) badgeBlockedUntil = -Infinity;
     // Review 1: an event is counting; its push carries a number counted after it (review 3: so no recount, which made
     // every event cost a second status build; an event whose count comes back empty retries itself).
-    if (eventsCounting > 0) return;
+    if (eventsCounting > 0) { seenWhileCounting.add(n); return; }
     // Review 1: a build begun before the event, or just after it, may carry an older number. Review 2: one that differs
     // from what the phones have is counted again once the event has settled.
     if (Number.isFinite(began) && began < lastEventAt + BADGE_SETTLE_MS) { if (n !== lastBadge) recountLater(); return; }
@@ -755,10 +758,13 @@ function happened(event) {
       /* kosmos#9773: the push waits for the icon number counted after this event (at most BADGE_WAIT_MS), then goes;
          this call still returns at once. Review 2: its fields are built now, so `at` and the event's fields are this
          moment's; only the number and the (re-read) credential are added when the count is in. */
-      const fields = payload(s.notifyId, event);
+      const atThen = new Date().toISOString();   // review 4: the event's time; the fields are built when it is sent
       const eventAt = clock();
       eventsCounting += 1;
       if (eventAt > lastEventAt) lastEventAt = eventAt;
+      // Review 4: onResult is told once, even when a sender answers and an onResult then throws.
+      let told = false;
+      const tell = (ok) => { if (told || !onResult) return; told = true; try { onResult(ok); } catch { /* the caller's */ } };
       badgePending = null;   // review 2: a number waiting to go alone is from before this event
       const sending = countAfter(eventAt).then((n) => {
         eventsCounting = Math.max(0, eventsCounting - 1);
@@ -766,23 +772,26 @@ function happened(event) {
         try {
           // Review 1: the gates again, as they are now: the person may have switched notices off (or, review 3, this
           // kind's switch) while it counted.
+          // Review 4: a build that saw a number unlike this event's (one begun after the event's own) is counted again.
+          const seen = [...seenWhileCounting];
+          if (eventsCounting === 0) seenWhileCounting.clear();
+          if (n !== null && seen.some((m) => m !== n)) recountLater();
+          // Review 4: and the project's level, which may have been muted meanwhile.
           const now = pushableState();
-          if (!now || !now.kinds[route.sw]) { if (onResult) onResult(true); return; }
+          if (!now || !now.kinds[route.sw] || !levelAllows(event, route)) { tell(true); return; }
           if (n === null) retryLater();   // review 3: no number came: count again once this event has settled
-          let result = onResult;
+          let result = tell;
           if (n !== null) {
-            const before = lastBadge;
             lastBadge = n;
             badgePending = null;   // review 1: a number waiting to go alone is older than this one
             result = (ok) => {
-              if (ok === false) { if (lastBadge === n) lastBadge = before; retryLater(); } else badgeRetries = 0;
-              if (onResult) onResult(ok);
+              if (ok === false) { if (lastBadge === n) lastBadge = null; retryLater(); } else badgeRetries = 0;   // review 4: unknown
+              tell(ok);
             };
           }
-          const body = { ...fields, installId: now.notifyId };
-          if (n !== null) body.badge = n;   // countAfter only gives a whole number in range, or null
-          (sender || defaultSend)(url, { ...headers, 'x-kosmos-notify-token': now.token }, JSON.stringify(body), result);
-        } catch { if (onResult) { try { onResult(false); } catch { /* the caller's */ } } }   // review 1: never silent
+          (sender || defaultSend)(url, { ...headers, 'x-kosmos-notify-token': now.token },
+            JSON.stringify(payload(now.notifyId, event, n, atThen)), result);
+        } catch { tell(false); }   // review 1: never silent
       }).finally(() => { eventsSending.delete(sending); });
       eventsSending.add(sending);
     }
@@ -833,7 +842,7 @@ function acked(eventId, { late = false } = {}) {
 function resetBadgeForTests() {
   if (badgeTimer !== null) clearTimeout(badgeTimer);
   badgeTimer = null; badgePending = null; lastBadge = null; badgeOnlyAt = null; badgeSource = null;
-  eventsCounting = 0; lastEventAt = -Infinity; eventsSending.clear(); badgeBlockedUntil = -Infinity;
+  eventsCounting = 0; seenWhileCounting.clear(); lastEventAt = -Infinity; eventsSending.clear(); badgeBlockedUntil = -Infinity;
   if (recountTimer !== null) clearTimeout(recountTimer);
   recountTimer = null;
   badgeRetries = 0;
