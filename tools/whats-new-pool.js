@@ -68,6 +68,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
+const BEFORE_STAMPS = 'before-stamps';   // kosmos#9829 review 4: shipped[platform] for a note older than that platform's first stamp
 const POOL = path.join(ROOT, 'release', 'whats-new-pool.json');
 const STATUSES = ['pending', 'shown', 'held'];
 
@@ -106,8 +107,8 @@ function readPool(file) {
     // kosmos#9829: { mac?, windows? }, each the version that shipped it to that platform's prod, written by `build`.
     if (it.shipped !== undefined) {
       const ok = it.shipped && typeof it.shipped === 'object' && !Array.isArray(it.shipped)
-        && Object.keys(it.shipped).every((k) => (k === 'mac' || k === 'windows') && typeof it.shipped[k] === 'string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(it.shipped[k]));
-      if (!ok) throw new Error(file + ': "' + it.title + '" has shipped ' + JSON.stringify(it.shipped) + '; it is { "mac": "<version>", "windows": "<version>" }, either or both');
+        && Object.keys(it.shipped).every((k) => (k === 'mac' || k === 'windows') && typeof it.shipped[k] === 'string' && (it.shipped[k] === BEFORE_STAMPS || /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(it.shipped[k])));
+      if (!ok) throw new Error(file + ': "' + it.title + '" has shipped ' + JSON.stringify(it.shipped) + '; it is { "mac": "<version>", "windows": "<version>" }, either or both, each a version or "before-stamps"');
     }
   }
   // Titles are how `shown` finds what prod showed: two items with one title would be marked together.
@@ -202,10 +203,24 @@ function stampCommand(pool, platform, version, commit, before) {
   return 'node tools/whats-new-pool.js stamp ' + version + ' --platform=' + platform + ' --ref=' + commit
     + (floor ? '' : before && newerFirst(version, before) < 0 ? ' --after=' + before : ' --after=<the ' + platform + ' release before it>');
 }
+/* Review 4: what a refusal that sends a person to record a release by hand adds, with the real version and commit; the
+   release before it only when it is the very next one (otherwise a version in between may be it). */
+function stampHint(pool, platform, served) {
+  const last = platform === 'windows' ? pool.lastProdWin : pool.lastProd;
+  return '. Once ' + served.version + ' is recorded by hand, stamp its notes: '
+    + stampCommand(pool, platform, served.version, served.commit, last && nextPatch(last, served.version) ? last : null);
+}
+function stampWords(st, version, where) {
+  return st.stamped + ' note(s) stamped as shipped in ' + version + (where || '')
+    + (st.legacy ? ' (and ' + st.legacy + ' older note(s) marked as shipped before the stamps began)' : '');
+}
 function stampShipped(pool, platform, version, root, commit, before) {
   const had = pool.stampsFloor && pool.stampsFloor[platform];
   const floor = had || before;
-  if (!floor) return { stamped: 0, note: 'no earlier ' + platform + ' release is recorded, so no note was stamped as shipped in ' + version };
+  if (!floor) {
+    return { stamped: 0, note: 'no earlier ' + platform + ' release is recorded, so no note was stamped as shipped in ' + version + ': '
+      + stampCommand(pool, platform, version, commit, null) };
+  }
   if (!had && newerFirst(version, floor) >= 0) {
     return { stamped: 0, note: 'the release before ' + version + ' is not known (the pool records ' + floor + '), so no note was stamped as shipped in it: '
       + stampCommand(pool, platform, version, commit, null) };
@@ -224,12 +239,15 @@ function stampShipped(pool, platform, version, root, commit, before) {
     return { stamped: 0, note: 'the pool at ' + commit + ' could not be read, so no note was stamped as shipped in ' + version
       + '. Its notes read as older than they are until it is: fetch that commit, then ' + stampCommand(pool, platform, version, commit, before) };
   }
-  let stamped = 0;
+  let stamped = 0, legacy = 0;
   for (const it of pool.items) {
     const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
     if (tags && !tags.includes(platform)) continue;
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
-    if (newerFirst(it.since, floor) > 0) continue;   // written before the floor: shipped before the stamps began
+    /* Review 4: only the FIRST stamp needs the floor. A carried note written before it shipped in a release that
+       predates the stamps: it is marked so, once, and files under since. After that every carried note with no stamp
+       is this release's, whatever its since (a note merged after a cut can carry any since). */
+    if (!had && newerFirst(it.since, floor) > 0) { it.shipped = Object.assign({}, it.shipped, { [platform]: BEFORE_STAMPS }); legacy++; continue; }
     /* Review 2: shown on this platform in an earlier release (shown is the Mac's record, except for a Windows-only
        item), so it shipped no later than that: a stamp of this version would be late. It files under since. */
     const windowsOnly = !!tags && !tags.includes('mac');
@@ -238,7 +256,7 @@ function stampShipped(pool, platform, version, root, commit, before) {
     stamped++;
   }
   if (!had) pool.stampsFloor = Object.assign({}, pool.stampsFloor, { [platform]: floor });
-  return { stamped };
+  return { stamped, legacy };
 }
 
 function writePool(pool, poolFile) {
@@ -363,12 +381,12 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
   if (!served.ok) return { ok: false, because: served.because + '. Build again when the site answers, or pass --offline (the cut\'s prod-check then holds it until the pool is current)' };
   const showed = showedAt(served.version, root, served.commit);
   const obj = showed === 'something' ? shownAt(served.version, root, served.commit) : null;
-  if (showed === 'rejected') return { ok: false, because: rejectedWords('prod', served) };
+  if (showed === 'rejected') return { ok: false, because: rejectedWords('prod', served) + stampHint(pool, 'mac', served) };
   if (showed === 'unknown') {
     return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), but this checkout cannot read that commit\'s What\'s New exactly'
       + ' (not fetched, a partial clone, or a commit with no web/ folder): git fetch, then build again. If that commit was never pushed, push it from the machine that cut ' + served.version + ' first.'
       + ' ONLY if that build cannot be read at all: if it showed no What\'s New, node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none;'
-      + ' if it did, set its lines that are not Windows-only shown by hand and set "lastProd": "' + served.version + '"' };
+      + ' if it did, set its lines that are not Windows-only shown by hand and set "lastProd": "' + served.version + '"' + stampHint(pool, 'mac', served) };
   }
   // Review 5: showedAt has just read this file and passed it, so only a git read failing in between lands here.
   if (!obj && showed === 'something') return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), and a git read of its What\'s New there failed just now: build again' };
@@ -379,7 +397,7 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
     return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), which showed no What\'s New, but the pool records '
       + (before || 'no prod release') + ', so a version in between may have reached prod and shown highlights. Record each one that did first,'
       + ' oldest first (node tools/whats-new-pool.js shown <that version> --promoted --from-history --ref=<its commit>, or --none if it showed none),'
-      + ' then build again; if none did, node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none' };
+      + ' then build again; if none did, node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none' + stampHint(pool, 'mac', served) };
   }
   // kosmos#9779: a release that showed no What's New is recorded with nothing marked, by itself (it was a hand step).
   const r = showed === 'nothing'
@@ -395,11 +413,11 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
     : ': ' + r.marked + ' highlight(s) marked shown there')
     + (r.marked === 0 && showed !== 'nothing' ? ' (every one was already recorded, or is Windows-only)' : '')
     + ', and the pool now records it (commit release/whats-new-pool.json with the build)'
-    + (st.note ? '. ' + st.note : '; ' + st.stamped + ' note(s) stamped as shipped in ' + served.version)
+    + (st.note ? '. ' + st.note : '; ' + stampWords(st, served.version))
     // Review 5: `shown` refuses a version older than lastProd, which the pool now records, so the way is by hand.
     + (before && !nextPatch(before, served.version) ? '. If a version between ' + before + ' and ' + served.version + ' also reached prod and showed a What\'s New,'
       + ' set its lines that are not Windows-only to "status": "shown", "shownIn": "<that version>" in release/whats-new-pool.json by hand (one that showed none needs nothing).'
-      + ' Notes that version carried were just stamped as shipped in ' + served.version + ', one release late; correct their "shipped" by hand' : '')
+      + (st.stamped ? ' Notes that version carried were just stamped as shipped in ' + served.version + ', one release late; correct their "shipped" by hand' : '') : '')
     + (env.KOSMOS_PROD_POINTER_URL ? ' [prod read from ' + env.KOSMOS_PROD_POINTER_URL + ']' : '') };
 }
 
@@ -482,11 +500,11 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
     + ' set "lastProdWin": "' + ptr.version + '" in release/whats-new-pool.json by hand and commit it, and retire its Windows-only lines by hand' };
   const showed = showedAt(served.version, root, served.commit);
   const obj = showed === 'something' ? shownAt(served.version, root, served.commit) : null;
-  if (showed === 'rejected') return { ok: false, because: rejectedWords('Windows prod', served) };
+  if (showed === 'rejected') return { ok: false, because: rejectedWords('Windows prod', served) + stampHint(pool, 'windows', served) };
   if (!obj && showed === 'something') return { ok: false, because: 'Windows prod serves ' + served.version + ' (built from ' + served.commit + '), and a git read of its What\'s New there failed just now: build again' };
   if (showed === 'unknown') {
     return { ok: false, because: 'Windows prod serves ' + served.version + ' (built from ' + served.commit + '), but this checkout cannot read that commit\'s What\'s New exactly (not fetched, or a partial clone). It may be on a Windows release branch that was never pushed: push it, git fetch, then build again.'
-      + ' ONLY if that Windows release cannot be read at all, set "lastProdWin": "' + served.version + '" in release/whats-new-pool.json by hand and commit it, and retire its Windows-only lines by hand (nothing else records a Windows release)' };
+      + ' ONLY if that Windows release cannot be read at all, set "lastProdWin": "' + served.version + '" in release/whats-new-pool.json by hand and commit it, and retire its Windows-only lines by hand (nothing else records a Windows release)' + stampHint(pool, 'windows', served) };
   }
   const before = pool.lastProdWin || null;
   // Review 10: as on the Mac, a Windows release that showed nothing is recorded by itself only as the very next version.
@@ -494,7 +512,7 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
     return { ok: false, because: 'Windows prod serves ' + served.version + ' (built from ' + served.commit + '), which showed no What\'s New, but the pool records '
       + (before ? 'Windows prod ' + before : 'no Windows prod release') + ', so a Windows version in between may have shown Windows-only highlights.'
       + ' Set the Windows-only lines each one showed to "status": "shown", "shownIn": "<that version>" in release/whats-new-pool.json by hand,'
-      + ' then set "lastProdWin": "' + served.version + '" by hand and commit it' };
+      + ' then set "lastProdWin": "' + served.version + '" by hand and commit it' + stampHint(pool, 'windows', served) };
   }
   // kosmos#9779: a Windows release that showed no What's New moves lastProdWin with nothing marked, by itself.
   const r = markShownWin(pool, served.version, showed === 'nothing' ? { version: served.version, highlights: [] } : obj,
@@ -507,7 +525,7 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
   return { ok: true, wrote: served.version, note: 'Windows prod serves ' + served.version + (showed === 'nothing'
     ? ', which showed no What\'s New (none at ' + served.commit + ' for it): recorded with nothing marked'
     : ': ' + r.marked + ' Windows-only highlight(s) marked shown there') + ', and the pool now records it'
-    + (st.note ? '. ' + st.note : '; ' + st.stamped + ' note(s) stamped as shipped in ' + served.version + ' on Windows')
+    + (st.note ? '. ' + st.note : '; ' + stampWords(st, served.version, ' on Windows'))
     + (before && !nextPatch(before, served.version) ? '. If a Windows version between ' + before + ' and ' + served.version + ' also reached Windows prod, set the Windows-only lines its window showed to "status": "shown", "shownIn": "<that version>" by hand' : '')
     + (env.KOSMOS_PROD_WIN_POINTER_URL || env.KOSMOS_PROD_POINTER_URL ? ' [Windows prod read from ' + winPointerUrl(env) + ']' : '') };
 }
@@ -627,14 +645,17 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
       process.stderr.write(positional[1] + ' is not recorded as ' + platform + ' prod (the pool records ' + (recorded || 'none') + '); record it first; nothing stamped\n');
       return 2;
     }
-    if (!(pool.stampsFloor && pool.stampsFloor[platform]) && !after) {
+    const floorNow = pool.stampsFloor && pool.stampsFloor[platform];
+    if (floorNow && after) { process.stderr.write(platform + ' has had stamps since ' + floorNow + ', so --after is not used; run it without --after; nothing stamped\n'); return 2; }
+    if (floorNow && newerFirst(positional[1], floorNow) >= 0) { process.stderr.write(positional[1] + ' is not newer than ' + platform + '\'s stamp floor ' + floorNow + ': its notes shipped before the stamps began; nothing stamped\n'); return 2; }
+    if (!floorNow && !after) {
       process.stderr.write(platform + ' has no stamp yet, so give --after=<the ' + platform + ' release before ' + positional[1] + '>; nothing stamped\n');
       return 2;
     }
     const st = stampShipped(pool, platform, positional[1], root, ref, after || null);
     if (st.note) { process.stderr.write(st.note + '\n'); return 3; }
     writePool(pool, poolFile);
-    process.stdout.write(st.stamped + ' note(s) stamped as shipped in ' + positional[1] + ' on ' + platform + ': commit release/whats-new-pool.json on a branch and merge it to main\n');
+    process.stdout.write(stampWords(st, positional[1], ' on ' + platform) + ': commit release/whats-new-pool.json on a branch and merge it to main\n');
     return 0;
   }
   /* #5713 review 1, kosmos#8924, kosmos#9779: `prod-check` is the cut's read-only check (release.sh 1b-ii); see prodCheck. */
@@ -660,13 +681,13 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
     if (argv.includes('--offline')) syncNote = 'Built --offline: the pool was not checked against what prod serves.';
     else {
       const sync = syncWithProd(pool, poolFile);
-      if (!sync.ok) { process.stderr.write(sync.because + '; nothing written. Once it is recorded by hand, stamp its notes: ' + stampCommand(pool, 'mac', '<that version>', '<the commit it was built from>', pool.lastProd) + '\n'); return 3; }
+      if (!sync.ok) { process.stderr.write(sync.because + '; nothing written\n'); return 3; }
       syncNote = sync.note[0].toUpperCase() + sync.note.slice(1) + '.';
       synced = sync.wrote ? 'prod ' + sync.wrote : null;   // kosmos#8924: each record carries its own label
       // kosmos#8924: then what Windows prod has shown, so a Windows-only line retires itself.
       const winSync = syncWithWinProd(pool, poolFile);
       if (!winSync.ok) {
-        process.stderr.write(winSync.because + '; the Windows record was not written (once it is recorded by hand, stamp its notes: ' + stampCommand(pool, 'windows', '<that version>', '<the commit it was built from>', pool.lastProdWin) + ')' + (synced ? ' (The pool was already updated to record ' + synced + ': commit release/whats-new-pool.json to main.)' : '') + '\n');
+        process.stderr.write(winSync.because + '; the Windows record was not written' + (synced ? ' (The pool was already updated to record ' + synced + ': commit release/whats-new-pool.json to main.)' : '') + '\n');
         return 3;
       }
       syncNote += ' ' + winSync.note[0].toUpperCase() + winSync.note.slice(1) + '.';
@@ -760,7 +781,7 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
   writePool(pool, poolFile);
   process.stdout.write(marked + ' highlight(s) marked shown in prod ' + version + ' (read from ' + from + ')'
     + (marked === 0 ? ': every one was already recorded (or is Windows-only)' : '')
-    + (st.note ? '. ' + st.note : '; ' + st.stamped + ' note(s) stamped as shipped in ' + version) + '\n');
+    + (st.note ? '. ' + st.note : '; ' + stampWords(st, version)) + '\n');
   return 0;
 }
 

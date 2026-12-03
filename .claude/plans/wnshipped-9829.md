@@ -14,16 +14,18 @@ and filing pending items by lastProd alone (moved between builds after each prom
    release/whats-new-pool.json AT C (git show) and runs notesFor on it: exactly the notes that build carried (review 1:
    not held ones, not other platforms'). Each with no `shipped.mac` gets `shipped.mac = V`. Windows the same into
    `shipped.windows`. Written once, never moved.
-2. The floor (review 3). Stamping starts with a release that already carries older notes, which shipped earlier. So
-   only notes written at or after the platform's floor are stamped: pool.stampsFloor[platform], set ONCE, at the first
-   stamp, to the release before it. A floor that moved with each release dropped a note merged after a cut with an
-   older since (since is typed by hand), which is the card's own symptom.
+2. The first stamp (reviews 3 and 4). Stamping starts with a release that already carries older notes, which shipped
+   earlier. At a platform's FIRST stamp, its floor (pool.stampsFloor[platform], the release before it) is recorded, and
+   every carried note written before the floor is marked shipped[platform] = "before-stamps" (files under since).
+   After that the floor decides nothing: every carried note with no stamp is that release's, whatever its since (a note
+   merged after a cut can carry any since; a moving floor, and then any floor, dropped such notes).
 3. Not stamped (review 2): a note already shown on that platform in an earlier release (shown is the Mac's record,
    except a Windows-only item); it shipped no later than that.
-4. engine/releasenotes.notesFor files an item under shipped[platform] (linux reads mac) when stamped. Unstamped, not
-   yet shown on this platform, and written at or after the floor (or, before any stamp, the last recorded release): the
-   build, since its promote stamps it, and an aborted cut's notes move to the next build. Otherwise since.
-5. By hand: `stamp <V> --platform --ref [--after]` and `shown --promoted --from-history` stamp with the same rule; every
+4. engine/releasenotes.notesFor files an item under shipped[platform] (linux reads mac) when stamped, under since when
+   marked "before-stamps". Unstamped and not yet shown on this platform: once the platform has stamps, the build (its
+   promote stamps it; an aborted cut's notes move to the next build); before any stamp, the build only when written at
+   or after the last recorded release. Otherwise since.
+5. By hand: `stamp <V> --platform --ref [--after, only before the first stamp]` and `shown --promoted --from-history` stamp with the same rule; every
    message that sends a person to record a release by hand says how to stamp it.
 6. Not in this slice: a line for a version with no notes (needs the released list; next slice), and a backfill.
 

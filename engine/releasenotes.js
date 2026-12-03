@@ -57,15 +57,16 @@ function notesFor(pool, version, platform) {
 /** kosmos#9829 item 5: the release a note belongs to, in a build of `version` for `platform` (Linux reads the Mac's).
  *  1. Stamped (tools/whats-new-pool.js `build` writes shipped[platform] when it records that platform's prod release):
  *     that release; or the build itself when the stamp is newer than it (an older build carries it unreleased).
- *  2. Unstamped, not yet shown on this platform (a shown item was released there), and written at or after the
- *     platform's stamp floor (pool.stampsFloor, the release before its first stamp), or before any stamp its last
- *     recorded release: the build.
+ *  2. Unstamped and not yet shown on this platform (a shown item was released there): once the platform has stamps
+ *     (pool.stampsFloor), the build; before any stamp, the build only when written at or after the last recorded
+ *     release. A note the first stamp found older is marked "before-stamps" and files under since.
  *     The item is in this build and not yet released; its promote stamps it, so it does not move later. An aborted
  *     cut leaves it unstamped, so the next build files it under itself, which is right: the aborted one never shipped.
  *  3. Otherwise `since`, as before the stamps (items older than them). */
 function filedUnder(pool, it, version, platform) {
   const key = platform === 'windows' ? 'windows' : 'mac';
   const stamp = it.shipped && typeof it.shipped === 'object' ? it.shipped[key] : null;
+  if (stamp === 'before-stamps') return it.since;   // review 4: shipped in a release older than the platform's first stamp
   if (parseVersion(stamp)) return compareVersions(stamp, version) <= 0 ? stamp : version;
   const lastRaw = pool ? (key === 'windows' ? (pool.lastProdWin || pool.lastProd) : pool.lastProd) : null;
   /* Review 3: once a platform has stamps, its floor (the release before the first one) is the line, not the last
@@ -77,8 +78,10 @@ function filedUnder(pool, it, version, platform) {
      already means the build is past the last release.) */
   const windowsOnly = Array.isArray(it.platforms) && it.platforms.length > 0 && !it.platforms.includes('mac');
   const releasedHere = it.status === 'shown' && (key === 'windows' ? windowsOnly : !windowsOnly);
-  const line = parseVersion(floor) ? floor : lastRaw;
-  if (!releasedHere && parseVersion(line) && compareVersions(it.since, line) >= 0) return version;
+  /* Review 4: once the platform has stamps, every note the first stamp found older is marked, so a note with no stamp
+     and not released here is in no release yet: the build's, whatever its since. Before any stamp, the last release. */
+  if (!releasedHere && parseVersion(floor)) return version;
+  if (!releasedHere && parseVersion(lastRaw) && compareVersions(it.since, lastRaw) >= 0) return version;
   return it.since;
 }
 
