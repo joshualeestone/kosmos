@@ -630,6 +630,21 @@ test('kosmos#9761 piece 6 review 4: on a Mac a new project under ~/Library or on
   assert.equal(projectfind.detectForCreate(docs, { platform: 'darwin', home }).detected.git.repo, 'me/sunrise-dl', 'CONTROL: Downloads is granted whole, so it is read');
 });
 
+test('kosmos#9761 piece 6 review 5: on a Mac a project reached through a link via another protected place is read by its real path', { skip: SKIP_MAC_RULE }, () => {
+  const home = scratch('hophome');
+  const real = path.join(home, 'Documents', 'plain');
+  write(path.join(real, 'package-lock.json'), '{}');
+  write(path.join(real, 'package.json'), '{}');
+  fs.mkdirSync(path.join(home, 'Desktop'), { recursive: true });
+  fs.symlinkSync(path.join(home, 'Documents'), path.join(home, 'Desktop', 'docs'));
+  fs.mkdirSync(path.join(home, 'work'), { recursive: true });
+  fs.symlinkSync(path.join(home, 'Desktop', 'docs', 'plain'), path.join(home, 'work', 'plain'));
+  const mac = projectfind.detectForCreate(path.join(home, 'work', 'plain'), { platform: 'darwin', home });
+  assert.equal(mac.detected.git, null, 'a folder with no .git was said to have a remote not read');
+  assert.deepEqual(mac.detected.packageManagers, ['npm']);
+  assert.doesNotMatch(projectfind.createNote(mac), /remote not read/);
+});
+
 function newFolder(name) {
   const dir = path.join(CODE, 'made', name);
   gitRepo(dir, `https://github.com/me/${name}.git`);

@@ -13,11 +13,17 @@ Branch from projfind-9761 (pieces 1 to 5), whose detector this uses. Plan for th
 ## Decisions
 - **On a Mac, a project in Desktop, Documents or Downloads is read; one under ~/Library or on another drive is
   not.** Making the project has already used the folder (resolved, BRIEF.md written), and macOS grants those three
-  as whole folders, so reading it raises nothing new. ~/Library (other apps' data, iCloud Drive) and other drives
-  are granted per app and per volume, so a project there is not read and the note says so. A link from the folder
-  into any other protected place is never followed. Changed twice in review: the first version skipped every
-  protected place and printed a false "did not look inside" (review 3); the second allowed the folder's whole
-  protected place, which for ~/Library meant other apps' data (review 4).
+  as whole folders, so reading it raises nothing new. A project under ~/Library (other apps' data, iCloud Drive)
+  or on another drive is not read, and the note says so. That is a cautious choice, not a macOS rule: making the
+  project there already worked, so reading its top-level files would most likely raise no prompt either (review 5).
+  It costs only the note's detail, and ~/Library is where other apps' data sits. A link from the folder into any
+  other protected place is never followed, and the folder is read by its real path, so links that pass another
+  protected place on the way do not make it read as refused (review 5). Changed twice in review: the first version
+  skipped every protected place and printed a false "did not look inside" (review 3); the second allowed the
+  folder's whole protected place, which for ~/Library meant other apps' data (review 4).
+- **The Mac rule is tested through the route only on a Mac.** The server's call cannot be given a platform, so the
+  route-level Documents test runs on darwin; Linux CI runs the same rule through detectForCreate with platform
+  'darwin' (review 5 nit, accepted).
 - **A git file never sends the board to another computer.** A gitdir or commondir spelled as a share is not
   followed (projfind-9761 review 9), so a process cannot make the board contact a host by creating a project on a
   folder whose .git names one, the contact #7331 refuses for the folder itself.
