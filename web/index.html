@@ -4187,6 +4187,9 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
   /* The account actions wrap at this width, so a wrapped line began with a divider and an
      indent. Spaced links with no dividers wrap cleanly. */
   #panel-settings .acct-actions { gap: 6px 22px; }
+  /* #9809 (Mona Lisa's design review): the Gemini row has four actions, which wrap two and two on a phone. Each keeps
+     its 44 px target, so with no gap between the lines they sit one target apart and read as one group. */
+  #panel-settings [data-agy-row] .acct-actions { row-gap: 0; }
   #panel-settings .acct-actions > button:not(:first-child) { border-left: 0; margin-left: 0; padding-left: 0; }
 }
 .chk { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; }
@@ -33215,7 +33218,7 @@ async function paintAccounts(opts) {
         /* Empty at rest and filled when armed (review 2): words put into a status line that is already on the page
            are read out; a line that only stops being hidden often is not. */
         + '<p class="dhint" data-agy-switch-say="1" role="status" hidden data-words="' + esc('This signs Antigravity out of ' + (a.email || 'its Google account')
-          + ' on this computer straight away. Gemini agents here stop working until you finish signing in with the other account. Press Sign out and switch? to go on.') + '"></p>'
+          + ' on this computer straight away. Gemini agents here stop working until you finish signing in with the other account. Press it again to go on.') + '"></p>'
         + acctUsageHtml(a, list) + '</div>';   // #6176 slice 4: Gemini usage as Antigravity reported it
     }
     /* #3939 slice 3c-2: Meta Muse, signed in through Muse Code's own sign-in (on a Mac, the Keychain).

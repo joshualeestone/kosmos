@@ -330,7 +330,7 @@ test('kosmos#9809: the row offers Use a different account, with its warning writ
   const html = agyRow({ ...SUB, email: 'someone@example.com' });
   assert.match(html, /<button class="acct-reauth acct-remove" type="button" data-agy-switch="1" aria-label="Use a different Google account"[^>]*>Use a different account<\/button>/);
   /* Review 2: empty at rest, its words kept beside it and written in when armed, so a screen reader hears them. */
-  assert.match(html, /<p class="dhint" data-agy-switch-say="1" role="status" hidden data-words="This signs Antigravity out of someone@example\.com on this computer straight away\. Gemini agents here stop working until you finish signing in with the other account\. Press Sign out and switch\? to go on\."><\/p>/);
+  assert.match(html, /<p class="dhint" data-agy-switch-say="1" role="status" hidden data-words="This signs Antigravity out of someone@example\.com on this computer straight away\. Gemini agents here stop working until you finish signing in with the other account\. Press it again to go on\."><\/p>/);
   /* Review 2: not on Windows, whose sign-in has no sign-out step (the button would say it signs out and then report the same account). */
   const win = agyRow({ ...SUB, email: 'someone@example.com' }, true);
   assert.doesNotMatch(win, /data-agy-switch="1"/, 'Windows draws a button that cannot do what it says');
