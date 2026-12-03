@@ -96,6 +96,12 @@ function readPool(file) {
     if (it.notesOnly !== undefined && it.notesOnly !== true) {
       throw new Error(file + ': "' + it.title + '" has notesOnly ' + JSON.stringify(it.notesOnly) + '; it is true or left out');
     }
+    // kosmos#9829: { mac?, windows? }, each the version that shipped it to that platform's prod, written by `build`.
+    if (it.shipped !== undefined) {
+      const ok = it.shipped && typeof it.shipped === 'object' && !Array.isArray(it.shipped)
+        && Object.keys(it.shipped).every((k) => (k === 'mac' || k === 'windows') && /^\d+\.\d+\.\d+$/.test(String(it.shipped[k])));
+      if (!ok) throw new Error(file + ': "' + it.title + '" has shipped ' + JSON.stringify(it.shipped) + '; it is { "mac": "<version>", "windows": "<version>" }, either or both');
+    }
   }
   // Titles are how `shown` finds what prod showed: two items with one title would be marked together.
   const seen = new Set();
@@ -171,6 +177,36 @@ function markShown(pool, version, shownObj, from) {
   }
   pool.lastProd = version;
   return { ok: true, marked };
+}
+
+/* kosmos#9829 item 5: which release shipped each note. When `build` records that a platform's prod serves `version`, cut
+   from `commit`, the pool AS IT WAS AT THAT COMMIT lists exactly the items that build carried: each of those for this
+   platform with no stamp yet gets shipped[platform] = version. Written once and never moved, so a note's release does
+   not change from one build to the next (feedback-9829 review 1). Best-effort: a pool this checkout cannot read at that
+   commit stamps nothing and says so; those items then read as unstamped (engine/releasenotes.js).
+   `before`: this platform's last recorded release before this one. Only items written since it (since >= before) are
+   stamped: an older item shipped in some earlier release that predates the stamps, and stamping it here would file
+   every old note under this version. With no earlier release recorded, nothing is stamped. -> { stamped, note? } */
+function stampShipped(pool, platform, version, root, commit, before) {
+  if (!before) return { stamped: 0, note: 'no earlier ' + platform + ' release is recorded, so no note was stamped as shipped in ' + version };
+  let then;
+  try {
+    then = JSON.parse(require('node:child_process').execFileSync('git', ['-C', root, 'show', commit + ':release/whats-new-pool.json'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20, timeout: 60000,
+        env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) }));
+  } catch { then = null; }
+  if (!then || !Array.isArray(then.items)) return { stamped: 0, note: 'the pool at ' + commit + ' could not be read, so no note was stamped as shipped in ' + version };
+  const carried = new Set(then.items.filter((it) => it && typeof it.title === 'string').map((it) => it.title));
+  let stamped = 0;
+  for (const it of pool.items) {
+    const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
+    if (tags && !tags.includes(platform)) continue;
+    if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
+    if (newerFirst(it.since, before) > 0) continue;   // since older than before: shipped before the stamps began
+    it.shipped = Object.assign({}, it.shipped, { [platform]: version });
+    stamped++;
+  }
+  return { stamped };
 }
 
 function writePool(pool, poolFile) {
@@ -318,6 +354,7 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
     ? markShown(pool, served.version, { version: served.version, highlights: [] }, 'no What\'s New')
     : markShown(pool, served.version, obj, 'the What\'s New at ' + served.commit);
   if (!r.ok) return { ok: false, because: 'prod serves ' + served.version + ', and recording what it showed failed: ' + r.because };
+  const st = stampShipped(pool, 'mac', served.version, root, served.commit, before);   // kosmos#9829
   writePool(pool, poolFile);
   /* Review 1: only the version prod serves NOW can be read here; one promoted in between (two promotes before a build)
      is not, so the note says how to record it. */
@@ -326,6 +363,7 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
     : ': ' + r.marked + ' highlight(s) marked shown there')
     + (r.marked === 0 && showed !== 'nothing' ? ' (every one was already recorded, or is Windows-only)' : '')
     + ', and the pool now records it (commit release/whats-new-pool.json with the build)'
+    + (st.note ? '. ' + st.note : '; ' + st.stamped + ' note(s) stamped as shipped in ' + served.version)
     // Review 5: `shown` refuses a version older than lastProd, which the pool now records, so the way is by hand.
     + (before && !nextPatch(before, served.version) ? '. If a version between ' + before + ' and ' + served.version + ' also reached prod and showed a What\'s New,'
       + ' set its lines that are not Windows-only to "status": "shown", "shownIn": "<that version>" in release/whats-new-pool.json by hand (one that showed none needs nothing)' : '')
@@ -429,12 +467,14 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
   const r = markShownWin(pool, served.version, showed === 'nothing' ? { version: served.version, highlights: [] } : obj,
     showed === 'nothing' ? 'no What\'s New' : 'the What\'s New at ' + served.commit);
   if (!r.ok) return { ok: false, because: 'Windows prod serves ' + served.version + ', and recording what it showed failed: ' + r.because };
+  const st = stampShipped(pool, 'windows', served.version, root, served.commit, before);   // kosmos#9829
   writePool(pool, poolFile);
   /* Review 3: only the version Windows prod serves NOW can be read here, as on the Mac (#5713 review 1), so a
      Windows-only line shown only by a version promoted in between is not seen; the note says so. */
   return { ok: true, wrote: served.version, note: 'Windows prod serves ' + served.version + (showed === 'nothing'
     ? ', which showed no What\'s New (none at ' + served.commit + ' for it): recorded with nothing marked'
     : ': ' + r.marked + ' Windows-only highlight(s) marked shown there') + ', and the pool now records it'
+    + (st.note ? '. ' + st.note : '; ' + st.stamped + ' note(s) stamped as shipped in ' + served.version + ' on Windows')
     + (before && !nextPatch(before, served.version) ? '. If a Windows version between ' + before + ' and ' + served.version + ' also reached Windows prod, set the Windows-only lines its window showed to "status": "shown", "shownIn": "<that version>" by hand' : '')
     + (env.KOSMOS_PROD_WIN_POINTER_URL || env.KOSMOS_PROD_POINTER_URL ? ' [Windows prod read from ' + winPointerUrl(env) + ']' : '') };
 }
@@ -660,4 +700,4 @@ if (require.main === module) {
   }
   process.exit(code);
 }
-module.exports = { main, prodCheck, showedAt, choose, readPool, newerFirst, fromHistory, markShown, servedPointer, servedProd, syncWithProd, PROD_POINTER_URL, markShownWin, servedWinPointer, servedWinProd, syncWithWinProd, winPointerUrl, PROD_WIN_POINTER_URL };
+module.exports = { main, prodCheck, showedAt, choose, readPool, newerFirst, fromHistory, markShown, stampShipped, servedPointer, servedProd, syncWithProd, PROD_POINTER_URL, markShownWin, servedWinPointer, servedWinProd, syncWithWinProd, winPointerUrl, PROD_WIN_POINTER_URL };
