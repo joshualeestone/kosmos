@@ -25,7 +25,8 @@ only the clearer sentence (kosmos#9820).
 was fixed and is recorded in the plan. A design review (Mona Lisa) then changed words and one line break on the
 page; those are in. The pull request's first CI run was then red on an iPhone parity pin (the Restart button's
 line, which I had rewritten); the pinned line is back and all ios parity tests pass locally. Final validation on the last commit, through queued-heavy (b7be549b64): validation_rc=0,
-audit_rc=0, 5644 tests, 5638 passed, 0 failed; the seven page checks and the twelve design shots green on the same commit.
+audit_rc=0, 5644 tests, 5638 passed, 0 failed; the seven page checks green on the same commit. The twelve design shots were
+taken on 9a2ccbdef3; nothing drawn has changed since.
 
 ### Per-Iteration Breakdown
 
