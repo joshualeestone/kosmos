@@ -29,6 +29,11 @@ const projectfolder = require('./projectfolder');
 
 const LIMITS = Object.freeze({ MAX_DIRS: 6000, MAX_MS: 4000, MAX_CANDIDATES: 20, HISTORY_READ: 65536 });
 
+/* The walk is synchronous; every TURN_EVERY folders the board gets a turn, as engine/find.js does, so one search never
+   holds every other request for its whole length. */
+const TURN_EVERY = 40;
+const turn = () => new Promise((r) => setImmediate(r));
+
 function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
 
 /* 2 = exact, 1 = contains (three characters or more), 0 = no match. */
@@ -39,26 +44,54 @@ function score(query, value) {
   return q.length >= 3 && v.includes(q) ? 1 : 0;
 }
 
-/* The macOS folders whose contents raise a privacy prompt when read (#2125). Compared case-insensitively, since the
-   default Mac volume is. Off a Mac nothing is protected this way. */
+/* The macOS places whose contents raise a privacy prompt when read (#2125): Desktop, Documents and Downloads; the
+   whole of ~/Library, which holds iCloud Drive (Mobile Documents, CloudStorage) and other apps' data; and /Volumes,
+   where other drives are. Compared case-insensitively, since the default Mac volume is. Off a Mac nothing is protected
+   this way. */
 function protectedDirs(home, platform) {
   if (platform !== 'darwin') return [];
-  return ['Desktop', 'Documents', 'Downloads'].map((n) => path.join(home, n).toLowerCase() + path.sep);
+  return ['Desktop', 'Documents', 'Downloads', 'Library'].map((n) => path.join(home, n).toLowerCase() + '/')
+    .concat(['/volumes/']);
 }
 function isProtected(dir, prot) {
-  const d = String(dir).toLowerCase() + path.sep;
+  const d = String(dir).toLowerCase().replace(/\/+$/, '') + '/';
   return prot.some((p) => d.startsWith(p));
+}
+const NOT_LOOKED_IN = ['Desktop', 'Documents', 'Downloads'];
+
+/* The folder a candidate really is, by its link's own text and never by opening the target: a symlink into a protected
+   place is itself protected. Null when the candidate is not a directory or cannot be read. */
+function placeOf(dir, prot) {
+  let st;
+  try { st = fs.lstatSync(dir); } catch { return null; }
+  if (st.isSymbolicLink()) {
+    let to;
+    try { to = path.resolve(path.dirname(dir), fs.readlinkSync(dir)); } catch { return null; }
+    if (isProtected(to, prot)) return { protectedLink: true };
+    try { st = fs.statSync(dir); } catch { return null; }
+  }
+  return st.isDirectory() ? { protectedLink: false } : null;
 }
 
 /* The `cwd` of the newest transcript in each of Claude's per-folder records. The folder NAME is not the path (dashes
-   and slashes both become dashes, see discover.js), so the transcript's own line is read, from its first 64 KB. */
-function historyDirs(configRoots) {
+   and slashes both become dashes, see discover.js), so the transcript's own line is read, from its first 64 KB.
+   Accounts can share one projects folder through a link (as discover.js says), so each is read once, by its real
+   path. The board gets a turn every TURN_EVERY folders, and the read stops at `deadline` (it shares the walk's). */
+async function historyDirs(configRoots, deadline, bounded) {
   const out = new Set();
+  const seenRoots = new Set();
+  let n = 0;
   for (const root of configRoots) {
+    let real;
+    try { real = fs.realpathSync(path.join(root, 'projects')); } catch { continue; }
+    if (seenRoots.has(real)) continue;
+    seenRoots.add(real);
     let names;
-    try { names = fs.readdirSync(path.join(root, 'projects')); } catch { continue; }
+    try { names = fs.readdirSync(real); } catch { continue; }
     for (const name of names) {
-      const dir = path.join(root, 'projects', name);
+      if (++n % TURN_EVERY === 0) await turn();
+      if (Date.now() > deadline) { bounded.time = true; return [...out]; }
+      const dir = path.join(real, name);
       let newest = null, at = -1;
       let files;
       try { files = fs.readdirSync(dir); } catch { continue; }
@@ -82,13 +115,6 @@ function historyDirs(configRoots) {
   return [...out];
 }
 
-function isDir(p) { try { return fs.statSync(p).isDirectory(); } catch { return false; } }
-
-/* The walk is synchronous; every TURN_EVERY folders the board gets a turn, as engine/find.js does, so one search never
-   holds every other request for its whole length. */
-const TURN_EVERY = 40;
-const turn = () => new Promise((r) => setImmediate(r));
-
 async function find(name, opts) {
   const o = opts || {};
   const home = o.home || os.homedir();
@@ -102,16 +128,24 @@ async function find(name, opts) {
   const bounded = { dirs: false, time: false, count: false, visited: 0 };
   const caseFold = platform === 'darwin' || platform === 'win32';
   const key = (d) => (caseFold ? path.resolve(d).toLowerCase() : path.resolve(d));
+  /* Folders the caller may not be told of (another agent's Kosmos projects, for a caller held to its own token): any
+     candidate that is one, or is inside one, is left out whichever source found it. */
+  const hidden = (o.hide || []).filter((d) => typeof d === 'string' && d).map((d) => key(d));
+  const isHidden = (d) => { const k = key(d); return hidden.some((h) => k === h || k.startsWith(h.endsWith(path.sep) ? h : h + path.sep)); };
 
   /* Record a candidate if it matches. `extra` names a Kosmos project that already uses the folder. */
   function consider(dir, why, extra) {
-    if (!dir || typeof dir !== 'string') return;
+    if (!dir || typeof dir !== 'string' || isHidden(dir)) return;
     const k = key(dir);
-    const notOpened = isProtected(dir, prot);
+    let notOpened = isProtected(dir, prot);
     let detected = null, repo = null;
     if (!notOpened) {
-      if (!isDir(dir)) return;
-      detected = projectfolder.detect(dir);
+      const place = placeOf(dir, prot);
+      if (!place) return;
+      notOpened = place.protectedLink;
+    }
+    if (!notOpened) {
+      detected = projectfolder.detect(dir, { refuse: (p) => isProtected(p, prot) });
       repo = detected.git && detected.git.repo ? detected.git.repo.split('/').pop() : null;
     }
     /* The folder's own name or the project's name counts most; a repository name alone (a worktree or a backup copy
@@ -135,12 +169,14 @@ async function find(name, opts) {
   for (const p of (o.projects || [])) {
     if (p && typeof p.folder === 'string') consider(p.folder, 'a Kosmos project', { id: p.id, name: p.name });
   }
-  // 2. Folders Claude has worked in.
-  lookedIn.push("folders Claude has worked in");
-  let n = 0;
-  for (const d of historyDirs(o.configRoots || [])) {
-    consider(d, 'Claude has worked here');
-    if (++n % TURN_EVERY === 0) await turn();
+  // 2. Folders Claude has worked in (not offered to a caller that may not read Claude's records: `noHistory`).
+  if (!o.noHistory) {
+    lookedIn.push('folders Claude has worked in');
+    let n = 0;
+    for (const d of await historyDirs(o.configRoots || [], deadline, bounded)) {
+      consider(d, 'Claude has worked here');
+      if (++n % TURN_EVERY === 0) await turn();
+    }
   }
   // 3. A bounded walk.
   const roots = (o.roots || []).filter((r) => r && r.dir && !isProtected(r.dir, prot));
@@ -183,7 +219,7 @@ async function find(name, opts) {
     || (remote(b) - remote(a)) || (a.dir.length - b.dir.length) || a.dir.localeCompare(b.dir));
   const cap = o.maxCandidates || LIMITS.MAX_CANDIDATES;
   if (all.length > cap) bounded.count = true;
-  const notLooked = prot.length ? ['Desktop', 'Documents', 'Downloads'].map((n) => path.join(home, n)) : [];
+  const notLooked = prot.length ? NOT_LOOKED_IN.map((n) => path.join(home, n)).concat(['iCloud Drive', 'other drives']) : [];
   return { candidates: all.slice(0, cap), lookedIn, notLookedIn: notLooked, bounded };
 }
 
@@ -192,8 +228,8 @@ async function find(name, opts) {
 async function findOnThisComputer(name, extra) {
   const status = require('./status');
   const discover = require('./discover');
-  let projects = [];
-  try { projects = require('./projects').readAll(); } catch { projects = []; }
+  let projects = extra && Array.isArray(extra.projects) ? extra.projects : null;
+  if (!projects) { try { projects = require('./projects').readAll(); } catch { projects = []; } }
   let configRoots = [];
   try { configRoots = status.configRoots(); } catch { configRoots = []; }
   let roots = [];
@@ -204,12 +240,18 @@ async function findOnThisComputer(name, extra) {
     // Visual Studio's default clone folder on Windows.
     if (process.platform === 'win32') roots.push({ dir: path.join(os.homedir(), 'source', 'repos'), maxDepth: 3 });
   }
-  return find(name, { projects, configRoots, roots, ...(extra || {}) });
+  return find(name, { configRoots, roots, ...(extra || {}), projects });
 }
 
 /* What `kosmos project find` prints, on Mac and Windows alike (both ask for ?as=text), so the two never drift. */
-function quoteArg(s) { return '"' + String(s).replace(/(["\\$`])/g, '\\$1') + '"'; }
-function textOf(name, r) {
+/* A Mac or Linux shell needs ", \\, $ and ` escaped inside double quotes. On Windows a path cannot hold a " and a
+   backslash is its separator, so the path is quoted as it is. */
+function quoteArg(s, platform) {
+  if (platform === 'win32') return '"' + String(s) + '"';
+  return '"' + String(s).replace(/(["\\$`])/g, '\\$1') + '"';
+}
+function textOf(name, r, opts) {
+  const platform = (opts && opts.platform) || process.platform;
   const lines = [];
   const c = (r && r.candidates) || [];
   if (!c.length) lines.push(`No folder that could be "${name}" was found.`);
@@ -217,13 +259,14 @@ function textOf(name, r) {
   c.forEach((x, i) => {
     lines.push(`  ${i + 1}. ${x.dir}`);
     if (x.notOpened) lines.push('     not looked inside: macOS asks the person before anything opens this folder.');
+    else if (x.detected && x.detected.git && x.detected.git.notRead) lines.push('     its git repository is in a folder macOS asks about, so its remote was not read.');
     else lines.push('     ' + projectfolder.describe(x.detected));
     lines.push('     why: ' + x.why.join('; '));
     if (x.detected && x.detected.agentSetup.length) {
       lines.push('     it has its own agent setup: work with it, do not replace it.');
     }
     if (x.kosmosProject) lines.push(`     already a Kosmos project: kosmos project show ${x.kosmosProject.id}`);
-    else lines.push(`     to make it a project: kosmos project create ${quoteArg(path.basename(x.dir))} ${quoteArg(x.dir)}`);
+    else lines.push(`     to make it a project: kosmos project create ${quoteArg((platform === 'win32' ? path.win32 : path.posix).basename(x.dir), platform)} ${quoteArg(x.dir, platform)}`);
   });
   lines.push('Looked in: ' + ((r && r.lookedIn) || []).join(', ') + '.');
   if (r && r.notLookedIn && r.notLookedIn.length) {

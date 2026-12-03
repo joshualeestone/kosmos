@@ -195,7 +195,7 @@ const USAGE = {
     'Usage: kosmos project <list|show|find|who|create|pause|test|role|remove-member>',
     '  kosmos project list                                             every project: members, model families, tasks',
     '  kosmos project show <project-id>                                one project: folder, goal and done, tasks, last activity, each member\'s family and summary',
-    '  kosmos project find "<name>"                                  folders on this computer that could be the project a person names: path, git remote, package manager, its own agent setup, and how to make it a project',
+    '  kosmos project find "<name>"                                    folders on this computer that could be the project a person names: path, git remote, package manager, its own agent setup, and how to make it a project',
     '  kosmos project create "<name>" <folder> ["<description>"] [--test]   make a new project (it shows on your board, tagged as made by you); --test makes it a test project',
     '  kosmos project pause <project-id>                               pause it when your person asks: nobody is nudged about it or handed its tasks (it is resumed on the screen)',
     '  kosmos project test <project-id> on|off                         a test project: its agents do only what they are asked (Kosmos asks none of them to add tasks for it)',
@@ -3261,8 +3261,10 @@ async function projectList(ctx, args) {
 /* kosmos#9761: folders on this computer that could be the project a person names (GET /api/projects/find, which writes
    the words, engine/projectfind.js), as install/kosmos cmd_project_find. */
 async function projectFind(ctx, args) {
-  const name = args.join(' ').trim();
-  if (!/[A-Za-z0-9]/.test(name) || /^-/.test(name)) { ctx.err('Usage: kosmos project find "<name>"   (the name the person calls the project; folders that could be it, best first)'); return 2; }
+  const raw = args.join(' ');
+  const name = raw.trim();
+  // A leading dash is read as install/kosmos reads it, before any trim.
+  if (!/[A-Za-z0-9]/.test(name) || /^-/.test(raw)) { ctx.err('Usage: kosmos project find "<name>"   (the name the person calls the project; folders that could be it, best first)'); return 2; }
   const r = await ctx.call('GET', '/api/projects/find?as=text&name=' + encodeURIComponent(name), undefined, { timeoutMs: 30000 });
   if (!r.reached) return ctx.unreachable('look for that project');
   if (r.status >= 400) {

@@ -140,6 +140,47 @@ test('kosmos#9761 (#2125): on a Mac nothing inside Desktop, Documents or Downloa
   assert.ok(linux.candidates.every((c) => c.detected && c.detected.git), 'off a Mac the folders are read');
 });
 
+test('kosmos#9761 review 1: a worktree whose repository is in Documents, a link into Documents, and iCloud Drive are not opened on a Mac', async () => {
+  const home = scratch('machome2');
+  const mainRepo = path.join(home, 'Documents', 'atlas');
+  gitRepo(mainRepo, 'https://github.com/me/atlas.git');
+  const wtGit = path.join(mainRepo, '.git', 'worktrees', 'feature');
+  write(path.join(wtGit, 'commondir'), '../..\n');
+  const work = path.join(home, 'work');
+  write(path.join(work, 'atlas-feature', '.git'), `gitdir: ${wtGit}\n`);       // the worktree: outside, its repository inside
+  fs.mkdirSync(path.join(home, 'Library', 'Mobile Documents', 'atlas-icloud'), { recursive: true });
+  history(path.join(home, 'Library', 'Mobile Documents', 'atlas-icloud'));
+  const link = path.join(scratch('links'), 'atlas-link');
+  fs.symlinkSync(mainRepo, link);
+  history(link);
+  const opts = (platform) => ({ roots: [{ dir: work, maxDepth: 2 }], configRoots: [CONFIG], platform, home, isScanSkip: () => false });
+  const mac = await projectfind.find('atlas', opts('darwin'));
+  const at = (r, d) => r.candidates.find((c) => c.dir === d);
+  assert.deepEqual(at(mac, path.join(work, 'atlas-feature')).detected.git, { remote: null, repo: null, notRead: true }, 'the worktree was followed into Documents');
+  assert.match(projectfind.textOf('atlas', mac), /its git repository is in a folder macOS asks about/);
+  assert.equal(at(mac, link).notOpened, true, 'a link into Documents was opened');
+  assert.equal(at(mac, path.join(home, 'Library', 'Mobile Documents', 'atlas-icloud')).notOpened, true, 'iCloud Drive was opened');
+  assert.equal(projectfolder.detect(path.join(work, 'atlas-feature'), { refuse: () => false }).git.repo, 'me/atlas', 'CONTROL: unrefused, the worktree is read');
+  const linux = await projectfind.find('atlas', opts('linux'));
+  assert.equal(at(linux, link).notOpened, false, 'CONTROL: off a Mac the link is opened');
+  assert.equal(at(linux, path.join(work, 'atlas-feature')).detected.git.repo, 'me/atlas');
+});
+
+test('kosmos#9761 review 1: a folder inside a hidden project is left out from every source, and Windows paths are quoted as they are', async () => {
+  const root = scratch('hide');
+  const proj = path.join(root, 'Team Rocket');
+  fs.mkdirSync(path.join(proj, 'rocket-sub'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'rocket-mine'));
+  history(path.join(proj, 'rocket-sub'));
+  const base = { roots: [{ dir: root, maxDepth: 3 }], configRoots: [CONFIG], platform: 'linux', home: HOME, projects: [{ id: 'p1', name: 'Team Rocket', folder: proj }] };
+  const all = await projectfind.find('rocket', base);
+  assert.equal(all.candidates.length, 3, 'CONTROL: unhidden, all three are found: ' + all.candidates.map((c) => c.dir));
+  const hid = await projectfind.find('rocket', { ...base, projects: [], hide: [proj] });
+  assert.deepEqual(hid.candidates.map((c) => c.dir), [path.join(root, 'rocket-mine')]);
+  const text = projectfind.textOf('x', { candidates: [{ dir: 'C:\\Users\\me\\source\\repos\\x', why: ['found on this computer'], match: 3, detected: projectfolder.detect(''), notOpened: false, kosmosProject: null }], lookedIn: [], notLookedIn: [], bounded: {} }, { platform: 'win32' });
+  assert.ok(text.includes('kosmos project create "x" "C:\\Users\\me\\source\\repos\\x"'), text);
+});
+
 test('kosmos#9761: the walk is bounded and says so', async () => {
   const root = scratch('wide');
   for (let i = 0; i < 30; i += 1) fs.mkdirSync(path.join(root, 'proj' + i));
@@ -165,8 +206,12 @@ function setUp(t, enforce = true) {
     gitRepo(path.join(CODE, 'apps', 'moonbeam'), 'https://github.com/me/moonbeam.git');
     write(path.join(CODE, 'apps', 'moonbeam', 'CLAUDE.md'), '# its own rules');
     write(path.join(CODE, 'apps', 'moonbeam', 'yarn.lock'));
-    const secret = path.join(SANDBOX, 'elsewhere', 'Moonbeam Ops');   // outside the walk: reachable only as otto's project
-    fs.mkdirSync(secret, { recursive: true });
+    /* otto's project, where Kosmos puts projects: inside a walked root, and in Claude's history too (review 1), so a
+       caller not on it would be told of it by any of the three sources if the narrowing failed. */
+    const secret = path.join(CODE, 'Kosmos', 'Projects', 'Moonbeam Ops');
+    gitRepo(secret, 'https://github.com/team/moonbeam-ops.git');
+    history(secret);
+    history(path.join(CODE, 'Kosmos', 'Projects', 'Moonbeam Ops', 'sub'));
     const r = projects.create({ name: 'Moonbeam Ops', folder: secret, agents: ['otto'] });
     assert.ok(r && (r.ok !== false), JSON.stringify(r));
     made = { secret };
@@ -195,9 +240,13 @@ test('kosmos#9761: an agent held to its own token is told only the Kosmos projec
   const mara = await ask('moonbeam', { 'x-kosmos-agent-token': tok.mara });
   assert.equal(mara.status, 200, mara.text);
   assert.ok(mara.text.includes(path.join(CODE, 'apps', 'moonbeam')), 'the folder on disk was not found');
-  assert.ok(!mara.text.includes('Moonbeam Ops') && !mara.text.includes(made.secret), 'a project it is not on was named');
+  assert.ok(!/Moonbeam Ops|moonbeam-ops/.test(mara.text), 'a project it is not on (or a folder inside it) was named: ' + mara.text);
+  assert.doesNotMatch(mara.text, /Claude has worked here|folders Claude has worked in/, 'a token-only caller was given Claude\'s records');
   const otto = await ask('moonbeam', { 'x-kosmos-agent-token': tok.otto });
   assert.ok(otto.text.includes(made.secret), 'CONTROL: the member is told its project');
+  assert.match(otto.text, /already a Kosmos project: kosmos project show /);
+  const board = await ask('moonbeam ops', { 'x-kosmos-board-token': BOARD });
+  assert.match(board.text, /Claude has worked here/, 'CONTROL: with the board token Claude\'s records are read, so the arm above can fail');
 });
 
 test('kosmos#9761: nobody, another site and a remote session are refused and told nothing', async (t) => {
