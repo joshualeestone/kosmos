@@ -84,6 +84,14 @@ const PANE_COLS = 120;
 const PANE_ROWS = 40;
 /* The trust answer Kosmos presses (agy 1.2.11, Josh's screenshot): exactly this label, nothing broader. */
 const TRUST_YES = /^>\s*Yes, I trust this folder\s*$/;
+/* #9809 "Use a different account". Measured 12-03 on agy 1.5.23, in an isolated copy that could not reach the person's
+   own sign-in: typing /logout at agy's prompt draws one suggestion line, "> /logout  Log out", and Enter signs out AT
+   ONCE (no confirmation of any kind), then agy draws its "Select login method" menu. So the asking is Kosmos's own,
+   in its panel, before start({ switchAccount: true }) is ever called; from the menu on it is the usual sign-in. */
+const LOGOUT_COMMAND = '/logout';
+const LOGOUT_PICK = /^\s*>\s*\/logout\s+Log out\s*$/m;
+const NO_SIGN_OUT = 'Kosmos could not find Antigravity\'s sign-out command, so nothing was signed out';
+const SIGN_OUT_UNSEEN = 'Kosmos asked Antigravity to sign out and could not see that it did';
 
 /* The words each screen shows (agy 1.2.11, Josh's screenshots of 2026-09-26). Matched on the text
    of the screen with the ANSI styling already stripped by capture-pane -p. */
@@ -122,6 +130,9 @@ let openFile = (file, done) => {
   execFile('/usr/bin/open', [file], { timeout: OPEN_MS }, (err) => done(err));
 };
 let confirmSignedIn = () => require('./agystatus').check();
+/* #9809: once agy has been told to sign out, Kosmos no longer holds a sign-in it has seen work: the row goes until the
+   next one is confirmed. (agystatus.forget also drops the usage reading, which was the old account's.) */
+let forgetSignIn = () => { try { require('./agystatus').forget(); } catch { /* best effort */ } };
 let agyBin = () => require('./agystatus').installed();
 let now = () => Date.now();
 let tickMs = TICK_MS;   // a test sets it out of the way, so only its own ticks run (round 24)
@@ -139,6 +150,7 @@ function status() {
   if (S.url) out.url = S.url;
   if (S.because) out.because = S.because;
   if (S.shown) out.shown = true;   // the window is the person's now; the panel says so
+  if (S.switching) out.switching = true;   // #9809: this sign-in began by signing the earlier account out
   if (S.showFailed) out.showFailed = true;   // it did not open: the panel offers it again
   if (S.refusals) out.refusals = S.refusals;
   /* #4960: the terms as agy shows them, for the panel to ask the person (never ticked or agreed on their behalf). */
@@ -341,6 +353,24 @@ function step() {
     else if (S.step && S.step !== 'trust' && !S.shown && readyLineOf(text) !== S.lastReady) { S.lastReady = readyLineOf(text); return; }
   }
   if (name !== 'ready') S.lastReady = null;
+  /* #9809: a sign-in that began as "Use a different account" signs agy out first. Until agy's menu shows it is signed
+     out, its ready screen is NOT the end and is never asked about (a yes there would finish the sign-in as the account
+     the person asked to leave): it is where /logout is typed. An agy that was already signed out draws the menu at
+     once, and nothing is typed. */
+  if (S.switching && !S.signedOut) {
+    if (name === 'menu') {
+      S.signedOut = true;
+      /* The menu after agy's ready screen is agy signed out, whoever pressed the key (a person in the shown
+         window counts): Kosmos no longer holds a sign-in. */
+      if (S.logoutSent || S.sawSignedIn) forgetSignIn();
+      S.state = 'starting'; S.step = null; S.because = null;
+    } else if (name === 'ready' || (S.logoutTyped && LOGOUT_PICK.test(text))) {
+      if (name !== S.screen) { S.screen = name; S.screenSince = now(); }
+      S.sawSignedIn = true;
+      signOutStep(text);
+      return;
+    }
+  }
   /* A blank frame caught mid-redraw is not a new screen (round 10): it must not clear `pressed` and
      send the same key again when the screen comes back. */
   /* Only a DIFFERENT KNOWN screen is a new screen (round 12): a frame Kosmos does not recognise (a
@@ -511,6 +541,33 @@ function step() {
   });
 }
 
+/* #9809: on agy's ready screen, in a sign-in that began as "Use a different account". One thing per tick: the command
+   is typed, and Enter goes only on a frame that draws agy's own suggestion for it as the chosen line (so Enter can
+   never land on a half-typed command, or send a prompt to the model). A flag is set BEFORE its key (round 16: a key
+   that timed out may have gone out), so nothing is typed twice. Once the window is shown the person drives, and
+   Kosmos only watches for the menu. A screen that does not move on is shown, not guessed at. */
+function signOutStep(text) {
+  if (S.state !== 'stuck') { S.state = 'signing-out'; S.because = null; }
+  S.step = 'sign-out'; S.lastSeen = now();
+  if (S.shown || S.state === 'stuck') return;
+  if (!S.logoutTyped) {
+    S.logoutTyped = true; S.logoutAt = now();
+    keys('C-u'); keys('-l', '--', LOGOUT_COMMAND);
+    return;
+  }
+  if (!S.logoutSent) {
+    if (LOGOUT_PICK.test(text)) {
+      S.logoutSent = true; S.logoutAt = now();
+      keys('Enter');
+      forgetSignIn();
+      return;
+    }
+    if (now() - S.logoutAt > SAME_SCREEN_MS) { S.state = 'stuck'; S.because = NO_SIGN_OUT; logLine('no sign-out suggestion was drawn'); }
+    return;
+  }
+  if (now() - S.logoutAt > SAME_SCREEN_MS) { S.state = 'stuck'; S.because = SIGN_OUT_UNSEEN; logLine('no menu after the sign-out'); }
+}
+
 /* agy's ready screen: signed in, very likely. It is confirmed once (a prompt on the person's
    subscription), even when the unknown-screen asks are spent, because this is the one screen that
    says the person may have finished. A "no" leaves it stuck; the same ready screen is not asked
@@ -539,8 +596,9 @@ function readyCheck(text) {
   });
 }
 
-/** Start a sign-in (ending any earlier one). */
-function start() {
+/** Start a sign-in (ending any earlier one). #9809: { switchAccount: true } signs agy out of its account first; the
+    person was asked in Kosmos's own panel, because agy itself does not ask. */
+function start(opts) {
   if (S && S.timer) end('stopped');   // only a sign-in still running is stopped (round 18: no false log line)
   tmuxsignin.forgetTmuxBin();   // looked up again for each sign-in (the person may have installed tmux since)
   const inst = agyBin();
@@ -563,7 +621,8 @@ function start() {
     return { ok: false, because: 'Kosmos could not start Antigravity\'s sign-in just now' };
   }
   S = { id: crypto.randomBytes(8).toString('hex'), state: 'starting', url: null, because: null, step: null, folder,
-    startedAt: now(), lastSeen: now(), timer: null, busy: false, checks: 0, lastCheckAt: 0, moves: 0, termsKeyFrom: null };
+    startedAt: now(), lastSeen: now(), timer: null, busy: false, checks: 0, lastCheckAt: 0, moves: 0, termsKeyFrom: null,
+    switching: !!(opts && opts.switchAccount === true) };
   S.timer = setInterval(tick, tickMs);
   if (S.timer.unref) S.timer.unref();
   return { ok: true, id: S.id };
@@ -652,20 +711,21 @@ function setForTests(o) {
   if (o.tmux) tmux = o.tmux;
   if (o.openFile) openFile = o.openFile;
   if (o.confirmSignedIn) confirmSignedIn = o.confirmSignedIn;
+  if (o.forgetSignIn) forgetSignIn = o.forgetSignIn;
   if (o.agyBin) agyBin = o.agyBin;
   if (o.now) now = o.now;
   if (o.folderRoot) folderRoot = o.folderRoot;
   if (o.tickMs) tickMs = o.tickMs;
 }
 function tickForTests() { tick(); }
-const REAL = { tmux, openFile, confirmSignedIn, agyBin, now, folderRoot };
+const REAL = { tmux, openFile, confirmSignedIn, forgetSignIn, agyBin, now, folderRoot };
 /** Ends any session and puts every seam back. */
 function resetForTests() {
   if (S && S.timer) clearInterval(S.timer);
   S = null;
-  ({ tmux, openFile, confirmSignedIn, agyBin, now, folderRoot } = REAL);
+  ({ tmux, openFile, confirmSignedIn, forgetSignIn, agyBin, now, folderRoot } = REAL);
   tickMs = TICK_MS;
 }
 
-module.exports = { start, status, code, agree, show, stop, socket, SESSION, SCREENS, CODE_RE, MAX_CHECKS, MAX_KEY_FAILURES, NOT_MINE, screenOf,
+module.exports = { start, status, code, agree, show, stop, socket, SESSION, SCREENS, CODE_RE, MAX_CHECKS, MAX_KEY_FAILURES, NOT_MINE, LOGOUT_PICK, screenOf,
   urlFrom, markedLine, trustFolder, termsOf, seenOf, setForTests, tickForTests, resetForTests };
