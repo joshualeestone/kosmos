@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +56,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) tap(intent)
+        if (savedInstanceState == null) {
+            tap(intent)
+        } else {
+            // Recreated (rotation): the tap already applied is kept, not read again from the intent.
+            taps = savedInstanceState.getInt(KEY_TAPS)
+            savedInstanceState.getString(KEY_TAP_URL)?.let { pushTap = PushTap(it, savedInstanceState.getInt(KEY_TAP_SEQ)) }
+        }
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -71,8 +78,20 @@ class MainActivity : ComponentActivity() {
         tap(intent)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAPS, taps)
+        pushTap?.let { outState.putString(KEY_TAP_URL, it.url); outState.putInt(KEY_TAP_SEQ, it.seq) }
+    }
+
     private fun tap(intent: android.content.Intent?) {
         PushNotices.openUrl(this, intent, getString(R.string.hostName))?.let { pushTap = PushTap(it, ++taps) }
+    }
+
+    private companion object {
+        const val KEY_TAPS = "io.kosmos.app.push.TAPS"
+        const val KEY_TAP_URL = "io.kosmos.app.push.TAP_URL"
+        const val KEY_TAP_SEQ = "io.kosmos.app.push.TAP_SEQ"
     }
 }
 
@@ -80,6 +99,15 @@ class MainActivity : ComponentActivity() {
 data class PushTap(val url: String, val seq: Int) {
     /** Whether this tap still has to be loaded into a board that opened on [firstSeq]'s page (null: the launcher's). */
     fun loadsOver(firstSeq: Int?): Boolean = seq != firstSeq
+
+    companion object {
+        /**
+         * The tap the board may open: none while signed out, and none that came while signed out (through
+         * [signedOutThrough]), since it may be a notice for an account this phone has since left.
+         */
+        fun forBoard(tap: PushTap?, signedIn: Boolean, signedOutThrough: Int): PushTap? =
+            if (!signedIn) null else tap?.takeIf { it.seq > signedOutThrough }
+    }
 }
 
 /**
@@ -94,6 +122,8 @@ fun BoardApp(pushTap: PushTap? = null) {
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
     var skipNative by remember { mutableStateOf(false) }
+    var signedOutThrough by remember { mutableStateOf(0) }
+    if (token == null) SideEffect { pushTap?.let { if (it.seq > signedOutThrough) signedOutThrough = it.seq } }
 
     if (token == null && !skipNative) {
         NativeSignInScreen(
@@ -108,7 +138,7 @@ fun BoardApp(pushTap: PushTap? = null) {
         // kosmos#8046 native push: register at sign-in and at each launch with a session (a token can change between
         // launches). The notification ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
         LaunchedEffect(token) { token?.let { FirebasePush.start(context, it) } }
-        BoardHost(session = token, pushTap = pushTap)
+        BoardHost(session = token, pushTap = PushTap.forBoard(pushTap, token != null, signedOutThrough))
     }
 }
 

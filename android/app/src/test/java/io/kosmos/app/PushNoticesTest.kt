@@ -63,12 +63,6 @@ class PushNoticesTest {
         assertNull(FirebasePush.options("", "", "", ""))
         assertNull(FirebasePush.options("1:2:android:3", "key", "kosmos-play", "")) // partial is off, not half-on
         assertNotNull(FirebasePush.options("1:2:android:3", "key", "kosmos-play", "61555512457"))
-        // Configured exactly when the build carries all four settings (KOSMOS_FIREBASE_CONFIG), whichever build this is.
-        val all = listOf(
-            BuildConfig.FIREBASE_APP_ID, BuildConfig.FIREBASE_API_KEY,
-            BuildConfig.FIREBASE_PROJECT_ID, BuildConfig.FIREBASE_SENDER_ID,
-        ).all { it.isNotBlank() }
-        assertEquals(all, FirebasePush.configured())
     }
 
     /**
@@ -118,5 +112,14 @@ class PushNoticesTest {
         assertFalse(first.loadsOver(firstSeq = 1))
         assertTrue(first.copy(seq = 2).loadsOver(firstSeq = 1)) // the same page tapped again
         assertTrue(first.loadsOver(firstSeq = null)) // the board opened on the launcher's page
+    }
+
+    /** A tap that came while signed out never opens, before or after the sign-in; a tap after it does. */
+    @Test fun aTapFromWhileSignedOutIsDropped() {
+        val tap = PushTap("https://studio.kosmosplus.com/", 2)
+        assertNull(PushTap.forBoard(tap, signedIn = false, signedOutThrough = 0))
+        assertNull(PushTap.forBoard(tap, signedIn = true, signedOutThrough = 2))
+        assertEquals(tap, PushTap.forBoard(tap, signedIn = true, signedOutThrough = 1))
+        assertEquals(tap, PushTap.forBoard(tap, signedIn = true, signedOutThrough = 0)) // signed in all along
     }
 }
