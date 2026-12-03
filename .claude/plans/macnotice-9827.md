@@ -28,8 +28,9 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
 - Words: none. The poll does not carry them, and the phone's rule is "never the words"; matching it keeps one rule.
 
 ## Calls made in review
-- Sound: the Mac notice has none of its own. The page already plays its pop for a new agent message, following Kosmos's
-  Sounds switch and Do Not Disturb; a system sound as well rang twice for one message.
+- Sound: one per message. The page's pop already rings for every agent except the one left open in the window
+  (CURRENT); for that one the page sends ring and the notice rings. Both follow Kosmos's Sounds switch and Do Not
+  Disturb. Residual: when the open agent and another rise in the same poll, the pop and the notice both ring.
 - A person who answers Don't Allow keeps the Dock badge (badgesAllowed reads a denial as not refusing badges): they
   refused notices, and the badge showed before Kosmos ever asked.
 - `open` is "on screen" (agents tab, Talk section laid out), not "the last agent opened".
@@ -38,8 +39,9 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
 - Turning the switch off stops notices at once; the hidden window's full-pace polling stops at the next start (said in
   the Settings row).
 
-- A click that relaunches Kosmos is held: the app until the page finishes loading, the page until its first poll lists
-  the agent; each gives up after a minute.
+- A click that relaunches Kosmos is held: the app until the page that posted it finishes loading (other pages that load
+  first, the own board or the Kosmos+ sign-in, keep it held), the page until its first poll lists the agent; each
+  gives up a minute after the click (noticeClickAction, with selftest rows).
 - Known limit, accepted: in connect mode two computers on one Kosmos+ origin look the same to the click check, so a
   click with the window now showing the other computer opens that computer's agent of the same name, if it has one.
   The notice identifier (kosmos-message-<session>) is likewise per name. Carrying the computer needs the computer's
@@ -50,6 +52,9 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
   conversation. In connect mode too.
 - The hidden window's polling cost (CPU, and Kosmos+ traffic in connect mode) with inactiveSchedulingPolicy .none.
 - The page's pop plays while the window is hidden.
+- The Dock badge after a Don't Allow: whether macOS still shows NSDockTile.badgeLabel for an app whose notifications
+  were refused (badgesAllowed keeps it on our side; macOS may not).
+- The permission question appears once when several agents rise together.
 
 ## Weakest premise
 That the page's poll keeps running while Kosmos's window is behind other windows or minimized. WKWebView may throttle

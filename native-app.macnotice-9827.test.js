@@ -91,13 +91,14 @@ const OPEN_TAB = (() => {
   assert.ok(m, 'openDetail no longer sets URL_TAB to a literal');
   return m[1];
 })();
-function tellWith(current, seen, agents, { tab = OPEN_TAB, laidOut = true } = {}) {
+const TELL_FNS = ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen', 'macNoticeRings'];
+const TELL_ARGS = ['window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', 'soundMasterOn', 'soundIsQuietedByDnd'];
+function tellWith(current, seen, agents, { tab = OPEN_TAB, laidOut = true, sound = true, dnd = false } = {}) {
   const sent = [];
   const window = { webkit: { messageHandlers: { kosmosNotify: { postMessage: (m) => sent.push(m) } } } };
-  const src = page.liftAll(SCRIPT, ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen']);
-  const fn = new Function('window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', src + '\nreturn macNoticeTell;');
+  const fn = new Function(...TELL_ARGS, page.liftAll(SCRIPT, TELL_FNS) + '\nreturn macNoticeTell;');
   const state = { seen };
-  fn(window, current, state, tab, docWith(laidOut))(agents);
+  fn(window, current, state, tab, docWith(laidOut), () => sound, () => dnd)(agents);
   return { sent, state };
 }
 
@@ -105,16 +106,15 @@ test('#9827: the page tells the app the phone\'s kind, who, and whether that con
   const seen = rises(null, cards(0, 0)).next;
   const { sent } = tellWith(bo, seen, cards(1, 2));
   assert.deepEqual(sent, [
-    { kind: 'replied', session: mara.sessionName, agent: mara.name, open: false },
-    { kind: 'replied', session: bo.sessionName, agent: bo.name, open: true },
+    { kind: 'replied', session: mara.sessionName, agent: mara.name, open: false, ring: false },
+    { kind: 'replied', session: bo.sessionName, agent: bo.name, open: true, ring: true },
   ]);
-  for (const m of sent) assert.deepEqual(Object.keys(m).sort(), ['agent', 'kind', 'open', 'session'], 'no other field, so no words');
+  for (const m of sent) assert.deepEqual(Object.keys(m).sort(), ['agent', 'kind', 'open', 'ring', 'session'], 'no other field, so no words');
 });
 
 test('#9827: outside the Mac app the page sends nothing and keeps no record', () => {
-  const src = page.liftAll(SCRIPT, ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen']);
   const state = { seen: null };
-  new Function('window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', src + '\nreturn macNoticeTell;')({}, null, state, OPEN_TAB, docWith(true))(cards(1, 1));
+  new Function(...TELL_ARGS, page.liftAll(SCRIPT, TELL_FNS) + '\nreturn macNoticeTell;')({}, null, state, OPEN_TAB, docWith(true), () => true, () => false)(cards(1, 1));
   assert.equal(state.seen, null);
 });
 
@@ -129,13 +129,29 @@ test('#9827: open means the conversation is ON SCREEN, not merely the last agent
   assert.deepEqual(tellWith(mara, seen(), cards(0, 1)).sent.map((m) => m.open), [false], 'another agent open: not this one');
 });
 
-test('#9827: a Don\'t Allow keeps the Dock badge; the notice has no sound of its own (the page\'s pop is the one sound)', () => {
+test('#9827: one message, one sound: the notice rings only for the open agent, whom the page\'s pop leaves out', () => {
+  const seen = () => rises(null, cards(0, 0)).next;
+  const ringOf = (current, opts) => tellWith(current, seen(), cards(1, 1), opts).sent.map((m) => [m.session, m.ring]);
+  assert.deepEqual(ringOf(bo), [[mara.sessionName, false], [bo.sessionName, true]], 'the page pops for mara; bo, open, rings by the notice');
+  assert.deepEqual(ringOf(bo, { tab: 'projects' }), [[mara.sessionName, false], [bo.sessionName, true]],
+    'bo still open (CURRENT) on another tab: the page still leaves bo out, so the notice rings');
+  assert.deepEqual(ringOf(null), [[mara.sessionName, false], [bo.sessionName, false]], 'nobody open: the page pops for both');
+  assert.deepEqual(ringOf(bo, { sound: false }), [[mara.sessionName, false], [bo.sessionName, false]], 'Sounds off: silent');
+  assert.deepEqual(ringOf(bo, { dnd: true }), [[mara.sessionName, false], [bo.sessionName, false]], 'Do Not Disturb: silent');
+  // CONTROL: the page's own pop really does leave the open agent out, which is the premise of ring.
+  const pop = page.lift(SCRIPT, 'ringNewAgentMessages');
+  assert.match(pop, /if \(CURRENT && CURRENT\.sessionName === a\.sessionName\) continue;/);
+  const post = SWIFT.slice(SWIFT.indexOf('private func postMacNotice('), SWIFT.indexOf('private func tellPageNoticeSetting('));
+  assert.match(post, /if notice\.ring \{ content\.sound = \.default \}/);
+  assert.equal((post.match(/content\.sound\s*=/g) || []).length, 1, 'the sound is set in one place, on ring');
+});
+
+test('#9827: a Don\'t Allow keeps the Dock badge; permission is asked once', () => {
   const allowed = SWIFT.slice(SWIFT.indexOf('static func badgesAllowed('), SWIFT.indexOf('static func badgesAllowed(') + 1400);
   assert.match(allowed, /let allowed = settings\.authorizationStatus == \.denied \|\| settings\.badgeSetting != \.disabled/);
-  const post = SWIFT.slice(SWIFT.indexOf('private func postMacNotice('), SWIFT.indexOf('private func tellPageNoticeSetting('));
-  assert.doesNotMatch(post, /content\.sound\s*=/, 'the notice plays a system sound beside the page\'s pop');
-  assert.match(SWIFT, /withCompletionHandler done: @escaping \(UNNotificationPresentationOptions\) -> Void\) \{\n\s+done\(\[\.banner, \.list\]\)/,
-    'in front, the notice shows without a sound');
+  const said = SWIFT.slice(SWIFT.indexOf('func pageSaidNotice('), SWIFT.indexOf('private func postMacNotice('));
+  assert.match(said, /guard !self\.noticeAskOpen else \{ return \}\s*self\.noticeAskOpen = true/);
+  assert.match(said, /self\.noticeAskOpen = false/);
 });
 
 /* The poll's own order: the notice reads the counts before paintTalk zeroes the open conversation's. */
@@ -193,7 +209,8 @@ test('#9827: permission is asked with .badge, at the first notice, and the click
   assert.match(SWIFT, /extension AppDelegate: UNUserNotificationCenterDelegate/);
   assert.match(SWIFT, /kosmosOpenFromNotice\(/, 'the click calls the page\'s own opener');
   // The click opens a conversation only on the page that asked for the notice.
-  assert.match(SWIFT, /guard pageOrigin\(of: webView\?\.url\) == origin, pageJustLoaded \|\| webView\?\.isLoading != true else/);
+  assert.match(SWIFT, /case \.open:\s*pendingNoticeOpen = nil\s*\}\s*webView\?\.evaluateJavaScript\("typeof kosmosOpenFromNotice === 'function' && kosmosOpenFromNotice\(\\\(arr\)\[0\]\)"/,
+    'only an open runs script in the page, and the session goes in as JSON');
 });
 
 test('#9827: the bundle build runs the notice selftest and needs its verdict line', () => {
@@ -237,13 +254,15 @@ test('#9827: a click that relaunched Kosmos waits for the first poll to list the
 });
 
 test('#9827: the app holds a click made while the page loads and opens it when the page finishes', () => {
+  // What a click does is the pure noticeClickAction (its rows are in --kosmos-app-notice-selftest); here, the wiring.
   const open = SWIFT.slice(SWIFT.indexOf('func openFromNotice('), SWIFT.indexOf('final class ModeMessageProxy'));
-  assert.match(open, /pendingNoticeOpen = \(session, origin, ProcessInfo\.processInfo\.systemUptime\)/);
+  assert.match(open, /switch Self\.noticeClickAction\(showing: pageOrigin\(of: webView\?\.url\), loading: webView\?\.isLoading \?\? true,\s*pageJustLoaded: pageJustLoaded, asked: origin\)/);
+  assert.match(open, /case \.hold:[\s\S]*?pendingNoticeOpen = \(session, origin, at\)/);
   const at = SWIFT.indexOf('func webView(_ webView: WKWebView, didFinish navigation');
-  assert.match(SWIFT.slice(at, at + 1500), /if let p = pendingNoticeOpen \{\s*pendingNoticeOpen = nil\s*if ProcessInfo\.processInfo\.systemUptime - p\.at < 60 \{ openFromNotice\(session: p\.session, origin: p\.origin, pageJustLoaded: true\) \}/,
-    'didFinish opens the held click without holding it again');
-  // Held only when the page has NOT just loaded: from didFinish a still-loading flag cannot park it a second time.
-  assert.match(open, /if !pageJustLoaded, webView == nil \|\| webView\?\.url == nil \|\| webView\?\.isLoading == true \{/);
+  const fin = SWIFT.slice(at, at + 1500);
+  assert.match(fin, /if ProcessInfo\.processInfo\.systemUptime - p\.at < 60 \{\s*openFromNotice\(session: p\.session, origin: p\.origin, pageJustLoaded: true\)/);
+  assert.doesNotMatch(fin.slice(0, fin.indexOf('openFromNotice(')), /pendingNoticeOpen = nil/,
+    'didFinish must not drop the held click before asking: a first page that is not the one that asked keeps it');
   const t = SCRIPT.indexOf('try { macNoticeTell(data.agents); }');
   assert.match(SCRIPT.slice(t, t + 300), /if \(MAC_NOTICE\.pendingOpen\) setTimeout\(\(\) => \{ try \{ macNoticeOpenPending\(\); \} catch \{\} \}, 0\);/);
 });
