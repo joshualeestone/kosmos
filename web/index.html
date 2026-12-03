@@ -67538,10 +67538,13 @@ const NAME_POOL_US = Object.freeze({
     'Maximilian', 'Phillip', 'Uriel', 'Kieran', 'Asa', 'Abram', 'Deacon'
   ]),
 });
-/* Popular names that read as a title, a brand or a word of faith on a coworker are not suggested (a person can still
-   type one). */
-const NAME_POOL_SKIP = new Set(['Ace', 'Apollo', 'Armani', 'Bentley', 'Cash', 'Chance', 'Genesis', 'Gunner', 'Heaven', 'Kash',
-  'King', 'Kingston', 'Legend', 'Major', 'Maverick', 'Messiah', 'Miracle', 'Prince', 'Royal', 'Royalty', 'Trinity']);
+/* Popular names never suggested (a person can still type one): titles, brands, religious and virtue words, and Kosmos's
+   own agents' names. The same list as tools/names-us.json "skip" (tools/names-us.js says why each kind). */
+const NAME_POOL_SKIP = new Set(['Ace', 'Angel', 'Apollo', 'April', 'Armani', 'Bentley', 'Bishop', 'Blessing', 'Casey', 'Cash',
+  'Chance', 'Destiny', 'Faith', 'Genesis', 'Gunner', 'Harmony', 'Heaven', 'Hope', 'Irma', 'Josh', 'Joshua', 'Journey', 'Justice',
+  'Kash', 'Kehlani', 'King', 'Kingston', 'Legend', 'Leo', 'Leonardo', 'Major', 'Maverick', 'Messiah', 'Miracle',
+  'Mohamed', 'Mohammad', 'Mohammed', 'Muhammad', 'Nevaeh', 'Prince', 'Promise', 'Royal', 'Royalty', 'Saint', 'Serenity',
+  'Trinity', 'Vivienne']);
 /* kosmos#8092, #9794: names to offer, from the pool: 3 to 5 plain letters, so anyone can type them on any keyboard.
    A suggestion only: the person can always type their own, and Make still checks the name is free. `presentation` is
    the catalogue portrait's: a woman (or female) gets the female list, a man (or male) the male list, a nonbinary person

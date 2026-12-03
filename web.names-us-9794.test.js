@@ -55,7 +55,9 @@ test('#9794 the pool file records its source and years, and holds 500 female and
 });
 
 test('#9794 the page carries exactly the lists in tools/names-us.json', () => {
-  const { NAME_POOL_US } = pageScope();
+  const { NAME_POOL_US, NAME_POOL_SKIP } = pageScope();
+  assert.deepEqual([...NAME_POOL_SKIP], POOL.skip, 'the skip list too');
+  assert.deepEqual(POOL.skip, [...require('./tools/names-us').SKIP]);
   assert.deepEqual([...NAME_POOL_US.female], POOL.female, 'rebuilt the file? copy the female list into NAME_POOL_US too');
   assert.deepEqual([...NAME_POOL_US.male], POOL.male, 'rebuilt the file? copy the male list into NAME_POOL_US too');
 });

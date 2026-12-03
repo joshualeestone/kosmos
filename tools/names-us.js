@@ -16,6 +16,15 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const TOP = 500;
+/* Popular names that are never suggested or given to an agent (a person can still type one): titles, brands and words
+   (King, Bentley, Chance), religious words and names (Messiah, Heaven, Nevaeh, Muhammad: a made-up coworker should not
+   carry a name many people hold sacred), virtue words that read oddly on a coworker (Destiny, Serenity), a singer's
+   name, and the names of Kosmos's own agents. The board's NAME_POOL_SKIP and the catalogue's copy of this file match it. */
+const SKIP = Object.freeze(['Ace', 'Angel', 'Apollo', 'April', 'Armani', 'Bentley', 'Bishop', 'Blessing', 'Casey', 'Cash',
+  'Chance', 'Destiny', 'Faith', 'Genesis', 'Gunner', 'Harmony', 'Heaven', 'Hope', 'Irma', 'Josh', 'Joshua', 'Journey', 'Justice',
+  'Kash', 'Kehlani', 'King', 'Kingston', 'Legend', 'Leo', 'Leonardo', 'Major', 'Maverick', 'Messiah', 'Miracle',
+  'Mohamed', 'Mohammad', 'Mohammed', 'Muhammad', 'Nevaeh', 'Prince', 'Promise', 'Royal', 'Royalty', 'Saint', 'Serenity',
+  'Trinity', 'Vivienne']);
 
 /* Totals per name and sex over the years, then the top `top` of each, most births first (ties by name). */
 function build(dir, from, to, top = TOP) {
@@ -54,11 +63,12 @@ function main(argv) {
     files: b.files,
     female: b.female,
     male: b.male,
+    skip: [...SKIP],
   };
   fs.writeFileSync(outFile, JSON.stringify(out, null, 1) + '\n');
   process.stdout.write(path.basename(outFile) + ': ' + b.female.length + ' female and ' + b.male.length + ' male names, ' + b.years.join(' to ') + '\n');
   return 0;
 }
 
-module.exports = { build, main, TOP };
+module.exports = { build, main, TOP, SKIP };
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
