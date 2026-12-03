@@ -15324,8 +15324,9 @@ const server = http.createServer(async (req, res) => {
         if (verb === 'allow' && !isViaScreen(req, body)) { sendJson(res, 403, { error: 'Only a person at the Kosmos screen can allow a device.' }); return; }
         const id = typeof body.device_id === 'string' ? body.device_id : '';
         /* kosmos#9731 (review 1): Remove everywhere takes the device off every computer of the account, so unlike a Remove
-           here it is for a person at a Kosmos screen (this computer's or a phone's browser), never a local agent or
-           script; and never this computer's own ids (the list hides them; a crafted request would take this computer
+           here it is for a person at a Kosmos screen (this computer's or a phone's browser), not a local agent or
+           script (ADVISORY, #3595, as above: the tunnel's own CLI is open to a local process anyway); and never this
+           computer's own ids (the list hides them; a crafted request would take this computer
            off the others). */
         const everywhere = verb === 'remove' && body.everywhere === true;
         if (everywhere && !isViaScreen(req, body)) { sendJson(res, 403, { error: 'Only a person at a Kosmos screen can remove a device from every computer.' }); return; }
@@ -15351,8 +15352,8 @@ const server = http.createServer(async (req, res) => {
         const cloudHere = cloudMachine.isCloudMachine();
         /* kosmos#9731 (review 2): for a plain Remove a missing header changes nothing (an older tunnel). Every tunnel that
            offers Remove everywhere also names the session (#7285 came first), so an everywhere Remove from a remote
-           session without the device header is one we cannot check, and is refused. */
-        if (everywhere && id && isRemoteRequest(req) && typeof req.headers['x-kosmos-session-device'] !== 'string') {
+           session without the device header (or with a blank one, review 3) is one we cannot check, and is refused. */
+        if (everywhere && id && isRemoteRequest(req) && !String(req.headers['x-kosmos-session-device'] || '').split(',').some((x) => x.trim())) {
           sendJson(res, 409, { code: 'own_device_unknown', error: 'We could not check that this is not the browser you are using right now, so it is not removed from every computer. Use this computer\'s own screen, or update Kosmos on it.' });
           return;
         }
