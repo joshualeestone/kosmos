@@ -177,13 +177,15 @@ const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;   // colour and cursor codes, which a
    `fromStderr` (review 4, undoing my round-3 widening): stderr is not the run's own verdict. It can hold a retry that
    recovered, an echoed prompt or a debug line, so there a retry notice does not count and the sentence must come with
    Meta's status in front ("API error 400: ..."), the one form the report shows. */
-const STATUS_PREFIX = /^\s*API\s+error\s+\d{3}\s*:/i;
+/* Review 5: read against the LINE, not the match: the status must open the line, after at most two short log words
+   ("ERROR ", "muse: error:"), so a line that only quotes the whole sentence (an echoed prompt) is not Meta's answer. */
+const STATUS_PREFIX = /^(?:\S{1,12}\s+){0,2}API\s+error\s+\d{3}\s*:/i;
 function sealedLine(text, fromStderr = false) {
   const lines = String(text || '').replace(ANSI, '').split('\n').map((l) => l.trim());
   const counts = (line) => {
     if (fromStderr && RETRYING.test(line)) return false;
     const m = SEALED_REFUSED.exec(line);
-    return !!m && (!fromStderr || STATUS_PREFIX.test(m[0]));
+    return !!m && (!fromStderr || (STATUS_PREFIX.test(line) && line.indexOf(m[0]) <= 26));
   };
   let found = null;
   for (const line of lines) if (counts(line)) found = line;
@@ -203,7 +205,7 @@ function sealedLine(text, fromStderr = false) {
 /* Read from the same places, in the same order, as quotaRefusal: the run's own failure words, else stderr; and stderr
    also when those words are only a status. Review 4: "API error 400" and "Bad Request" name no other cause, so they
    count as generic here; a run that names another cause (a context length, a panic) is never overridden by stderr. */
-const STATUS_ONLY_LINE = /^(?:API\s+error\s+\d{3}|(?:\d{3}\s+)?Bad\s+Request|HTTP\s+\d{3})[.:]?$/i;
+const STATUS_ONLY_LINE = /^(?:API\s+error\s+\d{3}(?:\s*:\s*Bad\s+Request)?|(?:\d{3}\s+)?Bad\s+Request|HTTP\s+\d{3}|invalid_request_error|Request\s+failed)[.:]?$/i;
 const STATUS_ONLY = (said) => said.split('\n').every((l) => GENERIC_CODE.test(l.trim()) || STATUS_ONLY_LINE.test(l.trim()));
 function sealedRefusal(stderr, stdout) {
   const said = failureWords(stdout);

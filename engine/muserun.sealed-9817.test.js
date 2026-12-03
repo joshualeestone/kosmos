@@ -52,9 +52,9 @@ test('kosmos#9817: sealedLine quotes only Meta\'s sentence, its status and a req
 test('kosmos#9817: sealedRefusal reads the run\'s own failure words first, then stderr, and never the rest of the run', () => {
   const failed = ev(9, 'run.failed', { error: { message: META } });
   assert.equal(run.sealedRefusal('', failed), META);
-  // Review 3: the run's own words are often only a status ("API error 400", "Bad Request"), with Meta's sentence on
-  // stderr, so stderr is read whatever they were.
-  for (const words of ['API error 400', 'Bad Request', '400 Bad Request', 'provider_error']) {
+  // The run's own words are often only a status ("API error 400", "Bad Request"), with Meta's sentence on stderr:
+  // then, and only then, stderr is read.
+  for (const words of ['API error 400', 'Bad Request', '400 Bad Request', 'provider_error', 'API error 400: Bad Request', 'invalid_request_error']) {
     assert.equal(run.sealedRefusal(META, ev(9, 'run.terminal.completed', { terminal: 'failed', error: words })), META, words);
   }
   // Review 4: a run that names another cause is never overridden by stderr (a retry that recovered, an echo, a log line).
@@ -65,6 +65,9 @@ test('kosmos#9817: sealedRefusal reads the run\'s own failure words first, then 
   assert.equal(run.sealedRefusal('warn: ' + META + '; retrying without saved reasoning', ''), null);
   assert.equal(run.sealedRefusal('error: turn failed for prompt "why does reasoning encrypted_content was not issued to this caller happen"', ''), null);
   assert.equal(run.sealedRefusal('ERROR ' + META, ''), META, 'CONTROL: the plain line on stderr is read');
+  assert.equal(run.sealedRefusal('muse: error: ' + META, ''), META, 'CONTROL: after two short log words');
+  // Review 5: a line that quotes the WHOLE sentence, status and all (an echoed prompt), is not Meta's answer.
+  assert.equal(run.sealedRefusal('debug prompt: why did you say ' + META + '?', ''), null);
   assert.equal(run.sealedRefusal('some other trouble', ev(9, 'run.terminal.completed', { terminal: 'failed', error: 'Bad Request' })), null, 'CONTROL: stderr without the sentence');
   const generic = ev(9, 'run.failed', { error: 'provider_error' });
   assert.equal(run.sealedRefusal(META, generic), META, 'a generic code names no cause, so stderr is read');

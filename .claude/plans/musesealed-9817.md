@@ -127,3 +127,9 @@ route and are worded for a developer.
 
 Safe direction of every narrowing: a wording that is missed leaves the generic sentence and an ordinary failing
 run at the second turn, never a wrong "refused for good".
+
+## Review round 5: nothing above MINOR, the reviewer would merge
+
+Fixed all the same: on stderr the status must open the line (a line that quotes the whole sentence, as an echoed
+prompt would, is not Meta's answer); two more status-only wordings let stderr be read; while a conversation is
+refused the card keeps Meta's reason whatever the newest turn failed on. The loop ends here, at five rounds.

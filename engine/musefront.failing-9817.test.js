@@ -150,7 +150,7 @@ test('kosmos#9817 review 1: a refused conversation that next fails another way i
   await say(h, 'one', 'two', 'three');
   assert.deepEqual(h.reports, [
     ['working', null, null], ['failing', SEALED, 'sealed'],
-    ['working', null, null], ['failing', 'Muse Code is not signed in on this computer', 'sealed'],   // the newest reason, the same kind
+    ['working', null, null], ['failing', SEALED, 'sealed'],   // review 5: still Meta's reason, whatever the newest turn failed on
     ['working', null, null], ['idle', null, null],
   ]);
   assert.deepEqual(h.kept, [['keep', '/w', SID, SEALED], ['forget', '/w']], 'the record was dropped before a turn completed, or never dropped');
