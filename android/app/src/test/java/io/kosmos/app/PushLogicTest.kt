@@ -110,15 +110,17 @@ class PushLogicTest {
         assertFalse(PushLogic.offersAsk(granted = true, asked = false, agentsCurrent = true, dismissed = false))
     }
 
-    /** The session rides in the fragment, as AddressChoice's hand-off does; never without a session. */
-    @Test fun aTappedPageCarriesTheSessionInItsFragment() {
-        assertEquals("https://studio.kosmosplus.com/#kst=KST1.a", PushLogic.withSession("https://studio.kosmosplus.com/", "KST1.a"))
-        assertEquals("https://studio.kosmosplus.com/", PushLogic.withSession("https://studio.kosmosplus.com/", null))
-        assertEquals("https://studio.kosmosplus.com/", PushLogic.withSession("https://studio.kosmosplus.com/", ""))
-        // AddressChoice's token rule: anything else opens the page without a fragment, so nothing rides in with it.
-        for (bad in listOf("a&b=c", "a#b", "a b", "a/b", "x".repeat(4097))) {
-            assertEquals(bad, "https://studio.kosmosplus.com/", PushLogic.withSession("https://studio.kosmosplus.com/", bad))
-        }
+    /** A tap goes through the coordinator's front door (sw.js frontDoorUrl's form), never with a credential in it. */
+    @Test fun aTapOpensTheFrontDoorNotTheMacWithASession() {
+        val coord = "login.kosmosplus.com"
+        assertEquals(
+            "https://login.kosmosplus.com/?open=studio.kosmosplus.com&agent=mona",
+            PushLogic.frontDoorUrl("STUDIO.kosmosplus.com", "mona", coord),
+        )
+        assertEquals("https://login.kosmosplus.com/?open=studio.kosmosplus.com", PushLogic.frontDoorUrl("studio.kosmosplus.com", "a&b", coord))
+        assertNull(PushLogic.frontDoorUrl("evil.example.com", "mona", coord)) // boardUrl's rule still decides
+        assertNull(PushLogic.frontDoorUrl(null, "mona", coord))
+        assertFalse("no fragment, no session", PushLogic.frontDoorUrl("studio.kosmosplus.com", "mona", coord)!!.contains('#'))
     }
 
     /** A long title or body is cut, never through the middle of an emoji. */

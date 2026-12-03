@@ -70,14 +70,18 @@ object PushLogic {
     }
 
     /**
-     * The page to load with the app's session handed to it in the fragment, as AddressChoice does for "Open my Kosmos"
-     * (#2854): a Mac's page reads #kst= and keeps it, and a fragment never leaves the phone. No session, no fragment.
+     * What a tap loads: the coordinator's front door, https://<coordinator>/?open=<mac>&agent=<session>, the form
+     * sw.js frontDoorUrl gives a web push tap on Android (kosmos#4140). The sign-in page there holds the session; it
+     * opens the Mac only when that address is on the signed-in account, with a short-lived handoff token it mints
+     * itself, so no credential is put in a URL here and a notice for another account opens nothing. Null when
+     * [boardUrl] refuses the address.
      */
-    fun withSession(url: String, session: String?): String =
-        if (session == null || !SESSION_SHAPE.matches(session)) url else "$url#kst=$session"
-
-    /** AddressChoice's token rule, so nothing but a session token rides into the URL through the fragment. */
-    private val SESSION_SHAPE = Regex("[A-Za-z0-9._-]{1,4096}")
+    fun frontDoorUrl(address: String?, session: String?, coordinatorHost: String): String? {
+        boardUrl(address, session, coordinatorHost) ?: return null
+        val host = address!!.lowercase()
+        val agent = if (session != null && isAgentSession(session)) "&agent=$session" else ""
+        return "https://$coordinatorHost/?open=$host$agent"
+    }
 
     /** At most [max] characters, never splitting an emoji's surrogate pair. */
     private fun String.clip(max: Int): String {

@@ -49,10 +49,13 @@ object FirebasePush {
     fun registrar(context: Context): PushRegistrar =
         PushRegistrar("https://" + context.getString(R.string.hostName), context.packageName)
 
-    /** After sign-in, and at each launch with a session: get the token and register it with [session]. */
     /** The session this process already registered for, so a rotation (which runs start again) sends nothing. */
     @Volatile private var startedFor: String? = null
 
+    /**
+     * After sign-in, and at each launch with a session: get the token and register it with [session]. A registration
+     * that does not succeed clears [startedFor], so the next start in the same process tries again.
+     */
     fun start(context: Context, session: String) {
         if (startedFor == session) return
         if (app(context) == null) {
@@ -64,18 +67,21 @@ object FirebasePush {
             FirebaseMessaging.getInstance().isAutoInitEnabled = true
             startedFor = session
             FirebaseMessaging.getInstance().token
-                .addOnSuccessListener { token -> registerAsync(ctx, token, session) }
+                .addOnSuccessListener { token ->
+                    registerAsync(ctx, token, session) { ok -> if (!ok && startedFor == session) startedFor = null }
+                }
                 .addOnFailureListener { startedFor = null; Log.w(TAG, "no FCM token", it) }
         }.onFailure { startedFor = null; Log.w(TAG, "could not start FCM", it) }
     }
 
     /** Register [token], off the main thread, with [session] or else the saved one (a token refresh has only that). */
-    fun registerAsync(context: Context, token: String, session: String? = null) {
+    fun registerAsync(context: Context, token: String, session: String? = null, done: (Boolean) -> Unit = {}) {
         val ctx = context.applicationContext
         io.execute {
             val use = session ?: runCatching { KeystoreSessionStore(ctx).load() }.getOrNull()
             val outcome = registrar(ctx).register(use, token)
             Log.i(TAG, "token registration: ${outcome ?: "not sent"}")
+            done(outcome == PushLogic.Outcome.OK)
         }
     }
 

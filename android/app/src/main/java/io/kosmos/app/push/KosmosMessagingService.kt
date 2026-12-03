@@ -9,8 +9,8 @@ import com.google.firebase.messaging.RemoteMessage
  * into the app. A new token is registered with the session at once.
  */
 class KosmosMessagingService : FirebaseMessagingService() {
-    // The google-services plugin is not used, so no provider makes the default FirebaseApp: a process FCM starts cold
-    // to deliver a message has none until this runs.
+    // The build writes the settings Firebase's start-up provider reads, so in a configured build the default app
+    // already exists here; this is the fallback if it does not (FirebasePush finds an existing app by name).
     override fun onCreate() {
         FirebasePush.ensureApp(this)
         super.onCreate()
