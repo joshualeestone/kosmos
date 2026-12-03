@@ -2599,7 +2599,13 @@ do {
         .map { String($0.dropFirst("const HEADING = '".count).prefix { $0 != "'" }) } ?? ""
     check(!heading.isEmpty && room.contains("return ([\"" + heading) && room.contains("roomDiagReport = \"" + heading),
           "kosmos#9644: the room's report starts with the heading the board requires")
-    check(room.contains("if !roomDiagDone {\n                roomDiagDone = true\n                roomDiagReport = roomDiagText()"), "kosmos#9644: a room's rebuild is offered as a report, once per showing")
+    check(room.contains("if !roomDiagDone && roomDiagSendState != .sending {\n                roomDiagDone = true\n                roomDiagReport = roomDiagText()"), "kosmos#9644: a room's rebuild is offered as a report, once per showing, never over one still Sending")
+    // kosmos#9644 review 1: counts and reports go only to the computer the showing was counted on, and a report carries
+    // only the ring since its showing started, with the rebuild line already in it.
+    check(room.contains("guard countEpoch == client.chatEpoch else { openCount.reset(); return }") && room.contains("sentAt = countEpoch\n") && room.contains("sentAt = countEpoch   //"), "kosmos#9644: a room count or report is sent only to the computer it was made on")
+    check(room.contains("ChatView.trace(Self.ringMark)") && room.contains("+ since).joined"), "kosmos#9644: a room report carries only its own showing's events")
+    let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after the keyboard hold, list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
+    check(rebuiltAt != nil && madeAt != nil && rebuiltAt!.upperBound < madeAt!.lowerBound, "kosmos#9644: the rebuild line is in the ring before the report is made")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
