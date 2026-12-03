@@ -63,9 +63,23 @@ function tracker() {
   const wentDown = new Map();
   const goneSince = new Map();  // name -> first reading of its current absence (to forget a removed agent after a day)
   let failedLooks = 0;
-  function observe(reading, now, pids) {
+  let looked = false;   // kosmos#9737 item 8: whether a reading has been taken yet
+  function observe(reading, now, pids, written, bootMs) {
     const out = { stopped: [], missing: [], undecided: [] };
     if (!(reading instanceof Map)) return out;
+    /* kosmos#9737 item 8: a board restart (an update, the watchdog, a crash) runs no logon trigger, so an agent whose
+       supervisor died before it is never noticed. At the first reading, a dead record WRITTEN AFTER THIS MACHINE BOOTED
+       is watched as if just seen up (found: true): its supervisor ran this boot and is gone, and no logon start is coming
+       for it. A record older than the boot is left to the logon trigger, so a reboot starts nobody (round 8). */
+    if (!looked && written instanceof Map && Number.isFinite(bootMs)) {
+      for (const [name, v] of reading) {
+        const at = written.get(name);
+        if (v === false && Number.isFinite(at) && at > bootMs && !seen.has(name)) {
+          seen.set(name, { downs: 0, upAt: at, pid: null, pidSince: null, found: true });
+        }
+      }
+    }
+    looked = true;
     for (const [name, v] of reading) {
       if (v !== true) continue;
       const pid = pids instanceof Map && Number.isInteger(pids.get(name)) ? pids.get(name) : null;
@@ -87,12 +101,13 @@ function tracker() {
         s.downs += 1;
         if (s.downs === 1 && !s.downAt) s.downAt = now;   // the first reading that found it down: when it stopped
         if (s.downs >= STOP_READINGS) {
-          out.stopped.push({ name, upAt: s.upAt, pidSince: s.pidSince, pid: s.pid, downAt: s.downAt, firstAt: s.firstAt, tries: s.tries, rechecks: s.rechecks });
+          out.stopped.push({ name, upAt: s.upAt, pidSince: s.pidSince, pid: s.pid, downAt: s.downAt, firstAt: s.firstAt, tries: s.tries, rechecks: s.rechecks, found: s.found === true });
           seen.delete(name);
         }
       }
       else if (reading.get(name) === null) {
         // decides nothing, so neither counts nor clears a count; said once when it has lasted UNDECIDED_READINGS
+        if (s.notBefore && now < s.notBefore) continue;   // kosmos#9737 item 11: a stop waiting its turn is not "unreadable"
         s.nulls = (s.nulls || 0) + 1;
         if (s.nulls === UNDECIDED_READINGS) out.undecided.push(name);
       }
@@ -132,7 +147,8 @@ function tracker() {
     retry: (stop, notBefore) => {
       if (seen.has(stop.name)) return;
       seen.set(stop.name, { downs: STOP_READINGS - 1, upAt: stop.upAt, pid: stop.pid, pidSince: stop.pidSince,
-        downAt: stop.downAt, firstAt: stop.firstAt, tries: stop.tries, rechecks: stop.rechecks, notBefore: Number.isFinite(notBefore) ? notBefore : 0 });
+        downAt: stop.downAt, firstAt: stop.firstAt, tries: stop.tries, rechecks: stop.rechecks, found: stop.found === true,
+        notBefore: Number.isFinite(notBefore) ? notBefore : 0 });
     },
     size: () => seen.size,
   };
@@ -147,6 +163,12 @@ function tracker() {
 function judge(facts) {
   const f = facts || {};
   const d = f.disruption;
+  const t = f.task;
+  /* kosmos#9737 item 9: a task known to be gone or switched off answers first. A pause for a world switch switches the
+     task off AND records a restart; read the other way round it was logged as "a Kosmos restart was in progress" and
+     looked at again 3 minutes later for nothing. */
+  if (t && t.known === true && t.registered !== true) return { own: false, why: 'its task is gone (the agent was removed)' };
+  if (t && t.known === true && t.enabled !== true) return { own: false, why: 'its task is switched off (it was stopped or paused)' };
   if (d && typeof d === 'object') {
     const began = Date.parse(d.startedAt);
     /* A change it already came back from: the supervisor last seen up was first seen after the change began, so it is
@@ -158,12 +180,9 @@ function judge(facts) {
     }
   }
   const already = !!(d && typeof d === 'object');   // a change on file it had already come back from
-  const t = f.task;
   if (!t || t.known !== true) {
     return { own: null, why: 'we could not read its task' + (t && t.because ? ' (' + t.because + ')' : '') };
   }
-  if (t.registered !== true) return { own: false, why: 'its task is gone (the agent was removed)' };
-  if (t.enabled !== true) return { own: false, why: 'its task is switched off (it was stopped or paused)' };
   return already ? { own: true, already: true } : { own: true };
 }
 
@@ -176,7 +195,7 @@ function windowLeft(verdict) {
 function budget() {
   const starts = new Map();
   function recent(name, now) {
-    const kept = (starts.get(name) || []).filter((t) => now - t < WINDOW_MS);
+    const kept = (starts.get(name) || []).filter((t) => t <= now && now - t < WINDOW_MS);   // kosmos#9737 item 14: a clock stepped back
     if (kept.length) starts.set(name, kept); else starts.delete(name);
     return kept;
   }
@@ -189,8 +208,9 @@ function budget() {
 }
 
 /* The board.log line for a stop, one sentence a person can read. */
-function stopLine(name, atISO, verdict, action, rechecked) {
-  const head = 'agent-stopped: ' + name + ' stopped at ' + atISO;
+function stopLine(name, atISO, verdict, action, rechecked, found) {
+  // kosmos#9737 item 8: one found down at the board's first reading has no known stop time, only when we found it.
+  const head = found ? 'agent-stopped: ' + name + ' was found down when the board started (' + atISO + ')' : 'agent-stopped: ' + name + ' stopped at ' + atISO;
   if (verdict.own === false) return head + ' because ' + verdict.why + '; nothing to do';
   if (verdict.own === null) return head + ' and ' + verdict.why + ', so we did not start it again';
   if (rechecked) return head + ' on its own (the Kosmos change on file then is over, and it is still down); ' + action;
@@ -206,13 +226,15 @@ function triesWords(tries) {
   return parts.join(', ');
 }
 function toldWords(told) {
-  return told ? 'told the person' : 'the phone notice was not sent (phone notices are off or not set up, or one for this agent went in the last 5 min)';
+  return told ? 'sent the phone notice' : 'the phone notice was not sent (phone notices are off or not set up, or one for this agent went in the last 5 min)';
 }
 
 /* One tick. Every dependency is passed in (any may return a promise), so the board wires the real ones and the tests
    fake them:
-     read(pids)           -> Map name -> true | false | null (win32presence.presenceByName({ detail: true, pids })),
-                             filling `pids` with each up name's supervisor pid; a throw skips the tick
+     read(pids, written)  -> Map name -> true | false | null (win32presence.presenceByName({ detail: true, pids, written })),
+                             filling `pids` with each up name's supervisor pid and `written` with when each record was
+                             written; a throw skips the tick
+     bootMs               -> when this machine booted (ms), for the first reading (kosmos#9737 item 8); optional
      disruption(name)     -> disruption.active(name)
      task(name)           -> win32job.taskEnabledAsync(name)
      start(name)          -> win32job.startAsync(name): { ok } or { ok: false, because }
@@ -225,7 +247,8 @@ async function tick(deps, t, b) {
   const done = [];
   let reading;
   const pids = new Map();
-  try { reading = await d.read(pids); } catch (e) {
+  const written = new Map();   // kosmos#9737 item 8: name -> when its record was written (ms)
+  try { reading = await d.read(pids, written); } catch (e) {
     /* Said once when looks keep failing, never every tick; a good look resets it. */
     if (t.lookFailed() === UNDECIDED_READINGS) {
       await safe(d.log, 'agent-stopped: could not read the agents\' presence for ' + UNDECIDED_READINGS + ' readings in a row ('
@@ -236,7 +259,7 @@ async function tick(deps, t, b) {
   }
   t.lookOk();
   const seenAt = d.now();
-  const { stopped, missing, undecided } = t.observe(reading, seenAt, pids);
+  const { stopped, missing, undecided } = t.observe(reading, seenAt, pids, written, d.bootMs);
   const tickMs = Number.isFinite(d.tickMs) ? d.tickMs : 15 * 1000;
   const lookWords = (n) => n + ' readings in a row (about ' + Math.round(n * tickMs / 60000) + ' min)';
   for (const name of undecided) {
@@ -290,6 +313,7 @@ async function tick(deps, t, b) {
     try { disruption = await d.disruption(name); } catch { disruption = null; }
     try { task = await d.task(name); } catch (e) { task = { known: false, because: (e && e.message) || 'it threw' }; }
     const verdict = judge({ disruption, task, pidSince: stop.pidSince });
+    const line = (action, rechecked) => stopLine(name, at, verdict, action, rechecked, stop.found === true);
     if (verdict.own === false) {
       /* Excused only by a change in progress: looked at again once the change's window has run out, so a supervisor
          that died on its own during one is not left down blamed on Kosmos. A change that brings it back makes it read up,
@@ -297,16 +321,16 @@ async function tick(deps, t, b) {
       const rechecks = stop.rechecks || 0;
       if (verdict.by === 'disruption' && rechecks < RECHECKS) {
         t.retry(Object.assign({}, stop, { firstAt: firstAt, rechecks: rechecks + 1 }), now + windowLeft(verdict) + 1000);
-        await safe(d.log, stopLine(name, at, verdict, '').replace(/; nothing to do$/, '; will look again when it is over'));
+        await safe(d.log, line('').replace(/; nothing to do$/, '; will look again when it is over'));
       } else if (verdict.by === 'disruption') {
         /* Changes kept coming at every look: we cannot tell whether it is down on its own, so the person is told. */
         const told = await safe(d.notify, name, 'stopnoticechanges:' + name + ':' + firstAt);
-        await safe(d.log, stopLine(name, at, verdict, '').replace(/; nothing to do$/, '; it is still down after '
+        await safe(d.log, line('').replace(/; nothing to do$/, '; it is still down after '
           + (RECHECKS + 1) + ' looks with a Kosmos change on file each time; not started; ' + toldWords(told)));
         done.push({ name, act: 'changes-gave-up' });
         continue;
       } else {
-        await safe(d.log, stopLine(name, at, verdict, ''));
+        await safe(d.log, line(''));
       }
       done.push({ name, act: 'deliberate' });
       continue;
@@ -328,10 +352,10 @@ async function tick(deps, t, b) {
       await safe(d.log, line + '; will try again ' + waitWords(RETRY_DELAYS_MS[n - 1]));
       done.push({ name, act: kind === 'unknown' ? 'unknown' : 'start-failed' });
     };
-    if (verdict.own === null) { await giveUpOrRetry('unknown', stopLine(name, at, verdict, '')); continue; }
+    if (verdict.own === null) { await giveUpOrRetry('unknown', line('')); continue; }
     if (!b.allowed(name, now)) {
       const told = await safe(d.notify, name, 'stopnotice:' + name + ':' + b.firstAt(name, now) + ':' + firstAt);   // one notice per capped stop
-      await safe(d.log, stopLine(name, at, verdict, 'not starting it again: it was started again ' + b.count(name, now)
+      await safe(d.log, line('not starting it again: it was started again ' + b.count(name, now)
         + ' times in the last ' + (WINDOW_MS / 60000) + ' min and keeps stopping; ' + toldWords(told), stop.rechecks > 0));
       done.push({ name, act: 'capped' });
       continue;
@@ -341,16 +365,38 @@ async function tick(deps, t, b) {
     if (r && r.ok) {
       b.record(name, now);   // only a start that went in counts toward "keeps stopping"
       t.expect(name, d.now(), firstAt);   // from when the start returned: a slow schtasks does not eat the comeback window
-      await safe(d.log, stopLine(name, at, verdict, 'started it again', stop.rechecks > 0));
+      await safe(d.log, line('started it again', stop.rechecks > 0));
       done.push({ name, act: 'started' });
     } else {
-      await giveUpOrRetry('failed', stopLine(name, at, verdict, 'tried to start it again and could not: ' + ((r && r.because) || 'no reason given')));
+      await giveUpOrRetry('failed', line('tried to start it again and could not: ' + ((r && r.because) || 'no reason given')));
     }
   }
   return done;
 }
 
+/* kosmos#9737 item 1: the board's real dependencies for tick(), built from the modules it is handed, so a test can run
+   the wiring with fakes rather than match server.js's text. `m`: { presence, disruption, job, phonenotify, needsyouack,
+   log, now, tickMs, bootMs }. The phone's needs_you carries stopped: true; it is remembered for the person's "opened"
+   only when it was handed on (as the stuck-terminal notice, kosmos#8024). */
+function boardDeps(m) {
+  return {
+    read: (pids, written) => m.presence.presenceByName({ detail: true, pids, written }),   // throws on a failed look: the tick skips
+    disruption: (name) => m.disruption.active(name),
+    task: (name) => m.job.taskEnabledAsync(name),   // off the board's thread (kosmos#9403)
+    start: (name) => m.job.startAsync(name),
+    log: m.log,
+    notify: (name, id) => {
+      const sent = m.phonenotify.happened({ kind: 'needs_you', stopped: true, id, agent: name, session: name, project: null });
+      if (sent) m.needsyouack.remember(name, id);
+      return sent;
+    },
+    now: typeof m.now === 'function' ? m.now : () => Date.now(),
+    tickMs: m.tickMs,
+    bootMs: m.bootMs,
+  };
+}
+
 /* A log or notice never stops the tick; resolves to what it returned (false when it threw). */
 async function safe(fn, ...args) { try { return typeof fn === 'function' ? Boolean(await fn(...args)) : false; } catch { return false; } }
 
-module.exports = { STOP_READINGS, MAX_STARTS, WINDOW_MS, COMEBACK_MS, RETRY_DELAYS_MS, DISRUPTION_WINDOW_MS, RECHECKS, UNDECIDED_READINGS, CAUSE_WORDS, tracker, judge, budget, stopLine, tick };
+module.exports = { STOP_READINGS, MAX_STARTS, WINDOW_MS, COMEBACK_MS, RETRY_DELAYS_MS, DISRUPTION_WINDOW_MS, RECHECKS, UNDECIDED_READINGS, CAUSE_WORDS, tracker, judge, budget, stopLine, tick, boardDeps };

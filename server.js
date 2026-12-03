@@ -33121,20 +33121,18 @@ function start(port = PORT) {
         const stopnotice = require('./engine/stopnotice');
         const stopTracker = stopnotice.tracker();
         const stopBudget = stopnotice.budget();
-        const stopDeps = {
-          read: (pids) => require('./engine/win32presence').presenceByName({ detail: true, pids }),   // throws on a failed look: the tick skips
-          disruption: (name) => require('./engine/disruption').active(name),
-          task: (name) => require('./engine/win32job').taskEnabledAsync(name),   // off the board's thread (kosmos#9403)
-          start: (name) => require('./engine/win32job').startAsync(name),
+        let bootMs = null;   // kosmos#9737 item 8: a dead record written after this boot is a stop the board must notice
+        try { bootMs = Date.now() - require('node:os').uptime() * 1000; } catch { bootMs = null; }
+        const stopDeps = stopnotice.boardDeps({
+          presence: require('./engine/win32presence'),
+          disruption: require('./engine/disruption'),
+          job: require('./engine/win32job'),
+          phonenotify,
+          needsyouack: require('./engine/needsyouack'),
           log: (line) => process.stdout.write(line + '\n'),
-          notify: (name, id) => {
-            const sent = phonenotify.happened({ kind: 'needs_you', stopped: true, id, agent: name, session: name, project: null });
-            if (sent) require('./engine/needsyouack').remember(name, id);   // as the stuck-terminal notice (kosmos#8024)
-            return sent;
-          },
-          now: () => Date.now(),
           tickMs: STOP_NOTICE_TICK_MS,
-        };
+          bootMs,
+        });
         let stopTickRunning = false;   // a slow schtasks answer never stacks a second tick on the first
         const stopTick = setInterval(() => {
           if (stopTickRunning) return;
