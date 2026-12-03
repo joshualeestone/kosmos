@@ -255,8 +255,9 @@ const BOOT_JS = [
 ].join('\n');
 
 /**
- * kosmos#9764: name an anchor's folders beside its shim (ROOTS_NAME) when the board has its own data folder, and take
- * a stale file away when it has not, so the product's anchor never sends an agent to another folder. Throws when a
+ * kosmos#9764: name an anchor's folders beside its shim (ROOTS_NAME) when the board has its own data folder (a sandbox,
+ * or a person's chosen AGENT_WORKFORCE_DATA), and take a stale file away when it has not, so an anchor without one
+ * never sends an agent to another folder. Throws when a
  * sandbox's file cannot be written. On the product's path a failed removal is only a failure when the file is still
  * there afterwards (review 6: a shim reading it at logon must not fail a real install's create).
  */
@@ -274,22 +275,37 @@ function writeRootsAt(dir, env) {
 }
 
 /**
- * kosmos#9764 review 6: a sandboxed board refreshes its OWN anchor's roots file at start, so the tasks it registered
- * before this file existed (no argument eight, no file) reach the sandbox at their next logon without a create. Only
- * a board with its own data folder whose anchor already has a shim (nothing to do for a fresh sandbox; the product
- * never has the folder). Never throws; returns whether it wrote.
+ * kosmos#9764: a board keeps its OWN anchor's roots file right at start, so tasks registered before the file existed
+ * (no argument eight) reach the right folders at their next logon without waiting for a create.
+ * - A board with its own data folder (a sandbox, or a person's chosen folder) writes the file beside a shim that is
+ *   already there, and replaces that shim when it predates the file (review 7: an old shim never reads it). A shim
+ *   that already knows the file is left alone, so an older build never rewrites a newer build's shim.
+ * - A board without one removes a file left beside its shim (review 7: a person who stopped setting the folder).
+ * Nothing is done for an anchor with no shim. Never throws: { done: 'wrote'|'removed'|'nothing' } or { done: 'failed', because }.
  */
 function refreshSandboxRoots(opts) {
   const o = opts || {};
   const env = o.env || process.env;
   const platform = o.platform || process.platform;
   try {
-    if (!worlds.preWorldEnv(env).AGENT_WORKFORCE_DATA) return false;
     const dir = anchorDir(platform, o.home || os.homedir(), env);
-    if (!fs.existsSync(path.join(dir, BOOT_NAME))) return false;
+    const bootAt = path.join(dir, BOOT_NAME);
+    let shim;
+    try { shim = String(fs.readFileSync(bootAt, 'utf8')); } catch (e) {
+      if (e && e.code === 'ENOENT') return { done: 'nothing' };
+      throw e;
+    }
+    if (!worlds.preWorldEnv(env).AGENT_WORKFORCE_DATA) {
+      if (!fs.existsSync(path.join(dir, ROOTS_NAME))) return { done: 'nothing' };
+      writeRootsAt(dir, env);
+      return { done: 'removed' };
+    }
     writeRootsAt(dir, env);
-    return true;
-  } catch { return false; }
+    if (!shim.includes(ROOTS_NAME)) win32swap.writeFileAtomic(bootAt, BOOT_JS);
+    return { done: 'wrote' };
+  } catch (e) {
+    return { done: 'failed', because: (e && e.message) || String(e) };
+  }
 }
 
 /**

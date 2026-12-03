@@ -182,21 +182,46 @@ test('#9764 review 5: the roots file is written BEFORE the shim, so a new shim n
   assert.ok(order.indexOf(anchor.ROOTS_NAME) < order.indexOf(anchor.BOOT_NAME), 'the shim was written before the roots file: ' + order.join(','));
 });
 
-test('#9764 review 6: a sandboxed board refreshes its own anchor\'s roots file at start; nothing for a fresh sandbox or the product', () => {
+test('#9764: a board refreshes its own anchor\'s roots file at start: written (and an old shim replaced), removed, or nothing', () => {
   const dir = tmp();
   const env = { AGENT_WORKFORCE_DATA: dir, AGENT_WORKFORCE_WORKERS: path.join(dir, 'w') };
-  const runtime = anchor.anchorDir('win32', 'C:\\Users\\jo', env);
+  const home = 'C:\\Users\\jo';
+  const runtime = anchor.anchorDir('win32', home, env);
   const at = path.join(runtime, anchor.ROOTS_NAME);
+  const boot = path.join(runtime, anchor.BOOT_NAME);
   // A fresh sandbox (no shim yet): nothing to refresh.
-  assert.equal(anchor.refreshSandboxRoots({ platform: 'win32', home: 'C:\\Users\\jo', env }), false);
+  assert.deepEqual(anchor.refreshSandboxRoots({ platform: 'win32', home, env }), { done: 'nothing' });
   assert.equal(fs.existsSync(at), false);
-  // A sandbox anchored before the roots file existed: the shim is there, the file is not.
+  // A sandbox anchored by a build before the file (review 7): its OLD shim never reads it, so it is replaced too.
   fs.mkdirSync(runtime, { recursive: true });
-  fs.writeFileSync(path.join(runtime, anchor.BOOT_NAME), anchor.BOOT_JS);
-  assert.equal(anchor.refreshSandboxRoots({ platform: 'win32', home: 'C:\\Users\\jo', env }), true);
+  fs.writeFileSync(boot, '// an old shim\n');
+  assert.deepEqual(anchor.refreshSandboxRoots({ platform: 'win32', home, env }), { done: 'wrote' });
   assert.deepEqual(JSON.parse(fs.readFileSync(at, 'utf8')), { AGENT_WORKFORCE_DATA: dir, AGENT_WORKFORCE_WORKERS: path.join(dir, 'w') });
-  // The product (no own data folder): never writes.
-  assert.equal(anchor.refreshSandboxRoots({ platform: 'win32', home: 'C:\\Users\\jo', env: { LOCALAPPDATA: tmp() } }), false);
+  assert.equal(fs.readFileSync(boot, 'utf8'), anchor.BOOT_JS, 'the old shim was kept, and it would ignore the file');
+  // A shim that already knows the file is NOT rewritten (an older build must not replace a newer one's shim).
+  const newer = anchor.BOOT_JS + '\n// a newer build\n';
+  fs.writeFileSync(boot, newer);
+  assert.deepEqual(anchor.refreshSandboxRoots({ platform: 'win32', home, env }), { done: 'wrote' });
+  assert.equal(fs.readFileSync(boot, 'utf8'), newer);
+  // A board WITHOUT its own data folder (review 7): a file left beside its shim is removed, and nothing else.
+  const local = tmp();
+  const product = { LOCALAPPDATA: local };
+  const prodRuntime = anchor.anchorDir('win32', home, product);
+  fs.mkdirSync(prodRuntime, { recursive: true });
+  fs.writeFileSync(path.join(prodRuntime, anchor.BOOT_NAME), anchor.BOOT_JS);
+  assert.deepEqual(anchor.refreshSandboxRoots({ platform: 'win32', home, env: product }), { done: 'nothing' });
+  fs.writeFileSync(path.join(prodRuntime, anchor.ROOTS_NAME), JSON.stringify({ AGENT_WORKFORCE_DATA: 'C:\\old' }));
+  assert.deepEqual(anchor.refreshSandboxRoots({ platform: 'win32', home, env: product }), { done: 'removed' });
+  assert.equal(fs.existsSync(path.join(prodRuntime, anchor.ROOTS_NAME)), false);
+  assert.equal(fs.readFileSync(path.join(prodRuntime, anchor.BOOT_NAME), 'utf8'), anchor.BOOT_JS);
+  // A failure is said, not swallowed.
+  const blocked = tmp();
+  const benv = { AGENT_WORKFORCE_DATA: blocked };
+  const brt = anchor.anchorDir('win32', home, benv);
+  fs.mkdirSync(path.join(brt, anchor.ROOTS_NAME), { recursive: true });   // a folder where the file goes
+  fs.writeFileSync(path.join(path.join(brt, anchor.ROOTS_NAME), 'x'), 'x');
+  fs.writeFileSync(path.join(brt, anchor.BOOT_NAME), anchor.BOOT_JS);
+  assert.equal(anchor.refreshSandboxRoots({ platform: 'win32', home, env: benv }).done, 'failed');
 });
 
 test('#570 IT NEVER COPIES THE INTERPRETER ONTO ITSELF', () => {
