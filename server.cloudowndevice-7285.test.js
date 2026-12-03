@@ -187,6 +187,10 @@ test('kosmos#9731: Remove everywhere is for a person at a screen, never this com
       assert.equal(got.body.code, 'own_device');
       assert.match(got.body.error, /not removed from every computer/);
     }
+    // A remote session the tunnel does not name (no session headers): cannot be checked, refused (review 2).
+    const unnamed = await postE('k1.lost-phone', VIA_PLUS);
+    assert.equal(unnamed.status, 409);
+    assert.equal(unnamed.body.code, 'own_device_unknown');
     // A local agent or script (no page headers): refused.
     const agent = await postE('k1.lost-phone', { 'content-type': 'application/json' });
     assert.equal(agent.status, 403);
@@ -201,6 +205,7 @@ test('kosmos#9731: Remove everywhere is for a person at a screen, never this com
     assert.equal((await postE('k1.lost-phone', { ...VIA_PLUS, ...SESSION })).status, 200, 'another device, remotely');
     assert.equal((await postE('k1.lost-phone', PAGE)).status, 200, 'another device, at this screen');
     assert.equal((await postE('d-mine', { ...VIA_PLUS, ...SESSION }, false)).status, 200, 'a plain Remove: unchanged');
+    assert.equal((await postE('k1.lost-phone', VIA_PLUS, false)).status, 200, 'a plain Remove with no session headers: unchanged');
     assert.equal((await postE('k1.lost-phone', { 'content-type': 'application/json' }, false)).status, 200, 'an agent\'s plain Remove: unchanged');
     // On a cloud machine the cloud words stay.
     cm.isCloudMachine = () => true;

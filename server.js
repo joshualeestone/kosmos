@@ -15350,6 +15350,13 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#9731 (review 1): an everywhere Remove from a remote session is checked the same way on EVERY computer: on
            this one it would reach a cloud machine the session also uses, and lock the person out there. */
         const cloudHere = cloudMachine.isCloudMachine();
+        /* kosmos#9731 (review 2): for a plain Remove a missing header changes nothing (an older tunnel). Every tunnel that
+           offers Remove everywhere also names the session (#7285 came first), so an everywhere Remove from a remote
+           session without the device header is one we cannot check, and is refused. */
+        if (everywhere && id && isRemoteRequest(req) && typeof req.headers['x-kosmos-session-device'] !== 'string') {
+          sendJson(res, 409, { code: 'own_device_unknown', error: 'We could not check that this is not the browser you are using right now, so it is not removed from every computer. Use this computer\'s own screen, or update Kosmos on it.' });
+          return;
+        }
         if ((verb === 'remove' || verb === 'deny') && id && isRemoteRequest(req) && (cloudHere || everywhere)) {
           // Every piece of a comma-joined copy counts (review 1): a header can only make this refuse, so more is safer.
           // The whole value counts too (review 3): a comma inside one value must not split it into pieces that match nothing.
@@ -15396,7 +15403,7 @@ const server = http.createServer(async (req, res) => {
         }
         const got = verb === 'allow' ? await remote.deviceAllow(id, body.name, body.code)
           : verb === 'deny' ? await remote.deviceDeny(id)
-            : await remote.deviceRemove(id, { everywhere: body.everywhere === true });   // kosmos#9731: Remove everywhere
+            : await remote.deviceRemove(id, { everywhere });   // kosmos#9731: Remove everywhere
         if (!got.ok) { sendJson(res, 400, { error: got.because }); return; }
         if (allowedFrom) {
           // kosmos#9667: in this computer's log, and noted for the Devices list ("allowed from").

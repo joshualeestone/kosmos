@@ -12503,13 +12503,17 @@ test('kosmos#9731: the Remove route asks for everywhere only on everywhere: true
   const asked = [];
   try {
     remoteEngine.deviceRemove = async (id, opts) => { asked.push({ id, opts }); return { ok: true, because: null, data: { removed: true, everywhere_asked: !!(opts && opts.everywhere) } }; };
-    const post = (body) => req('/api/remote/devices/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const post = (body, extra) => req('/api/remote/devices/remove', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...(extra || {}) }, body: JSON.stringify(body) });
     const yes = await post({ device_id: 'dev-1', everywhere: true });
     assert.equal(yes.status, 200, yes.body);
     assert.equal(JSON.parse(yes.body).everywhere_asked, true);
     // CONTROL and look-alikes: no field, false, a string, 1: a Remove of this computer only.
     for (const body of [{ device_id: 'dev-1' }, { device_id: 'dev-1', everywhere: false }, { device_id: 'dev-1', everywhere: 'true' }, { device_id: 'dev-1', everywhere: 1 }]) await post(body);
     assert.deepEqual(asked.map((a) => a.opts && a.opts.everywhere), [true, false, false, false, false], JSON.stringify(asked));
+    // From a local agent or script (no page headers): refused, and the engine is not asked.
+    const agent = await req('/api/remote/devices/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device_id: 'dev-1', everywhere: true }) });
+    assert.equal(agent.status, 403, agent.body);
+    assert.equal(asked.length, 5, 'an agent\'s everywhere Remove reached the engine');
     remoteEngine.pendingDevices = () => ({ devices: [], snapshot: false, email: '' });
     remoteEngine.ownDeviceIds = () => [];
     for (const flag of [true, false]) {
