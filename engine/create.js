@@ -5174,13 +5174,16 @@ function firstLine(text) {
   return String(text == null ? '' : text).replace(/\r/g, '').trim().split('\n')[0].trim();
 }
 /* kosmos#9744: a start reason as the create RESPONSE carries it. The response can reach a browser on another device
-   (through the relay), so a path in the reason, which can name the person's home folder, becomes <path>.
-   created.jsonl and board.log keep the line as it was. */
+   (through the relay), so a path in the reason, which can name the person's home folder, becomes <path>. Paths can
+   hold spaces, so an unquoted one is cut to the next quote, bracket or end of line: cutting too much is the safe
+   way to be wrong. created.jsonl and board.log keep the line as it was. */
 function withoutPaths(text) {
   return String(text)
-    .replace(/(['"])[^'"]*[\\/][^'"]*\1/g, '$1<path>$1')
-    .replace(/\b[A-Za-z]:\\[^\s'"()]*/g, '<path>')
-    .replace(/(^|[\s(=:])\/[^\s'"()]+/g, '$1<path>');
+    .replace(/(['"`])[^'"`]*[\\/][^'"`]*\1/g, '$1<path>$1')        // a quoted path
+    .replace(/\bfile:[^'"`()\n]*/gi, '<path>')                       // a file: URL
+    .replace(/(^|[^A-Za-z0-9])[A-Za-z]:[\\/][^'"`()\n]*/g, '$1<path>') // C:\... or C:/...
+    .replace(/\\\\[^'"`()\n]*/g, '<path>')                            // \\server\share
+    .replace(/(^|[\s(=:,])~?\/[^'"`()\n]*/g, '$1<path>');          // /Users/..., ~/...
 }
 function win32StartFailure(r) {
   const act = WIN32_START_AT[r && r.at] || 'starting it';

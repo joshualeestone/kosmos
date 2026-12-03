@@ -103,6 +103,15 @@ const ARMS = [
     anchor: { ok: false, because: 'we could not copy the engine (EACCES: permission denied, open \'C:\\Users\\pat\\AppData\\x.js\')' },
     act: 'registering its startup job', path: 'C:\\Users\\pat', shown: /we could not copy the engine \(EACCES: permission denied, open '<path>'\)/,
     at: /registering its startup job: we could not copy the engine \(EACCES: permission denied, open 'C:\\Users\\pat\\AppData\\x\.js'\)/ },
+  /* An unquoted path with a space in the person's name, and a UNC path: cut whole, not at the first space. */
+  { label: 'an unquoted path with a space in it',
+    anchor: { ok: false, because: 'we could not copy the engine (EPERM: C:\\Users\\Pat Smith\\AppData\\x.js)' },
+    act: 'registering its startup job', path: 'Smith', shown: /we could not copy the engine \(EPERM: <path>\)/,
+    at: /registering its startup job: we could not copy the engine \(EPERM: C:\\Users\\Pat Smith\\AppData\\x\.js\)/ },
+  { label: 'a UNC path',
+    anchor: { ok: false, because: 'we could not copy the engine (ENOENT: \\\\srv\\share\\pat\\x.js)' },
+    act: 'registering its startup job', path: 'srv', shown: /we could not copy the engine \(ENOENT: <path>\)/,
+    at: /registering its startup job: we could not copy the engine \(ENOENT: \\\\srv\\share\\pat\\x\.js\)/ },
 ];
 
 for (const arm of ARMS) {
