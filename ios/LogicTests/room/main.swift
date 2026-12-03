@@ -2571,7 +2571,7 @@ do {
     let room = roomTraceSource
     check(room.contains("@State private var openCount = Board.ChatOpenCount()"), "kosmos#9644: the room keeps a showing's count")
     check(room.contains("            openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts"), "kosmos#9644: a showing starts when the room appears")
-    let sendAt = room.range(of: "            sendOpenCount()   // kosmos#9644"), hideAt = room.range(of: "visible = false; roomScrolling = false")
+    let sendAt = room.range(of: "if infoOpen { countedThroughInfo = true } else { sendOpenCount() }   // kosmos#9644"), hideAt = room.range(of: "visible = false; roomScrolling = false")
     check(sendAt != nil && hideAt != nil && sendAt!.upperBound < hideAt!.lowerBound, "kosmos#9644: sent as the room leaves, before what excuses a blank is put away")
     check(room.contains("if phase == .background, visible { sendOpenCount(); endedInBackground = true }"), "kosmos#9644: sent when the app goes to the background")
     check(room.contains("if endedInBackground { endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark) }"), "kosmos#9644 review 4: coming back from the background is a new showing, with its own report and ring mark")

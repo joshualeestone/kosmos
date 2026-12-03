@@ -64,6 +64,8 @@ struct RoomView: View {
     // Review 4: a showing ended by the app going to the background, so the return to active starts a new one (its own
     // report and ring mark), and a bare inactive-to-active (Control Centre) does not.
     @State private var endedInBackground = false
+    // Review 5: the room's own info page does not end a showing, as the chat's does not (ChatView, if !infoOpen).
+    @State private var countedThroughInfo = false
     // kosmos#9644 slice 1: a room's blank, offered to the person as the chat's (#9634): the report, once per showing; and
     // its send, belonging to the report it was sent for (a retry is the same id).
     @State private var roomDiagReport: String?
@@ -282,13 +284,17 @@ struct RoomView: View {
         .onAppear {
             visible = true
             store.enterOwnCompare(project.id)   // kosmos#7137: this visit's own-compare read draws the line, never the last one's
-            countEpoch = client.chatEpoch; endedInBackground = false
-            openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts
-            // kosmos#9644: one report per showing, so a room that blanks again after a member's chat may report again; a
-            // report still Sending is never replaced (roomBlankLook).
-            roomDiagDone = false
-            // kosmos#9644 review 1: where this showing starts in the shared ring, so its report carries only the room's events.
-            ChatView.trace(Self.ringMark)
+            if countedThroughInfo {
+                countedThroughInfo = false   // review 5: back from the room's own page, the same showing goes on
+            } else {
+                countEpoch = client.chatEpoch; endedInBackground = false
+                openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts
+                // kosmos#9644: one report per showing, so a room that blanks again after a member's chat may report again; a
+                // report still Sending is never replaced (roomBlankLook).
+                roomDiagDone = false
+                // kosmos#9644 review 1: where this showing starts in the shared ring, so its report carries only the room's events.
+                ChatView.trace(Self.ringMark)
+            }
             #if DEBUG
             // kosmos#9644: KOSMOS_SAMPLE_ROOM_DIAG=1 shows the banner with a sample report (RoomDiagSendUITests).
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_DIAG"] == "1" { roomDiagReport = "Kosmos iPhone chat diagnostic (kosmos#9644, a project room)\nwhat: sample" }
@@ -310,9 +316,10 @@ struct RoomView: View {
             #endif
         }
         .onDisappear {
-            sendOpenCount()   // kosmos#9644: before the reading posture below is put away (it says what excuses a blank)
-            // Review 3: a member's chat pushed over the room ends this showing, unlike the chat's info page: the room's list
-            // is off screen then, and its return is a showing of its own (counted and reported apart).
+            // kosmos#9644: sent before the reading posture below is put away (it says what excuses a blank). A member's chat
+            // pushed over the room ends this showing (review 3: its return is a showing of its own); the room's own info page
+            // does not, as the chat's does not (review 5).
+            if infoOpen { countedThroughInfo = true } else { sendOpenCount() }   // kosmos#9644
             visible = false; roomScrolling = false; loop?.cancel(); loop = nil   // kosmos#7654: no idle phase may come once off screen
             // kosmos#7864 slice 2: no release of link preview pictures here. The room stays alive behind another tab, so a
             // release would also drop pictures a chat on that tab is showing; the cap (12) and the memory-warning drop bound them.
@@ -360,7 +367,8 @@ struct RoomView: View {
         // reset, review 1).
         .onChange(of: client.chatEpoch) { _ in
             // kosmos#9644: what one computer's room showed is never counted on another's board.
-            countEpoch = client.chatEpoch
+            countEpoch = client.chatEpoch; countedThroughInfo = false
+            if visible { ChatView.trace(Self.ringMark) }   // review 5: a report made after this carries only this computer's events
             // Review 2: seeded from the posts drawn now, as on appearing: rows the store has not swapped yet fire no new
             // onAppear, so a fixed "not drawn" would stay and count the new computer's showing as left blank.
             openCount.reset(); if visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }
