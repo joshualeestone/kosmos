@@ -32,3 +32,19 @@ Not changed: kosmos msg refuses a late flag with a sentence that says where it g
 Reproduced by test (fails on main, both CLIs): an empty pipe that ended was used as an empty list and triage went on.
 Fix: refused with one line, "the card list piped in was empty, so every item would show as new", as a partial list
 already is (#8905). Leave out --cards to triage without a list.
+
+## What review changed (rounds 1 to 8)
+- Stamping: every unstamped report is stamped when a file is replaced. Review 3 tried a time rule (only reports made
+  before the previous mark); review 4 showed nothing stored says which file a report was made against, so it could show
+  met against an unchecked file. Rejected for that reason; recording a fingerprint per report would need
+  `task check --file` in both CLIs, a new feature, not this card.
+- The order that works for a changed file: mark it with --file and a note, then report the checks. It is in the task
+  guide (engine/taskguide.js), in the refusals, and in the built reply ("The N check reports made before <file> was
+  replaced no longer count met"). Not in the doctrine block (engine/defaults.js): that block is versioned and
+  size-capped in every agent's brief, and the change pushed the pm brief over the guard. Deferred, by that reason.
+- The mark that replaces a file needs a note (or the person) when a met report would be set aside.
+- Refusals for a mark that sends files say "the same command, with its --file arguments and a note"; when the task
+  holds a file (or a withdrawn one), the note comes first.
+- Readers that show the stamp: tasklist (task show), both CLIs' task list count, the web task row and task page, and
+  the iOS task page (TaskPageLogic.swift, run-taskpage.sh). checkdates does not let a stamped met report wait for a date.
+- Item 3 also refuses an empty cards FILE, and a byte order mark alone is empty on both CLIs.

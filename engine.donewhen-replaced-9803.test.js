@@ -224,3 +224,14 @@ test('review 7: a not-met refusal for a mark that sends files keeps the files in
   const noFile = tasks.setBuilt(id, n, { by: 'mara' });
   assert.match(noFile.because, /kosmos task built \S+ \d+ '<what is left>'/, 'CONTROL: a mark with no file keeps its example');
 });
+
+test('review 8: after a withdrawal, a different file is a replacement, so the note comes first', () => {
+  const { id, n } = fresh();
+  tasks.setCheckResult(id, n, 1, true, 'read it through', { by: 'mara' });
+  ok(tasks.setBuilt(id, n, { by: 'mara', fingerprint: A, note: 'check 2 to follow' }));
+  ok(tasks.setBuilt(id, n, { by: 'mara', note: 'forgot the file' }));
+  assert.ok(task(id, n).builtReplaces, 'CONTROL: the file was withdrawn');
+  const r = tasks.setBuilt(id, n, { by: 'mara', fingerprint: B });
+  assert.equal(r.ok, false);
+  assert.match(r.because, /this mark sends a file in place of one it holds, so mark it built with a note/);
+});
