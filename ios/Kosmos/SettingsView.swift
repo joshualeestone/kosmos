@@ -71,6 +71,7 @@ struct SettingsView: View {
                     if KosmosConfig.requireBiometricUnlock { security }
                     plusComputers
                     account
+                    TextSizeSection()   // kosmos#9832: above Chat (Mona's design)
                     chat
                     blocked
                     board
