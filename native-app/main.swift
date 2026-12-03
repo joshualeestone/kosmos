@@ -2107,7 +2107,11 @@ struct MacNotice: Equatable {
     let session: String
     let title: String
     let open: Bool   // the page has this agent's conversation open
+    var ring = false  // the page's own pop left this message out (it never pops for the open agent), so the notice rings
 }
+
+/// kosmos#9827: what a click on a notice does, from what the window shows (PURE, for --kosmos-app-notice-selftest).
+enum NoticeClick: Equatable { case open, hold, frontOnly }
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
     /* The words are the phone's (relay coordinator/src/push.rs notice_text and KIND_VERBS): "<Agent> <verb>", an empty
@@ -2128,7 +2132,17 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         let name = clean.isEmpty ? "An agent" : String(clean.prefix(80))
         // true only as a real boolean: 1 is an NSNumber too, and a page that sends a number has not said "open".
         let open = (d["open"] as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false
-        return MacNotice(session: session, title: "\(name) \(verb)", open: open)
+        let ring = (d["ring"] as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false
+        return MacNotice(session: session, title: "\(name) \(verb)", open: open, ring: ring)
+    }
+    /* A click opens the conversation only on the page that posted the notice, once it has loaded. A click that launched
+       Kosmos, or one made during a load, is held; and a page that finishes loading but is not that page (the own board,
+       or the Kosmos+ sign-in, before the remembered computer) keeps holding it: the right page may load next. A fully
+       loaded other page means the person is elsewhere now: Kosmos only comes to the front. */
+    static func noticeClickAction(showing: String?, loading: Bool, pageJustLoaded: Bool, asked: String) -> NoticeClick {
+        if showing == asked && (pageJustLoaded || !loading) { return .open }
+        if pageJustLoaded || showing == nil || loading { return .hold }
+        return .frontOnly
     }
     /// Whether to post: switched on, and not while the person is looking at that very conversation in Kosmos.
     static func shouldPostMacNotice(on: Bool, appFront: Bool, open: Bool) -> Bool { on && !(appFront && open) }
@@ -2157,11 +2171,17 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             case .notDetermined:
                 /* Asked here, the first time a notice is due, and never at launch (a system dialog nobody asked for).
                    .badge too: an app that has asked WITHOUT it reads badgeSetting .disabled, and badgesAllowed would
-                   then hide the Dock badge that shows today. */
-                center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-                    DispatchQueue.main.async {
-                        logLine("#9827: macOS notification permission \(granted ? "given" : "not given")")
-                        if granted { self.postMacNotice(notice, from: origin) }
+                   then hide the Dock badge that shows today. Asked once: notices due while the question is open are
+                   dropped (the next message after an answer posts as usual). */
+                DispatchQueue.main.async {
+                    guard !self.noticeAskOpen else { return }
+                    self.noticeAskOpen = true
+                    center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                        DispatchQueue.main.async {
+                            self.noticeAskOpen = false
+                            logLine("#9827: macOS notification permission \(granted ? "given" : "not given")")
+                            if granted { self.postMacNotice(notice, from: origin) }
+                        }
                     }
                 }
             case .denied:
@@ -2175,11 +2195,14 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     private func postMacNotice(_ notice: MacNotice, from origin: String) {
         let content = UNMutableNotificationContent()
         content.title = notice.title
-        /* No sound of its own: the page already plays its pop for a new agent message, and that pop follows Kosmos's
-           Sounds switch and Do Not Disturb. A system sound here as well rang twice for one message. */
+        /* The page's own pop already rings for a new agent message (it follows Kosmos's Sounds switch and Do Not
+           Disturb), except for the agent left open in the window; for that one the page says ring, and the notice rings
+           instead, so one message rings once. */
+        if notice.ring { content.sound = .default }
         content.threadIdentifier = notice.session
         content.userInfo = ["session": notice.session, "origin": origin]
-        // One per agent: a newer message from the same agent replaces the older notice rather than stacking.
+        // One per agent name: a newer message from the same agent replaces the older notice rather than stacking. Two
+        // computers with an agent of the same name share it (a known limit of this slice; the plan says so).
         let req = UNNotificationRequest(identifier: "kosmos-message-" + notice.session, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(req) { err in
             if let err { DispatchQueue.main.async { logLine("#9827: the notice was not posted: \(err.localizedDescription)") } }
@@ -2194,7 +2217,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     // Shown even while Kosmos is in front: the page already left out the conversation the person is reading.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done([.banner, .list])
+        done([.banner, .list, .sound])   // .sound plays only a notice that has one (notice.ring)
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
@@ -2211,25 +2234,31 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /// The click: Kosmos to the front, and on the agent's conversation when the window still shows the page that asked.
     /// `pageJustLoaded`: called from didFinish, where the page that asked has loaded, so a click is never held twice.
     func openFromNotice(session: String?, origin: String?, pageJustLoaded: Bool = false) {
-        if let w = window {
-            if w.isMiniaturized { w.deminiaturize(nil) }
-            w.makeKeyAndOrderFront(nil)
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        guard let session, Self.macNoticeSessionOK(session),
-              let data = try? JSONSerialization.data(withJSONObject: [session]),
-              let arr = String(data: data, encoding: .utf8) else { return }
-        guard let origin else { return }
-        guard pageOrigin(of: webView?.url) == origin, pageJustLoaded || webView?.isLoading != true else {
-            if !pageJustLoaded, webView == nil || webView?.url == nil || webView?.isLoading == true {
-                // A click that launched Kosmos, or one during a load: opened by didFinish if that page is the one that asked.
-                pendingNoticeOpen = (session, origin, ProcessInfo.processInfo.systemUptime)
-                return
+        if !pageJustLoaded {
+            if let w = window {
+                if w.isMiniaturized { w.deminiaturize(nil) }
+                w.makeKeyAndOrderFront(nil)
             }
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        guard let session, Self.macNoticeSessionOK(session), let origin,
+              let data = try? JSONSerialization.data(withJSONObject: [session]),
+              let arr = String(data: data, encoding: .utf8) else { pendingNoticeOpen = nil; return }
+        switch Self.noticeClickAction(showing: pageOrigin(of: webView?.url), loading: webView?.isLoading ?? true,
+                                      pageJustLoaded: pageJustLoaded, asked: origin) {
+        case .hold:
+            // Keep the first click's time, so a run of loads cannot hold it past its minute.
+            let at = (pendingNoticeOpen.map { $0.session == session && $0.origin == origin } ?? false)
+                ? pendingNoticeOpen!.at : ProcessInfo.processInfo.systemUptime
+            pendingNoticeOpen = (session, origin, at)
+            return
+        case .frontOnly:
+            pendingNoticeOpen = nil
             logLine("#9827: a notice was clicked, but the window now shows another page; brought to the front only")
             return
+        case .open:
+            pendingNoticeOpen = nil
         }
-        pendingNoticeOpen = nil
         webView?.evaluateJavaScript("typeof kosmosOpenFromNotice === 'function' && kosmosOpenFromNotice(\(arr)[0])", completionHandler: nil)
     }
 }
@@ -2647,6 +2676,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var webView: WKWebView!
     /// kosmos#9827: a notice clicked while the page was still loading (a click that relaunched Kosmos), for didFinish.
     var pendingNoticeOpen: (session: String, origin: String, at: TimeInterval)?
+    /// kosmos#9827: the macOS permission question is on screen (main thread), so it is asked once.
+    var noticeAskOpen = false
     /// #4409: the mic's bridge, so closing or minimising the window can turn the mic off.
     var voice: VoiceBridge?
     private var isActuallyQuitting = false
@@ -6640,8 +6671,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         boardLoadNavigation = nil
         // kosmos#9827: a notice clicked while this page loaded opens its conversation now, if this is the page that asked.
         if let p = pendingNoticeOpen {
-            pendingNoticeOpen = nil
-            if ProcessInfo.processInfo.systemUptime - p.at < 60 { openFromNotice(session: p.session, origin: p.origin, pageJustLoaded: true) }
+            if ProcessInfo.processInfo.systemUptime - p.at < 60 {
+                openFromNotice(session: p.session, origin: p.origin, pageJustLoaded: true)   // opens, or keeps holding
+            } else {
+                pendingNoticeOpen = nil
+            }
         }
         webView.evaluateJavaScript("document.title") { result, _ in
             logLine("PAGE LOADED, document.title=\(result ?? "<nil>")")
@@ -9776,6 +9810,22 @@ if CommandLine.arguments.contains("--kosmos-app-notice-selftest") {
     post(true, true, false, true, "Kosmos in front on another conversation: posted")
     post(true, true, true, false, "CONTROL: Kosmos in front on that conversation: not posted")
     post(false, false, false, false, "switched off: never posted")
+    row(["kind": "replied", "session": "angel", "agent": "Angel", "ring": true], MacNotice(session: "angel", title: "Angel replied", open: false, ring: true), "ring: the page's pop left this one out, so the notice rings")
+    row(["kind": "replied", "session": "angel", "agent": "Angel", "ring": 1], MacNotice(session: "angel", title: "Angel replied", open: false), "ring only as a real true")
+    func click(_ showing: String?, _ loading: Bool, _ justLoaded: Bool, _ want: NoticeClick, _ why: String) {
+        ran += 1
+        let got = AppDelegate.noticeClickAction(showing: showing, loading: loading, pageJustLoaded: justLoaded, asked: "https://a.kosmosplus.com")
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + why + (got == want ? "" : "  (got \(got))"))
+    }
+    click("https://a.kosmosplus.com", false, false, .open, "the window shows the page that asked: open")
+    click("https://a.kosmosplus.com", false, true, .open, "that page just loaded: open")
+    click("https://a.kosmosplus.com", true, true, .open, "that page just loaded though WebKit still says loading: open, never held again")
+    click("https://a.kosmosplus.com", true, false, .hold, "that page still loading: hold")
+    click(nil, true, false, .hold, "a click that launched Kosmos (nothing shown yet): hold")
+    click("http://127.0.0.1:4317", false, true, .hold, "the own board loaded first, the computer comes next: keep holding")
+    click("https://login.kosmosplus.com", false, true, .hold, "the Kosmos+ sign-in loaded first: keep holding")
+    click("http://127.0.0.1:4317", false, false, .frontOnly, "CONTROL: a loaded other page, no load just finished: front only")
     if bad > 0 { print("\nnotice: \(bad) row(s) wrong"); exit(1) }
     print("\nnotice: all good (\(ran) rows)")
     exit(0)
