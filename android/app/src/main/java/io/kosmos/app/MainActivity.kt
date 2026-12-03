@@ -17,6 +17,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import io.kosmos.app.push.FirebasePush
+import io.kosmos.app.push.PushNotices
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.BoardSessionScripts
 import io.kosmos.app.shell.BoardWebViewClient
@@ -33,8 +36,6 @@ import io.kosmos.app.shell.ShellLoad
 import io.kosmos.app.signin.KeystoreSessionStore
 import io.kosmos.app.signin.NativeSignInScreen
 import io.kosmos.app.sweep.SweepDots
-import io.kosmos.app.push.FirebasePush
-import io.kosmos.app.push.PushNotices
 
 /**
  * kosmos#8046 slice 1 (hybrid shell): the native entry point. Mirrors iOS ContentView's minimal board host: one
@@ -53,7 +54,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Only a fresh start: a recreated activity (rotation) keeps its page rather than reopening an old tap.
         if (savedInstanceState == null) tap(intent)
         setContent {
             MaterialTheme {
@@ -76,7 +76,10 @@ class MainActivity : ComponentActivity() {
 }
 
 /** A tapped notification's checked page, and which tap it was. */
-data class PushTap(val url: String, val seq: Int)
+data class PushTap(val url: String, val seq: Int) {
+    /** Whether this tap still has to be loaded into a board that opened on [firstSeq]'s page (null: the launcher's). */
+    fun loadsOver(firstSeq: Int?): Boolean = seq != firstSeq
+}
 
 /**
  * kosmos#8046 native sign-in (slice 2a): with no saved session the app opens the native email-and-code sign-in. A
@@ -103,7 +106,7 @@ fun BoardApp(pushTap: PushTap? = null) {
     } else {
         // kosmos#8046 native push: register at sign-in and at each launch with a session (a token can change between
         // launches). The notification ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
-        androidx.compose.runtime.LaunchedEffect(token) { if (token != null) FirebasePush.start(context) }
+        LaunchedEffect(token) { if (token != null) FirebasePush.start(context) }
         BoardHost(session = token, pushTap = pushTap)
     }
 }
@@ -157,9 +160,13 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
             )
 
             // A notification tapped while the app is already open: load its page in the same WebView.
-            androidx.compose.runtime.LaunchedEffect(pushTap) {
+            LaunchedEffect(pushTap) {
                 val t = pushTap ?: return@LaunchedEffect
-                if (t.seq != firstTap) webView?.loadUrl(t.url) // the first tap is already the page it opened on
+                if (t.loadsOver(firstTap)) {
+                    failure = null // a tap over the error page loads the tapped page in view, not behind the pane
+                    loading = true
+                    webView?.loadUrl(t.url)
+                }
             }
 
             if (loading && failure == null) {

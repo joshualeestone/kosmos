@@ -38,6 +38,7 @@ fun httpTransport(url: String, session: String, body: String): Int? = runCatchin
     val c = URL(url).openConnection() as HttpURLConnection
     try {
         c.requestMethod = "POST"
+        c.instanceFollowRedirects = false // a redirect never carries the session anywhere; a 3xx is RETRY
         c.connectTimeout = 15_000
         c.readTimeout = 15_000
         c.doOutput = true

@@ -43,7 +43,7 @@ object FirebasePush {
 
     private fun app(context: Context): FirebaseApp? {
         val opts = options() ?: return null
-        return FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context.applicationContext, opts)
+        return FirebaseApp.getApps(context).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME } ?: FirebaseApp.initializeApp(context.applicationContext, opts)
     }
 
     fun registrar(context: Context): PushRegistrar =
