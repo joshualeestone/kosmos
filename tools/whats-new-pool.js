@@ -43,7 +43,8 @@
  *       #5713: records a version that reached prod with NO What's New (a cut with KOSMOS_CUT_NO_WHATS_NEW=1), nothing marked.
  *       kosmos#9779: no longer needed for the version prod serves: `build` records it by itself, on the Mac and on
  *       Windows, and `prod-check` lets the very next version through, both reading what that build showed at its own
- *       commit (showedAt). Still needed for a version promoted in between: the sync reads only the version served now.
+ *       commit (showedAt). A version promoted in between that showed nothing needs nothing (review 5): once lastProd
+ *       is past it there is nothing to record, and `shown` refuses it then anyway.
  *   node tools/whats-new-pool.js prod-check [--pool=<file>]
  *       #5713, the cut's read-only check (release.sh 1b-ii): exit 0 when the pool records what Mac prod and (kosmos#8924) Windows prod serve
  *       (kosmos#9779: or the very next version, when that build showed no What's New at its own commit), 3 when
@@ -277,7 +278,7 @@ function rejectedWords(family, served) {
       + '" by hand; either way, set "lastProdWin": "' + served.version + '" by hand and commit it';
   }
   return head + 'If it showed its window, record it with node tools/whats-new-pool.js shown ' + served.version + ' --promoted --from-history --ref=' + served.commit
-    + ' (when that file names ' + served.version + ' only in "also", mark its lines shown by hand and set "lastProd" instead)'
+    + ' (when that file names ' + served.version + ' only in "also", mark its lines that are not Windows-only shown by hand and set "lastProd" instead)'
     + '; ONLY if it showed none, shown ' + served.version + ' --promoted --none';
 }
 
@@ -295,10 +296,10 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
   if (showed === 'rejected') return { ok: false, because: rejectedWords('prod', served) };
   if (showed === 'unknown') {
     return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), but this checkout cannot read that commit\'s What\'s New exactly'
-      + ' (not fetched, or a partial clone): git fetch, then build again' };
+      + ' (not fetched, or a partial clone): git fetch, then build again. If that commit was never pushed, push it from the machine that cut ' + served.version + ' first' };
   }
-  if (!obj && showed === 'something') return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), and its What\'s New there names it but could not be read as a window;'
-    + ' ONLY if it showed no window at all, record it with node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none' };
+  // Review 5: showedAt has just read this file and passed it, so only a git read failing in between lands here.
+  if (!obj && showed === 'something') return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), and a git read of its What\'s New there failed just now: build again' };
   const before = pool.lastProd || null;
   // kosmos#9779: a release that showed no What's New is recorded with nothing marked, by itself (it was a hand step).
   const r = showed === 'nothing'
@@ -313,7 +314,9 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
     : ': ' + r.marked + ' highlight(s) marked shown there')
     + (r.marked === 0 && showed !== 'nothing' ? ' (every one was already recorded, or is Windows-only)' : '')
     + ', and the pool now records it (commit release/whats-new-pool.json with the build)'
-    + (before && !nextPatch(before, served.version) ? '. If a version between ' + before + ' and ' + served.version + ' also reached prod, record it with: node tools/whats-new-pool.js shown <that version> --promoted --from-history --ref=<its commit> (or, if it showed no What\'s New, shown <that version> --promoted --none)' : '')
+    // Review 5: `shown` refuses a version older than lastProd, which the pool now records, so the way is by hand.
+    + (before && !nextPatch(before, served.version) ? '. If a version between ' + before + ' and ' + served.version + ' also reached prod and showed a What\'s New,'
+      + ' set its lines that are not Windows-only to "status": "shown", "shownIn": "<that version>" in release/whats-new-pool.json by hand (one that showed none needs nothing)' : '')
     + (env.KOSMOS_PROD_POINTER_URL ? ' [prod read from ' + env.KOSMOS_PROD_POINTER_URL + ']' : '') };
 }
 
@@ -397,7 +400,7 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
   const showed = showedAt(served.version, root, served.commit);
   const obj = showed === 'something' ? shownAt(served.version, root, served.commit) : null;
   if (showed === 'rejected') return { ok: false, because: rejectedWords('Windows prod', served) };
-  if (!obj && showed === 'something') return { ok: false, because: 'Windows prod serves ' + served.version + ' (built from ' + served.commit + '), and its What\'s New there names it but could not be read as a window' };
+  if (!obj && showed === 'something') return { ok: false, because: 'Windows prod serves ' + served.version + ' (built from ' + served.commit + '), and a git read of its What\'s New there failed just now: build again' };
   if (showed === 'unknown') {
     return { ok: false, because: 'Windows prod serves ' + served.version + ' (built from ' + served.commit + '), but this checkout cannot read that commit\'s What\'s New exactly (not fetched, or a partial clone). It may be on a Windows release branch that was never pushed: push it, git fetch, then build again.'
       + ' ONLY if that Windows release cannot be read at all, set "lastProdWin": "' + served.version + '" in release/whats-new-pool.json by hand and commit it, and retire its Windows-only lines by hand (nothing else records a Windows release)' };

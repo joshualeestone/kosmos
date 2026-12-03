@@ -197,7 +197,8 @@ signed again (an old `.sig` no longer verifies, and the stage refuses it).
    **After the promote (#8924).** The pool records what Windows prod serves (`lastProdWin`), so a
    Windows-only highlight retires itself once Windows users have seen it. That happens at the next
    `node tools/whats-new-pool.js build <the next cut's version>`, merged to main. Until then the next
-   Mac cut stops at its What's New check (`prod-check` exit 3, naming Windows prod). Say on the release
+   Mac cut stops at its What's New check (`prod-check` exit 3, naming Windows prod), unless that Windows build
+   showed no What's New and is the very next version after `lastProdWin` (kosmos#9779). Say on the release
    thread that Windows `<v>` is promoted, so whoever cuts next builds the pool first. Push the commit this build was made from (the version bump and any `"also"` edit) to origin BEFORE promoting: the pool reads Windows prod's What's New at that commit, and every later `build` refuses while it is not fetchable.
 
 ## A check that "decided nothing" (#7951)
