@@ -2209,9 +2209,18 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         }
     }
 
+    /// The switch, and whether macOS refuses Kosmos's notifications (a Don't Allow, or turned off in System Settings),
+    /// so Settings can say why nothing appears while the switch reads on.
     private func tellPageNoticeSetting() {
         let on = macNoticesOn ? "true" : "false"
-        webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('kosmos-notice-setting', { detail: { on: \(on) } }))", completionHandler: nil)
+        let send: (Bool) -> Void = { refused in
+            self.webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('kosmos-notice-setting', { detail: { on: \(on), refused: \(refused ? "true" : "false") } }))", completionHandler: nil)
+        }
+        guard Bundle.main.bundleIdentifier != nil else { send(false); return }
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let refused = settings.authorizationStatus == .denied
+            DispatchQueue.main.async { send(refused) }
+        }
     }
 
     // Shown even while Kosmos is in front: the page already left out the conversation the person is reading.

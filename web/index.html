@@ -20191,8 +20191,9 @@ window.kosmosMeasureScrollbarWidth();
         <div><b>Notify me on this Mac when an agent messages me</b>
           <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification, and clicking it opens that conversation here. None while you are reading that conversation. It rings once per message, by the Sounds switch below. On by default. Changing it takes full effect the next time Kosmos starts.</p>
           <p class="dhint" style="margin:6px 0 0;">If you also get the same message from your iPhone on this Mac, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
-        <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this Mac when an agent messages me" hidden><i></i></button>
+        <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this Mac when an agent messages me" aria-describedby="mn-refused" hidden><i></i></button>
       </div>
+      <p class="dhint" id="mn-refused" style="margin:8px 0 0;" hidden>macOS is not showing notifications from Kosmos, so none appear even with this on. To allow them: open System Settings, then Notifications, then Kosmos, and turn on Allow notifications.</p>
     </section>
     <section class="dbox">
       <h3 class="dlab">Sounds</h3>
@@ -30467,6 +30468,8 @@ if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('kosmos-notice-setting', (e) => {
     const on = e && e.detail && e.detail.on;
     paintSwitch('mn-toggle', typeof on === 'boolean' ? on : null);
+    const refused = document.getElementById('mn-refused');
+    if (refused) refused.hidden = !(on === true && e.detail.refused === true);   // only a real "macOS said no" shows it
   });
 }
 document.getElementById('mn-toggle') && document.getElementById('mn-toggle').addEventListener('click', () => {
