@@ -140,6 +140,16 @@ test('#4824: removedWords says the other computers are reached only when the con
   assert.equal(removedWords({ removed: true, signed_out: true, local_cutoff: true }), 'Removed. Its current sign-in on your other computers ends too; it stays allowed there until you remove it there.');
   assert.equal(removedWords({ removed: false, signed_out: true, local_cutoff: true }), "It was not on this computer's list. Its current sign-in on your other computers ends; it stays allowed there until you remove it there.");
   assert.equal(removedWords(null), 'Removed here.', 'an unreadable answer claimed how the connector works');
+  // kosmos#9731: Remove from every computer (askedEverywhere), every answer shape.
+  assert.match(removedWords(null, true), /^We could not read what happened\./, 'an unreadable everywhere answer claimed something');
+  assert.match(removedWords({ removed: true, everywhere_asked: true, signed_out: true, local_cutoff: true }, true), /^Removed\. Your other computers take it off their lists too, each the next time/);
+  assert.match(removedWords({ removed: false, everywhere_asked: true, signed_out: true, local_cutoff: true }, true), /^It was not on this computer's list\. Your other computers take it off their lists, each/);
+  assert.match(removedWords({ removed: true, everywhere_asked: true, signed_out: false, local_cutoff: true }, true), /^Removed here\. Kosmos\+ has not taken the request yet.*keeps asking while Remote access is on here/);
+  assert.match(removedWords({ removed: true, everywhere_asked: true, signed_out: true, local_cutoff: false }, true), /could not record the end of its current sign-in/);
+  assert.equal(removedWords({ removed: true, signed_out: true, local_cutoff: true }, true), 'Removed. Kosmos+ was not asked to take it off your other computers, so remove it on each of them too.');
+  assert.doesNotMatch(removedWords({ removed: false, signed_out: true, local_cutoff: false }, true), /could not record/, 'a cutoff worry for a device not on this list');
+  // CONTROL: the same not-asked answer for a plain Remove keeps the plain words.
+  assert.match(removedWords({ removed: true, signed_out: true, local_cutoff: true }), /^Removed\. Its current sign-in on your other computers ends too/);
   assert.equal(removedWords({ timed_out: true }), 'This took too long to finish. If it is still on the list above, remove it again. If it is gone, it may still open your other computers until you remove it there too.');
   // An older connector: neither field. Said as how it works, not as a failure.
   assert.equal(removedWords({ removed: true }), 'Removed here. If you let it in on your other computers too, it still opens them until you remove it there, and if you let it in again here, its old sign-in comes back with it.');
