@@ -59454,7 +59454,7 @@ function removedWords(said) {
      tunnel owes it and retries while it runs (kosmos#6634). Each other computer takes the device off its own list the
      next time it checks in (one that is off, when it is next on). Said as asked, not as done: this computer cannot see
      the others. */
-  if (s.everywhere_asked === true && s.timed_out !== true) {
+  if (s.everywhere_asked === true) {
     const too = s.removed === false ? '' : ' too';
     const out = [here + (s.signed_out === true
       ? ' Your other computers take it off their lists' + too + ', each the next time it checks in with Kosmos+ (one that is off, when it is next on).'
@@ -59496,7 +59496,14 @@ document.getElementById('plus-devlist').addEventListener('click', async (e) => {
     try {
       try { res = await fetch('/api/remote/devices/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(everywhere ? { device_id: id, everywhere: true } : { device_id: id }) }); } catch { res = null; }
       if (!res || !res.ok) { const said = res ? await res.json().catch(() => null) : null; ASK.said = plusWords((said && said.error) || 'we could not remove that'); }
-      else ASK.said = removedWords(await res.json().catch(() => null));
+      else {
+        const got = await res.json().catch(() => null);
+        /* kosmos#9731 (review 2): asked for every computer, but the answer does not say Kosmos+ was asked: say so plainly
+           rather than in the words of a plain Remove. */
+        ASK.said = everywhere && !(got && got.everywhere_asked === true) && !(got && got.timed_out === true)
+          ? (got && got.removed === false ? 'It was not on this computer\'s list.' : 'Removed here.') + ' Kosmos+ was not asked to take it off your other computers, so remove it on each of them too.'
+          : removedWords(got);
+      }
     } finally { ASK.removing = null; }
     ASK.saidAt = Date.now();
     msg.textContent = ASK.said;

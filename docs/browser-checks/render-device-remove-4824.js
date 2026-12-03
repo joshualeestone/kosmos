@@ -146,8 +146,8 @@ async function open(browser, BASE, answer, listExtra) {
       await page.close();
     }
     // kosmos#9731: Remove everywhere, offered only when the list says this Kosmos+ takes it.
-    for (const [key, extra] of [['everywhere', { removes_everywhere: true }], ['no-everywhere', {}]]) {
-      const answer = { ok: true, removed: true, device_id: 'd-mac', local_cutoff: true, signed_out: true, everywhere_asked: key === 'everywhere' };
+    for (const [key, extra] of [['everywhere', { removes_everywhere: true }], ['unasked', { removes_everywhere: true }], ['no-everywhere', {}]]) {
+      const answer = { ok: true, removed: true, device_id: 'd-mac', local_cutoff: true, signed_out: true, ...(key === 'everywhere' ? { everywhere_asked: true } : {}) };
       const { page, errs } = await open(browser, BASE, answer, extra);
       const bodies = [];
       page.on('request', (req) => { if (/\/api\/remote\/devices\/remove$/.test(req.url())) bodies.push(req.postDataJSON()); });
@@ -156,7 +156,13 @@ async function open(browser, BASE, answer, listExtra) {
       await page.waitForSelector('#plus-devlist [data-dev="removeyes"]', { state: 'visible', timeout: 5000 });
       const all = await page.$('#plus-devlist [data-dev="removeall"]');
       const yesText = ((await page.textContent('#plus-devlist [data-dev="removeyes"]')) || '').trim();
-      if (key === 'everywhere') {
+      if (key === 'unasked') {
+        // Review 2: the person asked for every computer, the answer does not say Kosmos+ was asked: said plainly.
+        if (all) await all.click();
+        await page.waitForFunction(() => document.getElementById('plus-devmsg').textContent.trim().length > 0, null, { timeout: 5000 }).catch(() => {});
+        const said = (await page.textContent('#plus-devmsg') || '').trim();
+        chk(/^Removed here\. Kosmos\+ was not asked to take it off your other computers, so remove it on each of them too\.$/.test(said), 'unasked: says Kosmos+ was not asked', JSON.stringify(said));
+      } else if (key === 'everywhere') {
         chk(!!all && yesText === 'Remove here', 'everywhere: the confirm offers Remove here and Remove from every computer', JSON.stringify({ all: !!all, yesText }));
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'device-remove-9731-confirm.png') }); }
         if (all) await all.click();
