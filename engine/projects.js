@@ -4194,6 +4194,13 @@ function blockRules(sessionName, cliShown) {
       /* #7429: say what the role changes, in the forms reviewOnlyHere matches. */
       'If you only review on a project, make that the whole role: "reviewer", "code reviewer", "QA", "review only" or',
       '"QA only", nothing more. Then the automatic Assigner hands you none of that project\'s tasks; your person still can.',
+      /* kosmos#9837 (a user's feedback): a room was asked for work in a tool no member reached, and nobody said so.
+         Three short lines: the boot file is near its size canary. It names the command and never this computer's
+         connections (engine/connections.test.js). */
+      '',
+      `When a request in a room needs an outside tool, run \`${cliShown} project show <project-id>\`: it lists what each`,
+      'member reaches. Hand the request to a member who reaches it, by name in the room. If nobody does, say so there,',
+      'and that your person can add it under Settings, Connections.',
     ],
   };
 }
