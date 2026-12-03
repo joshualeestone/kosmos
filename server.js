@@ -12458,16 +12458,22 @@ const server = http.createServer(async (req, res) => {
      cards); two agents answering to it are refused by name, and a name no card answers to is said as that. The CLI then
      checks the resolved name against itself and restarts by it. The page's Restart sends the stored name and never asks. */
   if (rst && req.method === 'GET') {
+    const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can read this' : null);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }   // review 3: first, as the /model GET
     const asked = decodeSegment(rst[1]);
     if (asked === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
     if (!/[?&]resolve=1(?:&|$)/.test(req.url || '')) { sendJson(res, 400, { error: 'ask with ?resolve=1' }); return; }
-    const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can read this' : null);
-    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
     try {
       const cards = await cardsForResolve();
       // Review 1: a list that cannot be read (one pane line it could not parse) resolves nothing and refuses nothing, as
       // the /model lookup goes on: the name as given, so a restart by the exact name works as it did before.
-      if (!Array.isArray(cards)) { sendJson(res, 200, { ok: true, name: asked }); return; }
+      /* Review 3: and only an agent's own exact name: anything else ("Angel") could be any agent's, and going on with it
+         would bring back the untrue "not started by Kosmos". Said as a failed read, as the /model lookup says it. */
+      if (!Array.isArray(cards)) {
+        const own = removal.resolve(asked, process.platform, []);
+        sendJson(res, 200, own && own.exact ? { ok: true, name: asked } : { ok: false, readFailed: true, because: 'we could not read the agents just now, so we could not tell which agent that name is' });
+        return;
+      }
       const r = removal.resolve(asked, process.platform, cards);
       if (r.ambiguous && r.ambiguous.length) {
         const seen = (f) => (r.shown && r.shown[f] && r.shown[f] !== f ? `${f}, shown as ${r.shown[f]}` : f);
