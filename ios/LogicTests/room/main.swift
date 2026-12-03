@@ -2575,7 +2575,9 @@ do {
     check(sendAt != nil && hideAt != nil && sendAt!.upperBound < hideAt!.lowerBound, "kosmos#9644: sent as the room leaves, before what excuses a blank is put away")
     check(room.contains("if phase == .background, visible || countedThroughInfo { sendOpenCount(); endedInBackground = true; countedThroughInfo = false }"), "kosmos#9644: sent when the app goes to the background, the room's info page open or not")
     check(room.contains("if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }"), "kosmos#9644 review 6: a new showing drops an earlier showing's banner unless it is still Sending")
-    check(room.contains("if endedInBackground { endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark) }"), "kosmos#9644 review 4: coming back from the background is a new showing, with its own report and ring mark")
+    check(room.contains("let excused = !visible || searchMode"), "kosmos#9644 review 7: a room under its own info page is never counted as left blank")
+    check(room.contains("countedThroughInfo = false   // review 5: back from the room's own page, the same showing goes on\n                ChatView.trace(Self.ringMark)"), "kosmos#9644 review 7: back from the info page, the ring is marked again")
+    check(room.contains("endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark)\n                    if roomDiagSendState != .sending { roomDiagReport = nil"), "kosmos#9644 review 4: coming back from the background is a new showing, with its own report and ring mark")
     check(room.contains("roomRebuilds += 1\n            openCount.rebuilt()"), "kosmos#9644: a room's rebuild is counted")
     check(room.contains("roomDrawn.insert(item.id); openCount.rows(empty: false)") && room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true) }"),
           "kosmos#9644: posts drawn and the last one leaving reach the count")
