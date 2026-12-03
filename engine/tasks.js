@@ -153,6 +153,7 @@ function replacedMark(x) {
    #8552 keep closedHow, so a built task closed before that reads as not built: nothing is guessed). Read from the
    task as it stands BEFORE a close takes its built mark away. Only the task's own record: a parent whose parts were
    checked is not counted for them. Returns { met, ran, built, any }. kosmos#8734's --not-run refusal in setClosed calls it. */
+/* kosmos#9803: a met report made before a file was replaced still counts here: it says something RAN, which it did. */
 function ranOnRecord(t) {
   const met = ((t && checkResultsOf(t)) || []).filter((r) => r && r.met === true).length;
   const ran = !!t && typeof t.lastRunAt === 'string' && t.lastRunAt !== '';
@@ -1219,6 +1220,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let unsaid = 0;
   let unmetSaid = false;   // #8464: every check reported, some not met
   let replacedSaid = '';   // kosmos#9803: reports made before a file was replaced (or by this mark), the file's name
+  let replacingNow = false;   // kosmos#9803 review 2: this mark is the one replacing it (its file is not stored yet)
   let replacedNow = null;
   let sentNow = null;   // kosmos#9105: the names of the files this mark sent (null: it sent none)
   let replacedAll = [];   // kosmos#9105: every file this mark replaced or withdrew, each with its name
@@ -1253,8 +1255,10 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       if (!isPerson && !saidSomething && counts && counts.met < counts.total) {
         unsaid = counts.total;
         // kosmos#9803 review 1: a report made before a file was replaced was not said "not met"; it needs reporting again.
-        const was = (checkResultsOf(t) || []).find((r) => r && r.replaced);
-        if (was) replacedSaid = was.replaced.name || 'the file';
+        // Review 2: a check reported not met keeps its own wording (it asks for what is left), whatever else was replaced.
+        const rs = checkResultsOf(t) || [];
+        const was = rs.find((r) => r && r.replaced);
+        if (was && !rs.some((r) => r && r.met === false && !r.replaced)) replacedSaid = was.replaced.name || 'the file';
         else unmetSaid = counts.reported === counts.total;
         throw NO_WRITE;
       }
@@ -1475,6 +1479,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
          the person. */
       if (firstReplaced && !isPerson && !saidSomething && (checkResultsOf(t) || []).some((r) => r && r.met && !r.replaced)) {
         unsaid = (checkCounts(t) || { total: 0 }).total; replacedSaid = typeof firstReplaced.name === 'string' && firstReplaced.name ? firstReplaced.name : 'the file';
+        replacingNow = true;
         throw NO_WRITE;
       }
       if (firstReplaced && Array.isArray(changed.doneWhenResults) && changed.doneWhenResults.some((r) => r && typeof r === 'object' && !replacedMark(r.replaced))) {
@@ -1488,6 +1493,14 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   }
   if (closed) return { ok: false, closed: true, because: 'that task is closed already, so it is not waiting on anything' };
   if (repeating) return { ok: false, because: 'that task repeats, so it is never built and waiting: record each run with kosmos task ran instead' };
+  /* Review 2: reporting the checks before this mark cannot help (the new file is not stored yet, so the mark would
+     stamp the fresh reports again), so this mark is asked for a note, and the checks for after it. */
+  if (unsaid && replacedSaid && replacingNow) {
+    return { ok: false, needsNote: true, because: 'this mark replaces ' + replacedSaid + ', and ' + (unsaid === 1 ? 'the done-when check was' : 'the done-when checks were')
+      + ' reported against the old file, so mark it built with a note saying how ' + (unsaid === 1 ? 'it goes' : 'each goes') + ' on the new file'
+      + " (kosmos task built " + projectId + ' ' + n + " --file <file> '<how each check went>'), then report " + (unsaid === 1 ? 'it' : 'each one')
+      + ' again with kosmos task check' };
+  }
   if (unsaid && replacedSaid) {
     return { ok: false, needsNote: true, because: 'a done-when check on this task was reported before ' + replacedSaid + ' was replaced, so report '
       + (unsaid === 1 ? 'it' : 'each one') + ' again against the new file (kosmos task check ' + projectId + ' ' + n + " 1 met '<how you checked it>'"
