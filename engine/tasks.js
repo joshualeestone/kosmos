@@ -1256,7 +1256,8 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       const counts = checkCounts(t);
       if (!isPerson && !saidSomething && counts && counts.met < counts.total) {
         unsaid = counts.total;
-        heldFile = filesOf(t).some((e) => e && e.fingerprint);
+        // Review 8: a withdrawn file counts too; a different file sent after it is a replacement (setBuilt's `withdrawn`).
+        heldFile = filesOf(t).some((e) => e && e.fingerprint) || !!(t.builtReplaces && typeof t.builtReplaces === 'object' && FINGERPRINT_RE.test(t.builtReplaces.fingerprint || ''));
         // kosmos#9803 review 1: a report made before a file was replaced was not said "not met"; it needs reporting again.
         // Review 2: a check reported not met keeps its own wording (it asks for what is left), whatever else was replaced.
         const rs = checkResultsOf(t) || [];
