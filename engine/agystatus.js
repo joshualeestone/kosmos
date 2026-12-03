@@ -111,7 +111,24 @@ const shared = inflight.collapse(checkOnce);
 
 /** { installed, signedIn, because? }: signedIn is true; false only when agy is not installed; null when
     it could not be confirmed, never a guessed "signed out". */
-function check() { return shared().then((r) => { remember(r); return r; }); }
+/* #9809 review 4: a check that was already running when the sign-in was forgotten (Use a different account signs
+   agy out) must not put it back: its yes is the account that was left. Such an answer is "could not confirm" to every
+   caller, including one that joined the same run after the forget, and it is not remembered. */
+let forgetGen = 0;
+let flying = null;
+function check() {
+  if (!flying) {
+    const gen = forgetGen;
+    const run = shared().then((r) => ({ r, gen }));
+    flying = run;
+    const clear = () => { if (flying === run) flying = null; };
+    run.then(clear, clear);
+  }
+  return flying.then(({ r, gen }) => {
+    if (gen !== forgetGen) return r && r.signedIn === true ? { installed: true, signedIn: null, because: 'The sign-in changed while Antigravity was being asked' } : r;
+    remember(r); return r;
+  });
+}
 
 /* #3998: the LAST answer, so Settings can show the subscription as an account row without spending
    a prompt on every repaint. Saved beside the sign-in folder, so a board restart keeps it. Only a
@@ -221,6 +238,7 @@ function connectionFor(last, now = Date.now()) {
 }
 /** Forget it (Remove on the account row): Kosmos stops listing it; agy's own sign-in is untouched. */
 function forget() {
+  forgetGen += 1;
   try { require('./agyusage').clear(); } catch { /* none */ }   // #6176 slice 4: no reading outlives the row
   const file = lastFile(); if (!file) return; try { fs.rmSync(file, { force: true }); } catch { /* none */ }
 }
