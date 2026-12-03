@@ -64,8 +64,9 @@
  * ADDING YOUR SCREENS: append to SCREENS below. Each entry is
  *   { name, owner, go: async (page, data) => { ...navigate to the screen... } }
  * plus `noServiceWorker: true` if `go` stubs a request with page.route, and
- * `phoneOnly: true` if the screen exists only at a phone width (the desktop size and tablets over 56rem skip it), and
- * `desktopOnly: true` if it exists only at a desktop width (the phone sizes and tablets under 960px skip it; the consolidated
+ * `phoneOnly: true` if the screen exists only at a phone width (the desktop sizes and tablets over 56rem skip it; add
+ * `narrowDesktop: true` if a computer window made narrow shows it too, so the `narrow` size shoots it: kosmos#9800), and
+ * `desktopOnly: true` if it exists only at a desktop width (the phone sizes, the narrow desktop size and tablets under 960px skip it; the consolidated
  * view, for one, starts at 960px).
  * One board serves every screen of a run, so a `go` that writes to the board's server store (a PUT, a
  * saved setting) must undo it in `after` (settings-recommender does, #4545), or it changes every screen
@@ -132,7 +133,7 @@ const SIZES = {
   desktop2x: { width: 1280, height: 800, dpr: 2, label: 'desktop at 2x', desktop: true, scale: 'device' },   // always saved at 2x (2560x1600), whatever --scale says
   /* kosmos#9800: a computer's window made narrow (mouse, no touch), where the top bar folds its tabs into the menu
      button (#burger) as on a phone. Josh's screenshot was 524 wide. Not in the default sweep. */
-  narrow: { width: 520, height: 800, dpr: 2, label: 'narrow desktop window', desktop: true },
+  narrow: { width: 520, height: 800, dpr: 2, label: 'narrow desktop window', desktop: true, narrow: true },
 };
 /* --remote's address (kosmos#5510): .test is reserved and never resolves, so a slip can only fail, never reach a real host. */
 const REMOTE_BASE = 'http://kosmos-shots.kosmosplus.test';
@@ -151,13 +152,16 @@ function fetchBoard(route) {
 }
 const DEFAULT_SIZES = ['se', 'iphone15', 'promax', 'android'];
 /* Why a screen is not shot at a size, or '' when it is. A tablet (#6107) is a touch size like a phone, but a
-   phone-only screen (the #burger menu, shown up to 56rem and hidden above) does not exist on a wider tablet or desktop
-   window (the narrow desktop size, 520px, shows it: kosmos#9800); tab8,
+   phone-only screen (the #burger menu, shown up to 56rem and hidden above) does not exist on a wider tablet; tab8,
    the iPad mini and the 11-inch iPad upright (600, 744, 834px) all still show it. The 896 below is that 56rem by
    value: today the only phoneOnly screen (nav-menu) keys on it. A desktop-only screen is skipped at phone sizes and
    at tablets under 960px: from 960px a tablet can show the one-screen view (and the desktop-only screens force it,
-   openConsAgents), so it shoots those too, upright or sideways. */
-const sizeSkipWhy = (s, sc) => (sc.phoneOnly && ((s.desktop || s.tablet) && s.width > 896) ? 'phone-only screen' : (sc.desktopOnly && !s.desktop && !(s.tablet && s.width >= 960) ? 'desktop-only screen' : ''));
+   openConsAgents), so it shoots those too, upright or sideways.
+   kosmos#9800: the narrow desktop size (520px, a computer's window made narrow) skips phone-only screens like any desktop
+   size, because most are phone states (an on-screen keyboard, the iPhone app's own header). A phone-only screen that a
+   narrow computer window shows too opts in with `narrowDesktop: true` (nav-menu: the #burger list). A desktop-only screen
+   is skipped at any size under 960px, the narrow desktop one included, since the one-screen view starts at 960px. */
+const sizeSkipWhy = (s, sc) => (sc.phoneOnly && ((s.desktop && !(s.narrow && sc.narrowDesktop)) || (s.tablet && s.width > 896)) ? 'phone-only screen' : (sc.desktopOnly && !((s.desktop || s.tablet) && s.width >= 960) ? 'desktop-only screen' : ''));
 /* #6542: `needsData: '<set>'` on a screen whose subject only exists in that data set (tasks-decision needs a question
    row, which only --data marketing has). Skipped, and listed as skipped with the reason, in any other run, rather than
    timing out as an ERROR in every full sweep. */
@@ -1353,8 +1357,9 @@ const SCREENS = [
   } },
   /* Both assert they got there: a renamed control must fail the shot, not
      quietly photograph the home screen again. */
-  // phoneOnly: the menu button (#burger) exists only at phone widths, so the desktop size skips it.
-  { name: 'nav-menu', owner: 'Raiden', phoneOnly: true, notInApp: true, go: async (page) => {
+  // phoneOnly: the menu button (#burger) exists only up to 56rem, so the 1280 desktop sizes skip it. narrowDesktop: a
+  // computer window made narrow shows it too, so the 520px `narrow` size shoots it (kosmos#9800).
+  { name: 'nav-menu', owner: 'Raiden', phoneOnly: true, narrowDesktop: true, notInApp: true, go: async (page) => {
     if (await page.isVisible('#kplus-menu')) {   // --remote: the Kosmos+ bar's menu (kosmos#5510)
       await page.click('#kplus-menu');
       await page.waitForSelector('#pnav:not([hidden])', { timeout: 5000 });
@@ -4723,7 +4728,7 @@ async function run() {
     throw new Error('MSHOTS_COVER_CONTROL=spill needs a phone size');
   }
   /* Nothing to shoot is not a pass: every requested screen is skipped at the sizes asked for (skipWhy:
-     phone-only at desktop or a tablet over 56rem, desktop-only at a phone or a tablet under 960px, or a screen whose needsData is another --data set, #6542). Decided before any browser or board starts (tools.mobile-shots-desktop.test.js). */
+     phone-only at desktop (bar a narrowDesktop screen at the narrow size) or a tablet over 56rem, desktop-only under 960px, or a screen whose needsData is another --data set, #6542). Decided before any browser or board starts (tools.mobile-shots-desktop.test.js). */
   const planned = args.sizes.reduce((n, sz) => n + screens.filter((sc) => !skipWhy(SIZES[sz], sc, args.data, args.appTabs)).length, 0);
   if (!planned) throw new Error('no shot would be taken: every requested screen is skipped at these sizes (phone-only at desktop or a tablet over 56rem, desktop-only at a phone or a tablet under 960px) or needs another --data set (needsData, #6542)');
   // Test hook (tools.mobile-shots-desktop.test.js): report the plan and stop, before any browser or board.

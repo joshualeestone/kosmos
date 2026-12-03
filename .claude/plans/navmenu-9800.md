@@ -31,7 +31,11 @@ beats `left: 0; right: 0`, so the list shrinks to its content and centres.
    - SITE_COUNTS line added in browser-checks-reason-grep.test.js.
 3. **docs/browser-checks/mobile-shots.js:**
    - New `narrow` size (520x800, desktop: mouse, no touch), so design shots can show a computer's narrow window.
-   - phoneOnly screens are skipped only at desktop or tablet sizes over 896px, so `nav-menu` is shot at `narrow`.
+   - A phone-only screen still skips every desktop size, unless it opts in with `narrowDesktop: true`. Only
+     `nav-menu` does, so it is shot at `narrow`. The phone states (on-screen keyboard, the iPhone app header) are not.
+   - Desktop-only screens skip anything under 960px, `narrow` included: the one-screen view starts at 960px.
+   - Plan-only runs confirm it. At `narrow`: nav-menu is planned; cons-agents, room-keyboard-7196 and
+     room-typing-7272 are skipped. At 1280: cons-agents is planned, nav-menu skipped.
 
 ## Proof
 
