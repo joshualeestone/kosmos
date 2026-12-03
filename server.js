@@ -9184,7 +9184,7 @@ const server = http.createServer(async (req, res) => {
      capture: the notice route asks for one begun after it was asked, never a capture already running from before the event)
      and adds the closing return. Throws as the route's build did; the route still catches. */
   async function buildStatusBody({ after = false } = {}) {
-      const began = phonenotify.now();   // kosmos#9773 reviews 1 and 2: a number from a build begun before an event is not sent alone (phonenotify's clock)
+      const began = phonenotify.now();   // kosmos#9773: a number from a build begun before an event is not sent alone (phonenotify's clock)
       const snap = await snapshotUnheld({ after });   // #7693: this route's captures do not hold the board; kosmos#9745: `after`, a capture begun after this call
       // Attach what each agent says it is holding. Read here rather than in the
       // status engine, which derives state from tmux and transcripts; this is a
@@ -10060,7 +10060,7 @@ const server = http.createServer(async (req, res) => {
       const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can list its agents' : null);
       if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
     }
-    statusBuilder = buildStatusBody;   // kosmos#9773: the count a push carries (phonenotify's badge source); review 2: only the routes that count
+    statusBuilder = buildStatusBody;   // kosmos#9773: phonenotify's badge source
     let body;
     try {
       body = (await buildStatusBody()).body;

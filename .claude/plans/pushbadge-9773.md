@@ -67,6 +67,17 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
   - The last request's builder is held until the next one. It holds no request data, only the closure.
   - The hand clock and the fake timers move by different amounts in some arms, which is harmless where they do.
 
+## Review 5 (sonnet): 0 BLOCKERs, 0 WARNINGs, 2 CONVENTIONs, 5 NITs
+- **CONVENTION FIXED:** comments in the code and test titles carried the review round that produced them ("Review 3: ..."). That history belongs here, so each comment now states only the reason, and the labels are gone from the code and the new test file.
+- **CONVENTION FIXED:** a comment said the event's fields were taken at once while they were read when the push went. They are now copied at once, and a test shows a caller changing its event meanwhile changes nothing sent.
+- **NITs FIXED:**
+  - The ack comment says it goes after its event's send has STARTED.
+  - The status route's builder line is shorter, so `engine/status.snapshotunheld-7693.test.js`'s 700-character window keeps its slack.
+- **NITs NOT CHANGED:**
+  - `pushableState()` repeats the gate list. The three copies already differ on purpose: an event also checks its kind and project, and a badge-only push does not.
+  - The 5 s refusal memory schedules no retry. That is the "a status build happens soon" premise again: the next build after 5 s sends it.
+  - The retry run is shared between events and badge-only sends, and only a taken send with a number resets it. It is still bounded, and it is named here.
+
 ## Rejected
 - **Sending the event at once and following with a badge-only push.** That is two pushes per event, and the second at Apple's low priority, which Apple may hold.
 - **A remembered number.** Review 1 of #9745 caught exactly that: one too low.
@@ -86,4 +97,4 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
 - Review 2 added 3 arms: a waiting number during and after an event; a dropped number counted again after the event settles; a clock stepped back. Mutations killed: the clear on event start, the recount, the clock clamp.
 - Review 3 added 6 arms: one count per event; an untaken number counted again (control: a taken one is not); retries bounded; a taken send resets them; an empty event count counted again; a kind switched off while counting. Mutations killed: the recount on an event's own build, the retry on failure, the retry cap, the reset, the empty-count retry, the kind re-read.
 - Review 4 added 4 arms: two failed sends leave the number unknown (mutation back to the old restore: killed); a newer number seen while an event counted (control: the same one); a project muted while counting; a delayed push keeps its event's time. Also killed: dropping the seen-number recount, the level re-read, the event time, and the settle recount (now reachable only that way).
-- Every test that reads or drives phonenotify (22 files, including the reachability test): 320 of 320 pass.
+- Every test that reads or drives phonenotify (22 files, including the reachability test): 321 of 321 pass.

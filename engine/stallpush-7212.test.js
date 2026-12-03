@@ -200,7 +200,7 @@ test('review 6: phonenotify takes a push back when Kosmos+ does not answer 2xx, 
   // kosmos#9773: onResult is read once, and both sends hand it on (the delayed one through its result, which tells it).
   assert.match(src, /const onResult = typeof event\.onResult === 'function' \? event\.onResult : null;/);
   assert.match(src, /JSON\.stringify\(payload\(s\.notifyId, event\)\), onResult\);/, 'the send at once does not pass onResult');
-  assert.match(src, /JSON\.stringify\(payload\(now\.notifyId, event, n, atThen\)\), result\);/, 'the delayed send does not pass its result');
+  assert.match(src, /JSON\.stringify\(payload\(now\.notifyId, shown, n, atThen\)\), result\);/, 'the delayed send does not pass its result');
   assert.match(src, /if \(last !== undefined && last <= now && now - last < route\.ms\) return false;/, 'a cooldown stamp from the future still holds');
 });
 
