@@ -83,6 +83,66 @@ function forgetModel(workspace) {
   catch { return false; }
 }
 
+/* kosmos#9817: Meta refused this agent's conversation for good (muserun's refused: 'sealed': its saved reasoning belongs
+   to another Muse sign-in). Kept beside the session id as "<session id>\n<what Meta said>", so a restarted front does not
+   report Idle over a conversation that still cannot go on, and forgotten when a turn completes or the session is another. */
+function refusedFile(workspace) { return path.join(workspace, '.kosmos', 'muse-refused'); }
+const REFUSED_MAX = 2000;
+/** Keep the refusal for this session. Never throws: one that cannot be kept only costs the start-up report. */
+function keepRefused(workspace, sessionId, said) {
+  if (typeof workspace !== 'string' || !path.isAbsolute(workspace) || !UUID_RE.test(String(sessionId || ''))) return false;
+  const file = refusedFile(workspace);
+  try { if (fs.lstatSync(path.dirname(file)).isSymbolicLink()) return false; } catch { /* made below */ }
+  let st = null;
+  try { st = fs.lstatSync(file); } catch { st = null; }
+  if (st && !st.isFile()) return false;
+  const words = Array.from(printable(String(said || '')).replace(/\s+/g, ' ').trim()).slice(0, REFUSED_MAX).join('');
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    require('./securewrite').writeSecret(file, sessionId + '\n' + words + '\n', 0o600, { atomicOnly: true, ownTempsOnly: true });
+    return true;
+  } catch { return false; }
+}
+/** What Meta said when it refused `sessionId`, or null: no record, one for another session, or one that cannot be read. */
+function readRefused(workspace, sessionId) {
+  if (typeof workspace !== 'string' || !path.isAbsolute(workspace)) return null;
+  try {
+    const got = require('./workerfile').readWorkerFile(refusedFile(workspace), workspace);
+    if (!got || !got.ok) return null;
+    const [id, ...rest] = got.buf.toString('utf8').split('\n');
+    if (!UUID_RE.test(id) || id.toLowerCase() !== String(sessionId || '').toLowerCase()) return null;
+    return Array.from(printable(rest.join(' ')).replace(/\s+/g, ' ').trim()).slice(0, REFUSED_MAX).join('') || 'Meta would not continue this conversation';
+  } catch { return null; }
+}
+/** Forget the refusal (a turn completed, or the session is a new one). The same guards as forgetModel. Never throws. */
+function forgetRefused(workspace) {
+  if (typeof workspace !== 'string' || !path.isAbsolute(workspace)) return false;
+  try { if (fs.lstatSync(path.dirname(refusedFile(workspace))).isSymbolicLink()) return false; } catch { return false; }
+  try { const st = fs.lstatSync(refusedFile(workspace)); if (!st.isDirectory()) fs.unlinkSync(refusedFile(workspace)); return true; }
+  catch { return false; }
+}
+/* kosmos#9817: "Start a new conversation". The session id file is renamed, never deleted (as was done by hand on Josh's
+   board), so the next front makes a new session and the old conversation can still be found by its id. Returns
+   { ok, kept } (kept: the new file's name, or null when there was no saved conversation) or { ok: false, because }. */
+function setSessionAside(workspace, nowMs = Date.now()) {
+  if (typeof workspace !== 'string' || !path.isAbsolute(workspace)) return { ok: false, because: 'Kosmos does not know which folder this agent works in' };
+  const file = sessionFile(workspace);
+  try { if (fs.lstatSync(path.dirname(file)).isSymbolicLink()) return { ok: false, because: 'this agent\'s Kosmos folder is a link, which Kosmos does not write through' }; }
+  catch { return { ok: true, kept: null }; }   // no .kosmos folder: nothing saved, the next start is new anyway
+  let st = null;
+  try { st = fs.lstatSync(file); } catch { return { ok: true, kept: null }; }
+  if (!st.isFile()) return { ok: false, because: 'this agent\'s saved conversation is not an ordinary file' };
+  const stamp = new Date(nowMs).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  for (let i = 0; i < 20; i++) {
+    const name = 'muse-session.aside-' + stamp + (i ? '-' + i : '');
+    const to = path.join(path.dirname(file), name);
+    try { fs.lstatSync(to); continue; } catch { /* free */ }
+    try { fs.renameSync(file, to); return { ok: true, kept: name }; }
+    catch { return { ok: false, because: 'Kosmos could not set this agent\'s saved conversation aside' }; }
+  }
+  return { ok: false, because: 'Kosmos could not set this agent\'s saved conversation aside' };
+}
+
 /* The front's start-up, outside main() so a test reaches the real step (review 3): the session id kept or made, and the
    last life's model forgotten. */
 function startup(workspace, o) {
@@ -389,7 +449,7 @@ const DIGEST_MAX_CHARS = 32 * 1024;
  * Returns { feed(bytes), stop(), drained() }. feed takes raw input; stop ends the running turn and drops
  * the waiting ones; drained resolves once no turn is queued or running (tests only).
  */
-function createFront({ workspace, sessionId, runTurn, report, write, workingEveryMs = WORKING_EVERY_MS, busyRetryMs = BUSY_RETRY_MS, noteEveryMs = NOTE_EVERY_MS, log = logTurn }) {
+function createFront({ workspace, sessionId, runTurn, report, write, keep = keepRefused, forget = forgetRefused, refusedAtStart = null, workingEveryMs = WORKING_EVERY_MS, busyRetryMs = BUSY_RETRY_MS, noteEveryMs = NOTE_EVERY_MS, log = logTurn }) {
   let line = '';
   const queue = [];
   /* #4612 review: when each queued copy of the person's DM reached this front, oldest first per text (the same words
@@ -428,6 +488,9 @@ function createFront({ workspace, sessionId, runTurn, report, write, workingEver
   let stopNoteRunning = false;
   let dmAnswer = null;   // #4612: the latest DM turn's answer, until an idle report carries it
   let failedInARow = 0;  // kosmos#9817: turns that failed since the last one that completed
+  /* kosmos#9817: Meta refused this conversation for good. `refusedAtStart` is what the last life kept for this session. */
+  let sealed = typeof refusedAtStart === 'string' && !!refusedAtStart;
+  if (sealed) failedInARow = FAILING_AFTER;
   let stopTurn = null;   // ends the turn that is running now, when runTurn handed one over
   let waiters = [];
   const decoder = new StringDecoder('utf8');   // a character split across two reads stays one character
@@ -534,9 +597,14 @@ function createFront({ workspace, sessionId, runTurn, report, write, workingEver
         if (r && r.ok) failedInARow = 0;
         else if (!(r && r.because === MUSE_STOPPED)) failedInARow += 1;
         const failed = r && r.ok ? null : (r && r.because === MUSE_STOPPED ? null : why);
+        /* A conversation Meta refused for good (muserun: refused 'sealed') needs no second turn to be sure: no later
+           turn of it can go through, so the card says so at once, and the front remembers it across a restart. */
+        if (r && r.ok) { if (sealed) forget(workspace); sealed = false; }
+        else if (r && r.refused === 'sealed') { sealed = true; failedInARow = Math.max(failedInARow, FAILING_AFTER); keep(workspace, sessionId, why); }
+        else if (failed) sealed = false;   // it failed another way: the newest reason is the one reported
         if (!queue.length) {
           noteSent = null;
-          if (failed && failedInARow >= FAILING_AFTER) report('failing', null, dmAnswer, failed);
+          if (failed && failedInARow >= FAILING_AFTER) report('failing', null, dmAnswer, failed, sealed ? 'sealed' : undefined);
           else if (failedInARow >= FAILING_AFTER) { /* a stop while its turns are failing: the block stands, no idle over it */ }
           else report('idle', null, dmAnswer, failed);
           dmAnswer = null; dmAnswerFresh = false;
@@ -687,7 +755,7 @@ function makeReporter(o = {}) {
   const env = o.env || process.env;
   const bridge = o.bridge || env.KOSMOS_MUSE_BRIDGE || path.join(__dirname, '..', 'bin', 'agy-report-bridge.js');
   const EVENT = { working: 'PreInvocation', idle: 'Stop', failing: 'KosmosTurnsFailing' };   // failing: kosmos#9817
-  return (state, waitingNow, final, failed) => {
+  return (state, waitingNow, final, failed, kind) => {
     const ev = EVENT[state];
     if (!ev) return;
     try {
@@ -698,6 +766,7 @@ function makeReporter(o = {}) {
       if (waitingNow) payload.kosmosWaiting = waitingNow;
       if (final) payload.kosmosFinal = final;   // #4612
       if (typeof failed === 'string' && failed) payload.kosmosFailed = failed;   // kosmos#9817: why the last turn failed
+      if (kind === 'sealed') payload.kosmosFailedKind = 'sealed';   // kosmos#9817: Meta refused the conversation for good
       if (child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(payload)); }
       if (child.unref) child.unref();
     } catch { /* same */ }
@@ -720,7 +789,10 @@ function main(argv = process.argv) {
   write(HELLO + '\n');
   if (note) write(note + '\n');
   const report = makeReporter();
-  const front = createFront({ workspace, sessionId: id, runTurn: require('./muserun').runTurn, report, write });
+  /* kosmos#9817: a conversation Meta refused before this restart is still refused; one kept for another session is old. */
+  const refused = readRefused(workspace, id);
+  if (!refused) forgetRefused(workspace);
+  const front = createFront({ workspace, sessionId: id, runTurn: require('./muserun').runTurn, report, write, refusedAtStart: refused });
   /* The pane closing (a Stop agent, a restart) must not leave a turn running behind it: Muse runs in
      its own process group, which the pane's hangup never reaches, and a turn left running would hold
      this agent's session and refuse the next front's first turn. */
@@ -732,10 +804,12 @@ function main(argv = process.argv) {
   process.stdin.on('end', leave);
   process.stdin.on('error', leave);    // a closed pane can show up as EIO rather than end
   process.stdout.on('error', leave);
-  report('idle');   // the board hears from a new agent before its first message
+  // The board hears from a new agent before its first message; kosmos#9817: never Idle over a conversation Meta refused.
+  if (refused) { write('(' + refused + ')\n'); report('failing', null, null, refused, 'sealed'); }
+  else report('idle');
   write(PROMPT);
 }
 
 if (require.main === module) main();
 
-module.exports = { turnRecord, logTurn, turnLogFile, TURN_LOG_MAX, createFront, loadSession, startup, sessionFile, modelFile, keepModel, forgetModel, makeReporter, printable, answersTheDm, finalCopy, FINAL_MAX, FINAL_CUT_MARK, UUID_RE, PROMPT, HELLO, WORKING_EVERY_MS };
+module.exports = { refusedFile, keepRefused, readRefused, forgetRefused, setSessionAside, turnRecord, logTurn, turnLogFile, TURN_LOG_MAX, createFront, loadSession, startup, sessionFile, modelFile, keepModel, forgetModel, makeReporter, printable, answersTheDm, finalCopy, FINAL_MAX, FINAL_CUT_MARK, UUID_RE, PROMPT, HELLO, WORKING_EVERY_MS };
