@@ -9,7 +9,8 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
 ## Change
 1. **Argument eight** on the task line (win32argv, win32job.taskExec): a sandboxed board's own
    AGENT_WORKFORCE_DATA (preWorldEnv, so a world's root is never taken for it), written only where Task Scheduler
-   is reachable (the sandbox guard's predicate) and only when absolute. A real install's line is unchanged.
+   is reachable (the sandbox guard's predicate) and only when absolute. A real install with no AGENT_WORKFORCE_DATA
+   has an unchanged line; a person's own chosen data folder now rides too (weakest premises).
 2. **A sandbox-roots.json file beside the anchored shim** (DATA, PROJECTS, WORKERS, HOME; reviews 2 and 4) (win32anchor.ensureAnchored): written when the anchoring board
    has its own AGENT_WORKFORCE_DATA, removed when it has not. A task line without argument eight (registered
    before it, or by any path that lost it) still reaches the sandbox, because the anchor it runs is the sandbox's.
@@ -17,7 +18,7 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
    before a world is entered. A relative root, or a file that exists but cannot be read, stops the agent
    (exit 3, a sentence) rather than running it on the real store.
 4. **Pruning** (Splinter's addition): win32sessions.pruneMissing drops record rows older than an hour whose agent
-   does not exist (boardExists: no profile and no default worker folder under a visible workers root, or removed). The
+   does not exist (boardExists: no profile and no folder of its own under a visible workers root). The
    board runs it a minute after start and hourly. win32-laststate.json needs no change: win32capture already
    drops a name a good read no longer lists once its state is 10 minutes old (#5949, tested in
    win32capture.hold-5949), so the zz9750a key goes on the next good read that writes.
@@ -120,6 +121,16 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
 - CONVENTION FIXED: comments now say a person's own AGENT_WORKFORCE_DATA gets the file too.
 - NITs NOT CHANGED: a live agent with neither profile nor own folder (no normal route found, named in premise 3);
   the timer wiring untested (named); a root lineDataRoot refuses is carried by the file alone.
+
+## Review 8 (opus, final whole-branch read): 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 5 NITs
+- W1 FIXED: a HOME-only sandbox shares the person's anchor; its start-time refresh no longer removes a file there.
+- W2 FIXED: the refresh replaces a pre-file shim only under ensureAnchored's rules: not from the updater's folder,
+  and not over an anchor whose pointer names a newer build (#3016). Tested with real version folders, with a
+  control where the newer build does replace it.
+- NITs FIXED: boardExists comment, a test title, a test message and the plan's Change 1 and 4 wording. NOT
+  CHANGED: a later build adding roots keys would see an older build's refresh drop them (none planned).
+- Fixes after this read were not reviewed again: round 8 is the last under Splinter's rule (at most 8 rounds
+  unless a BLOCKER is open; none is).
 
 ## Not tested here
 - On Windows: a sandbox started with AGENT_WORKFORCE_HOME gives its agents that home too, so a default-account agent
