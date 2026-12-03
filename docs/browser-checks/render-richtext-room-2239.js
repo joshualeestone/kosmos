@@ -35,7 +35,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const REPO = path.resolve(__dirname, '..', '..');
 const freePort = () => Number(require('node:child_process').execFileSync(process.execPath, ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})"], { encoding: 'utf8' }));
@@ -282,8 +282,7 @@ const bad = (n, why) => { ran++; failures++; console.log('FAIL  ' + n + '  --  '
 
       /* kosmos#7214 review 1: at phone width too. Each table in its wrapper and inside its bubble; the short names whole
          (at most two pieces, at their hyphen) with the table scrolling; the hash wrapping in a column of real width. */
-      const phoneTouchOff = await touchOn(p);   // kosmos#9783: a phone is narrow AND touch since #9608
-      await p.setViewportSize({ width: 393, height: 852 });
+      const phoneTouchOff = await phoneAt(p, { width: 393, height: 852 });   // kosmos#9783: a phone is narrow AND touch since #9608
       await p.waitForTimeout(300);
       const phone = await p.evaluate(() => {
         const bubbles = Array.from(document.querySelectorAll('#pj-room .msg-b'));

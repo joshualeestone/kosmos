@@ -9,7 +9,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { chromium } = require('playwright');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
 const SHOTS = process.env.SHOTS || '';
 
@@ -102,8 +102,7 @@ function ok(name, cond, detail) { if (cond) pass += 1; else problems.push(name +
       });
       await page.screenshot({ path: path.join(SHOTS, `agent-sort-${theme}.png`), fullPage: false });
     }
-    const phoneTouchOff = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
-    await page.setViewportSize({ width: 390, height: 844 });
+    await phoneAt(page, { width: 390, height: 844 });   // kosmos#9783: a phone (narrow AND touch); the page closes with touch on
     const phone = await page.evaluate(() => {
       document.documentElement.setAttribute('data-layout', 'tabs');
       showTab('agents'); layoutApply('agents', 'grid');

@@ -31,7 +31,7 @@ const zlib = require('node:zlib');
 const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 const tipsStore = require('../../engine/tips');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const SHOTS = process.argv[2] || null;
 const TOUR = 'Make your first agent';
@@ -834,8 +834,7 @@ const resetStore = (state) => fs.writeFileSync(tipsStore.FILE(), JSON.stringify(
     chk(inside(in32) && !in32.flat && !in32.onTarget, 'T32 CONTROL: a target in view keeps its arrow', JSON.stringify(in32));
     // T32b: on a phone with the real card. A target low on the screen (the project tip's Members button under
     // the composer) is a control: main already handled it. The one below the fold is what main got wrong.
-    const phoneTouchOff = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
-    await page.setViewportSize({ width: 390, height: 800 });
+    const phoneTouchOff = await phoneAt(page, { width: 390, height: 800 });   // kosmos#9783: a phone is narrow AND touch since #9608
     await page.waitForTimeout(300);
     await openRingTip(page);
     await page.waitForTimeout(200);
@@ -882,6 +881,7 @@ const resetStore = (state) => fs.writeFileSync(tipsStore.FILE(), JSON.stringify(
     chk(kept32.at > 0 && kept32.after === kept32.at && kept32.idle && kept32.byScroll === false && kept32.byPage === true && kept32.byResize > 0, 'T32f the words stay where the person scrolled them, and scrolling them places nothing', JSON.stringify(kept32));
     // T32g: a keyboard user on the scrolling words keeps focus in the card when the window grows and the words stop scrolling.
     await page.evaluate(() => document.querySelector('#tipcard .tip-bd').focus());
+    await phoneTouchOff();   // T32g is a desktop keyboard arm: a mouse again before the window grows
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.waitForTimeout(1300);
     const foc32 = await page.evaluate(() => ({ tag: document.activeElement && (document.activeElement.className || document.activeElement.tagName), inCard: !!(document.activeElement && document.activeElement.closest('#tipcard')), tab: document.querySelector('#tipcard .tip-bd').getAttribute('tabindex') }));
@@ -891,7 +891,6 @@ const resetStore = (state) => fs.writeFileSync(tipsStore.FILE(), JSON.stringify(
     chk(narrow32.top >= 12 && narrow32.vh - narrow32.bottom >= 12 && narrow32.goIn, 'T32d narrow and short, the card still fits with Got it in view', JSON.stringify(narrow32));
     await page.keyboard.press('Escape');
     // T32e CONTROL: a tall window gives the words room, so they neither scroll nor add a tab stop.
-    await phoneTouchOff();
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.waitForTimeout(300);
     await openRingTip(page);

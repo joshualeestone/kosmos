@@ -21,7 +21,7 @@
  */
 
 const { chromium } = require('playwright');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const BASE = (process.env.KOSMOS_URL || 'http://127.0.0.1:16180').replace(/\/+$/, '');
 const fail = [];
@@ -135,8 +135,7 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
     await page.waitForFunction(() => /4567/.test(document.getElementById('stepup-code-say').textContent), null, { timeout: 3000 }).catch(() => {});
     say(/texted to .*4567/.test(await page.locator('#stepup-code-say').textContent()) && await page.locator('#stepup-code-again').isVisible(), 'text: it says where the text went and offers a new one');
     await shot('-text');
-    const phoneTouchOff = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
-    await page.setViewportSize({ width: 375, height: 700 });
+    const phoneTouchOff = await phoneAt(page, { width: 375, height: 700 });   // kosmos#9783: a phone is narrow AND touch since #9608
     await shot('-phone');
     const tall = await page.evaluate(() => ['in', 'go', 'again', 'no'].map((id) => document.getElementById('stepup-code-' + id).getBoundingClientRect().height));
     say(tall.every((h) => h >= 44) && await page.evaluate(() => getComputedStyle(document.getElementById('stepup-code-in')).fontSize) === '16px', 'phone: 44px targets and a 16px field', JSON.stringify(tall));

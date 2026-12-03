@@ -44,7 +44,7 @@ require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accou
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
 const SHOTS = process.argv[2] || null;
@@ -313,8 +313,7 @@ const resetSpoken = (page) => page.evaluate(() => { window.__spoken = []; });
       return out;
     });
     // C20c: phone width, where the room's search is the taller touch size.
-    const phoneTouchOff = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
-    await page.setViewportSize({ width: 375, height: 800 });
+    const phoneTouchOff = await phoneAt(page, { width: 375, height: 800 });   // kosmos#9783: a phone is narrow AND touch since #9608
     const c20c = await page.evaluate(() => {
       const mid = document.querySelector('#pj-one-view .pjmidhead');
       const b = document.getElementById('pj-conv').getBoundingClientRect();

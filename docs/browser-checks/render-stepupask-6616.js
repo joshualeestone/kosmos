@@ -19,7 +19,7 @@
  */
 
 const { chromium } = require('playwright');
-const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const BASE = (process.env.KOSMOS_URL || 'http://127.0.0.1:16180').replace(/\/+$/, '');
 const fail = [];
@@ -109,8 +109,7 @@ const WORDS = 'From a remote session this needs a fresh sign-in. (check 6616)';
       say(under === 'none/flex', 'under ' + cls + ': hidden while that screen is up, shown again after', under);
     }
     // PHONE: at 390 px wide the ask fits inside the screen with its 16 px gutter, and Not now is pressable there.
-    const phoneTouchOff = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
-    await page.setViewportSize({ width: 390, height: 844 });
+    await phoneAt(page, { width: 390, height: 844 });   // kosmos#9783: a phone (narrow AND touch); the page closes with touch on
     const fit = await page.evaluate(() => { const r = document.getElementById('stepup-ask').getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, bw: document.body.clientWidth }; });
     // Measured against the width the page lays out in, not 390. CI's browser reported the root at 390 (cw) while it laid
     // the page out at 375 (sw 375, the fixed ask's right edge at 359 = 375 - 16), so the smallest reported width is the

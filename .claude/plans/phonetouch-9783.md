@@ -4,7 +4,7 @@ Card: kosmos#9783 (Splinter, 2026-12-03 04:18). Owner: Ice Cream Kitty.
 
 ## Why
 Since #9608 (railkeep-9608) the board's phone is narrow AND touch: `PNAV_PHONE_MQ` and the phone @media rules read
-`(max-width: 40rem) and (hover: none)` / `(pointer: coarse)`, and the tap-target rules read `(hover: none)` alone.
+`(max-width: 40rem) and (hover: none)` / `(pointer: coarse)`, and the tap-target rules read `(hover: none)` or `(pointer: coarse)` alone.
 Baron's sweep found 98 phone-width page opens with no touch and 59 whose width is a variable. An arm meant to test a
 phone that opens with a mouse now tests a narrow desktop window and can still pass: lost coverage.
 
@@ -16,14 +16,16 @@ phone that opens with a mouse now tests a narrow desktop window and can still pa
 - WIDTH-IRRELEVANT: leave it.
 
 ## How
-- `docs/browser-checks/lib-phone.js`: `PHONE = { hasTouch: true, isMobile: true }` for a page or context that means a
-  phone; `touchOn(page)` turns touch on for one arm of a Chromium page shared with desktop arms (CDP
-  Emulation.setTouchEmulationEnabled) and returns `off()`; `touchOnIfChromium` for shared pages that also run WebKit
-  (WebKit pass stays a narrow mouse window: a recorded gap).
+- `docs/browser-checks/lib-phone.js`: `PHONE = { hasTouch: true }` for a page or context that means a phone;
+  `phoneAt(page, size)` for one arm of a Chromium page shared with desktop arms: it resizes FIRST, then turns touch on
+  (CDP Emulation.setTouchEmulationEnabled), checks the phone query matches, and returns `off()`; the caller turns touch
+  off before resizing back, so the page is never a touch tablet (TABLET_LAYOUT_MQ). `phoneAtIfChromium` for shared
+  pages that also run WebKit: the WebKit pass stays a narrow mouse window and its result label says so.
 - Loops opening a desktop and a phone: `...(width <= 640 ? PHONE : {})` (640 px = 40rem).
-- Measured 2026-12-03 before relying on it: `hasTouch` alone matches the phone query on Chromium and WebKit;
-  `hasTouch + isMobile` does too on a page with `width=device-width` (the board has it). CDP touch switches the media
-  queries at once, and turning it off restores the mouse.
+- Measured 2026-12-03 before relying on it: `hasTouch` alone matches the phone query on Chromium and WebKit. No
+  `isMobile`: on Chromium it widens `innerWidth` to the content (a 600 px element on a 390 page reads 608), so a
+  `scrollWidth > innerWidth` sideways-scroll check could never fail. CDP touch switches the media queries at once,
+  survives a reload, and turning it off restores the mouse.
 
 ## Left out on purpose
 - `render-streak-6160.js` (5 arms): #9784 changes that file.
@@ -33,7 +35,7 @@ phone that opens with a mouse now tests a narrow desktop window and can still pa
 ## Verification
 Each changed check alone through `tools/browser-checks.sh` with `KOSMOS_BC_CI_ALLOWLIST`, via queued-heavy:
 before on main d588108c33 (43 checks: 41 pass; streak-6160 and newlook-4470 red for lack of touch), after on
-f51f65ec5c (41 changed checks: 41 pass, 0 FAIL lines). Mortals validation after the 0.8.43 hold lifts.
+f51f65ec5c with hasTouch + isMobile (41 changed checks: 41 pass, 0 FAIL lines), and again after the review changes. Mortals validation after the 0.8.43 hold lifts.
 
 ## Weakest premise
 The PHONE/NARROW verdicts come from each arm's own words; an arm silent on intent was judged by what it asserts.
