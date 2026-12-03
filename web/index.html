@@ -19606,20 +19606,6 @@ window.kosmosMeasureScrollbarWidth();
            write already queued. Focus a container, let the live region speak. -->
       <div id="set-accounts" tabindex="-1"></div>
       <p class="dhint" id="set-accounts-msg" role="status" aria-live="polite" style="margin:10px 0 0;"></p>
-      <!-- kosmos#7152: usage auto-balance. kosmos#9795 (Josh, 12-03 08:03: "What is all this text? ... It just looks
-           terrible."): one line of description; #ab-lines holds at most one status line, only when it needs the
-           person (with its button); #ab-recent the last real move and a closed Show history. What it would have moved,
-           sightings and the diagnostics stay in the record (engine/autobalance-sweep.js), not on this screen.
-           Shown only when /api/accounts?agents=1 reports two or more Claude logins; the switch, as every status control
-           here, stays hidden until a read says on or off. -->
-      <div class="setrow" id="ab-row" style="margin-top:14px;" hidden>
-        <div><b>Move agents off an account that is running out</b>
-          <p class="dhint" style="margin:2px 0 0;">When an account gets close to its weekly limit, Kosmos moves idle agents to one with more room.</p>
-          <div id="ab-lines"></div>
-          <div id="ab-recent"></div>
-          <p class="dhint" id="ab-msg" role="status" style="margin:8px 0 0;"></p></div>
-        <button class="toggle" id="ab-toggle" role="switch" aria-label="Move agents off an account that is running out" hidden><i></i></button>
-      </div>
       <!-- #248, LIVE: the browser sign-in the first run already has, on this
            button. POST /api/connect/start { another: true } (Angel's frozen
            contract): the engine picks the next free work directory itself
@@ -19634,6 +19620,21 @@ window.kosmosMeasureScrollbarWidth();
            moved inside the dialog below (same flows, same functional
            rule: one provider at a time). -->
       <button class="btn acct-add-door" type="button" id="acct-add-open" style="margin-top:12px;">+ Add a provider</button>
+      <!-- kosmos#7152: usage auto-balance. Below "+ Add a provider" (Josh on kosmos#9795, 12-03 08:14: nobody scrolls past
+           the switch to add a provider). kosmos#9795 (Josh, 12-03 08:03: "What is all this text? ... It just looks
+           terrible."): one line of description; #ab-lines holds at most one status line, only when it needs the
+           person (with its button); #ab-recent the last real move and a closed Show history. What it would have moved,
+           sightings and the diagnostics stay in the record (engine/autobalance-sweep.js), not on this screen.
+           Shown only when /api/accounts?agents=1 reports two or more Claude logins; the switch, as every status control
+           here, stays hidden until a read says on or off. -->
+      <div class="setrow" id="ab-row" style="margin-top:14px;" hidden>
+        <div><b>Move agents off an account that is running out</b>
+          <p class="dhint" style="margin:2px 0 0;">When an account gets close to its weekly limit, Kosmos moves idle agents to one with more room.</p>
+          <div id="ab-lines"></div>
+          <div id="ab-recent"></div>
+          <p class="dhint" id="ab-msg" role="status" style="margin:8px 0 0;"></p></div>
+        <button class="toggle" id="ab-toggle" role="switch" aria-label="Move agents off an account that is running out" hidden><i></i></button>
+      </div>
     </section>
     <!-- kosmos#6178: the accounts on the person's OTHER computers, in their own box under this computer's (design review:
          "+ Add a provider" belongs to this computer's box). Read by this browser from each computer (the #4812 sibling
