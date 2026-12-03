@@ -120,6 +120,38 @@ do {
           == "https://login.kosmosplus.com/delete-account", "kosmos#9725: the page is at the host's root, whatever path the coordinator has")
 }
 
+section("kosmos#9832: the text size control's five positions, on top of the phone's own size")
+do {
+    let large = 3, xxxLarge = 6, ax4 = 10, ax5 = 11
+    // At the phone's default (large), the five read 15, 17, 19, 21 and 23 pt: xSmall, large, xLarge, xxLarge, xxxLarge.
+    check((0..<5).map { TextSize.place(phone: large, step: $0) } == [1, 3, 4, 5, 6],
+          "at the phone's default: two smaller, its own, one, two and three larger")
+    check(TextSize.place(phone: large, step: TextSize.defaultStep) == large, "100% is exactly the phone's own size")
+    check(TextSize.moves.count == 5 && TextSize.labels.count == 5, "five positions, as on the board")
+    check(TextSize.labels == ["87.5%", "100%", "112.5%", "125%", "137.5%"], "the board's labels, word for word")
+    // The #8200 cap: never larger than accessibility 4 (place 10).
+    check(TextSize.place(phone: xxxLarge, step: 4) == 9, "from xxxLarge, three larger is accessibility 3")
+    check(TextSize.place(phone: 9, step: 4) == ax4, "a larger step stops at accessibility 4 (#8200)")
+    check((0..<12).allSatisfy { ph in (0..<5).allSatisfy { TextSize.place(phone: ph, step: $0) <= max(ph, ax4) } },
+          "no step ever makes the size larger than accessibility 4, unless the phone itself is")
+    check(TextSize.place(phone: ax5, step: 4) == ax5, "a phone set to the largest size keeps it: the control never shrinks a larger step")
+    check(TextSize.place(phone: ax5, step: 0) == 9, "and from there the smaller step still works")
+    check((0..<12).allSatisfy { ph in (0..<4).allSatisfy { TextSize.place(phone: ph, step: $0) <= TextSize.place(phone: ph, step: $0 + 1) } },
+          "every step is at least as large as the one before it, at every phone size")
+    // The ends of the ladder.
+    check(TextSize.place(phone: 0, step: 0) == 0, "the smallest phone size cannot go below the ladder")
+    check(TextSize.place(phone: -3, step: 1) == 0 && TextSize.place(phone: 40, step: 1) == ax5, "an out-of-range phone size is held to the ladder")
+    // Stored values.
+    check(TextSize.step(stored: nil) == 1, "nothing saved: the default")
+    check(TextSize.step(stored: 4) == 4 && TextSize.step(stored: 0) == 0, "a saved step is read back")
+    check(TextSize.step(stored: 5) == 1 && TextSize.step(stored: -1) == 1 && TextSize.step(stored: "3") == 1 && TextSize.step(stored: 2.0) == 1,
+          "anything else saved reads as the default")
+    check(TextSize.place(phone: large, step: 9) == large, "an out-of-range step shows the phone's own size")
+    // The row's buttons and reset.
+    check(!TextSize.canGoSmaller(0) && TextSize.canGoSmaller(1) && TextSize.canGoLarger(3) && !TextSize.canGoLarger(4), "minus and plus stop at the ends")
+    check(!TextSize.showsReset(1) && TextSize.showsReset(0) && TextSize.showsReset(4), "Reset to default shows only when not 100%")
+}
+
 print("")
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
