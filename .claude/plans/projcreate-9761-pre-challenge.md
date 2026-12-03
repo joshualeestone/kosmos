@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: projcreate-9761
-diff_hash: b274d4f2c96998353bc94c38d265cefb16128cd7c79b9201dcdbe1c4dd4b313e
+diff_hash: 051c19e4898df7f8d3a7c0d2b892935d055031d552b7f94e44f7b320546245fe
 validation: passed (Mortals, dae46f106, hash b274d4f2c969, base f519cbde6a, 2026-12-03T06:33Z)
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
-timestamp: 2026-12-03T04:17:33Z
+timestamp: 2026-12-03T14:21:31Z
 iterations: 8
 converged: false
 ---
@@ -62,3 +62,8 @@ Each fix has a test, and each guard's removal was run and goes red.
 - [NIT] U+2028 and U+2029 pass the note and find text (the Mac CLI prints line by line, so no line is forged there).
 - [NIT] a name of only tabs answers differently on Mac (exit 1) and Windows (usage, exit 2).
 - [NIT] historyDirs does not check leadsOffMachine on a config root's projects folder (the root comes from env or home).
+
+### Rebase onto main c9f6bbdf43 (2026-12-03 08:21 CST)
+A clean rebase after the 0.8.43 hold lifted: no conflicts, and `git diff --stat` against main is identical before and after
+(same files, same insertions and deletions). Only the diff's index lines changed, so the hash moved from b274d4f2c969 to 051c19e4898d.
+The reviewed content is unchanged; no new review round.
