@@ -62,6 +62,7 @@ function drivers(answers) {
   // eslint-disable-next-line no-new-func
   const successes = [];   // #3998: Settings' Ready ends on the gold box (acctShowSuccess)
   const api = new Function('document', 'fetch', 'paintAgyOption', 'frPaintKeyed', 'acctShowSuccess', 'frCheckRow', 'paintAccounts', `
+    const ACCOUNTS = [];   // kosmos#9809: the connected box reads the account the board's row names
     let AGY_INSTALLED = null; let AGY_OFFERED = null;
     ${PAGE.slice(at, end)}
     return { FR_AGY_SUB, ACCT_AGY_SUB, frReady: () => FR_AGY_READY };
@@ -230,6 +231,7 @@ test('#3874: a check that answers without `offered: false` confirms the offer (a
   const els = {};
   const el = (id) => (els[id] || (els[id] = stubEl(id)));
   const run = async (answer) => new Function('document', 'fetch', 'paintAgyOption', 'frPaintKeyed', 'acctShowSuccess', 'frCheckRow', 'paintAccounts', `
+    const ACCOUNTS = [];   // kosmos#9809: the connected box reads the account the board's row names
     let AGY_INSTALLED = null; let AGY_OFFERED = null;
     ${PAGE.slice(at, end)}
     return ACCT_AGY_SUB.start().then(() => AGY_OFFERED);
