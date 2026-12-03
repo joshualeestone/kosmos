@@ -206,7 +206,7 @@ function nudgeText(part) {
     + 'on a person (a decision, a meeting, an answer), kosmos report needs_you \'<your question>\', which Kosmos follows up and blocked never is'
     /* kosmos#9810 piece 4: a task waiting on the person is parked on THEM, where it shows in what is waiting on them and
        this nudge skips it (openParts leaves onHoldForPerson out). The flag existed and nothing an agent read named it. */
-    + (id ? ', and to park this task on them until they answer: kosmos task hold ' + id + ' ' + part.n + ' --for-you --because \'<what you need from them>\'' : '')
+    + (id ? '; when this task cannot go on until they decide or do something only they can, park it on them: kosmos task hold ' + id + ' ' + part.n + ' --for-you --because \'<what you need from them>\'' : '')
     /* #6683: an agent told to hold a task wrote "on hold" into its title, which nothing reads, and was nudged again;
        the held state it asked for exists. Named here, where an agent meets the nudge. */
     + (id ? '. Only if your person asked to hold this task: kosmos task hold ' + id + ' ' + part.n + ' (Kosmos then stops nudging you about it)' : '')
@@ -309,7 +309,7 @@ function sweepOnce(o) {
         const tries = ((entry && Number.isInteger(entry.tries)) ? entry.tries : 0) + 1;
         book.set(session, { nudgedAt: mayHaveReached ? now : null, tries, delivery: state, ...(seen.waiting ? { waited: seen.waiting } : {}) });
         if (mayHaveReached) sent.push(now);
-        if (mayHaveReached && owes) fr.laterSpend(o.laterBook, session, lo, now);
+        if (mayHaveReached && owes) { fr.laterSpend(o.laterBook, session, lo, now); if (typeof o.persistLater === 'function') { try { o.persistLater(); } catch { /* best-effort */ } } }
         results.push({ session, name: display, act: 'nudge', delivered, delivery: state, because: p.because, task: p.part.n, ...(owes ? { owedReply: true } : {}) });
         // Logged when it may have reached the pane, on the first try, and when given up on (firstreply-nudge's rule).
         if (mayHaveReached || tries === 1 || tries >= MAX_TRIES) say({ name: display, session, act: 'nudge', delivered, delivery: state, because: p.because + ' (task #' + p.part.n + ')' });
@@ -376,7 +376,7 @@ function prompterTick(o) {
         toAsk, next: o.outcome.next, roster: o.roster, projects: records, book: o.book, sent: o.sent,
         now: Number.isFinite(o.now) ? o.now : Date.now(), intervalMs: Number(setting.intervalMinutes) * 60 * 1000, limit,
         deliver: o.deliver, DELIVERY: o.DELIVERY, log: o.log, bound: o.bound,   // #5154 slice B: give-up -> board
-        owed: o.owed, laterBook: o.laterBook,   // kosmos#9810 piece 3
+        owed: o.owed, laterBook: o.laterBook, persistLater: o.persistLater,   // kosmos#9810 piece 3
       }).results;
     }
   } catch { /* never throws into the tick */ }

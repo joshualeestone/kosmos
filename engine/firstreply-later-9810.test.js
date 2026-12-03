@@ -38,16 +38,20 @@ const sweep = (roster, laterBook, rows, now = NOW, deliver = () => ({ state: DEL
 
 test('laterOwed: owes only for a placed person message newer than the agent\'s last reply', () => {
   const s = rosterOf('idle')[0].sessionName;
-  const owes = nudge.laterOwed({ messages: [person(at(60 * MIN)), agent(s, at(50 * MIN)), person(at(30 * MIN)), person(at(20 * MIN), 'and the deck')] });
+  const owes = nudge.laterOwed({ messages: [person(at(60 * MIN)), agent(s, at(50 * MIN)), person(at(30 * MIN)), person(at(20 * MIN), 'and the deck')] }, null, s);
   assert.equal(owes.state, 'owes');
-  assert.equal(owes.heardAt, at(30 * MIN), 'the oldest waiting message');
+  assert.equal(owes.heardAt, at(30 * MIN), 'the oldest waiting message is quoted');
+  assert.equal(owes.keyAt, at(20 * MIN), 'the newest is what the schedule runs from');
   assert.equal(owes.count, 2);
   assert.equal(owes.words, 'Can you send me the Q4 figures by Friday?');
-  assert.equal(nudge.laterOwed({ messages: [person(at(60 * MIN))] }).state, 'clear', 'first contact belongs to the one-time reminder');
-  assert.equal(nudge.laterOwed({ messages: [person(at(60 * MIN)), agent(s, at(50 * MIN))] }).state, 'clear', 'answered');
-  assert.equal(nudge.laterOwed({ messages: [agent(s, at(50 * MIN)), person(at(30 * MIN), 'x', { delivery: { state: 'could_not' } })] }).state, 'clear', 'never reached the pane');
-  assert.equal(nudge.laterOwed({ messages: [agent(s, at(50 * MIN)), person(at(30 * MIN), 'x', { wire: '1' })] }).state, 'clear', 'a menu answer');
-  assert.equal(nudge.laterOwed(null).state, 'unknown');
+  assert.equal(nudge.laterOwed({ messages: [person(at(60 * MIN))] }, null, s).state, 'clear', 'first contact belongs to the one-time reminder');
+  assert.equal(nudge.laterOwed({ messages: [person(at(60 * MIN)), agent(s, at(50 * MIN))] }, null, s).state, 'clear', 'answered');
+  assert.equal(nudge.laterOwed({ messages: [agent(s, at(50 * MIN)), person(at(30 * MIN), 'x', { delivery: { state: 'could_not' } })] }, null, s).state, 'clear', 'never reached the pane');
+  assert.equal(nudge.laterOwed({ messages: [agent(s, at(50 * MIN)), person(at(30 * MIN), 'x', { wire: '1' })] }, null, s).state, 'clear', 'a menu answer');
+  assert.equal(nudge.laterOwed(null, null, s).state, 'unknown');
+  // Round 1: one rule with kosmos reply --status (chat.dmOwes): by time, and only this agent's own rows are its reply.
+  assert.equal(nudge.laterOwed({ messages: [agent(s, at(50 * MIN)), person(at(30 * MIN)), agent('someone-else', at(20 * MIN))] }, null, s).state, 'owes', 'another agent\'s row is not this one\'s reply');
+  assert.equal(nudge.laterOwed({ messages: [agent(s, at(10 * MIN)), person(at(30 * MIN))] }, null, s).state, 'clear', 'a reply stored before an older message still answers it');
 });
 
 test('the reminder quotes the waiting message and its age, and says how to send and how to check', () => {
@@ -64,7 +68,7 @@ test('the reminder quotes the waiting message and its age, and says how to send 
   assert.doesNotMatch(sent[0], /\n/, 'one line');
 });
 
-test('schedule: not before 10 minutes, then an hour after, then four hours, then daily; a reply stops it', () => {
+test('schedule: not before 10 minutes, then an hour after, then four hours, then a day, then no more; a reply stops it', () => {
   const roster = rosterOf('idle'); const s = roster[0].sessionName;
   const heard = NOW - 5 * MIN;
   const rows = [person(at(60 * MIN)), agent(s, at(50 * MIN)), { ...person(new Date(heard).toISOString()) }];
@@ -77,9 +81,11 @@ test('schedule: not before 10 minutes, then an hour after, then four hours, then
   assert.equal(sweep(roster, book, rows, t + 3 * 60 * MIN).results.length, 0);
   t += 4 * 60 * MIN; assert.equal(sweep(roster, book, rows, t).results.length, 1, 'third four hours later');
   t += 24 * 60 * MIN; assert.equal(sweep(roster, book, rows, t).results.length, 1, 'then daily');
-  t += 24 * 60 * MIN; assert.equal(sweep(roster, book, rows, t).results.length, 1, 'still daily');
-  assert.equal(book.get(s).count, 5);
-  const answered = rows.concat([agent(s, new Date(t + MIN).toISOString())]);
+  assert.equal(book.get(s).count, nudge.LATER_MAX);
+  t += 24 * 60 * MIN; assert.equal(sweep(roster, book, rows, t).results.length, 0, 'four is the cap: a "thanks" is not a reminder a day for ever');
+  const again = rows.concat([person(new Date(t).toISOString(), 'any news?')]);
+  assert.equal(sweep(roster, book, again, t + 10 * MIN).results.length, 1, 'a new message from the person starts it again');
+  const answered = again.concat([agent(s, new Date(t + 11 * MIN).toISOString())]);
   assert.equal(sweep(roster, book, answered, t + 48 * 60 * MIN).results.length, 0, 'a reply newer than the message stops it');
   assert.equal(book.has(s), false, 'and the book forgets it');
 });
@@ -108,12 +114,52 @@ test('a try that reaches nothing is retried in five minutes; after the limit the
   assert.equal(sweep(roster, book, rows, NOW + 20 * MIN).results.length, 0, 'the next comes on schedule, not at once');
 });
 
-test('an automatic line is not called the person\'s message', () => {
+test('a line Kosmos sent automatically for the person is not waited on, and is not counted', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  assert.equal(nudge.laterOwed({ messages: [agent(s, at(60 * MIN)), person(at(30 * MIN), 'hello', { automatic: true })] }, null, s).state, 'clear', 'a restart\'s hello');
+  const lo = nudge.laterOwed({ messages: [agent(s, at(60 * MIN)), person(at(40 * MIN), 'hello', { automatic: true }), person(at(30 * MIN), 'real one')] }, null, s);
+  assert.equal(lo.state, 'owes'); assert.equal(lo.count, 1); assert.equal(lo.words, 'real one');
+});
+
+test('the reminder says how to stop it when the agent answers elsewhere, and a declared channel stops it', () => {
   const roster = rosterOf('idle'); const s = roster[0].sessionName;
   const sent = [];
-  sweep(roster, new Map(), [agent(s, at(60 * MIN)), person(at(30 * MIN), 'wake up', { automatic: true })], NOW, undefined, sent);
-  assert.match(sent[0], /a line was sent to you automatically for the person you work for 30 minutes ago/);
-  assert.doesNotMatch(sent[0], /the person you work for wrote/);
+  sweep(roster, new Map(), [agent(s, at(60 * MIN)), person(at(30 * MIN))], NOW, undefined, sent);
+  assert.match(sent[0], /Only if your instructions say to answer them somewhere else: answer there, then run kosmos reply-channel "<where>"/);
+  const rows = [agent(s, at(60 * MIN)), person(at(30 * MIN))];
+  assert.equal(nudge.owedNow(s, { env: {}, thread: () => ({ messages: rows }), paused: () => null, replyChannel: () => 'slack' }), null, 'declared');
+  assert.equal(nudge.owedNow(s, { env: {}, thread: () => ({ messages: rows }), paused: () => null, replyChannel: () => { throw new Error('x'); } }), null, 'unknown channel: say nothing');
+  assert.equal(nudge.owedNow(s, { env: { AGENT_WORKFORCE_FIRSTREPLY_NUDGE_OFF: '1' }, thread: () => ({ messages: rows }), paused: () => null, replyChannel: () => null }), null, 'first-reply brake');
+  assert.equal(nudge.owedNow(s, { env: {}, thread: () => ({ messages: rows }), paused: () => null, replyChannel: () => null }).state, 'owes', 'CONTROL');
+});
+
+test('the book is saved after a sweep that changed it and read back after a restart', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  const file = path.join(SANDBOX, 'book-' + Date.now() + '.json');
+  const book = new Map(); let saves = 0;
+  const rows = [agent(s, at(60 * MIN)), person(at(30 * MIN))];
+  const base = { roster, laterBook: book, now: NOW, thread: () => ({ messages: rows }), paused: () => null, replyChannel: () => null, DELIVERY,
+    deliver: () => ({ state: DELIVERY.PLACED }), persist: () => { saves += 1; nudge.saveLaterBook(book, file); } };
+  nudge.sweepLater(base);
+  assert.equal(saves, 1);
+  nudge.sweepLater({ ...base, now: NOW + MIN });
+  assert.equal(saves, 1, 'an unchanged book is not written');
+  const back = nudge.loadLaterBook(file);
+  assert.deepEqual(back.get(s), book.get(s));
+  assert.equal(nudge.sweepLater({ ...base, laterBook: back, now: NOW + 2 * MIN, persist: undefined }).results.length, 0, 'after a restart the reminder is not repeated');
+  assert.equal(nudge.sweepLater({ ...base, laterBook: new Map(), now: NOW + 2 * MIN, persist: undefined }).results.length, 1, 'CONTROL: an empty book would repeat it');
+  fs.writeFileSync(file, 'not json');
+  assert.equal(nudge.loadLaterBook(file).size, 0, 'unreadable starts empty');
+});
+
+test('a pane that keeps refusing is logged on the first try and at give-up, not on every try', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  const rows = [agent(s, at(60 * MIN)), person(at(30 * MIN))];
+  const book = new Map(); const logs = [];
+  const go = (now) => nudge.sweepLater({ roster, laterBook: book, now, thread: () => ({ messages: rows }), paused: () => null, replyChannel: () => null, DELIVERY,
+    deliver: () => ({ state: DELIVERY.COULD_NOT }), log: (r) => logs.push(r) });
+  go(NOW); go(NOW + 5 * MIN); go(NOW + 10 * MIN);
+  assert.equal(logs.length, 2, 'first try and give-up: ' + JSON.stringify(logs));
 });
 
 test('makeTick runs the later sweep with its book, and not under its own brake', () => {

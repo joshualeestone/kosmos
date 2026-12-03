@@ -287,23 +287,72 @@ const LATER_WORDS_CAP = 160;
 const LATER_SCHEDULE_MS = [10 * 60 * 1000, 60 * 60 * 1000, 4 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
 /* A try that reached nothing is tried again this much later; after MAX_TRIES in a row the slot is counted as spent. */
 const LATER_RETRY_MS = 5 * 60 * 1000;
+/* Round 1: at most this many reminders about one waiting message (10 minutes, 1 hour, 4 hours, a day after it). A new
+   message from the person starts the count again. Without a cap a person's "thanks" was a reminder a day for ever. */
+const LATER_MAX = 4;
 
-/* What the DIRECT thread owes after the agent's last row: { state: 'owes' | 'clear' | 'unknown', heardAt, words,
-   count, automatic, because }. The rows the agent wrote and the person's rows are read as firstContact reads them. */
-function laterOwed(thread, pause) {
+/* What the DIRECT thread owes: { state: 'owes' | 'clear' | 'unknown', heardAt (the oldest waiting message, quoted),
+   keyAt (the newest, which the schedule runs from, so a new message starts it again), words, count, because }.
+   Round 1 of the review: "owes" is chat.dmOwes, the rule `kosmos reply --status` and the page's "Nothing back yet." use
+   (by time, and only this agent's own rows count as its reply), so the reminder and the status can never disagree.
+   An agent that has never replied is the first-contact reminder's. Lines Kosmos sent automatically for the person (a
+   restart's hello, #8864) are not waited on here: this reminder repeats, and it must not teach an agent to answer them. */
+function laterOwed(thread, pause, agent) {
   if (!thread || !Array.isArray(thread.messages)) return { state: 'unknown', heardAt: null, because: 'the conversation could not be read' };
-  const stands = (m) => require('./chat').noticeStands(m, pause);
-  const rows = thread.messages.filter((m) => m && typeof m === 'object' && m.kind !== 'kosmos' && m.kind !== 'question'
-    && !(m.kosmos === true && !stands(m)));
-  let lastAgent = -1;
-  rows.forEach((m, i) => { if (typeof m.from === 'string' && m.from) lastAgent = i; });
-  if (lastAgent < 0) return { state: 'clear', heardAt: null, because: 'it has never answered; the first-contact reminder covers that' };
-  const waiting = rows.slice(lastAgent + 1).filter((m) => (m.from === undefined || m.from === null) && m.wire == null
-    && m.delivery && m.delivery.state === 'placed' && typeof m.at === 'string' && Number.isFinite(Date.parse(m.at)));
-  if (!waiting.length) return { state: 'clear', heardAt: null, because: 'nothing from the person is newer than its last reply' };
+  const chat = require('./chat');
+  const d = chat.dmOwes(thread.messages, agent, pause);
+  if (d.state === 'unknown') return { state: 'unknown', heardAt: null, because: d.because };
+  if (d.state !== 'owes') return { state: 'clear', heardAt: null, because: 'nothing from the person is newer than its last reply' };
+  if (!d.lastSentAt) return { state: 'clear', heardAt: null, because: 'it has never answered; the first-contact reminder covers that' };
+  const after = Date.parse(d.lastSentAt);
+  const t = (m) => Date.parse(m.at);
+  const waiting = thread.messages
+    .map((m, i) => ({ m, i }))
+    .filter(({ m }) => m && typeof m === 'object' && (m.from === undefined || m.from === null) && m.kind !== 'kosmos' && m.kind !== 'question'
+      && !(typeof m.wire === 'string' && m.wire) && m.automatic !== true && m.delivery && m.delivery.state === chat.DELIVERY.PLACED
+      && typeof m.at === 'string' && Number.isFinite(t(m)) && t(m) > after)
+    .sort((x, y) => t(x.m) - t(y.m) || x.i - y.i)
+    .map((x) => x.m);
+  if (!waiting.length) return { state: 'clear', heardAt: null, because: 'only lines Kosmos sent automatically are newer than its last reply' };
   const first = waiting[0];
-  return { state: 'owes', heardAt: first.at, words: require('./agentnudge').plainWords(first.text, LATER_WORDS_CAP), count: waiting.length,
-    ...(first.automatic === true ? { automatic: true } : {}), because: null };
+  return { state: 'owes', heardAt: first.at, keyAt: waiting[waiting.length - 1].at, words: require('./agentnudge').plainWords(first.text, LATER_WORDS_CAP),
+    count: waiting.length, because: null };
+}
+
+/* The one "does this agent owe a reply we may remind it of" read, for both the later reminder and the Prompter's nudge
+   (round 1: the nudge missed the reply-channel skip and the first-reply brake). null when it must not be said. */
+function owedNow(session, o = {}) {
+  const env = o.env || process.env;
+  if (env.AGENT_WORKFORCE_FIRSTREPLY_NUDGE_OFF === '1' || env.AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF === '1') return null;
+  let declared = null;
+  try { declared = (typeof o.replyChannel === 'function' ? o.replyChannel : (x) => require('./replychannel').forAgent(x))(session); }
+  catch { return null; }   // unknown where it answers: say nothing rather than something false
+  if (declared) return null;
+  let pz = null;
+  try { pz = (typeof o.paused === 'function' ? o.paused : pauseNow)(session); } catch { pz = null; }
+  if (pz && pz.paused === true) return null;
+  try { return laterOwed((typeof o.thread === 'function' ? o.thread : directThread)(session), pz, session); } catch { return null; }
+}
+
+/* The reminder book survives a board restart (every update), as replynudge.js's record does; in memory only, every
+   waiting message was reminded again on the first sweep after each update (round 1). An unreadable file starts empty. */
+function laterBookFile() { return require('path').join(require('./store').ROOT, 'owed-reply-book.json'); }
+function loadLaterBook(file = laterBookFile()) {
+  const book = new Map();
+  try {
+    const j = JSON.parse(require('fs').readFileSync(file, 'utf8'));
+    if (j && typeof j.book === 'object' && j.book && !Array.isArray(j.book)) {
+      for (const [k, v] of Object.entries(j.book)) if (v && typeof v === 'object' && typeof v.forAt === 'string') book.set(k, v);
+    }
+  } catch { /* none yet, or unreadable: start empty */ }
+  return book;
+}
+function saveLaterBook(book, file = laterBookFile()) {
+  try {
+    require('fs').mkdirSync(require('path').dirname(file), { recursive: true });
+    require('./store').saveFlushed(file, JSON.stringify({ book: Object.fromEntries(book) }));
+    return true;
+  } catch { return false; }
 }
 
 /* "12 minutes", "3 hours", "2 days": how long a message has waited, rounded down, never under a minute. */
@@ -318,19 +367,20 @@ function ageWords(ms) {
 function laterText(lo, now) {
   const age = ageWords(now - Date.parse(lo.heardAt));
   const more = lo.count > 1 ? ' (and ' + (lo.count - 1) + (lo.count === 2 ? ' more message' : ' more messages') + ' after it)' : '';
-  const opening = lo.automatic
-    ? 'Kosmos here, a reminder: a line was sent to you automatically for the person you work for ' + age + ' ago, and nothing you have sent since has reached them. It begins: "'
-    : 'Kosmos here, a reminder: the person you work for wrote to you ' + age + ' ago, and nothing you have sent since has reached them. Their message begins: "';
+  const opening = 'Kosmos here, a reminder: the person you work for wrote to you ' + age + ' ago, and nothing you have sent since has reached them. Their message begins: "';
   return opening + (lo.words || '(no text)') + '"' + more + '. Writing an answer here does not send it. To answer them, run: '
     + 'kosmos reply "<your answer>". To read what is waiting: kosmos inbox --unanswered. To see whether a reply reached them: kosmos reply --status. '
-    + 'If you cannot do what they ask yet, answer them saying so';
+    + 'If you cannot do what they ask yet, answer them saying so. '
+    + 'Only if your instructions say to answer them somewhere else: answer there, then run kosmos reply-channel "<where>" '
+    + '(it stops these reminders for good, so never run it just to quiet them)';
 }
 
 /* When the next reminder about the waiting message is due, from its book entry (or none yet). */
 function laterDue(lo, entry) {
-  const heard = Date.parse(lo.heardAt);
-  if (entry && Number.isFinite(entry.retryAt)) return entry.retryAt;
+  const heard = Date.parse(lo.keyAt || lo.heardAt);
   const k = entry && Number.isInteger(entry.count) ? entry.count : 0;
+  if (k >= LATER_MAX) return Infinity;   // round 1: the cap; a new message (a new keyAt) starts a fresh entry
+  if (entry && Number.isFinite(entry.retryAt)) return entry.retryAt;
   if (k === 0 || !entry || !Number.isFinite(entry.lastAt)) return heard + LATER_SCHEDULE_MS[0];
   return entry.lastAt + LATER_SCHEDULE_MS[Math.min(k, LATER_SCHEDULE_MS.length - 1)];
 }
@@ -340,14 +390,14 @@ function laterDue(lo, entry) {
    spends this reminder's slot (laterSpend), as a delivered reminder does. */
 function laterLine(lo, now) {
   const age = ageWords(now - Date.parse(lo.heardAt));
-  const who = lo.automatic ? 'a line sent to you automatically for the person you work for ' + age + ' ago' : 'the person you work for wrote to you ' + age + ' ago';
-  return ' Also, ' + who + ' and nothing you have sent since has reached them: writing an answer here does not send it, so run kosmos reply "<your answer>" (what is waiting: kosmos inbox --unanswered).';
+  return ' Also, the person you work for wrote to you ' + age + ' ago and nothing you have sent since has reached them: writing an answer here does not send it, so run kosmos reply "<your answer>" (what is waiting: kosmos inbox --unanswered).';
 }
 function laterSpend(book, session, lo, now) {
   if (!(book instanceof Map) || !session || !lo || lo.state !== 'owes') return;
   const prior = book.get(session);
-  const count = prior && prior.forAt === lo.heardAt && Number.isInteger(prior.count) ? prior.count : 0;
-  book.set(session, { forAt: lo.heardAt, count: count + 1, lastAt: now, tries: 0 });
+  const key = lo.keyAt || lo.heardAt;
+  const count = prior && prior.forAt === key && Number.isInteger(prior.count) ? prior.count : 0;
+  book.set(session, { forAt: key, count: count + 1, lastAt: now, tries: 0 });
 }
 
 /*
@@ -356,6 +406,7 @@ function laterSpend(book, session, lo, now) {
  */
 function sweepLater(o) {
   const results = [];
+  let changed = false;   // the book changed, so it is saved once after the sweep
   try {
     if (!o || !Array.isArray(o.roster)) return { results, skipped: 'roster unreadable' };
     const book = o.laterBook instanceof Map ? o.laterBook : new Map();
@@ -368,18 +419,14 @@ function sweepLater(o) {
       const session = card && card.sessionName;
       if (!session) continue;
       if (card.state !== 'idle' || require('./status').stateIsRemembered(card)) continue;
-      let pz = null;
-      try { pz = pauseFor(session); } catch { pz = null; }
-      if (pz && pz.paused === true) continue;
-      let lo = null;
-      try { lo = laterOwed(read(session), pz); } catch { lo = null; }
-      if (!lo || lo.state !== 'owes') { if (lo && lo.state === 'clear') book.delete(session); continue; }
+      // One read for this and the Prompter's nudge (owedNow): paused, a declared reply channel (kosmos#5805, it answers
+      // elsewhere, out of Kosmos's sight) or an unknown one give null, and nothing is said.
+      const lo = owedNow(session, { env: o.env || {}, paused: pauseFor, replyChannel: channelFor, thread: read });
+      if (!lo || lo.state !== 'owes') { if (lo && lo.state === 'clear' && book.delete(session)) changed = true; continue; }
       const prior = book.get(session);
-      const entry = prior && prior.forAt === lo.heardAt ? prior : null;   // a different oldest message starts afresh
+      const key = lo.keyAt || lo.heardAt;
+      const entry = prior && prior.forAt === key ? prior : null;   // a newer message from the person starts afresh
       if (now < laterDue(lo, entry)) continue;
-      let declared = null;
-      try { declared = channelFor(session); } catch { declared = null; }
-      if (declared) continue;   // kosmos#5805: it answers elsewhere, out of Kosmos's sight; the first-contact sweep logs it
       const display = card.name || session;
       let state = null; let held = false;
       try { const r = o.deliver(session, laterText(lo, now), o.roster); state = r && r.state; held = Boolean(r && r.held === true); }
@@ -388,20 +435,24 @@ function sweepLater(o) {
       const D = o.DELIVERY || {};
       const delivered = D.PLACED != null && state === D.PLACED;
       const mayHaveReached = delivered || (D.UNCONFIRMED != null && state === D.UNCONFIRMED);
-      const base = { forAt: lo.heardAt, count: entry ? entry.count || 0 : 0, lastAt: entry ? entry.lastAt : undefined };
+      const base = { forAt: key, count: entry ? entry.count || 0 : 0, lastAt: entry ? entry.lastAt : undefined };
+      const firstTry = !(entry && Number.isInteger(entry.tries) && entry.tries > 0);
       let next;
-      if (mayHaveReached) next = { forAt: lo.heardAt, count: base.count + 1, lastAt: now, tries: 0 };
+      if (mayHaveReached) next = { forAt: key, count: base.count + 1, lastAt: now, tries: 0 };
       else {
         const tries = (entry && Number.isInteger(entry.tries) ? entry.tries : 0) + 1;
-        next = tries >= MAX_TRIES ? { forAt: lo.heardAt, count: base.count + 1, lastAt: now, tries: 0 }   // the slot is spent; the next one comes on schedule
+        next = tries >= MAX_TRIES ? { forAt: key, count: base.count + 1, lastAt: now, tries: 0 }   // the slot is spent; the next one comes on schedule
           : { ...base, tries, retryAt: now + LATER_RETRY_MS };
       }
       book.set(session, next);
+      changed = true;
       const because = 'its person wrote ' + ageWords(now - Date.parse(lo.heardAt)) + ' ago and nothing it sent since has reached them (reminder ' + next.count + ')';
       results.push({ session, name: display, act: 'remind', delivered, delivery: state, because });
-      say({ name: display, session, act: 'remind', delivered, delivery: state, because });
+      // Logged as sweepOnce logs (round 1): when it may have reached the pane, on a slot's first try, and when a slot is given up.
+      if (mayHaveReached || firstTry || next.tries === 0) say({ name: display, session, act: 'remind', delivered, delivery: state, because });
     }
   } catch { /* never throws: a sweep is best-effort */ }
+  if (changed && typeof o.persist === 'function') { try { o.persist(); } catch { /* best-effort */ } }
   return { results };
 }
 
@@ -426,7 +477,7 @@ function makeTick(deps) {
       const out = sweepOnce(o);
       /* kosmos#9810: the later-message reminder, after the first-contact one, with its own book and its own brake. */
       if (deps.laterBook instanceof Map && (deps.env || process.env).AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF !== '1') {
-        out.later = sweepLater({ ...o, laterBook: deps.laterBook }).results;
+        out.later = sweepLater({ ...o, laterBook: deps.laterBook, persist: deps.persistLater }).results;
       }
       return out;
     } catch { return null; }
@@ -434,4 +485,4 @@ function makeTick(deps) {
 }
 
 module.exports = { plan, firstContact, directThread, sweepOnce, makeTick, nudgeEnabled, MIN_QUIET_MS, MAX_TRIES, NUDGE_TEXT, NUDGE_TEXT_AUTOMATIC,
-  laterOwed, laterText, laterDue, sweepLater, laterLine, laterSpend, ageWords, LATER_SCHEDULE_MS, LATER_WORDS_CAP, LATER_RETRY_MS };
+  laterOwed, laterText, laterDue, sweepLater, laterLine, laterSpend, owedNow, loadLaterBook, saveLaterBook, LATER_MAX, ageWords, LATER_SCHEDULE_MS, LATER_WORDS_CAP, LATER_RETRY_MS };
