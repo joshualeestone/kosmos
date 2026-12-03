@@ -33890,34 +33890,43 @@ async function paintAccounts(opts) {
   /* #9796: Check now on the Gemini subscription row. One request to Antigravity (POST /api/antigravity/check; the
      board remembers a yes, a "not on this computer", and that a check could not confirm). Every answer repaints
      (review 2: a check that cannot confirm takes the row's green away on the board, so the old row must not stay
-     green beside "Could not confirm", as the Claude Check now learned in #3997). The result is said on the row's
-     button as it is AFTER the repaint (this one is replaced, and other writers can repaint the list meanwhile)
-     and in the panel's status line; focus that the disabled or replaced button dropped goes to the new one. The
-     name a screen reader hears follows the words shown. */
+     green beside "Could not confirm", as the Claude Check now learned in #3997). The repaint is the in-place one
+     (review 4): no "Checking..." placeholder over the whole list, the status line left alone, and a failed read
+     keeps the list on screen. The result is said on the row's button as it is AFTER the repaint (the pressed one
+     is usually replaced) and in the panel's status line; focus the disabled or replaced button dropped goes to
+     the new one. The name a screen reader hears follows the words shown. */
   for (const btn of box.querySelectorAll('[data-agy-check]')) {
     const REST = 'Check now';
     const show = (b, text) => { b.textContent = text; b.setAttribute('aria-label', text === REST ? 'Check the Google subscription now' : text + ' (the Google subscription)'); };
     const say = (text) => { const m = document.getElementById('set-accounts-msg'); if (m) { acctCancelSay(); m.textContent = text; } };
+    let checking = false;
     btn.addEventListener('click', async () => {
-      if (btn.disabled) return;
+      if (checking || btn.disabled) return;
+      checking = true;
       btn.disabled = true; show(btn, 'Checking… up to a minute');
       let r = null;
       try { r = await (await fetch('/api/antigravity/check', { method: 'POST' })).json(); } catch { r = null; }
-      try { await paintAccounts(); } catch { /* the old row stays; what was learned is still said below */ }
+      /* Enabled again BEFORE the repaint: an in-place repaint waits while the list is busy, and this disabled
+         button is what made it busy. `checking` still refuses a second press until the result is shown. */
+      btn.disabled = false;
+      try { await paintAccounts({ followUp: 1 }); } catch { /* the list stays as it was; what was learned is still said below */ }
+      checking = false;
       const live = box.querySelector('[data-agy-check]') || (btn.isConnected ? btn : null);
       const refocus = (to) => { const a = document.activeElement; if (to && (!a || a === document.body || !a.isConnected)) to.focus(); };
       if (r && typeof r.signedIn === 'boolean') {
         say(r.signedIn ? 'Antigravity answered just now: the Google subscription is signed in.'
           : 'Antigravity is not on this computer any more, so Kosmos no longer lists the Google subscription. To set it up again, choose Add a provider, then Google Gemini.');
+        if (live && live === btn) show(btn, REST);   // the repaint did not replace it (it waited, or the read failed)
         refocus(live || document.getElementById('acct-add-open'));
         return;
       }
-      /* No answer either way (agy slow or offline, or signed out: it never says a plain no). */
+      /* No answer either way (agy slow or offline, or signed out: it never says a plain no). With no row on
+         screen to write on (another repaint is under way), the status line alone says it. */
       const why = (r && r.because ? frCap(r.because) + '. ' : '') + 'Try again, or press Sign in again.';
       say('Kosmos could not confirm the Google subscription just now. ' + why);
       if (!live) return;
       const restTitle = live.title;
-      live.disabled = false; show(live, 'Could not confirm'); live.title = why;
+      show(live, 'Could not confirm'); live.title = why;
       refocus(live);
       setTimeout(() => { if (live.isConnected && live.textContent === 'Could not confirm') { show(live, REST); live.title = restTitle; } }, 6000);
     });
@@ -39563,10 +39572,15 @@ let FR_AGY_READY = false;   // Gemini on a Google subscription confirmed signed 
 /* #9796 (Josh, on the mini, after signing in through Kosmos+): FR_AGY_READY is set only by the page that ran the
    sign-in, so every other page, and the same one after a reload, told him to go and sign in. The board's own account
    list says it too (its Gemini subscription row), and that is true on every page. */
-function agySignedInNow(list) {   // `list`: an account list the caller just read (first run's), asked as well
+function agySignedInNow(list, confirmedOnly) {   // `list`: an account list the caller just read (first run's), asked as well
   if (FR_AGY_READY) return true;
   const lists = [list, typeof CREATE_ACCOUNTS !== 'undefined' ? CREATE_ACCOUNTS : null, typeof ACCOUNTS !== 'undefined' ? ACCOUNTS : null];
-  return lists.some((l) => Array.isArray(l) && l.some((x) => x && x.authMode === 'antigravity' && x.connection && x.connection.state === 'connected'));
+  /* Review 4: a row whose last check could not confirm it is not "signed in" to anyone. And first run, which
+     answers with a gold "is ready" box, asks for a row Kosmos has seen answer (`confirmedOnly`: the green one);
+     the New agent form's hint only needs a sign-in on record. */
+  const ok = (x) => x && x.authMode === 'antigravity' && x.connection && x.connection.state === 'connected'
+    && !x.connection.lastCheckUnconfirmedAt && (!confirmedOnly || x.connection.badge === 'working');
+  return lists.some((l) => Array.isArray(l) && l.some(ok));
 }
 /* #3568: Windows signs in without a Terminal (the driver's win* steps). */
 const agyOnWindows = () => typeof onWindows === 'function' && onWindows();
@@ -40209,7 +40223,7 @@ async function frPaintKeyed(known) {
     const connected = mine.some((x) => x.connection && x.connection.state === 'connected');
     /* A key saved but not yet confirmed (the provider did not answer) is not "Connected",
        and must not offer Connect again either: a second paste would make a second account. */
-    const agyReady = provider === 'google' && agySignedInNow(list);   // #3568: Gemini on a Google subscription; #9796: from the board's list too, so a reload still knows
+    const agyReady = provider === 'google' && agySignedInNow(list, true);   // #3568: Gemini on a Google subscription; #9796: from the board's list too, so a reload still knows
     const saved = !connected && !agyReady && mine.some((x) => x.connection && x.connection.state === 'unknown');
     const name = provider === 'google' ? 'Gemini' : 'Grok';
     const on = connected || agyReady;
@@ -40246,7 +40260,7 @@ async function frPaintKeyed(known) {
   /* #3731: and GPT's Continue (#2134): a connected Gemini or Grok is a usable model provider, so
      the step offers Next rather than leaving "Skip connecting a model" as the only way on, unless
      Claude has already offered its own. */
-  const anyKeyed = agySignedInNow(list) || list.some((x) => (acctProvider(x) === 'google' || acctProvider(x) === 'xai') && x.connection && x.connection.state === 'connected');
+  const anyKeyed = agySignedInNow(list, true) || list.some((x) => (acctProvider(x) === 'google' || acctProvider(x) === 'xai') && x.connection && x.connection.state === 'connected');
   const claudeConnected = FR && FR.subscription && FR.subscription.state === 'connected';
   if (anyKeyed && !claudeConnected && FR_STEP === 5) frActions({ label: 'Next', go: () => frGo(frStepAfter(5)) }, null);
 }

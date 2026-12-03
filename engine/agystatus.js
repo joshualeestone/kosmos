@@ -166,7 +166,9 @@ function remember(r) {
     if (r.installed !== false && r.signedIn == null) {
       const was = lastKnown();
       if (was && was.signedIn === true) {
-        writeLast(file, { signedIn: true, at: was.at, unconfirmedAt: new Date().toISOString() });
+        /* Never dated before the yes it doubts (review 4): a clock stepped back in between would let the yes win. */
+        const t = Date.parse(was.at);
+        writeLast(file, { signedIn: true, at: was.at, unconfirmedAt: new Date(Math.max(Date.now(), Number.isFinite(t) ? t : 0)).toISOString() });
       }
     }
     return;
@@ -207,12 +209,14 @@ function connectionFor(last, now = Date.now()) {
   const at = last && last.signedIn === true ? Date.parse(last.at) : NaN;
   if (!Number.isFinite(at)) return { state: 'connected', checkedLive: false, badge: 'signed_in_unverified' };
   const age = now - at;
+  /* Review 2: a later check that could not confirm it outranks the yes (remember() keeps the note). Review 4: read
+     first and carried on every grey answer, so a days-old row whose check just failed still says so. */
+  const doubt = Date.parse(last.unconfirmedAt);
+  const doubted = Number.isFinite(doubt) && doubt >= at;
+  const grey = { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified', ...(doubted ? { lastCheckUnconfirmedAt: last.unconfirmedAt } : {}) };
   /* A record dated well after now (a clock set back) is not trusted as fresh; a few minutes' step back, as a
      clock sync makes, still is (review 2), and reads as "just now". */
-  if (age < -CLOCK_SLACK_MS || age > SEEN_FRESH_MS) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified' };
-  /* Review 2: a later check that could not confirm it outranks the yes (remember() keeps the note). */
-  const doubt = Date.parse(last.unconfirmedAt);
-  if (Number.isFinite(doubt) && doubt >= at) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified', lastCheckUnconfirmedAt: last.unconfirmedAt };
+  if (doubted || age < -CLOCK_SLACK_MS || age > SEEN_FRESH_MS) return grey;
   return { state: 'connected', checkedLive: true, checkedAt: last.at, badge: 'working', observedFrom: 'check', observedAgeMs: Math.max(0, age) };
 }
 /** Forget it (Remove on the account row): Kosmos stops listing it; agy's own sign-in is untouched. */

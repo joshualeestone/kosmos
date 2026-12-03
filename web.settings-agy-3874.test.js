@@ -208,7 +208,7 @@ test('#3874: people are pointed at Settings\' Add a provider for it, not the gui
   assert.doesNotMatch(conn, /Connect on Gemini/);
   assert.match(conn, /Grok and Gemini each take a subscription sign-in or a key, all in Settings,/);
   // 5: #4935 adds the team step's model note, the single create's own Antigravity hint word for word.
-  // 6: kosmos#9796, Check now's sentence when Antigravity is found signed out.
+  // 6: kosmos#9796, Check now's sentence when Antigravity is no longer on this computer.
   assert.equal((PAGE.match(/Add a provider, then Google Gemini\./g) || []).length, 6);
 });
 

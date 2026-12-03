@@ -129,7 +129,7 @@ function checkNow(answer, rowAfter = true, focusElsewhere = false) {
   const mk = () => ({ disabled: false, textContent: 'Check now', title: 'the cost', isConnected: true, attrs: {}, focused: false,
     setAttribute(k, v) { this.attrs[k] = v; }, focus() { this.focused = true; }, addEventListener(ev, fn) { this.click = fn; } });
   const btn = mk(); const fresh = mk(); const addOpen = mk(); const msg = { textContent: '' };
-  const calls = []; const timers = []; let painted = 0; let current = btn;
+  const calls = []; const timers = []; let painted = 0; let current = btn; const paintOpts = []; const disabledAtPaint = [];
   const fetchStub = async (url, init) => {
     calls.push([url, init && init.method]);
     if (answer === 'throw') throw new Error('offline');
@@ -140,9 +140,13 @@ function checkNow(answer, rowAfter = true, focusElsewhere = false) {
   // eslint-disable-next-line no-new-func
   new Function('box', 'fetch', 'paintAccounts', 'frCap', 'setTimeout', 'document', 'acctCancelSay', PAGE.slice(at, end))(
     { querySelectorAll: () => [btn], querySelector: () => current },
-    fetchStub, async () => { painted += 1; btn.isConnected = false; current = rowAfter ? fresh : null; },
+    fetchStub, async (opts) => {
+      painted += 1; paintOpts.push(opts); disabledAtPaint.push(btn.disabled);
+      if (rowAfter === 'same') return;                       // the in-place repaint waited, or its read failed: the old row stays
+      btn.isConnected = false; current = rowAfter ? fresh : null;
+    },
     (t) => t.charAt(0).toUpperCase() + t.slice(1), (fn) => { timers.push(fn); }, doc, () => {});
-  return { btn, fresh, addOpen, msg, calls, timers, painted: () => painted };
+  return { btn, fresh, addOpen, msg, calls, timers, painted: () => painted, paintOpts, disabledAtPaint };
 }
 
 test('kosmos#9796: Check now asks the board for one check, repaints on a yes, says so and puts dropped focus on the row\'s new button', async () => {
@@ -154,6 +158,10 @@ test('kosmos#9796: Check now asks the board for one check, repaints on a yes, sa
   await done;
   assert.deepEqual(f.calls, [['/api/antigravity/check', 'POST']]);
   assert.equal(f.painted(), 1, 'the row was not painted again after a yes');
+  // Review 4: the in-place repaint (no "Checking..." over the whole list), and the button enabled before it, since
+  // an in-place repaint waits while the list is busy and a disabled Check now is what makes it busy.
+  assert.deepEqual(f.paintOpts, [{ followUp: 1 }]);
+  assert.deepEqual(f.disabledAtPaint, [false], 'the repaint was asked for while this button still held the list busy');
   assert.equal(f.msg.textContent, 'Antigravity answered just now: the Google subscription is signed in.');
   assert.equal(f.fresh.focused, true, 'focus was left on a button the repaint removed');
   // Focus the person moved elsewhere meanwhile is theirs: it is not taken back.
@@ -191,6 +199,28 @@ test('kosmos#9796 review 2: a check that could not confirm repaints too (the boa
   }
 });
 
+test('kosmos#9796 review 4: when the repaint leaves the old row (it waited, or its read failed) the pressed button gets its words back; with no row at all the status line alone speaks', async () => {
+  const same = checkNow({ installed: true, signedIn: true }, 'same');
+  await same.btn.click();
+  assert.equal(same.btn.textContent, 'Check now', 'the button was left saying "Checking" for good');
+  assert.equal(same.btn.disabled, false);
+  assert.equal(same.btn.focused, true);
+  const sameFail = checkNow({ installed: true, signedIn: null }, 'same');
+  await sameFail.btn.click();
+  assert.equal(sameFail.btn.textContent, 'Could not confirm');
+  // A second press while the first is still out is refused, even though the button is enabled for the repaint.
+  const twice = checkNow({ installed: true, signedIn: true }, 'same');
+  const first = twice.btn.click(); const second = twice.btn.click();
+  await first; await second;
+  assert.equal(twice.calls.length, 1, 'two presses sent two requests');
+  // No row on screen afterwards (another repaint is under way): nothing to write on, so only the status line says it.
+  const gone = checkNow({ installed: true, signedIn: null }, false);
+  await gone.btn.click();
+  assert.match(gone.msg.textContent, /^Kosmos could not confirm the Google subscription just now\. /);
+  assert.equal(gone.timers.length, 0, 'a restore was scheduled for a button that is not there');
+  assert.equal(gone.fresh.textContent, 'Check now');
+});
+
 test('kosmos#9796: a Check now in flight holds off the list\'s follow-up reads, which would replace its button', () => {
   // eslint-disable-next-line no-new-func
   const busy = new Function(grab('function acctListBusy(').split('\n')[0] + '\nreturn acctListBusy;')();
@@ -202,11 +232,11 @@ test('kosmos#9796: a Check now in flight holds off the list\'s follow-up reads, 
 });
 
 /* The create form's "sign in first" hint (Josh, on the mini: told to sign in after he had). */
-function signedInNow(ready, createAccounts, accounts, list) {
-  const at = PAGE.indexOf('function agySignedInNow(list) {');
+function signedInNow(ready, createAccounts, accounts, list, confirmedOnly) {
+  const at = PAGE.indexOf('function agySignedInNow(list, confirmedOnly) {');
   assert.notEqual(at, -1, 'agySignedInNow is gone from the page');
   // eslint-disable-next-line no-new-func
-  return new Function('FR_AGY_READY', 'CREATE_ACCOUNTS', 'ACCOUNTS', 'LIST', PAGE.slice(at, PAGE.indexOf('\n}', at) + 2) + '\nreturn agySignedInNow(LIST);')(ready, createAccounts, accounts, list);
+  return new Function('FR_AGY_READY', 'CREATE_ACCOUNTS', 'ACCOUNTS', 'LIST', 'STRICT', PAGE.slice(at, PAGE.indexOf('\n}', at) + 2) + '\nreturn agySignedInNow(LIST, STRICT);')(ready, createAccounts, accounts, list, confirmedOnly);
 }
 
 test('kosmos#9796: a page that did not run the sign-in still knows Gemini is signed in, from the board\'s own list', () => {
@@ -216,10 +246,17 @@ test('kosmos#9796: a page that did not run the sign-in still knows Gemini is sig
   assert.equal(signedInNow(false, [], [SUB]), true, 'the Settings list has the row');
   assert.equal(signedInNow(true, [], []), true, 'the page that ran the sign-in still knows');
   assert.equal(signedInNow(false, [{ ...SUB, connection: { state: 'none' } }], []), false, 'a row that is not connected does not count');
+  // Review 4: a row whose last check could not confirm it is not "signed in", so the hint comes back.
+  assert.equal(signedInNow(false, [{ ...SUB, connection: { state: 'connected', badge: 'signed_in_unverified', lastCheckUnconfirmedAt: '2026-12-03T14:00:00.000Z' } }], []), false);
+  // First run answers with a gold "is ready" box, so it asks for a row Kosmos has seen answer (green), nothing less.
+  const green = { ...SUB, connection: { state: 'connected', badge: 'working' } };
+  assert.equal(signedInNow(false, [], [], [SUB], true), false, 'first run called an unconfirmed row ready');
+  assert.equal(signedInNow(false, [], [], [green], true), true);
+  assert.equal(signedInNow(true, [], [], [], true), true, 'the page that just ran the sign-in is ready');
   // Review 2: first run asks it with the list it just read, so a reloaded first run still shows Gemini connected.
   assert.equal(signedInNow(false, [], [], [SUB]), true, 'a list the caller hands over is not asked');
-  assert.match(PAGE, /const agyReady = provider === 'google' && agySignedInNow\(list\);/);
-  assert.match(PAGE, /const anyKeyed = agySignedInNow\(list\) \|\| /);
+  assert.match(PAGE, /const agyReady = provider === 'google' && agySignedInNow\(list, true\);/);
+  assert.match(PAGE, /const anyKeyed = agySignedInNow\(list, true\) \|\| /);
   // Both hints ask it, so neither tells a signed-in person to go and sign in.
   const asks = PAGE.match(/pv === 'antigravity' && !agySignedInNow\(\)/g) || [];
   assert.equal(asks.length, 2, 'the single create and the team create both ask the board-wide answer');
