@@ -392,4 +392,36 @@ function textOf(rawName, r, opts) {
   return lines.join('\n') + '\n';
 }
 
-module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, placeOf };
+/* kosmos#9761 piece 6: what a folder just made a project already is, for the create answer. Under the same rule as
+   find (#2125): on a Mac nothing in a privacy-prompted place, or reached through a link into one, is opened, so the
+   board never raises a prompt of its own; it says it did not look instead. Never throws. */
+function detectForCreate(dir, opts) {
+  const o = opts || {};
+  const platform = o.platform || process.platform;
+  const home = o.home || os.homedir();
+  const prot = protectedDirs(home, platform);
+  try {
+    if (typeof dir !== 'string' || !dir) return { detected: null, notOpened: false };
+    const place = placeOf(dir, prot);
+    if (place && place.protected) return { detected: null, notOpened: true };
+    return { detected: projectfolder.detect(dir, { refuse: (p) => leadsProtected(p, prot) }), notOpened: false };
+  } catch { return { detected: null, notOpened: false }; }
+}
+
+/* The lines the create answer shows, written once for both CLIs. Display only, and carried in one JSON string the
+   Mac CLI reads with sed, so it holds no double quote or backslash (a remote URL with one shows it as '), and its
+   lines are joined by \n. Empty when there is nothing to say (a new, empty folder). */
+function createNote(r) {
+  const lines = [];
+  const d = r && r.detected;
+  if (r && r.notOpened) lines.push('Kosmos did not look inside this folder: macOS asks before an app reads it. Agents working there still can.');
+  else if (d && (d.git || (d.packageManagers && d.packageManagers.length) || (d.agentSetup && d.agentSetup.length))) {
+    if (d.git || (d.packageManagers && d.packageManagers.length)) lines.push('Found in this folder: ' + projectfolder.describe({ ...d, agentSetup: [] }) + '.');
+    if (d.agentSetup && d.agentSetup.length) {
+      lines.push(`This folder has its own agent setup (${d.agentSetup.join(', ')}). Agents here should work with that setup, not replace it.`);
+    }
+  }
+  return lines.map((l) => l.replace(/["\\]/g, "'").replace(/[\u0000-\u001f\u007f]/g, ' ')).join('\n');
+}
+
+module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, placeOf, detectForCreate, createNote };

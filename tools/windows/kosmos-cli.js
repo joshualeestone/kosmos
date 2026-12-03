@@ -2999,6 +2999,8 @@ async function projectCreate(ctx, args) {
   const id = r.json && (r.json.id || (r.json.project && r.json.project.id));
   if (id) {
     ctx.out('Created project "' + name + '" (id: ' + id + '). It\'s on your board now.');
+    // kosmos#9761: what the folder already is, in the board's words (the same lines the Mac CLI prints). An older board sends none.
+    if (typeof r.json.detectedNote === 'string' && r.json.detectedNote) for (const line of r.json.detectedNote.split('\n')) ctx.out(line);
     // kosmos#8236: an older board ignores the field, so the answer says whether it took.
     if (test) ctx.out(r.json.project && r.json.project.testOnly === true ? 'It is a test project: its agents do only what they are asked.'
       : 'This Kosmos did not make it a test project (it may be older than --test). Update it, then run: kosmos project test ' + id + ' on');
