@@ -2,8 +2,7 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#9745 (Josh 12-02: pushes arrive but the Kosmos icon shows no red number): every answer of the REAL
- * GET /api/phone/notice carries the app icon's number, the Dock's (counts.waiting), as the last /api/status read worked
- * it out WHEN THE PHONE ASKS, so the phone's notification extension sets the icon while the app is closed. The number
+ * GET /api/phone/notice carries the app icon's number, the Dock's (counts.waiting), worked out when the phone asks, so the phone's notification extension sets the icon while the app is closed. The number
  * must count the event that sent the push: an agent idle at one status read and needing the person when the phone asks
  * gives one more than that read. CONTROL: the earlier read's number, which a remembered reading would have answered,
  * differs, so the arm can fail. Unit arms for engine/phonenotice.js badgeOf: off (null -> 0) and bad values.
@@ -70,6 +69,25 @@ test('#9745 the notice answer counts the event that sent the push, words or none
   const none = await get('/api/phone/notice?id=' + encodeURIComponent('report:2026-12-02T00:00:00.000Z:nobody'));
   assert.equal(none.status, 404, 'no words for that id');
   assert.equal(none.json.badge, w0 + 1, 'a notice with no words still gives the icon its number');
+});
+
+test('#9745 count switched off gives 0; a garbage id and a sibling read get no number', async (t) => {
+  const id = 'report:2026-12-02T00:00:00.000Z:nobody';
+  const post = (p, body) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  t.after(async () => { await post('/api/settings', { waitingBadge: true }); });
+  const on = await get('/api/phone/notice?id=' + encodeURIComponent(id));
+  assert.ok(Number.isInteger(on.json.badge), 'CONTROL: with the count on, a parseable id gets a number: ' + JSON.stringify(on.json));
+  assert.equal((await post('/api/settings', { waitingBadge: false })).status, 200);
+  assert.equal((await get('/api/status')).json.counts.waiting, null, 'the switch did not turn the count off');
+  assert.equal((await get('/api/phone/notice?id=' + encodeURIComponent(id))).json.badge, 0, 'off: 0, the icon clears');
+  await post('/api/settings', { waitingBadge: true });
+
+  const garbage = await get('/api/phone/notice?id=not-an-id');
+  assert.equal(garbage.status, 404);
+  assert.equal(Object.prototype.hasOwnProperty.call(garbage.json, 'badge'), false, 'a garbage id costs no count and gets none');
+  const res = await fetch(base + '/api/phone/notice?id=' + encodeURIComponent(id), { headers: { 'sec-fetch-site': 'same-site' } });
+  const sib = await res.json().catch(() => null);
+  assert.equal(sib && Object.prototype.hasOwnProperty.call(sib, 'badge'), false, 'a sibling read gets no number: ' + JSON.stringify(sib));
 });
 
 test('#9745 badgeOf: whole numbers pass, off is 0, anything else is none', () => {
