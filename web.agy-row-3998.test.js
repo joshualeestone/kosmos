@@ -102,6 +102,14 @@ test('kosmos#9796: a check that is days old is the muted "Signed in" with when i
   assert.doesNotMatch(html, /acct-connected|acct-unverified|Not confirmed since/);
 });
 
+test('kosmos#9796 review 3: after a check that could not confirm, the grey row says that first, not "signed in the last time Kosmos checked"', () => {
+  const html = agyRow({ ...SUB, connection: { state: 'connected', badge: 'signed_in_unverified', checkedAt: '2026-12-01T18:00:00.000Z', lastCheckUnconfirmedAt: '2026-12-03T14:00:00.000Z' } });
+  assert.match(html, /<span class="acct-unknown" title="The last check, [^"]*2026[^"]*, could not confirm this sign-in\. Kosmos last confirmed it [^"]*\. Press Check now/);
+  assert.doesNotMatch(html, /was signed in to Google the last time Kosmos checked/);
+  // CONTROL: without that note the old sentence stands.
+  assert.match(agyRow({ ...SUB, connection: { state: 'connected', badge: 'signed_in_unverified', checkedAt: '2026-12-01T18:00:00.000Z' } }), /was signed in to Google the last time Kosmos checked/);
+});
+
 test('kosmos#9796: every state of the row has Check now beside Sign in again and Remove', () => {
   for (const c of [{ state: 'connected', badge: 'working', observedAgeMs: 1000 }, { state: 'connected', badge: 'signed_in_unverified' }]) {
     const html = agyRow({ ...SUB, connection: c });

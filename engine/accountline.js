@@ -45,6 +45,10 @@ function accountState(a, now = Date.now()) {
   /* #9796: Gemini on the Google subscription was confirmed when it was last checked (checkedAt); "not yet confirmed"
      would be false of it. Only that row carries checkedAt with this badge. */
   if (c.badge === 'signed_in_unverified' && a.authMode === 'antigravity' && Number.isFinite(Date.parse(c.checkedAt))) {
+    if (c.lastCheckUnconfirmedAt) {   // review 3: the newest fact first
+      return 'last confirmed on ' + new Date(c.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        + '; a later check could not confirm it. The person can press Check now, or Sign in again, in Settings > AI Models';
+    }
     return 'signed in when Kosmos last checked, on ' + new Date(c.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
       + '; not confirmed since. The person can press Check now in Settings > AI Models';
   }

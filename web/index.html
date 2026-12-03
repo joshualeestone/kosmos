@@ -32817,7 +32817,12 @@ async function paintAccounts(opts) {
         agyPill = '<span class="acct-connected" title="' + esc(why) + '"><span class="dot" aria-hidden="true"></span>Signed in' + (ago ? ' · confirmed ' + esc(ago) : '') + '<span class="vh"> (' + esc(why) + ')</span></span>';
       } else {
         const when = c.checkedAt ? ' Kosmos last confirmed it ' + new Date(c.checkedAt).toLocaleString() + '.' : '';
-        const why = 'Antigravity was signed in to Google the last time Kosmos checked.' + when + ' Press Check now to ask it again; it uses one short request on your Google subscription.';
+        /* Review 3: after a check that could not confirm it, say THAT first; "signed in the last time Kosmos
+           checked" would be false of the last check. */
+        const why = (c.lastCheckUnconfirmedAt
+          ? 'The last check, ' + new Date(c.lastCheckUnconfirmedAt).toLocaleString() + ', could not confirm this sign-in.' + when
+          : 'Antigravity was signed in to Google the last time Kosmos checked.' + when)
+          + ' Press Check now to ask it again; it uses one short request on your Google subscription.';
         agyPill = '<span class="acct-unknown" title="' + esc(why) + '"><span class="dot" aria-hidden="true"></span>Signed in<span class="vh"> (' + esc(why) + ')</span></span>';
       }
       return '<div class="acct-box" data-agy-row="1"><div class="acct-box-top"><div class="acct-who"><b>' + esc(a.email || 'Google subscription') + '</b>'

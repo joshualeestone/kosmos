@@ -166,7 +166,7 @@ function remember(r) {
     if (r.installed !== false && r.signedIn == null) {
       const was = lastKnown();
       if (was && was.signedIn === true) {
-        try { fs.writeFileSync(file, JSON.stringify({ signedIn: true, at: was.at, unconfirmedAt: new Date().toISOString() }), { mode: 0o600 }); } catch { /* best effort */ }
+        writeLast(file, { signedIn: true, at: was.at, unconfirmedAt: new Date().toISOString() });
       }
     }
     return;
@@ -175,7 +175,18 @@ function remember(r) {
   /* #6176 slice 4: any confident answer starts the usage reading afresh, deliberately, same account or not: it may be a
      new Google account, and it is what lets a stopped reading resume. Only explicit checks and sign-ins get here. */
   try { require('./agyusage').clear(); } catch { /* none */ }
-  try { fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 }); fs.writeFileSync(file, JSON.stringify(rec), { mode: 0o600 }); } catch { /* best effort */ }
+  writeLast(file, rec);
+}
+/* The record is written whole or not at all (#9796 review 3): a list read between a truncate and a write found no
+   record and dropped the Gemini row for that answer, and there are two writers now. The temp file is made 0600, the
+   mode the rename then carries (a rename keeps the temp's mode, not the old file's). Best effort, as before. */
+function writeLast(file, rec) {
+  const tmp = file + '.' + process.pid + '.tmp';
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch { try { fs.rmSync(tmp, { force: true }); } catch { /* none */ } }
 }
 /** { signedIn, at } from the last confident answer, or null if there has been none. */
 function lastKnown() {
@@ -201,7 +212,7 @@ function connectionFor(last, now = Date.now()) {
   if (age < -CLOCK_SLACK_MS || age > SEEN_FRESH_MS) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified' };
   /* Review 2: a later check that could not confirm it outranks the yes (remember() keeps the note). */
   const doubt = Date.parse(last.unconfirmedAt);
-  if (Number.isFinite(doubt) && doubt >= at) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified' };
+  if (Number.isFinite(doubt) && doubt >= at) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified', lastCheckUnconfirmedAt: last.unconfirmedAt };
   return { state: 'connected', checkedLive: true, checkedAt: last.at, badge: 'working', observedFrom: 'check', observedAgeMs: Math.max(0, age) };
 }
 /** Forget it (Remove on the account row): Kosmos stops listing it; agy's own sign-in is untouched. */
