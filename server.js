@@ -30066,6 +30066,14 @@ const server = http.createServer(async (req, res) => {
         summary = (summary ? summary + ' ' : '') + 'This mark sent no file, so the file the task named before is withdrawn.'
           + ' To keep it, mark it again with --file and its path.';   // review 3: no claim of who was told
       }
+      /* kosmos#9803 review 5: a mark that replaced a file set aside the check reports made before it (nothing says which
+         file they were made against), so the agent is told here rather than at its next mark. */
+      const stamped = out.stampedReports && Number.isInteger(out.stampedReports.count) && out.stampedReports.count > 0 ? out.stampedReports : null;
+      if (!viaScreen && body.clear !== true && stamped) {
+        summary = (summary ? summary + ' ' : '') + (stamped.count === 1 ? 'The check report' : 'The ' + stamped.count + ' check reports') + ' made before '
+          + (typeof stamped.name === 'string' && stamped.name ? stamped.name : 'the file') + ' was replaced no longer ' + (stamped.count === 1 ? 'counts' : 'count')
+          + ' met: report ' + (stamped.count === 1 ? 'it' : 'each one') + ' again against the new file with kosmos task check.';
+      }
       // #6254: an agent marking a task BUILT means work is waiting for the person's check -> a `ready`
       // buzz (push-only, Liu Kang's ruling: never email). Not when the person marks it from the screen
       // (viaScreen, by === null), not on a clear, and only when the mark actually changed. Never the

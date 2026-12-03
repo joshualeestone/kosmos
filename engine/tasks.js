@@ -1221,6 +1221,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let unmetSaid = false;   // #8464: every check reported, some not met
   let replacedSaid = '';   // kosmos#9803: reports made before a file was replaced (or by this mark), the file's name
   let replacingNow = false;   // kosmos#9803 review 2: this mark is the one replacing it (its file is not stored yet)
+  let stampedNow = null;   // kosmos#9803 review 5: { count, name } of the reports this mark set aside, for the reply
   let replacedNow = null;
   let sentNow = null;   // kosmos#9105: the names of the files this mark sent (null: it sent none)
   let replacedAll = [];   // kosmos#9105: every file this mark replaced or withdrew, each with its name
@@ -1476,20 +1477,22 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       const firstReplaced = events.find((x) => x.kind === 'replaced');
       /* Review 4: every report not already stamped is stamped. Nothing stored says which file a report was made against:
          when it was made the stored file was the old one, whether the agent was looking at it or at the new one, so a
-         time rule (tried in review 3) showed met against a file nobody checked. The rules give the order that costs one
-         command: mark the changed file with a note, then report the checks (engine/defaults.js, taskguide.js). */
+         time rule (tried in review 3) showed met against a file nobody checked. The task guide (taskguide.js) gives the
+         order that costs one command: mark the changed file with a note, then report the checks; the doctrine block
+         (defaults.js) does not, so the reply to this mark says how many reports were set aside (server.js). */
       const staleReport = (r) => !!r && typeof r === 'object' && !replacedMark(r.replaced);
       const replacedShown = typeof firstReplaced === 'object' && firstReplaced && typeof firstReplaced.name === 'string' && firstReplaced.name ? plainName(firstReplaced.name) : 'the file';
       /* kosmos#9803 review 1: the mark that replaces a file is the one whose checks lose their evidence, so it needs what
          any mark with checks not counted met needs (the note rule above ran on the task before this mark): a note, or
          the person. */
       if (firstReplaced && !isPerson && !saidSomething && (Array.isArray(t.doneWhenResults) ? t.doneWhenResults : []).some((r) => staleReport(r) && r.met === true)) {
-        unsaid = (checkCounts(t) || { total: 0 }).total; replacedSaid = replacedShown;
+        unsaid = (Array.isArray(t.doneWhenResults) ? t.doneWhenResults : []).filter((r) => staleReport(r) && r.met === true).length; replacedSaid = replacedShown;   // review 5: the reports it is about
         replacingNow = true;
         throw NO_WRITE;
       }
       if (firstReplaced && Array.isArray(changed.doneWhenResults) && changed.doneWhenResults.some(staleReport)) {
         const mark = { name: typeof firstReplaced.name === 'string' ? firstReplaced.name : '', at: stamp };
+        stampedNow = { count: changed.doneWhenResults.filter(staleReport).length, name: replacedShown };
         changed.doneWhenResults = changed.doneWhenResults.map((r) => (staleReport(r) ? { ...r, replaced: mark } : r));
       }
       return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
@@ -1502,10 +1505,17 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   /* Review 2: reporting the checks before this mark cannot help (the new file is not stored yet, so the mark would
      stamp the fresh reports again), so this mark is asked for a note, and the checks for after it. */
   if (unsaid && replacedSaid && replacingNow) {
-    return { ok: false, needsNote: true, because: 'this mark replaces ' + replacedSaid + ', and ' + (unsaid === 1 ? 'the done-when check was' : 'the done-when checks were')
-      + ' reported against the old file, so mark it built with a note saying how ' + (unsaid === 1 ? 'it goes' : 'each goes') + ' on the new file'
-      + " (kosmos task built " + projectId + ' ' + n + " --file <file> '<how each check went>'), then report " + (unsaid === 1 ? 'it' : 'each one')
+    return { ok: false, needsNote: true, because: 'this mark replaces ' + replacedSaid + ', and ' + (unsaid === 1 ? 'a done-when check was' : unsaid + ' done-when checks were')
+      + ' reported met against the old file, so mark it built with a note saying how ' + (unsaid === 1 ? 'it goes' : 'each goes') + ' on the new file'
+      + " (the same command, with the same --file arguments and a note: kosmos task built " + projectId + ' ' + n + " --file <file> '<how each check went>'), then report " + (unsaid === 1 ? 'it' : 'each one')
       + ' again with kosmos task check' };
+  }
+  /* Review 5: a mark that sends files may replace the file again, and a report made before it would be set aside, so
+     the note comes first there; reporting first is the way only for a mark that sends no file. */
+  if (unsaid && replacedSaid && sentFiles) {
+    return { ok: false, needsNote: true, because: 'a done-when check on this task was reported before ' + replacedSaid + ' was replaced, and this mark sends files,'
+      + ' so mark it built with a note saying how ' + (unsaid === 1 ? 'it' : 'each') + ' went (the same command, with a note), then report '
+      + (unsaid === 1 ? 'it' : 'each one') + ' again with kosmos task check' };
   }
   if (unsaid && replacedSaid) {
     return { ok: false, needsNote: true, because: 'a done-when check on this task was reported before ' + replacedSaid + ' was replaced, so report '
@@ -1525,7 +1535,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   // kosmos#8934 review 5: a correction of only the wait writes no second "marked it built" line; the row shows the wait.
   if (!waitsOnly) taskchat.record(projectId, changed.number, { kind: 'built', by: who, ...(isPerson ? { person: true } : {}), ...(said ? { note: said } : {}) });
   /* kosmos#8307: `replaced` only when this mark replaced a file, so the notice can say so and reach its checkers. */
-  return { ok: true, task: changed, changed: true, ...(replacedNow ? { replaced: replacedNow } : {}), ...(replacedAll.length ? { replacedFiles: replacedAll } : {}), ...(sentNow ? { sentFiles: sentNow.map((x) => x.name), sentPrints: sentNow } : {}), ...(waitsOnly ? { waitsOnly: true } : {}) };
+  return { ok: true, task: changed, changed: true, ...(stampedNow && stampedNow.count ? { stampedReports: stampedNow } : {}), ...(replacedNow ? { replaced: replacedNow } : {}), ...(replacedAll.length ? { replacedFiles: replacedAll } : {}), ...(sentNow ? { sentFiles: sentNow.map((x) => x.name), sentPrints: sentNow } : {}), ...(waitsOnly ? { waitsOnly: true } : {}) };
 }
 
 /** Take the built mark off (the work turned out not to be done). A task with no mark records nothing. */

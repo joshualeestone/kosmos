@@ -87,6 +87,7 @@ test('a second replacement keeps the first mark', () => {
   ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A), note: 'one' }));
   ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B), note: 'two' }));
   const first = results(id, n)[0].replaced.at;
+  const before = Date.now(); while (Date.now() <= before + 2) { /* review 5: a re-stamp would carry a later time */ }
   ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A), note: 'three' }));
   assert.equal(results(id, n)[0].replaced.at, first);
 });
@@ -99,7 +100,7 @@ test('review 1: the mark that replaces a file needs a note when checks were met,
   const bare = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B) });
   assert.equal(bare.ok, false);
   assert.equal(bare.needsNote, true);
-  assert.match(bare.because, /this mark replaces 'report\.md', and the done-when checks were reported against the old file, so mark it built with a note/);
+  assert.match(bare.because, /this mark replaces 'report\.md', and 2 done-when checks were reported met against the old file, so mark it built with a note.*the same --file arguments/);
   assert.doesNotMatch(bare.because, /not met/);
   assert.equal(task(id, n).builtFingerprint, A, 'nothing was written');
   // Review 2: following the advice works; re-reporting first would not (the mark stamps the fresh reports again).
@@ -173,4 +174,29 @@ test('review 3: a file name is quoted plainly in the refusal, never raw', () => 
   assert.equal(bare.ok, false);
   assert.doesNotMatch(bare.because, /["\u202e]/);
   assert.match(bare.because, /this mark replaces 'report  final \.md'/);
+});
+
+test('review 5: a replacing mark says how many reports it set aside; a mark that replaces nothing says none', () => {
+  const { id, n } = fresh();
+  tasks.setCheckResult(id, n, 1, true, 'read it through', { by: 'mara' });
+  tasks.setCheckResult(id, n, 2, false, 'a total is off', { by: 'mara' });
+  const first = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A), note: 'first cut' });
+  ok(first);
+  assert.equal(first.stampedReports, undefined, 'CONTROL: the first file replaces nothing');
+  const again = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B), note: 'redone' });
+  ok(again);
+  assert.deepEqual(again.stampedReports, { count: 2, name: "'report.md'" });
+});
+
+test('review 5: with reports already set aside, a mark that sends files is asked for a note first', () => {
+  const { id, n } = fresh();
+  tasks.setCheckResult(id, n, 1, true, 'read it through', { by: 'mara' });
+  tasks.setCheckResult(id, n, 2, true, 'summed it', { by: 'mara' });
+  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A) }));
+  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B), note: 'redone' }));
+  const r = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A) });
+  assert.equal(r.ok, false);
+  assert.match(r.because, /and this mark sends files, so mark it built with a note saying how each went \(the same command, with a note\), then report each one again/);
+  const noFile = tasks.setBuilt(id, n, { by: 'otto' });
+  assert.match(noFile.because, /so report each one again against the new file/, 'CONTROL: a mark with no file is told to report first');
 });

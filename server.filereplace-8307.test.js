@@ -263,3 +263,15 @@ test('#8307: once the person marks the task built, an agent cannot replace or wi
   assert.equal(stored.builtFingerprint, A, 'the person\'s checked file changed');
   assert.equal(stored.builtCheckedByPerson, true, 'CONTROL: the person\'s mark is recorded as a check of this file');
 });
+
+test('kosmos#9803 review 5: the reply to a replacing mark says the check reports made before it no longer count met', async () => {
+  const n = tasks.create(projectId, { sentence: 'Make the summary deck', who: 'mona', doneWhen: ['it reads well', 'the numbers add up'] }).number;
+  tasks.setCheckResult(projectId, n, 1, true, 'read it through', { by: 'mona' });
+  tasks.setCheckResult(projectId, n, 2, true, 'summed it', { by: 'mona' });
+  const first = await mark(n, asAgent('mona'), { fingerprint: A, file_path: FILE_A });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  assert.doesNotMatch(String(first.json.summary || ''), /no longer count/, 'CONTROL: the first file sets nothing aside');
+  const r = await mark(n, asAgent('mona'), { fingerprint: B, file_path: FILE_B, note: 'rebuilt' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.match(String(r.json.summary), /The 2 check reports made before .* was replaced no longer count met: report each one again against the new file with kosmos task check\./);
+});
