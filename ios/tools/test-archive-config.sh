@@ -128,12 +128,12 @@ else echo "FAIL  archive.sh with a profile: $args"; fail=1; fi
 # kosmos#9693: a key under the secrets map's name is linked as AuthKey_<id>.p8 in a private folder that the run removes;
 # a key already under that name is used where it is. A stand-in xcodebuild records the key path it was given, what that
 # path links to, and its folder's mode, while the run is going.
-mkdir -p "$work/kbin" "$work/secrets dir" "$work/ktmp" "$work/decoy/secrets dir"   # CDPATH's decoy matches the name
+mkdir -p "$work/kbin" "$work/secrets dir" "$work/k tmp" "$work/decoy/secrets dir"   # CDPATH's decoy matches the name
 printf '#!/bin/bash\nwhile [ $# -gt 0 ]; do if [ "$1" = -authenticationKeyPath ]; then k="$2"; { echo "path=$k"; echo "link=$(readlink "$k")"; echo "mode=$(stat -f %%Lp "$(dirname "$k")")"; echo "files=$(ls -A "$(dirname "$k")" | wc -l | tr -d " ")"; } > "%s/key.seen"; fi; shift; done\n' "$work" > "$work/kbin/xcodebuild"; chmod +x "$work/kbin/xcodebuild"
 printf 'not a real key\n' > "$work/secrets dir/app-store-connect-kosmos-AuthKey_TESTKEY123.p8"
 keyrun() {   # $1: key path (relative to $work when relative), $2: key id. Its temp folders go under $work/ktmp.
   rm -f "$work/key.seen"
-  ( cd "$work" && PATH="$work/kbin:$PATH" TMPDIR="$work/ktmp" CDPATH="$work/decoy" ASC_KEY_PATH="$1" ASC_KEY_ID="$2" ASC_ISSUER_ID=issuer "$here/archive.sh" --build 999999 ) >/dev/null 2>&1
+  ( cd "$work" && PATH="$work/kbin:$PATH" TMPDIR="$work/k tmp" CDPATH="$work/decoy" ASC_KEY_PATH="$1" ASC_KEY_ID="$2" ASC_ISSUER_ID=issuer "$here/archive.sh" --build 999999 ) >/dev/null 2>&1
   cat "$work/key.seen" 2>/dev/null
 }
 # A relative path with a space, with CDPATH set: the link must still name the key's absolute path.
@@ -142,14 +142,17 @@ real=$(cd -P "$work/secrets dir" && pwd -P)
 kpath=$(printf '%s\n' "$seen" | sed -n 's/^path=//p')
 if [ "$(basename "$kpath")" = AuthKey_TESTKEY123.p8 ] && printf '%s\n' "$seen" | grep -qxF "link=$real/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" \
   && ! printf '%s\n' "$seen" | grep -q decoy && printf '%s\n' "$seen" | grep -qx mode=700 && printf '%s\n' "$seen" | grep -qx files=1 && [ ! -e "$(dirname "$kpath")" ] \
-  && [ "$(ls -A "$work/secrets dir" | wc -l | tr -d ' ')" -eq 1 ] && [ -z "$(ls -A "$work/ktmp")" ]; then echo "PASS  a key under the secrets map's name is linked as AuthKey_<id>.p8 in a private folder, removed after the run"
+  && [ "$(ls -A "$work/secrets dir" | wc -l | tr -d ' ')" -eq 1 ] && [ -z "$(ls -A "$work/k tmp")" ]; then echo "PASS  a key under the secrets map's name is linked as AuthKey_<id>.p8 in a private folder, removed after the run"
 else echo "FAIL  a key under the secrets map's name: [$seen]"; fail=1; fi
 cp "$work/secrets dir/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" "$work/AuthKey_TESTKEY123.p8"
 seen=$(keyrun "$work/AuthKey_TESTKEY123.p8" TESTKEY123)
 if printf '%s\n' "$seen" | grep -qx "path=$work/AuthKey_TESTKEY123.p8" && printf '%s\n' "$seen" | grep -qx link=; then echo "PASS  a key already named AuthKey_<id>.p8 is used where it is (control)"
 else echo "FAIL  a key already named AuthKey_<id>.p8 was not used where it is: [$seen]"; fail=1; fi
-if ( PATH="$work/kbin:$PATH" ASC_KEY_PATH="$work/AuthKey_TESTKEY123.p8" ASC_KEY_ID="../x" ASC_ISSUER_ID=issuer "$here/archive.sh" --build 999999 ) 2>&1 | grep -q 'ASC_KEY_ID must be letters and digits'; then echo "PASS  a key id that is not letters and digits is refused"
-else echo "FAIL  a key id that is not letters and digits (../x) was not refused"; fail=1; fi
+for bad in "../x" "$(printf 'ABC\nX')" "ABC
+"; do
+  if ( PATH="$work/kbin:$PATH" ASC_KEY_PATH="$work/AuthKey_TESTKEY123.p8" ASC_KEY_ID="$bad" ASC_ISSUER_ID=issuer "$here/archive.sh" --build 999999 ) 2>&1 | grep -q 'ASC_KEY_ID must be letters and digits'; then echo "PASS  a key id that is not letters and digits is refused"
+  else echo "FAIL  a key id that is not letters and digits ($(printf '%s' "$bad" | od -c | head -1)) was not refused"; fail=1; fi
+done
 # The upload reaches altool through API_PRIVATE_KEYS_DIR, which must be the linked key's folder: ASC_KEY_PATH is
 # assigned once, to the link, before the upload line reads it. (A pin: the run above stops before the upload.)
 arch="$here/archive.sh"
