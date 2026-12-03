@@ -688,8 +688,17 @@ test('kosmos#9761 piece 6 review 3: on a Mac, a project made in Documents says w
   assert.doesNotMatch(r.out, /agent setup/, 'a CLAUDE.md linked into iCloud Drive was opened by the board');
 });
 
-test('kosmos#9761 piece 6 review 7: a new project on another computer is said to be there, never called a git checkout', () => {
-  const note = projectfind.createNote(projectfind.detectForCreate('/net/nas/proj', { platform: 'linux' }));
+test('kosmos#9761 piece 6 review 7: a new project on another computer is said to be there, never called a git checkout', (t) => {
+  // Another computer as this host spells it: a share on Windows (where /net/... is a local C:\net folder), a network
+  // automount elsewhere. Nothing may resolve it before it is placed: realpath there contacts the host (#7331).
+  const far = process.platform === 'win32' ? '\\\\nas\\share\\proj' : '/net/nas/proj';
+  const asked = [];
+  for (const fn of ['statSync', 'realpathSync', 'lstatSync']) {
+    const real = fs[fn];
+    t.mock.method(fs, fn, function (...a) { asked.push(String(a[0])); return real.apply(this, a); });
+  }
+  const note = projectfind.createNote(projectfind.detectForCreate(far, { platform: 'linux' }));
   assert.equal(note, 'Kosmos did not read what this folder holds: it is on another computer.');
+  assert.deepEqual(asked.filter((a) => /nas/.test(a)), [], 'the other computer was touched to place it');
   assert.equal(projectfind.createNote(projectfind.detectForCreate(scratch('emptylocal'), { platform: 'linux' })), '', 'CONTROL: an empty local folder says nothing');
 });
