@@ -1778,6 +1778,40 @@ test('#9809 review 4: the page\'s shown-window sentence is keyed on words the en
   assert.match(s.SIGN_OUT_IN_WINDOW, /clear its line/, 'Kosmos may already have typed the command there');
 });
 
+test('#9809 review 5: the sign-out command is not typed while the trust question is still the thing to answer', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, '');
+  const TRUSTQ = 'Accessing workspace:\n\n' + path.join(st.root, 'agy-signin') + '\n\nDo you trust the contents of this project?\n\n> Yes, I trust this folder\n';
+  st.screen = TRUSTQ;
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['Enter'], 'CONTROL: the trust question is answered');
+    st.screen = TRUSTQ + '\n' + READY;   // agy's ready line is already drawn under the question, the prompt is not
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['Enter'], 'the command was typed onto the trust list');
+    st.screen = TRUSTQ + '\n' + PROMPT('').replace('> \n', '>\n');   // the prompt is here
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['Enter', 'C-u', '-l -- /logout']);
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 5: a switch that ends done never says "already signed in"', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, PROMPT(''));
+  st.answer = { signedIn: true };
+  s.setForTests({ forgetSignIn: () => {}, openFile: (file, done) => done(null) });
+  try {
+    const { id } = s.start({ switchAccount: true });
+    await s.show(id);
+    s.tickForTests(); await settle();
+    st.screen = PROMPT('').replace('earlier@example.com', 'another@example.com');   // signed out and in again between two looks
+    s.tickForTests(); s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'done', 'CONTROL');
+    assert.equal(s.status().already, undefined, 'a person who just signed out and in was told Google never asked');
+  } finally { s.resetForTests(); }
+});
+
 test('#9809: the suggestion pattern is the measured line and nothing looser', () => {
   const { LOGOUT_PICK } = require('./agysignin');
   assert.ok(LOGOUT_PICK.test('> /logout  Log out                                         '), 'the measured line (capture-pane -p -J, agy 1.5.23)');

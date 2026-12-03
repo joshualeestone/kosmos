@@ -155,7 +155,7 @@ function status() {
   if (S.switching) out.switching = true;   // #9809: this sign-in began by signing the earlier account out
   /* #9809 review 4: a sign-in that ended done without agy ever showing a signed-out screen was already signed in, so
      Google asked the person nothing. The panel says so (the card's own complaint, by Sign in again). */
-  if (S.state === 'done' && !S.sawSignedOut) out.already = true;
+  if (S.state === 'done' && !S.sawSignedOut && !S.switching) out.already = true;   // never a switch (review 5): it ends done only after a sign-out
   if (S.showFailed) out.showFailed = true;   // it did not open: the panel offers it again
   if (S.refusals) out.refusals = S.refusals;
   /* #4960: the terms as agy shows them, for the panel to ask the person (never ticked or agreed on their behalf). */
@@ -572,6 +572,14 @@ function step() {
   });
 }
 
+/* The trust question is still the last thing agy drew to be answered: its "> Yes, I trust this folder" line with no
+   prompt line (a line that begins with ">") after it. */
+function trustStillAsked(text) {
+  const lines = String(text).split('\n').map((l) => l.trim());
+  let at = -1;
+  for (let i = 0; i < lines.length; i++) if (TRUST_YES.test(lines[i])) at = i;
+  return at !== -1 && !lines.slice(at + 1).some((l) => /^>/.test(l));
+}
 /* #9809: true while a "Use a different account" sign-in has not yet seen agy signed out. Until then agy is never asked
    whether it is signed in: its yes would be the account being left. */
 function leaving() { return !!S && S.switching === true && !S.signedOut; }
@@ -579,7 +587,9 @@ function leaving() { return !!S && S.switching === true && !S.signedOut; }
 /* Review 4: whether two addresses read off agy's ready line are different ACCOUNTS. A narrower window (the shown
    Terminal) can make agy redraw the line with the address cut short, and a cut address is not another account: both
    must be whole addresses, and neither the start of the other. Anything less sure counts as the same account, which
-   only waits; counting it as another would finish the switch as the account being left. */
+   only waits; counting it as another would finish the switch as the account being left. So a few real pairs read as
+   the same account and wait out the shown window (review 5): one address that is the start of the other
+   (x@example.co and x@example.com), and addresses with characters outside this pattern (an apostrophe). */
 const WHOLE_ADDRESS = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 function otherAccount(a, b) {
   if (!WHOLE_ADDRESS.test(a) || !WHOLE_ADDRESS.test(b)) return false;
@@ -608,6 +618,10 @@ function signOutStep(text) {
   S.lastSeen = now();
   if (S.shown || S.state === 'stuck') return;
   if (!S.logoutTyped) {
+    /* Review 5: not while agy still draws the trust question as the thing to answer (its ready line can already be
+       under it for a moment after Kosmos pressed Enter): the command would go onto that list, and the prompt that
+       follows would have nothing typed on it. The next look types it. */
+    if (trustStillAsked(text)) return;
     S.logoutTyped = true; S.logoutAt = now();
     keys('C-u'); keys('-l', '--', LOGOUT_COMMAND);
     return;

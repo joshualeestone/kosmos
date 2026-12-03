@@ -123,6 +123,15 @@ tool cannot start under the full profile. The fleet's own sign-in was read by th
 - Left (nits): during a switch the step can read "Opening Google's sign-in" for a second between two signing-out
   lines; a switch stopped before the sign-out leaves first run thinking Gemini is not ready until the next check.
 
+## Added in review 5 (nothing above minor)
+
+- A switch that ends done never says "already signed in".
+- The sign-out command is not typed while the trust question is still the thing to answer.
+- A check asked after a forget does not share the run from before it; it waits for that run and asks afresh.
+- The page's done path passing "already" on is tested.
+- Behaviour change to know: Remove pressed while Check now is running now keeps the row removed, and that Check now
+  says the sign-in changed while Antigravity was being asked. Before, the row came back.
+
 ## Tests
 
 - `engine/agyaccount-9809.test.js`, `engine/agyusage-6176.test.js` (keychain arm), `engine/agysignin.test.js`
