@@ -181,7 +181,6 @@ test('kosmos#9796: a recent check makes the row green; days later, or with no da
   assert.equal(stale.checkedAt, at(agystatus.SEEN_FRESH_MS + 1), 'the row lost the date its tooltip shows');
   assert.equal(stale.checkedLive, false);
   assert.equal('observedAgeMs' in stale, false, 'a stale row carried a "confirmed ... ago" age');
-  // A record dated after now (a clock stepped back) is not green.
   // A record dated well after now (a clock set back) is not green; a few minutes' step back still is, as "just now".
   const ahead = agystatus.connectionFor({ signedIn: true, at: new Date(now + agystatus.CLOCK_SLACK_MS + 1).toISOString() }, now);
   assert.equal(ahead.badge, 'signed_in_unverified');
@@ -230,5 +229,16 @@ test('kosmos#9796 review 2: a check that cannot confirm after a yes takes the gr
     const iso = (ms) => new Date(now - ms).toISOString();
     assert.equal(agystatus.connectionFor({ signedIn: true, at: iso(1000), unconfirmedAt: iso(5000) }, now).badge, 'working');
     assert.equal(agystatus.connectionFor({ signedIn: true, at: iso(5000), unconfirmedAt: iso(1000) }, now).badge, 'signed_in_unverified');
+    // Review 4: a days-old row whose check just failed still says so (the stale answer used to drop the note).
+    const old = agystatus.connectionFor({ signedIn: true, at: iso(4 * 864e5), unconfirmedAt: iso(1000) }, now);
+    assert.equal(old.badge, 'signed_in_unverified');
+    assert.equal(old.lastCheckUnconfirmedAt, iso(1000), 'a stale row lost the note that its last check failed');
+    assert.equal('lastCheckUnconfirmedAt' in agystatus.connectionFor({ signedIn: true, at: iso(4 * 864e5) }, now), false, 'CONTROL: a stale row never checked since carries no such note');
+    // Review 4: the note is never dated before the yes it doubts, even if the clock stepped back in between.
+    fs.writeFileSync(path.join(dir, 'last.json'), JSON.stringify({ signedIn: true, at: new Date(Date.now() + 120000).toISOString() }));
+    agystatus.remember({ installed: true, signedIn: null });
+    const stepped = agystatus.lastKnown();
+    assert.ok(Date.parse(stepped.unconfirmedAt) >= Date.parse(stepped.at), 'the doubt was dated before the yes');
+    assert.equal(agystatus.connectionFor(stepped).badge, 'signed_in_unverified', 'a clock step back kept the row green after a failed check');
   } finally { agystatus.setLastFileForTests(null); fs.rmSync(dir, { recursive: true, force: true }); }
 });
