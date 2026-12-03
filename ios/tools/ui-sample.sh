@@ -35,7 +35,8 @@
 # the Simulator's hardware keyboard preference is on (a setting others on a shared Mac use; it is never changed here).
 # UI_SAMPLE_FAILED_RESULT=<path>: on a failed run, copy the result bundle there before it is deleted (CI's job sets it).
 # kosmos#9811: if xcodebuild gives up with exit 70 before any test starts, the run gets a second simulator and one more
-# try, and says so. The first try's result is then copied to <path minus .xcresult>-try1.xcresult.
+# try, and says so. The first try's result is then copied to <path minus .xcresult>-try1.xcresult (CI uploads it only
+# from a job that ends red).
 # UI_SAMPLE_RETRY_BEFORE=<seconds>: no second try once the script has run this long (600).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -355,10 +356,10 @@ follow() {
 }
 follow &
 follower=$!
+[ -n "$run_file" ] && echo "ui-sample: testing the shared build ($(basename "$run_file"))"
 # kosmos#8993: the same test arguments either way; only how the app is had differs (built here, or the shared products).
 # Appends to $log (the first run makes it): the follower counts the log's lines, so the log is never cut short under it.
 # shellcheck disable=SC2086  # $only, $skip and $allow are lists of separate arguments
-[ -n "$run_file" ] && echo "ui-sample: testing the shared build ($(basename "$run_file"))"
 run_xcodebuild() {
   if [ -n "$run_file" ]; then
     ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikit" xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
@@ -376,7 +377,8 @@ rc=$?
 # failed build: any other exit (65 is a failed test, a failed build, a test bundle that would not load) stands, and so
 # does a run in which a test started, passed or failed, so a real red is never tried away. Widen it only for another
 # sign that has been seen in a real log. Once only: a second run that starts no test either is the failure it was.
-# Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one gave up within 5): a second run
+# Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one, on a shared build, gave up
+# within 5; a run that builds the app itself, about 12 minutes, is past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this
 # script, 10 here, then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
 # 75, which leaves room for a longer half and one hung test (up to 14 on --uikit).
@@ -396,7 +398,8 @@ if no_test_started "$log" "$rc"; then
     [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::xcodebuild exited $rc before any test started; tried once more on a new simulator"
     xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; old_udid="$udid"; udid=""
     # The first try's result is the only record of why xcodebuild gave up, and xcodebuild refuses a bundle that is
-    # already there: so it is moved aside, and kept for CI beside the failed result whether or not the second try passes.
+    # already there: so it is moved aside, and copied beside the failed result now (CI uploads it only if the job ends
+    # red; if the second try passes the copy is not uploaded, and the lines printed above are the record).
     if [ -d "$work/result.xcresult" ]; then
       mv "$work/result.xcresult" "$work/result-try1.xcresult" || rm -rf "${work:?}/result.xcresult"
       if [ -n "${UI_SAMPLE_FAILED_RESULT:-}" ] && [ -d "$work/result-try1.xcresult" ]; then

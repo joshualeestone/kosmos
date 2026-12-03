@@ -42,7 +42,7 @@ function run(runs, { before = '', simFails = false, keepFor = false } = {}) {
     before, keepFor ? 'UI_SAMPLE_FAILED_RESULT=' + JSON.stringify(path.join(dir, 'kept.xcresult')) : '',
     // The result bundle's presence at the start of each run: xcodebuild refuses one that is already there.
     'trap \'echo "AT-EXIT RUNS=$n"\' EXIT',
-    'run_xcodebuild() { n=$((n + 1)); [ -e "$work/result.xcresult" ] && echo "BUNDLE-THERE-AT-RUN-$n"; [ -f "$work/run$n.txt" ] || { echo "NO-RUN-$n-SCRIPTED"; return 99; }; cat "$work/run$n.txt" >> "$log"; return "$(cat "$work/run$n.rc")"; }',
+    'run_xcodebuild() { n=$((n + 1)); echo "RUN-$n-ON-$udid"; [ -e "$work/result.xcresult" ] && echo "BUNDLE-THERE-AT-RUN-$n"; [ -f "$work/run$n.txt" ] || { echo "NO-RUN-$n-SCRIPTED"; return 99; }; cat "$work/run$n.txt" >> "$log"; return "$(cat "$work/run$n.rc")"; }',
     // Both write to one file, in order (the script sends xcrun's own output nowhere).
     'make_simulator() { made=$((made + 1)); udid="NEW$made"; echo "MADE-SIMULATOR $1" >> "$work/sim.txt";' + (simFails ? ' echo "FAIL  ui-sample: the simulator did not boot" >&2; exit 1;' : '') + ' }',
     'xcrun() { echo "XCRUN $*" >> "$work/sim.txt"; }',
@@ -57,6 +57,8 @@ function run(runs, { before = '', simFails = false, keepFor = false } = {}) {
   const kept = fs.readdirSync(dir).filter((f) => f.endsWith('.xcresult')).sort();
   return { out, last, sim, kept, err: r.stderr, status: r.status, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '' };
 }
+// Invented lines: the 12-03 job printed only its summary, and xcodebuild's own log went with the runner. The retry now
+// prints the log's last lines when it fires, so the next real one can replace these.
 const NOISE = 'Testing started\nxcodebuild: error: Failed to begin testing on the destination.\n';
 
 test('#9811: xcodebuild gave up before any test started: a new simulator and one more try, said in the output', MAC_ONLY, () => {
@@ -68,6 +70,8 @@ test('#9811: xcodebuild gave up before any test started: a new simulator and one
   assert.ok(r.out.some((l) => l.includes('Failed to begin testing on the destination')), r.out.join('\n'));
   // The old simulator is shut down and deleted before the new one is made, and it is the old one by name.
   assert.deepEqual(r.sim, ['XCRUN simctl shutdown FIRST', 'XCRUN simctl delete FIRST', 'MADE-SIMULATOR -again']);
+  // The second run is on the new simulator, not the deleted one.
+  assert.deepEqual(r.out.filter((l) => l.startsWith('RUN-')), ['RUN-1-ON-FIRST', 'RUN-2-ON-NEW1']);
   // The first run's result bundle is gone before the second run (xcodebuild refuses a bundle that is already there).
   assert.deepEqual(r.out.filter((l) => l.startsWith('BUNDLE-THERE')), ['BUNDLE-THERE-AT-RUN-1']);
   // Both runs are in the one log, the first kept: the follower counts its lines.
