@@ -44,6 +44,13 @@ improvement it gained would have died with the session that wrote it.
    its version, the window at its commit), retires that window's Windows-only highlights and records `lastProdWin`;
    `prod-check` also stops (3) when Windows prod is newer than `lastProdWin`, so a Windows promote stops the next
    Mac cut until the pool is built again, and an unreadable Windows pointer gives the same 4 note as the Mac one.
+   Since kosmos#9829 the same record stamps each note that build carried with the release that shipped it
+   (`shipped.mac` / `shipped.windows`), which is what every build's release notes file it under. The first stamp on
+   a platform records `stampsFloor` and marks the older notes it carried `"before-stamps"`; build's note names what it
+   stamped and marked. A release recorded by hand is stamped with
+   `node tools/whats-new-pool.js stamp <V> --platform=mac|windows --ref=<the commit V was built from>` (plus
+   `--after=<the release before it>` before that platform's first stamp); the refusals that send you to record by
+   hand print it with the real values. A stamp is never moved by the tool: correct a wrong one by hand.
    The cut checks it too: step 1b-ii runs `node tools/whats-new-pool.js prod-check` and stops when prod is
    newer than the pool records (build again and commit), and (kosmos#7617) stops when `web/whats-new.json` is no
    longer what the pool builds for the version (its highlights), so a branch that adds or edits a pool item must

@@ -195,7 +195,9 @@ signed again (an old `.sig` no longer verifies, and the stage refuses it).
    ```
 
    **After the promote (#8924).** The pool records what Windows prod serves (`lastProdWin`), so a
-   Windows-only highlight retires itself once Windows users have seen it. That happens at the next
+   Windows-only highlight retires itself once Windows users have seen it (and, since kosmos#9829, the notes that
+   Windows build carried are stamped `shipped.windows`, which the Windows release notes file them under; see
+   docs/releasing.md). That happens at the next
    `node tools/whats-new-pool.js build <the next cut's version>`, merged to main. Until then the next
    Mac cut stops at its What's New check (`prod-check` exit 3, naming Windows prod), unless that Windows build
    showed no What's New and is the very next version after `lastProdWin` (kosmos#9779). Say on the release
