@@ -5225,6 +5225,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// extracted to close.
     static func makeWebView(frame: NSRect, delegate: AppDelegate) -> WKWebView {
         let config = WKWebViewConfiguration()
+        /* kosmos#9827: the page's poll is what sees a message arrive, and WebKit slows the timers of a page nobody can
+           see (a window behind other apps, minimised, or closed, which here only hides it), so the notice would come
+           late or not at all exactly when the person is elsewhere. While message notifications are on, the page keeps
+           its pace hidden. Costs, said so they are weighed: a hidden window polls its board every 5 s as a visible one
+           does (through Kosmos+ on a connect computer), and macOS 13 has no such setting, so there a hidden window may
+           still lag. Read at launch: turning the switch on later takes full effect from the next start. */
+        if #available(macOS 14.0, *), delegate.macNoticesOn { config.preferences.inactiveSchedulingPolicy = .none }
         // #3996: the page hands the app its waiting count each time it polls the board.
         config.userContentController.add(BadgeMessageProxy(delegate), name: "kosmosBadge")
         // #6358: the page says this window's board session ended (the board restarted).
