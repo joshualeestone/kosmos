@@ -521,3 +521,72 @@ test('an event push whose sender throws: onResult hears false and its number is 
   pn.badgeNow(6, now);
   assert.deepEqual(sent.map((s) => s.body.badge), [6], 'a number a thrown send never carried counted as had');
 });
+
+test('an event dropped by its kind switch while it counted still gives the phones its number, alone, once settled', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const file = path.join(state, 'phone-notify.json');
+  const on = fs.readFileSync(file, 'utf8');
+  let asks = 0;
+  let answer;
+  pn.setBadgeSource(() => { asks += 1; return asks === 1 ? new Promise((r) => { answer = r; }) : Promise.resolve(2); });
+  now += 60 * 1000;
+  pn.happened(event(25));
+  const parsed = JSON.parse(on);
+  fs.writeFileSync(file, JSON.stringify({ ...parsed, kinds: { ...(parsed.kinds || {}), replied: false } }));
+  try {
+    answer(2);
+    await settle(); await settle();
+    now += pn.BADGE_SETTLE_MS + 10;
+    t.mock.timers.tick(pn.BADGE_SETTLE_MS + 10);
+    await settle(); await settle();
+  } finally { fs.writeFileSync(file, on); }
+  assert.deepEqual(sent.map((s) => [s.route, s.body.badge]), [['/v1/mac/badge', 2]], 'the counted number went nowhere');
+});
+
+test('an event with no number of its own counts again what a later poll saw', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let asks = 0;
+  let answer;
+  pn.setBadgeSource(() => { asks += 1; return asks === 1 ? new Promise((r) => { answer = r; }) : Promise.resolve(5); });
+  now += 60 * 1000;
+  pn.spendRetriesForTests();   // the retry run is spent: only the seen number can bring a count
+  pn.happened(event(26));
+  pn.badgeNow(5, now + 1);
+  answer(null);
+  await settle(); await settle();
+  now += pn.BADGE_SETTLE_MS + 10;
+  t.mock.timers.tick(pn.BADGE_SETTLE_MS + 10);
+  await settle(); await settle();
+  assert.equal(asks, 2, 'the poll\'s number was dropped with nothing to count it again');
+});
+
+test('a badge-only send that throws is counted again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let asks = 0;
+  pn.setBadgeSource(() => { asks += 1; return Promise.resolve(null); });
+  pn.setSender(() => { throw new Error('no sender'); });
+  try {
+    now += 60 * 1000;
+    pn.badgeNow(7);
+    t.mock.timers.tick(5);
+    await settle();
+  } finally { pn.setSender((url, headers, body) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); }); }
+  assert.equal(asks, 1, 'a thrown send set off no count');
+});
+
+test('an ack that waited for its event goes with the token as it is then', async () => {
+  const file = path.join(state, 'phone-notify.json');
+  const on = fs.readFileSync(file, 'utf8');
+  const heads = [];
+  pn.setSender((url, headers, body) => { heads.push([new URL(url).pathname, headers['x-kosmos-notify-token']]); });
+  let answer;
+  pn.setBadgeSource(() => new Promise((r) => { answer = r; }));
+  try {
+    pn.happened({ ...event(27), kind: 'needs_you', id: 'ny-tok' });
+    pn.acked('ny-tok');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(on), token: 'knt1_newtoken9773abcdef' }));
+    answer(1);
+    await settle(); await settle(); await settle();
+  } finally { fs.writeFileSync(file, on); pn.setSender((url, headers, body) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); }); }
+  assert.deepEqual(heads.map((h) => h[1]), ['knt1_newtoken9773abcdef', 'knt1_newtoken9773abcdef'], JSON.stringify(heads));
+});

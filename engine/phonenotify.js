@@ -524,7 +524,7 @@ function payload(notifyId, { kind, id, agent, session, project, projectId }, bad
    means no number and a push sent at once, exactly as before. */
 const BADGE_MAX = 99999;   // the coordinator's cap; a real count is far below it
 const BADGE_WAIT_MS = 3000;   // as #9745's notice route: past this, the push goes without a number
-const BADGE_EVERY_MS = 10 * 1000;   // at most one badge-only push per this; the coordinator holds the same bound
+const BADGE_EVERY_MS = 10 * 1000;   // at most one badge-only push per this; the coordinator refuses one sooner than 5 s, so 10 keeps clear of it
 let badgeSource = null;
 function setBadgeSource(fn) { badgeSource = typeof fn === 'function' ? fn : null; }
 let lastBadge = null;   // the number the phones were last sent (on an event or alone); null before any
@@ -590,7 +590,7 @@ function sendBadgeNow() {
     (sender || defaultSend)(coordinatorUrl(BADGE_ROUTE), { 'content-type': 'application/json', 'x-kosmos-notify-token': s.token },
       JSON.stringify(addressed(s.notifyId, { badge: n })), done, 'an icon number');
     process.stderr.write('phonenotify: sent the icon number ' + n + ' on its own\n');
-  } catch { if (lastBadge === n) lastBadge = null; }   // a send that threw did not reach the phones; never fails the read
+  } catch { if (lastBadge === n) { lastBadge = null; retryLater(); } }   // a send that threw did not reach the phones; never fails the read
 }
 /** A number dropped because an event was counting or had just happened is not thrown away for good: once
     the event has settled, the board counts again (a fresh build, begun after it) and that number goes through badgeNow. */
@@ -608,8 +608,8 @@ function recountLater() {
   }, wait);
   if (recountTimer.unref) recountTimer.unref();
 }
-/** A number that did not reach the phones is counted again, after the 10 s window, BADGE_RETRIES times in a
-    row at most. */
+/** A number that did not reach the phones is counted again once any event has settled (its send then waits for the
+    10 s window, newest wins), BADGE_RETRIES times in a row at most. */
 function retryLater() {
   if (badgeRetries >= BADGE_RETRIES) return;
   badgeRetries += 1;
@@ -776,11 +776,12 @@ function happened(event) {
           // A build begun after the event that saw a number unlike this event's own is counted again.
           const seen = [...seenWhileCounting];
           if (eventsCounting === 0) seenWhileCounting.clear();
-          if (n !== null && seen.some((m) => m !== n)) recountLater();
+          if (seen.some((m) => m !== n)) recountLater();   // with no number of its own, any seen is counted again too
           // The gates again, as they are now: the person may have switched notices off, this kind's switch, or the
           // project's level while it counted.
           const now = pushableState();
-          if (!now || !now.kinds[route.sw] || !levelAllows(event, route)) { tell(true); return; }
+          // Its number is not lost with it: with the master gates still open, it goes alone once the event settles.
+          if (!now || !now.kinds[route.sw] || !levelAllows(event, route)) { if (now && n !== null && n !== lastBadge) recountLater(); tell(true); return; }
           if (n === null) retryLater();   // no number came: count again once this event has settled
           let result = tell;
           if (n !== null) {
@@ -793,7 +794,7 @@ function happened(event) {
           }
           (sender || defaultSend)(url, { ...headers, 'x-kosmos-notify-token': now.token },
             JSON.stringify(payload(now.notifyId, shown, n, atThen)), result);
-        } catch { if (n !== null && lastBadge === n) lastBadge = null; tell(false); }   // never silent; not had
+        } catch { if (n !== null && lastBadge === n) { lastBadge = null; retryLater(); } tell(false); }   // never silent; not had
       }).finally(() => { eventsSending.delete(sending); });
       eventsSending.add(sending);
     }
@@ -829,7 +830,8 @@ function acked(eventId, { late = false } = {}) {
     if (!plusLive()) return false;   // #6488: Kosmos+ switched off here sends nothing about agents, an ack included
     const sentId = cap(eventId, CAPS.id);
     const body = JSON.stringify(addressed(s.notifyId, { eventId: sentId }));
-    const ack = () => (sender || defaultSend)(coordinatorUrl(ACK_ROUTE), { 'content-type': 'application/json', 'x-kosmos-notify-token': s.token }, body, null, 'an ack');
+    // The token is read when the ack goes: notices switched off and on while an event counted mint a new one.
+    const ack = () => { const t = readState().token || s.token; (sender || defaultSend)(coordinatorUrl(ACK_ROUTE), { 'content-type': 'application/json', 'x-kosmos-notify-token': t }, body, null, 'an ack'); };
     // kosmos#9773: an event may still be waiting on its count (BADGE_WAIT_MS at most); its ack is sent after that event's
     // send has started (as before, two sends started in turn), or the coordinator finds no row to ack and the email it
     // holds is not called off.
@@ -853,4 +855,4 @@ function resetBadgeForTests() {
 /** The clock this module judges times by (server.js stamps a build's start with it, so the two compare). */
 function now() { return clock(); }
 
-module.exports = { now, setBadgeSource, badgeNow, resetBadgeForTests, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };
+module.exports = { now, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };

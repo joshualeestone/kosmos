@@ -92,3 +92,11 @@ test('#9773 the badge source counts with a capture begun after the event (a pin:
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /noticeCounter\.count\(eventAt, \(\) => build\(\{ after: true \}\)/);
 });
+
+test('#9773 a status build is judged by when its capture began, which a build that joined an older gather is not (a pin)', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /badgeNow\(require\('\.\/engine\/phonenotice'\)\.badgeOf\(counts\.waiting\), Number\.isFinite\(snap && snap\.gatheredFrom\) \? Math\.min\(began, snap\.gatheredFrom\) : began\);/);
+  const st = fs.readFileSync(path.join(__dirname, 'engine', 'status.js'), 'utf8');
+  assert.match(st, /if \(!gathering\) \{ gatheringAt = asked; gathering = gatherCaptures\(\)/, 'the shared gather does not record when it began');
+  assert.match(st, /from = gatheringAt;/, 'a build that joins a running gather is not given its start');
+});
