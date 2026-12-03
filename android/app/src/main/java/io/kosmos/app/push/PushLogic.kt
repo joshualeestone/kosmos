@@ -74,7 +74,17 @@ object PushLogic {
      * (#2854): a Mac's page reads #kst= and keeps it, and a fragment never leaves the phone. No session, no fragment.
      */
     fun withSession(url: String, session: String?): String =
-        if (session.isNullOrEmpty()) url else "$url#kst=$session"
+        if (session == null || !SESSION_SHAPE.matches(session)) url else "$url#kst=$session"
+
+    /** AddressChoice's token rule, so nothing but a session token rides into the URL through the fragment. */
+    private val SESSION_SHAPE = Regex("[A-Za-z0-9._-]{1,4096}")
+
+    /** At most [max] characters, never splitting an emoji's surrogate pair. */
+    private fun String.clip(max: Int): String {
+        if (length <= max) return this
+        val end = if (Character.isHighSurrogate(this[max - 1])) max - 1 else max
+        return substring(0, end)
+    }
 
     /**
      * Whether to offer the notification ask (iOS PushBridgeLogic.offersAsk, kosmos#7222): never at launch or sign-in,
@@ -92,8 +102,8 @@ object PushLogic {
         val title = data["title"]?.trim().orEmpty()
         if (title.isEmpty()) return null
         return Notice(
-            title = title.take(200),
-            body = data["body"]?.trim()?.takeIf { it.isNotEmpty() }?.take(1000),
+            title = title.clip(200),
+            body = data["body"]?.trim()?.takeIf { it.isNotEmpty() }?.clip(1000),
             address = data["address"],
             session = data["session"],
             id = data["id"],

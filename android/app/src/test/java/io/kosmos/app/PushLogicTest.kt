@@ -115,5 +115,19 @@ class PushLogicTest {
         assertEquals("https://studio.kosmosplus.com/#kst=KST1.a", PushLogic.withSession("https://studio.kosmosplus.com/", "KST1.a"))
         assertEquals("https://studio.kosmosplus.com/", PushLogic.withSession("https://studio.kosmosplus.com/", null))
         assertEquals("https://studio.kosmosplus.com/", PushLogic.withSession("https://studio.kosmosplus.com/", ""))
+        // AddressChoice's token rule: anything else opens the page without a fragment, so nothing rides in with it.
+        for (bad in listOf("a&b=c", "a#b", "a b", "a/b", "x".repeat(4097))) {
+            assertEquals(bad, "https://studio.kosmosplus.com/", PushLogic.withSession("https://studio.kosmosplus.com/", bad))
+        }
+    }
+
+    /** A long title or body is cut, never through the middle of an emoji. */
+    @Test fun aLongNoticeIsCutWholeCharactersOnly() {
+        val emoji = "\uD83D\uDE00" // one emoji, two UTF-16 units
+        val title = "a".repeat(199) + emoji
+        val n = PushLogic.notice(mapOf("title" to title))!!
+        assertEquals("a".repeat(199), n.title) // the emoji did not fit whole, so it is dropped, not halved
+        assertEquals("a".repeat(198) + emoji, PushLogic.notice(mapOf("title" to "a".repeat(198) + emoji + "b"))!!.title)
+        assertEquals(1000, PushLogic.notice(mapOf("title" to "t", "body" to "b".repeat(1500)))!!.body!!.length)
     }
 }
