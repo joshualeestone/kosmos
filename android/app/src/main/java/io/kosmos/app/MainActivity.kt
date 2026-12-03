@@ -149,7 +149,7 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     // A tapped notification opens its board page; otherwise the launcher's page (kosmos#8046 native push).
     val boardUrl = remember {
-        pushTap?.let { PushLogic.withSession(it.url, session) } ?: context.getString(R.string.launchUrl)
+        pushTap?.url ?: context.getString(R.string.launchUrl)
     }
     val firstTap = remember { pushTap?.seq }
 
@@ -199,7 +199,7 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                 if (t.loadsOver(firstTap)) {
                     failure = null // a tap over the error page loads the tapped page in view, not behind the pane
                     loading = true
-                    webView?.loadUrl(PushLogic.withSession(t.url, session))
+                    webView?.loadUrl(t.url)
                 }
             }
 

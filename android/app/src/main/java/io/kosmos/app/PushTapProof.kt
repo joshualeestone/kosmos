@@ -20,7 +20,9 @@ object PushTapProof {
         cached?.let { return it }
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val kept = prefs.getString(KEY, null)?.takeIf { HandoffNonce.matches(it, it) }
-        val proof = kept ?: HandoffNonce.fresh().also { prefs.edit().putString(KEY, it).apply() }
+        // commit, once per install: a cold FCM process killed before an apply landed would post a tap the next
+        // process cannot match.
+        val proof = kept ?: HandoffNonce.fresh().also { prefs.edit().putString(KEY, it).commit() }
         cached = proof
         return proof
     }

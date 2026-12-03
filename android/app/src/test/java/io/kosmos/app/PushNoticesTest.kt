@@ -73,7 +73,7 @@ class PushNoticesTest {
         val host = ctx.getString(R.string.hostName)
         val mac = "studio." + host.substringAfter('.')
         val tapped = PushNotices.tapIntent(ctx, notice.copy(address = mac))
-        assertEquals("https://$mac/?tab=detail&agent=mona", PushNotices.openUrl(ctx, tapped, host))
+        assertEquals("https://$host/?open=$mac&agent=mona", PushNotices.openUrl(ctx, tapped, host))
 
         val forged = android.content.Intent(ctx, MainActivity::class.java)
             .putExtra(PushNotices.EXTRA_ADDRESS, mac)
