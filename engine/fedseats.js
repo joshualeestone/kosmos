@@ -675,10 +675,12 @@ function isRevokedPost(st, member, epoch) {
     is checked now, with an answer asked after the remove, instead of at the next edge check; and
     until a check like that succeeds, no check or shared answer asked before the remove lets a post
     through (holdForCheck, checkRoom). Resolves true when the room rotated; never rejects. */
-function afterRemove(projectId) {
+function afterRemove(projectId, edgeId) {
   let link = null;
   try { link = linkFor(projectId); } catch { link = null; }
   if (!link || link.role !== 'owner') return Promise.resolve(false);
+  // kosmos#9765: the owner's own posts wait until the removed member no longer holds the room's key.
+  if (typeof edgeId === 'string' && edgeId) noteKeyHold(projectId, { edge: edgeId });
   const s = seats.get(projectId);
   // The remove's moment is kept on the seat until the next remove: once a later check succeeds,
   // checkedBeforeRemove is false again. With no seat there is nowhere to keep it; the check below
@@ -696,7 +698,7 @@ function afterRemove(projectId) {
   const removedMono = s ? s.removedMono : undefined;   // this remove's moment, not a later remove's
   const after = s ? () => removedMono + 1n : undefined;
   // kosmos#9765: the owner's posts held for this check go as soon as it is in, not at the next 60 s pass.
-  const flush = () => { const now = seats.get(projectId); if (s && now === s) { try { flushHeld(projectId, s); } catch { /* the next pass flushes */ } } };
+  const flush = () => { if (s && seats.get(projectId) === s) { try { flushHeld(projectId, s); } catch { /* the next pass flushes */ } } };
   return checkRoom(projectId, link, null, false, null, s, after).then((r) => { flush(); return !!(r && r.rotated); }, () => false);
 }
 function hasKey(st) {
@@ -1141,8 +1143,12 @@ async function ownRemove(projectId, pub) {
   if (!st.own || !Object.prototype.hasOwnProperty.call(st.own, pub)) return { ok: false, because: 'that computer does not hold this room\'s key' };
   const link = safeLink(projectId);
   if (!link) return { ok: false, because: 'this project is not shared' };
+  // kosmos#9765: the owner's own posts wait until that computer no longer holds the room's key, then go.
+  noteKeyHold(projectId, { pub });
   let r;
   try { r = await revokeCheck(projectId, link, undefined, [pub]); } catch { r = undefined; }
+  const live = seats.get(projectId);
+  if (live) { try { flushHeld(projectId, live); } catch { /* the next pass flushes */ } }
   const after = roomSeal(projectId);
   if (after === undefined) return { ok: false, because: 'the room\'s records could not be read, so this computer may not have been taken out; try again' };
   if (after && after.own && Object.prototype.hasOwnProperty.call(after.own, pub)) return { ok: false, because: r && r.unreadable ? 'the room\'s records could not be written' : 'the room\'s key could not be changed right now; try again' };
@@ -1417,13 +1423,26 @@ function checkedBeforeRemove(s) {
   if (typeof s.edgesCheckedMono === 'bigint') return s.edgesCheckedMono <= s.removedMono;
   return s.edgesCheckedAt <= s.removedAt;
 }
-/** kosmos#9765: whether this screen removed someone and no check asked after that remove has come back. Unlike
-    checkedBeforeRemove, a room never checked at all counts as waiting (that one reads false there, which is its safe
-    side and the wrong one here). A check in the remove's own millisecond, with no monotonic moment, counts as before. */
-function awaitingRemoveCheck(s) {
-  if (typeof s.removedMono !== 'bigint') return false;
-  if (typeof s.edgesCheckedMono === 'bigint') return s.edgesCheckedMono <= s.removedMono;
-  return !(Number.isFinite(s.edgesCheckedAt) && s.edgesCheckedAt > s.removedAt);
+/** kosmos#9765: note that this screen removed a guest (by its edge) or one of this account's computers (by its
+    sealing key) from an owner room, with the room's epoch at that moment. Kept on the seat, in memory. */
+function noteKeyHold(projectId, who) {
+  const s = seats.get(projectId);
+  const st = roomSeal(projectId);
+  if (!s || !hasKey(st) || st.role !== 'owner') return;
+  s.keyHolds = (s.keyHolds || []).concat([Object.assign({ epoch: st.epoch }, who)]);
+}
+/** kosmos#9765: whether someone this screen removed may still hold this owner room's current key: the room has not
+    moved past the epoch it had at the remove, and they are still pinned in it (a guest by its edge, a computer by its
+    key). One no longer pinned, or never pinned, holds no key from this room, so nothing waits for them. Holds that no
+    longer apply are forgotten here. */
+function keyHeldByRemoved(s, sealed) {
+  if (!s.keyHolds || !s.keyHolds.length) return false;
+  const peers = Object.values(sealed.peers || {});
+  const own = sealed.own && typeof sealed.own === 'object' ? sealed.own : {};
+  s.keyHolds = s.keyHolds.filter((k) => sealed.epoch <= k.epoch && (typeof k.edge === 'string'
+    ? peers.some((p) => p && p.edge === k.edge)
+    : typeof k.pub === 'string' && Object.prototype.hasOwnProperty.call(own, k.pub)));
+  return s.keyHolds.length > 0;
 }
 /** #5191: hold a sealed post to an owner whose edges were not checked in the last
     EDGE_FRESH_MS, and ask (once per room per EDGE_FRESH_MS). True when the post was taken.
@@ -2115,12 +2134,13 @@ function sendPost(projectId, { from, kind, text, files, invites, sealedHeld, beh
       msg.behindHeld = true;
       return holdPost(projectId, s, msg, 'it is behind on this shared room\'s key and is waiting for the owner\'s computer to send the new one', 'when the new key arrives; if it is still missing when this computer next checks after a few minutes, it is not sent', heldAt);
     }
-    // kosmos#9765: the owner's screen just removed someone and its room already says new messages use a key they do
-    // not have, but the key changes only when a check asked after the remove comes back (afterRemove). Until then a
-    // post would go under the key the removed member still holds, so it waits for that check, as their posts to this
-    // owner do (#5191). If no such check comes within the hour it is not sent, and the room is told.
-    if (hasKey(sealed) && sealed.role === 'owner' && awaitingRemoveCheck(s)) {
-      return holdPost(projectId, s, msg, 'this shared room\'s key is changing after the remove, and the removed person has the old one', 'once the new key is made, if that is within the hour', heldAt);
+    // kosmos#9765: the owner's screen just removed someone (a guest, or one of this account's computers) and its room
+    // says new messages use a key they do not have, but the key changes only when the check after the remove comes
+    // back and rotates the room. Until then a post would go under the key they still hold, so it waits until they no
+    // longer hold the room's key (keyHeldByRemoved). If that is not so within the hour it is not sent, and the room
+    // is told. Fail closed: a check that keeps failing never lets it out under the old key.
+    if (hasKey(sealed) && sealed.role === 'owner' && keyHeldByRemoved(s, sealed)) {
+      return holdPost(projectId, s, msg, 'this shared room is moving to a new key after a removal', 'once it has, if that is within the hour', heldAt);
     }
     if (!hasKey(sealed) || !s.room) {
       return holdPost(projectId, s, msg, hasKey(sealed)
