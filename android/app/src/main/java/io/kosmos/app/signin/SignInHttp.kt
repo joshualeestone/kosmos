@@ -31,12 +31,12 @@ class SignInHttp(
     data class Reply(val status: Int, val body: Map<String, Any?>?)
 
     fun start(email: String): Reply = guarded {
-        post(SignIn.startPath, SignIn.startBody(email = email, deviceID = key().id, deviceName = deviceName))
+        post(SignIn.startPath, SignIn.startBody(email = email, deviceID = keyOrFail().id, deviceName = deviceName))
     }
 
     /** [code] is the emailed code, or a company's pass; [terms] the version agreed for a first company sign-in. */
     fun verify(email: String, code: String, terms: String? = null): Reply = guarded {
-        post(SignIn.verifyPath, SignIn.verifyBody(email = email, code = code, deviceName = deviceName, key = key(), terms = terms))
+        post(SignIn.verifyPath, SignIn.verifyBody(email = email, code = code, deviceName = deviceName, key = keyOrFail(), terms = terms))
     }
 
     /** POST /v1/setup-email: the setup steps for the computer, emailed to [email]. Nothing is created on the phone. */
@@ -75,11 +75,18 @@ class SignInHttp(
     // A key that cannot be made, or any I/O failure, is "no answer", never a crash on the sign-in screen.
     private inline fun guarded(block: () -> Reply): Reply = try {
         block()
+    } catch (_: KeyFailed) {
+        Reply(KEY_NOT_KEPT, null)
     } catch (_: java.net.SocketTimeoutException) {
         Reply(TIMED_OUT, null)
     } catch (_: Exception) {
         Reply(-1, null)
     }
+
+    /** This phone's key, or [KeyFailed]: a Keystore failure is its own answer (keyNotKept), not "unreachable". */
+    private class KeyFailed : Exception()
+
+    private fun keyOrFail(): SignIn.DeviceKey = try { key() } catch (_: Exception) { throw KeyFailed() }
 
     private fun request(method: String, path: String, body: Map<String, Any>?, bearer: String?, timeoutMs: Int = TIMEOUT_MS): Reply {
         val connection = (URL(origin.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
@@ -90,11 +97,21 @@ class SignInHttp(
             useCaches = false
             setRequestProperty("Accept", "application/json")
             if (bearer != null) setRequestProperty("Authorization", "Bearer $bearer")
+            // Before connect(): both are refused once connected.
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
         }
         try {
+            // A connect that times out never sent anything, so it is "no answer" (-1), never TIMED_OUT, which says the
+            // request went out and may have been acted on.
+            try {
+                connection.connect()
+            } catch (e: java.net.SocketTimeoutException) {
+                throw java.io.IOException("connect timed out", e)
+            }
             if (body != null) {
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json")
                 connection.outputStream.use { it.write(JSONObject(body).toString().toByteArray(Charsets.UTF_8)) }
             }
             val status = connection.responseCode
@@ -117,6 +134,7 @@ class SignInHttp(
 
     companion object {
         const val TIMED_OUT = NativeSignIn.TIMED_OUT
+        const val KEY_NOT_KEPT = NativeSignIn.KEY_NOT_KEPT
         private const val TIMEOUT_MS = 15_000
 
         private fun toMap(obj: JSONObject): Map<String, Any?> =

@@ -82,7 +82,9 @@ import kotlinx.coroutines.withContext
  *
  * A company's own sign-in page opens in a Custom Tab (the system's browser, never a web view in the app). Its return
  * (https://<coordinator>/signin with the pass in the fragment) reaches this screen as [companyReturn], which the
- * activity hands over from the App Link; the screen calls [onCompanyReturnTaken] once it has read it.
+ * activity hands over from the App Link; the screen calls [onCompanyReturnTaken] once it has acted on it. The page is
+ * opened only when [companyReturns] says the activity has that App Link: without it the page would end in the browser
+ * with the pass, and the person would be left with nothing, so the step says it cannot open yet instead.
  *
  * Not built yet (recorded on kosmos#8046): 10 (two or more computers, which needs the board's own connection to each
  * computer) and passkeys (Credential Manager, which needs a dependency and the relay's get_login_creds link).
@@ -94,6 +96,7 @@ fun NativeSignInScreen(
     @Suppress("UNUSED_PARAMETER") onWeb: () -> Unit,
     companyReturn: String? = null,
     onCompanyReturnTaken: () -> Unit = {},
+    companyReturns: Boolean = false,
 ) {
     val http = remember(origin) {
         SignInHttp(origin = origin, deviceName = Build.MODEL ?: "Android", key = { KeystoreDeviceKey.orCreate() })
@@ -127,12 +130,18 @@ fun NativeSignInScreen(
         busy = false
         error = outcome.error
         val next = outcome.screen
-        if (next is NativeSignIn.Screen.CompanyTerms && screen != next) {
+        if (next != screen) {
+            // A code typed for one step is never carried into the next (iOS: a step change clears it).
+            code = ""
             // A new terms step, or a newer version named: the box is unticked and asked again.
-            agreed = false
+            if (next is NativeSignIn.Screen.CompanyTerms) agreed = false
         }
+        if (outcome.forgetKey) scope.launch(Dispatchers.IO) { KeystoreDeviceKey.forget() }
         if (next is NativeSignIn.Screen.Done) onSignedIn(next.session.token) else screen = next
-        outcome.company?.let { openCompany(context, it) { error = NativeSignIn.companyCannotOpen } }
+        outcome.company?.let { page ->
+            if (companyReturns) openCompany(context, page) { error = NativeSignIn.companyCannotOpen }
+            else error = NativeSignIn.companyNotYet
+        }
     }
 
     fun startCooldown(status: Int, body: Map<String, Any?>?) {
@@ -160,7 +169,7 @@ fun NativeSignInScreen(
         scope.launch {
             val reply = withContext(Dispatchers.IO) { http.start(address) }
             startCooldown(reply.status, reply.body)
-            val outcome = NativeSignIn.afterStart(reply.status, reply.body, address, origin)
+            val outcome = NativeSignIn.afterResend(reply.status, reply.body, NativeSignIn.Screen.Code(address, (screen as? NativeSignIn.Screen.Code)?.company), origin)
             if (outcome.error == null && outcome.screen is NativeSignIn.Screen.Code) notice = "Sent again."
             apply(outcome)
         }
@@ -203,17 +212,22 @@ fun NativeSignInScreen(
 
     // The company's page came back through the App Link: spend its pass at verify, with this phone's own proof, for the
     // address the company vouched for.
+    // The work runs in the screen's scope, not the effect's: handing the URL back (onCompanyReturnTaken) changes this
+    // effect's key, which would cancel a verify still running in it and leave the screen busy.
     LaunchedEffect(companyReturn) {
         val url = companyReturn ?: return@LaunchedEffect
         onCompanyReturnTaken()
+        if (busy) return@LaunchedEffect   // one request at a time: a second return while one is out is dropped
         when (val back = NativeSignIn.companyBack(url, origin)) {
             is NativeSignIn.CompanyBack.Stop -> apply(back.outcome)
             is NativeSignIn.CompanyBack.Pass -> {
                 email = back.email
                 busy = true
                 error = null
-                val reply = withContext(Dispatchers.IO) { http.verify(back.email, back.grant) }
-                apply(NativeSignIn.afterCompanyVerify(reply.status, reply.body, back.email, back.grant))
+                scope.launch {
+                    val reply = withContext(Dispatchers.IO) { http.verify(back.email, back.grant) }
+                    apply(NativeSignIn.afterCompanyVerify(reply.status, reply.body, back.email, back.grant))
+                }
             }
         }
     }
@@ -308,9 +322,14 @@ fun NativeSignInScreen(
     LaunchedEffect(screen) {
         if (screen != NativeSignIn.Screen.Email || reviewAsked) return@LaunchedEffect
         reviewAsked = true
-        val open = SignIn.reviewDoorOpen(withContext(Dispatchers.IO) { http.reviewDoor() })
-        reviewDoor = open == true
-        if (open == null) reviewAsked = false
+        var open: Boolean? = null
+        try {
+            open = SignIn.reviewDoorOpen(withContext(Dispatchers.IO) { http.reviewDoor() })
+            reviewDoor = open == true
+        } finally {
+            // An answer that said neither, or one lost because the step changed first, is asked again next time.
+            if (open == null) reviewAsked = false
+        }
     }
 
     // A step with a code field opens with the keyboard up.
@@ -439,7 +458,7 @@ fun NativeSignInScreen(
                             onDone = { verifyCode(s.email) },
                         )
                         Pill("Sign in", filled = true, enabled = !busy) { verifyCode(s.email) }
-                        s.company?.let { page ->
+                        s.company?.takeIf { companyReturns }?.let { page ->
                             Pill("Sign in with your company's account instead", filled = false, enabled = !busy) {
                                 openCompany(context, page) { error = NativeSignIn.companyCannotOpen }
                             }
@@ -638,7 +657,7 @@ private fun copySecret(context: Context, secret: String) {
     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
         val now = board.primaryClip
         if (now != null && now.itemCount > 0 && now.getItemAt(0).text?.toString() == secret) {
-            if (Build.VERSION.SDK_INT >= 28) board.clearPrimaryClip()
+            if (Build.VERSION.SDK_INT >= 28) board.clearPrimaryClip() else board.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
         }
     }, 120_000L)
 }

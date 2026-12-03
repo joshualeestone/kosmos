@@ -68,10 +68,16 @@ object NativeSignIn {
      * The screen to show next, the one line of error to show with it (null when there is none), and [company], a
      * company's own sign-in page to open now in a Custom Tab (start said the company requires it).
      */
-    data class Outcome(val screen: Screen, val error: String? = null, val company: String? = null)
+    data class Outcome(val screen: Screen, val error: String? = null, val company: String? = null, val forgetKey: Boolean = false)
 
     /** SignInHttp's status for a request sent whose answer did not come in time (mirrored here, which is JVM-pure). */
     const val TIMED_OUT = -2
+
+    /** SignInHttp's status when this phone's own key could not be made or used (the Keystore failed). */
+    const val KEY_NOT_KEPT = -3
+
+    /** The line for a request that got no answer: the key's own failure names the screen lock, any other the connection. */
+    fun noAnswer(status: Int): String = if (status == KEY_NOT_KEPT) keyNotKept else unreachable
 
     const val unreachable = "Kosmos+ could not be reached. Check your connection, then try again."
     const val couldNotSend = "Kosmos+ could not send a code just now. Try again in a minute."
@@ -89,6 +95,9 @@ object NativeSignIn {
     const val keyNotKept = "This phone could not keep its sign-in key. Check that it has a screen lock set, restart it, then try again."
     const val unknownAnswer = "Kosmos+ answered in a way this version of Kosmos does not know. Update Kosmos from Google Play, then try again."
     const val companyTermsLost = "Your company's sign-in needs to make your account first. Sign in with your company's account again."
+    /** A company's page this app cannot bring back yet (the activity has no App Link for /signin; kosmos#8046). */
+    const val companyNotYet = "Your company signs you in with its own page, which this version of Kosmos cannot open yet."
+
     /** start required a company sign-in but named no page this app opens. */
     const val companyCannotOpen = "Your company's sign-in page could not open on this phone. Try again in a minute."
     const val companyFailed = "That company sign-in did not work. Try again, or use your email code."
@@ -106,7 +115,7 @@ object NativeSignIn {
      * own sign-in is required, so no code is coming and its page opens now. [origin] is the coordinator's.
      */
     fun afterStart(status: Int, body: Map<String, Any?>?, email: String, origin: String = ""): Outcome {
-        if (status < 0) return Outcome(Screen.Email, unreachable)
+        if (status < 0) return Outcome(Screen.Email, noAnswer(status))
         if (status !in 200..299) {
             return Outcome(Screen.Email, SignIn.refusal(body?.get("error")) ?: couldNotSend)
         }
@@ -134,7 +143,7 @@ object NativeSignIn {
      * A refused pass is not a code to retype: back to the email, with the sentence.
      */
     fun afterCompanyVerify(status: Int, body: Map<String, Any?>?, email: String, grant: String): Outcome {
-        if (status < 0) return Outcome(Screen.Email, unreachable)
+        if (status < 0) return Outcome(Screen.Email, noAnswer(status))
         val answer = SignIn.answer(status, body)
         if (answer == SignIn.Answer.NeedsTerms) {
             val named = (body?.get("terms_version") as? String)?.takeIf { it.isNotEmpty() } ?: termsVersion
@@ -148,7 +157,7 @@ object NativeSignIn {
      * again (the box unticked by the screen); the same one, or none, means this app cannot agree to what is current.
      */
     fun afterTermsVerify(status: Int, body: Map<String, Any?>?, at: Screen.CompanyTerms): Outcome {
-        if (status < 0) return Outcome(at, unreachable)
+        if (status < 0) return Outcome(at, noAnswer(status))
         val answer = SignIn.answer(status, body)
         if (answer == SignIn.Answer.NeedsTerms) {
             val named = (body?.get("terms_version") as? String)?.takeIf { it.isNotEmpty() }
@@ -169,7 +178,7 @@ object NativeSignIn {
      * the email step and says to use a code.
      */
     fun afterReview(status: Int, body: Map<String, Any?>?, email: String): Outcome {
-        if (status < 0) return Outcome(Screen.Password, unreachable)
+        if (status < 0) return Outcome(Screen.Password, noAnswer(status))
         return when (val r = SignIn.reviewAnswer(status, body)) {
             SignIn.ReviewAnswer.Closed -> Outcome(Screen.Email, SignIn.reviewClosed)
             is SignIn.ReviewAnswer.Refused -> Outcome(Screen.Password, r.message)
@@ -177,9 +186,18 @@ object NativeSignIn {
         }
     }
 
+    /**
+     * What "Send the code again" said. A failure stays on the code step with its line (the first code may still be
+     * good), as the iPhone's does; only a company that now requires its own sign-in leaves it.
+     */
+    fun afterResend(status: Int, body: Map<String, Any?>?, at: Screen.Code, origin: String = ""): Outcome {
+        val out = afterStart(status, body, at.email, origin)
+        return if (out.screen == Screen.Email && out.company == null) Outcome(at, out.error) else out
+    }
+
     /** What setup-email said: the steps are on their way, or a refusal to show on the New to Kosmos? step. */
     fun afterSetupEmail(status: Int, body: Map<String, Any?>?, email: String): Outcome {
-        if (status < 0) return Outcome(Screen.NewHere(email), unreachable)
+        if (status < 0) return Outcome(Screen.NewHere(email), noAnswer(status))
         if (status !in 200..299) return Outcome(Screen.NewHere(email), SignIn.refusal(body?.get("error")) ?: setupFailed)
         return Outcome(Screen.StepsSent(email))
     }
@@ -192,7 +210,7 @@ object NativeSignIn {
 
     /** What verify said, mapped to the next screen. */
     fun afterVerify(status: Int, body: Map<String, Any?>?, email: String): Outcome {
-        if (status < 0) return Outcome(Screen.Code(email), unreachable)
+        if (status < 0) return Outcome(Screen.Code(email), noAnswer(status))
         return fromAnswer(SignIn.answer(status, body), email)
     }
 
@@ -201,7 +219,7 @@ object NativeSignIn {
      * is still good, never back to the email code (iOS verifySecond).
      */
     fun afterSecond(status: Int, body: Map<String, Any?>?, at: Screen.Second): Outcome {
-        if (status < 0) return Outcome(at, unreachable)
+        if (status < 0) return Outcome(at, noAnswer(status))
         val answer = SignIn.answer(status, body)
         if (answer is SignIn.Answer.Refused && !answer.proofRefused) return Outcome(at, answer.message ?: wrongSecond)
         return fromAnswer(answer, at.email)
@@ -209,7 +227,7 @@ object NativeSignIn {
 
     /** What "Set up an authenticator app" said (POST /v1/second/enrol, kind totp). */
     fun afterEnrol(status: Int, body: Map<String, Any?>?, at: Screen.Setup): Outcome {
-        if (status < 0) return Outcome(at, unreachable)
+        if (status < 0) return Outcome(at, noAnswer(status))
         return when (val e = SignIn.enrolled(status, body)) {
             is SignIn.Enrolled.Totp -> Outcome(Screen.SetupConfirm(at.token, at.sms, e.otpauth, e.secret))
             // Not asked for: an authenticator was.
@@ -226,7 +244,7 @@ object NativeSignIn {
     fun afterTextEnrol(status: Int, body: Map<String, Any?>?, at: Screen.SetupPhone): Outcome {
         // -2: sent, but no answer in time. -1 is any other failure (no connection first of all), so not "may come".
         if (status == TIMED_OUT) return Outcome(at, SignIn.textMayBeComing)
-        if (status < 0) return Outcome(at, unreachable)
+        if (status < 0) return Outcome(at, noAnswer(status))
         return when (val e = SignIn.enrolled(status, body)) {
             is SignIn.Enrolled.Sms -> Outcome(Screen.SetupTextConfirm(at.token, e.sentTo))
             is SignIn.Enrolled.Totp -> Outcome(at, tryAgain)
@@ -239,7 +257,7 @@ object NativeSignIn {
      * already, only the code was wrong or late. A setup Kosmos+ says to start again goes back to the email.
      */
     fun afterConfirm(status: Int, body: Map<String, Any?>?, at: Screen, email: String): Outcome {
-        if (status < 0) return Outcome(at, unreachable)
+        if (status < 0) return Outcome(at, noAnswer(status))
         val answer = SignIn.answer(status, body)
         if (answer is SignIn.Answer.Refused && !answer.proofRefused) {
             if (SignIn.startsOver(answer.message)) return Outcome(Screen.Email, answer.message)
@@ -261,7 +279,9 @@ object NativeSignIn {
             } ?: Outcome(Screen.Email, unknownAnswer)
             is SignIn.Step.Setup -> Outcome(Screen.Setup(step.token, step.sms))
             is SignIn.Step.Second -> Outcome(Screen.Second(step.email, step.kind, step.challenge, step.sentTo))
-            is SignIn.Step.Web -> Outcome(Screen.Email, nativeWords(step.reason))
+            // A refused key is dropped (iOS forgetDeviceKey): the next code is signed by a new one, which is what the
+            // sentence asks the person to try.
+            is SignIn.Step.Web -> Outcome(Screen.Email, nativeWords(step.reason), forgetKey = step.reason == SignIn.webForKey)
             is SignIn.Step.Code -> Outcome(Screen.Code(email), next.error ?: wrongCode)
         }
     }
