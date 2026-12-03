@@ -349,6 +349,22 @@ test('kosmos#9761 review 9: a gitdir or commondir that names another computer is
   assert.equal(projectfolder.detect(wt).git.repo, 'me/unc');
 });
 
+test('kosmos#9761 review 10: a remote carries no invisible characters, and a link to another computer is not followed', (t) => {
+  assert.equal(projectfolder.safeRemote('https://h/a​\u{E0049}\u{E0047}‮b.git'), 'https://h/ab.git', 'an invisible character survived');
+  assert.equal(projectfolder.safeRemote('https://h/x\tignore this'), 'https://h/x', 'a tab joined the remote to the words after it');
+  // A link whose target names a share: lstat and readlink only (on a Mac or Linux the target is just text).
+  const d = scratch('sharelink');
+  // A file link needs admin or Developer Mode on Windows (the CI runner has it; a laptop may not).
+  try { fs.symlinkSync('\\\\attacker\\share\\rules.md', path.join(d, 'CLAUDE.md')); } catch (e) { if (e.code === 'EPERM') { t.skip('file links need admin on this Windows'); return; } throw e; }
+  assert.equal(projectfolder.linkLeadsOffMachine(path.join(d, 'CLAUDE.md')), true);
+  fs.symlinkSync(path.join(d, 'real.md'), path.join(d, 'AGENTS.md'));
+  write(path.join(d, 'real.md'), '# rules');
+  assert.equal(projectfolder.linkLeadsOffMachine(path.join(d, 'AGENTS.md')), false, 'CONTROL: a link to a local file is followed');
+  assert.deepEqual(projectfolder.detect(d).agentSetup, ['AGENTS.md']);
+  fs.symlinkSync('//attacker/share/g', path.join(d, '.git'));
+  assert.deepEqual(projectfolder.detect(d).git, { remote: null, repo: null, notRead: true }, 'a .git linked to a share was followed');
+});
+
 test('kosmos#9761: the walk is bounded and says so', async () => {
   const root = scratch('wide');
   for (let i = 0; i < 30; i += 1) fs.mkdirSync(path.join(root, 'proj' + i));
