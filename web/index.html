@@ -28804,6 +28804,9 @@ function macNoticeRises(seen, agents) {
     next.set(a.sessionName, n);
     if (seen && seen.has(a.sessionName) && n > seen.get(a.sessionName)) rises.push({ session: a.sessionName, agent: a.name || '' });
   }
+  // An agent missing from this poll (a roster blip, a ?limit= list) keeps its last count, as an unknown one does, so a
+  // message arriving with its return is still a rise rather than a first sight.
+  if (seen) for (const [k, v] of seen) if (!next.has(k)) next.set(k, v);
   return { next, rises };
 }
 function macNoticeTell(agents) {
@@ -28925,7 +28928,8 @@ async function tick() {
     /* kosmos#9827: in the Mac app, an agent's new direct message becomes the app's own notification (macNoticeTell).
        HERE, before any painter: paintTalk zeroes the open conversation's dmUnread on this same object later in this
        tick, which would hide exactly the message the person is most likely to get (the window left on that agent). */
-    try { macNoticeTell(data.agents); } catch { /* not in the Mac app, or no window (a test): nothing to tell */ }
+    // Only the newest answer: polls overlap, and an older one answering late would reset a count and notice it twice.
+    if (!(tick.answeredSeq > pollSeq)) { try { macNoticeTell(data.agents); } catch { /* not in the Mac app, or no window (a test) */ } }
     if (MAC_NOTICE.pendingOpen) setTimeout(() => { try { macNoticeOpenPending(); } catch {} }, 0);   // after this tick paints
     /* #3559: the Tasks view prints agents by the board's names; repaint it once when the roster
        brings a name it did not have (never on an unchanged poll, so the list does not churn). */
@@ -47504,7 +47508,7 @@ async function paintTalk(sessionName, agentName) {
   if (dmRec && (dmRec.dmUnread > 0 || (dmRec.openAckDue === true && !dmHidden))) {
     if (dmRec.dmUnread > 0) unreadEdgeBacklog('dm:' + sessionName, dmRec.dmUnread);   // #3743: these arrive with the edge
     dmRec.dmUnread = 0;
-    if (typeof MAC_NOTICE === 'object' && MAC_NOTICE.seen instanceof Map && MAC_NOTICE.seen.has(sessionName)) MAC_NOTICE.seen.set(sessionName, 0);   // #9827: the notice record clears too
+    if (MAC_NOTICE.seen instanceof Map && MAC_NOTICE.seen.has(sessionName)) MAC_NOTICE.seen.set(sessionName, 0);   // #9827: the notice record clears too
     if (!dmHidden) dmRec.openAckDue = false;
     fetch('/api/agent/' + encodeURIComponent(sessionName) + '/seen' + (dmHidden ? '?hidden=1' : ''), { method: 'POST' })
       .then((r) => r.text())

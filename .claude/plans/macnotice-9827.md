@@ -33,7 +33,7 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
   Disturb. Residual: when the open agent and another rise in the same poll, the pop and the notice both ring.
 - A person who answers Don't Allow keeps the Dock badge (badgesAllowed reads a denial as not refusing badges): they
   refused notices, and the badge showed before Kosmos ever asked.
-- `open` is "on screen" (agents tab, Talk section laid out), not "the last agent opened".
+- `open` is "on screen" (URL_TAB 'detail', #panel-detail shown, Talk section laid out), not "the last agent opened".
 - An agent seen for the first time (just created, or just appeared on the board) only records its count, as the page's
   pop does, so its very first message is not a notice. Accepted for this slice.
 - Turning the switch off stops notices at once; the hidden window's full-pace polling stops at the next start (said in
@@ -56,6 +56,10 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
 - Known limit, accepted: in connect mode the notice and the Settings switch come from the far computer's page, so
   they appear only once that computer runs a board with this change. A Mac app updated before its far computer shows
   neither, and says nothing about why.
+- Follow-up (slice 2): reading a conversation in Kosmos does not remove its delivered notice from Notification
+  Center; clear `kosmos-message-<session>` when the page clears that agent's count.
+- Fixed in review 12: only the newest poll answer tells the app (an older one answering late reset a count, noticing
+  one message twice), and an agent missing from one poll keeps its count (its return was a first sight, never noticed).
 - Known limit, accepted: when the page clears the open agent's count, a poll that reads the server before its clear
   lands sees a rise and posts that message's notice again. It replaces the first (same identifier), so the person sees
   one notice, and with Kosmos in front on that conversation none is posted at all.
