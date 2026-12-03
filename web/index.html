@@ -59503,9 +59503,12 @@ document.getElementById('plus-devlist').addEventListener('click', async (e) => {
         const got = await res.json().catch(() => null);
         /* kosmos#9731 (review 2): asked for every computer, but the answer does not say Kosmos+ was asked: say so plainly
            rather than in the words of a plain Remove. */
-        ASK.said = everywhere && !(got && got.everywhere_asked === true) && !(got && got.timed_out === true)
-          ? (got && got.removed === false ? 'It was not on this computer\'s list.' : 'Removed here.') + ' Kosmos+ was not asked to take it off your other computers, so remove it on each of them too.'
-          : removedWords(got);
+        const cut = 'This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.';
+        ASK.said = everywhere && !got
+          ? 'We could not read what happened. If it is still on the list above, remove it again; check your other computers too.'
+          : everywhere && got.everywhere_asked !== true && got.timed_out !== true
+            ? (got.removed === false ? 'It was not on this computer\'s list.' : 'Removed here.') + ' Kosmos+ was not asked to take it off your other computers, so remove it on each of them too.' + (got.local_cutoff !== true && got.removed !== false ? ' ' + cut : '')
+            : removedWords(got);
       }
     } finally { ASK.removing = null; }
     ASK.saidAt = Date.now();

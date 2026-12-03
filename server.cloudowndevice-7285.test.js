@@ -191,6 +191,21 @@ test('kosmos#9731: Remove everywhere is for a person at a screen, never this com
     const unnamed = await postE('k1.lost-phone', VIA_PLUS);
     assert.equal(unnamed.status, 409);
     assert.equal(unnamed.body.code, 'own_device_unknown');
+    for (const blank of ['', '  ', ' , ']) {
+      const got = await postE('k1.lost-phone', { ...VIA_PLUS, 'x-kosmos-session-device': blank });
+      assert.equal(got.body.code, 'own_device_unknown', 'a blank session header ' + JSON.stringify(blank));
+    }
+    // Review 3: on a computer that is not a cloud machine, a row held by the session's KEY is refused too, and a list
+    // that cannot be read refuses.
+    LIST = { ok: true, data: { devices: [{ device_id: 'k1.sib', keys: ['k1.mine'] }] } };
+    const sib = await postE('k1.sib', { ...VIA_PLUS, ...SESSION });
+    assert.equal(sib.status, 409);
+    assert.equal(sib.body.code, 'own_device');
+    LIST = { ok: false };
+    const unread = await postE('k1.sib', { ...VIA_PLUS, ...SESSION });
+    assert.equal(unread.body.code, 'own_device_unknown');
+    assert.match(unread.body.error, /Try again in a moment/);
+    LIST = { ok: true, data: { devices: [] } };
     // A local agent or script (no page headers): refused.
     const agent = await postE('k1.lost-phone', { 'content-type': 'application/json' });
     assert.equal(agent.status, 403);
