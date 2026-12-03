@@ -34,6 +34,11 @@ The test no longer fails on a single unreadable frame, and still fails on a mess
 - Retrying any failure for 3 s: a message that leaves the screen and comes back would pass, and that is the fault
   the test is for.
 
+## Residual, named by review 2
+A message not in the list fails at once (review 1: or a message that jumps away and comes back would pass). If the
+swap ever shows as a moment with NO matching row, not a row with no frame, the flake returns as "gone". The four
+failures seen were all null frames, and the list changes rows in one update, so I expect no such moment; not measured.
+
 ## Weakest premise
 That the null frame is the row swap, a moment, and not a blank lasting longer than 1 s. I could not
 run it. If it is a real blank, this test now says so in its own words ("no frame could be read for 1 s") in place

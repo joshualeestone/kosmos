@@ -2,7 +2,8 @@ import XCTest
 
 // kosmos#7420 (build 79; Josh 12-01 13:44 on build 78: "every send goes blank"): ten sends in a row in a long chat of varied
 // messages, on the UIKit list (the default from build 79). After each send its message is on screen, and still on screen
-// once the send has settled (the post answered, the Mac's row read). The UIKit arm only (ui-sample.sh --uikit): the lazy
+// 2 s later (the post has answered by then; the Mac's row may or may not have taken the pending one's place yet, see
+// kosmos#9811). The UIKit arm only (ui-sample.sh --uikit): the lazy
 // list is the one that went blank, and this checks the list that replaces it. Opt-in with TEST_RUNNER_KOSMOS_UI_PLUS=1.
 final class TenSendsUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
@@ -91,8 +92,10 @@ final class TenSendsUITests: XCTestCase {
     /// `there`: the element is in the list. `drawn`: it also has a real frame (not XCTest's null frame, not an empty
     /// one), so `ok` is a reading of where it is. Not there, or not drawn, is never ok.
     private func onScreenRead(_ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (ok: Bool, there: Bool, drawn: Bool, what: String) {
-        guard el.exists else { return (false, false, false, "gone") }
-        let f = el.frame, band = list.frame
+        // One reading of the element for both questions (review 2): `exists` and then `frame` are two, and a row taken
+        // out between them makes `frame` fail the test in XCTest's own words.
+        guard let f = (try? el.snapshot())?.frame else { return (false, false, false, "gone") }
+        let band = list.frame
         let drawn = !f.isNull && !f.isInfinite && f.width > 1 && f.height > 1
         let bottom = min(band.maxY, box.frame.minY)
         let ok = drawn && f.minY >= band.minY - 1 && f.maxY <= bottom + 1
