@@ -1123,7 +1123,11 @@ private fun AllowListSteps(
             text = c,
             style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
             color = p.ink,
-            modifier = Modifier.semantics { contentDescription = "Code " + c.toList().joinToString(" ") },
+            // Announced as it arrives, and as each computer asked shows its own.
+            modifier = Modifier.semantics {
+                contentDescription = "Code " + c.toList().joinToString(" ")
+                liveRegion = LiveRegionMode.Polite
+            },
         )
     }
     Body(Board.allowLine)

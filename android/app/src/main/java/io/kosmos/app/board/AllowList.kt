@@ -56,6 +56,8 @@ class AllowList(
     val state: StateFlow<State> = _state
 
     @Volatile private var askJob: Pair<String, Job>? = null
+    /** The whole run's job: a cookie is handed on while it lives (a skipped computer's late allow too), never after. */
+    @Volatile private var runJob: Job? = null
     private val coordinatorHost = coordinator.removePrefix("https://").substringBefore('/').lowercase()
 
     /**
@@ -80,6 +82,7 @@ class AllowList(
      * ones). Returns when every row is settled, or when it could not be read.
      */
     suspend fun run(keep: Map<String, AllowState> = emptyMap()) {
+        runJob = currentCoroutineContext()[Job]
         var reply = net.send(BoardRequests.macs(coordinator, session))
         var tries = 0
         // Kosmos+ not answering, or an answer that is not the list: tried again (15 s, doubling to two minutes). A
@@ -235,8 +238,9 @@ class AllowList(
                 if (answer != Board.SessionAnswer.Resign) resigned = 0
                 when (answer) {
                     Board.SessionAnswer.Admitted -> {
-                        // Not once the run is over (the step left, or the person skipped this computer and moved on).
-                        if (currentCoroutineContext().isActive) Board.sessionCookie(r.setCookies)?.let { onLetIn(url, it) }
+                        // A late allow for a skipped computer still lets the board in (its row reads Allowed); not once
+                        // the whole run is over (the step left).
+                        if (runJob?.isActive != false) Board.sessionCookie(r.setCookies)?.let { onLetIn(url, it) }
                         return true to AllowState.ALLOWED
                     }
                     is Board.SessionAnswer.Pending -> {

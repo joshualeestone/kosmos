@@ -207,18 +207,21 @@ object Board {
     const val macCookieName = "__Host-kosmos_tunnel_session"
 
     /**
-     * The gate's session from its Set-Cookie headers, as the one cookie line the WebView takes for that computer
-     * (name=value plus the gate's own attributes), so the board page opens it already let in. null when there is none
-     * (or the gate ended it, Max-Age=0).
+     * The gate's session from its Set-Cookie headers, as the one cookie line the WebView takes for that computer, so the
+     * board page opens it already let in. Rebuilt with the gate's own attributes (gate.rs set_cookie_for), never the
+     * header as sent, so nothing else in it reaches the WebView: the value, then HttpOnly, Secure, SameSite=Lax, Path=/
+     * and the gate's Max-Age when it is a number. null when there is none, the value is not a plain token, or the gate
+     * ended it (Max-Age=0).
      */
     fun sessionCookie(setCookies: List<String>): String? {
         for (line in setCookies) {
-            val first = line.substringBefore(';').trim()
-            if (!first.startsWith("$macCookieName=")) continue
-            val value = first.removePrefix("$macCookieName=")
-            if (value.isEmpty()) continue
-            if (line.split(';').any { it.trim().equals("Max-Age=0", ignoreCase = true) }) continue
-            return line.trim()
+            val parts = line.split(';').map { it.trim() }
+            if (!parts[0].startsWith("$macCookieName=")) continue
+            val value = parts[0].removePrefix("$macCookieName=")
+            if (value.isEmpty() || !value.all { it.isLetterOrDigit() && it.code < 128 || it == '-' || it == '_' || it == '.' }) continue
+            val maxAge = parts.drop(1).firstOrNull { it.startsWith("Max-Age=", ignoreCase = true) }?.substringAfter('=')?.toLongOrNull()
+            if (maxAge != null && maxAge <= 0) continue
+            return "$macCookieName=$value; HttpOnly; Secure; SameSite=Lax; Path=/" + (maxAge?.let { "; Max-Age=$it" } ?: "")
         }
         return null
     }
