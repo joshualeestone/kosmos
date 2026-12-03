@@ -275,11 +275,11 @@ test('#7686: a project download whose stream cannot open after its head closes t
 test('#7686: every as=text `fail` closure answers through sendText and writes no head of its own', () => {
   /* The inbox and report routes' failures can come after their 200 head; sendText is what ends such a response
      instead of writing a second head. Read from the source, so inlining the old write again goes red (review 5).
-     kosmos#7989 slice 3 added the file-notices route's closure, kosmos#8548 the away route's and kosmos#9488 the
-     find route's, held to the same rule. */
+     kosmos#7989 slice 3 added the file-notices route's closure, kosmos#8548 the away route's, kosmos#9488 the
+     find route's and kosmos#9761 the project-find route's, held to the same rule. */
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   const starts = [...src.matchAll(/const fail = \(status, msg\) => \{/g)].map((m) => m.index);
-  assert.equal(starts.length, 5, 'CONTROL: expected the away, inbox, file-notices, report and find closures, found ' + starts.length);
+  assert.equal(starts.length, 6, 'CONTROL: expected the away, inbox, file-notices, report, find and project-find closures, found ' + starts.length);
   for (const at of starts) {
     const body = src.slice(at, src.indexOf('\n    };', at));
     assert.match(body, /sendText\(res, status/, 'a fail closure does not answer through sendText:\n' + body);
