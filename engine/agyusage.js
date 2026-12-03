@@ -167,7 +167,10 @@ function clear() {
        12-03 on this computer: the file absent, every run that day "authenticated via keyring"). Requiring the file
        alone meant a keychain sign-in never got a usage reading at all.
      - agy's newest log naming the account its newest run authenticated as (engine/agyaccount.js). Never the keychain.
-   Whether signing out removes either is unmeasured, so this only narrows the runs; `stopped` is the guard that holds. */
+   Neither proves agy is still signed in: a sign-out removes the file (measured 12-03) but leaves the log line, so a
+   run that signed in and then signed out still passes here, and ONE usage run can then be started on a signed-out
+   agy (review 1). That run fails, and `stopped` is the guard that holds from then until the sign-in is confirmed.
+   The accounts route asks for a reading only while Kosmos holds a sign-in record, which a switch forgets. */
 let tokenFileForTests = null;
 function tokenPresent() {
   try {

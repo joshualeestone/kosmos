@@ -335,6 +335,11 @@ const view = () => ({
       await new Promise((ok) => setTimeout(ok, 200));
       out.armed = { text: btn.textContent, label: btn.getAttribute('aria-label'), warning: shown(say), words: say.textContent, posts: window.__posts.slice(),
         modal: !document.getElementById('acct-add-modal').hidden, colour: getComputedStyle(btn).color };
+      /* Review 1: a second press that follows the first at once (a double-click) is the same gesture and starts nothing. */
+      btn.click();
+      await new Promise((ok) => setTimeout(ok, 100));
+      out.quick = { text: btn.textContent, warning: shown(say), posts: window.__posts.slice(), modal: !document.getElementById('acct-add-modal').hidden };
+      await new Promise((ok) => setTimeout(ok, 800));   // past the page's AGY_SWITCH_ARM_MS
       btn.click();
       await new Promise((ok) => setTimeout(ok, 1800));   // the step waits for the availability read before it starts
       out.second = { posts: window.__posts.slice(), modal: !document.getElementById('acct-add-modal').hidden, step: !document.getElementById('acct-gemini-sub-step').hidden,
@@ -347,6 +352,8 @@ const view = () => ({
     chk(r.found && r.armed.text === 'Sign out and switch?' && /^Sign out and switch\? /.test(r.armed.label) && r.armed.warning
       && /^This signs Antigravity out of someone@example\.com on this computer straight away\./.test(r.armed.words) && r.armed.posts.length === 0 && !r.armed.modal,
       '#9809 the first press only arms: the button asks, the warning names the account, and nothing has started', JSON.stringify(r.armed));
+    chk(r.found && r.quick.text === 'Sign out and switch?' && r.quick.warning && r.quick.posts.length === 0 && !r.quick.modal,
+      '#9809 a second press straight after the first (a double-click) starts nothing: still asking, the warning still up', JSON.stringify(r.quick));
     chk(r.found && r.second.posts.join() === 'switch' && r.second.modal && r.second.step && /^Signing Antigravity out of its Google account/.test(r.second.text)
       && r.second.spin && !r.second.paste && r.second.stop,
       '#9809 the second press starts the sign-in at the switch address, once, and the step says it is signing out, with its progress mark and Stop', JSON.stringify(r.second));
