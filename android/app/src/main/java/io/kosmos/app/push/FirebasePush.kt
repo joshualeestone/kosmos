@@ -13,8 +13,8 @@ import java.util.concurrent.Executors
 /**
  * kosmos#8046 native push: starts FCM only when the build carries a Firebase app's settings. They come from
  * google-services.json at build time (app/build.gradle reads KOSMOS_FIREBASE_CONFIG), not from the google-services
- * Gradle plugin, so a build without the file still builds and simply has no push. Auto-init is off in the manifest,
- * so nothing reaches Firebase until [start] runs.
+ * Gradle plugin, so a build without the file still builds and simply has no push. Auto-init is off in the manifest;
+ * [start] turns it on and [stop] turns it off again.
  */
 object FirebasePush {
     private const val TAG = "KosmosPush"
@@ -49,8 +49,8 @@ object FirebasePush {
     fun registrar(context: Context): PushRegistrar =
         PushRegistrar("https://" + context.getString(R.string.hostName), context.packageName)
 
-    /** After sign-in, and at each launch with a session: get the token and register it. Quiet when not configured. */
-    fun start(context: Context) {
+    /** After sign-in, and at each launch with a session: get the token and register it with [session]. */
+    fun start(context: Context, session: String) {
         if (app(context) == null) {
             Log.i(TAG, "push is off in this build (no Firebase settings)")
             return
@@ -58,16 +58,16 @@ object FirebasePush {
         val ctx = context.applicationContext
         runCatching {
             FirebaseMessaging.getInstance().isAutoInitEnabled = true
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { token -> registerAsync(ctx, token) }
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token -> registerAsync(ctx, token, session) }
         }.onFailure { Log.w(TAG, "could not start FCM", it) }
     }
 
-    /** Register [token] with the current session, off the main thread. */
-    fun registerAsync(context: Context, token: String) {
+    /** Register [token], off the main thread, with [session] or else the saved one (a token refresh has only that). */
+    fun registerAsync(context: Context, token: String, session: String? = null) {
         val ctx = context.applicationContext
         io.execute {
-            val session = runCatching { KeystoreSessionStore(ctx).load() }.getOrNull()
-            val outcome = registrar(ctx).register(session, token)
+            val use = session ?: runCatching { KeystoreSessionStore(ctx).load() }.getOrNull()
+            val outcome = registrar(ctx).register(use, token)
             Log.i(TAG, "token registration: ${outcome ?: "not sent"}")
         }
     }
@@ -77,6 +77,7 @@ object FirebasePush {
         app(context) ?: return
         val ctx = context.applicationContext
         runCatching {
+            FirebaseMessaging.getInstance().isAutoInitEnabled = false
             FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
                 io.execute {
                     registrar(ctx).unregister(session, token)

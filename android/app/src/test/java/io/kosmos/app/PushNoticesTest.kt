@@ -71,20 +71,45 @@ class PushNoticesTest {
         assertEquals(all, FirebasePush.configured())
     }
 
-    /** MainActivity is exported: what it opens from a start is the tap's page only after the same check, never raw. */
-    @Test fun aStartOpensOnlyACheckedPage() {
+    /**
+     * MainActivity is exported, so any app can start it with a push's extras and a REAL Mac's address: only this app's
+     * own tap (it carries this install's proof) opens a page, and a start from Recents (an old tap replayed) does not.
+     */
+    @Test fun onlyThisAppsOwnTapOpensAPage() {
         val host = ctx.getString(R.string.hostName)
-        val domain = host.substringAfter('.')
-        val mac = "studio.$domain"
+        val mac = "studio." + host.substringAfter('.')
         val tapped = PushNotices.tapIntent(ctx, notice.copy(address = mac))
-        assertEquals("https://$mac/?tab=detail&agent=mona", PushNotices.openUrl(tapped, host))
-        val hostile = android.content.Intent(ctx, MainActivity::class.java)
-            .putExtra(PushNotices.EXTRA_ADDRESS, "evil.example.com")
+        assertEquals("https://$mac/?tab=detail&agent=mona", PushNotices.openUrl(ctx, tapped, host))
+
+        val forged = android.content.Intent(ctx, MainActivity::class.java)
+            .putExtra(PushNotices.EXTRA_ADDRESS, mac)
             .putExtra(PushNotices.EXTRA_SESSION, "mona")
-        assertNull(PushNotices.openUrl(hostile, host))
-        assertNull(PushNotices.openUrl(hostile.putExtra(PushNotices.EXTRA_ADDRESS, host), host)) // the coordinator itself
-        assertNull(PushNotices.openUrl(android.content.Intent(ctx, MainActivity::class.java), host)) // a launcher start
-        assertNull(PushNotices.openUrl(null, host))
+        assertNull("a valid Mac host with no proof", PushNotices.openUrl(ctx, forged, host))
+        assertNull(
+            "a wrong proof",
+            PushNotices.openUrl(ctx, android.content.Intent(forged).putExtra(PushNotices.EXTRA_PROOF, "0".repeat(32)), host),
+        )
+        val replayed = android.content.Intent(tapped).addFlags(android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertNull("a tap replayed from Recents", PushNotices.openUrl(ctx, replayed, host))
+        val offDomain = android.content.Intent(tapped).putExtra(PushNotices.EXTRA_ADDRESS, "evil.example.com")
+        assertNull("the proof does not widen the host rule", PushNotices.openUrl(ctx, offDomain, host))
+        assertNull(PushNotices.openUrl(ctx, android.content.Intent(ctx, MainActivity::class.java), host)) // launcher
+        assertNull(PushNotices.openUrl(ctx, null, host))
+    }
+
+    @Test fun theProofIsStableForThisInstall() {
+        assertEquals(PushTapProof.get(ctx), PushTapProof.get(ctx))
+        assertTrue(PushTapProof.matches(ctx, PushTapProof.get(ctx)))
+        assertFalse(PushTapProof.matches(ctx, null))
+    }
+
+    /** The service's own path, data map to posted notice, and a map with no title posts nothing. */
+    @Test fun theServiceTurnsADataMessageIntoTheAppsNotice() {
+        val service = org.robolectric.Robolectric.buildService(io.kosmos.app.push.KosmosMessagingService::class.java).get()
+        assertFalse(service.handle(mapOf("address" to "studio.kosmosplus.com")))
+        assertEquals(0, shadowOf(nm).allNotifications.size)
+        assertTrue(service.handle(mapOf("title" to "Mona needs you", "body" to "on Inside Out", "id" to "ev-9")))
+        assertEquals("Mona needs you", shadowOf(shadowOf(nm).allNotifications[0]).contentTitle.toString())
     }
 
     /** A tap is an event: each later tap loads, even to the same page; the tap the board opened on does not reload. */

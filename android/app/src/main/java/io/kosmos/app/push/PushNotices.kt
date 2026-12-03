@@ -9,17 +9,19 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.kosmos.app.MainActivity
+import io.kosmos.app.PushTapProof
 import io.kosmos.app.R
 
 /**
  * kosmos#8046 native push: shows a coordinator notice as the app's own notification, with the Kosmos small icon and a
  * tap that opens the app (not Chrome, the two faults #4140 measured on the TWA path). The tap carries the push's raw
- * address and session; MainActivity checks them again with [PushLogic.boardUrl] before it opens anything.
+ * address and session and this install's [PushTapProof]; [openUrl] checks all three before anything opens.
  */
 object PushNotices {
     const val CHANNEL_ID = "kosmos-notices"
     const val EXTRA_ADDRESS = "io.kosmos.app.push.ADDRESS"
     const val EXTRA_SESSION = "io.kosmos.app.push.SESSION"
+    const val EXTRA_PROOF = "io.kosmos.app.push.PROOF"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -36,20 +38,24 @@ object PushNotices {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             notice.address?.let { putExtra(EXTRA_ADDRESS, it) }
             notice.session?.let { putExtra(EXTRA_SESSION, it) }
+            putExtra(EXTRA_PROOF, PushTapProof.get(context))
         }
 
     /**
-     * The page a started MainActivity should open: the extras [tapIntent] wrote, checked again with [PushLogic.boardUrl].
-     * MainActivity is exported, so any app can start it with any extras; null means open as from the launcher.
+     * The page a started MainActivity should open, or null to open as from the launcher. MainActivity is exported, so
+     * any app can start it with any extras and a real Mac's address: only an intent carrying this install's
+     * [PushTapProof] (one [tapIntent] made) opens anything, and then only a page [PushLogic.boardUrl] allows. A start
+     * from Recents replays the intent the task began with, an old tap, so it opens nothing either.
      */
-    fun openUrl(intent: Intent?, coordinatorHost: String): String? = PushLogic.boardUrl(
-        intent?.getStringExtra(EXTRA_ADDRESS),
-        intent?.getStringExtra(EXTRA_SESSION),
-        coordinatorHost,
-    )
+    fun openUrl(context: Context, intent: Intent?, coordinatorHost: String): String? {
+        if (intent == null) return null
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+        if (!PushTapProof.matches(context, intent.getStringExtra(EXTRA_PROOF))) return null
+        return PushLogic.boardUrl(intent.getStringExtra(EXTRA_ADDRESS), intent.getStringExtra(EXTRA_SESSION), coordinatorHost)
+    }
 
     /** A stable id per coordinator event, so a repeat of the same event replaces its notification. */
-    fun notificationId(notice: PushLogic.Notice): Int = (notice.id ?: (notice.title + notice.body)).hashCode()
+    fun notificationId(notice: PushLogic.Notice): Int = (notice.id ?: (notice.title + "\n" + notice.body.orEmpty())).hashCode()
 
     /** Post [notice]. False when notifications are off for the app (Android 13+ permission or the person's setting). */
     fun show(context: Context, notice: PushLogic.Notice): Boolean {
