@@ -136,7 +136,7 @@ test('#3568: Gemini by subscription sorts beside Gemini (review round 1: it sank
 
 /* Review round 3: the headline flow itself, "Sign in with Subscription" on the Gemini row. The page's
    FR_AGY_SUB runs as written, against a stand-in page and scripted route answers. */
-function agyFlow(answers, { frStep = 5, paintFails = false } = {}) {
+function agyFlow(answers, { frStep = 5, paintFails = false, accounts = [] } = {}) {
   const at = PAGE.indexOf('let FR_AGY_READY = false;');
   const end = PAGE.indexOf('const KEYED_SUB_START', at);
   assert.ok(at > 0 && end > at, 'FR_AGY_SUB moved; re-anchor');
@@ -162,14 +162,14 @@ function agyFlow(answers, { frStep = 5, paintFails = false } = {}) {
   const successes = [];
   const nexts = []; const collapses = [];
   const api = new Function('document', 'fetch', 'paintAgyOption', 'frPaintKeyed', 'setTimeout', 'acctShowSuccess', 'frCheckRow', 'paintAccounts',
-    'FR_STEP', 'frActions', 'frGo', 'frStepAfter', 'frKeyedCollapse', `
+    'FR_STEP', 'frActions', 'frGo', 'frStepAfter', 'frKeyedCollapse', 'ACCOUNTS', `
     let AGY_INSTALLED = null; let AGY_OFFERED = null;
     ${PAGE.slice(at, end)}
     return { FR_AGY_SUB, ACCT_AGY_SUB, ready: () => FR_AGY_READY, offered: () => AGY_OFFERED };
   `)(doc, fetchStub, () => {}, () => { painted += 1; return paintFails ? Promise.reject(new Error('accounts read failed')) : undefined; }, (fn) => setImmediate(fn),
     (label, box, make) => successes.push([label, box, make]), (o) => 'BOX:' + o.title + '|' + o.detail, async () => {},
     frStep, (primary) => nexts.push(primary && primary.label), () => {}, (n) => n + 1,
-    (which, keep) => { collapses.push([which, keep, doc.activeElement && doc.activeElement.id]); el('fr-gemini-sub-step').hidden = true; });
+    (which, keep) => { collapses.push([which, keep, doc.activeElement && doc.activeElement.id]); el('fr-gemini-sub-step').hidden = true; }, accounts);
   const view = () => ({ text: el('fr-gemini-sub-code').textContent, button: el('fr-gemini-sub-go').hidden ? '' : el('fr-gemini-sub-go').textContent,
     stop: !el('fr-gemini-sub-cancel-row').hidden });
   const settle = async (pred, n = 200) => { for (let i = 0; i < n && !pred(); i++) await new Promise((r) => setImmediate(r)); };
@@ -286,7 +286,20 @@ test('#3998: Settings ends a signed-in Gemini subscription on the gold connected
   const f = agyFlow({ '/api/antigravity/check': [{ installed: true, signedIn: true }] });
   await f.ACCT_AGY_SUB.start();
   assert.equal(f.successes.length, 1, 'no success shown');
-  assert.equal(f.successes[0][1], 'BOX:Gemini is connected|Signed in with your Google subscription, through Antigravity on this computer. Antigravity answered Kosmos just now, so it is working.');
+  /* kosmos#9809 (Josh, 12-03: he was never asked for an account and took that for a failure): a yes on the row's
+     first check means the computer was signed in before he pressed anything, and the box says so. */
+  assert.equal(f.successes[0][1], 'BOX:Gemini is connected|This computer was already signed in to Antigravity, so Google did not ask you to sign in. Antigravity answered Kosmos just now, so it is working.');
+  // With the address the board's row names, it says which account.
+  const named = agyFlow({ '/api/antigravity/check': [{ installed: true, signedIn: true }] }, { accounts: [{ authMode: 'subscription', email: 'other@example.com' }, { authMode: 'antigravity', email: 'someone@example.com' }] });
+  await named.ACCT_AGY_SUB.start();
+  assert.equal(named.successes[0][1], 'BOX:Gemini is connected|This computer was already signed in to Antigravity as someone@example.com, so Google did not ask you to sign in. Antigravity answered Kosmos just now, so it is working.');
+  // CONTROL: a yes that took a second check (the person did something in between) is not "already".
+  const later = agyFlow({ '/api/antigravity/check': [{ installed: true, signedIn: null, because: 'may need signing in' }, { installed: true, signedIn: true }] }, { accounts: [{ authMode: 'antigravity', email: 'someone@example.com' }] });
+  await later.ACCT_AGY_SUB.start();
+  assert.equal(later.successes.length, 0, 'CONTROL: the first check did not say yes');
+  later.ACCT_AGY_SUB.next = 'check';
+  await later.ACCT_AGY_SUB.start();
+  assert.equal(later.successes[0][1], 'BOX:Gemini is connected|Signed in as someone@example.com, through Antigravity on this computer. Antigravity answered Kosmos just now, so it is working.');
   // kosmos#9796: the card is not a dead end; it offers the agent this sign-in was for.
   assert.equal(f.successes[0][2] && f.successes[0][2].label, 'Make a Gemini agent');
   assert.equal(typeof f.successes[0][2].go, 'function');
