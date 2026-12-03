@@ -9,8 +9,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * The card proposed extracting them into a shared module. Decided against (on the card, and in
  * .claude/plans/proofharness-6287.md): the helpers close
  * over each harness's own module state (results, halted, the process table, the sandbox), so sharing them means a
- * factory, and re-proving both harnesses against freshly built relay binaries, for two files. This guard keeps the
- * copies identical instead: change one, and this fails until the other matches.
+ * factory, and re-proving every harness against freshly built relay binaries (decided when there were two files; there
+ * are four now). This guard keeps the copies identical instead: change one, and this fails until the others match.
  *
  * Each helper is cut from its definition line to the first line that is exactly `}` (how a top-level function ends in
  * these files), or is its own line when it is a one-liner. The module state the helpers share (the process list, the

@@ -21,7 +21,10 @@
  *   2. From this repo's root:
  *        FEDPROOF_BIN_DIR=<dir>/debug node tools/fed-two-e2e-9740.js
  *      FEDPROOF_BIN_DIR defaults to /Volumes/BigLobsterStorage/targets/renet-4693/debug,
- *      which is an external SSD on ONE Mac (agent1's). On any other machine set it.
+ *      which is an external SSD on ONE Mac (agent1's). On any other machine set it. That build
+ *      (2026-10-15) meets the requirements above: this proof passed on it on 2026-12-02. With
+ *      another build, a red at step 5 (no invite_id) or step 9 (reason unsupported) means the
+ *      build is too old before it means a product bug.
  *      FEDPROOF_KEEP=1 keeps the sandbox (logs, data roots) and prints its path.
  *      FEDPROOF_WATCHDOG_MS (default 20 min, the sum of the bounded waits below plus
  *      margin), FEDPROOF_DELIVERY_MS (30 s) and FEDPROOF_ABSENCE_MS (12 s) tune the waits.
