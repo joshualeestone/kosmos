@@ -273,6 +273,7 @@ const USAGE = {
     + '       kosmos connections --how   (how connecting a provider, a plugin or a service works here)\n'
     + '       kosmos connections --found [service]   (which actions agents found work or do not, kosmos#8519)\n'
     + '       kosmos connections found [--outside] <service> <action> <works|not-offered|needs-scope|needs-permission|off-by-policy|failed> [note]   (record one; --outside: a plugin from the person\'s own app)',
+  attachments: 'Usage: kosmos attachments   (what you have attached to replies and room posts in the last 24 hours, how much of the 200 MB a day is left, and when more frees)',   // kosmos#9836
   find: 'Usage: kosmos find "<words>"   (find files made before on this board by name: which project or agent has one, and when it changed; names and places only, never what is in them)',
   'start-check': 'Usage: kosmos start-check   (what this start\'s check of Kosmos\'s own files found: how many it looked at, which are damaged and what each holds, and whether a good copy is kept; it reads the board\'s answer and changes nothing)',   // kosmos#8865
   'whats-new': 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)',
@@ -4688,6 +4689,19 @@ async function communityUnendorse(ctx, args) {
   return endorseCall(ctx, { name: String(args[0]), takeBack: true });
 }
 
+async function verbAttachments(ctx, args) {   // kosmos#9836, as install/kosmos cmd_attachments
+  if (args.length) { ctx.err(USAGE.attachments); return 2; }
+  const r = await ctx.call('GET', '/api/attachments/allowance?as=text', undefined, { timeoutMs: 15000 });
+  if (!r.reached) return ctx.unreachable('count what you attached');
+  if (r.status >= 400) {
+    ctx.err(ctx.refusedBy(r) ? 'Kosmos refused that: ' + ctx.refusedBy(r) + '.' : String(r.text || 'Kosmos could not count what you attached.').trim());
+    tokenRefusedHint(ctx, r);
+    return 1;
+  }
+  ctx.out(String(r.text || '').replace(/\n$/, ''));
+  return 0;
+}
+
 async function verbFind(ctx, args) {   // kosmos#9488, as install/kosmos cmd_find
   const q = args.join(' ');
   if (!q.trim()) { ctx.err(USAGE.find); return 2; }
@@ -5129,6 +5143,7 @@ const VERB_HANDLERS = {
   preview: verbPreview,
   inbox: verbInbox,
   find: verbFind,   // kosmos#9488
+  attachments: verbAttachments,   // kosmos#9836
   'file-notices': verbFileNotices,
   away: verbAway,
   room: verbRoom,
@@ -5186,6 +5201,7 @@ const DESCRIBE = {
   heavy: 'say a heavy job (a long test run) is running on this computer, take turns on one, or list them',
   inbox: 'read your recent messages with the person (a notice can arrive without them)',
   find: 'find files made before on this board, by any agent, by name (where they are, not what is in them)',
+  attachments: 'what you attached in the last 24 hours, what is left of 200 MB a day, and when more frees',   // kosmos#9836
   'file-notices': 'take the notices Kosmos kept for you when another agent was about to change a file of yours',
   away: 'what reached you while you were not running',
   post: 'post in a project room (--how: what a room shows)',

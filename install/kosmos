@@ -4484,6 +4484,32 @@ cmd_project_find() {
   printf '%s\n' "${_body%$'\n'}"
 }
 
+# ---- kosmos attachments  (kosmos#9836)
+# What this agent has attached in the last 24 hours, what is left of the 200 MB a day, and when more frees: GET
+# /api/attachments/allowance, which counts as the attach does and gives the words, the same on Windows. The agent is the
+# one its own token names, so it is sent; the board answers a call without one in words.
+cmd_attachments() {
+  if [ "$#" -gt 0 ]; then say 'Usage: kosmos attachments   (what you have attached to replies and room posts in the last 24 hours, how much of the 200 MB a day is left, and when more frees)'; exit 2; fi
+  if ! healthy; then say_not_up "nothing can be counted"; exit 1; fi
+  local _tok=""
+  case "${KOSMOS_AGENT_TOKEN:-}" in
+    ''|*[!0-9a-f]*) ;;
+    *) _tok="$KOSMOS_AGENT_TOKEN" ;;
+  esac
+  local _bt; _bt="$(agent_board_token || true)"   # kosmos#9836: an AGENT_TOKEN_ROUTES route, answers to the agent token alone
+  local _body _rc=0 _code
+  _body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -w $'\n%{http_code}' -G --data "as=text" "$URL/api/attachments/allowance" 2>/dev/null) || _rc=$?
+  if [ "$_rc" -ne 0 ]; then say_unreached "count what you attached" "$_rc"; exit 1; fi
+  _code="${_body##*$'\n'}"
+  _body="${_body%$'\n'*}"
+  case "$_code" in
+    4??|5??)
+      case "$_body" in '{'*) say "Kosmos refused that: $(printf '%s' "$_body" | sed -nE 's/.*"(error|because)":"([^"]*)".*/\2/p')" ;; *) say "${_body%$'\n'}" ;; esac
+      token_refused_hint "$_tok" "$_body"; exit 1 ;;
+  esac
+  printf '%s\n' "${_body%$'\n'}"
+}
+
 # ---- kosmos start-check  (kosmos#8865)
 # What this start's check of Kosmos's own files found (engine/storecheck.js report(), GET /api/board/start-check), in
 # engine/startcheckwords.js's words, which the Windows CLI's verbStartCheck prints too. After a crash restart an agent
@@ -6863,6 +6889,7 @@ kosmos_command_list() {
   printf '  kosmos inbox         read your recent messages with the person (a notice can arrive without them)\n'
   printf '  kosmos away          what reached you while you were not running\n'
   printf '  kosmos find          find files made before on this board, by any agent, by name (where they are, not what is in them)\n'
+  printf '  kosmos attachments   what you attached in the last 24 hours, what is left of 200 MB a day, and when more frees\n'
   printf '  kosmos file-notices  take the notices Kosmos kept for you when another agent was about to change a file of yours\n'
   printf '  kosmos react         react to a post in a project room\n'
   printf '  kosmos claim         claim a request in a project room before you take it on (--status: see who holds it, taking nothing; --how: the cases)\n'
@@ -6961,6 +6988,10 @@ if [ "$_kosmos_help" = 1 ]; then
     file-notices)
       # kosmos#7989: not with the read-only group either. Run bare, it takes (clears) your notices.
       printf 'Usage: kosmos file-notices [--hook [--ack-file <path>]]   (take the notices Kosmos kept for you when another agent was about to change a project file you were the first seen changing; run by hand, this clears them; Kosmos'"'"'s hook looks at most once every five minutes, so a prompt soon after its last look may not carry a new notice. --hook: what Kosmos'"'"'s own hook runs; --ack-file: where it keeps the ids it was handed)\n'
+      exit 0 ;;
+    attachments)
+      # kosmos#9836: it reads the board and changes nothing, but it takes no argument, so --help says it here.
+      printf '%s\n' 'Usage: kosmos attachments   (what you have attached to replies and room posts in the last 24 hours, how much of the 200 MB a day is left, and when more frees)'
       exit 0 ;;
     find)
       # kosmos#9488: bare it is usage already, but a word list is its argument, so --help says it here and looks for nothing.
@@ -10257,6 +10288,7 @@ case "${1:-}" in
   preview) shift; cmd_preview "$@" ;;   # kosmos#9218
   inbox)   shift; cmd_inbox "$@" ;;
   find)    shift; cmd_find "$@" ;;   # kosmos#9488
+  attachments) shift; cmd_attachments "$@" ;;   # kosmos#9836
   file-notices) shift; cmd_file_notices "$@" ;;
   away) shift; cmd_away "$@" ;;
   connections) shift; _how_hint connections "$@"; cmd_connections "$@" ;;

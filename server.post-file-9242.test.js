@@ -165,23 +165,23 @@ test('#9242: a file shape that is not a path is a 400; a post without a file is 
 }));
 
 test('#9242: a room post\'s copy counts against the agent\'s daily total, and still does after the ledger is read from disk again (a restart)', () => withLeo(async () => {
-  const before = replyfile.sentToday(WHO);
+  const before = replyfile.allowance(WHO).used;
   const src = write(path.join(FILES, 'big.bin'), Buffer.alloc(64 * 1024, 7));
   const r = await post({ project: 'room-9242', text: 'big', file: src });
   assert.ok(r.json.delivery && r.json.delivery.id, r.text);
-  assert.equal(replyfile.sentToday(WHO), before + 64 * 1024);
+  assert.equal(replyfile.allowance(WHO).used, before + 64 * 1024);
   replyfile.seed();   // what a board restart does: the ledger is read back from the store
-  assert.ok(replyfile.sentToday(WHO) >= 64 * 1024, 'after a restart the room post\'s copy no longer counted: ' + replyfile.sentToday(WHO));
+  assert.ok(replyfile.allowance(WHO).used >= 64 * 1024, 'after a restart the room post\'s copy no longer counted: ' + replyfile.allowance(WHO).used);
 }));
 
 test('#9242 review 1: refused AFTER the copy (a citation naming no post): no copy left, and the daily total is not charged', () => withLeo(async () => {
   const src = write(path.join(FILES, 'cited.txt'), Buffer.alloc(1000, 1));
   const copies = storedCount();
-  const total = replyfile.sentToday(WHO);
+  const total = replyfile.allowance(WHO).used;
   const r = await post({ project: 'room-9242', text: 'answering', file: src, in_reply_to: 'm999999', new_post: false });
   assert.equal(r.json.delivery && r.json.delivery.state, 'could_not', r.text);
   assert.equal(storedCount(), copies, 'the refused post left its copy');
-  assert.equal(replyfile.sentToday(WHO), total, 'the refused post was charged against the daily total');
+  assert.equal(replyfile.allowance(WHO).used, total, 'the refused post was charged against the daily total');
 }));
 
 test('#9242 review 1: a corrected file posted again is a new post; the same file again folds and its extra copy is taken back', () => withLeo(async () => {
@@ -195,23 +195,23 @@ test('#9242 review 1: a corrected file posted again is a new post; the same file
   assert.notEqual(fixed.json.delivery.duplicate, true);
   // The same file again (a retry after a cut reply): folded, and no second copy is left behind or charged.
   const copies = storedCount();
-  const total = replyfile.sentToday(WHO);
+  const total = replyfile.allowance(WHO).used;
   const again = await post({ project: 'room-9242', text: '', file: src });
   assert.equal(again.json.delivery.duplicate, true, again.text);
   assert.equal(again.json.delivery.id, fixed.json.delivery.id);
   assert.equal(storedCount(), copies, 'the folded repeat left an orphan copy');
-  assert.equal(replyfile.sentToday(WHO), total, 'the folded repeat was charged');
+  assert.equal(replyfile.allowance(WHO).used, total, 'the folded repeat was charged');
 }));
 
 test('#9242 review 2: two identical posts of the same file at once leave exactly one copy, charged once, whichever path folds them', () => withLeo(async () => {
   const src = write(path.join(FILES, 'twice.txt'), 'the same bytes, sent twice at once');
   const copies = storedCount();
-  const total = replyfile.sentToday(WHO);
+  const total = replyfile.allowance(WHO).used;
   const [a, b] = await Promise.all([post({ project: 'room-9242', text: 'at once', file: src }), post({ project: 'room-9242', text: 'at once', file: src })]);
   assert.ok(a.json.delivery && a.json.delivery.id && b.json.delivery && b.json.delivery.id, a.text + ' / ' + b.text);
   assert.equal(a.json.delivery.id, b.json.delivery.id, 'the two were not folded into one post');
   assert.equal(storedCount(), copies + 1, 'a copy no post carries was left behind');
-  assert.equal(replyfile.sentToday(WHO), total + fs.statSync(src).size, 'the daily total was charged other than once');
+  assert.equal(replyfile.allowance(WHO).used, total + fs.statSync(src).size, 'the daily total was charged other than once');
 }));
 
 test('#9242 review 3: a room post attaches from the room\'s own project folder, never from another of the agent\'s projects (a reply still may)', () => withLeo(async () => {
