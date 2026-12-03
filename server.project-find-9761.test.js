@@ -279,6 +279,21 @@ test('kosmos#9761 review 3: one folder reached under two spellings is one candid
   assert.deepEqual(r.candidates[0].why, ['a Kosmos project', 'found on this computer']);
 });
 
+test('kosmos#9761 review 7: a Windows path is split below its drive or share, never with the drive as a folder', () => {
+  // On a real Windows host path is path.win32; this runs that module on any host.
+  assert.deepEqual(projectfind.rootAndParts('C:\\Users\\a\\code', path.win32), { root: 'C:\\', parts: ['Users', 'a', 'code'] });
+  assert.deepEqual(projectfind.rootAndParts('\\\\host\\share\\x\\y', path.win32), { root: '\\\\host\\share\\', parts: ['x', 'y'] });
+  assert.deepEqual(projectfind.rootAndParts('/Users/a/code', path.posix), { root: '/', parts: ['Users', 'a', 'code'] });
+});
+
+test('kosmos#9761 review 7: on a Mac, Documents spelled through the data volume is protected too', () => {
+  const prot = projectfind.protectedDirs('/Users/me', 'darwin');
+  assert.equal(projectfind.isProtected('/System/Volumes/Data/Users/me/Documents/app', prot), true, 'the data-volume spelling was not protected');
+  assert.equal(projectfind.isProtected('/Users/me/Documents/app', prot), true);
+  assert.equal(projectfind.isProtected('/System/Volumes/Data/Users/me/code/app', prot), false, 'CONTROL: the rest of the data volume is not');
+  assert.deepEqual(projectfind.protectedDirs('/Users/me', 'linux'), [], 'CONTROL: off a Mac nothing is');
+});
+
 test('kosmos#9761: the walk is bounded and says so', async () => {
   const root = scratch('wide');
   for (let i = 0; i < 30; i += 1) fs.mkdirSync(path.join(root, 'proj' + i));

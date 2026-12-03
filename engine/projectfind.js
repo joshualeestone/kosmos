@@ -51,7 +51,10 @@ function score(query, value) {
    this way. */
 function protectedDirs(home, platform) {
   if (platform !== 'darwin') return [];
+  // The same places through the data volume (/System/Volumes/Data/Users/...), which reaches them by real folders, not
+  // links, so following links never brings a path there round to the home spelling (kosmos#9761 review 7).
   return ['Desktop', 'Documents', 'Downloads', 'Library'].map((n) => path.join(home, n).toLowerCase() + '/')
+    .flatMap((h) => [h, '/system/volumes/data' + h])
     .concat(['/volumes/']);
 }
 function isProtected(dir, prot) {
@@ -66,10 +69,18 @@ const WIN_SKIP = new Set(['appdata']);
 /* Whether a path of any kind (a file, a folder, a gitdir named in a .git file) leads into a protected place, worked
    out as placeOf does: one component at a time, from each link's own text, comparing before touching. A missing
    component leads nowhere (false). */
+/* A path's root and the components below it (kosmos#9761 review 7). Split from the root, not on the separator: on
+   Windows, C:\Users\a split on \ keeps "C:" as a component, and joining it to the root C:\ gave C:\C:, which lstat
+   never finds, so every folder read as missing and find offered only Kosmos projects. A UNC share's root
+   (\\host\share\) is one root the same way. `pm` is the path module, so a test can give path.win32. */
+function rootAndParts(p, pm = path) {
+  const full = pm.resolve(p);
+  const root = pm.parse(full).root;
+  return { root, parts: pm.relative(root, full).split(pm.sep).filter(Boolean) };
+}
 function leadsProtected(p, prot) {
   if (!prot.length) return false;
-  let parts = path.resolve(p).split(path.sep).filter(Boolean);
-  let done = path.parse(path.resolve(p)).root;
+  let { root: done, parts } = rootAndParts(p);
   let hops = 0;
   for (let i = 0; i < parts.length; i += 1) {
     const next = path.join(done, parts[i]);
@@ -80,9 +91,7 @@ function leadsProtected(p, prot) {
       if (++hops > 40) return true;   // a loop of links: do not chase it, and do not open it
       let to;
       try { to = path.resolve(done, fs.readlinkSync(next)); } catch { return false; }
-      const rest = path.join(to, ...parts.slice(i + 1));
-      parts = rest.split(path.sep).filter(Boolean);
-      done = path.parse(rest).root;
+      ({ root: done, parts } = rootAndParts(path.join(to, ...parts.slice(i + 1))));
       i = -1;
       continue;
     }
@@ -96,8 +105,11 @@ function leadsProtected(p, prot) {
    a protected component is never lstat'ed, only compared. Returns { protected: true } when it leads into one,
    { real } (the resolved path) when it is a folder, and null when it is missing, not a folder or unreadable. */
 function placeOf(dir, prot) {
-  let parts = path.resolve(dir).split(path.sep).filter(Boolean);
-  let done = path.parse(path.resolve(dir)).root;
+  // Nothing is protected off a Mac: where it leads is its real path, and no component needs comparing first.
+  if (!prot.length) {
+    try { const real = fs.realpathSync(dir); return fs.statSync(real).isDirectory() ? { protected: false, real } : null; } catch { return null; }
+  }
+  let { root: done, parts } = rootAndParts(dir);
   let hops = 0;
   for (let i = 0; i < parts.length; i += 1) {
     const next = path.join(done, parts[i]);
@@ -108,9 +120,7 @@ function placeOf(dir, prot) {
       if (++hops > 40) return null;
       let to;
       try { to = path.resolve(done, fs.readlinkSync(next)); } catch { return null; }
-      const rest = path.join(to, ...parts.slice(i + 1));
-      parts = rest.split(path.sep).filter(Boolean);
-      done = path.parse(rest).root;
+      ({ root: done, parts } = rootAndParts(path.join(to, ...parts.slice(i + 1))));
       i = -1;
       continue;
     }
@@ -338,4 +348,4 @@ function textOf(name, r, opts) {
   return lines.join('\n') + '\n';
 }
 
-module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS };
+module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected };
