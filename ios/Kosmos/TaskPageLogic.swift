@@ -1115,6 +1115,8 @@ extension Board {
         var how = ""
         var by: String? = nil
         var movedTo: Int? = nil
+        // kosmos#9803: reported before a file the task delivered was replaced (its name, "" when it has none).
+        var replacedName: String? = nil
     }
     // A check of another task, reported not met there because its part moved to this one (kosmos#8668).
     struct MovedCheck: Equatable { let from: Int; let check: Int; let words: String }
@@ -1133,6 +1135,8 @@ extension Board {
             c.how = how
             c.by = (r["by"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             if !met, let n = integer(r["movedTo"]), n > 0 { c.movedTo = n }
+            // kosmos#9803, as tkCheckResults: a stamp needs its name and a time, or it is not read.
+            if let rp = r["replaced"] as? [String: Any], let name = rp["name"] as? String, let at = rp["at"] as? String, !at.isEmpty { c.replacedName = name }
             return c
         }
     }
@@ -1177,6 +1181,7 @@ extension Board.TaskPage {
     func checkSays(_ c: Board.TaskCheck, roster: [String: String]) -> String {
         guard let met = c.met else { return Board.checkUnreported }
         return (c.by.map { name($0, roster: roster) } ?? "An agent") + " says " + (met ? "met" : "not met") + ": " + c.how
+            + (c.replacedName.map { " (reported before " + ($0.isEmpty ? "the file" : $0) + " was replaced, so not counted until it is reported again)" } ?? "")   // tkReplacedWords
     }
 }
 

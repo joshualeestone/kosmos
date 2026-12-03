@@ -1535,6 +1535,11 @@ do {
     let four = one(#","doneWhen":["A","B","C","D","E"],"doneWhenResults":[{"met":true,"how":"seen","by":"dana"},{"met":false,"how":"later.","by":"gus","movedTo":3},null,{"met":true,"how":"x","movedTo":3},{"met":false,"how":"y","by":""}]"#)
     check(four?.checks.map(\.words) == ["A", "B", "C", "D", "E"] && four?.checks.map(\.movedTo) == [nil, 3, nil, nil, nil], "each check in order; only one not met can have moved")
     check(four?.checks.map { four!.checkSays($0, roster: roster) } == ["Dana says met: seen", "Gus says not met: later.", "Not reported yet", "An agent says met: x", "An agent says not met: y"], "and what is said of it, by whom")
+    // kosmos#9803: a report made before the delivered file was replaced says so, as the board does.
+    check(html.contains("' (reported before ' + (r.replaced.name || 'the file') + ' was replaced, so not counted until it is reported again)'"), "the board says: reported before the file was replaced")
+    let stale = one(#","doneWhen":["A","B","C","D"],"doneWhenResults":[{"met":true,"how":"seen","by":"dana","replaced":{"name":"report.md","at":"2026-12-03T10:00:00Z"}},{"met":true,"how":"x","replaced":{"name":"","at":"2026-12-03T10:00:00Z"}},{"met":true,"how":"y","replaced":{"name":"r.md"}},{"met":true,"how":"z"}]"#)
+    check(stale?.checks.map { stale!.checkSays($0, roster: roster) } == ["Dana says met: seen (reported before report.md was replaced, so not counted until it is reported again)",
+        "An agent says met: x (reported before the file was replaced, so not counted until it is reported again)", "An agent says met: y", "An agent says met: z"], "a replaced file's checks say so; a stamp with no time is not read")
     check(one(#","doneWhen":["A","B"],"doneWhenResults":[{"met":"yes","how":"x"},{"met":true}]"#)?.checks.map(\.met) == [nil, nil] && one(#","doneWhen":["A","B"],"doneWhenResults":[]"#)?.checks.map(\.met) == [nil, nil], "a result it cannot read is not reported")
     check(one(#","doneWhen":["A"],"doneWhenResults":[{"met":false,"how":"x","movedTo":0}]"#)?.checks.first?.movedTo == nil, "nor is a task number that cannot be one")
     check(one("")?.checks == [] && one(#","doneWhen":[]"#)?.checks == [] && one(#","doneWhenResults":[{"met":true,"how":"x"}]"#)?.checks == [], "no checks: none")

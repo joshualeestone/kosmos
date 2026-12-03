@@ -1492,7 +1492,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       }
       if (firstReplaced && Array.isArray(changed.doneWhenResults) && changed.doneWhenResults.some(staleReport)) {
         const mark = { name: typeof firstReplaced.name === 'string' ? firstReplaced.name : '', at: stamp };
-        stampedNow = { count: changed.doneWhenResults.filter(staleReport).length, name: replacedShown };
+        stampedNow = { count: changed.doneWhenResults.filter((r) => staleReport(r) && r.met === true).length, name: replacedShown };   // review 6: the reply says they no longer count MET
         changed.doneWhenResults = changed.doneWhenResults.map((r) => (staleReport(r) ? { ...r, replaced: mark } : r));
       }
       return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
@@ -1512,7 +1512,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   }
   /* Review 5: a mark that sends files may replace the file again, and a report made before it would be set aside, so
      the note comes first there; reporting first is the way only for a mark that sends no file. */
-  if (unsaid && replacedSaid && sentFiles) {
+  if (unsaid && replacedSaid && (sentFiles || print)) {   // review 6: the older one-fingerprint mark sends a file too
     return { ok: false, needsNote: true, because: 'a done-when check on this task was reported before ' + replacedSaid + ' was replaced, and this mark sends files,'
       + ' so mark it built with a note saying how ' + (unsaid === 1 ? 'it' : 'each') + ' went (the same command, with a note), then report '
       + (unsaid === 1 ? 'it' : 'each one') + ' again with kosmos task check' };

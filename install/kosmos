@@ -3720,7 +3720,8 @@ cmd_post() {
   # ack-of-an-ack loop. Leading flag only (kosmos post --no-reply <project> <text>); anywhere else
   # it is treated as message text, the same recoverable tradeoff the --file scan above takes.
   # #2908 --no-reply, #3224 --in-reply-to and #2909 --stdin are LEADING flags, in any order. After the project,
-  # --no-reply and --in-reply-to are message text (the same recoverable tradeoff as the --file scan); a late --stdin
+  # --no-reply and --in-reply-to are message text (the same recoverable tradeoff as the --file scan), except with the
+  # message on stdin, where every word left being one of these flags makes them flags (kosmos#9803); a late --stdin
   # is never text: alone it is taken as the flag (kosmos#8769), beside other words it is refused (#2909).
   # --in-reply-to <id> binds the answer to the room the cited message came from; the server
   # refuses if the target project differs (the misroute this fix catches).
