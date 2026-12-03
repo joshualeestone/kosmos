@@ -2,8 +2,8 @@
 pre_challenge: true
 method: challenge-loop
 branch: moveoff-9795
-diff_hash: bfc4faa33b6013668068cdc112035e236ee9cefb6ead13d5489557be81607c77
-validation: failed-then-fixed
+diff_hash: b961baead5347501d54d4e3278947efc81fe0ee7f56d6d0ab92638ff1977aeda
+validation: passed
 subdir_audit: passed
 timestamp: 2026-12-03T17:54:05Z
 iterations: 9
@@ -137,3 +137,9 @@ The surface gate is green with the trailer and red with it stripped (control). B
 - Every status-line state is tested in the unit test and the browser check, in both engines and both widths (5 to 8).
 - The record file keeps every line it wrote before; only what Settings receives is narrowed (4 to 8).
 - The trim, recent() and the mover share one isLastMove test, with a control showing the mark stops a re-watch (8).
+
+### Rebase onto main (Ice Cream Kitty, 2026-12-03T20:33:28Z)
+- Rebased 1b91404043 onto origin/main (680a33a32f), 83 commits newer, after Baron lifted the build-82 hold (14:32 CST). merge-tree predicted no conflicts.
+- The +/- lines of the branch diff are byte-identical before and after the rebase (sha256 compared); diff_hash recomputed to the new base.
+- Re-run on the new base: every autobalance/automove test file plus each test file the branch changes, 12 files, 226 tests, 226 pass, 0 fail.
+- validation: passed. It read failed-then-fixed because the previous Mortals push run went red on the hand-built row test, fixed in 5db9b6f55c (round 9). Browser checks run on the PR.
