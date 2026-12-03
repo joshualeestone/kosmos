@@ -59076,8 +59076,9 @@ function paintAsk() {
     /* The tunnel's pairing refusals, worded (never the raw tag). While the wait line shows it already says what is
        happening, so an earlier refusal is not repeated beside it (review 1). */
     const errWords = !(e && e.state === 'error') || waitLine || staleTag ? ''
-      // kosmos#9731 (review 2): a one-tap card shows no code, so no refusal about a code is worded in code terms.
-      : oneTap && /^code_/.test(String(e.because)) ? 'This request changed. Look at it again, then press Allow if it is yours.'
+      // kosmos#9731 (review 2, 3): a one-tap card shows no code, so no refusal about a code is worded in code terms:
+      // a tunnel tag (code_*) or a remote refusal worded for the ordinary card the row has just become (review 3).
+      : oneTap && (/^code_/.test(String(e.because)) || /\bcode\b/i.test(String(e.because))) ? 'This request changed. Look at it again, then press Allow if it is yours.'
       : e.because === 'code_short' ? 'Type the six digits shown on ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
       : e.because === 'code_typed' ? 'That is not the code ' + name + ' shows. Check it on ' + name + ' and type it again.'
       : e.because === 'code_new' ? name + ' has a new code. Type the new one from ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'

@@ -225,7 +225,7 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
   assert.ok(e0 > -1, 'askEsc moved out of the Allow block; re-anchor');
   const esc = new Function(JS.slice(e0, JS.indexOf('\n', e0)) + '\nreturn askEsc;')();   // one line on the page
   assert.equal(esc('<b>'), '&lt;b&gt;', 'CONTROL: the escaper lifted is the page\'s own');
-  // kosmos#9731: `oneTap` and `kind` are the render's own locals; false keeps every line below as it was.
+  // kosmos#9731: `oneTap` and `tapKind` are the render's own locals; false keeps every line below as it was.
   const sayFull = new Function('d', 'deskBrowser', 'askEsc', 'oneTap', 'tapKind', stmt + '\nreturn say;');
   const say = (d, deskBrowser, askEsc) => sayFull(d, deskBrowser, askEsc, false, 'x');
   assert.equal(say({ name: 'iPhone', code: 'QR-RX' }, null, esc), 'Allow only if your iPhone shows this code.');
@@ -254,6 +254,14 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
     ['a former computer', { ...base, code_wait: 'was_a_computer' }], ['a cloud machine', { ...base, cloud: true }],
     ['a code check', { ...base, recheck: true }], ['a wait line', base, 'Working out the code'],
   ]) assert.equal(oneTapOf(d, wl), false, what + ' took the one-tap card');
+  // Review 3: on a one-tap card any refusal that names a code is replaced, whether a tunnel tag or a sentence.
+  const ew = JS.match(/: oneTap && \((.+)\) \? '([^']+)'/);
+  assert.ok(ew, 'the one-tap refusal arm moved; re-anchor');
+  const namesCode = new Function('e', 'return ' + ew[1] + ';');
+  assert.equal(namesCode({ because: 'code_changed' }), true);
+  assert.equal(namesCode({ because: 'The code on this request has changed since it was shown. Check the code on the new device again, then press Allow.' }), true);
+  assert.equal(namesCode({ because: 'That request is no longer waiting, so nothing was allowed.' }), false, 'CONTROL: other refusals keep their words');
+  assert.doesNotMatch(ew[2], /code/i);
   // Review 1: the words are fixed, never the device's own name.
   const tk = JS.match(/const tapKind = (.+);\n/);
   assert.ok(tk, 'tapKind moved; re-anchor');
