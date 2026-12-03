@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: musesealed-9817
-diff_hash: ced010a2305d33359bfa5c80d5edc85cea99326ba953d388c62b797366712f5d
+diff_hash: 8fba39916dce4e66ea07658fbb4a1d8982dc2e26313d30df295500ace7f0c5ee
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T21:30:49Z
+timestamp: 2026-12-03T23:12:37Z
 iterations: 5
 converged: true
 ---
@@ -23,7 +23,8 @@ only the clearer sentence (kosmos#9820).
 
 **After the loop:** two full validations were red on repo guards I had not run first (four guards, then one); each
 was fixed and is recorded in the plan. A design review (Mona Lisa) then changed words and one line break on the
-page; those are in. Final validation on the last commit, through queued-heavy (9a2ccbdef3): validation_rc=0,
+page; those are in. The pull request's first CI run was then red on an iPhone parity pin (the Restart button's
+line, which I had rewritten); the pinned line is back and all ios parity tests pass locally. Final validation on the last commit, through queued-heavy (b7be549b64): validation_rc=0,
 audit_rc=0, 5644 tests, 5638 passed, 0 failed; the seven page checks and the twelve design shots green on the same commit.
 
 ### Per-Iteration Breakdown
