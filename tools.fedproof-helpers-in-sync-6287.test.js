@@ -22,7 +22,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * guarded. They are BIN_DIR and BIN (where the binaries are; fed-own falls back to a default, family exits without
  * one), SANDBOX (its temp prefix), freePort's range, boardEnv, startBoard, main, and the uncaughtException,
  * unhandledRejection and signal handlers (family labels each failure for its step table). ownedAlive's orphan sweep
- * matches command lines against BIN and SANDBOX, so the same code sweeps each harness's own paths. Every name must be found exactly once in BOTH files, and no cut may run
+ * matches command lines against BIN and SANDBOX, so the same code sweeps each harness's own paths. Every name must be found exactly once in the original and in each copy (family, companybackup, fed-two), and no cut may run
  * past MAX_LINES, so a rename, a removal or a wrong cut fails here rather than shrinking what is compared.
  *
  *   node --test tools.fedproof-helpers-in-sync-6287.test.js

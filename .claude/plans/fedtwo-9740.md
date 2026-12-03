@@ -3,7 +3,7 @@
 ## Problem
 Sharing a project with someone on another Kosmos+ account (owner invite, outsider verify and join, posts
 both ways, remove, withdraw) was last proven by hand on two Macs on 10-03 (#3311 stage 1, card rows B2 and
-B3). Nothing re-runs it on a change, so a regression in any of those steps is only found by a person.
+B3). Repeating it took two Macs and a person, so it was not repeated after changes.
 
 ## Change
 A new harness, `tools/fed-two-e2e-9740.js`, made from `tools/fed-own-e2e.js` (one account, two computers).
@@ -22,7 +22,8 @@ replaces the scenario:
 
 The helpers it shares with fed-own-e2e.js are registered in `tools.fedproof-helpers-in-sync-6287.test.js`,
 as family and companybackup are. Only the local debug coordinator and relay are used; the live run is item 3
-and waits for real test accounts (#9752).
+(#3311 stage 2) and waits for real test accounts (#9752). The harness is run by hand on one Mac, not in CI (it needs
+the relay's debug binaries).
 
 ## Not changed
 No product code. fed-own-e2e.js is untouched.
