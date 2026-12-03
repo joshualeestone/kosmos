@@ -4394,7 +4394,8 @@ cmd_project_find() {
   local _n="$*"
   case "$_n" in
     -*|'') say 'Usage: kosmos project find "<name>"   (the name the person calls the project; folders that could be it, best first)'; exit 2 ;;
-    *[A-Za-z0-9]*) ;;
+    # Any non-blank name goes on: the board checks for a letter or digit in any script, which bash 3.2 cannot.
+    *[!\ ]*) ;;
     *) say 'Usage: kosmos project find "<name>"   (the name the person calls the project; folders that could be it, best first)'; exit 2 ;;
   esac
   if ! healthy; then say_not_up "nothing can be looked for"; exit 1; fi
