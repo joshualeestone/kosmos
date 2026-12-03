@@ -204,6 +204,36 @@ test('#9737 item 1: boardDeps runs the real wiring with fake modules', async () 
   assert.ok(Math.abs(deps.now() - Date.now()) < 1000);
 });
 
+test('#9737 review 2: boardDeps refuses a module missing a function, rather than failing quietly on every tick', () => {
+  const ok = {
+    presence: { presenceByName: () => new Map() }, disruption: { active: () => null },
+    job: { taskEnabledAsync: async () => null, startAsync: async () => null },
+    phonenotify: { happened: () => true }, needsyouack: { remember: () => {} }, log: () => {},
+  };
+  const deps = sn.boardDeps(ok);
+  assert.strictEqual(deps.log, ok.log, 'the log it was given');
+  for (const [mod, fn] of [['presence', 'presenceByName'], ['disruption', 'active'], ['job', 'taskEnabledAsync'], ['job', 'startAsync'], ['phonenotify', 'happened'], ['needsyouack', 'remember']]) {
+    const bad = { ...ok, [mod]: { ...ok[mod], [fn]: undefined } };
+    assert.throws(() => sn.boardDeps(bad), new RegExp(mod + '\\.' + fn + ' is not a function'));
+  }
+  assert.throws(() => sn.boardDeps({ ...ok, log: undefined }), /log is not a function/);
+});
+
+test('#9737 review 2: an agent found down whose task is switched off (a pause before the shutdown) says nothing and starts nothing', async () => {
+  const boot = T0 - 60 * 60 * 1000;
+  const f = board([m({ a: false })], { bootMs: boot, written: { a: boot + 1000 }, task: () => OFF });
+  const out = await f.run(GRACE_READINGS + 3);
+  assert.deepStrictEqual(out.map((x) => x.act), ['deliberate']);
+  assert.deepStrictEqual(f.calls.log, []);
+  assert.deepStrictEqual(f.calls.start, []);
+});
+
+test('#9737 review 2 CONTROL: one SEEN up and then switched off is still said', async () => {
+  const f = board([m({ a: true }), m({ a: false }), m({ a: false })], { task: () => OFF });
+  await f.run(3);
+  assert.match(f.calls.log[0], /because its task is switched off \(it was stopped or paused\); nothing to do$/);
+});
+
 test('#9737 item 8: presenceByName fills `written` with each record file\'s write time', () => {
   const presence = require('./win32presence');
   const store = require('./store');

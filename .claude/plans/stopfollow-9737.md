@@ -4,12 +4,15 @@ Stacked on `stopnotice-9705` (PR #9743). Card: kosmos#9737.
 
 ## Built
 - **Item 8 (and 6): a board restart forgets every stop.** At the board's first reading, a dead presence record whose file was written after this machine booted is watched as if just seen up. Two readings later it is judged like any stop and started again. The log line says "was found down when the board started (<time>)", never "stopped at". A record older than the boot is left to the logon trigger, so a reboot starts nobody (review 8 of #9705). `presenceByName` fills an optional `written` map with each record's mtime; the server passes `bootMs` from `os.uptime()`, as `win32streamstate.liveNames` does.
-- **Item 9:** `judge` answers a known gone or switched-off task before the change check, so a world-switch pause reads "switched off", with no second look 3 minutes later.
+- **Item 9:** `judge` answers a known gone task before the change check. A task switched off during a change says "its task is switched off ... during a Kosmos restart" rather than "a Kosmos restart was in progress", but keeps the change's second look (review 1): a Kosmos restart switches the task off for a moment too, and a supervisor that died during one is started once the change is over.
 - **Item 11:** a stop waiting its turn (`notBefore`) does not count undecided readings.
 - **Item 14:** the budget drops start times later than now.
 - **Item 1:** `stopnotice.boardDeps(mods)` builds the tick's dependencies; the server uses it and a test runs it with fake modules. The source-text regexes it replaces are gone.
 - **Item 2:** "told the person" is now "sent the phone notice".
-- **Items 10, 12, 13:** boundary fixture at `pidSince === began`; a `goneSince` forget test with a control; the mislabelled title; `onProcess` injected in the supervisor's `main()` test.
+- **Item 10:** the boundary fixture at `pidSince === began`, and a `goneSince` forget test with a control (the card's "also untested").
+- **Item 12:** the mislabelled title. **Item 13:** `onProcess` injected in the supervisor's `main()` test.
+- **Review 1:** an agent found down at the board's start is judged only after `FOUND_GRACE_MS` (5 min), because under Fast Startup uptime counts from the last full boot, so the logon start brings those up first.
+- **Review 2:** the server's wiring sits in its own try (a module that cannot load never blocks the board's start, and says so); `boardDeps` refuses a missing function; one found down whose task is off or gone is not logged (a pause made before the shutdown is not an incident).
 
 ## Decided, not built
 - **Item 3 (phone shows a plain needs-you):** a stop kind on the phone needs the words stored where the phone can ask for them (`phonenotice.parseId` knows report, reply and post only). That is phone-side work. The `needsyouack.remember` rows are kept: they let opening the agent's chat ack the push and stop its deferred email, which works by id. The card's "can never match" was reasoned, not measured.

@@ -1483,6 +1483,7 @@ test('#570 7c-2 THE TASK SUPERVISES THE STREAMING AGENT -- the detached one cann
     presence: () => ({ stop() {} }),   // kosmos#8415: no real presence pipe from this test
     onProcess: (ev, fn) => procListeners.push([ev, fn]),   // kosmos#9737 item 13: never on this test runner's own process
   });
+  assert.ok(procListeners.some(([ev]) => ev === 'exit'), 'main() listens for its own exit through the seam');
   /* 🛑 CLEANUP RUNS HOWEVER THE ASSERTIONS GO. main() opens the agent's pipe
      server, and a failed assertion that skipped handle.stop() left it listening,
      so the test process never exited: a hang where a red belonged. Found by this

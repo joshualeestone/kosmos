@@ -33118,28 +33118,34 @@ function start(port = PORT) {
          Windows task has only a logon trigger, so without this nothing starts it until the person next signs in (reh-a
          stayed down 11 hours). Windows only: launchd's KeepAlive already does this on a Mac. engine/stopnotice.js. */
       if (process.platform === 'win32') {
-        const stopnotice = require('./engine/stopnotice');
-        const stopTracker = stopnotice.tracker();
-        const stopBudget = stopnotice.budget();
-        let bootMs = null;   // kosmos#9737 item 8: a dead record written after this boot is a stop the board must notice
-        try { bootMs = Date.now() - require('node:os').uptime() * 1000; } catch { bootMs = null; }
-        const stopDeps = stopnotice.boardDeps({
-          presence: require('./engine/win32presence'),
-          disruption: require('./engine/disruption'),
-          job: require('./engine/win32job'),
-          phonenotify,
-          needsyouack: require('./engine/needsyouack'),
-          log: (line) => process.stdout.write(line + '\n'),
-          tickMs: STOP_NOTICE_TICK_MS,
-          bootMs,
-        });
-        let stopTickRunning = false;   // a slow schtasks answer never stacks a second tick on the first
-        const stopTick = setInterval(() => {
-          if (stopTickRunning) return;
-          stopTickRunning = true;
-          stopnotice.tick(stopDeps, stopTracker, stopBudget).catch(() => null).finally(() => { stopTickRunning = false; });
-        }, STOP_NOTICE_TICK_MS);
-        if (stopTick && typeof stopTick.unref === 'function') stopTick.unref();
+        /* kosmos#9737 review 2: a module that cannot load (or a dependency boardDeps refuses) never blocks the board's
+           start; it is said once on board.log, since no stop can then be noticed. */
+        try {
+          const stopnotice = require('./engine/stopnotice');
+          const stopTracker = stopnotice.tracker();
+          const stopBudget = stopnotice.budget();
+          let bootMs = null;   // kosmos#9737 item 8: a dead record written after this boot is a stop the board must notice
+          try { bootMs = Date.now() - require('node:os').uptime() * 1000; } catch { bootMs = null; }
+          const stopDeps = stopnotice.boardDeps({
+            presence: require('./engine/win32presence'),
+            disruption: require('./engine/disruption'),
+            job: require('./engine/win32job'),
+            phonenotify,
+            needsyouack: require('./engine/needsyouack'),
+            log: (line) => process.stdout.write(line + '\n'),
+            tickMs: STOP_NOTICE_TICK_MS,
+            bootMs,
+          });
+          let stopTickRunning = false;   // a slow schtasks answer never stacks a second tick on the first
+          const stopTick = setInterval(() => {
+            if (stopTickRunning) return;
+            stopTickRunning = true;
+            stopnotice.tick(stopDeps, stopTracker, stopBudget).catch(() => null).finally(() => { stopTickRunning = false; });
+          }, STOP_NOTICE_TICK_MS);
+          if (stopTick && typeof stopTick.unref === 'function') stopTick.unref();
+        } catch (e) {
+          process.stdout.write('agent-stopped: the stop notice could not start (' + ((e && e.message) || 'no reason given') + '); no stop can be noticed\n');
+        }
       }
       resolve(server);
     };

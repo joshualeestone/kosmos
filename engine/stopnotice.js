@@ -341,9 +341,11 @@ async function tick(deps, t, b) {
           + (RECHECKS + 1) + ' looks with a Kosmos change on file each time; not started; ' + toldWords(told)));
         done.push({ name, act: 'changes-gave-up' });
         continue;
-      } else {
+      } else if (!stop.found) {
         await safe(d.log, line(''));
       }
+      /* Review 2: one found down at the board's start whose task is off or gone was stopped on purpose (a pause before the
+         last shutdown, under Fast Startup, reads as written this boot): nothing to say, it is not an incident. */
       done.push({ name, act: 'deliberate' });
       continue;
     }
@@ -391,6 +393,14 @@ async function tick(deps, t, b) {
    log, now, tickMs, bootMs }. The phone's needs_you carries stopped: true; it is remembered for the person's "opened"
    only when it was handed on (as the stuck-terminal notice, kosmos#8024). */
 function boardDeps(m) {
+  /* Review 2: a module missing a function would fail on every tick, caught and read as "no change on file" or "not sent";
+     refused here instead, so the board says the notice could not start. */
+  const need = [['presence', 'presenceByName'], ['disruption', 'active'], ['job', 'taskEnabledAsync'], ['job', 'startAsync'],
+    ['phonenotify', 'happened'], ['needsyouack', 'remember']];
+  for (const [mod, fn] of need) {
+    if (!m || !m[mod] || typeof m[mod][fn] !== 'function') throw new Error('stopnotice.boardDeps: ' + mod + '.' + fn + ' is not a function');
+  }
+  if (typeof m.log !== 'function') throw new Error('stopnotice.boardDeps: log is not a function');
   return {
     read: (pids, written) => m.presence.presenceByName({ detail: true, pids, written }),   // throws on a failed look: the tick skips
     disruption: (name) => m.disruption.active(name),
