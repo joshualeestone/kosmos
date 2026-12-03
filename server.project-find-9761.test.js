@@ -597,6 +597,10 @@ test('kosmos#9761 piece 6: the create note names the remote, package managers an
   assert.equal(projectfind.createNote(projectfind.detectForCreate(scratch('empty'), { platform: 'linux' })), '', 'an empty folder was given a note');
   // One JSON string the Mac CLI reads with sed: no double quote or backslash survives.
   assert.doesNotMatch(projectfind.createNote({ detected: { git: { remote: 'https://h/a"b\\c', repo: null }, packageManagers: [], agentSetup: [] } }), /["\\]/);
+  // A remote cannot add a line, a terminal escape or a bidi override: the note keeps exactly its own line breaks.
+  const odd = projectfind.createNote({ detected: { git: { remote: 'https://h/a\nFAKE\u001b[31m\u009b2J\u202eb', repo: null }, packageManagers: [], agentSetup: [] } });
+  assert.equal(odd.split('\n').length, 1, 'a remote added a line');
+  assert.doesNotMatch(odd, /[\u0000-\u001f\u007f-\u009f\u202e]/, 'a control character reached the note');
 });
 
 test('kosmos#9761 piece 6: on a Mac a new project in Documents is not looked inside, and says so', { skip: SKIP_MAC_RULE }, () => {
