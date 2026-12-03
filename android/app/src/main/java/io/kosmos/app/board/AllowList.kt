@@ -36,8 +36,8 @@ class AllowList(
         /** The code the computer being asked shows (its gate's own), or null. */
         val code: String? = null,
         val asking: String? = null,
-        /** Read and found fewer than two computers to ask: the one-computer screen stays. */
-        val fewerThanTwo: Boolean = false,
+        /** Read and found no computer this phone can ask: the one-computer screen stays (the iPhone's allowNoList). */
+        val noList: Boolean = false,
         /** Kosmos+ refused the list (a 401 or 403): the sign-in is not good for this. */
         val refused: Boolean = false,
     )
@@ -53,6 +53,11 @@ class AllowList(
         _state.value = _state.value.copy(rows = Board.settle(_state.value.rows, address, AllowState.SKIPPED))
         if (_state.value.asking == address) askJob?.cancel()
     }
+
+    /** The answers Ask again keeps: an allow, and a cloud computer's sign-in-again, which asking cannot cure. */
+    fun againKeeps(): Map<String, AllowState> = _state.value.rows
+        .filter { it.state == AllowState.ALLOWED || it.state == AllowState.SIGN_IN_AGAIN }
+        .associate { it.address to it.state }
 
     /**
      * Reads the list and asks each computer. [keep]: answers to keep from an earlier run (Ask again keeps the allowed
@@ -75,8 +80,8 @@ class AllowList(
         }
         var reachable = Board.reachableMacs(listed, coordinatorHost)
         val rows = Board.allowRows(reachable, remembered)
-        if (rows.size < 2) {
-            _state.value = State(fewerThanTwo = true)
+        if (rows.isEmpty()) {
+            _state.value = State(noList = true)
             return
         }
         _state.value = State(rows = rows.map { r -> keep[r.address]?.let { r.copy(state = it) } ?: r })
