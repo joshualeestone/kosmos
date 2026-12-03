@@ -24,9 +24,16 @@ later.
 - `tools/release.sh`: sources it with the other libs. The page-red abort prints the count and every failed check
   from the list, or the reader's own reason why it cannot (never a guessed cause); the runner's 🛑 refusal lines
   are now echoed too, so a gate that refused to start says so. The suite-red abort prints the failing test files from
-  the failures report the suite already writes (kosmos_failures_report_read, #9703), or why it cannot. An `ok 0` report on a red suite says the red is in a later stage or a leak guard, with the
+  the failures report the suite already writes (kosmos_failures_report_read, #9703), or why it cannot. An `ok 0` report on a red suite names all three places it can be (node's own exit with no test named, a later
+  stage, or a leak guard), with the
   leak guards' reading. Every arm notes that the isolation rerun decides, and the files are prefixed "failing in
   the first pass", not FAILED, so a red the rerun dismisses is not counted by a scan for FAILED.
+- `.github/workflows/browser-checks-full.yml`: its label collector parsed FAILED-LIST with its own sed; it now calls
+  the lib and rejoins the lines with "|", so there is one reader (CLAUDE.md convention 5). Unreadable or green leaves
+  labels empty and the existing "(none captured; see the run log)" fallback says so, as before.
+  `tools/test-browser-checks-workflow.sh` runs the extracted collector from the checkout, as Actions does.
+- The page-red lines are prefixed "red", not FAILED, so a scan for FAIL does not count a check twice (its own FAIL
+  line is echoed above them).
 - `tools/test-page-failed-list-9785.sh` (new, in test:shell): four failures of which two print "failed twice" read
   as four; the same output without FAILED-LIST (FAILED: kept) reads as "cannot read", with nothing listed; a run cut
   short, an empty list, a missing file; both green endings; two lists; sourced use; and a pin on the producer line
