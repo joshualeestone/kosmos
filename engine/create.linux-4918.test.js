@@ -95,6 +95,21 @@ test('#4918 a start systemd refuses is not reported as created', { skip: SKIP_LI
   assert.equal(fs.existsSync(linuxjob.unitPath('linbot3')), false, 'the unit was left behind after the roll back');
 });
 
+test('kosmos#9744 a refused start whose reason names a path keeps the path out of the response', { skip: SKIP_LINUX_CREATE }, () => {
+  /* The create response can reach a browser on another device through the relay; systemd's text can name the
+     person's home folder. The sentence, the step and startBecause all get <path> instead. */
+  systemd = (cmd, args) => (args[1] === 'enable'
+    ? { ok: false, stderr: 'Failed to enable unit: /home/jane doe/.config/systemd/user/x.service: Invalid argument' }
+    : lingerIs(true)(cmd, args));
+  const r = create.createAgent({ ...BINS, name: 'linbot9744', role: 'pm', platform: 'linux' });
+  assert.equal(r.outcome, create.OUTCOME.PARTIAL, 'CONTROL: the start was refused: ' + JSON.stringify(r));
+  const step = r.steps.find((s) => s.label === 'started it');
+  assert.match(String(r.startBecause || ''), /<path>/, 'CONTROL: the reason reached the response, path replaced');
+  for (const [where, text] of [['sentence', r.because], ['step', step && step.because], ['startBecause', r.startBecause]]) {
+    assert.ok(!String(text).includes('jane'), where + ' carries no part of the home folder: ' + text);
+  }
+});
+
 test('#4918 review 7: a name systemd still runs with no unit file left gets the command that frees it', () => {
   systemd = (cmd, args) => ((cmd === 'systemctl' && args[1] === 'is-active') ? { ok: true, stdout: 'active\n' } : lingerIs(true)(cmd, args));
   const r = create.createAgent({ ...BINS, name: 'ghostbot', role: 'pm', platform: 'linux' });

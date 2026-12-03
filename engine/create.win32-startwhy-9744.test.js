@@ -101,7 +101,7 @@ const ARMS = [
      sentence a person reads does not carry the path. */
   { label: 'writing the anchor, with a path in the reason',
     anchor: { ok: false, because: 'we could not copy the engine (EACCES: permission denied, open \'C:\\Users\\pat\\AppData\\x.js\')' },
-    act: 'registering its startup job', path: 'C:\\Users\\pat', shown: /we could not copy the engine \(EACCES: permission denied, open '<path>'\)/,
+    act: 'registering its startup job', path: 'C:\\Users\\pat', shown: /we could not copy the engine \(EACCES: permission denied, open '<path>\)/,
     at: /registering its startup job: we could not copy the engine \(EACCES: permission denied, open 'C:\\Users\\pat\\AppData\\x\.js'\)/ },
   /* An unquoted path with a space in the person's name, and a UNC path: cut whole, not at the first space. */
   { label: 'an unquoted path with a space in it',
@@ -181,7 +181,7 @@ test('kosmos#9744 a Mac start that launchctl refuses keeps launchctl\'s reason t
 
 test('kosmos#9744 a Windows start that THROWS still says why', () => {
   /* The supervisor wait throwing (as any seam inside win32StartViaJob could) used to leave no reason at all. */
-  machine({ startsNothing: true });
+  const calls = machine({ startsNothing: true });
   win32create.setPark(() => { throw new Error('the clock stopped'); });
   let out;
   try { out = createCapturing('startwhy-throws'); } finally { win32create.setPark(() => {}); }
@@ -192,4 +192,6 @@ test('kosmos#9744 a Windows start that THROWS still says why', () => {
   assert.equal(born && born.startBecause, 'starting it: the clock stopped', 'created.jsonl carries it');
   assert.ok(said.some((l) => l.includes('could not start it (starting it: the clock stopped)')), 'board.log carries it');
   assert.ok(String(r.because).includes('(starting it did not work)'), 'the sentence names the act: ' + r.because);
+  assert.ok(calls.some((a) => a[0] === '/Create'), 'CONTROL: the job was registered before the throw');
+  assert.ok(calls.some((a) => a[0] === '/Delete'), 'and the rollback removed it');
 });
