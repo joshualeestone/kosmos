@@ -111,3 +111,9 @@ by Splinter 2026-12-03 12:40.
 - **NIT FIXED:** `package` is read as an access word; TOTPTests's comment reworded.
 - **NIT, no change:** attributes with ")" in their arguments, or a declaration after "}" on one line: none today.
 - **C, no change:** "Review N:" comments; the repo's test files use them widely (reviewer: a judgement call).
+
+## Review 7 (sonnet, whole branch): 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 1 NIT
+- **W FIXED:** the trailing-comment control was aimed at the uikit line, where it could not fail; it now notes
+  "--uikit" on the plain arm's run line. Measured: with runsArm's comment strip removed (a mutant copy), the control
+  test goes red; restored, green.
+- **NIT FIXED:** an if: on the ui job is controlled too, so the job lookup is not uikit-only.

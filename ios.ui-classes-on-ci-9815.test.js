@@ -207,7 +207,12 @@ test('kosmos#9815: CONTROL, each workflow rule turns red on its own change to th
   assert.deepEqual(one(swap(runLine, L[runLine].replace(/^(\s*)/, '$1# '))),
     ['the uikit job does not run its arm by shard', 'the uikit job\'s run step was not found']);
   assert.deepEqual(armProblems(y, 'ui', true), ['the ui job does not run its arm by shard']);
-  assert.deepEqual(one(swap(runLine, L[runLine] + ' # not --uikit')), []);
+  // Review 7: on the plain arm, where a trailing note naming --uikit would make it read as the UIKit arm.
+  const uiRun = L.findIndex((l) => /ui-sample\.sh --shard/.test(l) && !/--uikit/.test(l) && !/^\s*#/.test(l));
+  assert.ok(uiRun > at('ui') && uiRun < at('uikit'), 'CONTROL: the ui job\'s run line was not found');
+  assert.deepEqual(armProblems(swap(uiRun, L[uiRun] + ' # was --uikit'), 'ui', false), []);
+  assert.deepEqual(armProblems(edit(at('ui'), '    if: false'), 'ui', false),
+    ['the ui job has an if:, a continue-on-error: or a matrix exclude:']);
 });
 
 test('kosmos#9815: CONTROL, declarations are found in subfolders, after attributes, past a "/*" in a string', () => {
