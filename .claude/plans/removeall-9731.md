@@ -1,0 +1,37 @@
+# removeall-9731: the board offers Remove everywhere when Kosmos+ takes it
+
+Card: kosmos#9731 (Josh 16:53: Remove everywhere is needed under both options). Owner: Angel.
+Pairs with relay #897 (`devices remove --everywhere`, the coordinator's `removes_everywhere`) and a small relay follow-up
+that writes `removes_everywhere` into the tunnel's pending.json snapshot.
+
+## Finished looks like
+On a computer whose tunnel and Kosmos+ take it, the Devices list's Remove confirm offers "Remove here" and "Remove
+from every computer"; the second removes the device here and asks Kosmos+ to take it off every computer of the
+account, and the page says so. Where either side lacks it, the confirm is exactly as before.
+
+## Design
+- engine/remote.js: `removesEverywhere()` reads `removes_everywhere === true` from pending.json (no freshness window:
+  the ability does not come and go between polls). `devicesList()` carries it. `deviceRemove(id, { everywhere })`
+  refuses before asking the tunnel when the flag is not there, adds `--everywhere` otherwise, and turns a tunnel's clap
+  refusal of the flag, or of `--coordinator`, into a sentence (never the local-only retry).
+- server.js: GET /api/remote/devices carries `removes_everywhere`; POST remove passes `everywhere` only for exactly true.
+- web/index.html: the confirm shows the second button only when the list says so; words from `everywhere_asked` and
+  `signed_out` (asked, not done; if Kosmos+ has not taken it, the tunnel retries the owed tell, kosmos#6634).
+
+## Rejected
+- Falling back to a plain Remove when everywhere is not possible: the person asked for more than that.
+- A freshness window like `paused`: a stale snapshot would hide the button after a sleep.
+
+## Weakest premise
+That `removes_everywhere` in pending.json implies the installed tunnel has `--everywhere`. True by construction (only
+a tunnel with the verb writes it); a rollback under a newer snapshot is refused in words.
+
+## Tests
+engine/remote.test.js (gate, flag, both old-tunnel refusals, a plain Remove as control), server.test.js (route passes
+only true; the list carries the flag), docs/browser-checks/render-device-remove-4824.js (buttons, posted body, words;
+control without the flag). Mutations seen red: the gate removed, the --coordinator guard removed, the route taking any
+truthy value.
+
+## Copy
+"Remove here", "Remove from every computer", and the two result sentences. Mona owns the Devices copy; reversible,
+offered to her on the PR.
