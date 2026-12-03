@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: replysent-9810
-diff_hash: e78f354b367b63b881668b0eb7aca901970832c101896f7b7ffe81c1dae1878c
+diff_hash: c28526ca34fba2eda5b9a478de8d872e7bdf07c79f3316fe100dedadfe864198
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-03T18:42:45Z
@@ -121,3 +121,7 @@ NO CHANGE:
 - One owes rule (personOwes over chat.dmOwes) for the reminder and kosmos reply --status, so they cannot disagree.
 - One gate (laterGate) decides whether any sender may raise an owed reply, so the three senders cannot repeat one another.
 - Every new sweep is best-effort per card; the book survives restarts and prunes itself.
+
+### Rebase
+Rebased onto main 680a33a32f on 2026-12-03 with no conflicts. The added and removed lines are byte-identical to the reviewed
+diff (compared with the +/- lines only); only context and offsets moved, so diff_hash is recomputed and no review is repeated.
