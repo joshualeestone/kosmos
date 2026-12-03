@@ -32160,7 +32160,7 @@ function acctGrokUsageHtml(a) {
 const ACCT_AGY_STOPPED = 'Antigravity could not report usage. Press Check now, or Sign in again, to ask it again.';   // #9796 review 5: a Check now that answers restarts the reading too, and costs far less than a sign-in
 function acctAgyUsageHtml(a) {
   /* Three states with no reading, each said as it is (review 4): asking now, stopped after a failed run (it waits for
-     the sign-in to be confirmed, which Sign in again does), or simply none yet. */
+     the sign-in to be confirmed, which Check now or Sign in again does), or simply none yet. */
   const stopped = !!(a && a.usageStopped);
   const none = stopped ? ACCT_AGY_STOPPED
     : a && a.connection && a.connection.liveCheckPending ? 'Asking Antigravity for its usage.'
@@ -33660,7 +33660,9 @@ async function paintAccounts(opts) {
       ACCT_AGY_CHECKING = true;
       btn.disabled = true; show(btn, 'Checking… up to a minute');
       let r = null;
-      try { r = await (await fetch('/api/antigravity/check', { method: 'POST' })).json(); } catch { r = null; }
+      /* Review 7: the board answers within about 45 s, but a relay that holds the request would leave the page-wide
+         flag set for good (the button dead, the list's background reads waiting). So the wait has an end. */
+      try { r = await (await fetch('/api/antigravity/check', { method: 'POST', signal: AbortSignal.timeout(75000) })).json(); } catch { r = null; }
       /* Enabled again BEFORE the repaint: an in-place repaint waits while the list is busy, and this disabled
          button is what made it busy. ACCT_AGY_CHECKING still refuses a second press until the result is shown. */
       ACCT_AGY_CHECKING = 'painting';   // still refuses a press; a button built from here on is drawn at rest
@@ -33707,6 +33709,7 @@ async function paintAccounts(opts) {
       if (btn.dataset.armed !== '1') { arm(true); return; }
       btn.disabled = true;
       try { await fetch('/api/antigravity/forget', { method: 'POST' }); } catch { /* the repaint shows where it stands */ }
+      FR_AGY_READY = false;   // #9796 review 7: this page's "the sign-in ran here" note does not outlive a removal
       paintAccounts();
     });
   }
@@ -37603,6 +37606,9 @@ function acctMakeAgentOn(provider) {
     /* Review 2: the kept form comes back on the provider they just connected, whatever it was left on (createEnter
        puts back the form's own provider). Only when the menu offers it; a pick made here counts as theirs. */
     const prov = document.getElementById('create-provider');
+    /* Review 7: Antigravity installed in this same visit leaves its menu entry as it was painted (off); bring it
+       up to date first, or the form would come back on the other provider under a button that said Gemini. */
+    if (prov && provider === 'antigravity') paintAgyOption(prov, '');
     const opt = prov && Array.prototype.find.call(prov.options, (o) => o.value === provider && !o.disabled);
     if (opt && prov.value !== provider) { prov.value = provider; applyCreateProviderUI(); CREATE_PROVIDER_TOUCHED = true; }
   }

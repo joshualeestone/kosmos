@@ -55,6 +55,9 @@ real request on the mini at 08:08). Four things made it look failed.
   it runs, a few seconds on.
 - Review 6: the check in flight belongs to the page, so a Check now button rebuilt by another repaint shows
   "Checking" and refuses a press; a request that never reached the board does not clear the page's note.
+- Review 7: the Check now request gives up after 75 s, so a held request cannot leave the button dead; Remove
+  clears the page's note too; Make a Gemini agent refreshes the menu entry first, for an Antigravity installed in
+  the same visit.
 - Known and left: pressing Remove while a Check now is out can bring the row back if the check then says yes; a
   page left open keeps the "confirmed N ago" words it was painted with until its next repaint (Muse's row is the
   same); Make a Gemini agent leaves Gemini as the remembered provider for the next new agent.
