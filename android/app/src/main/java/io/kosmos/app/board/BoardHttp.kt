@@ -1,0 +1,110 @@
+package io.kosmos.app.board
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * kosmos#8046 screen 10: one request to Kosmos+ or to a computer's gate, and its answer. The runner (AllowList) talks
+ * only to [BoardNet], so the JVM tests script every answer; [UrlBoardNet] is the real one.
+ */
+data class BoardRequest(
+    val method: String,
+    val url: String,
+    val body: Map<String, Any>? = null,
+    val bearer: String? = null,
+    val userAgent: String? = null,
+    val timeoutMs: Int = 15_000,
+)
+
+/** [status] 0 when no answer came. [setCookies] are the answer's Set-Cookie lines (the gate's session). */
+data class BoardReply(val status: Int, val body: Map<String, Any?>?, val setCookies: List<String> = emptyList())
+
+fun interface BoardNet {
+    /** Blocking: call it from Dispatchers.IO. */
+    fun send(request: BoardRequest): BoardReply
+}
+
+/** The requests, as BoardLogic.swift builds them. */
+object BoardRequests {
+    fun macs(coordinator: String, session: String) =
+        BoardRequest("GET", coordinator.trimEnd('/') + "/v1/account/macs", bearer = session)
+
+    /** `fresh` for a Kosmos cloud machine (kosmos#4903): its gate lets a recent sign-in in with no Allow. */
+    fun handoff(coordinator: String, session: String, address: String, fresh: Boolean): BoardRequest {
+        val body = mutableMapOf<String, Any>("address" to address)
+        if (fresh) body["fresh"] = true
+        return BoardRequest("POST", coordinator.trimEnd('/') + "/v1/account/handoff", body = body, bearer = session)
+    }
+
+    /** Three tries before "not answering", so each waits 8 s (about 30 s in all), as the iPhone. */
+    fun nonce(mac: String) =
+        BoardRequest("GET", mac.trimEnd('/') + "/_kosmos/nonce", userAgent = Board.gateUserAgent, timeoutMs = 8_000)
+
+    /** No Origin header: the gate's cross-site guard refuses only a foreign one. */
+    fun session(mac: String, token: String, proof: Board.GateProof?) =
+        BoardRequest(
+            "POST", mac.trimEnd('/') + "/_kosmos/session",
+            body = Board.sessionBody(token, proof), userAgent = Board.gateUserAgent, timeoutMs = 8_000,
+        )
+}
+
+/**
+ * HttpURLConnection, never following a redirect and sending no cookies (Android sets no default CookieHandler, so the
+ * gate's Set-Cookie comes back as a header and is handed on only where AllowList puts it). Device-only, as SignInHttp.
+ */
+class UrlBoardNet : BoardNet {
+    override fun send(request: BoardRequest): BoardReply {
+        val bytes = request.body?.let { JSONObject(it).toString().toByteArray(Charsets.UTF_8) }
+        return try {
+            val c = (URL(request.url).openConnection() as HttpURLConnection).apply {
+                requestMethod = request.method
+                instanceFollowRedirects = false
+                connectTimeout = request.timeoutMs
+                readTimeout = request.timeoutMs
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                request.bearer?.let { setRequestProperty("Authorization", "Bearer $it") }
+                request.userAgent?.let { setRequestProperty("User-Agent", it) }
+                if (bytes != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setFixedLengthStreamingMode(bytes.size)
+                }
+            }
+            try {
+                if (bytes != null) c.outputStream.use { it.write(bytes) }
+                val status = c.responseCode
+                val stream = if (status in 200..299) c.inputStream else c.errorStream
+                val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+                val cookies = c.headerFields.entries
+                    .filter { it.key?.equals("Set-Cookie", ignoreCase = true) == true }
+                    .flatMap { it.value }
+                BoardReply(status, parse(text), cookies)
+            } finally {
+                c.disconnect()
+            }
+        } catch (_: Exception) {
+            BoardReply(0, null)
+        }
+    }
+
+    private fun parse(text: String): Map<String, Any?>? {
+        if (text.isBlank()) return null
+        return try {
+            toMap(JSONObject(text))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun toMap(obj: JSONObject): Map<String, Any?> = obj.keys().asSequence().associateWith { unwrap(obj.get(it)) }
+
+    private fun unwrap(value: Any?): Any? = when (value) {
+        null, JSONObject.NULL -> null
+        is JSONObject -> toMap(value)
+        is JSONArray -> (0 until value.length()).map { unwrap(value.get(it)) }
+        else -> value
+    }
+}
