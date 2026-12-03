@@ -308,3 +308,18 @@ test('#9827: the person\'s own click or key press drops a held click, so it neve
   // CONTROL: no navigation clears it; only openDetail by the held click itself does (kosmosOpenFromNotice).
   assert.doesNotMatch(page.lift(SCRIPT, 'showTab'), /pendingOpen/);
 });
+
+test('#9827: when the page clears the open agent\'s count, the notice record follows, so the next message is still a rise', () => {
+  // The sequence: a rise (0 -> 1) notices; the conversation is on screen, so the page clears it (server and record);
+  // the next message reads 1 again, which must be a rise from 0, not "1 is not more than 1".
+  const a = rises(rises(null, cards(0, 0)).next, cards(0, 1));
+  assert.deepEqual(a.rises.map((r) => r.session), [bo.sessionName]);
+  const cleared = new Map(a.next); cleared.set(bo.sessionName, 0);   // what the clear line does
+  assert.deepEqual(rises(cleared, cards(0, 1)).rises.map((r) => r.session), [bo.sessionName], 'the next message is a rise');
+  // CONTROL: without the clear, the same reading is no rise, which is the defect.
+  assert.deepEqual(rises(a.next, cards(0, 1)).rises, []);
+  // And the clear line is beside the page's own clear, inside the same branch.
+  const at = SCRIPT.indexOf('    dmRec.dmUnread = 0;');
+  assert.ok(at > 0);
+  assert.match(SCRIPT.slice(at, at + 600), /MAC_NOTICE\.seen\.set\(sessionName, 0\)/);
+});

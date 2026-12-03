@@ -53,6 +53,12 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
   still be taken to the clicked agent if the first computer loads again. Accepted.
 - Known limit, accepted: the title's name comes from the board or Kosmos+ page (the person's own), cut at 80 characters
   and stripped of control characters, as for downloads (DownloadMessageProxy).
+- Known limit, accepted: in connect mode the notice and the Settings switch come from the far computer's page, so
+  they appear only once that computer runs a board with this change. A Mac app updated before its far computer shows
+  neither, and says nothing about why.
+- Accepted until measured: with notices on (the default) every macOS 14+ app keeps a closed window polling at full
+  pace, including people who never get a message and people who refused macOS's question. The staging measurement
+  decides it: if the cost is real, the policy also waits for macOS's answer, or the switch ships off.
 - Known limit, accepted: in connect mode two computers on one Kosmos+ origin look the same to the click check, so a
   click with the window now showing the other computer opens that computer's agent of the same name, if it has one.
   The notice identifier (kosmos-message-<session>) is likewise per name. Carrying the computer needs the computer's
@@ -63,6 +69,7 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
   conversation. In connect mode too.
 - The hidden window's polling cost (CPU, and Kosmos+ traffic in connect mode) with inactiveSchedulingPolicy .none.
 - The page's pop plays while the window is hidden.
+- Connect mode against a far computer on the previous release: no notice and no switch, as the plan says.
 - The Dock badge after a Don't Allow: whether macOS still shows NSDockTile.badgeLabel for an app whose notifications
   were refused (badgesAllowed keeps it on our side; macOS may not).
 - The permission question appears once when several agents rise together.

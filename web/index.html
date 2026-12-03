@@ -30459,7 +30459,7 @@ async function saveWaitingBadge() {
   } finally { WB_SAVING = false; }
 }
 document.getElementById('wb-toggle') && document.getElementById('wb-toggle').addEventListener('click', saveWaitingBadge);
-/* kosmos#9827: the switch for the app's own message notifications. The app holds the value (this Mac's), so the page
+/* kosmos#9827: the switch for the app's own message notifications. The app holds the value (this computer's), so the page
    asks it and paints only its answer; a click asks the app to store the other value, and the app's answer repaints. */
 function macNoticeHandler() {
   try { return (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosNotify) || null; } catch { return null; }
@@ -47504,6 +47504,9 @@ async function paintTalk(sessionName, agentName) {
   if (dmRec && (dmRec.dmUnread > 0 || (dmRec.openAckDue === true && !dmHidden))) {
     if (dmRec.dmUnread > 0) unreadEdgeBacklog('dm:' + sessionName, dmRec.dmUnread);   // #3743: these arrive with the edge
     dmRec.dmUnread = 0;
+    /* kosmos#9827: the server clears this count too (markDmSeen, hidden or not), so the Mac notice's record follows it;
+       otherwise the next message, read as the same count, would never be a rise while the window stays here. */
+    try { if (MAC_NOTICE.seen instanceof Map && MAC_NOTICE.seen.has(sessionName)) MAC_NOTICE.seen.set(sessionName, 0); } catch { /* no record yet */ }
     if (!dmHidden) dmRec.openAckDue = false;
     fetch('/api/agent/' + encodeURIComponent(sessionName) + '/seen' + (dmHidden ? '?hidden=1' : ''), { method: 'POST' })
       .then((r) => r.text())
