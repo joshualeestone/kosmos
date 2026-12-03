@@ -59049,6 +59049,10 @@ function paintAsk() {
        and browser words match: the asking device names itself, so free text never goes into this sentence. Anything else
        keeps "the device in your hand". */
     const deskBrowser = /^(Mac|Windows PC|Chromebook|Linux computer) \u00b7 (Edge|Opera|Firefox|Samsung Internet|Chrome|Safari)$/.exec(String(d.name || ''));
+    /* kosmos#9731 (option 1, Josh 12-02 16:53): a phone or browser whose sign-in finished with the email code and the
+       account's texted code asks once, with no code to check. The Allow still names the code it was shown, so the
+       tunnel's own checks stand; only the eye check goes. */
+    const oneTap = d.phone_confirmed === true && !d.joining_computer && !d.cloud && !d.recheck;
     /* #6404: for a computer the person TYPES the code shown on it; this computer's own code is not shown, so Allow
        cannot be pressed without reading the other screen (one click used to send this computer's own code). */
     const typing = !!(d.joining_computer && d.code && !waitLine);
@@ -59057,6 +59061,7 @@ function paintAsk() {
        under it already say what to type and what to press. */
     // kosmos#8525: a cloud machine shows no code anywhere, so the line says what Allow does instead.
     const say = d.joining_computer ? ''
+      : oneTap ? 'Your new ' + askEsc(kind) + ' signed in with your email and phone. Allow?'
       : d.cloud ? 'Allow if you just started a Kosmos cloud machine. Kosmos+ runs it for you, so there is no code to check.'
       : d.code && deskBrowser ? 'Allow only if this code is showing in ' + askEsc(deskBrowser[2]) + ', in the tab where you signed in.'
         // kosmos#9670 (the shared look, card comment 7332824265): a request named exactly "iPhone". Only that exact name
@@ -59069,6 +59074,7 @@ function paintAsk() {
       : e.because === 'code_short' ? 'Type the six digits shown on ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
       : e.because === 'code_typed' ? 'That is not the code ' + name + ' shows. Check it on ' + name + ' and type it again.'
       : e.because === 'code_new' ? name + ' has a new code. Type the new one from ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
+      : e.because === 'code_changed' && oneTap ? name + ' signed in again before you pressed Allow. Press Allow again if it is yours.'
       : e.because === 'code_changed' ? (d.joining_computer ? 'The code changed before you pressed ' + (d.recheck ? 'Confirm' : 'Allow') + '. Type the new one from ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
         : 'The code changed before you pressed Allow. Check the new one on ' + name + ', then press Allow again.')
         : e.because === 'code_pending' ? (d.recheck ? 'The code check with ' + name + ' did not go through. On ' + name + ', press Check the code again.'
@@ -59080,7 +59086,7 @@ function paintAsk() {
     /* #4637 (Mona Lisa's outline, #4754): the Kosmos+ sheet. Who wants in and when (#6519: no brand line), one line, then the code
        large and once (not the letter boxes) directly above Allow, so matching and allowing stay one glance (#3952),
        and a quiet Not me. The device id never reaches readable text. */
-    const label = (d.joining_computer ? 'computer ' + askEsc(d.joining_computer) : d.cloud ? 'cloud machine' + (d.name ? ' ' + askEsc(d.name) : '') : askEsc(kind)) + (d.code && !d.joining_computer ? ', code ' + askEsc(d.code) : '');
+    const label = (d.joining_computer ? 'computer ' + askEsc(d.joining_computer) : d.cloud ? 'cloud machine' + (d.name ? ' ' + askEsc(d.name) : '') : askEsc(kind)) + (d.code && !d.joining_computer && !oneTap ? ', code ' + askEsc(d.code) : '');
     /* #6522 review 1: an empty line renders no paragraph, and the code field is described by the heading, which is
        where the computer's name is on screen, plus the line when there is one (an error or a re-ask). */
     const sayText = [say, again.trim(), errWords].filter(Boolean).join(' ');
@@ -59096,7 +59102,7 @@ function paintAsk() {
         '<input class="askcodein" id="askcode-' + askEsc(d.device_id) + '" data-askcode="' + askEsc(d.device_id) + '" type="text" inputmode="numeric"' +
         ' autocomplete="off" spellcheck="false" maxlength="9" placeholder="000 000" aria-describedby="' + codeDescribedBy + '"' +
         (e && e.state === 'error' && (e.because === 'code_typed' || e.because === 'code_short') && !staleTag ? ' aria-invalid="true"' : '') + '></p>' : '') +
-      (d.code && !waitLine && !typing ? '<p class="askcodebig" role="img" aria-label="' + askEsc(String(d.code).split(/[- ]/).filter((g) => g).map((g) => [...g].join(' ')).join(', ')) + '">' + askEsc(d.code) + '</p>' : '') +
+      (d.code && !waitLine && !typing && !oneTap ? '<p class="askcodebig" role="img" aria-label="' + askEsc(String(d.code).split(/[- ]/).filter((g) => g).map((g) => [...g].join(' ')).join(', ')) + '">' + askEsc(d.code) + '</p>' : '') +
       '<div class="acts"><button class="btn uprime" type="button" data-ask="allow" data-id="' + askEsc(d.device_id) + '" aria-label="' + (d.recheck ? 'Confirm the code check for ' : 'Allow ') + label + '"' + (holdAllow ? ' disabled' : typing && askDigits(typed).length !== 6 ? ' aria-disabled="true"' : '') + '>' + (d.recheck ? 'Confirm' : 'Allow') + '</button>' +
       '<button class="btn quiet" type="button" data-ask="deny" data-id="' + askEsc(d.device_id) + '" aria-label="' + (d.recheck ? 'Not me: cancel the code check for ' : 'Not me: turn away ') + label + '">Not me</button></div></div>';
   };

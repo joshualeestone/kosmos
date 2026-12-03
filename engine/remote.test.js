@@ -1224,6 +1224,31 @@ test('#4637: a pending row carries joining_computer for another of the person\'s
   assert.deepEqual(by, { 'dev-pc': 'windowsbox', 'dev-ph': null, 'dev-bad': null, 'dev-up': 'josh-pc', 'dev-short': null });
 });
 
+test('kosmos#9731 (option 1): a phone or browser row carries phone_confirmed only for a JSON true; never a computer or a cloud machine', () => {
+  const dir = enrol();
+  fs.writeFileSync(nodePath.join(dir, 'pending.json'), JSON.stringify({ devices: [
+    { device_id: 'dev-yes', name: 'iPhone', first_seen: 1756000000, code: 'K7-4M', phone_confirmed: true },
+    { device_id: 'dev-no', name: 'iPhone', first_seen: 1756000000, code: 'K7-5M' },
+    { device_id: 'dev-str', name: 'iPhone', first_seen: 1756000000, code: 'K7-6M', phone_confirmed: 'true' },
+    { device_id: 'dev-pc', name: 'windowsbox', first_seen: 1756000000, code: 'X3-P2', joining_computer: 'windowsbox', phone_confirmed: true },
+    { device_id: 'dev-cloud', name: 'her-cloud', first_seen: 1756000000, code: '', cloud: true, phone_confirmed: true },
+    { device_id: 'dev-check', name: null, first_seen: 1756000000, code: '123456', joining_computer: 'otherbox', recheck: true, phone_confirmed: true },
+    { device_id: 'computer:' + 'b'.repeat(32), name: 'x', first_seen: 1756000000, code: '', phone_confirmed: true },
+  ] }));
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = 'relay.test:443';
+  remote.setOn(true);
+  const by = Object.fromEntries(remote.pendingDevices().devices.map((d) => [d.device_id, d.phone_confirmed]));
+  assert.deepEqual(by, {
+    'dev-yes': true,
+    'dev-no': false,          // CONTROL: an older tunnel sends nothing
+    'dev-str': false,         // only a JSON true
+    'dev-pc': false,          // a computer pairs by code whatever the row says
+    'dev-cloud': false,       // a cloud machine has its own Allow
+    'dev-check': false,       // a code check is a computer's
+    ['computer:' + 'b'.repeat(32)]: false,
+  });
+});
+
 test('allow drives the binary with the Mac-first verb, the id and the kind; a bad id is refused in words without spawning', async () => {
   enrol();
   const bad = await remote.deviceAllow('../evil', 'iPhone');
