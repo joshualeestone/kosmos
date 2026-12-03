@@ -9,8 +9,10 @@ Owner: Ice Cream Kitty. Card: kosmos#9829 (claimed by Splinter for me, 15:47 CST
    reports with none marking the session start; reports only since the session began). server.js uses it.
 3. kosmos post usage line names [--file <path>] on both CLIs.
 4. kosmos agent list ends with "No longer Can't tell since your last look: <name> (<state>)". The route keeps, per
-   caller (agent by token name, the person as one caller), the names it last showed as Can't tell, in memory only
-   (capped at 500 callers); a partial answer neither lists nor records. engine/clilists.recoveredSince + agentLines.
+   agent token (by store key; by name for twins), the names its last list look showed as Can't tell, in memory only
+   (capped at 500). Only `kosmos agent list` asks with look=1, so `kosmos agent model` does not spend the look. A
+   request with no agent token (the person, a token-less agent, a script) has no last look of its own and gets none.
+   A partial answer neither lists nor records. engine/clilists.recoveredSince + agentLines.
 
 ## Not in this branch (on the card)
 - 5: filed by shownIn, then reverted in review 1 (shownIn is when an item was advertised, up to 80 versions after it
@@ -24,7 +26,8 @@ Owner: Ice Cream Kitty. Card: kosmos#9829 (claimed by Splinter for me, 15:47 CST
 
 ## Weakest premise
 Item 4: memory only, so the first look after a board restart lists no recoveries. Accepted: persisting a per-caller
-list to disk for a convenience line is more state than it earns.
+list to disk for a convenience line is more state than it earns. A look whose answer never arrives is still spent.
+The person's own CLI gets no recovered line, since a board-token request cannot be told from a token-less agent's.
 
 ## Done when
 Each item reproduced on the card, fixed with a test that fails before the fix (controls run), reviewed, pushed after

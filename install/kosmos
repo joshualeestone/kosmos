@@ -9484,7 +9484,7 @@ cmd_agent() {
   case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _rtok="$KOSMOS_AGENT_TOKEN" ;; esac
   case "$sub" in
     list)
-      body=$(kosmos_curl "$_bt" "$_rtok" -sS -m 25 "$URL/api/agents/list" 2>/dev/null) || rc=$?
+      body=$(kosmos_curl "$_bt" "$_rtok" -sS -m 25 "$URL/api/agents/list?look=1" 2>/dev/null) || rc=$?   # look=1: kosmos#9829, a list look
       if [ "$rc" -ne 0 ]; then say_unreached "list the agents" "$rc"; exit 1; fi
       if [ -z "$body" ]; then say "Kosmos gave an empty answer when asked for the agents. Try again in a minute."; exit 1; fi
       case "$body" in '{"error":'*)

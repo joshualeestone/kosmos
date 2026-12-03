@@ -153,8 +153,15 @@ function oneLine(s) { return String(s).replace(/[\u0000-\u001f\u007f]+/g, ' ').t
    order of `rows`; a name gone from the board entirely is not listed (it did not recover, it left). */
 function recoveredSince(before, rows) {
   const was = new Set(Array.isArray(before) ? before : []);
-  return (Array.isArray(rows) ? rows : [])
-    .filter((a) => a && typeof a.name === 'string' && was.has(a.name) && !a.cantTell)
+  const list = (Array.isArray(rows) ? rows : []).filter((a) => a && typeof a.name === 'string');
+  /* Review 2: a row that still reads Can't tell is not recovered, whether or not rosterRow marked it cantTell (it does
+     so only for a card that is ours), and a name with any such row is skipped, so two rows sharing a name never read
+     as one recovered. Each name once. */
+  const stillCantTell = (a) => a.cantTell || a.state === CANT_TELL;
+  const still = new Set(list.filter(stillCantTell).map((a) => a.name));
+  const seen = new Set();
+  return list
+    .filter((a) => was.has(a.name) && !still.has(a.name) && !seen.has(a.name) && seen.add(a.name))
     .map((a) => ({ name: a.name, state: typeof a.state === 'string' && a.state ? a.state : 'state not known' }));
 }
 

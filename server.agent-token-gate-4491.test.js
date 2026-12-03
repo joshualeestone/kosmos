@@ -680,28 +680,34 @@ test('#5581: an agent token alone cannot download an agent as a file; the board 
   assert.ok(!refusedAtGate(withBoard), 'CONTROL: the board token did not pass the gate for the export: ' + withBoard.code);
 });
 
-test('kosmos#9829 item 4: the list names an agent that was Can\'t tell at THIS caller\'s last look and is not now', async (t) => {
+test('kosmos#9829 item 4: the list names an agent that was Can\'t tell at THIS agent\'s last list look and is not now', async (t) => {
   let board = null;
   t.after(() => { if (board && board.restore) board.restore(); });
-  const look = async (cards, headers) => {
+  const look = async (cards, headers, path) => {
     if (board && board.restore) board.restore();
     board = fleet.install(cards);
-    const r = await call('GET', '/api/agents/list', { headers });
+    const r = await call('GET', path || '/api/agents/list?look=1', { headers });
     assert.equal(r.code, 200, r.text.slice(0, 120));
     return JSON.parse(r.text);
   };
   const me = { 'x-kosmos-agent-token': agentToken };
-  const quiet = [fleet.agent('poc-agent', { state: 'idle' }), fleet.agent('rhea', { state: 'unknown' })];
-  const back = [fleet.agent('poc-agent', { state: 'idle' }), fleet.agent('rhea', { state: 'idle' })];
+  const other = { 'x-kosmos-agent-token': sendertoken.mint('mara').token };
+  const quiet = [fleet.agent('poc-agent', { state: 'idle' }), fleet.agent('mara', { state: 'idle' }), fleet.agent('rhea', { state: 'unknown' })];
+  const back = [fleet.agent('poc-agent', { state: 'idle' }), fleet.agent('mara', { state: 'idle' }), fleet.agent('rhea', { state: 'idle' })];
   const first = await look(quiet, me);
   assert.equal(first.agents.find((a) => a.name === 'rhea').state, "Can't tell", 'CONTROL: the fixture makes a Can\'t tell card');
+  // Review 2: a read without look=1 (kosmos agent model) neither lists nor spends the look.
+  assert.equal((await look(back, me, '/api/agents/list')).recovered, undefined, 'a plain read listed a recovery');
   const second = await look(back, me);
-  assert.deepEqual(second.recovered, [{ name: 'rhea', state: second.agents.find((a) => a.name === 'rhea').state }]);
+  assert.deepEqual(second.recovered, [{ name: 'rhea', state: second.agents.find((a) => a.name === 'rhea').state }], 'the plain read spent the look');
   // The look that said so is now the last look: asking again lists nothing.
   assert.equal((await look(back, me)).recovered, undefined, 'a recovery was reported twice');
-  // Per caller: the person's own look never saw rhea as Can't tell, so it lists nothing even after this caller did.
+  // Per agent: mara's first look never saw rhea as Can't tell, so it lists nothing even after poc-agent's look did.
   await look(quiet, me);
-  const person = await look(back, { 'x-kosmos-board-token': BOARD });
-  assert.equal(person.recovered, undefined, 'one caller\'s last look leaked into another\'s: ' + JSON.stringify(person.recovered));
-  assert.deepEqual((await look(back, me)).recovered.map((r) => r.name), ['rhea'], 'CONTROL: this caller still sees it');
+  const theirs = await look(back, other);
+  assert.equal(theirs.recovered, undefined, 'one agent\'s last look leaked into another\'s: ' + JSON.stringify(theirs.recovered));
+  // Review 2: with no agent token the caller is not one known agent, so it has no last look of its own.
+  await look(quiet, { 'x-kosmos-board-token': BOARD });
+  assert.equal((await look(back, { 'x-kosmos-board-token': BOARD })).recovered, undefined, 'a token-less read kept a last look');
+  assert.deepEqual((await look(back, me)).recovered.map((r) => r.name), ['rhea'], 'CONTROL: this agent still sees it');
 });

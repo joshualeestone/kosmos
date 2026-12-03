@@ -10090,14 +10090,20 @@ const server = http.createServer(async (req, res) => {
         } catch { return null; }
       };
       const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a)));
-      /* kosmos#9829 item 4: which Can't tell agents recovered since THIS caller's last look (an agent by its token's name,
-         the person's own session as one caller). Kept in memory only: after a board restart the first look has no last
-         one and lists none. A partial answer neither lists nor records, since an agent missing from it proves nothing. */
+      /* kosmos#9829 item 4: which Can't tell agents recovered since THIS caller's last look. Only an explicit list
+         (`kosmos agent list` sends look=1; review 2: `kosmos agent model` reads this route too and must not spend the
+         look) by an agent token: a request without one may be the person or any token-less agent or script, so it
+         has no "your" last look and gets none (review 2). Keyed by the token's store key, its name only for twins, so
+         one agent is one entry. Kept in memory only: after a board restart the first look has no last one and lists
+         none, and a look whose answer never arrives is still spent. A partial answer neither lists nor records, since
+         an agent missing from it proves nothing. */
       let recovered = [];
-      if (!partial) {
+      let look = false;
+      try { look = new URL(req.url, ROUTING_BASE).searchParams.get('look') === '1'; } catch { look = false; }
+      const caller = look && !partial ? agentTokenCaller(req) : null;
+      if (caller) {
         try {
-          const caller = agentTokenCaller(req);
-          const who = caller ? 'agent:' + caller.name : 'person';
+          const who = 'agent:' + (caller.twins ? 'name:' + caller.name : caller.key);
           recovered = clilists.recoveredSince(cantTellLastLook.get(who), rows);
           cantTellLastLook.delete(who);   // re-inserted last, so the oldest caller is the one the cap drops
           cantTellLastLook.set(who, rows.filter((r) => r.cantTell).map((r) => r.name));
