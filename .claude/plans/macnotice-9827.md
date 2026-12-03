@@ -9,8 +9,8 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
 2. A click brings Kosmos to the front on that agent's conversation (openDetail).
 3. It works in connect mode (the window shows another computer's board through Kosmos+): the signal comes from the
    page's own fleet poll, which runs on whatever board the window shows.
-4. macOS is asked for permission once, the first time a notice is due (not at launch). Settings > Computer has
-   "Message notifications on this Mac", on by default; off posts nothing.
+4. macOS is asked for permission once, the first time a notice is due (not at launch). Settings has its own box,
+   "Notifications on this Mac" (before Sounds), on by default; off posts nothing.
 5. Double ding: first version leaves both, and that Settings row says how to stop the phone's copy on this Mac
    (System Settings > Notifications > Allow notifications from iPhone > Kosmos).
 
@@ -48,6 +48,11 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
   start, WebKit slows a hidden window's polling, so notices can arrive late while the window is closed.
 - A person who refused macOS's question sees a line under the switch saying macOS is not showing them, and where to
   allow them (the app reports authorizationStatus .denied with the switch's state).
+- A held click is dropped by the person's own click or key press in the page, so it never pulls them away later. In the
+  app, a held click survives other pages loading for its minute; a person who switches computers in that minute can
+  still be taken to the clicked agent if the first computer loads again. Accepted.
+- Known limit, accepted: the title's name comes from the board or Kosmos+ page (the person's own), cut at 80 characters
+  and stripped of control characters, as for downloads (DownloadMessageProxy).
 - Known limit, accepted: in connect mode two computers on one Kosmos+ origin look the same to the click check, so a
   click with the window now showing the other computer opens that computer's agent of the same name, if it has one.
   The notice identifier (kosmos-message-<session>) is likewise per name. Carrying the computer needs the computer's
@@ -61,6 +66,9 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
 - The Dock badge after a Don't Allow: whether macOS still shows NSDockTile.badgeLabel for an app whose notifications
   were refused (badgesAllowed keeps it on our side; macOS may not).
 - The permission question appears once when several agents rise together.
+- A click on a notice with Kosmos quit reaches the delegate (set in applicationDidFinishLaunching) and opens the
+  conversation; and what happens if the click launches a second copy, which exits as the duplicate (#2124): the click
+  is then lost, the running copy only comes to the front.
 
 ## Weakest premise
 That the page's poll keeps running while Kosmos's window is behind other windows or minimized. WKWebView may throttle

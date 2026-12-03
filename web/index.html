@@ -20189,7 +20189,7 @@ window.kosmosMeasureScrollbarWidth();
       <h3 class="dlab">Notifications on this Mac</h3>
       <div class="setrow" id="mn-row" style="margin-top:14px;">
         <div><b>Notify me on this Mac when an agent messages me</b>
-          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification, and clicking it opens that conversation here. None while you are reading that conversation. It rings once per message, by the Sounds switch below. On by default. Changing it takes full effect the next time Kosmos starts.</p>
+          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification, and clicking it opens that conversation here. None while you are reading that conversation. It rings once per message, by the Sounds switch below. On by default. Turning it off stops them at once; turned back on, they keep full pace with the window closed from the next time Kosmos starts.</p>
           <p class="dhint" style="margin:6px 0 0;">If you also get the same message from your iPhone on this Mac, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
         <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this Mac when an agent messages me" aria-describedby="mn-refused" hidden><i></i></button>
       </div>
@@ -28840,6 +28840,13 @@ function kosmosOpenFromNotice(session) {
   MAC_NOTICE.pendingOpen = null;
   openDetail(session);
   return true;
+}
+/* The person's own click or key press means they are doing something else now: a held click must not pull them away
+   later. Only their input clears it, never a navigation, since the page navigates by itself while it first loads. */
+if (typeof document !== 'undefined' && document.addEventListener) {
+  const drop = () => { try { MAC_NOTICE.pendingOpen = null; } catch { /* not yet declared: nothing held */ } };
+  document.addEventListener('pointerdown', drop, true);
+  document.addEventListener('keydown', drop, true);
 }
 function macNoticeOpenPending() {
   const p = MAC_NOTICE.pendingOpen;
