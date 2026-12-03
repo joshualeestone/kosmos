@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: iconbadge-9745
-diff_hash: ffb4b6b7a3fbebd4200bb627cd9ded1fe8a7edc91273178ad90b7c9df047d233
+diff_hash: bd54f93361a13758832f831d1f30acd1cdfc9013503497c8311f51cb86d1d777
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T01:55:36Z
-iterations: 8
+timestamp: 2026-12-03T03:04:24Z
+iterations: 9
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
+**Iterations:** 9
 **Converged:** Yes
 **Total findings:** 30 (2 BLOCKERs, 12 WARNINGs, 1 CONVENTION, 15 NITs)
 **Fixed:** 18 | **Deferred:** 12 | **Asked (awaiting user):** 0
@@ -96,6 +96,21 @@ a late waiter re-asking past its deadline (test hangs and is cancelled).
 - [NIT] forged well-formed ids keep one build running --> DEFERRED: bounded to one at a time and the 3 s deadline; route is sibling and cross-site gated
 - [NIT] icon flashes 0 on another-computer change --> DEFERRED: plan's stated trade-off
 **Converged** - no new actionable findings.
+
+#### Iteration 9 (after CI)
+**Reviewer model:** sonnet
+**Trigger:** CI showed engine/status.snapshotunheld-7693.test.js pinning `snapshotUnheld()` in the status route's source,
+which this branch moved into buildStatusBody. d8c26eed27 points the pin at the route's buildStatusBody() call and at
+buildStatusBody's snapshotUnheld({ after }) (same intent). Revalidated: validation helper PASSED (hash bd54f93361a1); the 89
+tests in the seven files that read the status route's source pass.
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0
+**Duplicates of prior findings (confirmed resolved):** 1 (3 s wait on the notice words: iteration 6)
+- [NIT] the route's own 3 s timer starts a few ms after the counter's deadline --> DEFERRED: harmless
+- [NIT] the 9745 pin repeats one line the 7693 pin asserts --> DEFERRED: harmless
+**Converged** - no new actionable findings. The reviewer checked every other test that reads server.js around the
+status body (strict-json-7108, statusword-7004, dock-badge-3996, holdforperson-7788, usagepoll-7152, slowrequest-6721):
+each still guards its intent.
 
 ### Final Ledger
 
