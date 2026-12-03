@@ -4443,7 +4443,7 @@ cmd_project_find() {
     ''|*[!0-9a-f]*) ;;
     *) _tok="$KOSMOS_AGENT_TOKEN" ;;
   esac
-  local _bt; _bt="$(board_token || true)"
+  local _bt; _bt="$(agent_board_token || true)"   # #9761 review 14: the find route answers to the agent token alone
   local _body _rc=0 _code
   _body=$(kosmos_curl "$_bt" "$_tok" -sS -m 30 -w $'\n%{http_code}' -G --data-urlencode "name=$_n" --data "as=text" "$URL/api/projects/find" 2>/dev/null) || _rc=$?
   if [ "$_rc" -ne 0 ]; then say_unreached "look for that project" "$_rc"; exit 1; fi

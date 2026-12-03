@@ -74,6 +74,7 @@ const READ_ANSWERS = {
   '/api/report': 'working: on it\n',
   '/api/projects/overview': JSON.stringify({ projects: [] }),
   '/api/project/p4491/overview': JSON.stringify({ project: { id: 'p4491', name: 'P' } }),
+  '/api/projects/find': 'No folder that could be "moonbeam" was found.\n',   // kosmos#9761: answered as text
 };
 
 function withStub(fn) {
@@ -196,6 +197,7 @@ const TOKEN_ONLY_VERBS = [
   ['/api/project/p4491/task/1/built', ['task', 'built', 'p4491', '1', 'the tests']],
   ['/api/projects/overview', ['project', 'list']],
   ['/api/project/p4491/overview', ['project', 'show', 'p4491']],
+  ['/api/projects/find', ['project', 'find', 'moonbeam']],   // kosmos#9761 review 14: else a sandboxed agent searched it all
   ['/api/team', ['agent', 'create', 'Nia', 'builder', 'to help']],
 ];
 /* The person's verbs: the board token opens these, whatever the switch says. */
