@@ -57,7 +57,7 @@ test('#9764 the default grace is long enough for a create to finish', () => {
   assert.equal(win32sessions.pruneMissing(null).ok, false, 'no exists() must refuse, not drop everything');
 });
 
-test('#9764 existsForPrune: only a removed agent, or one with no profile AND no folder under a visible root, is gone', () => {
+test('#9764 existsForPrune: only an agent with no profile AND no folder under a visible root is gone', () => {
   const enoent = () => Object.assign(new Error('no'), { code: 'ENOENT' });
   const dir = { isDirectory: () => true };
   const there = { '/w': dir, '/p': dir, '/w/ava': dir, '/p/con.json': dir, '/w/cut': dir };

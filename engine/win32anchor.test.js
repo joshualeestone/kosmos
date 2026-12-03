@@ -163,7 +163,7 @@ test('#9764 an anchor made for a board with its own data folder names that folde
   fs.mkdirSync(path.join(runtime, anchor.ROOTS_NAME));
   const p3 = anchor.ensureAnchored(product);
   assert.equal(p3.ok, true, p3.because || '');
-  assert.equal(fs.existsSync(path.join(runtime, anchor.ROOTS_NAME)), false, 'a folder named data-root stayed');
+  assert.equal(fs.existsSync(path.join(runtime, anchor.ROOTS_NAME)), false, 'a folder named sandbox-roots.json stayed');
 });
 
 test('#9764 review 5: the roots file is written BEFORE the shim, so a new shim never runs in a sandbox anchor without it', () => {
@@ -214,6 +214,31 @@ test('#9764: a board refreshes its own anchor\'s roots file at start: written (a
   assert.deepEqual(anchor.refreshSandboxRoots({ platform: 'win32', home, env: product }), { done: 'removed' });
   assert.equal(fs.existsSync(path.join(prodRuntime, anchor.ROOTS_NAME)), false);
   assert.equal(fs.readFileSync(path.join(prodRuntime, anchor.BOOT_NAME), 'utf8'), anchor.BOOT_JS);
+  // Review 8: a HOME-only sandbox shares the person's anchor and must not remove the person's file from it.
+  fs.writeFileSync(path.join(prodRuntime, anchor.ROOTS_NAME), JSON.stringify({ AGENT_WORKFORCE_DATA: 'C:\\mine' }));
+  assert.deepEqual(anchor.refreshSandboxRoots({ platform: 'win32', home, env: { LOCALAPPDATA: local, AGENT_WORKFORCE_HOME: 'C:\\sbx' } }), { done: 'nothing' });
+  assert.equal(fs.existsSync(path.join(prodRuntime, anchor.ROOTS_NAME)), true, 'a HOME-only sandbox removed the person\'s file');
+  fs.rmSync(path.join(prodRuntime, anchor.ROOTS_NAME));
+  // Review 8: an old shim is NOT replaced when the anchor's pointer names a newer build than the one running (#3016).
+  const ddata = tmp();
+  const denv = { AGENT_WORKFORCE_DATA: ddata };
+  const drt = anchor.anchorDir('win32', home, denv);
+  fs.mkdirSync(drt, { recursive: true });
+  fs.writeFileSync(path.join(drt, anchor.BOOT_NAME), '// an old shim\n');
+  const bundle = (version) => {
+    const app = path.join(tmp(), 'app');
+    fs.mkdirSync(path.join(app, 'engine'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ version }));
+    return path.join(app, 'engine');
+  };
+  const newerEngine = bundle('99.9.99');
+  const olderEngine = bundle('0.0.1');
+  fs.writeFileSync(path.join(drt, anchor.POINTER_NAME), newerEngine);
+  assert.deepEqual(anchor.refreshSandboxRoots({ platform: 'win32', home, env: denv, engineDir: olderEngine }), { done: 'wrote' });
+  assert.equal(fs.readFileSync(path.join(drt, anchor.BOOT_NAME), 'utf8'), '// an old shim\n', 'an older build replaced a newer build\'s anchor shim');
+  // CONTROL: the same anchor run by the NEWER build does replace the old shim, so the arm above can fail.
+  assert.deepEqual(anchor.refreshSandboxRoots({ platform: 'win32', home, env: denv, engineDir: newerEngine }), { done: 'wrote' });
+  assert.equal(fs.readFileSync(path.join(drt, anchor.BOOT_NAME), 'utf8'), anchor.BOOT_JS);
   // A failure is said, not swallowed.
   const blocked = tmp();
   const benv = { AGENT_WORKFORCE_DATA: blocked };

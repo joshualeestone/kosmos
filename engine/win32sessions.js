@@ -252,7 +252,7 @@ function existsForPrune(deps) {
   };
 }
 
-/* kosmos#9764: existsForPrune wired to this process's store, workers root and removal list: what the board runs. */
+/* kosmos#9764: existsForPrune wired to this process's profiles and workers root: what the board runs. */
 function boardExists() {
   return existsForPrune({
     profileAt: (name) => store.profilePath(name),

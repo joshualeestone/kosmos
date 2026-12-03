@@ -295,13 +295,25 @@ function refreshSandboxRoots(opts) {
       if (e && e.code === 'ENOENT') return { done: 'nothing' };
       throw e;
     }
-    if (!worlds.preWorldEnv(env).AGENT_WORKFORCE_DATA) {
+    const pre = worlds.preWorldEnv(env);
+    if (!pre.AGENT_WORKFORCE_DATA) {
+      /* Review 8: a HOME-only sandbox gets the person's own anchor (anchorDir builds it from the account's home), and
+         such a board writes nothing there (win32board.anchorWriteRefusal); removing a person's file from it would send
+         their agents back to the default store. */
+      if (pre.AGENT_WORKFORCE_HOME) return { done: 'nothing' };
       if (!fs.existsSync(path.join(dir, ROOTS_NAME))) return { done: 'nothing' };
       writeRootsAt(dir, env);
       return { done: 'removed' };
     }
     writeRootsAt(dir, env);
-    if (!shim.includes(ROOTS_NAME)) win32swap.writeFileAtomic(bootAt, BOOT_JS);
+    /* Review 8: the shim is replaced under ensureAnchored's own rules: never from the updater's folder, and never over
+       an anchor whose pointer already names a newer build (#3016). */
+    const engine = o.engineDir || __dirname;
+    let pointed = null;
+    try { pointed = String(fs.readFileSync(path.join(dir, POINTER_NAME), 'utf8')).trim() || null; } catch { pointed = null; }
+    if (!shim.includes(ROOTS_NAME) && !bundleIsInUpdateWork(path.resolve(String(engine), '..', '..')) && !wouldDowngradePointer(pointed, engine)) {
+      win32swap.writeFileAtomic(bootAt, BOOT_JS);
+    }
     return { done: 'wrote' };
   } catch (e) {
     return { done: 'failed', because: (e && e.message) || String(e) };
