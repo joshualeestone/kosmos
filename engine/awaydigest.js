@@ -76,7 +76,7 @@ function noWindowText(history) {
   for (const r of rows) if (r.state === 'started') began = r.at;
   if (!Number.isFinite(began)) return 'Kosmos has reports from you, but none that marks when this session began' + tail;
   return 'Kosmos has no report from you from before this session began (' + isoSecond(began) + ')' + tail
-    + ' Your reports since then are what kosmos report show lists.';
+    + ' kosmos report show shows your latest one.';   // review 1: it shows one report, not a list
 }
 
 /* kosmos#8634: a wait the agent reported before it went down. A new run's `started` replaces a deliberate wait on the

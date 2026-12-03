@@ -14,7 +14,7 @@ test('kosmos#9829: no report at all, reports with no session start, and reports 
   assert.match(away.noWindowText([{ state: 'working', at: now - 5 * M, by: 'agent' }]), /^Kosmos has reports from you, but none that marks when this session began/);
   const mine = [{ state: 'started', at: now - 30 * M, by: 'agent' }, { state: 'working', at: now - 5 * M, by: 'agent' }];
   assert.equal(away.windowFrom(mine, { startup: false, nowMs: now }), null, 'CONTROL: this is the no-window case');
-  assert.equal(away.noWindowText(mine), 'Kosmos has no report from you from before this session began (2026-12-03T20:30:00Z), so it cannot tell when you were last running. Your reports since then are what kosmos report show lists.');
+  assert.equal(away.noWindowText(mine), 'Kosmos has no report from you from before this session began (2026-12-03T20:30:00Z), so it cannot tell when you were last running. kosmos report show shows your latest one.');
 });
 
 test('kosmos#9829: the newest start is the one named, and a person\'s clear is not the agent being heard from', () => {
