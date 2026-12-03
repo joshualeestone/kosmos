@@ -249,10 +249,13 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
         await new Promise((res) => setTimeout(res, 50));
         const det = document.querySelector('#ab-recent details.ab-history');
         out.histTapped = { open: det ? det.open : null, h: firstHist(), sum: det ? det.querySelector('summary').textContent.trim() : null };
-        /* Mona Lisa (design review): a repaint keeps it open, and tapping again closes it and says Show history. */
+        /* Mona Lisa (design review): a repaint keeps it open, and tapping again closes it and says Show history.
+           Challenge round 1: focus on the link comes back to it after the repaint. */
+        if (det) det.querySelector('summary').focus();
         await paintAccounts();
         const det2 = document.querySelector('#ab-recent details.ab-history');
-        out.histRepaint = { open: det2 ? det2.open : null, sum: det2 ? det2.querySelector('summary').textContent.trim() : null };
+        out.histRepaint = { open: det2 ? det2.open : null, sum: det2 ? det2.querySelector('summary').textContent.trim() : null,
+          focused: !!det2 && det2 !== det && document.activeElement === det2.querySelector('summary') };
         if (det2) det2.querySelector('summary').click();
         await new Promise((res) => setTimeout(res, 50));
         out.histClosedAgain = { open: det2 ? det2.open : null, sum: det2 ? det2.querySelector('summary').textContent.trim() : null };
@@ -320,9 +323,9 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       say(mv && mv.histOpen === false && mv.histSum === 'Show history' && mv.hist.length === wantHist.length && wantHist.every((re, i) => re.test(mv.hist[i])),
         tag + ' Show history is closed and holds the mover lines newest first, without "was seen working"', JSON.stringify(mv && { open: mv.histOpen, hist: mv.hist }));
       say(mv && mv.recent.length === wantHist.length + 1 && mv.recent.every((x) => !/would have moved|\bwas seen working on\b|^Lately$|moves them itself/.test(x)), tag + ' nothing else is drawn under the description', JSON.stringify(mv && mv.recent));
-      say(r.histTapped && r.histTapped.sum === 'Hide history' && r.histRepaint && r.histRepaint.open === true && r.histRepaint.sum === 'Hide history'
+      say(r.histTapped && r.histTapped.sum === 'Hide history' && r.histRepaint && r.histRepaint.open === true && r.histRepaint.sum === 'Hide history' && r.histRepaint.focused === true
         && r.histClosedAgain && r.histClosedAgain.open === false && r.histClosedAgain.sum === 'Show history',
-        tag + ' opened, the link says Hide history; a repaint keeps it open; a second tap closes it and says Show history', JSON.stringify([r.histTapped, r.histRepaint, r.histClosedAgain]));
+        tag + ' opened, the link says Hide history; a repaint keeps it open and its focus; a second tap closes it and says Show history', JSON.stringify([r.histTapped, r.histRepaint, r.histClosedAgain]));
       say(r.histClosedH > 0 && r.histTapped && r.histTapped.open === true && r.histTapped.h > r.histClosedH * 3, tag + ' the history is hidden until Show history is tapped, then shows', JSON.stringify([r.histClosedH, r.histTapped]));
       say(mv && !mv.recentMarkup && r.heldLoss && !r.heldLoss.recentMarkup, tag + ' names with markup in the record are shown as text', '');
       const day = r.movedThenOff;

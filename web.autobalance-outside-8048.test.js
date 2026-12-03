@@ -45,6 +45,12 @@ test('kosmos#9795: the setting no longer counts the agents Kosmos did not start 
   }
 });
 
+test('CONTROL: the same paint draws a line when one is due, with the count still left out', () => {
+  const html = lines({ ...base, atRisk: [{ from: '/a', why: 'its login has stopped working', kind: 'login' }], outside: { count: 18, on: { '/a': 7 }, unread: 7 } });
+  assert.match(html, /Work's login expired\./);
+  assert.ok(!html.includes(SAID), html);
+});
+
 test('an account\'s own box: agents Kosmos did not start are said apart, and replace "cannot see any agents" when they are all it has', () => {
   const run = (here, named, own) => { const ctx = {}; vm.createContext(ctx); return vm.runInContext(lift('acctAgentsLines') + '\nacctAgentsLines(H, N, L);', Object.assign(ctx, { H: here, N: named, L: own })); };
   const NONE = '<p>Kosmos cannot see any agents on it on this computer.</p>', NAMES = '<p>Its agents on this computer: Ada</p>', UNSURE = '<p>Kosmos could not check which agents are on it.</p>';
