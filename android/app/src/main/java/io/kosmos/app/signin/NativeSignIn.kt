@@ -21,8 +21,17 @@ object NativeSignIn {
         /** App Review's password, offered only while Kosmos+'s review door is open (kosmos#7357). */
         data object Password : Screen
 
-        /** The code step: a six-digit code was emailed to [email]. */
-        data class Code(val email: String) : Screen
+        /**
+         * The code step: a six-digit code was emailed to [email]. [company] is the company's own sign-in page when
+         * the address offers one too (Sign in with your company's account instead).
+         */
+        data class Code(val email: String, val company: String? = null) : Screen
+
+        /**
+         * A first company sign-in makes the account, so its terms are agreed here (screen 8). [grant] is the company's
+         * pass, still unspent; [version] the terms version Kosmos+ named (this app's own when it named none).
+         */
+        data class CompanyTerms(val email: String, val grant: String, val version: String) : Screen
 
         /** The second step: [kind] "totp" (an authenticator) or "sms" (texted to [sentTo]), for [challenge]. */
         data class Second(val email: String, val kind: String, val challenge: String, val sentTo: String?) : Screen
@@ -55,8 +64,11 @@ object NativeSignIn {
         data class Done(val session: SignIn.Session) : Screen
     }
 
-    /** The screen to show next, and the one line of error to show with it (null when there is none). */
-    data class Outcome(val screen: Screen, val error: String? = null)
+    /**
+     * The screen to show next, the one line of error to show with it (null when there is none), and [company], a
+     * company's own sign-in page to open now in a Custom Tab (start said the company requires it).
+     */
+    data class Outcome(val screen: Screen, val error: String? = null, val company: String? = null)
 
     const val unreachable = "Kosmos+ could not be reached. Check your connection, then try again."
     const val couldNotSend = "Kosmos+ could not send a code just now. Try again in a minute."
@@ -74,18 +86,76 @@ object NativeSignIn {
     const val keyNotKept = "This phone could not keep its sign-in key. Check that it has a screen lock set, restart it, then try again."
     const val unknownAnswer = "Kosmos+ answered in a way this version of Kosmos does not know. Update Kosmos from Google Play, then try again."
     const val companyTermsLost = "Your company's sign-in needs to make your account first. Sign in with your company's account again."
-    /** Until the company's own page opens in a Custom Tab here (kosmos#8046, recorded on the card). */
-    const val companyNotYet = "Your company signs you in with its own page, which this version of Kosmos cannot open yet."
+    /** start required a company sign-in but named no page this app opens. */
+    const val companyCannotOpen = "Your company's sign-in page could not open on this phone. Try again in a minute."
+    const val companyFailed = "That company sign-in did not work. Try again, or use your email code."
 
-    /** What start said: a code is on its way, or the company's own sign-in is required. */
-    fun afterStart(status: Int, body: Map<String, Any?>?, email: String): Outcome {
+    // The terms of a first company sign-in (screen 8), the iPhone's SignUp words.
+    const val termsVersion = "2026-09-28"
+    const val termsURL = "https://installkosmos.com/terms"
+    const val privacyURL = "https://installkosmos.com/privacy"
+    const val mustAgree = "Tick the box to agree to the Terms of Service and Privacy Policy."
+    const val termsChanged = "The Terms of Service and Privacy Policy have changed since this version of Kosmos was made. Update Kosmos, then try again."
+    const val termsMoved = "The Terms of Service and Privacy Policy changed while you were signing in. Read them again, tick the box to agree, then tap Continue."
+
+    /**
+     * What start said: a code is on its way (with the company's page offered too when there is one), or the company's
+     * own sign-in is required, so no code is coming and its page opens now. [origin] is the coordinator's.
+     */
+    fun afterStart(status: Int, body: Map<String, Any?>?, email: String, origin: String = ""): Outcome {
         if (status == -1) return Outcome(Screen.Email, unreachable)
         if (status !in 200..299) {
             return Outcome(Screen.Email, SignIn.refusal(body?.get("error")) ?: couldNotSend)
         }
-        if (SignIn.companySignInRequired(body)) return Outcome(Screen.Email, companyNotYet)
-        return Outcome(Screen.Code(email))
+        val company = SignIn.companySignInURL(body, origin)
+        if (SignIn.companySignInRequired(body)) {
+            return if (company != null) Outcome(Screen.Email, company = company) else Outcome(Screen.Email, companyCannotOpen)
+        }
+        return Outcome(Screen.Code(email, company))
     }
+
+    /** What the company's page brought back: the pass to spend at verify, or why not (said on the email step). */
+    sealed interface CompanyBack {
+        data class Pass(val grant: String, val email: String) : CompanyBack
+        data class Stop(val outcome: Outcome) : CompanyBack
+    }
+
+    fun companyBack(url: String, origin: String): CompanyBack = when (val r = SignIn.companyReturn(url, origin)) {
+        is SignIn.CompanyReturn.Grant -> CompanyBack.Pass(r.grant, r.email)
+        is SignIn.CompanyReturn.Refused -> CompanyBack.Stop(Outcome(Screen.Email, r.message))
+        null -> CompanyBack.Stop(Outcome(Screen.Email, companyFailed))
+    }
+
+    /**
+     * What verify said to a company's pass. A first company sign-in makes the account: the terms step, the pass kept.
+     * A refused pass is not a code to retype: back to the email, with the sentence.
+     */
+    fun afterCompanyVerify(status: Int, body: Map<String, Any?>?, email: String, grant: String): Outcome {
+        if (status == -1) return Outcome(Screen.Email, unreachable)
+        val answer = SignIn.answer(status, body)
+        if (answer == SignIn.Answer.NeedsTerms) {
+            val named = (body?.get("terms_version") as? String)?.takeIf { it.isNotEmpty() } ?: termsVersion
+            return Outcome(Screen.CompanyTerms(email, grant, named))
+        }
+        return passNotCode(fromAnswer(answer, email))
+    }
+
+    /**
+     * What verify said once the terms were agreed. Still asking for terms: a newer version named is taken and asked
+     * again (the box unticked by the screen); the same one, or none, means this app cannot agree to what is current.
+     */
+    fun afterTermsVerify(status: Int, body: Map<String, Any?>?, at: Screen.CompanyTerms): Outcome {
+        if (status == -1) return Outcome(at, unreachable)
+        val answer = SignIn.answer(status, body)
+        if (answer == SignIn.Answer.NeedsTerms) {
+            val named = (body?.get("terms_version") as? String)?.takeIf { it.isNotEmpty() }
+            return if (named != null && named != at.version) Outcome(at.copy(version = named), termsMoved) else Outcome(at, termsChanged)
+        }
+        return passNotCode(fromAnswer(answer, at.email))
+    }
+
+    private fun passNotCode(out: Outcome): Outcome =
+        if (out.screen is Screen.Code) Outcome(Screen.Email, out.error) else out
 
     const val setupFailed = "Kosmos+ could not send the steps just now. Try again in a minute."
 
@@ -195,7 +265,7 @@ object NativeSignIn {
     fun nativeWords(webReason: String): String = when (webReason) {
         SignIn.webForKey -> keyRefused
         SignIn.webForTerms -> companyTermsLost
-        SignIn.webForCompany -> companyNotYet
+        SignIn.webForCompany -> companyCannotOpen
         else -> unknownAnswer
     }
 
@@ -228,6 +298,6 @@ object NativeSignIn {
         is Screen.SetupPhone -> Screen.Setup(from.token, sms = true)
         is Screen.SetupTextConfirm -> Screen.SetupPhone(from.token)
         is Screen.StepsSent -> Screen.NewHere(from.email)
-        is Screen.Password, is Screen.Code, is Screen.Second, is Screen.Setup, is Screen.Allow, is Screen.Denied, is Screen.NewHere -> Screen.Email
+        is Screen.CompanyTerms, is Screen.Password, is Screen.Code, is Screen.Second, is Screen.Setup, is Screen.Allow, is Screen.Denied, is Screen.NewHere -> Screen.Email
     }
 }

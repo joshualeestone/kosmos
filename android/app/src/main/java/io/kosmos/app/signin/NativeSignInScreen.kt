@@ -58,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -79,14 +80,20 @@ import kotlinx.coroutines.withContext
  * rest), the six code boxes are one field, Back is an arrow (never a close X) and the system back does the same,
  * and dark follows the phone. No step opens a web page in the app.
  *
- * Not built yet (recorded on kosmos#8046): 8 (terms), 10 (two or more computers), the company's own page (a
- * Custom Tab), and the passkey and password pills. A company address says so on the email step for now.
+ * A company's own sign-in page opens in a Custom Tab (the system's browser, never a web view in the app). Its return
+ * (https://<coordinator>/signin with the pass in the fragment) reaches this screen as [companyReturn], which the
+ * activity hands over from the App Link; the screen calls [onCompanyReturnTaken] once it has read it.
+ *
+ * Not built yet (recorded on kosmos#8046): 10 (two or more computers, which needs the board's own connection to each
+ * computer) and passkeys (Credential Manager, which needs a dependency and the relay's get_login_creds link).
  */
 @Composable
 fun NativeSignInScreen(
     origin: String,
     onSignedIn: (String) -> Unit,
     @Suppress("UNUSED_PARAMETER") onWeb: () -> Unit,
+    companyReturn: String? = null,
+    onCompanyReturnTaken: () -> Unit = {},
 ) {
     val http = remember(origin) {
         SignInHttp(origin = origin, deviceName = Build.MODEL ?: "Android", key = { KeystoreDeviceKey.orCreate() })
@@ -100,6 +107,7 @@ fun NativeSignInScreen(
     var code by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var agreed by remember { mutableStateOf(false) }
     // App Review's password door (kosmos#7357): asked once when the email step shows; an answer that says neither
     // open nor closed is asked again next time.
     var reviewDoor by remember { mutableStateOf(false) }
@@ -119,7 +127,12 @@ fun NativeSignInScreen(
         busy = false
         error = outcome.error
         val next = outcome.screen
+        if (next is NativeSignIn.Screen.CompanyTerms && screen != next) {
+            // A new terms step, or a newer version named: the box is unticked and asked again.
+            agreed = false
+        }
         if (next is NativeSignIn.Screen.Done) onSignedIn(next.session.token) else screen = next
+        outcome.company?.let { openCompany(context, it) { error = NativeSignIn.companyCannotOpen } }
     }
 
     fun startCooldown(status: Int, body: Map<String, Any?>?) {
@@ -136,7 +149,7 @@ fun NativeSignInScreen(
         scope.launch {
             val reply = withContext(Dispatchers.IO) { http.start(typed) }
             startCooldown(reply.status, reply.body)
-            apply(NativeSignIn.afterStart(reply.status, reply.body, typed))
+            apply(NativeSignIn.afterStart(reply.status, reply.body, typed, origin))
         }
     }
 
@@ -147,7 +160,7 @@ fun NativeSignInScreen(
         scope.launch {
             val reply = withContext(Dispatchers.IO) { http.start(address) }
             startCooldown(reply.status, reply.body)
-            val outcome = NativeSignIn.afterStart(reply.status, reply.body, address)
+            val outcome = NativeSignIn.afterStart(reply.status, reply.body, address, origin)
             if (outcome.error == null && outcome.screen is NativeSignIn.Screen.Code) notice = "Sent again."
             apply(outcome)
         }
@@ -174,6 +187,34 @@ fun NativeSignInScreen(
         scope.launch {
             val reply = withContext(Dispatchers.IO) { http.verify(address, typed) }
             apply(NativeSignIn.afterVerify(reply.status, reply.body, address))
+        }
+    }
+
+    fun termsContinue(at: NativeSignIn.Screen.CompanyTerms) {
+        if (busy) return
+        if (!agreed) { error = NativeSignIn.mustAgree; return }
+        busy = true
+        error = null
+        scope.launch {
+            val reply = withContext(Dispatchers.IO) { http.verify(at.email, at.grant, terms = at.version) }
+            apply(NativeSignIn.afterTermsVerify(reply.status, reply.body, at))
+        }
+    }
+
+    // The company's page came back through the App Link: spend its pass at verify, with this phone's own proof, for the
+    // address the company vouched for.
+    LaunchedEffect(companyReturn) {
+        val url = companyReturn ?: return@LaunchedEffect
+        onCompanyReturnTaken()
+        when (val back = NativeSignIn.companyBack(url, origin)) {
+            is NativeSignIn.CompanyBack.Stop -> apply(back.outcome)
+            is NativeSignIn.CompanyBack.Pass -> {
+                email = back.email
+                busy = true
+                error = null
+                val reply = withContext(Dispatchers.IO) { http.verify(back.email, back.grant) }
+                apply(NativeSignIn.afterCompanyVerify(reply.status, reply.body, back.email, back.grant))
+            }
         }
     }
 
@@ -349,6 +390,18 @@ fun NativeSignInScreen(
                         }
                     }
 
+                    is NativeSignIn.Screen.CompanyTerms -> {
+                        Title("Agree to the terms")
+                        Body("Your company's sign-in worked. Agree to the terms to finish signing in.")
+                        TermsRow(
+                            agreed = agreed,
+                            enabled = !busy,
+                            onAgreed = { agreed = it; error = null },
+                            onOpen = { openCompany(context, it) {} },
+                        )
+                        Pill("Continue", filled = true, enabled = !busy) { termsContinue(s) }
+                    }
+
                     NativeSignIn.Screen.Password -> {
                         Title("Sign in with a password")
                         Body("For the App Review account. Everyone else signs in with a code sent by email.")
@@ -386,6 +439,11 @@ fun NativeSignInScreen(
                             onDone = { verifyCode(s.email) },
                         )
                         Pill("Sign in", filled = true, enabled = !busy) { verifyCode(s.email) }
+                        s.company?.let { page ->
+                            Pill("Sign in with your company's account instead", filled = false, enabled = !busy) {
+                                openCompany(context, page) { error = NativeSignIn.companyCannotOpen }
+                            }
+                        }
                         Pill("Send the code again", filled = false, enabled = !busy && cooldown == 0) { resendCode(s.email) }
                         notice?.let { Body(it) }
                         Footnote("No code yet? Check the address for a typo, and look in spam. Codes go only to addresses with a Kosmos+ account.")
@@ -547,6 +605,16 @@ internal fun setupWhat(email: String?): String {
     val who = email?.trim()?.takeIf { it.isNotEmpty() } ?: "the email you used here"
     return "Kosmos runs your agents on a computer. On the computer you want to reach, open Kosmos, go to Settings, then " +
         "Kosmos+, choose Sign in, and use $who. If Kosmos isn't on it yet, install it there first."
+}
+
+/** A page in a Custom Tab: the system's browser over the app, never a web view inside it. [failed] when none opens. */
+private fun openCompany(context: Context, url: String, failed: () -> Unit) {
+    try {
+        androidx.browser.customtabs.CustomTabsIntent.Builder().setShowTitle(true).build()
+            .launchUrl(context, android.net.Uri.parse(url))
+    } catch (_: android.content.ActivityNotFoundException) {
+        failed()
+    }
 }
 
 /** The otpauth link, to whichever authenticator app the phone has; none installed says so on the step's line. */
@@ -777,6 +845,36 @@ private fun DotField(modifier: Modifier) {
         for ((x, y, d) in dotPlaces) {
             drawCircle(dot, radius = d.dp.toPx() / 2f, center = Offset(x * size.width, y * size.height))
         }
+    }
+}
+
+/**
+ * Screen 8's tick: a Material 3 Checkbox with the sentence, the two names underlined ink that open in a Custom Tab.
+ * The whole row toggles the box; each name is its own link for TalkBack.
+ */
+@Composable
+private fun TermsRow(agreed: Boolean, enabled: Boolean, onAgreed: (Boolean) -> Unit, onOpen: (String) -> Unit) {
+    val p = LocalPalette.current
+    val link = androidx.compose.ui.text.SpanStyle(color = p.ink, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+    val words = androidx.compose.ui.text.buildAnnotatedString {
+        append("I agree to the ")
+        withLink(androidx.compose.ui.text.LinkAnnotation.Clickable("terms", androidx.compose.ui.text.TextLinkStyles(link)) { onOpen(NativeSignIn.termsURL) }) {
+            append("Terms of Service")
+        }
+        append(" and ")
+        withLink(androidx.compose.ui.text.LinkAnnotation.Clickable("privacy", androidx.compose.ui.text.TextLinkStyles(link)) { onOpen(NativeSignIn.privacyURL) }) {
+            append("Privacy Policy")
+        }
+        append(".")
+    }
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+        androidx.compose.material3.Checkbox(
+            checked = agreed,
+            onCheckedChange = onAgreed,
+            enabled = enabled,
+            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = p.ink, uncheckedColor = p.secondary, checkmarkColor = p.ground),
+        )
+        Text(words, style = TextStyle(fontSize = 15.sp, lineHeight = 22.sp), color = p.ink, modifier = Modifier.padding(top = 12.dp))
     }
 }
 

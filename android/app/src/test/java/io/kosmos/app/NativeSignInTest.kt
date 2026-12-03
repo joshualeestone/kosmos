@@ -28,10 +28,71 @@ class NativeSignInTest {
         assertEquals(null, out.error)
     }
 
-    @Test fun startRequiringACompanySignInSaysSoOnTheEmailStep() {
-        val out = NativeSignIn.afterStart(200, mapOf("sso_required" to true), email)
+    private val origin = "https://login.example.com"
+
+    @Test fun startRequiringACompanySignInWithNoPageSaysItCannotOpen() {
+        val out = NativeSignIn.afterStart(200, mapOf("sso_required" to true), email, origin)
+        assertEquals(NativeSignIn.Outcome(Screen.Email, NativeSignIn.companyCannotOpen), out)
+    }
+
+    @Test fun startRequiringACompanySignInOpensItsPage() {
+        val out = NativeSignIn.afterStart(200, mapOf("sso_required" to true, "sso_url" to "/v1/sso/begin?email=a%2Bb"), email, origin)
+        assertEquals(NativeSignIn.Outcome(Screen.Email, null, "$origin/v1/sso/begin?email=a%2Bb"), out)
+    }
+
+    @Test fun startOfferingACompanyPageKeepsItBesideTheCode() {
+        val out = NativeSignIn.afterStart(200, mapOf("sso_url" to "/v1/sso/begin?email=x"), email, origin)
+        assertEquals(Screen.Code(email, "$origin/v1/sso/begin?email=x"), out.screen)
+        assertEquals(null, out.company)
+    }
+
+    @Test fun aCompanyPageElsewhereIsNeverOpened() {
+        val out = NativeSignIn.afterStart(200, mapOf("sso_required" to true, "sso_url" to "https://evil.example/x"), email, origin)
+        assertEquals(NativeSignIn.Outcome(Screen.Email, NativeSignIn.companyCannotOpen), out)
+    }
+
+    // MARK: the company's page coming back
+
+    @Test fun companyReturnWithAPassIsSpent() {
+        val back = NativeSignIn.companyBack("$origin/signin#sso_grant=ksso1_abc&email=ada%40example.com", origin)
+        assertEquals(NativeSignIn.CompanyBack.Pass("ksso1_abc", "ada@example.com"), back)
+    }
+
+    @Test fun companyReturnFromAnotherHostIsRefused() {
+        val back = NativeSignIn.companyBack("https://evil.example/signin#sso_grant=ksso1_abc&email=a%40b.co", origin)
+        assertEquals(NativeSignIn.CompanyBack.Stop(NativeSignIn.Outcome(Screen.Email, NativeSignIn.companyFailed)), back)
+    }
+
+    @Test fun companyRefusalSaysTheCompanysSentence() {
+        val back = NativeSignIn.companyBack("$origin/signin?sso_error=cancelled", origin)
+        assertEquals(NativeSignIn.CompanyBack.Stop(NativeSignIn.Outcome(Screen.Email, SignIn.companyWords["cancelled"])), back)
+    }
+
+    @Test fun firstCompanySignInAsksForTheTermsWithTheNamedVersion() {
+        val out = NativeSignIn.afterCompanyVerify(403, mapOf("code" to "terms_required", "terms_version" to "2026-12-01"), email, "ksso1_a")
+        assertEquals(Screen.CompanyTerms(email, "ksso1_a", "2026-12-01"), out.screen)
+        val none = NativeSignIn.afterCompanyVerify(403, mapOf("code" to "terms_required"), email, "ksso1_a")
+        assertEquals(Screen.CompanyTerms(email, "ksso1_a", NativeSignIn.termsVersion), none.screen)
+    }
+
+    @Test fun refusedPassGoesBackToTheEmailNotTheCode() {
+        val out = NativeSignIn.afterCompanyVerify(401, mapOf("error" to "That sign-in was already used."), email, "ksso1_a")
         assertEquals(Screen.Email, out.screen)
-        assertEquals(NativeSignIn.companyNotYet, out.error)
+    }
+
+    @Test fun termsMovedMidSignInAsksAgainUnderTheNewVersion() {
+        val at = Screen.CompanyTerms(email, "ksso1_a", "2026-09-28")
+        val moved = NativeSignIn.afterTermsVerify(403, mapOf("code" to "terms_required", "terms_version" to "2026-12-01"), at)
+        assertEquals(NativeSignIn.Outcome(at.copy(version = "2026-12-01"), NativeSignIn.termsMoved), moved)
+        val same = NativeSignIn.afterTermsVerify(403, mapOf("code" to "terms_required", "terms_version" to "2026-09-28"), at)
+        assertEquals(NativeSignIn.Outcome(at, NativeSignIn.termsChanged), same)
+    }
+
+    @Test fun agreedTermsSignIn() {
+        val at = Screen.CompanyTerms(email, "ksso1_a", "2026-09-28")
+        val out = NativeSignIn.afterTermsVerify(200, mapOf("token" to "tok", "device_status" to "acked"), at)
+        assertEquals(Screen.Done(session("acked")), out.screen)
+        assertEquals(Screen.Email, NativeSignIn.back(at))
     }
 
     @Test fun startRefusalShowsTheCoordinatorsSentence() {
@@ -123,7 +184,8 @@ class NativeSignInTest {
         // Every web case is said natively; none of the old "continues on the sign-in page" lines reach a screen.
         for (r in listOf(SignIn.webForKey, SignIn.webForTerms, SignIn.webForUnknown, SignIn.webForCompany, SignIn.webForSetup, "x")) {
             val words = NativeSignIn.nativeWords(r)
-            assertFalse(r, words.contains("sign-in page"))
+            assertFalse(r, words.contains("continues on"))
+            assertFalse(r, words.contains("next page"))
             assertFalse(r, words.contains("iPhone"))
         }
     }

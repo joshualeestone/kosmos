@@ -76,6 +76,9 @@ class SignInCryptoTest {
         assertEquals("the code goes as signed", "123456", body["code"])
         assertEquals("start sends the email, the id and the name only", 3, SignIn.startBody("a@b.co", key.id, "n").size)
         assertEquals("second sends the challenge and the code", 2, SignIn.secondBody("c1", "123456").size)
+        assertFalse("no terms unless a first company sign-in agreed them", body.containsKey("accepted_terms"))
+        val agreed = SignIn.verifyBody(email = "a@b.co", code = "ksso1_x", deviceName = "n", key = key, terms = "2026-09-28")
+        assertEquals("the agreed version travels (kosmos#9727)", "2026-09-28", agreed["accepted_terms"])
     }
 
     @Test fun base64urlCodec() {
