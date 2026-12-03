@@ -228,7 +228,7 @@ fun NativeSignInScreen(
         error = null
         scope.launch {
             val reply = withContext(Dispatchers.IO) { http.review(typed, secret) }
-            if (reply.status != -1) {
+            if (reply.status >= 0) {
                 val answer = SignIn.reviewAnswer(reply.status, reply.body)
                 // m733: the review session is a device the server made, never this key, so a kept key goes.
                 if (SignIn.reviewDropsKey(answer)) withContext(Dispatchers.IO) { KeystoreDeviceKey.forget() }
@@ -328,7 +328,7 @@ fun NativeSignInScreen(
         while (true) {
             delay(SignIn.allowPollSeconds.toLong() * 1000L)
             val reply = withContext(Dispatchers.IO) { http.me(waiting.token) }
-            val read = SignIn.allowRead(reply.status.takeIf { it != -1 }, reply.body)
+            val read = SignIn.allowRead(reply.status.takeIf { it >= 0 }, reply.body)
             val outcome = NativeSignIn.afterAllow(read, waiting)
             apply(outcome)
             if (outcome.screen !is NativeSignIn.Screen.Allow) break
