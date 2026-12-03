@@ -136,8 +136,8 @@ fun BoardApp(pushTap: PushTap? = null) {
             onWeb = { skipNative = true },
         )
     } else {
-        // kosmos#8046 native push: register whenever the board is shown with a session (sign-in, each launch, and
-        // again on recreation; the route takes a repeat as the same row). The notification ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
+        // kosmos#8046 native push: register when the board is shown with a session (sign-in and each launch; a
+        // recreation in the same process with the same session sends nothing, FirebasePush.start). The notification ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
         LaunchedEffect(token) { token?.let { FirebasePush.start(context, it) } }
         BoardHost(session = token, pushTap = PushTap.forBoard(pushTap, token != null, signedOutThrough))
     }
