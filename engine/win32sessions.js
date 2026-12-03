@@ -216,23 +216,41 @@ function pruneName(name, keepIds) {
 const PRUNE_GRACE_MS = 60 * 60 * 1000;
 
 /**
- * kosmos#9764: the board's "does this agent exist" for pruneMissing, from its worker folder. Only a folder the file
- * system says is NOT THERE (ENOENT) under a workers root that IS there counts as gone, or a removed agent. Anything
- * else (the root unreachable, an offline drive, a refused read) throws, which pruneMissing reads as "keep", so a
- * moment the folders cannot be seen never drops a live agent's row (isOurs is fail-closed on it). Injectable.
+ * kosmos#9764: the board's "does this agent exist" for pruneMissing. An agent is GONE only when it is removed, or
+ * when it has no profile (ENOENT) and no folder of its own under the workers root (ENOENT), with that root visible.
+ * A profile is enough to exist, so a connected agent, whose folder is recorded in its profile and may sit on a share,
+ * is never stat'ed here (#7232: a share whose server is down is not touched by asking). Any other answer (an
+ * unreadable profile, an unseen root, a refused read) throws, which pruneMissing reads as "keep". Injectable.
  */
-function existsByFolder(deps) {
+function existsForPrune(deps) {
   const d = deps || {};
   const stat = d.stat || ((p) => fs.statSync(p));
-  return (name) => {
-    if (typeof d.isRemoved === 'function' && d.isRemoved(name)) return false;
-    const root = stat(d.root());   // throws when the root itself cannot be seen: keep everything
-    if (!root || !root.isDirectory()) throw new Error('the workers folder is not a folder');
-    try { stat(d.dirFor(name)); return true; } catch (e) {
-      if (e && e.code === 'ENOENT') return false;
+  const missing = (p) => {
+    try { stat(p); return false; } catch (e) {
+      if (e && e.code === 'ENOENT') return true;
       throw e;
     }
   };
+  return (name) => {
+    if (typeof d.isRemoved === 'function' && d.isRemoved(name)) return false;
+    if (!missing(d.profileAt(name))) return true;
+    const root = stat(d.root());   // throws when the root itself cannot be seen: keep
+    if (!root || !root.isDirectory()) throw new Error('the workers folder is not a folder');
+    return !missing(d.defaultDirFor(name));
+  };
+}
+
+/* kosmos#9764: existsForPrune wired to this process's store, workers root and removal list: what the board runs. */
+function boardExists() {
+  const pathMod = require('node:path');
+  return existsForPrune({
+    profileAt: (name) => store.profilePath(name),
+    root: () => require('./create').workersDir(),
+    // The DEFAULT folder, never workerDir: that would stat a recorded folder elsewhere, and fall back here when it
+    // could not, reading a share's hiccup as "gone" (review 2).
+    defaultDirFor: (name) => pathMod.join(require('./create').workersDir(), String(name)),
+    isRemoved: (name) => require('./remove').isRemoved(name),
+  });
 }
 
 /**
@@ -251,17 +269,25 @@ function pruneMissing(exists, opts) {
   const o = opts || {};
   const now = Number.isFinite(o.now) ? o.now : Date.now();
   const graceMs = Number.isFinite(o.graceMs) ? o.graceMs : PRUNE_GRACE_MS;
+  /* Decided OUTSIDE the record's lock (review 2): exists() reads the disk, and the lock is held for one small read
+     and write (RECORD_LOCK_WAIT_MS). Under the lock, only a row still exactly as judged is dropped, so a row a start
+     rewrote meanwhile is kept. */
+  const drop = new Map();
+  for (const [id, row] of Object.entries(read())) {
+    const name = row && typeof row.name === 'string' ? row.name : '';
+    const at = row && typeof row.at === 'string' ? Date.parse(row.at) : NaN;
+    if (!name || !Number.isFinite(at) || now - at < graceMs) continue;
+    let here;
+    try { here = exists(name) !== false; } catch { here = true; }
+    if (!here) drop.set(id, row);
+  }
+  if (!drop.size) return { ok: true, removed: 0 };
   let removed = 0;
   const r = rewrite('we could not prune the ownership record', (current) => {
     removed = 0;
-    for (const id of Object.keys(current)) {
-      const row = current[id];
-      const name = row && typeof row.name === 'string' ? row.name : '';
-      const at = row && typeof row.at === 'string' ? Date.parse(row.at) : NaN;
-      if (!Number.isFinite(at) || now - at < graceMs) continue;
-      let here;
-      try { here = exists(name) !== false; } catch { here = true; }
-      if (!here) { delete current[id]; removed += 1; }
+    for (const [id, was] of drop) {
+      const row = Object.prototype.hasOwnProperty.call(current, id) ? current[id] : null;
+      if (row && row.name === was.name && row.at === was.at) { delete current[id]; removed += 1; }
     }
     return removed ? current : null;
   });
@@ -275,4 +301,4 @@ function isOurs(sessionId) {
   return Object.prototype.hasOwnProperty.call(rec, sessionId);
 }
 
-module.exports = { get DIR() { return dir(); }, get FILE() { return file(); }, read, readStrict, record, forget, pruneName, pruneMissing, existsByFolder /* kosmos#9764 */, PRUNE_GRACE_MS, rowIsUnder, isOurs, validId, validName };
+module.exports = { get DIR() { return dir(); }, get FILE() { return file(); }, read, readStrict, record, forget, pruneName, pruneMissing, existsForPrune, boardExists /* kosmos#9764 */, PRUNE_GRACE_MS, rowIsUnder, isOurs, validId, validName };

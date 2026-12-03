@@ -128,23 +128,33 @@ test('#9764 an anchor made for a board with its own data folder names that folde
     node: src, engineDir: 'C:\\Kosmos\\0.6.24\\app\\engine',
   });
   assert.equal(r.ok, true, r.because || '');
-  assert.equal(fs.readFileSync(path.join(r.dir, anchor.DATA_ROOT_NAME), 'utf8'), dir, 'the sandbox\'s folder is not named');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.dir, anchor.ROOTS_NAME), 'utf8')), { AGENT_WORKFORCE_DATA: dir },
+    'the sandbox\'s folder is not named');
+  // Review 2: the sandbox's projects and workers folders ride too; the board-only LAUNCH folder does not.
+  const r2 = anchor.ensureAnchored({
+    platform: 'win32', home: 'C:\\Users\\jo',
+    env: { AGENT_WORKFORCE_DATA: dir, AGENT_WORKFORCE_PROJECTS: 'C:\\s\\p', AGENT_WORKFORCE_WORKERS: 'C:\\s\\w', AGENT_WORKFORCE_LAUNCH: 'C:\\s\\l' },
+    node: src, engineDir: 'C:\\Kosmos\\0.6.24\\app\\engine',
+  });
+  assert.equal(r2.ok, true, r2.because || '');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r2.dir, anchor.ROOTS_NAME), 'utf8')),
+    { AGENT_WORKFORCE_DATA: dir, AGENT_WORKFORCE_PROJECTS: 'C:\\s\\p', AGENT_WORKFORCE_WORKERS: 'C:\\s\\w' });
   // The product's anchor (no AGENT_WORKFORCE_DATA): a stale name left there is taken away, so it can never send an
   // agent to another folder.
   const local = tmp();
   const product = { platform: 'win32', home: 'C:\\Users\\jo', env: { LOCALAPPDATA: local }, node: src, engineDir: 'C:\\Kosmos\\0.6.24\\app\\engine' };
   const runtime = anchor.anchorDir('win32', 'C:\\Users\\jo', product.env);
   fs.mkdirSync(runtime, { recursive: true });
-  fs.writeFileSync(path.join(runtime, anchor.DATA_ROOT_NAME), 'C:\\stale', 'utf8');
+  fs.writeFileSync(path.join(runtime, anchor.ROOTS_NAME), 'C:\\stale', 'utf8');
   const p2 = anchor.ensureAnchored(product);
   assert.equal(p2.ok, true, p2.because || '');
   assert.equal(p2.dir, runtime);
-  assert.equal(fs.existsSync(path.join(runtime, anchor.DATA_ROOT_NAME)), false, 'a stale folder name stayed beside the product\'s shim');
+  assert.equal(fs.existsSync(path.join(runtime, anchor.ROOTS_NAME)), false, 'a stale folder name stayed beside the product\'s shim');
   // Review 1: a FOLDER of that name too, which the shim cannot read and would stop every agent on.
-  fs.mkdirSync(path.join(runtime, anchor.DATA_ROOT_NAME));
+  fs.mkdirSync(path.join(runtime, anchor.ROOTS_NAME));
   const p3 = anchor.ensureAnchored(product);
   assert.equal(p3.ok, true, p3.because || '');
-  assert.equal(fs.existsSync(path.join(runtime, anchor.DATA_ROOT_NAME)), false, 'a folder named data-root stayed');
+  assert.equal(fs.existsSync(path.join(runtime, anchor.ROOTS_NAME)), false, 'a folder named data-root stayed');
 });
 
 test('#570 IT NEVER COPIES THE INTERPRETER ONTO ITSELF', () => {
