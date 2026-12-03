@@ -15,7 +15,8 @@
  *   - it lies wholly inside the window.
  *
  * CONTROL, in the same page: the old centring is forced back on with one style rule, and the same assertion must
- * then FAIL. So a pass is not an assertion that cannot see the bug. Measured by hand as well: this check run
+ * then FAIL. So a pass is not an assertion that cannot see the bug. It runs in light only: the rules involved do not
+ * depend on the theme, and the dark arm of the main assertion still runs. Measured by hand as well: this check run
  * against origin/main's web/index.html before the fix reports every width as wrong.
  *
  * HERMETIC: loads web/index.html over file://, boots no server.
@@ -43,7 +44,9 @@ const OLD_CENTRING = '.apphead .tabs { justify-self: center !important; left: 0 
 
 async function openAndMeasure(page) {
   await page.click('#burger');
-  await page.waitForTimeout(150);
+  // The open state, not a fixed wait: the button says it is expanded and the list has lost .closed.
+  await page.waitForSelector('#burger[aria-expanded="true"]', { timeout: 5000 }).catch(() => {});
+  await page.waitForSelector('#tabs:not(.closed)', { timeout: 5000 }).catch(() => {});
   return page.evaluate(() => {
     const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, r: r.right, t: r.top, b: r.bottom } : null; };
     const burger = document.getElementById('burger');
@@ -87,7 +90,7 @@ function judge(m) {
       // CONTROL: the old centring back on, the same assertion must fail at this width.
       if (theme === 'light' && m.list) {
         await page.addStyleTag({ content: OLD_CENTRING });
-        await page.waitForTimeout(50);
+        await page.waitForFunction(() => getComputedStyle(document.getElementById('tabs')).justifySelf === 'center', null, { timeout: 5000 }).catch(() => {});
         const c = await page.evaluate(() => { const b = document.getElementById('burger').getBoundingClientRect(); const l = document.getElementById('tabs').getBoundingClientRect(); return { burger: { l: b.left, r: b.right, t: b.top, b: b.bottom }, list: { l: l.left, r: l.right, t: l.top, b: l.bottom }, vw: innerWidth }; });
         if (!judge(c).length) problems.push(`CONTROL failed at ${where}: with the old centring forced back on, the list still reads as under the button (x ${Math.round(c.list.l)} to ${Math.round(c.list.r)}), so this check cannot see the bug`);
       }
@@ -102,6 +105,6 @@ function judge(m) {
     for (const p of problems) console.error('  FAIL  ' + p);
     process.exit(1);
   }
-  console.log(`render-navmenu-anchor-9800: OK (the open list sits under the menu button at ${WIDTHS.join(', ')}px, light and dark; the control reds)`);
+  console.log(`render-navmenu-anchor-9800: OK (the open list sits under the menu button at ${WIDTHS.join(', ')}px, light and dark; the control, run in light, reds)`);
   process.exit(0);
 })();
