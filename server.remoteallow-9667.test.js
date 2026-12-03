@@ -166,11 +166,13 @@ test('kosmos#9731 (option 1): on a one-tap row the remote Allow keeps its stale-
   let got = await allow(SIGNED_IN(), { ...BODY, shown_code: 'AB-CD' });
   assert.equal(got.status, 409, JSON.stringify(got.body));
   assert.equal(got.body.error, REMOTE_ALLOW_WORDS.tapChanged.error);
+  assert.equal(got.body.code, 'allow_code_changed', 'the page words a one-tap refusal by this tag');
   assert.doesNotMatch(got.body.error, /code/i, 'the card shows no code, so the refusal names none');
   pending = [{ device_id: NEW, name: 'iPhone', code: '', phone_confirmed: true }];
   got = await allow(SIGNED_IN(), { ...BODY, shown_code: '' });
   assert.equal(got.status, 409, JSON.stringify(got.body));
   assert.equal(got.body.error, REMOTE_ALLOW_WORDS.tapNoCode.error);
+  assert.equal(got.body.code, 'allow_no_code', 'the page words a one-tap refusal by this tag');
   assert.doesNotMatch(got.body.error, /code/i);
   assert.deepEqual(calls, [], 'a refused one-tap Allow reached the tunnel');
   // CONTROL: the sheet the page just read allows, as for any phone.

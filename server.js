@@ -6592,7 +6592,7 @@ const REMOTE_ALLOW_WORDS = Object.freeze({
   gone: Object.freeze({ code: 'allow_gone', error: 'That request is no longer waiting, so nothing was allowed.' }),
   code: Object.freeze({ code: 'allow_code_changed', error: 'The code on this request has changed since it was shown. Check the code on the new device again, then press Allow.' }),
   /* kosmos#9731 (option 1): the same two refusals on a one-tap card, which shows no code to check. */
-  tapChanged: Object.freeze({ code: 'allow_code_changed', error: 'This request changed since it was shown: the device signed in again. Look at the request again, then press Allow if it is yours.' }),
+  tapChanged: Object.freeze({ code: 'allow_code_changed', error: 'This request changed since it was shown. Look at the request again, then press Allow if it is yours.' }),
   tapNoCode: Object.freeze({ code: 'allow_no_code', error: 'This request is not ready to be allowed from a remote session yet. Wait a moment, or allow it at the computer.' }),
   noCode: Object.freeze({ code: 'allow_no_code', error: 'This request has no code to compare yet, so it cannot be allowed from a remote session. Wait for its code, or allow it at the computer.' }),
   notListed: Object.freeze({ code: 'allow_not_listed', error: "The device you are using is not on this computer's list of devices you let in, so it cannot allow another." }),
