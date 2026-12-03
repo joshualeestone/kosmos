@@ -62,6 +62,25 @@ tool cannot start under the full profile. The fleet's own sign-in was read by th
 - **Forget the sign-in when Enter goes on `/logout`, and again when the menu follows the ready screen.** After the
   sign-out agy is signed out whatever happens next, so the row must not keep saying "Signed in".
 
+## Added in review 1
+
+- **No path asks agy about the account being left.** Besides the ready screen, three paths could still end a switch
+  "done" as the earlier account: an unknown frame after the trust question, an unknown frame in the shown window,
+  and agy closing in the shown window. One guard (`leaving()`) now covers all asks; a closed agy ends "failed".
+- **The code screen, or a ready screen naming another account, also counts as signed out**, for a look that missed
+  the menu. The same account signed in again in the shown window, with no menu or code screen caught, cannot be
+  told apart and waits out the window's own limit.
+- **The trust step is kept** through the sign-out, so trust words left above the ready line never get an Enter.
+- **Logs are ordered by when the run started** (the stamp in agy's log name; all 43 logs on the mini have it), not
+  by when they were last written, and a long run's later sign-in line is read from the end of its log. Otherwise
+  the row could name the account just left.
+- **The two presses must be two decisions:** the second counts only 700 ms after the first, never as the second
+  click of a double-click, and a held Enter or Space does not repeat.
+- The page clears its own "signed in here" note only once the board has started the switch; the switch flag is set
+  only for a start that runs; the list behind the dialog is painted again once the sign-out is over.
+- Known and left: the usage gate cannot see a sign-out (agy writes none to its log), so one usage run can start on
+  a signed-out agy; it fails and the existing stop holds. Said in the code.
+
 ## Tests
 
 - `engine/agyaccount-9809.test.js`, `engine/agyusage-6176.test.js` (keychain arm), `engine/agysignin.test.js`

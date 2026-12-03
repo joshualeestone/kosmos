@@ -249,9 +249,9 @@ test('#9809: a sign-in agy keeps in the keychain (no token file) still gets a us
   try {
     assert.equal(agyusage.refresh(NOW), null, 'CONTROL: no token file and no log, and a run was started');
     assert.equal(runs, 0);
-    fs.writeFileSync(path.join(home, 'log', 'cli-1.log'), 'I1203 09:53:15.768535       1 printmode.go:410] Print mode: not authenticated, trying silent auth\n');
+    fs.writeFileSync(path.join(home, 'log', 'cli-20261203_095315.log'), 'I1203 09:53:15.768535       1 printmode.go:410] Print mode: not authenticated, trying silent auth\n');
     assert.equal(agyusage.refresh(NOW), null, 'a newest run that did not sign in started a reading');
-    fs.writeFileSync(path.join(home, 'log', 'cli-1.log'), 'I1203 09:53:15.784663       1 server_oauth.go:226] OAuth: authenticated successfully as someone@example.com\n');
+    fs.writeFileSync(path.join(home, 'log', 'cli-20261203_095315.log'), 'I1203 09:53:15.784663       1 server_oauth.go:226] OAuth: authenticated successfully as someone@example.com\n');
     const p = agyusage.refresh(NOW);
     assert.ok(p, 'a keychain sign-in got no usage reading');
     assert.equal((await p).windows[0].usedPct, 75);

@@ -321,7 +321,7 @@ test('#3998: /api/accounts lists the Gemini subscription from the last confident
     assert.equal(r[0].email, null, 'an address appeared with nothing of agy\'s to read it from');
     const agyaccount = require('./engine/agyaccount');
     const agyHome = path.join(dir, 'antigravity-cli'); fs.mkdirSync(path.join(agyHome, 'log'), { recursive: true });
-    fs.writeFileSync(path.join(agyHome, 'log', 'cli-1.log'), 'I1203 09:45:49.180163       1 server_oauth.go:226] OAuth: authenticated successfully as someone@example.com\n');
+    fs.writeFileSync(path.join(agyHome, 'log', 'cli-20261203_094549.log'), 'I1203 09:45:49.180163       1 server_oauth.go:226] OAuth: authenticated successfully as someone@example.com\n');
     agyaccount.setHomeForTests(agyHome);
     try { assert.equal((await rows())[0].email, 'someone@example.com', 'the row does not say which Google account'); }
     finally { agyaccount.setHomeForTests(null); }
