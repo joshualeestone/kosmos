@@ -29,6 +29,7 @@ the relay's debug binaries).
 No product code. fed-own-e2e.js is untouched.
 
 ## Validation
-The harness itself against the October debug binaries on this Mac, and the focused tests that read tools/
+The harness itself against the October debug binaries on this Mac (they carry the withdraw route: step 9's
+withdraw answers withdrawn:true there, not unsupported), and the focused tests that read tools/
 (helpers in sync, browser-checks quiet, pwsh cache, every test runs, engine reachable) with the name and
 brand guards.
