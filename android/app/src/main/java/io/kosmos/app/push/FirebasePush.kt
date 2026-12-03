@@ -50,7 +50,11 @@ object FirebasePush {
         PushRegistrar("https://" + context.getString(R.string.hostName), context.packageName)
 
     /** After sign-in, and at each launch with a session: get the token and register it with [session]. */
+    /** The session this process already registered for, so a rotation (which runs start again) sends nothing. */
+    @Volatile private var startedFor: String? = null
+
     fun start(context: Context, session: String) {
+        if (startedFor == session) return
         if (app(context) == null) {
             Log.i(TAG, "push is off in this build (no Firebase settings)")
             return
@@ -58,10 +62,11 @@ object FirebasePush {
         val ctx = context.applicationContext
         runCatching {
             FirebaseMessaging.getInstance().isAutoInitEnabled = true
+            startedFor = session
             FirebaseMessaging.getInstance().token
                 .addOnSuccessListener { token -> registerAsync(ctx, token, session) }
-                .addOnFailureListener { Log.w(TAG, "no FCM token", it) }
-        }.onFailure { Log.w(TAG, "could not start FCM", it) }
+                .addOnFailureListener { startedFor = null; Log.w(TAG, "no FCM token", it) }
+        }.onFailure { startedFor = null; Log.w(TAG, "could not start FCM", it) }
     }
 
     /** Register [token], off the main thread, with [session] or else the saved one (a token refresh has only that). */
@@ -79,13 +84,20 @@ object FirebasePush {
         app(context) ?: return
         val ctx = context.applicationContext
         runCatching {
+            startedFor = null
             FirebaseMessaging.getInstance().isAutoInitEnabled = false
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                io.execute {
-                    registrar(ctx).unregister(session, token)
+            FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token ->
+                    io.execute {
+                        registrar(ctx).unregister(session, token)
+                        runCatching { FirebaseMessaging.getInstance().deleteToken() }
+                    }
+                }
+                .addOnFailureListener {
+                    // No token to name to the coordinator; deleting it here still stops this phone hearing anything.
+                    Log.w(TAG, "no FCM token to unregister", it)
                     runCatching { FirebaseMessaging.getInstance().deleteToken() }
                 }
-            }
         }.onFailure { Log.w(TAG, "could not stop FCM", it) }
     }
 }
