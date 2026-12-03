@@ -20,6 +20,28 @@ test('kosmos#9829 recoveredSince: only names last shown as Can\'t tell, present 
   assert.deepEqual(lists.recoveredSince(['Ada'], [row('Ada', 'Working'), row('Ada', 'Idle')]), [{ name: 'Ada', state: 'Working' }]);
 });
 
+test('kosmos#9829 takeLook: a partial answer neither lists nor records; no caller key, nothing; the oldest caller is dropped first', () => {
+  const store = new Map();
+  const quiet = [row('Ada', "Can't tell", 'unread'), row('Bo', 'Idle')];
+  const back = [row('Ada', 'Working'), row('Bo', 'Idle')];
+  assert.deepEqual(lists.takeLook(store, 'agent:k1', quiet, false), [], 'a first look has nothing to compare');
+  assert.deepEqual(store.get('agent:k1'), ['Ada']);
+  // Review 3: a partial answer between two looks leaves the last look as it was, and lists nothing.
+  assert.deepEqual(lists.takeLook(store, 'agent:k1', back, true), []);
+  assert.deepEqual(store.get('agent:k1'), ['Ada'], 'a partial answer spent the look');
+  assert.deepEqual(lists.takeLook(store, 'agent:k1', back, false), [{ name: 'Ada', state: 'Working' }], 'CONTROL: the next whole look still sees it');
+  assert.deepEqual(store.get('agent:k1'), []);
+  // No caller key: nothing read, nothing kept.
+  assert.deepEqual(lists.takeLook(store, null, quiet, false), []);
+  assert.equal(store.size, 1);
+  // The cap drops the caller whose last look is oldest, and a look moves its caller to the newest place.
+  const s2 = new Map();
+  lists.takeLook(s2, 'a', quiet, false, 2); lists.takeLook(s2, 'b', quiet, false, 2);
+  lists.takeLook(s2, 'a', quiet, false, 2);   // a is now newer than b
+  lists.takeLook(s2, 'c', quiet, false, 2);
+  assert.deepEqual([...s2.keys()], ['a', 'c'], 'the cap dropped the wrong caller');
+});
+
 test('kosmos#9829 agentLines prints one recovered line after the rows, and none when there is none', () => {
   const now = [row('Ada', 'Working'), row('Bo', "Can't tell", 'unread')];
   const withBack = lists.agentLines(now, false, [{ name: 'Ada', state: 'Working' }]).lines;

@@ -17,8 +17,10 @@ test('kosmos#9829: no report at all, reports with no session start, and reports 
   assert.equal(away.noWindowText(mine), 'Kosmos has no report from you from before this session began (2026-12-03T20:30:00Z), so it cannot tell when you were last running. kosmos report show shows your latest one.');
 });
 
-test('kosmos#9829: the newest start is the one named, and a person\'s clear is not the agent being heard from', () => {
-  const rows = [{ state: 'started', at: now - 90 * M }, { state: 'started', at: now - 30 * M }, { state: 'working', at: now - 5 * M }];
-  assert.match(away.noWindowText(rows), /\(2026-12-03T20:30:00Z\)/);
+test('kosmos#9829: a person\'s clear is not the agent being heard from', () => {
+  /* Review 3: an earlier test here named the newest of two starts, but two starts always give windowFrom a window, so
+     noWindowText is never asked about them; it pinned a sentence no caller can produce, and is gone. */
+  const two = [{ state: 'started', at: now - 90 * M }, { state: 'started', at: now - 30 * M }, { state: 'working', at: now - 5 * M }];
+  assert.notEqual(away.windowFrom(two, { startup: false, nowMs: now }), null, 'two starts have a window, so this sentence is never asked for');
   assert.equal(away.noWindowText([{ state: 'idle', at: now - M, by: 'operator' }]), 'Kosmos has no earlier report from you, so it cannot tell when you were last running.', 'a clear by the person counted as a report from the agent');
 });

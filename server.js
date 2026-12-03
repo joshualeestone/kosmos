@@ -8176,12 +8176,12 @@ function tokenOnlyOnProject(stored, caller) {
   if (caller.byKey) return projectHasAgent(stored, caller.name, true);
   return projectHasAgent(stored, caller.name, false) || (!caller.twins && projectHasAgent(stored, caller.key, false));
 }
+/* kosmos#9829 item 4: per caller, the names its last `kosmos agent list` showed as Can't tell (see /api/agents/list). */
+const cantTellLastLook = new Map();
 /* kosmos#7992: the agent a request's OWN token names, whatever the board token says (the CLI sends both, so
    agentTokenOnlyCaller, which steps aside for a valid board token, cannot answer "whose tasks"). GET /api/tasks/mine
    (kosmos#6506) and GET /api/tasks?all=1&mine=1 key on it. null: the token names nobody (missing, unknown, or an old
    key-only token whose key another name now holds). */
-/* kosmos#9829 item 4: per caller, the names its last `kosmos agent list` showed as Can't tell (see /api/agents/list). */
-const cantTellLastLook = new Map();
 function agentTokenCaller(req) {
   let who = null;
   try { who = sendertoken.resolveName(req && req.headers && req.headers['x-kosmos-agent-token']); } catch { who = null; }
@@ -10100,16 +10100,9 @@ const server = http.createServer(async (req, res) => {
       let recovered = [];
       let look = false;
       try { look = new URL(req.url, ROUTING_BASE).searchParams.get('look') === '1'; } catch { look = false; }
-      const caller = look && !partial ? agentTokenCaller(req) : null;
-      if (caller) {
-        try {
-          const who = 'agent:' + (caller.twins ? 'name:' + caller.name : caller.key);
-          recovered = clilists.recoveredSince(cantTellLastLook.get(who), rows);
-          cantTellLastLook.delete(who);   // re-inserted last, so the oldest caller is the one the cap drops
-          cantTellLastLook.set(who, rows.filter((r) => r.cantTell).map((r) => r.name));
-          while (cantTellLastLook.size > 500) cantTellLastLook.delete(cantTellLastLook.keys().next().value);
-        } catch { recovered = []; }
-      }
+      const caller = look ? agentTokenCaller(req) : null;
+      const who = caller ? 'agent:' + (caller.twins ? 'name:' + caller.name : caller.key) : null;
+      try { recovered = clilists.takeLook(cantTellLastLook, who, rows, partial); } catch { recovered = []; }
       sendJson(res, 200, { agents: rows, ...(partial ? { partial: true } : {}), ...(recovered.length ? { recovered } : {}) });
       return;
     }
