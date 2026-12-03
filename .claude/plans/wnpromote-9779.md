@@ -34,7 +34,12 @@ Y"), on the Mac and on Windows, in every build this reads; that rule is older th
 Windows build whose "also" was edited on a release branch is read at that branch's commit, as today; if that commit
 was never pushed it is 'unknown' and still refuses.
 
-## Known, accepted (review 3 NITs, review 6)
+## Known, accepted (review 3 NITs, review 6, review 9)
+- The reverse of 'rejected': an opt-out cut can ship a file naming V that its own rules rejected (no window), and if the
+  rules are loosened before the next build it reads 'something' and is marked. Old behaviour (shownAt never checked the
+  rules), and step 8's opt-out line names `shown V --promoted --none` for exactly that file.
+- 'nothing' for a missing file trusts the manifest's dirty flag; the Mac bundle's flag cannot see an untracked
+  web/whats-new.json. Unreachable while the file is tracked on main (since #3955).
 - A file naming the served version that today's rules reject ('rejected') now stops `build` until a person records
   it, where the old code marked it. Rare (a rule change between that cut and the next build) and the safe direction:
   marking it would guess whether a window showed. Each message names the way forward for each answer.

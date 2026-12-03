@@ -249,7 +249,9 @@ function shownAt(version, root, commit) {
                (a fetch, a partial clone) or a git error. Neither is ever read as 'nothing'. */
 function showedAt(version, root, commit) {
   const cp = require('node:child_process');
-  const git = (args) => cp.execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });
+  // Review 9: the cut's gate runs this, so a partial clone's lazy fetch must not prompt or hang it (either throws: 'unknown').
+  const git = (args) => cp.execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20,
+    timeout: 60000, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) });
   let listed;
   try {
     git(['cat-file', '-e', commit + '^{commit}']);
