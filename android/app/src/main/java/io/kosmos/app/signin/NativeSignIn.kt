@@ -49,7 +49,11 @@ object NativeSignIn {
         data class SetupTextConfirm(val token: String, val sentTo: String) : Screen
 
         /** Waiting for the computer to allow this phone. [session] holds the token the watch polls with. */
-        data class Allow(val session: SignIn.Session) : Screen
+        /**
+         * [oneTap] (kosmos#9731): this sign-in finished a texted second step, so the computer offers one tap and the
+         * phone says to press Allow. It rides in the step itself, so it cannot outlive the sign-in that earned it.
+         */
+        data class Allow(val session: SignIn.Session, val oneTap: Boolean = false) : Screen
 
         /** The computer said no. Use a different email goes back to [Email]; nothing leads to a web page. */
         data class Denied(val session: SignIn.Session) : Screen
@@ -86,7 +90,7 @@ object NativeSignIn {
     const val codeNotSix = "The code is six digits."
     const val notAnEmail = "That does not look like an email address."
     /**
-     * kosmos#9731 (as the iPhone): a computer offers a one-tap Allow, with no code to match, only for a sign-in that
+     * kosmos#9731 (as the iPhone, onetapphone-9731): a computer offers a one-tap Allow, with no code to match, only for a sign-in that
      * finished the second step by a text on an account already on texts. Then the phone says to press Allow, with the
      * code small beneath for a computer that still shows one. Texts set up during this sign-in keep the code words.
      */
@@ -241,7 +245,7 @@ object NativeSignIn {
         if (status < 0) return Outcome(at, noAnswer(status))
         val answer = SignIn.answer(status, body)
         if (answer is SignIn.Answer.Refused && !answer.proofRefused) return Outcome(at, answer.message ?: wrongSecond)
-        return fromAnswer(answer, at.email)
+        return fromAnswer(answer, at.email, oneTap = oneTapAllow(at.kind))
     }
 
     /** What "Set up an authenticator app" said (POST /v1/second/enrol, kind totp). */
@@ -286,12 +290,14 @@ object NativeSignIn {
     }
 
     /** A verify, second or confirm answer as the next screen: SignIn.next's step, with each web case said natively. */
-    private fun fromAnswer(answer: SignIn.Answer, email: String): Outcome {
+    private fun fromAnswer(answer: SignIn.Answer, email: String, oneTap: Boolean = false): Outcome {
         val next = SignIn.next(answer, email)
         val session = next.session
         return when (val step = next.step) {
             is SignIn.Step.Done -> session?.let { Outcome(Screen.Done(it)) } ?: Outcome(Screen.Email, unknownAnswer)
-            is SignIn.Step.Allow -> session?.let { Outcome(Screen.Allow(it)) } ?: Outcome(Screen.Email, unknownAnswer)
+            // Only afterSecond passes oneTap, and only for a texted code. A fresh Allow after a "no" (below) keeps
+            // the code words.
+            is SignIn.Step.Allow -> session?.let { Outcome(Screen.Allow(it, oneTap)) } ?: Outcome(Screen.Email, unknownAnswer)
             is SignIn.Step.Denied -> session?.let {
                 // asking: Kosmos+ made a fresh Allow, so the screen keeps waiting rather than giving up.
                 if (step.asking) Outcome(Screen.Allow(it)) else Outcome(Screen.Denied(it))
@@ -313,8 +319,8 @@ object NativeSignIn {
         else -> unknownAnswer
     }
 
-    /** One poll of the Allow (GET /v1/account/me), applied to the waiting [session]. */
-    fun afterAllow(read: SignIn.AllowRead, session: SignIn.Session): Outcome = when (read) {
+    /** One poll of the Allow (GET /v1/account/me), applied to the waiting [session]; a wait that goes on keeps [oneTap]. */
+    fun afterAllow(read: SignIn.AllowRead, session: SignIn.Session, oneTap: Boolean = false): Outcome = when (read) {
         is SignIn.AllowRead.Status -> {
             val updated = session.copy(deviceStatus = read.deviceStatus)
             when (read.deviceStatus) {
@@ -324,14 +330,14 @@ object NativeSignIn {
                 // that comes back without addresses or a code never takes away a code the person is matching.
                 SignIn.DeviceStatus.PENDING ->
                     if (!session.hasComputer && read.hasComputer) {
-                        Outcome(Screen.Allow(updated.copy(matchCode = read.matchCode, hasComputer = true)))
+                        Outcome(Screen.Allow(updated.copy(matchCode = read.matchCode, hasComputer = true), oneTap))
                     } else {
-                        Outcome(Screen.Allow(session))
+                        Outcome(Screen.Allow(session, oneTap))
                     }
             }
         }
         SignIn.AllowRead.Ended -> Outcome(Screen.Email, allowEnded)
-        SignIn.AllowRead.Unknown -> Outcome(Screen.Allow(session))
+        SignIn.AllowRead.Unknown -> Outcome(Screen.Allow(session, oneTap))
     }
 
     /**
@@ -350,7 +356,7 @@ object NativeSignIn {
         is Screen.SetupConfirm -> listOf("setupconfirm", screen.token, screen.sms.toString(), screen.otpauth, screen.secret)
         is Screen.SetupPhone -> listOf("setupphone", screen.token)
         is Screen.SetupTextConfirm -> listOf("setuptext", screen.token, screen.sentTo)
-        is Screen.Allow -> listOf("allow") + saveSession(screen.session)
+        is Screen.Allow -> listOf(if (screen.oneTap) "allowtap" else "allow") + saveSession(screen.session)
         is Screen.Denied -> listOf("denied") + saveSession(screen.session)
         is Screen.NewHere -> listOf("newhere", screen.email)
         is Screen.StepsSent -> listOf("stepssent", screen.email)
@@ -371,6 +377,7 @@ object NativeSignIn {
                 "setupphone" -> Screen.SetupPhone(need(1))
                 "setuptext" -> Screen.SetupTextConfirm(need(1), need(2))
                 "allow" -> restoreSession(saved.drop(1))?.let { Screen.Allow(it) }
+                "allowtap" -> restoreSession(saved.drop(1))?.let { Screen.Allow(it, oneTap = true) }
                 "denied" -> restoreSession(saved.drop(1))?.let { Screen.Denied(it) }
                 "newhere" -> Screen.NewHere(need(1))
                 "stepssent" -> Screen.StepsSent(need(1))

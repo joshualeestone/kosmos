@@ -14,9 +14,12 @@ shows a code, it is 482913." Every other sign-in keeps the large code and the wo
 ## The rule, as built
 - `NativeSignIn.oneTapAllow(secondKind)` is true only for `"sms"`. An authenticator code keeps the code words, and
   so do texts set up during this same sign-in (the number step does not go through `second`).
-- `NativeSignInScreen` remembers `oneTap` once `afterSecond` lands on the Allow step, and clears it whenever the
-  step is no longer Allow.
-- The small code line reads the digits one by one to TalkBack.
+- The flag rides in the step itself: `Screen.Allow(session, oneTap)`. Only `afterSecond` sets it, the Allow poll
+  carries it on, and it is saved and restored with the step ("allowtap"). So it cannot outlive the sign-in that
+  earned it: Back and a new sign-in make a new Allow step without it. (Review 1 found the first build, a separate
+  remembered flag, could go stale that way.)
+- The small code line is the body size in the secondary ink, and reads the digits one by one to TalkBack from the
+  same sentence builder as the visible words.
 
 ## Files
 - `android/app/src/main/java/io/kosmos/app/signin/NativeSignIn.kt`: the rule and the two strings.

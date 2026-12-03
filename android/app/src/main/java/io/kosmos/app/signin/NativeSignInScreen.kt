@@ -129,8 +129,6 @@ fun NativeSignInScreen(
     // "A text may still arrive" was said for this number step: "I got a code" stays offered (also after a rotation or
     // an edit to the number, since the text may come all the same) until the step changes.
     var textMayCome by rememberSaveable { mutableStateOf(false) }
-    // kosmos#9731: this sign-in finished a texted second step, so the computer offers one tap (oneTapAllow).
-    var oneTap by rememberSaveable { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var agreed by rememberSaveable { mutableStateOf(false) }
     // App Review's password door (kosmos#7357): asked once when the email step shows; an answer that says neither
@@ -161,7 +159,6 @@ fun NativeSignInScreen(
         if (outcome.company == null) companyOpenedAt = 0L
         if (outcome.error != null) notice = null
         var next = outcome.screen
-        if (next !is NativeSignIn.Screen.Allow) oneTap = false
         // A refused code keeps the company's page offered beside it (the answer does not repeat start's sso_url).
         val was = screen
         if (next is NativeSignIn.Screen.Code && next.company == null && was is NativeSignIn.Screen.Code && was.email == next.email) {
@@ -326,9 +323,7 @@ fun NativeSignInScreen(
         error = null
         scope.launch {
             val reply = withContext(Dispatchers.IO) { http.second(at.challenge, typed) }
-            val outcome = NativeSignIn.afterSecond(reply.status, reply.body, at)
-            apply(outcome)
-            if (outcome.screen is NativeSignIn.Screen.Allow) oneTap = NativeSignIn.oneTapAllow(at.kind)
+            apply(NativeSignIn.afterSecond(reply.status, reply.body, at))
         }
     }
 
@@ -426,12 +421,13 @@ fun NativeSignInScreen(
 
     // While the computer's Allow is pending, poll it every few seconds (as the iOS watch and the web page do).
     LaunchedEffect(screen) {
-        val waiting = (screen as? NativeSignIn.Screen.Allow)?.session ?: return@LaunchedEffect
+        val allow = screen as? NativeSignIn.Screen.Allow ?: return@LaunchedEffect
+        val waiting = allow.session
         while (true) {
             delay(SignIn.allowPollSeconds.toLong() * 1000L)
             val reply = withContext(Dispatchers.IO) { http.me(waiting.token) }
             val read = SignIn.allowRead(reply.status.takeIf { it >= 0 }, reply.body)
-            val outcome = NativeSignIn.afterAllow(read, waiting)
+            val outcome = NativeSignIn.afterAllow(read, waiting, allow.oneTap)
             apply(outcome)
             if (outcome.screen !is NativeSignIn.Screen.Allow) break
         }
@@ -596,31 +592,33 @@ fun NativeSignInScreen(
                     is NativeSignIn.Screen.Allow -> {
                         if (s.session.hasComputer) {
                             Title("Allow this phone on your computer")
-                            if (oneTap) {
+                            if (s.oneTap) {
                                 // kosmos#9731: nothing to match; the code stays, small, for a computer that shows one.
                                 Body(NativeSignIn.allowOneTap, emphasis = true)
                                 s.session.matchCode?.let { match ->
                                     Text(
                                         NativeSignIn.allowCodeAside(match),
-                                        style = TextStyle(fontSize = 13.sp),
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = p.secondary,
                                         modifier = Modifier.semantics {
-                                            contentDescription = "If your computer shows a code, it is " + match.toList().joinToString(" ") + "."
+                                            contentDescription = NativeSignIn.allowCodeAside(match.toList().joinToString(" "))
                                         },
                                     )
                                 }
-                            } else s.session.matchCode?.let { match ->
-                                Text(
-                                    text = match,
-                                    style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
-                                    color = p.ink,
-                                    modifier = Modifier.semantics { contentDescription = match.toList().joinToString(" ") },
+                            } else {
+                                s.session.matchCode?.let { match ->
+                                    Text(
+                                        text = match,
+                                        style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
+                                        color = p.ink,
+                                        modifier = Modifier.semantics { contentDescription = match.toList().joinToString(" ") },
+                                    )
+                                }
+                                Body(
+                                    if (s.session.matchCode != null) "Your computer is asking whether to let this phone in. Allow it there if it shows this code."
+                                    else "Your computer is asking whether to let this phone in. Allow it there."
                                 )
                             }
-                            if (!oneTap) Body(
-                                if (s.session.matchCode != null) "Your computer is asking whether to let this phone in. Allow it there if it shows this code."
-                                else "Your computer is asking whether to let this phone in. Allow it there."
-                            )
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Dots()
                                 Text("Waiting for your computer", style = MaterialTheme.typography.bodyMedium, color = p.secondary)

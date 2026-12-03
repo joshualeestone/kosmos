@@ -333,7 +333,8 @@ class NativeSignInTest {
             Screen.Second(email, "totp", "c1", null), Screen.Setup("t", true), Screen.Setup("t", false),
             Screen.SetupConfirm("t", true, "otpauth://totp/x", "ABCD"), Screen.SetupPhone("t"),
             Screen.SetupTextConfirm("t", "your phone"), Screen.Allow(session("pending", match = "482913", computer = true)),
-            Screen.Allow(session("pending")), Screen.Denied(session("denied", computer = true)),
+            Screen.Allow(session("pending")), Screen.Allow(session("pending", match = "482913", computer = true), oneTap = true),
+            Screen.Denied(session("denied", computer = true)),
             Screen.NewHere(email), Screen.StepsSent(email),
         )
         for (screen in all) assertEquals(screen, NativeSignIn.restore(NativeSignIn.save(screen)))
@@ -362,6 +363,50 @@ class NativeSignInTest {
         assertFalse(NativeSignIn.oneTapAllow(""))
         assertEquals("Press Allow on your computer.", NativeSignIn.allowOneTap)
         assertEquals("If your computer shows a code, it is 482913.", NativeSignIn.allowCodeAside("482913"))
+        // What TalkBack is given: the same sentence, the digits one by one.
+        assertEquals("If your computer shows a code, it is 4 8 2 9 1 3.", NativeSignIn.allowCodeAside("482913".toList().joinToString(" ")))
+    }
+
+    private val pendingWithComputer = mapOf(
+        "token" to "tok", "device_status" to "pending", "match_code" to "482913", "addresses" to listOf("10.0.0.2"),
+    )
+    private val waiting = session("pending", match = "482913", computer = true)
+
+    @Test fun onlyATextedSecondCodeReachesTheOneTapAllow() {
+        val texted = Screen.Second(email, "sms", "c1", "••• 0123")
+        val app = Screen.Second(email, "totp", "c1", null)
+        assertEquals(Screen.Allow(waiting, oneTap = true), NativeSignIn.afterSecond(200, pendingWithComputer, texted).screen)
+        assertEquals(Screen.Allow(waiting), NativeSignIn.afterSecond(200, pendingWithComputer, app).screen)
+        // Every other way into the Allow keeps the code words: the email code alone, a number or an authenticator
+        // set up during this same sign-in, and App Review's password.
+        assertEquals(Screen.Allow(waiting), NativeSignIn.afterVerify(200, pendingWithComputer, email).screen)
+        assertEquals(Screen.Allow(waiting), NativeSignIn.afterConfirm(200, pendingWithComputer, Screen.SetupTextConfirm("t", "your phone"), email).screen)
+        assertEquals(Screen.Allow(waiting), NativeSignIn.afterConfirm(200, pendingWithComputer, Screen.SetupConfirm("t", true, "otpauth://totp/x", "ABCD"), email).screen)
+        assertEquals(Screen.Allow(waiting), NativeSignIn.afterReview(200, pendingWithComputer, email).screen)
+        // A "no" answered with a fresh Allow keeps the code words too.
+        val denied = mapOf("token" to "tok", "device_status" to "denied")
+        assertEquals(Screen.Allow(session("denied")), NativeSignIn.afterSecond(200, denied, texted).screen)
+    }
+
+    @Test fun oneTapCannotOutliveItsSignIn() {
+        // Back from a one-tap Allow, then a new sign-in that reaches the Allow by its email code: the code words.
+        val oneTap = Screen.Allow(waiting, oneTap = true)
+        assertEquals(Screen.Email, NativeSignIn.back(oneTap))
+        assertEquals(Screen.Allow(waiting), NativeSignIn.afterVerify(200, pendingWithComputer, email).screen)
+    }
+
+    @Test fun aWaitThatGoesOnKeepsItsWordsAndARestoreDoesToo() {
+        val unknown = SignIn.AllowRead.Unknown
+        val arrives = SignIn.AllowRead.Status(SignIn.DeviceStatus.PENDING, matchCode = "482913", hasComputer = true)
+        for (tap in listOf(true, false)) {
+            assertEquals(Screen.Allow(waiting, tap), NativeSignIn.afterAllow(unknown, waiting, tap).screen)
+            assertEquals(Screen.Allow(waiting, tap), NativeSignIn.afterAllow(arrives, waiting, tap).screen)
+            assertEquals(Screen.Allow(waiting, tap), NativeSignIn.afterAllow(arrives, session("pending"), tap).screen)
+            assertEquals(Screen.Allow(waiting, tap), NativeSignIn.restore(NativeSignIn.save(Screen.Allow(waiting, tap))))
+        }
+        // The two saved forms differ, so a restore cannot turn one into the other.
+        assertEquals("allowtap", NativeSignIn.save(Screen.Allow(waiting, true)).first())
+        assertEquals("allow", NativeSignIn.save(Screen.Allow(waiting, false)).first())
     }
 
     // MARK: Back
