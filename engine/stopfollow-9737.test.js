@@ -61,7 +61,7 @@ test('#9737 item 8 CONTROL: a record older than this boot is left to the logon s
   assert.deepStrictEqual(f.calls.log, []);
 });
 
-test('#9737 item 8 (review 1): Fast Startup, where the boot line is the last FULL boot: the logon start brings it up inside the grace, so nothing is started', async () => {
+test('#9737 item 8 (review 1): a shut down and power on under Fast Startup, where the boot line is the last FULL boot: the logon start brings it up inside the grace, so nothing is started', async () => {
   const fullBoot = T0 - 3 * DAY;   // uptime counts from here under Fast Startup
   const up = m({ a: true });
   const f = board([m({ a: false }), m({ a: false }), m({ a: false }), up, up, up], { bootMs: fullBoot, written: { a: T0 - DAY } });
@@ -127,6 +127,21 @@ test('#9737 review 7: a found-down agent whose task was unreadable, then reads s
   const out = await f.run(12);   // past the retry waits
   assert.deepStrictEqual(out.map((x) => x.act), ['deliberate']);
   assert.match(f.calls.log[f.calls.log.length - 1], /^agent-stopped: a was found down when the board started \(.*\) because its task is switched off \(it was stopped or paused\); nothing to do$/);
+});
+
+test('#9737 review 8: a found-down agent started and not back, then a change begins, keeps "found down" in its later line', async () => {
+  const boot = T0 - 60 * 60 * 1000;
+  let ch = null;
+  const f = board([m({ a: false })], { bootMs: boot, written: { a: boot + 1000 }, disruption: () => ch });
+  await f.run(GRACE_READINGS + 3);   // started
+  ch = { cause: 'restart', startedAt: new Date(T0 + 60 * 60 * 1000).toISOString(), ageMs: 0 };   // a change after our start
+  await f.run(8);   // not back: the change is on file
+  ch = null;
+  await f.run(14);   // the change is over: judged again
+  const later = f.calls.log.slice(1);
+  assert.ok(later.length >= 2, 'expected the not-back line and the later judgement: ' + later.join(' | '));
+  assert.ok(!later.some((l) => / stopped at /.test(l)), 'a found-down stop said "stopped at": ' + later.join(' | '));
+  assert.match(later[later.length - 1], /^agent-stopped: a was found down when the board started \(/);
 });
 
 test('#9737 review 4: the record write times are asked for at the first reading only', async () => {

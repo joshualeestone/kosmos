@@ -23,6 +23,6 @@ Stacked on `stopnotice-9705` (PR #9743). Card: kosmos#9737.
 
 ## Weakest premise
 
-That the logon start brings an agent up within the 5-minute grace after a Fast Startup reboot. If it does not, the board starts it as "found down"; that cannot run it twice, because the task is registered with `MultipleInstancesPolicy` `IgnoreNew` (`engine/win32job.js`), so whichever start comes second does nothing. The cost is a misleading line and one start counted toward the cap.
+That the logon start brings an agent up within the 5-minute grace after a shut down and power on under Fast Startup (a Restart is a full boot, so it is not the risky case). If it does not, the board starts it as "found down"; that cannot run it twice, because the task is registered with `MultipleInstancesPolicy` `IgnoreNew` (`engine/win32job.js`), so whichever start comes second does nothing. The cost is a misleading line and one start counted toward the cap.
 
 Also, that a presence record's mtime is its supervisor's start. A supervisor writes its record once when it starts; if a later version rewrote it on a timer, an agent dead since before the boot could not have a post-boot mtime anyway, so the reboot case stays safe either way.
