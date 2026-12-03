@@ -342,10 +342,10 @@ async function tick(deps, t, b) {
         done.push({ name, act: 'changes-gave-up' });
         continue;
       } else if (!stop.found) {
+        /* One found down at the board's start whose task is off or gone was stopped on purpose (under Fast Startup a pause
+           made before the last shutdown reads as written this boot): nothing to say, it is not an incident. */
         await safe(d.log, line(''));
       }
-      /* Review 2: one found down at the board's start whose task is off or gone was stopped on purpose (a pause before the
-         last shutdown, under Fast Startup, reads as written this boot): nothing to say, it is not an incident. */
       done.push({ name, act: 'deliberate' });
       continue;
     }

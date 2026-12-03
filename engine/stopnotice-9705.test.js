@@ -259,10 +259,11 @@ test('#9705: the board wires the tick on Windows only, from stopnotice.boardDeps
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const at = src.indexOf("const stopnotice = require('./engine/stopnotice');");
   assert.ok(at > 0, 'server.js does not load engine/stopnotice');
-  const guard = "if (process.platform === 'win32') {\n        /* kosmos#9737 review 2";
-  assert.ok(src.includes(guard), 'the stop notice is not the first thing inside a Windows-only block');
-  const tryAt = src.indexOf('        try {\n          const stopnotice = require', at - 400);
-  assert.ok(tryAt > 0 && tryAt < at, 'the stop notice wiring is not inside its own try (it must never block the board starting)');
+  const winAt = src.lastIndexOf("if (process.platform === 'win32') {", at);
+  const tryAt = src.lastIndexOf('try {', at);
+  assert.ok(winAt > 0 && tryAt > winAt, 'the stop notice is not inside a Windows-only block, in its own try');
+  assert.ok(!/[;}]/.test(src.slice(tryAt + 'try {'.length, at).replace(/\/\*[\s\S]*?\*\//g, '')),
+    'the stop notice is not the first thing in its try (it must never block the board starting)');
   const block = src.slice(at, src.indexOf('resolve(server);', at));
   assert.match(block, /const stopDeps = stopnotice\.boardDeps\(\{/);
   assert.match(block, /presence: require\('\.\/engine\/win32presence'\)/);
