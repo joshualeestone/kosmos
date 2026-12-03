@@ -133,12 +133,12 @@ test('#9764 an anchor made for a board with its own data folder names that folde
   // Review 2: the sandbox's projects and workers folders ride too; the board-only LAUNCH folder does not.
   const r2 = anchor.ensureAnchored({
     platform: 'win32', home: 'C:\\Users\\jo',
-    env: { AGENT_WORKFORCE_DATA: dir, AGENT_WORKFORCE_PROJECTS: 'C:\\s\\p', AGENT_WORKFORCE_WORKERS: 'C:\\s\\w', AGENT_WORKFORCE_LAUNCH: 'C:\\s\\l' },
+    env: { AGENT_WORKFORCE_DATA: dir, AGENT_WORKFORCE_PROJECTS: 'C:\\s\\p', AGENT_WORKFORCE_WORKERS: 'C:\\s\\w', AGENT_WORKFORCE_HOME: 'C:\\s\\h', AGENT_WORKFORCE_LAUNCH: 'C:\\s\\l' },
     node: src, engineDir: 'C:\\Kosmos\\0.6.24\\app\\engine',
   });
   assert.equal(r2.ok, true, r2.because || '');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r2.dir, anchor.ROOTS_NAME), 'utf8')),
-    { AGENT_WORKFORCE_DATA: dir, AGENT_WORKFORCE_PROJECTS: 'C:\\s\\p', AGENT_WORKFORCE_WORKERS: 'C:\\s\\w' });
+    { AGENT_WORKFORCE_DATA: dir, AGENT_WORKFORCE_PROJECTS: 'C:\\s\\p', AGENT_WORKFORCE_WORKERS: 'C:\\s\\w', AGENT_WORKFORCE_HOME: 'C:\\s\\h' });
   // The product's anchor (no AGENT_WORKFORCE_DATA): a stale name left there is taken away, so it can never send an
   // agent to another folder.
   const local = tmp();
@@ -150,6 +150,15 @@ test('#9764 an anchor made for a board with its own data folder names that folde
   assert.equal(p2.ok, true, p2.because || '');
   assert.equal(p2.dir, runtime);
   assert.equal(fs.existsSync(path.join(runtime, anchor.ROOTS_NAME)), false, 'a stale folder name stayed beside the product\'s shim');
+  // Review 4: a product board serving a NAMED world (the world's DATA and the marker) anchors at the product's anchor
+  // and must not name the world's folder there, or every default-world agent would start in that world.
+  const inWorld = anchor.ensureAnchored(Object.assign({}, product, { env: {
+    LOCALAPPDATA: local, AGENT_WORKFORCE_DATA: path.join(local, 'worlds', 'test'), KOSMOS_WORLD: 'test',
+    [require('./worlds').PRE_WORLD_ROOTS_ENV_VAR]: JSON.stringify({ world: 'test', roots: { AGENT_WORKFORCE_DATA: null, AGENT_WORKFORCE_PROJECTS: null, AGENT_WORKFORCE_WORKERS: null } }),
+  } }));
+  assert.equal(inWorld.ok, true, inWorld.because || '');
+  assert.equal(inWorld.dir, runtime, 'sanity: a world board anchors at the product anchor');
+  assert.equal(fs.existsSync(path.join(runtime, anchor.ROOTS_NAME)), false, 'a world\'s folder was named beside the product\'s shim');
   // Review 1: a FOLDER of that name too, which the shim cannot read and would stop every agent on.
   fs.mkdirSync(path.join(runtime, anchor.ROOTS_NAME));
   const p3 = anchor.ensureAnchored(product);

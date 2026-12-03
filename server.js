@@ -33302,12 +33302,12 @@ if (require.main === module) {
     try { require('./engine/agentbrowser').kickInstall(); } catch { /* agents start without a browser */ }
     /* kosmos#9764: session rows for agents that no longer exist go on their own, at start and hourly, judged by the
        agent's profile or default worker folder, and not removed: win32sessions.boardExists, which keeps every row it
-       cannot judge). Never fatal. */
+       cannot judge. Never fatal. */
     const pruneSessions = () => {
       try {
         const sessions = require('./engine/win32sessions');
         const r = sessions.pruneMissing(sessions.boardExists());
-        if (!r.ok || r.removed) console.log('[kosmos] session record prune: ' + (r.ok ? 'dropped ' + r.removed + ' row(s) of agents that no longer exist' : r.because));
+        if (!r.ok || r.removed) process.stdout.write('[kosmos] session record prune: ' + (r.ok ? 'dropped ' + r.removed + ' row(s) of agents that no longer exist' : r.because) + '\n');
       } catch { /* the next hour tries again */ }
     };
     setTimeout(pruneSessions, 60 * 1000).unref();

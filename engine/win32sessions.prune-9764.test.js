@@ -125,3 +125,20 @@ test('#9764 review 2: a row rewritten between the judgement and the lock is kept
   assert.deepEqual(r, { ok: true, removed: 0 });
   assert.deepEqual(Object.keys(win32sessions.read()), ['s1']);
 });
+
+test('#9764 review 4: the workers and profiles folders are asked about once per prune, not once per row', () => {
+  const enoent = () => Object.assign(new Error('no'), { code: 'ENOENT' });
+  const dir = { isDirectory: () => true };
+  const asked = {};
+  const stat = (p) => { asked[p] = (asked[p] || 0) + 1; if (p === '/w' || p === '/p') return dir; throw enoent(); };
+  const exists = win32sessions.existsForPrune({ root: () => '/w', profilesDir: () => '/p', defaultDirFor: (n) => '/w/' + n, profileAt: (n) => '/p/' + n + '.json', stat });
+  for (const n of ['a', 'b', 'c']) assert.equal(exists(n), false);
+  assert.equal(asked['/w'], 1);
+  assert.equal(asked['/p'], 1);
+  // An unseen root is remembered too: one timeout per pass.
+  let rootAsks = 0;
+  const down = win32sessions.existsForPrune({ root: () => '/w', profilesDir: () => '/p', defaultDirFor: (n) => '/w/' + n, profileAt: (n) => '/p/' + n + '.json',
+    stat: (p) => { if (p === '/p') return dir; if (p === '/w') { rootAsks += 1; throw Object.assign(new Error('t'), { code: 'ETIMEDOUT' }); } throw enoent(); } });
+  for (const n of ['a', 'b']) assert.throws(() => down(n));
+  assert.equal(rootAsks, 1);
+});

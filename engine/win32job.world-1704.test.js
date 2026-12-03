@@ -15,6 +15,7 @@ const net = require('node:net');
 const win32job = require('./win32job');
 const win32channel = require('./win32channel');
 const win32argv = require('./win32argv');
+const worlds = require('./worlds');
 
 /* Run `body` with this process in `world` (undefined = default), then restore. */
 function inWorld(world, body) {
@@ -87,6 +88,16 @@ test('#9764 a sandboxed board\'s task line carries its data root as argument eig
       // An explicit dataRoot wins over this process's (no production caller passes one today; pinned so one would).
       assert.deepEqual(args(win32job.taskExec(Object.assign({}, spec, { dataRoot: 'C:\\other' }))).slice(7), ['C:\\other']);
     });
+    // Review 4: a WORLD's root is never taken for argument eight. A product board serving a named world (the world's
+    // DATA and the marker saying there was none before) writes none; a sandbox serving one writes the SANDBOX's.
+    const worldEnv = (before) => ({
+      AGENT_WORKFORCE_DATA: 'C:\\Users\\jo\\AppData\\Roaming\\Kosmos\\worlds\\test', KOSMOS_WORLD: 'test',
+      [worlds.PRE_WORLD_ROOTS_ENV_VAR]: JSON.stringify({ world: 'test', roots: { AGENT_WORKFORCE_DATA: before, AGENT_WORKFORCE_PROJECTS: null, AGENT_WORKFORCE_WORKERS: null } }),
+    });
+    const named = Object.assign({}, spec, { world: 'test' });
+    assert.deepEqual(args(win32job.taskExec(named, worldEnv(null))), ['ava', 'C:\\work\\ava', '-', '-', 'claude', '-', 'test'],
+      'a product board in a named world handed the world\'s root to its agent');
+    assert.deepEqual(args(win32job.taskExec(named, worldEnv('C:\\sandbox\\data'))).slice(6), ['test', 'C:\\sandbox\\data']);
     // CONTROLS: no sandbox root (the product), and a relative one, write nothing past the world.
     withData(undefined, () => inWorld(undefined, () => {
       assert.deepEqual(args(win32job.taskExec(spec)), ['ava', 'C:\\work\\ava', '-', '-', 'claude', '-'], 'a real install\'s line changed');
