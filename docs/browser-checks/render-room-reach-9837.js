@@ -84,6 +84,7 @@ const ANSWERS = {
             summary: d ? d.querySelector('summary').textContent : null,
             hints: [...el.querySelectorAll('.fhint')].map((x) => x.textContent),
             rows: [...el.querySelectorAll('.pjreach-list li')].map((x) => x.textContent),
+            mark: d ? (getComputedStyle(d.querySelector('summary'), '::before').content.match(/[\u25B8\u25BE]/) || [null])[0] : null,
             summaryH: d ? Math.round(d.querySelector('summary').getBoundingClientRect().height) : 0,
             over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             wider: [...el.querySelectorAll('*')].filter((x) => x.scrollWidth > x.clientWidth + 1).length,
@@ -100,18 +101,19 @@ const ANSWERS = {
       ok(t + ' the section sits straight under the members', closed.after === 'pj-one-agents', String(closed.after));
       ok(t + ' it is shown, and closed until the person opens it', closed.shown && closed.open === false && closed.summary === 'What this room can reach', JSON.stringify({ shown: closed.shown, open: closed.open, summary: closed.summary }));
       ok(t + ' its line is tall enough to press (44px)', closed.summaryH >= 44, String(closed.summaryH));
+      ok(t + ' its line carries a disclosure mark, pointing right while closed', closed.mark === '\u25B8', JSON.stringify(closed.mark));
       await page.click('#pj-reach summary');
       const one = await page.evaluate(() => window.__read9837());
       const withTrello = one.rows.filter((r) => /Trello/.test(r));
-      ok(t + ' exactly one member is named for the service only it found working', withTrello.length === 1 && /^Mira /.test(withTrello[0]) && /It has found working: Trello\.$/.test(withTrello[0]), JSON.stringify(one.rows));
-      ok(t + ' every member has a line', one.rows.length === 3 && /^Noor .*do not reach it \(it runs on its own Claude account\)\.$/.test(one.rows[1]) && /^Odo it runs on another AI/.test(one.rows[2]), JSON.stringify(one.rows));
+      ok(t + ' exactly one member is named for the service only it found working', withTrello.length === 1 && /^Mira: /.test(withTrello[0]) && /It has found working: Trello\.$/.test(withTrello[0]), JSON.stringify(one.rows));
+      ok(t + ' every member has a line', one.rows.length === 3 && /^Noor: .*do not reach it \(it runs on its own Claude account\)\.$/.test(one.rows[1]) && /^Odo: it runs on another AI/.test(one.rows[2]), JSON.stringify(one.rows));
       ok(t + ' the computer\'s connections are named once, for every member', /^Connected on this computer, for every member: GitHub\. Connected means a sign-in or key is stored\. Kosmos has not checked that it still works\.$/.test(one.hints[0] || ''), JSON.stringify(one.hints));
       ok(t + ' it says where a missing tool is added', /add it under Settings, Connections\.$/.test(one.hints[one.hints.length - 1] || ''), JSON.stringify(one.hints));
       ok(t + ' nothing overflows the page', one.over <= 0 && one.wider === 0, JSON.stringify({ over: one.over, wider: one.wider }));
 
       // 2) A repaint keeps it open, and asks the board no second time inside the minute.
       const again = await page.evaluate(() => { paintOneProject(); paintOneProject(); return { r: window.__read9837(), asked: window.__asked9837.slice() }; });
-      ok(t + ' a repaint leaves it open', again.r.open === true);
+      ok(t + ' a repaint leaves it open, its mark pointing down', again.r.open === true && again.r.mark === '\u25BE', JSON.stringify(again.r.mark));
       ok(t + ' the board was asked once, for this project', again.asked.length === 1 && again.asked[0] === 'k', JSON.stringify(again.asked));
 
       // 3) CONTROL: a room where nothing is connected says so, and names nobody for anything.
