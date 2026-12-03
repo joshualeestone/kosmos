@@ -1,0 +1,55 @@
+'use strict';
+/* kosmos#9832: the iPhone app's own text size control. ONE rule for every screen: the app's root sets the size, the
+   chat's UIKit list carries it into its hosted cells (which do not inherit SwiftUI's environment), every direct UIKit
+   font lookup asks at that size, and the Settings preview is the chat's own bubble. These read the Swift source, so
+   each also checks the code it looks for is there (a renamed file must fail, not pass). */
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const DIR = path.join(__dirname, 'ios', 'Kosmos');
+const read = (f) => fs.readFileSync(path.join(DIR, f), 'utf8');
+const swiftFiles = fs.readdirSync(DIR).filter((f) => f.endsWith('.swift'));
+
+/* A direct lookup with no traits reads the PHONE's size and ignores the app's control. Exported for the control. */
+function lookupsWithoutAppSize(files) {
+  const bad = [];
+  for (const [f, src] of files) {
+    const lines = src.split('\n');
+    lines.forEach((l, i) => {
+      if (/^\s*\/\//.test(l)) return;
+      if (/preferredFont\(forTextStyle:/.test(l) && !/compatibleWith:/.test(l)) bad.push(`${f}:${i + 1}`);
+    });
+  }
+  return bad;
+}
+
+test('#9832: every direct UIKit font lookup asks at the app\'s size, not the phone\'s', () => {
+  const files = swiftFiles.map((f) => [f, read(f)]);
+  const all = files.reduce((n, [, s]) => n + (s.match(/preferredFont\(forTextStyle:/g) || []).length, 0);
+  assert.ok(all >= 2, 'the lookups this guards are there (ChatChoices and ChatView)');
+  assert.deepEqual(lookupsWithoutAppSize(files), []);
+  // CONTROL: a lookup without traits is caught.
+  assert.deepEqual(lookupsWithoutAppSize([['X.swift', 'let h = UIFont.preferredFont(forTextStyle: .body).lineHeight']]), ['X.swift:1']);
+});
+
+test('#9832: the app\'s root applies the size, and the chat\'s hosted cells carry it in', () => {
+  assert.match(read('KosmosApp.swift'), /ContentView\(pushManager: appDelegate\.pushManager\)\s*\n\s*\.modifier\(AppTextSize\(\)\)/);
+  const list = read('ChatList.swift');
+  const at = list.indexOf('c.contentConfiguration = UIHostingConfiguration {');
+  assert.ok(at > 0, 'ChatList hosts its rows where this test looks');
+  assert.match(list.slice(at, at + 1600), /\.environment\(\\\.dynamicTypeSize, env\.dynamicTypeSize\)/,
+    'a hosted cell does not inherit the app\'s size, so it must be carried in');
+});
+
+test('#9832: the Settings preview is the chat\'s own bubble, with no font of its own', () => {
+  const v = read('TextSizeView.swift');
+  const at = v.indexOf('struct TextSizePreview');
+  assert.ok(at > 0);
+  const preview = v.slice(at);
+  assert.match(preview, /ChatBubble\(row:/, 'the preview draws ChatBubble');
+  assert.doesNotMatch(preview, /\.font\(|dynamicTypeSize\(/, 'no preview-only size (the #9831 lesson)');
+  assert.match(read('SettingsView.swift'), /TextSizeSection\(\)[^\n]*\n\s*chat\n/, 'the section sits right above Chat');
+});
+
+module.exports = { lookupsWithoutAppSize };
