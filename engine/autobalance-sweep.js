@@ -61,12 +61,14 @@ function appendAll(file, entries) {
     lines.push(...entries);
     const keep = lines.slice(-KEEP_LINES);
     /* kosmos#9795 (challenge round 6): Settings shows the last real move, so trimming never drops the newest move that
-       changed accounts; it stays as the oldest line (at most KEEP_LINES + 1). It is older than every line kept, so the
-       file stays in time order, and the mover's holds read only recent times, so an old move holds nothing. */
-    const isLast = (l) => l && l.kind === 'move' && l.outcome === 'changed';
-    if (!keep.some(isLast)) {
-      const last = lines.slice(0, Math.max(0, lines.length - KEEP_LINES)).reverse().find(isLast);
-      if (last) keep.unshift(last);
+       changed accounts; it stays as the oldest line (at most KEEP_LINES + 1), so the file stays in time order. Round 7:
+       the lines after it (its works or released line) may be trimmed away, so it is marked keptFor 'settings' and the
+       mover's rebuild skips it (engine/automove.js): it is there to be shown, never to be watched again. The same test as
+       recent() picks it, so the two always agree on which move is the last. */
+    const now = Date.now();
+    if (!keep.some((l) => l && isLastMove(l, now))) {
+      const last = lines.slice(0, Math.max(0, lines.length - KEEP_LINES)).reverse().find((l) => l && isLastMove(l, now));
+      if (last) keep.unshift({ ...last, keptFor: 'settings' });
     }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(tmp, keep.map((l) => JSON.stringify(l)).join('\n') + '\n', { mode: 0o600 });
@@ -86,6 +88,8 @@ const objects = (x) => (Array.isArray(x) ? x : []).filter((y) => y && typeof y =
 const DRAWN_MOVES = new Set(['changed', 'stopped', 'partial', 'unknown', 'refused']);
 const DRAWN_WORKS = new Set(['no', 'not-seen']);
 const trusted = (l, now) => Number.isFinite(l.at) && l.at <= now + CLOCK_SLACK_MS;   // review 10: as create() distrusts it
+/* The last real move Settings shows: a move that changed accounts, naming its agent, at a trusted time. */
+function isLastMove(l, now) { return l.kind === 'move' && l.outcome === 'changed' && typeof l.agent === 'string' && trusted(l, now); }
 const drawn = (l) => (l.kind === 'move' && DRAWN_MOVES.has(l.outcome) && typeof l.agent === 'string')
   /* kosmos#7548 (slice 3b): the mover's own lines (engine/automove.js). A move that only started draws nothing (its
      ending line says how it went), and a person's move is the mover's hold, not news. */
@@ -103,7 +107,7 @@ function recent(file, n = RECENT) {
   const now = Date.now();
   const all = byTime(readLines(file).filter((l) => trusted(l, now) && drawn(l)));
   const out = all.slice(-n).reverse();
-  const isLast = (l) => l.kind === 'move' && l.outcome === 'changed';
+  const isLast = (l) => isLastMove(l, now);
   if (!out.some(isLast)) {
     const last = all.slice(0, Math.max(0, all.length - n)).reverse().find(isLast);
     if (last) out.push(last);

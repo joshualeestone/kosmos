@@ -74,7 +74,7 @@ test('trimming the record keeps the last real move, as the oldest line (challeng
   sweep.appendAll(file, lines);
   const kept = sweep.readLines(file);
   assert.equal(kept.length, sweep.KEEP_LINES + 1);
-  assert.deepEqual([kept[0].kind, kept[0].agent], ['move', 'echo'], 'the last real move was trimmed away');
+  assert.deepEqual([kept[0].kind, kept[0].agent, kept[0].keptFor], ['move', 'echo', 'settings'], 'the last real move was trimmed away, or not marked as kept for Settings');
   assert.equal(kept[1].at, 2000 + 20, 'otherwise the newest lines are kept');
   assert.deepEqual(sweep.recent(file).map((l) => l.agent), ['echo'], 'Settings still gets it');
 });
@@ -88,4 +88,16 @@ test('CONTROL: a newer real move inside the kept lines means nothing older is ke
   const kept = sweep.readLines(file);
   assert.equal(kept.length, sweep.KEEP_LINES);
   assert.ok(!kept.some((l) => l.agent === 'old'));
+});
+
+test('the trim and recent() pick the same last move: a move stamped in the future is neither (round 7)', () => {
+  const file = fresh();
+  sweep.append(file, move(1000, 'good'));
+  sweep.append(file, move(Date.now() + 10 * sweep.CLOCK_SLACK_MS, 'future'));
+  const lines = [];
+  for (let i = 0; i < sweep.KEEP_LINES + 3; i += 1) lines.push({ kind: 'decision', at: 2000 + i, moves: [], held: [], atRisk: [] });
+  sweep.appendAll(file, lines);
+  const kept = sweep.readLines(file);
+  assert.equal(kept[0].agent, 'good', 'the trim kept a line from the future over a real move');
+  assert.deepEqual(sweep.recent(file).map((l) => l.agent), ['good']);
 });
