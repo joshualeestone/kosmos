@@ -21100,7 +21100,7 @@ const server = http.createServer(async (req, res) => {
         if (unread) { sendText(res, 200, (said ? said + '\n' : '') + cannot + tail + '\n'); return; }
         sendText(res, 200, (said || (win ? 'Nothing arrived for you while you were not running.'
           : hist && hist.truncated ? 'Kosmos cannot tell when you were last running: your report record is longer than it reads back.'
-            : away.noWindowText(hist))) + tail + '\n');   // kosmos#9829: which of the three cases it is
+            : away.noWindowText(hist, { startup }))) + tail + '\n');   // kosmos#9829: which of the three cases it is
         return;
       }
       sendJson(res, 200, { ok: true, window: win, counts: digest.counts, lines: digest.lines, clamped: digest.clamped, wait, openWork, ...(unread ? { unread: true } : {}) });

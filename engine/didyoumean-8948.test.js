@@ -21,7 +21,7 @@ test('kosmos#8948: a plural of a command that lists suggests its list', () => {
   assert.equal(dym.suggest('posts', VERBS), 'kosmos post', 'CONTROL: a plural of a command with no list gets no " list"');
 });
 
-test('kosmos#8948: otherwise the one nearest command, close enough; nothing when far, tied or not a word', () => {
+test('kosmos#8948: otherwise the one nearest command, close enough; nothing when far, three-way tied or not a word', () => {
   assert.equal(dym.suggest('projcet', VERBS), 'kosmos project', 'two edits on a long word');
   assert.equal(dym.suggest('feedbak', VERBS), 'kosmos feedback');
   // kosmos#9829: stauts is one swap from status (a swap counts as one edit) and two from start, so it is no longer a tie.
