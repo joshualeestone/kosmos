@@ -260,7 +260,7 @@ test('round 7: after a restart, a later reminder already sent is not followed by
 
 test('round 8: one card that throws does not stop the sweep for the cards after it', () => {
   const roster = rosterOf('idle'); const real = roster[0];
-  const bad = { ...real, sessionName: 'broken-card' };
+  const bad = { ...real }; bad.sessionName = 'broken-card';   // a real card renamed, not a hand-built one (fixture-discipline)
   Object.defineProperty(bad, 'name', { get() { throw new Error('bad card'); } });
   const sent = [];
   const r = nudge.sweepLater({ roster: [bad, real], laterBook: new Map(), now: NOW, paused: () => null, replyChannel: () => null, DELIVERY,
