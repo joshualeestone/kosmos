@@ -133,3 +133,18 @@ run at the second turn, never a wrong "refused for good".
 Fixed all the same: on stderr the status must open the line (a line that quotes the whole sentence, as an echoed
 prompt would, is not Meta's answer); two more status-only wordings let stderr be read; while a conversation is
 refused the card keeps Meta's reason whatever the newest turn failed on. The loop ends here, at five rounds.
+
+## The second full validation was red on one guard
+
+`web.win32-board-copy.test.js`: the page compares against win32 in exactly one place, and the warning's Windows wording
+had added a second. The warning now takes a boolean from `onWindows()`. Before queueing again I ran every page unit
+test, not only those naming a function I touched.
+
+## Design review (Mona Lisa, 2026-12-03), four rulings, all applied
+
+1. The notice's button is on its own line under the sentence at every width, and the sentence that repeated it is cut.
+2. The confirm is one paragraph that names the agent one way. The shared second paragraph, the in-flight sentence and
+   the list are not shown in this form: the conversation cannot go on either way.
+3. The confirm's way out reads "Not now" in this form, since nothing is running to leave.
+4. The sign-in warning is a little shorter. Her question, several Muse agents: one is named, two are both named, more
+   are counted ("Ada and 3 other agents have").

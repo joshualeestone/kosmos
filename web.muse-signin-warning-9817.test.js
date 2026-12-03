@@ -40,18 +40,20 @@ test('kosmos#9817: Muse agents are named, and the words cover both ways a sign-i
   const one = warn([muse('Mira'), CARD.April]);
   assert.match(one, /^Mira has a Meta Muse conversation on this computer\./);
   assert.match(one, /a new sign-in here, or the same Meta account signing in on another computer/);
-  assert.match(one, /Meta may refuse to go on with it\./, 'it is said as possible, not certain: which sign-in did it is not settled');
-  assert.match(one, /Start a new conversation/);
+  assert.match(one, /Meta may refuse to continue it\./, 'it is said as possible, not certain: which sign-in did it is not settled');
+  assert.match(one, /If that happens, Mira\u2019s page says so and offers a new conversation; the earlier one is kept aside\.$/);
   assert.match(one, /kept aside\.$/);
-  assert.match(warn([muse('Mira'), muse('Noor')]), /^Mira and Noor have .* go on with them\./);
-  assert.match(warn([muse('Mira'), muse('Noor'), muse('Odo'), muse('Pax')]), /^Mira, Noor and 2 more have /);
+  assert.match(warn([muse('Mira'), muse('Noor')]), /^Mira and Noor have Meta Muse conversations .* refuse to continue them\. If that happens, each agent\u2019s page says so/);
+  // Design review: more than two are counted, not listed.
+  assert.match(warn([muse('Mira'), muse('Noor'), muse('Odo'), muse('Pax')]), /^Mira and 3 other agents have Meta Muse conversations /);
   // A card with no name of its own falls back to its session name.
   assert.match(warn([{ ...CARD.Mira, name: '', displayName: '' }]), /^mira has /);
   // Review 3: on Windows the card is not told yet (kosmos#9820), so the button is not promised there.
   const win = warn([muse('Mira')], true);
-  assert.match(warn([muse('Mira')], false), /Start a new conversation/, 'CONTROL: not on Windows');
-  assert.match(win, /Meta may refuse to go on with it\. If that happens, the agent says so in its reply\.$/);
-  assert.doesNotMatch(win, /Start a new conversation/);
+  assert.match(warn([muse('Mira')], false), /offers a new conversation/, 'CONTROL: not on Windows');
+  assert.match(win, /Meta may refuse to continue it\. If that happens, Mira says so in its reply\.$/);
+  assert.doesNotMatch(win, /offers a new conversation|page says so/);
+  assert.match(warn([muse('Mira'), muse('Noor')], true), /If that happens, each agent says so in its reply\.$/);
   assert.doesNotMatch(one, /—|this Mac/);
 });
 
