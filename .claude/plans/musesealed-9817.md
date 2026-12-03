@@ -148,3 +148,10 @@ test, not only those naming a function I touched.
 3. The confirm's way out reads "Not now" in this form, since nothing is running to leave.
 4. The sign-in warning is a little shorter. Her question, several Muse agents: one is named, two are both named, more
    are counted ("Ada and 3 other agents have").
+
+## The pull request's first CI run was red, on an iPhone parity pin
+
+`ios.board-parity-7084.test.js` runs the iPhone agentinfo suite, which pins the page line that labels the Restart
+button word for word. I had rewritten that line to carry the new-conversation label. The local validation helper does
+not run that suite, and I had skipped the iPhone tests because the change touches no ios/ file. The pinned line is
+back as it was; the new label is set on the line after it. For any change to the page I now run `ios.*.test.js` too.

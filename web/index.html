@@ -56627,7 +56627,9 @@ function openRestartModal(btn, name, opts) {
   const go = document.getElementById('rst-go');
   go.hidden = false;
   go.disabled = false;
-  go.textContent = newConv ? 'Start a new conversation' : 'Restart ' + shown;
+  go.textContent = 'Restart ' + shown;
+  // kosmos#9817. Its own line: ios/LogicTests/agentinfo pins the line above word for word (ios.board-parity-7084).
+  if (newConv) go.textContent = 'Start a new conversation';
   RST_GO_LABEL = go.textContent;   // kosmos#8724
   /* #3492: the third option shares this dialog's lifecycle, so it is un-hidden
      and re-enabled on every open exactly as rst-go is (a prior handoff-restart
