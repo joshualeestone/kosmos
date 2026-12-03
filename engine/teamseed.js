@@ -172,6 +172,8 @@ function detail(key, cat) {
   const members = ordered(team).map((m) => ({
     slot: m.slot, title: m.title, role: m.role, name: m.name,
     reportsTo: m.reportsTo, portrait: Boolean(m.avatar && m.avatar.image),
+    // kosmos#9794: the portrait's presentation, so the team screen suggests a name from the matching half of the pool.
+    presentation: m.avatar && typeof m.avatar.presentation === 'string' ? m.avatar.presentation : null,
   }));
   return {
     ok: true,

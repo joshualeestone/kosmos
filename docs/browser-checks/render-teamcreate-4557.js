@@ -439,7 +439,7 @@ function chk(ok, label, extra) {
           // No short name free (every one on the board): a typed row is kept, the others keep theirs, and the line says both;
           // Another on the typed row finds none and leaves it typed.
           await page.fill('#tc-list li[data-slot="content"] .tc-name', 'Rosalind');
-          await page.evaluate(() => { TC.boardNames = TC_SHORT_NAMES.map((n) => n.toLowerCase()); });
+          await page.evaluate(() => { TC.boardNames = namePoolFor(null).map((n) => n.toLowerCase()); });
           await page.click('#tc-short');
           await settle(page, () => /no other short name is free/.test(document.getElementById('tc-name-said').textContent));
           const noneSaid = await page.evaluate(() => document.getElementById('tc-name-said').textContent);

@@ -67162,7 +67162,7 @@ async function openTeamCreate(key) {
   }
   TC = {
     key, team: body.team,
-    members: body.members.map((m) => ({ slot: m.slot, title: m.title, name: m.name || '', suggested: m.name || '', typed: false, state: 'ready', why: '', made: null, portrait: null, seen: null })),
+    members: body.members.map((m) => ({ slot: m.slot, title: m.title, name: m.name || '', suggested: m.name || '', typed: false, state: 'ready', why: '', made: null, portrait: null, seen: null, presentation: typeof m.presentation === 'string' ? m.presentation : null })),
     leadSlot: (body.team && body.team.lead) || (body.members[0] && body.members[0].slot) || null,
     started: false,
   };
@@ -67438,16 +67438,121 @@ function tcFillProjects() {
   sel.value = 'new';
 }
 
-/* kosmos#8092: short names to offer, 3 to 5 plain letters so anyone can type them on any keyboard, from many places.
-   A suggestion only: the person can always type their own, and Make still checks the name is free. Names best known as a
-   word, a brand or slang are left out; any name means something somewhere, which is why typing one always wins. */
-const TC_SHORT_NAMES = Object.freeze(['Ade', 'Ali', 'Amir', 'Anil', 'Ari', 'Asha', 'Ava', 'Ayo', 'Bea',
-  'Cai', 'Cara', 'Dan', 'Dara', 'Dina', 'Ebo', 'Eda', 'Eli', 'Emi', 'Esi', 'Eva', 'Ezra', 'Fia', 'Gabe', 'Gia',
-  'Hana', 'Ian', 'Ida', 'Ife', 'Ines', 'Isa', 'Ivo', 'Jae', 'Jia', 'Jon', 'Juan', 'Kai', 'Kemi', 'Kian',
-  'Kim', 'Lea', 'Lena', 'Leon', 'Lia', 'Lin', 'Liv', 'Lola', 'Luca', 'Mae', 'Mai', 'Mara',
-  'Mei', 'Mia', 'Mika', 'Mira', 'Nia', 'Nico', 'Nina', 'Noa', 'Nour', 'Obi', 'Omar', 'Oren', 'Otto',
-  'Pia', 'Ravi', 'Rei', 'Remi', 'Rosa', 'Ruth', 'Sami', 'Sana', 'Sara', 'Seun', 'Tae',
-  'Tala', 'Tao', 'Tara', 'Teo', 'Tom', 'Uma', 'Vera', 'Vik', 'Wen', 'Yan', 'Yara', 'Yuki', 'Zoe', 'Zuri']);
+/* kosmos#9794 (Josh, 12-03): agent names come from the most popular U.S. first names, the top 500 female and male by
+   total births 2015 to 2024 (Social Security Administration data; engine/names-us.json records the source and rebuilds
+   with tools/names-us.js). This is the same list, kept equal to that file by web.names-us-9794.test.js. */
+const NAME_POOL_US = Object.freeze({
+  female: Object.freeze([
+    'Olivia', 'Emma', 'Sophia', 'Ava', 'Isabella', 'Charlotte', 'Mia', 'Amelia', 'Evelyn', 'Harper', 'Abigail',
+    'Emily', 'Elizabeth', 'Sofia', 'Avery', 'Camila', 'Ella', 'Scarlett', 'Madison', 'Chloe', 'Luna', 'Aria',
+    'Penelope', 'Mila', 'Layla', 'Grace', 'Eleanor', 'Lily', 'Victoria', 'Nora', 'Riley', 'Violet', 'Ellie',
+    'Hazel', 'Zoey', 'Zoe', 'Hannah', 'Aurora', 'Lillian', 'Gianna', 'Addison', 'Stella', 'Leah', 'Natalie', 'Lucy',
+    'Aubrey', 'Paisley', 'Brooklyn', 'Nova', 'Willow', 'Eliana', 'Audrey', 'Emilia', 'Isla', 'Naomi', 'Claire',
+    'Maya', 'Savannah', 'Elena', 'Genesis', 'Ivy', 'Skylar', 'Anna', 'Madelyn', 'Aaliyah', 'Everly', 'Kennedy',
+    'Caroline', 'Sadie', 'Bella', 'Ruby', 'Allison', 'Alice', 'Valentina', 'Ariana', 'Kinsley', 'Samantha',
+    'Gabriella', 'Autumn', 'Sarah', 'Delilah', 'Hailey', 'Serenity', 'Adeline', 'Sophie', 'Quinn', 'Cora', 'Nevaeh',
+    'Josephine', 'Eva', 'Lydia', 'Piper', 'Vivian', 'Madeline', 'Emery', 'Clara', 'Leilani', 'Natalia', 'Peyton',
+    'Julia', 'Jade', 'Maria', 'Liliana', 'Melanie', 'Rylee', 'Kaylee', 'Arianna', 'Hadley', 'Athena', 'Mackenzie',
+    'Brielle', 'Isabelle', 'Lyla', 'Reagan', 'Raelynn', 'Melody', 'Adalynn', 'Katherine', 'Kylie', 'Iris', 'Alexa',
+    'Ashley', 'Eden', 'Mary', 'Rose', 'Eliza', 'Arya', 'Ximena', 'Margaret', 'Brianna', 'Aubree', 'Eloise', 'Faith',
+    'Alexandra', 'Taylor', 'Daisy', 'Jasmine', 'Bailey', 'Andrea', 'Charlie', 'Ayla', 'Parker', 'Khloe', 'Josie',
+    'Isabel', 'Cecilia', 'Valeria', 'Lucia', 'Adalyn', 'Valerie', 'Alina', 'Esther', 'Emerson', 'Norah', 'Amaya',
+    'Everleigh', 'Elliana', 'Annabelle', 'Reese', 'Remi', 'Summer', 'Anastasia', 'Genevieve', 'Maeve', 'Alyssa',
+    'Sara', 'Amara', 'Sienna', 'Molly', 'Kimberly', 'Morgan', 'Juliette', 'Georgia', 'Ryleigh', 'Emersyn',
+    'Juniper', 'Callie', 'Kayla', 'London', 'Ariel', 'Aliyah', 'Juliana', 'Sloane', 'Jordyn', 'Lilly', 'Lainey',
+    'Sydney', 'Amy', 'Harmony', 'Arabella', 'Catalina', 'Millie', 'Alaina', 'Londyn', 'Alana', 'Alexis', 'Blakely',
+    'Lauren', 'Freya', 'Trinity', 'June', 'Ember', 'Rachel', 'Elise', 'Rosalie', 'Alaia', 'Presley', 'Gracie',
+    'Finley', 'Olive', 'Jocelyn', 'River', 'Lila', 'Brooke', 'Brynlee', 'Teagan', 'Gemma', 'Sage', 'Laila', 'Mya',
+    'Ana', 'Ruth', 'Daniela', 'Payton', 'Magnolia', 'Noelle', 'Ariella', 'Paige', 'Ada', 'Adaline', 'Nicole',
+    'Journee', 'Leila', 'Marley', 'Elsie', 'Diana', 'Amira', 'Angelina', 'Adelyn', 'Vanessa', 'Angela',
+    'Evangeline', 'Mckenzie', 'Catherine', 'Lola', 'Kendall', 'Mariah', 'Sawyer', 'Hope', 'Rebecca', 'Blake',
+    'Lilah', 'Selena', 'Rowan', 'Dakota', 'Alayna', 'Margot', 'Julianna', 'Kehlani', 'Camille', 'Vivienne', 'Myla',
+    'Delaney', 'Zara', 'Phoebe', 'Vera', 'Annie', 'Brooklynn', 'Adriana', 'Aspen', 'Makayla', 'Juliet', 'Tessa',
+    'Fiona', 'Kamila', 'Alivia', 'Alani', 'Malia', 'Mariana', 'Nyla', 'Elaina', 'Lia', 'Hayden', 'Miriam', 'Kaia',
+    'Oakley', 'Zuri', 'Joanna', 'Harley', 'Lena', 'Kali', 'Maggie', 'Jayla', 'Adelaide', 'Jane', 'Haven', 'Journey',
+    'Lucille', 'Mckenna', 'Michelle', 'Leia', 'Raegan', 'Destiny', 'Giselle', 'Alexandria', 'Gabriela', 'Charlee',
+    'Talia', 'Kiara', 'Thea', 'Cali', 'Camilla', 'Amina', 'Saylor', 'Aniyah', 'Nina', 'Harlow', 'Izabella', 'Tatum',
+    'Briella', 'Melissa', 'Daphne', 'Evie', 'Brynn', 'Hallie', 'Daleyza', 'Wren', 'Lennon', 'Gia', 'Lilliana',
+    'Oaklynn', 'Amiyah', 'Kate', 'Dahlia', 'Fatima', 'Adelynn', 'Gabrielle', 'Madilyn', 'Jessica', 'Evelynn',
+    'Logan', 'Samara', 'Sutton', 'Stephanie', 'Alessandra', 'Makenzie', 'Celeste', 'Laura', 'Lilith', 'Phoenix',
+    'Amari', 'Kailani', 'Blair', 'Raelyn', 'Arielle', 'Gracelynn', 'Milani', 'Paris', 'Heidi', 'Gracelyn',
+    'Ophelia', 'Cataleya', 'Makenna', 'Lyric', 'Cassidy', 'Winter', 'Allie', 'Madeleine', 'Esmeralda', 'Mabel',
+    'Luciana', 'Lexi', 'Kinley', 'Jennifer', 'Collins', 'Kaylani', 'Paislee', 'Lana', 'Rylie', 'Ariyah',
+    'Gwendolyn', 'Veronica', 'Octavia', 'Jacqueline', 'Joy', 'Jordan', 'Kira', 'Selah', 'Sabrina', 'Daniella',
+    'Felicity', 'Brinley', 'Elle', 'Aitana', 'Keira', 'Rosemary', 'Miracle', 'Amanda', 'Serena', 'Maisie', 'Stevie',
+    'Alicia', 'Nayeli', 'Angel', 'Elianna', 'Danielle', 'Regina', 'Anaya', 'Willa', 'Kenzie', 'Ariah', 'Viviana',
+    'Heaven', 'Alayah', 'Nylah', 'Leighton', 'Alison', 'Kaitlyn', 'Maci', 'Francesca', 'Maddison', 'Camryn',
+    'Aylin', 'Carmen', 'Helen', 'Scarlet', 'Bianca', 'Ainsley', 'Remington', 'Annalise', 'Nadia', 'Raven', 'Celine',
+    'Shiloh', 'Danna', 'Miranda', 'Skye', 'Frances', 'Demi', 'Esme', 'Noa', 'Rory', 'Carolina', 'Sarai', 'Palmer',
+    'Skyler', 'Hattie', 'Katie', 'Kayleigh', 'Haley', 'Addilyn', 'Kamryn', 'Kyla', 'Elisa', 'Kalani', 'Alondra',
+    'Emely', 'Shelby', 'Zariah', 'Amora', 'Lorelei', 'Amber', 'Averie', 'Kylee', 'Sylvia', 'Jimena', 'Liana',
+    'Wynter', 'Alaya', 'Maliyah', 'Adelina', 'Marlee', 'Matilda', 'Avianna', 'Poppy', 'Jenna', 'Azalea', 'Madelynn',
+    'Mira', 'Royalty', 'Alora', 'Dylan', 'April', 'Aisha', 'Holly', 'Antonella', 'Alessia', 'Colette', 'Emory',
+    'Reign', 'Ryan', 'Helena', 'Yaretzi', 'Braelynn', 'Itzel', 'Adrianna', 'Charli', 'Erin', 'Maia', 'Kelsey'
+  ]),
+  male: Object.freeze([
+    'Liam', 'Noah', 'Oliver', 'William', 'James', 'Elijah', 'Benjamin', 'Lucas', 'Mason', 'Henry', 'Michael',
+    'Alexander', 'Ethan', 'Jacob', 'Daniel', 'Logan', 'Jackson', 'Sebastian', 'Aiden', 'Matthew', 'Samuel',
+    'Joseph', 'David', 'Levi', 'Owen', 'John', 'Jack', 'Mateo', 'Luke', 'Wyatt', 'Carter', 'Theodore', 'Gabriel',
+    'Dylan', 'Isaac', 'Jayden', 'Julian', 'Anthony', 'Grayson', 'Asher', 'Christopher', 'Leo', 'Hudson', 'Joshua',
+    'Andrew', 'Thomas', 'Ezra', 'Caleb', 'Lincoln', 'Charles', 'Nathan', 'Josiah', 'Jaxon', 'Isaiah', 'Ryan',
+    'Elias', 'Christian', 'Aaron', 'Adrian', 'Eli', 'Cameron', 'Maverick', 'Jonathan', 'Nolan', 'Landon', 'Hunter',
+    'Luca', 'Angel', 'Santiago', 'Jeremiah', 'Cooper', 'Miles', 'Colton', 'Connor', 'Robert', 'Ezekiel', 'Easton',
+    'Ian', 'Roman', 'Jordan', 'Nicholas', 'Dominic', 'Austin', 'Jose', 'Adam', 'Carson', 'Leonardo', 'Axel',
+    'Parker', 'Jace', 'Greyson', 'Xavier', 'Jaxson', 'Wesley', 'Kai', 'Evan', 'Everett', 'Jameson', 'Brayden',
+    'Weston', 'Micah', 'Kayden', 'Bennett', 'Silas', 'Waylon', 'Jason', 'Sawyer', 'Declan', 'Chase', 'Bryson',
+    'Damian', 'Vincent', 'Ryder', 'Brooks', 'Emmett', 'Harrison', 'Rowan', 'Beau', 'Ayden', 'Nathaniel', 'Zachary',
+    'Tyler', 'Luis', 'Gavin', 'Kingston', 'Gael', 'Cole', 'Amir', 'Kevin', 'George', 'Bentley', 'Diego', 'Giovanni',
+    'Carlos', 'Juan', 'Braxton', 'Brandon', 'Jonah', 'Ashton', 'August', 'Max', 'Maxwell', 'Ivan', 'Thiago',
+    'Myles', 'Justin', 'Calvin', 'Jayce', 'Ryker', 'River', 'Jesus', 'Kaiden', 'Jasper', 'Camden', 'Tristan',
+    'Malachi', 'Jude', 'Lorenzo', 'Maddox', 'Milo', 'Emmanuel', 'Brody', 'Zion', 'Enzo', 'Theo', 'Abel', 'Graham',
+    'Walker', 'Alex', 'Antonio', 'Hayden', 'Elliot', 'Blake', 'Matteo', 'Emiliano', 'Elliott', 'Adriel', 'Alan',
+    'Dean', 'Rhett', 'Arthur', 'Miguel', 'Eric', 'Timothy', 'Archer', 'Legend', 'King', 'Finn', 'Abraham', 'Luka',
+    'Victor', 'Tucker', 'Edward', 'Jesse', 'Karter', 'Xander', 'Joel', 'Dawson', 'Zayden', 'Richard', 'Nicolas',
+    'Judah', 'Alejandro', 'Patrick', 'Atlas', 'Grant', 'Bryce', 'Messiah', 'Oscar', 'Leon', 'Charlie', 'Avery',
+    'Beckett', 'Steven', 'Peter', 'Marcus', 'Andres', 'Jeremy', 'Ace', 'Brantley', 'Kaleb', 'Amari', 'Barrett',
+    'Felix', 'Preston', 'Caden', 'Mark', 'Matias', 'Emilio', 'Knox', 'Griffin', 'Lukas', 'Arlo', 'Kaden', 'Riley',
+    'Maximus', 'Kenneth', 'Zane', 'Paul', 'Bryan', 'Israel', 'Kyrie', 'Javier', 'Paxton', 'Jax', 'Aidan', 'Omar',
+    'Brian', 'Beckham', 'Colin', 'Simon', 'Remington', 'Colt', 'Jett', 'Bradley', 'Rafael', 'Holden', 'Brady',
+    'Jorge', 'Louis', 'Nash', 'Derek', 'Kyle', 'Phoenix', 'Cayden', 'Jaden', 'Adonis', 'Dallas', 'Josue', 'Hayes',
+    'Lane', 'Cash', 'Clayton', 'Tobias', 'Emerson', 'Walter', 'Kyler', 'Maximiliano', 'Francisco', 'Zander', 'Cody',
+    'Erick', 'Damien', 'Ronan', 'Martin', 'Andre', 'Finley', 'Cohen', 'Jake', 'Reid', 'Kash', 'Sean', 'Chance',
+    'Karson', 'Iker', 'Manuel', 'Malakai', 'Stephen', 'Cristian', 'Corbin', 'Atticus', 'Gunner', 'Kameron', 'Rylan',
+    'Spencer', 'Tanner', 'Eduardo', 'Raymond', 'Anderson', 'Angelo', 'Nico', 'Rory', 'Dante', 'Killian', 'Muhammad',
+    'Ali', 'Fernando', 'Bodhi', 'Gideon', 'Cruz', 'Jensen', 'Lennox', 'Hendrix', 'Zayn', 'Kayson', 'Ricardo',
+    'Ellis', 'Tate', 'Titus', 'Travis', 'Jaylen', 'Daxton', 'Orion', 'Joaquin', 'Mario', 'Ismael', 'Malcolm',
+    'Cesar', 'Callum', 'Warren', 'Romeo', 'Hector', 'Prince', 'Edwin', 'Julius', 'Dakota', 'Leonel', 'Cade',
+    'Stetson', 'Khalil', 'Tyson', 'Desmond', 'Jase', 'Devin', 'Kairo', 'Crew', 'Jaiden', 'Marshall', 'Wade',
+    'Marco', 'Milan', 'Donovan', 'Garrett', 'Odin', 'Cyrus', 'Sergio', 'Kane', 'Elian', 'Jared', 'Jeffrey',
+    'Caiden', 'Kade', 'Jayceon', 'Johnny', 'Ari', 'Collin', 'Edgar', 'Harvey', 'Otto', 'Malik', 'Jay', 'Sullivan',
+    'Seth', 'Troy', 'Tatum', 'Major', 'Grady', 'Russell', 'Reed', 'Nehemiah', 'Ezequiel', 'Keegan', 'Andy',
+    'Johnathan', 'Clark', 'Erik', 'Quinn', 'Lawson', 'Niko', 'Pedro', 'Nasir', 'Solomon', 'Peyton', 'Pablo', 'Noel',
+    'Bowen', 'Frank', 'Trevor', 'Ibrahim', 'Conner', 'Raiden', 'Gage', 'Fabian', 'Remy', 'Sterling', 'Kobe',
+    'Dalton', 'Shane', 'Zayne', 'Kason', 'Franklin', 'Winston', 'Dominick', 'Gregory', 'Mathias', 'Cairo', 'Jaxton',
+    'Hugo', 'Finnegan', 'Conor', 'Kendrick', 'Alexis', 'Emanuel', 'Rhys', 'Royal', 'Armani', 'Ruben', 'Damon',
+    'Esteban', 'Luciano', 'Royce', 'Leland', 'Callan', 'Casey', 'Adan', 'Shawn', 'Allen', 'Roberto', 'Porter',
+    'Gianni', 'Oakley', 'Princeton', 'Sage', 'Marcos', 'Kian', 'Philip', 'Matthias', 'Augustus', 'Colson', 'Hank',
+    'Zaiden', 'Ronin', 'Kamari', 'Alijah', 'Briggs', 'Kyson', 'Kolton', 'Francis', 'Jonas', 'Drew', 'Eden',
+    'Kamden', 'Leonidas', 'Apollo', 'Aziel', 'Santino', 'Wilder', 'Kasen', 'Bruce', 'Rocco', 'Frederick', 'Zyaire',
+    'Kashton', 'Dax', 'Jaziel', 'Braylen', 'Moises', 'Gunnar', 'Forrest', 'Zachariah', 'Isaias', 'Enrique', 'Moses',
+    'Maximilian', 'Phillip', 'Uriel', 'Kieran', 'Asa', 'Abram', 'Deacon'
+  ]),
+});
+/* Popular names that read as a title, a brand or a word of faith on a coworker are not suggested (a person can still
+   type one). */
+const NAME_POOL_SKIP = new Set(['Ace', 'Apollo', 'Armani', 'Bentley', 'Cash', 'Chance', 'Genesis', 'Gunner', 'Heaven', 'Kash',
+  'King', 'Kingston', 'Legend', 'Major', 'Maverick', 'Messiah', 'Miracle', 'Prince', 'Royal', 'Royalty', 'Trinity']);
+/* kosmos#8092, #9794: names to offer, from the pool: 3 to 5 plain letters, so anyone can type them on any keyboard.
+   A suggestion only: the person can always type their own, and Make still checks the name is free. `presentation` is
+   the catalogue portrait's ('woman', 'man', or another, for which only names in both lists are offered); none at all
+   offers either list. */
+function namePoolFor(presentation, maxLen = 5) {
+  const fit = (n) => n.length >= 3 && n.length <= maxLen && !NAME_POOL_SKIP.has(n);
+  if (presentation === 'woman') return NAME_POOL_US.female.filter(fit);
+  if (presentation === 'man') return NAME_POOL_US.male.filter(fit);
+  if (typeof presentation === 'string' && presentation) return NAME_POOL_US.female.filter((n) => fit(n) && NAME_POOL_US.male.includes(n));
+  return [...new Set(NAME_POOL_US.female.concat(NAME_POOL_US.male))].filter(fit);
+}
 /* Whether two names are a slip apart: one letter changed, added or dropped, or two side by side swapped (equal names
    count; they are filtered first). */
 function tcOneApart(a, b) {
@@ -67479,7 +67584,7 @@ function tcShortName(m) {
   const now = (m.name || '').trim().toLowerCase();
   // Not one letter away from a teammate's or a board agent's name either (Mae beside Mai is easy to mistype in a message).
   const mates = (TC ? TC.members.filter((o) => o !== m && o.name).map((o) => o.name.trim().toLowerCase()) : []).concat(TC && Array.isArray(TC.boardNames) ? TC.boardNames : []);
-  const free = TC_SHORT_NAMES.filter((n) => !taken.has(n.toLowerCase()) && n.toLowerCase() !== now && !mates.some((o) => tcOneApart(o, n.toLowerCase())));
+  const free = namePoolFor(m.presentation).filter((n) => !taken.has(n.toLowerCase()) && n.toLowerCase() !== now && !mates.some((o) => tcOneApart(o, n.toLowerCase())));
   return free.length ? free[Math.floor(Math.random() * free.length)] : m.name;
 }
 /* The board's agents, by both names: the one typed to reach it (sessionName, what a message or an @ takes) and the one shown.
