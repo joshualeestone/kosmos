@@ -8942,6 +8942,13 @@ function providerAuthReport(reported) {
     && /^provider api \(authentication_failed\)$/.test(String(reported.on || ''));
 }
 
+/* kosmos#9817: the Muse front's automatic report that Meta refused the agent's conversation for good
+   (bin/agy-report-bridge.js CONVERSATION_REFUSED_ON). Only the automatic one: an agent's own words never offer the button. */
+function conversationRefusedReport(reported) {
+  return !!reported && reported.state === 'blocked' && reported.by === 'auto'
+    && /^provider api \(conversation_refused\)$/.test(String(reported.on || ''));
+}
+
 // #4588 part 3: not pure for an Antigravity quota report: it also reads agyquota's pool memory (see the quota block).
 function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, codexLiveAuth, activity, runner) {
   /* #1930: a live-HEALTHY account means a scraped auth_failed is STALE, whether or not the
@@ -9491,7 +9498,10 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     /* kosmos#8877: and that this block IS Claude Code's own usage-limit report, as a field, so the usage mover can act on
        it without reading the sentence above. */
     const screen = providerLimitReport(reported) ? { screenState: scraped.state, limitReported: true } : {};
-    return { state: STATE.BLOCKED, confidence: CONFIDENCE.STRUCTURED, because: said(what), reported: true, conflict: null, ...screen };
+    /* kosmos#9817: the Muse front's report that Meta will not continue this agent's conversation, as a field, so the
+       agent's page can offer "Start a new conversation" without reading the sentence. */
+    const refusedConv = conversationRefusedReport(reported) ? { conversationRefused: true } : {};
+    return { state: STATE.BLOCKED, confidence: CONFIDENCE.STRUCTURED, because: said(what), reported: true, conflict: null, ...screen, ...refusedConv };
   }
   /* #1995: a reported idle/started must not read "at rest and nothing is needed"
      when the screen shows a working spinner. classify reads WORKING from a spinner
@@ -10722,6 +10732,8 @@ function snapshot() {
       screenState: typeof status.screenState === 'string' ? status.screenState : null,
       /* kosmos#8877: true when the card is blocked by Claude Code's own usage-limit report (StopFailure, rate_limit). */
       limitReported: status.limitReported === true,
+      /* kosmos#9817: blocked because Meta will not continue this Muse agent's conversation; its page offers a new one. */
+      conversationRefused: status.conversationRefused === true,
       /* #5805 slice 3: the reset a capped Claude agent is out of usage until (an ISO time, dated or dateless, see
          claudeLimitUntil, or on Windows the reset its account's stream gave), so the card can say when: "Looks like a usage limit until <time>" (every Claude card is a
          screen reading today; a reported one would say "Out of usage until"). Null for any other card or an unread line. */

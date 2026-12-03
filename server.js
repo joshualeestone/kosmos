@@ -12585,8 +12585,23 @@ const server = http.createServer(async (req, res) => {
         /* The job is written inside the restart, after its own quiet-hours, usage-cap and busy checks (removal.restart's
            beforeSteps), so a refused restart never leaves a new job behind. A job that could not be written stops there
            with its reason, and nothing is restarted. */
+        /* kosmos#9817: { newConversation: true } is "Start a new conversation" on a Meta Muse agent whose conversation Meta
+           will not continue (its saved reasoning belongs to another Muse sign-in). The saved conversation is set aside
+           (renamed, never deleted) inside the restart, after its own checks, so a refused restart moves nothing; the
+           agent's next start then makes a new one. Refused here for an agent that is not a Muse agent. */
+        const wantsNew = !!(body && body.newConversation === true);
+        let museDir = null;
+        if (wantsNew) {
+          try { const job = create.readJob(name); if (job && job.runner === 'muse') museDir = create.workerDir(name); }
+          catch { museDir = null; }
+          if (!museDir) {
+            sendJson(res, 400, { outcome: removal.OUTCOME.REFUSED, steps: [], because: `${shown} is not a Meta Muse agent, so it has no Muse conversation to start again. Nothing was changed.` });
+            return;
+          }
+        }
+        let setAside = null;
         let jobWritten = false;
-        const beforeSteps = !wantsJob ? undefined : () => {
+        const jobStep = !wantsJob ? undefined : () => {
           let rep = null;
           try { rep = register.repair({ only: name, linked: true, modelFor: linkedModelFor }); } catch { rep = null; }
           if (rep && rep.refused === true) {
@@ -12598,6 +12613,19 @@ const server = http.createServer(async (req, res) => {
             return { outcome: removal.OUTCOME.REFUSED, steps: [], because: `Kosmos could not set ${shown} up to start on its own (${why}), so it was not restarted.` };
           }
           jobWritten = true;
+          return null;
+        };
+        const beforeSteps = !(jobStep || wantsNew) ? undefined : () => {
+          if (jobStep) { const stop = jobStep(); if (stop) return stop; }
+          if (wantsNew) {
+            let r = null;
+            try { r = require('./engine/musefront').setSessionAside(museDir); } catch { r = null; }
+            if (!r || r.ok !== true) {
+              const why = (r && r.because) || 'Kosmos could not set its saved conversation aside';
+              return { outcome: removal.OUTCOME.REFUSED, steps: [], because: `${why}, so ${shown} was not restarted.` };
+            }
+            setAside = r;
+          }
           return null;
         };
         let out;
@@ -12612,6 +12640,14 @@ const server = http.createServer(async (req, res) => {
           /* switchRestartWhy drops the engine's "Nothing was changed." tail, which is no longer true once the job is in. */
           if (out.outcome !== removal.OUTCOME.RESTARTED) {
             out.because = `${switchRestartWhy(out) || 'The restart did not finish.'} Kosmos did set ${shown} up to start on its own from now on.`;
+          }
+        }
+        if (setAside) {
+          /* kosmos#9817: the earlier conversation is aside now, whether or not the restart took. `keptAs` is the file's
+             name inside the agent's own .kosmos folder, null when no conversation had been saved. */
+          out = { ...out, newConversation: true, keptAs: setAside.kept };
+          if (out.outcome !== removal.OUTCOME.RESTARTED) {
+            out.because = `${switchRestartWhy(out) || 'The restart did not finish.'} Its earlier conversation is set aside, so ${shown} begins a new one the next time it starts.`;
           }
         }
         /* kosmos#8724: refused only for want of a job, on a linked window of exactly that name: say what Kosmos can do. */
