@@ -11,8 +11,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   2. task built says "Marked task N ... built" with and without --waiting (it does on main; pinned).
  *   3. task list with a word after the project that is not a filter (--held) listed every task; now refused.
  *   4. project role refused by the board prints only the refusal, no confirmation first.
- *   5. post with the message piped but no --stdin printed only the usage line; now it says no message came after the
- *      project id. Only when text was really piped: a stdin that is merely not a terminal keeps the usage line.
+ *   5. post with the message piped but no --stdin printed only the usage line; now it says nothing was posted, the usage
+ *      line, and that a piped message needs --stdin. Without probing stdin (an agent's shell has an open, empty one).
  *
  * SANDBOX EVERY ROOT BEFORE ANY REQUIRE (HOME included).
  *
@@ -183,51 +183,62 @@ function macPiped(args, input) {
   });
 }
 
-test('5. Mac: post with the message piped but no --stdin says what is missing; nothing piped keeps the usage line', { skip: SKIP_POSIX_SHELL }, async () => {
-  const m = await macPiped(['post', projectId], 'the message, piped');
-  assert.equal(m.code, 2, m.out);
-  assert.match(m.out, /Nothing was posted: no message came after the project id\. A message piped in is read only with --stdin: kosmos post --stdin <project-id> < message\.md/);
-  assert.doesNotMatch(m.out, /Usage: kosmos post/);
-  // Review 1's blocker: a forgotten project id, run where stdin is not a terminal and nothing is piped (an agent's shell,
-  // launchd, a script). That is the usage line, as on main, and the caller's words never go into a command to copy.
-  const devnull = await new Promise((resolve, reject) => {
-    const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: '' };
-    execFile('/bin/sh', ['-c', '"$0" post "Mona -> Angel: the fix is in" < /dev/null', path.join(__dirname, 'install', 'kosmos')], { env, timeout: 20000 }, (err, stdout, stderr) => {
+const SAID = /Nothing was posted: kosmos post needs a project id, then the message\./;
+const HINT = /A message piped in is read only with --stdin: kosmos post --stdin <project-id>/;
+
+function macShell(line) {
+  const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: '' };
+  return new Promise((resolve, reject) => {
+    execFile('/bin/sh', ['-c', line, path.join(__dirname, 'install', 'kosmos')], { env, timeout: 20000 }, (err, stdout, stderr) => {
       if (err && typeof err.code !== 'number') { reject(new Error('no exit code: ' + (stderr || err.signal))); return; }
       resolve({ code: err ? err.code : 0, out: (stdout || '') + (stderr || '') });
     });
   });
-  assert.equal(devnull.code, 2, devnull.out);
-  assert.match(devnull.out, /Usage: kosmos post/);
-  assert.doesNotMatch(devnull.out, /Angel/);
-  // Still the usage line when the project itself is missing.
-  const none = await macPiped(['post'], 'x');
-  assert.match(none.out, /Usage: kosmos post/);
-});
-
-async function winWith(argv, extra) {
-  const out = []; const err = [];
-  const code = await cli.main(argv, {
-    env: {}, url: base,
-    hook: { resolveUrl: () => base, readBoardToken: () => null, agentToken: () => null },
-    out: (s) => out.push(s), err: (s) => err.push(s), ...extra,
-  });
-  return { code, out: out.join('\n'), err: err.join('\n') };
 }
 
-test('5. Windows: post with text piped but no --stdin says what is missing; nothing piped, the usage line; PowerShell, the here-string', async () => {
-  const piped = await winWith(['post', projectId], { stdinHasText: async () => true });
-  assert.equal(piped.code, 2, piped.out + piped.err);
-  assert.match(piped.err, /Nothing was posted: no message came after the project id\. A message piped in is read only with --stdin: kosmos post --stdin <project-id>/);
-  const nothing = await winWith(['post', 'Mona -> Angel: the fix is in'], { stdinHasText: async () => false });
-  assert.equal(nothing.code, 2, nothing.out + nothing.err);
-  assert.match(nothing.err, /Usage: kosmos post/);
-  assert.doesNotMatch(nothing.err, /Nothing was posted/);
+test('5. Mac: post with no message says nothing was posted and how a piped message is given, piped or not', { skip: SKIP_POSIX_SHELL }, async () => {
+  // Review 2: no probe of stdin, because an agent's shell hands over an open, empty socket. So every no-message case
+  // says the same three true lines: a message piped without --stdin, a forgotten project id with an open empty pipe
+  // (the agent's shell), with </dev/null (launchd, a script), and no project at all.
+  const cases = [
+    ['piped without --stdin', () => macPiped(['post', projectId], 'the message, piped')],
+    ['forgotten project, open empty pipe', () => macShell('sleep 1 | "$0" post "Mona -> Angel: the fix is in"')],
+    ['forgotten project, /dev/null', () => macShell('"$0" post "Mona -> Angel: the fix is in" < /dev/null')],
+    ['no project at all', () => macPiped(['post'], 'x')],
+  ];
+  for (const [name, go] of cases) {
+    const r = await go();
+    assert.equal(r.code, 2, name + ': ' + r.out);
+    assert.match(r.out, SAID, name);
+    assert.match(r.out, /Usage: kosmos post/, name);
+    assert.match(r.out, HINT, name);
+    assert.doesNotMatch(r.out, /Angel/, name + ': the caller\'s words were put into a line');
+  }
+});
+
+test('5. Windows: post with no message says nothing was posted and how; in PowerShell, the here-string', async () => {
+  for (const argv of [['post', projectId], ['post', 'Mona -> Angel: the fix is in'], ['post']]) {
+    const r = await win(argv);
+    assert.equal(r.code, 2, argv.join(' ') + ': ' + r.out + r.err);
+    assert.match(r.err, SAID, argv.join(' '));
+    assert.match(r.err, /Usage: kosmos post/, argv.join(' '));
+    assert.match(r.err, HINT, argv.join(' '));
+    assert.doesNotMatch(r.err, /Angel/, argv.join(' '));
+  }
   // PowerShell: the launcher hands the words over in an argv file and marks a pipeline (as cli.task-pieces-9521).
   const argvFile = path.join(SANDBOX, 'argv-9734.json');
   fs.writeFileSync(argvFile, JSON.stringify(['post', projectId]));
-  const ps = await winWith([cli.ARGV_FILE_FLAG, argvFile, '--kosmos-ps-pipeline'], { stdinHasText: async () => true });
+  const ps = await win([cli.ARGV_FILE_FLAG, argvFile, '--kosmos-ps-pipeline']);
   assert.equal(ps.code, 2, ps.out + ps.err);
-  assert.match(ps.err, /in PowerShell does not reach it/);
+  assert.match(ps.err, SAID);
+  assert.match(ps.err, /in PowerShell does not reach kosmos/);
   assert.match(ps.err, /single-quoted here-string/);
+  assert.doesNotMatch(ps.err, HINT);
+});
+
+test('3b. a flag where the project goes is left to the checks before (no "--state --state" advice)', { skip: SKIP_POSIX_SHELL }, async () => {
+  const m = await mac(['task', 'list', '--state', 'open']);
+  assert.doesNotMatch(m.out, /kosmos task list --state --state/);
+  const w = await win(['task', 'list', '--state', 'open']);
+  assert.doesNotMatch(w.out + w.err, /kosmos task list --state --state/);
 });
