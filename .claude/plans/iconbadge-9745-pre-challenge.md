@@ -2,16 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: iconbadge-9745
-diff_hash: bd54f93361a13758832f831d1f30acd1cdfc9013503497c8311f51cb86d1d777
+diff_hash: b25cd63ef9bcaab98270d1b93edd89c503fbc72fbfeabe2d82d22ca0b866ced2
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T03:04:24Z
+timestamp: 2026-12-03T16:38:26Z
 iterations: 9
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
+
+**Rebased onto main 9ad1b47630 (2026-12-03, for build 82):** one conflict, in ios/LogicTests/main.swift, where main's #9698 test block and this branch's #9745 block were added at the same place; both kept, unchanged. There: iPhone logic tests VERDICT PASS 2974/2974, and validation passed at hash b25cd63ef9bc.
 **Iterations:** 9
 **Converged:** Yes
 **Total findings:** 30 (2 BLOCKERs, 12 WARNINGs, 1 CONVENTION, 15 NITs)
