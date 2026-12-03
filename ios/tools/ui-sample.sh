@@ -376,8 +376,12 @@ rc=$?
 # more try, in this same job, and says so. Only on the sign that was measured, exit 70 with no test case started and no
 # failed build: any other exit (65 is a failed test, a failed build, a test bundle that would not load) stands, and so
 # does a run in which a test started, passed or failed, so a real red is never tried away. Widen it only for another
-# sign that has been seen in a real log. (That job's output had no test case's start in it either, and this script copies
-# every start to the output, so "none started" is what was measured, not only "none finished".) Once only: a second run that starts no test either is the failure it was.
+# sign that has been seen in a real log.
+# What was measured on 12-03 is the job's output, not xcodebuild's own log (that went with the runner): it held no test
+# case's start, and this script copies every start to the output, so "none started" was seen, not only "none finished".
+# This trusts xcodebuild to have written its test lines before it died; the first try's result is kept (below) so a
+# run that passed on its second try can still be looked into.
+# Once only: a second run that starts no test either is the failure it was.
 # Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one, on a shared build, gave up
 # within 5; a run that builds the app itself, about 12 minutes, is past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this

@@ -34,7 +34,7 @@ const failed = (c, t) => "Test Case '-[KosmosUITests." + c + ' ' + t + "]' faile
 // Each run is [what xcodebuild writes to the log, its exit code]. The first has already happened when the block starts,
 // as in the script (run_xcodebuild; rc=$?; then the block), so it is written before the block; the rest are what
 // run_xcodebuild does when the block calls it. Simulator calls are counted, never made.
-function run(runs, { before = '', simFails = false, keepFor = false } = {}) {
+function run(runs, { before = '', simFails = false, keepFor = false, env = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uiz-'));
   const log = path.join(dir, 'xcodebuild.log');
   runs.forEach(([text], i) => fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.txt'), text));
@@ -53,7 +53,7 @@ function run(runs, { before = '', simFails = false, keepFor = false } = {}) {
     block(),
     'echo "RUNS=$n MADE=$made RC=$rc UDID=$udid${old_udid:+ OLD=$old_udid}"',
   ].join('\n');
-  const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: CLEAN_ENV });
+  const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: Object.assign({}, CLEAN_ENV, env) });
   const out = r.stdout.split('\n').filter(Boolean);
   const last = out.filter((l) => l.startsWith('RUNS='))[0] || '';
   const sim = fs.existsSync(path.join(dir, 'sim.txt')) ? fs.readFileSync(path.join(dir, 'sim.txt'), 'utf8').split('\n').filter(Boolean) : [];
@@ -96,6 +96,7 @@ test('#9811: a real red is never tried away: a failed test, a test that only sta
   for (const [name, text, rc] of [
     ['a test failed', started('ConnUITests', 'testOne') + '\n' + failed('ConnUITests', 'testOne') + '\n', 65],
     ['a test started and xcodebuild died under it', NOISE + started('ConnUITests', 'testOne') + '\n', 70],
+    ['a test was skipped and then xcodebuild exited 70', "Test Case '-[KosmosUITests.ConnUITests testOne]' skipped (0.1 seconds).\n" + NOISE, 70],
     ['a test passed and then xcodebuild exited 70', passed('ConnUITests', 'testOne') + '\n' + NOISE, 70],
     // Exit 70 on each of these too, so it is the log's words that hold the retry back, not only the exit code.
     ['the test build failed', 'error: cannot find type\n** TEST BUILD FAILED **\n', 70],
@@ -116,13 +117,41 @@ test('#9811: a clean exit is left alone, even with no test in the log (the count
   assert.equal(r.last, 'RUNS=1 MADE=0 RC=0 UDID=FIRST', r.out.join('\n'));
 });
 
+test('#9811: on CI the second try is also a warning on the run, and the cut-off can be moved', MAC_ONLY, () => {
+  const again = [passed('ConnUITests', 'testOne') + '\n', 0];
+  const ci = run([[NOISE, 70], again], { env: { GITHUB_ACTIONS: 'true' } });
+  assert.ok(ci.out.includes('::warning title=ui-sample::xcodebuild exited 70 before any test started; trying once more on a new simulator'), ci.out.join('\n'));
+  // Control: by hand there is no such line.
+  assert.ok(!run([[NOISE, 70], again]).out.some((l) => l.startsWith('::warning')));
+  const moved = run([[NOISE, 70], again], { before: 'SECONDS=300', env: { UI_SAMPLE_RETRY_BEFORE: '200' } });
+  assert.equal(moved.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', moved.out.join('\n'));
+});
+
+test('#9811: the real cleanup deletes both simulators', MAC_ONLY, () => {
+  const a = SCRIPT.indexOf('cleanup() {'), b = SCRIPT.indexOf('\n}\n', a);
+  assert.ok(a > 0 && b > a, 'cleanup moved in ui-sample.sh: re-anchor this test');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uic-'));
+  // The calls are written to a file: cleanup sends xcrun's own output nowhere.
+  const go = (old) => {
+    const calls = path.join(dir, 'calls' + old + '.txt');
+    spawnSync('/bin/bash', ['-c', [
+      'set -u', 'work=' + JSON.stringify(path.join(dir, 'w' + old)), 'mkdir -p "$work"', 'keep=0', 'follower=', 'udid=SECOND', 'old_udid=' + old,
+      'xcrun() { echo "XCRUN $*" >> ' + JSON.stringify(calls) + '; }', SCRIPT.slice(a, b + 3), 'cleanup',
+    ].join('\n')], { encoding: 'utf8', timeout: 30000, env: CLEAN_ENV });
+    return fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean) : [];
+  };
+  assert.deepEqual(go('FIRST'), ['XCRUN simctl shutdown FIRST', 'XCRUN simctl delete FIRST', 'XCRUN simctl shutdown SECOND', 'XCRUN simctl delete SECOND']);
+  // Control: with no second simulator made, only the one.
+  assert.deepEqual(go(''), ['XCRUN simctl shutdown SECOND', 'XCRUN simctl delete SECOND']);
+});
+
 test('#9811: too late in the job there is no second try, and the output says so', MAC_ONLY, () => {
   const again = [passed('ConnUITests', 'testOne') + '\n', 0];
   const late = run([[NOISE, 70], again], { before: 'SECONDS=600' });
   assert.equal(late.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', late.out.join('\n'));
   assert.ok(late.out.some((l) => /10 minutes in: too late for a second try/.test(l)) && late.sim.length === 0, late.out.join('\n'));
   // Control: one second earlier it tries again.
-  const early = run([[NOISE, 70], again], { before: 'SECONDS=590' });
+  const early = run([[NOISE, 70], again], { before: 'SECONDS=300' });
   assert.equal(early.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', early.out.join('\n'));
 });
 
@@ -138,10 +167,10 @@ test('#9811: the real make_simulator: the second simulator has its own name, and
   const a = SCRIPT.indexOf('make_simulator() {'), b = SCRIPT.indexOf('\n}\n', a);
   assert.ok(a > 0 && b > a, 'make_simulator moved in ui-sample.sh: re-anchor this test');
   const fn = SCRIPT.slice(a, b + 3);
-  const go = (fail) => spawnSync('/bin/bash', ['-c', [
+  const go = (fail, secondOnly = false) => spawnSync('/bin/bash', ['-c', [
     'set -u', 'dtype=com.apple.CoreSimulator.SimDeviceType.iPhone-17e', 'runtime=com.apple.CoreSimulator.SimRuntime.iOS-26-5',
     // create prints the new simulator's id (its name, here); boot can be made to fail.
-    'xcrun() { echo "XCRUN $*" >&2; case "$2" in create) echo "ID-OF-$3";; boot) ' + (fail === 'boot' ? 'return 1' : 'return 0') + ';; esac; ' + (fail === 'create' ? '[ "$2" != create ]' : 'true') + '; }',
+    'xcrun() { echo "XCRUN $*" >&2; case "$2" in create) echo "ID-OF-$3";; boot) ' + (fail === 'boot' ? (secondOnly ? 'case "$3" in *-again) return 1;; esac' : 'return 1') : 'return 0') + ';; esac; ' + (fail === 'create' ? '[ "$2" != create ]' : 'true') + '; }',
     fn, 'make_simulator', 'first=$udid', 'make_simulator "-again"', 'echo "FIRST=$first SECOND=$udid"',
   ].join('\n')], { encoding: 'utf8', timeout: 30000, env: CLEAN_ENV });
   const ok = go('');
@@ -152,6 +181,10 @@ test('#9811: the real make_simulator: the second simulator has its own name, and
   const noBoot = go('boot');
   assert.equal(noBoot.status, 1);
   assert.ok(/FAIL {2}ui-sample: the simulator did not boot\n/.test(noBoot.stderr) && !noBoot.stdout.includes('FIRST='), noBoot.stderr);
+  // The real function, failing on the second simulator only: the line says which try it was.
+  const noBoot2 = go('boot', true);
+  assert.equal(noBoot2.status, 1);
+  assert.ok(/FAIL {2}ui-sample: the simulator did not boot \(for the second try\)\n/.test(noBoot2.stderr) && !noBoot2.stdout.includes('FIRST='), noBoot2.stderr);
   const noMake = go('create');
   assert.equal(noMake.status, 1);
   assert.ok(/simulator could be made on .*iOS-26-5\n/.test(noMake.stderr), noMake.stderr);
