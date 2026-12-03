@@ -1,0 +1,68 @@
+# kosmos#9817: a Muse conversation Meta will not continue
+
+## What happened
+
+On Josh's board, 2026-12-03, a Meta Muse agent went dark for nearly five hours. After a Muse sign-in at 08:16, Meta
+refused every turn of the agent's existing conversation with:
+
+    API error 400: reasoning encrypted_content was not issued to this caller
+
+A Muse conversation sends its past sealed reasoning back with every turn, and Meta takes it only from the sign-in that
+received it. New conversations worked. Kosmos said only "Kosmos could not run Muse Code just now" in the agent's own
+window, the card read Idle, and nobody was told.
+
+## The four parts, and the order built
+
+1. **Meta's reason is passed through** (`engine/muserun.js`). `sealedRefusal` reads the run's own failure words, else
+   stderr, in the order the quota refusal uses. The sentence says what it means and quotes only Meta's own words and a
+   request id matched by a strict pattern. The turn's result carries `refused: 'sealed'` (a quota: `'quota'`).
+2. **The card stops reading Idle** (`engine/musefront.js`, `bin/agy-report-bridge.js`, `engine/selfreport.js`).
+   A failed turn's reason rides on its idle report. From the second failed turn in a row the front reports an automatic
+   provider block, `provider api (turns_failing)`. It reports idle again only after a turn that completed, and that
+   idle clears the block. A turn the person stopped counts as neither.
+3. **"Start a new conversation"**.
+   - A sealed refusal is reported at the first turn, as its own kind, `provider api (conversation_refused)`, and kept
+     beside the session id (`.kosmos/muse-refused`, for that session only) so a restart does not read Idle over it.
+   - `musefront.setSessionAside` renames `.kosmos/muse-session` to `muse-session.aside-<time>`. Never deleted.
+   - `POST /api/agent/<name>/restart` with `{ newConversation: true }` does that inside the restart, after the
+     restart's own checks. Refused for an agent that is not a Muse agent.
+   - The card carries `conversationRefused: true` (only for the automatic report). The agent's page shows one sentence
+     and the button, which opens the shared restart confirm in a new-conversation form (no handoff offered).
+4. **A warning before a Muse sign-in** (`web/index.html` `museSigninWarning`). The sign-in step names the Muse agents
+   on this computer and says Meta may refuse to go on with their conversations.
+
+Order chosen: 1 first because it alone would have ended the five hours in one message; 4 last because it needs 3's
+remedy to point at.
+
+## Decisions
+
+- **Sealed blocks at the first turn, other failures at the second.** Meta's answer is final for that conversation, so
+  a second turn adds nothing. Any other failure may be a blip, and the card asks for two.
+- **The block is a kind a completed turn clears.** The front never sends idle after a failed turn once the block is
+  up, so an idle is proof the agent answers again.
+- **Set aside, never delete.** As was done by hand on the board where it happened.
+- **No handoff in the new-conversation confirm.** The agent cannot run a turn, so it cannot write one.
+- **The warning says "may", and covers two causes.** Two things fit the timeline: a new sign-in on the same computer,
+  or the same Meta account signing in on a second computer (the fleet computer signed in for the first time at 08:18
+  to 08:23, between the report's 08:16 sign-in and the first refusal at 08:29). Which it was is not settled.
+- **Not built: resetting every Muse agent after a sign-in.** If a sign-in with the same account does not break a
+  conversation, resetting would lose ones that work. The remedy is offered per agent, on Meta's own refusal.
+- **Not built: dropping the sealed reasoning on resume.** Unmeasured, and not measurable here (below).
+
+## Not measured, said plainly
+
+- **Meta's real output for this refusal.** The wording is the one line quoted in the report. Muse's whole store on
+  the fleet computer was created at 08:18 that day, so no conversation there predates its sign-in, and making one
+  would take a new sign-in, which could break every Muse conversation there. Which stream the 400 arrives on, and
+  where the request id sits, are assumptions. A wording this misses leaves the old generic sentence, and the card
+  still turns blocked on the second failed turn (part 2 does not depend on the wording).
+- **The real restart.** The route is tested through the real board with the restart itself stubbed; the page through
+  a page check with the route stubbed. No Muse agent was restarted.
+- **Which sign-in causes it.** A discriminating test (a throwaway conversation on computer A, a sign-in on B only,
+  one more turn on A) waits until it cannot break a live conversation.
+
+## Left
+
+- A new conversation starts blank. A note telling the agent its earlier conversation was set aside, and where, is not
+  written.
+- On Windows the same front and bridge run, so parts 1 to 3 apply; nothing here was run on Windows.

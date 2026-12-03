@@ -611,6 +611,48 @@ async function pbPlansShot(page, refuse) {
 /* #5359: a restart note made seven minutes ago, on this page's own route (engine/restartnote.js makes the real one). */
 /* kosmos#8719: the status read with the shot agent's window untied (isNamedOurs false), and the label check its tile and
    list-row screens share. */
+/* kosmos#9817: the sample board's chat agent, shown as a Meta Muse agent whose conversation Meta will not continue
+   (the card fields the Muse front's report gives it), and the screens that follow from it. Nothing is restarted: the
+   confirm is only opened. `stage`: 'notice' (its page), 'confirm' (the dialog), 'signin' (the warning before a sign-in). */
+async function museRefused9817(page, data, stage) {
+  await page.route('**/api/status*', async (r) => {
+    try {
+      if (r.request().method() !== 'GET') { await r.continue(); return; }
+      const res = await r.fetch();
+      let body = null;
+      try { body = await res.json(); } catch { body = null; }
+      if (!body || !Array.isArray(body.agents)) { await r.fulfill({ response: res }); return; }
+      for (const c of body.agents) {
+        if (c.sessionName !== data.chatAgent) continue;
+        c.runner = 'muse';
+        if (stage === 'signin') continue;
+        c.state = 'blocked'; c.stateReported = true; c.stateReportedBy = 'auto'; c.conversationRefused = true;
+        c.because = 'It cannot go on with this conversation, so it is not answering: Meta would not continue this conversation: its saved reasoning belongs to a different Muse sign-in, so Muse Code stopped. Meta said: API error 400: reasoning encrypted_content was not issued to this caller';
+      }
+      await r.fulfill({ response: res, body: JSON.stringify(body) });
+    } catch { /* the page closed at teardown (#6022) */ }
+  });
+  if (stage === 'signin') {
+    await page.route((u) => new URL(u).pathname === '/api/muse', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ enabled: true, installed: true, signedIn: false }) }));
+    await at(page, '?tab=settings&sec=accounts');
+    await page.waitForFunction(() => Array.isArray(LAST) && LAST.some((a) => a && a.runner === 'muse'), null, { timeout: 12000 });
+    await page.evaluate(async () => { openAcctAdd(); await museAsk(); acctPick('meta'); });
+    await page.waitForFunction(() => { const w = document.getElementById('acct-muse-warn'); if (!w || w.hidden) return false; const b = w.getBoundingClientRect();
+      return /Meta Muse conversation on this computer/.test(w.textContent || '') && b.width > 0 && b.height > 0; }, null, { timeout: 8000 });
+    return;
+  }
+  await at(page, '?agent=' + data.chatAgent);
+  // On screen, not merely un-hidden: on a phone the rail that holds it may be folded.
+  const shown = () => page.evaluate(() => { const n = document.getElementById('d-newconv'); if (!n || n.hidden) return false; const b = n.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
+  await page.waitForFunction(() => { const n = document.getElementById('d-newconv'); return !!n && !n.hidden; }, null, { timeout: 12000 });
+  if (!(await shown())) { const fold = page.locator('#d-rail-fold'); if (await fold.count()) await fold.click({ timeout: 3000 }).catch(() => {}); }
+  if (!(await shown())) throw new Error('the new-conversation notice is un-hidden but not on screen');
+  await page.locator('#d-newconv').scrollIntoViewIfNeeded();
+  if (stage === 'notice') return;
+  await page.click('#d-newconv-go', { timeout: 5000 });
+  await page.waitForFunction(() => !document.getElementById('rst-modal').hidden && /^Start a new conversation with /.test(document.getElementById('rst-title').textContent || ''), null, { timeout: 5000 });
+}
 async function stubUntied8719(page, data) {
   await page.route('**/api/status*', async (r) => {
     try {
@@ -3948,6 +3990,9 @@ const SCREENS = [
     await at(page, '?tab=settings&sec=text');
     await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });
   } },
+  { name: 'agent-muse-conversation-refused-9817', owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => { await museRefused9817(page, data, 'notice'); } },
+  { name: 'agent-muse-new-conversation-confirm-9817', owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => { await museRefused9817(page, data, 'confirm'); } },
+  { name: 'settings-accounts-muse-signin-warning-9817', owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => { await museRefused9817(page, data, 'signin'); } },
   { name: 'settings-text-chosen', owner: 'PigeonPete', go: async (page) => {
     await at(page, '?tab=settings&sec=text');
     await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });
