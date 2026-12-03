@@ -37,6 +37,7 @@ class PushNoticesTest {
         assertEquals("Mona needs you", shadowOf(n).contentTitle.toString())
         assertEquals("on Inside Out", shadowOf(n).contentText.toString())
 
+        assertTrue("the tap must be immutable: no app can rewrite where it goes", shadowOf(n.contentIntent).isImmutable)
         val tap = shadowOf(n.contentIntent).savedIntent
         assertEquals(MainActivity::class.java.name, tap.component!!.className)
         assertEquals("studio.kosmosplus.com", tap.getStringExtra(PushNotices.EXTRA_ADDRESS))
@@ -84,5 +85,13 @@ class PushNoticesTest {
         assertNull(PushNotices.openUrl(hostile.putExtra(PushNotices.EXTRA_ADDRESS, host), host)) // the coordinator itself
         assertNull(PushNotices.openUrl(android.content.Intent(ctx, MainActivity::class.java), host)) // a launcher start
         assertNull(PushNotices.openUrl(null, host))
+    }
+
+    /** A tap is an event: each later tap loads, even to the same page; the tap the board opened on does not reload. */
+    @Test fun eachTapLoadsExceptTheOneTheBoardOpenedOn() {
+        val first = PushTap("https://studio.kosmosplus.com/", 1)
+        assertFalse(first.loadsOver(firstSeq = 1))
+        assertTrue(first.copy(seq = 2).loadsOver(firstSeq = 1)) // the same page tapped again
+        assertTrue(first.loadsOver(firstSeq = null)) // the board opened on the launcher's page
     }
 }
