@@ -4,6 +4,7 @@ import io.kosmos.app.signin.NativeSignIn
 import io.kosmos.app.signin.NativeSignIn.Screen
 import io.kosmos.app.signin.SignIn
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** kosmos#8046 native sign-in (slice 2a): the step reducer, proven on the JVM against the same answers iOS reads. */
@@ -27,9 +28,10 @@ class NativeSignInTest {
         assertEquals(null, out.error)
     }
 
-    @Test fun startRequiringACompanySignInGoesToTheWeb() {
+    @Test fun startRequiringACompanySignInSaysSoOnTheEmailStep() {
         val out = NativeSignIn.afterStart(200, mapOf("sso_required" to true), email)
-        assertEquals(Screen.Web(SignIn.webForCompany), out.screen)
+        assertEquals(Screen.Email, out.screen)
+        assertEquals(NativeSignIn.companyNotYet, out.error)
     }
 
     @Test fun startRefusalShowsTheCoordinatorsSentence() {
@@ -64,9 +66,16 @@ class NativeSignInTest {
         assertEquals(NativeSignIn.wrongCode, out.error)
     }
 
-    @Test fun refusedDeviceProofHandsOverToTheWeb() {
+    @Test fun refusedDeviceProofSaysSendANewCode() {
         val out = NativeSignIn.afterVerify(401, mapOf("code" to "device_proof_refused"), email)
-        assertEquals(Screen.Web(SignIn.webForKey), out.screen)
+        assertEquals(Screen.Email, out.screen)
+        assertEquals(NativeSignIn.keyRefused, out.error)
+    }
+
+    @Test fun termsNeededAtVerifySaysSignInWithTheCompanyAgain() {
+        val out = NativeSignIn.afterVerify(403, mapOf("code" to "terms_required"), email)
+        assertEquals(Screen.Email, out.screen)
+        assertEquals(NativeSignIn.companyTermsLost, out.error)
     }
 
     @Test fun ackedSignInIsDoneWithTheToken() {
@@ -93,19 +102,121 @@ class NativeSignInTest {
         assertEquals(Screen.Allow(session("denied")), out.screen)
     }
 
-    @Test fun secondStepGoesToTheWeb() {
-        val out = NativeSignIn.afterVerify(200, mapOf("second" to "totp", "challenge" to "c1"), email)
-        assertEquals(Screen.Web(NativeSignIn.webForSecond), out.screen)
+    @Test fun secondStepIsItsOwnScreen() {
+        val out = NativeSignIn.afterVerify(200, mapOf("second" to "sms", "challenge" to "c1", "sent_to" to "••• 0123"), email)
+        assertEquals(Screen.Second(email, "sms", "c1", "••• 0123"), out.screen)
+        assertEquals(null, out.error)
     }
 
-    @Test fun setupGoesToTheWeb() {
-        val out = NativeSignIn.afterVerify(200, mapOf("enrol" to true, "token" to "setup"), email)
-        assertEquals(Screen.Web(SignIn.webForSetup), out.screen)
+    @Test fun setupIsItsOwnScreen() {
+        val out = NativeSignIn.afterVerify(200, mapOf("enrol" to true, "token" to "setup", "sms_available" to true), email)
+        assertEquals(Screen.Setup("setup", sms = true), out.screen)
     }
 
-    @Test fun answerWithoutAnyTokenGoesToTheWebAsUnknown() {
+    @Test fun answerWithoutAnyTokenSaysUpdateKosmos() {
         val out = NativeSignIn.afterVerify(200, mapOf("ok" to true), email)
-        assertEquals(Screen.Web(SignIn.webForUnknown), out.screen)
+        assertEquals(Screen.Email, out.screen)
+        assertEquals(NativeSignIn.unknownAnswer, out.error)
+    }
+
+    @Test fun noWebReasonIsShownAsItsWebSentence() {
+        // Every web case is said natively; none of the old "continues on the sign-in page" lines reach a screen.
+        for (r in listOf(SignIn.webForKey, SignIn.webForTerms, SignIn.webForUnknown, SignIn.webForCompany, SignIn.webForSetup, "x")) {
+            val words = NativeSignIn.nativeWords(r)
+            assertFalse(r, words.contains("sign-in page"))
+            assertFalse(r, words.contains("iPhone"))
+        }
+    }
+
+    // MARK: the second step
+
+    private val second = Screen.Second(email, "totp", "c1", null)
+
+    @Test fun wrongSecondCodeStaysOnTheSecondStep() {
+        val out = NativeSignIn.afterSecond(401, null, second)
+        assertEquals(second, out.screen)
+        assertEquals(NativeSignIn.wrongSecond, out.error)
+    }
+
+    @Test fun wrongSecondCodeKeepsTheCoordinatorsSentence() {
+        val out = NativeSignIn.afterSecond(401, mapOf("error" to "Too many tries."), second)
+        assertEquals(second, out.screen)
+        assertEquals(SignIn.refusal("Too many tries."), out.error)
+    }
+
+    @Test fun secondCodeWithoutAnAnswerStays() {
+        assertEquals(NativeSignIn.Outcome(second, NativeSignIn.unreachable), NativeSignIn.afterSecond(-1, null, second))
+    }
+
+    @Test fun rightSecondCodeGoesToTheAllow() {
+        val out = NativeSignIn.afterSecond(200, mapOf("token" to "tok", "device_status" to "pending"), second)
+        assertEquals(Screen.Allow(session("pending")), out.screen)
+    }
+
+    // MARK: setting a second step up
+
+    private val setup = Screen.Setup("t", sms = true)
+    private val totp = mapOf("kind" to "totp", "otpauth" to "otpauth://totp/Kosmos:a?secret=ABCD", "secret" to "ABCDEFGH")
+
+    @Test fun authenticatorEnrolShowsTheKey() {
+        val out = NativeSignIn.afterEnrol(200, totp, setup)
+        assertEquals(Screen.SetupConfirm("t", true, "otpauth://totp/Kosmos:a?secret=ABCD", "ABCDEFGH"), out.screen)
+    }
+
+    @Test fun enrolThatSaysStartAgainGoesBackToTheEmail() {
+        val out = NativeSignIn.afterEnrol(401, mapOf("error" to "This setup has expired. Sign in again."), setup)
+        assertEquals(Screen.Email, out.screen)
+    }
+
+    @Test fun enrolAnsweringTextsWhenAnAppWasAskedIsRefused() {
+        val out = NativeSignIn.afterEnrol(200, mapOf("kind" to "sms", "sent_to" to "x"), setup)
+        assertEquals(setup, out.screen)
+        assertEquals(NativeSignIn.tryAgain, out.error)
+    }
+
+    private val phoneStep = Screen.SetupPhone("t")
+
+    @Test fun textEnrolGoesToItsCode() {
+        val out = NativeSignIn.afterTextEnrol(200, mapOf("kind" to "sms", "sent_to" to "••• 0123"), phoneStep)
+        assertEquals(Screen.SetupTextConfirm("t", "••• 0123"), out.screen)
+    }
+
+    @Test fun textEnrolRefusalStaysOnTheNumber() {
+        val out = NativeSignIn.afterTextEnrol(400, mapOf("error" to "The number needs the country code, like +12145551234."), phoneStep)
+        assertEquals(phoneStep, out.screen)
+        assertEquals(SignIn.refusal("The number needs the country code, like +12145551234."), out.error)
+    }
+
+    @Test fun textEnrolWithoutAnAnswerSaysATextMayComeAnyway() {
+        assertEquals(NativeSignIn.Outcome(phoneStep, SignIn.textMayBeComing), NativeSignIn.afterTextEnrol(-1, null, phoneStep))
+    }
+
+    @Test fun wrongSetupCodeStaysWithTheRightLine() {
+        val app = Screen.SetupConfirm("t", false, "otpauth://totp/x", "AB")
+        assertEquals(NativeSignIn.Outcome(app, SignIn.setupCodeRefused(texted = false)), NativeSignIn.afterConfirm(401, null, app, email))
+        val text = Screen.SetupTextConfirm("t", "your phone")
+        assertEquals(NativeSignIn.Outcome(text, SignIn.setupCodeRefused(texted = true)), NativeSignIn.afterConfirm(401, null, text, email))
+    }
+
+    @Test fun rightSetupCodeSignsIn() {
+        val text = Screen.SetupTextConfirm("t", "your phone")
+        val out = NativeSignIn.afterConfirm(200, mapOf("token" to "tok", "device_status" to "acked"), text, email)
+        assertEquals(Screen.Done(session("acked")), out.screen)
+    }
+
+    // MARK: Back
+
+    @Test fun backStepsThroughTheSetupAndElseToTheEmail() {
+        assertEquals(null, NativeSignIn.back(Screen.Email))
+        assertEquals(null, NativeSignIn.back(Screen.Done(session())))
+        assertEquals(Screen.Email, NativeSignIn.back(Screen.Code(email)))
+        assertEquals(Screen.Email, NativeSignIn.back(second))
+        assertEquals(Screen.Email, NativeSignIn.back(setup))
+        assertEquals(Screen.Setup("t", sms = false), NativeSignIn.back(Screen.SetupConfirm("t", false, "o", "s")))
+        assertEquals(Screen.Setup("t", sms = true), NativeSignIn.back(phoneStep))
+        assertEquals(phoneStep, NativeSignIn.back(Screen.SetupTextConfirm("t", "x")))
+        assertEquals(Screen.NewHere(email), NativeSignIn.back(Screen.StepsSent(email)))
+        assertEquals(Screen.Email, NativeSignIn.back(Screen.NewHere(email)))
     }
 
     // MARK: the Allow watch

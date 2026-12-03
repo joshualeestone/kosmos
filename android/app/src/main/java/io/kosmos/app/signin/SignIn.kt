@@ -534,11 +534,25 @@ object SignIn {
     const val webForTexts = "Setting up text messages continues on the sign-in page."
 
     fun enrolBody(): Map<String, Any> = mapOf("kind" to "totp")
+    /** kosmos#8959: texts, with the number as typed. Kosmos+ reads it and says why when it cannot use it. */
+    fun enrolBody(phone: String): Map<String, Any> = mapOf("kind" to "sms", "phone" to phone.trim())
+    /** Milliseconds to wait for a text enrol: Kosmos+ answers only after its text provider does (up to about 28 s). */
+    const val textSendTimeoutMs = 45_000
+    /** No answer to "Text me a code": a text may still come, so the line says so before a retry. */
+    const val textMayBeComing = "Kosmos+ did not answer in time. A text may still arrive: if it does, tap I got a code."
+    /** kosmos#8959: the number screen's line. The sample number has non-breaking spaces. */
+    const val phoneWords = "Type your mobile number with its country code, like +1\u00A0214\u00A0555\u00A01234. We text a code to it."
+
+    /** The line under a setup code that Kosmos+ refused without a sentence of its own. */
+    fun setupCodeRefused(texted: Boolean): String =
+        if (texted) "That code is not right or has expired." else "That code is not what the app shows right now."
     fun confirmBody(code: String): Map<String, Any> = mapOf("code" to code)
 
     /** enrol's answer for an authenticator: the otpauth link and the secret (kosmos-relay second.rs EnrolResp), or a sentence. */
     sealed interface Enrolled {
         data class Totp(val otpauth: String, val secret: String) : Enrolled
+        /** A text was sent; only the masked tail comes back ("your phone" when none). */
+        data class Sms(val sentTo: String) : Enrolled
         data class Refused(val message: String) : Enrolled
     }
 
@@ -546,6 +560,7 @@ object SignIn {
     fun enrolled(status: Int, body: Map<String, Any?>?): Enrolled {
         val b = body ?: emptyMap()
         if (status !in 200..299) return Enrolled.Refused(refusal(b["error"]) ?: enrolFailed)
+        if (b["kind"] == "sms") return Enrolled.Sms(cleanMessage(b["sent_to"]) ?: "your phone")
         val link = b["otpauth"] as? String
         val secret = b["secret"] as? String
         if (b["kind"] != "totp" || link == null || !link.startsWith("otpauth://totp/") || secret.isNullOrEmpty()) {

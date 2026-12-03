@@ -38,6 +38,23 @@ class SignInHttp(
     /** POST /v1/setup-email: the setup steps for the computer, emailed to [email]. Nothing is created on the phone. */
     fun setupEmail(email: String): Reply = guarded { post(setupEmailPath, mapOf("email" to email)) }
 
+    /** POST /v1/signin/second: the second step's code for [challenge]. */
+    fun second(challenge: String, code: String): Reply = guarded { post(SignIn.secondPath, SignIn.secondBody(challenge, code)) }
+
+    /**
+     * POST /v1/second/enrol with the enrol-only [token]: an authenticator, or texts to [phone]. A text enrol waits
+     * longer (SignIn.textSendTimeoutMs), since Kosmos+ answers only after its text provider has.
+     */
+    fun enrol(token: String, phone: String? = null): Reply = guarded {
+        val body = phone?.let { SignIn.enrolBody(it) } ?: SignIn.enrolBody()
+        request("POST", SignIn.enrolPath, body, bearer = token, timeoutMs = if (phone != null) SignIn.textSendTimeoutMs else TIMEOUT_MS)
+    }
+
+    /** POST /v1/second/confirm with the enrol-only [token]: the new second step's first code. */
+    fun confirm(token: String, code: String): Reply = guarded {
+        request("POST", SignIn.confirmPath, SignIn.confirmBody(code), bearer = token)
+    }
+
     /** GET /v1/account/me with the session token: the Allow the watch polls. */
     fun me(token: String): Reply = guarded { request("GET", SignIn.mePath, body = null, bearer = token) }
 
@@ -50,12 +67,12 @@ class SignInHttp(
         Reply(-1, null)
     }
 
-    private fun request(method: String, path: String, body: Map<String, Any>?, bearer: String?): Reply {
+    private fun request(method: String, path: String, body: Map<String, Any>?, bearer: String?, timeoutMs: Int = TIMEOUT_MS): Reply {
         val connection = (URL(origin.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             instanceFollowRedirects = false
             connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
+            readTimeout = timeoutMs
             useCaches = false
             setRequestProperty("Accept", "application/json")
             if (bearer != null) setRequestProperty("Authorization", "Bearer $bearer")

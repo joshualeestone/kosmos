@@ -76,9 +76,8 @@ import kotlinx.coroutines.withContext
  * rest), the six code boxes are one field, Back is an arrow (never a close X) and the system back does the same,
  * and dark follows the phone. No step opens a web page in the app.
  *
- * Not built yet (recorded on kosmos#8046): screens 5 to 7 (second step), 8 (terms), 10 (two or more computers),
- * the company's own page (a Custom Tab, needs the sign-in URL the start answer does not carry), and the
- * passkey and password pills. Those answers still show on screen 14's native error text.
+ * Not built yet (recorded on kosmos#8046): 8 (terms), 10 (two or more computers), the company's own page (a
+ * Custom Tab), and the passkey and password pills. A company address says so on the email step for now.
  */
 @Composable
 fun NativeSignInScreen(
@@ -96,6 +95,7 @@ fun NativeSignInScreen(
     var email by remember { mutableStateOf("") }
     var newHereEmail by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -169,26 +169,79 @@ fun NativeSignInScreen(
         }
     }
 
-    // Leaving a step: the arrow and the system back go to the same place (never a close).
-    fun back() {
+    // The second step's code (an authenticator's, or a text's). A wrong code stays here.
+    fun verifySecond(at: NativeSignIn.Screen.Second) {
+        if (busy) return
+        val typed = SignIn.code(code) ?: run { error = NativeSignIn.codeNotSix; return }
+        busy = true
         error = null
-        notice = null
-        when (val s = screen) {
-            is NativeSignIn.Screen.Code -> { code = ""; screen = NativeSignIn.Screen.Email }
-            is NativeSignIn.Screen.NewHere -> screen = NativeSignIn.Screen.Email
-            is NativeSignIn.Screen.StepsSent -> { newHereEmail = s.email; screen = NativeSignIn.Screen.NewHere(s.email) }
-            is NativeSignIn.Screen.Allow -> screen = NativeSignIn.Screen.Email
-            is NativeSignIn.Screen.Denied -> screen = NativeSignIn.Screen.Email
-            is NativeSignIn.Screen.Web -> screen = NativeSignIn.Screen.Email
-            NativeSignIn.Screen.Email, is NativeSignIn.Screen.Done -> Unit
+        scope.launch {
+            val reply = withContext(Dispatchers.IO) { http.second(at.challenge, typed) }
+            apply(NativeSignIn.afterSecond(reply.status, reply.body, at))
         }
     }
 
-    BackHandler(enabled = screen !is NativeSignIn.Screen.Email && screen !is NativeSignIn.Screen.Done) { back() }
+    fun startSetup(at: NativeSignIn.Screen.Setup) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            val reply = withContext(Dispatchers.IO) { http.enrol(at.token) }
+            code = ""
+            apply(NativeSignIn.afterEnrol(reply.status, reply.body, at))
+        }
+    }
 
-    // The code step opens with the keyboard up.
+    fun sendText(at: NativeSignIn.Screen.SetupPhone) {
+        if (busy) return
+        if (phone.none { it in '0'..'9' }) { error = NativeSignIn.noNumber; return }
+        val number = phone
+        busy = true
+        error = null
+        scope.launch {
+            val reply = withContext(Dispatchers.IO) { http.enrol(at.token, phone = number) }
+            code = ""
+            apply(NativeSignIn.afterTextEnrol(reply.status, reply.body, at))
+        }
+    }
+
+    fun confirmSetup(at: NativeSignIn.Screen) {
+        if (busy) return
+        val token = when (at) {
+            is NativeSignIn.Screen.SetupConfirm -> at.token
+            is NativeSignIn.Screen.SetupTextConfirm -> at.token
+            else -> return
+        }
+        val typed = SignIn.code(code) ?: run { error = NativeSignIn.codeNotSix; return }
+        busy = true
+        error = null
+        scope.launch {
+            val reply = withContext(Dispatchers.IO) { http.confirm(token, typed) }
+            apply(NativeSignIn.afterConfirm(reply.status, reply.body, at, email.trim()))
+        }
+    }
+
+    // Leaving a step: the arrow and the system back go to the same place (never a close), NativeSignIn.back. Never
+    // while a request is out: its answer would land on a step the person has left.
+    fun back() {
+        if (busy) return
+        val to = NativeSignIn.back(screen) ?: return
+        error = null
+        notice = null
+        code = ""
+        if (to is NativeSignIn.Screen.NewHere) newHereEmail = to.email
+        screen = to
+    }
+
+    BackHandler(enabled = NativeSignIn.back(screen) != null) { back() }
+
+    // A step with a code field opens with the keyboard up.
     LaunchedEffect(screen) {
-        if (screen is NativeSignIn.Screen.Code) codeFocus.requestFocus()
+        when (screen) {
+            is NativeSignIn.Screen.Code, is NativeSignIn.Screen.Second,
+            is NativeSignIn.Screen.SetupConfirm, is NativeSignIn.Screen.SetupTextConfirm -> codeFocus.requestFocus()
+            else -> Unit
+        }
     }
 
     // While the computer's Allow is pending, poll it every few seconds (as the iOS watch and the web page do).
@@ -213,7 +266,7 @@ fun NativeSignInScreen(
                 .systemBarsPadding()
                 .imePadding(),
         ) {
-            if (screen !is NativeSignIn.Screen.Email && screen !is NativeSignIn.Screen.Done) {
+            if (NativeSignIn.back(screen) != null) {
                 BackBar(onBack = { back() })
             }
             Column(
@@ -303,7 +356,7 @@ fun NativeSignInScreen(
                             Title("Allow this phone on your computer")
                             s.session.matchCode?.let { match ->
                                 Text(
-                                    text = match.toList().joinToString(" "),
+                                    text = match,
                                     style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
                                     color = p.ink,
                                     modifier = Modifier.semantics { contentDescription = match.toList().joinToString(" ") },
@@ -317,7 +370,7 @@ fun NativeSignInScreen(
                             Pill("Continue to the app", filled = false) { onSignedIn(s.session.token) }
                         } else {
                             Title("Set up your computer")
-                            Body("Kosmos runs your agents on a computer. Send the link to your computer, install Kosmos there, and sign in on it with $email.")
+                            Body(setupWhat(email))
                             Pill("Send the link to your computer", filled = true) { shareLink(context) }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Dots()
@@ -333,23 +386,119 @@ fun NativeSignInScreen(
                         Pill("Use a different email", filled = false) { back() }
                     }
 
-                    is NativeSignIn.Screen.Web -> {
-                        // The steps still answered on the web (a company's own sign-in, a second step): shown here as
-                        // the native line, not a page. Their native screens are recorded on kosmos#8046 as not built.
-                        Title(SignIn.webTitle(s.reason))
-                        Body(s.reason)
-                        Pill("Use a different email", filled = false) { back() }
+                    is NativeSignIn.Screen.Second -> {
+                        Title("Type the code")
+                        Body(SignIn.secondWords(s.kind, s.sentTo))
+                        SixBoxes(code = code, focus = codeFocus, enabled = !busy, onValue = { code = it; error = null }, onDone = { verifySecond(s) })
+                        Pill("Sign in", filled = true, enabled = !busy) { verifySecond(s) }
+                        Pill("Use a different email", filled = false, enabled = !busy) { back() }
+                    }
+
+                    is NativeSignIn.Screen.Setup -> {
+                        Title("Set up a second step")
+                        Body(SignIn.setupWords)
+                        Pill("Set up an authenticator app", filled = true, enabled = !busy) { startSetup(s) }
+                        if (s.sms) {
+                            Pill("Use text messages instead", filled = false, enabled = !busy) {
+                                error = null
+                                screen = NativeSignIn.Screen.SetupPhone(s.token)
+                            }
+                        }
+                    }
+
+                    is NativeSignIn.Screen.SetupConfirm -> {
+                        Title("Add your key")
+                        Body("Add Kosmos to your authenticator app with the button, or type this key into the app yourself. Then type the six-digit code it shows.")
+                        Pill("Add to my authenticator app", filled = false, enabled = !busy) { openAuthenticator(context, s.otpauth) }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = SignIn.grouped(s.secret),
+                                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 16.sp),
+                                color = p.ink,
+                                modifier = Modifier.weight(1f).semantics { contentDescription = "Key: " + s.secret.toList().joinToString(" ") },
+                            )
+                            Pill("Copy", filled = false, modifier = Modifier) { copySecret(context, s.secret) }
+                        }
+                        SixBoxes(code = code, focus = codeFocus, enabled = !busy, onValue = { code = it; error = null }, onDone = { confirmSetup(s) })
+                        Pill("Confirm", filled = true, enabled = !busy) { confirmSetup(s) }
+                    }
+
+                    is NativeSignIn.Screen.SetupPhone -> {
+                        Title("Your mobile number")
+                        Body(SignIn.phoneWords)
+                        KosmosField(
+                            value = phone,
+                            onValueChange = { phone = it; error = null },
+                            label = "Mobile number",
+                            enabled = !busy,
+                            keyboardType = KeyboardType.Phone,
+                            imeAction = ImeAction.Send,
+                            onImeAction = { sendText(s) },
+                            error = error,
+                        )
+                        Pill("Text me a code", filled = true, enabled = !busy) { sendText(s) }
+                        if (error == SignIn.textMayBeComing) {
+                            Pill("I got a code", filled = false, enabled = !busy) {
+                                code = ""
+                                error = null
+                                screen = NativeSignIn.Screen.SetupTextConfirm(s.token, "your phone")
+                            }
+                        }
+                    }
+
+                    is NativeSignIn.Screen.SetupTextConfirm -> {
+                        Title("Type the code")
+                        Body(SignIn.secondWords("sms", s.sentTo))
+                        SixBoxes(code = code, focus = codeFocus, enabled = !busy, onValue = { code = it; error = null }, onDone = { confirmSetup(s) })
+                        Pill("Confirm", filled = true, enabled = !busy) { confirmSetup(s) }
+                        Pill("Use a different number", filled = false, enabled = !busy) { back() }
                     }
 
                     is NativeSignIn.Screen.Done -> Dots()
                 }
 
-                error?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = p.error)
+                // The number screen shows its refusal on the field itself (screen 7), so it is not said twice.
+                if (screen !is NativeSignIn.Screen.SetupPhone) {
+                    error?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = p.error)
+                    }
                 }
             }
         }
     }
+}
+
+/** The set-up screen's line, the iPhone's (SignUp.setupWhat): what a computer is for, and where to sign in on it. */
+internal fun setupWhat(email: String?): String {
+    val who = email?.trim()?.takeIf { it.isNotEmpty() } ?: "the email you used here"
+    return "Kosmos runs your agents on a computer. On the computer you want to reach, open Kosmos, go to Settings, then " +
+        "Kosmos+, choose Sign in, and use $who. If Kosmos isn't on it yet, install it there first."
+}
+
+/** The otpauth link, to whichever authenticator app the phone has; none installed says so on the step's line. */
+private fun openAuthenticator(context: Context, otpauth: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(otpauth)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, "No authenticator app is on this phone. Type the key into one instead.", android.widget.Toast.LENGTH_LONG).show()
+    }
+}
+
+/**
+ * The key is the second step itself, so the copy is marked sensitive (Android 13 and later hide it from the
+ * clipboard preview) and cleared after two minutes, as the iPhone keeps it for two minutes.
+ */
+private fun copySecret(context: Context, secret: String) {
+    val board = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    val clip = android.content.ClipData.newPlainText("Kosmos key", secret)
+    clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    board.setPrimaryClip(clip)
+    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+        val now = board.primaryClip
+        if (now != null && now.itemCount > 0 && now.getItemAt(0).text?.toString() == secret) {
+            if (Build.VERSION.SDK_INT >= 28) board.clearPrimaryClip()
+        }
+    }, 120_000L)
 }
 
 /** The "Share the link" step's text: the Android share sheet (screen 11, kosmos#8046). */
@@ -463,9 +612,12 @@ private fun KosmosField(
     keyboardType: KeyboardType,
     imeAction: ImeAction,
     onImeAction: () -> Unit,
+    error: String? = null,
 ) {
     val p = LocalPalette.current
     OutlinedTextField(
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
@@ -478,6 +630,8 @@ private fun KosmosField(
             focusedLabelColor = p.ink, unfocusedLabelColor = p.secondary,
             cursorColor = p.ink, focusedTextColor = p.ink, unfocusedTextColor = p.ink,
             focusedContainerColor = p.surface, unfocusedContainerColor = p.surface,
+            errorBorderColor = p.error, errorLabelColor = p.error, errorSupportingTextColor = p.error,
+            errorContainerColor = p.surface, errorTextColor = p.ink, errorCursorColor = p.ink,
         ),
         modifier = Modifier.fillMaxWidth(),
     )
