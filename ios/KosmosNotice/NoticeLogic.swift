@@ -138,6 +138,21 @@ enum PhoneNotice {
     }
 
     // The words, from a 200 JSON answer that names the same agent the push did; nil for anything else.
+    // kosmos#9745: the app icon's number from the computer's answer, words or none (server.js /api/phone/notice: the Dock's
+    // number, engine/phonenotice.js badgeFrom). nil, so the icon stays as it is, for no number, an old one the computer
+    // would not vouch for, a body too big, or anything that is not a whole number at 0 or more. Read on a 200 and a 404
+    // (a notice it has no words for still says the number); never on a redirect or an error page.
+    static func badge(status: Int, contentType: String?, data: Data) -> Int? {
+        guard status == 200 || status == 404, (contentType ?? "").lowercased().hasPrefix("application/json"),
+              data.count <= maxAnswerBytes,
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let n = obj["badge"] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID()
+        else { return nil }
+        let d = n.doubleValue
+        guard d >= 0, d <= 99_999, d == d.rounded() else { return nil }
+        return Int(d)
+    }
+
     static func words(status: Int, contentType: String?, data: Data, userInfo: [AnyHashable: Any]) -> Words? {
         guard status == 200, (contentType ?? "").lowercased().hasPrefix("application/json"), data.count <= maxAnswerBytes,
               let w = try? JSONDecoder().decode(Words.self, from: data),

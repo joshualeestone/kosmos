@@ -1,6 +1,9 @@
 import Foundation
 import ImageIO
 import CryptoKit   // kosmos#7810: the kept conversations are filed under a hash
+#if canImport(UIKit)
+import UserNotifications   // kosmos#9745: the app icon's number
+#endif
 #if DEBUG && canImport(UIKit)
 import UIKit   // the sample chats draw their file pictures (Debug only)
 #endif
@@ -758,11 +761,29 @@ final class BoardClient: ObservableObject {
         }
     }
 
+    // kosmos#9745 (Josh 12-02): the app icon's red number, the Dock's (counts.waiting); a push brings it while the app is
+    // closed (KosmosNotice). Set only when it changes. iOS shows it only when the person allows badges for Kosmos.
+    // The seam: on the phone it sets the icon; the LogicTests (a Mac command-line binary, no app bundle for the
+    // notification center) record what it was asked instead.
+    static var setIconBadge: (Int) -> Void = { n in
+        #if canImport(UIKit)
+        UNUserNotificationCenter.current().setBadgeCount(n) { _ in }
+        #endif
+    }
+    private var iconBadgeShown: Int?
+    private func showIconBadge(_ waiting: Int?) {
+        let n = Board.iconBadge(waiting)
+        guard n != iconBadgeShown else { return }
+        iconBadgeShown = n
+        Self.setIconBadge(n)
+    }
+
     // Another account, another Mac, signed out or refused: the count and the tasks were the old one's (review 1).
     private func forgetToday() {
         tasksTask?.cancel()
         tasksTask = nil
         waitingCount = nil
+        showIconBadge(nil)   // kosmos#9745: the old one's number leaves the icon too
         tasksTab = nil
         projectsUnread = nil
         fedShown = false
@@ -2626,6 +2647,7 @@ final class BoardClient: ObservableObject {
             agents = sorting ? Board.agentOrder(rows, sort: agentSort, projects: sortProjects, stars: known) : Board.keepingOrder(agents, with: rows, stars: known, sort: agentSort, projects: sortProjects)
             dropPicturesNotListed()   // kosmos#7677 review 1
             waitingCount = Board.waitingCount(data)   // kosmos#7030: the Today tab's badge, the Dock's number
+            showIconBadge(waitingCount)   // kosmos#9745: the same number on the app icon
             tasksTab = AppTabs.tasksTab(fromStatus: data)   // kosmos#7032: Tasks earned, with no board page loaded
             projectsUnread = AppTabs.projectsUnread(fromStatus: data)     // kosmos#7032: the Projects tab's badge
             swarmsOn = Board.swarmsOn(fromStatus: data)   // kosmos#7488: New Agent's Swarm choice

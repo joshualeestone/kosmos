@@ -164,6 +164,10 @@ extension Board {
         return n
     }
 
+    // kosmos#9745: the app icon's number for a waitingCount: the Dock's number; none (0, the icon clears) when the person
+    // turned the count off or there is no computer's count to show.
+    static func iconBadge(_ waiting: Int?) -> Int { max(0, waiting ?? 0) }
+
     // The tasks read Today makes: the board's own Tasks view read.
     static func readyTasksRequest(mac: URL) -> URLRequest {
         var r = URLRequest(url: URL(string: "/api/tasks?view=tasks", relativeTo: mac)!.absoluteURL)

@@ -7379,5 +7379,25 @@ do {
     d.removePersistentDomain(forName: suite)
 }
 
+section("kosmos#9745: the app icon's red number")
+do {
+    func said(_ body: String, _ status: Int = 200, _ type: String? = "application/json; charset=utf-8") -> Int? {
+        PhoneNotice.badge(status: status, contentType: type, data: Data(body.utf8))
+    }
+    check(said(#"{"kind":"report","text":"x","badge":7}"#) == 7, "a words answer's number is read")
+    check(said(#"{"error":"we have no words for that notification","badge":3}"#, 404) == 3, "a no-words answer (404) still gives the number")
+    check(said(#"{"badge":0}"#) == 0, "0 is a number: the icon clears")
+    check(said(#"{"kind":"report","text":"x"}"#) == nil, "CONTROL: no number in the answer, nothing (the icon stays as it is)")
+    for bad in [#"{"badge":-1}"#, #"{"badge":1.5}"#, #"{"badge":"4"}"#, #"{"badge":true}"#, #"{"badge":null}"#, #"{"badge":1e9}"#, "[4]", "not json"] {
+        check(said(bad) == nil, "not a whole number at 0 or more: nothing (\(bad))")
+    }
+    check(said(#"{"badge":4}"#, 302) == nil && said(#"{"badge":4}"#, 500) == nil, "a redirect or an error page: nothing")
+    check(said(#"{"badge":4}"#, 200, "text/html") == nil && said(#"{"badge":4}"#, 200, nil) == nil, "not JSON: nothing")
+    let huge = #"{"badge":4,"pad":""# + String(repeating: "a", count: PhoneNotice.maxAnswerBytes) + #""}"#
+    check(said(huge) == nil, "an answer over the size limit: nothing")
+    check(Board.iconBadge(5) == 5 && Board.iconBadge(0) == 0, "the app icon shows the Dock's number")
+    check(Board.iconBadge(nil) == 0, "the count turned off, or no computer's count: the icon clears")
+    check(Board.iconBadge(-2) == 0, "never below 0")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

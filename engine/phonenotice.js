@@ -169,4 +169,18 @@ function wordsFor(id, deps = {}) {
   return explain(id, deps).got;
 }
 
-module.exports = { TEXT_MAX, REPORT_TAIL_BYTES, parseId, idKind, logName, idRef, shorten, reportNote, replyText, postWords, explain, wordsFor };
+/** kosmos#9745 (Josh 12-02: "I got a push notification but I didn't get the [badge]"): the number for the app icon, rides
+ *  each notice answer so the phone's extension sets it while the app is closed. It is the Dock's number (counts.waiting,
+ *  engine/status.js waitingTotal), as this computer's last /api/status read worked it out: the Mac app reads that every
+ *  10 seconds for its own Dock badge. `memo` is { n, at } (n null when the person turned the count off: 0, the icon
+ *  clears). null, so the phone leaves its icon as it is, when there is no reading or it is older than BADGE_MAX_AGE_MS:
+ *  a number nobody has read lately could be wrong, and a wrong number is worse than an old one. */
+const BADGE_MAX_AGE_MS = 60 * 1000;
+function badgeFrom(memo, now) {
+  if (!memo || typeof memo !== 'object' || !Number.isFinite(memo.at) || !Number.isFinite(now)) return null;
+  if (now - memo.at > BADGE_MAX_AGE_MS || now < memo.at) return null;
+  if (memo.n === null) return 0;
+  return Number.isInteger(memo.n) && memo.n >= 0 ? memo.n : null;
+}
+
+module.exports = { BADGE_MAX_AGE_MS, badgeFrom, TEXT_MAX, REPORT_TAIL_BYTES, parseId, idKind, logName, idRef, shorten, reportNote, replyText, postWords, explain, wordsFor };
