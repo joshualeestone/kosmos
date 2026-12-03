@@ -1021,10 +1021,11 @@ struct SignInView: View {
             TextField("", text: $model.code)
                 .textContentType(.oneTimeCode).keyboardType(.numberPad)
                 .foregroundColor(.clear).tint(.clear)
+                // A one-line field is as tall as its font: a frame around it only centres the 22 pt field in a taller box
+                // (the UI run of 12-02 19:00 measured 22 pt with a 58 pt frame). Its text is never seen, so a large fixed
+                // font makes the field itself cover the boxes, and a long press anywhere on them reaches its Paste.
+                .font(.system(size: 46))
                 .focused($focused).onSubmit(submit)
-                // Review 1: the whole row, so a tap or a long press anywhere on the boxes is the field's (its Paste). A
-                // one-line TextField does not grow to maxHeight .infinity (the UI run measured 22 pt), so its height is
-                // the boxes' own.
                 .frame(maxWidth: .infinity, minHeight: 58)
                 .accessibilityLabel("Six-digit code").accessibilityIdentifier("Six-digit code")
                 .accessibilityValue(model.code.isEmpty ? "Empty" : model.code.map { String($0) }.joined(separator: " "))
