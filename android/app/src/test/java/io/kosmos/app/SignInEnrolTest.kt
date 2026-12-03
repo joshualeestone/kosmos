@@ -27,9 +27,14 @@ class SignInEnrolTest {
             SignIn.enrolled(200, mapOf("kind" to "totp", "otpauth" to "https://evil.example/?secret=ABCD", "secret" to "ABCD"))
         )
         assertEquals(
-            "texts are set up on the web, not here",
-            Enrolled.Refused("That did not work. Try again."),
+            "a text was sent: its masked tail (kosmos#8959, set up here now)",
+            Enrolled.Sms("x"),
             SignIn.enrolled(200, mapOf("kind" to "sms", "sent_to" to "x"))
+        )
+        assertEquals(
+            "a text with no tail still says your phone",
+            Enrolled.Sms("your phone"),
+            SignIn.enrolled(200, mapOf("kind" to "sms"))
         )
         assertEquals(
             "an empty secret is not a setup",
