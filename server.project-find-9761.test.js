@@ -40,6 +40,9 @@ const sendertoken = require('./engine/sendertoken');
 const fleet = require('./test-support/fleet');
 const cli = require('./tools/windows/kosmos-cli');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
+/* macOS's privacy-prompted places are a Mac rule, built from posix paths ('/Users/x/Documents/'); a Windows path never
+   matches them, so these tests say nothing there. Their linux arms are the controls. */
+const SKIP_MAC_RULE = require('./test-support/skip-on-win32').skipOnWin32('the macOS privacy rule (#2125) is compared on posix paths, which Windows paths never match');
 
 const write = (f, text = '') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 /* A git checkout whose origin is `remote`, made by writing the files git itself reads (no git process). */
@@ -123,7 +126,7 @@ test('kosmos#9761: a folder Claude has worked in is found outside the walked roo
   assert.equal(r.candidates[1].dir, path.join(root, 'invoicer'), 'CONTROL: the walked one is still listed');
 });
 
-test('kosmos#9761 (#2125): on a Mac nothing inside Desktop, Documents or Downloads is opened, even when Claude has worked there', async () => {
+test('kosmos#9761 (#2125): on a Mac nothing inside Desktop, Documents or Downloads is opened, even when Claude has worked there', { skip: SKIP_MAC_RULE }, async () => {
   const home = scratch('machome');
   const inDocs = path.join(home, 'Documents', 'ledger');
   gitRepo(inDocs, 'https://github.com/me/ledger.git');
@@ -145,7 +148,7 @@ test('kosmos#9761 (#2125): on a Mac nothing inside Desktop, Documents or Downloa
   assert.ok(linux.candidates.every((c) => c.detected && c.detected.git), 'off a Mac the folders are read');
 });
 
-test('kosmos#9761 review 1: a worktree whose repository is in Documents, a link into Documents, and iCloud Drive are not opened on a Mac', async () => {
+test('kosmos#9761 review 1: a worktree whose repository is in Documents, a link into Documents, and iCloud Drive are not opened on a Mac', { skip: SKIP_MAC_RULE }, async () => {
   const home = scratch('machome2');
   const mainRepo = path.join(home, 'Documents', 'atlas');
   gitRepo(mainRepo, 'https://github.com/me/atlas.git');
@@ -186,7 +189,7 @@ test('kosmos#9761 review 1: a folder inside a hidden project is left out from ev
   assert.ok(text.includes('kosmos project create "x" "C:\\Users\\me\\source\\repos\\x"'), text);
 });
 
-test('kosmos#9761 review 2: a link anywhere in the path into Documents is not followed, as a root or as a folder Claude worked in', async () => {
+test('kosmos#9761 review 2: a link anywhere in the path into Documents is not followed, as a root or as a folder Claude worked in', { skip: SKIP_MAC_RULE }, async () => {
   const home = scratch('machome3');
   gitRepo(path.join(home, 'Documents', 'work', 'orbit'), 'https://github.com/me/orbit.git');
   fs.symlinkSync(path.join(home, 'Documents', 'work'), path.join(home, 'work'));   // ~/work -> ~/Documents/work
@@ -226,7 +229,7 @@ test('kosmos#9761 review 2: a name in another script is matched, and is not refu
   assert.equal((await projectfind.find('луна', { roots: [{ dir: root, maxDepth: 2 }], platform: 'linux', home: HOME })).candidates.length, 1, 'a part of it');
 });
 
-test('kosmos#9761 review 3: a .git or CLAUDE.md inside the folder that is a link into Documents or iCloud Drive is not followed', async () => {
+test('kosmos#9761 review 3: a .git or CLAUDE.md inside the folder that is a link into Documents or iCloud Drive is not followed', { skip: SKIP_MAC_RULE }, async () => {
   const home = scratch('machome4');
   const stash = path.join(home, 'Documents', 'repos', 'nova.git');
   write(path.join(stash, 'config'), '[remote "origin"]\n\turl = https://github.com/me/nova.git\n');
@@ -242,6 +245,16 @@ test('kosmos#9761 review 3: a .git or CLAUDE.md inside the folder that is a link
   const linux = (await projectfind.find('nova', opts('linux'))).candidates[0];
   assert.equal(linux.detected.git.repo, 'me/nova', 'CONTROL: off a Mac the link is followed');
   assert.deepEqual(linux.detected.agentSetup, ['CLAUDE.md']);
+  // A worktree whose main repository is outside, but whose config is a link into Documents (kosmos#9761 review 4).
+  const mainGit = path.join(home, 'work', 'quasar-main', '.git');
+  fs.mkdirSync(path.join(mainGit, 'worktrees', 'f'), { recursive: true });
+  write(path.join(home, 'Documents', 'quasar.config'), '[remote "origin"]\n\turl = https://github.com/me/quasar.git\n');
+  fs.symlinkSync(path.join(home, 'Documents', 'quasar.config'), path.join(mainGit, 'config'));
+  write(path.join(mainGit, 'worktrees', 'f', 'commondir'), '../..\n');
+  write(path.join(home, 'work', 'quasar-f', '.git'), `gitdir: ${path.join(mainGit, 'worktrees', 'f')}\n`);
+  const at = async (pf) => (await projectfind.find('quasar-f', opts(pf))).candidates.find((c) => c.dir === path.join(home, 'work', 'quasar-f'));
+  assert.deepEqual((await at('darwin')).detected.git, { remote: null, repo: null, notRead: true }, 'a linked config behind commondir was read');
+  assert.equal((await at('linux')).detected.git.repo, 'me/quasar', 'CONTROL: off a Mac it is read');
 });
 
 test('kosmos#9761 review 3: one folder reached under two spellings is one candidate, and keeps its Kosmos project', async () => {

@@ -8930,7 +8930,7 @@ cmd_project() {
       fi
       set -- "${_rmmw[0]}" "${_rmmw[1]}" ;;
     *)
-      _unknown_sub project "$sub" " | " list show who create pause test role remove-member
+      _unknown_sub project "$sub" " | " list show find who create pause test role remove-member
       exit 2 ;;
   esac
   if ! healthy; then

@@ -21002,7 +21002,7 @@ const server = http.createServer(async (req, res) => {
        Documents or Downloads, ~/Library or other drives (#2125). Refused, as GET /api/find is, to other sites, sibling
        boards and remote sessions. A caller held to its own token is named or refused; it is told no folder that is, or
        is inside, a Kosmos project it is not on, whichever source found it, and nothing from Claude's own records (the
-       setup guide's sandbox may not read them, review 1). */
+       setup guide's sandbox may not read them, kosmos#9761 review 1). */
     const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can search it' : null)
       || (isRemoteRequest(req) ? 'searching this computer is done at the computer itself, not from a remote session' : null);
     if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
@@ -21015,7 +21015,7 @@ const server = http.createServer(async (req, res) => {
     let all;
     try { all = projects.readAll(); } catch { fail(503, 'Kosmos could not read its list of projects just now, so it did not look. Try again in a moment.'); return; }
     const mine = tokenOnly ? all.filter((p) => tokenOnlyOnProject(p, tokenOnly)) : all;
-    /* Review 3: also Kosmos's own data folder and every created agent's folder (their Files and Inbox), as replyfile's
+    /* kosmos#9761 review 3: also Kosmos's own data folder and every created agent's folder (their Files and Inbox), as replyfile's
        keptRoots treats them, which GET /api/find never shows such a caller either. A connected agent's folder outside
        the workers root is its person's own work, and stays findable. */
     const kosmosOwn = () => { try { return [require('./engine/store').ROOT, require('./engine/create').workersDir()]; } catch { return []; } };

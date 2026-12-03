@@ -178,7 +178,7 @@ async function find(name, opts) {
   const key = (d) => (caseFold ? path.resolve(d).toLowerCase() : path.resolve(d));
   /* Folders the caller may not be told of (another agent's Kosmos projects, for a caller held to its own token): any
      candidate that is one, or is inside one, is left out whichever source found it. */
-  /* Each is compared by its spelling AND by where it really leads, so a link to it is hidden too (review 2). */
+  /* Each is compared by its spelling AND by where it really leads, so a link to it is hidden too (kosmos#9761 review 2). */
   const hidden = [];
   for (const d of (o.hide || [])) {
     if (typeof d !== 'string' || !d) continue;
@@ -194,15 +194,15 @@ async function find(name, opts) {
     if (!dir || typeof dir !== 'string' || isHidden(dir)) return;
     const place = placeOf(dir, prot);
     if (place && place.real && isHidden(place.real)) return;
-    /* One entry per folder by where it really leads (review 3): ~/work/x reached through a link and the real path a
+    /* One entry per folder by where it really leads (kosmos#9761 review 3): ~/work/x reached through a link and the real path a
        Kosmos project stores are one folder, not a project and a "make it a project" line. */
     const k = key(place && place.real ? place.real : dir);
     /* The folder's own name or the project's name counts most; a repository name alone (a worktree or a backup copy
        of the same repository is named otherwise) one less. The name is scored first, so a folder that cannot match is
-       never read past its `.git` (review 2: a full read of every walked folder spent the deadline on non-matches). */
+       never read past its `.git` (kosmos#9761 review 2: a full read of every walked folder spent the deadline on non-matches). */
     const own = Math.max(score(name, path.basename(dir)), extra && extra.name ? score(name, extra.name) : 0);
     /* Every path detect touches is checked first, by where it leads: a .git, CLAUDE.md or lockfile inside the folder
-       can itself be a link into Documents or iCloud Drive (review 3), and so can a gitdir or commondir it names. */
+       can itself be a link into Documents or iCloud Drive (kosmos#9761 review 3), and so can a gitdir or commondir it names. */
     const refuse = (p2) => leadsProtected(p2, prot);
     let notOpened = !!(place && place.protected);
     let git = null;
@@ -241,7 +241,7 @@ async function find(name, opts) {
   }
   // 3. A bounded walk.
   /* A root that is a link into a protected place, or under one, is dropped: discover.js follows a linked curated root
-     once, for the external-drive case, and this must not (review 2). */
+     once, for the external-drive case, and this must not (kosmos#9761 review 2). */
   const roots = (o.roots || []).filter((r) => { if (!r || !r.dir) return false; const pl = placeOf(r.dir, prot); return !!(pl && pl.real); });
   /* A long list of every walked folder says less than its summary. */
   const underHome = roots.filter((r) => r.dir.toLowerCase().startsWith(home.toLowerCase() + path.sep));
