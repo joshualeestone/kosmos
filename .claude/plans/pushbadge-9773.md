@@ -22,6 +22,21 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
 - **W FIXED:** the gates are read again when the count is in, so a person who switched notices off while it counted gets nothing (the caller is told it is settled). An ack for an event still counting waits for that event, so it never overtakes it.
 - **NITs FIXED:** a throw in the delayed send now tells `onResult(false)`, and the joined comment is split back onto two lines. **NOT CHANGED:** the number lives only in memory, so a board restart sends the current number once (including 0); that is harmless and silent.
 
+## Review 2 (opus): 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 5 NITs
+- **W FIXED:** a number waiting for the 10 s window could go while an event counted, or after an event whose count came back empty. Now an event that begins clears any waiting number (not only one whose count came in).
+- **W FIXED:** a number a guard dropped (an event counting, or just happened) was gone for good if nothing read the board again. Now the board counts again once the event has settled, a fresh build begun after it, and that number goes through the same rules.
+- **W FIXED:** a clock stepped back held the event time in the future, which silenced badge-only pushes for the size of the step. Now an event time more than the settle time ahead is brought back to now, and so is the remembered refusal.
+- **CONVENTION FIXED:** a comment said the payload was built at once while it was built after the count. It is now built at once (its `at` and fields are the event's), and only the number and the re-read credential are added later.
+- **NITs FIXED:**
+  - `server.js` stamps a build's start with phonenotify's clock, `now()`, so the two compare.
+  - The builder is handed over only by the two routes that count, not by every request.
+  - The in-flight count cannot go below 0.
+- **NITs NOT CHANGED:**
+  - `happened()` still returns true, and logs "sent", before a delayed send. The caller is told the result through `onResult`.
+  - The build's start, not its capture's, is what is compared. A slow capture joined more than 2 s after an event could still carry an older number, until the next build.
+  - An older coordinator answers 404 to `/v1/mac/badge`, which the board logs at most once per 10 s per change, until the relay half is deployed.
+- **Also removed:** a guard in the timer that repeated what clearing on event start already does. Mutation showed it could never decide anything.
+
 ## Rejected
 - **Sending the event at once and following with a badge-only push.** That is two pushes per event, and the second at Apple's low priority, which Apple may hold.
 - **A remembered number.** Review 1 of #9745 caught exactly that: one too low.
@@ -38,4 +53,5 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
 - `engine.phonenotify-badge-9773.test.js` (8): no source; the count asked for after the event; 0; bad values and a throwing source; a source that never answers; count down with the 10 s window and the newest winning; a change back inside the window; the gates. Mutations killed: number dropped, an event's number not counted as sent, the window removed, the gate removed.
 - `server.phonenotify-badge-9773.test.js` (1, the real board): a status read sends the board's number; an event's push carries the number after it, with a control that the event moved it by one. Mutations killed: no badgeNow in the build, no builder handed over.
 - Review 1 added 6 arms: an event's own build sends nothing alone; an older build is not sent after an event (control: a later one is); an untaken number is resent (control: a taken one is not); the gates read again; an ack waits for its event; a waiting number dropped by a newer event. Mutations killed for each: the counting guard, the settle rule, the done restore, the second gate read, the ack wait, the pending drop.
-- Every test that injects a phonenotify sender: 137 of 137 pass.
+- Review 2 added 3 arms: a waiting number during and after an event; a dropped number counted again after the event settles; a clock stepped back. Mutations killed: the clear on event start, the recount, the clock clamp.
+- Every test that injects a phonenotify sender, plus #9745's server test: 146 of 146 pass.

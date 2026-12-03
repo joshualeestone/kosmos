@@ -1985,7 +1985,8 @@ const projects = require('./engine/projects');
 phonenotify.setProjectLevel((pid) => projects.notifyLevel(pid));
 /* kosmos#9773: the iPhone icon's number on every push, counted after the event the way the notice route counts it
    (#9745: one count at a time through noticeCounter, a capture begun after it was asked). buildStatusBody lives in the
-   request handler, so the handler hands it here on each request; before the first request a push goes with no number. */
+   request handler, so the two routes that count (/api/status, /api/phone/notice) hand it here; before the first of
+   those a push goes with no number. It reads nothing of the request. */
 let statusBuilder = null;
 phonenotify.setBadgeSource((eventAt) => {
   if (!statusBuilder) return null;
@@ -8668,7 +8669,6 @@ function switchRestartWhy(back) {
 function switchCanStart(back) { return !(back && back.cannotStart === true); }
 function switchNextStep(back, step) { return switchCanStart(back) ? ' ' + step : ''; }
 const server = http.createServer(async (req, res) => {
-  statusBuilder = buildStatusBody;   // kosmos#9773: the count a push carries (phonenotify's badge source above)
   gateLog(req);
   const pathname = pathOf(req);
   if (pathname !== null) watchSlowRequest(req, res, pathname);
@@ -9183,7 +9183,7 @@ const server = http.createServer(async (req, res) => {
      capture: the notice route asks for one begun after it was asked, never a capture already running from before the event)
      and adds the closing return. Throws as the route's build did; the route still catches. */
   async function buildStatusBody({ after = false } = {}) {
-      const began = Date.now();   // kosmos#9773 review 1: a number from a build begun before an event is not sent alone
+      const began = phonenotify.now();   // kosmos#9773 reviews 1 and 2: a number from a build begun before an event is not sent alone (phonenotify's clock)
       const snap = await snapshotUnheld({ after });   // #7693: this route's captures do not hold the board; kosmos#9745: `after`, a capture begun after this call
       // Attach what each agent says it is holding. Read here rather than in the
       // status engine, which derives state from tmux and transcripts; this is a
@@ -10059,6 +10059,7 @@ const server = http.createServer(async (req, res) => {
       const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can list its agents' : null);
       if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
     }
+    statusBuilder = buildStatusBody;   // kosmos#9773: the count a push carries (phonenotify's badge source); review 2: only the routes that count
     let body;
     try {
       body = (await buildStatusBody()).body;
@@ -10181,6 +10182,7 @@ const server = http.createServer(async (req, res) => {
      shown name, its picture's address when it has one, and the message's words, shortened. 404 when the id is not ours
      or its words are not here; the phone then shows the plain notification. */
   if (pathname === '/api/phone/notice' && req.method === 'GET') {
+    statusBuilder = buildStatusBody;   // kosmos#9773, as in the status route
     let noticeId = null;
     try { noticeId = new URL(req.url, ROUTING_BASE).searchParams.get('id'); } catch { noticeId = null; }
     /* kosmos#9745: the app icon's number rides every answer, words or none, so the phone sets it either way. Worked out

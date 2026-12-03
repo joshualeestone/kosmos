@@ -242,3 +242,57 @@ test('review 1: a number waiting to go alone is dropped when an event carries a 
   assert.deepEqual(sent.map((s) => [s.route, s.body.badge]), [['/v1/mac/badge', 5], ['/v1/mac/notify', 4]],
     'the older waiting number went after the event\'s newer one');
 });
+
+// ---- review 2 ----
+
+test('review 2: a number waiting for the window does not go while an event counts, nor after it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let answer;
+  pn.setBadgeSource(() => new Promise((r) => { answer = r; }));
+  now += 60 * 1000;
+  pn.badgeNow(5);
+  now += 1000;
+  pn.badgeNow(3);   // waits for the window
+  pn.happened(event(12));   // its count is in flight
+  now += pn.BADGE_EVERY_MS;
+  t.mock.timers.tick(pn.BADGE_EVERY_MS);
+  assert.deepEqual(sent.map((s) => s.route), ['/v1/mac/badge'], 'a number from before the event went while it counted');
+  answer(null);   // the event's count did not come in time: its push carries no number
+  await settle(); await settle();
+  assert.deepEqual(sent.map((s) => [s.route, s.body.badge]), [['/v1/mac/badge', 5], ['/v1/mac/notify', undefined]],
+    'the older number went after the event');
+});
+
+test('review 2: a number a guard dropped is counted again once the event has settled', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const asks = [];
+  pn.setBadgeSource((at) => { asks.push(at); return Promise.resolve(asks.length === 1 ? null : 3); });
+  now += 60 * 1000;
+  pn.happened(event(13));
+  await settle();
+  const t0 = now;
+  pn.badgeNow(3, t0 + 100);   // inside the settle time: dropped, and a fresh count is due
+  assert.equal(sent.filter((s) => s.route === '/v1/mac/badge').length, 0);
+  now = t0 + pn.BADGE_SETTLE_MS + 1;
+  t.mock.timers.tick(pn.BADGE_SETTLE_MS + 1);
+  await settle(); await settle();
+  assert.equal(asks.length, 2, 'nothing counted again after the event settled');
+  assert.ok(asks[1] >= t0 + pn.BADGE_SETTLE_MS, 'the second count was not begun after the settle time');
+  assert.deepEqual(sent.filter((s) => s.route === '/v1/mac/badge').map((s) => s.body.badge), [3], 'the dropped number was lost');
+});
+
+test('review 2: a clock stepped back does not silence the number for the size of the step', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let number = 4;
+  pn.setBadgeSource(() => Promise.resolve(number));
+  now += 60 * 1000;
+  pn.happened(event(14));
+  await settle();
+  now -= 60 * 60 * 1000;   // an hour back: the event now reads as an hour ahead
+  number = 2;
+  pn.badgeNow(2, now);   // treated as just after the event: counted again once settled, not held for the hour
+  now += pn.BADGE_SETTLE_MS + 1;
+  t.mock.timers.tick(pn.BADGE_SETTLE_MS + 2);
+  await settle(); await settle();
+  assert.deepEqual(sent.map((s) => [s.route, s.body.badge]).slice(-1), [['/v1/mac/badge', 2]], 'the step silenced it');
+});
