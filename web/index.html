@@ -7822,7 +7822,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
    focus keeps the bar's 2px ink ring below) and it is the owner's call, as with #4051's gold edge. */
 .rxn-reply:hover, .rxn-reply:focus-visible { color: var(--k-ink); border-color: var(--gold-bright); }
 /* #4631 and #5312: Copy message and Copy message id left the bar for the "..." menu (kosmos#7614). */
-#d-linklost { color: var(--label-2); }   /* #5333: a state that means "your messages will not be answered", not helper text */
+#d-linklost, #d-newconv { color: var(--label-2); }   /* #5333: a state that means "your messages will not be answered", not helper text */
 #d-replychan { color: var(--label-2); }   /* #5820: the agent's declared reply channel, with Clear */
 #d-replychan-clear { margin-left: .4em; }
 #d-tokenguard { color: var(--label-2); }   /* #5668: the agent's token protection is not complete, or its shell may not run */
@@ -13224,7 +13224,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
    accessibility tree, so a screen reader may miss the first follow-up written into it. Empty, it is visually hidden
    OUT OF FLOW instead (review 1: its parent .dtext is a flex column with a gap, and any in-flow item, even at zero
    height, is charged that gap, 4px on a sideways phone DM). Written into, it is an ordinary line again. */
-#d-linklost-msg:empty { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0;
+#d-linklost-msg:empty, #d-newconv-msg:empty { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0;
                         overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* #5977 (Mona Lisa's review): first run's Qwen row reads as available (it is, in Settings), not as Coming soon;
    on Windows, where it is not offered yet, it takes the Coming soon look again. */
@@ -13988,6 +13988,12 @@ window.kosmosMeasureScrollbarWidth();
       <!-- #5333 round 9: the restart's follow-up ("Restarted. Waking them...", or where the handoff is) lands here, OUTSIDE
            #d-linklost, which hides the moment the restart works. Cleared on every open, as d-restart-msg is. -->
       <div class="fmsg" id="d-linklost-msg" role="status" aria-live="polite"></div>
+      <!-- kosmos#9817: a Meta Muse agent whose conversation Meta will not continue (card.conversationRefused) cannot answer
+           in it, whatever is sent. One sentence and the one remedy: the shared restart confirm, asked to begin a new
+           conversation; the earlier one is kept aside. Shown ONLY while the card says so. -->
+      <p class="fhint detail-linklost" id="d-newconv" hidden><span id="d-newconv-text"></span>
+        <button type="button" class="btn" id="d-newconv-go" data-restart-agent="" data-restart-new-conversation="1" data-restart-note="d-newconv-msg">Start a new conversation</button></p>
+      <div class="fmsg" id="d-newconv-msg" role="status" aria-live="polite"></div>
       <!-- #5668: a token-only agent whose last guard run was not whole (with the reason), or whose denied paths are past
            what the sandbox is known to take (its commands may stop running). Shown only then; a guarded agent shows nothing. -->
       <p class="fhint detail-tokenguard" id="d-tokenguard" hidden></p>
@@ -48952,6 +48958,21 @@ function paintDetailState(card) {
       if (b && b.dataset.restartAgent !== a.sessionName) b.dataset.restartAgent = a.sessionName;
     }
   }
+  /* kosmos#9817: Meta will not continue this Muse agent's conversation (the card's own field, never a sentence read).
+     Written only when it changes (this runs every poll). */
+  const newConv = document.getElementById('d-newconv');
+  if (newConv) {
+    const on = card.conversationRefused === true && a.state === 'blocked';
+    if (newConv.hidden === on) newConv.hidden = !on;
+    if (on) {
+      const words = a.name + ' cannot go on with its conversation: Meta will not continue one that began under a different'
+        + ' Muse sign-in. Start a new conversation to get ' + a.name + ' answering again. The earlier one is kept aside, not deleted.';
+      const t = document.getElementById('d-newconv-text');
+      if (t && t.textContent !== words) t.textContent = words;
+      const b = document.getElementById('d-newconv-go');
+      if (b && b.dataset.restartAgent !== a.sessionName) b.dataset.restartAgent = a.sessionName;
+    }
+  }
   /* #5668: the token-only guard's last run (card.tokenGuard, from the record every run writes). Written only when it
      changes (this runs every poll). The words are built here, not in a helper, because page tests lift this function. */
   const tg = document.getElementById('d-tokenguard');
@@ -54114,6 +54135,7 @@ async function loadRemoval(sessionName, { fromPoll = false } = {}) {
   if (!fromPoll) {
     document.getElementById('d-restart-msg').textContent = '';
     { const lm = document.getElementById('d-linklost-msg'); if (lm) lm.textContent = ''; }   // #5333 round 9
+    { const nm = document.getElementById('d-newconv-msg'); if (nm) nm.textContent = ''; }    // kosmos#9817
     rstBtn.disabled = false;
     /* The same name detailNavNames paints (the mock's long form), not the
        bare verb: this reset used to put "Restart it" back after an open,
@@ -56519,6 +56541,9 @@ let RST_BUSY = false;
    engine offered to write one (canWriteJob). The next press of the same button is the person's "Set up and restart",
    and sends writeJob. A fresh open starts without it. */
 let RST_WRITE_JOB = false;
+/* kosmos#9817: this open is "Start a new conversation" for a Muse agent Meta will not continue; the press sends
+   newConversation, and no handoff is offered (the agent cannot run a turn to write one). */
+let RST_NEW_CONV = false;
 let RST_GO_LABEL = '';   // kosmos#8724: the Restart button's own label for this open, put back when the offer is withdrawn
 
 function openRestartModal(btn, name, opts) {
@@ -56532,10 +56557,15 @@ function openRestartModal(btn, name, opts) {
      before the in-flight cost. The list, the memory-consequence sentence, and the
      buttons are unchanged. */
   const savedCtx = !!(opts && opts.saved);
-  document.getElementById('rst-title').textContent = savedCtx
+  const newConv = !!(opts && opts.newConversation);   // kosmos#9817
+  document.getElementById('rst-title').textContent = newConv
+    ? ('Start a new conversation with ' + shown + '?')
+    : savedCtx
     ? ('Saved. Restart ' + shown + ' to use it now?')
     : ('Restart ' + shown + '?');
-  document.getElementById('rst-small').textContent = savedCtx && opts.lead
+  document.getElementById('rst-small').textContent = newConv
+    ? (shown + ' restarts on a new conversation and will not remember the earlier one. Its files and instructions stay as they are, and the earlier conversation is kept aside, not deleted. ' + cost.small)
+    : savedCtx && opts.lead
     ? (opts.lead + ' ' + cost.small)
     : cost.small;
   const ul = document.getElementById('rst-list');
@@ -56552,17 +56582,18 @@ function openRestartModal(btn, name, opts) {
   document.getElementById('rst-keep').hidden = false;
   RST_BUSY = false;   // #2831: a fresh open is never mid-restart
   RST_WRITE_JOB = false;   // kosmos#8724
+  RST_NEW_CONV = newConv;  // kosmos#9817
   const go = document.getElementById('rst-go');
   go.hidden = false;
   go.disabled = false;
-  go.textContent = 'Restart ' + shown;
+  go.textContent = newConv ? 'Start a new conversation' : 'Restart ' + shown;
   RST_GO_LABEL = go.textContent;   // kosmos#8724
   /* #3492: the third option shares this dialog's lifecycle, so it is un-hidden
      and re-enabled on every open exactly as rst-go is (a prior handoff-restart
      run may have disabled it). Its label is static (a phrase, not "Restart
      <name>"), so it is not rebuilt from `shown` here. */
   const hgo = document.getElementById('rst-handoff-go');
-  hgo.hidden = false;
+  hgo.hidden = newConv;   // kosmos#9817: an agent Meta will not continue cannot write a handoff
   hgo.disabled = false;
   RST_FOR = btn;
   RST_RETURN = btn;
@@ -56661,7 +56692,8 @@ document.addEventListener('click', (e) => {
   if (!btn) return;
   const name = btn.dataset.restartAgent;
   if (!name) return;
-  openRestartModal(btn, name);
+  // kosmos#9817: the same confirm, asked to begin a new Muse conversation.
+  openRestartModal(btn, name, btn.dataset.restartNewConversation ? { newConversation: true } : undefined);
 });
 
 /**
@@ -56889,13 +56921,13 @@ document.getElementById('rst-go').addEventListener('click', async () => {
   const holdMs = (typeof window.__kosmosRestartHoldMs === 'number' ? window.__kosmosRestartHoldMs : RESTART_HOLD_MS);
   // The confirm view, restored so the person can retry after a refusal or an error.
   /* kosmos#8724: while "Set up and restart" is offered the hand-off button stays aside, whichever way this returns. */
-  const restoreConfirm = () => { RST_BUSY = false; clearLoader(); showConfirm(true); go.textContent = wasGo; go.disabled = false; hgo.disabled = false; if (RST_WRITE_JOB) hgo.hidden = true; };
+  const restoreConfirm = () => { RST_BUSY = false; clearLoader(); showConfirm(true); go.textContent = wasGo; go.disabled = false; hgo.disabled = false; if (RST_WRITE_JOB || RST_NEW_CONV) hgo.hidden = true; };
   try {
     /* kosmos#8724: after the engine offered it, this press also writes the agent's launch job first. */
     /* offerJob: this dialog can act on the set-up offer, so the engine may make it (other callers never get it). */
     const res = await fetch('/api/agent/' + encodeURIComponent(name) + '/restart', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(RST_WRITE_JOB ? { writeJob: true } : { offerJob: true }),
+      body: JSON.stringify(RST_NEW_CONV ? { newConversation: true } : RST_WRITE_JOB ? { writeJob: true } : { offerJob: true }),   // newConversation: kosmos#9817
     });
     const out = await res.json().catch(() => null);
     /* 🛑 THE OUTCOME, NOT THE STATUS CODE. This asked only whether the response
@@ -58320,7 +58352,7 @@ document.getElementById('rail-agents-new').addEventListener('click', (e) => {
 /* kosmos#8303: My Agents' own controls. The + is the same New agent the board's button starts. */
 document.getElementById('my-agents-new').addEventListener('click', () => document.getElementById('new-agent').click());
 /* kosmos#9499: the rail's chevron. Nothing is remembered: an agent page always opens with its rail. */
-const DRAIL_NEEDS = ['d-start-wrap', 'd-reauth', 'd-linklost', 'd-tokenguard', 'd-said-box', 'd-instr-stale'];
+const DRAIL_NEEDS = ['d-start-wrap', 'd-reauth', 'd-linklost', 'd-newconv', 'd-tokenguard', 'd-said-box', 'd-instr-stale'];
 /* What the closed rail hides that a person may need: the chevron carries a dot for it, and its name says whose panel it is. */
 function drailSay() {
   const b = document.getElementById('d-rail-fold');
