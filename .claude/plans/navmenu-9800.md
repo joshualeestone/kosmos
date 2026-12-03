@@ -50,6 +50,12 @@ beats `left: 0; right: 0`, so the list shrinks to its content and centres.
   list, it keeps its own width.
 - **Control by hand:** the new check run against origin/main's web/index.html exits 1 with 32 problems (both edge
   rules at each width, theme and engine). On the branch it exits 0, with WebKit measuring the same as Chromium.
+- **`narrow` size end to end:** `/design-shots` ran nav-menu at `narrow` and `iphone15`, light and dark, at b0d337502b
+  (after the skip-rule changes): exit 0, 4 shots, 0 overflow, 0 errors. The first set (6ce69fed56) was approved by
+  Mona Lisa; the retake shows the same.
+- **CI-found, fixed:** the surface gate (#2518) matched the word "grid" in the new CSS comment against three checks;
+  all three pass on the branch, overridden per check in ebdce9c404. browser-checks-indexed.test.js needed the README
+  row (5f2e5b30b7); all 28 test files that read docs/browser-checks pass, 348/348.
 - **Fallback, measured:** with justify-self forced to normal, `left: auto` alone keeps the list at x 391 to 496 at
   520px in both engines; the old `left: 0` stretches it to 24 to 496.
 - **Existing burger checks:** all 10 render checks that open #burger pass on the branch, none skipped.
