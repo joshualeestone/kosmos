@@ -8,11 +8,21 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  *   node --test web.autobalance-quiet-9795.test.js
  */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+/* The board's LAST is a real card (fixture-discipline): sandbox the roots before requiring the fleet. */
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'autobalance-9795-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
+const fleet = require('./test-support/fleet');
+const BOARD = fleet.install([fleet.agent('echo', { displayName: 'Echo' })]);
+test.after(() => { try { BOARD.restore(); } catch { /* best effort */ } fs.rmSync(SANDBOX, { recursive: true, force: true }); });
 
 const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 function lift(name) {
@@ -29,7 +39,7 @@ function paint(ab) {
   const el = () => ({ innerHTML: '', hidden: false });
   const els = { 'ab-row': el(), 'ab-lines': el(), 'ab-recent': el() };
   const ctx = { document: { getElementById: (id) => els[id] || null }, paintSwitch: () => {}, acctPrimaryName: (a) => a.label,
-    LAST: [{ sessionName: 'echo', name: 'Echo' }], AB: ab, LIST };
+    LAST: BOARD.agents, AB: ab, LIST };
   vm.createContext(ctx);
   vm.runInContext(SOURCE + '\npaintAutobalance(AB, LIST);', ctx);
   return { status: els['ab-lines'].innerHTML, recent: els['ab-recent'].innerHTML, hidden: els['ab-row'].hidden };
