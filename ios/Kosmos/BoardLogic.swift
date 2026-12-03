@@ -43,7 +43,7 @@ enum Board {
     /// The value when the person never set it. Both views that read the switch start from this one constant.
     static let showDiagnosticsDefault = false
     static let diagnosticsSwitchWord = "Show diagnostic messages"
-    static let diagnosticsFooter = "Shows a short note when the app does something by itself, such as closing a chat. It is for finding problems, and you can leave it off."
+    static let diagnosticsFooter = "Shows a short note on the Agents tab when the app closes a chat by itself. It is for finding problems, and you can leave it off."
     /// The word over a diagnostic note, so the sentence under it is not read as an error the person caused.
     static let diagnosticWord = "Diagnostic"
     /// How an open chat came to close, as the Agents tab sees it.
