@@ -255,7 +255,7 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
     ['a code check', { ...base, recheck: true }], ['a wait line', base, 'Working out the code'],
   ]) assert.equal(oneTapOf(d, wl), false, what + ' took the one-tap card');
   // Review 3: on a one-tap card any refusal that names a code is replaced, whether a tunnel tag or a sentence.
-  const ew = JS.match(/: oneTap && \((.+)\) \? '([^']+)'/);
+  const ew = JS.match(/: oneTap && \((.+)\) \? \(holdAllow\n\s*\? '([^']+)'\n\s*: '([^']+)'\)/);
   assert.ok(ew, 'the one-tap refusal arm moved; re-anchor');
   const namesCode = new Function('e', 'return ' + ew[1] + ';');
   assert.equal(namesCode({ because: 'code_changed' }), true);
@@ -264,10 +264,12 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
   assert.equal(namesCode({ because: 'Too many tries with a code. Wait a minute.', sheetRefused: false }), false);
   assert.equal(namesCode({ because: 'That request is no longer waiting, so nothing was allowed.' }), false, 'CONTROL: other refusals keep their words');
   // The page keeps the server's tag on the error (one place, the Allow's error branch).
-  assert.match(JS, /const sheetRefused = !!said && \(said\.code === 'allow_code_changed' \|\| said\.code === 'allow_no_code'\);/);
+  assert.match(JS, /const sheetRefused = !!said && said\.code === 'allow_code_changed';\n\s*const sheetStale = sheetRefused \|\| \(!!said && said\.code === 'allow_no_code'\);/);
   // Review 5: and the error state carries it, and the list is read again after one.
-  assert.match(JS, /ASK\.done\[id\] = \{ state: 'error',[^\n]*, sheetRefused \};\n\s*if \(\(tag \|\| sheetRefused\) && typeof pollAsk === 'function'\) pollAsk\(\);/);
+  assert.match(JS, /ASK\.done\[id\] = \{ state: 'error',[^\n]*, sheetRefused \};\n\s*if \(\(tag \|\| sheetStale\) && typeof pollAsk === 'function'\) pollAsk\(\);/);
   assert.doesNotMatch(ew[2], /code/i);
+  assert.doesNotMatch(ew[3], /code/i);
+  assert.doesNotMatch(ew[2], /press Allow/, 'review 6: Allow is held, so the words do not ask for it');
   // Review 1: the words are fixed, never the device's own name.
   const tk = JS.match(/const tapKind = (.+);\n/);
   assert.ok(tk, 'tapKind moved; re-anchor');

@@ -18,8 +18,8 @@ is NOT built. Design: kosmos#9731 comment 7368811835.
 - engine/remote.js pendingDevices: `phone_confirmed`, a JSON true on a phone or browser row only; cleared for a cloud
   row and a minted computer: row.
 - web/index.html askRows render: `oneTap`; the sentence; no askcodebig; no code in Allow's spoken name;
-- A refusal on a one-tap card (a tunnel code_* tag, or the remote Allow's allow_code_changed / allow_no_code by
-  tag) reads "This request changed. Look at it again, then press Allow if it is yours.", and the list is read again.
+- A refusal on a one-tap card (a tunnel code_* tag, or the remote Allow's allow_code_changed by tag) reads "This request changed. Look at it again, then press Allow if it is yours.", and the list is read again (on any card: deliberate, the row has changed).
+  Review 6: allow_no_code keeps the server's own code-free words; while Allow is held the sentence does not ask for it.
 - Writer: kosmos-relay phoneok-9731 (Kosmos+ records it at signin/second and on a phone enrolment; the tunnel carries
   it into pending.json). Until that ships, nothing here changes on screen.
 
