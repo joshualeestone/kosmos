@@ -164,6 +164,7 @@ async function open(browser, BASE, answer, listExtra) {
         chk(/^Removed\. Kosmos\+ was not asked to take it off your other computers, so remove it on each of them too\.$/.test(said), 'unasked: says Kosmos+ was not asked (its sign-in did end: signed_out true)', JSON.stringify(said));
       } else if (key === 'everywhere') {
         chk(!!all && yesText === 'Remove here', 'everywhere: the confirm offers Remove here and Remove from every computer', JSON.stringify({ all: !!all, yesText }));
+        chk(/Remove here takes it off this computer only/.test((await page.textContent('#plus-devlist .confirm')) || ''), 'everywhere: the confirm says what each one does');
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'device-remove-9731-confirm.png') }); }
         if (all) await all.click();
         await page.waitForFunction(() => document.getElementById('plus-devmsg').textContent.trim().length > 0, null, { timeout: 5000 }).catch(() => {});
@@ -178,14 +179,17 @@ async function open(browser, BASE, answer, listExtra) {
           notlisted: removedWords({ removed: false, everywhere_asked: true, signed_out: true, local_cutoff: true }),
           owed: removedWords({ removed: true, everywhere_asked: true, signed_out: false, local_cutoff: true }),
           notlistedNocut: removedWords({ removed: false, everywhere_asked: true, signed_out: true, local_cutoff: false }),
+          notlistedOwed: removedWords({ removed: false, everywhere_asked: true, signed_out: false, local_cutoff: true }),
         }));
         chk(/could not record the end of its current sign-in/.test(w.nocut), 'everywhere: a cutoff not recorded is still said', JSON.stringify(w.nocut));
         chk(/^It was not on this computer's list\. Your other computers take it off their lists, each/.test(w.notlisted), 'everywhere: not on this list, so no "too"', JSON.stringify(w.notlisted));
+        chk(!/keeps asking/.test(w.notlistedOwed) && /remove it on each of your other computers/.test(w.notlistedOwed), 'everywhere: not on this list and not taken, no promise of retries', JSON.stringify(w.notlistedOwed));
         chk(!/could not record/.test(w.notlistedNocut), 'everywhere: no cutoff worry for a device that was not on this list', JSON.stringify(w.notlistedNocut));
         chk(/Kosmos\+ has not taken the request yet/.test(w.owed) && !/could not record/.test(w.owed), 'everywhere: not yet taken, said as owed', JSON.stringify(w.owed));
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'device-remove-9731-everywhere.png') }); }
       } else {
         chk(!all && yesText === 'Remove', 'control: without removes_everywhere, no second button and the confirm reads Remove', JSON.stringify({ all: !!all, yesText }));
+        chk(!/Remove here takes it off/.test((await page.textContent('#plus-devlist .confirm')) || ''), 'control: no two-choice sentence without the flag');
         const sent = page.waitForRequest((req) => /\/api\/remote\/devices\/remove$/.test(req.url()), { timeout: 5000 }).catch(() => null);
         await page.click('#plus-devlist [data-dev="removeyes"]');
         await sent;
