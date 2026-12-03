@@ -6109,9 +6109,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if let last = badgeSettingAnswer, ProcessInfo.processInfo.systemUptime - last.at < 300 { done(last.allowed); return }
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             /* kosmos#9827: Kosmos asks for notification permission now, and a person who says Don't Allow reads badgeSetting
-           .disabled. They refused notices, not the Dock count, which showed before Kosmos ever asked, so a refusal keeps it.
-           Badges turned off by name in System Settings, with notices allowed, still hide it. */
-        let allowed = settings.authorizationStatus == .denied || settings.badgeSetting != .disabled
+               .disabled. They refused notices, not the Dock count, which showed before Kosmos ever asked, so a refusal keeps
+               it. Badges turned off by name in System Settings, with notices allowed, still hide it. A denial with badges also
+               switched off reads the same as a plain denial (macOS reports .disabled for both), so it keeps the count too. */
+            let allowed = settings.authorizationStatus == .denied || settings.badgeSetting != .disabled
             DispatchQueue.main.async { badgeSettingAnswer = (allowed, ProcessInfo.processInfo.systemUptime) }
             done(allowed)
         }
