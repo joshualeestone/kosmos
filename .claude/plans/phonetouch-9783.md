@@ -35,10 +35,12 @@ phone that opens with a mouse now tests a narrow desktop window and can still pa
   `scrollWidth > innerWidth` sideways-scroll check could never fail. CDP touch switches the media queries at once,
   survives a reload, and turning it off restores the mouse.
 
-## Left out on purpose
-- `render-streak-6160.js` (5 arms): #9784 changes that file.
-- `render-newlook-4470.js` (1 arm): in Baron's 0.8.43 exception PR (bcphone2-0843) with the same line.
-- `render-dm-phone-718.js`: Baron's exception PR.
+## After Baron's #9784 and #9786 merged (rebased onto c9f6bbdf43)
+- `render-newlook-4470.js` narrow arm and `render-streak-6160.js` (its `open()` touch pages and the remote 390 arm)
+  had touch with `isMobile`; both move to `PHONE` (hasTouch only). newlook with hasTouch alone was measured green alone
+  2026-12-03 06:04 CST (0 FAIL lines, "[light 390] no sideways scroll" included), at 9b147684d9.
+- `render-dm-phone-718.js`: Baron's #9786, touch at phone width only, no isMobile; left as merged.
+- newlook's other isMobile contexts (:583, :610) and streak's 1024 tablet (:312) are #9787's to read.
 
 ## Verification
 Each changed check alone through `tools/browser-checks.sh` with `KOSMOS_BC_CI_ALLOWLIST`, via queued-heavy:

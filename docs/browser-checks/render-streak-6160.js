@@ -36,6 +36,7 @@
 
 const { chromium } = require('playwright');
 const path = require('node:path');
+const { PHONE } = require('./lib-phone.js');   // kosmos#9783
 
 const URL = process.env.KOSMOS_URL || 'http://127.0.0.1:17372';
 /* #6188: first run is over for this check. The welcome overlay opens on its own after load, and the Escape below
@@ -64,7 +65,7 @@ async function open(b, answer, opts = {}) {
   // `b` is the browser, or (kosmos#6397) a context made with its own options; a context's newPage takes none.
   const vp = opts.viewport || { width: 1400, height: 800 };
   const pg = typeof b.newContext === 'function'
-    ? await b.newPage({ viewport: vp, hasTouch: Boolean(opts.touch), isMobile: Boolean(opts.touch) })
+    ? await b.newPage({ viewport: vp, ...(opts.touch ? PHONE : {}) })   // kosmos#9783: hasTouch only; isMobile widens innerWidth (g.vw)
     : await b.newPage().then(async (p) => { await p.setViewportSize(vp); return p; });
   const errs = [], posts = [];
   pg.on('pageerror', (e) => errs.push(e.message));
@@ -410,7 +411,7 @@ const read = (pg) => pg.evaluate(() => {
     // kremote is in place before the answer is painted, as on a remote board (kosmos#6397 decides pill or notice then).
     // kosmos#9608 part 2b: a phone is narrow AND touch, so the 390 arm is a touch device (a narrow mouse window keeps the mark).
     const phone = vp.width <= 600;
-    const ctx = await b.newContext({ viewport: vp, hasTouch: phone, isMobile: phone });
+    const ctx = await b.newContext({ viewport: vp, ...(phone ? PHONE : {}) });   // kosmos#9783: hasTouch only
     await ctx.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('kremote')); });
     const { pg } = await open(ctx, () => ({ count: 12, congrats: true }), { key: 'remote ' + vp.width, viewport: vp, markHidden: vp.width <= 600 });
     await pg.waitForTimeout(400);

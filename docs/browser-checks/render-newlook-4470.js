@@ -74,6 +74,7 @@ require('./lib-sandbox-home.js'); // #3675: never read the host computer's real 
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { PHONE } = require('./lib-phone.js');   // kosmos#9783
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-newlook-bc-'));
 const ROOTS = [SANDBOX];
@@ -758,9 +759,9 @@ const AGENTS_LOOK = `(() => {
     for (const [theme, width] of [['light', 1280], ['dark', 1280], ['light', 390]]) {
       const tag = `[${theme} ${width}]`;
       // kosmos#9608 part 2b: a phone is narrow AND touch, so the narrow arm is a touch device; 1280 stays a mouse.
-      // isMobile is kept on purpose: this exact line is the one measured green alone (phonetouch-9783, 2026-12-03),
-      // and hasTouch alone has not been measured on this check.
-      const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, ...(width <= 640 ? { hasTouch: true, isMobile: true } : {}) });
+      // kosmos#9783: hasTouch only, measured green alone 2026-12-03 06:04 CST. isMobile widens innerWidth to the content on
+      // Chromium, which made this arm's "no sideways scroll" (scrollWidth > innerWidth) unable to fail.
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const page = await ctx.newPage();
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
