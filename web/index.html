@@ -59410,7 +59410,7 @@ async function paintDevices() {
     out.push('<div class="devrow"><div class="devbody"><div class="devname">' + askEsc(name) + '</div><div class="devmeta">' + meta + '</div></div>' +
       '<div class="acts"><button class="btn" type="button" data-dev="remove" data-id="' + askEsc(d.device_id) + '"' + (confirming || ASK.removing ? ' disabled' : '') + '>' + (ASK.removing === d.device_id ? 'Removing' : 'Remove') + '</button></div>' +
       (confirming ? '<div class="confirm">Remove this ' + askEsc(name) + '? It stops right away. It can ask again by signing in.' +
-        (ASK.everywhere ? ' Remove here takes it off this computer only; Remove from every computer asks Kosmos+ to take it off all your computers.' : '') +
+        (ASK.everywhere ? ' Remove here takes it off this computer\'s list; Remove from every computer asks Kosmos+ to take it off the lists of all your computers.' : '') +
         '<div class="acts"><button class="btn" type="button" data-dev="removeyes" data-id="' + askEsc(d.device_id) + '">' + (ASK.everywhere ? 'Remove here' : 'Remove') + '</button>' +
         // kosmos#9731: offered only when this Kosmos+ takes it (the list says removes_everywhere).
         (ASK.everywhere ? '<button class="btn" type="button" data-dev="removeall" data-id="' + askEsc(d.device_id) + '">Remove from every computer</button>' : '') +
@@ -59464,7 +59464,7 @@ function removedWords(said) {
       ? ' Your other computers take it off their lists' + too + ', each the next time it checks in with Kosmos+ (one that is off, when it is next on).'
       : ' Kosmos+ has not taken the request yet, so it still opens your other computers for now.' + (s.removed === false
         ? ' If it is still there later, remove it on each of your other computers.'   // kosmos#9767: retry not confirmed for this case
-        : ' This computer keeps asking while it is on, and your other computers take it off once Kosmos+ has it.'))];
+        : ' This computer keeps asking while Remote access is on here, and your other computers take it off once Kosmos+ has it.'))];
     if (s.removed !== false && s.local_cutoff !== true) out.push('This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.');
     return out.join(' ');
   }
