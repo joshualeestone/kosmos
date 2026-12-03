@@ -47504,9 +47504,7 @@ async function paintTalk(sessionName, agentName) {
   if (dmRec && (dmRec.dmUnread > 0 || (dmRec.openAckDue === true && !dmHidden))) {
     if (dmRec.dmUnread > 0) unreadEdgeBacklog('dm:' + sessionName, dmRec.dmUnread);   // #3743: these arrive with the edge
     dmRec.dmUnread = 0;
-    /* kosmos#9827: the server clears this count too (markDmSeen, hidden or not), so the Mac notice's record follows it;
-       otherwise the next message, read as the same count, would never be a rise while the window stays here. */
-    try { if (MAC_NOTICE.seen instanceof Map && MAC_NOTICE.seen.has(sessionName)) MAC_NOTICE.seen.set(sessionName, 0); } catch { /* no record yet */ }
+    if (typeof MAC_NOTICE === 'object' && MAC_NOTICE.seen instanceof Map && MAC_NOTICE.seen.has(sessionName)) MAC_NOTICE.seen.set(sessionName, 0);   // #9827: the notice record clears too
     if (!dmHidden) dmRec.openAckDue = false;
     fetch('/api/agent/' + encodeURIComponent(sessionName) + '/seen' + (dmHidden ? '?hidden=1' : ''), { method: 'POST' })
       .then((r) => r.text())
