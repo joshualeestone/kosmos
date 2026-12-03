@@ -15,8 +15,9 @@ own process, possibly in parallel shards, competing for the same records.
 ## Change
 
 - **Cursor arm (#9397):** usage.js reads every id through `projects.exactOpenedStatAsync` (looked up at call time).
-  The test replaces it for that arm with one that returns the real stat, a shared number `ino` (4242) and the file's
-  real exact id. A real replacement (rename over, same size, seam and mtime) then has the same number id and a
+  The test WRAPS it for that arm: it calls the real function (on Windows that still sets the exact id and volume on
+  the real Stats object, and the arm checks that id against a BigInt stat), sets the same two values itself elsewhere,
+  and then overrides only the number `ino` with a shared value (4242). A real replacement (rename over, same size, seam and mtime) then has the same number id and a
   different exact id: the Windows shape. A control asserts that the cursor read the injected stat.
 - **Undo arm (#9435):** `credentialVerdict` reads the protected file's id with one `fs.statSync(f, { bigint: true })`.
   For that arm the read of the protected file returns id 2^60; the candidate's stat carries 2^60 + 1. As numbers both
@@ -39,7 +40,9 @@ own process, possibly in parallel shards, competing for the same records.
 
 ## Weakest premise
 
-That an injected stat proves what the real collision did. It does for these two arms: both decide on (number id,
+The Windows branch of the cursor wrapper (the real function's exact id checked against a BigInt stat) has not run
+here: this Mac takes the other branch. The Windows CI shards run it. And: that an injected stat proves what the real
+collision did. It does for these two arms: both decide on (number id,
 exact id), and the injection gives exactly that pair. The search's other property, that the ids came from a real
 disk, is kept by bigint-ino.win32-7229. That file can still fail the same way on a starved runner. It now has the
 disk to itself instead of competing with two other searches, but that improvement is reasoned, not measured: there
