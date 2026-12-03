@@ -31,18 +31,47 @@ const AGENT_FILES = Object.freeze([
 ]);
 
 /* `refuse(path)` names places this must not open; every path is asked about before it is touched. */
-/* A path a git file's CONTENTS name (a worktree's gitdir, its commondir) is never followed to another computer: a
-   share (\\host\share, //host/share, \\?\UNC\...) or a namespace that cannot be placed. Following it would reach
-   that host over SMB, the contact #7331 refuses before a project is made, here named by a file in the folder
-   (kosmos#9761 review 9). Spelling only (engine/winpath.js classify), so the check itself touches nothing. */
-const offMachine = (s) => { const k = require('./winpath').classify(String(s)).kind; return k === 'share' || k === 'unplaceable' || k === 'no-file-namespace'; };
-/* A link whose target is spelled as another computer (a Windows file link to \\host\share\x, as a CLAUDE.md, a
-   lockfile or the .git itself) is not followed either: stat would follow it there (kosmos#9761 review 10). Read by
-   lstat and readlink, which touch only the link. */
-function linkLeadsOffMachine(p) {
-  try { return fs.lstatSync(p).isSymbolicLink() && offMachine(fs.readlinkSync(p)); } catch { return false; }
+/* No path a folder's files lead to is followed to another computer (kosmos#9761 reviews 9, 10, 11): a share
+   (\\host\share, //host/share, \\?\UNC\...), a namespace that cannot be placed, or a network automount on a Mac or
+   Linux (/net/<host>, /Network/Servers/<host>, as engine/fileprint.js reads them). Following one reaches that host
+   (over SMB, an NTLM handshake on Windows), the contact #7331 refuses before a project is made; here it would be
+   named by a file in the folder, a gitdir or commondir it writes, or a link, or a chain of links. The spelling is
+   classified, and the path walked one component at a time with each link's own text checked BEFORE it is followed
+   (lstat and readlink only), so the check itself never leaves this computer. */
+const NET_MOUNT = /^\/(?:net|network\/servers)(?:\/|$)/i;
+const offMachine = (s) => {
+  const t = String(s);
+  if (NET_MOUNT.test(t.replace(/\\/g, '/'))) return true;
+  const k = require('./winpath').classify(t).kind;
+  return k === 'share' || k === 'unplaceable' || k === 'no-file-namespace';
+};
+function leadsOffMachine(p) {
+  if (offMachine(p)) return true;
+  let full = path.resolve(String(p));
+  let root = path.parse(full).root;
+  let parts = path.relative(root, full).split(path.sep).filter(Boolean);
+  let done = root, hops = 0;
+  for (let i = 0; i < parts.length; i += 1) {
+    const next = path.join(done, parts[i]);
+    if (offMachine(next)) return true;
+    let st;
+    try { st = fs.lstatSync(next); } catch { return false; }   // a missing component leads nowhere
+    if (st.isSymbolicLink()) {
+      if (++hops > 40) return true;   // a loop of links: do not chase it
+      let to;
+      try { to = fs.readlinkSync(next); } catch { return false; }
+      if (offMachine(to)) return true;
+      full = path.resolve(done, to, ...parts.slice(i + 1));
+      root = path.parse(full).root;
+      parts = path.relative(root, full).split(path.sep).filter(Boolean);
+      done = root; i = -1;
+      continue;
+    }
+    done = next;
+  }
+  return false;
 }
-function exists(p) { if (linkLeadsOffMachine(p)) return false; try { fs.statSync(p); return true; } catch { return false; } }
+function exists(p) { if (leadsOffMachine(p)) return false; try { fs.statSync(p); return true; } catch { return false; } }
 const okTo = (refuse, p) => !refuse(p);
 
 /* The folder's git directory: `.git` is a directory in a normal clone, and a file ("gitdir: <path>") in a worktree or
@@ -51,31 +80,32 @@ function gitDir(dir, refuse) {
   const dot = path.join(dir, '.git');
   if (!okTo(refuse, dot)) return { refused: true };
   let st;
-  if (linkLeadsOffMachine(dot)) return { refused: true };
+  if (leadsOffMachine(dot)) return { refused: true };
   try { st = fs.statSync(dot); } catch { return null; }
   if (st.isDirectory()) return dot;
   if (!st.isFile()) return null;
   let text;
   try { text = fs.readFileSync(dot, 'utf8').slice(0, 4096); } catch { return null; }
   const m = /^gitdir:\s*(.+?)\s*$/m.exec(text);
-  if (m && offMachine(m[1])) return { refused: true };
-  return m ? path.resolve(dir, m[1]) : null;
+  if (!m) return null;
+  const gd = path.resolve(dir, m[1]);
+  return (offMachine(m[1]) || leadsOffMachine(gd)) ? { refused: true } : gd;
 }
 
 /* A worktree's own gitdir holds no config: `commondir` points at the main repository's, which does. Null when that is
    a place the caller may not open. */
 function configFile(gd, refuse) {
   const own = path.join(gd, 'config');
-  if (!okTo(refuse, own)) return null;
+  if (!okTo(refuse, own) || leadsOffMachine(own)) return null;
   if (exists(own)) return own;
   if (!okTo(refuse, path.join(gd, 'commondir'))) return null;
   try {
     const common = fs.readFileSync(path.join(gd, 'commondir'), 'utf8').trim();
-    if (common && offMachine(common)) return null;
+    if (common && (offMachine(common) || leadsOffMachine(path.resolve(gd, common)))) return null;
     if (common) {
       const at = path.resolve(gd, common);
       // The file opened is asked about too: the main repository's config can itself be a link into Documents.
-      return refuse(at) || refuse(path.join(at, 'config')) ? null : path.join(at, 'config');
+      return refuse(at) || refuse(path.join(at, 'config')) || leadsOffMachine(path.join(at, 'config')) ? null : path.join(at, 'config');
     }
   } catch { /* none */ }
   return own;
@@ -91,7 +121,10 @@ function safeRemote(url) {
      read by agents too, and such characters can carry text a person never sees (review 10). */
   let s = String(url || '').replace(/\p{Cc}/gu, ' ').replace(/[\p{Cf}\p{Cs}]/gu, '').trim().slice(0, 300);
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = s.split(/\s/)[0].replace(/[?#].*$/, '');
-  else if (/^[^@/\s]+@[^:/\s]+:/.test(s)) s = s.split(/\s/)[0];   // user@host:path; a local path may hold a space
+  else if (/^[^@/\s]+@[^:/\s]+:/.test(s)) s = s.split(/\s/)[0];   // user@host:path
+  // Anything else (a local path, ext::, plain words) is shown only when it holds no space: a path with one is said
+  // to be a path, never printed, so a folder's own config cannot put a sentence in Kosmos's voice (review 11).
+  else if (/\s/.test(s)) s = 'a folder on this computer';
   // Greedy to the LAST @ before the first /, as git reads userinfo: a password with an @ in it is removed whole.
   return s.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/]*@/i, '$1');
 }
@@ -188,4 +221,4 @@ function describe(d) {
   return parts.length ? parts.join('; ') : 'no git, package manager or agent setup found';
 }
 
-module.exports = { detect, gitOf, describe, repoOf, safeRemote, linkLeadsOffMachine, PACKAGE_FILES, AGENT_FILES };
+module.exports = { detect, gitOf, describe, repoOf, safeRemote, leadsOffMachine, PACKAGE_FILES, AGENT_FILES };
