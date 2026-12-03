@@ -4277,7 +4277,7 @@ test('kosmos#9765: an owner\'s post while the remove\'s check is out is held, th
   assert.deepStrictEqual(openedTexts(seat, from, { 1: st.keys[1] }, room), ['later']);
 });
 
-test('kosmos#9765: a check that comes back without moving the room keeps the post held; the pass that moves it sends it', async (t) => {
+test('kosmos#9765: a check that comes back without moving the room keeps the post held; a send after the room moves flushes it, in order', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
   const id = 'proj-9765-norot';
   const { seat, room, revoke } = await pinnedRoom(id, 'on', 2);

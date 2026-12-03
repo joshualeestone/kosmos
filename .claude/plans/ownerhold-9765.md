@@ -32,7 +32,7 @@ covered: a removed member's posts to the owner wait for a check after the remove
   not happen (the computer still pinned) drops the hold it made (only that one). So does one whose record cannot be read afterwards: while it
   cannot, posts are held for that anyway; once it can, the computer is still pinned (it did not happen) or gone.
 - A guest remove made while the rooms record cannot be read still records its hold (fail closed); the next post
-  reads it. (ownRemove reads the record before it starts, so it never notes on an unreadable one.)
+  reads it. (ownRemove reads the record synchronously just before it notes, so it never notes on an unreadable one.)
 
 ## Not changed / not covered
 - The room's remove line ("New messages here are sealed with a new key they do not have"): now true for this
@@ -48,7 +48,11 @@ covered: a removed member's posts to the owner wait for a check after the remove
 - A guest's hold ends when its pin goes, which needs the coordinator to list the edge as not active (an edge missing
   from the list is not taken as revoked, as for #5191's inbound hold). If it ever left a revoked edge out, the owner's
   posts would be held and dropped each hour until it listed it.
-- The hour-drop note is the existing generic one; it does not say the room could not be checked.
+- The hour-drop note is the existing generic one; it does not say the room could not be checked. A trade-off: with
+  the coordinator unreachable for over an hour after a remove, the owner's posts are dropped where they used to go
+  under the old key.
+- A room moved by something other than afterRemove or ownRemove (another check, an inbound post's check) flushes the
+  held posts on the next send or the 60 s pass, not at once.
 - The window was never observed (four runs of the two-account proof). This closes it while the board keeps running,
   short of the two residuals above.
 
@@ -58,8 +62,7 @@ covered: a removed member's posts to the owner wait for a check after the remove
   pinned, keeps it held until they are dropped; a seat replaced keeps the hold; a failed check keeps it held; an edge not pinned holds nothing
   until a late hello pins it, then holds; a remove made while the links record is unreadable still holds. engine/fedseats.ownremove-7028.test.js: an own computer's remove holds then sends under the new key; a
   computer let back in before any post holds nothing; a remove that did not happen holds nothing; nor does one
-  whose record could not be read, once it can. engine/fedseats.test.js: a remove made while the record is unreadable
-  still holds. server.fedmembers-4649: the route passes the edge.
+  whose record could not be read, once it can. server.fedmembers-4649: the route passes the edge.
 - Mutants, all caught: no hold; release on "check returned"; no ownRemove hold; pinned test ignored; release on the
   epoch moving; pin time ignored; holds lost when the seat stops; a failed remove keeps its hold; an unreadable-after remove keeps its
   hold; noteKeyHold failing open on an unreadable record; an unseen hold forgotten; the hold noted after the link
