@@ -38,7 +38,9 @@ const BUILD_PLATFORMS = ['mac', 'windows', 'linux'];
 /** The notes a build of `version` for `platform` contains: every pool item not held, written at or before it, and
  *  for that platform (an untagged item is for all), oldest first (rank within a version). Only the fields a reader
  *  needs; nothing about status, shownIn or rank leaves.
- *  kosmos#9829 item 5: each note's version is the release that shipped it, as filedUnder says. */
+ *  kosmos#9829 item 5: each note's version is the release that shipped it, as filedUnder says. Two keys, on purpose:
+ *  WHETHER a build carries a note is decided by since (written at or before it); WHICH version it is filed and sorted
+ *  under is filedUnder's. */
 function notesFor(pool, version, platform) {
   if (!parseVersion(version)) throw new Error('not a version: ' + JSON.stringify(version));
   if (!BUILD_PLATFORMS.includes(platform)) throw new Error('not a build platform: ' + JSON.stringify(platform) + ' (' + BUILD_PLATFORMS.join(', ') + ')');
@@ -78,7 +80,8 @@ function filedUnder(pool, it, version, platform) {
      item counts as released on this platform only by its own platform's record; a Mac promote never makes a Windows
      build file a note under a release Windows never had. (notesFor keeps only since <= version, so since >= lastRaw
      already means the build is past the last release.) */
-  const windowsOnly = Array.isArray(it.platforms) && it.platforms.length > 0 && !it.platforms.includes('mac');
+  // The same rule as tools/whats-new-pool.js windowsOnly (review 6): tagged for Windows and not for the Mac.
+  const windowsOnly = Array.isArray(it.platforms) && it.platforms.includes('windows') && !it.platforms.includes('mac');
   const releasedHere = it.status === 'shown' && (key === 'windows' ? windowsOnly : !windowsOnly);
   /* Review 4: once the platform has stamps, every note the first stamp found older is marked, so a note with no stamp
      and not released here is in no release yet: the build's, whatever its since. Before any stamp, the last release. */
