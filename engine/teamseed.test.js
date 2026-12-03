@@ -17,8 +17,8 @@ function fixture() {
       key: 'marketing', kind: 'business', rank: 2, label: 'Marketing Team', blurb: 'b', purpose: 'Grow the business.', caution: 'The lead briefs the rest.',
       project: { name: 'Marketing', goal: 'g' },
       members: [
-        { slot: 'content', role: 'copy', title: 'Content Writer', name: 'Leo', reportsTo: 'lead', focus: [], avatar: { id: 'm-content', image: null } },
-        { slot: 'lead', role: 'cmo', title: 'Chief Marketing Officer', name: 'Maya', reportsTo: null, focus: [], avatar: { id: 'm-lead', image: 'web/avatars/teams/m-lead.webp' } },
+        { slot: 'content', role: 'copy', title: 'Content Writer', name: 'Leo', reportsTo: 'lead', focus: [], avatar: { id: 'm-content', image: null, presentation: 'man' } },
+        { slot: 'lead', role: 'cmo', title: 'Chief Marketing Officer', name: 'Maya', reportsTo: null, focus: [], avatar: { id: 'm-lead', image: 'web/avatars/teams/m-lead.webp', presentation: 'woman' } },
         { slot: 'social', role: 'social', title: 'Social Media Manager', name: 'Ana', reportsTo: 'lead', focus: [], avatar: { id: 'm-social' } },
       ],
     },
@@ -138,6 +138,8 @@ test('detail: lead first, suggested names, and whether a portrait ships', () => 
   assert.deepEqual(r.members.map((m) => m.slot), ['lead', 'content', 'social']);
   assert.deepEqual(r.members.map((m) => m.name), ['Maya', 'Leo', 'Ana']);
   assert.deepEqual(r.members.map((m) => m.portrait), [true, false, false]);
+  // kosmos#9794: the portrait's presentation rides along, null where the catalogue gives none.
+  assert.deepEqual(r.members.map((m) => m.presentation), ['woman', 'man', null]);
   assert.equal(teamseed.detail('nope', fixture()).ok, false);
 });
 
