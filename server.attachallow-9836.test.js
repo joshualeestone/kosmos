@@ -177,6 +177,11 @@ test('kosmos#9836: the refusal names a hand-over the person can open, or says pl
     const deep = await say(path.join(PROJ, 'a', 'b', 'c', 'd', 'deep.txt'));
     assert.match(deep, /where it is now, Kosmos does not list it for them, so its path would not help them\. Save a copy directly in your Files folder and tell them its name$/);
     assert.doesNotMatch(deep, /whose page lists it/, 'DANGEROUS: a file the page does not list was said to be listed');
+    /* A dot-name in Files attaches (allowedRoot takes Files' top level) but the list never shows it: a copy under the
+       same name would not be listed either, so the words ask for another name. */
+    const dot = await say(path.join(FILES, '.hidden-notes.txt'));
+    assert.match(dot, /its name keeps it off the list Kosmos shows them, wherever it is saved\. Save a copy in your Files folder under a plain name/);
+    assert.doesNotMatch(dot, /it is in your Files folder, which they can open/, 'DANGEROUS: a file the list hides was said to be openable from Files');
   } finally {
     for (const d of made) fs.rmSync(d, { recursive: true, force: true });
     clearLeo();
