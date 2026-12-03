@@ -149,6 +149,10 @@ class BoardAllowTest {
     @Test fun theSessionCookieIsTheGatesOwnLine() {
         val line = "__Host-kosmos_tunnel_session=abc123; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000"
         assertEquals(line, Board.sessionCookie(listOf("other=1; Path=/", line)))
+        assertEquals("rebuilt: nothing else of the header reaches the WebView",
+            "__Host-kosmos_tunnel_session=abc; HttpOnly; Secure; SameSite=Lax; Path=/",
+            Board.sessionCookie(listOf("__Host-kosmos_tunnel_session=abc; Domain=evil.example.com; Path=/x")))
+        assertNull("a value that is not a plain token", Board.sessionCookie(listOf("__Host-kosmos_tunnel_session=a b\"c; Path=/")))
         assertNull("an ended session is not handed on", Board.sessionCookie(listOf("__Host-kosmos_tunnel_session=; HttpOnly; Secure; Max-Age=0")))
         assertNull("a lookalike name", Board.sessionCookie(listOf("__Host-kosmos_tunnel_session_other=x; Path=/")))
         assertNull(Board.sessionCookie(emptyList()))
@@ -348,7 +352,32 @@ class BoardAllowTest {
         assertFalse("a skipped computer's late code never shows", l.state.value.code == "LATE")
     }
 
-    @Test fun skipBeforeTheAskStartsStillSkips() = runBlocking {
+    @Test fun aLateAllowAfterSkipStillLetsTheBoardIn() = runBlocking {
+        // Skip lands while Mini's gate is answering 200: the row reads Allowed, so the board must be let in too.
+        val inCall = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val w = World(macsOf(mapOf("name" to "Mini", "address" to "mini.kosmosplus.com"), mapOf("name" to "Studio", "address" to "studio.kosmosplus.com")))
+        w.sessions["studio.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(403, mapOf("denied" to true))))
+        val net = io.kosmos.app.board.BoardNet { r ->
+            if (r.url.startsWith("https://mini.") && r.url.endsWith("/_kosmos/session")) {
+                inCall.countDown()
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                BoardReply(200, null, listOf("__Host-kosmos_tunnel_session=late; Path=/"))
+            } else w.send(r)
+        }
+        val cookies = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val l = AllowList(net = net, coordinator = coordinator, session = "kst1", key = { null }, remembered = null,
+            onLetIn = { u, c -> cookies[u] = c }, sleep = { yield() })
+        val run = launch(kotlinx.coroutines.Dispatchers.IO) { l.run() }
+        while (inCall.count > 0) kotlinx.coroutines.delay(5)
+        l.skip("mini.kosmosplus.com")
+        release.countDown()
+        run.join()
+        assertEquals(AllowState.ALLOWED, l.state.value.rows[0].state)
+        assertTrue("Allowed on screen means let in", cookies["https://mini.kosmosplus.com/"]?.startsWith("__Host-kosmos_tunnel_session=late") == true)
+    }
+
+    @Test fun skipWhileAskingStillSkips() = runBlocking {
         val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"), mapOf("name" to "B", "address" to "b.kosmosplus.com")))
         w.sessions["a.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(403, mapOf("pending" to true))))
         w.sessions["b.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
