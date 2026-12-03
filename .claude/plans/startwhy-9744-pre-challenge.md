@@ -128,3 +128,6 @@ None.
 - Test stubs throw the way execFileSync does; every guard has a mutant that turns the test red (iterations 3, 5, 7)
 - A passing-start control proves a working create writes none of it (iterations 1 to 8)
 - Validation passed after every iteration (1146 to 1148 node tests, pre-pr gates, subdir audit)
+
+### After the loop: one test-only CI fix
+The diff_hash above covers the code as reviewed. One commit came after it: 8cd3c9e51767a15b6ef6d24781572ee47b10b12a, test file only (engine/create.win32-startwhy-9744.test.js). CI's windows shard refused every create in that test before its start, because the name check asks tmux and a Windows runner has none. The test's create helper now stubs the roster, as remove.redisable-7409.test.js does. No product code changed. This was not a review round: the 8-round cap had already been reached.
