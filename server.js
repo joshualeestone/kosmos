@@ -15323,6 +15323,13 @@ const server = http.createServer(async (req, res) => {
            away, so a local agent may still use them. ADVISORY (#3595), as above. */
         if (verb === 'allow' && !isViaScreen(req, body)) { sendJson(res, 403, { error: 'Only a person at the Kosmos screen can allow a device.' }); return; }
         const id = typeof body.device_id === 'string' ? body.device_id : '';
+        /* kosmos#9731 (review 1): Remove everywhere takes the device off every computer of the account, so unlike a Remove
+           here it is for a person at a Kosmos screen (this computer's or a phone's browser), never a local agent or
+           script; and never this computer's own ids (the list hides them; a crafted request would take this computer
+           off the others). */
+        const everywhere = verb === 'remove' && body.everywhere === true;
+        if (everywhere && !isViaScreen(req, body)) { sendJson(res, 403, { error: 'Only a person at a Kosmos screen can remove a device from every computer.' }); return; }
+        if (everywhere && remote.ownDeviceIds().includes(id)) { sendJson(res, 409, { code: 'own_computer', error: 'That is this computer. Remove it from your account with Remove this computer, below.' }); return; }
         /* kosmos#7285 item 1: on a Kosmos cloud machine, Remove or Not me on the very browser making the request would
            take away the person's way in (Not me turns its key away for a day; Remove, until kosmos-relay S4, for good).
            The tunnel names the requesting session's device and key in two headers it writes over any visitor's copy
@@ -15339,7 +15346,10 @@ const server = http.createServer(async (req, res) => {
            header, falls back to the device id alone. Not atomic with the removal: a sign-in by this same browser that adds
            the id to its key between the read and the remove is not seen (a tunnel spawn long; accepted). A list that cannot be read when a key
            header is there refuses: here we cannot tell, and refusing only stops a removal. */
-        if ((verb === 'remove' || verb === 'deny') && id && isRemoteRequest(req) && cloudMachine.isCloudMachine()) {
+        /* kosmos#9731 (review 1): an everywhere Remove from a remote session is checked the same way on EVERY computer: on
+           this one it would reach a cloud machine the session also uses, and lock the person out there. */
+        const cloudHere = cloudMachine.isCloudMachine();
+        if ((verb === 'remove' || verb === 'deny') && id && isRemoteRequest(req) && (cloudHere || everywhere)) {
           // Every piece of a comma-joined copy counts (review 1): a header can only make this refuse, so more is safer.
           // The whole value counts too (review 3): a comma inside one value must not split it into pieces that match nothing.
           const own = (h) => { const v = req.headers[h]; return typeof v === 'string' ? [v.trim()].concat(v.split(',').map((x) => x.trim())).filter(Boolean) : []; };
@@ -15350,7 +15360,9 @@ const server = http.createServer(async (req, res) => {
             const b = remote.busy(); if (b) { sendJson(res, 400, { error: b.because }); return; }
             const listed = await remote.devicesList().catch(() => ({ ok: false }));
             if (!listed || !listed.ok) {
-              sendJson(res, 409, { code: 'own_device_cloud_unknown', cloud: true, error: 'We could not check that this is not the browser you are using to reach this Kosmos cloud machine, so it is not removed or turned away from here. Try again in a moment, or use another phone or browser.' });
+              sendJson(res, 409, cloudHere
+                ? { code: 'own_device_cloud_unknown', cloud: true, error: 'We could not check that this is not the browser you are using to reach this Kosmos cloud machine, so it is not removed or turned away from here. Try again in a moment, or use another phone or browser.' }
+                : { code: 'own_device_unknown', error: 'We could not check that this is not the browser you are using right now, so it is not removed from every computer. Try again in a moment, or use another phone or browser.' });
               return;
             }
             // Every row with that id (review 1): one row per id today, but a second row must never fail open.
@@ -15361,7 +15373,9 @@ const server = http.createServer(async (req, res) => {
               .some((d) => d && d.device_id === id && Array.isArray(d.keys) && d.keys.some((k) => ownKeys.includes(k)));
           }
           if (sameKey || ownKeys.includes(id) || own('x-kosmos-session-device').includes(id)) {
-            sendJson(res, 409, { code: 'own_device_cloud', cloud: true, error: 'This is the browser you are using to reach this Kosmos cloud machine, so it is not removed or turned away from here: you would have no way back. Use another phone or browser to remove it.' });
+            sendJson(res, 409, cloudHere
+              ? { code: 'own_device_cloud', cloud: true, error: 'This is the browser you are using to reach this Kosmos cloud machine, so it is not removed or turned away from here: you would have no way back. Use another phone or browser to remove it.' }
+              : { code: 'own_device', error: 'This is the browser you are using right now, so it is not removed from every computer: it could take away your way back in. Use another phone or browser to remove it.' });
             return;
           }
         }

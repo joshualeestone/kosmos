@@ -59455,9 +59455,12 @@ function removedWords(said) {
      next time it checks in (one that is off, when it is next on). Said as asked, not as done: this computer cannot see
      the others. */
   if (s.everywhere_asked === true && s.timed_out !== true) {
-    return here + (s.signed_out === true
-      ? ' Your other computers take it off their lists too, each the next time it checks in with Kosmos+ (one that is off, when it is next on).'
-      : ' Kosmos+ has not taken the request yet, so it still opens your other computers for now. This computer keeps asking while it is on, and your other computers take it off once Kosmos+ has it.');
+    const too = s.removed === false ? '' : ' too';
+    const out = [here + (s.signed_out === true
+      ? ' Your other computers take it off their lists' + too + ', each the next time it checks in with Kosmos+ (one that is off, when it is next on).'
+      : ' Kosmos+ has not taken the request yet, so it still opens your other computers for now. This computer keeps asking while it is on, and your other computers take it off once Kosmos+ has it.')];
+    if (s.local_cutoff !== true) out.push('This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.');
+    return out.join(' ');
   }
   // A connector from before kosmos#4803 answers neither field: it never tries to reach the other computers or to
   // end the old sign-in here, so that is said as how it works, not as something that failed.

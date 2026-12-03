@@ -168,3 +168,46 @@ test('#7285 review 2: a Forget or sign-in in flight answers with its own words, 
     assert.deepEqual(calls, [], 'a busy refusal reached the engine');
   } finally { remote.busy = () => null; }
 });
+
+test('kosmos#9731: Remove everywhere is for a person at a screen, never this computer, and never the requesting browser on ANY computer', async () => {
+  const realOwn = remote.ownDeviceIds;
+  remote.ownDeviceIds = () => ['k1.thismac'];
+  LIST = { ok: true, data: { devices: [] } };
+  const postE = async (id, headers, everywhere = true) => {
+    const res = await fetch(base + '/api/remote/devices/remove', { method: 'POST', headers, body: JSON.stringify({ device_id: id, everywhere }) });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    cm.isCloudMachine = () => false;
+    calls.length = 0;
+    // The requesting browser, from a computer that is NOT a cloud machine: refused, by device and by key.
+    for (const id of ['d-mine', 'k1.mine']) {
+      const got = await postE(id, { ...VIA_PLUS, ...SESSION });
+      assert.equal(got.status, 409, id);
+      assert.equal(got.body.code, 'own_device');
+      assert.match(got.body.error, /not removed from every computer/);
+    }
+    // A local agent or script (no page headers): refused.
+    const agent = await postE('k1.lost-phone', { 'content-type': 'application/json' });
+    assert.equal(agent.status, 403);
+    assert.match(agent.body.error, /Only a person at a Kosmos screen/);
+    // This computer's own id, even from the screen: refused.
+    const own = await postE('k1.thismac', PAGE);
+    assert.equal(own.status, 409);
+    assert.equal(own.body.code, 'own_computer');
+    assert.deepEqual(calls, [], 'a refused everywhere request reached the engine');
+    // CONTROLS: another device remotely, and from this screen, go through; the same requests without everywhere
+    // behave as before (a plain Remove of the requesting browser on a non-cloud computer, and an agent's plain Remove).
+    assert.equal((await postE('k1.lost-phone', { ...VIA_PLUS, ...SESSION })).status, 200, 'another device, remotely');
+    assert.equal((await postE('k1.lost-phone', PAGE)).status, 200, 'another device, at this screen');
+    assert.equal((await postE('d-mine', { ...VIA_PLUS, ...SESSION }, false)).status, 200, 'a plain Remove: unchanged');
+    assert.equal((await postE('k1.lost-phone', { 'content-type': 'application/json' }, false)).status, 200, 'an agent\'s plain Remove: unchanged');
+    // On a cloud machine the cloud words stay.
+    cm.isCloudMachine = () => true;
+    const cloud = await postE('d-mine', { ...VIA_PLUS, ...SESSION });
+    assert.equal(cloud.status, 409);
+    assert.equal(cloud.body.code, 'own_device_cloud');
+  } finally {
+    remote.ownDeviceIds = realOwn;
+  }
+});
