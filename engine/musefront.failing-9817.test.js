@@ -121,3 +121,109 @@ test('kosmos#9817: the board keeps the block through the next turn\'s working re
   selfreport.record(other, { state: 'idle', because: '', auto: true });
   assert.equal(selfreport.read(other).state, 'blocked');
 });
+
+/* ---- a conversation Meta refused for good: said at once, remembered across a restart, set aside on request ---- */
+const SID = '11111111-2222-4333-8444-555555555555';
+const REFUSED = { ok: false, text: '', because: SEALED, refused: 'sealed' };
+function sealedHarness(answers, extra = {}) {
+  const reports = []; const kept = []; let n = 0;
+  const f = front.createFront({ workspace: '/w', sessionId: SID, runTurn: () => Promise.resolve(answers[n++]),
+    report: (state, waiting, final, failed, kind) => reports.push([state, failed || null, kind || null]), write: () => {}, log: () => {},
+    keep: (w, id, said) => kept.push(['keep', w, id, said]), forget: (w) => kept.push(['forget', w]), ...extra });
+  return { f, reports, kept };
+}
+
+test('kosmos#9817: a conversation Meta refused for good is reported at the first turn, as its own kind, and kept', async () => {
+  const h = sealedHarness([REFUSED, REFUSED, OK('DONE')]);
+  await say(h, 'one', 'two', 'three');
+  assert.deepEqual(h.reports, [
+    ['working', null, null], ['failing', SEALED, 'sealed'],
+    ['working', null, null], ['failing', SEALED, 'sealed'],
+    ['working', null, null], ['idle', null, null],
+  ]);
+  assert.deepEqual(h.kept, [['keep', '/w', SID, SEALED], ['keep', '/w', SID, SEALED], ['forget', '/w']]);
+});
+
+test('kosmos#9817 CONTROL: an ordinary failure is not that kind, is not kept, and waits for the second turn', async () => {
+  const h = sealedHarness([BAD('Kosmos could not run Muse Code just now'), BAD('Kosmos could not run Muse Code just now'), OK('x')]);
+  await say(h, 'one', 'two', 'three');
+  assert.deepEqual(h.reports.map((r) => [r[0], r[2]]), [['working', null], ['idle', null], ['working', null], ['failing', null], ['working', null], ['idle', null]]);
+  assert.deepEqual(h.kept, [], 'nothing kept, nothing forgotten');
+});
+
+test('kosmos#9817: a refusal the last life kept still stands: a stop sends no idle over it, a completed turn ends it', async () => {
+  const h = sealedHarness([STOPPED, REFUSED, OK('DONE')], { refusedAtStart: SEALED });
+  await say(h, 'one', 'two', 'three');
+  assert.deepEqual(h.reports, [
+    ['working', null, null],                                   // stopped: nothing over the block
+    ['working', null, null], ['failing', SEALED, 'sealed'],
+    ['working', null, null], ['idle', null, null],
+  ]);
+});
+
+test('kosmos#9817: the refusal is kept for its session only, read back bounded, and forgotten', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-refused-'));
+  const other = '99999999-2222-4333-8444-555555555555';
+  assert.equal(front.readRefused(dir, SID), null, 'CONTROL: nothing kept yet');
+  assert.equal(front.keepRefused(dir, SID, SEALED + '\n\x1b[31msecond line'), true);
+  assert.equal(fs.statSync(front.refusedFile(dir)).mode & 0o777, 0o600);
+  const got = front.readRefused(dir, SID);
+  assert.match(got, /^Meta would not continue this conversation/);
+  assert.doesNotMatch(got, /\x1b|\n/, 'one printable line');
+  assert.equal(front.readRefused(dir, other), null, 'a refusal of another session (the one set aside) is not this one\'s');
+  assert.equal(front.keepRefused(dir, 'not-a-session', SEALED), false);
+  assert.equal(front.keepRefused('relative', SID, SEALED), false);
+  assert.equal(front.forgetRefused(dir), true);
+  assert.equal(front.readRefused(dir, SID), null);
+  // A `.kosmos` that is a link is never written through.
+  const linked = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-refused-link-'));
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-refused-target-'));
+  fs.symlinkSync(target, path.join(linked, '.kosmos'));
+  assert.equal(front.keepRefused(linked, SID, SEALED), false);
+  assert.deepEqual(fs.readdirSync(target), []);
+});
+
+test('kosmos#9817: setSessionAside renames the saved conversation, never deletes it, and the next start makes a new one', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-'));
+  const first = front.loadSession(dir).id;
+  front.keepRefused(dir, first, SEALED);
+  const at = Date.parse('2026-12-03T19:10:00Z');
+  const out = front.setSessionAside(dir, at);
+  assert.deepEqual(out, { ok: true, kept: 'muse-session.aside-20261203T191000Z' });
+  assert.equal(fs.readFileSync(path.join(dir, '.kosmos', out.kept), 'utf8').trim(), first, 'the old conversation\'s id is still there');
+  assert.equal(fs.existsSync(front.sessionFile(dir)), false);
+  const second = front.loadSession(dir).id;
+  assert.notEqual(second, first);
+  assert.equal(front.readRefused(dir, second), null, 'the new conversation is not the refused one');
+  // A second time in the same second keeps both.
+  const again = front.setSessionAside(dir, at);
+  assert.deepEqual(again, { ok: true, kept: 'muse-session.aside-20261203T191000Z-1' });
+  assert.equal(fs.readFileSync(path.join(dir, '.kosmos', again.kept), 'utf8').trim(), second);
+  // Nothing saved: fine, and nothing is made.
+  assert.deepEqual(front.setSessionAside(dir, at), { ok: true, kept: null });
+  assert.deepEqual(front.setSessionAside(fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-empty-')), at), { ok: true, kept: null });
+  // Refused: a relative folder, a linked `.kosmos`, a saved conversation that is not a file.
+  assert.equal(front.setSessionAside('relative', at).ok, false);
+  const linked = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-link-'));
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-target-'));
+  fs.writeFileSync(path.join(target, 'muse-session'), first + '\n');
+  fs.symlinkSync(target, path.join(linked, '.kosmos'));
+  assert.equal(front.setSessionAside(linked, at).ok, false);
+  assert.deepEqual(fs.readdirSync(target), ['muse-session'], 'nothing behind the link moved');
+  const odd = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-odd-'));
+  fs.mkdirSync(path.join(odd, '.kosmos', 'muse-session'), { recursive: true });
+  assert.equal(front.setSessionAside(odd, at).ok, false);
+});
+
+test('kosmos#9817: the bridge reports a refused conversation as its own kind, and a completed turn\'s idle clears it too', () => {
+  const m = bridge.reportFor(bridge.TURNS_FAILING_EVENT, { kosmosFailed: SEALED, kosmosFailedKind: 'sealed' });
+  assert.deepEqual(m, { state: 'blocked', on: 'provider api (conversation_refused)', owner: 'provider', text: 'It cannot go on with this conversation, so it is not answering: ' + SEALED });
+  assert.equal(bridge.reportFor(bridge.TURNS_FAILING_EVENT, { kosmosFailed: SEALED, kosmosFailedKind: 'other' }).on, 'provider api (turns_failing)', 'CONTROL: only the one kind');
+  const who = 'muse-refused-9817';
+  selfreport.record(who, { state: 'idle', because: '', auto: true });
+  selfreport.record(who, { state: m.state, because: m.text, on: m.on, owner: m.owner, auto: true });
+  selfreport.record(who, { state: 'working', because: '', auto: true });
+  assert.equal(selfreport.read(who).state, 'blocked');
+  selfreport.record(who, { state: 'idle', because: '', auto: true });
+  assert.equal(selfreport.read(who).state, 'idle');
+});

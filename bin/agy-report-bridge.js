@@ -70,6 +70,8 @@ const LAUNCH_EVENT = 'KosmosLaunch';
    reports, of a kind a later turn that ends normally clears (engine/selfreport.js TRANSIENT_PROVIDER_BLOCK). */
 const TURNS_FAILING_EVENT = 'KosmosTurnsFailing';
 const TURNS_FAILING_ON = 'provider api (turns_failing)';
+/* Meta refused the agent's conversation for good (muserun's refused: 'sealed'); the page offers a new conversation on it. */
+const CONVERSATION_REFUSED_ON = 'provider api (conversation_refused)';
 /* The reason a failed turn gave, as the Muse front passes it (`kosmosFailed`): one line, bounded, or ''. */
 function failedWords(payload) {
   const v = payload && typeof payload === 'object' ? payload.kosmosFailed : null;
@@ -241,12 +243,13 @@ function reportFor(eventName, payload, nowMs) {
   if (eventName === LAUNCH_EVENT) return { state: 'idle', text: '' };   // #4417: up, and no turn has started
   if (eventName === TURNS_FAILING_EVENT) {
     const why = failedWords(payload);
+    const sealed = !!payload && typeof payload === 'object' && payload.kosmosFailedKind === 'sealed';
     const f = payload && typeof payload === 'object' ? payload.kosmosFinal : null;
     const final = f && typeof f === 'object' && typeof f.text === 'string' && f.text.trim() && typeof f.startedAt === 'string'
       ? { text: Array.from(f.text).slice(0, 4000).join(''), startedAt: f.startedAt } : undefined;
     return {
-      state: 'blocked', on: TURNS_FAILING_ON, owner: 'provider',
-      text: 'Its last turns failed, so it is not answering' + (why ? ': ' + why : ''),
+      state: 'blocked', on: sealed ? CONVERSATION_REFUSED_ON : TURNS_FAILING_ON, owner: 'provider',
+      text: (sealed ? 'It cannot go on with this conversation, so it is not answering' : 'Its last turns failed, so it is not answering') + (why ? ': ' + why : ''),
       ...(final ? { final } : {}),
     };
   }
@@ -475,4 +478,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { TURNS_FAILING_EVENT, TURNS_FAILING_ON, keepRequestFor, postKeep, KEEP_TOOLS, KEEP_TIMEOUT_MS, STATE_FOR_EVENT, LAUNCH_EVENT, ASK_TOOL, ALLOW, ASK, answerFor, throttleKey, TIMEOUT_MS, STDIN_TIMEOUT_MS, THROTTLE_MS, markerFile, ownedDir, shouldSend, quotaResetMs, reportFor, buildBody, engineDir, holdStdioFds };
+module.exports = { TURNS_FAILING_EVENT, TURNS_FAILING_ON, CONVERSATION_REFUSED_ON, keepRequestFor, postKeep, KEEP_TOOLS, KEEP_TIMEOUT_MS, STATE_FOR_EVENT, LAUNCH_EVENT, ASK_TOOL, ALLOW, ASK, answerFor, throttleKey, TIMEOUT_MS, STDIN_TIMEOUT_MS, THROTTLE_MS, markerFile, ownedDir, shouldSend, quotaResetMs, reportFor, buildBody, engineDir, holdStdioFds };
