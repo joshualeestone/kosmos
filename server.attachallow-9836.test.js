@@ -171,8 +171,8 @@ test('kosmos#9836: the refusal names a hand-over the person can open, or says pl
     fakeRecord(made, replyfile.DAILY_BYTES - 50, 60 * 60 * 1000);
     replyfile.seed();
     const say = async (p) => { const r = await reply({ text: 'x', file: write(p, 'x'.repeat(100)) }); assert.equal(r.json.kept, false, r.text); return String(r.json.because); };
-    assert.match(await say(path.join(FILES, 'in-files.txt')), /it is in your Files folder, which they can open from Files on your page in Kosmos wherever they read it, so tell them its name$/);
-    assert.match(await say(path.join(PROJ, 'cuts', 'shallow.txt')), /it is in a project folder whose page lists it, which they can open in Kosmos wherever they read it, so tell them the project and the file's name$/);
+    assert.match(await say(path.join(FILES, 'in-files.txt')), /it is in your Files folder, which they can open from Files on your page in Kosmos wherever they read it, so tell them its name \(a long list shows the newest first; if they cannot find it, send it once it fits\)$/);
+    assert.match(await say(path.join(PROJ, 'cuts', 'shallow.txt')), /it is in a project folder whose page lists it, which they can open in Kosmos wherever they read it, so tell them the project and the file's name \(a long list shows the newest first; if they cannot find it, save a copy in your Files folder\)$/);
     /* A project's page lists three folders deep (projects.LIST_MAX_DEPTH): a file four deep is attachable but not listed. */
     const deep = await say(path.join(PROJ, 'a', 'b', 'c', 'd', 'deep.txt'));
     assert.match(deep, /where it is now, Kosmos does not list it for them, so its path would not help them\. Save a copy directly in your Files folder and tell them its name$/);

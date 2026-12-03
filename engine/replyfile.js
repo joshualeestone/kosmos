@@ -998,7 +998,7 @@ function clockWords(ms, now) {
   return sameDay ? hhmm : hhmm + ' tomorrow';
 }
 
-const DAILY_WORDS = '200 MB';
+const DAILY_WORDS = attachments.sizeWords(DAILY_BYTES);   // '200 MB', from the brake itself
 const EDITIONS = 'Replies and room posts count together, and every file counts in full, a new edition of an earlier file too.';
 
 /** `kosmos attachments` (kosmos#9836): the words both CLIs print, from allowanceOf. */
@@ -1032,8 +1032,8 @@ function overWords(day, size, where, real) {
     const rel = path.relative(where.root, real).split(path.sep).join('/');
     listed = projects.resolveListedFile(where.root, rel, 'this folder', { listed: true, act: 'download', ...(where.files ? { maxDepth: 0 } : {}) }).ok === true;
   } catch { listed = false; }
-  if (listed && where.files) return head + 'Until then: it is in your Files folder, which they can open from Files on your page in Kosmos wherever they read it, so tell them its name';
-  if (listed) return head + 'Until then: it is in a project folder whose page lists it, which they can open in Kosmos wherever they read it, so tell them the project and the file\'s name';
+  if (listed && where.files) return head + 'Until then: it is in your Files folder, which they can open from Files on your page in Kosmos wherever they read it, so tell them its name (a long list shows the newest first; if they cannot find it, send it once it fits)';
+  if (listed) return head + 'Until then: it is in a project folder whose page lists it, which they can open in Kosmos wherever they read it, so tell them the project and the file\'s name (a long list shows the newest first; if they cannot find it, save a copy in your Files folder)';
   /* Challenge iteration 1: a name the list never shows (a dot-name, an Office ~$ file and the like, projects.isScratchName)
      stays off it wherever a copy goes, so the copy needs another name. */
   if (projects.isScratchName(path.basename(real))) return head + 'Until then: its name keeps it off the list Kosmos shows them, wherever it is saved. Save a copy in your Files folder under a plain name (not starting with a dot or ~$) and tell them that name';
