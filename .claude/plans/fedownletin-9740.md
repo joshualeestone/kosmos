@@ -12,7 +12,7 @@ main ba874766d5). A real regression in B to A delivery could not be told from th
 One new step, 6b, between A's post landing on B and B's post:
 1. Control: B posts once while waiting; the very next room line says it is held on this computer.
 2. B's own-compare shows a code and pending:true; A's own-waiting lists B (its mac_id) with the same code.
-3. A posts own-allow; B posts own-confirm (retried on a transient error; in this unsealed room confirm succeeds once B shows a code).
+3. A posts own-allow; B posts own-confirm with the code it showed, retried for up to 30 s; a code that changed on B is reported as such.
 4. B's own-compare then says pending:false, and the held post is not on A before the Allow, arrives on A after it, and is never typed into A's pane.
 Step 6's existing B to A delivery check then runs unchanged.
 
@@ -22,4 +22,4 @@ No product code. The two-account proof (item 2) and the live run (item 3) are se
 ## Validation
 The harness itself, against the October debug binaries on this Mac (main was 48/49 there), and the
 focused tests that read this file (fedproof helpers in sync, browser-checks quiet) with the name, brand
-and reachable guards. The run counts for the final commit are in the PR body.
+and reachable guards.

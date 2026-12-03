@@ -42,7 +42,7 @@
  *      each dev code off the coordinator's stdout. Distinct mac_id, standing good.
  *   4b. B is ALLOWED by A (#4681): B's join code, A's Allow with that code, B's "codes match".
  *   5. A makes a project and its own code; B verifies and joins it (edge "own:<ref>").
- *   6. Both seats up; A posts, B must hold it as an external row. Then 6b. Then B posts, A must hold
+ *   6. Both seats up; A posts, B must hold it as an external row; then B is let in (6b); B posts, A must hold
  *      it. Each computer has its own seat (two distinct relay members in one room).
  *      The inbound federated text never reaches the other board's pane (typed.log),
  *      while each board's OWN local post does (the instrument's positive control, on
@@ -474,7 +474,8 @@ async function linesAfter(b, id, text) {
    kosmos#9169: a date line is not a row, so one between them (local midnight) is skipped. */
 function fedproofNextLine(after) { return ((after || []).find((l) => l.trim() && !/^-- .+ --$/.test(l)) || ''); }
 /* Post, and repeat with a fresh text while the board answers that post with a "stayed on
-   this computer" note (its seat not yet marked connected) or an "is held on this computer:" note. The note is written in the same
+   this computer" note (its seat not yet marked connected) or an "is held on this computer:"
+   note. The note is written in the same
    request (server.js federateOut), so it is in the room when the response arrives. */
 async function postUntilSent(b, id, prefix) {
   const until = Date.now() + SEND_MS;
@@ -730,6 +731,8 @@ async function main() {
     chk(r.status === 200 && r.json && r.json.allowed === true, 'step 6b: A allows B into the room', r.status + ' ' + r.text.slice(0, 200));
     let lastConfirm = '';
     const conf = await waitFor(async () => {
+      const now = await http(B.base, 'GET', '/api/federation/own-compare?project=' + encodeURIComponent(pidB), undefined, SCREEN);
+      if (now.json && now.json.code && now.json.code !== cmp.code) { lastConfirm = 'B now shows ' + now.json.code + ', not ' + cmp.code; return null; }
       const x = await http(B.base, 'POST', '/api/federation/own-confirm', { project: pidB, code: cmp.code }, SCREEN);
       lastConfirm = x.status + ' ' + x.text.slice(0, 200);
       return x.status === 200 && x.json && x.json.confirmed === true ? x : null;
