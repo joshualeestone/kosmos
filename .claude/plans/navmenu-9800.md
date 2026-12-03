@@ -25,8 +25,9 @@ beats `left: 0; right: 0`, so the list shrinks to its content and centres.
    changes above 56rem, because the rule is inside the narrow block.
 2. **docs/browser-checks/render-navmenu-anchor-9800.js (new):**
    - Over file://, it opens #burger at 360, 520, 700 and 895px, in light and dark.
-   - It asserts the list's right edge is within 4px of the button's, its top is 0 to 28px below the button, and it
-     stays inside the window.
+   - It asserts the list's right edge is within 4px of the button's and within 1px of the header's right edge, its
+     top is 0 to 28px below the button, and it stays inside the window.
+   - The control must turn both edge rules red, each one by name.
    - In-page control: the old centring is forced back on, and the same assertion must fail.
    - Runs in Chromium and WebKit (`ENGINES`): the Mac app is a WKWebView, and Josh's 524px window was the Mac app.
    - Registered in docs/browser-checks/gated.txt so tools/browser-checks.sh runs it (tools.browser-checks-wired.test.js).
@@ -45,8 +46,10 @@ beats `left: 0; right: 0`, so the list shrinks to its content and centres.
 ## Proof
 
 - **Before and after, at 520px:** list x 196 to 324 before, 391 to 496 after. The button is x 454 to 498.
-- **Control by hand:** the new check run against origin/main's web/index.html exits 1 with 16 problems (each width,
-  theme and engine). On the branch it exits 0, with WebKit measuring the same as Chromium.
+- **Control by hand:** the new check run against origin/main's web/index.html exits 1 with 32 problems (both edge
+  rules at each width, theme and engine). On the branch it exits 0, with WebKit measuring the same as Chromium.
+- **Fallback, measured:** with justify-self forced to normal, `left: auto` alone keeps the list at x 391 to 496 at
+  520px in both engines; the old `left: 0` stretches it to 24 to 496.
 - **Existing burger checks:** all 10 render checks that open #burger pass on the branch, none skipped.
 - **Focused node tests:**
   - mobile-shots-desktop, browser-checks-wired, reason-grep, teardown-guard, firstrun, every-test-runs, nonavy,
@@ -55,5 +58,10 @@ beats `left: 0; right: 0`, so the list shrinks to its content and centres.
 
 ## Weakest premise
 
-The 2px at 520 and 524: the button there ends 2px past the header's right edge, so the list's edge sits 2px inside
-the button's. I judged that within "a few px" and did not chase the button's own overhang.
+The list is anchored to the header's right edge, not the button's. Below 40rem the button overhangs the header by
+2px (`.burger { margin: -2px }`), so there the list ends 2px inside the button. The check pins the header edge to 1px
+and allows 4px against the button; I judged 2px inside "a few px" of the card's ask. If the button's margin changes,
+the list will not follow it.
+
+Not done: `MSHOTS_COVER_CONTROL=spill` is refused when every size is a desktop one, which now includes `narrow`. Its
+reason is about 1280px; nothing breaks, so it is left as it is.

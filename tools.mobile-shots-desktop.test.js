@@ -91,9 +91,17 @@ test('#9800: across the narrow size, nav-menu is the only phone-only screen plan
   // CONTROL: the scan finds the flags at all, so an empty list cannot pass as "none planned".
   assert.ok(phone.includes('nav-menu') && phone.length > 1, 'phone-only screens found: ' + phone.join(','));
   assert.ok(desk.includes('cons-agents'), 'desktop-only screens found: ' + desk.join(','));
-  const planned = (sc) => one('narrow', sc).status === 0;
-  assert.deepEqual(phone.filter(planned), ['nav-menu']);
-  assert.deepEqual(desk.filter(planned), []);
+  // Each screen's plan-only run must be a clean plan (exit 0) or the skip refusal (exit 2 and its message), so a crash
+  // or a timeout cannot read as "skipped".
+  const outcome = (sc) => {
+    const r = one('narrow', sc);
+    if (r.status === 0 && /planned 1 screen\(s\)/.test(r.stdout)) return 'planned';
+    if (r.status === 2 && /no shot would be taken/.test(r.stderr)) return 'skipped';
+    return `unexpected (status ${r.status}): ${(r.stderr || '').slice(0, 200)}`;
+  };
+  const got = Object.fromEntries([...phone, ...desk].map((sc) => [sc, outcome(sc)]));
+  const want = Object.fromEntries([...phone, ...desk].map((sc) => [sc, sc === 'nav-menu' ? 'planned' : 'skipped']));
+  assert.deepEqual(got, want);
 });
 
 /* kosmos#4524: a mistyped cover control would arm nothing and pass, so it is refused before the plan. The correctly
