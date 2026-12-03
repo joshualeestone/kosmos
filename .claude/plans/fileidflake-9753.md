@@ -26,6 +26,15 @@ own process, possibly in parallel shards, competing for the same records.
 - **bigint-ino.win32-7229 keeps the real-disk search.** Its job is the platform fact (NTFS makes such pairs), so it
   must use a real disk. It is now the only caller.
 
+## Found in CI (20f27ecd0a)
+
+Removing undo.ino-9435's unused `WIN` constant (review 1) removed the file's only Windows signal, so the Windows job's
+text-based selection (`speaksWindows`) silently dropped it: the run executed 435 files and not this one. Fixed by
+listing it in `ALSO`. Class guard in engine/windows-tests-1777.test.js: every file the Windows time table has measured
+and that still exists must still be selected (it reds and names undo.ino-9435 without the fix). The same run's one red,
+engine/win32oldbuilds-5960 (EPERM renaming a held build folder), is a file this branch does not touch; it passed on
+main's last seven Windows runs.
+
 ## Measured
 
 - Mutating usage.js to compare `fst.ino` only reds the cursor arm. Mutating `sameFileId` to compare `Number()`s reds
