@@ -123,6 +123,19 @@ test('kosmos#9562: a file the table does not know runs on the lightest shard and
   assert.deepEqual(w.untimed(['a.test.js'], times), []);
 });
 
+/* kosmos#9753: a file is selected partly by what its text says (speaksWindows), so editing a test can drop it off the
+   Windows job with no red anywhere: undo.ino-9435 lost its only Windows signal when a skip was removed, and stopped
+   running on Windows. The time table lists every file the job has run, so a file it names that still exists and is no
+   longer selected has left the job. Put it back (ALSO, or a Windows signal), or rebuild the table if leaving is meant. */
+test('kosmos#9753: every file the time table measured on Windows, and that still exists, is still selected', () => {
+  const selected = new Set(w.selectTree(ROOT));
+  const times = w.loadTimes();
+  const named = Object.keys(times);
+  assert.ok(named.length > 100, `the time table names only ${named.length} files; the check would see nothing`);
+  const left = named.filter((f) => fs.existsSync(path.join(ROOT, f)) && !selected.has(f));
+  assert.deepEqual(left, [], 'these files ran on Windows before and are no longer selected');
+});
+
 test('kosmos#9562: on the real table the shards are balanced by time, no two further apart than the longest file', () => {
   const files = w.selectTree(ROOT);
   const times = w.loadTimes();
