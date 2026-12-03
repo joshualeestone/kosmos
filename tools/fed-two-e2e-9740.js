@@ -15,7 +15,7 @@
  *      tunnel must carry the withdraw route; a build without it fails step 9 with reason unsupported:
  *        cd <kosmos-relay> && CARGO_TARGET_DIR=<dir> cargo build --locked \
  *          --bin kosmos-coordinator --bin kosmos-relay --bin kosmos-tunnel
- *      Name all THREE binaries. With `-p ... --bin kosmos-coordinator`, the --bin filter applies to the whole
+ *      Name all THREE binaries. With a single `--bin kosmos-coordinator`, the --bin filter applies to the whole
  *      command: only the coordinator binary is rebuilt, and an old kosmos-relay and kosmos-tunnel left in the
  *      target dir from an earlier build are run without anyone seeing it (found 2026-10-11)
  *   2. From this repo's root:
@@ -318,7 +318,7 @@ async function webSignup(email) {
   if (r.status !== 200) { info('signup/start ' + r.status + ' ' + r.text.slice(0, 200)); return false; }
   const code = await nextCode(email, before);
   if (!code) { info('no signup code for ' + email); return false; }
-  r = await http(REL.coordinator, 'POST', '/v1/signup/verify', { email, code, device_id: 'fedproof-web-' + RUN, device_name: 'fedproof browser', accepted_terms: terms });
+  r = await http(REL.coordinator, 'POST', '/v1/signup/verify', { email, code, device_id: 'fedproof-web-' + email.split('@')[0], device_name: 'fedproof browser', accepted_terms: terms });
   if (r.status !== 200) { info('signup/verify ' + r.status + ' ' + r.text.slice(0, 200)); return false; }
   return true;
 }
@@ -705,7 +705,8 @@ async function main() {
   const aAfter = 'after-remove-A-' + RUN;
   const pb = await post(B, pidB, bAfter);
   const rotated = await waitFor(() => { const e = epochA(); return e !== null && epochBefore !== null && e > epochBefore ? e : null; }, 30000, 500);
-  chk(!!rotated, 'step 8: A\'s room key rotates after the remove (epoch ' + epochBefore + ' -> ' + (rotated || epochA()) + ')');
+  chk(!!rotated, 'step 8: A\'s room key rotates after the remove (epoch ' + epochBefore + ' -> ' + (rotated || epochA()) + ')',
+    epochBefore === null ? 'no epoch could be read before the remove (see the check above)' : '');
   const pa = await post(A, pidA, aAfter);
   // Each post left its board: a 200 that is not could_not, and no stayed or held note after it (the federation signal;
   // delivery.state is about the board's own agent pane). Without this an absence below could be a post that never left,
@@ -751,6 +752,8 @@ async function main() {
   chk(r.status === 200 && r.json && r.json.withdrawn === true, 'step 9: A withdraws it', r.status + ' ' + r.text.slice(0, 200));
   row = await rowOf(inviteId2);
   chk(!!row && row.state === 'withdrawn', 'step 9: A\'s Members list shows it as withdrawn', JSON.stringify(row));
+  // The coordinator answers a withdrawn code exactly as an unknown one, and before it checks membership (B is a removed
+  // member of this project): a coordinator that reordered those would turn this red without a product bug here.
   r = await http(B.base, 'POST', '/api/federation/verify', { code: code2 }, SCREEN);
   chk(r.status === 409 && r.json && r.json.reason === 'not-found', 'step 9: the withdrawn code is refused as not found (verify 409)', r.status + ' ' + r.text.slice(0, 160));
 
