@@ -262,6 +262,8 @@ test('#9705: the board wires the tick on Windows only, from stopnotice.boardDeps
   const winAt = src.lastIndexOf("if (process.platform === 'win32') {", at);
   const tryAt = src.lastIndexOf('try {', at);
   assert.ok(winAt > 0 && tryAt > winAt, 'the stop notice is not inside a Windows-only block, in its own try');
+  const between = src.slice(winAt + "if (process.platform === 'win32') {".length, tryAt).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.strictEqual(between.trim(), '', 'something runs in the Windows block before the stop notice\'s try: ' + between.trim());
   assert.ok(!/[;}]/.test(src.slice(tryAt + 'try {'.length, at).replace(/\/\*[\s\S]*?\*\//g, '')),
     'the stop notice is not the first thing in its try (it must never block the board starting)');
   const block = src.slice(at, src.indexOf('resolve(server);', at));
