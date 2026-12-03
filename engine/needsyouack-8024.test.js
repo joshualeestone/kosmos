@@ -44,6 +44,7 @@ const chat = require('./chat');
 let base;
 test.before(async () => {
   await start(0);
+  pn.setBadgeSource(null);   // kosmos#9773: these arms count sends and acks; the icon number is server.phonenotify-badge-9773.test.js's
   base = 'http://127.0.0.1:' + server.address().port;
   pn.setAvailableForTests(true);
   pn.setSender((url, headers, body) => { posts.push({ url, body: JSON.parse(body) }); });

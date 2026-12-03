@@ -541,7 +541,7 @@ let badgeRetries = 0;
    build that began before the event (or joined a capture that did) would send a number from before it. */
 const BADGE_SETTLE_MS = 2000;
 let eventsCounting = 0;
-const seenWhileCounting = new Set();   // numbers builds saw while an event counted; one unlike its own is counted again
+const seenWhileCounting = new Set();   // numbers builds begun after the latest event saw while it counted; one unlike its own is counted again
 let lastEventAt = -Infinity;
 const eventsSending = new Set();   // the sends still waiting on their count, so an ack never overtakes its event
 /* A board whose gates refuse every push (notices off, Kosmos+ off) does not read its state files on every
@@ -588,7 +588,7 @@ function sendBadgeNow() {
     (sender || defaultSend)(coordinatorUrl(BADGE_ROUTE), { 'content-type': 'application/json', 'x-kosmos-notify-token': s.token },
       JSON.stringify(addressed(s.notifyId, { badge: n })), done, 'an icon number');
     process.stderr.write('phonenotify: sent the icon number ' + n + ' on its own\n');
-  } catch { /* a number is never a reason to fail the read it rides on */ }
+  } catch { if (lastBadge === n) lastBadge = null; }   // a send that threw did not reach the phones; never fails the read
 }
 /** A number dropped because an event was counting or had just happened is not thrown away for good: once
     the event has settled, the board counts again (a fresh build, begun after it) and that number goes through badgeNow. */
@@ -627,7 +627,7 @@ function badgeNow(n, began = null) {
     if (badgeBlockedUntil > now0 + BADGE_BLOCKED_MS) badgeBlockedUntil = -Infinity;
     // An event is counting; its push carries a number counted after it (so no recount, which made
     // every event cost a second status build; an event whose count comes back empty retries itself).
-    if (eventsCounting > 0) { seenWhileCounting.add(n); return; }
+    if (eventsCounting > 0) { if (!Number.isFinite(began) || began >= lastEventAt) seenWhileCounting.add(n); return; }
     // A build begun before the event, or just after it, may carry an older number. One that differs
     // from what the phones have is counted again once the event has settled.
     if (Number.isFinite(began) && began < lastEventAt + BADGE_SETTLE_MS) { if (n !== lastBadge) recountLater(); return; }
@@ -771,13 +771,12 @@ function happened(event) {
         eventsCounting = Math.max(0, eventsCounting - 1);
         if (eventAt > lastEventAt) lastEventAt = eventAt;
         try {
-          // The gates again, as they are now: the person may have switched notices off, or this kind's switch, while it
-          // counted.
-          // A build that saw a number unlike this event's (one begun after the event's own) is counted again.
+          // A build begun after the event that saw a number unlike this event's own is counted again.
           const seen = [...seenWhileCounting];
           if (eventsCounting === 0) seenWhileCounting.clear();
           if (n !== null && seen.some((m) => m !== n)) recountLater();
-          // And the project's level, which may have been muted meanwhile.
+          // The gates again, as they are now: the person may have switched notices off, this kind's switch, or the
+          // project's level while it counted.
           const now = pushableState();
           if (!now || !now.kinds[route.sw] || !levelAllows(event, route)) { tell(true); return; }
           if (n === null) retryLater();   // no number came: count again once this event has settled
@@ -792,7 +791,7 @@ function happened(event) {
           }
           (sender || defaultSend)(url, { ...headers, 'x-kosmos-notify-token': now.token },
             JSON.stringify(payload(now.notifyId, shown, n, atThen)), result);
-        } catch { tell(false); }   // never silent
+        } catch { if (n !== null && lastBadge === n) lastBadge = null; tell(false); }   // never silent; not had
       }).finally(() => { eventsSending.delete(sending); });
       eventsSending.add(sending);
     }

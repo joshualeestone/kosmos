@@ -9,8 +9,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   - a source that does not answer in BADGE_WAIT_MS: the push still goes, without a number;
  *   - count down (read on another device): a status build at a lower number sends one badge-only push; a second change
  *     inside BADGE_EVERY_MS waits and the newest wins; the same number again sends nothing;
- *   - an event's number counts as sent, so the same number from the next status build sends nothing;
- *   - the Mac unreachable by the phone does not matter: the number is in the push the Mac sent.
+ *   - an event's number counts as sent, so the same number from the next status build sends nothing.
  *
  *   node --test engine.phonenotify-badge-9773.test.js
  */
@@ -424,20 +423,22 @@ test('two sends failing in turn leave the number unknown, so the phones\' real n
 
 test('a build that saw a newer number while an event counted is counted again (CONTROL: the same number is not)', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  for (const [later, want] of [[5, 2], [4, 1]]) {
+  // [the number a poll saw, how long after the event it began, how many counts]: newer and after (counted again);
+  // the same number (CONTROL); newer but begun BEFORE the event (an older poll: no second count).
+  for (const [later, after, want] of [[5, 1, 2], [4, 1, 1], [5, -100, 1]]) {
     pn.resetBadgeForTests(); sent = [];
     let asks = 0;
     let answer;
     pn.setBadgeSource(() => { asks += 1; return asks === 1 ? new Promise((r) => { answer = r; }) : Promise.resolve(later); });
     now += 60 * 1000;
     pn.happened(event(18));
-    pn.badgeNow(later, now + 1);   // a poll begun after the event finished first
+    pn.badgeNow(later, now + after);   // a poll that finished before the event's own count
     answer(4);   // the event's own count, begun earlier
     await settle(); await settle();
     now += pn.BADGE_SETTLE_MS + 10;
     t.mock.timers.tick(pn.BADGE_SETTLE_MS + 10);
     await settle(); await settle();
-    assert.equal(asks, want, later === 4 ? 'CONTROL: the same number was counted again' : 'the newer number was lost');
+    assert.equal(asks, want, `poll ${later} at ${after}: ${asks} counts`);
   }
 });
 

@@ -78,6 +78,17 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
   - The 5 s refusal memory schedules no retry. That is the "a status build happens soon" premise again: the next build after 5 s sends it.
   - The retry run is shared between events and badge-only sends, and only a taken send with a number resets it. It is still bounded, and it is named here.
 
+## Review 6 (opus, whole branch): 0 BLOCKERs, 0 WARNINGs, 1 CONVENTION, 5 NITs
+- **CONVENTION FIXED:** the comment said only builds begun after the event were counted again, but every number seen while it counted was kept. A poll begun before the event now adds nothing. The arm has a third case for it (an older poll with a newer number: no second count), and a mutation back to keeping every number is killed.
+- **NITs FIXED:**
+  - A send that throws leaves the number unknown, on both paths.
+  - The server comment says which builds are begun after their event.
+  - `engine/needsyouack-8024.test.js` turns the badge source off like the other four booted-board sender tests.
+  - The test header's untested bullet is gone.
+  - The gate comment sits by the gate.
+  - A source pin now holds the badge source's `build({ after: true })`, which no behaviour arm can tell from a plain capture.
+- **NIT NOT CHANGED:** `fleet.install` in the server test keeps no handle to restore. The file has one test and its sandbox goes with it.
+
 ## Rejected
 - **Sending the event at once and following with a badge-only push.** That is two pushes per event, and the second at Apple's low priority, which Apple may hold.
 - **A remembered number.** Review 1 of #9745 caught exactly that: one too low.
@@ -97,4 +108,4 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
 - Review 2 added 3 arms: a waiting number during and after an event; a dropped number counted again after the event settles; a clock stepped back. Mutations killed: the clear on event start, the recount, the clock clamp.
 - Review 3 added 6 arms: one count per event; an untaken number counted again (control: a taken one is not); retries bounded; a taken send resets them; an empty event count counted again; a kind switched off while counting. Mutations killed: the recount on an event's own build, the retry on failure, the retry cap, the reset, the empty-count retry, the kind re-read.
 - Review 4 added 4 arms: two failed sends leave the number unknown (mutation back to the old restore: killed); a newer number seen while an event counted (control: the same one); a project muted while counting; a delayed push keeps its event's time. Also killed: dropping the seen-number recount, the level re-read, the event time, and the settle recount (now reachable only that way).
-- Every test that reads or drives phonenotify (22 files, including the reachability test): 321 of 321 pass.
+- Every test that reads or drives phonenotify (22 files, including the reachability test): 322 of 322 pass.

@@ -10055,7 +10055,7 @@ const server = http.createServer(async (req, res) => {
         lastAbandonedWorld: require('./engine/worldenv').lastAbandonedWorld(),
         engine: engineFreshness(),
       });
-      /* kosmos#9773: every status build is a fresh count (the status route's, the notice route's, a push's own); a number
+      /* kosmos#9773: every status build is a count (the notice route's and a push's own are begun after their event); a number
          the phones do not have yet (read on another device, an agent no longer waiting) goes to them as a badge-only push. */
       phonenotify.badgeNow(require('./engine/phonenotice').badgeOf(counts.waiting), began);
       return { body, waiting: counts.waiting };

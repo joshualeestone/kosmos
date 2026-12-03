@@ -87,3 +87,8 @@ test('#9773 a status read sends the board\'s number; an event\'s push carries th
   assert.equal(w1, w0 + 1, 'CONTROL: the event moved the count by one, so a count from before it differs');
   assert.equal(pushed.badge, w0 + 1, 'the push carried a number counted before the event: ' + JSON.stringify(pushed));
 });
+
+test('#9773 the badge source counts with a capture begun after the event (a pin: no arm above can tell)', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /noticeCounter\.count\(eventAt, \(\) => build\(\{ after: true \}\)/);
+});
