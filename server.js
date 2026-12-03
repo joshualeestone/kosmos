@@ -6886,6 +6886,42 @@ function withUnread(list) {
    chats dir, or that one thread) -- unknown is not zero -- and never a 500: an
    agents list that failed because a badge could not be computed would be the
    wrong thing to lose. A per-agent null in the map passes through as null. */
+/*
+ * kosmos#9837: each of these roster cards' plugin reach, by session name, for a project's member list. The roster's
+ * cards carry no account (GET /api/status adds it to its own rows), so it is read here the way that route reads it:
+ * the card's own runner, else the one this computer recorded for it, and its account from the same lists. Only a
+ * card tied to its agent by name is judged; any other gets null (not known). Never throws: a card that cannot be
+ * read gets null. `opts` is attachPluginReach's, for tests, plus `accountOf(name)` and `runnerOf(card)`.
+ */
+function memberPluginReach(cards, opts) {
+  const o = opts || {};
+  const out = new Map();
+  let known = null;
+  const knownAccounts = () => {
+    if (known === null) {
+      const listOf = (m) => { try { return m.list(); } catch { return []; } };
+      known = listOf(accounts).concat(listOf(geminiAccounts), listOf(grokAccounts), listOf(qwenAccounts));
+    }
+    return known;
+  };
+  const accountOf = o.accountOf || ((name) => accountForAgent(name, knownAccounts()));
+  const runnerOf = o.runnerOf || ((c) => {
+    if (c.runner) return c.runner;
+    try { return create.readJob(c.sessionName) ? create.recordedRunner(c.sessionName) : null; } catch { return null; }
+  });
+  const rows = [];
+  for (const c of (Array.isArray(cards) ? cards : [])) {
+    if (!c || typeof c.sessionName !== 'string' || !c.sessionName) continue;
+    if (c.isNamedOurs !== true) { out.set(c.sessionName, null); continue; }
+    let account = null; let runner = null;
+    try { account = accountOf(c.sessionName); } catch { account = null; }
+    try { runner = runnerOf(c); } catch { runner = null; }
+    rows.push({ sessionName: c.sessionName, session: c.session, runner, account });
+  }
+  try { attachPluginReach(rows, o); } catch { for (const r of rows) r.reach = null; }
+  for (const r of rows) out.set(r.sessionName, r.reach || null);
+  return out;
+}
 /* #5309 slice 2: attach a per-agent plugin-reach signal (`a.reach`) to the status rows. For each agent
    we started (it has an `account` row), does a plugin/connection the person added in their OWN provider
    app reach this agent -- and if not, is there EVIDENCE they added one it lacks, else render nothing (so
@@ -25642,7 +25678,18 @@ const server = http.createServer(async (req, res) => {
       const found = listed.find((x) => x && x.id === id);
       if (!found) { sendJson(res, 404, { error: 'there is no project by that name' }); return; }
       let view;
-      try { view = require('./engine/projectview').overviewOf(found, roster); } catch (err) {
+      /* kosmos#9837: what the members reach. Disk only: connectionsHeld() never asks a service (the search services
+         bill the person for every check), and the reach is the same read /api/status makes. Each source is read on its
+         own, so one that fails leaves its part unknown, never the whole view. */
+      const connSources = { held: null, found: [], reachOf: () => null };
+      try { connSources.held = connectionsHeld(); } catch { connSources.held = null; }
+      try { connSources.found = require('./engine/connfound').list(); } catch { connSources.found = []; }
+      try {
+        const want = new Set((found.agents || []).map((x) => x && x.sessionName).filter(Boolean));
+        const by = memberPluginReach((roster || []).filter((c) => c && want.has(c.sessionName)));
+        connSources.reachOf = (name) => (by.has(name) ? by.get(name) : null);
+      } catch { connSources.reachOf = () => null; }
+      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: connSources }); } catch (err) {
         sendJson(res, 500, { error: 'we could not put that project together: ' + String((err && err.message) || err) });
         return;
       }
@@ -34287,6 +34334,7 @@ module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyM
   someAgentNeedsClaude,
   withAgentSortFields,
   attachPluginReach,
+  memberPluginReach,   // kosmos#9837
   /* #1304: exported so the two-reader precedence can be driven directly. A test
      that needed a real process tree, a tmux server and a signed-in account would
      not run anywhere, and the precedence is the part worth pinning.

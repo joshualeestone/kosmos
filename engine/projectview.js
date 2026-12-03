@@ -465,6 +465,13 @@ function overviewOf(p, roster, o) {
   };
   const cards = Array.isArray(roster) ? roster : [];
   const brief = readBrief(p.folder) || { goal: null, done: null, found: false };
+  /* kosmos#9837: what the members reach, only when the caller hands the sources in (`held`: the board's disk-only
+     list; `found`: connfound.list(); `reachOf(sessionName)`: that agent's plugin reach). A caller that hands none in
+     gets no `connections` at all, and `project show` then prints nothing about them. Names only: see
+     engine/roomconnections.js. */
+  const conn = opts.connections && typeof opts.connections === 'object' ? opts.connections : null;
+  const roomconn = conn ? require('./roomconnections') : null;
+  const reachOf = conn && typeof conn.reachOf === 'function' ? conn.reachOf : (() => null);
   const members = (p.agents || []).map((m) => {
     const card = m.tied ? cards.find((c) => c && c.sessionName === m.sessionName) : null;
     return {
@@ -481,6 +488,8 @@ function overviewOf(p, roster, o) {
       present: Boolean(m.present),
       family: m.tied ? familyOf(m.runner, m.sessionName) : null,
       model: (card && (card.modelName || card.model)) || null,
+      // kosmos#9837. A stranger's pane holding the name is not this member, so nothing is said of its reach.
+      ...(conn ? { connections: roomconn.memberConnections(m.sessionName, (m.present && !m.tied) ? null : (() => { try { return reachOf(m.sessionName); } catch { return null; } })(), conn.found) } : {}),
       /* Only for a member tied to its pane (round 1): a stranger's pane holding the name must not have a folder
          derived from that name reported as this member's summary. */
       /* Round 2: only a live pane that is NOT this member (a stranger holding the name) is kept off its folder. A
@@ -491,6 +500,7 @@ function overviewOf(p, roster, o) {
   return {
     id: p.id,
     name: p.name,
+    ...(conn ? { connections: { computer: roomconn.computerConnections(conn.held) } } : {}),   // kosmos#9837
     folder: p.folder || null,
     /* #4927 review 1: whether that folder is there on this computer, so `project show` does not hand back a path the
        join line has just said is gone. */
@@ -916,6 +926,8 @@ function renderShow(payload) {
     out.push('  ' + one(m.name) + (role ? ', ' + one(role) : '') + '  | ' + fam + '  | ' + where
       + '  | summary: ' + sum);
   }
+  // kosmos#9837: what the members reach. An older board sends no connections, and nothing is printed.
+  for (const line of require('./roomconnections').renderLines(p)) out.push(line);
   return out;
 }
 
