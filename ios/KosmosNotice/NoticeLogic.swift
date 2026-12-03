@@ -149,8 +149,8 @@ enum PhoneNotice {
               let n = obj["badge"] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID()
         else { return nil }
         let d = n.doubleValue
-        guard d >= 0, d <= 99_999, d == d.rounded() else { return nil }
-        return Int(d)
+        guard d >= 0, d.isFinite, d == d.rounded() else { return nil }
+        return Int(min(d, 99_999))   // review 2: a count past any icon's room is shown at the cap, never dropped
     }
 
     // The words, from a 200 JSON answer that names the same agent the push did; nil for anything else.

@@ -10173,12 +10173,16 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#9745: the app icon's number rides every answer, words or none, so the phone sets it either way. Worked out
        NOW, so it counts the event that sent this push (a reading from the last status poll was taken before it). At most
        BADGE_WAIT_MS: a board too busy to say in time gives no number, and the phone leaves its icon as it is, rather than
-       hold the notice back. */
+       hold the notice back. Review 2: only for an id shaped like one a push carries (a garbage id costs no status build),
+       and never to a sibling or cross-site read, which /api/status itself answers without the counts (#4973). One build
+       per push; pushes already have their cooldowns (engine/phonenotify.js), so these are not coalesced. */
     let badge = null;
-    try {
-      const built = await Promise.race([buildStatusBody(), new Promise((r) => setTimeout(() => r(null), pnotice.BADGE_WAIT_MS).unref())]);
-      badge = built ? pnotice.badgeOf(built.waiting) : null;
-    } catch { badge = null; }
+    if (pnotice.parseId(noticeId) && !isSiblingRead(req) && !crossSiteRead(req)) {
+      try {
+        const built = await Promise.race([buildStatusBody(), new Promise((r) => setTimeout(() => r(null), pnotice.BADGE_WAIT_MS).unref())]);
+        badge = built ? pnotice.badgeOf(built.waiting) : null;
+      } catch { badge = null; }
+    }
     const badged = badge === null ? {} : { badge };
     if (!got || borrowed) { sendJson(res, 404, { error: 'we have no words for that notification', ...badged }); return; }
     const roster = safeRoster();

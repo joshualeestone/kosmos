@@ -26,7 +26,10 @@ build ever set one (the app never sets a badge and no push carries one).
 - App: BoardClient sets the icon after every successful status read, and clears it when it forgets the count (signed
   out, another account or computer). Every read, not only on a change: the extension also sets the icon, out of the
   app's sight. Does nothing in the Mac LogicTests build.
-- Privacy: the 404 answer now carries the count for any id. The same caller (the phone, through its own sign-in) already
+- Review 2: the count is worked out only for an id shaped like one a push carries (a garbage id costs no build), and never
+  for a sibling or cross-site read (/api/status answers those without the counts, #4973). Not coalesced: pushes have
+  their cooldowns. A count past 99,999 shows at the cap on the phone.
+- Privacy: the 404 answer now carries the count for any parseable id. The same caller (the phone, through its own sign-in) already
   reads counts.waiting from /api/status, so nothing new leaks; a later loosening of this route's gate should count it.
 
 ## Rejected
@@ -52,6 +55,10 @@ build ever set one (the app never sets a badge and no push carries one).
 - server.phonenotice-badge-9745.test.js: the real route with the fleet fixture. An agent idle at one status read and
   needing the person when the phone asks: the 200 and the 404 answers carry one more than that read. CONTROL: the
   earlier read's number is asserted different. Mutation (answer the pre-event number): red on the control.
+  Count switched off: 0 (with a control that it was a number while on). A garbage id and a sibling read: no number.
+  Mutations: the gate removed (red on the garbage arm); the sibling half removed (red on the sibling arm).
+- Not tested: the 3 s cap firing (it needs a status build that hangs); its effect is no `badge` key, which the extension
+  treats as "leave the icon".
 - ios/LogicTests main.swift "kosmos#9745": PhoneNotice.badge on 200, 404, 0, missing (CONTROL), bad values, redirect,
   error page, not JSON, oversize; Board.iconBadge.
 - Seen on Josh's phone in a TestFlight build: after merge (no simulator on this Mac while Josh's walk is on).

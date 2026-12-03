@@ -13,7 +13,8 @@ final class NotificationService: UNNotificationServiceExtension {
     // The words, as soon as they are in: what the time limit shows if the picture is still on its way.
     private var wordsOnly: UNNotificationContent?
     private var work: Task<Void, Never>?
-    // kosmos#9745: the icon's number, once the computer has said it: whichever notice is finally shown carries it.
+    // kosmos#9745: the icon's number, once the computer has said it (only a notice with words to ask for asks, so a
+    // "has work ready" notice leaves the icon as it is): whichever notice is finally shown carries it.
     private var badge: Int?
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {

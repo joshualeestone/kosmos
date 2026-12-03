@@ -7388,9 +7388,10 @@ do {
     check(said(#"{"error":"we have no words for that notification","badge":3}"#, 404) == 3, "a no-words answer (404) still gives the number")
     check(said(#"{"badge":0}"#) == 0, "0 is a number: the icon clears")
     check(said(#"{"kind":"report","text":"x"}"#) == nil, "CONTROL: no number in the answer, nothing (the icon stays as it is)")
-    for bad in [#"{"badge":-1}"#, #"{"badge":1.5}"#, #"{"badge":"4"}"#, #"{"badge":true}"#, #"{"badge":null}"#, #"{"badge":1e9}"#, "[4]", "not json"] {
+    for bad in [#"{"badge":-1}"#, #"{"badge":1.5}"#, #"{"badge":"4"}"#, #"{"badge":true}"#, #"{"badge":null}"#, "[4]", "not json"] {
         check(said(bad) == nil, "not a whole number at 0 or more: nothing (\(bad))")
     }
+    check(said(#"{"badge":1e9}"#) == 99_999, "a count past any icon's room shows at the cap, never dropped")
     check(said(#"{"badge":4}"#, 302) == nil && said(#"{"badge":4}"#, 500) == nil, "a redirect or an error page: nothing")
     check(said(#"{"badge":4}"#, 200, "text/html") == nil && said(#"{"badge":4}"#, 200, nil) == nil, "not JSON: nothing")
     let huge = #"{"badge":4,"pad":""# + String(repeating: "a", count: PhoneNotice.maxAnswerBytes) + #""}"#
