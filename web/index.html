@@ -38621,7 +38621,7 @@ const ACCT_MUSE = museSigninFlow('acct-muse-', {
    conversation is tied to the sign-in it began under. Which sign-in did it there is not settled (a new one on the same
    computer, or the same Meta account signing in on a second computer), so the words cover both and say "may".
    '' when no card is a Meta Muse agent. Every Muse agent has a conversation: its front makes one when it starts. */
-function museSigninWarning(cards, platform) {
+function museSigninWarning(cards, windows) {
   const names = (Array.isArray(cards) ? cards : []).filter((a) => a && a.runner === 'muse')
     .map((a) => String(a.name || a.displayName || a.sessionName || '').trim()).filter(Boolean);
   if (!names.length) return '';
@@ -38632,7 +38632,7 @@ function museSigninWarning(cards, platform) {
     + ' new sign-in here, or the same Meta account signing in on another computer, Meta may refuse to go on with '
     + (names.length === 1 ? 'it' : 'them') + '. '
     // Review 3: a Windows Muse agent does not report this to its card yet (kosmos#9820), so no button is promised there.
-    + (platform === 'win32' ? 'If that happens, the agent says so in its reply.'
+    + (windows === true ? 'If that happens, the agent says so in its reply.'
       : 'If that happens, the agent\u2019s page says so and offers \u201cStart a new conversation\u201d; the earlier one is kept aside.');
 }
 function acctMuseShow(on) {
@@ -38642,7 +38642,7 @@ function acctMuseShow(on) {
   /* kosmos#9817: written each time the step is shown, from the cards the page holds now. */
   const warn = document.getElementById('acct-muse-warn');
   if (warn) {
-    const words = on ? museSigninWarning(typeof LAST !== 'undefined' ? LAST : [], typeof servedPlatform === 'function' ? servedPlatform() : '') : '';
+    const words = on ? museSigninWarning(typeof LAST !== 'undefined' ? LAST : [], typeof onWindows === 'function' && onWindows()) : '';
     if (warn.textContent !== words) warn.textContent = words;
     warn.hidden = !words;
   }

@@ -48,7 +48,8 @@ test('kosmos#9817: Muse agents are named, and the words cover both ways a sign-i
   // A card with no name of its own falls back to its session name.
   assert.match(warn([{ ...CARD.Mira, name: '', displayName: '' }]), /^mira has /);
   // Review 3: on Windows the card is not told yet (kosmos#9820), so the button is not promised there.
-  const win = warn([muse('Mira')], 'win32');
+  const win = warn([muse('Mira')], true);
+  assert.match(warn([muse('Mira')], false), /Start a new conversation/, 'CONTROL: not on Windows');
   assert.match(win, /Meta may refuse to go on with it\. If that happens, the agent says so in its reply\.$/);
   assert.doesNotMatch(win, /Start a new conversation/);
   assert.doesNotMatch(one, /—|this Mac/);
