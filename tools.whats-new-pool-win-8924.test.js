@@ -118,7 +118,7 @@ test('#8924: what cannot be read exactly refuses and writes nothing (no pointer,
     ['no Windows pointer', prod({ commit: h.cut, winPointer: false }), /could not read what Windows prod serves/],
     ['no Windows manifest', prod({ commit: h.cut, winManifest: false }), /could not read Windows prod's manifest/],
     ['a dirty Windows build', prod({ commit: h.cut, winDirty: true }), /made from a changed tree/],
-    ['a commit this checkout lacks', prod({ commit: h.cut, winCommit: 'b'.repeat(40) }), /has no What's New for it at that commit/],
+    ['a commit this checkout lacks', prod({ commit: h.cut, winCommit: 'b'.repeat(40) }), /does not have that commit/],
   ];
   const dirs = [h.dir];
   try {
@@ -177,7 +177,7 @@ test('#8924: through build, a Windows refusal after a Mac sync that wrote nothin
     const before = fs.readFileSync(pf.file, 'utf8');
     const r = withEnv(p.env, () => quiet(() => tool.main(['build', '0.8.17', `--pool=${pf.file}`, `--out=${out}`])));
     assert.equal(r.code, 3, r.said);
-    assert.match(r.said, /Windows prod serves 0\.8\.16 \(built from c+\), but this checkout has no What's New for it at that commit/);
+    assert.match(r.said, /Windows prod serves 0\.8\.16 \(built from c+\), but this checkout does not have that commit/);
     assert.doesNotMatch(r.said, /already updated/, 'nothing was written, so nothing may be claimed');
     assert.equal(fs.readFileSync(pf.file, 'utf8'), before);
     assert.equal(fs.existsSync(out), false, 'a refused build wrote the window');
@@ -222,7 +222,7 @@ function historyAlso() {
   return { dir, cut: git('rev-parse', 'HEAD') };
 }
 
-test('#8924 review 3: a window for another version whose "also" lists the Windows version counts; CONTROL: without "also" it refuses', () => {
+test('#8924 review 3: a window for another version whose "also" lists the Windows version counts; kosmos#9779: without "also" that build showed no window, so it is recorded with nothing marked', () => {
   const h = historyAlso();
   const p = prod({ win: '0.8.16', commit: h.cut });
   const pf = poolFile({ lastProd: '0.8.16', items: [item('W', 1, 'pending', { platforms: ['windows'] })] });
@@ -233,8 +233,10 @@ test('#8924 review 3: a window for another version whose "also" lists the Window
     assert.equal(r.ok, true, r.because);
     assert.deepEqual(statuses(pf.file), [['W', 'shown', '0.8.16']]);
     const c = tool.syncWithWinProd(tool.readPool(pf2.file), pf2.file, bare.env, h.dir);
-    assert.equal(c.ok, false);
-    assert.match(c.because, /has no What's New for it at that commit.*set "lastProdWin": "0\.8\.17"/);
+    assert.equal(c.ok, true, c.because);
+    assert.match(c.note, /Windows prod serves 0\.8\.17, which showed no What's New .*recorded with nothing marked/);
+    assert.deepEqual(statuses(pf2.file), [['W', 'pending', null]], 'nothing it never showed may be retired');
+    assert.equal(JSON.parse(fs.readFileSync(pf2.file, 'utf8')).lastProdWin, '0.8.17');
   } finally { cleanup(h.dir, p.dir, pf.dir, bare.dir, pf2.dir); }
 });
 

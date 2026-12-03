@@ -1,0 +1,136 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#9779: a release cut with KOSMOS_CUT_NO_WHATS_NEW=1 and promoted on both families used to leave the pool one
+ * version behind, and the NEXT cut stopped at step 1b-ii (0.8.43, 2026-12-03 00:33) until someone ran `shown --none`
+ * and set lastProdWin by hand. Now what prod's build showed is read at its own commit: a web/whats-new.json that is
+ * missing or for another version means the app showed no window, so prod-check lets the very next version through
+ * and `build` records it with nothing marked, on the Mac and on Windows. Prod is a local file:// pointer and manifest
+ * here, and the history is a small git repo made for the test (no network).
+ *
+ *   node --test tools.whats-new-pool-none-9779.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+const tool = require('./tools/whats-new-pool');
+
+const item = (title, rank, status, extra = {}) => Object.assign({ title, line: `What ${title} does, in one sentence.`, icon: 'tasks', rank, since: '0.8.40', status }, extra);
+const quiet = (fn) => { const w = process.stdout.write, e = process.stderr.write; let said = ''; process.stdout.write = (x) => { said += x; return true; }; process.stderr.write = (x) => { said += x; return true; }; try { return { code: fn(), said }; } finally { process.stdout.write = w; process.stderr.write = e; } };
+
+/* History: 0.8.41 cut with its What's New; 0.8.42 cut with NO What's New (the file is still 0.8.41's); and a commit
+   where 0.8.42 did have its own (the control). */
+function history() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-none-repo-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  git('init', '-q');
+  git('config', 'user.email', 'test@example.invalid');
+  git('config', 'user.name', 'test');
+  fs.mkdirSync(path.join(dir, 'web'));
+  const write = (obj) => fs.writeFileSync(path.join(dir, 'web', 'whats-new.json'), JSON.stringify(obj));
+  write({ version: '0.8.41', highlights: [{ icon: 'tasks', title: 'A', line: 'What A does, in one sentence.' }] });
+  git('add', '.'); git('commit', '-q', '-m', 'cut 0.8.41');
+  fs.writeFileSync(path.join(dir, 'fix.txt'), 'a hotfix');
+  git('add', '.'); git('commit', '-q', '-m', 'cut 0.8.42 with KOSMOS_CUT_NO_WHATS_NEW=1');
+  const none = git('rev-parse', 'HEAD');
+  write({ version: '0.8.42', highlights: [{ icon: 'tasks', title: 'P', line: 'What P does, in one sentence.' }] });
+  git('add', '.'); git('commit', '-q', '-m', 'a 0.8.42 that did show its What\'s New');
+  const some = git('rev-parse', 'HEAD');
+  return { dir, none, some };
+}
+/* Mac and Windows prod as files, each naming its own build's commit. */
+function prod({ mac = '0.8.42', win = '0.8.42', commit, winCommit = commit }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-none-prod-'));
+  fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify({ version: mac, manifest: `kosmos-${mac}-arm64.manifest.json` }));
+  fs.writeFileSync(path.join(dir, `kosmos-${mac}-arm64.manifest.json`), JSON.stringify({ manifest: 1, version: mac, app: { commit, dirty: false } }));
+  fs.writeFileSync(path.join(dir, 'latest-win.json'), JSON.stringify({ version: win, arch: 'x64' }));
+  fs.writeFileSync(path.join(dir, `kosmos-${win}-win-x64.manifest.json`), JSON.stringify({ manifest: 1, version: win, app: { commit: winCommit, dirty: false } }));
+  return { dir, env: { KOSMOS_PROD_POINTER_URL: pathToFileURL(path.join(dir, 'latest.json')).href } };
+}
+function poolFile() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-none-pool-'));
+  const file = path.join(dir, 'pool.json');
+  fs.writeFileSync(file, JSON.stringify({ lastProd: '0.8.41', lastProdWin: '0.8.41',
+    items: [item('A', 1, 'shown', { shownIn: '0.8.41' }), item('P', 2, 'pending'), item('W', 3, 'pending', { platforms: ['windows'] })] }));
+  return { dir, file };
+}
+const cleanup = (...dirs) => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); };
+const check = (pf, p, root) => quiet(() => tool.prodCheck(tool.readPool(pf.file), p.env, root));
+
+test('kosmos#9779: prod one version past the pool on BOTH families, which showed no What\'s New, passes prod-check with nothing done by hand', () => {
+  const h = history();
+  const p = prod({ commit: h.none });
+  const pf = poolFile();
+  try {
+    const before = fs.readFileSync(pf.file, 'utf8');
+    const r = check(pf, p, h.dir);
+    assert.equal(r.code, 0, r.said);
+    assert.match(r.said, /prod serves 0\.8\.42, one past the pool's 0\.8\.41, and it showed no What's New/);
+    assert.match(r.said, /Windows prod serves 0\.8\.42, one past the pool's 0\.8\.41, and it showed no What's New/);
+    assert.equal(fs.readFileSync(pf.file, 'utf8'), before, 'prod-check writes nothing');
+  } finally { cleanup(h.dir, p.dir, pf.dir); }
+});
+
+test('kosmos#9779 CONTROLS: prod-check still stops (3) on a release that DID show a What\'s New, on one two versions past, and on a commit this checkout lacks', () => {
+  const h = history();
+  const cases = [
+    ['Mac prod showed its What\'s New', prod({ commit: h.some, winCommit: h.none }), /prod serves 0\.8\.42 but the pool records 0\.8\.41/],
+    ['Windows prod showed its What\'s New', prod({ commit: h.none, winCommit: h.some }), /Windows prod serves 0\.8\.42 but the pool records Windows prod 0\.8\.41/],
+    ['two versions past (0.8.42 may have shown something)', prod({ mac: '0.8.43', win: '0.8.41', commit: h.none }), /prod serves 0\.8\.43 but the pool records 0\.8\.41/],
+    ['a commit this checkout lacks', prod({ commit: 'b'.repeat(40) }), /prod serves 0\.8\.42 but the pool records 0\.8\.41/],
+  ];
+  const dirs = [h.dir];
+  try {
+    for (const [name, p, said] of cases) {
+      dirs.push(p.dir);
+      const pf = poolFile(); dirs.push(pf.dir);
+      const r = check(pf, p, h.dir);
+      assert.equal(r.code, 3, name + ': ' + r.said);
+      assert.match(r.said, said, name);
+    }
+  } finally { cleanup(...dirs); }
+});
+
+test('kosmos#9779: build\'s sync records a release that showed no What\'s New on both families, with nothing marked; then prod-check has nothing to say', () => {
+  const h = history();
+  const p = prod({ commit: h.none });
+  const pf = poolFile();
+  try {
+    const mac = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
+    assert.equal(mac.ok, true, mac.because);
+    assert.match(mac.note, /prod serves 0\.8\.42, which showed no What's New .*recorded with nothing marked/);
+    const win = tool.syncWithWinProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
+    assert.equal(win.ok, true, win.because);
+    assert.match(win.note, /Windows prod serves 0\.8\.42, which showed no What's New .*recorded with nothing marked/);
+    const after = JSON.parse(fs.readFileSync(pf.file, 'utf8'));
+    assert.equal(after.lastProd, '0.8.42');
+    assert.equal(after.lastProdWin, '0.8.42');
+    assert.deepEqual(after.items.map((i) => [i.title, i.status]), [['A', 'shown'], ['P', 'pending'], ['W', 'pending']],
+      'a release that showed nothing retires nothing');
+    const r = check(pf, p, h.dir);
+    assert.equal(r.code, 0, r.said);
+    assert.doesNotMatch(r.said, /one past/, 'once recorded, nothing is passed over');
+    // CONTROL: a release that did show its What's New is still marked shown, as before.
+    const p2 = prod({ commit: h.some, winCommit: h.some });
+    const pf2 = poolFile();
+    try {
+      const m2 = tool.syncWithProd(tool.readPool(pf2.file), pf2.file, p2.env, h.dir);
+      assert.equal(m2.ok, true, m2.because);
+      assert.deepEqual(JSON.parse(fs.readFileSync(pf2.file, 'utf8')).items.map((i) => [i.title, i.status]), [['A', 'shown'], ['P', 'shown'], ['W', 'pending']]);
+    } finally { cleanup(p2.dir, pf2.dir); }
+  } finally { cleanup(h.dir, p.dir, pf.dir); }
+});
+
+test('kosmos#9779: showedAt reads the very commit: nothing, something, or unknown when this checkout lacks it', () => {
+  const h = history();
+  try {
+    assert.equal(tool.showedAt('0.8.42', h.dir, h.none), 'nothing');
+    assert.equal(tool.showedAt('0.8.42', h.dir, h.some), 'something');
+    assert.equal(tool.showedAt('0.8.41', h.dir, h.none), 'something', 'the file there is 0.8.41\'s own');
+    assert.equal(tool.showedAt('0.8.42', h.dir, 'b'.repeat(40)), 'unknown', 'an absent commit is never read as an absent window');
+  } finally { cleanup(h.dir); }
+});
