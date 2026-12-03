@@ -27,7 +27,7 @@ test('kosmos#9829 review 4: at startup with reports it says only that it cannot 
 });
 
 test('kosmos#9829: a person\'s clear is not the agent being heard from', () => {
-  /* Review 3: an earlier test here named the newest of two starts, but two starts always give windowFrom a window, so
+  /* Review 3: an earlier test here named the newest of two starts, but two starts in order always give windowFrom a window, so
      noWindowText is never asked about them; it pinned a sentence no caller can produce, and is gone. */
   const two = [{ state: 'started', at: now - 90 * M }, { state: 'started', at: now - 30 * M }, { state: 'working', at: now - 5 * M }];
   assert.notEqual(away.windowFrom(two, { startup: false, nowMs: now }), null, 'two starts have a window, so this sentence is never asked for');

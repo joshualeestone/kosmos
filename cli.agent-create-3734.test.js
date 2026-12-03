@@ -50,7 +50,10 @@ function withStub(answer, fn) {
     }
     if (req.method === 'GET' && (req.url === '/api/agents/list' || req.url === '/api/agents/list?look=1')) {   // look=1: the list, kosmos#9829
       res.writeHead(200, { 'content-type': 'application/json' });
-      return res.end(JSON.stringify({ agents: [{ name: 'Ada', role: 'Writer', state: 'Idle' }, { name: 'Roo', role: null, state: 'Not running' }], partial: true }));
+      /* kosmos#9829: only a look (look=1) answers `recovered`, as the route does, so the list arm below also proves the
+         Mac CLI asks with look=1 and prints what comes back. */
+      const recovered = req.url.endsWith('?look=1') ? { recovered: [{ name: 'Ada', state: 'Idle' }] } : {};
+      return res.end(JSON.stringify({ agents: [{ name: 'Ada', role: 'Writer', state: 'Idle' }, { name: 'Roo', role: null, state: 'Not running' }], partial: true, ...recovered }));
     }
     if (req.method === 'GET' && req.url.startsWith('/api/roles')) {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -171,6 +174,7 @@ test('#7748 kosmos agent list names each agent, its role, and whether it runs', 
     assert.match(r.out, /^\s*Ada {2}Writer {2}Idle$/m);
     assert.match(r.out, /^\s*Roo {2}no role recorded {2}Not running$/m);
     assert.match(r.out, /may be incomplete/);
+    assert.match(r.out, /^\s*No longer Can't tell since your last look: Ada \(Idle\)$/m, 'kosmos#9829: the Mac list asked with look=1 and printed the answer');
     const extra = await cli(port, ['agent', 'list', 'x']);
     assert.equal(extra.code, 2, extra.out);
     const opt = await cli(port, ['agent', 'roles', '--x']);
