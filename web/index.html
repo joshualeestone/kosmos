@@ -32373,6 +32373,9 @@ function paintAutobalance(ab, list) {
   /* Mona Lisa (design review): a history the person opened stays open when the list repaints (the switch, a sign-in
      and Check now all repaint it). */
   const histWasOpen = !!(recentBox && typeof recentBox.querySelector === 'function' && recentBox.querySelector('details.ab-history[open]'));
+  /* Challenge round 1: and focus on its link or on Sign in again comes back to the same control after the repaint. */
+  const had = document.activeElement;
+  const refocus = had && row.contains && row.contains(had) ? (had.matches && had.matches('details.ab-history > summary') ? 'summary' : had.matches && had.matches('[data-ab-reauth]') ? 'reauth' : '') : '';
   if (recentBox) recentBox.innerHTML = '';
   if (!ab || !(ab.eligible >= 2)) {
     row.hidden = true;
@@ -32423,6 +32426,8 @@ function paintAutobalance(ab, list) {
     const btn = typeof lines.querySelector === 'function' ? lines.querySelector('[data-ab-reauth]') : null;
     if (btn) btn.addEventListener('click', () => { const x = acct(btn.dataset.abReauth); openAcctReauth(btn.dataset.abReauth, (x && x.email) || ''); });
   }
+  const back = refocus === 'summary' ? row.querySelector('details.ab-history > summary') : refocus === 'reauth' ? row.querySelector('[data-ab-reauth]') : null;
+  if (back) back.focus();
 }
 /* kosmos#9795: the record (engine/autobalance-sweep.js, newest first) drawn as the last real move, one short line, and a
    closed Show history holding the mover's lines. What it would have moved (decision entries) and "was seen working"

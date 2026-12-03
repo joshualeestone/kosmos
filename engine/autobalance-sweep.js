@@ -71,29 +71,35 @@ function appendAll(file, entries) {
 
 const objects = (x) => (Array.isArray(x) ? x : []).filter((y) => y && typeof y === 'object');   // an odd line must not throw
 
-/* Review round 6: only what Settings draws (web/index.html abRecentHtml), so a line it cannot draw takes no slot. */
+/* Review round 6: only what Settings draws (web/index.html abRecentHtml), so a line it cannot draw takes no slot.
+   kosmos#9795 (Josh: "What is all this text?"): Settings no longer draws what it would have moved (decision lines) or
+   "was seen working" (works yes), so neither takes a slot now; both stay in the file. */
 const DRAWN_MOVES = new Set(['changed', 'stopped', 'partial', 'unknown', 'refused']);
-const DRAWN_WORKS = new Set(['yes', 'no', 'not-seen']);
-/* The newest RECENT entries Settings draws, newest first: decisions with a usage move in them, and (kosmos#7548) the
-   mover's own lines it draws. A decision with an
-   account at risk and nothing that could move is recorded but not drawn, and so is a move off a stopped login (review
-   12): it stays in the file as evidence of the login problem, but slice 3b moves for usage only, so drawing it would
-   show a move that will never happen. Throws when the record cannot be read (the route answers it as empty). */
+const DRAWN_WORKS = new Set(['no', 'not-seen']);
+const trusted = (l, now) => Number.isFinite(l.at) && l.at <= now + CLOCK_SLACK_MS;   // review 10: as create() distrusts it
+const drawn = (l) => (l.kind === 'move' && DRAWN_MOVES.has(l.outcome) && typeof l.agent === 'string')
+  /* kosmos#7548 (slice 3b): the mover's own lines (engine/automove.js). A move that only started draws nothing (its
+     ending line says how it went), and a person's move is the mover's hold, not news. */
+  || (l.kind === 'works' && DRAWN_WORKS.has(l.works) && typeof l.agent === 'string')
+  || ((l.kind === 'skipped' || l.kind === 'released') && typeof l.agent === 'string')
+  /* kosmos#8048 review 1: a target held because the move would lose skills or hooks, so the page can say why. */
+  || (l.kind === 'held-loss' && Array.isArray(l.pairs) && l.pairs.length > 0);
+/* Review round 6: by time, not by place in the file: a move's ending written at the next start keeps the move's own
+   time, and lines that waited for a writable record are written late. Stable, so equal times keep file order. */
+const byTime = (lines) => lines.map((l, i) => [l, i]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([l]) => l);
+/* The newest RECENT entries Settings draws, newest first: the mover's own lines. kosmos#9795: Settings shows the last
+   real move (a move that changed accounts) on its own line, so when that move is older than the newest RECENT, it is
+   added after them as the oldest entry. Throws when the record cannot be read (the route answers it as empty). */
 function recent(file, n = RECENT) {
   const now = Date.now();
-  return readLines(file).filter((l) => Number.isFinite(l.at) && l.at <= now + CLOCK_SLACK_MS   // review 10: as create() distrusts it
-    && ((l.kind === 'decision' && objects(l.moves).some((m) => m.kind !== 'login'))
-      /* kosmos#7548 (slice 3b): the mover's own lines (engine/automove.js). A move that only started draws nothing (its
-         ending line says how it went), and a person's move is the mover's hold, not news. */
-      || (l.kind === 'move' && DRAWN_MOVES.has(l.outcome) && typeof l.agent === 'string')
-      || (l.kind === 'works' && DRAWN_WORKS.has(l.works) && typeof l.agent === 'string')
-      || ((l.kind === 'skipped' || l.kind === 'released') && typeof l.agent === 'string')
-      /* kosmos#8048 review 1: a target held because the move would lose skills or hooks, so the page can say why. */
-      || (l.kind === 'held-loss' && Array.isArray(l.pairs) && l.pairs.length > 0)))
-    /* Review round 6: by time, not by place in the file: a move's ending written at the next start keeps the move's
-       own time, and lines that waited for a writable record are written late. Stable, so equal times keep file order. */
-    .map((l, i) => [l, i]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([l]) => l)
-    .slice(-n).reverse();
+  const all = byTime(readLines(file).filter((l) => trusted(l, now) && drawn(l)));
+  const out = all.slice(-n).reverse();
+  const isLast = (l) => l.kind === 'move' && l.outcome === 'changed';
+  if (!out.some(isLast)) {
+    const last = all.slice(0, Math.max(0, all.length - n)).reverse().find(isLast);
+    if (last) out.push(last);
+  }
+  return out;
 }
 
 /* What a decision is, for "has it changed": the moves, the held accounts and the accounts at risk. Built from the

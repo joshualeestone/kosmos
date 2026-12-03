@@ -15,13 +15,20 @@ go away? It just looks terrible."). Layout decided on the card.
   Nothing when all is well.
 - The last real move, one line: "Moved Echo to work@example.com, Nov 28." ("today" when it is today).
 - "Show history", closed: the mover's lines, newest first, as before. Opened, the link says "Hide history", and a
-  repaint of the list (the switch, a sign-in, Check now) keeps it open.
+  repaint of the list (the switch, a sign-in, Check now) keeps it open, and keeps focus on its link or on Sign in again.
 - Below "+ Add a provider" (Josh on the card, 12-03 08:14), so nobody scrolls past the switch to add a provider.
 
 ## Off the screen (still in the record and the engine's reads)
 Would-move and would-have-moved lines, "was seen working", "Kosmos could not check everything", the count of agents
 Kosmos did not start (each account's own box still says it, #8048), "Nothing to move right now", the moving/recording
 header sentences, the "Lately" heading, and the dry-run hint.
+
+## Engine (challenge round 1)
+engine/autobalance-sweep.js recent() sends Settings its newest 10 record lines. They used to include decision lines and
+"was seen working" lines, which Settings no longer draws, so ten of them could push the last real move off the screen.
+recent() now sends only the mover's lines Settings draws, and when the newest move that changed accounts is older than
+those ten, it is sent after them as the oldest. The record file itself is unchanged. Test:
+engine.autobalance-recent-9795.test.js (2 of its 4 fail on main's engine; the 2 controls pass there).
 
 ## Decided
 - "Sign in again", not the card's "Sign in": the account rows above use "Sign in again" for the same action, and the

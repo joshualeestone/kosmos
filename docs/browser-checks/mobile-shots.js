@@ -2758,8 +2758,8 @@ const SCREENS = [
   /* kosmos#9795 (Josh, 12-03 08:03: "What is all this text?"): AI Models, the auto-balance row as it now reads: one line
      of description, the one status line (an account signed out, with Sign in again), the last real move, and Show history
      closed; the second screen opens it. Only the account list is stubbed (example.com accounts). */
-  { name: 'settings-autobalance-9795', owner: 'IceCreamKitty', noServiceWorker: true, go: async (page) => { await abShot9795(page, false); } },
-  { name: 'settings-autobalance-history-9795', owner: 'IceCreamKitty', noServiceWorker: true, go: async (page) => { await abShot9795(page, true); } },
+  { name: 'settings-autobalance-9795', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => { await abShot9795(page, false); } },
+  { name: 'settings-autobalance-history-9795', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => { await abShot9795(page, true); } },
   /* #5977: Add a provider, Qwen picked: the address and model fields (labelled), and the panel for Qwen on this
      computer. The Ollama route is stubbed (needs_model: Ollama has qwen2.5:7b, Kosmos's 16k copy is not made yet), so
      the shot never depends on this Mac's own Ollama. */
