@@ -32236,13 +32236,15 @@ function start(port = PORT) {
          before the live-execution opt-in, operator brake AGENT_WORKFORCE_FIRSTREPLY_NUDGE_OFF=1,
          own ~1-min timer, unref'd, best-effort. */
       const FIRSTREPLY_BOOK = new Map();
+      // kosmos#9810: the later-reply reminder's book, shared with the Prompter's nudge below, which spends its slot.
+      const OWED_REPLY_BOOK = new Map();
       const firstreplyTick = firstreplyNudge.makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
         roster: () => safeRoster(),
         book: FIRSTREPLY_BOOK,
         /* kosmos#9810: the same reminder for a LATER message (an agent that has answered before), with the waiting
            message's first line and age, on a widening schedule; operator brake AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF=1. */
-        laterBook: new Map(),
+        laterBook: OWED_REPLY_BOOK,
         deliver: (session, text, r) => chat.deliverAutomatic(session, text, r, undefined, undefined),
         DELIVERY: chat.DELIVERY,
         log: (r) => {
@@ -32930,6 +32932,10 @@ function start(port = PORT) {
               try { if (r.act === 'nudge' && r.delivered) ownbounds.recovered(r.session, 'nudge'); } catch { /* best-effort */ }
             },
             bound: (session, because) => { try { ownbounds.note(session, 'nudge', because); } catch { /* best-effort */ } },   // #5154 slice B: give-up signal, no stdout spam
+            /* kosmos#9810 piece 3: one message per stall; the nudge names an owed reply and spends the reminder's slot.
+               Off with the reminder's own brake. */
+            owed: (session) => (process.env.AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF === '1' ? null : firstreplyNudge.laterOwed(chat.readThread(chat.DIRECT, session))),
+            laterBook: OWED_REPLY_BOOK,
           });
         } catch { /* best-effort, like the nudge sweep */ }
         const delay = setting.on ? setting.intervalMinutes * 60 * 1000 : HEARTBEAT_OFF_POLL_MS;
