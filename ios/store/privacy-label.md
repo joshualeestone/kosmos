@@ -8,6 +8,31 @@ Apple frameworks only (Foundation, LocalAuthentication, Network, Security, Swift
 WebKit; LocalAuthentication is for a Face ID lock that is built but switched off). There is no package manager, no third-party SDK and no analytics, so the table below stands. What changed
 is in "Account deletion" (it now exists) and in the new section "What is not on this label".
 
+**Re-checked 2026-12-03 against build 83 (c16fc92bbe), for Josh's yes.** The table stands, with these changes and
+firm answers:
+- **Still Apple frameworks only**, with no package manager and no third-party SDK, analytics, crash reporter or
+  tracking. The framework list above is out of date (the app now also uses AuthenticationServices, AVFoundation,
+  Charts, Combine, CryptoKit, ImageIO, Intents, Photos, PhotosUI, QuickLook, Speech and UniformTypeIdentifiers);
+  none of them sends data to anyone.
+- **Device ID** is now made by the app itself, not a sign-in page (the row below is corrected).
+- **Diagnostics stay "not collected":** the app sends two reports, an automatic chat-scroll report and "Send what
+  happened", but both go only to the person's own computer and carry versions, the phone model and counts, never
+  message words (`ChatView.swift:1777-1801`, `:1903-1915`).
+- **Dictation** uses Apple's speech recognition (on the phone where supported); nothing reaches us. Not declared.
+- **Report message** opens the person's own Mail app with a pre-filled email to us: sent by the person, not
+  collected by the app. Not declared.
+- **The five UNSURE items, now firm:** (1) the push token stays under Device ID, linked, App Functionality
+  (`PushBridgeLogic.swift:95-110`). (2) IP addresses in server logs: not declared; the app sends no location and
+  nothing turns an IP into one. (3) How long data is kept: not on the label; the privacy policy's job. (4) Shared
+  projects: room messages pass through Kosmos+ readable but, as far as the code shows, are not stored; "Other User
+  Content" already covers them, and the privacy policy should say they pass through. (6) The phone sends no report
+  itself; it can switch the computer's daily report on or off, and the computer sends it.
+- **The one question only Josh can answer: Kosmos Cloud.** Everything above says messages, photos and files go to
+  "the person's own computer". For a customer on a Kosmos cloud machine, that computer is one we run. If Kosmos can
+  read what is on it, Apple counts Messages, Photos or Videos and Other User Content as collected for those people.
+  Draft answer, for his yes or no: "Kosmos cannot read the contents of a cloud machine, so nothing changes." If that
+  is not true, those three rows become "collected, linked, App Functionality".
+
 **What this is based on.** These answers come from reading the code, not from
 the policy page. The sources were `ios/Kosmos/*.swift` in this repo at `9dec76140`,
 the board's `web/index.html`, and kosmos-relay `origin/main` at `1ff95bde6`
@@ -41,7 +66,7 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
 | Contact Info > **Email Address** | The Kosmos+ sign-in identity; sign-in codes are emailed to it through Resend | App Functionality | `accounts.email` (kosmos-relay `coordinator/src/db.rs:179`); Resend receives it (`delivery.rs:381-436`) |
 | Contact Info > **Phone Number** | Only if the person picks text-message two-factor sign-in (an authenticator app is the alternative); sent to Twilio Verify | App Functionality | `accounts.phone` (`db.rs:78,184`); Twilio (`second.rs:171-200`) |
 | Identifiers > **User ID** | The account id, and the name in the person's `<name>.kosmosplus.com` address | App Functionality | `accounts` (`db.rs:98`) |
-| Identifiers > **Device ID** | A random id the sign-in page makes for each phone or browser, used to approve devices. The APNs push token and bundle id are stored with it | App Functionality | `devices` (`db.rs:213-221`), `apns_tokens` (`db.rs:307-314`) |
+| Identifiers > **Device ID** | An id the app derives from a key it makes for each phone ("k1." and a hash, `SignInLogic.swift:95-99`), sent with the phone's name (`SignInClient.swift:29`), used to approve devices. The APNs push token and bundle id are stored with it | App Functionality | `devices` (`db.rs:213-221`), `apns_tokens` (`db.rs:307-314`) |
 | Purchases > **Purchase History** | The account's Stripe customer id and billing standing, from the Kosmos+ subscription bought on the website. Nothing is bought in the app. Declared to match the canonical Google Play packet (`docs/play-listing.md`), which declares it too (Liu Kang, #3984) | App Functionality | `accounts` (`db.rs:108,187`) |
 | User Content > **Other User Content** | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250` |
 

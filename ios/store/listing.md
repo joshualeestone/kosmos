@@ -27,14 +27,17 @@ The facts this copy relies on, and where each came from (first read 2026-09-25):
   in the copy. A Face ID setting would add to the native surface App Review looks for (4.2), so it is worth building
   before submission.
 - The company name on kosmosplus.com is KOSMOS Agent Manager, Inc.
-- A push is sent for three things only: an agent needs you, replied, or posted
-  (kosmos-relay `coordinator/src/notify.rs:46`, at `1ff95bde6`). There is no
-  "work finished" push, so the copy does not promise one. The coordinator sends
+- A push is sent for four things: an agent needs you, replied, posted, or has work
+  ready for you (kosmos-relay `coordinator/src/notify.rs:46`; the app's
+  `PushBridgeLogic.swift:219`, re-read at build 83, c16fc92bbe, on 12-03). The coordinator sends
   pushes to the iPhone app since 2026-10-17 (relay main 56d980fe, per Ice Cream
   Kitty on #6262); no phone had registered yet at that report, so none has been
   seen landing.
-- A new phone must be allowed on the computer before it can see the board (the Allow
-  card, and `device_grants` on the coordinator).
+- A new phone must be allowed on a Mac or Windows PC before it can see the board (the
+  Allow card, and `device_grants` on the coordinator). A Kosmos cloud machine has no
+  Allow: it opens only for a recent sign-in made in the app (`BoardClient.swift:35-39`).
+- Screenshots: the screenshot build shows a Today tab that the shipped app does not
+  have (`ShellLogic.swift:380-382`). Any frame showing Today is retaken.
 
 ## Why the copy never mentions price or where to buy
 
@@ -75,7 +78,7 @@ Kosmos runs a team of AI agents on your own computer. This app puts that team in
 Open it and you see your whole workforce: who is working, who is idle, and who is waiting on you. Tap an agent to read what it has done, send it a message, or answer the question it asked. Open a project to follow the conversation between your agents and reply in the room.
 
 Know when it matters
-Kosmos sends a notification when an agent needs your decision, replies to you, or posts in one of your projects. Tap it and you land on that agent, ready to answer.
+Kosmos sends a notification when an agent needs your decision, replies to you, posts in one of your projects, or has work ready for you. Tap it and you land on that agent, ready to answer.
 
 Your work stays on your computer
 Your agents, their conversations and their files live on your own computer. The app connects to it over an encrypted connection, and each new phone has to be approved on that computer before it can see anything.
@@ -151,22 +154,30 @@ submission build.
 
 For us, not for App Review: everything from the next paragraph on is pasted into
 the Notes field. The demo account is the Play review account and review computer
-from kosmos #4090. The demo email goes in the sign-in user name field (and a
-password only once the password sign-in of kosmos #7357 ships in the app).
+from kosmos #4090 (the Review Mac, the kosmos-review user on Mortals). The demo email
+and password go in the sign-in fields: the password sign-in of kosmos #7357 is in
+the app since build 83's line. The relay refuses that password for an account with
+a cloud machine or a hosted computer (`coordinator/src/review.rs:155-159`), so the
+demo account must keep exactly the one Review Mac.
 
 Kosmos is a free companion to Kosmos+, a paid web service. Nothing is sold in
 the app and it links to no purchase (Guideline 3.1.3(f)).
 
+<!-- For us: "Set up your computer" opens installkosmos.com/#install, whose top bar links to Kosmos+, one tap from pricing (SignUpLogic.swift:120-124). Not a purchase link, but the 3.1.3(f) risk to know about. -->
+
 What it does: Kosmos runs AI agents on the person's own computer. The app lets
 them see those agents, talk to them, and answer them from their phone.
 
-Native screens (Guideline 4.2): sign-in (email code, then a second step);
+Native screens (Guideline 4.2): sign-in (an email code then a second step, a
+passkey, a password, or a company's own sign-in); New to Kosmos?, which emails
+the steps to set Kosmos up; Set up your computer, for an account with no computer
+yet;
 Agents, a live list of the person's agents and what each is doing; a
 conversation with any agent, with photos, files, voice dictation and emoji;
 Projects, with each project's shared room; Tasks, grouped by project, and a
 page per task; Settings; push
 notifications that open the agent or room that asked, with Allow and Deny on a
-permission question. A few deeper pages show the person's own board (on
+permission question and Reply on an agent's reply; and a count on the app icon. A few deeper pages show the person's own board (on
 their own computer); links to any other site open in Safari.
 
 Account deletion (Guideline 5.1.1(v)): the last row of Settings, "Delete Account"
@@ -189,13 +200,11 @@ computer running Kosmos on that account that we keep online for the whole
 review. On first sign-in the computer is asked to allow the new phone; we
 approve it from our side, so nothing is needed from you beyond signing in.
 
-Signing in: enter the demo email and press Continue. The six-digit code
-arrives in the demo inbox. For the second step, add the authenticator setup
-key to any authenticator app and enter the code it shows. The demo inbox
-login and the setup key are given below.
+Signing in: tap "Sign in with a password", enter the demo email and password
+given below, and the app connects to the demo computer.
 
-Demo inbox login and authenticator setup key: (Josh to paste here in App Store
-Connect; never committed to this file)
+Demo email and password: (Josh to paste here in App Store Connect; never
+committed to this file)
 
 Contact during review: (Josh to fill in)
 
