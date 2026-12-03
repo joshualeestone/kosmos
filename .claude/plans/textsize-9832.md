@@ -21,7 +21,19 @@ same size at every step, by construction.
   (control: removing the carry-in fails); the preview is ChatBubble with no font of its own.
 - The app compiles for the simulator with no warning in any changed line.
 
+## What does NOT follow the control (iOS 16 SwiftUI cannot reach UIKit's own views)
+Alerts and confirmation dialogs, navigation bar titles and the tab bar, UIKit screens the app presents (share sheet,
+QuickLook, camera), and the notification extension (a separate process): these stay at the phone's own size. The
+PR says so. iOS 17's window traitOverrides would reach them; the floor is iOS 16.
+
+## Review 1, fixed
+Dead plus/minus taps at the ends and at the cap (logic, 4 rows); one adjustable VoiceOver control; the preview read
+as one label; the preview's bubble width from the chat's own function (ChatView.bubbleWidthShare); the guard widened.
+
 ## Still to do (needs a simulator; not booted while Josh is active)
+- Review 1: sections above Text size grow with each tap, so the row moves under the thumb. Fix to try: scroll the
+  "text-size" anchor back after each change (or the section at the top), and add "text-size" to the Debug
+  KOSMOS_SAMPLE_SCROLL allowlist for the shots. Confirm on the simulator.
 - A UI test: change the step, then read a REAL message's text height in a chat (not the preview).
 - Tables (#9619, #9639) and the composer at the smallest and largest step.
 - Design shots for Mona: smallest, default, largest, light and dark.

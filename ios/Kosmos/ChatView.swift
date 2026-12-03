@@ -296,7 +296,9 @@ struct ChatView: View {
     private var lost: Bool { failedReads >= 3 }
     private var working: Bool { !lost && Board.tone(shown) == .working }
     private var pending: [Board.PendingSend] { client.pending[agent.session] ?? [] }
-    private var widthShare: CGFloat { typeSize.isAccessibilitySize ? 0.85 : CGFloat(Board.bubbleShare) }
+    private var widthShare: CGFloat { Self.bubbleWidthShare(typeSize) }
+    /// kosmos#9832: one rule for a bubble's share of the pane, used by the chat and by the Settings text size preview.
+    static func bubbleWidthShare(_ size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 0.85 : CGFloat(Board.bubbleShare) }
 
     var body: some View {
         // Read here so the end of an arm window or an answered lock redraws the buttons (redraw(after:)).

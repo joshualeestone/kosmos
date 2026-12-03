@@ -148,7 +148,16 @@ do {
           "anything else saved reads as the default")
     check(TextSize.place(phone: large, step: 9) == large, "an out-of-range step shows the phone's own size")
     // The row's buttons and reset.
-    check(!TextSize.canGoSmaller(0) && TextSize.canGoSmaller(1) && TextSize.canGoLarger(3) && !TextSize.canGoLarger(4), "minus and plus stop at the ends")
+    check(!TextSize.canGoSmaller(phone: large, step: 0) && TextSize.canGoSmaller(phone: large, step: 1)
+          && TextSize.canGoLarger(phone: large, step: 3) && !TextSize.canGoLarger(phone: large, step: 4), "minus and plus stop at the ends")
+    // Review 1: no dead taps. From accessibility 3, steps 2, 3 and 4 all reach the cap, so plus stops at step 2.
+    check(TextSize.canGoLarger(phone: 9, step: 1) && !TextSize.canGoLarger(phone: 9, step: 2), "plus stops where the cap makes the next step the same size")
+    check(!TextSize.canGoLarger(phone: ax5, step: 1), "a phone at the largest size gets no plus at all")
+    check(!TextSize.canGoSmaller(phone: 0, step: 1), "a phone at the smallest size gets no minus")
+    check((0..<12).allSatisfy { ph in (0..<5).allSatisfy { st in
+        (!TextSize.canGoLarger(phone: ph, step: st) || TextSize.place(phone: ph, step: st + 1) > TextSize.place(phone: ph, step: st)) &&
+        (!TextSize.canGoSmaller(phone: ph, step: st) || TextSize.place(phone: ph, step: st - 1) < TextSize.place(phone: ph, step: st)) } },
+          "every offered tap changes the size, at every phone size and step")
     check(!TextSize.showsReset(1) && TextSize.showsReset(0) && TextSize.showsReset(4), "Reset to default shows only when not 100%")
 }
 

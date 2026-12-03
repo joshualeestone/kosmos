@@ -36,7 +36,13 @@ enum TextSize {
         return max(p, min(moved, largestAllowed))      // larger: up to the cap, never below the phone's own
     }
 
-    static func canGoSmaller(_ step: Int) -> Bool { step > 0 }
-    static func canGoLarger(_ step: Int) -> Bool { step < moves.count - 1 }
+    /// Review 1: a step that would show the same size is not offered. At the ends of the ladder, or against the #8200
+    /// cap, more than one step can give the same size, and a button that changes only the label is a dead tap.
+    static func canGoSmaller(phone: Int, step: Int) -> Bool {
+        step > 0 && place(phone: phone, step: step - 1) != place(phone: phone, step: step)
+    }
+    static func canGoLarger(phone: Int, step: Int) -> Bool {
+        step < moves.count - 1 && place(phone: phone, step: step + 1) != place(phone: phone, step: step)
+    }
     static func showsReset(_ step: Int) -> Bool { step != defaultStep }
 }

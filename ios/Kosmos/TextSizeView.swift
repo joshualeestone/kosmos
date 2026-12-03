@@ -8,7 +8,17 @@ extension DynamicTypeSize {
         let all = DynamicTypeSize.allCases
         return all[min(max(place, 0), all.count - 1)]
     }
-    var place: Int { DynamicTypeSize.allCases.firstIndex(of: self) ?? TextSize.defaultStep }
+    var place: Int { DynamicTypeSize.allCases.firstIndex(of: self) ?? 3 }   // allCases holds every case; 3 is large
+}
+
+/// The phone's own size, passed down by AppTextSize: below it, `dynamicTypeSize` is the app's size, and the Settings
+/// row needs the phone's to know which steps would change anything (review 1).
+private struct PhoneTypeSizeKey: EnvironmentKey { static let defaultValue: DynamicTypeSize = .large }
+extension EnvironmentValues {
+    var phoneTypeSize: DynamicTypeSize {
+        get { self[PhoneTypeSizeKey.self] }
+        set { self[PhoneTypeSizeKey.self] = newValue }
+    }
 }
 
 /// Applied once, at the app's root. It reads the phone's own size from above itself and sets the app's size below.
@@ -18,7 +28,9 @@ struct AppTextSize: ViewModifier {
     @Environment(\.dynamicTypeSize) private var phone
     @AppStorage(TextSize.storeKey) private var step = TextSize.defaultStep
     func body(content: Content) -> some View {
-        content.dynamicTypeSize(.atPlace(TextSize.place(phone: phone.place, step: TextSize.step(stored: step))))
+        content
+            .dynamicTypeSize(.atPlace(TextSize.place(phone: phone.place, step: TextSize.step(stored: step))))
+            .environment(\.phoneTypeSize, phone)
     }
 }
 
@@ -26,7 +38,11 @@ struct AppTextSize: ViewModifier {
 /// under the thumb; then a preview drawn by the chat's own bubble; then "Reset to default" only when not 100%.
 struct TextSizeSection: View {
     @AppStorage(TextSize.storeKey) private var stored = TextSize.defaultStep
+    @Environment(\.phoneTypeSize) private var phone
     private var step: Int { TextSize.step(stored: stored) }
+    private var smaller: Bool { TextSize.canGoSmaller(phone: phone.place, step: step) }
+    private var larger: Bool { TextSize.canGoLarger(phone: phone.place, step: step) }
+    private var valueText: String { TextSize.labels[step] + (step == TextSize.defaultStep ? " (default)" : "") }
 
     var body: some View {
         Section {
@@ -34,11 +50,11 @@ struct TextSizeSection: View {
                 Button { stored = step - 1 } label: {
                     Image(systemName: "textformat.size.smaller").frame(width: 44, height: 44)
                 }
-                .disabled(!TextSize.canGoSmaller(step))
+                .disabled(!smaller)
                 .accessibilityLabel("Smaller text")
                 .accessibilityIdentifier("settings-text-smaller")
                 Spacer()
-                Text(TextSize.labels[step] + (step == TextSize.defaultStep ? " (default)" : ""))
+                Text(valueText)
                     .monospacedDigit()
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the row's own label keeps the row's height fixed
                     .accessibilityIdentifier("settings-text-size-value")
@@ -46,14 +62,25 @@ struct TextSizeSection: View {
                 Button { stored = step + 1 } label: {
                     Image(systemName: "textformat.size.larger").frame(width: 44, height: 44)
                 }
-                .disabled(!TextSize.canGoLarger(step))
+                .disabled(!larger)
                 .accessibilityLabel("Larger text")
                 .accessibilityIdentifier("settings-text-larger")
             }
             .buttonStyle(.borderless)
             .frame(height: 52)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .accessibilityElement(children: .contain)
+            // Review 1: one adjustable control for VoiceOver (swipe up or down), which reads the new value each time.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Text size")
+            .accessibilityValue(valueText)
+            .accessibilityAdjustableAction { dir in
+                switch dir {
+                case .increment: if larger { stored = step + 1 }
+                case .decrement: if smaller { stored = step - 1 }
+                @unknown default: break
+                }
+            }
+            .accessibilityIdentifier("settings-text-size-row")
             TextSizePreview()
                 .accessibilityIdentifier("settings-text-size-preview")
             if TextSize.showsReset(step) {
@@ -71,6 +98,7 @@ struct TextSizeSection: View {
 
 /// Two message bubbles drawn by ChatBubble, the chat's own view, so the preview and a real message share one rule.
 struct TextSizePreview: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     private static let rows = [
         Board.ChatRow(id: "text-size-preview-agent", atRaw: nil, at: nil, text: "Here is how your messages will read.", who: .agent),
         Board.ChatRow(id: "text-size-preview-person", atRaw: nil, at: nil, text: "Looks good.", who: .person),
@@ -78,12 +106,14 @@ struct TextSizePreview: View {
     var body: some View {
         VStack(spacing: 4) {
             ForEach(Self.rows) { row in
-                ChatBubble(row: row, firstOfRun: true, lastOfRun: true, widthShare: 0.8, name: "Bo",
+                ChatBubble(row: row, firstOfRun: true, lastOfRun: true, widthShare: ChatView.bubbleWidthShare(typeSize), name: "Bo",   // the chat's own rule
                            failed: nil, sendAgain: {})
             }
         }
         .padding(.vertical, 8)
         .allowsHitTesting(false)
-        .accessibilityElement(children: .combine)
+        // Review 1: read as one label, so no bubble action is offered where nothing would happen.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview: Here is how your messages will read. Looks good.")
     }
 }
