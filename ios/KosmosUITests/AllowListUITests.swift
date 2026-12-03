@@ -41,7 +41,8 @@ final class AllowListUITests: XCTestCase {
             let skip = app.buttons["allow-skip"]
             XCTAssertTrue(skip.exists, "\(look): no Skip on the asked computer")
             XCTAssertEqual(app.buttons.matching(identifier: "allow-skip").count, 1, "\(look): Skip on more than the one being asked")
-            XCTAssertGreaterThanOrEqual(skip.frame.height, 44, "\(look): Skip is under 44 pt tall: \(skip.frame)")
+            // 43.99 and not 44: the frame comes back as a sum of fractions (43.99999999999994 on the pool's run, 12-03).
+            XCTAssertGreaterThanOrEqual(skip.frame.height, 43.99, "\(look): Skip is under 44 pt tall: \(skip.frame)")
             // One allowed: Continue is offered as the main button.
             XCTAssertTrue(app.buttons["Continue"].exists, "\(look): no Continue once a computer allowed")
             keep(app, "allowlist-" + look)
