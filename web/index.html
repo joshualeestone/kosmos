@@ -59079,7 +59079,7 @@ function paintAsk() {
       // kosmos#9731 (review 2, 3): a one-tap card shows no code, so no refusal about a code is worded in code terms:
       // a tunnel tag (code_*) or the remote-Allow stale-sheet refusal by its tag (review 3, 4), never other words.
       : oneTap && (/^code_/.test(String(e.because)) || e.sheetRefused === true) ? (holdAllow
-        ? 'This request changed. Look at it again; Allow comes back when it has.'
+        ? 'This request changed. Look at it again; Allow comes back within a minute.'
         : 'This request changed. Look at it again, then press Allow if it is yours.')
       : e.because === 'code_short' ? 'Type the six digits shown on ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
       : e.because === 'code_typed' ? 'That is not the code ' + name + ' shows. Check it on ' + name + ' and type it again.'
