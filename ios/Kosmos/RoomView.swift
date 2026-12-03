@@ -308,6 +308,8 @@ struct RoomView: View {
         }
         .onDisappear {
             sendOpenCount()   // kosmos#9644: before the reading posture below is put away (it says what excuses a blank)
+            // Review 3: a member's chat pushed over the room ends this showing, unlike the chat's info page: the room's list
+            // is off screen then, and its return is a showing of its own (counted and reported apart).
             visible = false; roomScrolling = false; loop?.cancel(); loop = nil   // kosmos#7654: no idle phase may come once off screen
             // kosmos#7864 slice 2: no release of link preview pictures here. The room stays alive behind another tab, so a
             // release would also drop pictures a chat on that tab is showing; the cap (12) and the memory-warning drop bound them.
@@ -418,8 +420,8 @@ struct RoomView: View {
     static let ringMark = "room: showing starts"
     private func roomDiagText() -> String {
         let info = Bundle.main.infoDictionary
-        // Review 1: the ring is shared with chats, so only the lines since this showing's mark (all of it if the mark has
-        // already scrolled out of the 80 lines, which then are all the room's).
+        // Review 1: the ring is shared with chats, so only the lines since this showing's mark. If the mark has scrolled out
+        // of the 80 lines, all of them, mostly the room's (chats alive in other tabs add only app active and background).
         let ring = ChatView.diagRing
         let since = ring.lastIndex(where: { $0.hasSuffix(Self.ringMark) }).map { Array(ring[$0...]) } ?? ring
         let posts = items.filter { if case .row = $0.kind { return true } else { return false } }.count   // review 1: not day lines
