@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: donewhen-9803
-diff_hash: 2150ab7b7411cfde20c5ac8c1ff9f5f6029fbd142dfe42125a3c891e7f1191ba
+diff_hash: 0fec0644b2f34de2934dbc8a412a43ad613a7e2ded81c26e3076f90dcb4272f4
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-03T17:18:34Z
@@ -129,3 +129,7 @@ Stopped at the cap; nothing open is a BLOCKER.
 - The report is kept on the record and marked, never deleted; a fresh report in the same words is written.
 - Each refusal was followed literally by a reviewer and gets the agent through; the built reply says when reports are set aside.
 - Item 2's late flags apply only when every word left is a flag with the message on stdin; item 3 matches across both CLIs.
+
+### Rebase
+Rebased onto main 680a33a32f on 2026-12-03 with no conflicts. The added and removed lines are byte-identical to the reviewed
+diff (compared with the +/- lines only); only context and offsets moved, so diff_hash is recomputed and no review is repeated.
