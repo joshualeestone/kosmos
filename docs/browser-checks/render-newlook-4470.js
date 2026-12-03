@@ -757,7 +757,8 @@ const AGENTS_LOOK = `(() => {
     const NEW = { light: '#ffffff', dark: '#000000' };
     for (const [theme, width] of [['light', 1280], ['dark', 1280], ['light', 390]]) {
       const tag = `[${theme} ${width}]`;
-      const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
+      // kosmos#9608 part 2b: a phone is narrow AND touch, so the narrow arm is a touch device; 1280 stays a mouse.
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, ...(width <= 640 ? { hasTouch: true, isMobile: true } : {}) });
       const page = await ctx.newPage();
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));

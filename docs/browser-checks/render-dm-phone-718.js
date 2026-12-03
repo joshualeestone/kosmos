@@ -25,8 +25,8 @@
  *     its content in a right-aligned column, the same shape that sent attachments off screen);
  *   - at 1280 the person's short-named attachment bubble still fits its content, not the whole row
  *     (the rejected alternative stretched that bubble).
- * Viewport widths, not mobile emulation (no isMobile/touch); scrollbars are shown so the wide
- * arms are not optimistic about the thread's width.
+ * Phone widths with touch (hasTouch), since kosmos#9608 part 2b made the board's phone narrow AND touch;
+ * no isMobile, so scrollbars are still shown and the wide arms are not optimistic about the thread's width.
  *
  * Harness posture mirrors render-agentdm-3414.js: file://, the thread poll answered from a
  * fixture, CURRENT set through openDetail. No board and no real conversation are involved.
@@ -145,7 +145,7 @@ function measure() {
 }
 
 async function open(browser, w, h, theme) {
-  const page = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: theme });
+  const page = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: theme, hasTouch: true });
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.addInitScript(() => {
