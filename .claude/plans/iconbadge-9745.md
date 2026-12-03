@@ -14,15 +14,20 @@ build ever set one (the app never sets a badge and no push carries one).
 
 ## How
 
-- Board: each /api/status build remembers { counts.waiting, when } (server.js `lastWaiting`). Every answer of
-  GET /api/phone/notice (200 with words and 404 without) carries `badge` when that reading is at most 60 s old
-  (engine/phonenotice.js badgeFrom). The Mac app reads /api/status every 10 s for its own Dock badge, so on a Mac the
-  reading is always fresh. Older, or never read: no `badge`, and the phone leaves its icon as it is.
+- Board: the /api/status build (snapshot through the finished body) is one function, `buildStatusBody()` in server.js,
+  which returns the body and counts.waiting. The status route calls it as before. GET /api/phone/notice calls it too,
+  when the phone asks (about a second after the event that sent the push), so the number counts that event. Every
+  answer, 200 with words and 404 without, carries `badge` (engine/phonenotice.js badgeOf: off is 0). The count waits at
+  most BADGE_WAIT_MS (3 s): a board too busy to count in time gives no number, rather than hold the notice back.
+  Review 1 found the first design (repeat the last /api/status reading) answered the number from BEFORE the event, so
+  the icon read one too few, often 0, on the very notice that should raise it.
 - Extension (KosmosNotice): reads `badge` from the answer (PhoneNotice.badge) before checking the words, and puts it on
   whichever notice it finally shows, the timeout's included (NotificationService.withBadge).
-- App: BoardClient sets the icon after every successful status read (only when the number changes), and clears it when
-  it forgets the count (signed out, another account or computer). Through a seam, so LogicTests never touch the
-  notification center.
+- App: BoardClient sets the icon after every successful status read, and clears it when it forgets the count (signed
+  out, another account or computer). Every read, not only on a change: the extension also sets the icon, out of the
+  app's sight. Does nothing in the Mac LogicTests build.
+- Privacy: the 404 answer now carries the count for any id. The same caller (the phone, through its own sign-in) already
+  reads counts.waiting from /api/status, so nothing new leaks; a later loosening of this route's gate should count it.
 
 ## Rejected
 
@@ -40,13 +45,13 @@ build ever set one (the app never sets a badge and no push carries one).
 - With two computers the icon shows the number of the computer that last spoke (a push from it, or the one the app is
   looking at), not the sum.
 - A "has work ready" notice (no words to ask for) does not carry a number; the next one with words does.
-- A board with no Mac app polling it (Windows, Linux, a cloud machine with no screen open) has a fresh reading only while
-  something reads its status; after 60 s it says no number and the icon stays as it was.
+- Each notice now costs the board one status build (the work of one /api/status poll), once per push.
 
 ## Tests
 
-- server.phonenotice-badge-9745.test.js: the real route; CONTROL no number before any status read; 404 and 200 carry
-  the status's number; badgeFrom's stale, future, off and bad arms. Mutation (the status no longer remembers): red.
+- server.phonenotice-badge-9745.test.js: the real route with the fleet fixture. An agent idle at one status read and
+  needing the person when the phone asks: the 200 and the 404 answers carry one more than that read. CONTROL: the
+  earlier read's number is asserted different. Mutation (answer the pre-event number): red on the control.
 - ios/LogicTests main.swift "kosmos#9745": PhoneNotice.badge on 200, 404, 0, missing (CONTROL), bad values, redirect,
   error page, not JSON, oversize; Board.iconBadge.
 - Seen on Josh's phone in a TestFlight build: after merge (no simulator on this Mac while Josh's walk is on).

@@ -762,20 +762,14 @@ final class BoardClient: ObservableObject {
     }
 
     // kosmos#9745 (Josh 12-02): the app icon's red number, the Dock's (counts.waiting); a push brings it while the app is
-    // closed (KosmosNotice). Set only when it changes. iOS shows it only when the person allows badges for Kosmos.
-    // The seam: on the phone it sets the icon; the LogicTests (a Mac command-line binary, no app bundle for the
-    // notification center) record what it was asked instead.
-    static var setIconBadge: (Int) -> Void = { n in
-        #if canImport(UIKit)
-        UNUserNotificationCenter.current().setBadgeCount(n) { _ in }
-        #endif
-    }
-    private var iconBadgeShown: Int?
+    // closed (KosmosNotice). Set on every read, never only when it changes: the extension sets the icon too, out of this
+    // app's sight, so a number this app last set says nothing about what the icon shows now. iOS shows it only when the
+    // person allows badges for Kosmos. On a Mac build (the LogicTests binary, which has no app bundle for the
+    // notification center) it does nothing.
     private func showIconBadge(_ waiting: Int?) {
-        let n = Board.iconBadge(waiting)
-        guard n != iconBadgeShown else { return }
-        iconBadgeShown = n
-        Self.setIconBadge(n)
+        #if canImport(UIKit)
+        UNUserNotificationCenter.current().setBadgeCount(Board.iconBadge(waiting)) { _ in }
+        #endif
     }
 
     // Another account, another Mac, signed out or refused: the count and the tasks were the old one's (review 1).
