@@ -44,7 +44,7 @@ async function phoneAt(page, size) {
   const cdp = await page.context().newCDPSession(page);
   const off = async () => {
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
-      .catch((e) => console.log(`lib-phone: turning touch off failed (${e.message}); detaching drops it anyway`));
+      .catch((e) => console.log(`lib-phone: turning touch off failed (${e.message}); detaching drops it anyway (measured)`));
     await cdp.detach().catch(() => {});
   };
   let is;
@@ -59,6 +59,7 @@ async function phoneAt(page, size) {
     await off();
     throw e;
   }
+  // A subset of the board's PNAV_PHONE_MQ on purpose (its (hover: none) forms): stricter than the board, never looser.
   if (!is.hoverNone || !(is.phone || is.landscapePhone)) {
     await off();
     throw new Error(`lib-phone phoneAt: the page is not a phone at ${size.width}x${size.height} with touch on ${JSON.stringify(is)}`);

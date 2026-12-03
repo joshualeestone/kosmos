@@ -440,7 +440,11 @@ const RELPORT = freePort();
       [320, true], [375, true], [414, true]]) {
       const at = width + (touch ? ' with touch' : '');
       let touchOff = null;
-      if (touch) touchOff = await phoneAt(p, { width, height: 900 }); else await p.setViewportSize({ width, height: 900 });
+      if (touch) {
+        touchOff = await phoneAt(p, { width, height: 900 });
+      } else {
+        await p.setViewportSize({ width, height: 900 });
+      }
       // The passes above end in Settings > Updates and a reload keeps that page; a new user lands on the agents board.
       await p.goto(`http://127.0.0.1:${PORT}/?tab=agents`, { waitUntil: 'networkidle' });
       await pastFirstRun(p);   // kosmos#9519: until the page has asked, the boot cover takes the click New agent is measured for

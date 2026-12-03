@@ -387,10 +387,10 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
       // In the hint's type, under the title: a size step below the role's blurb, and above it (`.panel p` can
       // out-rank the class and make the line a second blurb).
       const look = await p.evaluate(() => { const k = document.getElementById('create-kept'), bl = document.getElementById('create-blurb'), s = (e) => parseFloat(getComputedStyle(e).fontSize); return { kept: s(k), blurb: s(bl), above: !!(k.compareDocumentPosition(bl) & Node.DOCUMENT_POSITION_FOLLOWING) }; });
-      if (SHOTS) {
+      // kosmos#9783: the shots are taken once, on the desktop pass (the same three files either way); on the 'phone' pass
+      // this block would leave a phone page as a 1280 desktop for the arms after it.
+      if (SHOTS && size !== 'phone') {
         const phoneTouchOff = await phoneAt(p, { width: 390, height: 800 });   // kosmos#9783: a phone is narrow AND touch since #9608
-        // On the 'phone' pass the page already has touch; off() below drops it with the resize to 1280, which would
-        // otherwise be a touch tablet. Only the shot is taken here, nothing is asserted.
         await p.locator('#cstep-name').screenshot({ path: path.join(SHOTS, 'create-kept-phone.png') });
         await phoneTouchOff();
         await p.setViewportSize({ width: 1280, height: 800 });
