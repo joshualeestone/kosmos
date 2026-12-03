@@ -70,6 +70,9 @@ test('kosmos#9796: a Gemini subscription last confirmed days ago says when, neve
   assert.match(accountLine(agy({ state: 'connected', badge: 'signed_in_unverified' })), /not yet confirmed by a real request$/);
   assert.match(accountLine({ provider: 'xai', providerName: 'Grok', authMode: 'subscription', email: 'g@example.com',
     connection: { state: 'connected', badge: 'signed_in_unverified', checkedAt: '2026-11-24T18:00:00.000Z' } }), /not yet confirmed by a real request$/);
+  // Review 3: a later check that could not confirm it is the newest fact, and is said.
+  assert.match(accountLine(agy({ state: 'connected', badge: 'signed_in_unverified', checkedAt: '2026-11-24T18:00:00.000Z', lastCheckUnconfirmedAt: '2026-12-03T14:00:00.000Z' })),
+    /: last confirmed on Nov 24, 2026; a later check could not confirm it\. The person can press Check now, or Sign in again, in Settings > AI Models$/);
   // A confirmed one is plainly signed in.
   assert.match(accountLine(agy({ state: 'connected', badge: 'working' })), /: signed in$/);
 });
