@@ -207,3 +207,25 @@ test('round 5: an agent that never replied is reminded of the messages after its
   assert.equal(lo.state, 'owes'); assert.equal(lo.count, 2); assert.equal(lo.words, 'second');
   assert.equal(nudge.laterOwed({ messages: [person(at(90 * MIN), 'only')] }, null, s).state, 'clear', 'CONTROL: one message is first contact');
 });
+
+test('round 6: one tick, an agent that never replied and two messages: the first-contact reminder alone, and it spends the later slot', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  const rows = [person(at(30 * MIN), 'first'), person(at(20 * MIN), 'second')];
+  const sent = []; const laterBook = new Map(); const book = new Map();
+  const deps = { allowed: () => true, env: {}, roster: () => roster, book, laterBook, now: () => NOW, thread: () => ({ messages: rows }),
+    paused: () => null, replyChannel: () => null, DELIVERY, deliver: (x, text) => { sent.push(text); return { state: DELIVERY.PLACED }; } };
+  const out = nudge.makeTick(deps)();
+  assert.equal(sent.length, 1, 'one message: ' + JSON.stringify(sent));
+  assert.equal(out.later.length, 0);
+  assert.equal(laterBook.get(s).count, 1, 'the first-contact reminder spent the later slot');
+  assert.equal(nudge.makeTick(deps)().later.length, 0, 'and the next tick does not send the later one at once');
+  assert.equal(nudge.makeTick({ ...deps, now: () => NOW + 61 * MIN })().later.length, 1, 'it comes on schedule, an hour later');
+});
+
+test('round 6: the later reminder waits while the first-contact one is still to come', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  const rows = [person(at(30 * MIN), 'first'), person(at(20 * MIN), 'second')];
+  const base = { roster, laterBook: new Map(), now: NOW, thread: () => ({ messages: rows }), paused: () => null, replyChannel: () => null, DELIVERY, deliver: () => ({ state: DELIVERY.PLACED }) };
+  assert.equal(nudge.sweepLater({ ...base, book: new Map() }).results.length, 0, 'first contact pending');
+  assert.equal(nudge.sweepLater({ ...base, book: new Map([[s, { nudgedAt: NOW - 30 * MIN, tries: 1 }]]) }).results.length, 1, 'CONTROL: once it was sent');
+});
