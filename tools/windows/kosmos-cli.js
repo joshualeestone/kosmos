@@ -3352,7 +3352,7 @@ async function agentCreate(ctx, args) {
 /* #7748, as install/kosmos: every agent, its role, whether it is running, and the stuck states Kosmos has seen. The words are engine/clilists.js, once. */
 async function agentList(ctx, args) {
   if (tooManyWords(ctx, 'agent list', 0, 'Usage: kosmos agent list', args)) return 2;
-  const r = await ctx.call('GET', '/api/agents/list', undefined, { timeoutMs: 25000 });
+  const r = await ctx.call('GET', '/api/agents/list?look=1', undefined, { timeoutMs: 25000 });   // look=1: kosmos#9829, a list look
   if (!r.reached) return ctx.unreachable('list the agents');
   if (ctx.refusedBy(r)) { ctx.err('Kosmos could not list the agents: ' + ctx.refusedBy(r) + '.'); return 1; }
   const agents = r.json && Array.isArray(r.json.agents) ? r.json.agents : null;

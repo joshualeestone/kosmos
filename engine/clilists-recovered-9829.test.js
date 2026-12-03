@@ -13,6 +13,11 @@ test('kosmos#9829 recoveredSince: only names last shown as Can\'t tell, present 
   // Cy was never on the last look; Bo is still Can't tell; Gone left the board (left, not recovered).
   assert.deepEqual(lists.recoveredSince(undefined, now), [], 'a first look has nothing to compare');
   assert.deepEqual(lists.recoveredSince([], now), []);
+  // Review 2: a row still reading Can't tell is not recovered even when rosterRow did not mark it (a card not ours).
+  assert.deepEqual(lists.recoveredSince(['Bo'], [row('Bo', "Can't tell")]), []);
+  // Two rows sharing a name: one recovered, one still Can't tell, is not a recovery; two recovered is named once.
+  assert.deepEqual(lists.recoveredSince(['Ada'], [row('Ada', 'Working'), row('Ada', "Can't tell", 'unread')]), []);
+  assert.deepEqual(lists.recoveredSince(['Ada'], [row('Ada', 'Working'), row('Ada', 'Idle')]), [{ name: 'Ada', state: 'Working' }]);
 });
 
 test('kosmos#9829 agentLines prints one recovered line after the rows, and none when there is none', () => {
@@ -32,6 +37,12 @@ test('kosmos#9829 agentLines prints one recovered line after the rows, and none 
 test('kosmos#9829 both CLIs pass the route\'s recovered list to agentLines', () => {
   const fs = require('node:fs'); const path = require('node:path');
   const root = path.join(__dirname, '..');
-  assert.match(fs.readFileSync(path.join(root, 'install', 'kosmos'), 'utf8'), /\.agentLines\(j\.agents,j\.partial===true,j\.recovered\)/);
-  assert.match(fs.readFileSync(path.join(root, 'tools', 'windows', 'kosmos-cli.js'), 'utf8'), /lists\.agentLines\(agents, r\.json\.partial === true, r\.json\.recovered\)/);
+  const mac = fs.readFileSync(path.join(root, 'install', 'kosmos'), 'utf8');
+  const win = fs.readFileSync(path.join(root, 'tools', 'windows', 'kosmos-cli.js'), 'utf8');
+  assert.match(mac, /\.agentLines\(j\.agents,j\.partial===true,j\.recovered\)/);
+  assert.match(win, /lists\.agentLines\(agents, r\.json\.partial === true, r\.json\.recovered\)/);
+  // Review 2: only the list asks with look=1; `agent model` reads the same route and must not spend the look.
+  assert.equal((mac.match(/\/api\/agents\/list\?look=1/g) || []).length, 1, 'install/kosmos: exactly the list asks for a look');
+  assert.equal((win.match(/\/api\/agents\/list\?look=1/g) || []).length, 1, 'Windows CLI: exactly the list asks for a look');
+  assert.ok(/\/api\/agents\/list"/.test(mac) && /'\/api\/agents\/list'/.test(win), 'CONTROL: agent model still reads the route without look=1');
 });
