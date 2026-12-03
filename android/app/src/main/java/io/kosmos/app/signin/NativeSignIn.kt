@@ -370,6 +370,18 @@ object NativeSignIn {
         return rows to rows.filter { it.state in resumeKeeps }.associate { it.address to it.state }
     }
 
+    /**
+     * Screen 10: whether the Allow list holds the account watch, so a computer's answer heard there does not end the step
+     * (the iPhone's askingEach). From the moment the list runs, until it is found to have no computer to ask, or Kosmos+
+     * refuses it, or two reads have failed with nothing on screen (so an answer the watch has is never stranded).
+     */
+    fun listHoldsWatch(running: Boolean, rowsShown: Boolean, noList: Boolean, refused: Boolean, readFailures: Int): Boolean =
+        running && !noList && !refused && (rowsShown || readFailures < 2)
+
+    /** The watch's [outcome] while the list holds it: an allow or a no is the list's to show; anything else applies. */
+    fun watchApplies(outcome: Outcome, held: Boolean): Boolean =
+        !(held && (outcome.screen is Screen.Done || outcome.screen is Screen.Denied))
+
     /** One poll of the Allow (GET /v1/account/me), applied to the waiting [session]; a wait that goes on keeps [oneTap]. */
     fun afterAllow(read: SignIn.AllowRead, session: SignIn.Session, oneTap: Boolean): Outcome = when (read) {
         is SignIn.AllowRead.Status -> {

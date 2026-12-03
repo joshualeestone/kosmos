@@ -438,6 +438,8 @@ fun NativeSignInScreen(
     // Keyed on the session: another sign-in starts with no answers and round 0.
     var askRound by rememberSaveable(allowToken) { mutableIntStateOf(0) }
     var allowAnswers by rememberSaveable(allowToken) { mutableStateOf("") }
+    // A list that ended by itself is only shown again after a recreation, never asked again without the person.
+    var allowFinished by rememberSaveable(allowToken) { mutableStateOf(false) }
     val allowList = remember(allowToken, origin, askRound) {
         allowToken?.let { token ->
             val rows = NativeSignIn.restoreAllowAnswers(allowAnswers).first
@@ -450,11 +452,13 @@ fun NativeSignInScreen(
     }
     LaunchedEffect(allowList) {
         val list = allowList ?: return@LaunchedEffect
+        if (allowFinished) return@LaunchedEffect
         // Read before the run's own rows start overwriting the saved answers.
         val keep = NativeSignIn.restoreAllowAnswers(allowAnswers).second
         launch { list.state.collect { st -> if (st.rows.isNotEmpty()) allowAnswers = NativeSignIn.saveAllowAnswers(st.rows) } }
         try {
             withContext(Dispatchers.IO) { list.run(keep) }
+            if (list.state.value.rows.isNotEmpty() && Board.allowDone(list.state.value.rows)) allowFinished = true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -466,8 +470,10 @@ fun NativeSignInScreen(
     // The account watch is held from the moment the list starts, not only once it is read (the iPhone's askingEach):
     // a slow or failing read never lets an earlier answer end the step before the other computers are asked.
     // Released after two failed reads, so Kosmos+ not listing the computers never strands an answer the watch has.
-    val holdWatch = listState != null && !listState.noList && !listState.refused &&
-        (listState.rows.isNotEmpty() || listState.readFailures < 2)
+    val holdWatch = listState != null && NativeSignIn.listHoldsWatch(
+        running = true, rowsShown = listState.rows.isNotEmpty(), noList = listState.noList,
+        refused = listState.refused, readFailures = listState.readFailures,
+    )
     val holdWatchNow by rememberUpdatedState(holdWatch)
 
     // While the computer's Allow is pending, poll it every few seconds (as the iOS watch and the web page do).
@@ -481,7 +487,7 @@ fun NativeSignInScreen(
             val outcome = NativeSignIn.afterAllow(read, waiting, allow.oneTap)
             // Screen 10: while the list is up, a computer's answer is the list's to show; only its Continue or Done moves
             // on (the iPhone keeps the list over its .allow and .denied steps). A sign-out still ends it.
-            if (holdWatchNow && (outcome.screen is NativeSignIn.Screen.Done || outcome.screen is NativeSignIn.Screen.Denied)) continue
+            if (!NativeSignIn.watchApplies(outcome, holdWatchNow)) continue
             apply(outcome)
             if (outcome.screen !is NativeSignIn.Screen.Allow) break
         }
@@ -652,6 +658,7 @@ fun NativeSignInScreen(
                                 again = {
                                     // Ask again keeps only the allowed and the sign-in-again rows; the rest ask afresh.
                                     allowAnswers = NativeSignIn.saveAllowAnswers(listState.rows, keepOnly = allowList!!.againKeeps().keys)
+                                    allowFinished = false
                                     askRound++
                                 },
                                 finish = { onSignedIn(s.session.token) },
@@ -1154,7 +1161,11 @@ private fun AllowRowLine(row: Board.AllowRow, skip: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            modifier = Modifier.weight(1f).clearAndSetSemantics { contentDescription = "${row.name}, $words" },
+            // One element for TalkBack, announced when its words change (Asking now, Allowed).
+            modifier = Modifier.weight(1f).clearAndSetSemantics {
+                contentDescription = "${row.name}, $words"
+                liveRegion = LiveRegionMode.Polite
+            },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

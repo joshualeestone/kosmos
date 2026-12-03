@@ -235,7 +235,8 @@ class AllowList(
                 if (answer != Board.SessionAnswer.Resign) resigned = 0
                 when (answer) {
                     Board.SessionAnswer.Admitted -> {
-                        Board.sessionCookie(r.setCookies)?.let { onLetIn(url, it) }
+                        // Not once the run is over (the step left, or the person skipped this computer and moved on).
+                        if (currentCoroutineContext().isActive) Board.sessionCookie(r.setCookies)?.let { onLetIn(url, it) }
                         return true to AllowState.ALLOWED
                     }
                     is Board.SessionAnswer.Pending -> {

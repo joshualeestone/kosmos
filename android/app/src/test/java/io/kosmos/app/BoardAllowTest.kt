@@ -320,6 +320,7 @@ class BoardAllowTest {
     @Test fun aSkippedComputerStuckInACallNeverHoldsUpTheNext() = runBlocking {
         // Mini's gate takes its time answering; Skip, pressed on another thread, moves to Studio at once.
         val release = java.util.concurrent.CountDownLatch(1)
+        val miniReturned = java.util.concurrent.atomic.AtomicBoolean(false)
         val w = World(macsOf(
             mapOf("name" to "Mini", "address" to "mini.kosmosplus.com"),
             mapOf("name" to "Studio", "address" to "studio.kosmosplus.com"),
@@ -328,6 +329,7 @@ class BoardAllowTest {
         val net = io.kosmos.app.board.BoardNet { r ->
             if (r.url.startsWith("https://mini.") && r.url.endsWith("/_kosmos/session")) {
                 release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                miniReturned.set(true)
                 BoardReply(403, mapOf("pending" to true, "code" to "LATE"))
             } else w.send(r)
         }
@@ -338,7 +340,8 @@ class BoardAllowTest {
         kotlinx.coroutines.delay(50)
         Thread { l.skip("mini.kosmosplus.com") }.apply { start(); join() }
         while (l.state.value.rows.getOrNull(1)?.state != AllowState.ALLOWED) kotlinx.coroutines.delay(5)
-        assertEquals("Studio was asked while Mini's call was still open", AllowState.SKIPPED, l.state.value.rows[0].state)
+        assertFalse("Studio allowed while Mini's call was still open", miniReturned.get())
+        assertEquals(AllowState.SKIPPED, l.state.value.rows[0].state)
         release.countDown()
         run.join()
         assertEquals(listOf(AllowState.SKIPPED, AllowState.ALLOWED), l.state.value.rows.map { it.state })
@@ -493,5 +496,23 @@ class BoardAllowTest {
             onLetIn = { _, _ -> }, sleep = { yield() })
         l.run()
         assertEquals(listOf(AllowState.NOT_ANSWERING, AllowState.ALLOWED), l.state.value.rows.map { it.state })
+    }
+
+    @Test fun theListHoldsTheAccountWatch() {
+        val n = io.kosmos.app.signin.NativeSignIn
+        assertTrue("from the moment it runs", n.listHoldsWatch(running = true, rowsShown = false, noList = false, refused = false, readFailures = 0))
+        assertTrue(n.listHoldsWatch(true, rowsShown = true, noList = false, refused = false, readFailures = 9))
+        assertFalse("not while no list runs", n.listHoldsWatch(false, false, false, false, 0))
+        assertFalse("no computer to ask", n.listHoldsWatch(true, false, noList = true, refused = false, readFailures = 0))
+        assertFalse("Kosmos+ refused it", n.listHoldsWatch(true, false, false, refused = true, readFailures = 0))
+        assertFalse("two failed reads with nothing on screen", n.listHoldsWatch(true, false, false, false, readFailures = 2))
+        val s = SignIn.Session("t", SignIn.DeviceStatus.PENDING, null, true)
+        val done = io.kosmos.app.signin.NativeSignIn.Outcome(io.kosmos.app.signin.NativeSignIn.Screen.Done(s))
+        val denied = io.kosmos.app.signin.NativeSignIn.Outcome(io.kosmos.app.signin.NativeSignIn.Screen.Denied(s))
+        val ended = io.kosmos.app.signin.NativeSignIn.Outcome(io.kosmos.app.signin.NativeSignIn.Screen.Email, "ended")
+        assertFalse(n.watchApplies(done, held = true))
+        assertFalse(n.watchApplies(denied, held = true))
+        assertTrue("a sign-out always applies", n.watchApplies(ended, held = true))
+        assertTrue(n.watchApplies(done, held = false))
     }
 }
