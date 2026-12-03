@@ -156,6 +156,47 @@ function quotaRefusal(stderr, stdout) {
   return quotaLine(said) || (CODES_ONLY(said) ? quotaLine(stderr, true) : null);
 }
 
+/* kosmos#9817 (Josh's board, 12-03): after a new Muse sign-in Meta refused every turn of an agent's existing conversation
+   with "API error 400: reasoning encrypted_content was not issued to this caller", and the person saw only COULD_NOT_RUN
+   for five hours. A Muse conversation sends its past sealed reasoning back with every turn, and Meta takes it only from
+   the sign-in that received it, so this conversation can never go on; a new one can. Said as that, with Meta's own words.
+   Built like the quota refusal above: only a match of these patterns is quoted (Meta's sentence, its status, and a
+   request id of letters, digits, _ and -), so nothing else on the line can reach the person.
+   Weakest premise: the wording is known only from the line quoted in that report; no capture of the failing turn's raw
+   output exists here (no conversation on this computer predates its Muse sign-in). A wording this misses leaves
+   COULD_NOT_RUN, as before. */
+const SEALED_HEAD = 'Meta would not continue this conversation: its saved reasoning belongs to a different Muse sign-in, so Muse Code stopped';
+const SEALED_REFUSED = /(?:\bAPI\s+error\s+\d{3}\s*:\s*)?\breasoning\s+encrypted[_ ]content\s+was\s+not\s+issued\s+to\s+this\s+caller\b/i;
+const REQUEST_ID = /\brequest[ _-]?id\b["']?\s*[:=]\s*["']?([A-Za-z0-9][A-Za-z0-9_-]{5,63})(?![A-Za-z0-9_-])/i;
+/* Meta's words for the LAST line of `text` that carries the refusal, with the request id when that line names one;
+   null when none does. A 400 is an answer, never a retry in progress, but stderr keeps the quota's rule all the same. */
+function sealedLine(text, skipRetrying = false) {
+  let found = null;
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    if (SEALED_REFUSED.test(line) && !(skipRetrying && RETRYING.test(line))) found = line;
+  }
+  if (found === null) return null;
+  const words = SEALED_REFUSED.exec(found)[0].replace(/\s+/g, ' ');
+  const id = REQUEST_ID.exec(found);
+  return id ? words + ' (request ' + id[1] + ')' : words;
+}
+/* Read from the same places, in the same order, as quotaRefusal: the run's own failure words, else stderr. */
+function sealedRefusal(stderr, stdout) {
+  const said = failureWords(stdout);
+  if (!said) return sealedLine(stderr, true);
+  return sealedLine(said) || (CODES_ONLY(said) ? sealedLine(stderr, true) : null);
+}
+const sealedBecause = (words) => SEALED_HEAD + '. Meta said: ' + words;
+/* Why a turn that did not complete failed, when Meta's refusal says so: { because, refused } or null. `refused` is the
+   kind, for the front (kosmos#9817: it counts these, and offers a new conversation). The quota is read first, as before. */
+function refusalOf(stderr, stdout) {
+  const q = quotaRefusal(stderr, stdout);
+  if (q) return { because: quotaBecause(q), refused: 'quota' };
+  const s = sealedRefusal(stderr, stdout);
+  return s ? { because: sealedBecause(s), refused: 'sealed' } : null;
+}
+
 /**
  * The arguments for one turn, or { error } when an input is not one Kosmos will hand Muse.
  * `--trust-workspace`: the agent's folder is Kosmos's own, and Muse reads its AGENTS.md project rules
@@ -343,6 +384,7 @@ function runTurn(input) {
         const parsed = parseEvents(stdout);
         const exitCode = err ? (typeof err.code === 'number' ? err.code : null) : 0;
         let because = null;
+        let refused = null;   // kosmos#9817: 'quota' or 'sealed' when Meta's refusal is what ended the turn
         // Kosmos's own stop first (round 3): stderr from a turn Kosmos stopped does not say why it ended.
         if (err && err.overflow) because = 'Muse Code said more than Kosmos reads in one turn';
         else if (err && err.killed) because = TIMED_OUT;
@@ -356,14 +398,15 @@ function runTurn(input) {
         }
         // Timed out only when Kosmos stopped it (round 1): another signal is a crash, not a timeout.
         // Review 4: never for a turn Muse says it completed.
-        else if (err) { const q = parsed.done ? null : quotaRefusal(stderr, stdout); because = q ? quotaBecause(q) : COULD_NOT_RUN; }
+        else if (err) { const q = parsed.done ? null : refusalOf(stderr, stdout); because = q ? q.because : COULD_NOT_RUN; refused = q ? q.refused : null; }
         else if (!parsed.done) {
-          const q = quotaRefusal(stderr, stdout);
-          because = q ? quotaBecause(q) : 'Muse Code stopped before finishing the turn';
+          const q = refusalOf(stderr, stdout);
+          because = q ? q.because : 'Muse Code stopped before finishing the turn';
+          refused = q ? q.refused : null;
         }
         // #3939 3c-1: a completed turn proves the sign-in (a terminal `muse login` is seen only this way).
         if (!err && parsed.done) musestatus.markTurnSignedIn(startedAt);
-        finish({ ok: !err && parsed.done, exitCode, sessionId: parsed.sessionId, model: parsed.model, text: parsed.text, done: parsed.done, because });
+        finish({ ok: !err && parsed.done, exitCode, sessionId: parsed.sessionId, model: parsed.model, text: parsed.text, done: parsed.done, because, refused });
       });
     } catch {
       fail(COULD_NOT_RUN);
@@ -389,4 +432,4 @@ function setForTests(o) {
 }
 function resetForTests() { runMuse = REAL.runMuse; turnTimeoutMs = TURN_TIMEOUT_MS; hardCapMs = TURN_HARD_CAP_MS; maxBytes = TURN_MAX_BUFFER; platform = process.platform; treeKill = REAL_TREE_KILL; }
 
-module.exports = { turnArgs, parseEvents, modelWatcher, runTurn, quotaLine, failureWords, quotaRefusal, QUOTA_HEAD, APPROVAL_MODES, TURN_TIMEOUT_MS, TURN_HARD_CAP_MS, TIMED_OUT, COULD_NOT_RUN, NOT_WIRED_UP, NOT_SIGNED_IN, STOPPED, BUSY, setForTests, resetForTests };
+module.exports = { turnArgs, parseEvents, modelWatcher, runTurn, quotaLine, failureWords, quotaRefusal, QUOTA_HEAD, sealedLine, sealedRefusal, SEALED_HEAD, APPROVAL_MODES, TURN_TIMEOUT_MS, TURN_HARD_CAP_MS, TIMED_OUT, COULD_NOT_RUN, NOT_WIRED_UP, NOT_SIGNED_IN, STOPPED, BUSY, setForTests, resetForTests };
