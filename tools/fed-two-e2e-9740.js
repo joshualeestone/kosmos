@@ -11,8 +11,8 @@
  *
  * USAGE
  *   1. Build the three debug binaries from kosmos-relay origin/main. The coordinator must give an
- *      invite its invite_id, sign the withdraw route and list removed edges to the owner; a build
- *      without the withdraw route fails step 9 with reason unsupported:
+ *      invite its invite_id and list removed edges to the owner, and both the coordinator and the
+ *      tunnel must carry the withdraw route; a build without it fails step 9 with reason unsupported:
  *        cd <kosmos-relay> && CARGO_TARGET_DIR=<dir> cargo build --locked \
  *          --bin kosmos-coordinator --bin kosmos-relay --bin kosmos-tunnel
  *      Name all THREE binaries. With `-p ... --bin kosmos-coordinator`, the --bin filter applies to the whole
@@ -36,10 +36,13 @@
  *      The coordinator and relay get an ALLOWLISTED environment (PATH, TMPDIR, a sandboxed HOME,
  *      and only the KOSMOS_* keys set here), never this shell's, which may carry real keys.
  *   2. Cuts dev relay certs and starts the relay, pinned to the coordinator pubkey
- *      /v1/meta reports (the same key every Mac state dir pins at setup).
+ *      /v1/meta reports (the same key every Mac state dir pins at setup). Controls: the relay-log
+ *      parser on a fixture keeps a seated member and drops a disconnected one, and each service got
+ *      an allowlisted env with a sandboxed HOME.
  *   3. Starts boards A (the owner) and B (the outsider) from this checkout, each with its own
  *      data root, workers, projects, launch dir, HOME, tunnel state and a fake tmux that logs
- *      what Kosmos types into the agent (typed.log).
+ *      what Kosmos types into the agent (typed.log). Controls: the pane recorder logs every typing
+ *      verb, and the env allowlist check flags a board's env (which is not service-shaped).
  *   4. Two Kosmos+ accounts, each made through the coordinator's web sign-up (/v1/signup, with
  *      the terms version read off the served /signup page, #4454); A signs in to one and B to the
  *      other through the board's Plus wizard routes, reading each dev code off the coordinator's
@@ -52,8 +55,9 @@
  *      as an external row; B posts and it arrives on A. Neither is typed into the other board's
  *      pane (typed.log), while each board's own post is (the positive control); the detector
  *      reports FAIL for a string never posted.
- *   8. A removes B: the Members list shows removed, posts made after it cross neither way
- *      (watched, with both rooms shown readable), and the spent code is refused. #5404 (B is not
+ *   8. A removes B: the Members list shows removed; B posts at once, A posts once A's room key has
+ *      rotated (#9765), and neither crosses (watched, each post shown to have left, the relay running
+ *      and A seated, both rooms readable); the spent code is refused. #5404 (B is not
  *      told its post was refused) is a known gap and not asserted.
  *   9. A makes a second invite and withdraws it: the Members list shows withdrawn, and the code
  *      is refused as not found.
@@ -101,8 +105,8 @@ const DELIVERY_MS = Number(process.env.FEDPROOF_DELIVERY_MS) || 30000;   // how 
 const ABSENCE_MS = Number(process.env.FEDPROOF_ABSENCE_MS) || 12000;     // how long an absence is watched
 const SEND_MS = 30000;                                                      // how long a post may keep "staying local"
 // The bounded waits, worst case: coordinator 60 + relay 30 + 2 boards x 60 + 4 codes x 20 + 2 Members
-// polls x 30 + seats 90 + 2 sends x 30 + 2 deliveries x 30 + an absence 12 + the detector 2 = ~574 s,
-// before HTTP timeouts. 20 min covers it with margin.
+// polls x 30 + seats 90 + 2 sends x 30 + 2 deliveries x 30 + the rotation 30 + an absence 12 + the
+// detector 2 = ~604 s, before HTTP timeouts and the sign-in retry's settle. 20 min covers it with margin.
 const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 20 * 60 * 1000;
 const RUN = crypto.randomBytes(3).toString('hex');
 const T0 = Date.now();
@@ -618,7 +622,7 @@ async function main() {
   chk(r.status === 200 && typeof code === 'string' && typeof inviteId === 'string', 'step 5: A invites a person from outside (a code and an invite id)',
     r.status + ' ' + (code ? code.slice(0, 8) + '...' : r.text.slice(0, 200)));
   if (!code) throw new Error('A could not make an invite; see board logs');
-  chk(code.lastIndexOf('.') > 0 && code.lastIndexOf('.') < code.length - 1, 'step 5: the code carries its sealing half after its last dot (the room is sealed end to end)');
+  chk(code.lastIndexOf('.') > 0 && code.lastIndexOf('.') < code.length - 1, 'step 5: the code carries a sealing half after its last dot');
   let row = await rowOf(inviteId);
   chk(!!row && row.state === 'pending', 'step 5: A\'s Members list shows the invite as pending', JSON.stringify(row));
 
@@ -674,24 +678,34 @@ async function main() {
   chk(!!bText && !fedproofReadLog(A.typed).includes(bText), 'step 7: B\'s post was NOT typed into A\'s agent pane');
   TYPED_WATCH.push({ board: A, text: aText, expect: true }, { board: B, text: bText, expect: true },
     { board: B, text: aText, expect: false }, { board: A, text: bText, expect: false });
+  // Earlier tries that got a stayed or held note are kept and may be sent later, so each must never be typed across either.
+  for (const t of sa.tried) if (t !== aText) TYPED_WATCH.push({ board: B, text: t, expect: false });
+  for (const t of sb.tried) if (t !== bText) TYPED_WATCH.push({ board: A, text: t, expect: false });
   const never = 'never-posted-' + RUN;
   chk(!(await waitFor(() => hasExternal(B, pidB, never), 2000)), 'step 7 control: the detector reports FAIL for a string that was never posted');
 
   // 8. A removes B. From then on nothing crosses either way, and the spent code cannot be used again.
+  // The room's key epoch on A (engine/fedseal.js keeps it in fed-seal-rooms.json beside remote.json), read before the
+  // remove so its rotation can be seen after.
+  const epochA = () => {
+    try { const j = JSON.parse(fs.readFileSync(path.join(A.data, 'Kosmos', 'fed-seal-rooms.json'), 'utf8')); const st = j && j.rooms && j.rooms[pidA]; return st && Number.isInteger(st.epoch) ? st.epoch : null; } catch { return null; }
+  };
+  const epochBefore = epochA();
+  chk(epochBefore !== null, 'step 8: A\'s room has a key epoch before the remove (the seal record is readable)', String(epochBefore));
   r = await http(A.base, 'POST', '/api/federation/remove', { project: pidA, edge_id: snap.edge_id }, SCREEN);
   chk(r.status === 200 && r.json && r.json.removed === true, 'step 8: A removes B', r.status + ' ' + r.text.slice(0, 200));
   row = await waitFor(async () => { const x = await rowOf(inviteId); return x && x.state === 'removed' ? x : null; }, 30000, 1000);
   chk(!!row, 'step 8: A\'s Members list shows B as removed (it showed joined, above)', JSON.stringify(row || await rowOf(inviteId)));
   // #5404 (B's side is not told a post after removal was refused) is a known gap, so only delivery is asserted.
-  // Posted at once, not after waiting for the room's key to rotate (fedseats.afterRemove runs unawaited). From the
-  // moment of the remove A's room tells the person "New messages here are sealed with a new key they do not have", so
-  // a post of A's crossing here breaks that promise: a product finding, not a harness race. Whether it shows depends on
-  // timing. B's posts arriving on A are held until a check made after the remove (holdForCheck, #5191), but A's own
-  // posts have no such hold (sendPost in engine/fedseats.js), so one sealed before the rotation goes under the old key.
-  // That is why A's direction has its own FAIL label below: a red there means the promise broke, not the remove.
+  // B posts at once: its posts arriving on A are held until a check made after the remove (holdForCheck, #5191), so
+  // this direction does not depend on timing. A posts only once A's room key has rotated: A's own posts have no such
+  // hold, so one sent before the rotation can go under the old key (#9765, reasoned, not seen in this harness's runs).
+  // This proves the settled state, not that window.
   const bAfter = 'after-remove-B-' + RUN;
   const aAfter = 'after-remove-A-' + RUN;
   const pb = await post(B, pidB, bAfter);
+  const rotated = await waitFor(() => { const e = epochA(); return e !== null && epochBefore !== null && e > epochBefore ? e : null; }, 30000, 500);
+  chk(!!rotated, 'step 8: A\'s room key rotates after the remove (epoch ' + epochBefore + ' -> ' + (rotated || epochA()) + ')');
   const pa = await post(A, pidA, aAfter);
   // Each post left its board: a 200 that is not could_not, and no stayed or held note after it (the federation signal;
   // delivery.state is about the board's own agent pane). Without this an absence below could be a post that never left,
@@ -714,7 +728,7 @@ async function main() {
     return aLeak && bLeak;
   }, ABSENCE_MS);
   chk(!bLeak, 'step 8: after the remove, B\'s post does not reach A (watched ' + ABSENCE_MS / 1000 + ' s)');
-  chk(!aLeak, 'step 8: after the remove, A\'s post does not reach B (the room\'s "new key they do not have" promise; watched ' + ABSENCE_MS / 1000 + ' s)');
+  chk(!aLeak, 'step 8: after the rotation, A\'s post does not reach B (watched ' + ABSENCE_MS / 1000 + ' s)');
   // So the absence is not a dead relay: at the end of the watch the relay runs and A holds a live seat in the room (the
   // log parser nets connects and disconnects, so a reconnect in between reads the same).
   chk(alive(REL.proc.child.pid) && relayMembers().some((x) => x.room === seats.room && x.member === seatA),
