@@ -341,6 +341,8 @@ struct SettingsView: View {
 
     // MARK: The board's own Settings
 
+    // MARK: This phone's diagnostics
+
     // kosmos#9833 (Josh 12-03): diagnostic notes show only while this is on. Off by default; only what is shown changes.
     // A setting of this phone, not of the board.
     private var diagnostics: some View {
