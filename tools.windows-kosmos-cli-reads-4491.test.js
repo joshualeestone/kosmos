@@ -61,6 +61,11 @@ test('#7748 Windows agent list says each agent and takes no words', async () => 
   const partial = await run(['agent', 'list'], () => ({ body: { agents: [], partial: true } }));
   assert.match(partial.out, /may be incomplete/);
   assert.doesNotMatch(partial.out, /no agents/);
+  // kosmos#9829: the Windows list prints the route's recovered line, run through main(), not read from source.
+  const back = await run(['agent', 'list'], () => ({ body: { agents: [{ name: 'Ada', role: 'r', state: 'Idle' }], recovered: [{ name: 'Ada', state: 'Idle' }] } }));
+  assert.equal(back.calls[0].route, '/api/agents/list?look=1');
+  assert.match(back.out, /^No longer Can't tell since your last look: Ada \(Idle\)$/m, back.out);
+  assert.doesNotMatch((await run(['agent', 'list'], () => ({ body: { agents: [{ name: 'Ada', role: 'r', state: 'Idle' }] } }))).out, /since your last look/, 'CONTROL: no recovered, no line');
   const refused = await run(['agent', 'list'], () => ({ status: 500, body: { error: 'we could not read the agents just now' } }));
   assert.equal(refused.code, 1);
   assert.match(refused.err, /Kosmos could not list the agents: we could not read the agents just now\./);
