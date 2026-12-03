@@ -36,7 +36,15 @@ class SignInHttp(
 
     /** [code] is the emailed code, or a company's pass; [terms] the version agreed for a first company sign-in. */
     fun verify(email: String, code: String, terms: String? = null): Reply = guarded {
-        post(SignIn.verifyPath, SignIn.verifyBody(email = email, code = code, deviceName = deviceName, key = keyOrFail(), terms = terms))
+        // Signing is the key's work too: a failure there is the key's, never "check your connection".
+        val body = try {
+            SignIn.verifyBody(email = email, code = code, deviceName = deviceName, key = keyOrFail(), terms = terms)
+        } catch (e: KeyFailed) {
+            throw e
+        } catch (_: Exception) {
+            throw KeyFailed()
+        }
+        post(SignIn.verifyPath, body)
     }
 
     /** POST /v1/setup-email: the setup steps for the computer, emailed to [email]. Nothing is created on the phone. */

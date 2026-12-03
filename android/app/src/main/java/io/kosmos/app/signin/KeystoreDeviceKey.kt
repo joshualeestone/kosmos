@@ -52,7 +52,15 @@ class KeystoreDeviceKey private constructor(
         /** The device's key, generated on first use and reused after. */
         fun orCreate(): KeystoreDeviceKey {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            val entry = (ks.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry) ?: generate(ks)
+            // A kept entry that can no longer be read (a restore, an OS update) is dropped and made again, rather than
+            // failing every sign-in from then on.
+            val kept = try {
+                ks.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry
+            } catch (_: java.security.GeneralSecurityException) {
+                ks.deleteEntry(ALIAS)
+                null
+            }
+            val entry = kept ?: generate(ks)
             return KeystoreDeviceKey(entry.privateKey, entry.certificate.publicKey.encoded)
         }
 
