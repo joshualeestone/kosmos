@@ -1,0 +1,127 @@
+'use strict';
+/**
+ * kosmos#9761: what an existing code folder already is, read from its files and nothing else.
+ *
+ *   detect(dir) -> { git: { remote, repo } | null, packageManagers: [...], agentSetup: [...] }
+ *
+ * Read only. No `git` process runs and nothing is fetched: the remote is read from the folder's own `.git/config`, so a
+ * folder on a slow volume or with a broken git install answers the same, and a find over many folders stays quick.
+ * Never throws: a folder that cannot be read answers with nothing detected.
+ *
+ * A remote URL is shown to people and agents, so any credential in it (https://user:token@host/...) is removed first.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+/* Lockfiles and manifests, checked in this order. A lockfile names the tool exactly; a bare manifest is the fallback
+   (package.json with no lockfile reads as npm). One folder can have several (a Rust backend beside a web app). */
+const PACKAGE_FILES = Object.freeze([
+  ['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lockb', 'bun'], ['bun.lock', 'bun'],
+  ['package-lock.json', 'npm'], ['Cargo.toml', 'cargo'], ['uv.lock', 'uv'], ['poetry.lock', 'poetry'],
+  ['Pipfile', 'pipenv'], ['requirements.txt', 'pip'], ['pyproject.toml', 'pip'], ['go.mod', 'go'],
+  ['Gemfile', 'bundler'], ['Package.swift', 'swift'], ['build.gradle', 'gradle'], ['build.gradle.kts', 'gradle'],
+  ['pom.xml', 'maven'], ['composer.json', 'composer'], ['mix.exs', 'mix'], ['deno.json', 'deno'],
+]);
+const JS_LOCKS = new Set(['pnpm', 'yarn', 'bun', 'npm']);
+
+/* The files an agent tool reads from a folder it works in. Their presence means the folder already has its own way
+   of working with agents, which Kosmos agents should follow, not replace. */
+const AGENT_FILES = Object.freeze([
+  ['CLAUDE.md', 'CLAUDE.md'], ['.claude', '.claude folder'], ['AGENTS.md', 'AGENTS.md'], ['GEMINI.md', 'GEMINI.md'],
+]);
+
+function exists(p) { try { fs.statSync(p); return true; } catch { return false; } }
+
+/* The folder's git directory: `.git` is a directory in a normal clone, and a file ("gitdir: <path>") in a worktree or
+   a submodule. Null when the folder is not a git checkout. */
+function gitDir(dir) {
+  const dot = path.join(dir, '.git');
+  let st;
+  try { st = fs.statSync(dot); } catch { return null; }
+  if (st.isDirectory()) return dot;
+  if (!st.isFile()) return null;
+  let text;
+  try { text = fs.readFileSync(dot, 'utf8').slice(0, 4096); } catch { return null; }
+  const m = /^gitdir:\s*(.+?)\s*$/m.exec(text);
+  return m ? path.resolve(dir, m[1]) : null;
+}
+
+/* A worktree's own gitdir holds no config: `commondir` points at the main repository's, which does. */
+function configFile(gd) {
+  const own = path.join(gd, 'config');
+  if (exists(own)) return own;
+  try {
+    const common = fs.readFileSync(path.join(gd, 'commondir'), 'utf8').trim();
+    if (common) return path.join(path.resolve(gd, common), 'config');
+  } catch { /* none */ }
+  return own;
+}
+
+/* Remove a credential from a remote URL: https://user:secret@host/x -> https://host/x. An scp-style remote
+   (git@host:owner/repo) names a login user, not a secret, and is kept as it is. */
+function safeRemote(url) {
+  const s = String(url || '').trim();
+  return s.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
+}
+
+/* owner/repo from a remote, for matching a name against it: https://github.com/a/b.git and git@github.com:a/b both
+   give "a/b". Null for a remote with no such path (a bare local path). */
+function repoOf(url) {
+  const s = safeRemote(url).replace(/\.git\/?$/i, '').replace(/\/+$/, '');
+  const m = /^(?:[a-z][a-z0-9+.-]*:\/\/[^/]+\/|[^@/\s]+@[^:/\s]+:)(.+)$/i.exec(s);
+  if (!m) return null;
+  const parts = m[1].split('/').filter(Boolean);
+  return parts.length >= 2 ? parts.slice(-2).join('/') : (parts[0] || null);
+}
+
+/* The URL of the remote named `origin`, else the first remote in the file. Read with a small parser of git's INI
+   format: sections are [remote "name"], keys are `url = ...`. */
+function remoteOf(gd) {
+  let text;
+  try { text = fs.readFileSync(configFile(gd), 'utf8').slice(0, 65536); } catch { return null; }
+  let section = null, first = null, origin = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const sec = /^\[\s*remote\s+"([^"]*)"\s*\]$/.exec(line);
+    if (sec) { section = sec[1]; continue; }
+    if (/^\[/.test(line)) { section = null; continue; }
+    if (section === null) continue;
+    const kv = /^url\s*=\s*(.+)$/i.exec(line);
+    if (!kv) continue;
+    if (section === 'origin' && origin === null) origin = kv[1];
+    if (first === null) first = kv[1];
+  }
+  const url = origin !== null ? origin : first;
+  return url === null ? null : safeRemote(url);
+}
+
+function detect(dir) {
+  const out = { git: null, packageManagers: [], agentSetup: [] };
+  if (typeof dir !== 'string' || !dir) return out;
+  const gd = gitDir(dir);
+  if (gd) {
+    const remote = remoteOf(gd);
+    out.git = { remote, repo: remote ? repoOf(remote) : null };
+  }
+  const seen = new Set();
+  for (const [file, tool] of PACKAGE_FILES) {
+    if (seen.has(tool) || !exists(path.join(dir, file))) continue;
+    seen.add(tool);
+  }
+  // package.json with no JavaScript lockfile is npm's.
+  if (![...seen].some((t) => JS_LOCKS.has(t)) && exists(path.join(dir, 'package.json'))) seen.add('npm');
+  out.packageManagers = [...seen];
+  for (const [file, label] of AGENT_FILES) if (exists(path.join(dir, file))) out.agentSetup.push(label);
+  return out;
+}
+
+/* One line for a person or an agent: "git (origin github.com/a/b), npm, has its own agent setup (CLAUDE.md)". */
+function describe(d) {
+  const parts = [];
+  if (d && d.git) parts.push(d.git.remote ? `git, remote ${d.git.remote}` : 'git, no remote');
+  if (d && d.packageManagers && d.packageManagers.length) parts.push(d.packageManagers.join(', '));
+  if (d && d.agentSetup && d.agentSetup.length) parts.push(`its own agent setup (${d.agentSetup.join(', ')})`);
+  return parts.length ? parts.join('; ') : 'no git, package manager or agent setup found';
+}
+
+module.exports = { detect, describe, repoOf, safeRemote, PACKAGE_FILES, AGENT_FILES };

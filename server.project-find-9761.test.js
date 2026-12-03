@@ -1,0 +1,258 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#9761: find an existing project folder by the name a person calls it, and say what the folder already is.
+   engine/projectfolder.js (detect), engine/projectfind.js (find), GET /api/projects/find, and `kosmos project find` in
+   both CLIs. SANDBOX EVERY ROOT BEFORE ANY REQUIRE (HOME included).
+
+     node --test server.project-find-9761.test.js */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-projfind9761-')));
+const HOME = path.join(SANDBOX, 'home');
+const CODE = path.join(SANDBOX, 'code');          // the walk's only root in the route and CLI tests
+const CONFIG = path.join(SANDBOX, 'claude-root'); // Claude's history: <root>/projects/<folder>/<session>.jsonl
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
+process.env.AGENT_WORKFORCE_CONFIG_ROOT = CONFIG;
+process.env.AGENT_WORKFORCE_SCAN_ROOTS = CODE;
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_FAKE_PANES = path.join(SANDBOX, 'panes.txt');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const projectfolder = require('./engine/projectfolder');
+const projectfind = require('./engine/projectfind');
+const { start, server, boardAuthState } = require('./server');
+const projects = require('./engine/projects');
+const sendertoken = require('./engine/sendertoken');
+const fleet = require('./test-support/fleet');
+const cli = require('./tools/windows/kosmos-cli');
+const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
+
+const write = (f, text = '') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+/* A git checkout whose origin is `remote`, made by writing the files git itself reads (no git process). */
+function gitRepo(dir, remote, more = '') {
+  write(path.join(dir, '.git', 'config'), `[core]\n\tbare = false\n${more}[remote "origin"]\n\turl = ${remote}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`);
+  write(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+}
+/* Claude's record of having worked in `cwd`. */
+function history(cwd) {
+  const slot = path.join(CONFIG, 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
+  write(path.join(slot, 's1.jsonl'), JSON.stringify({ type: 'user', cwd, message: { content: 'hi' } }) + '\n');
+}
+const scratch = (name) => fs.mkdtempSync(path.join(SANDBOX, name + '-'));
+
+// ── detect ──────────────────────────────────────────────────────────────────
+test('kosmos#9761: detect reads the origin remote (not another remote), the package manager and the agent setup', () => {
+  const d = scratch('detect');
+  write(path.join(d, '.git', 'config'), '[remote "upstream"]\n\turl = https://github.com/other/fork.git\n[remote "origin"]\n\turl = git@github.com:me/my-app.git\n');
+  write(path.join(d, 'pnpm-lock.yaml')); write(path.join(d, 'package.json'), '{}'); write(path.join(d, 'Cargo.toml'));
+  write(path.join(d, 'CLAUDE.md'), '# rules'); fs.mkdirSync(path.join(d, '.claude'));
+  const r = projectfolder.detect(d);
+  assert.deepEqual(r.git, { remote: 'git@github.com:me/my-app.git', repo: 'me/my-app' });
+  assert.deepEqual(r.packageManagers, ['pnpm', 'cargo'], 'a package.json beside a pnpm lockfile is pnpm, not npm as well');
+  assert.deepEqual(r.agentSetup, ['CLAUDE.md', '.claude folder']);
+  const plain = scratch('plain');
+  write(path.join(plain, 'package.json'), '{}');
+  assert.deepEqual(projectfolder.detect(plain), { git: null, packageManagers: ['npm'], agentSetup: [] }, 'CONTROL: a bare package.json is npm, and nothing else is claimed');
+});
+
+test('kosmos#9761: a credential in a remote URL is never shown, and a worktree is followed to its repository', () => {
+  const main = scratch('main');
+  gitRepo(main, 'https://someone:ghp_SECRETTOKEN@github.com/me/app.git');
+  const r = projectfolder.detect(main);
+  assert.equal(r.git.remote, 'https://github.com/me/app.git');
+  assert.ok(!JSON.stringify(r).includes('SECRET') && !JSON.stringify(r).includes('someone'), 'the credential reached the answer');
+  // A worktree: `.git` is a file naming its gitdir, whose `commondir` leads to the repository's config.
+  const wtGit = path.join(main, '.git', 'worktrees', 'feature');
+  write(path.join(wtGit, 'commondir'), '../..\n');
+  const wt = scratch('wt');
+  write(path.join(wt, '.git'), `gitdir: ${wtGit}\n`);
+  assert.equal(projectfolder.detect(wt).git.repo, 'me/app');
+  assert.equal(projectfolder.detect(scratch('nogit')).git, null, 'CONTROL: a folder with no .git is not a checkout');
+});
+
+// ── find ────────────────────────────────────────────────────────────────────
+test('kosmos#9761: find matches the folder name, the repository name and partial names, exact first, and stops inside a checkout', async () => {
+  const root = scratch('walk');
+  gitRepo(path.join(root, 'clients', 'Sunrise-App'), 'https://github.com/me/sunrise-app.git');
+  gitRepo(path.join(root, 'clients', 'web2'), 'git@github.com:me/sunrise.git');          // named otherwise; its repository is "sunrise"
+  gitRepo(path.join(root, 'old', 'sunrise-backup-2024'), 'https://github.com/me/other.git');
+  write(path.join(root, 'clients', 'Sunrise-App', 'vendor', 'sunrise', 'x.txt'));          // inside a checkout: not a project of its own
+  const opts = { roots: [{ dir: root, maxDepth: 5 }], platform: 'linux', home: HOME };
+  const r = await projectfind.find('sunrise', opts);
+  const dirs = r.candidates.map((c) => path.relative(root, c.dir));
+  assert.deepEqual(dirs, [path.join('clients', 'web2'), path.join('clients', 'Sunrise-App'), path.join('old', 'sunrise-backup-2024')]);
+  assert.deepEqual(r.candidates.map((c) => c.match), [2, 1, 1], 'an exact repository name ranks above a partial folder name');
+  const exact = await projectfind.find('Sunrise App', opts);
+  assert.equal(path.relative(root, exact.candidates[0].dir), path.join('clients', 'Sunrise-App'), 'case and separators are ignored');
+  assert.equal(exact.candidates[0].match, 3);
+  assert.deepEqual((await projectfind.find('zebra', opts)).candidates, [], 'CONTROL: a name nothing has finds nothing');
+  assert.deepEqual((await projectfind.find('ab', opts)).candidates, [], 'a two-letter name is matched only exactly, never as a part');
+});
+
+test('kosmos#9761: a folder Claude has worked in is found outside the walked roots, and ranks above an equal match it did not', async () => {
+  const away = scratch('elsewhere');
+  const known = path.join(away, 'invoicer');
+  write(path.join(known, 'go.mod'));
+  history(known);
+  const root = scratch('walk2');
+  fs.mkdirSync(path.join(root, 'invoicer'));
+  const r = await projectfind.find('invoicer', { roots: [{ dir: root, maxDepth: 3 }], configRoots: [CONFIG], platform: 'linux', home: HOME });
+  assert.equal(r.candidates.length, 2);
+  assert.equal(r.candidates[0].dir, known);
+  assert.deepEqual(r.candidates[0].why, ['Claude has worked here']);
+  assert.deepEqual(r.candidates[0].detected.packageManagers, ['go']);
+  assert.equal(r.candidates[1].dir, path.join(root, 'invoicer'), 'CONTROL: the walked one is still listed');
+});
+
+test('kosmos#9761 (#2125): on a Mac nothing inside Desktop, Documents or Downloads is opened, even when Claude has worked there', async () => {
+  const home = scratch('machome');
+  const inDocs = path.join(home, 'Documents', 'ledger');
+  gitRepo(inDocs, 'https://github.com/me/ledger.git');
+  gitRepo(path.join(home, 'downloads', 'ledger-copy'), 'https://github.com/me/ledger.git');   // the volume is case-insensitive
+  history(inDocs);
+  /* The walk's own skip list also names Downloads and Documents; it is turned off in both arms, so the only difference
+     between them is the Mac rule this test is about. */
+  const opts = (platform) => ({ roots: [{ dir: home, maxDepth: 4 }], configRoots: [CONFIG], platform, home, isScanSkip: () => false });
+  const mac = await projectfind.find('ledger', opts('darwin'));
+  assert.equal(mac.candidates.length, 1, 'the walk went into a protected folder: ' + mac.candidates.map((c) => c.dir).join(', '));
+  assert.equal(mac.candidates[0].dir, inDocs);
+  assert.equal(mac.candidates[0].notOpened, true);
+  assert.equal(mac.candidates[0].detected, null, 'a protected folder was read for its detection');
+  assert.match(projectfind.textOf('ledger', mac), /not looked inside: macOS asks the person/);
+  assert.match(projectfind.textOf('ledger', mac), /Not looked in: .*Documents/);
+  // CONTROL: the same tree off a Mac is walked and read, so the arm above can fail.
+  const linux = await projectfind.find('ledger', opts('linux'));
+  assert.equal(linux.candidates.length, 2);
+  assert.ok(linux.candidates.every((c) => c.detected && c.detected.git), 'off a Mac the folders are read');
+});
+
+test('kosmos#9761: the walk is bounded and says so', async () => {
+  const root = scratch('wide');
+  for (let i = 0; i < 30; i += 1) fs.mkdirSync(path.join(root, 'proj' + i));
+  const r = await projectfind.find('proj', { roots: [{ dir: root, maxDepth: 2 }], platform: 'linux', home: HOME, maxDirs: 10, maxCandidates: 5 });
+  assert.equal(r.bounded.dirs, true);
+  assert.equal(r.candidates.length, 5);
+  assert.match(projectfind.textOf('proj', r), /stopped early/);
+});
+
+// ── GET /api/projects/find, and both CLIs ──────────────────────────────────
+const BOARD = 'BOARDTOKEN_test_9761_projfind_0123456789abcdef';
+let base;
+let made = null;
+test.before(async () => { await start(0); base = `http://127.0.0.1:${server.address().port}`; });
+test.after(() => { try { server.close(); } catch { /* already down */ } fs.rmSync(SANDBOX, { recursive: true, force: true }); });
+
+function setUp(t, enforce = true) {
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('otto', { state: 'idle' })]);
+  const was = { on: boardAuthState.on, token: boardAuthState.token };
+  boardAuthState.on = enforce; boardAuthState.token = BOARD;
+  t.after(() => { boardAuthState.on = was.on; boardAuthState.token = was.token; board.restore(); });
+  if (!made) {
+    gitRepo(path.join(CODE, 'apps', 'moonbeam'), 'https://github.com/me/moonbeam.git');
+    write(path.join(CODE, 'apps', 'moonbeam', 'CLAUDE.md'), '# its own rules');
+    write(path.join(CODE, 'apps', 'moonbeam', 'yarn.lock'));
+    const secret = path.join(SANDBOX, 'elsewhere', 'Moonbeam Ops');   // outside the walk: reachable only as otto's project
+    fs.mkdirSync(secret, { recursive: true });
+    const r = projects.create({ name: 'Moonbeam Ops', folder: secret, agents: ['otto'] });
+    assert.ok(r && (r.ok !== false), JSON.stringify(r));
+    made = { secret };
+  }
+  return { mara: sendertoken.mint('mara').token, otto: sendertoken.mint('otto').token };
+}
+const ask = async (name, headers = {}, extra = '&as=text') => {
+  const r = await fetch(base + '/api/projects/find?name=' + encodeURIComponent(name) + extra, { headers });
+  return { status: r.status, text: await r.text() };
+};
+
+test('kosmos#9761: the route answers with each folder, what it already is, and the line that makes it a project', async (t) => {
+  setUp(t);
+  const r = await ask('moonbeam', { 'x-kosmos-board-token': BOARD });
+  assert.equal(r.status, 200, r.text);
+  assert.ok(r.text.includes(path.join(CODE, 'apps', 'moonbeam')), r.text);
+  assert.match(r.text, /git, remote https:\/\/github\.com\/me\/moonbeam\.git; yarn; its own agent setup \(CLAUDE\.md\)/);
+  assert.match(r.text, /it has its own agent setup: work with it, do not replace it\./);
+  assert.match(r.text, /to make it a project: kosmos project create "moonbeam" "/);
+  assert.match(r.text, /already a Kosmos project: kosmos project show /, 'the board token sees every Kosmos project');
+  assert.equal((await ask('  ', { 'x-kosmos-board-token': BOARD })).status, 400);
+});
+
+test('kosmos#9761: an agent held to its own token is told only the Kosmos projects it is on', async (t) => {
+  const tok = setUp(t);
+  const mara = await ask('moonbeam', { 'x-kosmos-agent-token': tok.mara });
+  assert.equal(mara.status, 200, mara.text);
+  assert.ok(mara.text.includes(path.join(CODE, 'apps', 'moonbeam')), 'the folder on disk was not found');
+  assert.ok(!mara.text.includes('Moonbeam Ops') && !mara.text.includes(made.secret), 'a project it is not on was named');
+  const otto = await ask('moonbeam', { 'x-kosmos-agent-token': tok.otto });
+  assert.ok(otto.text.includes(made.secret), 'CONTROL: the member is told its project');
+});
+
+test('kosmos#9761: nobody, another site and a remote session are refused and told nothing', async (t) => {
+  const tok = setUp(t);
+  const both = { 'x-kosmos-agent-token': tok.mara, 'x-kosmos-board-token': BOARD };
+  assert.equal((await ask('moonbeam', both)).status, 200, 'CONTROL');
+  for (const [why, headers] of [['no token', {}], ['a token of nobody', { 'x-kosmos-agent-token': 'f'.repeat(64) }],
+    ['another site', { ...both, origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }],
+    ['a remote session', { ...both, 'x-forwarded-for': '203.0.113.9', 'x-forwarded-host': 'abc.kosmosplus.com', 'x-forwarded-proto': 'https' }]]) {
+    const r = await ask('moonbeam', headers);
+    assert.ok(r.status >= 400, why + ' got ' + r.status);
+    assert.ok(!r.text.includes('moonbeam.git'), why + ' was told a folder');
+  }
+});
+
+async function win(argv, tok) {
+  const out = []; const err = [];
+  const code = await cli.main(argv, {
+    env: {}, url: base,
+    hook: { resolveUrl: () => base, readBoardToken: () => null, agentToken: () => tok },
+    out: (s) => out.push(s), err: (s) => err.push(s),
+  });
+  return { code, out: out.join('\n'), err: err.join('\n') };
+}
+
+test('kosmos#9761, Windows: kosmos project find prints the folders, and no name is a usage answer', async (t) => {
+  const tok = setUp(t, false);
+  const r = await win(['project', 'find', 'moon', 'beam'], tok.mara);
+  assert.equal(r.code, 0, r.err);
+  assert.ok(r.out.includes(path.join(CODE, 'apps', 'moonbeam')), r.out);
+  const none = await win(['project', 'find'], tok.mara);
+  assert.equal(none.code, 2);
+  assert.match(none.err, /Usage: kosmos project find "<name>"/);
+});
+
+const MAC_HOME = path.join(SANDBOX, 'kosmos-home');
+function mac(args, tok) {
+  fs.mkdirSync(path.join(MAC_HOME, 'runtime', 'bin'), { recursive: true });
+  try { fs.symlinkSync(process.execPath, path.join(MAC_HOME, 'runtime', 'bin', 'node')); } catch { /* made already */ }
+  const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: tok };
+  return new Promise((resolve, reject) => {
+    execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 30000 }, (e, stdout, stderr) => {
+      if (e && typeof e.code !== 'number') { reject(new Error('the CLI gave no exit code: ' + (stderr || e.signal))); return; }
+      resolve({ code: e ? e.code : 0, out: (stdout || '') + (stderr || '') });
+    });
+  });
+}
+
+test('kosmos#9761, Mac: kosmos project find prints the folders, and no name is a usage answer', { skip: SKIP_POSIX_SHELL }, async (t) => {
+  const tok = setUp(t, false);
+  const r = await mac(['project', 'find', 'moonbeam'], tok.mara);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(r.out.includes(path.join(CODE, 'apps', 'moonbeam')), r.out);
+  assert.match(r.out, /to make it a project: kosmos project create "moonbeam"/);
+  const none = await mac(['project', 'find'], tok.mara);
+  assert.equal(none.code, 2, none.out);
+  assert.match(none.out, /Usage: kosmos project find "<name>"/);
+});

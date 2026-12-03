@@ -4387,6 +4387,36 @@ cmd_find() {
   printf '%s\n' "${_body%$'\n'}"
 }
 
+# ---- kosmos project find  (kosmos#9761)
+# Folders on this computer that could be the project a person names: GET /api/projects/find (engine/projectfind.js),
+# which gives the words, the same on Windows. The name goes as form data, never into the address by hand.
+cmd_project_find() {
+  local _n="$*"
+  case "$_n" in
+    -*|'') say 'Usage: kosmos project find "<name>"   (the name the person calls the project; folders that could be it, best first)'; exit 2 ;;
+    *[A-Za-z0-9]*) ;;
+    *) say 'Usage: kosmos project find "<name>"   (the name the person calls the project; folders that could be it, best first)'; exit 2 ;;
+  esac
+  if ! healthy; then say_not_up "nothing can be looked for"; exit 1; fi
+  local _tok=""
+  case "${KOSMOS_AGENT_TOKEN:-}" in
+    ''|*[!0-9a-f]*) ;;
+    *) _tok="$KOSMOS_AGENT_TOKEN" ;;
+  esac
+  local _bt; _bt="$(board_token || true)"
+  local _body _rc=0 _code
+  _body=$(kosmos_curl "$_bt" "$_tok" -sS -m 30 -w $'\n%{http_code}' -G --data-urlencode "name=$_n" --data "as=text" "$URL/api/projects/find" 2>/dev/null) || _rc=$?
+  if [ "$_rc" -ne 0 ]; then say_unreached "look for that project" "$_rc"; exit 1; fi
+  _code="${_body##*$'\n'}"
+  _body="${_body%$'\n'*}"
+  case "$_code" in
+    4??|5??)
+      case "$_body" in '{'*) say "Kosmos refused that: $(printf '%s' "$_body" | sed -nE 's/.*"(error|because)":"([^"]*)".*/\2/p')" ;; *) say "${_body%$'\n'}" ;; esac
+      token_refused_hint "$_tok" "$_body"; exit 1 ;;
+  esac
+  printf '%s\n' "${_body%$'\n'}"
+}
+
 # ---- kosmos start-check  (kosmos#8865)
 # What this start's check of Kosmos's own files found (engine/storecheck.js report(), GET /api/board/start-check), in
 # engine/startcheckwords.js's words, which the Windows CLI's verbStartCheck prints too. After a crash restart an agent
@@ -8811,9 +8841,10 @@ cmd_project() {
   local sub; sub="${1:-}"; shift 2>/dev/null || true
   case "$sub" in
     ''|help|-h|--help)
-      say "Usage: kosmos project <list|show|who|create|pause|test|role|remove-member>"
+      say "Usage: kosmos project <list|show|find|who|create|pause|test|role|remove-member>"
       say "  kosmos project list                                             every project: members, model families, tasks"
       say "  kosmos project show <project-id>                                one project: folder, goal and done, tasks, last activity, each member's family and summary"
+      say "  kosmos project find \"<name>\"                                  folders on this computer that could be the project a person names: path, git remote, package manager, its own agent setup, and how to make it a project"
       say "  kosmos project create \"<name>\" <folder> [\"<description>\"] [--test]   make a new project (it shows on your board, tagged as made by you); --test makes it a test project"
       say "  kosmos project pause <project-id>                               pause it when your person asks: nobody is nudged about it or handed its tasks (it is resumed on the screen)"
       say "  kosmos project test <project-id> on|off                         a test project: its agents do only what they are asked (Kosmos asks none of them to add tasks for it)"
@@ -8823,6 +8854,9 @@ cmd_project() {
       say "  kosmos project who <file>                                       one project file: the agent Kosmos last saw about to change it, its owner, and whether a change came after that Kosmos did not see"
       say "  <folder> is a path on this machine; the project's files live there."
       exit 2 ;;
+    find)
+      # kosmos#9761: its own request and answer, so it goes before the shared action below.
+      cmd_project_find "$@"; return $? ;;
     list)
       [ $# -eq 0 ] || { say "Usage: kosmos project list   (no arguments; for one project: kosmos project show <project-id>)"; exit 2; } ;;
     show)

@@ -7752,7 +7752,7 @@ const LOOPBACK_AGENT_ROUTES = new Set(['POST /api/team', 'GET /api/report', 'GET
 const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
   'POST /api/agents/check', 'POST /api/agents/check/status',   // kosmos#9496: it sends what that agent could send with POST /api/msg, at most one check a minute and 8 an hour on a board; the read answers the asker only
   'POST /api/post', 'POST /api/whoami', 'POST /api/react',
-  'GET /api/projects/overview', 'GET /api/roles', 'GET /api/agents/list', 'GET /api/find', 'GET /api/tasks', 'GET /api/tasks/mine', 'GET /api/community/read',
+  'GET /api/projects/overview', 'GET /api/roles', 'GET /api/agents/list', 'GET /api/find', 'GET /api/projects/find', 'GET /api/tasks', 'GET /api/tasks/mine', 'GET /api/community/read',
   'POST /api/undo/keep', 'POST /api/agent/reply-channel', 'POST /api/toolfail', 'GET /api/project-file/who',
   'POST /api/heavy', 'GET /api/heavy',   // kosmos#9217: an agent records its heavy job (the handler names the caller), and lists them
   'GET /api/connections/found', 'POST /api/connections/found']);   // kosmos#8519: the read is the disk only; the write names the caller (resolveAgentSender)   // overview: #4581, `kosmos project list`; undo/keep: #5153 (Baron's review), owner-checked in its handler; toolfail: #6071, its handler resolves the caller token-first (resolveAgentSender)
@@ -20993,6 +20993,32 @@ const server = http.createServer(async (req, res) => {
       }
       sendJson(res, 200, { ok: true, window: win, counts: digest.counts, lines: digest.lines, clamped: digest.clamped, wait, openWork, ...(unread ? { unread: true } : {}) });
     } catch { fail(500, 'we could not put together what arrived while you were away just now'); }
+    return;
+  }
+  if (pathname === '/api/projects/find' && req.method === 'GET') {
+    /* kosmos#9761: `kosmos project find <name>`. Folders on this computer that could be the project a person names, each
+       with what it already is (git remote, package manager, agent setup), read by engine/projectfind.js. It reads folder
+       NAMES and a few files in each (.git/config, lockfiles), never a project's contents, and never opens Desktop,
+       Documents or Downloads (#2125). An agent could find the same with its own shell; this saves it the hand search.
+       Refused, as GET /api/find is, to other sites, sibling boards and remote sessions. A token-only caller is named or
+       refused, and of Kosmos's own projects it is told only those it is on. */
+    const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can search it' : null)
+      || (isRemoteRequest(req) ? 'searching this computer is done at the computer itself, not from a remote session' : null);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    let asText = false; let name = '';
+    try { const q = new URL(req.url, ROUTING_BASE).searchParams; asText = q.get('as') === 'text'; name = String(q.get('name') || '').trim().slice(0, 200); } catch { name = ''; }
+    const fail = (status, msg) => { if (asText) sendText(res, status, msg + '\n'); else sendJson(res, status, { ok: false, because: msg }); };
+    if (!/[A-Za-z0-9]/.test(name)) { fail(400, 'Say the name of the project to look for.'); return; }
+    const tokenOnly = agentTokenOnlyCaller(req);
+    if (tokenOnly === '') { fail(403, 'Kosmos cannot tell which agent is asking, so it did not look.'); return; }
+    let all;
+    try { all = projects.readAll(); } catch { fail(503, 'Kosmos could not read its list of projects just now, so it did not look. Try again in a moment.'); return; }
+    const mine = tokenOnly ? all.filter((p) => tokenOnlyOnProject(p, tokenOnly)) : all;
+    const projectfind = require('./engine/projectfind');
+    let r;
+    try { r = await projectfind.findOnThisComputer(name, { projects: mine }); } catch { fail(500, 'Kosmos could not finish looking.'); return; }
+    if (asText) sendText(res, 200, projectfind.textOf(name, r));
+    else sendJson(res, 200, { ok: true, ...r });
     return;
   }
   if (pathname === '/api/find' && req.method === 'GET') {

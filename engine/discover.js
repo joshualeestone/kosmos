@@ -2422,6 +2422,7 @@ module.exports = { alreadyIn, folderTakenBy,
   lastRunOf,
   runningUnderName, found, scan, connect, disconnect, dismissed, dismiss, DISMISS_FILE,
   candidateDirs,
+  isScanSkip,   // kosmos#9761: projectfind walks the same roots and skips the same names
   declined, decline, undecline, DECLINED_FILE,
   // #2125: exposed so a test can assert the AUTO scan roots exclude the
   // TCC-protected home folders (Documents/Downloads/Desktop) while the import

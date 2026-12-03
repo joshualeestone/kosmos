@@ -192,9 +192,10 @@ const USAGE = {
     '  (project ids are in your instructions\' Your projects section.)',
   ].join('\n'),
   project: [
-    'Usage: kosmos project <list|show|who|create|pause|test|role|remove-member>',
+    'Usage: kosmos project <list|show|find|who|create|pause|test|role|remove-member>',
     '  kosmos project list                                             every project: members, model families, tasks',
     '  kosmos project show <project-id>                                one project: folder, goal and done, tasks, last activity, each member\'s family and summary',
+    '  kosmos project find "<name>"                                  folders on this computer that could be the project a person names: path, git remote, package manager, its own agent setup, and how to make it a project',
     '  kosmos project create "<name>" <folder> ["<description>"] [--test]   make a new project (it shows on your board, tagged as made by you); --test makes it a test project',
     '  kosmos project pause <project-id>                               pause it when your person asks: nobody is nudged about it or handed its tasks (it is resumed on the screen)',
     '  kosmos project test <project-id> on|off                         a test project: its agents do only what they are asked (Kosmos asks none of them to add tasks for it)',
@@ -3257,6 +3258,22 @@ async function projectList(ctx, args) {
   if (args.length) { ctx.err('Usage: kosmos project list   (no arguments; for one project: kosmos project show <project-id>)'); return 2; }
   return projectRead(ctx, '/api/projects/overview', 'renderList');
 }
+/* kosmos#9761: folders on this computer that could be the project a person names (GET /api/projects/find, which writes
+   the words, engine/projectfind.js), as install/kosmos cmd_project_find. */
+async function projectFind(ctx, args) {
+  const name = args.join(' ').trim();
+  if (!/[A-Za-z0-9]/.test(name) || /^-/.test(name)) { ctx.err('Usage: kosmos project find "<name>"   (the name the person calls the project; folders that could be it, best first)'); return 2; }
+  const r = await ctx.call('GET', '/api/projects/find?as=text&name=' + encodeURIComponent(name), undefined, { timeoutMs: 30000 });
+  if (!r.reached) return ctx.unreachable('look for that project');
+  if (r.status >= 400) {
+    ctx.err(ctx.refusedBy(r) ? 'Kosmos refused that: ' + ctx.refusedBy(r) + '.' : String(r.text || 'Kosmos could not look.').trim());
+    tokenRefusedHint(ctx, r);
+    return 1;
+  }
+  ctx.out(String(r.text || '').replace(/\n$/, ''));
+  return 0;
+}
+
 async function projectShow(ctx, args) {
   const id = args[0];
   if (!id || args.length !== 1) { ctx.err('Usage: kosmos project show <project-id>   (ids are in kosmos project list)'); return 2; }
@@ -5088,7 +5105,7 @@ const SUBCOMMAND_HANDLERS = {
   heavy: { start: heavySend('start'), end: heavySend('end'), take: heavySend('take'), release: heavySend('release') },   // kosmos#9217
   records: { set: recordsWrite('set'), remove: recordsWrite('remove'), label: recordsWrite('label') },
   task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
-  project: { list: projectList, show: projectShow, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
+  project: { list: projectList, show: projectShow, find: projectFind, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
   agent: { list: agentList, check: agentCheck, create: agentCreate, roles: agentRoles, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
   feedback: { write: feedbackWrite, note: feedbackNote, show: feedbackShow, list: feedbackList, day: feedbackDay, pull: feedbackPull, triage: feedbackTriage },
   community: { post: communityPost, read: communityRead, comment: communityComment,
