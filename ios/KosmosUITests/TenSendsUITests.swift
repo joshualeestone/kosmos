@@ -39,7 +39,7 @@ final class TenSendsUITests: XCTestCase {
             XCTAssertTrue(shown.0, "send \(i): the sent message is not on screen: \(shown.1)")
             Thread.sleep(forTimeInterval: 2)   // past the sample's 1 s answer; the Mac's row lands 0.5 s later and is swapped in on the chat's next 5 s read
             let settled = onScreenOnceDrawn(1, mine, list, box)
-            XCTAssertTrue(settled.0, "send \(i): the sent message left the screen as the send settled: \(settled.1)")
+            XCTAssertTrue(settled.0, "send \(i): the sent message is not on screen 2 s after the send: \(settled.1)")
         }
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "ten-sends-uikit"; shot.lifetime = .keepAlways; add(shot)
     }
@@ -71,20 +71,23 @@ final class TenSendsUITests: XCTestCase {
     /// (inf, inf, 0, 0), which is what the single read here met on PRs that touch no part of the chat (send 3, 4, 6 and
     /// 8 across #9729, #9759 and #9763, 12-03). The swap is made by the chat's own reading loop, which turns every 5 s,
     /// so it can fall on this read on any Mac. A reading that gives no frame says nothing about where the message is,
-    /// so it is taken again, for at most `seconds`: a null or empty frame, no matching row at that instant, or XCTest
-    /// failing to read the app. A frame that CAN be read and is off screen fails at once, with no grace. A message with
+    /// so it is taken again, for `seconds` (and four readings at least): a null or empty frame (a row under 1 pt
+    /// too), no matching row at that instant, or XCTest failing to read the app.
+    /// A frame that CAN be read and is off screen fails at once, with no grace. A message with
     /// nothing to read for the whole wait fails too: a blank that stays (what build 78 showed), or a message gone from
     /// the list, which is also how one scrolled far off screen reads (its row is no longer there to find).
     /// What this gives up, knowingly (reviews 1 and 4 pulled opposite ways): a message that vanishes and is back, on
     /// screen, inside that one second now passes. The single read before caught that only if it fell on that instant.
     private func onScreenOnceDrawn(_ seconds: TimeInterval, _ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
+        // At least four readings, however long each takes: one reading of a long chat can take a few hundred ms on a
+        // busy Mac, so the clock alone could allow only two (review 6).
         let deadline = Date().addingTimeInterval(seconds)
-        var read = onScreenRead(el, list, box)
-        while !read.drawn, Date() < deadline {
+        var read = onScreenRead(el, list, box), reads = 1
+        while !read.drawn, reads < 4 || Date() < deadline {
             Thread.sleep(forTimeInterval: 0.25)
-            read = onScreenRead(el, list, box)
+            read = onScreenRead(el, list, box); reads += 1
         }
-        return read.drawn ? (read.ok, read.what) : (false, "nothing could be read for \(Int(seconds)) s: \(read.what)")
+        return read.drawn ? (read.ok, read.what) : (false, "nothing could be read in \(reads) readings over \(Int(seconds)) s or more: \(read.what)")
     }
 
     private func onScreen(_ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {

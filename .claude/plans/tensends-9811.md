@@ -16,7 +16,7 @@ null frame: nothing could be read for the message at that instant. It is not a p
 
 ## The change (the test only)
 The settled read (`onScreenOnceDrawn`) takes one reading of the message (a snapshot: there or not, and its frame,
-together) and takes it again, for at most 1 s, while that reading gives no frame: a null or empty frame, no matching
+together) and takes it again, for 1 s and at least four readings, while that reading gives no frame: a null or empty frame, no matching
 row at that instant, or XCTest failing to read the app. A frame that can be read and is off screen fails at once, as
 before. Nothing to read for the whole 1 s fails: gone from the list, or a blank that stays, which is what build 78
 showed and what this test exists for. A failed reading keeps XCTest's own error in its words.
@@ -44,8 +44,8 @@ on the instant. A message that leaves and stays away still fails.
 
 ## Weakest premise
 That the null frame is the row swap, a moment, and not a blank lasting longer than 1 s. I could not
-run it. If it is a real blank, this test now says so in its own words ("nothing could be read for 1 s") in place
-of the old misleading "left the screen", and the card stays open for the list.
+run it. If it is a real blank, this test now says so ("not on screen 2 s after the send: nothing could be read in 4
+readings over 1 s or more") where it used to say "left the screen", and the card stays open for the list.
 A second way to be wrong (review 5): the wait stops at the first frame it can read and judges that one. If a row
 just put in reports a frame at a provisional place before its final layout, the test fails at once as off screen.
 Every failure seen was the null frame, never a readable off-screen one, so this is a guess; if the flake comes back
