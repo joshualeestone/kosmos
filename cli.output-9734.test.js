@@ -135,6 +135,9 @@ test('3. a word after the project that is not a filter is refused, never ignored
   const real = await mac(['task', 'list', projectId, '--state', 'held']);
   assert.equal(real.code, 0, real.out);
   assert.match(real.out, /\[on hold\] held one/);
+  // <project> --all lists every task, as before (kosmos#8301, server.subtasks-3861 relies on it): never refused.
+  assert.equal((await mac(['task', 'list', projectId, '--all'])).code, 0);
+  assert.equal((await win(['task', 'list', projectId, '--all'])).code, 0);
   for (const word of ['--held', 'held', '--on-hold', '--status', '--filter', 'open']) {
     const m = await mac(['task', 'list', projectId, word]);
     assert.equal(m.code, 2, word + ': ' + m.out);
@@ -205,6 +208,7 @@ test('5. Mac: post with no message says nothing was posted and how a piped messa
     ['forgotten project, open empty pipe', () => macShell('sleep 1 | "$0" post "Mona -> Angel: the fix is in"')],
     ['forgotten project, /dev/null', () => macShell('"$0" post "Mona -> Angel: the fix is in" < /dev/null')],
     ['no project at all', () => macPiped(['post'], 'x')],
+    ['--stdin and no project', () => macPiped(['post', '--stdin'], 'x')],
   ];
   for (const [name, go] of cases) {
     const r = await go();
@@ -217,7 +221,7 @@ test('5. Mac: post with no message says nothing was posted and how a piped messa
 });
 
 test('5. Windows: post with no message says nothing was posted and how; in PowerShell, the here-string', async () => {
-  for (const argv of [['post', projectId], ['post', 'Mona -> Angel: the fix is in'], ['post']]) {
+  for (const argv of [['post', projectId], ['post', 'Mona -> Angel: the fix is in'], ['post'], ['post', '--stdin']]) {
     const r = await win(argv);
     assert.equal(r.code, 2, argv.join(' ') + ': ' + r.out + r.err);
     assert.match(r.err, SAID, argv.join(' '));
