@@ -62,11 +62,12 @@ covered: a removed member's posts to the owner wait for a check after the remove
   pinned, keeps it held until they are dropped; a seat replaced keeps the hold; a failed check keeps it held; an edge not pinned holds nothing
   until a late hello pins it, then holds; a remove made while the links record is unreadable still holds. engine/fedseats.ownremove-7028.test.js: an own computer's remove holds then sends under the new key; a
   computer let back in before any post holds nothing; a remove that did not happen holds nothing; nor does one
-  whose record could not be read, once it can. server.fedmembers-4649: the route passes the edge.
+  whose record could not be read, once it can; two removes of one computer at once, the first failing, keep the second's hold. server.fedmembers-4649: the route passes the edge.
 - Mutants, all caught: no hold; release on "check returned"; no ownRemove hold; pinned test ignored; release on the
   epoch moving; pin time ignored; holds lost when the seat stops; a failed remove keeps its hold; an unreadable-after remove keeps its
   hold; noteKeyHold failing open on an unreadable record; an unseen hold forgotten; the hold noted after the link
-  gate. Not tested: "drop every hold for that computer" in place of
-  "drop the one this remove made" (needs two overlapping removes of one computer, which sealStep runs in turn).
+  gate; "drop every hold for that computer" in place of "drop the one this remove made" (caught 12-03 00:2x by the
+  added test: two removes of one computer at once, the first failing on its write while the second is still out).
+  The added test came after the challenge loop's last round and was not reviewed by it.
 - engine/fedseats*.test.js, server federation tests, engine.reachable, tools.every-test-runs, no-name-refs-3071,
   no-brand-refs-1881: 396/396.

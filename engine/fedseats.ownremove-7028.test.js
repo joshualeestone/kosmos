@@ -392,3 +392,35 @@ test('kosmos#9765: a remove whose record cannot be read afterwards holds nothing
   const out = lines(seat).slice(from).map((f) => { try { return fedseal.open({ 0: k0 }, 'room-rm-9765d', f); } catch { return null; } }).filter(Boolean).map((o) => o.m.text);
   assert.deepStrictEqual(out, ['once it reads again']);
 });
+
+test('kosmos#9765: two removes of one computer at once: the first failing does not release the hold the second still needs', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const gates = [];
+  const { seat, b } = await ownerWithTwo('rm-9765e', 'room-rm-9765e', { computers: () => new Promise((resolve) => { gates.push(resolve); }) });
+  const k0 = fedseal.roomState('rm-9765e').keys[0];
+  const opened = (from, keys) => lines(seat).slice(from).map((f) => { try { return fedseal.open(keys, 'room-rm-9765e', f); } catch { return null; } }).filter(Boolean).map((o) => o.m.text);
+  const write = fedseal.setRoomState;
+  let failNext = true;
+  t.mock.method(fedseal, 'setRoomState', (id, v) => { if (failNext) { failNext = false; throw new Error('disk full'); } return write(id, v); });
+  // Removes run one at a time per room: the second waits behind the first, and both are noted before either ends.
+  const first = fedseats.ownRemove('rm-9765e', b.pub);
+  const second = fedseats.ownRemove('rm-9765e', b.pub);
+  await settle();
+  assert.strictEqual(gates.length, 1, 'fixture: the first remove was meant to be asking the coordinator');
+  t.mock.timers.tick(11 * 60 * 1000);   // past the computers answer's freshness, so the second remove asks again
+  gates[0](rows('mac-a', 'mac-b'));
+  assert.deepStrictEqual(await first, { ok: false, because: 'the room\'s records could not be written' }, 'fixture: the first remove was meant to fail on its write');
+  await settle();
+  assert.strictEqual(gates.length, 2, 'fixture: the second remove was meant to be asking the coordinator now');
+  assert.ok(Object.prototype.hasOwnProperty.call(fedseal.roomState('rm-9765e').own, b.pub), 'fixture: the computer was meant to still be pinned');
+  const from = lines(seat).length;
+  assert.strictEqual(fedseats.post('rm-9765e', { from: 'Owner', kind: 'person', text: 'while the second remove is out' }), false);
+  assert.deepStrictEqual(opened(from, { 0: k0 }), [], 'the first remove failing let the owner\'s post go under the key the computer still being removed holds');
+  gates[1](rows('mac-a', 'mac-b'));
+  assert.deepStrictEqual(await second, { ok: true, because: null });
+  await settle();
+  const st = fedseal.roomState('rm-9765e');
+  assert.strictEqual(st.epoch, 1);
+  assert.deepStrictEqual(opened(from, { 0: k0 }), []);
+  assert.deepStrictEqual(opened(from, { 1: st.keys[1] }), ['while the second remove is out']);
+});
