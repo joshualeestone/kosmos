@@ -40,7 +40,19 @@ function home() {
   if (require('./live-execution').inTestRun()) return null;   // a test never reads the person's own agy folder (their address)
   return path.join(os.homedir(), '.gemini', 'antigravity-cli');
 }
-function setHomeForTests(dir) { homeForTests = dir || null; }
+function setHomeForTests(dir) { homeForTests = dir || null; signedOutAfter = null; }
+/* #9809 review 7: after Kosmos saw agy signed out ("Use a different account"), the logs that existed then say who WAS
+   signed in. The hidden sign-in's own log began as the account that was left, and whether agy writes the new account
+   into it is not measured; so those logs name nobody from then on, and the row shows an address again only from a
+   run that started later (the check that confirms the new sign-in is one). Kept in memory: a board restart forgets
+   it, by which time that later run's log exists. */
+let signedOutAfter = null;   // the newest log's name when agy was seen signed out, or null
+function noteSignedOut() {
+  const dir = home();
+  if (!dir) return;
+  try { const newest = logsNewestFirst(path.join(dir, 'log'))[0]; signedOutAfter = newest ? path.basename(newest) : ''; } catch { signedOutAfter = ''; }
+}
+const sinceSignOut = (f) => signedOutAfter === null || path.basename(f) > signedOutAfter;
 
 function clean(address) {
   const a = typeof address === 'string' ? address.trim() : '';
@@ -110,7 +122,7 @@ function read() {
     if (email) return { email, source: 'token' };
   } catch { /* the usual case: agy keeps it in the keychain */ }
   let logs = [];
-  try { logs = logsNewestFirst(path.join(dir, 'log')).slice(0, LOGS_READ); } catch { logs = []; }
+  try { logs = logsNewestFirst(path.join(dir, 'log')).slice(0, LOGS_READ).filter(sinceSignOut); } catch { logs = []; }
   for (const f of logs) {
     try { const email = fromLog(head(f)); if (email) return { email, source: 'log' }; } catch { /* next */ }
   }
@@ -121,16 +133,17 @@ function read() {
  * Whether agy's NEWEST run signed in (its newest log names the account it authenticated as). Stricter than read(): one
  * log only, so a run that did not sign in is never outvoted by an older one that did. engine/agyusage.js asks this
  * before it starts a usage reading on a computer where agy keeps its sign-in in the keychain and so has no token file.
- * It cannot see a sign-OUT: agy writes nothing to its log when /logout runs (measured 12-03), so a newest run that
- * signed in and then signed out still answers yes here.
+ * It cannot see a sign-OUT in the log: agy writes nothing there when /logout runs (measured 12-03). A sign-out Kosmos
+ * itself saw is remembered (noteSignedOut), and the logs from before it answer no; one done outside Kosmos still
+ * answers yes here.
  */
 function newestRunSignedIn() {
   const dir = home();
   if (!dir) return false;
   try {
     const newest = logsNewestFirst(path.join(dir, 'log'))[0];
-    return !!(newest && fromLog(head(newest)));
+    return !!(newest && sinceSignOut(newest) && fromLog(head(newest)));
   } catch { return false; }
 }
 
-module.exports = { read, newestRunSignedIn, fromToken, fromLog, setHomeForTests, LOGS_READ };
+module.exports = { read, newestRunSignedIn, noteSignedOut, fromToken, fromLog, setHomeForTests, LOGS_READ };
