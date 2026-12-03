@@ -149,7 +149,7 @@ function oneLine(s) { return String(s).replace(/[\u0000-\u001f\u007f]+/g, ' ').t
 
 /* kosmos#9829 item 4: the agents that were "Can't tell" at this caller's last look and are not now, so a shrinking list
    reads as shrinking (one that recovered otherwise just leaves it, which looks the same as one that was never there).
-   `before`: the names the caller was last shown as Can't tell. `rows`: this answer's rows. -> [{ name, state }], in the
+   `before`: the names of the caller's own Can't tell agents at its last look (rows rosterRow marked cantTell). `rows`: this answer's rows. -> [{ name, state }], in the
    order of `rows`; a name gone from the board entirely is not listed (it did not recover, it left). */
 function recoveredSince(before, rows) {
   const was = new Set(Array.isArray(before) ? before : []);

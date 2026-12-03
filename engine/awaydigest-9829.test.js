@@ -1,6 +1,7 @@
 'use strict';
 /* kosmos#9829 item 2: kosmos away's sentence when it has no window says which of three things is true.
    node --test engine/awaydigest-9829.test.js */
+require('../test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const away = require('./awaydigest');
