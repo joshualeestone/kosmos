@@ -410,6 +410,37 @@ const mediaDoors = async (page, on) => {
     } catch { /* the page closed under the route (#6022) */ }
   });
 };
+/* kosmos#9837: open a project with "What this room can reach" open. The board's own overview answer is kept and only
+   its connections part is set (the throwaway board has no connections and no plugins). `some`: one stored connection
+   pair, the first member found a service working, the second runs on its own account; otherwise nothing connected. */
+const roomReach9837 = async (page, data, some) => {
+  await page.route('**/api/project/*/overview', async (r) => {
+    try {
+      const res = await r.fetch();
+      let d = null;
+      try { d = await res.json(); } catch { d = null; }
+      if (!d || !d.project) { await r.fulfill({ response: res }); return; }
+      d.project.connections = { computer: some ? ['GitHub', 'Vercel'] : [] };
+      (d.project.members || []).forEach((m, i) => {
+        m.connections = !some ? { plugins: 'unknown', found: [] }
+          : i === 0 ? { plugins: 'yes', found: ['Trello'] } : i === 1 ? { plugins: 'no', why: 'account', found: [] } : { plugins: 'na', found: [] };
+      });
+      await r.fulfill({ response: res, body: JSON.stringify(d) });
+    } catch { /* the page closed at teardown (#6022) */ }
+  });
+  await openTab(page, 'projects');
+  await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+  await page.waitForSelector('#pj-reach details', { state: 'attached', timeout: 8000 });
+  await page.evaluate(() => { const d = document.querySelector('#pj-reach details'); d.open = true; d.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(300);
+};
+const roomReachSeen9837 = async (page, some) => {
+  const seen = await page.evaluate(() => { const el = document.querySelector('#pj-reach details');
+    const b = el ? el.getBoundingClientRect() : null;
+    return { open: !!(el && el.open), onScreen: !!b && b.height > 0 && b.top < innerHeight && b.bottom > 0, text: el ? el.textContent : '' }; });
+  if (!seen.open || !seen.onScreen) throw new Error('room reach: the section is not open on screen: ' + JSON.stringify(seen).slice(0, 200));
+  if (some ? !/for every member: GitHub, Vercel/.test(seen.text) : !/Nothing is connected on this computer yet/.test(seen.text)) throw new Error('room reach: the wrong state is showing');
+};
 /* Deep links (web/index.html's ?tab / ?agent / ?project routing) reach a
    screen without depending on phone navigation; the frame shots use the ☰. */
 /* 'load', not 'networkidle': some screens hold a connection open (live
@@ -2164,37 +2195,11 @@ const SCREENS = [
     await page.evaluate(() => document.getElementById('pjs-cost-field').scrollIntoView({ block: 'center' }));
     await page.waitForTimeout(300);
   }, after: async (page) => { await page.unroute('**/api/project/*/receipts'); } },
-  /* kosmos#9837: "What this room can reach", open, under a project's members. The throwaway board has no connections and
-     no plugins, so the board's own answer is kept and only its connections part is set: one stored connection, the
-     first member found one service working, the second runs on its own account. The -none screen is the board with
-     nothing connected. Nothing is written to the board. */
-  ...[['room-reach-9837', true], ['room-reach-none-9837', false]].map(([name, some]) => ({
-    name, owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => {
-      await page.route('**/api/project/*/overview', async (r) => {
-        const res = await r.fetch();
-        let d; try { d = await res.json(); } catch { d = null; }
-        if (d && d.project) {
-          d.project.connections = { computer: some ? ['GitHub', 'Vercel'] : [] };
-          (d.project.members || []).forEach((m, i) => {
-            m.connections = !some ? { plugins: 'unknown', found: [] }
-              : i === 0 ? { plugins: 'yes', found: ['Trello'] } : i === 1 ? { plugins: 'no', why: 'account', found: [] } : { plugins: 'na', found: [] };
-          });
-        }
-        await r.fulfill({ status: res.status(), contentType: 'application/json', body: JSON.stringify(d) });
-      });
-      await openTab(page, 'projects');
-      await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
-      await page.waitForSelector('#pj-reach details', { state: 'attached', timeout: 8000 });
-      await page.evaluate(() => { const d = document.querySelector('#pj-reach details'); d.open = true; d.scrollIntoView({ block: 'center' }); });
-      await page.waitForTimeout(300);
-    }, verify: async (page) => {
-      const seen = await page.evaluate(() => { const el = document.querySelector('#pj-reach details');
-        const b = el ? el.getBoundingClientRect() : null;
-        return { open: !!(el && el.open), onScreen: !!b && b.height > 0 && b.top < innerHeight && b.bottom > 0, text: el ? el.textContent : '' }; });
-      if (!seen.open || !seen.onScreen) throw new Error(name + ': the section is not open on screen: ' + JSON.stringify(seen).slice(0, 200));
-      if (some ? !/for every member: GitHub, Vercel/.test(seen.text) : !/Nothing is connected on this computer yet/.test(seen.text)) throw new Error(name + ': the wrong state is showing');
-    }, after: async (page) => { await page.unroute('**/api/project/*/overview'); },
-  })),
+  /* kosmos#9837: "What this room can reach", open, with something connected and with nothing (roomReach9837). */
+  { name: 'room-reach-9837', owner: 'Renet Tilley', noServiceWorker: true, go: (page, data) => roomReach9837(page, data, true),
+    verify: (page) => roomReachSeen9837(page, true), after: async (page) => { await page.unroute('**/api/project/*/overview'); } },
+  { name: 'room-reach-none-9837', owner: 'Renet Tilley', noServiceWorker: true, go: (page, data) => roomReach9837(page, data, false),
+    verify: (page) => roomReachSeen9837(page, false), after: async (page) => { await page.unroute('**/api/project/*/overview'); } },
   /* #6501: the project page with task 1 marked built, so its card reads "Task 1 (built)" and "Built, waiting for you to check
      it". Marked from the page (as the person) and cleared after, so no later screen shoots it built. */
   { name: 'project-built', owner: 'PigeonPete', go: async (page, data) => {
