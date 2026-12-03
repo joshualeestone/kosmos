@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: nativesignin-9727
-diff_hash: 443e5b88f2f69c7f80d9b6a7859b4913dde8d5b43d489dbb37bf9fd1f2fc95b0
+diff_hash: 47570375a8717f1847394a2daf493fd4bcea3f237d60d6cd98f34f38ef91dd36
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T02:38:08Z
+timestamp: 2026-12-03T15:50:42Z
 iterations: 8
 converged: false
 ---
@@ -17,6 +17,8 @@ converged: false
 **Final validation:** validation helper PASSED (hash 443e5b88f2f6, 506 tests, 0 fail), subdir audit rc=0, signup logic 121/121.
 **UI:** sign-in UI tests on one simulator, light and dark. 19:00 run 11/12 (code field 22 pt); fixed in 77a200c0c5; 19:50 rerun TextSetupUITests 7/7 in both themes. Shots on kosmos#9727.
 **Post-cap change:** 77a200c0c5 only (the invisible code field's font), proved by the UI test that failed before it.
+
+**After the pool's red run (12-03):** rebased onto main (one conflict in the iOS workflow: main had dropped the delete-account suite, only the sign-up step is kept) and one more commit, 0bffea9b60: the two returns to the sign-in screen stand down while the Debug-only failure-screen sample holds (FailureScreensUITests had failed, light and dark), and AllowListUITests allows for rounding in Skip's height (it read 43.99999999999994). No reviewer read that commit; its proof is the UI tests that failed, in CI. Validation again on 0bffea9b60: all 29 iPhone logic suites PASS, validation helper PASSED (hash 47570375a871), subdir audit rc=0.
 
 ### Per-Iteration Breakdown
 The full ledger of each round is in the commit messages under "#### Iteration N"; copied here.
