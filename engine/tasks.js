@@ -1258,7 +1258,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         // Review 2: a check reported not met keeps its own wording (it asks for what is left), whatever else was replaced.
         const rs = checkResultsOf(t) || [];
         const was = rs.find((r) => r && r.replaced);
-        if (was && !rs.some((r) => r && r.met === false && !r.replaced)) replacedSaid = was.replaced.name || 'the file';
+        if (was && !rs.some((r) => r && r.met === false && !r.replaced)) replacedSaid = was.replaced.name ? plainName(was.replaced.name) : 'the file';   // review 3: as the sibling refusals name a file
         else unmetSaid = counts.reported === counts.total;
         throw NO_WRITE;
       }
@@ -1474,17 +1474,23 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
          kept), so a check does not read as met against a file nobody checked. A withdrawal does not: most are a re-mark
          that forgot --file, and the same file sent back keeps its checks (#8307). */
       const firstReplaced = events.find((x) => x.kind === 'replaced');
+      /* Review 3: only a report made at or before the previous mark is stale: it can only be about the old file. A report
+         made after it was made for this mark, as the rules ask (report each check, then mark it built, again with
+         --file when the file changed), so it is kept as it is and this mark needs no note for it. */
+      const prevMark = Date.parse(t.builtAt || '');
+      const staleReport = (r) => !!r && typeof r === 'object' && !replacedMark(r.replaced) && !(Date.parse(r.at || '') > prevMark);
+      const replacedShown = typeof firstReplaced === 'object' && firstReplaced && typeof firstReplaced.name === 'string' && firstReplaced.name ? plainName(firstReplaced.name) : 'the file';
       /* kosmos#9803 review 1: the mark that replaces a file is the one whose checks lose their evidence, so it needs what
          any mark with checks not counted met needs (the note rule above ran on the task before this mark): a note, or
          the person. */
-      if (firstReplaced && !isPerson && !saidSomething && (checkResultsOf(t) || []).some((r) => r && r.met && !r.replaced)) {
-        unsaid = (checkCounts(t) || { total: 0 }).total; replacedSaid = typeof firstReplaced.name === 'string' && firstReplaced.name ? firstReplaced.name : 'the file';
+      if (firstReplaced && !isPerson && !saidSomething && (Array.isArray(t.doneWhenResults) ? t.doneWhenResults : []).some((r) => staleReport(r) && r.met === true)) {
+        unsaid = (checkCounts(t) || { total: 0 }).total; replacedSaid = replacedShown;
         replacingNow = true;
         throw NO_WRITE;
       }
-      if (firstReplaced && Array.isArray(changed.doneWhenResults) && changed.doneWhenResults.some((r) => r && typeof r === 'object' && !replacedMark(r.replaced))) {
+      if (firstReplaced && Array.isArray(changed.doneWhenResults) && changed.doneWhenResults.some(staleReport)) {
         const mark = { name: typeof firstReplaced.name === 'string' ? firstReplaced.name : '', at: stamp };
-        changed.doneWhenResults = changed.doneWhenResults.map((r) => (r && typeof r === 'object' && !replacedMark(r.replaced) ? { ...r, replaced: mark } : r));
+        changed.doneWhenResults = changed.doneWhenResults.map((r) => (staleReport(r) ? { ...r, replaced: mark } : r));
       }
       return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
     });
