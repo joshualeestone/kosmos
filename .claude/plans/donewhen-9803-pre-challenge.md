@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: donewhen-9803
-diff_hash: 0fec0644b2f34de2934dbc8a412a43ad613a7e2ded81c26e3076f90dcb4272f4
+diff_hash: 2a8ba4ad132ef26b9f44e89d3f7d5c7d6add7f5eee0c6787cd2d47620f8d16d3
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-03T17:18:34Z
@@ -133,3 +133,8 @@ Stopped at the cap; nothing open is a BLOCKER.
 ### Rebase
 Rebased onto main 680a33a32f on 2026-12-03 with no conflicts. The added and removed lines are byte-identical to the reviewed
 diff (compared with the +/- lines only); only context and offsets moved, so diff_hash is recomputed and no review is repeated.
+
+### Added after review (Ice Cream Kitty, 2026-12-03T21:00:43Z): browser check for the page change
+- PR #9826's Windows shard 2 failed tools.shell-shard-4317 because run-tests.sh's #1720 guard found web/index.html changed with no browser-check assertion. That was a real gap: no round had asked for one.
+- docs/browser-checks/render-checkresults-8464.js now pins the Tasks row ("0 of 1 check reported met, 1 reported before a file was replaced") and the task page line, light and dark, 1400 and 390, with the fixture built through tasks.setBuilt. A test-only change, measured rather than reviewed: headless run all PASS; against main's web/index.html all six new assertions FAIL.
+- diff_hash recomputed.
