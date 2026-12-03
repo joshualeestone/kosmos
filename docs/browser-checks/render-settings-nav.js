@@ -256,6 +256,7 @@ function chk(ok, label, extra) {
       chk(noChev === 'none', `[${theme}] control: at 920px the nav is a column and has no More sections chevron, even unhidden (#5303)`, noChev);
 
       // Narrow: the nav becomes a row above the content, and nothing overflows.
+      // WIDTH_ONLY (kosmos#9783): the nav-as-a-row rule is @media (max-width: 56rem) alone, so a mouse window tests it; the phone is the 375 arm below.
       await page.setViewportSize({ width: 420, height: 900 });
       await page.waitForTimeout(300);
       const narrow = await page.evaluate(() => {
