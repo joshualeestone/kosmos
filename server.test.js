@@ -12497,6 +12497,30 @@ test('kosmos#5422: the allowed list hides every id this computer has signed in w
   }
 });
 
+test('kosmos#9731: the Remove route asks for everywhere only on everywhere: true; the list carries removes_everywhere', async () => {
+  const remoteEngine = require('./engine/remote');
+  const orig = { deviceRemove: remoteEngine.deviceRemove, devicesList: remoteEngine.devicesList, pendingDevices: remoteEngine.pendingDevices, ownDeviceIds: remoteEngine.ownDeviceIds };
+  const asked = [];
+  try {
+    remoteEngine.deviceRemove = async (id, opts) => { asked.push({ id, opts }); return { ok: true, because: null, data: { removed: true, everywhere_asked: !!(opts && opts.everywhere) } }; };
+    const post = (body) => req('/api/remote/devices/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const yes = await post({ device_id: 'dev-1', everywhere: true });
+    assert.equal(yes.status, 200, yes.body);
+    assert.equal(JSON.parse(yes.body).everywhere_asked, true);
+    // CONTROL and look-alikes: no field, false, a string, 1: a Remove of this computer only.
+    for (const body of [{ device_id: 'dev-1' }, { device_id: 'dev-1', everywhere: false }, { device_id: 'dev-1', everywhere: 'true' }, { device_id: 'dev-1', everywhere: 1 }]) await post(body);
+    assert.deepEqual(asked.map((a) => a.opts && a.opts.everywhere), [true, false, false, false, false], JSON.stringify(asked));
+    remoteEngine.pendingDevices = () => ({ devices: [], snapshot: false, email: '' });
+    remoteEngine.ownDeviceIds = () => [];
+    for (const flag of [true, false]) {
+      remoteEngine.devicesList = async () => ({ ok: true, because: null, data: { devices: [], removes_everywhere: flag } });
+      assert.equal(JSON.parse((await req('/api/remote/devices')).body).removes_everywhere, flag);
+    }
+  } finally {
+    Object.assign(remoteEngine, orig);
+  }
+});
+
 test('#4824: the Remove route hands the page every field of the connector answer, unchanged', async () => {
   /* The page's wording (removedWords) is decided by these fields alone, so a route that dropped or renamed one
      would put every Remove into the wrong sentence. The engine is stubbed at the one function the route calls. */
