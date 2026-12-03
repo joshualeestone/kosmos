@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: projcreate-9761
-diff_hash: 051c19e4898df7f8d3a7c0d2b892935d055031d552b7f94e44f7b320546245fe
+diff_hash: 24c74b09de31ee46747fde25a8d67accc365add8c90d0c27f0a27048170371f7
 validation: passed (Mortals, dae46f106, hash b274d4f2c969, base f519cbde6a, 2026-12-03T06:33Z)
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
 timestamp: 2026-12-03T14:21:31Z
@@ -67,3 +67,10 @@ Each fix has a test, and each guard's removal was run and goes red.
 A clean rebase after the 0.8.43 hold lifted: no conflicts, and `git diff --stat` against main is identical before and after
 (same files, same insertions and deletions). Only the diff's index lines changed, so the hash moved from b274d4f2c969 to 051c19e4898d.
 The reviewed content is unchanged; no new review round.
+
+### Added after review (Windows CI, run 47125807527)
+Windows shard 3 failed four tests in server.project-find-9761.test.js on this stack. Fixed: as projfind-9761, plus a product fix: detectForCreate asks leadsOffMachine before fs.realpathSync, which on a share or a network automount contacts that host (#7331). The test spells another computer as the host does (a UNC share on Windows, /net elsewhere) and records every stat, realpath and lstat; with the old engine it fails here on the Mac. It has a positive control.
+One blind review (Sonnet) of the fixes: 0 BLOCKER, 1 WARNING, 0 CONVENTION, 3 NIT. The WARNING: the share-link test died
+at its first line on Windows, so its later assertions have never run there; the Windows job on this push is the proof.
+Two NITs fixed (the backslash pin, the recorder's control and host name); one kept (a second lstat walk on create).
+The test file passes on the Mac (projfind 32, projcreate 40, findleft 55). diff_hash recomputed.
