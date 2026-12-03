@@ -3734,10 +3734,13 @@ cmd_post() {
     _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] <project-id> <what you want to tell the room>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
-  # kosmos#9734: the project is there and the message is not, but text is waiting on a pipe. That text is read only with
-  # --stdin, so say what is missing and how, rather than the bare usage line (which read as a failed post).
-  if [ -n "$project" ] && [ -z "$text" ] && [ -z "$_pfile" ] && [ ! -t 0 ]; then
-    say "Nothing was posted: the message is missing. Text piped in is read only with --stdin: kosmos post --stdin $project < message.md"
+  # kosmos#9734: one word and no message, with a pipe or a file on stdin: the message was most likely piped in without
+  # --stdin, which printed only the usage line and read as a failed post. Only a real pipe or file counts: a script,
+  # launchd or an agent's shell has a stdin that is not a terminal and pipes nothing, and keeps the usage line. The
+  # sentence stays true either way (a pipe here may be a socket: node and some launchers hand one over), and names no word of the caller's (a forgotten project id would put their message,
+  # > and all, into a command to copy).
+  if [ -n "$project" ] && [ -z "$text" ] && [ -z "$_pfile" ] && { [ -p /dev/stdin ] || [ -S /dev/stdin ] || [ -f /dev/stdin ]; }; then
+    say "Nothing was posted: no message came after the project id. A message piped in is read only with --stdin: kosmos post --stdin <project-id> < message.md"
     exit 2
   fi
   if [ -z "$project" ] || { [ -z "$text" ] && [ -z "$_pfile" ]; }; then
@@ -7400,6 +7403,7 @@ cmd_task() {
         case "${2}" in
           --state|--stale|--open|--blocked|--built) ;;
           --held|held|--on-hold|on-hold|--hold|hold) say "There is no ${2} filter; nothing was listed. On-hold tasks: kosmos task list ${1} --state held"; exit 2 ;;
+          open|built|done) say "\"${2}\" goes after --state; nothing was listed: kosmos task list ${1} --state ${2}"; exit 2 ;;
           *) say "kosmos task list takes no \"${2}\" after the project; nothing was listed. After the project: nothing (every task), --state open|built|held|done, --open, --blocked, --built, or --stale [<days>]."; exit 2 ;;
         esac
       fi
