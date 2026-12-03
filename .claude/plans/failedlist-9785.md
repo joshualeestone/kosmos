@@ -16,11 +16,17 @@ later.
   newer, unfinished run. Exit 0 with one check per line; exit 1 when the last summary is a pass; exit 2 ("cannot
   read the failed list", with the reason on stderr) when there is no summary, an unfinished last run, an empty list
   or no file. Never zero for an unreadable list. Entries split with read -a: no glob expansion; CRLF tolerated. Sourced by release.sh; run as a script by Baron's per-cut wrapper and monitors.
+  **Exit contract for outside callers:** grep's, deliberately. 0 = failures listed, 1 = nothing failed (green),
+  2 = cannot read. Green is not exit 0 with an empty list, because "0 and nothing listed" is the zero answer the
+  card forbids for an unreadable list; so a caller writing `if page-failed-list.sh log` gets true only when there
+  are failures to name. release.sh treats 1 on a red exit as its own case: "the last summary says passed, yet it
+  exited N".
 - `tools/release.sh`: sources it with the other libs. The page-red abort prints the count and every failed check
   from the list, or the reader's own reason why it cannot (never a guessed cause); the runner's 🛑 refusal lines
   are now echoed too, so a gate that refused to start says so. The suite-red abort prints the failing test files from
   the failures report the suite already writes (kosmos_failures_report_read, #9703), or why it cannot. An `ok 0` report on a red suite says the red is in a later stage or a leak guard, with the
-  leak guards' reading; the file list notes that the isolation rerun decides.
+  leak guards' reading. Every arm notes that the isolation rerun decides, and the files are prefixed "failing in
+  the first pass", not FAILED, so a red the rerun dismisses is not counted by a scan for FAILED.
 - `tools/test-page-failed-list-9785.sh` (new, in test:shell): four failures of which two print "failed twice" read
   as four; the same output without FAILED-LIST (FAILED: kept) reads as "cannot read", with nothing listed; a run cut
   short, an empty list, a missing file; both green endings; two lists; sourced use; and a pin on the producer line
@@ -41,6 +47,12 @@ only when no cut or promote is running, checked against Angel's #9779 (also rele
 - The reader falling back to counting "failed twice" when the line is missing (4 arms red).
 - The reader without unfinished-run tracking (a killed run after a green one read as green).
 - release.sh not echoing the runner's 🛑 lines.
+- The reader not treating a run's stop lines (🛑, ‼️ ...) as a newer run (green then refused read as green).
+
+## Relies on
+
+- The runner printing nothing at column 0 after its summary block (RUN_COMPLETED=1 is set before "ran:", so the
+  did-NOT-complete banner cannot follow it). The test pins the summary lines and RUN_COMPLETED.
 
 ## Not covered
 
