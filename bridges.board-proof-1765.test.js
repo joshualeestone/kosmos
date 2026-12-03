@@ -92,6 +92,10 @@ const REPORTS = {
   'codex notify': (port) => runChild([path.join(__dirname, 'bin', 'codex-report-bridge.js'),
     JSON.stringify({ type: 'agent-turn-complete', 'thread-id': 't', 'turn-id': 'u', cwd: '/x', 'input-messages': ['go'], 'last-assistant-message': 'done' })], port),
   'agy report': (port) => runChild([path.join(__dirname, 'bin', 'agy-report-bridge.js'), 'Stop'], port, JSON.stringify({ fullyIdle: true })),
+  /* kosmos#9817 review 1: the Muse front's failing report, as the front runs it. main() dropped this event before any
+     request, and no test ran the bridge as a process with it. */
+  'muse failing report': (port) => runChild([path.join(__dirname, 'bin', 'agy-report-bridge.js'), 'KosmosTurnsFailing'], port,
+    JSON.stringify({ kosmosFailed: 'Meta would not continue this conversation', kosmosFailedKind: 'sealed' })),
 };
 for (const [name, send] of Object.entries(REPORTS)) {
   test(`#1765 ${name}: a squatter on the port receives no token`, async () => {
@@ -173,6 +177,7 @@ function slowProofListener(delayMs) {
 const REPORT_BOUNDS = {
   'codex notify': require('./bin/codex-report-bridge.js').TIMEOUT_MS,
   'agy report': require('./bin/agy-report-bridge.js').TIMEOUT_MS,
+  'muse failing report': require('./bin/agy-report-bridge.js').TIMEOUT_MS,   // the same bridge, the same report path
 };
 for (const [name, send] of Object.entries(REPORTS)) {
   test(`#1765 ${name}: a slow proof and a stalled report still end within the report's bound`, async () => {
