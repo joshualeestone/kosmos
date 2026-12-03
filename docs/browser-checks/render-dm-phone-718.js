@@ -25,7 +25,8 @@
  *     its content in a right-aligned column, the same shape that sent attachments off screen);
  *   - at 1280 the person's short-named attachment bubble still fits its content, not the whole row
  *     (the rejected alternative stretched that bubble).
- * Phone widths with touch (hasTouch), since kosmos#9608 part 2b made the board's phone narrow AND touch;
+ * Phone widths (SIZES) with touch (hasTouch), since kosmos#9608 part 2b made the board's phone narrow AND touch;
+ * the WIDE arms stay mouse windows;
  * no isMobile, so scrollbars are still shown and the wide arms are not optimistic about the thread's width.
  *
  * Harness posture mirrors render-agentdm-3414.js: file://, the thread poll answered from a
@@ -145,7 +146,8 @@ function measure() {
 }
 
 async function open(browser, w, h, theme) {
-  const page = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: theme, hasTouch: true });
+  // Touch only at phone width: the 900 and 1280 arms (WIDE) stay mouse windows.
+  const page = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: theme, hasTouch: w <= 640 });
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.addInitScript(() => {
