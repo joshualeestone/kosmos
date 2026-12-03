@@ -28,7 +28,12 @@ beats `left: 0; right: 0`, so the list shrinks to its content and centres.
    - It asserts the list's right edge is within 4px of the button's, its top is 0 to 28px below the button, and it
      stays inside the window.
    - In-page control: the old centring is forced back on, and the same assertion must fail.
+   - Runs in Chromium and WebKit (`ENGINES`): the Mac app is a WKWebView, and Josh's 524px window was the Mac app.
+   - Registered in docs/browser-checks/gated.txt so tools/browser-checks.sh runs it (tools.browser-checks-wired.test.js).
    - SITE_COUNTS line added in browser-checks-reason-grep.test.js.
+4. **tools.mobile-shots-desktop.test.js:** plan-only tests for the narrow size, plus a sweep over every flagged
+   screen (needsAppTabs / needsData screens left out, since they skip for another reason). A mutant restoring the
+   first, looser skip rule reds 2 of them.
 3. **docs/browser-checks/mobile-shots.js:**
    - New `narrow` size (520x800, desktop: mouse, no touch), so design shots can show a computer's narrow window.
    - A phone-only screen still skips every desktop size, unless it opts in with `narrowDesktop: true`. Only
@@ -40,12 +45,13 @@ beats `left: 0; right: 0`, so the list shrinks to its content and centres.
 ## Proof
 
 - **Before and after, at 520px:** list x 196 to 324 before, 391 to 496 after. The button is x 454 to 498.
-- **Control by hand:** the new check run against origin/main's web/index.html exits 1 with 8 problems, one per width
-  and theme. On the branch it exits 0.
+- **Control by hand:** the new check run against origin/main's web/index.html exits 1 with 16 problems (each width,
+  theme and engine). On the branch it exits 0, with WebKit measuring the same as Chromium.
 - **Existing burger checks:** all 10 render checks that open #burger pass on the branch, none skipped.
 - **Focused node tests:**
-  - browser-checks meta tests, web.nonavy-9608, every-test-runs, no-name/no-brand: 40/40
-  - tests touching mobile-shots: 91/91
+  - mobile-shots-desktop, browser-checks-wired, reason-grep, teardown-guard, firstrun, every-test-runs, nonavy,
+    no-name/no-brand: 63/63
+  - earlier: the other tests touching mobile-shots, 91/91
 
 ## Weakest premise
 

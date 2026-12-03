@@ -19,6 +19,8 @@
  * depend on the theme, and the dark arm of the main assertion still runs. Measured by hand as well: this check run
  * against origin/main's web/index.html before the fix reports every width as wrong.
  *
+ * ENGINES: Chromium and WebKit (the Mac app is a WKWebView, and the CSS comment's fallback claim is about engines).
+ *
  * HERMETIC: loads web/index.html over file://, boots no server.
  *
  * Run:
@@ -28,8 +30,8 @@
 
 const nodePath = require('node:path');
 
-let chromium;
-try { ({ chromium } = require('playwright')); }
+let pw;
+try { pw = require('playwright'); }
 catch {
   console.log('render-navmenu-anchor-9800: playwright is not on NODE_PATH - SKIPPED, not passed.');
   process.exit(0);
@@ -40,6 +42,9 @@ const EDGE_PX = 4;    // "its right edge within a few px of the button's right e
 const GAP_PX = 28;    // "its top just below the button": the header's own bottom padding plus the list's margin
 // 360: a phone-sized window; 895: one px under the 56rem (896px) line where the menu button stops showing.
 const WIDTHS = [360, 520, 700, 895];
+// The Mac app is a WKWebView, so a narrow Mac window (Josh's 524px report) renders in WebKit; the board in a browser is
+// usually Chromium. Both run. The runner reads this declaration to install both engines.
+const ENGINES = ['chromium', 'webkit'];
 const OLD_CENTRING = '.apphead .tabs { justify-self: center !important; left: 0 !important; }';
 
 async function openAndMeasure(page) {
@@ -68,44 +73,47 @@ function judge(m) {
 }
 
 (async () => {
-  let browser;
-  try { browser = await chromium.launch({ headless: process.env.HEADED === '0' }); }
-  catch (err) {
-    console.error('FAIL  render-navmenu-anchor-9800: could not start a browser' + (process.env.HEADED === '0' ? '.' : ' (headed; try HEADED=0).'));
-    console.error('  ' + (err && err.message ? err.message.split('\n')[0] : err));
-    process.exit(1);
-  }
   const problems = [];
   let measured = 0;
-  for (const theme of ['light', 'dark']) {
-    for (const width of WIDTHS) {
-      const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: theme });
-      const page = await ctx.newPage();
-      await page.goto('file://' + PAGE);
-      const m = await openAndMeasure(page);
-      const where = `${width}px ${theme}`;
-      const wrong = judge(m);
-      for (const w of wrong) problems.push(`${where}: ${w}`);
-      if (m.list && m.burger) measured++;
-      console.log(`  ${where}: button ${m.burger ? Math.round(m.burger.l) + '..' + Math.round(m.burger.r) : '-'}  list ${m.list ? Math.round(m.list.l) + '..' + Math.round(m.list.r) + ' top ' + Math.round(m.list.t) : '-'}${wrong.length ? '  WRONG' : ''}`);
-      // CONTROL: the old centring back on, the same assertion must fail at this width.
-      if (theme === 'light' && m.list) {
-        await page.addStyleTag({ content: OLD_CENTRING });
-        await page.waitForFunction(() => getComputedStyle(document.getElementById('tabs')).justifySelf === 'center', null, { timeout: 5000 }).catch(() => {});
-        const c = await page.evaluate(() => { const b = document.getElementById('burger').getBoundingClientRect(); const l = document.getElementById('tabs').getBoundingClientRect(); return { burger: { l: b.left, r: b.right, t: b.top, b: b.bottom }, list: { l: l.left, r: l.right, t: l.top, b: l.bottom }, vw: innerWidth }; });
-        if (!judge(c).length) problems.push(`CONTROL failed at ${where}: with the old centring forced back on, the list still reads as under the button (x ${Math.round(c.list.l)} to ${Math.round(c.list.r)}), so this check cannot see the bug`);
-      }
-      await ctx.close();
+  for (const engine of ENGINES) {
+    let browser;
+    try { browser = await pw[engine].launch({ headless: process.env.HEADED === '0' }); }
+    catch (err) {
+      console.error('FAIL  render-navmenu-anchor-9800: could not start a browser (' + engine + ')' + (process.env.HEADED === '0' ? '.' : ' (headed; try HEADED=0).'));
+      console.error('  ' + (err && err.message ? err.message.split('\n')[0] : err));
+      process.exit(1);
     }
+    for (const theme of ['light', 'dark']) {
+      for (const width of WIDTHS) {
+        const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: theme });
+        const page = await ctx.newPage();
+        await page.goto('file://' + PAGE);
+        const m = await openAndMeasure(page);
+        const where = `${engine} ${width}px ${theme}`;
+        const wrong = judge(m);
+        for (const w of wrong) problems.push(`${where}: ${w}`);
+        if (m.list && m.burger) measured++;
+        console.log(`  ${where}: button ${m.burger ? Math.round(m.burger.l) + '..' + Math.round(m.burger.r) : '-'}  list ${m.list ? Math.round(m.list.l) + '..' + Math.round(m.list.r) + ' top ' + Math.round(m.list.t) : '-'}${wrong.length ? '  WRONG' : ''}`);
+        // CONTROL: the old centring back on, the same assertion must fail at this width.
+        if (theme === 'light' && m.list) {
+          await page.addStyleTag({ content: OLD_CENTRING });
+          await page.waitForFunction(() => getComputedStyle(document.getElementById('tabs')).justifySelf === 'center', null, { timeout: 5000 }).catch(() => {});
+          const c = await page.evaluate(() => { const b = document.getElementById('burger').getBoundingClientRect(); const l = document.getElementById('tabs').getBoundingClientRect(); return { burger: { l: b.left, r: b.right, t: b.top, b: b.bottom }, list: { l: l.left, r: l.right, t: l.top, b: l.bottom }, vw: innerWidth }; });
+          if (!judge(c).length) problems.push(`CONTROL failed at ${where}: with the old centring forced back on, the list still reads as under the button (x ${Math.round(c.list.l)} to ${Math.round(c.list.r)}), so this check cannot see the bug`);
+        }
+        await ctx.close();
+      }
+    }
+    await browser.close();
   }
-  await browser.close();
   // A run that measured nothing is not a pass.
-  if (measured !== WIDTHS.length * 2) problems.push(`measured ${measured} open lists, expected ${WIDTHS.length * 2}`);
+  const expected = ENGINES.length * WIDTHS.length * 2;
+  if (measured !== expected) problems.push(`measured ${measured} open lists, expected ${expected}`);
   if (problems.length) {
     console.error('render-navmenu-anchor-9800: ' + problems.length + ' problem(s)');
     for (const p of problems) console.error('  FAIL  ' + p);
     process.exit(1);
   }
-  console.log(`render-navmenu-anchor-9800: OK (the open list sits under the menu button at ${WIDTHS.join(', ')}px, light and dark; the control, run in light, reds)`);
+  console.log(`render-navmenu-anchor-9800: OK (the open list sits under the menu button at ${WIDTHS.join(', ')}px, light and dark, in ${ENGINES.join(' and ')}; the control, run in light, reds)`);
   process.exit(0);
 })();
