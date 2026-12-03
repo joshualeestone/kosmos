@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: pushbadge-9773
-diff_hash: 6b8451e53f2c4e34b028fc61f1e9d2b2c84a9891a89cc2db6de03a470dd291f4
+diff_hash: 7c69fe6203160b71ae9226e67da3eb93fd867530c4e5757cab672fb5164bd2b7
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T20:16:34Z
+timestamp: 2026-12-03T23:21:12Z
 iterations: 8
 converged: false
 ---
@@ -91,3 +91,6 @@ Review 8 (opus, whole branch, the last round allowed): 0 BLOCKERs, 2 WARNINGs, 2
 - [CONVENTION]  `BADGE_EVERY_MS` names the coordinator's 5 s bound, and the retry comment says the count comes once the event settles while only the send waits for t --> FIXED
 - [NIT]  --> FIXED
 - [NIT]  --> DEFERRED
+
+#### After the PR opened (not a review round)
+- CI node 2/3 was red on engine/loopheld-7693.test.js, which pins status.js text that #9773 changed (markFrom around the same timed calls). The pin now names the new lines, same two claims. All 19 test files that read status.js: 950 of 950 pass. Only the test file changed.
