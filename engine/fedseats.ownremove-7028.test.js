@@ -322,3 +322,40 @@ test('#7028: a guest that is behind keeps its key (only an own computer rejoins)
   assert.strictEqual(fedseal.roomState('rj-2').epoch, 0);
   assert.ok(fedseal.roomState('rj-2').keys[0], 'a guest dropped its key');
 });
+
+test('kosmos#9765: an owner\'s post while one of its computers is being removed waits, then goes under the key that computer is not sent', async () => {
+  let answer;
+  const gate = new Promise((r) => { answer = r; });
+  const { seat, b } = await ownerWithTwo('rm-9765', 'room-rm-9765', { computers: () => gate });
+  const k0 = fedseal.roomState('rm-9765').keys[0];
+  const opened = (from, keys) => lines(seat).slice(from).map((f) => { try { return fedseal.open(keys, 'room-rm-9765', f); } catch { return null; } }).filter(Boolean).map((o) => o.m.text);
+  let from = lines(seat).length;
+  assert.strictEqual(fedseats.post('rm-9765', { from: 'Owner', kind: 'person', text: 'before' }), true, 'fixture: the owner could not post before the remove');
+  assert.deepStrictEqual(opened(from, { 0: k0 }), ['before']);
+  const removing = fedseats.ownRemove('rm-9765', b.pub);
+  await settle();
+  from = lines(seat).length;
+  assert.strictEqual(fedseats.post('rm-9765', { from: 'Owner', kind: 'person', text: 'during the remove' }), false);
+  assert.deepStrictEqual(opened(from, { 0: k0 }), [], 'the owner\'s post went under the key the computer being removed holds');
+  answer(rows('mac-a', 'mac-b'));
+  assert.deepStrictEqual(await removing, { ok: true, because: null });
+  await settle();
+  const st = fedseal.roomState('rm-9765');
+  assert.strictEqual(st.epoch, 1);
+  assert.ok(!canOpenRotate(seat, b, 'room-rm-9765', 1), 'fixture: the removed computer got the new key');
+  assert.deepStrictEqual(opened(from, { 0: k0 }), [], 'the held post went under the old key');
+  assert.deepStrictEqual(opened(from, { 1: st.keys[1] }), ['during the remove'], 'the held post did not go under the new key once the computer was out');
+});
+
+test('kosmos#9765: a computer removed and then let back in, before the owner posts, holds nothing back', async () => {
+  const { seat, b } = await ownerWithTwo('rm-9765b', 'room-rm-9765b', { computers: rows('mac-a', 'mac-b') });
+  assert.deepStrictEqual(await fedseats.ownRemove('rm-9765b', b.pub), { ok: true, because: null });
+  // Let back in at the new epoch (as an Allow would pin it), with no post in between.
+  const st = fedseal.roomState('rm-9765b');
+  assert.strictEqual(st.epoch, 1, 'fixture: the room did not move');
+  fedseal.setRoomState('rm-9765b', Object.assign({}, st, { own: Object.assign({}, st.own, { [b.pub]: { mac: 'mac-b', at: 3 } }) }));
+  const from = lines(seat).length;
+  assert.strictEqual(fedseats.post('rm-9765b', { from: 'Owner', kind: 'person', text: 'after it is back' }), true, 'a computer let back in under the new key held the owner\'s post');
+  const out = lines(seat).slice(from).map((f) => { try { return fedseal.open({ 1: st.keys[1] }, 'room-rm-9765b', f); } catch { return null; } }).filter(Boolean).map((o) => o.m.text);
+  assert.deepStrictEqual(out, ['after it is back']);
+});
