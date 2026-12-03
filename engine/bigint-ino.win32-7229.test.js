@@ -21,7 +21,8 @@ const winOnly = { skip: !WIN && 'Windows file ids' };
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-ino-7229-'));
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
 
-/* Two different files whose number ids are equal (test-support/colliding-ino.js, shared with kosmos#9397's cursor arm). */
+/* Two different files whose number ids are equal (test-support/colliding-ino.js). kosmos#9753: this file is now the ONE
+   real-disk search; the cursor (#9397) and undo (#9435) arms inject their collision instead, so they cannot time out. */
 let GAVE_UP = '';   // kosmos#8368: what the search spent before it gave up, said in the failure
 function collidingFiles(where) {
   const got = require('../test-support/colliding-ino').collidingFiles(where);

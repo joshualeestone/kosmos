@@ -3,7 +3,8 @@
    st.ino. collidingFiles(where) MAKES such a pair: { pair: [a, b] } with two different files whose number ids (and
    volume) are equal, or { pair: null, gaveUp } saying what the search spent. Windows only in practice: elsewhere ids
    fit a number and the search runs to its bound. Moved here from engine/bigint-ino.win32-7229.test.js for kosmos#9397's
-   usage-cursor arm. */
+   usage-cursor arm; since kosmos#9753 that arm and undo's #9435 arm inject their collision, so bigint-ino.win32-7229 is
+   the one caller, the proof that NTFS really makes such pairs. */
 const fs = require('node:fs');
 const path = require('node:path');
 

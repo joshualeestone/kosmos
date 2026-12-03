@@ -2,7 +2,7 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* #9435 (#7229's class): undo's credential check compared file ids as numbers, and an NTFS id past 2^53 rounds, so an
    ordinary file whose number id equalled a protected file's was refused as a credential (Windows CI run 46315910287).
-   The Windows arm MAKES such a pair (test-support/colliding-ino.js) and shows the check tells them apart; the arms on
+   One arm INJECTS such a pair (kosmos#9753; it used to search the disk for one) and shows the check tells them apart; the arms on
    every platform keep the identity guard itself working (a hard link to a protected file is still refused). */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -40,13 +40,32 @@ test('#9435: an ordinary file beside a protected one is not refused (exact ids)'
   assert.equal(undo.credentialVerdict(work, exact(work), setOf([guarded])), null);
 });
 
-test('#9435: two files whose NUMBER ids collide are told apart (Windows)', { skip: !WIN && 'Windows file ids: elsewhere an id fits a number' }, () => {
-  const got = require('../test-support/colliding-ino').collidingFiles(path.join(SANDBOX, 'ids'));
-  if (!got.pair) assert.fail('no colliding pair could be made on this disk (never a silent skip): ' + got.gaveUp);
-  const [a, b] = got.pair;
-  assert.equal(fs.statSync(a).ino, fs.statSync(b).ino, 'the collision this arm needs');
-  assert.notEqual(exact(a).ino, exact(b).ino, 'and the exact ids differ');
-  assert.equal(undo.credentialVerdict(b, exact(b), setOf([a])), null, 'an ordinary file whose number id equals a protected file\'s is not a credential');
+/* kosmos#9753: the collision is INJECTED, not searched for on the disk (a busy Windows runner can go 45 s without a
+   real pair; run 47000273805 failed a shard that way). credentialVerdict reads the protected side's id with one
+   fs.statSync(f, { bigint: true }); for the duration of this arm that read of `a` returns 64-bit id 2^60, and `b`'s
+   stat carries 2^60 + 1. As Numbers both are 1152921504606846976, the NTFS collision; as BigInts they differ. Runs on
+   every platform. That NTFS really makes such pairs stays engine/bigint-ino.win32-7229.test.js's real-disk proof. */
+test('#9435: two files whose NUMBER ids collide are told apart', () => {
+  const d = path.join(SANDBOX, 'collide'); fs.mkdirSync(d);
+  const a = path.join(d, 'secret.json'); fs.writeFileSync(a, 'x');
+  const b = path.join(d, 'work.txt'); fs.writeFileSync(b, 'y');
+  const dev = exact(a).dev;
+  const idA = 1n << 60n;
+  const idB = idA + 1n;
+  assert.equal(Number(idA), Number(idB), 'precondition: the two ids are equal as numbers (the collision)');
+  const realStat = fs.statSync;
+  let asked = 0;
+  fs.statSync = function (p, o) {
+    if (p === a && o && o.bigint) { asked += 1; return Object.assign(realStat.call(fs, p, o), { ino: idA, dev }); }
+    return realStat.apply(fs, arguments);
+  };
+  try {
+    const st = Object.assign(exact(b), { ino: idB, dev });
+    assert.equal(undo.credentialVerdict(b, st, setOf([a])), null, 'an ordinary file whose number id equals a protected file\'s is not a credential');
+    // CONTROL: the same check with the exact id equal is refused, so this arm can see a match.
+    assert.equal(undo.credentialVerdict(b, Object.assign(exact(b), { ino: idA, dev }), setOf([a])), 'protected', 'the same exact id is refused');
+  } finally { fs.statSync = realStat; }
+  assert.ok(asked >= 2, 'the protected side was read through the injected stat (' + asked + ' reads)');
 });
 
 test('#9435: keep, plan and apply hand credentialVerdict an exact (bigint) identity', () => {
