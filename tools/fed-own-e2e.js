@@ -42,7 +42,7 @@
  *      each dev code off the coordinator's stdout. Distinct mac_id, standing good.
  *   4b. B is ALLOWED by A (#4681): B's join code, A's Allow with that code, B's "codes match".
  *   5. A makes a project and its own code; B verifies and joins it (edge "own:<ref>").
- *   6. Both seats up; A posts, B must hold it as an external row; (6b runs here); B posts, A must hold
+ *   6. Both seats up; A posts, B must hold it as an external row. Then 6b. Then B posts, A must hold
  *      it. Each computer has its own seat (two distinct relay members in one room).
  *      The inbound federated text never reaches the other board's pane (typed.log),
  *      while each board's OWN local post does (the instrument's positive control, on
@@ -112,8 +112,8 @@ const SEND_MS = 30000;                                                      // h
 const LEAVE_MS = 30000;                                                     // how long a stopped seat may take to leave
 // The bounded waits, worst case: coordinator 60 + relay 30 + 3 boards x 60 + 6 codes x 20
 // + seats 90 + 3 sends x 30 + 2 deliveries x 30 + C's seat 45 + C leaving 30 + 2 absences
-// x 12 + 7b send 30 + 2 + 6b's let-in (4 polls x 30 + its held delivery 30) = ~920 s, before HTTP
-// timeouts. 20 min covers it with margin.
+// x 12 + 7b send 30 + 2 + 6b's let-in (4 polls x 30 + an absence 12 + its held delivery 30) = ~935 s,
+// before HTTP timeouts. 20 min covers it with margin.
 const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 20 * 60 * 1000;
 const RUN = crypto.randomBytes(3).toString('hex');
 const T0 = Date.now();
@@ -484,7 +484,7 @@ async function postUntilSent(b, id, prefix) {
     const r = await post(b, id, text);
     tried.push(text);
     const after = await linesAfter(b, id, text);
-    const stayed = after && after.some((l) => ANY_STAYED.test(l) || /held on this computer/i.test(l));
+    const stayed = after && after.some((l) => ANY_STAYED.test(l) || /is held on this computer:/i.test(l));
     if (r.status === 200 && after && !stayed) return { text, r, tried };
     if (Date.now() > until) return { text: null, r, tried };
     await sleep(500);
@@ -723,8 +723,9 @@ async function main() {
   chk(!!waitingB && waitingB.code === cmp.code, 'step 6b: A lists B (its mac_id) as waiting, with the SAME code B shows',
     waitingB ? 'A shows ' + waitingB.code + ', B shows ' + cmp.code : 'not listed');
   if (cmp && waitingB) {
+    const early = await waitFor(() => hasExternal(A, pidA, heldText), ABSENCE_MS);
     const aRoom = await roomText(A, pidA);
-    chk(aRoom.includes(aText) && !(await hasExternal(A, pidA, heldText)), 'step 6b: before the Allow, B\'s held post is not on A (one read, after the code polls; A\'s room read, holding A\'s own post)');
+    chk(!early && aRoom.includes(aText), 'step 6b: before the Allow, B\'s held post does not reach A in ' + ABSENCE_MS / 1000 + ' s of watching (A\'s room read, holding A\'s own post)');
     r = await http(A.base, 'POST', '/api/federation/own-allow', { project: pidA, pub: waitingB.pub, code: cmp.code }, SCREEN);
     chk(r.status === 200 && r.json && r.json.allowed === true, 'step 6b: A allows B into the room', r.status + ' ' + r.text.slice(0, 200));
     let lastConfirm = '';
@@ -747,7 +748,7 @@ async function main() {
   }
   const sb = await postUntilSent(B, pidB, 'from-B-' + RUN);
   const bText = sb.text;
-  chk(!!bText && sb.r.json && sb.r.json.delivery && sb.r.json.delivery.state !== 'could_not', 'step 6: B posts into the room (placed, and no stayed-on-this-computer note after it)',
+  chk(!!bText && sb.r.json && sb.r.json.delivery && sb.r.json.delivery.state !== 'could_not', 'step 6: B posts into the room (placed, and no stayed-on-this-computer or held note after it)',
     'attempts ' + sb.tried.length + ', ' + sb.r.text.slice(0, 160));
   const gotB = bText && await waitFor(() => hasExternal(A, pidA, bText), DELIVERY_MS);
   chk(!!gotB, 'step 6: B\'s post arrives on A as an external row');
