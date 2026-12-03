@@ -126,6 +126,7 @@ function create({ file, nowMs = Date.now(), periodMs = PERIOD_MS }) {
   for (const l of sweep.readLines(file)) {
     if (!Number.isFinite(l.at) || l.at > nowMs + sweep.CLOCK_SLACK_MS) continue;   // a line from the future is not trusted
     if (typeof l.agent !== 'string' || !l.agent) continue;   // decisions, and a line that names no agent
+    if (l.keptFor === 'settings') continue;   // kosmos#9795: a move the trim kept only for Settings to show; its closing line may be gone
     const fresh = (ms) => nowMs - l.at < ms;
     if (l.kind === 'person' && fresh(REST_MS)) rest(l.agent, l.at);   // rule 7
     if (l.kind === 'works' && (l.works === 'no' || l.works === 'not-seen') && fresh(FAILED_HOLD_MS)) state.failed.set(l.to, Math.max(l.at, state.failed.get(l.to) || 0));   // review round 7: the newest hold, as the record can be out of time order

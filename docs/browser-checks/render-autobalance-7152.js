@@ -110,7 +110,7 @@ const CASES = {
   movingPausedMoves: { accounts: TWO, autobalance: { on: true, eligible: 2, held: [], short: [], recording: true, moving: true, movePaused: 'record', recent: [],
     moves: [{ agent: 's-a', from: '/home/.claude-full', to: '/home/.claude-spare', why: WHY }],
     atRisk: [{ from: '/home/.claude-full', why: WHY, kind: 'usage' }] } },
-  movingNow: { accounts: TWO, autobalance: { on: true, eligible: 2, held: [], short: [], recording: true, moving: true, recent: [],
+  movingNow: { accounts: [TWO[0], { ...TWO[1], connection: { ...conn, state: 'rejected', badge: 'rejected' } }], autobalance: { on: true, eligible: 2, held: [], short: [], recording: true, moving: true, recent: [],
     /* Review round 8: moves as ab.decide() sends them, with no kind; the kind is on the account's atRisk entry. */
     moves: [{ agent: 's-a', from: '/home/.claude-full', to: '/home/.claude-spare', why: WHY },
       { agent: 's-x', from: '/home/.claude-spare', to: '/home/.claude-full', why: 'its login has stopped working' }],

@@ -1274,3 +1274,20 @@ for (const [label, pct, expectMove] of [['the week full', 100, true], ['the week
     if (expectMove) assert.match(calls.tells[0][1], /stopped at its usage limit/, 'the moved agent was not told it was moved off its limit');
   });
 }
+
+test('kosmos#9795 challenge round 7: a move the trim kept only for Settings is never watched again on a rebuild', () => {
+  const file = fileFor();
+  const at = Date.now() - 60000;   // minutes old: inside the watch window
+  sweep.append(file, { kind: 'move', at, agent: 'ada', from: '/u/.claude-work', to: '/u/.claude-spare', outcome: 'changed' });
+  sweep.append(file, { kind: 'works', at: at + 1000, agent: 'ada', from: '/u/.claude-work', to: '/u/.claude-spare', works: 'yes' });
+  const filler = [];
+  for (let i = 0; i < sweep.KEEP_LINES + 5; i += 1) filler.push({ kind: 'decision', at: at + 2000 + i, moves: [], held: [], atRisk: [] });
+  sweep.appendAll(file, filler);
+  const kept = sweep.readLines(file);
+  assert.deepEqual([kept[0].agent, kept[0].keptFor], ['ada', 'settings'], 'CONTROL: the trim kept the move, marked, and dropped its works line');
+  assert.ok(!kept.some((l) => l.kind === 'works'), 'CONTROL: its closing line is gone');
+  assert.deepEqual(automove.create({ file, nowMs: Date.now() }).state.watching, [], 'a kept move was watched again');
+  const unmarked = fileFor();
+  sweep.appendAll(unmarked, [{ ...kept[0], keptFor: undefined }]);
+  assert.deepEqual(automove.create({ file: unmarked, nowMs: Date.now() }).state.watching.map((w) => w.agent), ['ada'], 'CONTROL: the same move unmarked is watched');
+});
