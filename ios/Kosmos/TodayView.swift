@@ -14,6 +14,7 @@ struct TodayView: View {
     @State private var wasBackground = false
     @State private var openAgent: Board.Agent?
     @State private var openTask: TaskPageRef?
+    @TwoPanes private var twoPanes   // kosmos#8055: Board.keepsPageUnderOpen reads it
     // The order is set when the screen appears, on a pull and at a re-sort, never under the thumb: live updates change a
     // card in place (slice 1's rule), and a new arrival goes after the ones already shown (Board.TodayOrder).
     @State private var order = Board.TodayOrder()
@@ -89,9 +90,9 @@ struct TodayView: View {
 
     // As the Agents tab: a list once the Mac has answered, marked not updating while it does not.
     private var shown: Bool? {
-        // kosmos#8055: while a chat or a task is open on top through a brief state, the page under it stays (swapping it
-        // closes what is open); live and not yet read, it is drawn as not updating rather than the connection screen.
-        if Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil) {
+        // kosmos#8055: while a chat or a task is open on top, the page under it stays (swapping it closes what is open), in
+        // every state in one column (Board.keepsPageUnderOpen); it is drawn as not updating rather than the connection screen.
+        if Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil, passing: client.phase.passing, twoPanes: twoPanes) {
             switch client.phase { case .live: return !client.fresh; default: return true }
         }
         switch client.phase {

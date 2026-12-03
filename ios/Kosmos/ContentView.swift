@@ -51,6 +51,8 @@ struct ContentView: View {
     // Whether the app has really been in the background, for the bar's Tasks check on return (tracked apart from the
     // biometric gate's didBackground, which only runs when that gate is on).
     @State private var tabsBackgrounded = false
+    /// kosmos#8055 review 1: how many times the session was read again since the board last said signed out.
+    @State private var signedOutRereads = 0
     // kosmos#7032: a room the Projects tab should open (a tapped room notification), cleared once it is open. Outside the
     // screenshot switch: both builds read it.
     @State private var roomRequest: PushBridge.RoomTarget?
@@ -253,6 +255,25 @@ struct ContentView: View {
             // Review iteration 4: "Continue to the app" on the one-computer screen shown while the list is still read
             // ends the list as the list's own Continue does (finishAllowList clears askingEach first, so not twice).
             else if listing { board.finishAllowing() }
+        }
+        #endif
+    }
+
+    // kosmos#8055 review 1: the board is signed out; raise the sign-in screen, or read the session again first
+    // (Board.signedOutStep). Runs again by itself after a re-read's wait, and on each return to the front.
+    private func signedOutCheck() {
+        #if !KOSMOS_STORE_SHOTS
+        guard case .signedOut = board.phase, Self.sampleFailure == nil, !nativeSignIn else { return }
+        switch Board.signedOutStep(noSession: board.signedOutNoSession, sessionRead: SessionKeychain.live.load() != nil,
+                                   deliberate: pushManager.lastChangeSignedOut, inFront: scenePhase == .active, rereadsDone: signedOutRereads) {
+        case .raise: signIn.restart(); nativeSignIn = true
+        case .startAgain:
+            NSLog("[Chat] the session could be read again after a signed-out read; the board starts again")
+            board.start()
+        case .readAgain(let after):
+            signedOutRereads += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { signedOutCheck() }
+        case .wait: break
         }
         #endif
     }
@@ -487,8 +508,12 @@ struct ContentView: View {
             // past the sign-in screen with no session (startsSignedOut), so the board is signed out by design, and the
             // sign-in screen would cover the screen being photographed (the pool's UI run on #9762, 12-03).
             if case .signedOut = phase, Self.sampleFailure == nil {
-                if SessionKeychain.live.load() != nil { pushManager.signedOutByKosmosPlus() }
-                if !nativeSignIn { signIn.restart(); nativeSignIn = true }
+                // kosmos#8055 review 1: a session Kosmos+ refused goes at once, as before. No session READ is not yet
+                // "signed out" (the Keychain can be unreadable for a moment on a return): signedOutCheck reads again
+                // before the sign-in screen replaces the tabs and whatever chat is open on them.
+                if !board.signedOutNoSession, SessionKeychain.live.load() != nil { pushManager.signedOutByKosmosPlus() }
+                signedOutRereads = 0
+                signedOutCheck()
             }
             #endif
         }
@@ -581,6 +606,8 @@ struct ContentView: View {
             // the board picks by itself; the list goes on as it was.
             // Review iteration 7: a list interrupted meanwhile is asked again, keeping its answers (resumeAllowing); one that
             // ended by itself, or is still running, is left alone.
+            // kosmos#8055 review 1: a signed-out read that waited for the front (Board.signedOutStep's .wait) is decided now.
+            if newPhase == .active { signedOutRereads = 0; signedOutCheck() }
             if newPhase == .active, knocking { if signIn.askingEach { board.resumeAllowing() } else { board.start() } }
             // kosmos#7416 review 3: a not-answering screen left up overnight says this morning's time on the return.
             if newPhase == .active, shell.failure == .macUnreachable { board.refreshLastSeen() }
