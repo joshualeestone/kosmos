@@ -39,8 +39,15 @@ and filing pending items by lastProd alone (moved between builds after each prom
   note merged late with an old since). Windows' first stamp can come many releases after the Mac's. The note names
   every title it marked, so a person can correct one by hand.
 - Matching is by title: a note renamed or removed between its cut and its promote is not stamped; the note names it.
-- `stamp` checks the ref's package.json names the version, but trusts `--after` (only before a platform's first
-  stamp); the note names every title it stamped and marked, so a wrong guess is visible.
+- `stamp` needs a full sha whose package.json names the version, and, while prod still serves that version, the
+  commit prod's manifest names (review 6: a build is cut from main some commits past its bump, and main keeps reading V
+  until the next bump, so git alone cannot tell a build from a later main commit). Once prod has moved on, a later
+  main commit still reading V would pass; the note names every title it stamped. It trusts `--after` (only before a
+  platform's first stamp).
+- A first stamp whose build commit cannot be read stamps nothing and leaves no floor; if nobody runs the printed
+  command, the next release's stamp takes the floor from it, and that release's own notes written in it are stamped
+  one release late (review 6). Late, never early. Measured on today's pool: the first real stamp (0.8.43 over 0.8.42,
+  commit c9f6bbdf43) stamps 8 notes and marks 303 older; none of the 11 written as 0.8.42 was in the 0.8.42 build.
 
 ## Done when
 Stamps written by build in a test pool with a fake prod and a real git commit; notesFor files by stamp; the 0.8.43 shape
