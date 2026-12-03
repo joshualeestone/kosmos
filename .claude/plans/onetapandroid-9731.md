@@ -18,8 +18,12 @@ shows a code, it is 482913." Every other sign-in keeps the large code and the wo
   carries it on, and it is saved and restored with the step ("allowtap"). So it cannot outlive the sign-in that
   earned it: Back and a new sign-in make a new Allow step without it. (Review 1 found the first build, a separate
   remembered flag, could go stale that way.)
-- The small code line is the body size in the secondary ink, and reads the digits one by one to TalkBack from the
-  same sentence builder as the visible words.
+- What the step says is one tested function, `NativeSignIn.allowWords`; the screen only draws it. The small code
+  line is 14sp in the secondary ink (as "Waiting for your computer" beside it), and TalkBack hears the same
+  sentence with the digits one by one.
+- A "no" answered with a fresh Allow keeps the code words, even after a texted code. The iPhone branch
+  (onetapphone-9731) says "Press Allow" there. Android's is the safer of the two; the iPhone branch is to be brought
+  to it before its own pull request.
 
 ## Files
 - `android/app/src/main/java/io/kosmos/app/signin/NativeSignIn.kt`: the rule and the two strings.
@@ -30,6 +34,12 @@ shows a code, it is 482913." Every other sign-in keeps the large code and the wo
 The Android shell branch `android-shell-8046`, not main: the native sign-in this changes lives only there. Rebased
 2026-12-03 onto the shell after signin-8046 (#9781) merged into it; the files were byte for byte the same before
 and after the rebase.
+
+## Not covered here
+- The two forms are tested as words (`allowWords`), not as drawn pixels: the Android app has no on-device test
+  folder yet, and no emulator is booted while Josh is at the computer.
+- If Kosmos+ ever asked for a texted code straight after a number was set up in the same sign-in, this would say
+  "Press Allow" for a number that is minutes old. Kosmos+ does not do that today; the small code line still shows.
 
 ## Weakest premise
 That the computer side offers one tap for exactly this case (a texted second step on an account already on texts).

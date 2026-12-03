@@ -592,31 +592,23 @@ fun NativeSignInScreen(
                     is NativeSignIn.Screen.Allow -> {
                         if (s.session.hasComputer) {
                             Title("Allow this phone on your computer")
-                            if (s.oneTap) {
-                                // kosmos#9731: nothing to match; the code stays, small, for a computer that shows one.
-                                Body(NativeSignIn.allowOneTap, emphasis = true)
-                                s.session.matchCode?.let { match ->
-                                    Text(
-                                        NativeSignIn.allowCodeAside(match),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = p.secondary,
-                                        modifier = Modifier.semantics {
-                                            contentDescription = NativeSignIn.allowCodeAside(match.toList().joinToString(" "))
-                                        },
-                                    )
-                                }
-                            } else {
-                                s.session.matchCode?.let { match ->
-                                    Text(
-                                        text = match,
-                                        style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
-                                        color = p.ink,
-                                        modifier = Modifier.semantics { contentDescription = match.toList().joinToString(" ") },
-                                    )
-                                }
-                                Body(
-                                    if (s.session.matchCode != null) "Your computer is asking whether to let this phone in. Allow it there if it shows this code."
-                                    else "Your computer is asking whether to let this phone in. Allow it there."
+                            // kosmos#9731: what to say is NativeSignIn.allowWords' (tested there); this only draws it.
+                            val words = NativeSignIn.allowWords(s)
+                            words.bigCode?.let { match ->
+                                Text(
+                                    text = match,
+                                    style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
+                                    color = p.ink,
+                                    modifier = Modifier.semantics { contentDescription = NativeSignIn.spoken(match) },
+                                )
+                            }
+                            Body(words.lead, emphasis = words.leadStrong)
+                            words.aside?.let { aside ->
+                                Text(
+                                    aside,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = p.secondary,
+                                    modifier = Modifier.semantics { contentDescription = words.asideSpoken ?: aside },
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
