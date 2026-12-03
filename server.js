@@ -8180,6 +8180,8 @@ function tokenOnlyOnProject(stored, caller) {
    agentTokenOnlyCaller, which steps aside for a valid board token, cannot answer "whose tasks"). GET /api/tasks/mine
    (kosmos#6506) and GET /api/tasks?all=1&mine=1 key on it. null: the token names nobody (missing, unknown, or an old
    key-only token whose key another name now holds). */
+/* kosmos#9829 item 4: per caller, the names its last `kosmos agent list` showed as Can't tell (see /api/agents/list). */
+const cantTellLastLook = new Map();
 function agentTokenCaller(req) {
   let who = null;
   try { who = sendertoken.resolveName(req && req.headers && req.headers['x-kosmos-agent-token']); } catch { who = null; }
@@ -10087,7 +10089,22 @@ const server = http.createServer(async (req, res) => {
           try { fs.statSync(sr.fileFor(a.sessionName)); return null; } catch (e) { return e && e.code === 'ENOENT' ? { never: true } : null; }
         } catch { return null; }
       };
-      sendJson(res, 200, { agents: shown.map((a) => clilists.rosterRow(a, reportOf(a))), ...(partial ? { partial: true } : {}) });
+      const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a)));
+      /* kosmos#9829 item 4: which Can't tell agents recovered since THIS caller's last look (an agent by its token's name,
+         the person's own session as one caller). Kept in memory only: after a board restart the first look has no last
+         one and lists none. A partial answer neither lists nor records, since an agent missing from it proves nothing. */
+      let recovered = [];
+      if (!partial) {
+        try {
+          const caller = agentTokenCaller(req);
+          const who = caller ? 'agent:' + caller.name : 'person';
+          recovered = clilists.recoveredSince(cantTellLastLook.get(who), rows);
+          cantTellLastLook.delete(who);   // re-inserted last, so the oldest caller is the one the cap drops
+          cantTellLastLook.set(who, rows.filter((r) => r.cantTell).map((r) => r.name));
+          while (cantTellLastLook.size > 500) cantTellLastLook.delete(cantTellLastLook.keys().next().value);
+        } catch { recovered = []; }
+      }
+      sendJson(res, 200, { agents: rows, ...(partial ? { partial: true } : {}), ...(recovered.length ? { recovered } : {}) });
       return;
     }
     if (isSiblingRead(req)) body = statusForSibling(body, req.headers['sec-fetch-site']);   // #4973: another computer's page reads the agents only (#6178: and, same-site, the accounts)

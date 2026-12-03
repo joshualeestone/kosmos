@@ -10,10 +10,12 @@ Owner: Ice Cream Kitty. Card: kosmos#9829 (claimed by Splinter for me, 15:47 CST
 3. kosmos post usage line names [--file <path>] on both CLIs.
 5 (part 1). engine/releasenotes.notesFor files a shown item under shownIn, and a pending item written at or after the
    last promoted release under the build; an older pending item keeps since.
+4. kosmos agent list ends with "No longer Can't tell since your last look: <name> (<state>)". The route keeps, per
+   caller (agent by token name, the person as one caller), the names it last showed as Can't tell, in memory only
+   (capped at 500 callers); a partial answer neither lists nor records. engine/clilists.recoveredSince + agentLines.
 
 ## Not in this branch (on the card)
 - 5 part 2: a line for a version that shipped no notes, which needs a record of released versions.
-- 4: recovered rows in the Can't tell list, which needs a remembered last look per caller.
 - 6 and the Windows lines: one line each on the card.
 
 ## Decisions
@@ -23,6 +25,8 @@ Owner: Ice Cream Kitty. Card: kosmos#9829 (claimed by Splinter for me, 15:47 CST
   restart to an agent that already has a fix; that errs toward restarting.
 
 ## Weakest premise
+Item 4: memory only, so the first look after a board restart lists no recoveries. Accepted: persisting a per-caller
+list to disk for a convenience line is more state than it earns.
 That `since >= lastProd` marks a pending item as the coming build's own. An item written before a promote and left
 pending through it keeps since (by design), so it would appear under an older version.
 
