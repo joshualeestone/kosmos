@@ -26,3 +26,18 @@ Stacked on `stopnotice-9705` (PR #9743). Card: kosmos#9737.
 That the logon start brings an agent up within the 5-minute grace after a shut down and power on under Fast Startup (a Restart is a full boot, so it is not the risky case). If it does not, the board starts it as "found down"; that cannot run it twice, because the task is registered with `MultipleInstancesPolicy` `IgnoreNew` (`engine/win32job.js`), so whichever start comes second does nothing. The cost is a misleading line and one start counted toward the cap.
 
 Also, that a presence record's mtime is its supervisor's start. A supervisor writes its record once when it starts; if a later version rewrote it on a timer, an agent dead since before the boot could not have a post-boot mtime anyway, so the reboot case stays safe either way.
+
+## Review rounds (blind, stacked diff against origin/stopnotice-9705)
+
+| Round | Model | Found | Done |
+|---|---|---|---|
+| 1 | sonnet | W Fast Startup boot line; W item 9 hid a restart death; NITs | grace FOUND_GRACE_MS; change keeps its second look for a task off; budget keeps future starts |
+| 2 | opus | W eager requires could block boot; W wiring unchecked; W found pause logged as incident; C plan item 9 stale | try around the wiring; boardDeps refuses a missing function; quiet found pause; plan |
+| 3 | sonnet | W grace length (deferred: IgnoreNew makes a second start do nothing); W null at first reading (deferred: by design) | comment placement; structural wiring test; plan names the grace premise |
+| 4 | opus | W found + change: "will look again" never answered (measured) | answer said; record times read at the first reading only |
+| 5 | sonnet | W gone-first unexplained; W quiet found pause unstated; W grace (duplicate of 3) | comment; plan; found through a retry test |
+| 6 | opus | W gone-first louder in a world switch | gone answers first only with no change on file |
+| 7 | sonnet | W found + unreadable task: "will try again" never answered; W grace (duplicate) | answer said |
+| 8 | opus, whole branch | NITs only: converged | Fast Startup wording; clock step named; found through not-back |
+
+Next: after #9743 merges, rebase onto main, run the final gate (tools/pre-pr.sh), write the proof, open the PR.
