@@ -10,7 +10,7 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
 3. It works in connect mode (the window shows another computer's board through Kosmos+): the signal comes from the
    page's own fleet poll, which runs on whatever board the window shows.
 4. macOS is asked for permission once, the first time a notice is due (not at launch). Settings has its own box,
-   "Notifications on this Mac" (before Sounds), on by default; off posts nothing.
+   "Notifications on this computer" (before Sounds), on by default; off posts nothing.
 5. Double ding: first version leaves both, and that Settings row says how to stop the phone's copy on this Mac
    (System Settings > Notifications > Allow notifications from iPhone > Kosmos).
 

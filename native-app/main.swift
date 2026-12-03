@@ -2147,7 +2147,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /// Whether to post: switched on, and not while the person is looking at that very conversation in Kosmos.
     static func shouldPostMacNotice(on: Bool, appFront: Bool, open: Bool) -> Bool { on && !(appFront && open) }
 
-    /// Settings, "Notifications on this Mac" (the box before Sounds); never set means on (the card: on by default).
+    /// Settings, "Notifications on this computer" (the box before Sounds); never set means on (the card: on by default).
     static let macNoticesKey = "KosmosMacMessageNotices"
     var macNoticesOn: Bool {
         get { UserDefaults.standard.object(forKey: Self.macNoticesKey) as? Bool ?? true }
@@ -2156,7 +2156,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 
     /// Main thread (a script message). `origin` is the page that asked, so a click opens the conversation only there.
     func pageSaidNotice(_ body: Any, from origin: String) {
-        // The page asks for the switch's state, or sets it (Settings, "Notifications on this Mac").
+        // The page asks for the switch's state, or sets it (Settings, "Notifications on this computer").
         if let d = body as? [String: Any] {
             if let on = d["setting"] as? NSNumber, CFGetTypeID(on) == CFBooleanGetTypeID() { macNoticesOn = on.boolValue }
             if d["setting"] != nil || d["ask"] != nil { tellPageNoticeSetting(); return }
