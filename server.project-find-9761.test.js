@@ -687,3 +687,9 @@ test('kosmos#9761 piece 6 review 3: on a Mac, a project made in Documents says w
   assert.match(r.out, /Found in this folder: git, remote https:\/\/github\.com\/me\/sunrise-docs\.git\./);
   assert.doesNotMatch(r.out, /agent setup/, 'a CLAUDE.md linked into iCloud Drive was opened by the board');
 });
+
+test('kosmos#9761 piece 6 review 7: a new project on another computer is said to be there, never called a git checkout', () => {
+  const note = projectfind.createNote(projectfind.detectForCreate('/net/nas/proj', { platform: 'linux' }));
+  assert.equal(note, 'Kosmos did not read what this folder holds: it is on another computer.');
+  assert.equal(projectfind.createNote(projectfind.detectForCreate(scratch('emptylocal'), { platform: 'linux' })), '', 'CONTROL: an empty local folder says nothing');
+});

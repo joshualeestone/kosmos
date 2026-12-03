@@ -424,7 +424,8 @@ function detectForCreate(dir, opts) {
 function createNote(r) {
   const lines = [];
   const d = r && r.detected;
-  if (r && r.notRead) lines.push('Kosmos did not read what this folder holds: it is under ~/Library or on another drive, where macOS asks for each app. Agents working there still can.');
+  if (d && d.offMachine) lines.push('Kosmos did not read what this folder holds: it is on another computer.');
+  else if (r && r.notRead) lines.push('Kosmos did not read what this folder holds: it is under ~/Library or on another drive, where macOS asks for each app. Agents working there still can.');
   else if (d && (d.git || (d.packageManagers && d.packageManagers.length) || (d.agentSetup && d.agentSetup.length))) {
     if (d.git || (d.packageManagers && d.packageManagers.length)) lines.push('Found in this folder: ' + projectfolder.describe({ ...d, agentSetup: [] }) + '.');
     if (d.agentSetup && d.agentSetup.length) {
