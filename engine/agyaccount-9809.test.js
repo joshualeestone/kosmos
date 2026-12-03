@@ -93,6 +93,35 @@ test('#9809 review 1: a long run that signs in a second time names the LATER add
   } finally { agyaccount.setHomeForTests(null); }
 });
 
+test('#9809 review 2: a sign-in line cut where a stretch of the log ends is never shown as a shorter address', () => {
+  const dir = sandbox();
+  try {
+    const STRETCH = 64 * 1024;
+    const line = LOG('josh@example.com');
+    const len = Buffer.byteLength(line);
+    const bytes = (n) => 'x'.repeat(n - 1) + '\n';   // n bytes ending a line
+    const big = bytes(1000).repeat(200);            // 200,000 bytes: longer than both stretches
+    let whole = 0;   // LOG() is more than one line, so some cuts fall in an earlier line and the address line is whole: null or the full address, never a shorter one
+    for (let k = 1; k < len; k++) {
+      // The first stretch ends k bytes into the line.
+      log(dir, '090000', bytes(STRETCH - k) + line + big, 1000);
+      let got = agyaccount.read();
+      assert.ok(got === null || got.email === 'josh@example.com', 'cut ' + k + ' bytes in at the first stretch\'s end showed ' + JSON.stringify(got));
+      // The last stretch begins k bytes into the line.
+      log(dir, '090000', big + line + bytes(STRETCH - (len - k)), 1000);
+      got = agyaccount.read();
+      assert.ok(got === null || got.email === 'josh@example.com', 'cut ' + k + ' bytes in at the last stretch\'s start showed ' + JSON.stringify(got));
+      whole += 1;
+    }
+    assert.ok(whole > 40, 'CONTROL: the line was slid across both edges byte by byte');
+    // CONTROLS: a whole line just inside either stretch is read.
+    log(dir, '090000', bytes(STRETCH - len) + line + big, 1000);
+    assert.equal(agyaccount.read().email, 'josh@example.com', 'a line ending exactly at the first stretch\'s end was dropped');
+    log(dir, '090000', big + line + bytes(STRETCH - len), 1000);
+    assert.equal(agyaccount.read().email, 'josh@example.com', 'a line beginning exactly at the last stretch\'s start was dropped');
+  } finally { agyaccount.setHomeForTests(null); }
+});
+
 test('#9809: a run that signs in again names the later address; a line that is not an address is not shown', () => {
   assert.equal(agyaccount.fromLog(LOG('one@example.com') + LOG('two@example.com')), 'two@example.com');
   assert.equal(agyaccount.fromLog('OAuth: authenticated successfully as <script>\n'), null);

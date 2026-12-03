@@ -72,14 +72,14 @@ test('#3998: the row\'s Remove confirms like Disconnect: danger style, the heard
 });
 
 /* kosmos#9796: the row's pill and Check now, the page's own code run on a row. */
-function agyRow(a) {
+function agyRow(a, onWindows) {
   const at = PAGE.indexOf("if (a && a.authMode === 'antigravity') {");
   const end = PAGE.indexOf('/* #3939 slice 3c-2: Meta Muse', at);
   assert.ok(at > 0 && end > at, 'the Antigravity row moved: re-anchor this test');
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   // eslint-disable-next-line no-new-func
-  return new Function('esc', 'agoWords', 'acctUsageHtml', 'a', 'list', PAGE.slice(at, end) + '\nreturn null;')(
-    esc, (ms) => (Number.isFinite(ms) ? Math.floor(ms / 60000) + ' minutes ago' : ''), () => '', a, [a]);
+  return new Function('esc', 'agoWords', 'acctUsageHtml', 'agyOnWindows', 'a', 'list', PAGE.slice(at, end) + '\nreturn null;')(
+    esc, (ms) => (Number.isFinite(ms) ? Math.floor(ms / 60000) + ' minutes ago' : ''), () => '', () => onWindows === true, a, [a]);
 }
 
 test('kosmos#9796: a sign-in a real request confirmed draws green with how long ago, never the muted grey', () => {
@@ -329,7 +329,12 @@ test('kosmos#9796 review 2: a form the person left to come and sign in comes bac
 test('kosmos#9809: the row offers Use a different account, with its warning written out (hidden until armed) and naming the account', () => {
   const html = agyRow({ ...SUB, email: 'someone@example.com' });
   assert.match(html, /<button class="acct-reauth acct-remove" type="button" data-agy-switch="1" aria-label="Use a different Google account"[^>]*>Use a different account<\/button>/);
-  assert.match(html, /<p class="dhint" data-agy-switch-say="1" role="status" hidden>This signs Antigravity out of someone@example\.com on this computer straight away\. Gemini agents here stop working until you finish signing in with the other account\. Press Sign out and switch\? to go on\.<\/p>/);
+  /* Review 2: empty at rest, its words kept beside it and written in when armed, so a screen reader hears them. */
+  assert.match(html, /<p class="dhint" data-agy-switch-say="1" role="status" hidden data-words="This signs Antigravity out of someone@example\.com on this computer straight away\. Gemini agents here stop working until you finish signing in with the other account\. Press Sign out and switch\? to go on\."><\/p>/);
+  /* Review 2: not on Windows, whose sign-in has no sign-out step (the button would say it signs out and then report the same account). */
+  const win = agyRow({ ...SUB, email: 'someone@example.com' }, true);
+  assert.doesNotMatch(win, /data-agy-switch="1"/, 'Windows draws a button that cannot do what it says');
+  assert.match(win, /data-agy-reauth="1"/, 'CONTROL: the Windows row still has Sign in again');
   assert.ok(html.indexOf('data-agy-reauth') < html.indexOf('data-agy-switch') && html.indexOf('data-agy-switch') < html.indexOf('data-agy-forget'), 'it sits between Sign in again and Remove');
   // With no address readable the words still say what is signed out.
   const bare = agyRow({ ...SUB, email: null });
@@ -343,7 +348,8 @@ test('kosmos#9809: the first press only arms and shows the warning; the second s
   const from = PAGE.lastIndexOf('for (const btn of', at);
   const src = PAGE.slice(from, PAGE.indexOf("for (const btn of box.querySelectorAll('[data-grok-reauth]')", at));
   const made = [];
-  const say = { hidden: true };
+  const WORDS = 'This signs Antigravity out of someone@example.com on this computer straight away.';
+  const say = { hidden: true, textContent: '', dataset: { words: WORDS } };
   const btn = { dataset: {}, textContent: 'Use a different account', disabled: false, listeners: {}, attrs: {}, classes: new Set(),
     classList: { toggle(c, on) { if (on) btn.classes.add(c); else btn.classes.delete(c); } },
     setAttribute(k, v) { btn.attrs[k] = v; }, addEventListener(t, fn) { btn.listeners[t] = fn; },
@@ -361,9 +367,11 @@ test('kosmos#9809: the first press only arms and shows the warning; the second s
   assert.equal(btn.attrs['aria-label'], 'Sign out and switch? Use a different Google account', 'the heard name does not start with the words shown');
   assert.ok(btn.classes.has('armed'));
   assert.equal(say.hidden, false, 'the warning stayed hidden while armed');
+  assert.equal(say.textContent, WORDS, 'the warning\'s words were not written in when armed');
   btn.listeners.blur();
   assert.equal(btn.textContent, 'Use a different account', 'leaving the button did not disarm it');
   assert.equal(say.hidden, true);
+  assert.equal(say.textContent, '', 'the warning kept its words at rest');
   btn.listeners.click({ detail: 1 });
   assert.deepEqual(made, [], 'a press after disarming signed out');
   // Review 1: a double-click, or a held key, is ONE gesture. The second press counts only after the warning has been up a moment.
@@ -372,16 +380,15 @@ test('kosmos#9809: the first press only arms and shows the warning; the second s
   assert.deepEqual(made, [], 'a second press inside the gap signed out (a double-click would)');
   assert.equal(btn.textContent, 'Sign out and switch?', 'the ignored press disarmed the button or hid the warning');
   assert.equal(say.hidden, false);
-  clock.t += ARM_MS * 3;
-  btn.listeners.click({ detail: 2 });
-  assert.deepEqual(made, [], 'the second click of a double-click signed out');
   let prevented = 0;
   btn.listeners.keydown({ repeat: true, key: 'Enter', preventDefault: () => { prevented += 1; } });
   btn.listeners.keydown({ repeat: true, key: ' ', preventDefault: () => { prevented += 1; } });
   btn.listeners.keydown({ repeat: false, key: 'Enter', preventDefault: () => { prevented += 1; } });
   btn.listeners.keydown({ repeat: true, key: 'Tab', preventDefault: () => { prevented += 1; } });
   assert.equal(prevented, 2, 'a held Enter or Space must not press the button again; a first press and other keys are left alone');
-  btn.listeners.click({ detail: 1 });
+  /* Review 2: time alone decides. Someone clicking steadily has a rising click count, and must still get through. */
+  clock.t += ARM_MS;
+  btn.listeners.click({ detail: 4 });
   assert.deepEqual(made, [true], 'the second press did not start the switch');
   assert.equal(btn.textContent, 'Use a different account');
 });
@@ -390,7 +397,7 @@ test('kosmos#9809 review 1: the page forgets its own "signed in here" note only 
   const post = PAGE.indexOf("this.post('/api/antigravity/signin/switch')");
   assert.notEqual(post, -1);
   const after = PAGE.slice(post, post + 700);
-  assert.match(after, /if \(switching && started && started\.ok\) \{ FR_AGY_READY = false;/, 'the note is cleared before the board answered, or never');
+  assert.match(after, /if \(switching && started && started\.ok\) FR_AGY_READY = false;/, 'the note is cleared before the board answered, or never');
   const fn = PAGE.slice(PAGE.indexOf('async function acctGeminiSignInAgain('), PAGE.indexOf('async function acctGeminiSignInAgain(') + 2600);
   assert.match(fn, /if \(!ACCT_AGY_SUB\.busy\) ACCT_AGY_SUB\.switching = switchAccount === true;\s*ACCT_AGY_SUB\.start\(\);/, 'a busy driver keeps a switch flag its start() never used');
   assert.doesNotMatch(fn.replace(/if \(!ACCT_AGY_SUB\.busy\) ACCT_AGY_SUB\.switching = [^;]+;/, ''), /\.switching\s*=/, 'the flag is set a second way');

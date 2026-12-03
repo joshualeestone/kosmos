@@ -280,7 +280,15 @@ function tick() {
        about delivery (tmux may have sent it), and a second Enter could land on the next screen: the
        screen is then left to the same-screen rule, which shows it if nothing moved. */
     const unknownDelivery = tmuxsignin.deliveryUnknown(e);
-    if (!unknownDelivery) { mine.pressed = false; mine.termsKeyFrom = null; }
+    if (!unknownDelivery) {
+      mine.pressed = false; mine.termsKeyFrom = null;
+      /* #9809 review 2: the sign-out's own keys too. A command that certainly was not typed is typed again (C-u first
+         clears a half-typed one); an Enter that certainly did not go is pressed again. */
+      if (mine.switching && !mine.signedOut) {
+        if (mine.logoutSent && !mine.logoutForgot) mine.logoutSent = false;
+        else if (!mine.logoutSent) mine.logoutTyped = false;
+      }
+    }
     mine.keyFailures = (mine.keyFailures || 0) + 1;
     if (mine.keyFailures >= MAX_KEY_FAILURES) {
       mine.state = 'stuck'; mine.because = 'Kosmos could not reach Antigravity\'s sign-in just now';
@@ -374,7 +382,8 @@ function step() {
          Kosmos no longer holds a sign-in. */
       S.signedOut = true;
       if (S.logoutSent || S.sawSignedIn) forgetSignIn();
-      if (name === 'menu') { S.state = 'starting'; S.step = null; S.because = null; }
+      /* Not in the shown window (review 2): there the person is driving, and the panel keeps saying so. */
+      if (name === 'menu' && !S.shown) { S.state = 'starting'; S.step = null; S.because = null; }
     } else if (name === 'ready' || (S.logoutTyped && LOGOUT_PICK.test(text))) {
       if (name !== S.screen) { S.screen = name; S.screenSince = now(); }
       S.sawSignedIn = true;
@@ -570,6 +579,10 @@ function readyAccountOf(text) {
    that timed out may have gone out), so nothing is typed twice. Once the window is shown the person drives, and
    Kosmos only watches for the menu. A screen that does not move on is shown, not guessed at. */
 function signOutStep(text) {
+  /* Review 2: a hidden switch that was shown as stuck only because agy's first screens took a while (an unrecognised
+     frame for longer than the usual moment) carries on once the ready screen is here, as the menu does. A stuck
+     state of the sign-out's own (no suggestion line, no sign-out seen) stays. */
+  if (S.state === 'stuck' && !S.shown && S.because === UNKNOWN) { S.state = 'signing-out'; S.because = null; }
   if (S.state !== 'stuck') { S.state = 'signing-out'; S.because = null; }
   /* S.step is left alone (review 1): after the trust question it stays 'trust', which is what keeps trust words left
      above agy's ready line from being read as the trust screen again (underReady) and answered with an Enter. */
@@ -583,8 +596,10 @@ function signOutStep(text) {
   if (!S.logoutSent) {
     if (LOGOUT_PICK.test(text)) {
       S.logoutSent = true; S.logoutAt = now();
-      keys('Enter');
-      forgetSignIn();
+      /* Review 2: an Enter that MAY have gone (a timeout) is treated as gone, so the earlier sign-in is not kept for
+         an agy that did sign out; one that certainly did not go is pressed again on the next look (tick re-arms it). */
+      try { keys('Enter'); } catch (e) { if (tmuxsignin.deliveryUnknown(e)) forgetSignIn(); throw e; }
+      forgetSignIn(); S.logoutForgot = true;
       return;
     }
     if (now() - S.logoutAt > SAME_SCREEN_MS) { S.state = 'stuck'; S.because = NO_SIGN_OUT; logLine('no sign-out suggestion was drawn'); }

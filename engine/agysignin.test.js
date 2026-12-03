@@ -1599,6 +1599,88 @@ test('#9809 review 1: the code screen, or a ready screen for ANOTHER account, al
   } finally { s.resetForTests(); }
 });
 
+test('#9809 review 2: a hidden switch whose first screens took a while still signs out once the ready screen is here', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, LOADING);
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); st.t += 9000; s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'CONTROL: a slow unrecognised frame is shown as stuck');
+    st.screen = PROMPT('');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout'], 'the switch stayed stuck with nothing typed');
+    assert.equal(s.status().state, 'signing-out');
+    // A stuck state of the sign-out's own stays stuck: no suggestion line, then the same ready screen again.
+    st.screen = PROMPT('/logout'); st.t += 21000;
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'the sign-out\'s own stuck state was cleared');
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout']);
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 2: in the shown window a sign-out the person did keeps the panel on "finish it there"', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, PROMPT(''));
+  s.setForTests({ forgetSignIn: () => {}, openFile: (file, done) => done(null) });
+  try {
+    const { id } = s.start({ switchAccount: true });
+    await s.show(id);
+    s.tickForTests(); await settle();
+    const before = s.status().state;
+    st.screen = MENU;
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().shown, true);
+    assert.equal(s.status().state, before, 'the shown window\'s state was reset to "starting" (the page then says it is opening Google\'s page)');
+    assert.notEqual(s.status().state, 'starting');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 2: a sign-out key that certainly did not go is sent again; one that may have gone is not', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, PROMPT(''));
+  let forgot = 0; let fail = null;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; },
+    tmux: (args) => {
+      if (args[0] === 'capture-pane') return st.screen;
+      if (args[0] === 'send-keys') { if (fail) { const e = fail; fail = null; throw e; } st.sent.push(args.slice(3).join(' ')); }
+      return '';
+    } });
+  try {
+    s.start({ switchAccount: true });
+    fail = Object.assign(new Error('no server'), { status: 1 });   // certainly not delivered
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, [], 'CONTROL: the first key failed');
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout'], 'a command that was never typed was not typed again');
+    st.screen = PICK;
+    fail = Object.assign(new Error('no server'), { status: 1 });
+    s.tickForTests(); await settle();
+    assert.equal(forgot, 0, 'the sign-in was forgotten for an Enter that never went');
+    s.tickForTests(); await settle();
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout', 'Enter'], 'an Enter that never went was not pressed again');
+    assert.equal(forgot, 1);
+  } finally { s.resetForTests(); }
+  // An Enter that MAY have gone (a timeout) is not pressed twice, and the earlier sign-in is not kept.
+  const st2 = scripted(s, PICK);
+  forgot = 0; let timeouts = 0;
+  s.setForTests({ forgetSignIn: () => { forgot += 1; },
+    tmux: (args) => {
+      if (args[0] === 'capture-pane') return st2.screen;
+      if (args[0] === 'send-keys') { const k = args.slice(3).join(' '); st2.sent.push(k); if (k === 'Enter' && !timeouts) { timeouts += 1; throw Object.assign(new Error('timed out'), { code: 'ETIMEDOUT', killed: true, signal: 'SIGTERM' }); } }
+      return '';
+    } });
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(timeouts, 1, 'CONTROL: the Enter timed out');
+    assert.equal(forgot, 1, 'an Enter that may have signed agy out left Kosmos holding the earlier sign-in');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(st2.sent.filter((k) => k === 'Enter').length, 1, 'an Enter that may have gone was pressed again');
+  } finally { s.resetForTests(); }
+});
+
 test('#9809: the suggestion pattern is the measured line and nothing looser', () => {
   const { LOGOUT_PICK } = require('./agysignin');
   assert.ok(LOGOUT_PICK.test('> /logout  Log out                                         '), 'the measured line (capture-pane -p -J, agy 1.5.23)');
