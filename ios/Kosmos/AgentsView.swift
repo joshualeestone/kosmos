@@ -32,13 +32,11 @@ struct AgentsView: View {
     // The agent whose chat is open (kosmos#7008), as it was tapped (the chat follows the list for its status).
     @State private var openAgent: Board.Agent?
     /// kosmos#8055: why a chat closed without the person pressing back, shown once on the list until dismissed.
-    @State private var closedNote: String? = AgentsView.sampleClosedNote
-    // kosmos#9833, a Debug build only: KOSMOS_SAMPLE_CLOSED_NOTE=1 starts with a closed-chat note, for its UI test and shots.
+    @State private var closedNote: String?
+    // kosmos#9833, a Debug build only: KOSMOS_SAMPLE_CLOSED_NOTE=1 reports one closed chat as the tab first appears, through
+    // noteClosed itself (review 3: the real path, so its switch guard is what the UI test exercises). Once per launch.
     #if DEBUG
-    private static let sampleClosedNote: String? = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSED_NOTE"] == "1"
-        ? Board.chatClosedLine(name: "Cleo", why: Board.chatClosedCause(.popped(secondsSinceReturn: 1)) ?? "", at: "4:31 PM") : nil
-    #else
-    private static let sampleClosedNote: String? = nil
+    private static var sampleClosedDone = false
     #endif
     /// kosmos#8055: this tab's own id, so a close while away it already said is not said again by it, but is by a new tab.
     @State private var tabID = UUID()
@@ -199,6 +197,12 @@ struct AgentsView: View {
             push.refreshPermission(registerIfAllowed: true)
             #if DEBUG
             // The sample chat's screenshots (a Debug build only): KOSMOS_SAMPLE_OPEN=<agent> opens that chat, once a launch.
+            #if DEBUG
+            if !Self.sampleClosedDone, ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSED_NOTE"] == "1" {
+                Self.sampleClosedDone = true
+                noteClosed("Cleo", .popped(secondsSinceReturn: 1))
+            }
+            #endif
             if !Self.sampleOpened, let open = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_OPEN"], !open.isEmpty {
                 Self.sampleOpened = true
                 openAgent = Board.Agent(session: open, name: open.prefix(1).uppercased() + open.dropFirst(), role: nil, state: "idle", task: nil, needsYou: false)
@@ -329,8 +333,9 @@ struct AgentsView: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
             .accessibilityElement(children: .combine).accessibilityIdentifier("chat-closed-note")
             .onAppear { UIAccessibility.post(notification: .announcement, argument: Board.diagnosticWord + ". " + text) }
+            .onChange(of: text) { UIAccessibility.post(notification: .announcement, argument: Board.diagnosticWord + ". " + $0) }
             Button { closedNote = nil } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44) }
-                .accessibilityLabel("Dismiss").accessibilityIdentifier("chat-closed-note-dismiss")
+                .accessibilityLabel("Dismiss diagnostic note").accessibilityIdentifier("chat-closed-note-dismiss")
         }
         .padding(.leading, 12)
         .background(Palette.banner)
