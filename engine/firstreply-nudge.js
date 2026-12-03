@@ -236,7 +236,8 @@ function sweepOnce(o) {
       /* kosmos#9810 round 7: this book is in memory, the later reminder's is kept, so after a board restart a reminder
          already sent about these messages by the later one is not followed by this "one-time" one. */
       const lb = o.laterBook instanceof Map ? o.laterBook.get(session) : null;
-      if (lb && Number.isFinite(lb.lastAt)) { book.set(session, { ...(entry || {}), nudgedAt: lb.lastAt, tries: 0 }); continue; }
+      // Round 8: only an entry about these messages (its newest is at or after the person's message this one is about).
+      if (lb && Number.isFinite(lb.lastAt) && fc && typeof fc.heardAt === 'string' && Date.parse(lb.forAt) >= Date.parse(fc.heardAt)) { book.set(session, { ...(entry || {}), nudgedAt: lb.lastAt, tries: 0 }); continue; }
       /* kosmos#5805 part 2: an agent that declared where it answers the person (kosmos reply-channel) may have answered
          there, out of Kosmos's sight, so "nothing has reached them yet" would be a guess. It is never nudged. Read only
          once a nudge is due, so a sweep does not read every profile. Only the channel last logged is booked (never a
@@ -389,7 +390,7 @@ function loadLaterBook(file = laterBookFile()) {
       for (const [k, v] of Object.entries(j.book)) {
         if (!(v && typeof v === 'object' && typeof v.forAt === 'string')) continue;
         const latest = Math.max(...[v.lastAt, v.retryAt, Date.parse(v.forAt)].filter(Number.isFinite));
-        if (Number.isFinite(latest) && latest < cut) continue;   // round 3: a retry-only entry carries no lastAt
+        if (!Number.isFinite(latest) || latest < cut) continue;   // round 3: a retry-only entry carries no lastAt; round 8: no readable time at all
         book.set(k, v);
       }
     }
@@ -477,6 +478,7 @@ function sweepLater(o) {
     const channelFor = typeof o.replyChannel === 'function' ? o.replyChannel : (s) => require('./replychannel').forAgent(s);
     const say = (r) => { if (typeof o.log === 'function') { try { o.log(r); } catch { /* never breaks a sweep */ } } };
     for (const card of o.roster) {
+      try {   // round 8: one card that throws never stops the sweep for the cards after it (sweepOnce's shape)
       const session = card && card.sessionName;
       if (!session) continue;
       if (card.state !== 'idle' || require('./status').stateIsRemembered(card)) continue;
@@ -518,6 +520,11 @@ function sweepLater(o) {
       results.push({ session, name: display, act: 'remind', delivered, delivery: state, because });
       // Logged as sweepOnce logs (round 1): when it may have reached the pane, on a slot's first try, and when a slot is given up.
       if (mayHaveReached || firstTry || next.tries === 0) say({ name: display, session, act: 'remind', delivered, delivery: state, because });
+      } catch (err) {
+        let session = null;
+        try { session = card && card.sessionName; } catch { session = null; }
+        results.push({ session, act: 'error', because: String((err && err.message) || err) });   // reads nothing else off the card that threw
+      }
     }
   } catch { /* never throws: a sweep is best-effort */ }
   if (changed && typeof o.persist === 'function') { try { o.persist(); } catch { /* best-effort */ } }
