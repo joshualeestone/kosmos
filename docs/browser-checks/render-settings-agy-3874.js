@@ -52,14 +52,14 @@ async function openPage(browser, offered) {
       const u = String(url);
       const post = opts && opts.method === 'POST';
       // #3998: the hidden sign-in's addresses (engine/agysignin.js stood in for).
-      if (/\/api\/antigravity\/signin(\/(code|show|stop|agree))?$/.test(u)) {
+      if (/\/api\/antigravity\/signin(\/(code|show|stop|agree|switch))?$/.test(u)) {   // #9809 added switch
         const which = u.endsWith('/signin') ? 'signin' : u.split('/').pop();
         const ID = 'a1b2c3d4e5f60718';   // the sign-in start() names; every state read carries it
         if (!post) return enc({ id: ID, ...(window.__signin.length > 1 ? window.__signin.shift() : window.__signin[0]) });
         window.__posts.push(which);
         if (which === 'code') { const b = JSON.parse(opts.body || '{}'); window.__codeSent = b.code; window.__codeId = b.id; }
         if (which === 'agree') { window.__agree = JSON.parse(opts.body || '{}'); window.__signin = [{ state: 'setup', step: 'terms' }, { state: 'done' }]; }
-        return enc({ ok: true, id: ID, state: which === 'signin' ? 'starting' : 'checking' });
+        return enc({ ok: true, id: ID, state: which === 'signin' || which === 'switch' ? 'starting' : 'checking' });
       }
       if (/\/api\/antigravity\/(check|install)$/.test(u) && post) {
         const which = u.split('/').pop();
@@ -313,6 +313,62 @@ const view = () => ({
     await g.page.close();
   }
   chk(dots.length === 2 && dots[0] && dots[1] && dots[0] !== dots[1], '#9796 the confirmed row\'s dot is drawn a different colour from the unconfirmed control\'s', JSON.stringify(dots));
+
+  /* kosmos#9809: Use a different account on the row. Antigravity signs out at once and asks nothing, so the row asks:
+     one press arms and shows the warning (naming the account) and starts nothing; the second starts the sign-in at
+     the switch address, once, and the step says it is signing out. */
+  {
+    const g = await openPage(browser, true);
+    const r = await g.q(async () => {
+      window.__accounts = [{ provider: 'antigravity', providerName: 'Gemini', dir: null, authMode: 'antigravity', email: 'someone@example.com', connection: { state: 'connected', badge: 'signed_in_unverified' } }];
+      window.__signin = [{ state: 'signing-out', switching: true }];
+      frClose(); showTab('settings'); settingsOpen('accounts');
+      await paintAccounts();
+      await new Promise((ok) => setTimeout(ok, 300));
+      const row = document.querySelector('[data-agy-row]');
+      const btn = row && row.querySelector('[data-agy-switch]');
+      const say = row && row.querySelector('[data-agy-switch-say]');
+      if (!btn || !say) return { found: false };
+      const shown = (el) => { const b = el.getBoundingClientRect(); return !el.hidden && b.width > 0 && b.height > 0; };
+      const out = { found: true, name: row.querySelector('.acct-who b').textContent, rest: { text: btn.textContent, button: shown(btn), warning: shown(say) } };
+      btn.focus(); btn.click();
+      await new Promise((ok) => setTimeout(ok, 200));
+      out.armed = { text: btn.textContent, label: btn.getAttribute('aria-label'), warning: shown(say), words: say.textContent, posts: window.__posts.slice(),
+        modal: !document.getElementById('acct-add-modal').hidden, colour: getComputedStyle(btn).color };
+      btn.click();
+      await new Promise((ok) => setTimeout(ok, 1800));   // the step waits for the availability read before it starts
+      out.second = { posts: window.__posts.slice(), modal: !document.getElementById('acct-add-modal').hidden, step: !document.getElementById('acct-gemini-sub-step').hidden,
+        text: document.getElementById('acct-gemini-sub-code').textContent, spin: !document.getElementById('acct-gemini-sub-spin').hidden,
+        paste: !document.getElementById('acct-gemini-sub-paste-row').hidden, stop: !document.getElementById('acct-gemini-sub-cancel-row').hidden };
+      return out;
+    });
+    chk(r.found && r.name === 'someone@example.com' && r.rest.text === 'Use a different account' && r.rest.button && !r.rest.warning,
+      '#9809 the Gemini row names its Google account and offers Use a different account, its warning not yet shown', JSON.stringify(r.found ? { name: r.name, rest: r.rest } : r));
+    chk(r.found && r.armed.text === 'Sign out and switch?' && /^Sign out and switch\? /.test(r.armed.label) && r.armed.warning
+      && /^This signs Antigravity out of someone@example\.com on this computer straight away\./.test(r.armed.words) && r.armed.posts.length === 0 && !r.armed.modal,
+      '#9809 the first press only arms: the button asks, the warning names the account, and nothing has started', JSON.stringify(r.armed));
+    chk(r.found && r.second.posts.join() === 'switch' && r.second.modal && r.second.step && /^Signing Antigravity out of its Google account/.test(r.second.text)
+      && r.second.spin && !r.second.paste && r.second.stop,
+      '#9809 the second press starts the sign-in at the switch address, once, and the step says it is signing out, with its progress mark and Stop', JSON.stringify(r.second));
+    chk(g.errs.length === 0, 'no page errors (#9809 Use a different account)', g.errs.join(' | '));
+    await g.page.close();
+  }
+  /* CONTROL for the arm above: Sign in again on the same row never asks the switch address. */
+  {
+    const g = await openPage(browser, true);
+    const r = await g.q(async () => {
+      window.__accounts = [{ provider: 'antigravity', providerName: 'Gemini', dir: null, authMode: 'antigravity', email: 'someone@example.com', connection: { state: 'connected', badge: 'signed_in_unverified' } }];
+      frClose(); showTab('settings'); settingsOpen('accounts');
+      await paintAccounts();
+      await new Promise((ok) => setTimeout(ok, 300));
+      document.querySelector('[data-agy-row] [data-agy-reauth]').click();
+      await new Promise((ok) => setTimeout(ok, 1800));
+      return { posts: window.__posts.slice(), text: document.getElementById('acct-gemini-sub-code').textContent };
+    });
+    chk(r.posts.join() === 'signin' && !/Signing Antigravity out/.test(r.text), '#9809 control: Sign in again starts the plain sign-in and signs nothing out', JSON.stringify(r));
+    chk(g.errs.length === 0, 'no page errors (#9809 control)', g.errs.join(' | '));
+    await g.page.close();
+  }
 
   // CONTROL: not offered (not a Mac, or switched off): no choice, today's path.
   const n = await openPage(browser, false);
