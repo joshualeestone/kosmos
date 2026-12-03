@@ -919,7 +919,7 @@ const shown = (page, sel) => page.evaluate((s) => { const el = document.querySel
     const fit = await phone.evaluate(() => {
       const mic = document.getElementById('d-mic'), row = mic.parentElement;
       const m = mic.getBoundingClientRect(), r = row.getBoundingClientRect();
-      const out = { overflow: row.scrollWidth - row.clientWidth, micRight: Math.round(m.right), rowRight: Math.round(r.right), vw: innerWidth, w: Math.round(m.width) };
+      const out = { overflow: row.scrollWidth - row.clientWidth, micRight: Math.round(m.right), rowRight: Math.round(r.right), vw: document.documentElement.clientWidth /* kosmos#9787: innerWidth widens under isMobile */, w: Math.round(m.width) };
       // Control, in the same state: squeezed to 120 px the same row DOES overflow, so a zero above is a measurement.
       const was = row.style.cssText; row.style.width = '120px'; row.style.minWidth = '0'; row.style.flexWrap = 'nowrap';
       out.control = row.scrollWidth - row.clientWidth;
