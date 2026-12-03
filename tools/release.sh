@@ -1321,11 +1321,11 @@ if [ "$_suite_exit" -ne 0 ]; then
   case "$_suite_failed" in
     "ok 0"|"ok 0"$'\n'*)
       # Node was green: the red is in a later stage (a shell test, the page gate inside the suite) or a leak guard.
-      echo "no node test file failed: the red is in a later stage of the suite or a leak guard (leak guards: $(kosmos_red_gates_read "$_suite_log")); see the full output" ;;
+      echo "no node test file failed: the red is in a later stage of the suite or a leak guard (leak guards: $(kosmos_red_gates_read "$_suite_log")); see the full output (the isolation rerun below decides whether it stops the cut)" ;;
     "ok "*) _suite_first="${_suite_failed%%$'\n'*}"
             echo "${_suite_first#ok } failing tests, in these files (from the suite's failures report; the isolation rerun below decides whether they stop the cut):"
             printf '%s\n' "$_suite_failed" | sed -n '2,$p' | sed 's/^/  FAILED  /' ;;
-    *) echo "which test files failed cannot be read: ${_suite_failed#bad }" ;;
+    *) echo "which test files failed cannot be read: ${_suite_failed#bad } (the isolation rerun below decides whether the red stops the cut)" ;;
   esac
   # #2006: a cut runs the suite under the load the cut itself creates, so a
   # load-sensitive concurrency test can red a release for a reason unrelated to
