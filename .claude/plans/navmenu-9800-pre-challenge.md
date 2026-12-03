@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: navmenu-9800
-diff_hash: 9758255acf39182783e6b6a299c562f847d20de3c1076cef8867dbce24d17ac9
+diff_hash: 4aeb49da2f50c108f0a060cc1cb9eb2ef1d6964663cb3558495272492fd58848
 validation: passed (focused, per Splinter 2026-11-30: guards and focused tests, no whole-suite local run; CI runs the suite)
 subdir_audit: passed
-timestamp: 2026-12-03T14:54:16Z
-iterations: 6
+timestamp: 2026-12-03T16:26:14Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
-**Converged:** Yes (iteration 6 raised nothing new to act on)
-**Total findings:** 30 (1 BLOCKER, 9 WARNINGs, 1 CONVENTION, 19 NITs; one WARNING of the 9 was a duplicate reminder)
-**Fixed:** 23 | **Deferred:** 2 | **Asked (awaiting user):** 0 | **No change asked:** the rest
+**Iterations:** 8
+**Converged:** Yes (iteration 6 raised nothing new; after CI-found fixes the loop resumed, and iteration 8 raised only NITs)
+**Total findings:** 40 (1 BLOCKER, 10 WARNINGs, 1 CONVENTION, 28 NITs; one WARNING was a duplicate reminder), plus 2 CI-found synthetic BLOCKERs
+**Fixed:** 29 (and both CI-found) | **Deferred:** 2 | **Asked (awaiting user):** 0 | **No change asked:** the rest
 
 Validation: initial and final validation were focused, not `validation_log_run_or_skip`, per Splinter's 11-30
 ruling. Focused set at the final HEAD:
@@ -89,6 +89,29 @@ ruling. Focused set at the final HEAD:
 - [NIT] docs/browser-checks/mobile-shots.js:6 — long lines, cosmetic
 **Converged** — no new actionable findings.
 
+#### CI-found (between iterations 6 and 7, recorded as synthetic final-validation findings)
+- [BLOCKER] final-validation: tools/lib/browser-check-surface-gate.sh (#2518) matched the word "grid" in the new CSS comment against render-allagents-4812, render-phone-offline-718 and render-star-6719 --> FIXED (ebdce9c404: all three run on the branch and pass, 60/0, 20/20, 274/0; per-check trailers)
+- [BLOCKER] final-validation: browser-checks-indexed.test.js, the README must name the new check --> FIXED (5f2e5b30b7; all 28 test files reading docs/browser-checks pass, 348/348)
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 2 of the above (the control re-measure and the trailer wording, both from this loop)
+- [WARNING] docs/browser-checks/mobile-shots.js:134 — the narrow size was proven only in plan-only mode at HEAD --> FIXED (shots retaken end to end at b0d337502b: exit 0, 4 shots, 0 errors; recorded in the plan, fdd619791c)
+- [NIT] commit ebdce9c404 — trailer reason understates the hunk (justify-self: end also changed) --> DEFERRED: pushed commit; the substance holds (checks run and pass), rewording would need a force push
+- [NIT] render-navmenu-anchor-9800.js:197 — dead `m.header &&` and `!cw.length` guards --> FIXED (b0d337502b)
+- [NIT] render-navmenu-anchor-9800.js:229 — control's box() throws on a missing element --> FIXED (b0d337502b)
+- [NIT] navmenu-9800.md:48 — before/after widths differ --> FIXED (b0d337502b, explained)
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [NIT] render-navmenu-anchor-9800.js:55 — swallowed aria-expanded timeout with the list already open passes; harmless
+- [NIT] render-navmenu-anchor-9800.js:93 — no wait for #boot-cover under file://; the check passes in both engines
+- [NIT] web/index.html:1916 — the fallback is measured by hand, not by the check
+**Converged** — no new actionable findings (8-round cap reached at the same time).
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -104,6 +127,9 @@ ruling. Focused set at the final HEAD:
 | 9 | 5 | WARNING | render-navmenu-anchor-9800.js:103 | SELF | header rule never shown to fail | FIXED | 8074bf102a |
 | 10 | 5 | CONVENTION | navmenu-9800.md | SELF | plan drift | FIXED | 8074bf102a |
 | 11 | 5 | NIT | mobile-shots.js:4728 | BRANCH | spill refused at narrow | DEFERRED | harmless, noted in plan |
+| 13 | CI | BLOCKER | surface gate | BRANCH | 'grid' token in a comment | FIXED | ebdce9c404 |
+| 14 | CI | BLOCKER | README index | BRANCH | new check not in README | FIXED | 5f2e5b30b7 |
+| 15 | 7 | WARNING | mobile-shots.js:134 | BRANCH | narrow not run end to end at HEAD | FIXED | b0d337502b, fdd619791c |
 | 12 | 4 | NIT | render-navmenu-anchor-9800.js:6 | BRANCH | 0.8.43 numbers in comment | DEFERRED | control reproduces it |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
