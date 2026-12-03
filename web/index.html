@@ -59504,7 +59504,7 @@ document.getElementById('plus-devlist').addEventListener('click', async (e) => {
         ASK.said = everywhere && !got
           ? 'We could not read what happened. If it is still on the list above, remove it again; check your other computers too.'
           : everywhere && got.everywhere_asked !== true && got.timed_out !== true
-            ? (got.removed === false ? 'It was not on this computer\'s list.' : 'Removed here.') + ' Kosmos+ was not asked to take it off your other computers, so remove it on each of them too.' + (got.local_cutoff !== true && got.removed !== false ? ' ' + cut : '')
+            ? (got.removed === false ? 'It was not on this computer\'s list.' : got.signed_out === true ? 'Removed.' : 'Removed here.') + ' Kosmos+ was not asked to take it off your other computers, so remove it on each of them too.' + (got.local_cutoff !== true && got.removed !== false ? ' ' + cut : '')
             : removedWords(got);
       }
     } finally { ASK.removing = null; }

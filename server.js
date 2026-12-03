@@ -15347,14 +15347,16 @@ const server = http.createServer(async (req, res) => {
            header, falls back to the device id alone. Not atomic with the removal: a sign-in by this same browser that adds
            the id to its key between the read and the remove is not seen (a tunnel spawn long; accepted). A list that cannot be read when a key
            header is there refuses: here we cannot tell, and refusing only stops a removal. */
-        /* kosmos#9731 (review 1): an everywhere Remove from a remote session is checked the same way on EVERY computer: on
-           this one it would reach a cloud machine the session also uses, and lock the person out there. */
+        /* kosmos#9731 (review 1): an everywhere Remove from a remote session is checked the same way on EVERY computer, so
+           the browser making it cannot take itself off. Checked against THIS computer's lists only: another computer's
+           key for this browser can hold ids this one does not show (review 5), so the far side needs its own check
+           (relay follow-up in the plan). */
         const cloudHere = cloudMachine.isCloudMachine();
         /* kosmos#9731 (review 2): for a plain Remove a missing header changes nothing (an older tunnel). Every tunnel that
            offers Remove everywhere also names the session (#7285 came first), so an everywhere Remove from a remote
            session without the device header (or with a blank one, review 3) is one we cannot check, and is refused. */
         if (everywhere && id && isRemoteRequest(req) && !String(req.headers['x-kosmos-session-device'] || '').split(',').some((x) => x.trim())) {
-          sendJson(res, 409, { code: 'own_device_unknown', error: 'We could not check that this is not the browser you are using right now, so it is not removed from every computer. Use this computer\'s own screen, or update Kosmos on it.' });
+          sendJson(res, 409, { code: 'own_device_unknown', error: 'We could not tell which browser this is, so it is not removed from every computer. Remove it from every computer at this computer\'s own screen.' });
           return;
         }
         if ((verb === 'remove' || verb === 'deny') && id && isRemoteRequest(req) && (cloudHere || everywhere)) {

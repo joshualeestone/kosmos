@@ -161,7 +161,7 @@ async function open(browser, BASE, answer, listExtra) {
         if (all) await all.click();
         await page.waitForFunction(() => document.getElementById('plus-devmsg').textContent.trim().length > 0, null, { timeout: 5000 }).catch(() => {});
         const said = (await page.textContent('#plus-devmsg') || '').trim();
-        chk(/^Removed here\. Kosmos\+ was not asked to take it off your other computers, so remove it on each of them too\.$/.test(said), 'unasked: says Kosmos+ was not asked', JSON.stringify(said));
+        chk(/^Removed\. Kosmos\+ was not asked to take it off your other computers, so remove it on each of them too\.$/.test(said), 'unasked: says Kosmos+ was not asked (its sign-in did end: signed_out true)', JSON.stringify(said));
       } else if (key === 'everywhere') {
         chk(!!all && yesText === 'Remove here', 'everywhere: the confirm offers Remove here and Remove from every computer', JSON.stringify({ all: !!all, yesText }));
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'device-remove-9731-confirm.png') }); }
