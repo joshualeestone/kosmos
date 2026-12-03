@@ -320,6 +320,7 @@ function chk(ok, label, extra) {
       const tag = `[${theme} ${width}]`;
       /* #4771: at 390 the seventh tile adds a row, and even an empty list then runs past a 1000px window, where the
          bleed arm below cannot measure. A taller window keeps it measuring (the 390x844 phone run is separate). */
+      // NARROW_MOUSE (kosmos#9783): no touch on purpose, the mouse pass; the touch phone is the separate arm near the top of this file.
       const page = await browser.newPage({ viewport: { width, height: width < 500 ? 1200 : 1000 }, colorScheme: theme });
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
@@ -1060,6 +1061,7 @@ function chk(ok, label, extra) {
            started to stick when the view stopped clipping (the old frame's overflow: hidden made the view its scroll
            box). Measured in a short window, so the list is always longer than it and sticking is observable. */
         /* A short window makes the list longer than it whatever the fixture's size, so this cannot quietly skip. */
+        // NARROW_MOUSE (kosmos#9783): no touch on purpose, the mouse pass of the loop above; the touch phone is a separate arm.
         await page.setViewportSize({ width, height: 520 });
         const stick = await page.evaluate(() => { scrollTo(0, 0); const b = document.getElementById('tsk-bulk').getBoundingClientRect();
           return { tall: document.getElementById('tsk-groups').getBoundingClientRect().bottom > innerHeight, top: Math.round(b.top), bottom: Math.round(b.bottom), h: innerHeight }; });

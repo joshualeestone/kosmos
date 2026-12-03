@@ -23,6 +23,7 @@
  *     node docs/browser-checks/render-token-usage-2617.js http://127.0.0.1:PORT
  */
 const { chromium } = require('playwright');
+const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 const BASE = process.argv[2] || process.env.KOSMOS_URL || 'http://127.0.0.1:4399';
 const HEADED = process.env.HEADED !== '0';
 
@@ -250,6 +251,7 @@ function readUsage(page) {
     }
     // #2617 phone width: the fixed number columns used to leave a name a few pixels
     // and clip "% total" in both tables. Below 420px the share bar drops out.
+    const phoneTouchOff1 = await touchOn(p);   // kosmos#9783: a phone is narrow AND touch since #9608
     await p.setViewportSize({ width: 390, height: 1100 });
     const narrow = await p.evaluate(() => {
       const fit = (id) => { const el = document.getElementById(id); return el ? el.scrollWidth <= el.clientWidth + 1 : null; };
@@ -285,6 +287,7 @@ function readUsage(page) {
     });
     ok(sideBySide.cols === 2 && sideBySide.fits && sideBySide.barHidden === true,
       `beside the donut at half width the model table takes the narrow layout and fits (got ${JSON.stringify(sideBySide)})`);
+    await phoneTouchOff1();
     await p.setViewportSize({ width: 1280, height: 1100 });
     // the replaced elements are gone
     ok(v.noCards, 'the old full-number cards are removed (replaced by the approved design)');
@@ -376,9 +379,11 @@ function readUsage(page) {
     alignArms(await measureAlign(), 'desktop');
     // The phone width: the hero keeps its two tiles side by side; the stat tiles stack, one per row, so they have
     // nothing to be level with (the divider arm is desktop-only).
+    const phoneTouchOff2 = await touchOn(p);   // kosmos#9783: a phone is narrow AND touch since #9608
     await p.setViewportSize({ width: 390, height: 1100 });
     await p.waitForTimeout(300);
     alignArms(await measureAlign(), 'phone');
+    await phoneTouchOff2();
     await p.setViewportSize({ width: 1280, height: 1100 });
     await p.waitForTimeout(300);
     // #4242: the four class cards' headers. The name's own text is on ONE line, the tag starts below

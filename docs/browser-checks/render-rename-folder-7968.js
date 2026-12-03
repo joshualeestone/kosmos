@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 const shown = async (loc) => ((await loc.boundingBox()) ? loc.innerText() : '');
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -130,6 +131,7 @@ const PORT = freePort();
     await p.reload({ waitUntil: 'networkidle' });
     await pastFirstRun(p);
     await openSettings('Saved Start');
+    const phoneTouchOff = await touchOn(p);   // kosmos#9783: a phone is narrow AND touch since #9608
     await p.setViewportSize({ width: 390, height: 700 });   // a phone: the offer is furthest from Save here
     await p.fill('#pjs-name', 'Saved Other');
     await p.focus('#pjs-save');

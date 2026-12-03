@@ -36,6 +36,7 @@ const SANDBOXES = [SANDBOX, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGE
 const { chromium } = require('playwright');
 const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const fail = [];
 function chk(ok, label, extra) {
@@ -87,7 +88,7 @@ let ran = 0;
     for (const theme of ['light', 'dark']) {
       for (const width of [1400, 390]) {
         const tag = `[${theme} ${width}]`;
-        const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: theme });
+        const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
         const pageErrors = [];
         page.on('pageerror', (e) => pageErrors.push(String(e)));
         const reset = await page.request.put(URL + '/api/recommender-setting', { data: { on: false }, headers: { 'sec-fetch-site': 'same-origin' } });

@@ -36,6 +36,7 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
 const { chromium } = require('playwright');
 const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
+const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 /* A person on record, so the Your name field has something to show and a
    save has something to carry (the other two fields travel whole). Written
    into the sandboxed data root above, never the real one. */
@@ -271,6 +272,7 @@ function chk(ok, label, extra) {
          right edge brings it into view. Fields are 16px (iOS zooms the page for smaller) and the
          controls are 44px to tap. The pill count is asserted first so "one row" cannot pass on
          a nav that lost its pills. */
+      const phoneTouchOff1 = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
       await page.setViewportSize({ width: 375, height: 667 });
       await page.click('#s-nav button[data-go="you"]');
       await page.waitForTimeout(300);
@@ -505,9 +507,11 @@ function chk(ok, label, extra) {
       const viaShow = await centred('policy');
       chk(viaShow.on && viaShow.scrollLeft > 0 && Math.abs(viaShow.off) <= 3,
         `[${theme}] at 375px a section chosen while Settings was hidden is centred when Settings shows`, JSON.stringify(viaShow));
+      await phoneTouchOff1();
       await page.setViewportSize({ width: 1400, height: 950 });
       await page.waitForTimeout(300);
       await page.evaluate(() => { document.getElementById('s-nav').scrollLeft = 0; settingsGo('automation', { focus: false }); });
+      const phoneTouchOff2 = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
       await page.setViewportSize({ width: 375, height: 667 });
       await page.waitForTimeout(500);
       const viaResize = await centred('automation');

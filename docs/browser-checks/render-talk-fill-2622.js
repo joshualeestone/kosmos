@@ -279,6 +279,7 @@ async function measure(page) {
     // scrolls and the box is its own window-tall block; the header is not sticky in this view.
     // Control for A2b/A2d/A2e: with a window-tall PANEL (the #2622 fill) the box got the sliver left
     // under the nav: at 500x900, box 775-842 and composer 874-928, below the box and the window. ---
+    // NARROW_MOUSE (kosmos#9783): no touch on purpose, the 56rem narrow layout; with touch the phone Talk block replaces it.
     await page.setViewportSize({ width: 500, height: 900 });
     await page.waitForTimeout(200);
     const narrowAt = (where) => page.evaluate((w) => {

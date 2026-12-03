@@ -42,6 +42,7 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 const projects = require('../../engine/projects');
 const tasks = require('../../engine/tasks');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const fail = [];
 function chk(ok, label, extra) {
@@ -74,7 +75,7 @@ function chk(ok, label, extra) {
       tasks.create(p.id, { sentence: 'Pack the boxes', who: 'ada' });          // 4: open, the page a person moves to mid-Save
       // 5: open, an unsaved choice on another task's page; round 6: a long sentence, so the phone's no-sideways-scroll arm can fail
       tasks.create(p.id, { sentence: 'Send the invoice to the supplier with the signed delivery note and the corrected quantities', who: 'ada' });
-      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme });
+      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
       await page.goto(URL, { waitUntil: 'networkidle' });

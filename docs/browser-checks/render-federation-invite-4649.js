@@ -159,6 +159,7 @@
 
 const nodePath = require('node:path');
 const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 let playwright;
 try { playwright = require('playwright'); }
@@ -351,7 +352,7 @@ const closeAll = (page) => page.evaluate(() => {
     process.exit(1);
   }
   const newPage = async (width, fed, platform) => {
-    const ctx = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: 'UTC', locale: 'en-US' });
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, ...(width <= 640 ? PHONE : {}), timezoneId: 'UTC', locale: 'en-US' });
     await ctx.addInitScript(() => { try { localStorage.setItem('kosmos.switcherTipSeen', '1'); } catch {} });   // #6403: the switcher's one-time tip is not this check's subject
     // C5: a page that believes it runs on another platform (MSG_MENU_MAC is read once, at load).
     if (platform) await ctx.addInitScript((p) => { Object.defineProperty(navigator, 'platform', { configurable: true, get: () => p }); }, platform);

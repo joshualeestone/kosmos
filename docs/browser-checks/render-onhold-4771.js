@@ -42,6 +42,7 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 const projects = require('../../engine/projects');
 const tasks = require('../../engine/tasks');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const fail = [];
 function chk(ok, label, extra) {
@@ -113,7 +114,7 @@ function chk(ok, label, extra) {
   try {
     for (const [theme, width] of [['light', 1400], ['dark', 390]]) {
       const tag = `[${theme} ${width}]`;
-      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme });
+      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
       await page.goto(URL, { waitUntil: 'networkidle' });

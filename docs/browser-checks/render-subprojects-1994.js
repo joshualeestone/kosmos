@@ -610,6 +610,7 @@ const FIT_DIALOG_PICKER = (which) => {
   // The Mac app renders in WebKit, so WebKit is not optional here (as render-computers-4648): a launch failure is a failure.
   try { wk = await webkit.launch({ headless: process.env.HEADED === '0' }); } catch (e) { problems.push('[webkit] #3029 could not launch WebKit, so the long-chain fit is NOT CHECKED: ' + String(e.message || e).split('\n')[0]); }
   if (wk) {
+    // NARROW_MOUSE (kosmos#9783): no touch on purpose, WebKit as the Mac app engine, a narrow app window.
     const wp = await wk.newPage({ viewport: { width: 390, height: 844 } });
     await wp.goto(PAGE);
     await wp.waitForFunction(() => typeof tskPaint === 'function');
@@ -618,6 +619,7 @@ const FIT_DIALOG_PICKER = (which) => {
     // The three dialog pickers carry the same long options; measured inside the window today, guarded so a CSS change cannot undo it.
     for (const which of ['create', 'settings', 'newtask']) {
       // A fresh page per picker, so one picker's overflow can never be blamed on the next.
+      // NARROW_MOUSE (kosmos#9783): no touch on purpose, WebKit as the Mac app engine, a narrow app window.
       const dp = await wk.newPage({ viewport: { width: 390, height: 844 } });
       await dp.goto(PAGE);
       await dp.waitForFunction(() => typeof openAddProject === 'function');

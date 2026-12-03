@@ -47,6 +47,7 @@
  */
 
 const { chromium } = require('playwright');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const BASE = process.argv[2] || process.env.KOSMOS_URL || 'http://127.0.0.1:17461';
 const READY = '**/api/community/ready';
@@ -200,7 +201,7 @@ async function run() {
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
   /* A fixed zone that is not UTC, and a fixed locale: the TIME arm asserts an hour, and on a runner in UTC a page that
      wrote UTC would otherwise look right. */
-  const page = (viewport = { width: 1400, height: 1000 }) => browser.newPage({ viewport, timezoneId: ZONE, locale: 'en-US' });
+  const page = (viewport = { width: 1400, height: 1000 }) => browser.newPage({ viewport, timezoneId: ZONE, locale: 'en-US', ...(viewport.width <= 640 ? PHONE : {}) });
   try {
     // ROWS (the control)
     const p1 = await page();

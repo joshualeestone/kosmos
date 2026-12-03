@@ -9,6 +9,7 @@
  */
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
 
@@ -27,7 +28,7 @@ const NOTICE = {
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
   try {
     for (const width of [1280, 390]) {
-      const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: 'light' });
+      const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: 'light', ...(width <= 640 ? PHONE : {}) });
       const errs = [];
       page.on('pageerror', (e) => errs.push('pageerror ' + e.message));
       await page.addInitScript((notice) => {

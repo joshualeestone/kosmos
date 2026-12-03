@@ -43,6 +43,7 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 const projects = require('../../engine/projects');
 const tasks = require('../../engine/tasks');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const SHOTS = process.argv[2] || null;
 const fail = [];
@@ -73,7 +74,7 @@ function chk(ok, label, extra) {
       // Fresh tasks for each pass, so every pass edits the same starting words.
       const a = tasks.create(proj.id, { sentence: 'Write the notes', detail: 'For the 0.8.10 release.', who: 'ada', made }).number;
       const b = tasks.create(proj.id, { sentence: 'Another task', who: 'ada', made }).number;
-      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme });
+      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
       const posts = [];

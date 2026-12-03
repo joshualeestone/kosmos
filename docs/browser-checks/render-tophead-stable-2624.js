@@ -36,6 +36,7 @@
  */
 
 const nodePath = require('node:path');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 let chromium;
 try { ({ chromium } = require('playwright')); }
@@ -198,7 +199,7 @@ async function measure(page, view, notice, name) {
   // The same for an agent's Talk section (its own #conn gap, rule scoped to the talk view) at 1440 and on a phone,
   // and the phone tab view: with a notice the line is below the stack; with none it keeps the gap it had.
   for (const [width, talk] of [[1440, true], [390, true], [390, false]]) {
-    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    const page = await browser.newPage({ viewport: { width, height: 844 }, ...(width <= 640 ? PHONE : {}) });
     await page.goto('file://' + PAGE);
     const where = `${width}px ${talk ? 'agent Talk view' : 'tab view'}`;
     const read = async (notice) => {

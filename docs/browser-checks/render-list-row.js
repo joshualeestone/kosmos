@@ -20,6 +20,7 @@
  * ⚠️ HEADED by default. `HEADED=0` on a machine with no console session.
  */
 const { chromium } = require('playwright');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 (async () => {
   const URL = process.env.KOSMOS_URL || 'http://127.0.0.1:17431';
   const b = await chromium.launch({ headless: process.env.HEADED === '0' });
@@ -140,7 +141,7 @@ const { chromium } = require('playwright');
      at 390 and 360, the two widths the card names. At least one row of each
      kind is required, so neither loop can pass by having nothing to measure. */
   for (const width of [390, 360]) {
-    const ph = await b.newPage({ viewport: { width, height: 844 }, colorScheme: 'light' });
+    const ph = await b.newPage({ viewport: { width, height: 844 }, colorScheme: 'light', ...PHONE });
     await ph.goto(URL, { waitUntil: 'networkidle' });
     if (!(await ph.$('#firstrun[hidden]'))) { await ph.keyboard.press('Escape'); await ph.waitForTimeout(400); }
     await ph.waitForSelector('[data-scope="agents"] .vt[data-layout="list"]', { state: 'visible', timeout: 15000 });

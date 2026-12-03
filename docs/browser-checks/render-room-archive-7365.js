@@ -25,6 +25,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const REPO = path.resolve(__dirname, '..', '..');
 const freePort = () => Number(require('node:child_process').execFileSync(process.execPath, ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})"], { encoding: 'utf8' }));
@@ -340,6 +341,7 @@ function findUnder(dir, name) {
     // to its floor), and in a room of more than one page the thread's LAST row carries it, reached by scrolling to the end.
     // Not the top: there it sat in the load-earlier zone and pushed itself away (measured in review), and a check that
     // scrolled to the start first could not see that. So nothing here scrolls to the start.
+    const phoneTouchOff = await touchOn(p);   // kosmos#9783: a phone is narrow AND touch since #9608
     await p.setViewportSize({ width: 390, height: 844 });
     await p.waitForTimeout(400);
     await p.evaluate(() => { const b = document.getElementById('pj-room'); b.scrollTop = b.scrollHeight; });
@@ -397,6 +399,7 @@ function findUnder(dir, name) {
     chk(archAsk === 0, 'at 390px the archive view has no Archive older messages in its thread', String(archAsk));
     // Archive pressed from inside the archive view: the archive closes and the live room is painted, never left unlabelled.
     // A computer's header link, since a phone offers none inside the archive.
+    await phoneTouchOff();
     await p.setViewportSize({ width: 1280, height: 800 });
     await p.waitForTimeout(400);
     const insideSaid = await archiveWith('week', /^Nothing more in this room was old enough to archive/);

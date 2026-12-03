@@ -42,6 +42,7 @@ try { ({ chromium } = require('playwright')); }
 catch { console.log('render-typed-allow-6590: playwright not on NODE_PATH - SKIPPED, not passed.'); process.exit(0); }
 const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const SHOTS = process.argv[2] || null;
 const fail = [];
@@ -60,7 +61,7 @@ const TWO = { v2: true, count: 2, ctAlarm: false, ctFinding: null, waiting: [
 ] };
 
 async function open(browser, waitingAnswer, opts = {}) {
-  const page = await browser.newPage({ viewport: opts.phone ? { width: 390, height: 844 } : { width: 1400, height: 950 }, colorScheme: opts.dark ? 'dark' : 'light' });
+  const page = await browser.newPage({ viewport: opts.phone ? { width: 390, height: 844 } : { width: 1400, height: 950 }, colorScheme: opts.dark ? 'dark' : 'light', ...(opts.phone ? PHONE : {}) });
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   const posts = [];

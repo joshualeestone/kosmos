@@ -97,6 +97,7 @@ const look = (page) => page.evaluate(() => {
   try {
     const errs = [];
     const open = async (url, { bridge = true, width = 1280, init = null } = {}) => {
+      // NARROW_MOUSE (kosmos#9783): no touch on purpose, the Mac app first screen in a narrow window; an app window is not a phone.
       const ctx = await browser.newContext({ viewport: { width, height: 800 } });
       if (bridge) await ctx.addInitScript(BRIDGE);
       if (init) await ctx.addInitScript(init);
