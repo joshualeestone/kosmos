@@ -132,12 +132,18 @@ object SignIn {
      * The verify body, with the proof. The email goes exactly as signed: the coordinator checks the proof over
      * the email as sent, before it normalises it.
      */
-    fun verifyBody(email: String, code: String, deviceName: String, key: DeviceKey): Map<String, Any> {
+    /**
+     * [terms]: kosmos#9727, the version agreed on the app's own screen, only for a first company sign-in that makes
+     * the account (Kosmos+ spends the company's pass only once the terms are agreed).
+     */
+    fun verifyBody(email: String, code: String, deviceName: String, key: DeviceKey, terms: String? = null): Map<String, Any> {
         val sig = key.sign(proofMessage(email = email, code = code, deviceID = key.id))
-        return mapOf(
+        val body = mutableMapOf<String, Any>(
             "email" to email, "device_id" to key.id, "device_name" to deviceName, "code" to code,
             "device_key" to base64url(key.spki), "device_sig" to base64url(sig)
         )
+        if (terms != null) body["accepted_terms"] = terms
+        return body
     }
 
     fun secondBody(challenge: String, code: String): Map<String, Any> =

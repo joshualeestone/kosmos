@@ -31,8 +31,9 @@ class SignInHttp(
         post(SignIn.startPath, SignIn.startBody(email = email, deviceID = key().id, deviceName = deviceName))
     }
 
-    fun verify(email: String, code: String): Reply = guarded {
-        post(SignIn.verifyPath, SignIn.verifyBody(email = email, code = code, deviceName = deviceName, key = key()))
+    /** [code] is the emailed code, or a company's pass; [terms] the version agreed for a first company sign-in. */
+    fun verify(email: String, code: String, terms: String? = null): Reply = guarded {
+        post(SignIn.verifyPath, SignIn.verifyBody(email = email, code = code, deviceName = deviceName, key = key(), terms = terms))
     }
 
     /** POST /v1/setup-email: the setup steps for the computer, emailed to [email]. Nothing is created on the phone. */
