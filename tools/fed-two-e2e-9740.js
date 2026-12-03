@@ -57,7 +57,7 @@
  *      reports FAIL for a string never posted.
  *   8. A removes B: the Members list shows removed; B posts at once, A posts once A's room key has
  *      rotated (#9765), and neither crosses (watched, each post shown to have left, the relay running
- *      and A seated, both rooms readable); the spent code is refused. #5404 (B is not
+ *      and both seated, both rooms readable); the spent code is refused. #5404 (B is not
  *      told its post was refused) is a known gap and not asserted.
  *   9. A makes a second invite and withdraws it: the Members list shows withdrawn, and the code
  *      is refused as not found.
@@ -711,7 +711,9 @@ async function main() {
   // Each post left its board: a 200 that is not could_not, and no stayed or held note after it (the federation signal;
   // delivery.state is about the board's own agent pane). Without this an absence below could be a post that never left,
   // so a red here means the remove could not be tested this run (for example A's seat no longer connected: "nobody else is
-  // in this shared project now"), not that the remove failed; the note it shows says which.
+  // in this shared project now"), not that the remove failed; the note it shows says which. B's half depends on today's
+  // relay keeping a removed guest's seat until its room ticket lapses (kosmos-relay serve.rs fed_ticket_left): a relay
+  // that cut the seat at once would make B's post stay on B here, and this check would then have to change.
   const leftNote = async (b, id, t) => (await linesAfter(b, id, t) || []).find((l) => ANY_STAYED.test(l) || /is held on this computer:/i.test(l)) || null;
   for (const [b, id, t, p] of [[A, pidA, aAfter, pa], [B, pidB, bAfter, pb]]) {
     const note = await leftNote(b, id, t);
@@ -730,10 +732,13 @@ async function main() {
   }, ABSENCE_MS);
   chk(!bLeak, 'step 8: after the remove, B\'s post does not reach A (watched ' + ABSENCE_MS / 1000 + ' s)');
   chk(!aLeak, 'step 8: after the rotation, A\'s post does not reach B (watched ' + ABSENCE_MS / 1000 + ' s)');
-  // So the absence is not a dead relay: at the end of the watch the relay runs and A holds a live seat in the room (the
-  // log parser nets connects and disconnects, so a reconnect in between reads the same).
-  chk(alive(REL.proc.child.pid) && relayMembers().some((x) => x.room === seats.room && x.member === seatA),
-    'step 8 control: at the end of that watch the relay runs and A holds a live seat in the room', relayMembers().map((x) => x.room.slice(0, 8) + ' ' + x.member).join(', '));
+  // So the absence is not a dead relay or a gone receiver: at the end of the watch the relay runs and both A's seat and
+  // B's guest seat from step 7 are live in the room (the log parser nets connects and disconnects, so a reconnect in
+  // between reads the same). Without B's seat, A's post could not reach B whatever the key did.
+  const seatB = seats.members.find((m) => m !== seatA) || null;
+  const liveNow = relayMembers().filter((x) => x.room === seats.room).map((x) => x.member);
+  chk(alive(REL.proc.child.pid) && liveNow.includes(seatA) && !!seatB && liveNow.includes(seatB),
+    'step 8 control: at the end of that watch the relay runs and both A and B hold live seats in the room', relayMembers().map((x) => x.room.slice(0, 8) + ' ' + x.member).join(', '));
   chk((await roomText(A, pidA)).includes(aAfter) && (await roomText(B, pidB)).includes(bAfter),
     'step 8 control: both rooms were readable at the end of that watch (each holds its own post)');
   TYPED_WATCH.push({ board: A, text: bAfter, expect: false }, { board: B, text: aAfter, expect: false });
@@ -761,7 +766,8 @@ async function main() {
   for (const w of TYPED_WATCH) {
     if (!w.text) continue;
     const has = fedproofReadLog(w.board.typed).includes(w.text);
-    chk(has === w.expect, 'end: ' + w.board.letter + '\'s typed.log ' + (w.expect ? 'still holds its own post (control)' : 'still does NOT hold the federated ' + w.text.split('-' + RUN)[0]));
+    const what = w.text.replace('-' + RUN, '');
+    chk(has === w.expect, 'end: ' + w.board.letter + '\'s typed.log ' + (w.expect ? 'still holds its own post ' + what + ' (control)' : 'still does NOT hold the federated ' + what));
   }
 }
 
