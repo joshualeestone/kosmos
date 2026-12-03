@@ -45,6 +45,12 @@ real request on the mini at 08:08). Four things made it look failed.
 - A clock stepped back a few minutes does not turn a just-confirmed row grey.
 - Review 3: after a check that could not confirm, the grey row's tooltip and `kosmos accounts` say that first
   (`lastCheckUnconfirmedAt`); the record is written by rename, so a list read never finds it half written.
+- Review 4: a days-old row whose check just failed carries the note too; the note is never dated before the yes
+  it doubts; first run calls Gemini ready only for a row Kosmos has seen answer (green), and no hint or first-run
+  row counts a row whose last check failed; Check now repaints in place (no placeholder over the whole list).
+- Known and left: pressing Remove while a Check now is out can bring the row back if the check then says yes; a
+  page left open keeps the "confirmed N ago" words it was painted with until its next repaint (Muse's row is the
+  same); Make a Gemini agent leaves Gemini as the remembered provider for the next new agent.
 - Deferred: the phone's New agent picker always shows its "If Antigravity is not signed in yet" hint (it is worded
   as a condition, and the phone does not read the account list there); the Windows check lists models rather than
   sending a prompt, so "one short request" overstates its cost there (Windows Antigravity is behind its own switch).
