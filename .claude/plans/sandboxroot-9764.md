@@ -111,6 +111,16 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
   still there; the "once per prune" comment narrowed. NOT CHANGED: a shim reading the roots file during its atomic
   replace can stop that agent (same class as the pointer read); DATA equal to the product's own LOCALAPPDATA root.
 
+## Review 7 (sonnet, whole branch): 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 3 NITs
+- W1 FIXED: the start-time refresh wrote the file beside an OLD shim that never reads it. It now also replaces a
+  shim that predates the file (one that does not name it); a shim that already knows it is left alone, so an older
+  build never replaces a newer build's shim.
+- W2 FIXED: a board without its own data folder removes a roots file left beside its shim at start.
+- W3 FIXED: the refresh returns what it did, and the board logs a failure.
+- CONVENTION FIXED: comments now say a person's own AGENT_WORKFORCE_DATA gets the file too.
+- NITs NOT CHANGED: a live agent with neither profile nor own folder (no normal route found, named in premise 3);
+  the timer wiring untested (named); a root lineDataRoot refuses is carried by the file alone.
+
 ## Not tested here
 - On Windows: a sandbox started with AGENT_WORKFORCE_HOME gives its agents that home too, so a default-account agent
   needs its login under the sandbox home (as the board already assumes).

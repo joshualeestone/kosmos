@@ -33280,10 +33280,13 @@ if (require.main === module) {
       } catch { /* the next hour tries again */ }
     };
     setTimeout(pruneSessions, 60 * 1000).unref();
-    /* kosmos#9764 review 6: a sandboxed board names its folders beside its own anchor's shim at start, so the tasks it
-       registered before that file existed reach the sandbox at their next logon. The product has no own data folder,
-       so this does nothing for it. */
-    try { require('./engine/win32anchor').refreshSandboxRoots(); } catch { /* the next create writes it */ }
+    /* kosmos#9764: the board keeps its own anchor's roots file right at start (win32anchor.refreshSandboxRoots): a
+       board with its own data folder names it beside the shim, so tasks registered before the file reach it at their
+       next logon; a board without one removes a leftover file. A failure is logged; the next create tries again. */
+    try {
+      const r = require('./engine/win32anchor').refreshSandboxRoots();
+      if (r.done === 'failed') process.stdout.write('[kosmos] could not refresh the folder names beside the agents\' startup file: ' + r.because + '\n');
+    } catch { /* the next create writes it */ }
     setInterval(pruneSessions, 60 * 60 * 1000).unref();
   } else {
     /* #3633: the Mac half of the agents' own browser. On a Mac the install also
