@@ -5,7 +5,9 @@ import CryptoKit
 // app's own request bodies and its own reading of each answer (SignInLogic.swift), and no simulator. It proves what the
 // UI tests on sample data cannot: that the server accepts what this app sends and that this app understands what comes
 // back. It does not prove the screens. The requests are sent as SignInClient.post sends them (that file needs UIKit).
-// A TEST account only. Nothing secret is printed: no code, no token, no key.
+// A TEST account only. No code, token or key is printed. A refusal's own sentence from the server is (one line, capped).
+// One difference from the app that the server could see: the User-Agent is this Mac program's, not the iOS app's.
+setvbuf(stdout, nil, _IOLBF, 0)   // each line as it happens, also into a pipe: the wait for the email is minutes
 func env(_ k: String) -> String { ProcessInfo.processInfo.environment[k] ?? "" }
 func step(_ s: String) { print("signin-live: " + s) }
 func fail(_ s: String) -> Never { print("FAIL  signin-live: " + s); exit(1) }
@@ -34,16 +36,20 @@ func post(_ path: String, _ body: [String: Any]) async -> (Int, Any?) {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     guard let sent = try? JSONSerialization.data(withJSONObject: body) else { fail("the request to \(path) could not be written") }
     request.httpBody = sent
-    guard let (data, response) = try? await http.data(for: request), let answer = response as? HTTPURLResponse else { fail("no answer from \(path)") }
+    guard let (data, response) = try? await http.data(for: request), let answer = response as? HTTPURLResponse else { fail("no answer from \(path): the server could not be reached, or it sent a redirect (which the app also refuses)") }
     return (answer.statusCode, try? JSONSerialization.jsonObject(with: data))
 }
 
-func run(_ cmd: String, _ args: [String]) -> (Int32, String) {
+// The fetcher has its own time limit; this one is for a fetcher that hangs past it. 124 is "stopped here".
+func run(_ cmd: String, _ args: [String], limit: TimeInterval) -> (Int32, String) {
     let p = Process(); p.executableURL = URL(fileURLWithPath: cmd); p.arguments = args
     let out = Pipe(); p.standardOutput = out; p.standardError = FileHandle.nullDevice
     do { try p.run() } catch { return (127, "") }
-    let data = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
-    return (p.terminationStatus, String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+    var stopped = false
+    let watchdog = DispatchWorkItem { stopped = true; p.terminate() }
+    DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: watchdog)
+    let data = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit(); watchdog.cancel()
+    return (stopped ? 124 : p.terminationStatus, String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
 }
 
 // RFC 6238, SHA1, 6 digits, 30 s: the standard Kosmos+ authenticator. The secret is read from a 0600 file.
@@ -76,8 +82,9 @@ if SignIn.companySignInRequired(json: j1) { fail("start says a company sign-in i
 step("   start answered \(s1); a code is on its way")
 
 // Read with the app's own SignIn.code, as a person's typing is.
-let (rc, fetched) = run(codeCmd, ["code", email, anchor, "180"])
-guard rc == 0, let code = SignIn.code(fetched) else { fail("the emailed code did not arrive within 3 minutes (fetcher exit \(rc)); this is the fetcher or the email, not the app") }
+let (rc, fetched) = run(codeCmd, ["code", email, anchor, "180"], limit: 200)
+guard rc == 0 else { fail("the emailed code did not arrive within 3 minutes (fetcher exit \(rc)); this is the fetcher or the email, not the app") }
+guard let code = SignIn.code(fetched) else { fail("the fetcher answered, but not with six digits; this is the fetcher, not the app") }
 step("2. the emailed code arrived (6 digits, not shown)")
 
 step("3. verify: the code, signed with this run's device key")
@@ -136,16 +143,18 @@ me.setValue("Bearer " + session.token, forHTTPHeaderField: "Authorization")
 guard let (data, response) = try? await http.data(for: me), let got = response as? HTTPURLResponse else { fail("no answer from \(SignIn.mePath)") }
 let json = try? JSONSerialization.jsonObject(with: data)
 let who = SignIn.accountEmail(status: got.statusCode, json: json)
-guard who?.lowercased() == email.lowercased() else { fail("the session's account is not the one that signed in (status \(got.statusCode))") }
+guard who?.lowercased() == email.lowercased() else { fail("the session's account address differs from the one typed, or was not given (status \(got.statusCode))") }
 let allow = SignIn.allowRead(status: got.statusCode, json: json)
 var allowWords = "unknown"
 if case .status(let d, _, let has) = allow { allowWords = "device \(d.rawValue), a computer connected: \(has)" } else if case .ended = allow { allowWords = "ended" }
 step("   the account is the one that signed in; the app reads the Allow as: \(allowWords)")
 
-// Control: the same question with a token of the same shape that is not the session (its last character changed) must
+// Control: the same question with a token of the same shape that is not the session (its first character changed) must
 // be refused, so the answer above means something.
-let last = session.token.last!
-let wrong = String(session.token.dropLast()) + (last == "A" ? "B" : "A")
+// The FIRST character is the one changed: in base64 the last can carry bits a lenient decoder ignores.
+let first = session.token.first!
+let wrong = (first == "A" ? "B" : "A") + String(session.token.dropFirst())
+guard wrong != session.token else { fail("control: could not make a different token") }
 var bad = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))
 bad.setValue("Bearer " + wrong, forHTTPHeaderField: "Authorization")
 guard let (_, r2) = try? await http.data(for: bad), let badGot = r2 as? HTTPURLResponse else { fail("no answer to the control") }
