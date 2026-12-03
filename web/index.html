@@ -59051,10 +59051,11 @@ function paintAsk() {
     const deskBrowser = /^(Mac|Windows PC|Chromebook|Linux computer) \u00b7 (Edge|Opera|Firefox|Samsung Internet|Chrome|Safari)$/.exec(String(d.name || ''));
     /* kosmos#9731 (option 1, Josh 12-02 16:53): a phone or browser whose sign-in finished with the email code and the
        account's texted code asks once, with no code to check by eye. That eye check was the only check of a phone's
-       code at this computer (a phone's code never reaches the tunnel); the Allow still sends shown_code, which only the
-       remote-Allow stale-sheet guard reads (server.js remoteAllowCheck). Never a computer's row of any kind
-       (askComputerRow: joining, a former computer, a cloud machine), a code check, or a row with a wait line. */
-    const oneTap = d.phone_confirmed === true && !askComputerRow(d) && !d.recheck && !waitLine;
+       code (the tunnel is not given a phone's code); the Allow still sends shown_code, which the board compares with the
+       row only in the remote-Allow stale-sheet guard (server.js remoteAllowCheck), so the row must carry its code.
+       Never a computer's row of any kind (askComputerRow: joining, a former computer, a cloud machine), a code check,
+       or a row with a wait line. */
+    const oneTap = d.phone_confirmed === true && !!d.code && !askComputerRow(d) && !d.recheck && !waitLine;
     /* Review 1: fixed words, never the device's own name, in the sentence that vouches for it. */
     const tapKind = d.name === 'iPhone' ? 'iPhone' : deskBrowser ? 'browser' : 'device';
     /* #6404: for a computer the person TYPES the code shown on it; this computer's own code is not shown, so Allow
@@ -59075,6 +59076,8 @@ function paintAsk() {
     /* The tunnel's pairing refusals, worded (never the raw tag). While the wait line shows it already says what is
        happening, so an earlier refusal is not repeated beside it (review 1). */
     const errWords = !(e && e.state === 'error') || waitLine || staleTag ? ''
+      // kosmos#9731 (review 2): a one-tap card shows no code, so no refusal about a code is worded in code terms.
+      : oneTap && /^code_/.test(String(e.because)) ? 'This request changed. Look at it again, then press Allow if it is yours.'
       : e.because === 'code_short' ? 'Type the six digits shown on ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
       : e.because === 'code_typed' ? 'That is not the code ' + name + ' shows. Check it on ' + name + ' and type it again.'
       : e.because === 'code_new' ? name + ' has a new code. Type the new one from ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
