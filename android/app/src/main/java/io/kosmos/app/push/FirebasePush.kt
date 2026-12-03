@@ -1,0 +1,85 @@
+package io.kosmos.app.push
+
+import android.content.Context
+import android.util.Log
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.messaging.FirebaseMessaging
+import io.kosmos.app.BuildConfig
+import io.kosmos.app.R
+import io.kosmos.app.signin.KeystoreSessionStore
+import java.util.concurrent.Executors
+
+/**
+ * kosmos#8046 native push: starts FCM only when the build carries a Firebase app's settings. They come from
+ * google-services.json at build time (app/build.gradle reads KOSMOS_FIREBASE_CONFIG), not from the google-services
+ * Gradle plugin, so a build without the file still builds and simply has no push. Auto-init is off in the manifest,
+ * so nothing reaches Firebase until [start] runs.
+ */
+object FirebasePush {
+    private const val TAG = "KosmosPush"
+    private val io = Executors.newSingleThreadExecutor()
+
+    /** The settings, or null when any is missing: a partial set would register tokens nobody can send to. */
+    fun options(
+        appId: String = BuildConfig.FIREBASE_APP_ID,
+        apiKey: String = BuildConfig.FIREBASE_API_KEY,
+        projectId: String = BuildConfig.FIREBASE_PROJECT_ID,
+        senderId: String = BuildConfig.FIREBASE_SENDER_ID,
+    ): FirebaseOptions? {
+        if (listOf(appId, apiKey, projectId, senderId).any { it.isBlank() }) return null
+        return FirebaseOptions.Builder()
+            .setApplicationId(appId)
+            .setApiKey(apiKey)
+            .setProjectId(projectId)
+            .setGcmSenderId(senderId)
+            .build()
+    }
+
+    fun configured(): Boolean = options() != null
+
+    private fun app(context: Context): FirebaseApp? {
+        val opts = options() ?: return null
+        return FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context.applicationContext, opts)
+    }
+
+    fun registrar(context: Context): PushRegistrar =
+        PushRegistrar("https://" + context.getString(R.string.hostName), context.packageName)
+
+    /** After sign-in, and at each launch with a session: get the token and register it. Quiet when not configured. */
+    fun start(context: Context) {
+        if (app(context) == null) {
+            Log.i(TAG, "push is off in this build (no Firebase settings)")
+            return
+        }
+        val ctx = context.applicationContext
+        runCatching {
+            FirebaseMessaging.getInstance().isAutoInitEnabled = true
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token -> registerAsync(ctx, token) }
+        }.onFailure { Log.w(TAG, "could not start FCM", it) }
+    }
+
+    /** Register [token] with the current session, off the main thread. */
+    fun registerAsync(context: Context, token: String) {
+        val ctx = context.applicationContext
+        io.execute {
+            val session = runCatching { KeystoreSessionStore(ctx).load() }.getOrNull()
+            val outcome = registrar(ctx).register(session, token)
+            Log.i(TAG, "token registration: ${outcome ?: "not sent"}")
+        }
+    }
+
+    /** At sign-out, before the session is forgotten: unregister, then delete the token so it is never reused. */
+    fun stop(context: Context, session: String?) {
+        app(context) ?: return
+        val ctx = context.applicationContext
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                io.execute {
+                    registrar(ctx).unregister(session, token)
+                    runCatching { FirebaseMessaging.getInstance().deleteToken() }
+                }
+            }
+        }
+    }
+}

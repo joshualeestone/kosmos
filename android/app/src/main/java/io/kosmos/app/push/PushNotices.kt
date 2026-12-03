@@ -1,0 +1,64 @@
+package io.kosmos.app.push
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import io.kosmos.app.MainActivity
+import io.kosmos.app.R
+
+/**
+ * kosmos#8046 native push: shows a coordinator notice as the app's own notification, with the Kosmos small icon and a
+ * tap that opens the app (not Chrome, the two faults #4140 measured on the TWA path). The tap carries the push's raw
+ * address and session; MainActivity checks them again with [PushLogic.boardUrl] before it opens anything.
+ */
+object PushNotices {
+    const val CHANNEL_ID = "kosmos-notices"
+    const val EXTRA_ADDRESS = "io.kosmos.app.push.ADDRESS"
+    const val EXTRA_SESSION = "io.kosmos.app.push.SESSION"
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, context.getString(R.string.pushChannelName), NotificationManager.IMPORTANCE_HIGH),
+        )
+    }
+
+    /** The intent a tap starts: MainActivity, brought forward, with the push's address and session. */
+    fun tapIntent(context: Context, notice: PushLogic.Notice): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            notice.address?.let { putExtra(EXTRA_ADDRESS, it) }
+            notice.session?.let { putExtra(EXTRA_SESSION, it) }
+        }
+
+    /** A stable id per coordinator event, so a repeat of the same event replaces its notification. */
+    fun notificationId(notice: PushLogic.Notice): Int = (notice.id ?: (notice.title + notice.body)).hashCode()
+
+    /** Post [notice]. False when notifications are off for the app (Android 13+ permission or the person's setting). */
+    fun show(context: Context, notice: PushLogic.Notice): Boolean {
+        val nmc = NotificationManagerCompat.from(context)
+        if (!nmc.areNotificationsEnabled()) return false
+        ensureChannel(context)
+        val id = notificationId(notice)
+        val tap = PendingIntent.getActivity(
+            context, id, tapIntent(context, notice),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(notice.title)
+            .apply { notice.body?.let { setContentText(it).setStyle(NotificationCompat.BigTextStyle().bigText(it)) } }
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(tap)
+            .build()
+        return runCatching { nmc.notify(id, n) }.isSuccess
+    }
+}
