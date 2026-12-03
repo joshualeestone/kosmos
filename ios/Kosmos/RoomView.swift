@@ -356,7 +356,9 @@ struct RoomView: View {
         .onChange(of: client.chatEpoch) { _ in
             // kosmos#9644: what one computer's room showed is never counted on another's board.
             countEpoch = client.chatEpoch
-            openCount.reset(); if visible { openCount.shown(rowsDrawn: false) }
+            // Review 2: seeded from the posts drawn now, as on appearing: rows the store has not swapped yet fire no new
+            // onAppear, so a fixed "not drawn" would stay and count the new computer's showing as left blank.
+            openCount.reset(); if visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }
             roomDiagReport = nil; roomDiagDone = false; roomDiagSendKey = nil; roomDiagSendState = .ready   // kosmos#9644
             dictation.reset(); emojiOpen = false; trayOpen = false   // kosmos#7268: another account's room starts clean
             clears += 1   // a clear's delayed steps belong to the account before
@@ -377,7 +379,7 @@ struct RoomView: View {
             if phase == .background { loop?.cancel(); loop = nil } else if phase == .active && visible && loop == nil { start() }
             // kosmos#9644: a showing ends when the app goes to the background, and a new one starts on coming back.
             // Not visible: onDisappear already finished this room's count, so there is nothing to reset (the chat resets here).
-        if phase == .background, visible { sendOpenCount() } else if phase == .active, visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }
+            if phase == .background, visible { sendOpenCount() } else if phase == .active, visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }
         }
         // Handed-back words go in when they arrive, if the box is empty then (the board's restoreUnsent); otherwise they
         // wait for the room's next opening, never for the box to empty (that is the moment Post is pressed).
@@ -911,10 +913,13 @@ struct RoomView: View {
             ChatView.trace("room: no post drawn after the keyboard hold, list rebuilt")   // review 1: before the report, so it carries it
             // kosmos#9644: the first rebuild of a showing is offered as a report (numbers and event names, never a post's words).
             // Review 1: never over a report still Sending, whose answer would then match nothing.
-            if !roomDiagDone && roomDiagSendState != .sending {
+            // Review 2: the showing counts as reported even then, so a later rebuild in it never replaces the sent report.
+            if !roomDiagDone {
                 roomDiagDone = true
-                roomDiagReport = roomDiagText()
-                UIAccessibility.post(notification: .announcement, argument: Board.roomDiagWords + " A Send button above the posts sends the details to your computer, if you choose.")
+                if roomDiagSendState != .sending {
+                    roomDiagReport = roomDiagText()
+                    UIAccessibility.post(notification: .announcement, argument: Board.roomDiagWords + " A Send button above the posts sends the details to your computer, if you choose.")
+                }
             }
             endJumps &+= 1; appMoves &+= 1
             rowTops.reset(); roomDrawn = []; settledAtBottom = false; endShown = false; holdAtEnd = true; atBottom = true
