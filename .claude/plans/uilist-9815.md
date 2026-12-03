@@ -7,7 +7,7 @@ by Splinter 2026-12-03 12:40.
 
 - `ios.ui-classes-on-ci-9815.test.js`: the CI classes come from `ui-sample.sh`'s printed lists (plain and `--uikit`),
   the lists `.github/workflows/ios.yml` runs. The test classes come from Swift declarations under `ios/KosmosUITests`
-  (subfolders too): every XCTestCase class no other class inherits from. Each must be in a CI list or on
+  (subfolders too): every XCTestCase descendant except a shared base named in BASES (DuoPanesCase). Each must be in a CI list or on
   `ios/tools/ui-not-on-ci.txt` with a reason, never both; list lines for missing classes, lines with no reason, classes
   listed twice and CI names with no class all fail. A third test reads the `ui` and `uikit` jobs in ios.yml (comment
   lines removed) for both halves and their arm's run line.
@@ -39,9 +39,11 @@ by Splinter 2026-12-03 12:40.
   name, a line with no reason, a line for a removed class, a class on both lists and a class listed twice, and checks
   each gives exactly its complaint. Parser controls: CRLF, indented comments, continuation lines.
 - Declaration control on a temp folder: a class in a subfolder with attributes, a subclass with its base on the next
-  line, and one inside a block comment (not counted).
+  line, a "/*" in a string before a class, a named shared base, a generic class with a module-qualified base, and a
+  quoted later declaration that must not take a real class out.
 - On the real files: removing BoardHandoffUITests's or TOTPTests's line turns the guard red with its name; commenting
-  out the uikit job's run line in ios.yml turns the workflow test red; each restored, green.
+  out the uikit job's run line, or an `if: false` on that job or on its run step, turns the workflow test red; each
+  restored, green.
 - All seven `ios.*ui*` test files: 34 of 34 pass.
 
 ## Review 1 (sonnet): 0 BLOCKERs, 3 WARNINGs, 2 CONVENTIONs, 2 NITs
@@ -81,3 +83,10 @@ by Splinter 2026-12-03 12:40.
 - **NITs FIXED:** PhotoTray's reason reworded with its source; DotsRefresh's names its ios.yml source.
 - **NIT, no change:** any non-empty reason passes, by design (Weakest premise); the "not yet sized" lines are the ones
   to move when timed.
+
+## Review 4 (opus, whole branch): 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+- **W FIXED:** one base per name let a later quoted declaration replace a real class's base and hide it; every base is
+  kept now, with a control.
+- **W FIXED:** the list file's header stated the old rule; it now names BASES.
+- **NITs FIXED:** plan What/Tests; NewMessages wording; generic classes and module-qualified bases are read; an if: on
+  the run step is refused (measured red with `if: false` on the real uikit step).

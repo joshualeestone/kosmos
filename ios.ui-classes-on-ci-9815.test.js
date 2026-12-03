@@ -44,10 +44,13 @@ function notOnCi(text) {
 // (SignInUITests.swift holds BoardCheckTests and TOTPTests too), and a class need not match its file's name.
 // Review 2: every folder under the target (Xcode compiles a synchronised folder, subfolders too); attributes and access
 // words before `class` (@MainActor public final class X), and a base type on the next line.
-// Review 3: comments are not stripped (a "/*" in a string or a line comment would swallow real code and hide a class);
-// a declaration quoted at the start of a comment line can only turn the guard red, never hide a class.
+// Review 3: comments are not stripped (a "/*" in a string or a line comment would swallow real code and hide a class).
+// Review 4: every base a name is declared with is kept, so a declaration quoted in a comment or a string can only add
+// a class (and turn the guard red), never replace a real one's base and hide it. Generic classes (X<T>) and a
+// module-qualified base (XCTest.XCTestCase) are read too.
 const DECL = new RegExp('^[ \\t]*(?:@\\w+(?:\\([^)\\n]*\\))?\\s+)*' +
-  '(?:(?:final|public|open|internal|private|fileprivate)\\s+)*class\\s+(\\w+)\\s*:\\s*(\\w+)', 'gm');
+  '(?:(?:final|public|open|internal|private|fileprivate)\\s+)*' +
+  'class\\s+(\\w+)(?:<[^>\\n]*>)?\\s*:\\s*(?:\\w+\\.)?(\\w+)', 'gm');
 // Review 3: shared bases with no tests of their own, by name. Every other XCTestCase descendant is a test class, even
 // one another class inherits from, so a subclass cannot take its parent out of the check. A new shared base shows up
 // red ("in no CI list"), and is added here.
@@ -56,10 +59,10 @@ function testClasses(dir) {
   const base = new Map();
   for (const f of fs.readdirSync(dir, { recursive: true }).filter((n) => String(n).endsWith('.swift'))) {
     const src = fs.readFileSync(path.join(dir, String(f)), 'utf8');
-    for (const m of src.matchAll(DECL)) base.set(m[1], m[2]);
+    for (const m of src.matchAll(DECL)) (base.get(m[1]) || base.set(m[1], new Set()).get(m[1])).add(m[2]);
   }
-  const isTest = (c, seen = new Set()) => base.get(c) === 'XCTestCase' ||
-    (base.has(base.get(c)) && !seen.has(c) && isTest(base.get(c), seen.add(c)));
+  const isTest = (c, seen = new Set()) => !seen.has(c) && seen.add(c) &&
+    [...(base.get(c) || [])].some((b) => b === 'XCTestCase' || isTest(b, seen));
   return [...base.keys()].filter((c) => isTest(c) && !BASES.has(c));
 }
 const UNLISTED = ' is in no CI list and not on ui-not-on-ci.txt';
@@ -132,6 +135,11 @@ function job(y, name) {
   let j = i + 1; while (j < lines.length && !/^  [A-Za-z0-9_-]+:\s*$/.test(lines[j])) j++;
   return lines.slice(i, j).filter((l) => !/^\s*#/.test(l)).join('\n');
 }
+// The step (from its "- " line to the next one) whose lines contain `what`.
+function stepOf(block, what) {
+  const steps = block.split(/\n(?=\s+- )/);
+  return steps.find((st) => st.includes(what) && /^\s+- /.test(st)) || '';
+}
 // The run line of an arm: ui-sample.sh with --shard and, for the UIKit arm only, --uikit, read without any trailing
 // shell comment (review 3: a "# not --uikit" note would flip the answer).
 function runsArm(block, uikit) {
@@ -148,6 +156,10 @@ test('kosmos#9815: the ios workflow runs both arms, each in both halves (else a 
     assert.ok(runsArm(b, uikit), 'the ' + name + ' job does not run its arm by shard');
     // Review 3: nothing that stops the job or a half from running (a job-level if:, a matrix exclude:).
     assert.ok(!/^    if:/m.test(b) && !/^\s+exclude:/m.test(b), 'the ' + name + ' job has an if: or a matrix exclude:');
+    // Review 4: nor an if: on the step that runs the arm (other steps, such as the upload on failure, may have one).
+    const step = stepOf(b, 'ui-sample.sh');
+    assert.ok(step.includes('--shard'), 'CONTROL: the ' + name + ' job\'s run step was not found');
+    assert.ok(!/^\s+if:/m.test(step), 'the ' + name + ' job\'s run step has an if:');
   }
   // CONTROL: the same reads turn red on a commented-out run line, on the wrong arm, and on a trailing comment.
   const b = job(y, 'ui');
@@ -166,6 +178,9 @@ test('kosmos#9815: CONTROL, declarations are found in subfolders, after attribut
   // A test class with a subclass stays a test class; only a named shared base is left out. A "/*" in a string does
   // not hide the class after it.
   fs.writeFileSync(path.join(d, 'B.swift'), 'class Base: XCTestCase {}\nfinal class Kid:\n  Base {}\n' +
-    'let s = "/*"\nclass DuoPanesCase: XCTestCase {}\nfinal class AfterUITests: DuoPanesCase {}\n// */\n');
-  assert.deepEqual(testClasses(d).sort(), ['AfterUITests', 'Base', 'Kid', 'NestedUITests']);
+    'let s = "/*"\nclass DuoPanesCase: XCTestCase {}\nfinal class AfterUITests: DuoPanesCase {}\n// */\n' +
+    // Review 4: a generic class and a module-qualified base; and a later quoted declaration of Kid with another base,
+    // which must not take Kid out.
+    'class GenUITests<T>: XCTest.XCTestCase {}\nlet q = """\nclass Kid: NSObject {}\n"""\n');
+  assert.deepEqual(testClasses(d).sort(), ['AfterUITests', 'Base', 'GenUITests', 'Kid', 'NestedUITests']);
 });

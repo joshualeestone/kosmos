@@ -1,14 +1,15 @@
 # kosmos#9815: the iPhone UI test classes no CI job runs, each with its reason. Every test class under
-# ios/KosmosUITests/ (each XCTestCase class that no other class inherits from) is either named in a CI arm of
-# ui-sample.sh (its plain list or its --uikit list) or on this list; ios.ui-classes-on-ci-9815.test.js fails otherwise,
-# so a new class cannot be left out silently. Named is not exercised: a class whose tests all skip on CI still passes.
+# ios/KosmosUITests/ (every XCTestCase descendant except a shared base named in the test's BASES) is either named in a
+# CI arm of ui-sample.sh (its plain list or its --uikit list) or on this list; ios.ui-classes-on-ci-9815.test.js fails
+# otherwise, so a new class cannot be left out silently. Named is not exercised: a class whose tests all skip on CI
+# still passes.
 # One line per class: the class, a colon, then why. An indented line carries on the reason above it.
 #
 # Kept off CI for a stated reason:
 ChatOpensAtNewestUITests: its 260-message chat is too big for a CI runner's XCTest query (ui-sample.sh, "classes="
   notes); by hand on a Mac.
-NewMessagesUITests: the same 260-message chat; ui-sample.sh's header keeps it by hand on both arms, though ChatSearch
-  and ChatDrag, also 260-message classes, now run on the UIKit arm, so it may be a candidate there.
+NewMessagesUITests: the same 260-message chat; ui-sample.sh's header keeps it by hand on a Mac with ChatOpensAtNewest,
+  though ChatSearch and ChatDrag, also 260-message classes, now run on the UIKit arm, so it may be a candidate there.
 SignInUITests: needs a real test account; run by ios/tools/ui-signin.sh, which no CI job calls.
 PhotoTrayRealLibraryUITests: a CI simulator's photo prompt and library are not ours to rely on (its file's header).
 DotsRefreshUITests: pull to refresh with a real drag, run by hand (ios.yml, the "Pull to refresh logic tests" step's
