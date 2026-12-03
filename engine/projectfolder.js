@@ -70,7 +70,12 @@ function configFile(gd, refuse) {
 /* Remove a credential from a remote URL: https://user:secret@host/x -> https://host/x. An scp-style remote
    (git@host:owner/repo) names a login user, not a secret, and is kept as it is. */
 function safeRemote(url) {
-  const s = String(url || '').trim();
+  /* A URL holds no whitespace (git writes a space as %20), so anything after the first is not the remote: a folder's
+     own .git/config cannot put a sentence into what Kosmos prints. A scheme URL also loses its ?query and #fragment,
+     where a token can sit (?access_token=...). Capped, for a config that holds a very long value. (review 8) */
+  let s = String(url || '').trim().slice(0, 300);
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = s.split(/\s/)[0].replace(/[?#].*$/, '');
+  else if (/^[^@/\s]+@[^:/\s]+:/.test(s)) s = s.split(/\s/)[0];   // user@host:path; a local path may hold a space
   // Greedy to the LAST @ before the first /, as git reads userinfo: a password with an @ in it is removed whole.
   return s.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/]*@/i, '$1');
 }
@@ -110,7 +115,8 @@ function remoteOf(gd, refuse) {
   let section = null, first = null, origin = null;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
-    const sec = /^\[\s*remote\s+"([^"]*)"\s*\]$/i.exec(line);   // section names are case-insensitive in git
+    // A header may carry a comment after it: [remote "origin"] ; mine
+    const sec = /^\[\s*remote\s+"([^"]*)"\s*\]\s*(?:[;#].*)?$/i.exec(line);   // section names are case-insensitive in git
     if (sec) { section = sec[1]; continue; }
     if (/^\[/.test(line)) { section = null; continue; }
     if (section === null) continue;

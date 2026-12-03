@@ -160,7 +160,9 @@ async function historyDirs(configRoots, deadline, bounded, prot) {
           await turn();
           if (Date.now() > deadline) { bounded.time = true; return [...out]; }
         }
-        let st; try { st = fs.statSync(path.join(dir, f)); } catch { continue; }
+        // lstat: a transcript that is a link (into Documents, say) is not followed.
+        let st; try { st = fs.lstatSync(path.join(dir, f)); } catch { continue; }
+        if (!st.isFile()) continue;
         if (st.mtimeMs > at) { at = st.mtimeMs; newest = path.join(dir, f); }
       }
       if (!newest) continue;
@@ -257,8 +259,9 @@ async function find(name, opts) {
     if (bounded.visited >= maxDirs) { bounded.dirs = true; break; }
     if (Date.now() > deadline) { bounded.time = true; break; }
     const { dir, depth, max } = stack.pop();
-    let st; try { st = fs.statSync(dir); } catch { continue; }
-    const id = st.dev + ':' + st.ino;
+    // bigint, as discover.js's walk does: an NTFS file id is 64 bits, and as a Number two folders can share one.
+    let st; try { st = fs.statSync(dir, { bigint: true }); } catch { continue; }
+    const id = st.dev.toString() + ':' + st.ino.toString();
     if (seen.has(id)) continue;
     seen.add(id);
     bounded.visited += 1;
@@ -313,9 +316,11 @@ async function findOnThisComputer(name, extra) {
 
 /* What `kosmos project find` prints, on Mac and Windows alike (both ask for ?as=text), so the two never drift. */
 /* A Mac or Linux shell needs ", \\, $ and ` escaped inside double quotes. On Windows a path cannot hold a " and a
-   backslash is its separator, so the path is quoted as it is. */
+   backslash is its separator, so it is quoted as it is; but PowerShell expands $ and reads ` as an escape inside
+   double quotes, and both are legal in a folder name, so such a path is single-quoted, with ' doubled, which
+   PowerShell reads literally (kosmos#9761 review 8). */
 function quoteArg(s, platform) {
-  if (platform === 'win32') return '"' + String(s) + '"';
+  if (platform === 'win32') return /[$`]/.test(String(s)) ? "'" + String(s).replace(/'/g, "''") + "'" : '"' + String(s) + '"';
   return '"' + String(s).replace(/(["\\$`])/g, '\\$1') + '"';
 }
 function textOf(name, r, opts) {
@@ -335,6 +340,8 @@ function textOf(name, r, opts) {
       lines.push('     it has its own agent setup: work with it, do not replace it.');
     }
     if (x.kosmosProject) lines.push(`     already a Kosmos project: kosmos project show ${x.kosmosProject.id}`);
+    // A folder macOS asks about is the person's to make a project: an agent running the line would raise the prompt.
+    else if (x.notOpened) lines.push('     to make it a project: ask the person first, since macOS will ask them before Kosmos can use it.');
     else lines.push(`     to make it a project: kosmos project create ${quoteArg((platform === 'win32' ? path.win32 : path.posix).basename(x.dir), platform)} ${quoteArg(x.dir, platform)}`);
   });
   lines.push('Looked in: ' + ((r && r.lookedIn) || []).join(', ') + '.');
