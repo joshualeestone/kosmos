@@ -72,6 +72,11 @@ function head(file) {
   try {
     const size = fs.fstatSync(fd).size;
     const buf = Buffer.alloc(LOG_HEAD_BYTES);
+    /* Review 3: a file both stretches cover is read whole, so no line in it is lost to a stretch's edge. */
+    if (size <= LOG_HEAD_BYTES + LOG_TAIL_BYTES) {
+      const all = Buffer.alloc(size);
+      return wholeLines(all.subarray(0, fs.readSync(fd, all, 0, size, 0)).toString('utf8'));
+    }
     let text = buf.subarray(0, fs.readSync(fd, buf, 0, LOG_HEAD_BYTES, 0)).toString('utf8');
     if (size > LOG_HEAD_BYTES) {
       /* Only whole lines (review 2): a line cut where a stretch ends would end early, and an address cut there
@@ -85,9 +90,12 @@ function head(file) {
       const nl = t.indexOf('\n');
       text += nl === -1 ? '' : t.slice(nl + 1);
     }
-    return text;
+    return wholeLines(text);
   } finally { fs.closeSync(fd); }
 }
+/* Only lines agy has finished writing (review 3): a last line with no line end yet may be an address still being
+   written, and would be shown as a shorter one. */
+function wholeLines(text) { return text.slice(0, text.lastIndexOf('\n') + 1); }
 /* agy's logs in a folder, newest STARTED first. Only names agy itself writes. */
 function logsNewestFirst(logDir) {
   return fs.readdirSync(logDir).filter((n) => LOG_NAME.test(n)).sort().reverse().map((n) => path.join(logDir, n));

@@ -1620,20 +1620,40 @@ test('#9809 review 2: a hidden switch whose first screens took a while still sig
   } finally { s.resetForTests(); }
 });
 
-test('#9809 review 2: in the shown window a sign-out the person did keeps the panel on "finish it there"', async () => {
+test('#9809 review 2 and 3: in the shown window the panel never says Kosmos is signing out, and says what to do there', async () => {
   const s = require('./agysignin');
-  const st = scripted(s, PROMPT(''));
+  // The page's real path: a slow start is shown as stuck, the person presses Show, then the ready screen arrives.
+  let st = scripted(s, LOADING);
   s.setForTests({ forgetSignIn: () => {}, openFile: (file, done) => done(null) });
   try {
     const { id } = s.start({ switchAccount: true });
+    s.tickForTests(); st.t += 9000; s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'CONTROL: the slow start is stuck, which is when the page offers Show');
     await s.show(id);
-    s.tickForTests(); await settle();
-    const before = s.status().state;
-    st.screen = MENU;
+    st.screen = PROMPT('');
     s.tickForTests(); s.tickForTests(); await settle();
-    assert.equal(s.status().shown, true);
-    assert.equal(s.status().state, before, 'the shown window\'s state was reset to "starting" (the page then says it is opening Google\'s page)');
-    assert.notEqual(s.status().state, 'starting');
+    assert.equal(s.status().state, 'stuck');
+    assert.match(s.status().because, /still signed in to the earlier account; sign out in the window/);
+    assert.deepEqual(st.sent, []);
+    st.screen = MENU;   // the person signed out there
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'the shown window\'s state was reset (the page would say it is opening Google\'s page)');
+    assert.equal(s.status().because, undefined, 'the panel still says to sign out after the person did');
+    assert.deepEqual(st.sent, [], 'CONTROL: nothing pressed in the shown window');
+  } finally { s.resetForTests(); }
+  // Show pressed while Kosmos was already signing out (the command typed, Enter not yet): the panel stops saying so.
+  st = scripted(s, PROMPT(''));
+  s.setForTests({ forgetSignIn: () => {}, openFile: (file, done) => done(null) });
+  try {
+    const { id } = s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'signing-out', 'CONTROL');
+    await s.show(id);
+    assert.equal(s.status().state, 'stuck', 'a shown window was left saying "Signing Antigravity out"');
+    st.screen = PICK;
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck');
+    assert.deepEqual(st.sent, ['C-u', '-l -- /logout'], 'Enter was pressed in a window the person is driving');
   } finally { s.resetForTests(); }
 });
 
@@ -1675,9 +1695,13 @@ test('#9809 review 2: a sign-out key that certainly did not go is sent again; on
     s.start({ switchAccount: true });
     s.tickForTests(); s.tickForTests(); await settle();
     assert.equal(timeouts, 1, 'CONTROL: the Enter timed out');
-    assert.equal(forgot, 1, 'an Enter that may have signed agy out left Kosmos holding the earlier sign-in');
+    /* Review 3: it may NOT have landed, so the sign-in is kept until agy is seen signed out. */
+    assert.equal(forgot, 0, 'a sign-in that may still work was forgotten on a timeout');
     s.tickForTests(); s.tickForTests(); await settle();
     assert.equal(st2.sent.filter((k) => k === 'Enter').length, 1, 'an Enter that may have gone was pressed again');
+    st2.screen = MENU;   // it did land
+    s.tickForTests(); await settle();
+    assert.equal(forgot, 1, 'agy was seen signed out and Kosmos still held the earlier sign-in');
   } finally { s.resetForTests(); }
 });
 

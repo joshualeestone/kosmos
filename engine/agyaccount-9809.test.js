@@ -122,6 +122,24 @@ test('#9809 review 2: a sign-in line cut where a stretch of the log ends is neve
   } finally { agyaccount.setHomeForTests(null); }
 });
 
+test('#9809 review 3: a file both stretches cover is read whole; a last line still being written is not shown', () => {
+  const dir = sandbox();
+  try {
+    const STRETCH = 64 * 1024;
+    const line = LOG('josh@example.com');
+    const bytes = (n) => 'x'.repeat(n - 1) + '\n';
+    // 70 KB, the sign-in line across byte 65536: every byte is in hand, so it is read.
+    log(dir, '090000', bytes(STRETCH - (Buffer.byteLength(line) - 10)) + line + bytes(4000), 1000);   // the cut falls 10 bytes before the address line's end
+    assert.equal(agyaccount.read().email, 'josh@example.com', 'a line across the first stretch\'s end of a small file was lost');
+    assert.equal(agyaccount.newestRunSignedIn(), true);
+    // A last line with no line end yet: agy may still be writing the address.
+    log(dir, '090000', bytes(100) + line.replace(/\n$/, '').slice(0, -1), 1000);
+    assert.equal(agyaccount.read(), null, 'an address still being written was shown as a shorter one');
+    log(dir, '090000', bytes(100) + line, 1000);
+    assert.equal(agyaccount.read().email, 'josh@example.com', 'CONTROL: the finished line is read');
+  } finally { agyaccount.setHomeForTests(null); }
+});
+
 test('#9809: a run that signs in again names the later address; a line that is not an address is not shown', () => {
   assert.equal(agyaccount.fromLog(LOG('one@example.com') + LOG('two@example.com')), 'two@example.com');
   assert.equal(agyaccount.fromLog('OAuth: authenticated successfully as <script>\n'), null);

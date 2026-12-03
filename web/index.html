@@ -39684,11 +39684,11 @@ function agySubDriver(pre, onReady) { return {
      passive ways out, closing the dialog or switching provider, leave an open window running). */
   stop() {
     if (this.signing) { this.signing = false; this.windowOpen = false; this.post('/api/antigravity/signin/stop', { id: this.signinId }); }
-    /* #9809 review 2: stopped while Antigravity was being signed out. The row behind may already be gone. */
-    if (this.wasSigningOut && typeof paintAccounts === 'function') { try { Promise.resolve(paintAccounts()).catch(() => {}); } catch { /* next read */ } }
-    this.leave();
+    this.leave();   // repaints the list when Antigravity was being signed out (#9809)
   },
   leave() {
+    /* #9809 review 3: left (closed, Escape, another provider) while Antigravity was being signed out: the row behind may be gone. */
+    if (this.wasSigningOut && typeof paintAccounts === 'function') { try { Promise.resolve(paintAccounts()).catch(() => {}); } catch { /* next read */ } }
     this.gen += 1; this.busy = false; this.next = 'check'; this.checks = 0; this.switching = false; this.wasSigningOut = false;
     { const spin = this.el('spin'); if (spin) spin.hidden = true; }   // #9796: a step that was left shows no progress
     /* A sign-in nobody is watching any more ends, rather than waiting out its half hour. Not one whose
@@ -39795,7 +39795,10 @@ function agySubDriver(pre, onReady) { return {
       } else if (state === 'stuck' && st.shown) {
         // The window is open and the person drives it: no second Show (each would open another window).
         this.rows(false, false);
-        this.say('The sign-in window is open. Finish it there; Kosmos notices when you are done.', '', false);
+        /* #9809 review 3: in a switch the window may still be signed in to the earlier account, and nothing can finish
+           until the person signs out there, so the engine's own reason is said. */
+        this.say(st.switching && st.because && /sign out in the window/.test(st.because) ? frCap(st.because) + '. Kosmos notices when you are done.'
+          : 'The sign-in window is open. Finish it there; Kosmos notices when you are done.', '', false);
       } else if (state === 'stuck') {
         this.rows(false, true);
         this.say(frCap((st && st.because) || 'Antigravity is showing a step Kosmos does not recognise') + '. Show the sign-in window to finish it yourself.', '', false);
@@ -40114,14 +40117,15 @@ const FR_AGY_SUB = agySubDriver('fr-gemini-sub-', async () => {
 /* #9809: first run's Gemini box. `account` as above. */
 function frAgyReadyDetail(account) {
   return account
-    ? 'This computer is signed in to Antigravity as ' + account + '. To use another Google account, go to Settings, AI Models after setup.'
+    ? 'This computer is signed in to Antigravity as ' + account + '.' + (agyOnWindows() ? '' : ' To use another Google account, go to Settings, AI Models after setup.')
     : 'This computer is signed in to Antigravity with your Google account.';
 }
 function agyConnectedDetail(account, already) {
   const tail = ' Antigravity answered Kosmos just now, so it is working.';
   /* The already-signed-in case is the one where the person never chose the account, so it says where the choice is. */
   if (already) return 'This computer was already signed in to Antigravity' + (account ? ' as ' + account : '') + ', so Google did not ask you to sign in.' + tail
-    + ' To use another Google account, close this and press Use a different account on its row.';
+    /* Not on Windows (review 3): its row has no such button. */
+    + (agyOnWindows() ? '' : ' To use another Google account, close this and press Use a different account on its row.');
   return 'Signed in' + (account ? ' as ' + account : ' with your Google subscription') + ', through Antigravity on this computer.' + tail;
 }
 const ACCT_AGY_SUB = agySubDriver('acct-gemini-sub-', async (how) => {
