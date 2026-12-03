@@ -137,33 +137,30 @@ test('review 2: an unmet check keeps its own wording beside a replaced one', () 
   assert.match(r.because, /reported not met/);
 });
 
-test('review 3: the documented redo (report each check against the new file, then mark it with --file) needs no note and keeps the reports', () => {
+test('review 4: a report made after the previous mark is still stamped (nothing says which file it was made against)', () => {
   const { id, n } = fresh();
+  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A), note: 'checks to follow' }));
+  const before = Date.now(); while (Date.now() <= before + 2) { /* the reports below come after the mark */ }
   tasks.setCheckResult(id, n, 1, true, 'read it through', { by: 'mara' });
   tasks.setCheckResult(id, n, 2, true, 'summed the table', { by: 'mara' });
-  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A) }));
-  const before = Date.now(); while (Date.now() <= before + 2) { /* the reports below are made after the mark, as in life */ }
-  tasks.setCheckResult(id, n, 1, true, 'read the new one', { by: 'mara' });
-  tasks.setCheckResult(id, n, 2, true, 'summed the new table', { by: 'mara' });
-  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B) }));
-  const r = task(id, n).doneWhenResults;
-  assert.equal(r.filter((x) => x && x.replaced).length, 0, 'reports made after the previous mark are about the new file');
-  assert.deepEqual(tasks.checkCounts(task(id, n)), { total: 2, reported: 2, met: 2 });
+  assert.deepEqual(tasks.checkCounts(task(id, n)), { total: 2, reported: 2, met: 2 }, 'CONTROL: met against report.md as sent');
+  const bare = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B) });
+  assert.equal(bare.ok, false, 'a different file with no note');
+  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B), note: 'redone, checks to follow' }));
+  assert.equal(task(id, n).doneWhenResults.filter((x) => x && x.replaced).length, 2);
+  assert.deepEqual(tasks.checkCounts(task(id, n)), { total: 2, reported: 2, met: 0 });
 });
 
-test('review 3 CONTROL: one report made before the previous mark is stamped beside a fresh one', () => {
+test('review 4: the order the rules give for a changed file (mark it with a note, then report) ends met', () => {
   const { id, n } = fresh();
   tasks.setCheckResult(id, n, 1, true, 'read it through', { by: 'mara' });
   tasks.setCheckResult(id, n, 2, true, 'summed the table', { by: 'mara' });
   ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A) }));
-  const before = Date.now(); while (Date.now() <= before + 2) { /* after the mark */ }
+  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B), note: 'redone, checks to follow' }));
+  tasks.setCheckResult(id, n, 1, true, 'read the new one', { by: 'mara' });
   tasks.setCheckResult(id, n, 2, true, 'summed the new table', { by: 'mara' });
-  const bare = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B) });
-  assert.equal(bare.ok, false, 'check 1 is still about the old file');
-  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B), note: 'check 1 to follow' }));
-  const r = task(id, n).doneWhenResults;
-  assert.ok(r[0].replaced, 'the old report is stamped');
-  assert.equal(r[1].replaced, undefined, 'the fresh one is not');
+  assert.deepEqual(tasks.checkCounts(task(id, n)), { total: 2, reported: 2, met: 2 });
+  assert.equal(task(id, n).doneWhenResults.filter((x) => x && x.replaced).length, 0);
 });
 
 test('review 3: a file name is quoted plainly in the refusal, never raw', () => {
