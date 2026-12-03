@@ -15,7 +15,8 @@ later.
   The runner's LAST summary decides (a FAILED-LIST line or a passing ending); a check result after a summary is a
   newer, unfinished run. Exit 0 with one check per line; exit 1 when the last summary is a pass; exit 2 ("cannot
   read the failed list", with the reason on stderr) when there is no summary, an unfinished last run, an empty list
-  or no file. Never zero for an unreadable list. Entries split with read -a: no glob expansion; CRLF tolerated. Sourced by release.sh; run as a script by Baron's per-cut wrapper and monitors.
+  or no file. Never zero for an unreadable list. Entries split with read -a: no glob expansion; CRLF tolerated.
+  Sourced by release.sh; run as a script by Baron's per-cut wrapper and monitors.
   **Exit contract for outside callers:** grep's, deliberately. 0 = failures listed, 1 = nothing failed (green),
   2 = cannot read. Green is not exit 0 with an empty list, because "0 and nothing listed" is the zero answer the
   card forbids for an unreadable list; so a caller writing `if page-failed-list.sh log` gets true only when there
