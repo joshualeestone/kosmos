@@ -143,8 +143,12 @@ test('#4382: the offer is native (menu item and a bar under the title bar), neve
     assert.doesNotMatch(b, /evaluateJavaScript|WKUserScript|webView/, name + ' reaches into the page, which on a connect computer is the other computer\'s');
   }
   assert.match(bar, /window\.addTitlebarAccessoryViewController\(bar\)/);
-  // The app only READS notification settings (#3996's badge) and never asks for permission or posts one.
-  assert.doesNotMatch(SRC, /requestAuthorization\(options:|UNUserNotificationCenter\.current\(\)\.add\(|NSUserNotification/, 'the app asks for notification permission, which it never does');
+  /* kosmos#9827: the app now posts ONE kind of notification, an agent's message (postMacNotice). An update offer is
+     still never one: the per-function checks below say so, and here the only place that posts is that one. */
+  const posts = SRC.match(/UNUserNotificationCenter\.current\(\)\.add\(/g) || [];
+  assert.equal(posts.length, 1, 'the app posts notifications from more than one place');
+  assert.match(body('private func postMacNotice('), /UNUserNotificationCenter\.current\(\)\.add\(/, 'the one post is not the message notice');
+  assert.doesNotMatch(SRC, /NSUserNotification/, 'the old notification API is back');
   for (const sig of ['private func lookForUpdate(install: Bool, retry: Bool = false)', 'private func updateLookDone(_ answer: UpdateAnswer, asked: Bool)', 'private func relaunchAfterUpdate(to v: String)',
     'private func showInstalledOffer(_ v: String)', 'private func retryUpdateLookSoon()', 'private func startUpdateLooks()']) {
     assert.doesNotMatch(body(sig), /UNUserNotification|NSUserNotification|evaluateJavaScript/, sig + ' notifies or reaches into the page');

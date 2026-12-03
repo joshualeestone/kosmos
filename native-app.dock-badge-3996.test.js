@@ -82,14 +82,20 @@ test('#3996: only the board\'s own page can hand over a count, and the page hand
   assert.ok(counts !== -1 && post > counts, 'the page does not hand the count over on every poll (inside tick(), after the counts are read)');
 });
 
-test('#3996: a macOS badge setting of off would win (a forward check), and Kosmos never asks for notification permission', () => {
+test('#3996: a macOS badge setting of off would win (a forward check), and the one notification ask keeps the badge', () => {
   const allowed = body('static func badgesAllowed(');
   assert.match(allowed, /settings\.badgeSetting != \.disabled/);
   assert.match(allowed, /Bundle\.main\.bundleIdentifier != nil/, 'UNUserNotificationCenter outside a bundle crashes');
   /* #4409: the notification centre's call carries options (`requestAuthorization(options:`); speech recognition's
      `SFSpeechRecognizer.requestAuthorization { }` is the mic button's own ask, made only when the person presses it. */
-  assert.doesNotMatch(SRC, /requestAuthorization\(options/, 'Kosmos asks for notification permission (a system dialog nobody asked for)');
-  assert.doesNotMatch(SRC, /UNUserNotificationCenter[^\n]*requestAuthorization/, 'Kosmos asks for notification permission (a system dialog nobody asked for)');
+  /* kosmos#9827: Kosmos now asks, ONCE, in one place: the first time one of its own message notifications is due
+     (pageSaidNotice), never at launch. The ask must include .badge: an app that has asked WITHOUT it reads
+     badgeSetting .disabled, and badgesAllowed above would then hide the Dock badge this card shows. */
+  const asks = SRC.match(/requestAuthorization\(options[^\n]*/g) || [];
+  assert.equal(asks.length, 1, 'Kosmos asks for notification permission in more than one place: ' + asks.join(' | '));
+  assert.match(asks[0], /\.badge/, 'the notification ask leaves out .badge, which would turn the Dock badge off');
+  assert.match(body('func pageSaidNotice('), /requestAuthorization\(options: \[\.alert, \.sound, \.badge\]\)/, 'the ask is not in the message notice path');
+  assert.doesNotMatch(body('func applicationDidFinishLaunching('), /requestAuthorization/, 'Kosmos asks at launch (a system dialog nobody asked for)');
   assert.match(SRC, /SFSpeechRecognizer\.requestAuthorization \{/, 'control: the one requestAuthorization in the app is speech recognition\'s');
 });
 

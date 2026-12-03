@@ -35,8 +35,9 @@ const BUILD = fs.readFileSync(nodePath.join(__dirname, 'tools', 'build-kosmos-bu
 
 /* Real cards from the fleet (fixture discipline). dmUnread and isGuide are server-payload fields the roster fixture
    does not emit, so they are SET on real cards here. */
-const board = fleet.install([fleet.agent('mara', { state: 'working' }), fleet.agent('bo', { state: 'idle' })]);
-const [mara, bo] = board.agents;
+const board = fleet.install([fleet.agent('mara', { state: 'working' }), fleet.agent('bo', { state: 'idle' }),
+  fleet.agent('gil', { state: 'idle' }), fleet.agent('nova', { state: 'idle' })]);
+const [mara, bo, gil, nova] = board.agents;
 const cards = (m, b, extra = []) => [{ ...mara, dmUnread: m }, { ...bo, dmUnread: b }, ...extra];
 
 const rises = new Function(page.lift(SCRIPT, 'macNoticeRises') + '\nreturn macNoticeRises;')();
@@ -68,11 +69,14 @@ test('#9827: an unknown count keeps the last known one, so the next message is s
 });
 
 test('#9827: the Guide is left out, as in the Messages tally; an agent seen for the first time only records', () => {
-  const guide = { ...fleet.agent('guide', { ours: false }), sessionName: 'guide', dmUnread: 0, isGuide: true };
-  const a = rises(null, cards(0, 0, [guide]));
-  assert.deepEqual(rises(a.next, cards(0, 0, [{ ...guide, dmUnread: 2 }])).rises, []);
-  const newcomer = { ...mara, sessionName: 'new-discord', name: 'new', dmUnread: 4 };
-  assert.deepEqual(rises(a.next, cards(0, 0, [newcomer])).rises, []);
+  const a = rises(null, cards(0, 0, [{ ...gil, dmUnread: 0, isGuide: true }]));
+  assert.deepEqual(rises(a.next, cards(0, 0, [{ ...gil, dmUnread: 2, isGuide: true }])).rises, [], 'the Guide is left out');
+  // CONTROL: the same card without isGuide rings, so the line above is about isGuide.
+  assert.deepEqual(rises(a.next, cards(0, 0, [{ ...gil, dmUnread: 2 }])).rises, [], 'first sight of a non-Guide only records');
+  const b = rises(a.next, cards(0, 0, [{ ...gil, dmUnread: 0 }]));
+  assert.deepEqual(rises(b.next, cards(0, 0, [{ ...gil, dmUnread: 2 }])).rises.map((x) => x.session), [gil.sessionName]);
+  // an agent seen for the first time (nova) only records, whatever its count
+  assert.deepEqual(rises(a.next, cards(0, 0, [{ ...nova, dmUnread: 4 }])).rises, []);
 });
 
 /* macNoticeTell with a stand-in for the app's handler: what the page actually sends. */
@@ -88,7 +92,7 @@ function tellWith(current, seen, agents) {
 
 test('#9827: the page tells the app the phone\'s kind, who, and whether that conversation is open; never words', () => {
   const seen = rises(null, cards(0, 0)).next;
-  const { sent } = tellWith({ sessionName: bo.sessionName }, seen, cards(1, 2));
+  const { sent } = tellWith(bo, seen, cards(1, 2));
   assert.deepEqual(sent, [
     { kind: 'replied', session: mara.sessionName, agent: mara.name, open: false },
     { kind: 'replied', session: bo.sessionName, agent: bo.name, open: true },
