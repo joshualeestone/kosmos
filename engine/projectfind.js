@@ -412,7 +412,9 @@ function detectForCreate(dir, opts) {
     const inside = all.filter((pr) => own.some((d) => (d.toLowerCase().replace(/\/+$/, '') + '/').startsWith(pr)));
     if (inside.some((pr) => !WHOLE_GRANT.test(pr))) return { detected: null, notRead: true };
     const prot = all.filter((pr) => !inside.includes(pr));
-    return { detected: projectfolder.detect(dir, { refuse: (p) => leadsProtected(p, prot) }) };
+    // Read it by its real path (review 5): a spelled path through links can pass another protected place on the way
+    // to the one it is in, and would then be refused as a whole, reading a folder with no .git as "remote not read".
+    return { detected: projectfolder.detect(own[own.length - 1], { refuse: (p) => leadsProtected(p, prot) }) };
   } catch { return { detected: null }; }
 }
 
