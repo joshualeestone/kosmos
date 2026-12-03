@@ -209,7 +209,7 @@ function nudgeText(part) {
     + (id ? '; when this task cannot go on until they decide or do something only they can, park it on them: kosmos task hold ' + id + ' ' + part.n + ' --for-you --because \'<what you need from them>\'' : '')
     /* #6683: an agent told to hold a task wrote "on hold" into its title, which nothing reads, and was nudged again;
        the held state it asked for exists. Named here, where an agent meets the nudge. */
-    + (id ? '. Only if your person asked to hold this task: kosmos task hold ' + id + ' ' + part.n + ' (Kosmos then stops nudging you about it)' : '')
+    + (id ? '. Only if your person asked to hold this task (a plain hold, not waiting on them): kosmos task hold ' + id + ' ' + part.n + ' (Kosmos then stops nudging you about it)' : '')
     + (id ? '. Only if your person asked (in the room or to you) to pause this project: kosmos project pause ' + id + ' (the room is told you paused it)' : '');
 }
 
@@ -295,7 +295,9 @@ function sweepOnce(o) {
         const fr = lo && lo.state === 'owes' && Number.isFinite(Date.parse(lo.heardAt)) ? require('./firstreply-nudge') : null;
         // Round 3: only when the reminder itself is due now (its bound, cap and schedule), so a reminder just sent is not
         // repeated by this nudge, and old chatter is not raised here and put back on the schedule.
-        const owes = Boolean(fr && o.laterBook instanceof Map && fr.laterGate(o.laterBook, session, lo, now).due);   // no book, no line: it could not be spent
+        // No book, no line: it could not be spent. Round 7: an agent that never replied is the first-contact reminder's and
+        // the later one's (which wait on each other); the nudge carries no owed line for it, so it cannot race them.
+        const owes = Boolean(fr && o.laterBook instanceof Map && !lo.neverReplied && fr.laterGate(o.laterBook, session, lo, now).due);
         const text = nudgeText(p.part) + (owes ? fr.laterLine(lo, now) : '');
         if (sent.length >= cap) { say({ name: display, session, act: 'held', because: 'Agent Communication\'s limit of ' + cap + ' an hour is reached' }); continue; }
         let state = null;
