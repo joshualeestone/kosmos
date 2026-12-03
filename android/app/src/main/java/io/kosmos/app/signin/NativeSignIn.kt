@@ -100,6 +100,7 @@ object NativeSignIn {
 
     /** start required a company sign-in but named no page this app opens. */
     const val companyCannotOpen = "Your company's sign-in page could not open on this phone. Try again in a minute."
+    const val pageCannotOpen = "That page could not open on this phone. Try again in a minute."
     const val companyFailed = "That company sign-in did not work. Try again, or use your email code."
 
     // The terms of a first company sign-in (screen 8), the iPhone's SignUp words.
