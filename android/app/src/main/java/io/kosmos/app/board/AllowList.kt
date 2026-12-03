@@ -77,11 +77,21 @@ class AllowList(
     private suspend fun stillAsking(address: String) =
         currentCoroutineContext().isActive && rowState(address) == AllowState.ASKING
 
-    /**
-     * Whether a list left while the app was away is worth asking again on its return (the iPhone's resumeAllowing): a
-     * row left not answering or never settled. One that said no, was skipped, or allowed is never asked again.
-     */
-    fun worthResuming(): Boolean = _state.value.rows.any { !it.state.settled || it.state == AllowState.NOT_ANSWERING || it.state == AllowState.OFFLINE }
+    companion object {
+        const val FRESH_HANDOFFS = 6
+
+        /**
+         * Whether a list is asked again when the app comes back (the iPhone's resumeAllowing, which resumes only an
+         * interrupted run): the list was still going when the app went away ([atStop] not all settled), and a computer
+         * ended "not answering" while it was away, which is the network the phone lost. A list that had finished, or that
+         * is still going with nothing lost, is left alone.
+         */
+        fun resumeAfterAway(atStop: List<Board.AllowRow>, now: List<Board.AllowRow>): Boolean {
+            if (atStop.isEmpty() || Board.allowDone(atStop)) return false
+            val before = atStop.associate { it.address to it.state }
+            return now.any { it.state == AllowState.NOT_ANSWERING && before[it.address] != AllowState.NOT_ANSWERING }
+        }
+    }
 
     /** The answers Ask again keeps: an allow, and a cloud computer's sign-in-again, which asking cannot cure. */
     fun againKeeps(): Map<String, AllowState> = againKeeps(_state.value.rows)
@@ -301,7 +311,5 @@ class AllowList(
         return false to AllowState.NOT_ANSWERING
     }
 
-    companion object {
-        const val FRESH_HANDOFFS = 6
-    }
+
 }

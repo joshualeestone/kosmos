@@ -573,11 +573,40 @@ class BoardAllowTest {
     }
 
     @Test fun whatAResumeAsksAgain() {
-        fun list(vararg states: AllowState) = AllowList(net = { BoardReply(0, null) }, coordinator = coordinator, session = "s", key = { null },
-            remembered = null, onLetIn = { _, _ -> }, start = states.mapIndexed { i, st -> Board.AllowRow("C$i", "c$i.kosmosplus.com", st) })
-        assertFalse("allowed, said no and skipped are kept", list(AllowState.ALLOWED, AllowState.SAID_NO, AllowState.SKIPPED).worthResuming())
-        assertTrue("a computer left not answering", list(AllowState.ALLOWED, AllowState.NOT_ANSWERING).worthResuming())
-        assertTrue("one never asked", list(AllowState.ALLOWED, AllowState.WAITING).worthResuming())
-        assertTrue("one offline", list(AllowState.SAID_NO, AllowState.OFFLINE).worthResuming())
+        fun rows(vararg states: AllowState) = states.mapIndexed { i, st -> Board.AllowRow("C$i", "c$i.kosmosplus.com", st) }
+        assertTrue("a computer lost while away is asked again",
+            AllowList.resumeAfterAway(rows(AllowState.ALLOWED, AllowState.ASKING), rows(AllowState.ALLOWED, AllowState.NOT_ANSWERING)))
+        assertFalse("a list that had finished is left alone",
+            AllowList.resumeAfterAway(rows(AllowState.ALLOWED, AllowState.OFFLINE), rows(AllowState.ALLOWED, AllowState.OFFLINE)))
+        assertFalse("a list still going with nothing lost is left alone",
+            AllowList.resumeAfterAway(rows(AllowState.ASKING, AllowState.WAITING), rows(AllowState.ASKING, AllowState.WAITING)))
+        assertFalse("one not answering before it went away is not the phone's doing",
+            AllowList.resumeAfterAway(rows(AllowState.NOT_ANSWERING, AllowState.ASKING), rows(AllowState.NOT_ANSWERING, AllowState.SAID_NO)))
+        assertFalse(AllowList.resumeAfterAway(emptyList(), rows(AllowState.NOT_ANSWERING)))
+    }
+
+    @Test fun aRunThatEndedHandsNoCookieOn() = runBlocking {
+        val inCall = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val returned = java.util.concurrent.CountDownLatch(1)
+        val w = World(macsOf(mapOf("name" to "Mini", "address" to "mini.kosmosplus.com")))
+        val net = io.kosmos.app.board.BoardNet { r ->
+            if (r.url.endsWith("/_kosmos/session")) {
+                inCall.countDown()
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                returned.countDown()
+                BoardReply(200, null, listOf("__Host-kosmos_tunnel_session=gone; Path=/"))
+            } else w.send(r)
+        }
+        val cookies = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val l = AllowList(net = net, coordinator = coordinator, session = "kst1", key = { null }, remembered = null,
+            onLetIn = { u, c -> cookies[u] = c }, sleep = { yield() })
+        val run = launch(kotlinx.coroutines.Dispatchers.IO) { l.run() }
+        while (inCall.count > 0) kotlinx.coroutines.delay(5)
+        run.cancel()   // the step left while Mini's answer was on its way
+        release.countDown()
+        returned.await(5, java.util.concurrent.TimeUnit.SECONDS)
+        run.join()
+        assertTrue("a run that ended never lets the board in", cookies.isEmpty())
     }
 }
