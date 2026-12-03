@@ -5170,22 +5170,23 @@ const WIN32_START_AT = {
   run: 'running its startup job',
   supervisor: 'waiting for its supervisor to start',
 };
+const WIN32_START_UNKNOWN = 'starting it';
 function firstLine(text) {
   return String(text == null ? '' : text).replace(/\r/g, '').trim().split('\n')[0].trim();
 }
 /* kosmos#9744: a start reason as the create RESPONSE carries it. The response can reach a browser on another device
-   (through the relay), so a path in the reason, which can name the person's home folder, becomes <path>. A path can
-   hold a space, a quote or an apostrophe, and a reason cut to 200 characters can lose its closing quote, so from
-   anything that starts a path (a drive, \\server, / or ~/ not inside a word, or file:) everything is cut to the next
-   bracket or the end of the line: cutting too much is the safe way to be wrong. created.jsonl and board.log keep the
-   line as it was. */
+   (through the relay), so a path in the reason, which can name the person's home folder, is cut out. A path can hold
+   spaces, quotes and brackets ("Program Files (x86)", "OneDrive - Acme (Corp)"), so no character reliably ends one:
+   from anything that starts a path (a drive, a backslash, / or ~/ not inside a word, or file:) the rest of the line
+   becomes <path>. The reason is one line, so what goes is only what follows the path. created.jsonl and board.log
+   keep the line as it was. */
 function withoutPaths(text) {
   return String(text)
-    .replace(/\bfile:[^()\n]*/gi, '<path>')
-    .replace(/(^|[^A-Za-z0-9])(?:[A-Za-z]:[\\/]|\\\\|~?\/)[^()\n]*/g, '$1<path>');
+    .replace(/\bfile:[^\n]*/gi, '<path>')
+    .replace(/(^|[^A-Za-z0-9])(?:[A-Za-z]:[\\/]|\\|~?\/)[^\n]*/g, '$1<path>');
 }
 function win32StartFailure(r) {
-  const act = WIN32_START_AT[r && r.at] || 'starting it';
+  const act = WIN32_START_AT[r && r.at] || WIN32_START_UNKNOWN;
   /* No carriage return: win32job cuts schtasks' CRLF output at the newline, which leaves one inside the brackets. */
   const why = firstLine(r && r.because) || 'no reason was returned';
   return { act, full: (act + ': ' + why).slice(0, 200) };
@@ -8073,7 +8074,9 @@ function createAgentInner(opts) {
     console.error('[create] ' + name + ': could not start it (' + (startWhy || 'no reason was recorded') + '); it was taken back off this computer');
     // What the sentence adds: Linux's own reason (paths replaced, as in startBecause), the Windows act, and nothing on
     // the Mac (its sentence is unchanged).
-    const said = (linuxStartWhy && withoutPaths(linuxStartWhy)) || (win32StartWhy && (win32StartWhy.act + ' did not work'));
+    // A Windows start with no act to name (it threw) adds nothing: "(starting it did not work)" says no more.
+    const said = (linuxStartWhy && withoutPaths(linuxStartWhy))
+      || (win32StartWhy && win32StartWhy.act !== WIN32_START_UNKNOWN && (win32StartWhy.act + ' did not work'));
     return {
       outcome: OUTCOME.PARTIAL,
       ...(startWhy ? { startBecause: withoutPaths(startWhy), startBecauseFull: startWhy } : {}),
