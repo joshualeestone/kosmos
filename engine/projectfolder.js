@@ -51,34 +51,52 @@ const offMachine = (s) => {
    check can touch what the other protects. Two separate walks could not be ordered safely: each lstats what only the
    other knows to refuse. Returns 'off', 'stop' (a refused place, or a loop of links) or false. */
 function walkLink(p, stopAt) {
+  const k = resolveWalk(p, stopAt).kind;
+  return k === 'off' ? 'off' : k ? 'stop' : false;
+}
+/* A path's components as written, NOT normalized: path.resolve folds `sub/..` away as text without asking whether `sub`
+   is a link, and the OS then follows `sub` (kosmos#9771 review 6). Backslash separates only on Windows. */
+function rawParts(s) {
+  const t = String(s);
+  const abs = path.isAbsolute(t);
+  const root = abs ? path.parse(t).root : null;
+  return { root, parts: (abs ? t.slice(root.length) : t).split(path.sep === '\\' ? /[\\/]+/ : /\/+/).filter(Boolean) };
+}
+/* The walk itself: { kind: 'off' | 'stop' | 'loop' | null, real }. `real` is where the path leads (every component
+   checked, none a link), or null when a component is missing. A `..` steps back from that checked part only. */
+function resolveWalk(p, stopAt) {
   const stop = typeof stopAt === 'function' ? stopAt : () => false;
-  if (offMachine(p)) return 'off';
-  let full = path.resolve(String(p));
-  let root = path.parse(full).root;
-  let parts = path.relative(root, full).split(path.sep).filter(Boolean);
-  let done = root, hops = 0;
+  if (offMachine(p)) return { kind: 'off', real: null };
+  let { root, parts } = rawParts(p);
+  let done = root === null ? process.cwd() : root;
+  let hops = 0;
   for (let i = 0; i < parts.length; i += 1) {
-    const next = path.join(done, parts[i]);
-    if (offMachine(next)) return 'off';
-    if (stop(next)) return 'stop';
+    const c = parts[i];
+    if (c === '.') continue;
+    if (c === '..') { done = path.dirname(done); continue; }
+    const next = path.join(done, c);
+    if (offMachine(next)) return { kind: 'off', real: null };
+    if (stop(next)) return { kind: 'stop', real: null };
     let st;
-    try { st = fs.lstatSync(next); } catch { return false; }   // a missing component leads nowhere
+    try { st = fs.lstatSync(next); } catch { return { kind: null, real: null }; }   // a missing component leads nowhere
     if (st.isSymbolicLink()) {
-      if (++hops > 40) return 'stop';   // a loop of links: do not chase it, and do not open it
+      if (++hops > 40) return { kind: 'loop', real: null };   // a loop of links: do not chase it, and do not open it
       let to;
-      try { to = fs.readlinkSync(next); } catch { return false; }
-      if (offMachine(to)) return 'off';
-      full = path.resolve(done, to, ...parts.slice(i + 1));
-      root = path.parse(full).root;
-      parts = path.relative(root, full).split(path.sep).filter(Boolean);
-      done = root; i = -1;
+      try { to = fs.readlinkSync(next); } catch { return { kind: null, real: null }; }
+      if (offMachine(to)) return { kind: 'off', real: null };
+      const r = rawParts(to);
+      if (r.root !== null) done = r.root;   // a relative link text is read from the folder the link is in
+      parts = r.parts.concat(parts.slice(i + 1));
+      i = -1;
       continue;
     }
     done = next;
   }
-  return false;
+  if (offMachine(done)) return { kind: 'off', real: null };
+  if (stop(done)) return { kind: 'stop', real: null };
+  return { kind: null, real: done };
 }
-const leadsOffMachine = (p) => walkLink(p, null) !== false;
+const leadsOffMachine = (p) => walkLink(p, null) === 'off';
 /* Callers have already walked the path (refusal), so this only asks whether it is there. */
 function exists(p) { try { fs.statSync(p); return true; } catch { return false; } }
 /* Why a path may not be opened: 'off', 'stop' or false. A refuse that carries its spelling check as `stopAt` gets the
@@ -250,4 +268,4 @@ function describe(d) {
   return parts.length ? parts.join('; ') : 'no git, package manager or agent setup found';
 }
 
-module.exports = { detect, gitOf, describe, repoOf, safeRemote, offMachine, leadsOffMachine, walkLink, PACKAGE_FILES, AGENT_FILES };
+module.exports = { detect, gitOf, describe, repoOf, safeRemote, offMachine, leadsOffMachine, walkLink, resolveWalk, PACKAGE_FILES, AGENT_FILES };

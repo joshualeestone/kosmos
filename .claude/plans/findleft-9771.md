@@ -50,3 +50,12 @@ not the shell any supported agent uses here.
   configFile and remoteOf carry offMachine to gitOf. [NIT] exists walked twice --> exists is a plain stat now,
   every caller has walked first. Mutants (no stopAt, stop after lstat, no per-component off, config off not said)
   each red. [NIT] a non-ASCII blank in the Mac CLI name gets the board's message instead: kept.
+- Round 6 (blind, sonnet): [BLOCKER] the walk folded `sub/..` in a link's text as text, never asking whether sub is
+  a link, so .git -> sub/.. with sub -> /net (or ~/Documents) was cleared and the OS then followed sub; placeOf had
+  the same shape --> FIXED: resolveWalk walks the raw components of the path and of every link text, and a .. steps
+  back only from the already-checked part; placeOf uses it. [WARNING] a loop of links was called another computer
+  --> 'loop' is its own kind (refused, said as missing). [WARNING] a refuse with no stopAt is asked only after the
+  off-machine walk --> leadsProtected is no longer exported; refuserFor is, and it carries stopAt. [NIT] create's
+  offMachine wording untested --> tested. Mutants (fold link text, fold the path, loop as off) each red.
+- Landing: the base (projfind-9761) still has the two-walk and the .. shapes. This branch is to merge right after
+  the base and piece 6, as one set, not separately later.
