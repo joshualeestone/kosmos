@@ -600,7 +600,9 @@ final class BoardClient: ObservableObject {
             pictureVersions = [:]; pictureFetchedAt = [:]; picturesLoadedFor = nil; prunedFor = nil
             // kosmos#7677 review 1: the kept pictures are NOT deleted here (as the kept Mac session is not): a Keychain that
             // is briefly unreadable would cost them. A sign-out or another account deletes them, in forget().
-            forgetToday()   // kosmos#7030: no count or tasks while signed out
+            // kosmos#9745 review 3: the icon is kept here: this branch is also a Keychain not readable yet (a launch
+            // before the first unlock), and the icon is the phone's lasting state, perhaps set by a push a moment ago.
+            forgetToday(clearIcon: false)   // kosmos#7030: no count or tasks while signed out
             cookies.removeCookies(since: .distantPast)
         }
         let stored = macStore.load()
@@ -773,11 +775,11 @@ final class BoardClient: ObservableObject {
     }
 
     // Another account, another Mac, signed out or refused: the count and the tasks were the old one's (review 1).
-    private func forgetToday() {
+    private func forgetToday(clearIcon: Bool = true) {
         tasksTask?.cancel()
         tasksTask = nil
         waitingCount = nil
-        showIconBadge(nil)   // kosmos#9745: the old one's number leaves the icon too
+        if clearIcon { showIconBadge(nil) }   // kosmos#9745: the old one's number leaves the icon too (a sign-out, another account or computer)
         tasksTab = nil
         projectsUnread = nil
         fedShown = false
@@ -2215,7 +2217,7 @@ final class BoardClient: ObservableObject {
             forgetToday()   // kosmos#7030: a dead session's badge and tasks are not shown under "Sign in"
             set(.signedOut, gen)
         }
-        else if status == 403 { forgetToday(); set(.kosmosPlusRefused, gen) }
+        else if status == 403 { forgetToday(clearIcon: false); set(.kosmosPlusRefused, gen) }   // kosmos#9745 review 3: refused is not signed out
         else { set(.kosmosPlusDown, gen) }
     }
 

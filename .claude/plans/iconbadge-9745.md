@@ -29,6 +29,11 @@ build ever set one (the app never sets a badge and no push carries one).
 - Review 2: the count is worked out only for an id shaped like one a push carries (a garbage id costs no build), and never
   for a sibling or cross-site read (/api/status answers those without the counts, #4973). Not coalesced: pushes have
   their cooldowns. A count past 99,999 shows at the cap on the phone.
+- Review 3: one build at a time for this route (`noticeCount`): a notice joins the build running when it began after
+  the notice's event (so it still counts it), and otherwise gives no number while it runs; on a slow board unfinished
+  builds never stack. The build starts before the words lookup, so the two overlap. The icon is kept (not cleared) when
+  the app merely cannot read its saved sign-in yet (a launch before first unlock) or Kosmos+ refuses; it is cleared on a
+  real sign-out (401), another account, or another computer.
 - Privacy: the 404 answer now carries the count for any parseable id. The same caller (the phone, through its own sign-in) already
   reads counts.waiting from /api/status, so nothing new leaks; a later loosening of this route's gate should count it.
 
@@ -49,6 +54,8 @@ build ever set one (the app never sets a badge and no push carries one).
   looking at), not the sum.
 - A "has work ready" notice (no words to ask for) does not carry a number; the next one with words does.
 - Each notice now costs the board one status build (the work of one /api/status poll), once per push.
+- Two pushes close together each run their own extension; if the later push's answer lands first, the earlier
+  push's (older) number is shown last, until the next push or the app opens.
 
 ## Tests
 
@@ -57,7 +64,7 @@ build ever set one (the app never sets a badge and no push carries one).
   earlier read's number is asserted different. Mutation (answer the pre-event number): red on the control.
   Count switched off: 0 (with a control that it was a number while on). A garbage id and a sibling read: no number.
   Mutations: the gate removed (red on the garbage arm); the sibling half removed (red on the sibling arm).
-- Not tested: the 3 s cap firing (it needs a status build that hangs); its effect is no `badge` key, which the extension
+- Not tested: the one-build-at-a-time join (timing-dependent in a test; reasoned from the code) and the 3 s cap firing (it needs a status build that hangs); its effect is no `badge` key, which the extension
   treats as "leave the icon".
 - ios/LogicTests main.swift "kosmos#9745": PhoneNotice.badge on 200, 404, 0, missing (CONTROL), bad values, redirect,
   error page, not JSON, oversize; Board.iconBadge.
