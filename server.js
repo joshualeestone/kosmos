@@ -21140,7 +21140,7 @@ const server = http.createServer(async (req, res) => {
       if (as === 'text') {
         const cannot = 'Kosmos could not read every record just now, so this may not be everything; try again in a minute.';
         // Review 1: what arrived (or the sentence saying nothing did) first, then what is waiting now, so open work never
-        // hides "Nothing arrived" or "no earlier report".
+        // hides "Nothing arrived" or the no-window sentence.
         const said = away.contextText(digest, wait);
         const now9239 = away.openWorkText(openWork);
         const tail = now9239 ? '\n\n' + now9239 : '';

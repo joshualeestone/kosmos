@@ -1,6 +1,7 @@
 'use strict';
 /* kosmos#9829 item 4: `kosmos agent list` names the agents that were "Can't tell" at the caller's last look and are
    not now, so a shrinking list reads as shrinking rather than as rows that silently vanished. */
+require('../test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const lists = require('./clilists');
