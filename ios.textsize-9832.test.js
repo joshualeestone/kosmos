@@ -19,6 +19,8 @@ function lookupsWithoutAppSize(files) {
     lines.forEach((l, i) => {
       if (/^\s*\/\//.test(l)) return;
       if (/preferredFont\(forTextStyle:/.test(l) && !/compatibleWith:/.test(l)) bad.push(`${f}:${i + 1}`);
+      // Review 1: the other ways UIKit reads the phone's size, none in use today.
+      else if (/UIFontMetrics\(|preferredContentSizeCategory(?!:)|adjustsFontForContentSizeCategory/.test(l)) bad.push(`${f}:${i + 1}`);
     });
   }
   return bad;
@@ -31,6 +33,7 @@ test('#9832: every direct UIKit font lookup asks at the app\'s size, not the pho
   assert.deepEqual(lookupsWithoutAppSize(files), []);
   // CONTROL: a lookup without traits is caught.
   assert.deepEqual(lookupsWithoutAppSize([['X.swift', 'let h = UIFont.preferredFont(forTextStyle: .body).lineHeight']]), ['X.swift:1']);
+  assert.deepEqual(lookupsWithoutAppSize([['Y.swift', 'let f = UIFontMetrics(forTextStyle: .body).scaledFont(for: x)']]), ['Y.swift:1']);
 });
 
 test('#9832: the app\'s root applies the size, and the chat\'s hosted cells carry it in', () => {
