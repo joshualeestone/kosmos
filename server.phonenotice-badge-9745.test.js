@@ -87,6 +87,9 @@ test('#9745 count switched off gives 0; a garbage id and a sibling read get no n
   const res = await fetch(base + '/api/phone/notice?id=' + encodeURIComponent(id), { headers: { 'sec-fetch-site': 'same-site' } });
   const sib = await res.json().catch(() => null);
   assert.equal(sib && Object.prototype.hasOwnProperty.call(sib, 'badge'), false, 'a sibling read gets no number: ' + JSON.stringify(sib));
+  const ref = await fetch(base + '/api/phone/notice?id=' + encodeURIComponent(id), { headers: { referer: 'https://elsewhere.example/page' } });
+  const refJson = await ref.json().catch(() => null);
+  assert.equal(refJson && Object.prototype.hasOwnProperty.call(refJson, 'badge'), false, 'a read referred by another website gets no number: ' + JSON.stringify(refJson));
 });
 
 test('#9745 badgeOf: whole numbers pass, off is 0, anything else is none', () => {
@@ -126,15 +129,30 @@ test('#9745 makeCounter: one count at a time, joined only by notices it covers; 
   await tick();
   assert.equal(c.running(), null, 'a settled count is cleared');
 
+  // A notice past its deadline while it waits starts no count nobody reads: it gets null.
+  const blocker = c.count(now, build);
+  await tick();
+  const nBefore = builds.length;
+  now += 50;
+  const late = c.count(now, build, now + 10);
+  now += 20;   // the deadline passes before the running count settles
+  builds[nBefore - 1].resolve({ waiting: 9 });
+  assert.deepEqual(await blocker, { waiting: 9 });
+  assert.equal(await late, null, 'past its deadline: no number');
+  for (let i = 0; i < 5; i += 1) await tick();
+  assert.equal(builds.length, nBefore, 'and no fresh count was started for it');
+  await tick();
+
   // A stuck count (never settles) is replaced once it is older than STUCK_MS.
+  const s0 = builds.length;
   const stuck = c.count(now, build);
   await tick();
-  assert.equal(builds.length, 3);
+  assert.equal(builds.length, s0 + 1);
   now += STUCK_MS + 1;
   const fresh = c.count(now, build);
   await tick();
-  assert.equal(builds.length, 4, 'a count older than STUCK_MS does not pin the route');
-  builds[3].resolve({ waiting: 6 });
+  assert.equal(builds.length, s0 + 2, 'a count older than STUCK_MS does not pin the route');
+  builds[s0 + 1].resolve({ waiting: 6 });
   assert.deepEqual(await fresh, { waiting: 6 });
   void stuck;
 
@@ -171,6 +189,6 @@ test('#9745 the notice count asks for a capture begun after it, and /api/status 
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /async function buildStatusBody\(\{ after = false \} = \{\}\) \{/);
   assert.match(src, /const snap = await snapshotUnheld\(\{ after \}\);/);
-  assert.match(src, /noticeCounter\.count\([^\n]*buildStatusBody\(\{ after: true \}\)\)/);
+  assert.match(src, /noticeCounter\.count\([^\n]*buildStatusBody\(\{ after: true \}\)/);
   assert.match(src, /body = \(await buildStatusBody\(\)\)\.body;/, 'the status route keeps the shared capture');
 });

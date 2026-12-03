@@ -186,23 +186,30 @@ function badgeOf(waiting) {
  *    room post's id carries no time, and a count begun after the phone asked is after its event either way). The count
  *    itself asks for a pane capture begun after it started (server.js buildStatusBody({ after: true })), so joining a
  *    count never means joining a capture from before the event;
- *  - otherwise waits for the running count to settle (at most STUCK_MS), then asks again (so it joins, or starts, a
- *    fresh one);
+ *  - otherwise waits for the running count to settle, then asks again (so it joins, or starts, a fresh one); but never
+ *    past `deadline` (wall-clock ms, the caller's own cap): a notice already answered starts no count nobody reads;
  *  - starts `build()` when none runs, or when the one running began more than STUCK_MS ago (a stuck build is replaced,
  *    never waited on for good).
- *  The caller bounds the whole wait (BADGE_WAIT_MS). A rejected build rejects its joiners; nothing is left unhandled. */
-const STUCK_MS = 10 * 1000;
+ *  A rejected build rejects its joiners; nothing is left unhandled. Review 7: STUCK_MS is above a healthy slow count:
+ *  an `after` capture can wait out a running gather and then run its own, each up to engine/status.js
+ *  AFTER_GATHER_CEILING_MS (15 s), so 30 s, plus room for the body. */
+const STUCK_MS = 35 * 1000;
 function makeCounter(clock = Date.now, mono = () => performance.now()) {
   let running = null;   // { started (wall clock, compared with event times), at (monotonic, for STUCK_MS), promise }
-  function count(eventAt, build, askedAt = clock()) {
+  function count(eventAt, build, deadline = Infinity, askedAt = clock()) {
     const now = clock();
     if (running && mono() - running.at <= STUCK_MS) {
       const after = Number.isFinite(eventAt) ? Math.min(eventAt, askedAt) : askedAt;
       if (running.started >= after) return running.promise;
+      if (now >= deadline) return Promise.resolve(null);
       const settled = running.promise.then(() => {}, () => {});
-      // A waiter on a count that never settles gives up after STUCK_MS and asks again, which then replaces it.
-      const atMost = new Promise((r) => { const t = setTimeout(r, STUCK_MS + 1); if (t.unref) t.unref(); settled.then(() => clearTimeout(t)); });
-      return Promise.race([settled, atMost]).then(() => count(eventAt, build, askedAt));
+      // Waits no longer than the caller's deadline; past it, no fresh count (the caller has answered without one).
+      const atMost = new Promise((r) => {
+        const t = setTimeout(r, Math.max(0, Math.min(deadline - now, STUCK_MS + 1)));
+        if (t.unref) t.unref();
+        settled.then(() => clearTimeout(t));
+      });
+      return Promise.race([settled, atMost]).then(() => (clock() >= deadline ? null : count(eventAt, build, deadline, askedAt)));
     }
     const mine = { started: now, at: mono(), promise: null };
     mine.promise = Promise.resolve().then(build).finally(() => { if (running === mine) running = null; });
