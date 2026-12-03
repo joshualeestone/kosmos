@@ -239,7 +239,7 @@ const chk = (ok, label, extra) => {
   chk(!km0.disabled && km0.text === 'Kimi' && mm1.disabled, 'Kimi only: its row is offered, MiniMax\'s is not', JSON.stringify({ km0, mm1 }));
   await pick('kimi'); await settle();
   const fkm = await form();
-  chk(fkm.shown && fkm.label === 'Kimi API key (Moonshot)' && /^https:\/\/platform\.moonshot\.ai\//.test(fkm.href || '') && /pointed at Kimi/.test(fkm.words) && !/GLM|DeepSeek|MiniMax|Coding Plan/.test(fkm.words),
+  chk(fkm.shown && fkm.label === 'Kimi API key (Moonshot platform)' && /^https:\/\/platform\.kimi\.ai\//.test(fkm.href || '') && /pointed at Kimi/.test(fkm.words) && /membership key may be refused/.test(fkm.words) && !/GLM|DeepSeek|MiniMax|Coding Plan/.test(fkm.words),
     'Kimi: the form is in Kimi\'s words only', JSON.stringify({ label: fkm.label, href: fkm.href, words: fkm.words }));
   await q(() => { window.__posts.length = 0; document.getElementById('acct-compat-key').value = 'km-good-7777'; document.getElementById('acct-compat-go').click(); });
   await settle();

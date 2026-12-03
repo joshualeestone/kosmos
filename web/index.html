@@ -37922,8 +37922,9 @@ const COMPAT_PAGE = Object.freeze({
     plan: ' Kosmos checks it as a GLM Coding Plan key, so a pay-as-you-go key may be refused.' }),
   minimax: Object.freeze({ name: 'MiniMax', keyLabel: 'MiniMax API key', placeholder: '',
     keyPage: 'https://platform.minimax.io/console/plan', keyHost: 'platform.minimax.io', plan: '' }),
-  kimi: Object.freeze({ name: 'Kimi', keyLabel: 'Kimi API key (Moonshot)', placeholder: 'sk-\u2026',
-    keyPage: 'https://platform.moonshot.ai/console/api-keys', keyHost: 'platform.moonshot.ai', plan: '' }),
+  kimi: Object.freeze({ name: 'Kimi', keyLabel: 'Kimi API key (Moonshot platform)', placeholder: 'sk-\u2026',
+    keyPage: 'https://platform.kimi.ai/console/api-keys', keyHost: 'platform.kimi.ai',
+    plan: ' Kosmos checks it as a Moonshot platform key, so a Kimi Code membership key may be refused.' }),
 });
 function compatId(p) { return typeof p === 'string' && Object.prototype.hasOwnProperty.call(COMPAT_PAGE, p) ? p : ''; }
 let COMPAT_ON_FOR = { deepseek: false, glm: false, minimax: false, kimi: false };
@@ -65753,7 +65754,7 @@ function fillSwitchAccounts() {
 const PROVIDER_MARK_KEY = {
   anthropic: 'claude', openai: 'openai', google: 'gemini', meta: 'meta',
   antigravity: 'gemini',   // #3568: Gemini on a Google subscription wears Gemini's mark
-  xai: 'xai', alibaba: 'qwen', deepseek: 'deepseek', glm: 'glm', minimax: 'minimax', kimi: 'kimi', mistral: 'mistral',   // #7206: the setup guide's own DeepSeek, GLM and MiniMax marks
+  xai: 'xai', alibaba: 'qwen', deepseek: 'deepseek', glm: 'glm', minimax: 'minimax', kimi: 'kimi', mistral: 'mistral',   // #7206, #9793: the setup guide's own DeepSeek, GLM, MiniMax and Kimi marks
   /* #1040 2b: #acct-provider-pick (the Add-a-provider screen) uses the value 'claude'
      where #d-provider uses 'anthropic'; both name the same provider and get the same
      'claude' mark. Additive: #d-provider never looks up 'claude', so this does not touch it. */

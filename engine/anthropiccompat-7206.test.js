@@ -380,7 +380,8 @@ test('#9793: Kimi is a fourth row, on exactly when its own switch (compat-kimi-o
   const sw = require('../test-support/compat-switch');
   const v = compat.VENDORS.kimi;
   assert.deepEqual([v.id, v.name, v.baseUrl, v.checkUrl], ['kimi', 'Kimi', 'https://api.moonshot.ai/anthropic', 'https://api.moonshot.ai/v1/models']);
-  assert.deepEqual([...v.models], ['kimi-k3.1-pro', 'kimi-k3']);
+  assert.deepEqual([...v.models], ['kimi-k3', 'kimi-k3.1-pro']);
+  assert.equal(v.keyPage, 'https://platform.kimi.ai/console/api-keys');
   assert.equal(compat.markerFor('kimi'), 'compat-kimi-on');
   assert.equal(compat.enabled('darwin', 'kimi'), false, 'Kimi is on with its switch off');
   sw.set(true); sw.setVendor('glm', true); sw.setVendor('minimax', true);

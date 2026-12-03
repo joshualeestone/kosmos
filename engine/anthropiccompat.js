@@ -68,21 +68,20 @@ const VENDORS = Object.freeze({
     models: Object.freeze(['MiniMax-M3.1-Flash']),
     keyPage: 'https://platform.minimax.io/console/plan',
   }),
-  /* #9793: Kimi (Moonshot). The address is Moonshot's own Claude Code guide
-     (kimi.com/code/docs/en/third-party-tools/claude-code.html, read 2026-12-03): ANTHROPIC_BASE_URL
-     https://api.moonshot.ai/anthropic, the key as ANTHROPIC_AUTH_TOKEN. The model ids (kimi-k3.1-pro, kimi-k3) are the
-     guides' and are on the switch-on checklist: no real key's model list has been read. checkUrl is the platform's
-     model list. Measured 2026-12-03 with a made-up key only: 401 there with a Bearer key, 401 at
-     /anthropic/v1/messages, and 404 at a wrong path on the same host (so the 401 is the key refused, not a missing
-     path). Off until its own switch (compat-kimi-on) exists. The id is `kimi`, the name people ask for; `moonshot`
-     was only ever a coming-soon menu value and no account or agent carries it. */
+  /* #9793: Kimi (Moonshot's platform). From Moonshot's platform guide for Claude Code
+     (platform.kimi.ai/docs/guide/claude-code-kimi, read 2026-12-03): ANTHROPIC_BASE_URL https://api.moonshot.ai/anthropic,
+     the key as ANTHROPIC_AUTH_TOKEN, and kimi-k3 as the model it sets (kimi-k3.1-pro is named there too). Not the
+     Kimi Code membership (kimi.com), which has another address and another kind of key; the form says which key this
+     is. No real key's model list has been read: the ids are on the switch-on checklist (.claude/plans/kimi-9793.md).
+     Measured 2026-12-03 with a made-up key only: 401 at checkUrl with a Bearer key. Off until its own switch
+     (compat-kimi-on) exists. */
   kimi: Object.freeze({
     id: 'kimi',
     name: 'Kimi',
     baseUrl: 'https://api.moonshot.ai/anthropic',
     checkUrl: 'https://api.moonshot.ai/v1/models',
-    models: Object.freeze(['kimi-k3.1-pro', 'kimi-k3']),
-    keyPage: 'https://platform.moonshot.ai/console/api-keys',
+    models: Object.freeze(['kimi-k3', 'kimi-k3.1-pro']),
+    keyPage: 'https://platform.kimi.ai/console/api-keys',
   }),
 });
 
