@@ -147,7 +147,11 @@ test('#7693: GET /api/status is the route that uses it', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
   const at = src.indexOf("if ((pathname === '/api/status' && (req.method === 'GET' || req.method === 'HEAD'))");
   assert.ok(at > 0, 'the route was not found');
-  assert.match(src.slice(at, at + 700), /const snap = await snapshotUnheld\(\);/);
+  // kosmos#9745: the route builds its body through buildStatusBody(), whose default takes the shared capture.
+  assert.match(src.slice(at, at + 700), /body = \(await buildStatusBody\(\)\)\.body;/);
+  const fn = src.indexOf('async function buildStatusBody({ after = false } = {}) {');
+  assert.ok(fn > 0, 'buildStatusBody was not found');
+  assert.match(src.slice(fn, fn + 400), /const snap = await snapshotUnheld\(\{ after \}\);/);
 });
 
 test('#7693: the budget of live reads is shared by requests on one gather', async () => {
