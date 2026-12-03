@@ -44,3 +44,11 @@ test('kosmos#9817: the sign-in step holds the line, and showing the step writes 
   assert.match(show, /museSigninWarning\(/);
   assert.match(show, /warn\.hidden = !words;/);
 });
+
+test('kosmos#9817 review 2: a new-conversation restart that took records the agent, so the offer is not shown again over the old report', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, 'web', 'index.html'), 'utf8');
+  assert.match(html, /if \(RST_NEW_CONV\) \{ NEWCONV_STARTED = name;/, 'the restart success path no longer records it');
+  assert.match(html, /const on = refusedNow && !\(typeof NEWCONV_STARTED === 'string' && NEWCONV_STARTED === a\.sessionName\);/, 'paintDetailState no longer reads it');
+  // CONTROL: the record is declared once, at the top level (a `let` inside a function would never be seen by the paint).
+  assert.equal((html.match(/^let NEWCONV_STARTED = '';/gm) || []).length, 1);
+});

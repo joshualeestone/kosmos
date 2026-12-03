@@ -194,3 +194,42 @@ for (const [name, send] of Object.entries(REPORTS)) {
     assert.ok(took <= bound * 1.15, `${name} held its CLI ${took} ms after asking for the proof, against a ${bound} ms bound`);
   });
 }
+
+/* kosmos#9817 review 2: what the Muse front's failing report carries, as the bridge process sends it. The arms above
+   assert only that a report arrived; without `on` and `owner` the card never offers a new conversation and the
+   front's idle never clears the block, and every other test calls reportFor and buildBody directly. */
+function bodyListener() {
+  const bodies = [];
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      const u = new URL(req.url, 'http://x');
+      if (u.pathname === boardproof.PROOF_PATH) {
+        const out = boardproof.answer(Object.fromEntries(u.searchParams), () => [TOK], req.socket.localPort, req.socket.localAddress);
+        res.writeHead(out.status, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify(out.body));
+      }
+      if (u.pathname === '/api/report') { try { bodies.push(JSON.parse(raw)); } catch { bodies.push(null); } }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"ok":true,"recorded":true}');
+    });
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, bodies, port: String(server.address().port) })));
+}
+for (const [kind, on] of [['sealed', 'provider api (conversation_refused)'], [undefined, 'provider api (turns_failing)']]) {
+  test(`kosmos#9817: the bridge process sends the failing report (${kind || 'plain'}) blocked on ${on}, automatic, owned by the provider`, async () => {
+    const l = await bodyListener();
+    try {
+      await runChild([path.join(__dirname, 'bin', 'agy-report-bridge.js'), 'KosmosTurnsFailing'], l.port,
+        JSON.stringify({ kosmosFailed: 'Meta would not continue this conversation', kosmosFailedKind: kind }));
+    } finally { l.server.close(); }
+    assert.equal(l.bodies.length, 1, 'one report');
+    const b = l.bodies[0];
+    assert.equal(b.state, 'blocked');
+    assert.equal(b.on, on);
+    assert.equal(b.owner, 'provider');
+    assert.equal(b.auto, true);
+    assert.match(String(b.text), /not answering: Meta would not continue this conversation/);
+  });
+}

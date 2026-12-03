@@ -115,7 +115,10 @@ function readRefused(workspace, sessionId) {
        sentence and a request id, matched by muserun's own patterns; the rest is Kosmos's fixed sentence. */
     const muserun = require('./muserun');
     const said = muserun.sealedLine(printable(rest.join(' ')).slice(0, REFUSED_MAX));   // Meta's sentence and request id, by pattern
-    return said ? muserun.SEALED_HEAD + '. Meta said: ' + said : muserun.SEALED_HEAD;
+    if (!said) return muserun.SEALED_HEAD;
+    // Review 2: the record holds the request id as Kosmos wrote it, "(request <id>)", which sealedLine does not read.
+    const req = /\(request ([A-Za-z0-9][A-Za-z0-9_-]{5,63})\)/.exec(rest.join(' '));
+    return muserun.SEALED_HEAD + '. Meta said: ' + said + (req && !said.includes('(request ') ? ' (request ' + req[1] + ')' : '');
   } catch { return null; }
 }
 /** Forget the refusal (a turn completed, or the session is a new one). The same guards as forgetModel. Never throws. */
@@ -494,6 +497,10 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
   let failedInARow = 0;  // kosmos#9817: turns that failed since the last one that completed
   /* kosmos#9817: Meta refused this conversation for good. `refusedAtStart` is what the last life kept for this session. */
   let sealed = typeof refusedAtStart === 'string' && !!refusedAtStart;
+  /* Review 2: whether the board has been told of the failing run, and its newest reason. Failures while another message
+     waited were never reported (only the queue's last turn reports), so a stop after them left the card on Working. */
+  let failingSaid = sealed;   // a refusal kept from the last life is reported at start-up (main)
+  let lastWhy = sealed ? refusedAtStart : null;
   if (sealed) failedInARow = FAILING_AFTER;
   let stopTurn = null;   // ends the turn that is running now, when runTurn handed one over
   let waiters = [];
@@ -606,12 +613,16 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
         /* Review 1: only a turn that completed ends it. A sealed conversation that next fails another way (a timeout, a
            lost sign-in) is still one Meta refused, so the kind and the kept record stay; and a completed turn always
            forgets the record, whatever came between, so a later restart cannot offer to set a working conversation aside. */
-        if (r && r.ok) { forget(workspace); sealed = false; }
+        if (r && r.ok) { forget(workspace); sealed = false; failingSaid = false; lastWhy = null; }
         else if (r && r.refused === 'sealed') { sealed = true; failedInARow = Math.max(failedInARow, FAILING_AFTER); keep(workspace, sessionId, why); }
+        if (failed) lastWhy = failed;
         if (!queue.length) {
           noteSent = null;
-          if (failed && failedInARow >= FAILING_AFTER) report('failing', null, dmAnswer, failed, sealed ? 'sealed' : undefined);
-          else if (failedInARow >= FAILING_AFTER) { /* a stop while its turns are failing: the block stands, no idle over it */ }
+          if (failedInARow >= FAILING_AFTER && (failed || !failingSaid)) {
+            // A failed turn, or (review 2) a stop when the failures before it were never said.
+            report('failing', null, dmAnswer, failed || lastWhy || 'Muse Code did not finish the turn', sealed ? 'sealed' : undefined);
+            failingSaid = true;
+          } else if (failedInARow >= FAILING_AFTER) { /* a stop while its turns are failing: the block stands, no idle over it */ }
           else report('idle', null, dmAnswer, failed);
           dmAnswer = null; dmAnswerFresh = false;
         }

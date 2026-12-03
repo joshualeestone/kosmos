@@ -77,3 +77,12 @@ remedy to point at.
 
 The bridge's `main()` dropped the new event before any request, so nothing of parts 2 and 3 reached the board. Every
 test called `reportFor` directly. `bridges.board-proof-1765.test.js` now runs the bridge as a process with it.
+
+## Review round 2
+
+No blocker. Fixed: failures that happened while another message waited were never reported, so a stop after them
+left the card on Working; the bridge process test now reads the report it sends; the request id survives a restart;
+the offer stays away after a new conversation is started until the card has moved on once. Removed: my own check for
+`newConversation` with `writeJob`, which an older check always answers first.
+
+Accepted, as above: a question the agent had open when its turns began to fail is gone when the block clears.
