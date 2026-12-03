@@ -67,6 +67,7 @@ test.before(async () => {
   messages.setRunner(() => ({ ok: true, session: WHO }));
   phonenotify.setAvailableForTests(true);   // the ship gate is covered in server.phonenotify-gate-718.test.js
   await start(0);
+  phonenotify.setBadgeSource(null);   // kosmos#9773: these arms count sends; the icon number is server.phonenotify-badge-9773.test.js's
   base = `http://127.0.0.1:${server.address().port}`;
   boardAuthState.on = false;
   // Kosmos+ live (signed in AND switched on), AFTER start as server.phonenotify-718.test.js's enrol() is: written
