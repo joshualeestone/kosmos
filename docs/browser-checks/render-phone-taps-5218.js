@@ -143,7 +143,7 @@ const RULES = () => {
   try {
     for (const theme of ['light', 'dark']) {
       const tag = `[${theme} phone 390]`;
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, colorScheme: theme, hasTouch: true, isMobile: true });
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, colorScheme: theme, hasTouch: true });   // kosmos#9783: hasTouch only; isMobile widens innerWidth to the content on Chromium, which blinds the no-sideways-scroll check
       const page = await ctx.newPage();
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
