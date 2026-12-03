@@ -519,6 +519,7 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
      queue's last turn reports), so a stop after them left the card on Working. Review 3: a report is best effort, so a
      stop while the run is failing always says it again (the same report twice changes nothing on the board). */
   let lastWhy = sealed ? refusedAtStart : null;
+  let sealedWhy = sealed ? refusedAtStart : null;   // review 5: Meta's reason, kept while the conversation is refused
   if (sealed) failedInARow = FAILING_AFTER;
   let stopTurn = null;   // ends the turn that is running now, when runTurn handed one over
   let waiters = [];
@@ -633,12 +634,12 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
         /* Review 1: only a turn that completed ends it. A sealed conversation that next fails another way (a timeout, a
            lost sign-in) is still one Meta refused, so the kind and the kept record stay; and a completed turn always
            forgets the record, whatever came between, so a later restart cannot offer to set a working conversation aside. */
-        if (r && r.ok) { forget(workspace); sealed = false; lastWhy = null; }
+        if (r && r.ok) { forget(workspace); sealed = false; lastWhy = null; sealedWhy = null; }
         else if (r && r.refused === 'sealed') {
           /* Review 4: the kind (and with it the page's offer) only when the refusal was kept: the restart route sets a
              conversation aside only on that record, so an offer without it is a button the board refuses. Blocked at
              once either way, with Meta's reason. */
-          if (keep(workspace, sessionId, why) !== false) sealed = true;
+          if (keep(workspace, sessionId, why) !== false) { sealed = true; sealedWhy = why; }
           failedInARow = Math.max(failedInARow, FAILING_AFTER);
         }
         if (failed) lastWhy = failed;
@@ -646,7 +647,8 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
           noteSent = null;
           if (failedInARow >= FAILING_AFTER) {
             // A failed turn, or a stop while the run is failing: never idle over it, and never nothing (reviews 2, 3).
-            report('failing', null, dmAnswer, failed || lastWhy || 'Muse Code did not finish the turn', sealed ? 'sealed' : undefined);
+            // Review 5: while the conversation is refused, the card keeps Meta's reason, whatever the newest turn failed on.
+            report('failing', null, dmAnswer, (sealed && sealedWhy) || failed || lastWhy || 'Muse Code did not finish the turn', sealed ? 'sealed' : undefined);
           }
           else report('idle', null, dmAnswer, failed);
           dmAnswer = null; dmAnswerFresh = false;
