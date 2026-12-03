@@ -7,13 +7,16 @@ go away? It just looks terrible."). Layout decided on the card.
 - The toggle, and one line: "When an account gets close to its weekly limit, Kosmos moves idle agents to one with more room."
 - At most ONE status line, only when it needs the person:
   1. the setting could not be read: "We could not read this setting just now.";
-  2. an account signed out (the engine's at-risk entry of kind login): "work@example.com is signed out. [Sign in again]";
-     the button is the account row's own sign-in (openAcctReauth). Two or more: one line names them all, the button
-     signs in the first; its repaint brings the next;
+  2. an account whose login stopped (the engine's at-risk entry of kind login): "work@example.com's login expired.
+     [Sign in again]", the row's own word (Mona Lisa's design review). The button is the account row's own sign-in
+     (openAcctReauth). Two or more: "The logins for X and Y expired.", and the button signs in the first; its repaint
+     brings the next;
   3. the switch here cannot work because readings, the record, or moves are switched off where Kosmos is started.
   Nothing when all is well.
 - The last real move, one line: "Moved Echo to work@example.com, Nov 28." ("today" when it is today).
-- "Show history", closed: the mover's lines, newest first, as before.
+- "Show history", closed: the mover's lines, newest first, as before. Opened, the link says "Hide history", and a
+  repaint of the list (the switch, a sign-in, Check now) keeps it open.
+- Below "+ Add a provider" (Josh on the card, 12-03 08:14), so nobody scrolls past the switch to add a provider.
 
 ## Off the screen (still in the record and the engine's reads)
 Would-move and would-have-moved lines, "was seen working", "Kosmos could not check everything", the count of agents
@@ -38,6 +41,5 @@ header sentences, the "Lately" heading, and the dry-run hint.
   #8048 outside-count screen, for the design shots.
 
 ## Weakest premise
-That "signed out" is the right word for an at-risk entry of kind login (the engine says "its login has stopped
-working"; the account row's badge says "Login expired"). If an expired login and a signed-out one ever differ for the
-person, this line should use the row's word.
+That the mover's skip lines ("did not move echo, because it was working") belong in the history. They are not the
+card's "was seen working" lines (those stay off); they say why a move did not happen, behind a closed Show history.
