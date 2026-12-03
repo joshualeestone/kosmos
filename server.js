@@ -26255,7 +26255,12 @@ const server = http.createServer(async (req, res) => {
         if (federationLinked) fedseats.ensure(made.id).catch(() => {});
         let project = null;
         try { project = projects.get(made.id, roster); } catch { project = null; }
-        sendJson(res, 200, { project, told, id: made.id, agentsUnreadable: roster === null, federationLinked });
+        /* kosmos#9761 piece 6: what the folder already is (git remote, package managers, its own agent setup), and the
+           lines both CLIs print as they are. Read only, and never inside a place macOS asks about (#2125). */
+        const pfind = require('./engine/projectfind');
+        const folderNow = pfind.detectForCreate(made.folder);
+        sendJson(res, 200, { project, told, id: made.id, agentsUnreadable: roster === null, federationLinked,
+          detected: folderNow.detected, detectedNotOpened: folderNow.notOpened, detectedNote: pfind.createNote(folderNow) });
       })
       .catch((err) => sendJson(res, (err && err.code === 'UNREADABLE') ? 500 : 400,
         { error: String((err && err.message) || 'we could not read that request'), ...(err && err.code === 'FOLDER_TAKEN' ? { code: 'folder_taken' } : {}) }));

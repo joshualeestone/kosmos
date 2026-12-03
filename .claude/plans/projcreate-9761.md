@@ -1,0 +1,26 @@
+# projcreate-9761: making a project says what its folder already is (kosmos#9761 piece 6)
+
+Branch from projfind-9761 (pieces 1 to 5), whose detector this uses. Plan for the whole card: projfind-9761.md.
+
+## What
+- `POST /api/projects` answers with `detected` (the git remote with credentials removed, package managers, agent setup),
+  `detectedNotOpened`, and `detectedNote`: the lines a person or agent should read, written once on the server.
+- `kosmos project create` prints those lines after "Created project ...", on Mac (install/kosmos) and Windows
+  (tools/windows/kosmos-cli.js). With its own CLAUDE.md, .claude, AGENTS.md or GEMINI.md, the folder is said to
+  have its own agent setup, which agents here should work with, not replace.
+- An empty, new folder gets no note. An older board sends no note, and the CLIs print nothing extra.
+
+## Decisions
+- **The Mac rule (#2125) holds for create too.** A project folder in Documents, Desktop, Downloads, ~/Library or on
+  another drive is not read by the board; the note says it did not look, and that agents working there still can.
+  Rejected: reading it because the person chose it. The board would then raise a macOS prompt of its own, which
+  #2125 removed.
+- **One string, no quote or backslash, lines joined by \n.** The Mac CLI has no JSON parser (bash 3.2, no jq), and
+  reads it with one sed. Rejected: a second request with as=text, which doubles the round trips for every create.
+
+## Weakest premise
+That the note's words suit both a person reading a terminal and an agent. They are short, and say what to do.
+
+## Tests
+server.project-find-9761.test.js, piece 6: the note's words, empty folder, quote stripping, the Mac rule with a linux
+control, and both CLIs end to end against the route.

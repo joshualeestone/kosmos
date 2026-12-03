@@ -9289,6 +9289,19 @@ cmd_project() {
       pid=$(printf '%s' "$body" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
       if [ -n "$pid" ]; then
         say "Created project \"$name\" (id: $pid). It's on your board now."
+        # kosmos#9761: what the folder already is, in the board's words (one string with no quote or backslash, lines
+        # joined by \n, so sed reads it whole). An older board sends none, and nothing is printed.
+        local _note; _note=$(printf '%s' "$body" | sed -n 's/.*"detectedNote":"\([^"]*\)".*/\1/p')
+        if [ -n "$_note" ]; then
+          # Split on the board's \n here, outside the heredoc: inside one, a backslash before a newline is a line
+          # continuation and would eat the break.
+          local _nl _lines
+          _lines=$(printf '%s\n' "$_note" | sed 's/\\n/\
+/g')
+          while IFS= read -r _nl; do say "$_nl"; done <<KOSMOS_NOTE_END
+$_lines
+KOSMOS_NOTE_END
+        fi
         # kosmos#8236: an older board ignores the field, so the answer says whether it took.
         if [ "$_ptest" = 1 ]; then
           case "$body" in *'"testOnly":true'*) say "It is a test project: its agents do only what they are asked." ;;

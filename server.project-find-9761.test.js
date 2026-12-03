@@ -583,3 +583,58 @@ test('kosmos#9761 review 13: off a Mac, the home folders the walk skips are name
   const none = await projectfind.find('moonbeam', { roots: [{ dir: home, maxDepth: 2 }], configRoots: [], platform: 'linux', home, isScanSkip: () => false });
   assert.deepEqual(none.notLookedIn, [], 'CONTROL: a walk that skips nothing names nothing');
 });
+
+/* ---- kosmos#9761 piece 6: making a project says what its folder already is ---- */
+
+test('kosmos#9761 piece 6: the create note names the remote, package managers and the folder\'s own agent setup, and says nothing for an empty folder', () => {
+  const dir = scratch('note');
+  gitRepo(dir, 'https://me:secret@github.com/me/sunrise.git');
+  write(path.join(dir, 'pnpm-lock.yaml'));
+  write(path.join(dir, 'AGENTS.md'), '# rules');
+  const note = projectfind.createNote(projectfind.detectForCreate(dir, { platform: 'linux' }));
+  assert.equal(note, 'Found in this folder: git, remote https://github.com/me/sunrise.git; pnpm.\n'
+    + 'This folder has its own agent setup (AGENTS.md). Agents here should work with that setup, not replace it.');
+  assert.equal(projectfind.createNote(projectfind.detectForCreate(scratch('empty'), { platform: 'linux' })), '', 'an empty folder was given a note');
+  // One JSON string the Mac CLI reads with sed: no double quote or backslash survives.
+  assert.doesNotMatch(projectfind.createNote({ detected: { git: { remote: 'https://h/a"b\\c', repo: null }, packageManagers: [], agentSetup: [] } }), /["\\]/);
+});
+
+test('kosmos#9761 piece 6: on a Mac a new project in Documents is not looked inside, and says so', { skip: SKIP_MAC_RULE }, () => {
+  const home = scratch('createhome');
+  const dir = path.join(home, 'Documents', 'sunrise');
+  gitRepo(dir, 'https://github.com/me/sunrise.git');
+  const mac = projectfind.detectForCreate(dir, { platform: 'darwin', home });
+  assert.deepEqual([mac.detected, mac.notOpened], [null, true], 'a folder in Documents was read');
+  assert.match(projectfind.createNote(mac), /did not look inside this folder: macOS asks before an app reads it/);
+  assert.equal(projectfind.detectForCreate(dir, { platform: 'linux', home }).detected.git.repo, 'me/sunrise', 'CONTROL: off a Mac it is read');
+});
+
+function newFolder(name) {
+  const dir = path.join(CODE, 'made', name);
+  gitRepo(dir, `https://github.com/me/${name}.git`);
+  write(path.join(dir, 'CLAUDE.md'), '# its own rules');
+  return dir;
+}
+
+test('kosmos#9761 piece 6: the create answer carries the detection, and the Windows CLI prints it', async (t) => {
+  const tok = setUp(t, false);
+  const dir = newFolder('sunrise-win');
+  const r = await win(['project', 'create', 'Sunrise Win', dir], tok.mara);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /Found in this folder: git, remote https:\/\/github\.com\/me\/sunrise-win\.git\./);
+  assert.match(r.out, /This folder has its own agent setup \(CLAUDE\.md\)\. Agents here should work with that setup, not replace it\./);
+  const bare = path.join(CODE, 'made', 'empty-win');
+  fs.mkdirSync(bare, { recursive: true });
+  const e = await win(['project', 'create', 'Empty Win', bare], tok.mara);
+  assert.equal(e.code, 0, e.err);
+  assert.doesNotMatch(e.out, /Found in this folder|agent setup/, 'CONTROL: an empty folder prints no note');
+});
+
+test('kosmos#9761 piece 6: the Mac CLI prints the same lines, each said on its own line', { skip: SKIP_POSIX_SHELL }, async (t) => {
+  const tok = setUp(t, false);
+  const dir = newFolder('sunrise-mac');
+  const r = await mac(['project', 'create', 'Sunrise Mac', dir], tok.mara);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /\n {2}Found in this folder: git, remote https:\/\/github\.com\/me\/sunrise-mac\.git\.\n {2}This folder has its own agent setup \(CLAUDE\.md\)\. Agents here should work with that setup, not replace it\.\n/);
+  assert.doesNotMatch(r.out, /\\n/, 'the line break was printed as \\n');
+});
