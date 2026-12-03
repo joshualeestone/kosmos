@@ -33899,28 +33899,33 @@ async function paintAccounts(opts) {
     const REST = 'Check now';
     const show = (b, text) => { b.textContent = text; b.setAttribute('aria-label', text + ' (the Google subscription)'); };   // the name always holds the words shown (review 5)
     const say = (text) => { const m = document.getElementById('set-accounts-msg'); if (m) { acctCancelSay(); m.textContent = text; } };
-    let checking = false;
+    /* Review 6: the check in flight is the PAGE's, not this button's: another repaint (Settings opened again, a
+       refresh after a share) rebuilds the button while the check is out, and the new one must show it and refuse
+       a press, not start a second check whose handler then talks over the first. */
+    if (ACCT_AGY_CHECKING === true) { btn.disabled = true; show(btn, 'Checking… up to a minute'); }
     btn.addEventListener('click', async () => {
-      if (checking || btn.disabled) return;
-      checking = true;
+      if (ACCT_AGY_CHECKING || btn.disabled) return;
+      ACCT_AGY_CHECKING = true;
       btn.disabled = true; show(btn, 'Checking… up to a minute');
       let r = null;
       try { r = await (await fetch('/api/antigravity/check', { method: 'POST' })).json(); } catch { r = null; }
       /* Enabled again BEFORE the repaint: an in-place repaint waits while the list is busy, and this disabled
-         button is what made it busy. `checking` still refuses a second press until the result is shown. */
+         button is what made it busy. ACCT_AGY_CHECKING still refuses a second press until the result is shown. */
+      ACCT_AGY_CHECKING = 'painting';   // still refuses a press; a button built from here on is drawn at rest
       btn.disabled = false;
+      const cur = box.querySelector('[data-agy-check]'); if (cur && cur !== btn) cur.disabled = false;   // a rebuilt one, disabled above
       try { await paintAccounts({ followUp: 1 }); } catch { /* the list stays as it was; what was learned is still said below */ }
-      checking = false;
+      ACCT_AGY_CHECKING = false;
       const live = box.querySelector('[data-agy-check]') || (btn.isConnected ? btn : null);
       const refocus = (to) => { const a = document.activeElement; if (to && (!a || a === document.body || !a.isConnected)) to.focus(); };
       /* Review 5: this page's own "the sign-in ran here" note does not outlive a check that did not say yes, or
          the New agent hint and first run would go on calling a doubted or removed sign-in ready. */
-      if (!(r && r.signedIn === true)) FR_AGY_READY = false;
+      if (r && r.signedIn !== true) FR_AGY_READY = false;   // an answer, not a request that never reached the board
       if (r && typeof r.signedIn === 'boolean') {
         say(r.signedIn ? 'Antigravity answered just now: the Google subscription is signed in.'
           : r.offered === false ? 'Kosmos did not check' + (r.because ? ': ' + r.because : '') + '.'   // switched off, or not available here: nothing was removed
           : 'Antigravity is not on this computer any more, so Kosmos no longer lists the Google subscription. To set it up again, choose Add a provider, then Google Gemini.');
-        if (live && live === btn) show(btn, REST);   // the repaint did not replace it (it waited, or the read failed)
+        if (live && live.textContent !== REST) show(live, REST);   // the repaint did not replace it (it waited, or the read failed)
         refocus(live || document.getElementById('acct-add-open'));
         return;
       }
@@ -39573,6 +39578,7 @@ const FR_KEYED = { google: { pre: 'gemini' }, xai: { pre: 'grok' } };
    step is: check agy (installed? signed in?), and either say it is ready, show Google's installer, or
    open agy once in Terminal for the sign-in and offer Check again. Nothing is typed into agy. */
 let FR_AGY_READY = false;   // Gemini on a Google subscription confirmed signed in on this computer
+let ACCT_AGY_CHECKING = false;   // #9796: a Check now on the Google subscription row is out (true), or its repaint is ('painting')
 /* #9796 (Josh, on the mini, after signing in through Kosmos+): FR_AGY_READY is set only by the page that ran the
    sign-in, so every other page, and the same one after a reload, told him to go and sign in. The board's own account
    list says it too (its Gemini subscription row), and that is true on every page. */
