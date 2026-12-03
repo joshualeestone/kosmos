@@ -4,7 +4,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
    cannot fail a count or a test, so it reads as covered because its file exists (nine classes, 33 tests, were found
    that way). The CI classes are read from ui-sample.sh's own printed lists (UI_SAMPLE_PRINT_CLASSES=1), the lists the
    ios workflow runs, not from a search for the name: a class named only in a comment or in a script no workflow calls
-   (ui-signin.sh) runs nowhere. */
+   (ui-signin.sh) runs nowhere. The lists are read whole, without --shard: ios.ui-sample-shard-8453 and -9582 prove
+   the two halves of each arm are exactly its whole list. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -102,8 +103,7 @@ test('kosmos#9815: CONTROL, the rule turns red on each way a class can go missin
   const classes = testClasses(DIR);
   const ci = ciClasses();
   const off = notOnCi(fs.readFileSync(LIST, 'utf8'));
-  // A new class file that nobody listed.
-  // Spelled out once here, so a change to the message itself is seen.
+  // A new class file that nobody listed. (Its complaint is spelled out in full, so a change to the message is seen.)
   assert.deepEqual(problems([...classes, 'MadeUpNewUITests'], ci, off),
     ['MadeUpNewUITests is in no CI list and not on ui-not-on-ci.txt']);
   // A class dropped from the CI lists (as a slip in ui-sample.sh's classes= would).
@@ -159,7 +159,9 @@ test('kosmos#9815: the ios workflow runs both arms, each in both halves (else a 
     // Review 4: nor an if: on the step that runs the arm (other steps, such as the upload on failure, may have one).
     const step = stepOf(b, 'ui-sample.sh');
     assert.ok(step.includes('--shard'), 'CONTROL: the ' + name + ' job\'s run step was not found');
-    assert.ok(!/^\s+if:/m.test(step), 'the ' + name + ' job\'s run step has an if:');
+    // Review 5: also as the step's first key (- if:), and no continue-on-error, which turns a red run green.
+    assert.ok(!/^\s+(?:- )?(?:if|continue-on-error):/m.test(step), 'the ' + name + ' job\'s run step has an if: or a ' +
+      'continue-on-error:');
   }
   // CONTROL: the same reads turn red on a commented-out run line, on the wrong arm, and on a trailing comment.
   const b = job(y, 'ui');

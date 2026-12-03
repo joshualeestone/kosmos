@@ -7,7 +7,8 @@ by Splinter 2026-12-03 12:40.
 
 - `ios.ui-classes-on-ci-9815.test.js`: the CI classes come from `ui-sample.sh`'s printed lists (plain and `--uikit`),
   the lists `.github/workflows/ios.yml` runs. The test classes come from Swift declarations under `ios/KosmosUITests`
-  (subfolders too): every XCTestCase descendant except a shared base named in BASES (DuoPanesCase). Each must be in a CI list or on
+  (subfolders too): every XCTestCase descendant except a shared base named in BASES (DuoPanesCase). Each must be in a
+  CI list or on
   `ios/tools/ui-not-on-ci.txt` with a reason, never both; list lines for missing classes, lines with no reason, classes
   listed twice and CI names with no class all fail. A third test reads the `ui` and `uikit` jobs in ios.yml (comment
   lines removed) for both halves and their arm's run line.
@@ -48,13 +49,16 @@ by Splinter 2026-12-03 12:40.
 
 ## Review 1 (sonnet): 0 BLOCKERs, 3 WARNINGs, 2 CONVENTIONs, 2 NITs
 - **W FIXED:** test classes came from file names, so SignInUITests.swift's BoardCheckTests and TOTPTests (in no CI list)
-  were unseen. Classes now come from declarations: every XCTestCase descendant no other class inherits from (DuoPanesCase,
+  were unseen. Classes now come from declarations: every XCTestCase descendant no other class inherits from
+  (DuoPanesCase,
   a shared base, is left out; its subclasses DuoPanesUITests and DuoFoldUITests count). Both added to the list; removing
   TOTPTests's line turns the guard red.
-- **W FIXED:** a CI name with no class behind it (a misspelling in classes=) was not reported; it is now, with a control.
+- **W FIXED:** a CI name with no class behind it (a misspelling in classes=) was not reported; it is now, with a
+  control.
 - **W FIXED:** nothing here checked that ios.yml runs both arms in both halves; a third test asserts the two shard calls
   and the two matrices together (each job's matrix shape stays with ios.ui-sample-shard-8453 / -9582).
-- **C FIXED:** "opt-in" was given as a reason for ProjectInfoUITests, but CI sets TEST_RUNNER_KOSMOS_UI_PLUS; the line says so.
+- **C FIXED:** "opt-in" was given as a reason for ProjectInfoUITests, but CI sets TEST_RUNNER_KOSMOS_UI_PLUS; the line
+  says so.
 - **C, no change:** the pointer comment's place in ui-sample.sh (reviewer: leave as is).
 - **NITs FIXED:** an indented comment, CRLF endings and a class listed twice are handled, with a control.
 - **NIT, no change:** the dropped-class control uses an arbitrary CI class; any one shows the rule.
@@ -90,3 +94,10 @@ by Splinter 2026-12-03 12:40.
 - **W FIXED:** the list file's header stated the old rule; it now names BASES.
 - **NITs FIXED:** plan What/Tests; NewMessages wording; generic classes and module-qualified bases are read; an if: on
   the run step is refused (measured red with `if: false` on the real uikit step).
+
+## Review 5 (sonnet, whole branch): 0 BLOCKERs, 0 WARNINGs, 1 CONVENTION, 5 NITs
+- **C FIXED:** plan lines over 120 rewrapped.
+- **NIT FIXED:** the run-step check also catches `- if:` as the first key, and refuses continue-on-error.
+- **NIT FIXED:** TOTPTests's Swift comment points at ui-not-on-ci.txt instead of a claim that goes stale.
+- **NIT FIXED:** two control comments merged; the header says the shard tests prove the halves equal the whole.
+- **NIT, no change:** "named is not exercised" is already in the list header.
