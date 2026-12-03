@@ -187,6 +187,9 @@ function markShown(pool, version, shownObj, from) {
    `before`: this platform's last recorded release before this one. Only items written since it (since >= before) are
    stamped: an older item shipped in some earlier release that predates the stamps, and stamping it here would file
    every old note under this version. With no earlier release recorded, nothing is stamped. -> { stamped, note? } */
+function stampCommand(platform, version, commit, before) {
+  return 'node tools/whats-new-pool.js stamp ' + version + ' --platform=' + platform + ' --ref=' + commit + (before ? ' --after=' + before : ' --after=<the ' + platform + ' release before it>');
+}
 function stampShipped(pool, platform, version, root, commit, before) {
   if (!before) return { stamped: 0, note: 'no earlier ' + platform + ' release is recorded, so no note was stamped as shipped in ' + version };
   let then;
@@ -195,8 +198,14 @@ function stampShipped(pool, platform, version, root, commit, before) {
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20, timeout: 60000,
         env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) }));
   } catch { then = null; }
-  if (!then || !Array.isArray(then.items)) return { stamped: 0, note: 'the pool at ' + commit + ' could not be read, so no note was stamped as shipped in ' + version };
-  const carried = new Set(then.items.filter((it) => it && typeof it.title === 'string').map((it) => it.title));
+  /* Review 1: exactly what that build's notes held (engine/releasenotes.notesFor at that commit: nothing held, nothing
+     newer than it, this platform's only), not every title in the file. */
+  let carried = null;
+  try { if (then && Array.isArray(then.items)) carried = new Set(require('../engine/releasenotes').notesFor(then, version, platform).map((n) => n.title)); } catch { carried = null; }
+  if (!carried) {
+    return { stamped: 0, note: 'the pool at ' + commit + ' could not be read, so no note was stamped as shipped in ' + version
+      + '. Its notes read as older than they are until it is: fetch that commit, then ' + stampCommand(platform, version, commit, before) };
+  }
   let stamped = 0;
   for (const it of pool.items) {
     const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
@@ -544,16 +553,17 @@ function prodCheck(pool, env = process.env, root = ROOT) {
 function main(argv) {
   const whatsnew = require('../engine/whatsnew');
   // Only --name=value flags this tool knows: a typo (`--outt=`) or `--max 4` must not silently do something else.
-  const unknown = argv.filter((a) => a.startsWith('--') && !/^--(max|pool|out|from|ref|platform)=./.test(a) && a !== '--promoted' && a !== '--from-history' && a !== '--offline' && a !== '--none');
+  const unknown = argv.filter((a) => a.startsWith('--') && !/^--(max|pool|out|from|ref|platform|after)=./.test(a) && a !== '--promoted' && a !== '--from-history' && a !== '--offline' && a !== '--none');
   if (unknown.length) {
-    process.stderr.write('unknown or malformed option(s): ' + unknown.join(' ') + ' (use --max=N, --pool=FILE, --out=FILE, --platform=P, --from=FILE, --from-history, --ref=COMMIT, --promoted, --offline, --none)\n');
+    process.stderr.write('unknown or malformed option(s): ' + unknown.join(' ') + ' (use --max=N, --pool=FILE, --out=FILE, --platform=P, --from=FILE, --from-history, --ref=COMMIT, --after=VERSION, --promoted, --offline, --none)\n');
     return 2;
   }
   const positional = argv.filter((a) => !a.startsWith('--'));
   // Review 3: each command's own flags only.
   const wrongFor = (cmd0) => (cmd0 === 'build' ? ['--promoted', '--from-history', '--none'] : cmd0 === 'shown' ? ['--offline'] : ['--promoted', '--from-history', '--none', '--offline']);
   const misplaced = wrongFor(positional[0]).filter((f) => argv.includes(f))
-    .concat(positional[0] !== 'notes' && argv.some((a) => a.startsWith('--platform=')) ? ['--platform'] : []);   // kosmos#7411
+    .concat(!['notes', 'stamp'].includes(positional[0]) && argv.some((a) => a.startsWith('--platform=')) ? ['--platform'] : [])   // kosmos#7411
+    .concat(positional[0] !== 'stamp' && argv.some((a) => a.startsWith('--after=')) ? ['--after'] : []);   // kosmos#9829
   if (misplaced.length) {
     process.stderr.write(misplaced.join(' ') + ' does not go with ' + (positional[0] || 'that') + '; nothing done\n');
     return 2;
@@ -570,6 +580,23 @@ function main(argv) {
     try { notes = require('../engine/releasenotes').notesFor(pool, positional[1], platform); } catch (e) { process.stderr.write(e.message + '\n'); return 2; }
     try { fs.writeFileSync(out, JSON.stringify({ version: positional[1], notes }, null, 2) + '\n'); } catch (e) { process.stderr.write('could not write ' + out + ': ' + e.message + '\n'); return 2; }
     process.stdout.write(out + ': ' + notes.length + ' release notes up to ' + positional[1] + '\n');
+    return 0;
+  }
+  /* kosmos#9829 review 1: `stamp <version> --platform=mac|windows --ref=<that build's commit> --after=<the release before
+     it>` stamps by hand what `build` stamps by itself, for a release recorded by hand or one whose commit build could
+     not read. The same rule (stampShipped); it never moves an existing stamp, so running it twice changes nothing. */
+  if (positional.length === 2 && positional[0] === 'stamp') {
+    const platform = opt(argv, 'platform', ''); const ref = opt(argv, 'ref', ''); const after = opt(argv, 'after', '');
+    if (!['mac', 'windows'].includes(platform) || !ref || !whatsnew.VERSION_RE.test(positional[1]) || !whatsnew.VERSION_RE.test(after)) {
+      process.stderr.write('stamp needs <version> --platform=mac|windows --ref=<the commit that version was built from> --after=<the ' + 'release before it on that platform>; nothing stamped\n');
+      return 2;
+    }
+    const poolFile = opt(argv, 'pool', POOL);
+    const pool = readPool(poolFile);
+    const st = stampShipped(pool, platform, positional[1], ROOT, ref, after);
+    if (st.note) { process.stderr.write(st.note + '\n'); return 3; }
+    writePool(pool, poolFile);
+    process.stdout.write(st.stamped + ' note(s) stamped as shipped in ' + positional[1] + ' on ' + platform + '\n');
     return 0;
   }
   /* #5713 review 1, kosmos#8924, kosmos#9779: `prod-check` is the cut's read-only check (release.sh 1b-ii); see prodCheck. */
@@ -662,7 +689,8 @@ function main(argv) {
     const r = markShown(pool, version, { version, highlights: [] }, 'no What\'s New');
     if (!r.ok) { process.stderr.write(r.because + '\n'); return 3; }
     writePool(pool, poolFile);
-    process.stdout.write('prod ' + version + ' recorded with no highlights shown\n');
+    process.stdout.write('prod ' + version + ' recorded with no highlights shown. Its notes are not stamped as shipped in it: '
+      + stampCommand('mac', version, '<the commit it was built from>', null) + '\n');   // kosmos#9829
     return 0;
   }
   const fromHist = argv.includes('--from-history');
@@ -683,12 +711,17 @@ function main(argv) {
   }
   const from = fromHist ? 'git history at ' + opt(argv, 'ref', '') : opt(argv, 'from', whatsnew.FILE);
   const shownObj = fromHist ? fromHistory(version, ROOT, opt(argv, 'ref', '')) : JSON.parse(fs.readFileSync(from, 'utf8'));
+  const prevProd = pool.lastProd || null;
   const r = markShown(pool, version, shownObj, from);
   if (!r.ok) { process.stderr.write(r.because + '\n'); return 3; }
   const marked = r.marked;
+  // kosmos#9829 review 1: a promote recorded here stamps as build's does; with --from there is no commit to read.
+  const st = fromHist ? stampShipped(pool, 'mac', version, ROOT, opt(argv, 'ref', ''), prevProd)
+    : { note: 'no note was stamped as shipped in ' + version + ' (--from names no commit): ' + stampCommand('mac', version, '<the commit it was built from>', prevProd) };
   writePool(pool, poolFile);
   process.stdout.write(marked + ' highlight(s) marked shown in prod ' + version + ' (read from ' + from + ')'
-    + (marked === 0 ? ': every one was already recorded (or is Windows-only)' : '') + '\n');
+    + (marked === 0 ? ': every one was already recorded (or is Windows-only)' : '')
+    + (st.note ? '. ' + st.note : '; ' + st.stamped + ' note(s) stamped as shipped in ' + version) + '\n');
   return 0;
 }
 

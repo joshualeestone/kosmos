@@ -28,7 +28,7 @@ function history() {
   fs.mkdirSync(path.join(dir, 'release'));
   fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ lastProd: '0.8.41', items: [
     item('Old', 1, 'shown', { since: '0.8.30', shownIn: '0.8.31' }), item('P', 2, 'pending'), item('W', 3, 'pending', { platforms: ['windows'] }),
-    item('Pre', 4, 'pending', { shipped: { mac: '0.8.40' } }) ] }));
+    item('Pre', 4, 'pending', { shipped: { mac: '0.8.40' } }), item('H', 6, 'held') ] }));
   git('add', '.'); git('commit', '-q', '-m', 'cut 0.8.42');
   const cut = git('rev-parse', 'HEAD');
   fs.rmSync(path.join(dir, 'release'), { recursive: true });
@@ -49,7 +49,7 @@ function poolFile() {
   const file = path.join(dir, 'pool.json');
   fs.writeFileSync(file, JSON.stringify({ lastProd: '0.8.41', lastProdWin: '0.8.41', items: [
     item('Old', 1, 'shown', { since: '0.8.30', shownIn: '0.8.31' }), item('P', 2, 'pending'), item('W', 3, 'pending', { platforms: ['windows'] }),
-    item('Pre', 4, 'pending', { shipped: { mac: '0.8.40' } }), item('Later', 5, 'pending', { since: '0.8.42' }) ] }));
+    item('Pre', 4, 'pending', { shipped: { mac: '0.8.40' } }), item('Later', 5, 'pending', { since: '0.8.42' }), item('H', 6, 'held') ] }));
   return { dir, file };
 }
 const cleanup = (...dirs) => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); };
@@ -67,6 +67,7 @@ test('kosmos#9829: build stamps exactly the notes the promoted build carried, pe
     assert.equal(s.W, null, 'Windows-only: the Mac never shipped it');
     assert.deepEqual(s.Pre, { mac: '0.8.40' }, 'an earlier stamp is never moved');
     assert.equal(s.Later, null, 'written after the cut: not in that build');
+    assert.equal(s.H, null, 'review 1: held, so that build\'s notes did not carry it');
     const win = tool.syncWithWinProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
     assert.equal(win.ok, true, win.because);
     s = byTitle(pf.file);
@@ -86,6 +87,7 @@ test('kosmos#9829: a commit whose pool cannot be read stamps nothing and says so
     const mac = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
     assert.equal(mac.ok, true, mac.because);
     assert.match(mac.note, /the pool at [0-9a-f]{40} could not be read, so no note was stamped as shipped in 0\.8\.42/);
+    assert.match(mac.note, /node tools\/whats-new-pool\.js stamp 0\.8\.42 --platform=mac --ref=[0-9a-f]{40} --after=0\.8\.41/, 'review 1: says how to stamp it later');
     assert.equal(byTitle(pf.file).P, null);
     assert.equal(tool.readPool(pf.file).lastProd, '0.8.42', 'the release itself is recorded as before');
   } finally { cleanup(h.dir, p.dir, pf.dir); }
@@ -102,4 +104,36 @@ test('kosmos#9829: the pool refuses a shipped value that is not { mac, windows }
     fs.writeFileSync(path.join(dir, 'ok.json'), JSON.stringify({ items: [item('X', 1, 'pending', { shipped: { mac: '0.8.42', windows: '0.8.43' } })] }));
     assert.doesNotThrow(() => tool.readPool(path.join(dir, 'ok.json')), 'CONTROL: a good value reads');
   } finally { cleanup(dir); }
+});
+
+test('kosmos#9829 review 1: no earlier release recorded stamps nothing and says so', () => {
+  const pool = { items: [item('P', 1, 'pending')] };
+  const st = tool.stampShipped(pool, 'mac', '0.8.42', '/nonexistent', 'a'.repeat(40), null);
+  assert.equal(st.stamped, 0);
+  assert.match(st.note, /no earlier mac release is recorded/);
+  assert.equal(pool.items[0].shipped, undefined);
+});
+
+test('kosmos#9829 review 1: `stamp` and `shown --promoted --from-history` stamp by hand what build would, and never move a stamp', () => {
+  const h = history(); const pf = poolFile();
+  const run = (args) => require('node:child_process').spawnSync(process.execPath, [require.resolve('./tools/whats-new-pool'), ...args, '--pool=' + pf.file],
+    { encoding: 'utf8', cwd: h.dir });
+  try {
+    // The tool reads git at ROOT (this checkout), so the stamp runs as a function against the test repo here,
+    // and the CLI is checked for its usage and refusals.
+    const pool = tool.readPool(pf.file);
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', h.dir, h.cut, '0.8.41');
+    assert.equal(st.stamped, 1);
+    assert.deepEqual(pool.items.find((it) => it.title === 'P').shipped, { mac: '0.8.42' });
+    assert.equal(tool.stampShipped(pool, 'mac', '0.8.43', h.dir, h.cut, '0.8.41').stamped, 0, 'a stamp is never moved');
+    const bad = run(['stamp', '0.8.42', '--platform=linux', '--ref=' + h.cut, '--after=0.8.41']);
+    assert.equal(bad.status, 2); assert.match(bad.stderr, /stamp needs <version> --platform=mac\|windows/);
+    const noAfter = run(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut]);
+    assert.equal(noAfter.status, 2, 'CONTROL: --after is required');
+    const misplaced = run(['notes', '0.8.42', '--platform=mac', '--out=/dev/null', '--after=0.8.41']);
+    assert.equal(misplaced.status, 2); assert.match(misplaced.stderr, /--after does not go with notes/);
+    // shown --promoted --from-history stamps (source: the stamp call sits beside markShown with the ref and prevProd).
+    const src = fs.readFileSync(require.resolve('./tools/whats-new-pool'), 'utf8');
+    assert.match(src, /fromHist \? stampShipped\(pool, 'mac', version, ROOT, opt\(argv, 'ref', ''\), prevProd\)/);
+  } finally { cleanup(h.dir, pf.dir); }
 });

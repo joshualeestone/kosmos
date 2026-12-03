@@ -41,3 +41,16 @@ test('kosmos#9829: a shown item and an item older than the last release keep sin
   // A stamp newer than the build: that older build carries it unreleased, under itself.
   assert.deepEqual(versions({ lastProd: '0.8.40', items: [item({ since: '0.8.40', shipped: { mac: '0.8.44' } })] }, '0.8.41', 'mac'), ['t@0.8.41']);
 });
+
+test('kosmos#9829 review 1: after a Mac promote, a Windows build never files a note under a release Windows did not have', () => {
+  // The real shape: the Mac promoted 0.8.43 (untagged highlights shown, stamped mac), Windows prod still 0.8.42.
+  const pool = { lastProd: '0.8.43', lastProdWin: '0.8.42', items: [
+    item({ title: 'Allow a device', since: '0.8.42', status: 'shown', shownIn: '0.8.43', shipped: { mac: '0.8.43' } }),
+    item({ title: 'Win thing', since: '0.8.42', status: 'shown', shownIn: '0.8.43', platforms: ['windows'], shipped: { windows: '0.8.43' } }),
+  ] };
+  assert.deepEqual(versions(pool, '0.8.44', 'windows').slice().sort(), ['Allow a device@0.8.44', 'Win thing@0.8.43'].sort());
+  assert.deepEqual(versions(pool, '0.8.44', 'mac'), ['Allow a device@0.8.43'], 'CONTROL: the Mac reads its stamp');
+  // A Windows-only item shown on Windows, unstamped, at lastProdWin: released there, so since.
+  const shownWin = { lastProd: '0.8.43', lastProdWin: '0.8.42', items: [item({ title: 'w', since: '0.8.42', status: 'shown', shownIn: '0.8.42', platforms: ['windows'] })] };
+  assert.deepEqual(versions(shownWin, '0.8.44', 'windows'), ['w@0.8.42']);
+});
