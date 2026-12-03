@@ -356,17 +356,24 @@ fun NativeSignInScreen(
 
     // Leaving a step: the arrow and the system back go to the same place (never a close), NativeSignIn.back. Never
     // while a request is out: its answer would land on a step the person has left.
-    fun back() {
-        if (busy) return
-        val to = NativeSignIn.back(screen) ?: return
+    // Every move the person makes by a tap (not an answer from Kosmos+) goes through here, so nothing that belonged
+    // to the step they left follows them: its line, its code, a 429's wait (iOS endWait), "I got a code", or a
+    // company page they opened and walked away from.
+    fun go(to: NativeSignIn.Screen) {
         error = null
         notice = null
         code = ""
-        // A 429's wait belongs to the step it was for (iOS endWait: a new address, Back or a restart ends it).
         cooldown = 0
+        textMayCome = false
         companyPending = false
-        if (to is NativeSignIn.Screen.NewHere) newHereEmail = to.email
         screen = to
+    }
+
+    fun back() {
+        if (busy) return
+        val to = NativeSignIn.back(screen) ?: return
+        if (to is NativeSignIn.Screen.NewHere) newHereEmail = to.email
+        go(to)
     }
 
     // Kept on while a request is out, so a back gesture then is ignored (back() refuses) rather than leaving the app
@@ -456,17 +463,15 @@ fun NativeSignInScreen(
                             // Kosmos? never moves when it appears (spec screen 1).
                             if (reviewDoor) {
                                 Pill("Sign in with a password", filled = false, enabled = !busy, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                    error = null
                                     password = ""
-                                    screen = NativeSignIn.Screen.Password
+                                    go(NativeSignIn.Screen.Password)
                                 }
                             } else {
                                 Box(Modifier.weight(1f))
                             }
                             Pill("New to Kosmos?", filled = false, enabled = !busy, modifier = Modifier.weight(1f).fillMaxHeight()) {
                                 newHereEmail = email
-                                error = null
-                                screen = NativeSignIn.Screen.NewHere(email)
+                                go(NativeSignIn.Screen.NewHere(email))
                             }
                         }
                     }
@@ -534,8 +539,7 @@ fun NativeSignInScreen(
                         Footnote("No code yet? Check the address for a typo, and look in spam. Codes go only to addresses with a Kosmos+ account.")
                         Pill("New to Kosmos?", filled = false, enabled = !busy) {
                             newHereEmail = s.email
-                            error = null
-                            screen = NativeSignIn.Screen.NewHere(s.email)
+                            go(NativeSignIn.Screen.NewHere(s.email))
                         }
                     }
 
@@ -564,8 +568,7 @@ fun NativeSignInScreen(
                         Body("Open the email on your computer and follow it there. Then come back here and sign in.")
                         Pill("Sign in", filled = true, enabled = !busy) {
                             email = s.email
-                            error = null
-                            screen = NativeSignIn.Screen.Email
+                            go(NativeSignIn.Screen.Email)
                         }
                         Pill("Send again", filled = false, enabled = !busy && cooldown == 0) { resendSteps(s) }
                         notice?.let { Body(it) }
@@ -621,8 +624,7 @@ fun NativeSignInScreen(
                         Pill("Set up an authenticator app", filled = true, enabled = !busy) { startSetup(s) }
                         if (s.sms) {
                             Pill("Use text messages instead", filled = false, enabled = !busy) {
-                                error = null
-                                screen = NativeSignIn.Screen.SetupPhone(s.token)
+                                go(NativeSignIn.Screen.SetupPhone(s.token))
                             }
                         }
                     }
@@ -655,14 +657,14 @@ fun NativeSignInScreen(
                             keyboardType = KeyboardType.Phone,
                             imeAction = ImeAction.Send,
                             onImeAction = { sendText(s) },
-                            error = error,
+                            // "A text may still arrive" is not a refusal of the number, so it is not drawn red on it.
+                            error = error.takeIf { it != SignIn.textMayBeComing },
                         )
                         Pill("Text me a code", filled = true, enabled = !busy) { sendText(s) }
+                        if (error == SignIn.textMayBeComing) Body(SignIn.textMayBeComing)
                         if (textMayCome) {
                             Pill("I got a code", filled = false, enabled = !busy) {
-                                code = ""
-                                error = null
-                                screen = NativeSignIn.Screen.SetupTextConfirm(s.token, "your phone")
+                                go(NativeSignIn.Screen.SetupTextConfirm(s.token, "your phone"))
                             }
                         }
                     }

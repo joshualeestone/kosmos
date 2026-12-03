@@ -150,6 +150,12 @@ class NativeSignInTest {
         assertEquals(NativeSignIn.Outcome(at), NativeSignIn.afterResend(200, mapOf("ok" to true), at))
     }
 
+    @Test fun aResendAnsweredCompanyOnlyLeavesTheCodeStep() {
+        // Send the code again could never work for this address now, so it goes where afterStart sends it.
+        val out = NativeSignIn.afterResend(200, mapOf("sso_required" to true), Screen.Code(email), origin)
+        assertEquals(NativeSignIn.Outcome(Screen.Email, NativeSignIn.companyCannotOpen), out)
+    }
+
     @Test fun termsNeededAtVerifySaysSignInWithTheCompanyAgain() {
         val out = NativeSignIn.afterVerify(403, mapOf("code" to "terms_required"), email)
         assertEquals(Screen.Email, out.screen)
