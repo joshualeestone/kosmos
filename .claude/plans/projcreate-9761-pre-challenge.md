@@ -3,7 +3,7 @@ pre_challenge: true
 method: challenge-loop
 branch: projcreate-9761
 diff_hash: b274d4f2c96998353bc94c38d265cefb16128cd7c79b9201dcdbe1c4dd4b313e
-validation: pending (related tests queued on c054c45f28; the full Mortals validation follows on the pushed head)
+validation: passed (Mortals, dae46f106, hash b274d4f2c969, base f519cbde6a, 2026-12-03T06:33Z)
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
 timestamp: 2026-12-03T04:17:33Z
 iterations: 8
