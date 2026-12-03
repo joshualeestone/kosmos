@@ -97,6 +97,25 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
   - Empty counts before the first status request spend the shared retry run. It is bounded, and the first status build resets the picture.
   - An event push and a badge-only push may be under 5 s apart. Checked on the relay half: its 5 s refusal applies to badge-only pushes alone, so this cannot draw a 429.
 
+## Review 8 (opus, whole branch, the last round allowed): 0 BLOCKERs, 2 WARNINGs, 2 CONVENTIONs, 5 NITs
+- **W FIXED:** a status build that joined a gather begun before an event was judged by its own start, so it could send an older number after the event's. `engine/status.js` now marks each snapshot with when its capture began (`gatheredFrom`, not enumerable), and the build passes the earlier of the two. Held by source pins, because no behaviour arm can stage a shared tmux gather.
+- **W FIXED:** two cases where a number counted after an event went nowhere.
+  - The event was dropped by its kind switch or project level while it counted: its number now goes alone once the event settles.
+  - The event's own count was empty while a later poll saw a number: that poll's number is now counted again even when the retry run is spent.
+- **CONVENTIONs FIXED:** `BADGE_EVERY_MS` names the coordinator's 5 s bound, and the retry comment says the count comes once the event settles while only the send waits for the window.
+- **NITs FIXED:**
+  - A send that throws now sets off a count, like a failed one.
+  - An ack that waited for its event reads the token as it is when it goes.
+- **NITs NOT CHANGED:**
+  - `statusBuilder` probably keeps the last request's closure scope alive until the next request. That costs memory and holds no state.
+  - `happened()` logs "sent" before the delayed path decides. Its callers' bookkeeping is harmless either way.
+  - One arm leaves a real 1 ms timer that `beforeEach` clears.
+- **Arms added:** a kind switched off while counting still gives its number; an empty event count counts a later poll's number; a thrown badge send is counted again; an ack's token is read when it goes. Each kills its mutation.
+- Every phonenotify reader and every snapshotUnheld reader (24 files): 363 of 363 pass.
+
+## Convergence
+Not converged: round 8 still found WARNINGs (fixed above), and 8 rounds is the cap with no BLOCKER open. Each round's findings were fewer and narrower (1 BLOCKER and 5 WARNINGs in round 1; then rounds of edge cases in the retry and settle rules). The proof records `converged: false`.
+
 ## Rejected
 - **Sending the event at once and following with a badge-only push.** That is two pushes per event, and the second at Apple's low priority, which Apple may hold.
 - **A remembered number.** Review 1 of #9745 caught exactly that: one too low.

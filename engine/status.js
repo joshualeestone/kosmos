@@ -1743,6 +1743,7 @@ const GATHERED_MAX_AGE_MS = 3000;
 const GATHER_LIVE_READS = 3;
 let gathered = null;         // only while snapshotUnheld builds its one snapshot: { out, texts, at, budget, sessions, held }
 let gathering = null;
+let gatheringAt = 0;   // kosmos#9773: when the shared gather began, so a reader can tell a capture from before an event
 const liveCaptureAsync = (target, lines) => shDetailAsync(tmuxBin(), captureArgs(target, lines)).then((got) => (got.ran && got.status === 0 ? got.out : null));
 let captureAsync = liveCaptureAsync;
 function setCaptureAsync(fn) { captureAsync = typeof fn === 'function' ? fn : liveCaptureAsync; }   // the tests' seam
@@ -1833,17 +1834,26 @@ function gatherStartingAfterNow() {
   afterTail = next;
   return next;
 }
+/* kosmos#9773: the snapshot says when the capture it used began (`gatheredFrom`, ms, not enumerable so no reader of its
+   fields sees it): one that joined a gather already running may hold the screen from before an event. */
+function markFrom(snap, from) {
+  if (snap && typeof snap === 'object') { try { Object.defineProperty(snap, 'gatheredFrom', { value: from, configurable: true }); } catch { /* a frozen value keeps none */ } }
+  return snap;
+}
 async function snapshotUnheld({ after = false } = {}) {
-  if (paneCapture) return timedSnapshot();   // a test seam, or a Windows board's own capture
+  const asked = Date.now();
+  if (paneCapture) return markFrom(await timedSnapshot(), asked);   // a test seam, or a Windows board's own capture
   let got;
+  let from = asked;   // a capture begun after this call
   if (after) got = await gatherStartingAfterNow();
   else {
-    if (!gathering) gathering = gatherCaptures().catch(failedGather).finally(() => { gathering = null; });
+    if (!gathering) { gatheringAt = asked; gathering = gatherCaptures().catch(failedGather).finally(() => { gathering = null; }); }
+    from = gatheringAt;
     got = await gathering;
   }
   await new Promise((resolve) => { setImmediate(resolve); });   // requests sharing a gather each take their own turn of the loop
   gathered = { ...got, held: new Set() };
-  try { return timedSnapshot(); } finally { gathered = null; }
+  try { return markFrom(await timedSnapshot(), from); } finally { gathered = null; }
 }
 
 /* The reader of the live input box in an ANSI capture (capture-pane -e); engine/chat.js uses it to confirm a line was
