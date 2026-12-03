@@ -177,9 +177,11 @@ async function open(browser, BASE, answer, listExtra) {
           nocut: removedWords({ removed: true, everywhere_asked: true, signed_out: true, local_cutoff: false }),
           notlisted: removedWords({ removed: false, everywhere_asked: true, signed_out: true, local_cutoff: true }),
           owed: removedWords({ removed: true, everywhere_asked: true, signed_out: false, local_cutoff: true }),
+          notlistedNocut: removedWords({ removed: false, everywhere_asked: true, signed_out: true, local_cutoff: false }),
         }));
         chk(/could not record the end of its current sign-in/.test(w.nocut), 'everywhere: a cutoff not recorded is still said', JSON.stringify(w.nocut));
         chk(/^It was not on this computer's list\. Your other computers take it off their lists, each/.test(w.notlisted), 'everywhere: not on this list, so no "too"', JSON.stringify(w.notlisted));
+        chk(!/could not record/.test(w.notlistedNocut), 'everywhere: no cutoff worry for a device that was not on this list', JSON.stringify(w.notlistedNocut));
         chk(/Kosmos\+ has not taken the request yet/.test(w.owed) && !/could not record/.test(w.owed), 'everywhere: not yet taken, said as owed', JSON.stringify(w.owed));
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'device-remove-9731-everywhere.png') }); }
       } else {

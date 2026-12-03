@@ -59462,7 +59462,7 @@ function removedWords(said) {
     const out = [here + (s.signed_out === true
       ? ' Your other computers take it off their lists' + too + ', each the next time it checks in with Kosmos+ (one that is off, when it is next on).'
       : ' Kosmos+ has not taken the request yet, so it still opens your other computers for now. This computer keeps asking while it is on, and your other computers take it off once Kosmos+ has it.')];
-    if (s.local_cutoff !== true) out.push('This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.');
+    if (s.removed !== false && s.local_cutoff !== true) out.push('This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.');
     return out.join(' ');
   }
   // A connector from before kosmos#4803 answers neither field: it never tries to reach the other computers or to
