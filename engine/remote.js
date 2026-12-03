@@ -2760,8 +2760,9 @@ function pendingDevices() {
       cloud: d.cloud === true,
       /* kosmos#9731 (option 1, one tap): Kosmos+ says this sign-in finished with the email code AND the account's texted
          code (the tunnel's `phone_confirmed`), so the card asks once, with no code to check. Only a JSON true, and only
-         on a phone or browser row (cleared below for a computer or a cloud machine). The Allow is unchanged. */
-      phone_confirmed: d.phone_confirmed === true && !d.joining_computer && d.recheck !== true && d.cloud !== true,
+         on a phone or browser row: never one with a code_wait (a former computer, review 1), and cleared below for a
+         cloud machine or a minted computer: id. The Allow request is unchanged. */
+      phone_confirmed: d.phone_confirmed === true && !d.joining_computer && d.recheck !== true && d.cloud !== true && !d.code_wait,
     }))
     // kosmos#8525: a cloud machine has no code to show and is never paired with, whatever the row carries.
     .map((d) => (d.cloud ? { ...d, code: '', joining_computer: null, recheck: false, code_wait: null, phone_confirmed: false } : d))

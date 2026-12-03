@@ -161,6 +161,25 @@ test('#9667: a phone row with no code yet is refused; a cloud machine, which has
   assert.deepEqual(calls, ['allow ' + NEW]);
 });
 
+test('kosmos#9731 (option 1): on a one-tap row the remote Allow keeps its stale-sheet guard, worded with no code; a fresh sheet allows', async () => {
+  pending = [{ device_id: NEW, name: 'iPhone', code: CODE, phone_confirmed: true }];
+  let got = await allow(SIGNED_IN(), { ...BODY, shown_code: 'AB-CD' });
+  assert.equal(got.status, 409, JSON.stringify(got.body));
+  assert.equal(got.body.error, REMOTE_ALLOW_WORDS.tapChanged.error);
+  assert.doesNotMatch(got.body.error, /code/i, 'the card shows no code, so the refusal names none');
+  pending = [{ device_id: NEW, name: 'iPhone', code: '', phone_confirmed: true }];
+  got = await allow(SIGNED_IN(), { ...BODY, shown_code: '' });
+  assert.equal(got.status, 409, JSON.stringify(got.body));
+  assert.equal(got.body.error, REMOTE_ALLOW_WORDS.tapNoCode.error);
+  assert.doesNotMatch(got.body.error, /code/i);
+  assert.deepEqual(calls, [], 'a refused one-tap Allow reached the tunnel');
+  // CONTROL: the sheet the page just read allows, as for any phone.
+  pending = [{ device_id: NEW, name: 'iPhone', code: CODE, phone_confirmed: true }];
+  got = await allow(SIGNED_IN(), BODY);
+  assert.equal(got.status, 200, JSON.stringify(got.body));
+  assert.deepEqual(calls, ['allow ' + NEW]);
+});
+
 test("#9667: a connector that does not list session-id (so may not strip a visitor's device header) cannot allow remotely (review 1)", async () => {
   remote.connectorCapabilities = () => new Set(['session-headers']);
   try {

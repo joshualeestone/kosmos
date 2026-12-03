@@ -59050,9 +59050,13 @@ function paintAsk() {
        keeps "the device in your hand". */
     const deskBrowser = /^(Mac|Windows PC|Chromebook|Linux computer) \u00b7 (Edge|Opera|Firefox|Samsung Internet|Chrome|Safari)$/.exec(String(d.name || ''));
     /* kosmos#9731 (option 1, Josh 12-02 16:53): a phone or browser whose sign-in finished with the email code and the
-       account's texted code asks once, with no code to check. The Allow still names the code it was shown, so the
-       tunnel's own checks stand; only the eye check goes. */
-    const oneTap = d.phone_confirmed === true && !d.joining_computer && !d.cloud && !d.recheck;
+       account's texted code asks once, with no code to check by eye. That eye check was the only check of a phone's
+       code at this computer (a phone's code never reaches the tunnel); the Allow still sends shown_code, which only the
+       remote-Allow stale-sheet guard reads (server.js remoteAllowCheck). Never a computer's row of any kind
+       (askComputerRow: joining, a former computer, a cloud machine), a code check, or a row with a wait line. */
+    const oneTap = d.phone_confirmed === true && !askComputerRow(d) && !d.recheck && !waitLine;
+    /* Review 1: fixed words, never the device's own name, in the sentence that vouches for it. */
+    const tapKind = d.name === 'iPhone' ? 'iPhone' : deskBrowser ? 'browser' : 'device';
     /* #6404: for a computer the person TYPES the code shown on it; this computer's own code is not shown, so Allow
        cannot be pressed without reading the other screen (one click used to send this computer's own code). */
     const typing = !!(d.joining_computer && d.code && !waitLine);
@@ -59061,7 +59065,7 @@ function paintAsk() {
        under it already say what to type and what to press. */
     // kosmos#8525: a cloud machine shows no code anywhere, so the line says what Allow does instead.
     const say = d.joining_computer ? ''
-      : oneTap ? 'Your new ' + askEsc(kind) + ' signed in with your email and phone. Allow?'
+      : oneTap ? 'Your new ' + tapKind + ' signed in with your email and phone. Allow?'
       : d.cloud ? 'Allow if you just started a Kosmos cloud machine. Kosmos+ runs it for you, so there is no code to check.'
       : d.code && deskBrowser ? 'Allow only if this code is showing in ' + askEsc(deskBrowser[2]) + ', in the tab where you signed in.'
         // kosmos#9670 (the shared look, card comment 7332824265): a request named exactly "iPhone". Only that exact name
@@ -59074,7 +59078,6 @@ function paintAsk() {
       : e.because === 'code_short' ? 'Type the six digits shown on ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
       : e.because === 'code_typed' ? 'That is not the code ' + name + ' shows. Check it on ' + name + ' and type it again.'
       : e.because === 'code_new' ? name + ' has a new code. Type the new one from ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
-      : e.because === 'code_changed' && oneTap ? name + ' signed in again before you pressed Allow. Press Allow again if it is yours.'
       : e.because === 'code_changed' ? (d.joining_computer ? 'The code changed before you pressed ' + (d.recheck ? 'Confirm' : 'Allow') + '. Type the new one from ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
         : 'The code changed before you pressed Allow. Check the new one on ' + name + ', then press Allow again.')
         : e.because === 'code_pending' ? (d.recheck ? 'The code check with ' + name + ' did not go through. On ' + name + ', press Check the code again.'
