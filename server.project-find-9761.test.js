@@ -331,6 +331,24 @@ test('kosmos#9761 review 8: a Claude transcript that is a link is not followed',
   assert.equal((await projectfind.find('comet-linked', opts)).candidates.length, 1, 'CONTROL: the same transcript as a file is read');
 });
 
+test('kosmos#9761 review 9: a gitdir or commondir that names another computer is never followed', () => {
+  for (const share of ['\\\\attacker\\share\\g', '//attacker/share/g', '\\\\?\\UNC\\attacker\\share\\g']) {
+    const d = scratch('unc');
+    write(path.join(d, '.git'), `gitdir: ${share}\n`);
+    assert.deepEqual(projectfolder.detect(d).git, { remote: null, repo: null, notRead: true }, 'a gitdir on a share was followed: ' + share);
+  }
+  const main = scratch('uncmain');
+  const wtGit = path.join(main, 'wt-git');
+  write(path.join(wtGit, 'commondir'), '\\\\attacker\\share\\c\n');
+  const wt = scratch('uncwt');
+  write(path.join(wt, '.git'), `gitdir: ${wtGit}\n`);
+  assert.deepEqual(projectfolder.detect(wt).git, { remote: null, repo: null, notRead: true }, 'a commondir on a share was followed');
+  // CONTROL: the same shapes naming local folders are followed.
+  gitRepo(path.join(main, 'real'), 'https://github.com/me/unc.git');
+  write(path.join(wtGit, 'commondir'), path.join(main, 'real', '.git') + '\n');
+  assert.equal(projectfolder.detect(wt).git.repo, 'me/unc');
+});
+
 test('kosmos#9761: the walk is bounded and says so', async () => {
   const root = scratch('wide');
   for (let i = 0; i < 30; i += 1) fs.mkdirSync(path.join(root, 'proj' + i));

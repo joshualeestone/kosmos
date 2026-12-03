@@ -32,6 +32,11 @@ const AGENT_FILES = Object.freeze([
 
 function exists(p) { try { fs.statSync(p); return true; } catch { return false; } }
 /* `refuse(path)` names places this must not open; every path is asked about before it is touched. */
+/* A path a git file's CONTENTS name (a worktree's gitdir, its commondir) is never followed to another computer: a
+   share (\\host\share, //host/share, \\?\UNC\...) or a namespace that cannot be placed. Following it would reach
+   that host over SMB, the contact #7331 refuses before a project is made, here named by a file in the folder
+   (kosmos#9761 review 9). Spelling only (engine/winpath.js classify), so the check itself touches nothing. */
+const offMachine = (s) => { const k = require('./winpath').classify(String(s)).kind; return k === 'share' || k === 'unplaceable' || k === 'no-file-namespace'; };
 const okTo = (refuse, p) => !refuse(p);
 
 /* The folder's git directory: `.git` is a directory in a normal clone, and a file ("gitdir: <path>") in a worktree or
@@ -46,6 +51,7 @@ function gitDir(dir, refuse) {
   let text;
   try { text = fs.readFileSync(dot, 'utf8').slice(0, 4096); } catch { return null; }
   const m = /^gitdir:\s*(.+?)\s*$/m.exec(text);
+  if (m && offMachine(m[1])) return { refused: true };
   return m ? path.resolve(dir, m[1]) : null;
 }
 
@@ -58,6 +64,7 @@ function configFile(gd, refuse) {
   if (!okTo(refuse, path.join(gd, 'commondir'))) return null;
   try {
     const common = fs.readFileSync(path.join(gd, 'commondir'), 'utf8').trim();
+    if (common && offMachine(common)) return null;
     if (common) {
       const at = path.resolve(gd, common);
       // The file opened is asked about too: the main repository's config can itself be a link into Documents.
