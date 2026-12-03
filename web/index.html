@@ -32838,15 +32838,19 @@ async function paintAccounts(opts) {
         + 'title="' + esc('Signs in to Google again through Antigravity, the same way as adding it.') + '">Sign in again</button>'
         /* #9809 (Josh, 12-03: "I can't tell which account it used"): the way to another Google account. Two presses:
            Antigravity signs out the moment it is told to and asks nothing, so the asking is here. */
-        + '<button class="acct-reauth acct-remove" type="button" data-agy-switch="1" aria-label="Use a different Google account" '
-        + 'title="' + esc('Signs Antigravity out of ' + (a.email || 'its Google account') + ' on this computer, then opens Google\'s sign-in for the account you want.') + '">Use a different account</button>'
+        /* Not on Windows (review 2): its sign-in is another flow with no sign-out step, so the button would say it
+           signs out and then report the same account as connected. */
+        + (agyOnWindows() ? '' : '<button class="acct-reauth acct-remove" type="button" data-agy-switch="1" aria-label="Use a different Google account" '
+        + 'title="' + esc('Signs Antigravity out of ' + (a.email || 'its Google account') + ' on this computer, then opens Google\'s sign-in for the account you want.') + '">Use a different account</button>')
         + '<button class="acct-reauth acct-remove" type="button" data-agy-forget="1" aria-label="Remove the Google subscription from Kosmos" '
         + 'title="' + esc('Kosmos stops listing it here. Antigravity stays signed in on this computer and its agents keep working, so it comes back the next time Kosmos checks Antigravity.') + '">Remove</button>'
         + '</div>'
         /* What the second press does, in words on the page while the button is armed (a title is mouse-only). */
         /* Antigravity signs out at once and asks nothing (measured 12-03), so this is the only warning there is. */
-        + '<p class="dhint" data-agy-switch-say="1" role="status" hidden>' + esc('This signs Antigravity out of ' + (a.email || 'its Google account')
-          + ' on this computer straight away. Gemini agents here stop working until you finish signing in with the other account. Press Sign out and switch? to go on.') + '</p>'
+        /* Empty at rest and filled when armed (review 2): words put into a status line that is already on the page
+           are read out; a line that only stops being hidden often is not. */
+        + '<p class="dhint" data-agy-switch-say="1" role="status" hidden data-words="' + esc('This signs Antigravity out of ' + (a.email || 'its Google account')
+          + ' on this computer straight away. Gemini agents here stop working until you finish signing in with the other account. Press Sign out and switch? to go on.') + '"></p>'
         + acctUsageHtml(a, list) + '</div>';   // #6176 slice 4: Gemini usage as Antigravity reported it
     }
     /* #3939 slice 3c-2: Meta Muse, signed in through Muse Code's own sign-in (on a Mac, the Keychain).
@@ -33664,14 +33668,16 @@ async function paintAccounts(opts) {
       btn.textContent = on ? 'Sign out and switch?' : 'Use a different account';
       btn.classList.toggle('armed', on);
       btn.setAttribute('aria-label', on ? 'Sign out and switch? ' + REST_LABEL : REST_LABEL);
-      const p = say(); if (p) p.hidden = !on;
+      const p = say(); if (p) { p.hidden = !on; p.textContent = on ? ((p.dataset && p.dataset.words) || '') : ''; }
     };
     let armedAt = 0;
     btn.addEventListener('blur', () => { if (!btn.disabled) arm(false); });
     btn.addEventListener('keydown', (e) => { if (e && e.repeat && (e.key === 'Enter' || e.key === ' ') && e.preventDefault) e.preventDefault(); });
     btn.addEventListener('click', (e) => {
       if (btn.dataset.armed !== '1') { arm(true); armedAt = Date.now(); return; }
-      if (Date.now() - armedAt < AGY_SWITCH_ARM_MS || (e && e.detail > 1)) return;   // still armed; the warning stays up
+      /* Time alone decides (review 2): a click count keeps rising for someone who clicks steadily, and would refuse
+          them for ever. A double-click's second click lands well inside the gap. */
+      if (Date.now() - armedAt < AGY_SWITCH_ARM_MS) return;   // still armed; the warning stays up
       arm(false);
       acctGeminiSignInAgain(true).catch(() => {
         const m = document.getElementById('acct-gemini-sub-code');
@@ -39352,6 +39358,8 @@ function agySubDriver(pre, onReady) { return {
      passive ways out, closing the dialog or switching provider, leave an open window running). */
   stop() {
     if (this.signing) { this.signing = false; this.windowOpen = false; this.post('/api/antigravity/signin/stop', { id: this.signinId }); }
+    /* #9809 review 2: stopped while Antigravity was being signed out. The row behind may already be gone. */
+    if (this.wasSigningOut && typeof paintAccounts === 'function') { try { Promise.resolve(paintAccounts()).catch(() => {}); } catch { /* next read */ } }
     this.leave();
   },
   leave() {
@@ -39653,7 +39661,7 @@ function agySubDriver(pre, onReady) { return {
         const started = switching ? await this.post('/api/antigravity/signin/switch') : await this.post('/api/antigravity/signin');
         /* The sign-in this page saw is the one being left, once the board has really started leaving it (review 1:
            not before, or a press that started nothing would stop first run calling Gemini ready). */
-        if (switching && started && started.ok) { FR_AGY_READY = false; this.leftAccount = true; }
+        if (switching && started && started.ok) FR_AGY_READY = false;
         if (!live()) {
           // Left while it was starting: stop the sign-in this press began, or agy would carry on out of
           // sight (and open Google's page after the person had closed the dialog).

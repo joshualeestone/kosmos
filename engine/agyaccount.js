@@ -74,9 +74,16 @@ function head(file) {
     const buf = Buffer.alloc(LOG_HEAD_BYTES);
     let text = buf.subarray(0, fs.readSync(fd, buf, 0, LOG_HEAD_BYTES, 0)).toString('utf8');
     if (size > LOG_HEAD_BYTES) {
-      const n = Math.min(LOG_TAIL_BYTES, size - LOG_HEAD_BYTES);
+      /* Only whole lines (review 2): a line cut where a stretch ends would end early, and an address cut there
+         ("someone@example.co") would be shown as the account. The head loses its last partial line; the tail is read
+         from one byte earlier and loses everything up to its first line end, so a line that begins exactly at the
+         tail's start is kept. */
+      text = text.slice(0, text.lastIndexOf('\n') + 1);
+      const n = Math.min(LOG_TAIL_BYTES + 1, size - LOG_HEAD_BYTES + 1);
       const tail = Buffer.alloc(n);
-      text += '\n' + tail.subarray(0, fs.readSync(fd, tail, 0, n, size - n)).toString('utf8');
+      const t = tail.subarray(0, fs.readSync(fd, tail, 0, n, size - n)).toString('utf8');
+      const nl = t.indexOf('\n');
+      text += nl === -1 ? '' : t.slice(nl + 1);
     }
     return text;
   } finally { fs.closeSync(fd); }
