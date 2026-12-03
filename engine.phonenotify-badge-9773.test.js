@@ -148,7 +148,97 @@ test('badge-only pushes obey the same gates: phone notices off sends nothing (CO
     pn.badgeNow(7);
     assert.equal(sent.length, 0, 'a board with phone notices off sent a number');
   } finally { fs.writeFileSync(file, on); }
-  // Not reset: a number the gate stopped must not count as sent, so switching back on sends it.
+  // Not reset: a number the gate stopped must not count as sent, so switching back on sends it (review 1: once the
+  // remembered refusal, BADGE_BLOCKED_MS, is over; inside it the board does not read its state on every build).
+  pn.badgeNow(7);
+  assert.equal(sent.length, 0, 'the refusal was not remembered');
+  now += pn.BADGE_BLOCKED_MS;
   pn.badgeNow(7);
   assert.equal(sent.length, 1, 'the control did not send (or the stopped number counted as sent)');
+});
+
+// ---- review 1 ----
+
+test('review 1: an event owns its number: its own count (which runs a status build) sends nothing alone first', async () => {
+  // The real wiring: server.js's source runs buildStatusBody, which calls badgeNow with the count, before it resolves.
+  // Its build may begin late (the one-at-a-time counter waits for a running count first), past the settle time.
+  pn.setBadgeSource((at) => { pn.badgeNow(6, at + pn.BADGE_SETTLE_MS); return Promise.resolve(6); });
+  pn.happened(event(7));
+  await settle();
+  assert.deepEqual(sent.map((s) => s.route), ['/v1/mac/notify'], 'the event sent a badge-only push as well as its own');
+  assert.equal(sent[0].body.badge, 6);
+});
+
+test('review 1: a build that began before the event, or just after it, does not send its older number alone', async () => {
+  pn.setBadgeSource(() => Promise.resolve(4));
+  pn.happened(event(8));
+  await settle();
+  const t0 = now;
+  pn.badgeNow(3, t0 - 100);   // began before the event
+  pn.badgeNow(3, t0 + pn.BADGE_SETTLE_MS - 1);   // may have joined a capture from before it
+  assert.deepEqual(sent.map((s) => s.route), ['/v1/mac/notify'], 'an older number went after the event\'s');
+  // CONTROL: a build begun after the settle time does send.
+  now += pn.BADGE_SETTLE_MS;
+  pn.badgeNow(3, now);
+  assert.deepEqual(sent.map((s) => [s.route, s.body.badge]), [['/v1/mac/notify', 4], ['/v1/mac/badge', 3]]);
+});
+
+test('review 1: a number the coordinator did not take is sent again; one it took is not', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  pn.setBadgeSource(() => Promise.resolve(null));
+  pn.setSender((url, headers, body, done) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); if (done) done(false); });
+  try {
+    pn.badgeNow(5);
+    now += pn.BADGE_EVERY_MS;
+    pn.badgeNow(5);
+    assert.equal(sent.length, 2, 'a number that never landed counted as had');
+  } finally { pn.setSender((url, headers, body) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); }); }
+  now += pn.BADGE_EVERY_MS;
+  pn.badgeNow(5);
+  now += pn.BADGE_EVERY_MS;
+  pn.badgeNow(5);
+  assert.equal(sent.length, 3, 'CONTROL: a number that landed was sent again');
+});
+
+test('review 1: the gates are asked again when the count is in; switched off meanwhile, nothing goes', async () => {
+  const file = path.join(state, 'phone-notify.json');
+  const on = fs.readFileSync(file, 'utf8');
+  let answer;
+  pn.setBadgeSource(() => new Promise((r) => { answer = r; }));
+  let heard = null;
+  pn.happened({ ...event(9), onResult: (ok) => { heard = ok; } });
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(on), on: false }));
+  try {
+    answer(2);
+    await settle(); await settle();
+    assert.equal(sent.length, 0, 'a push went after the person switched notices off');
+    assert.equal(heard, true, 'the caller was never told the push is settled');
+  } finally { fs.writeFileSync(file, on); }
+});
+
+test('review 1: an ack for an event still counting goes after the event, never before it', async () => {
+  let answer;
+  pn.setBadgeSource(() => new Promise((r) => { answer = r; }));
+  pn.happened({ ...event(10), kind: 'needs_you', id: 'ny-9773' });
+  assert.equal(pn.acked('ny-9773'), true);
+  await settle();
+  assert.equal(sent.length, 0, 'the ack overtook its event');
+  answer(1);
+  await settle(); await settle(); await settle();
+  assert.deepEqual(sent.map((s) => s.route), ['/v1/mac/notify', '/v1/mac/notify-ack']);
+});
+
+test('review 1: a number waiting to go alone is dropped when an event carries a newer one', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  pn.setBadgeSource(() => Promise.resolve(4));
+  now += 60 * 1000;   // clear of any earlier event's settle time
+  pn.badgeNow(5);
+  now += 1000;
+  pn.badgeNow(3);   // waits for the window
+  pn.happened(event(11));
+  await settle();
+  now += pn.BADGE_EVERY_MS;
+  t.mock.timers.tick(pn.BADGE_EVERY_MS);
+  assert.deepEqual(sent.map((s) => [s.route, s.body.badge]), [['/v1/mac/badge', 5], ['/v1/mac/notify', 4]],
+    'the older waiting number went after the event\'s newer one');
 });

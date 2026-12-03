@@ -13,6 +13,15 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
   - `buildStatusBody` calls `phonenotify.badgeNow` on every build: the status route, the notice route, and a push's own count.
 - Tests that count sends through a booted board (`server.phonenotify-718`, `-gate-718`, `server.projmute-7210`, `server.rename-push-4421`) set no badge source, so their counts stay theirs.
 
+## Review 1 (sonnet): 1 BLOCKER, 5 WARNINGs, 4 NITs
+- **BLOCKER FIXED:** an event's own count runs a status build, whose `badgeNow` sent a badge-only push before the event's push (two pushes per event). Now, while an event is counting and for `BADGE_SETTLE_MS` (2 s) after it, a status build's number is not sent alone; the event's push carries it.
+- **W FIXED:** a build that began before an event (or joined a capture that did) could send an older number after the event's. `buildStatusBody` passes when it began, and the settle rule above drops it. A number waiting for the 10 s window is dropped when an event carries a newer one.
+- **W FIXED:** a send the coordinator did not take (no answer, 5xx, 429) no longer counts as had. Its number is sent again at the next build, for both the badge-only push and an event's push.
+- **W FIXED:** a board whose gates refuse every push read its state files on every status build. A refusal is now remembered for `BADGE_BLOCKED_MS` (5 s).
+- **W, DECIDED, not changed:** a badge-only push obeys the master switch, no-push and Kosmos+, but not the per-kind switches or project levels. The icon mirrors the Dock, and the Dock counts regardless of which kinds buzz the phone. A person who wants no number turns the Dock count off, and the number is then 0. Weakest premise: someone with every kind off may expect no pushes at all, but a badge-only push shows nothing and makes no sound.
+- **W FIXED:** the gates are read again when the count is in, so a person who switched notices off while it counted gets nothing (the caller is told it is settled). An ack for an event still counting waits for that event, so it never overtakes it.
+- **NITs FIXED:** a throw in the delayed send now tells `onResult(false)`, and the joined comment is split back onto two lines. **NOT CHANGED:** the number lives only in memory, so a board restart sends the current number once (including 0); that is harmless and silent.
+
 ## Rejected
 - **Sending the event at once and following with a badge-only push.** That is two pushes per event, and the second at Apple's low priority, which Apple may hold.
 - **A remembered number.** Review 1 of #9745 caught exactly that: one too low.
@@ -28,4 +37,5 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
 ## Tests
 - `engine.phonenotify-badge-9773.test.js` (8): no source; the count asked for after the event; 0; bad values and a throwing source; a source that never answers; count down with the 10 s window and the newest winning; a change back inside the window; the gates. Mutations killed: number dropped, an event's number not counted as sent, the window removed, the gate removed.
 - `server.phonenotify-badge-9773.test.js` (1, the real board): a status read sends the board's number; an event's push carries the number after it, with a control that the event moved it by one. Mutations killed: no badgeNow in the build, no builder handed over.
-- Every test that injects a phonenotify sender: 132 of 132 pass.
+- Review 1 added 6 arms: an event's own build sends nothing alone; an older build is not sent after an event (control: a later one is); an untaken number is resent (control: a taken one is not); the gates read again; an ack waits for its event; a waiting number dropped by a newer event. Mutations killed for each: the counting guard, the settle rule, the done restore, the second gate read, the ack wait, the pending drop.
+- Every test that injects a phonenotify sender: 137 of 137 pass.
