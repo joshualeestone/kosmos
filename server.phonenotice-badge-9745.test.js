@@ -3,9 +3,10 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * kosmos#9745 (Josh 12-02: pushes arrive but the Kosmos icon shows no red number): every answer of the REAL
  * GET /api/phone/notice carries the app icon's number, the Dock's (counts.waiting), as the last /api/status read worked
- * it out, so the phone's notification extension sets the icon while the app is closed. CONTROL: before any status read
- * the answer has no number (the phone then leaves its icon as it is), so the test can see the field missing.
- * Unit arms for engine/phonenotice.js badgeFrom: stale, future, off (null -> 0) and bad values.
+ * it out WHEN THE PHONE ASKS, so the phone's notification extension sets the icon while the app is closed. The number
+ * must count the event that sent the push: an agent idle at one status read and needing the person when the phone asks
+ * gives one more than that read. CONTROL: the earlier read's number, which a remembered reading would have answered,
+ * differs, so the arm can fail. Unit arms for engine/phonenotice.js badgeOf: off (null -> 0) and bad values.
  * Sandboxed (fixture-discipline), as server.phonenotice-6487.test.js is.
  */
 const os = require('node:os');
@@ -31,7 +32,8 @@ const assert = require('node:assert/strict');
 require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378
 const { start, server } = require('./server');
 const selfreport = require('./engine/selfreport');
-const { badgeFrom, BADGE_MAX_AGE_MS } = require('./engine/phonenotice');
+const fleet = require('./test-support/fleet');
+const { badgeOf } = require('./engine/phonenotice');
 
 let base;
 test.before(async () => { await start(0); base = `http://127.0.0.1:${server.address().port}`; });
@@ -45,36 +47,34 @@ async function get(p) {
   return { status: res.status, json: await res.json().catch(() => null) };
 }
 
-test('#9745 a notice answer carries the Dock number once a status read has worked it out, words or none', async () => {
-  // CONTROL first: nothing has read /api/status yet, so there is no number to vouch for.
-  const before = await get('/api/phone/notice?id=' + encodeURIComponent('report:2026-12-02T00:00:00.000Z:nobody'));
-  assert.equal(before.status, 404);
-  assert.equal(Object.prototype.hasOwnProperty.call(before.json, 'badge'), false, 'no status read yet, yet a number: ' + JSON.stringify(before.json));
+test('#9745 the notice answer counts the event that sent the push, words or none', async () => {
+  fleet.install([fleet.agent('irma', { state: 'idle' })]);
+  const before = await get('/api/status');
+  assert.equal(before.status, 200);
+  const w0 = before.json.counts.waiting;
+  assert.ok(Number.isInteger(w0) && w0 >= 0, 'the status gave no waiting number: ' + JSON.stringify(before.json.counts));
 
-  const status = await get('/api/status');
-  assert.equal(status.status, 200);
-  const waiting = status.json.counts.waiting;
-  assert.ok(Number.isInteger(waiting) && waiting >= 0, 'the status gave no waiting number: ' + JSON.stringify(status.json.counts));
-
-  const none = await get('/api/phone/notice?id=' + encodeURIComponent('report:2026-12-02T00:00:00.000Z:nobody'));
-  assert.equal(none.status, 404, 'no words for that id');
-  assert.equal(none.json.badge, waiting, 'a notice with no words still gives the icon its number');
-
+  // The event: irma now needs the person, and says why (the push's report id).
+  fleet.install([fleet.agent('irma', { state: 'needs_you' })]);
   const kept = selfreport.record('irma', { state: 'needs_you', because: 'Can I send the lease today?' });
+  assert.ok(kept && kept.at, 'the report was not recorded');
+
   const words = await get('/api/phone/notice?id=' + encodeURIComponent('report:' + kept.at + ':irma'));
   assert.equal(words.status, 200, JSON.stringify(words.json));
   assert.equal(words.json.text, 'Can I send the lease today?');
-  assert.equal(words.json.badge, waiting, 'the words answer carries the same number');
+  const after = await get('/api/status');
+  assert.equal(after.json.counts.waiting, w0 + 1, 'the fixture did not move the count by one: ' + JSON.stringify(after.json.counts));
+  assert.notEqual(words.json.badge, w0, 'CONTROL: the number from before the event, which a remembered reading would give');
+  assert.equal(words.json.badge, w0 + 1, 'the icon number counts the event');
+
+  const none = await get('/api/phone/notice?id=' + encodeURIComponent('report:2026-12-02T00:00:00.000Z:nobody'));
+  assert.equal(none.status, 404, 'no words for that id');
+  assert.equal(none.json.badge, w0 + 1, 'a notice with no words still gives the icon its number');
 });
 
-test('#9745 badgeFrom: fresh numbers pass, off is 0, old, future and bad readings are none', () => {
-  const now = 1_000_000_000;
-  assert.equal(badgeFrom({ n: 7, at: now - 5000 }, now), 7);
-  assert.equal(badgeFrom({ n: 0, at: now }, now), 0);
-  assert.equal(badgeFrom({ n: null, at: now }, now), 0, 'the person turned the count off: the icon clears');
-  assert.equal(badgeFrom({ n: 7, at: now - BADGE_MAX_AGE_MS }, now), 7, 'exactly the limit still counts');
-  assert.equal(badgeFrom({ n: 7, at: now - BADGE_MAX_AGE_MS - 1 }, now), null, 'older than the limit: none');
-  assert.equal(badgeFrom({ n: 7, at: now + 1 }, now), null, 'a reading from the future: none');
-  for (const n of [-1, 1.5, '3', undefined, NaN, true]) assert.equal(badgeFrom({ n, at: now }, now), null, 'bad n ' + String(n));
-  for (const m of [null, undefined, 'x', {}, { n: 3 }, { n: 3, at: 'now' }]) assert.equal(badgeFrom(m, now), null);
+test('#9745 badgeOf: whole numbers pass, off is 0, anything else is none', () => {
+  assert.equal(badgeOf(7), 7);
+  assert.equal(badgeOf(0), 0);
+  assert.equal(badgeOf(null), 0, 'the person turned the count off: the icon clears');
+  for (const n of [-1, 1.5, '3', undefined, NaN, true, {}]) assert.equal(badgeOf(n), null, 'bad ' + String(n));
 });

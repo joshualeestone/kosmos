@@ -137,11 +137,11 @@ enum PhoneNotice {
         return request(host: address.lowercased(), path: "/api/phone/notice", query: [URLQueryItem(name: "id", value: id)], cookie: s.cookie)
     }
 
-    // The words, from a 200 JSON answer that names the same agent the push did; nil for anything else.
     // kosmos#9745: the app icon's number from the computer's answer, words or none (server.js /api/phone/notice: the Dock's
-    // number, engine/phonenotice.js badgeFrom). nil, so the icon stays as it is, for no number, an old one the computer
-    // would not vouch for, a body too big, or anything that is not a whole number at 0 or more. Read on a 200 and a 404
-    // (a notice it has no words for still says the number); never on a redirect or an error page.
+    // number, worked out when the phone asks; engine/phonenotice.js badgeOf). nil, so the icon stays as it is, for no
+    // number (a computer too busy to count in time says none), a body too big, or anything that is not a whole number at
+    // 0 or more. Read on a 200 and a 404 (a notice it has no words for still says the number); never on a redirect or an
+    // error page.
     static func badge(status: Int, contentType: String?, data: Data) -> Int? {
         guard status == 200 || status == 404, (contentType ?? "").lowercased().hasPrefix("application/json"),
               data.count <= maxAnswerBytes,
@@ -153,6 +153,7 @@ enum PhoneNotice {
         return Int(d)
     }
 
+    // The words, from a 200 JSON answer that names the same agent the push did; nil for anything else.
     static func words(status: Int, contentType: String?, data: Data, userInfo: [AnyHashable: Any]) -> Words? {
         guard status == 200, (contentType ?? "").lowercased().hasPrefix("application/json"), data.count <= maxAnswerBytes,
               let w = try? JSONDecoder().decode(Words.self, from: data),

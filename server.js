@@ -1878,9 +1878,6 @@ const remote = require('./engine/remote');
 const stepup = require('./engine/stepup');   // kosmos#8728: the second step, typed on this board
 const accountComputers = require('./engine/account-computers'); // kosmos#4648
 const phonenotify = require('./engine/phonenotify');
-/* kosmos#9745: the Dock's number as the last /api/status read worked it out, and when: each phone notice answer carries
-   it, so the phone's icon shows it while the app is closed (engine/phonenotice.js badgeFrom). */
-let lastWaiting = null;
 /* #6488: after every way of connecting this computer to Kosmos+ (a register, the sign-up, the company sign-in,
    switching Kosmos+ on), the phone-notifications default runs at once instead of at the next tick. Not awaited.
    It starts one signed call, so a Remove pressed in the next moments waits for it (up to the mac-request timeout);
@@ -9164,14 +9161,12 @@ const server = http.createServer(async (req, res) => {
   /* #7748: `kosmos agent list` reads the same derivation the board draws, because the stopped agents exist only here.
      It answers a row's name, role, card word and any stuck-state times (and, kosmos#8304, a long tool call's plain tool name),
      so an agent's read carries no content this route holds for the page. */
-  if ((pathname === '/api/status' && (req.method === 'GET' || req.method === 'HEAD')) || (pathname === '/api/agents/list' && req.method === 'GET')) {
-    const rosterOnly = pathname === '/api/agents/list';
-    if (rosterOnly) {
-      const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can list its agents' : null);
-      if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
-    }
-    let body;
-    try {
+  /* kosmos#9745: the whole /api/status body, and the Dock number (counts.waiting) worked out on the way, as ONE
+     function, so GET /api/phone/notice can work the number out fresh when the phone asks (a second after the event
+     that sent the push) rather than repeat a reading taken before it. Nothing in it reads the request. Declared here,
+     at the handler's own level, so the route below and the notice route both reach it; its body keeps the indent it
+     had inside the route so the move changes no line of it. Throws as the route's build did; the route still catches. */
+  async function buildStatusBody() {
       const snap = await snapshotUnheld();   // #7693: this route's captures do not hold the board
       // Attach what each agent says it is holding. Read here rather than in the
       // status engine, which derives state from tmux and transcripts; this is a
@@ -9932,8 +9927,7 @@ const server = http.createServer(async (req, res) => {
         counts.heldForYou = tasks.heldForPersonCount(projectList, asking);
       } catch { counts.heldForYou = 0; }
       counts.waiting = waitingBadgeOn(badgeSettings) ? waitingTotal(counts, rows) : null;
-      lastWaiting = { n: counts.waiting, at: Date.now() };   // kosmos#9745: the phone's icon number (engine/phonenotice.js badgeFrom)
-      body = strictStringify({   // #7108: never a lone surrogate (the iPhone polls this route and refuses one whole)
+      const body = strictStringify({   // #7108: never a lone surrogate (the iPhone polls this route and refuses one whole)
         ...snap, agents: rows, counts, connection, version, dependsOnClaude,
         /* #6178: each Claude account's weekly usage on this computer, from the helper /api/accounts uses, kept for
            CACHE_MS (engine/accountsweekly.js). Another of the person's computers reads it through the sibling path (#4812) for
@@ -10037,6 +10031,17 @@ const server = http.createServer(async (req, res) => {
         lastAbandonedWorld: require('./engine/worldenv').lastAbandonedWorld(),
         engine: engineFreshness(),
       });
+      return { body, waiting: counts.waiting };
+  }
+  if ((pathname === '/api/status' && (req.method === 'GET' || req.method === 'HEAD')) || (pathname === '/api/agents/list' && req.method === 'GET')) {
+    const rosterOnly = pathname === '/api/agents/list';
+    if (rosterOnly) {
+      const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can list its agents' : null);
+      if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    }
+    let body;
+    try {
+      body = (await buildStatusBody()).body;
     } catch (err) {
       // Failing loudly beats serving a stale or empty board that looks healthy.
       /* ⚠️ AND SAYING WHAT WENT WRONG BEATS FAILING LOUDLY IN A SENTENCE NOBODY
@@ -10165,8 +10170,15 @@ const server = http.createServer(async (req, res) => {
     const pnotice = require('./engine/phonenotice');
     process.stderr.write('phonenotice: asked for the words of a notice (' + pnotice.idKind(noticeId) + ') ref ' + pnotice.idRef(noticeId) +
       (got ? ' for ' + pnotice.logName(got.session) : '') + '; ' + (got && !borrowed ? 'answered them' : 'answered nothing (' + (borrowed ? 'borrowed-name' : why) + '), so it shows plain') + '\n');
-    /* kosmos#9745: the icon's number rides every answer, words or none, so the phone sets it either way. */
-    const badge = pnotice.badgeFrom(lastWaiting, Date.now());
+    /* kosmos#9745: the app icon's number rides every answer, words or none, so the phone sets it either way. Worked out
+       NOW, so it counts the event that sent this push (a reading from the last status poll was taken before it). At most
+       BADGE_WAIT_MS: a board too busy to say in time gives no number, and the phone leaves its icon as it is, rather than
+       hold the notice back. */
+    let badge = null;
+    try {
+      const built = await Promise.race([buildStatusBody(), new Promise((r) => setTimeout(() => r(null), pnotice.BADGE_WAIT_MS).unref())]);
+      badge = built ? pnotice.badgeOf(built.waiting) : null;
+    } catch { badge = null; }
     const badged = badge === null ? {} : { badge };
     if (!got || borrowed) { sendJson(res, 404, { error: 'we have no words for that notification', ...badged }); return; }
     const roster = safeRoster();
