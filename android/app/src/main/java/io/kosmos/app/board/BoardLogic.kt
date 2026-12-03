@@ -30,7 +30,8 @@ object Board {
     /**
      * `{macs:[{name,address,last_seen,retired_at,remote_off,not_connected,updating_until,held,refused,this_device,hosted}]}`.
      * A retired, held, refused or switched-off computer is listed but not usable; one updating is ranked as not
-     * connected. A row with no address is dropped; an empty name falls back to the address. null: not the list.
+     * connected. A row with no address is dropped (the iPhone drops it too); an empty name falls back to the address.
+     * null: not the list.
      */
     fun parseMacs(body: Map<String, Any?>?): List<Mac>? {
         val rows = body?.get("macs") as? List<*> ?: return null

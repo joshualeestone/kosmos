@@ -544,4 +544,31 @@ class BoardAllowTest {
         assertTrue("a sign-out always applies", n.watchApplies(ended, held = true))
         assertTrue(n.watchApplies(done, held = false))
     }
+
+    @Test fun aSkipDuringTheNonceSendsNoSession() = runBlocking {
+        val k = SoftKey()
+        val inNonce = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val sessionsTo = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val w = World(macsOf(mapOf("name" to "Mini", "address" to "mini.kosmosplus.com"), mapOf("name" to "Studio", "address" to "studio.kosmosplus.com")))
+        val net = io.kosmos.app.board.BoardNet { r ->
+            when {
+                r.url.startsWith("https://mini.") && r.url.endsWith("/_kosmos/nonce") -> {
+                    inNonce.countDown(); release.await(5, java.util.concurrent.TimeUnit.SECONDS); BoardReply(200, mapOf("nonce" to "n1"))
+                }
+                r.url.endsWith("/_kosmos/nonce") -> BoardReply(200, mapOf("nonce" to "n2"))
+                r.url.endsWith("/_kosmos/session") -> { sessionsTo.add(r.url); BoardReply(200, null) }
+                else -> w.send(r)
+            }
+        }
+        val l = AllowList(net = net, coordinator = coordinator, session = "kst1", key = { k }, remembered = null,
+            onLetIn = { _, _ -> }, sleep = { yield() })
+        val run = launch(kotlinx.coroutines.Dispatchers.IO) { l.run() }
+        while (inNonce.count > 0) kotlinx.coroutines.delay(5)
+        l.skip("mini.kosmosplus.com")
+        release.countDown()
+        run.join()
+        assertEquals("only Studio was knocked on", listOf("https://studio.kosmosplus.com/_kosmos/session"), sessionsTo.toList())
+        assertEquals(listOf(AllowState.SKIPPED, AllowState.ALLOWED), l.state.value.rows.map { it.state })
+    }
 }

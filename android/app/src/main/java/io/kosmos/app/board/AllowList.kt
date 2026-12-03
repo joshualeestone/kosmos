@@ -58,7 +58,7 @@ class AllowList(
     @Volatile private var askJob: Pair<String, Job>? = null
     /** The whole run's job: a cookie is handed on while it lives (a skipped computer's late allow too), never after. */
     @Volatile private var runJob: Job? = null
-    private val coordinatorHost = coordinator.removePrefix("https://").substringBefore('/').lowercase()
+    private val coordinatorHost = (try { java.net.URI(coordinator).host } catch (_: Exception) { null } ?: "").lowercase()
 
     /**
      * Skip the computer being asked (or one still waiting): left for later, and the next is asked at once. The ask in
@@ -72,8 +72,13 @@ class AllowList(
 
     private fun rowState(address: String) = _state.value.rows.firstOrNull { it.address == address }?.state
 
+    private suspend fun stillAsking(address: String) =
+        currentCoroutineContext().isActive && rowState(address) == AllowState.ASKING
+
     /** The answers Ask again keeps: an allow, and a cloud computer's sign-in-again, which asking cannot cure. */
-    fun againKeeps(): Map<String, AllowState> = _state.value.rows
+    fun againKeeps(): Map<String, AllowState> = againKeeps(_state.value.rows)
+
+    fun againKeeps(rows: List<Board.AllowRow>): Map<String, AllowState> = rows
         .filter { it.state == AllowState.ALLOWED || it.state == AllowState.SIGN_IN_AGAIN }
         .associate { it.address to it.state }
 
@@ -228,6 +233,8 @@ class AllowList(
                         return false to AllowState.NOT_ANSWERING
                     }
                 }
+                // Skipped (or the run over) while the nonce was fetched: never knock on a computer the person moved past.
+                if (!stillAsking(mac.address)) return false to AllowState.NOT_ANSWERING
                 val r = net.send(BoardRequests.session(url, token, proof))
                 if (r.status == 0) {
                     if (++misses < 3) { sleep(3_000); continue }
@@ -273,6 +280,7 @@ class AllowList(
                         if (fresh >= FRESH_HANDOFFS) return false to AllowState.NOT_ANSWERING
                         fresh++
                         sleep(5_000)
+                        if (!stillAsking(mac.address)) return false to AllowState.NOT_ANSWERING
                         val (next, why) = handoff(mac)
                         if (next == null) return false to why
                         token = next

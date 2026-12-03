@@ -657,7 +657,9 @@ fun NativeSignInScreen(
                                 skip = { allowList!!.skip(it) },
                                 again = {
                                     // Ask again keeps only the allowed and the sign-in-again rows; the rest ask afresh.
-                                    allowAnswers = NativeSignIn.saveAllowAnswers(listState.rows, keepOnly = allowList!!.againKeeps().keys)
+                                    // One read of the rows for both, so a late allow is never saved as anything else.
+                                    val now = allowList!!.state.value.rows
+                                    allowAnswers = NativeSignIn.saveAllowAnswers(now, keepOnly = allowList.againKeeps(now).keys)
                                     allowFinished = false
                                     askRound++
                                 },
