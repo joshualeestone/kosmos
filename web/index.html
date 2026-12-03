@@ -32404,9 +32404,13 @@ function paintAutobalance(ab, list) {
       /* Mona Lisa (design review): the row's own word. The engine's login kind covers an ended login ("Login expired"
          on the row), a refused one ("Not connected"), and a signed-out one (challenge round 3), so one account is said
          as its row says it; two or more, by what they share. */
-      const ended = (d) => { const x = acct(d); return !!(x && x.connection && x.connection.loginEnded === true); };
+      /* Challenge round 4: a login past its date whose agents keep working until a stop time is not "expired" on its
+         row ("sign-in has run out", with the time), so it is not here either (the row's own stopsAt rule). */
+      const stopsLater = (d) => { const x = acct(d); const t = x && x.connection ? x.connection.loginStopsAt : null; return Number.isFinite(t) && t > Date.now(); };
+      const ended = (d) => { const x = acct(d); return !!(x && x.connection && x.connection.loginEnded === true) && !stopsLater(d); };
       const one = (d, n) => { const x = acct(d); const b = x && x.connection ? x.connection.badge : '';
-        return ended(d) ? n + '\'s login expired.' : b === 'rejected' ? n + ' is not connected.' : n + ' is signed out.'; };
+        return ended(d) ? n + '\'s login expired.' : x && x.connection && x.connection.loginEnded === true ? n + '\'s sign-in has run out.'
+          : b === 'rejected' ? n + ' is not connected.' : n + ' is signed out.'; };
       const all = names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
       const said = names.length === 1 ? one(out[0], names[0]) : out.every(ended) ? 'The logins for ' + all + ' expired.' : all + ' need signing in again.';
       /* One button, for the first: its sign-in repaints this row, and the next one, if any, takes its place. */

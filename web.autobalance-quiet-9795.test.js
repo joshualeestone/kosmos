@@ -78,6 +78,7 @@ test('one account is said as its own row says it: ended, refused, or signed out'
   };
   assert.equal(said({ badge: 'working', loginEnded: true }), "x@example.com's login expired. Sign in again");
   assert.equal(said({ badge: 'rejected' }), 'x@example.com is not connected. Sign in again');
+  assert.equal(said({ badge: 'working', loginEnded: true, loginStopsAt: Date.now() + 3600e3 }), "x@example.com's sign-in has run out. Sign in again", 'agents still working until a stop time: not expired');
   assert.equal(said({ badge: 'signed_out', state: 'none' }), 'x@example.com is signed out. Sign in again');
 });
 
