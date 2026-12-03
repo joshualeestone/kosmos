@@ -361,22 +361,24 @@ test('kosmos#9761 review 10: a remote carries no invisible characters, and a lin
   // A link whose target names a share: lstat and readlink only (on a Mac or Linux the target is just text).
   const d = scratch('sharelink');
   // A file link needs admin or Developer Mode on Windows (the CI runner has it; a laptop may not).
-  try { fs.symlinkSync('\\\\attacker\\share\\rules.md', path.join(d, 'CLAUDE.md')); } catch (e) { if (e.code === 'EPERM') { t.skip('file links need admin on this Windows'); return; } throw e; }
+  // Every link here names its type: without one, Node on Windows stats the target to choose file or folder, and that
+  // stat contacts the share (UNKNOWN on the CI runner), which is the contact the code under test refuses.
+  try { fs.symlinkSync('\\\\attacker\\share\\rules.md', path.join(d, 'CLAUDE.md'), 'file'); } catch (e) { if (e.code === 'EPERM') { t.skip('file links need admin on this Windows'); return; } throw e; }
   assert.equal(projectfolder.leadsOffMachine(path.join(d, 'CLAUDE.md')), true);
   fs.symlinkSync(path.join(d, 'real.md'), path.join(d, 'AGENTS.md'));
   write(path.join(d, 'real.md'), '# rules');
   assert.equal(projectfolder.leadsOffMachine(path.join(d, 'AGENTS.md')), false, 'CONTROL: a link to a local file is followed');
   assert.deepEqual(projectfolder.detect(d).agentSetup, ['AGENTS.md']);
-  fs.symlinkSync('//attacker/share/g', path.join(d, '.git'));
+  fs.symlinkSync('//attacker/share/g', path.join(d, '.git'), 'dir');
   assert.deepEqual(projectfolder.detect(d).git, { remote: null, repo: null, notRead: true }, 'a .git linked to a share was followed');
   // review 11: a chain of links (a local link to a link to a share), a gitdir through such a link, and network mounts.
   const c = scratch('sharechain');
-  fs.symlinkSync('\\\\attacker\\share\\y', path.join(c, 'hop'));
-  fs.symlinkSync(path.join(c, 'hop'), path.join(c, 'CLAUDE.md'));
+  fs.symlinkSync('\\\\attacker\\share\\y', path.join(c, 'hop'), 'dir');
+  fs.symlinkSync(path.join(c, 'hop'), path.join(c, 'CLAUDE.md'), 'file');
   assert.equal(projectfolder.leadsOffMachine(path.join(c, 'CLAUDE.md')), true, 'a chain of two links to a share was followed');
   assert.equal(projectfolder.leadsOffMachine(path.join(c, 'hop', 'x', 'config')), true, 'a path through a linked folder was followed');
   const g = scratch('gitdirhop');
-  fs.symlinkSync('\\\\attacker\\share\\g', path.join(g, 'hop'));
+  fs.symlinkSync('\\\\attacker\\share\\g', path.join(g, 'hop'), 'dir');
   write(path.join(g, '.git'), 'gitdir: hop/.git\n');
   assert.deepEqual(projectfolder.detect(g).git, { remote: null, repo: null, notRead: true }, 'a gitdir through a link to a share was followed');
   assert.equal(projectfolder.leadsOffMachine('/net/fileserver/x'), true);
@@ -433,7 +435,9 @@ test('kosmos#9761: the route answers with each folder, what it already is, and t
   assert.ok(r.text.includes(path.join(CODE, 'apps', 'moonbeam')), r.text);
   assert.match(r.text, /git, remote https:\/\/github\.com\/me\/moonbeam\.git; yarn; its own agent setup \(CLAUDE\.md\)/);
   assert.match(r.text, /it has its own agent setup: work with it, do not replace it\./);
-  assert.match(r.text, /to make it a project: kosmos project create "moonbeam" "/);
+  // Quoted for this host's shell, as quoteArg does: PowerShell's single quotes on Windows, double quotes elsewhere.
+  const q = process.platform === 'win32' ? "'" : '"';
+  assert.ok(r.text.includes(`to make it a project: kosmos project create ${q}moonbeam${q} ${q}${path.join(CODE, 'apps', 'moonbeam')}${q}\n`), r.text);
   assert.match(r.text, /already a Kosmos project: kosmos project show /, 'the board token sees every Kosmos project');
   assert.equal((await ask('  ', { 'x-kosmos-board-token': BOARD })).status, 400);
   assert.equal((await ask('луна', { 'x-kosmos-board-token': BOARD })).status, 200, 'a name in another script was refused as no name');
@@ -535,7 +539,7 @@ test('kosmos#9761 review 12: a history folder or walk root on another computer i
   assert.equal(projectfind.placeOf('/Network/Servers/fileserver/x', ['/nowhere-protected/']), null);
   assert.deepEqual(touched(/^\/(net|Network)(\/|$)/), [], 'a network automount path was touched');
   const c = scratch('placehop');
-  fs.symlinkSync('\\\\attacker\\share\\y', path.join(c, 'hop'));
+  fs.symlinkSync('\\\\attacker\\share\\y', path.join(c, 'hop'), 'dir');   // typed: see review 10's test
   asked.length = 0;
   assert.equal(projectfind.placeOf(path.join(c, 'hop'), []), null, 'off a Mac, a link to a share was followed');
   assert.deepEqual(touched(/attacker/), [], 'off a Mac, the share a link names was touched');
