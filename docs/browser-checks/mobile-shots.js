@@ -468,7 +468,9 @@ async function gemSwitch9809(page, stage) {
     await page.waitForTimeout(900);   // the second press counts only a moment after the first (the page's own gap)
     await btn.click();
     try {
-      await page.waitForFunction(() => /^Signing Antigravity out/.test((document.getElementById('acct-gemini-sub-code') || {}).textContent || ''), null, { timeout: 12000 });
+      // On screen, not merely written: the words once sat in a box that was still put away.
+      await page.waitForFunction(() => { const el = document.getElementById('acct-gemini-sub-code'); if (!el) return false; const b = el.getBoundingClientRect();
+        return /^Signing Antigravity out/.test(el.textContent || '') && b.width > 0 && b.height > 0; }, null, { timeout: 12000 });
     } catch (e) {
       // Say what the page showed instead, so a failed shot names its cause.
       const saw = await page.evaluate(() => { const t = (id) => { const el = document.getElementById(id); return el ? (el.hidden ? '(hidden) ' : '') + (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 140) : '(none)'; };

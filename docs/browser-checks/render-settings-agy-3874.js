@@ -381,16 +381,22 @@ const view = () => ({
       await new Promise((ok) => setTimeout(ok, 900));
       btn.click();
       await new Promise((ok) => setTimeout(ok, 600));
-      const before = { posts: window.__posts.slice(), text: document.getElementById('acct-gemini-sub-code').textContent };
+      const drawn = (id) => { const el = document.getElementById(id); const b = el.getBoundingClientRect(); return !el.hidden && b.width > 0 && b.height > 0; };
+      // While the runner read is still out: the step must already be on screen (it was written into a box put away).
+      const before = { posts: window.__posts.slice(), text: document.getElementById('acct-gemini-sub-code').textContent, words: drawn('acct-gemini-sub-code') };
       release();
       await new Promise((ok) => setTimeout(ok, 800));
-      return { found: true, before, posts: window.__posts.slice(), step: !document.getElementById('acct-gemini-sub-step').hidden,
-        pick: !document.getElementById('acct-gemini-pick').hidden, text: document.getElementById('acct-gemini-sub-code').textContent };
+      // Seen, not merely un-hidden: the step sits in Gemini's box, and a box still put away draws none of it.
+      const seen = (id) => { const el = document.getElementById(id); const b = el.getBoundingClientRect(); return !el.hidden && b.width > 0 && b.height > 0; };
+      return { found: true, before, posts: window.__posts.slice(), step: seen('acct-gemini-sub-step'), words: seen('acct-gemini-sub-code'),
+        pick: seen('acct-gemini-pick'), text: document.getElementById('acct-gemini-sub-code').textContent };
     });
     chk(r.found && r.before.posts.join() === 'switch' && /^Signing Antigravity out/.test(r.before.text),
       'CONTROL: with Antigravity installed the second press starts the switch before the runner read answers', JSON.stringify(r.found ? r.before : r));
-    chk(r.found && r.posts.join() === 'switch' && r.step && !r.pick && /^Signing Antigravity out/.test(r.text),
-      '#9809 a runner read that answers after the switch started leaves the step showing and stops nothing', JSON.stringify(r));
+    chk(r.found && r.before.words,
+      '#9809 with the runner read still out, the signing-out words are already on screen (Gemini\'s box is shown by the step, not only by that read)', JSON.stringify(r.found ? r.before : r));
+    chk(r.found && r.posts.join() === 'switch' && r.step && r.words && !r.pick && /^Signing Antigravity out/.test(r.text),
+      '#9809 a runner read that answers after the switch started leaves the step on screen, its words drawn, and stops nothing', JSON.stringify(r));
     chk(g.errs.length === 0, 'no page errors (#9809 installed, late runner read)', g.errs.join(' | '));
     await g.page.close();
   }

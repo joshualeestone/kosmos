@@ -159,6 +159,11 @@ tool cannot start under the full profile. The fleet's own sign-in was read by th
   check's stub says "not installed", where the two reads finish together in the right order. Sign in again takes
   the same path and has since September. Fixed: a late runner read does not put the choice back once a sign-in has
   started. A page-check arm for the installed case was seen red before the fix.
+- **And then the step was written into a box nobody could see.** With that fixed, the shot of the signing-out step
+  showed an empty Add a provider dialog: Gemini's whole box is un-hidden by the runner read, which was still out.
+  The page check passed on it, because it asked whether the step was un-hidden, not whether it was drawn. The step
+  now shows the box itself; the check and the shot both require the words to be on screen. The page-check arm for
+  this was not run red by itself: the evidence of the defect is the shot taken at 52e8d365b7.
 - Also after the loop: full validation was red on `web.models-ios-parity-8959.test.js` (it lifts the row code and
   did not supply the Windows question). Fixed.
 
