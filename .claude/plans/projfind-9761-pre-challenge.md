@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: projfind-9761
-diff_hash: b1d7a811ccde6f5bee0cbeb0b1840250a2a2f417668f89c9ab67450c4849caa5
+diff_hash: 617d2112b82e65abf415dd5b209c8102dac47a26cfdbeb8d99a58b9e36b2aebb
 validation: related tests passed on c499d6c023 (1946 tests, 1944 pass, 2 skipped, 0 fail); rerun with the review-14 change, and the full Mortals validation, on this head
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
 timestamp: 2026-12-03T04:16:29Z
@@ -15,9 +15,9 @@ converged: false
 **Iterations:** 8 own rounds (the cap: Splinter's usage rule allows more only for a BLOCKER). Reviewer models alternated
 default (1, 3, 5, 7) and sonnet (2, 4, 6, 8), each blind to earlier rounds.
 **Converged:** No. Stopped at the cap. After it, the stacked branch projcreate-9761 (piece 6) reviewed the WHOLE diff,
-this branch included, and found real defects in this code; those were fixed here as rounds 9 to 13 (below). Round 12
-was a BLOCKER. Rounds 9 to 11 and 14 were WARNINGs in the #7331 class (the board contacting another computer because a file
-names it), applied as security fixes rather than left for later. Rounds 13 and 14 were applied without a new round.
+this branch included, and found real defects in this code; those were fixed here as rounds 9 to 13 (below). Rounds 12 and 15
+were BLOCKERs. Rounds 9 to 11 and 14 were WARNINGs in the #7331 class (the board contacting another computer because a file
+names it), applied as security fixes rather than left for later. Rounds 13 to 15 were applied without a new round.
 **Fixed:** all BLOCKERs and WARNINGs | **Left for a follow-up card:** four NITs (below) | **Asked:** 0
 
 ### Per-Iteration Breakdown
@@ -69,12 +69,15 @@ names it), applied as security fixes rather than left for later. Rounds 13 and 1
   silent --> FIXED (Documents\GitHub walked on Windows).
 - Round 14 (piece 6's round 8, its last): [WARNING] on a Mac, project find sent the person's board token for a
   token-only agent, so the route walked everything --> FIXED: agent_board_token, pinned in cli.agent-token-verbs-4491.
+- Round 15 (#9771's review 1, the leftovers branch built on this one): [BLOCKER] PowerShell ends a quote at a curly
+  quote, so a Windows folder name could close the suggested line's quote and run what follows --> FIXED: such a name
+  gets no ready line; every other name is single-quoted.
 
 Each fix has a test, and each guard's removal was run and goes red, except where noted in its commit (layers that
 back each other up go red only together).
 
 ### Left for a follow-up card (NITs)
-- [NIT] the Windows command line is quoted for PowerShell; Claude Code on Windows runs Git Bash; a leading '-'.
+- [NIT] a suggested name starting with '-' (kosmos#9771).
 - [NIT] every match is fully detected before the cap of shown candidates.
 - [NIT] the route's empty-token refusal has no test of its own.
 - [NIT] a relative history cwd is skipped without a test.
