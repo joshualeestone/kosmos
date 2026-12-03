@@ -42,6 +42,12 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
 - A click that relaunches Kosmos is held: the app until the page that posted it finishes loading (other pages that load
   first, the own board or the Kosmos+ sign-in, keep it held), the page until its first poll lists the agent; each
   gives up a minute after the click (noticeClickAction, with selftest rows).
+- Known limit, accepted: a notice is a RISE in an agent's unread count between two polls (5 s apart). If one message
+  is read (on the phone, say) and another arrives within the same 5 s, the count does not rise and no notice is posted.
+- Known limit, accepted: on macOS 13 (no inactiveSchedulingPolicy), and after switching notices on until the next
+  start, WebKit slows a hidden window's polling, so notices can arrive late while the window is closed.
+- A person who refused macOS's question sees a line under the switch saying macOS is not showing them, and where to
+  allow them (the app reports authorizationStatus .denied with the switch's state).
 - Known limit, accepted: in connect mode two computers on one Kosmos+ origin look the same to the click check, so a
   click with the window now showing the other computer opens that computer's agent of the same name, if it has one.
   The notice identifier (kosmos-message-<session>) is likewise per name. Carrying the computer needs the computer's

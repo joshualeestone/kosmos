@@ -266,3 +266,26 @@ test('#9827: the app holds a click made while the page loads and opens it when t
   const t = SCRIPT.indexOf('try { macNoticeTell(data.agents); }');
   assert.match(SCRIPT.slice(t, t + 300), /if \(MAC_NOTICE\.pendingOpen\) setTimeout\(\(\) => \{ try \{ macNoticeOpenPending\(\); \} catch \{\} \}, 0\);/);
 });
+
+test('#9827: after a Don\'t Allow, Settings says macOS is not showing them, and where to allow them', () => {
+  assert.match(PAGE, /<p class="dhint" id="mn-refused"[^>]*hidden>macOS is not showing notifications from Kosmos/);
+  const tell = SWIFT.slice(SWIFT.indexOf('private func tellPageNoticeSetting('), SWIFT.indexOf('func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent'));
+  assert.match(tell, /let refused = settings\.authorizationStatus == \.denied/);
+  assert.match(tell, /refused: \\\(refused \? "true" : "false"\)/);
+  // The page shows the line only for a real refusal with the switch on.
+  const handlers = [];
+  const els = { 'mn-refused': { hidden: true } };
+  const fake = { addEventListener: (n, f) => handlers.push([n, f]) };
+  const src = SCRIPT.slice(SCRIPT.indexOf("  window.addEventListener('kosmos-notice-setting'"), SCRIPT.indexOf("document.getElementById('mn-toggle') && document.getElementById('mn-toggle').addEventListener"));
+  // The slice starts inside the page's `if (window.addEventListener) {` and ends after its closing brace.
+  new Function('window', 'document', 'paintSwitch', '{\n' + src)(fake, { getElementById: (id) => els[id] || null }, () => {});
+  const fire = (detail) => handlers.find(([n]) => n === 'kosmos-notice-setting')[1]({ detail });
+  fire({ on: true, refused: true });
+  assert.equal(els['mn-refused'].hidden, false, 'on, and macOS refuses: the line shows');
+  fire({ on: true, refused: false });
+  assert.equal(els['mn-refused'].hidden, true, 'CONTROL: macOS allows: no line');
+  fire({ on: false, refused: true });
+  assert.equal(els['mn-refused'].hidden, true, 'switched off here: nothing to explain');
+  fire({ on: true, refused: 'yes' });
+  assert.equal(els['mn-refused'].hidden, true, 'only a real true');
+});
