@@ -1424,24 +1424,27 @@ function checkedBeforeRemove(s) {
   return s.edgesCheckedAt <= s.removedAt;
 }
 /** kosmos#9765: note that this screen removed a guest (by its edge) or one of this account's computers (by its
-    sealing key) from an owner room, with the room's epoch at that moment. Kept on the seat, in memory. */
+    sealing key, with the time it was pinned) from an owner room. Kept on the seat, in memory. */
 function noteKeyHold(projectId, who) {
   const s = seats.get(projectId);
   const st = roomSeal(projectId);
   if (!s || !hasKey(st) || st.role !== 'owner') return;
-  s.keyHolds = (s.keyHolds || []).concat([Object.assign({ epoch: st.epoch }, who)]);
+  const hold = Object.assign({}, who);
+  if (typeof hold.pub === 'string') hold.at = st.own && st.own[hold.pub] ? st.own[hold.pub].at : undefined;
+  s.keyHolds = (s.keyHolds || []).concat([hold]);
 }
-/** kosmos#9765: whether someone this screen removed may still hold this owner room's current key: the room has not
-    moved past the epoch it had at the remove, and they are still pinned in it (a guest by its edge, a computer by its
-    key). One no longer pinned, or never pinned, holds no key from this room, so nothing waits for them. Holds that no
-    longer apply are forgotten here. */
+/** kosmos#9765: whether someone this screen removed is still pinned in this owner room, and so is sent every key it
+    moves to: a guest by its edge (a revoked edge is never pinned again), a computer by its key and the time of that
+    pin (one let back in later is a new pin, and holds nothing back). Only the pin going ends the hold, not the room
+    moving to a new epoch: a rotation for someone else, from an edge list that still shows them, sends them the new
+    key too. One never pinned holds no key from this room, so nothing waits for them. Holds that ended are forgotten. */
 function keyHeldByRemoved(s, sealed) {
   if (!s.keyHolds || !s.keyHolds.length) return false;
   const peers = Object.values(sealed.peers || {});
   const own = sealed.own && typeof sealed.own === 'object' ? sealed.own : {};
-  s.keyHolds = s.keyHolds.filter((k) => sealed.epoch <= k.epoch && (typeof k.edge === 'string'
+  s.keyHolds = s.keyHolds.filter((k) => (typeof k.edge === 'string'
     ? peers.some((p) => p && p.edge === k.edge)
-    : typeof k.pub === 'string' && Object.prototype.hasOwnProperty.call(own, k.pub)));
+    : typeof k.pub === 'string' && Object.prototype.hasOwnProperty.call(own, k.pub) && !!own[k.pub] && own[k.pub].at === k.at));
   return s.keyHolds.length > 0;
 }
 /** #5191: hold a sealed post to an owner whose edges were not checked in the last
@@ -2140,7 +2143,7 @@ function sendPost(projectId, { from, kind, text, files, invites, sealedHeld, beh
     // longer hold the room's key (keyHeldByRemoved). If that is not so within the hour it is not sent, and the room
     // is told. Fail closed: a check that keeps failing never lets it out under the old key.
     if (hasKey(sealed) && sealed.role === 'owner' && keyHeldByRemoved(s, sealed)) {
-      return holdPost(projectId, s, msg, 'this shared room is moving to a new key after a removal', 'once it has, if that is within the hour', heldAt);
+      return holdPost(projectId, s, msg, 'this shared room is moving to a new key after a removal', 'once the room has its new key, if that is within the hour', heldAt);
     }
     if (!hasKey(sealed) || !s.room) {
       return holdPost(projectId, s, msg, hasKey(sealed)
