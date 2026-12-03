@@ -136,8 +136,16 @@ function checkResultsOf(t) {
     const r = stored[i];
     return r && typeof r === 'object' && typeof r.met === 'boolean' && typeof r.how === 'string'
       ? { met: r.met, how: r.how, by: typeof r.by === 'string' ? r.by : null, at: typeof r.at === 'string' ? r.at : null,
-        ...(r.met === false && Number.isSafeInteger(r.movedTo) && r.movedTo > 0 ? { movedTo: r.movedTo } : {}) } : null;
+        ...(r.met === false && Number.isSafeInteger(r.movedTo) && r.movedTo > 0 ? { movedTo: r.movedTo } : {}),
+        ...(replacedMark(r.replaced) ? { replaced: replacedMark(r.replaced) } : {}) } : null;   // kosmos#9803
   });
+}
+/* kosmos#9803: a report made before a delivered file was replaced says so. setBuilt stamps { name, at } on every report
+   the task holds when a mark replaces one of its files (the file's name, '' for one sent without a name, and when), so
+   a check reads as met against the file it was checked on, never against the new one. A fresh report (kosmos task check)
+   is written without it. Stored, not worked out from the files, so the page, the CLI and the engine read one fact. */
+function replacedMark(x) {
+  return x && typeof x === 'object' && typeof x.name === 'string' && typeof x.at === 'string' && x.at ? { name: x.name, at: x.at } : null;
 }
 /* kosmos#8736: what on a task's own record says it ran: a check reported MET (an unmet one can mean nothing was done
    here, or the part moved to another task), a run recorded (lastRunAt, which a close and a reopen keep), or a built mark,
@@ -157,7 +165,8 @@ function ranOnRecord(t) {
 function checkCounts(t) {
   const r = checkResultsOf(t);
   if (!r) return null;
-  return { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met).length };
+  // kosmos#9803: a check met before a delivered file was replaced is not counted met: its evidence changed.
+  return { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met && !x.replaced).length };
 }
 function withoutResults(t) {
   if (!t || !('doneWhenResults' in t)) return t;
@@ -1449,6 +1458,14 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         // #7508: a mark without --commit keeps a commit already recorded (a checker's mark is not new work).
         ...(landed ? { landedCommit: landed.sha, landedRepo: landed.repo, landedOnRemote: landedOnRemoteNow, landedBy: who, landedAt: new Date().toISOString() } : {}),
       };
+      /* kosmos#9803: a replaced file marks every check report made before it (the first replacement each report saw is
+         kept), so a check does not read as met against a file nobody checked. A withdrawal does not: most are a re-mark
+         that forgot --file, and the same file sent back keeps its checks (#8307). */
+      const firstReplaced = events.find((x) => x.kind === 'replaced');
+      if (firstReplaced && Array.isArray(changed.doneWhenResults) && changed.doneWhenResults.some((r) => r && typeof r === 'object' && !replacedMark(r.replaced))) {
+        const mark = { name: typeof firstReplaced.name === 'string' ? firstReplaced.name : '', at: stamp };
+        changed.doneWhenResults = changed.doneWhenResults.map((r) => (r && typeof r === 'object' && !replacedMark(r.replaced) ? { ...r, replaced: mark } : r));
+      }
       return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
     });
   } catch (err) {
@@ -2179,7 +2196,8 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
     if (moved !== null && moved === t.number) throw fail('a check cannot be moved to its own task; name the task the unmet part went to');
     if (moved !== null && !byNumber(p, moved)) throw fail('there is no task ' + moved + ' on this project for the unmet part to have moved to', 409);
     const was = results[check - 1];
-    if (was && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
+    // kosmos#9803: the same words again after a file was replaced is a new report (of the new file), so it is written.
+    if (was && !was.replaced && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
     didChange = true;
     changed = { ...t, doneWhenResults: results.map((r, i) => (i === check - 1 ? { met, how: said, by: who, at: new Date().toISOString(), ...(moved !== null ? { movedTo: moved } : {}) } : r)) };
     return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };

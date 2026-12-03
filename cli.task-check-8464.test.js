@@ -312,6 +312,37 @@ test('task list prints how many checks were reported met, the same on both CLIs,
   } finally { LISTED.tasks.pop(); }
 });
 
+// kosmos#9803: a report made before a delivered file was replaced is counted apart on both CLIs, never as met, and
+// task show says so under the check.
+test('task list counts a report made before a file was replaced apart, the same on both CLIs', { skip: SKIP_POSIX_SHELL }, async () => {
+  const OLD = { name: 'report.md', at: '2026-12-03T10:00:00.000Z' };
+  LISTED.tasks.push({ number: 10, projectId: 'p5152', sentence: 'Replaced', doneWhen: ['a', 'b', 'c'], doneWhenBy: 'mara',
+    doneWhenResults: [{ met: true, how: 'x', by: 'mara', replaced: OLD }, { met: true, how: 'y', by: 'mara' }, { met: false, how: 'z', by: 'mara', replaced: OLD }] });
+  try {
+    const want = '    done when, set by mara: 1) a 2) b 3) c [1 of 3 checks reported met, 2 reported before a file was replaced]';
+    const w = await win(['task', 'list', 'p5152']);
+    assert.ok(w.out.split('\n').includes(want), w.out);
+    const home = makeHome();
+    await withStub(async (port) => {
+      const r = await sh(port, home, ['task', 'list', 'p5152']);
+      assert.equal(r.code, 0, r.out);
+      assert.ok(r.out.split('\n').includes(want), r.out);
+    });
+  } finally { LISTED.tasks.pop(); }
+});
+
+test('task show says a report was made before the file was replaced; CONTROL: an unmarked report says nothing of it', () => {
+  const { showLines } = require('./engine/tasklist');
+  const body = { tasks: [{ number: 7, sentence: 'Ship it', doneWhen: ['it builds', 'it reads well'],
+    doneWhenResults: [{ met: true, how: 'ran it', by: 'otto', at: null, replaced: { name: 'report.md', at: '2026-12-03T10:00:00.000Z' } },
+      { met: true, how: 'read it', by: 'otto', at: null }] }] };
+  const { lines } = showLines(body, 7, 'p1');
+  const i = lines.indexOf('    1) it builds');
+  assert.ok(i > 0, lines.join('\n'));
+  assert.match(lines[i + 1], /^       otto says met: "ran it"; reported before report\.md was replaced.*, so not counted met until it is reported again$/);
+  assert.equal(lines[i + 3], '       otto says met: "read it"');
+});
+
 // kosmos#8828: the board's "no check N" refusal now lists the checks (single-quoted, with no double quote, since this
 // CLI lifts the error with a sed that stops at the first one); it reaches the person whole.
 test('install/kosmos prints the listed-checks refusal whole', { skip: SKIP_POSIX_SHELL }, async () => {
