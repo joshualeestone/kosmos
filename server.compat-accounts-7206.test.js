@@ -340,7 +340,7 @@ test('#7206 2a review 5: the check route refuses a stored GLM account under Deep
 });
 
 test('#9793: Kimi is refused, stored nowhere and sent no key while only DeepSeek\'s and MiniMax\'s switches are on; its own switch is the control', { skip: SKIP_COMPAT_MAC }, async () => {
-  const urls = vendorAnswers({ status: 200, body: { data: [{ id: 'kimi-k3.1-pro' }] } });
+  const urls = vendorAnswers({ status: 200, body: { data: [{ id: 'kimi-k3' }] } });
   const sw = require('./test-support/compat-switch');
   sw.setVendorAt(SANDBOX, 'minimax', true);
   try {
