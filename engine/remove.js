@@ -1420,7 +1420,7 @@ function resolve(name, platform, listed) {
   // cards (an agent the list hides, such as the setup guide, whose folder `Josh` is also its display name), it is one
   // more candidate: if a listed card answers to the name too, the name is refused as ambiguous rather than acting on
   // the hidden agent the person never saw (kosmos#8113 review 3; test: "a hidden agent's exact name").
-  if (exact && listed.some((c) => c && c.name === clean)) return asGiven;
+  if (exact && listed.some((c) => c && c.name === clean)) return { ...asGiven, exact: true };   // kosmos#9818: exact says the name is an agent's own
   const want = clean.toLowerCase();
   const hits = exact ? [clean] : [];
   const displayOf = {};
@@ -1434,7 +1434,8 @@ function resolve(name, platform, listed) {
     }
   }
   if (hits.length === 1) {
-    if (exact || unsafeToActOn(hits[0])) return asGiven;   // only the exact agent answers: act on the name as given
+    if (exact) return { ...asGiven, exact: true };   // only the exact agent answers: act on the name as given
+    if (unsafeToActOn(hits[0])) return asGiven;
     return { name: hits[0], ambiguous: [], shown: {} };
   }
   return hits.length > 1 ? { name, ambiguous: hits.sort(), shown: displayOf } : asGiven;

@@ -12455,6 +12455,35 @@ const server = http.createServer(async (req, res) => {
   }
 
   const rst = pathname.match(/^\/api\/agent\/([^/]+)\/restart$/);
+  /* kosmos#9818: which agent `kosmos agent restart "<name>"` means, before anything is restarted. The CLIs used to send
+     the name as typed, and a capital letter ("Angel" for angel) read as an agent with no start-up file: "was not started
+     by Kosmos", untrue, and the agent that asked handed the restart to its person. As the model (#8666) and account
+     (#8839) commands do, a name as people see it is resolved to the one agent it names (remove.resolve over the same
+     cards); two agents answering to it are refused by name, and a name no card answers to is said as that. The CLI then
+     checks the resolved name against itself and restarts by it. The page's Restart sends the stored name and never asks. */
+  if (rst && req.method === 'GET') {
+    const asked = decodeSegment(rst[1]);
+    if (asked === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    if (!/[?&]resolve=1(?:&|$)/.test(req.url || '')) { sendJson(res, 400, { error: 'ask with ?resolve=1' }); return; }
+    const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can read this' : null);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    try {
+      const cards = await cardsForResolve();
+      if (!Array.isArray(cards)) { sendJson(res, 200, { ok: false, readFailed: true, because: 'we could not read the agents just now, so we could not tell which agent that name is' }); return; }
+      const r = removal.resolve(asked, process.platform, cards);
+      if (r.ambiguous && r.ambiguous.length) {
+        const seen = (f) => (r.shown && r.shown[f] && r.shown[f] !== f ? `${f}, shown as ${r.shown[f]}` : f);
+        sendJson(res, 200, { ok: false, ambiguous: true, because: `more than one agent is called ${asked} (${r.ambiguous.map(seen).join('; ')}); name it by one of those names` });
+        return;
+      }
+      const card = cards.find((c) => c && c.name === r.name);
+      if (!card && !r.exact) { sendJson(res, 200, { ok: false, found: false, because: `there is no agent called ${asked} on this computer; kosmos agent list shows their names` }); return; }
+      sendJson(res, 200, { ok: true, name: r.name, ...(card && card.shown ? { shown: String(card.shown) } : {}) });
+    } catch (err) {
+      sendJson(res, 200, { ok: false, readFailed: true, because: 'we could not tell which agent that name is just now', detail: String((err && err.message) || err) });
+    }
+    return;
+  }
   if (rst && req.method === 'POST') {
     const name = decodeSegment(rst[1]);
     if (name === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }

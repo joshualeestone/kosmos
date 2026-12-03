@@ -9652,6 +9652,20 @@ cmd_agent() {
       rs_name=$(KOSMOS_RS_NAME="$rs_name" "$_node" -e 'process.stdout.write(process.env.KOSMOS_RS_NAME.trim())') || { say "We could not use that name."; exit 1; }
       [ -n "$rs_name" ] || { say "$KOSMOS_RS_USAGE"; exit 2; }
       rs_path=$(KOSMOS_RS_NAME="$rs_name" "$_node" -e 'process.stdout.write(encodeURIComponent(process.env.KOSMOS_RS_NAME))') || { say "We could not use that name."; exit 1; }
+      # kosmos#9818: which agent the name means, before anything (the name as people see it, "Angel", is angel). Two
+      # agents answering to it, or none, stop here with the board's words; the self-check and the restart use the name
+      # it resolved. A board older than this answers no "ok" at all: the name goes on as typed, as it always did.
+      local rs_res rs_rc=0 rs_cls2
+      rs_res=$(kosmos_curl "$(board_token || true)" "$_rtok" -sS -m 30 "$URL/api/agent/$rs_path/restart?resolve=1" 2>/dev/null) || rs_rc=$?
+      if [ "$rs_rc" -eq 0 ]; then
+        rs_cls2=$(printf '%s' "$rs_res" | "$_node" -e "$_rsparse"'if(j.ok===true&&typeof j.name==="string"&&j.name)console.log("N\t"+one(j.name));else if(j.ok===false&&typeof j.because==="string")console.log((j.readFailed?"R":"F")+"\t"+one(j.because));else console.log("O\t")})' 2>/dev/null) || rs_cls2="O"
+        case "$rs_cls2" in
+          N$'\t'*) rs_name="${rs_cls2#N$'\t'}"
+                   rs_path=$(KOSMOS_RS_NAME="$rs_name" "$_node" -e 'process.stdout.write(encodeURIComponent(process.env.KOSMOS_RS_NAME))') || { say "We could not use that name."; exit 1; } ;;
+          F$'\t'*) say "Nothing was restarted: ${rs_cls2#F$'\t'}."; exit 1 ;;
+          R$'\t'*) say "Nothing was restarted: ${rs_cls2#R$'\t'}. Try again in a moment."; exit 1 ;;
+        esac
+      fi
       _refuse_if_self "$rs_name" restarted "$rs_name is you, and restarting yourself ends this session before you see the answer. Use \"Write a handoff, then restart\" on your page instead."
       say "Restarting $rs_name stops what it is doing now, if it is running, and starts it with its current settings, skills and hooks."
       if [ -z "$KOSMOS_RS_YES" ]; then
