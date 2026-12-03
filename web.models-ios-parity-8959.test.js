@@ -69,8 +69,9 @@ function pagePill() {
   const marked = chain.replace(/connBadge = /g, () => '__hit.add(' + (n++) + '); connBadge = ');
   branches = n;
   assert.ok(n >= 12, 'the chain has its branches (' + n + ')');
-  return new Function('esc', '__hit', pin(helpers) + '\nreturn { chain: function (a) { ' + isOpenaiLine + ' const isKeyed = false; '
-    + 'const canCheckSignIn = false; let connBadge; ' + pin(marked).replace(/^\s*let connBadge;\s*$/m, '') + '; return connBadge; }, specialRow, acctPrimaryName, accountGroupsHtml };')(esc, hit);
+  // #9809: the Gemini row asks whether this is Windows (it draws no Use a different account there); the fixture is a Mac.
+  return new Function('esc', '__hit', 'agyOnWindows', pin(helpers) + '\nreturn { chain: function (a) { ' + isOpenaiLine + ' const isKeyed = false; '
+    + 'const canCheckSignIn = false; let connBadge; ' + pin(marked).replace(/^\s*let connBadge;\s*$/m, '') + '; return connBadge; }, specialRow, acctPrimaryName, accountGroupsHtml };')(esc, hit, () => false);
 }
 
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
