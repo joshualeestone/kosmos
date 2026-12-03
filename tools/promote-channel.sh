@@ -1098,7 +1098,7 @@ if [ "$FAMILY" = win ]; then
   echo "promote-channel: updated the SITE CHECKOUT's $PROD_NAME to $V ($ARTIFACT). This does NOT change what users are served: that is tools/windows/publish-r2.ps1 -Promote."
   # kosmos#8924: the pool records what WINDOWS prod serves too, so once publish-r2.ps1 -Promote serves $V the next Mac cut's
   # prod-check stops on it until the pool is built again. Said here, where the promoter can act on it (not on a rollback).
-  [ "$ALLOW_OLDER" = 1 ] || echo "promote-channel: NEXT, once Windows users are served $V: node tools/whats-new-pool.js build <the next cut's version> on a branch, merged to main. It records $V's Windows-only highlights as shown (kosmos#8924); until then the next cut stops at its What's New check. If $V's Windows build showed no What's New, nothing is needed (kosmos#9779)."
+  [ "$ALLOW_OLDER" = 1 ] || echo "promote-channel: NEXT, once Windows users are served $V: node tools/whats-new-pool.js build <the next cut's version> on a branch, merged to main. It records $V's Windows-only highlights as shown (kosmos#8924); until then the next cut stops at its What's New check. If $V's Windows build showed no What's New and $V is the very next version after the pool's lastProdWin, the next cut lets it through and its build records it (kosmos#9779)."
 else
   echo "promote-channel: PROMOTED $V to prod - $PROD_NAME now points at the exact bytes staging verified ($ARTIFACT)."
   [ "${PLUS_UNVERIFIED:-0}" = 1 ] && echo "promote-channel: NOTE a first Kosmos+ sign-in was NOT verified on $V (#3940); see ${PLUS_LOG:-the output above}."
@@ -1106,7 +1106,7 @@ else
   # deployed, and the next cut stops on it before it claims the machine. Said here, where the promoter can act on it.
   # Not on a rollback (--allow-older): prod then serves older than the pool records, which prod-check passes, and a build
   # has nothing to record.
-  [ "$ALLOW_OLDER" = 1 ] || echo "promote-channel: NEXT, once the deploy serves $V: node tools/whats-new-pool.js build <the next cut's version> on a branch, merged to main. It records $V's highlights as shown; until it merges, the next cut stops at its What's New check (kosmos#7349). If $V showed no What's New (a cut with KOSMOS_CUT_NO_WHATS_NEW=1), nothing is needed: the next cut lets it through and its build records it (kosmos#9779)."
+  [ "$ALLOW_OLDER" = 1 ] || echo "promote-channel: NEXT, once the deploy serves $V: node tools/whats-new-pool.js build <the next cut's version> on a branch, merged to main. It records $V's highlights as shown; until it merges, the next cut stops at its What's New check (kosmos#7349). If $V showed no What's New (a cut with KOSMOS_CUT_NO_WHATS_NEW=1) and is the very next version after the pool's lastProd, the next cut lets it through and its build records it (kosmos#9779)."
 fi
 echo "   -> $(cat "$SITE/dist/$PROD_NAME")"
 # kosmos#7942: the Linux check runs' outcome, last, so a skip is the last thing on the screen as well as the first.

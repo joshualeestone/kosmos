@@ -118,7 +118,7 @@ test('#8924: what cannot be read exactly refuses and writes nothing (no pointer,
     ['no Windows pointer', prod({ commit: h.cut, winPointer: false }), /could not read what Windows prod serves/],
     ['no Windows manifest', prod({ commit: h.cut, winManifest: false }), /could not read Windows prod's manifest/],
     ['a dirty Windows build', prod({ commit: h.cut, winDirty: true }), /made from a changed tree/],
-    ['a commit this checkout lacks', prod({ commit: h.cut, winCommit: 'b'.repeat(40) }), /does not have that commit/],
+    ['a commit this checkout lacks', prod({ commit: h.cut, winCommit: 'b'.repeat(40) }), /cannot read that commit's What's New exactly/],
   ];
   const dirs = [h.dir];
   try {
@@ -177,7 +177,7 @@ test('#8924: through build, a Windows refusal after a Mac sync that wrote nothin
     const before = fs.readFileSync(pf.file, 'utf8');
     const r = withEnv(p.env, () => quiet(() => tool.main(['build', '0.8.17', `--pool=${pf.file}`, `--out=${out}`])));
     assert.equal(r.code, 3, r.said);
-    assert.match(r.said, /Windows prod serves 0\.8\.16 \(built from c+\), but this checkout does not have that commit/);
+    assert.match(r.said, /Windows prod serves 0\.8\.16 \(built from c+\), but this checkout cannot read that commit's What's New exactly/);
     assert.doesNotMatch(r.said, /already updated/, 'nothing was written, so nothing may be claimed');
     assert.equal(fs.readFileSync(pf.file, 'utf8'), before);
     assert.equal(fs.existsSync(out), false, 'a refused build wrote the window');
