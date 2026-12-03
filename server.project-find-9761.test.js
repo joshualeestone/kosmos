@@ -691,7 +691,7 @@ test('kosmos#9761 piece 6 review 3: on a Mac, a project made in Documents says w
 test('kosmos#9761 piece 6 review 7: a new project on another computer is said to be there, never called a git checkout', (t) => {
   // Another computer as this host spells it: a share on Windows (where /net/... is a local C:\net folder), a network
   // automount elsewhere. Nothing may resolve it before it is placed: realpath there contacts the host (#7331).
-  const far = process.platform === 'win32' ? '\\\\nas\\share\\proj' : '/net/nas/proj';
+  const far = process.platform === 'win32' ? '\\\\farhost9761\\share\\proj' : '/net/farhost9761/proj';
   const asked = [];
   for (const fn of ['statSync', 'realpathSync', 'lstatSync']) {
     const real = fs[fn];
@@ -699,6 +699,7 @@ test('kosmos#9761 piece 6 review 7: a new project on another computer is said to
   }
   const note = projectfind.createNote(projectfind.detectForCreate(far, { platform: 'linux' }));
   assert.equal(note, 'Kosmos did not read what this folder holds: it is on another computer.');
-  assert.deepEqual(asked.filter((a) => /nas/.test(a)), [], 'the other computer was touched to place it');
+  assert.deepEqual(asked.filter((a) => /farhost9761/.test(a)), [], 'the other computer was touched to place it');
   assert.equal(projectfind.createNote(projectfind.detectForCreate(scratch('emptylocal'), { platform: 'linux' })), '', 'CONTROL: an empty local folder says nothing');
+  assert.ok(asked.length > 0, 'CONTROL: the recorder saw the local folder being placed, so it can see a call');
 });
