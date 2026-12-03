@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: allowlist-8046
-diff_hash: d8a18ae70032b7b809b39221432ad289cd3b844bc53c670f23346c6940e9a8dc
+diff_hash: f2c7100af81b91adf66256703d079e50600ef3d4d3e72d27c0808bba0823073a
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-03T15:28:42Z
@@ -32,7 +32,7 @@ converged: false
 
 #### Iteration 2
 [WARNING] the Allow step could make a new device key. FIXED: KeystoreDeviceKey.kept, a read that never makes one.
-[WARNING] the computer that allowed was never remembered. RECORDED: the board's own choice of computer is the shell's.
+[WARNING] the computer that allowed is never remembered (the list is built with remembered = null). RECORDED, still open: Android keeps no last-used computer yet, so it is not asked first and the board may open a computer that did not allow this phone, which then asks once more. In the plan.
 [WARNING] the list read retried for ever while holding the watch. FIXED: two failed reads release it.
 [WARNING] a 401 was read as not answering. FIXED: a 401 on a handoff is a sign-out and ends the list.
 [WARNING] state was written during composition. FIXED: rememberSaveable keyed on the session.
@@ -73,4 +73,4 @@ converged: false
 [NIT] an unreassigned destructure; a catch that only rethrew. FIXED. An unused overload; an uncapped read. RECORDED.
 
 ### Findings by Category
-BLOCKER 0. WARNING 26: 24 fixed, 2 recorded. CONVENTION 2 (round reports named 3; the third repeated the second): fixed. NIT: fixed or recorded as listed.
+BLOCKER 0. WARNING 26: 24 fixed, 2 recorded and still open (the remembered computer, and a second Allow card in a narrow window). CONVENTION 2 (round reports named 3; the third repeated the second): fixed. NIT: fixed or recorded as listed.
