@@ -192,8 +192,8 @@ test('opening, closing and succeeding all put the Qwen step away (its key and it
   const body = (sig) => slice(sig, '\n}').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   assert.match(body('function openAcctAdd(ev)'), /acctQwenShow\(false\)/, 'opening the dialog leaves an old Qwen step up');
   assert.match(body('function closeAcctAdd()'), /acctQwenShow\(false\)/, 'closing the dialog leaves the Qwen step (and its poll) running');
-  assert.match(body('function acctShowSuccess(accountLabel, goldBox)'), /'acct-qwen-flow'/, 'the success panel shows above a still-visible Qwen form');
-  assert.match(body('function acctShowSuccess(accountLabel, goldBox)'), /'acct-apikey-flow'/, 'CONTROL: the sibling flow is in the same list');
+  assert.match(body('function acctShowSuccess(accountLabel, goldBox, make)'), /'acct-qwen-flow'/, 'the success panel shows above a still-visible Qwen form');
+  assert.match(body('function acctShowSuccess(accountLabel, goldBox, make)'), /'acct-apikey-flow'/, 'CONTROL: the sibling flow is in the same list');
 });
 
 test('two checks in flight: the older answer, landing last, does not overwrite the newer', async () => {
