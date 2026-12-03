@@ -246,3 +246,28 @@ test('#7206 slice 2a: a GLM home launches claude against Z.ai, through the same 
     assert.equal(/new-session/.test(ds.argv), false, 'a DeepSeek agent started under GLM\'s switch: ' + ds.out);
   } finally { sw.setVendorAt(glmOnly, 'glm', false); }
 });
+
+test('#9793: a Kimi home launches claude against Moonshot, only under its own switch', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  const kmHome = () => home({ 'kosmos-vendor.json': JSON.stringify({ vendor: 'kimi', model: 'kimi-k3.1-pro', key: KEY }) }, '.kosmos-kimi-h');
+  const off = run(kmHome(), 'claude-sonnet-5');   // DATA_ON holds DeepSeek's switch only
+  assert.equal(/new-session/.test(off.argv), false, 'a Kimi agent started under DeepSeek\'s switch: ' + off.out);
+  assert.equal(off.secrets.includes(KEY), false, 'its key went to a pane');
+  const sw = require('./test-support/compat-switch');
+  const kmOnly = nodePath.join(SANDBOX, 'data-kimi-only');
+  sw.setVendorAt(kmOnly, 'kimi', true);
+  try {
+    const r = run(kmHome(), 'claude-sonnet-5', { AGENT_WORKFORCE_DATA: kmOnly });
+    assert.match(r.argv, /new-session/, r.out);
+    assert.match(r.argv, /-e ANTHROPIC_BASE_URL=https:\/\/api\.moonshot\.ai\/anthropic/);
+    assert.match(r.argv, /--model kimi-k3\.1-pro/);
+    assert.equal(/claude-sonnet-5/.test(r.argv), false, 'the agent\'s Claude model is not sent to Moonshot');
+    assert.equal(r.argv.includes(KEY), false, 'the key reached the argv');
+    const set = compat.launchEnv(kmHome()).env;
+    assert.equal(set.ANTHROPIC_BASE_URL, 'https://api.moonshot.ai/anthropic');
+    assert.equal(set.ANTHROPIC_AUTH_TOKEN, KEY);
+    for (const [k, val] of Object.entries(set)) {
+      if (k === 'ANTHROPIC_AUTH_TOKEN') continue;
+      assert.ok(r.argv.includes(`-e ${k}=${val}`), `${k} is not set as a -e pair for a Kimi home`);
+    }
+  } finally { sw.setVendorAt(kmOnly, 'kimi', false); }
+});

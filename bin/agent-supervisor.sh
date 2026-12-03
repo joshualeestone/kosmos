@@ -1728,7 +1728,7 @@ if [ -z "$adopt" ]; then
     # in words about Claude.
     COMPAT_PREFIX=()
     case "$(basename "${EFFECTIVE_CCD:-}")" in
-      .kosmos-deepseek-?*|.kosmos-glm-?*|.kosmos-minimax-?*)   # #7206 slice 2a: GLM, a second row of the same table; slice 3: MiniMax
+      .kosmos-deepseek-?*|.kosmos-glm-?*|.kosmos-minimax-?*|.kosmos-kimi-?*)   # #7206 slice 2a: GLM, a second row of the same table; slice 3: MiniMax; #9793: Kimi
         if [ -z "${_eng:-}" ] || [ -z "${NODE_BIN:-}" ] || [ ! -f "$_eng/anthropiccompat.js" ]; then
           say "$SESSION: Kosmos could not load its provider helper; the agent was not started"
           exit 1

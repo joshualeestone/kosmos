@@ -11,7 +11,7 @@
  *   node --test server.compat-accounts-7206.test.js
  */
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits
-const SKIP_COMPAT_MAC = require('./test-support/skip-on-win32').skipOnWin32('it adds or checks a DeepSeek, Z.ai GLM or MiniMax account, which the board refuses on Windows by design (those agents run on a Mac for now, server.js)');   // kosmos#8378
+const SKIP_COMPAT_MAC = require('./test-support/skip-on-win32').skipOnWin32('it adds or checks a DeepSeek, Z.ai GLM, MiniMax or Kimi account, which the board refuses on Windows by design (those agents run on a Mac for now, server.js)');   // kosmos#8378
 const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -249,6 +249,7 @@ test('1b review 2: a DeepSeek agent reads as DeepSeek on the board (accountForAg
   assert.equal(providerOf({ runner: 'claude', account: { provider: 'deepseek' } }), 'deepseek');
   assert.equal(providerOf({ runner: 'claude', account: { provider: 'glm' } }), 'glm', '2b: a GLM agent reads as GLM');
   assert.equal(providerOf({ runner: 'claude', account: { provider: 'minimax' } }), 'minimax', 'slice 3: a MiniMax agent reads as MiniMax');
+  assert.equal(providerOf({ runner: 'claude', account: { provider: 'kimi' } }), 'kimi', '#9793: a Kimi agent reads as Kimi');
   assert.equal(providerOf({ runner: 'claude', account: { dir: '/x/.claude-a' } }), 'anthropic', 'CONTROL');
   assert.equal(providerOf({ runner: 'codex', account: { provider: 'alibaba' } }), 'alibaba', 'CONTROL: Qwen unchanged');
 });
@@ -336,4 +337,25 @@ test('#7206 2a review 5: the check route refuses a stored GLM account under Deep
     assert.equal(r2.status, 200, 'CONTROL: with its own switch on, the check runs');
     assert.equal(asked2.some((u) => /z\.ai/.test(u)), true);
   } finally { sw.setVendorAt(SANDBOX, 'glm', false); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#9793: Kimi is refused, stored nowhere and sent no key while only DeepSeek\'s and MiniMax\'s switches are on; its own switch is the control', { skip: SKIP_COMPAT_MAC }, async () => {
+  const urls = vendorAnswers({ status: 200, body: { data: [{ id: 'kimi-k3.1-pro' }] } });
+  const sw = require('./test-support/compat-switch');
+  sw.setVendorAt(SANDBOX, 'minimax', true);
+  try {
+    const r = await post('/api/accounts/compat', { vendor: 'kimi', key: 'km-route-key-0123456789', label: 'kmoff' });
+    assert.equal(r.status, 400);
+    const b = await r.json();
+    assert.deepEqual([b.notYet, b.error], [true, 'Kimi is not available in Kosmos yet']);
+    assert.equal(fs.existsSync(nodePath.join(SANDBOX, '.kosmos-kimi-kmoff')), false, 'a Kimi account was stored');
+    assert.deepEqual(urls, [], 'a Kimi key was sent to Moonshot');
+    const off = await (await fetch(base + '/api/accounts/compat')).json();
+    assert.deepEqual(off.vendors.map((v) => v.id), ['deepseek', 'minimax'], 'Kimi is offered under the other switches');
+  } finally { sw.setVendorAt(SANDBOX, 'minimax', false); }
+  sw.setVendorAt(SANDBOX, 'kimi', true);
+  try {
+    const on = await (await fetch(base + '/api/accounts/compat')).json();
+    assert.equal(on.vendors.some((v) => v.id === 'kimi'), true, 'CONTROL: with its own switch on, Kimi is offered');
+  } finally { sw.setVendorAt(SANDBOX, 'kimi', false); }
 });

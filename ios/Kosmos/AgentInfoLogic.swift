@@ -355,7 +355,7 @@ extension Board {
 // GET /api/accounts (paintKeyedProviderOptions, claudeNoTarget, openaiAllDead, fillSwitchAccounts), GET /api/roles
 // `models` (fillSwitchModel's Claude list) and GET /api/accounts/openai/models?dir= (its OpenAI list). The board stays
 // the place for the rest: Gemini by Google subscription, Meta Muse, and the vendors behind Claude Code (DeepSeek, GLM,
-// MiniMax) each carry a gate of their own there, so the phone does not offer them and says where they are.
+// MiniMax, Kimi) each carry a gate of their own there, so the phone does not offer them and says where they are.
 extension Board {
     enum SwitchProvider: String, CaseIterable, Identifiable {
         case anthropic, openai, google, xai, alibaba
@@ -404,7 +404,7 @@ extension Board {
         case "antigravity": return "antigravity"
         case "muse": return "meta"
         default:
-            if let p = d.accountProvider, ["deepseek", "glm", "minimax"].contains(p) { return p }
+            if let p = d.accountProvider, ["deepseek", "glm", "minimax", "kimi"].contains(p) { return p }
             return "anthropic"
         }
     }
@@ -416,6 +416,7 @@ extension Board {
         case "deepseek": return "DeepSeek"
         case "glm": return "Z.ai GLM"
         case "minimax": return "MiniMax"
+        case "kimi": return "Kimi"
         default: return id
         }
     }
@@ -438,7 +439,7 @@ extension Board {
         let p = ((a["provider"] as? String) ?? "").lowercased()
         if p == "antigravity" || (a["authMode"] as? String) == "antigravity" { return "antigravity" }
         if p == "meta" || (a["authMode"] as? String) == "muse" { return "meta" }
-        return ["openai", "google", "xai", "alibaba", "deepseek", "glm", "minimax"].contains(p) ? p : "anthropic"
+        return ["openai", "google", "xai", "alibaba", "deepseek", "glm", "minimax", "kimi"].contains(p) ? p : "anthropic"
     }
     // The board's list filter (fillSwitchAccounts, claudeNoTarget): a live check that is not 'none', not marked
     // unofferable, and for Claude one that shares the agents' history (memoryShared, #5091). A rejected or signed-out
@@ -467,7 +468,7 @@ extension Board {
             if let host = text("baseUrl").flatMap({ URL(string: $0)?.host }), !host.isEmpty { return host }
             return text("label") ?? "Qwen endpoint"
         }
-        let keyed = ["openai", "google", "xai", "deepseek", "glm", "minimax"].contains(p)
+        let keyed = ["openai", "google", "xai", "deepseek", "glm", "minimax", "kimi"].contains(p)
         return text("email") ?? (keyed ? text("keyTail").map { "API key ending " + $0 } : nil) ?? text("label") ?? text("dir") ?? ""
     }
     // Review 2: two rows must never read alike (the board's accountQualifiers), and a live check that came back unknown
@@ -599,8 +600,8 @@ extension Board {
     // What the person is told before the switch: the board's switchFamilyNote, word for word, for the providers the
     // phone offers (no vendor behind Claude Code is a target here, but one can be where the agent comes FROM).
     static func switchCrossesFamily(_ from: String, _ to: String) -> Bool {
-        func claudeSide(_ p: String) -> Bool { ["anthropic", "deepseek", "glm", "minimax"].contains(p) }
-        func vendor(_ p: String) -> Bool { ["deepseek", "glm", "minimax"].contains(p) }
+        func claudeSide(_ p: String) -> Bool { ["anthropic", "deepseek", "glm", "minimax", "kimi"].contains(p) }
+        func vendor(_ p: String) -> Bool { ["deepseek", "glm", "minimax", "kimi"].contains(p) }
         if from.isEmpty || to.isEmpty || from == to { return false }
         if claudeSide(from) != claudeSide(to) || vendor(from) || vendor(to) { return true }
         func runnerOf(_ p: String) -> String { p == "alibaba" ? "openai" : p }
@@ -614,7 +615,7 @@ extension Board {
             return "\(name) keeps its name, its face, its instructions, its files, and everything it has done; its past stays readable. "
                 + "It restarts, so this conversation ends, as it does on any restart."
         }
-        func claudeSide(_ p: String) -> Bool { ["anthropic", "deepseek", "glm", "minimax"].contains(p) }
+        func claudeSide(_ p: String) -> Bool { ["anthropic", "deepseek", "glm", "minimax", "kimi"].contains(p) }
         let notes = (claudeSide(from) && claudeSide(to.rawValue))
             ? "Its saved notes stay behind with \(fromWord) and do not come across; anything it only remembers from talking is lost."
             : (claudeSide(to.rawValue) || !claudeSide(from))
