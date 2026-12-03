@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: tszmatch-9831
-diff_hash: da18a99d983aef9f27b2fcbb836a8b80007085736dc178fd698d99319683b82e
+diff_hash: a79c40ca27ac12504f58d87210f9d92fe888e1800a27edc41b492d04e5b1f8d9
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T22:55:03Z
+timestamp: 2026-12-03T22:58:02Z
 iterations: 1
 converged: true
 ---
@@ -16,7 +16,7 @@ converged: true
 **Converged:** Yes. The one round found nothing above MINOR and the reviewer would merge.
 **Fixed:** both MINOR findings that asked for a change; the NITs are listed below.
 
-Final validation, through queued-heavy (b049c0e707): validation_rc=0, audit_rc=0, 4394 tests in the
+Final validation, through queued-heavy (76b8c5b28b, which adds only the plan file to b049c0e707; both validated): validation_rc=0, audit_rc=0, 4394 tests in the
 last suite, 0 failed; the new page check and the 19 that read the direct message area green on the same commit.
 
 ### Per-Iteration Breakdown
