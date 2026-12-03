@@ -57,8 +57,11 @@ build ever set one (the app never sets a badge and no push carries one).
   looking at), not the sum.
 - A "has work ready" notice (no words to ask for) does not carry a number; the next one with words does.
 - Each notice now costs the board one status build (the work of one /api/status poll), and its answer waits for it
-  (at most 3 s).
-- An older Mac whose status has no counts.waiting clears the phone's icon on each app read (it reads as no count).
+  (at most 3 s). Measured 12-02 19:05 on the fleet board (17 agents): the same build behind `kosmos agent list` took
+  0.36 to 0.52 s over five runs; the board log shows five status reads over 5 s that day. So the cap holds a notice back
+  only in a slow spell, and then the notice still shows, without a number.
+- Review 6: the app reads the icon's number from the status itself (Board.iconBadge(fromStatus:)): counts.waiting null
+  clears it, a status with no counts.waiting at all (an older Mac) leaves it.
 - Two pushes close together each run their own extension; if the later push's answer lands first, the earlier
   push's (older) number is shown last, until the next push or the app opens.
 
@@ -72,7 +75,8 @@ build ever set one (the app never sets a badge and no push carries one).
 - makeCounter, with a controlled clock and hand-settled builds: join, wait-then-one-fresh-count for two waiters (a room
   post and a later event), cleared after settling, a stuck count replaced, a failed count rejecting its joiners and
   cleared, a waiting notice whose count fails getting a fresh one. Mutation (every notice joins): red.
-- Not tested: the after-capture (the fake tmux seam returns before any real capture is shared).
+- The after-capture is pinned by source (the fake tmux seam returns before any real capture is shared, so no route
+  test can see it).
 - Also not tested: the 3 s cap firing (it needs a status build that hangs); its effect is no `badge` key, which the extension
   treats as "leave the icon".
 - ios/LogicTests main.swift "kosmos#9745": PhoneNotice.badge on 200, 404, 0, missing (CONTROL), bad values, redirect,

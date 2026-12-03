@@ -7399,6 +7399,12 @@ do {
     check(Board.iconBadge(5) == 5 && Board.iconBadge(0) == 0, "the app icon shows the Dock's number")
     check(Board.iconBadge(nil) == 0, "the count turned off, or no computer's count: the icon clears")
     check(Board.iconBadge(-2) == 0, "never below 0")
+    func status(_ counts: String) -> Data { Data(("{\"counts\":" + counts + "}").utf8) }
+    check(Board.iconBadge(fromStatus: status(#"{"waiting":4}"#)) == 4, "a status's count goes on the icon")
+    check(Board.iconBadge(fromStatus: status(#"{"waiting":null}"#)) == 0, "the count switched off: 0, the icon clears")
+    check(Board.iconBadge(fromStatus: status(#"{"needsYou":2}"#)) == nil, "no waiting field (an older Mac): nil, the icon stays")
+    check(Board.iconBadge(fromStatus: Data("{}".utf8)) == nil && Board.iconBadge(fromStatus: Data("x".utf8)) == nil, "no counts, or not JSON: nil")
+    check(Board.iconBadge(fromStatus: status(#"{"waiting":-1}"#)) == nil, "a negative count: nil")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

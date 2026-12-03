@@ -168,6 +168,17 @@ extension Board {
     // turned the count off or there is no computer's count to show.
     static func iconBadge(_ waiting: Int?) -> Int { max(0, waiting ?? 0) }
 
+    // kosmos#9745 review 6: the icon's number from a status answer, or nil to leave the icon as it is. counts.waiting null
+    // is the person's switch off (0, the icon clears); a status with no counts.waiting at all (an older Mac) says nothing,
+    // so the number a push set stays.
+    static func iconBadge(fromStatus data: Data) -> Int? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let counts = obj["counts"] as? [String: Any], let w = counts["waiting"] else { return nil }
+        if w is NSNull { return 0 }
+        guard let n = integer(w), n >= 0 else { return nil }
+        return n
+    }
+
     // The tasks read Today makes: the board's own Tasks view read.
     static func readyTasksRequest(mac: URL) -> URLRequest {
         var r = URLRequest(url: URL(string: "/api/tasks?view=tasks", relativeTo: mac)!.absoluteURL)
