@@ -1048,6 +1048,12 @@ async function verbPost(ctx, args) {
     if (got.code !== undefined) return got.code;
     text = got.text;
   }
+  /* kosmos#9734, as install/kosmos: the project is there and the message is not, but text is waiting on a pipe, which
+     is read only with --stdin. Say what is missing and how, rather than the bare usage line. */
+  if (project && !text && !file && !fromStdin && !process.stdin.isTTY) {
+    ctx.err('Nothing was posted: the message is missing. Text piped in is read only with --stdin: kosmos post --stdin ' + project + ', with the message piped in.');
+    return 2;
+  }
   if (!project || (!text && !file)) { ctx.err(USAGE.post); return 2; }
   const body = { project, text, from_pane: '' };
   if (file) body.file = file;   // kosmos#9242
@@ -1704,6 +1710,12 @@ async function taskList(ctx, args) {
   if (project === '--all' || project === '--every-project' || project === '--mine' || args[1] === '--stale' || args[1] === '--mine') return taskListAcross(ctx, args);   // kosmos#8867: <project-id> --mine
   if (args.includes('--every-project')) { ctx.err(EVERY_PLACE); return 2; }   // kosmos#9477
   if (args.includes('--mine')) { ctx.err(MINE_PLACE); return 2; }   // kosmos#8867: anywhere else, refused, never ignored
+  /* kosmos#9734, as install/kosmos: any other word after the project was ignored and every task listed. */
+  if (args.length >= 2 && !['--state', '--stale', '--open', '--blocked', '--built'].includes(args[1])) {
+    if (/^(--)?(held|on-hold|hold)$/.test(args[1])) ctx.err('There is no ' + args[1] + ' filter; nothing was listed. On-hold tasks: kosmos task list ' + project + ' --state held');
+    else ctx.err('kosmos task list takes no "' + args[1] + '" after the project; nothing was listed. After the project: nothing (every task), --state open|built|held|done, --open, --blocked, --built, or --stale [<days>].');
+    return 2;
+  }
   /* #5705, as install/kosmos: grouped (open, built, on hold, done); --state keeps one group, checked here. */
   let only = '';
   if (args[1] === '--state') {
