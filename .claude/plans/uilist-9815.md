@@ -8,10 +8,10 @@ by Splinter 2026-12-03 12:40.
 - `ios.ui-classes-on-ci-9815.test.js`: the CI classes come from `ui-sample.sh`'s printed lists (plain and `--uikit`),
   the lists `.github/workflows/ios.yml` runs. The test classes come from Swift declarations under `ios/KosmosUITests`
   (subfolders too): every XCTestCase descendant except a shared base named in BASES (DuoPanesCase). Each must be in a
-  CI list or on
-  `ios/tools/ui-not-on-ci.txt` with a reason, never both; list lines for missing classes, lines with no reason, classes
-  listed twice and CI names with no class all fail. A third test reads the `ui` and `uikit` jobs in ios.yml (comment
-  lines removed) for both halves and their arm's run line.
+  CI list or on `ios/tools/ui-not-on-ci.txt` with a reason, never both; list lines for missing classes, lines with no
+  reason, classes listed twice and CI names with no class all fail. A third test (armProblems) reads the `ui` and
+  `uikit` jobs in ios.yml: both halves, the arm's run line, no if:, continue-on-error or exclude: on the job or its run
+  step, needs only uibuild, and uibuild has no if:.
 - `ios/tools/ui-not-on-ci.txt`: fourteen classes. Five with the reason already written in their file or runner, nine
   never run on CI (seven "not yet sized", BoardCheckTests and TOTPTests "not yet run").
 - `ui-sample.sh`: a two-line comment above `classes=` pointing at the rule. `SignInUITests.swift`: TOTPTests's comment
@@ -117,3 +117,10 @@ by Splinter 2026-12-03 12:40.
   "--uikit" on the plain arm's run line. Measured: with runsArm's comment strip removed (a mutant copy), the control
   test goes red; restored, green.
 - **NIT FIXED:** an if: on the ui job is controlled too, so the job lookup is not uikit-only.
+
+## Review 8 (opus, whole branch, final): 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs (converged)
+- **NIT FIXED:** this plan's broken wrap in What.
+- **NIT, no change:** `needs:` must read exactly `uibuild`; a harmless rewrite (`[uibuild]`) would go red, the safe
+  direction, and is fixed in a line if it happens.
+- **NIT, no change:** the guard trusts that ui-sample.sh does not filter $classes between the print and the
+  -only-testing build; true today (reviewers 6 and 8 checked), and the shard tests read the same print.
