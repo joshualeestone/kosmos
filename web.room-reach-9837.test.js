@@ -32,12 +32,12 @@ const ONE = { project: 'shop', computer: ['GitHub', 'Notion'], members: [
 test('kosmos#9837: the page names what is connected on this computer and what each member reaches', () => {
   const t = text(html(ONE, 'shop', true));
   assert.match(t, /^What this room can reach Connected on this computer, for every member: GitHub, Notion\. Connected means a sign-in or key is stored\. Kosmos has not checked that it still works\./);
-  assert.match(t, /Mira the plugins and connectors in your own Claude or Codex app reach it\. It has found working: Figma\./);
-  assert.match(t, /Noor the plugins and connectors in your own Claude or Codex app do not reach it \(it runs on its own Claude account\)\./);
-  assert.match(t, /Odo .* do not reach it \(Codex keeps them out\)\./);
-  assert.match(t, /Pia it runs on another AI, which does not load your Claude or Codex plugins\./);
-  assert.match(t, /Quin it runs on its own Claude account, and nothing your own app has is missing for it\./);
-  assert.match(t, /Rui Kosmos could not tell whether your own app plugins reach it\./);
+  assert.match(t, /Mira: the plugins and connectors in your own Claude or Codex app reach it\. It has found working: Figma\./);
+  assert.match(t, /Noor: the plugins and connectors in your own Claude or Codex app do not reach it \(it runs on its own Claude account\)\./);
+  assert.match(t, /Odo: .* do not reach it \(Codex keeps them out\)\./);
+  assert.match(t, /Pia: it runs on another AI, which does not load your Claude or Codex plugins\./);
+  assert.match(t, /Quin: it runs on its own Claude account, and nothing your own app has is missing for it\./);
+  assert.match(t, /Rui: Kosmos could not tell whether your own app plugins reach it\./);
   assert.match(t, /When a request needs a tool nobody here reaches, add it under Settings, Connections\.$/);
 });
 

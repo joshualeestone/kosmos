@@ -10972,6 +10972,11 @@ html:not([data-fed-ui="show"]) #pj-fed-outside,html:not([data-fed-ui="show"]) #a
 /* kosmos#9837: what this room's members reach. A closed line under the members; its words wrap, never clip. */
 .pjreach > details > summary { cursor: pointer; color: var(--label-2); font-size: .8125rem; padding: 10px 0; min-height: 44px; box-sizing: border-box;
   display: flex; align-items: center; width: fit-content; max-width: 100%; }
+.pjreach > details > summary { list-style: none; }
+.pjreach > details > summary::-webkit-details-marker { display: none; }
+/* The plain line first: a browser without the alt-text form keeps the mark (as .tkact-roll). */
+.pjreach > details > summary::before { content: '\25B8\00A0'; content: '\25B8\00A0' / ''; }
+.pjreach > details[open] > summary::before { content: '\25BE\00A0'; content: '\25BE\00A0' / ''; }
 .pjreach > details > summary:hover { color: var(--label); }
 .pjreach > details > summary:focus-visible { outline: 2px solid #7ea0f0; outline-offset: 2px; border-radius: 4px; }
 .pjreach .fhint { margin: 0 0 8px; overflow-wrap: anywhere; }
@@ -92303,7 +92308,7 @@ function pjReachHtml(r, current, open) {
   if (members.length) {
     h += '<ul class="pjreach-list">' + members.map((m) => {
       const found = names(m.found);
-      return '<li><b>' + esc(String(m.name || '')) + '</b> <span>' + esc((PJ_REACH_WORDS[m.plugins] || PJ_REACH_WORDS.unknown)(m)
+      return '<li><b>' + esc(String(m.name || '')) + ':</b> <span>' + esc((PJ_REACH_WORDS[m.plugins] || PJ_REACH_WORDS.unknown)(m)
         + (found.length ? '. It has found working: ' + found.join(', ') : '') + '.') + '</span></li>';
     }).join('') + '</ul>';
   }
