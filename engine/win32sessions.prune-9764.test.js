@@ -56,3 +56,27 @@ test('#9764 the default grace is long enough for a create to finish', () => {
   assert.ok(win32sessions.PRUNE_GRACE_MS >= HOUR);
   assert.equal(win32sessions.pruneMissing(null).ok, false, 'no exists() must refuse, not drop everything');
 });
+
+test('#9764 review 1: existsByFolder counts only a folder that is NOT THERE as gone, and keeps everything when it cannot see', () => {
+  const enoent = () => Object.assign(new Error('no'), { code: 'ENOENT' });
+  const dir = { isDirectory: () => true };
+  const folders = { '/w': dir, '/w/ava': dir };
+  const stat = (p) => { if (folders[p]) return folders[p]; throw enoent(); };
+  const exists = win32sessions.existsByFolder({ root: () => '/w', dirFor: (n) => '/w/' + n, isRemoved: (n) => n === 'cut', stat });
+  assert.equal(exists('ava'), true);
+  assert.equal(exists('zz9750a'), false, 'a folder that is not there is gone');
+  folders['/w/cut'] = dir;
+  assert.equal(exists('cut'), false, 'a removed agent is gone though its folder is there');
+  // The workers root cannot be seen (an offline drive): every name throws, which pruneMissing keeps.
+  const blind = win32sessions.existsByFolder({ root: () => '/w', dirFor: (n) => '/w/' + n, stat: () => { throw enoent(); } });
+  assert.throws(() => blind('ava'));
+  // A refused read of the agent's own folder (EACCES) is not "gone".
+  const refused = win32sessions.existsByFolder({ root: () => '/w', dirFor: (n) => '/w/' + n,
+    stat: (p) => { if (p === '/w') return dir; throw Object.assign(new Error('no'), { code: 'EACCES' }); } });
+  assert.throws(() => refused('ava'));
+  // End to end: with the root unseen, an hour-old row of a live agent stays.
+  const now = Date.parse('2026-12-02T22:00:00Z');
+  seed({ live: { name: 'ava', runner: 'claude', at: at(3 * HOUR, now) } });
+  assert.deepEqual(win32sessions.pruneMissing(blind, { now }), { ok: true, removed: 0 });
+  assert.deepEqual(Object.keys(win32sessions.read()), ['live']);
+});

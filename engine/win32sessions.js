@@ -212,6 +212,29 @@ function pruneName(name, keepIds) {
   return r.ok ? { ok: true, removed } : r;
 }
 
+/* kosmos#9764: how old a row must be before pruneMissing may drop it: far longer than any create takes. */
+const PRUNE_GRACE_MS = 60 * 60 * 1000;
+
+/**
+ * kosmos#9764: the board's "does this agent exist" for pruneMissing, from its worker folder. Only a folder the file
+ * system says is NOT THERE (ENOENT) under a workers root that IS there counts as gone, or a removed agent. Anything
+ * else (the root unreachable, an offline drive, a refused read) throws, which pruneMissing reads as "keep", so a
+ * moment the folders cannot be seen never drops a live agent's row (isOurs is fail-closed on it). Injectable.
+ */
+function existsByFolder(deps) {
+  const d = deps || {};
+  const stat = d.stat || ((p) => fs.statSync(p));
+  return (name) => {
+    if (typeof d.isRemoved === 'function' && d.isRemoved(name)) return false;
+    const root = stat(d.root());   // throws when the root itself cannot be seen: keep everything
+    if (!root || !root.isDirectory()) throw new Error('the workers folder is not a folder');
+    try { stat(d.dirFor(name)); return true; } catch (e) {
+      if (e && e.code === 'ENOENT') return false;
+      throw e;
+    }
+  };
+}
+
 /**
  * kosmos#9764: drop every row whose agent no longer exists. A removal forgets its own
  * session, and a restart prunes its name (pruneName), but a row whose agent was never
@@ -244,8 +267,6 @@ function pruneMissing(exists, opts) {
   });
   return r.ok ? { ok: true, removed } : r;
 }
-/* How old a row must be before pruneMissing may drop it: far longer than any create takes. */
-const PRUNE_GRACE_MS = 60 * 60 * 1000;
 
 /** Is this exact session one Kosmos created? The fail-closed ownership question. */
 function isOurs(sessionId) {
@@ -254,4 +275,4 @@ function isOurs(sessionId) {
   return Object.prototype.hasOwnProperty.call(rec, sessionId);
 }
 
-module.exports = { get DIR() { return dir(); }, get FILE() { return file(); }, read, readStrict, record, forget, pruneName, pruneMissing /* kosmos#9764 */, PRUNE_GRACE_MS, rowIsUnder, isOurs, validId, validName };
+module.exports = { get DIR() { return dir(); }, get FILE() { return file(); }, read, readStrict, record, forget, pruneName, pruneMissing, existsByFolder /* kosmos#9764 */, PRUNE_GRACE_MS, rowIsUnder, isOurs, validId, validName };

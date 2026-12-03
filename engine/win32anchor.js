@@ -406,7 +406,7 @@ function ensureAnchored(opts) {
     const ownData = worlds.preWorldEnv(env).AGENT_WORKFORCE_DATA;
     const dataAt = path.join(dir, DATA_ROOT_NAME);
     if (ownData) win32swap.writeFileAtomic(dataAt, String(ownData));
-    else fs.rmSync(dataAt, { force: true });
+    else fs.rmSync(dataAt, { force: true, recursive: true });   // review 1: a folder of that name too, or the shim stops every agent
   } catch (e) {
     return { ok: false, because: 'we could not set up the files an agent needs to start at login (' + (e && e.message) + ')' };
   }

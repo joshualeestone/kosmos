@@ -140,6 +140,11 @@ test('#9764 an anchor made for a board with its own data folder names that folde
   assert.equal(p2.ok, true, p2.because || '');
   assert.equal(p2.dir, runtime);
   assert.equal(fs.existsSync(path.join(runtime, anchor.DATA_ROOT_NAME)), false, 'a stale folder name stayed beside the product\'s shim');
+  // Review 1: a FOLDER of that name too, which the shim cannot read and would stop every agent on.
+  fs.mkdirSync(path.join(runtime, anchor.DATA_ROOT_NAME));
+  const p3 = anchor.ensureAnchored(product);
+  assert.equal(p3.ok, true, p3.because || '');
+  assert.equal(fs.existsSync(path.join(runtime, anchor.DATA_ROOT_NAME)), false, 'a folder named data-root stayed');
 });
 
 test('#570 IT NEVER COPIES THE INTERPRETER ONTO ITSELF', () => {

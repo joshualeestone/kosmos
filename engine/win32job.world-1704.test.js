@@ -91,6 +91,16 @@ test('#9764 a sandboxed board\'s task line carries its data root as argument eig
     withData(undefined, () => inWorld(undefined, () => {
       assert.deepEqual(args(win32job.taskExec(spec)), ['ava', 'C:\\work\\ava', '-', '-', 'claude', '-'], 'a real install\'s line changed');
     }));
+    // Review 1: a trailing backslash would escape the closing quote; a drive root keeps one as "D:\.".
+    withData('C:\\sandbox\\data\\', () => inWorld(undefined, () => {
+      assert.deepEqual(args(win32job.taskExec(spec)).slice(7), ['C:\\sandbox\\data']);
+    }));
+    withData('D:\\', () => inWorld(undefined, () => {
+      assert.deepEqual(args(win32job.taskExec(spec)).slice(7), ['D:\\.']);
+    }));
+    for (const bad of ['C:data', 'C:\\a"b', '\\']) {
+      assert.equal(args(win32job.taskExec(Object.assign({}, spec, { dataRoot: bad }))).length, 6, bad + ' was written');
+    }
     withData('relative\\data', () => inWorld(undefined, () => {
       assert.equal(args(win32job.taskExec(spec)).length, 6, 'a relative root was written');
     }));
