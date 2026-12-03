@@ -100,9 +100,11 @@ class PushNoticesTest {
     /** The service's own path, data map to posted notice, and a map with no title posts nothing. */
     @Test fun theServiceTurnsADataMessageIntoTheAppsNotice() {
         val service = org.robolectric.Robolectric.buildService(io.kosmos.app.push.KosmosMessagingService::class.java).create().get()
-        assertFalse(service.handle(mapOf("address" to "studio.kosmosplus.com")))
+        val ev = mapOf("title" to "Mona needs you", "body" to "on Inside Out", "id" to "ev-9")
+        assertFalse(service.handle(mapOf("address" to "studio.kosmosplus.com")) { true })
+        assertFalse("signed out: the account's words do not show", service.handle(ev) { false })
         assertEquals(0, shadowOf(nm).allNotifications.size)
-        assertTrue(service.handle(mapOf("title" to "Mona needs you", "body" to "on Inside Out", "id" to "ev-9")))
+        assertTrue(service.handle(ev) { true })
         assertEquals("Mona needs you", shadowOf(shadowOf(nm).allNotifications[0]).contentTitle.toString())
     }
 

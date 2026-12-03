@@ -1,6 +1,7 @@
 package io.kosmos.app.push
 
 import com.google.firebase.messaging.FirebaseMessagingService
+import io.kosmos.app.signin.KeystoreSessionStore
 import com.google.firebase.messaging.RemoteMessage
 
 /**
@@ -24,8 +25,15 @@ class KosmosMessagingService : FirebaseMessagingService() {
         handle(message.data)
     }
 
-    /** The data message's notice, drawn by the app. False when it has no title or notifications are off. */
-    fun handle(data: Map<String, String>): Boolean {
+    /**
+     * The data message's notice, drawn by the app. False when it has no title, notifications are off, or this phone
+     * holds no session: after a sign-out the token can still be live, and its account's words must not show.
+     */
+    fun handle(
+        data: Map<String, String>,
+        signedIn: () -> Boolean = { runCatching { KeystoreSessionStore(this).load() }.getOrNull() != null },
+    ): Boolean {
+        if (!signedIn()) return false
         val notice = PushLogic.notice(data) ?: return false
         return PushNotices.show(this, notice)
     }

@@ -50,14 +50,14 @@ object FirebasePush {
         PushRegistrar("https://" + context.getString(R.string.hostName), context.packageName)
 
     /** The session this process already registered for, so a rotation (which runs start again) sends nothing. */
-    @Volatile private var startedFor: String? = null
+    private val startedFor = java.util.concurrent.atomic.AtomicReference<String?>(null)
 
     /**
      * After sign-in, and at each launch with a session: get the token and register it with [session]. A registration
      * that does not succeed clears [startedFor], so the next start in the same process tries again.
      */
     fun start(context: Context, session: String) {
-        if (startedFor == session) return
+        if (startedFor.get() == session) return
         if (app(context) == null) {
             Log.i(TAG, "push is off in this build (no Firebase settings)")
             return
@@ -65,13 +65,13 @@ object FirebasePush {
         val ctx = context.applicationContext
         runCatching {
             FirebaseMessaging.getInstance().isAutoInitEnabled = true
-            startedFor = session
+            startedFor.set(session)
             FirebaseMessaging.getInstance().token
                 .addOnSuccessListener { token ->
-                    registerAsync(ctx, token, session) { ok -> if (!ok && startedFor == session) startedFor = null }
+                    registerAsync(ctx, token, session) { ok -> if (!ok) startedFor.compareAndSet(session, null) }
                 }
-                .addOnFailureListener { startedFor = null; Log.w(TAG, "no FCM token", it) }
-        }.onFailure { startedFor = null; Log.w(TAG, "could not start FCM", it) }
+                .addOnFailureListener { startedFor.compareAndSet(session, null); Log.w(TAG, "no FCM token", it) }
+        }.onFailure { startedFor.compareAndSet(session, null); Log.w(TAG, "could not start FCM", it) }
     }
 
     /** Register [token], off the main thread, with [session] or else the saved one (a token refresh has only that). */
@@ -90,7 +90,7 @@ object FirebasePush {
         app(context) ?: return
         val ctx = context.applicationContext
         runCatching {
-            startedFor = null
+            startedFor.set(null)
             FirebaseMessaging.getInstance().isAutoInitEnabled = false
             FirebaseMessaging.getInstance().token
                 .addOnSuccessListener { token ->
