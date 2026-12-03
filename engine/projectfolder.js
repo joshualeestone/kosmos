@@ -72,15 +72,17 @@ function leadsOffMachine(p) {
   return false;
 }
 function exists(p) { if (leadsOffMachine(p)) return false; try { fs.statSync(p); return true; } catch { return false; } }
-const okTo = (refuse, p) => !refuse(p);
+/* Another computer is asked about before the caller's check (kosmos#9771 review 3): on a Mac that check follows a
+   link's target with lstat, which on a mounted /net would already reach the other host. */
+const okTo = (refuse, p) => !leadsOffMachine(p) && !refuse(p);
 
 /* The folder's git directory: `.git` is a directory in a normal clone, and a file ("gitdir: <path>") in a worktree or
    a submodule. Null when the folder is not a git checkout. */
 function gitDir(dir, refuse) {
   const dot = path.join(dir, '.git');
+  if (leadsOffMachine(dot)) return { refused: true, offMachine: true };
   if (!okTo(refuse, dot)) return { refused: true };
   let st;
-  if (leadsOffMachine(dot)) return { refused: true };
   try { st = fs.statSync(dot); } catch { return null; }
   if (st.isDirectory()) return dot;
   if (!st.isFile()) return null;
@@ -89,7 +91,7 @@ function gitDir(dir, refuse) {
   const m = /^gitdir:\s*(.+?)\s*$/m.exec(text);
   if (!m) return null;
   const gd = path.resolve(dir, m[1]);
-  return (offMachine(m[1]) || leadsOffMachine(gd)) ? { refused: true } : gd;
+  return (offMachine(m[1]) || leadsOffMachine(gd)) ? { refused: true, offMachine: true } : gd;
 }
 
 /* A worktree's own gitdir holds no config: `commondir` points at the main repository's, which does. Null when that is
@@ -185,7 +187,7 @@ function gitOf(dir, opts) {
   if (typeof dir !== 'string' || !dir) return null;
   const gd = gitDir(dir, refuse);
   if (!gd) return null;
-  if (gd.refused) return { remote: null, repo: null, notRead: true };
+  if (gd.refused) return gd.offMachine ? { remote: null, repo: null, notRead: true, offMachine: true } : { remote: null, repo: null, notRead: true };
   const remote = refuse(gd) ? undefined : remoteOf(gd, refuse);
   return remote === undefined ? { remote: null, repo: null, notRead: true } : { remote, repo: remote ? repoOf(remote) : null };
 }
