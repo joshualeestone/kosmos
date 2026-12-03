@@ -118,6 +118,8 @@ test('kosmos#9829 review 1: no earlier release recorded stamps nothing and says 
   const st = tool.stampShipped(pool, 'mac', '0.8.42', '/nonexistent', 'a'.repeat(40), null);
   assert.equal(st.stamped, 0);
   assert.match(st.note, /no earlier mac release is recorded/);
+  assert.match(st.note, /they stay filed under the version each was written in, and the next mac release recorded here starts the stamps$/);
+  assert.doesNotMatch(st.note, /stamp 0\.8\.42/, 'review 6: no command, since there is no --after to give');
   assert.equal(pool.items[0].shipped, undefined);
 });
 
@@ -126,6 +128,9 @@ const quiet = (fn) => { const w = process.stdout.write, e = process.stderr.write
 test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the pool, never moves a stamp, and refuses what it cannot do', () => {
   const h = history(); const pf = poolFile();
   const recorded = (v) => { const j = JSON.parse(fs.readFileSync(pf.file, 'utf8')); j.lastProd = v; fs.writeFileSync(pf.file, JSON.stringify(j)); };
+  // Review 6: stamp reads what prod serves; here prod serves 0.8.42 from the cut (never the real prod over the network).
+  const p = prod(h.cut); const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
   try {
     recorded('0.8.41');
     const early = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut, '--after=0.8.41', '--pool=' + pf.file], h.dir));
@@ -158,6 +163,9 @@ test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the 
       // Review 4: once there is a floor, --after would be ignored, so it is refused; nothing at or below the floor.
       [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut, '--after=0.7.1'], /mac has had stamps since 0\.8\.41, so --after is not used/],
       [['stamp', '0.8.41', '--platform=mac', '--ref=' + h.cut], /0\.8\.41 is not newer than mac's stamp floor 0\.8\.41/],
+      // Review 6: a branch name or a short sha cannot be checked as the build; a sha prod does not name is refused.
+      [['stamp', '0.8.43', '--platform=mac', '--ref=main'], /--ref must be the full 40-character commit 0\.8\.43 was built from/],
+      [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut.slice(0, 10)], /--ref must be the full 40-character commit/],
     ];
     const before = fs.readFileSync(pf.file, 'utf8');
     for (const [args, said] of refused) {
@@ -165,9 +173,16 @@ test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the 
       assert.equal(x.code, 2, args.join(' ') + ': ' + x.said); assert.match(x.said, said, args.join(' '));
     }
     assert.equal(fs.readFileSync(pf.file, 'utf8'), before, 'a refusal writes nothing');
+    const other = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.nopool, '--pool=' + pf.file], h.dir));
+    assert.equal(other.code, 2, other.said);
+    assert.match(other.said, new RegExp('mac prod serves 0\\.8\\.42 built from ' + h.cut + ', not ' + h.nopool + ': give that commit'), 'review 6');
+    process.env.KOSMOS_PROD_POINTER_URL = pathToFileURL(path.join(p.dir, 'missing.json')).href;   // prod unreadable: package.json only
     const unread = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.nopool, '--pool=' + pf.file], h.dir));
-    assert.equal(unread.code, 3, 'an unreadable pool is a failure, not a silent 0');
-  } finally { cleanup(h.dir, pf.dir); }
+    assert.equal(unread.code, 3, 'an unreadable pool is a failure, not a silent 0: ' + unread.said);
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, pf.dir, p.dir);
+  }
 });
 
 test('kosmos#9829 review 2: `shown --promoted --from-history` stamps the release it records, from the version before it', () => {

@@ -224,8 +224,10 @@ function stampShipped(pool, platform, version, root, commit, before) {
   const had = pool.stampsFloor && pool.stampsFloor[platform];
   const floor = had || before;
   if (!floor) {
-    return { stamped: 0, note: 'no earlier ' + platform + ' release is recorded, so no note was stamped as shipped in ' + version + ': '
-      + stampCommand(pool, platform, version, commit, null) };
+    /* Review 6: with no earlier release there is no --after to give, so no command: the notes stay filed under the
+       version each was written in, and the next release recorded on this platform starts the stamps. */
+    return { stamped: 0, note: 'no earlier ' + platform + ' release is recorded, so no note was stamped as shipped in ' + version
+      + ': they stay filed under the version each was written in, and the next ' + platform + ' release recorded here starts the stamps' };
   }
   if (!had && newerFirst(version, floor) >= 0) {
     return { stamped: 0, note: 'the release before ' + version + ' is not known (the pool records ' + floor + '), so no note was stamped as shipped in it: '
@@ -260,8 +262,7 @@ function stampShipped(pool, platform, version, root, commit, before) {
     if (!had && newerFirst(it.since, floor) > 0) { it.shipped = Object.assign({}, it.shipped, { [platform]: BEFORE_STAMPS }); legacy++; legacyTitles.push(it.title); continue; }
     /* Review 2: shown on this platform in an earlier release (shown is the Mac's record, except for a Windows-only
        item), so it shipped no later than that: a stamp of this version would be late. It files under since. */
-    const windowsOnly = !!tags && !tags.includes('mac');
-    if (it.status === 'shown' && (platform === 'windows') === windowsOnly && it.shownIn && newerFirst(it.shownIn, version) > 0) continue;
+    if (it.status === 'shown' && (platform === 'windows') === windowsOnly(it) && it.shownIn && newerFirst(it.shownIn, version) > 0) continue;
     it.shipped = Object.assign({}, it.shipped, { [platform]: version });
     stamped++; stampedTitles.push(it.title);
   }
@@ -663,8 +664,19 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
       process.stderr.write(platform + ' has no stamp yet, so give --after=<the ' + platform + ' release before ' + positional[1] + '>; nothing stamped\n');
       return 2;
     }
-    /* Review 5: the ref must be the build of that version: its package.json says so (a later main commit would stamp
-       notes written after the cut, which files them early). */
+    /* Review 5: the ref must be the build of that version (a later main commit would stamp notes written after the cut,
+       which files them early). Review 6: package.json alone cannot say so (main keeps reading V until the next bump,
+       and a build is cut from main some commits past its bump), so a full sha is required, and when prod still serves
+       V its manifest's commit must be that sha. */
+    if (!/^[0-9a-f]{40}$/.test(ref)) {
+      process.stderr.write('--ref must be the full 40-character commit ' + positional[1] + ' was built from (its manifest\'s app.commit), not a branch or a short sha; nothing stamped\n');
+      return 2;
+    }
+    const servedNow = platform === 'windows' ? servedWinProd() : servedProd();
+    if (servedNow && servedNow.ok && servedNow.version === positional[1] && !ref.startsWith(servedNow.commit)) {
+      process.stderr.write(platform + ' prod serves ' + positional[1] + ' built from ' + servedNow.commit + ', not ' + ref + ': give that commit; nothing stamped\n');
+      return 2;
+    }
     let refVersion = null;
     try {
       refVersion = JSON.parse(require('node:child_process').execFileSync('git', ['-C', root, 'show', ref + ':package.json'],
