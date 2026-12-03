@@ -113,9 +113,12 @@ fun NativeSignInScreen(
     // Set when this app opens a company's page, cleared when a return is taken: a return nobody here asked for (a link
     // carrying someone else's pass) is never spent with this phone's key.
     var companyPending by rememberSaveable { mutableStateOf(false) }
-    var newHereEmail by remember { mutableStateOf("") }
+    var newHereEmail by rememberSaveable { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    // "A text may still arrive" was said for this number step: "I got a code" stays offered (also after a rotation or
+    // an edit to the number, since the text may come all the same) until the step changes.
+    var textMayCome by rememberSaveable { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var agreed by remember { mutableStateOf(false) }
     // App Review's password door (kosmos#7357): asked once when the email step shows; an answer that says neither
@@ -151,9 +154,11 @@ fun NativeSignInScreen(
         if (next is NativeSignIn.Screen.Code && next.company == null && was is NativeSignIn.Screen.Code && was.email == next.email) {
             next = was
         }
+        if (outcome.error == SignIn.textMayBeComing) textMayCome = true
         if (next != screen) {
             // A code typed for one step is never carried into the next (iOS: a step change clears it).
             code = ""
+            textMayCome = false
             // A new terms step, or a newer version named: the box is unticked and asked again.
             if (next is NativeSignIn.Screen.CompanyTerms) agreed = false
         }
@@ -161,7 +166,8 @@ fun NativeSignInScreen(
             // Busy until the key is gone, so the next Send code cannot sign with the refused one.
             busy = true
             scope.launch {
-                withContext(Dispatchers.IO) { KeystoreDeviceKey.forget() }
+                // NonCancellable: a recreated activity cancels the scope, and a half-done forget would keep the refused key.
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { KeystoreDeviceKey.forget() }
                 busy = false
             }
         }
@@ -288,7 +294,7 @@ fun NativeSignInScreen(
             if (reply.status >= 0) {
                 val answer = SignIn.reviewAnswer(reply.status, reply.body)
                 // m733: the review session is a device the server made, never this key, so a kept key goes.
-                if (SignIn.reviewDropsKey(answer)) withContext(Dispatchers.IO) { KeystoreDeviceKey.forget() }
+                if (SignIn.reviewDropsKey(answer)) withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { KeystoreDeviceKey.forget() }
                 if (answer == SignIn.ReviewAnswer.Closed) { reviewDoor = false; reviewAsked = false }
                 if (answer !is SignIn.ReviewAnswer.Refused) password = ""
             }
@@ -432,7 +438,11 @@ fun NativeSignInScreen(
                         Body("Use the email address of your Kosmos+ account. We will send you a six-digit code.")
                         KosmosField(
                             value = email,
-                            onValueChange = { email = it; error = null; notice = null; cooldown = 0 },
+                            onValueChange = {
+                                // A 429's wait ends with a new address (iOS endWait), not with any keystroke.
+                                if (it.trim() != email.trim()) cooldown = 0
+                                email = it; error = null; notice = null
+                            },
                             label = "Email",
                             enabled = !busy,
                             keyboardType = KeyboardType.Email,
@@ -468,7 +478,7 @@ fun NativeSignInScreen(
                             agreed = agreed,
                             enabled = !busy,
                             onAgreed = { agreed = it; error = null },
-                            onOpen = { openCompany(context, it) {} },
+                            onOpen = { openCompany(context, it) { error = NativeSignIn.pageCannotOpen } },
                         )
                         Pill("Continue", filled = true, enabled = !busy) { termsContinue(s) }
                     }
@@ -478,7 +488,11 @@ fun NativeSignInScreen(
                         Body("For the App Review account. Everyone else signs in with a code sent by email.")
                         KosmosField(
                             value = email,
-                            onValueChange = { email = it; error = null; notice = null; cooldown = 0 },
+                            onValueChange = {
+                                // A 429's wait ends with a new address (iOS endWait), not with any keystroke.
+                                if (it.trim() != email.trim()) cooldown = 0
+                                email = it; error = null; notice = null
+                            },
                             label = "Email",
                             enabled = !busy,
                             keyboardType = KeyboardType.Email,
@@ -530,7 +544,10 @@ fun NativeSignInScreen(
                         Body("Kosmos runs your agents on a computer, so you set it up there first. Type your email address and we will send you the steps.")
                         KosmosField(
                             value = newHereEmail,
-                            onValueChange = { newHereEmail = it; error = null; cooldown = 0 },
+                            onValueChange = {
+                                if (it.trim() != newHereEmail.trim()) cooldown = 0
+                                newHereEmail = it; error = null
+                            },
                             label = "Email",
                             enabled = !busy,
                             keyboardType = KeyboardType.Email,
@@ -551,6 +568,7 @@ fun NativeSignInScreen(
                             screen = NativeSignIn.Screen.Email
                         }
                         Pill("Send again", filled = false, enabled = !busy && cooldown == 0) { resendSteps(s) }
+                        notice?.let { Body(it) }
                         Footnote("No email yet? Check the address for a typo, and look in spam.")
                     }
 
@@ -640,7 +658,7 @@ fun NativeSignInScreen(
                             error = error,
                         )
                         Pill("Text me a code", filled = true, enabled = !busy) { sendText(s) }
-                        if (error == SignIn.textMayBeComing) {
+                        if (textMayCome) {
                             Pill("I got a code", filled = false, enabled = !busy) {
                                 code = ""
                                 error = null
