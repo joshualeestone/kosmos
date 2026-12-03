@@ -1323,7 +1323,7 @@ if [ "$_suite_exit" -ne 0 ]; then
       # Node was green: the red is in a later stage (a shell test, the page gate inside the suite) or a leak guard.
       echo "no node test file failed: the red is in a later stage of the suite or a leak guard (leak guards: $(kosmos_red_gates_read "$_suite_log")); see the full output (the isolation rerun below decides whether it stops the cut)" ;;
     "ok "*) _suite_first="${_suite_failed%%$'\n'*}"
-            echo "${_suite_first#ok } failing tests, in these files (from the suite's failures report; the isolation rerun below decides whether they stop the cut):"
+            echo "failing tests: ${_suite_first#ok }, in these files (from the suite's failures report; the isolation rerun below decides whether they stop the cut):"
             printf '%s\n' "$_suite_failed" | sed -n '2,$p' | sed 's/^/  FAILED  /' ;;
     *) echo "which test files failed cannot be read: ${_suite_failed#bad } (the isolation rerun below decides whether the red stops the cut)" ;;
   esac
@@ -1435,7 +1435,7 @@ if [ "$_page_exit" -ne 0 ]; then
   else
     # The reader's own reason, not a guessed cause: a refusal to start, a run cut short and a changed summary all
     # land here, and the 🛑 lines above say which. Exit 1 (its last summary is a pass) on a red exit lands here too.
-    _page_why="$(cat "$_page_log.why" 2>/dev/null)"
+    _page_why="$(cat "$_page_log.why" 2>/dev/null)" || _page_why="page-failed-list: no reason recorded"
     [ "$_page_rc" -eq 1 ] && _page_why="page-failed-list: the runner's last summary says every check passed, yet it exited $_page_exit"
     echo "the page checks are red (exit $_page_exit), and WHICH checks failed cannot be read (${_page_why#page-failed-list: }). Any 🛑 lines above say why the runner stopped; do not count failures from the full output by a phrase."
   fi

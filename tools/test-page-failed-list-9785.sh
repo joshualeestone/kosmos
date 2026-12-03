@@ -22,6 +22,12 @@ else
   bad "browser-checks.sh no longer prints the FAILED-LIST line this reader reads: update tools/lib/page-failed-list.sh with it"
 fi
 
+# The summary lines the reader decides on, pinned for the same reason: a reworded ending would read a green run as
+# cannot-read (safe, but it would red a cut's log for nothing).
+for pin in 'log "ran:     ' 'log "every page check that ran passed; ' 'log "all page checks passed"' 'RUN_COMPLETED=1'; do
+  grep -qF "$pin" "$RUNNER" && ok "browser-checks.sh still prints: $pin" || bad "browser-checks.sh no longer prints [$pin]: update tools/lib/page-failed-list.sh"
+done
+
 # The 0.8.43 cut 2 shape: four failures, only two of which printed "failed twice".
 FOUR="$WORK/four.log"
 cat > "$FOUR" <<'EOF'
@@ -90,6 +96,11 @@ bash "$LIB" "$WORK/green-then-skip.log" >/dev/null 2>&1; rc=$?
 { printf 'FAIL  render-b (failed twice)\nran:     render-b\nFAILED:  render-b\nFAILED-LIST:  render-b\n'; printf 'PASS  render-b\nran:     render-b\nall page checks passed\n'; } > "$WORK/red-then-green.log"
 out="$(bash "$LIB" "$WORK/red-then-green.log" 2>/dev/null)"; rc=$?
 [ "$rc" -eq 1 ] && [ -z "$out" ] && ok "red then green: exit 1 (the later run)" || bad "red then green: exit $rc, out [$out]"
+
+# A green run, then a run that refused to start (no checks, no summary, only its stop lines): cannot read.
+{ printf 'PASS  render-a\nran:     render-a\nall page checks passed\n'; printf '🛑 No Playwright found, so the page layer cannot be checked.\n‼️  browser-checks did NOT complete. This is NOT a pass.\n'; } > "$WORK/green-then-refused.log"
+bash "$LIB" "$WORK/green-then-refused.log" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 2 ] && ok "green then a refused run: exit 2" || bad "green then a refused run: exit $rc, wanted 2"
 
 # Entries are printed as written: no glob expansion, whatever directory it runs from.
 printf 'FAILED-LIST:  x|*|render-y [webkit]\n' > "$WORK/glob.log"
