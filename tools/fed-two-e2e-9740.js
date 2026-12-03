@@ -32,9 +32,9 @@
  *      FEDERATION_LIVE=1, KOSMOS_DOMAIN=fedproof.localhost) and waits on GET /v1/meta.
  *      Everything reaches it as http://login.fedproof.localhost:<port>, never by IP. That is only
  *      for parity with fed-own-e2e.js, whose own codes need the computer domain (#4699); this
- *      harness makes no own code. The coordinator and relay
- *      get an ALLOWLISTED environment (PATH, TMPDIR, a sandboxed HOME, and only the KOSMOS_*
- *      keys set here), never this shell's, which may carry real keys.
+ *      harness makes no own code.
+ *      The coordinator and relay get an ALLOWLISTED environment (PATH, TMPDIR, a sandboxed HOME,
+ *      and only the KOSMOS_* keys set here), never this shell's, which may carry real keys.
  *   2. Cuts dev relay certs and starts the relay, pinned to the coordinator pubkey
  *      /v1/meta reports (the same key every Mac state dir pins at setup).
  *   3. Starts boards A (the owner) and B (the outsider) from this checkout, each with its own
@@ -624,6 +624,9 @@ async function main() {
 
   // 6. B enters the code, sees the project's name, and joins. A's Members list then shows B as joined.
   // Control first: a code that differs from the real one is refused, so the verify below can say no.
+  // Character 4 must be in the coordinator's half (before the last dot): the board keeps the sealing half and sends
+  // only the first half to the coordinator, so a change after the dot would not be a different code to it.
+  if (code.lastIndexOf('.') <= 5) throw new Error('the code\'s coordinator half is too short for the one-character control: ' + code.slice(0, 12));
   const bad = code.slice(0, 4) + (code[4] === 'a' ? 'b' : 'a') + code.slice(5);
   r = await http(B.base, 'POST', '/api/federation/verify', { code: bad }, SCREEN);
   chk(r.status === 409 && r.json && r.json.reason === 'not-found', 'step 6 control: B is refused a code one character off, as not found (verify 409)', r.status + ' ' + r.text.slice(0, 160));
@@ -680,18 +683,20 @@ async function main() {
   row = await waitFor(async () => { const x = await rowOf(inviteId); return x && x.state === 'removed' ? x : null; }, 30000, 1000);
   chk(!!row, 'step 8: A\'s Members list shows B as removed (it showed joined, above)', JSON.stringify(row || await rowOf(inviteId)));
   // #5404 (B's side is not told a post after removal was refused) is a known gap, so only delivery is asserted.
-  // Posted at once, not after waiting for the room's key to rotate (fedseats.afterRemove runs unawaited): from the
-  // moment of the remove A's room tells the person "New messages here are sealed with a new key they do not have", and
-  // B's posts are held on A until a check made after the remove (#5191). A post of A's crossing here is that promise
-  // broken, a product finding, not a harness race; but whether it shows depends on timing (sendPost has no owner-side
-  // hold while afterRemove's check is out, so a post sealed before the rotation goes under the old key), so it has its
-  // own FAIL label below and a red there is read as that, not as the remove itself failing.
+  // Posted at once, not after waiting for the room's key to rotate (fedseats.afterRemove runs unawaited). From the
+  // moment of the remove A's room tells the person "New messages here are sealed with a new key they do not have", so
+  // a post of A's crossing here breaks that promise: a product finding, not a harness race. Whether it shows depends on
+  // timing. B's posts arriving on A are held until a check made after the remove (holdForCheck, #5191), but A's own
+  // posts have no such hold (sendPost in engine/fedseats.js), so one sealed before the rotation goes under the old key.
+  // That is why A's direction has its own FAIL label below: a red there means the promise broke, not the remove.
   const bAfter = 'after-remove-B-' + RUN;
   const aAfter = 'after-remove-A-' + RUN;
   const pb = await post(B, pidB, bAfter);
   const pa = await post(A, pidA, aAfter);
   // Each post left its board: a 200 that is not could_not, and no stayed or held note after it (the federation signal;
-  // delivery.state is about the board's own agent pane). Without this an absence below could be a post that never left.
+  // delivery.state is about the board's own agent pane). Without this an absence below could be a post that never left,
+  // so a red here means the remove could not be tested this run (for example A's seat no longer connected: "nobody else is
+  // in this shared project now"), not that the remove failed; the note it shows says which.
   const leftNote = async (b, id, t) => (await linesAfter(b, id, t) || []).find((l) => ANY_STAYED.test(l) || /is held on this computer:/i.test(l)) || null;
   for (const [b, id, t, p] of [[A, pidA, aAfter, pa], [B, pidB, bAfter, pb]]) {
     const note = await leftNote(b, id, t);
@@ -717,6 +722,8 @@ async function main() {
   chk((await roomText(A, pidA)).includes(aAfter) && (await roomText(B, pidB)).includes(bAfter),
     'step 8 control: both rooms were readable at the end of that watch (each holds its own post)');
   TYPED_WATCH.push({ board: A, text: bAfter, expect: false }, { board: B, text: aAfter, expect: false });
+  // already-used, not double-join: the coordinator checks a spent code before it checks membership (redeem in its
+  // db.rs). A coordinator that reordered those would answer double-join and turn this red without a product bug here.
   r = await http(B.base, 'POST', '/api/federation/verify', { code }, SCREEN);
   chk(r.status === 409 && r.json && r.json.reason === 'already-used', 'step 8: the code B used is refused a second time as already used (each code works once)', r.status + ' ' + r.text.slice(0, 160));
 
