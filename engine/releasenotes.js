@@ -41,11 +41,27 @@ function notesFor(pool, version, platform) {
   if (!BUILD_PLATFORMS.includes(platform)) throw new Error('not a build platform: ' + JSON.stringify(platform) + ' (' + BUILD_PLATFORMS.join(', ') + ')');
   const items = (pool && Array.isArray(pool.items)) ? pool.items : [];
   const forPlatform = (it) => !(Array.isArray(it.platforms) && it.platforms.length) || it.platforms.includes(platform);
+  /* kosmos#9829: a shown item is filed under the version a person first saw it in (shownIn), not `since`. `since` is
+     main's version the day the item was written, which is often the release already cut: of the shown items on
+     2026-12-03, 132 were shown in a later version than their since and 80 in the same one, so whats-new filed 0.8.43's
+     notes under 0.8.42 (a version that shipped no What's New) and told a 0.8.43 install it "added no notes of its
+     own". A pending item has no shownIn yet. One written at or after the last promoted release (since >= lastProd,
+     lastProdWin on Windows), in a build newer than that release, is this build's own news and is filed under it: that
+     is the 0.8.43 window, written while main read 0.8.42. An older pending item keeps its since, so one left pending
+     for many releases is not announced again as new in every build. */
+  const prodRaw = platform === 'windows' ? (pool && (pool.lastProdWin || pool.lastProd)) : (pool && pool.lastProd);
+  const prod = parseVersion(prodRaw) ? prodRaw : null;
+  const filed = (it) => {
+    if (it.status === 'shown' && parseVersion(it.shownIn)) return it.shownIn;
+    if (prod && compareVersions(version, prod) > 0 && compareVersions(it.since, prod) >= 0) return version;
+    return it.since;
+  };
   return items
-    .filter((it) => it && SHIPS.includes(it.status) && parseVersion(it.since) && compareVersions(it.since, version) <= 0 && forPlatform(it))
-    .sort((a, b) => compareVersions(a.since, b.since) || ((a.rank || 0) - (b.rank || 0)))
+    .filter((it) => it && SHIPS.includes(it.status) && parseVersion(it.since) && compareVersions(it.since, version) <= 0
+      && parseVersion(filed(it)) && compareVersions(filed(it), version) <= 0 && forPlatform(it))
+    .sort((a, b) => compareVersions(filed(a), filed(b)) || ((a.rank || 0) - (b.rank || 0)))
     .map((it) => {
-      const n = { version: it.since, title: it.title, line: it.line || '' };
+      const n = { version: filed(it), title: it.title, line: it.line || '' };
       if (Array.isArray(it.platforms) && it.platforms.length) n.platforms = it.platforms.slice();
       if (RESTART.includes(it.restart)) n.restart = it.restart;
       return n;
