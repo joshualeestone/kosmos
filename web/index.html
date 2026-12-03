@@ -20189,7 +20189,7 @@ window.kosmosMeasureScrollbarWidth();
       <h3 class="dlab">Notifications on this Mac</h3>
       <div class="setrow" id="mn-row" style="margin-top:14px;">
         <div><b>Notify me on this Mac when an agent messages me</b>
-          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification, and clicking it opens that conversation here. None while you are reading that conversation. It makes no sound of its own: the Sounds switch below decides that. On by default. Turning it off takes full effect the next time Kosmos starts.</p>
+          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification, and clicking it opens that conversation here. None while you are reading that conversation. It makes no sound of its own: the Sounds switch below decides that. On by default. Changing it takes full effect the next time Kosmos starts.</p>
           <p class="dhint" style="margin:6px 0 0;">If you also get the same message from your iPhone on this Mac, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
         <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this Mac when an agent messages me" hidden><i></i></button>
       </div>
@@ -28788,7 +28788,7 @@ function paintMyAgents() {
    zero (which would make the next reading look like a rise), and its last known count is kept. The Guide is left out, as in the Messages tally (dmTotal).
    Each notice says whether that agent's conversation is the one open (`open`); the app, which knows whether its window
    is in front, posts nothing for it then. Never a message's words: the poll carries none. */
-const MAC_NOTICE = { seen: null };
+const MAC_NOTICE = { seen: null, pendingOpen: null };
 function macNoticeRises(seen, agents) {
   const next = new Map();
   const rises = [];
@@ -28812,19 +28812,33 @@ function macNoticeTell(agents) {
   MAC_NOTICE.seen = next;
   for (const r of rises) h.postMessage({ kind: 'replied', session: r.session, agent: r.agent, open: macNoticeOnScreen(r.session) });
 }
-/* Whether this agent's conversation is on screen: the agent open (CURRENT), the agents tab showing, and its Talk section
-   laid out. CURRENT alone is the last agent opened, which stays set on the Projects, Tasks or Settings tab. */
+/* Whether this agent's conversation is on screen: the agent open (CURRENT), the agent page showing (openDetail sets
+   URL_TAB 'detail'), and its Talk section laid out. CURRENT alone is the last agent opened, which stays set on the
+   Projects, Tasks or Settings tab. */
 function macNoticeOnScreen(session) {
-  if (!(CURRENT && CURRENT.sessionName === session) || URL_TAB !== 'agents') return false;
+  if (!(CURRENT && CURRENT.sessionName === session) || URL_TAB !== 'detail') return false;
+  const panel = document.getElementById('panel-detail');
   const talk = document.getElementById('d-sec-talk');
-  return !!(talk && !talk.hidden && talk.getClientRects().length > 0);
+  return !!(panel && !panel.hidden && talk && !talk.hidden && talk.getClientRects().length > 0);
 }
-/* The app calls this when the person clicks one of its notices: that agent's conversation. */
+/* The app calls this when the person clicks one of its notices: that agent's conversation. A click that relaunched
+   Kosmos arrives before the first poll has listed any agent, so it is held for a minute and opened by the poll that
+   lists the agent (macNoticeOpenPending). */
 function kosmosOpenFromNotice(session) {
   if (typeof session !== 'string' || !session) return false;
-  if (!LAST.some((x) => x && x.sessionName === session)) return false;
+  if (!LAST.some((x) => x && x.sessionName === session)) {
+    MAC_NOTICE.pendingOpen = { session, at: Date.now() };
+    return false;
+  }
+  MAC_NOTICE.pendingOpen = null;
   openDetail(session);
   return true;
+}
+function macNoticeOpenPending() {
+  const p = MAC_NOTICE.pendingOpen;
+  if (!p) return;
+  if (Date.now() - p.at > 60000) { MAC_NOTICE.pendingOpen = null; return; }
+  if (LAST.some((x) => x && x.sessionName === p.session)) kosmosOpenFromNotice(p.session);
 }
 
 async function tick() {
@@ -28898,6 +28912,7 @@ async function tick() {
        HERE, before any painter: paintTalk zeroes the open conversation's dmUnread on this same object later in this
        tick, which would hide exactly the message the person is most likely to get (the window left on that agent). */
     try { macNoticeTell(data.agents); } catch { /* not in the Mac app, or no window (a test): nothing to tell */ }
+    if (MAC_NOTICE.pendingOpen) setTimeout(() => { try { macNoticeOpenPending(); } catch {} }, 0);   // after this tick paints
     /* #3559: the Tasks view prints agents by the board's names; repaint it once when the roster
        brings a name it did not have (never on an unchanged poll, so the list does not churn). */
     /* Isolated: a Tasks repaint failing must never read as the board's own read failing. */
