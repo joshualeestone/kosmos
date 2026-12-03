@@ -302,8 +302,12 @@ types="$(xcrun simctl list devicetypes | sed -n 's/.*(\(com\.apple\.CoreSimulato
 dtype="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+e$' | tail -1)"
 [ -n "$dtype" ] || dtype="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+$' | tail -1)"
 [ -n "$dtype" ] || { echo "FAIL  ui-sample: no iPhone simulator type found" >&2; exit 1; }
-udid="$(xcrun simctl create "kosmos-ui-sample-$$" "$dtype" "$runtime")" || { echo "FAIL  ui-sample: no ${dtype##*.} simulator could be made on $runtime" >&2; exit 1; }
-xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || { echo "FAIL  ui-sample: the simulator did not boot" >&2; exit 1; }
+# A function, so the run can be given a new simulator once (kosmos#9811, below). $1 keeps the two names apart.
+make_simulator() {
+  udid="$(xcrun simctl create "kosmos-ui-sample-$$${1:-}" "$dtype" "$runtime")" || { echo "FAIL  ui-sample: no ${dtype##*.} simulator could be made on $runtime" >&2; exit 1; }
+  xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || { echo "FAIL  ui-sample: the simulator did not boot" >&2; exit 1; }
+}
+make_simulator
 echo "ui-sample: ${dtype##*.} on ${runtime##*.}, the $arm chat list"
 only=""; want=0
 for c in $classes; do only="$only -only-testing:KosmosUITests/${c%%:*}"; want=$((want + ${c##*:})); done
@@ -348,15 +352,40 @@ follow &
 follower=$!
 # shellcheck disable=SC2086  # $only, $skip and $allow are lists of separate arguments
 # kosmos#8993: the same test arguments either way; only how the app is had differs (built here, or the shared products).
-if [ -n "$run_file" ]; then
-  echo "ui-sample: testing the shared build ($(basename "$run_file"))"
-  ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikit" xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
-      -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" > "$log" 2>&1 )
-else
-  ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikit" xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
-      -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" > "$log" 2>&1 )
-fi
+# Appends to $log (the first run makes it): the follower counts the log's lines, so the log is never cut short under it.
+run_xcodebuild() {
+  if [ -n "$run_file" ]; then
+    echo "ui-sample: testing the shared build ($(basename "$run_file"))"
+    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikit" xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
+        -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
+  else
+    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikit" xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
+        -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
+  fi
+}
+run_xcodebuild
 rc=$?
+# kosmos#9811: xcodebuild can give up before ANY test starts (exit 70 on a hosted Mac, 12-03: "0 of 44 ran", and the job
+# was red for a PR whose tests never ran). That says nothing about the tests, so the run is given a new simulator and one
+# more try, in this same job, and says so. Only when no test case started and nothing failed to build: once a test has
+# started, passed or failed, or the build itself failed, the result stands, so a real red is never tried away.
+# Once only: a second run that starts no test either is the failure it was.
+no_test_started() {   # $1 the log, $2 xcodebuild's exit code
+  [ "$2" -ne 0 ] || return 1
+  [ -f "$1" ] || return 0
+  ! grep -q -E "^Test Case '-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]' (started|passed|failed|skipped)|^\*\* (TEST )?BUILD FAILED \*\*" "$1"
+}
+if no_test_started "$log" "$rc"; then
+  echo "ui-sample: xcodebuild exited $rc before any test started; trying once more on a new simulator (kosmos#9811). Its last lines:"
+  tail -n 12 "$log" 2>/dev/null | cut -c1-300 | sed 's/^/ui-sample:   /'
+  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::xcodebuild exited $rc before any test started; tried once more on a new simulator"
+  xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; udid=""
+  rm -rf "${work:?}/result.xcresult"
+  make_simulator "-again"
+  run_xcodebuild
+  rc=$?
+  no_test_started "$log" "$rc" && echo "ui-sample: the second try started no test either (xcodebuild exited $rc)"
+fi
 # kosmos#9346: the run ended, so stop following and print what came after its last look (the follower's count is its own).
 # kosmos#9366: a flag, not a kill: the follower ends its current look before it stops, so its count is true.
 # Review 1: if the flag cannot be written (a full disk), a kill, rather than waiting for the job's limit.
