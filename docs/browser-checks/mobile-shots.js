@@ -6,11 +6,11 @@
  * THROWAWAY board with seeded sample data, drives it to named screens, and
  * shoots every screen at four phone sizes by default, in light and dark, in
  * Chromium and WebKit. --sizes replaces that list and also accepts `desktop`
- * (1280x800). It flags horizontal overflow on the way.
+ * (1280x800) and `narrow` (520x800, a computer window made narrow, kosmos#9800). It flags horizontal overflow on the way.
  *
  *   NODE_PATH=$HOME/work/pw-runtime/node_modules \
  *     node docs/browser-checks/mobile-shots.js [--out DIR] [--screens a,b]
- *       [--sizes se,iphone15,promax,android,android360,desktop] [--themes light,dark]
+ *       [--sizes se,iphone15,promax,android,android360,desktop,narrow] [--themes light,dark]
  *       [--engines chromium,webkit] [--strict] [--list] [--keep]
  *       [--data sample|store|marketing|fresh] [--faces DIR] [--scale css|device] [--remote]
  *

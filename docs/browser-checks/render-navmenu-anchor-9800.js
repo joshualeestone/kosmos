@@ -64,6 +64,7 @@ async function openAndMeasure(page) {
 function judge(m) {
   const wrong = [];
   if (!m.burger) return ['the menu button does not show'];
+  if (!m.header) return ['the top bar header (.apphead header) was not found, so the list cannot be measured against it'];
   if (!m.list) return ['the list did not open when the menu button was pressed (aria-expanded=' + m.expanded + ')'];
   const edge = Math.round((m.list.r - m.burger.r) * 10) / 10;
   const gap = Math.round((m.list.t - m.burger.b) * 10) / 10;
@@ -100,8 +101,12 @@ function judge(m) {
         if (theme === 'light' && m.list) {
           await page.addStyleTag({ content: OLD_CENTRING });
           await page.waitForFunction(() => getComputedStyle(document.getElementById('tabs')).justifySelf === 'center', null, { timeout: 5000 }).catch(() => {});
-          const c = await page.evaluate(() => { const b = document.getElementById('burger').getBoundingClientRect(); const l = document.getElementById('tabs').getBoundingClientRect(); return { burger: { l: b.left, r: b.right, t: b.top, b: b.bottom }, list: { l: l.left, r: l.right, t: l.top, b: l.bottom }, vw: innerWidth }; });
-          if (!judge(c).length) problems.push(`CONTROL failed at ${where}: with the old centring forced back on, the list still reads as under the button (x ${Math.round(c.list.l)} to ${Math.round(c.list.r)}), so this check cannot see the bug`);
+          const c = await page.evaluate(() => { const box = (el) => { const x = el.getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom }; }; return { burger: box(document.getElementById('burger')), list: box(document.getElementById('tabs')), header: box(document.querySelector('.apphead header')), vw: innerWidth }; });
+          const cw = judge(c);
+          // Both edge rules must go red on the old centring, so each is shown able to fail, not only one.
+          if (!cw.some((x) => x.includes("from the button's"))) problems.push(`CONTROL failed at ${where}: the button-edge rule did not go red on the old centring`);
+          if (!cw.some((x) => x.includes("from the header's right edge"))) problems.push(`CONTROL failed at ${where}: the header-edge rule did not go red on the old centring`);
+          if (!cw.length) problems.push(`CONTROL failed at ${where}: with the old centring forced back on, the list still reads as under the button (x ${Math.round(c.list.l)} to ${Math.round(c.list.r)}), so this check cannot see the bug`);
         }
         await ctx.close();
       }
