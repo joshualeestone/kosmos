@@ -398,11 +398,15 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 /* kosmos#9468: the preview takes the saved scale back out of its rem and puts its own --tsz in, so it draws the size being
-   chosen, not the one saved (and follows the browser's own size, as the rest does). */
+   chosen, not the one saved (and follows the browser's own size, as the rest does).
+   kosmos#9831 (Josh, 12-03): the preview had its own size (15px on 21.75px) while a real message is 13px on 18px, so
+   Settings showed bigger text than the app. Both now read these two properties: a message's words in a conversation
+   (#d-dmthread .msg-bd) and the preview bubble (.tsz-b). Change the size here and both move. */
+:root { --msg-text-size: .8125rem; --msg-text-leading: 1.125rem; }
 .tsz-prev { --tsz: 1; display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--k-rule); border-radius: 12px; background: var(--k-bg); min-height: 150px; }
 .tsz-row { display: flex; }
 .tsz-row.mine { justify-content: flex-end; }
-.tsz-b { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--agent-msg); color: var(--k-ink); font-size: calc(.9375rem / var(--text-scale, 1) * var(--tsz)); line-height: 1.45; overflow-wrap: anywhere; }
+.tsz-b { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--agent-msg); color: var(--k-ink); font-size: calc(var(--msg-text-size) / var(--text-scale, 1) * var(--tsz)); line-height: calc(var(--msg-text-leading) / var(--text-scale, 1) * var(--tsz)); overflow-wrap: anywhere; }
 .tsz-row.mine .tsz-b { background: var(--k-surface); box-shadow: inset 0 0 0 1px var(--unread-edge); }
 .tsz-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
 .tsz-step { min-width: 44px; min-height: 44px; font-size: 1.25rem; line-height: 1; }
@@ -7395,7 +7399,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
    render-dm-multiline-3208 / render-talk). Scope it to the DM thread only: the ROOM's
    .msg-bd renders paragraphs via pjProse <p> blocks (no literal \n), so it needs none and
    is left untouched. */
-#d-dmthread .msg-bd { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.125rem; }   /* kosmos#8282 (Josh 11-09): 18px per line at 13px, from the 11-07 options picture; rem so a larger text size keeps the spacing (#9468) */
+#d-dmthread .msg-bd { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--msg-text-size); line-height: var(--msg-text-leading); }   /* kosmos#8282 (Josh 11-09): 18px per line at 13px, from the 11-07 options picture; rem so a larger text size keeps the spacing (#9468) */
 /* #718 (agent chat on a phone). Three things the DM bubble got wrong once it was narrow:
    1. A TABLE inherited `overflow-wrap: anywhere` from the rule above, which makes every
       cell's min-content one character, so the table crushed to a letter per line instead
