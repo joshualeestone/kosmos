@@ -54,6 +54,44 @@ test('#6107 control: the same desktop-only screen at an upright iPad mini (744px
   assert.match(r.stderr, /no shot would be taken/);
 });
 
+/* kosmos#9800: the narrow desktop size (520px, a computer window made narrow). The #burger menu shows there, so
+ * nav-menu opts in (narrowDesktop) and is planned. Other phone-only screens are phone states (an on-screen keyboard)
+ * and desktop-only screens need 960px, so both are skipped. Each pairs with a control that plans at a size where
+ * the screen does exist, so a skip is about the narrow size and not a renamed screen. */
+const one = (sizes, screens) => run(['--sizes', sizes, '--screens', screens, '--themes', 'light', '--engines', 'chromium']);
+test('#9800: nav-menu (phone-only, narrowDesktop) is planned at the narrow desktop size', () => {
+  const r = one('narrow', 'nav-menu');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /planned 1 screen\(s\)/);
+});
+test('#9800: a phone-only screen without narrowDesktop (room-keyboard-7196) is skipped at the narrow size, exit 2', () => {
+  const r = one('narrow', 'room-keyboard-7196');
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /no shot would be taken/);
+});
+test('#9800 control: room-keyboard-7196 is planned at a phone size', () => {
+  const r = one('iphone15', 'room-keyboard-7196');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /planned 1 screen\(s\)/);
+});
+test('#9800: a desktop-only screen (cons-agents) is skipped at the narrow desktop size, exit 2', () => {
+  const r = one('narrow', 'cons-agents');
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /no shot would be taken/);
+});
+test('#9800: across the narrow size, nav-menu is the only phone-only screen planned and no desktop-only one is', () => {
+  const src = require('node:fs').readFileSync(SCRIPT, 'utf8');
+  const named = (flag) => [...src.matchAll(new RegExp(`\\{ name: '([a-z0-9-]+)'[^\\n]*\\b${flag}: true`, 'g'))].map((m) => m[1]);
+  const phone = named('phoneOnly');
+  const desk = named('desktopOnly');
+  // CONTROL: the scan finds the flags at all, so an empty list cannot pass as "none planned".
+  assert.ok(phone.includes('nav-menu') && phone.length > 1, 'phone-only screens found: ' + phone.join(','));
+  assert.ok(desk.includes('cons-agents'), 'desktop-only screens found: ' + desk.join(','));
+  const planned = (sc) => one('narrow', sc).status === 0;
+  assert.deepEqual(phone.filter(planned), ['nav-menu']);
+  assert.deepEqual(desk.filter(planned), []);
+});
+
 /* kosmos#4524: a mistyped cover control would arm nothing and pass, so it is refused before the plan. The correctly
  * spelled name is the control, showing the refusal is about the name. */
 test('a mistyped MSHOTS_COVER_CONTROL is refused with exit 2, before a browser starts', () => {

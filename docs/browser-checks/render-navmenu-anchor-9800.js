@@ -44,7 +44,8 @@ const OLD_CENTRING = '.apphead .tabs { justify-self: center !important; left: 0 
 
 async function openAndMeasure(page) {
   await page.click('#burger');
-  // The open state, not a fixed wait: the button says it is expanded and the list has lost .closed.
+  // The open state, not a fixed wait: the button says it is expanded and the list has lost .closed. A timeout is
+  // swallowed on purpose: a list that never opened measures as null and judge() reports it as a failure.
   await page.waitForSelector('#burger[aria-expanded="true"]', { timeout: 5000 }).catch(() => {});
   await page.waitForSelector('#tabs:not(.closed)', { timeout: 5000 }).catch(() => {});
   return page.evaluate(() => {

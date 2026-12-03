@@ -1909,8 +1909,8 @@ html.kremote .pnav-level:focus-visible { outline-color: var(--k-ink-2); }   /* k
   /* kosmos#9800 (Josh 12-03): the open list drops under the menu button, its right edge on the header's right edge
      (where the button ends). The wide rule `header > .tabs { justify-self: center }` still applies here, and on an
      absolutely positioned grid child it beats left/right: the list shrank to its words and sat in the middle of
-     the bar. `end` keeps the same shrink-to-fit width and moves it under the button; `left: auto` alone would do the
-     same with right: 0, and is kept as the fallback for an engine that ignores justify-self here. */
+     the bar. `end` keeps the same shrink-to-fit width and moves it under the button. `left: auto` is the fallback for
+     an engine that ignores justify-self here; it does not fix the bug on its own. */
   .apphead .tabs {
     position: absolute; top: 100%; left: auto; right: 0; z-index: 5; justify-self: end;
     flex-direction: column; align-items: stretch; justify-content: flex-start;
