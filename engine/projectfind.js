@@ -60,6 +60,34 @@ function isProtected(dir, prot) {
 }
 const NOT_LOOKED_IN = ['Desktop', 'Documents', 'Downloads'];
 
+/* Whether a path of any kind (a file, a folder, a gitdir named in a .git file) leads into a protected place, worked
+   out as placeOf does: one component at a time, from each link's own text, comparing before touching. A missing
+   component leads nowhere (false). */
+function leadsProtected(p, prot) {
+  if (!prot.length) return false;
+  let parts = path.resolve(p).split(path.sep).filter(Boolean);
+  let done = path.parse(path.resolve(p)).root;
+  let hops = 0;
+  for (let i = 0; i < parts.length; i += 1) {
+    const next = path.join(done, parts[i]);
+    if (isProtected(next, prot)) return true;
+    let st;
+    try { st = fs.lstatSync(next); } catch { return false; }
+    if (st.isSymbolicLink()) {
+      if (++hops > 40) return true;   // a loop of links: do not chase it, and do not open it
+      let to;
+      try { to = path.resolve(done, fs.readlinkSync(next)); } catch { return false; }
+      const rest = path.join(to, ...parts.slice(i + 1));
+      parts = rest.split(path.sep).filter(Boolean);
+      done = path.parse(rest).root;
+      i = -1;
+      continue;
+    }
+    done = next;
+  }
+  return false;
+}
+
 /* Where a path really leads, worked out one component at a time from each link's own text, so a link anywhere in it
    (`~/work -> ~/Documents/work`, or the folder itself) is seen BEFORE anything under a protected place is touched:
    a protected component is never lstat'ed, only compared. Returns { protected: true } when it leads into one,
@@ -113,6 +141,10 @@ async function historyDirs(configRoots, deadline, bounded) {
       try { files = fs.readdirSync(dir); } catch { continue; }
       for (const f of files) {
         if (!f.endsWith('.jsonl')) continue;
+        if (++n % (TURN_EVERY * 10) === 0) {
+          await turn();
+          if (Date.now() > deadline) { bounded.time = true; return [...out]; }
+        }
         let st; try { st = fs.statSync(path.join(dir, f)); } catch { continue; }
         if (st.mtimeMs > at) { at = st.mtimeMs; newest = path.join(dir, f); }
       }
@@ -160,25 +192,24 @@ async function find(name, opts) {
   /* Record a candidate if it matches. `extra` names a Kosmos project that already uses the folder. */
   function consider(dir, why, extra) {
     if (!dir || typeof dir !== 'string' || isHidden(dir)) return;
-    const k = key(dir);
     const place = placeOf(dir, prot);
     if (place && place.real && isHidden(place.real)) return;
+    /* One entry per folder by where it really leads (review 3): ~/work/x reached through a link and the real path a
+       Kosmos project stores are one folder, not a project and a "make it a project" line. */
+    const k = key(place && place.real ? place.real : dir);
     /* The folder's own name or the project's name counts most; a repository name alone (a worktree or a backup copy
        of the same repository is named otherwise) one less. The name is scored first, so a folder that cannot match is
        never read past its `.git` (review 2: a full read of every walked folder spent the deadline on non-matches). */
     const own = Math.max(score(name, path.basename(dir)), extra && extra.name ? score(name, extra.name) : 0);
-    const refuse = (p) => isProtected(p, prot);
+    /* Every path detect touches is checked first, by where it leads: a .git, CLAUDE.md or lockfile inside the folder
+       can itself be a link into Documents or iCloud Drive (review 3), and so can a gitdir or commondir it names. */
+    const refuse = (p2) => leadsProtected(p2, prot);
     let notOpened = !!(place && place.protected);
     let git = null;
     if (place && !notOpened) git = projectfolder.gitOf(dir, { refuse });
     const repo = git && git.repo ? git.repo.split('/').pop() : null;
     const s = Math.max(own === 2 ? 3 : own, repo ? score(name, repo) : 0);
     if (s === 0) return;
-    let detected = null, missing = false;
-    if (!place) {
-      if (!extra) return;   // a missing folder is worth saying only for a Kosmos project, whose name the person knows
-      missing = true;
-    } else if (!notOpened) detected = projectfolder.detect(dir, { refuse });
     const had = byDir.get(k);
     if (had) {
       if (!had.why.includes(why)) had.why.push(why);
@@ -186,6 +217,11 @@ async function find(name, opts) {
       if (extra && !had.kosmosProject) had.kosmosProject = extra;
       return;
     }
+    let detected = null, missing = false;
+    if (!place) {
+      if (!extra) return;   // a missing folder is worth saying only for a Kosmos project, whose name the person knows
+      missing = true;
+    } else if (!notOpened) detected = projectfolder.detect(dir, { refuse });
     byDir.set(k, { dir, why: [why], match: s, detected, notOpened, missing, kosmosProject: extra || null });
   }
 
@@ -226,7 +262,7 @@ async function find(name, opts) {
     if (bounded.visited % TURN_EVERY === 0) await turn();
     if (depth > 0) consider(dir, 'found on this computer');
     // A git checkout is a project: its insides are not separate projects.
-    if (depth > 0 && fs.existsSync(path.join(dir, '.git'))) continue;
+    if (depth > 0 && (() => { try { fs.lstatSync(path.join(dir, '.git')); return true; } catch { return false; } })()) continue;
     if (depth >= max) continue;
     let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
     for (let i = ents.length - 1; i >= 0; i -= 1) {

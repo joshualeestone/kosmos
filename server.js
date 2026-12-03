@@ -21194,7 +21194,11 @@ const server = http.createServer(async (req, res) => {
     let all;
     try { all = projects.readAll(); } catch { fail(503, 'Kosmos could not read its list of projects just now, so it did not look. Try again in a moment.'); return; }
     const mine = tokenOnly ? all.filter((p) => tokenOnlyOnProject(p, tokenOnly)) : all;
-    const narrow = tokenOnly ? { hide: all.filter((p) => !mine.includes(p)).map((p) => p && p.folder), noHistory: true } : {};
+    /* Review 3: also Kosmos's own data folder and every created agent's folder (their Files and Inbox), as replyfile's
+       keptRoots treats them, which GET /api/find never shows such a caller either. A connected agent's folder outside
+       the workers root is its person's own work, and stays findable. */
+    const kosmosOwn = () => { try { return [require('./engine/store').ROOT, require('./engine/create').workersDir()]; } catch { return []; } };
+    const narrow = tokenOnly ? { hide: all.filter((p) => !mine.includes(p)).map((p) => p && p.folder).concat(kosmosOwn()), noHistory: true } : {};
     const projectfind = require('./engine/projectfind');
     let r;
     try { r = await projectfind.findOnThisComputer(name, { projects: mine, ...narrow }); } catch { fail(500, 'Kosmos could not finish looking.'); return; }

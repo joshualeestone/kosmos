@@ -226,6 +226,36 @@ test('kosmos#9761 review 2: a name in another script is matched, and is not refu
   assert.equal((await projectfind.find('луна', { roots: [{ dir: root, maxDepth: 2 }], platform: 'linux', home: HOME })).candidates.length, 1, 'a part of it');
 });
 
+test('kosmos#9761 review 3: a .git or CLAUDE.md inside the folder that is a link into Documents or iCloud Drive is not followed', async () => {
+  const home = scratch('machome4');
+  const stash = path.join(home, 'Documents', 'repos', 'nova.git');
+  write(path.join(stash, 'config'), '[remote "origin"]\n\turl = https://github.com/me/nova.git\n');
+  write(path.join(home, 'Library', 'Mobile Documents', 'rules.md'), '# rules');
+  const dir = path.join(home, 'work', 'nova');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.symlinkSync(stash, path.join(dir, '.git'));
+  fs.symlinkSync(path.join(home, 'Library', 'Mobile Documents', 'rules.md'), path.join(dir, 'CLAUDE.md'));
+  const opts = (platform) => ({ roots: [{ dir: path.join(home, 'work'), maxDepth: 2 }], platform, home, isScanSkip: () => false });
+  const mac = (await projectfind.find('nova', opts('darwin'))).candidates[0];
+  assert.deepEqual(mac.detected.git, { remote: null, repo: null, notRead: true }, 'a linked .git was read inside Documents');
+  assert.deepEqual(mac.detected.agentSetup, [], 'a CLAUDE.md linked into iCloud Drive was opened');
+  const linux = (await projectfind.find('nova', opts('linux'))).candidates[0];
+  assert.equal(linux.detected.git.repo, 'me/nova', 'CONTROL: off a Mac the link is followed');
+  assert.deepEqual(linux.detected.agentSetup, ['CLAUDE.md']);
+});
+
+test('kosmos#9761 review 3: one folder reached under two spellings is one candidate, and keeps its Kosmos project', async () => {
+  const realRoot = scratch('realcode');
+  fs.mkdirSync(path.join(realRoot, 'pulsar'));
+  const linkRoot = path.join(scratch('linkhome'), 'work');
+  fs.symlinkSync(realRoot, linkRoot);                       // ~/work -> ~/code, walked by the trusted name
+  const r = await projectfind.find('pulsar', { roots: [{ dir: linkRoot, maxDepth: 2 }], platform: 'linux', home: HOME,
+    projects: [{ id: 'p7', name: 'Pulsar', folder: path.join(realRoot, 'pulsar') }] });
+  assert.equal(r.candidates.length, 1, 'listed twice: ' + r.candidates.map((c) => c.dir).join(', '));
+  assert.equal(r.candidates[0].kosmosProject.id, 'p7');
+  assert.deepEqual(r.candidates[0].why, ['a Kosmos project', 'found on this computer']);
+});
+
 test('kosmos#9761: the walk is bounded and says so', async () => {
   const root = scratch('wide');
   for (let i = 0; i < 30; i += 1) fs.mkdirSync(path.join(root, 'proj' + i));
@@ -293,6 +323,14 @@ test('kosmos#9761: an agent held to its own token is told only the Kosmos projec
   assert.match(otto.text, /already a Kosmos project: kosmos project show /);
   const board = await ask('moonbeam ops', { 'x-kosmos-board-token': BOARD });
   assert.match(board.text, /Claude has worked here/, 'CONTROL: with the board token Claude\'s records are read, so the arm above can fail');
+  // Review 3: another agent's folder (its Files and Inbox) under the workers root is not told to a token-only caller.
+  const workers = process.env.AGENT_WORKFORCE_WORKERS;
+  fs.mkdirSync(path.join(workers, 'otto', 'Files', 'moonbeam-invoices'), { recursive: true });
+  const was = process.env.AGENT_WORKFORCE_SCAN_ROOTS;
+  process.env.AGENT_WORKFORCE_SCAN_ROOTS = [CODE, workers].join(path.delimiter);
+  t.after(() => { process.env.AGENT_WORKFORCE_SCAN_ROOTS = was; });
+  assert.doesNotMatch((await ask('moonbeam', { 'x-kosmos-agent-token': tok.mara })).text, /moonbeam-invoices/, 'another agent\'s Files folder was told');
+  assert.match((await ask('moonbeam', { 'x-kosmos-board-token': BOARD })).text, /moonbeam-invoices/, 'CONTROL: the board token is told it');
 });
 
 test('kosmos#9761: nobody, another site and a remote session are refused and told nothing', async (t) => {
