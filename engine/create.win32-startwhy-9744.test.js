@@ -101,17 +101,26 @@ const ARMS = [
      sentence a person reads does not carry the path. */
   { label: 'writing the anchor, with a path in the reason',
     anchor: { ok: false, because: 'we could not copy the engine (EACCES: permission denied, open \'C:\\Users\\pat\\AppData\\x.js\')' },
-    act: 'registering its startup job', path: 'C:\\Users\\pat', shown: /we could not copy the engine \(EACCES: permission denied, open '<path>\)/,
+    act: 'registering its startup job', path: 'C:\\Users\\pat', shown: /we could not copy the engine \(EACCES: permission denied, open '<path>$/,
     at: /registering its startup job: we could not copy the engine \(EACCES: permission denied, open 'C:\\Users\\pat\\AppData\\x\.js'\)/ },
   /* An unquoted path with a space in the person's name, and a UNC path: cut whole, not at the first space. */
   { label: 'an unquoted path with a space in it',
     anchor: { ok: false, because: 'we could not copy the engine (EPERM: C:\\Users\\Pat Smith\\AppData\\x.js)' },
-    act: 'registering its startup job', path: 'Smith', shown: /we could not copy the engine \(EPERM: <path>\)/,
+    act: 'registering its startup job', path: 'Smith', shown: /we could not copy the engine \(EPERM: <path>$/,
     at: /registering its startup job: we could not copy the engine \(EPERM: C:\\Users\\Pat Smith\\AppData\\x\.js\)/ },
   { label: 'a UNC path',
     anchor: { ok: false, because: 'we could not copy the engine (ENOENT: \\\\srv\\share\\pat\\x.js)' },
-    act: 'registering its startup job', path: 'srv', shown: /we could not copy the engine \(ENOENT: <path>\)/,
+    act: 'registering its startup job', path: 'srv', shown: /we could not copy the engine \(ENOENT: <path>$/,
     at: /registering its startup job: we could not copy the engine \(ENOENT: \\\\srv\\share\\pat\\x\.js\)/ },
+  /* Brackets inside a path ("Program Files (x86)") and a rooted path with no drive: no character ends a path. */
+  { label: 'a path with brackets in it',
+    anchor: { ok: false, because: 'we could not copy the engine (EPERM: C:\\Program Files (x86)\\Pat\\x.js)' },
+    act: 'registering its startup job', path: 'Pat', shown: /we could not copy the engine \(EPERM: <path>$/,
+    at: /registering its startup job: we could not copy the engine \(EPERM: C:\\Program Files \(x86\)\\Pat\\x\.js\)/ },
+  { label: 'a rooted path with no drive',
+    anchor: { ok: false, because: 'we could not copy the engine (ENOENT \\Users\\jane\\x.js)' },
+    act: 'registering its startup job', path: 'jane', shown: /we could not copy the engine \(ENOENT <path>$/,
+    at: /registering its startup job: we could not copy the engine \(ENOENT \\Users\\jane\\x\.js\)/ },
 ];
 
 for (const arm of ARMS) {
@@ -133,8 +142,8 @@ for (const arm of ARMS) {
     assert.ok(String(r.because).includes('(' + arm.act + ' did not work)'), 'the sentence names the act: ' + r.because);
     assert.doesNotMatch(String(r.because), arm.at, 'the sentence does not carry the raw reason');
     if (arm.path) assert.ok(!String(r.because).includes(arm.path), 'and no path reaches the sentence');
-    if (arm.path) assert.ok(String(born.startBecause).includes(arm.path), 'created.jsonl, on this computer, keeps the line as given');
     assert.ok(born, 'CONTROL: the attempt has its created.jsonl line');
+    if (arm.path) assert.ok(String(born.startBecause).includes(arm.path), 'created.jsonl, on this computer, keeps the line as given');
     assert.match(String(born.startBecause || ''), arm.at, 'created.jsonl carries it');
     const line = said.find((l) => l.startsWith('[create] ' + name + ': could not start it ('));
     assert.ok(line, 'board.log has a line for the failed start: ' + JSON.stringify(said));
@@ -191,7 +200,7 @@ test('kosmos#9744 a Windows start that THROWS still says why', () => {
   assert.equal(step && step.because, 'starting it: the clock stopped', 'the step carries the thrown reason');
   assert.equal(born && born.startBecause, 'starting it: the clock stopped', 'created.jsonl carries it');
   assert.ok(said.some((l) => l.includes('could not start it (starting it: the clock stopped)')), 'board.log carries it');
-  assert.ok(String(r.because).includes('(starting it did not work)'), 'the sentence names the act: ' + r.because);
+  assert.match(String(r.because), /^we set it up but could not start it, so /, 'no act to name, so the sentence adds none: ' + r.because);
   assert.ok(calls.some((a) => a[0] === '/Create'), 'CONTROL: the job was registered before the throw');
   assert.ok(calls.some((a) => a[0] === '/Delete'), 'and the rollback removed it');
 });

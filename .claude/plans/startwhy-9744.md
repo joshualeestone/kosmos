@@ -21,14 +21,15 @@ step dropped it. So a create came back "partial" with no cause in the API respon
     createAgent then removes it from the response;
   - writes one stderr line, `[create] <name>: could not start it (<reason as given>); ...`, which is board.log.
     This line is new on Linux and the Mac too.
-- The sentence a person reads: on Windows it names only the act ("(registering its startup job did not work)"). On
+- The sentence a person reads: on Windows it names only the act ("(registering its startup job did not work)"). A start that threw has no act to name, so its sentence adds nothing. On
   the Mac it is as it was. On Linux it carries systemd's reason as before, now with paths replaced like startBecause,
   since the same response carries both.
-- `withoutPaths` cuts from anything that starts a path (a drive, \\server, / or ~/ not inside a word, file:) to the
-  next bracket or the end of the line, whatever quotes it holds: a path can hold a space, a quote or an apostrophe,
-  and a reason cut to 200 characters can lose its closing quote. Cutting too much is the safe way to be wrong.
-  A path with no root (a relative `Users\jane\...`) is not recognised and is out of scope: the reasons these acts
-  produce name absolute paths.
+- `withoutPaths`: from anything that starts a path (a drive, a backslash, / or ~/ not inside a word, file:) the rest
+  of the line becomes <path>. Decided after three review rounds each found a path shape that a narrower cut leaked
+  (a space, an unclosed quote, a bracket as in "Program Files (x86)"): no character reliably ends a path, and the
+  reason is one line, so what goes is only what follows the path. It also cuts ordinary "/switch" text such as
+  "SCHTASKS /?"; created.jsonl and board.log keep the whole line. A path with no root at all (`Users\jane\...`)
+  is not recognised; the reasons these acts produce name rooted paths.
 - A throw inside win32StartViaJob after the job was registered is undone by rollBack({ unload: true }), whose win32
   arm ends and removes the job (create.js rollBack).
 
