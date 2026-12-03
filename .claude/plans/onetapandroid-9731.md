@@ -21,19 +21,9 @@ shows a code, it is 482913." Every other sign-in keeps the large code and the wo
 - What the step says is one tested function, `NativeSignIn.allowWords`; the screen only draws it. The small code
   line is 14sp in the secondary ink (as "Waiting for your computer" beside it), and TalkBack hears the same
   sentence with the digits one by one.
-- A "no" answered with a fresh Allow keeps the code words, even after a texted code. The iPhone branch
-  (onetapphone-9731) says "Press Allow" there. Android's is the safer of the two; the iPhone branch is to be brought
-  to it before its own pull request.
-
-## Files
-- `android/app/src/main/java/io/kosmos/app/signin/NativeSignIn.kt`: the rule and the two strings.
-- `android/app/src/main/java/io/kosmos/app/signin/NativeSignInScreen.kt`: the Allow step's two forms.
-- `android/app/src/test/java/io/kosmos/app/NativeSignInTest.kt`: the rule and the strings.
-
-## Base
-The Android shell branch `android-shell-8046`, not main: the native sign-in this changes lives only there. Rebased
-2026-12-03 onto the shell after signin-8046 (#9781) merged into it; the files were byte for byte the same before
-and after the rebase.
+- A "no" answered with a fresh Allow keeps the code words, even after a texted code. Checked against the iPhone
+  branch (onetapphone-9731): there that case is its own "said no" step, which never draws the one-tap words (its
+  flag is read only by the Allow step, and every new session clears it), so the two phones agree.
 
 ## Not covered here
 - The two forms are tested as words (`allowWords`), not as drawn pixels: the Android app has no on-device test
