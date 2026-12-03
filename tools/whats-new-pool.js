@@ -296,7 +296,9 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
   if (showed === 'rejected') return { ok: false, because: rejectedWords('prod', served) };
   if (showed === 'unknown') {
     return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), but this checkout cannot read that commit\'s What\'s New exactly'
-      + ' (not fetched, or a partial clone): git fetch, then build again. If that commit was never pushed, push it from the machine that cut ' + served.version + ' first' };
+      + ' (not fetched, or a partial clone): git fetch, then build again. If that commit was never pushed, push it from the machine that cut ' + served.version + ' first.'
+      + ' ONLY if that build cannot be read at all: if it showed no What\'s New, node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none;'
+      + ' if it did, set its lines that are not Windows-only shown by hand and set "lastProd": "' + served.version + '"' };
   }
   // Review 5: showedAt has just read this file and passed it, so only a git read failing in between lands here.
   if (!obj && showed === 'something') return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), and a git read of its What\'s New there failed just now: build again' };
@@ -466,7 +468,7 @@ function prodCheck(pool, env = process.env, root = ROOT) {
   }
   process.stderr.write('prod serves ' + served.version + ' but the pool records ' + (pool.lastProd || 'no prod release') + ': its highlights are not'
     + ' recorded as shown, so this What\'s New may show them again. Run node tools/whats-new-pool.js build <version> and commit'
-    + ' release/whats-new-pool.json and web/whats-new.json to main, then cut again (kosmos#9779: if ' + served.version + ' showed no What\'s New and is the next version, git fetch first: this checkout may lack its commit)\n');
+    + ' release/whats-new-pool.json and web/whats-new.json to main, then cut again (kosmos#9779: if ' + served.version + ' showed no What\'s New and is the next version, this checkout may lack its commit: git fetch, or push it from the machine that cut it)\n');
   return 3;
 }
 
