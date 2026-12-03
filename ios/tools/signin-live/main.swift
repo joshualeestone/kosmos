@@ -36,26 +36,40 @@ func post(_ path: String, _ body: [String: Any]) async -> (Int, Any?) {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     guard let sent = try? JSONSerialization.data(withJSONObject: body) else { fail("the request to \(path) could not be written") }
     request.httpBody = sent
-    guard let (data, response) = try? await http.data(for: request), let answer = response as? HTTPURLResponse else { fail("no answer from \(path): the server could not be reached, or it sent a redirect (which the app also refuses)") }
+    guard let (data, response) = try? await http.data(for: request), let answer = response as? HTTPURLResponse else { fail("no answer from \(path): the server could not be reached from this Mac (not the app's failure)") }
     return (answer.statusCode, try? JSONSerialization.jsonObject(with: data))
 }
 
 // The fetcher has its own time limit; this one is for a fetcher that hangs past it. 124 is "stopped here".
+// Its answer goes to a file in the run's own folder, not a pipe: a pipe stays open while any program the fetcher
+// started still runs, so reading it could wait past the limit. The file is removed as soon as it is read.
 func run(_ cmd: String, _ args: [String], limit: TimeInterval) -> (Int32, String) {
+    let path = env("SIGNIN_LIVE_WORK") + "/fetched"
+    guard FileManager.default.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600]),
+          let out = FileHandle(forWritingAtPath: path) else { return (127, "") }
+    defer { try? FileManager.default.removeItem(atPath: path) }
     let p = Process(); p.executableURL = URL(fileURLWithPath: cmd); p.arguments = args
-    let out = Pipe(); p.standardOutput = out; p.standardError = FileHandle.nullDevice
+    p.standardOutput = out; p.standardError = FileHandle.nullDevice
+    // The fetcher can print where the email landed after the code when this is set; the code alone is wanted here.
+    var environment = ProcessInfo.processInfo.environment; environment["KOSMOS_SIGNIN_PLACEMENT"] = nil; p.environment = environment
     do { try p.run() } catch { return (127, "") }
-    var stopped = false
-    let watchdog = DispatchWorkItem { stopped = true; p.terminate() }
+    let watchdog = DispatchWorkItem {
+        p.terminate()
+        Thread.sleep(forTimeInterval: 3)
+        if p.isRunning { kill(p.processIdentifier, SIGKILL) }   // a fetcher that ignores TERM
+    }
     DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: watchdog)
-    let data = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit(); watchdog.cancel()
-    return (stopped ? 124 : p.terminationStatus, String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+    p.waitUntilExit(); watchdog.cancel(); try? out.close()
+    // Stopped by a signal is this limit's doing (or someone's kill): never read as a code.
+    if p.terminationReason == .uncaughtSignal { return (124, "") }
+    let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+    return (p.terminationStatus, text.trimmingCharacters(in: .whitespacesAndNewlines))
 }
 
 // RFC 6238, SHA1, 6 digits, 30 s: the standard Kosmos+ authenticator. The secret is read from a 0600 file.
 func base32(_ s: String) -> Data? {
     let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"); var bits = 0, value = 0; var out = Data()
-    for ch in s.uppercased() where ch != "=" {
+    for ch in s.uppercased() where ch != "=" && !ch.isWhitespace {   // a secret filed in groups of four reads too
         guard let i = alphabet.firstIndex(of: ch) else { return nil }
         value = (value << 5) | i; bits += 5
         if bits >= 8 { out.append(UInt8((value >> (bits - 8)) & 0xff)); bits -= 8 }
@@ -83,7 +97,14 @@ step("   start answered \(s1); a code is on its way")
 
 // Read with the app's own SignIn.code, as a person's typing is.
 let (rc, fetched) = run(codeCmd, ["code", email, anchor, "180"], limit: 200)
-guard rc == 0 else { fail("the emailed code did not arrive within 3 minutes (fetcher exit \(rc)); this is the fetcher or the email, not the app") }
+guard rc == 0 else {
+    switch rc {
+    case 2: fail("the code fetcher refused what it was asked (exit 2: an address it does not list, or its own setup); not the app's failure")
+    case 127: fail("the code fetcher could not be run (\(codeCmd)); not the app's failure")
+    case 124: fail("the code fetcher was stopped after 200 s without an answer; this is the fetcher or the email, not the app")
+    default: fail("the emailed code did not arrive in time (fetcher exit \(rc)); this is the fetcher or the email, not the app")
+    }
+}
 guard let code = SignIn.code(fetched) else { fail("the fetcher answered, but not with six digits; this is the fetcher, not the app") }
 step("2. the emailed code arrived (6 digits, not shown)")
 
@@ -103,6 +124,9 @@ func say(_ a: SignIn.Answer) -> String {
     }
 }
 step("   verify answered \(s2): the app reads it as: \(say(answer))")
+if case .refused(_, let proof) = answer, !proof {
+    fail("the emailed code was refused. The fetcher can hand over an older code when the new one is late, so run this again after a minute before reading it as the app's")
+}
 
 var secondAsked = false
 if case .second(let kind, let challenge, _) = answer {
@@ -130,8 +154,10 @@ if case .second(let kind, let challenge, _) = answer {
     if case .refused = answer {
         fail("the authenticator's code was refused. A code is good once: one used by another run in the same 30 s is refused, so run this again after a minute before reading it as the app's")
     }
-} else if !otpFile.isEmpty, case .signedIn = answer {
-    step("   note: this account has an authenticator filed, and the server did not ask for it")
+} else if case .signedIn = answer {
+    // Every run signs with a new device key, so no device is trusted, and the account has an authenticator (the script
+    // requires one): a sign-in that skipped it is the failure this check exists to catch.
+    fail("signed in without the authenticator being asked for, on an account that has one")
 }
 
 guard case .signedIn(let session) = answer else { fail("the conversation did not end signed in: \(say(answer))") }
@@ -149,16 +175,21 @@ var allowWords = "unknown"
 if case .status(let d, _, let has) = allow { allowWords = "device \(d.rawValue), a computer connected: \(has)" } else if case .ended = allow { allowWords = "ended" }
 step("   the account is the one that signed in; the app reads the Allow as: \(allowWords)")
 
-// Control: the same question with a token of the same shape that is not the session (its first character changed) must
-// be refused, so the answer above means something.
-// The FIRST character is the one changed: in base64 the last can carry bits a lenient decoder ignores.
-let first = session.token.first!
-let wrong = (first == "A" ? "B" : "A") + String(session.token.dropFirst())
-guard wrong != session.token else { fail("control: could not make a different token") }
+// Control: the same question with the session's own token, one character changed in the middle of its last part (its
+// signature, in today's prefix.payload.signature form), must be refused. The prefix and the shape are kept, so it is
+// the check of the token itself that refuses it, not a reader that never got that far.
+var parts = session.token.components(separatedBy: ".")
+var lastPart = Array(parts[parts.count - 1])
+guard lastPart.count >= 3 else { fail("control: the token's last part is too short to change") }
+let at = lastPart.count / 2
+lastPart[at] = lastPart[at] == "A" ? "B" : "A"
+parts[parts.count - 1] = String(lastPart)
+let wrong = parts.joined(separator: ".")
+guard wrong != session.token, wrong.count == session.token.count else { fail("control: could not make a different token") }
 var bad = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))
 bad.setValue("Bearer " + wrong, forHTTPHeaderField: "Authorization")
 guard let (_, r2) = try? await http.data(for: bad), let badGot = r2 as? HTTPURLResponse else { fail("no answer to the control") }
 guard SignIn.allowRead(status: badGot.statusCode, json: nil) == .ended else { fail("control: a token one character off was not refused as the app expects (status \(badGot.statusCode))") }
 step("   control: a token one character off is refused (\(badGot.statusCode))")
 
-print("PASS  signin-live: start, emailed code, verify, the second step\(secondAsked ? "" : " (NOT asked for)") and a working session (\(allowWords)), against \(origin.host ?? "?")")
+print("PASS  signin-live: start, emailed code, verify, the second step and a working session (\(allowWords)), against \(origin.host ?? "?")")
