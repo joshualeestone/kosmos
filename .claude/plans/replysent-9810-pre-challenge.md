@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: replysent-9810
-diff_hash: c28526ca34fba2eda5b9a478de8d872e7bdf07c79f3316fe100dedadfe864198
+diff_hash: 9421a89a880e60995e40e8c9219e3db1e37d568b3a25fb3474a1264a1238e2fd
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-03T18:42:45Z
@@ -125,3 +125,9 @@ NO CHANGE:
 ### Rebase
 Rebased onto main 680a33a32f on 2026-12-03 with no conflicts. The added and removed lines are byte-identical to the reviewed
 diff (compared with the +/- lines only); only context and offsets moved, so diff_hash is recomputed and no review is repeated.
+
+### Added after review (CI)
+CI node 1/3 on b6fbd05135 failed fixture-discipline's "no test builds an agent card or a roster row by hand" at
+engine/firstreply-later-9810.test.js:263 (`{ ...real, sessionName: 'broken-card' }`). The card is a real one from
+rosterOf, renamed; the name is now set by assignment. One test line changed, no product code; the failing CI run is the
+control (the old line trips the guard), fixture-discipline and the 9810 test pass locally (40 of 40). diff_hash recomputed.
