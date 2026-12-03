@@ -45,7 +45,9 @@ beats `left: 0; right: 0`, so the list shrinks to its content and centres.
 
 ## Proof
 
-- **Before and after, at 520px:** list x 196 to 324 before, 391 to 496 after. The button is x 454 to 498.
+- **Before and after, at 520px:** list x 196 to 324 before, 391 to 496 after. The button is x 454 to 498. The widths
+  differ (128px on the seeded board, with nav badges, against 105px over file:// with none); the fix does not size the
+  list, it keeps its own width.
 - **Control by hand:** the new check run against origin/main's web/index.html exits 1 with 32 problems (both edge
   rules at each width, theme and engine). On the branch it exits 0, with WebKit measuring the same as Chromium.
 - **Fallback, measured:** with justify-self forced to normal, `left: auto` alone keeps the list at x 391 to 496 at
