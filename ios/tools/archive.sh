@@ -147,7 +147,7 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
   : "${ASC_ISSUER_ID:?ASC_KEY_PATH is set, so ASC_ISSUER_ID must be too}"
   [ -f "$ASC_KEY_PATH" ] || { echo "archive.sh: no key file at ASC_KEY_PATH=$ASC_KEY_PATH" >&2; exit 2; }
   # The id becomes part of a file name below: an App Store Connect key id is letters and digits only.
-  [[ "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "archive.sh: ASC_KEY_ID must be letters and digits only (an App Store Connect key id)" >&2; exit 2; }
+  [ -n "$ASC_KEY_ID" ] && [ -z "$(printf '%s' "$ASC_KEY_ID" | LC_ALL=C tr -d 'A-Za-z0-9')" ] || { echo "archive.sh: ASC_KEY_ID must be letters and digits only (an App Store Connect key id)" >&2; exit 2; }
   # altool finds the key by name (AuthKey_<id>.p8) in API_PRIVATE_KEYS_DIR. A key under another name (the secrets
   # map's) gets a link with that name in a fresh private folder (mktemp -d makes it mode 700), removed on exit.
   if [ "$(basename "$ASC_KEY_PATH")" != "AuthKey_$ASC_KEY_ID.p8" ]; then
