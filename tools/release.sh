@@ -1319,8 +1319,11 @@ if [ "$_suite_exit" -ne 0 ]; then
   # kosmos#9785: the failing files, from the failures report the suite already writes, so the cut log names them.
   _suite_failed="$(kosmos_failures_report_read "$_suite_log" "$REPO")" || true
   case "$_suite_failed" in
+    "ok 0"|"ok 0"$'\n'*)
+      # Node was green: the red is in a later stage (a shell test, the page gate inside the suite) or a leak guard.
+      echo "no node test file failed: the red is in a later stage of the suite or a leak guard (leak guards: $(kosmos_red_gates_read "$_suite_log")); see the full output" ;;
     "ok "*) _suite_first="${_suite_failed%%$'\n'*}"
-            echo "${_suite_first#ok } failing tests, in these files (from the suite's failures report):"
+            echo "${_suite_first#ok } failing tests, in these files (from the suite's failures report; the isolation rerun below decides whether they stop the cut):"
             printf '%s\n' "$_suite_failed" | sed -n '2,$p' | sed 's/^/  FAILED  /' ;;
     *) echo "which test files failed cannot be read: ${_suite_failed#bad }" ;;
   esac
@@ -1418,18 +1421,25 @@ _page_exit=0
 ( cd "$REPO" && env -u AGENT_WORKFORCE_HOME -u KOSMOS_BC_SEED_HOME KOSMOS_IGNORE_MACHINE_CLAIM=1 KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh >"$_page_log" 2>&1 ) || _page_exit=$?   # #1398: the cut owns the box; its page layer is never refused by the claim
 fi
 # #4160: QUARANTINED lines too, so a cut refused for a quarantine says so here.
-grep -E '^PASS |^FAIL |^COULD NOT RUN|^‼️|^QUARANTINED|^quarantined|retried:|all page|every page check' "$_page_log" || true
+# kosmos#9785: and the runner's 🛑 refusals (no Playwright, a drifted pin, an engine that cannot launch), which stop it
+# before any check runs, so a red that is a refusal says so in the cut log.
+grep -E '^PASS |^FAIL |^COULD NOT RUN|^‼️|^🛑|^QUARANTINED|^quarantined|retried:|all page|every page check' "$_page_log" || true
 if [ "$_page_exit" -eq 126 ] || [ "$_page_exit" -eq 127 ]; then echo "the page gate COULD NOT RUN (exit $_page_exit: bash, node or a program it needs is missing or not executable); this is not a red check. Full output: $_page_log"; exit 1; fi
 if [ "$_page_exit" -ne 0 ]; then
   # kosmos#9785: name every failed check here, from the runner's own list, so nobody counts them by searching the full
   # output (which is on this machine only). A red run whose list cannot be read says so, never "none".
-  _page_rc=0; _page_failed="$(kosmos_page_failed_list "$_page_log" 2>/dev/null)" || _page_rc=$?
+  _page_rc=0; _page_failed="$(kosmos_page_failed_list "$_page_log" 2>"$_page_log.why")" || _page_rc=$?
   if [ "$_page_rc" -eq 0 ]; then
     echo "the page checks are red (exit $_page_exit): $(printf '%s\n' "$_page_failed" | grep -c .) failed, from the runner's FAILED-LIST:"
     printf '%s\n' "$_page_failed" | sed 's/^/  FAILED  /'
   else
-    echo "the page checks are red (exit $_page_exit), and WHICH checks failed cannot be read: the runner printed no FAILED-LIST line (cut short, or its summary changed). Do not count failures from the full output by a phrase."
+    # The reader's own reason, not a guessed cause: a refusal to start, a run cut short and a changed summary all
+    # land here, and the 🛑 lines above say which. Exit 1 (its last summary is a pass) on a red exit lands here too.
+    _page_why="$(cat "$_page_log.why" 2>/dev/null)"
+    [ "$_page_rc" -eq 1 ] && _page_why="page-failed-list: the runner's last summary says every check passed, yet it exited $_page_exit"
+    echo "the page checks are red (exit $_page_exit), and WHICH checks failed cannot be read (${_page_why#page-failed-list: }). Any 🛑 lines above say why the runner stopped; do not count failures from the full output by a phrase."
   fi
+  rm -f "$_page_log.why"
   echo "full output: $_page_log"
   exit 1
 fi

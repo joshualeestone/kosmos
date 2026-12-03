@@ -15,33 +15,45 @@
 #   . tools/lib/page-failed-list.sh; kosmos_page_failed_list <browser-checks output>
 #   bash tools/lib/page-failed-list.sh <browser-checks output>
 # Exit 0: the failed checks, one per line on stdout.
-# Exit 1: the output says every check that ran passed; nothing on stdout.
+# Exit 1: the runner's last summary says every check that ran passed; nothing on stdout.
 # Exit 2: the list cannot be read (no FAILED-LIST line, an empty one, or no such file); the reason on stderr and
 #         nothing on stdout. A red run with no list is "cannot read", never zero failures: a run killed before its
 #         summary, or a runner whose summary changed, must not read as a short list.
 kosmos_page_failed_list() {
-  local log="${1:-}" line="" list="" entry n=0
+  local log="${1:-}" line="" last="" list="" entry n=0 entries=()
   if [ -z "$log" ] || [ ! -r "$log" ]; then
     echo "page-failed-list: cannot read the failed list: no readable output file was given" >&2
     return 2
   fi
-  # The LAST such line: a log that holds two runs reports the later one.
+  # The runner's LAST summary line decides, whichever kind it is: a log holding two runs reports the later one, and
+  # a killed run after a green one has no summary of its own, so the green one cannot speak for it (see below).
   while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
     case "$line" in
-      FAILED-LIST:*) list="${line#FAILED-LIST:}"; n=1 ;;
+      FAILED-LIST:*) last=list; list="${line#FAILED-LIST:}" ;;
+      "all page checks passed"|"every page check that ran passed"*) last=green ;;
+      # A check's result comes before its run's summary, so one seen after a summary is a newer run's, and that run
+      # has no answer until its own summary arrives.
+      "PASS "*|"FAIL "*|"COULD NOT RUN"*) last=checks ;;
+      "ran:"*) last=ran ;;   # the start of a run's summary block: what follows it is that run's answer
     esac
   done < "$log"
-  if [ "$n" -eq 0 ]; then
-    if grep -qE '^(all page checks passed|every page check that ran passed)' "$log"; then
-      return 1
-    fi
-    echo "page-failed-list: cannot read the failed list: the output has no FAILED-LIST line (a run cut short, or a summary in another form)" >&2
-    return 2
-  fi
-  n=0
-  local IFS='|'
-  # shellcheck disable=SC2086 # split on | only, by design
-  for entry in $list; do
+  case "$last" in
+    green) return 1 ;;
+    list) ;;
+    ran)
+      echo "page-failed-list: cannot read the failed list: the last run printed its summary but no FAILED-LIST line and no passing line" >&2
+      return 2 ;;
+    checks)
+      echo "page-failed-list: cannot read the failed list: the last run printed check results but no summary (it was cut short)" >&2
+      return 2 ;;
+    *)
+      echo "page-failed-list: cannot read the failed list: the runner printed no summary (it refused to start, was cut short, or its summary changed); its own lines in the output say which" >&2
+      return 2 ;;
+  esac
+  # read -a splits on | only, with no glob expansion: an entry holding * ? or [ is printed as written.
+  IFS='|' read -r -a entries <<< "$list"
+  for entry in ${entries[@]+"${entries[@]}"}; do
     entry="${entry#"${entry%%[![:space:]]*}"}"
     entry="${entry%"${entry##*[![:space:]]}"}"
     [ -n "$entry" ] || continue
