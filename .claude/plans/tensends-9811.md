@@ -8,7 +8,7 @@ null frame: nothing could be read for the message at that instant. It is not a p
 ## What I read (not run: no simulator boots while Josh is at the computer)
 - The sample send (`BoardClient`, KOSMOS_SAMPLE_SEND_SLOW=1): the post answers after 1 s, the Mac's own row reaches
   the thread 0.5 s later. The read right after the send comes before that row exists, so the swap is made by the
-  chat's reading loop, which turns every 5 s: anywhere from about 1.5 s to 6 s after the tap (review 1 traced
+  chat's reading loop, which turns every 5 s: anywhere from about 1.5 s to 6.5 s after the tap (review 1 traced
   this; my first reading had it wrong). The two rows have different ids (a UUID, and "sample-" plus a UUID), so the
   list takes one row out and puts another in.
 - The test sleeps 2 s after each send and then reads the frame ONCE, "with no grace". The swap can fall on that
@@ -22,7 +22,7 @@ before. Nothing to read for the whole 1 s fails: gone from the list, or a blank 
 showed and what this test exists for. A failed reading keeps XCTest's own error in its words.
 
 ## Found and not changed here
-Because the swap comes up to 6 s after the tap, the settled read at 2 s often runs BEFORE the swap, so "still on
+Because the swap comes up to 6.5 s after the tap, the settled read at 2 s often runs BEFORE the swap, so "still on
 screen once the send has settled" is often not measured, and the swap can land during the next send's typing where
 nothing checks the earlier message. Making the test wait for the pending row to go first would fix that; it needs a
 simulator to get right, so it is on the card, not in this change.
@@ -46,4 +46,8 @@ on the instant. A message that leaves and stays away still fails.
 That the null frame is the row swap, a moment, and not a blank lasting longer than 1 s. I could not
 run it. If it is a real blank, this test now says so in its own words ("nothing could be read for 1 s") in place
 of the old misleading "left the screen", and the card stays open for the list.
+A second way to be wrong (review 5): the wait stops at the first frame it can read and judges that one. If a row
+just put in reports a frame at a provisional place before its final layout, the test fails at once as off screen.
+Every failure seen was the null frame, never a readable off-screen one, so this is a guess; if the flake comes back
+with a readable frame, this is why.
 The card closes only after the test has stayed green across the iPhone runs that follow, not on the merge.

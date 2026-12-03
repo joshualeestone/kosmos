@@ -50,7 +50,8 @@ final class TenSendsUITests: XCTestCase {
     /// here is whether the message is drawn where the person looks: a real, non-empty frame inside the list's visible band
     /// and above the message box. A blank (no row, or a row with no size) fails both halves.
     /// The row can exist a moment before it has a frame (inserted, not yet laid out). Allow that moment, no more: a
-    /// message still not drawn after 3 s fails. The settled check 2 s later reads it again (onScreenOnceDrawn).
+    /// message still not drawn after 3 s fails. (kosmos#9811: a row taken out in the middle of a reading is now a failed
+    /// reading, taken again inside those 3 s; it used to end the test in XCTest's own words.) The settled check 2 s later reads it again (onScreenOnceDrawn).
     private func onScreenWithin(_ seconds: TimeInterval, _ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
         let deadline = Date().addingTimeInterval(seconds)
         let first = onScreen(el, list, box)
@@ -72,7 +73,8 @@ final class TenSendsUITests: XCTestCase {
     /// so it can fall on this read on any Mac. A reading that gives no frame says nothing about where the message is,
     /// so it is taken again, for at most `seconds`: a null or empty frame, no matching row at that instant, or XCTest
     /// failing to read the app. A frame that CAN be read and is off screen fails at once, with no grace. A message with
-    /// nothing to read for the whole wait fails too: gone from the list, or a blank that stays (what build 78 showed).
+    /// nothing to read for the whole wait fails too: a blank that stays (what build 78 showed), or a message gone from
+    /// the list, which is also how one scrolled far off screen reads (its row is no longer there to find).
     /// What this gives up, knowingly (reviews 1 and 4 pulled opposite ways): a message that vanishes and is back, on
     /// screen, inside that one second now passes. The single read before caught that only if it fell on that instant.
     private func onScreenOnceDrawn(_ seconds: TimeInterval, _ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
@@ -97,7 +99,7 @@ final class TenSendsUITests: XCTestCase {
         // out between them makes `frame` fail the test in XCTest's own words. The error is kept in the words (review
         // 3), so "no matches" (the message is not in the list) can be told from XCTest failing to read the app.
         let f: CGRect
-        do { f = try el.snapshot().frame } catch { return (false, false, "gone: \(error.localizedDescription)") }
+        do { f = try el.snapshot().frame } catch { return (false, false, "no reading: \(error.localizedDescription)") }
         let band = list.frame
         let drawn = !f.isNull && !f.isInfinite && f.width > 1 && f.height > 1
         let bottom = min(band.maxY, box.frame.minY)
