@@ -4317,18 +4317,23 @@ test('kosmos#9765: a remove whose check fails keeps the owner\'s post held, neve
   assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), [], 'an owner\'s post went under the old key when the check after the remove failed');
 });
 
-test('kosmos#9765: removing someone who never held the key holds nothing, and a remove with no edge named holds nothing', async (t) => {
+test('kosmos#9765: removing someone not pinned holds nothing back, and a hello that pins them later is held for', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
   const id = 'proj-9765-never';
   const { h, seat, room } = await pinnedRoom(id, 'nv', 1);
   const k0 = fedseal.roomState(id).keys[0];
   h.gate = new Promise(() => {});   // the check stays out for the whole test
-  fedseats.afterRemove(id, 'edge-never-pinned');
-  fedseats.afterRemove(id);
+  fedseats.afterRemove(id, 'edge-late');
   await settle();
   const from = lines(seat).length;
   assert.strictEqual(ownerPost(id, 'nobody removed holds the key'), true);
   assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), ['nobody removed holds the key']);
+  // A hello already in flight at the remove (its edges answer asked before the revoke) pins them a moment later.
+  const st = fedseal.roomState(id);
+  fedseal.setRoomState(id, Object.assign({}, st, { peers: Object.assign({}, st.peers, { [fedseal.newKeyPair().pub]: { edge: 'edge-late', invite: 'inv-late' } }) }));
+  const after = lines(seat).length;
+  assert.strictEqual(ownerPost(id, 'after the late pin'), false, 'a removed member pinned after the remove was not held for');
+  assert.deepStrictEqual(openedTexts(seat, after, { 0: k0 }, room), [], 'a post went under the key the late-pinned removed member was sent');
 });
 
 test('kosmos#9765: a rotation for someone else, while the removed member is still pinned, does not release the post', async (t) => {
@@ -4390,5 +4395,18 @@ test('kosmos#9765: a remove made while the rooms record cannot be read still hol
   await settle();
   const from = lines(seat).length;
   assert.strictEqual(ownerPost(id, 'after an unreadable moment'), false, 'a remove made while the record could not be read held nothing');
+  assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), [], 'a post went under the key the removed member holds');
+});
+
+test('kosmos#9765: a remove made while the links record cannot be read still holds the owner\'s posts', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
+  const id = 'proj-9765-nolink';
+  const { seat, room } = await pinnedRoom(id, 'nl', 2);
+  const k0 = fedseal.roomState(id).keys[0];
+  const links = t.mock.method(federation, 'linkFor', () => { throw new Error('EIO'); });
+  assert.strictEqual(await fedseats.afterRemove(id, 'edge-inv-nl-0'), false, 'fixture: the remove\'s check was meant to be skipped');
+  links.mock.restore();
+  const from = lines(seat).length;
+  assert.strictEqual(ownerPost(id, 'once the links read again'), false, 'a remove made while the links record could not be read held nothing');
   assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), [], 'a post went under the key the removed member holds');
 });

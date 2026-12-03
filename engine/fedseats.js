@@ -674,13 +674,16 @@ function isRevokedPost(st, member, epoch) {
 /** #5191: this board's own screen removed a member (the coordinator answered the revoke). The room
     is checked now, with an answer asked after the remove, instead of at the next edge check; and
     until a check like that succeeds, no check or shared answer asked before the remove lets a post
-    through (holdForCheck, checkRoom). Resolves true when the room rotated; never rejects. */
+    through (holdForCheck, checkRoom). Resolves true when the room rotated; never rejects. kosmos#9765: with the
+    removed edge given, this board's own posts are held while that member is pinned (keyHeldByRemoved). */
 function afterRemove(projectId, edgeId) {
+  // kosmos#9765: the owner's own posts wait while the removed member (edgeId, the edge the screen removed) is pinned
+  // in the room. Noted before the link is read, so a link record that cannot be read now does not skip it
+  // (noteKeyHold reads the room's own record for whether this is an owner room).
+  if (typeof edgeId === 'string' && edgeId) noteKeyHold(projectId, { edge: edgeId });
   let link = null;
   try { link = linkFor(projectId); } catch { link = null; }
   if (!link || link.role !== 'owner') return Promise.resolve(false);
-  // kosmos#9765: the owner's own posts wait until the removed member no longer holds the room's key.
-  if (typeof edgeId === 'string' && edgeId) noteKeyHold(projectId, { edge: edgeId });
   const s = seats.get(projectId);
   // The remove's moment is kept on the seat until the next remove: once a later check succeeds,
   // checkedBeforeRemove is false again. With no seat there is nowhere to keep it; the check below
@@ -1446,21 +1449,30 @@ function dropKeyHold(projectId, pub) {
   const left = (keyHolds.get(projectId) || []).filter((k) => k.pub !== pub);
   if (left.length) keyHolds.set(projectId, left); else keyHolds.delete(projectId);
 }
-/** kosmos#9765: whether someone this screen removed is still pinned in this owner room, and so is sent every key it
-    moves to: a guest by its edge (pinned only while the coordinator lists it active), a computer by its key and the time of that
-    pin (one let back in later is a new pin, and holds nothing back). Only the pin going ends the hold, not the room
-    moving to a new epoch: a rotation for someone else, from an edge list that still shows them, sends them the new
-    key too. One never pinned holds no key from this room, so nothing waits for them. Holds that ended are forgotten. */
+/** kosmos#9765: whether someone this screen removed is pinned in this owner room right now, and so is sent every key
+    it moves to: a guest by its edge, a computer by its key and the time of that pin (one let back in later is a new
+    pin, and holds nothing back). Only the pin going ends a hold, not the room moving to a new epoch: a rotation for
+    someone else, from an edge list that still shows them, sends them the new key too. A hold whose party is not pinned
+    (yet) holds nothing now, but is kept: a hello already in flight when the remove was made can still pin them a
+    moment later (iteration 5). It is forgotten once its pin has been seen and has gone. */
 function keyHeldByRemoved(projectId, sealed) {
   const holds = keyHolds.get(projectId);
   if (!holds || !holds.length) return false;
   const peers = Object.values(sealed.peers || {});
   const own = sealed.own && typeof sealed.own === 'object' ? sealed.own : {};
-  const left = holds.filter((k) => (typeof k.edge === 'string'
-    ? peers.some((p) => p && p.edge === k.edge)
-    : typeof k.pub === 'string' && Object.prototype.hasOwnProperty.call(own, k.pub) && !!own[k.pub] && own[k.pub].at === k.at));
+  const pinned = (k) => {
+    if (typeof k.edge === 'string') return peers.some((p) => p && p.edge === k.edge);
+    if (typeof k.pub !== 'string' || !Object.prototype.hasOwnProperty.call(own, k.pub) || !own[k.pub]) return false;
+    if (k.at === undefined) k.at = own[k.pub].at;   // noted while the record could not be read: this is that pin
+    return own[k.pub].at === k.at;
+  };
+  let held = false;
+  const left = [];
+  for (const k of holds) {
+    if (pinned(k)) { k.seen = true; held = true; left.push(k); } else if (!k.seen) left.push(k);
+  }
   if (left.length) keyHolds.set(projectId, left); else keyHolds.delete(projectId);
-  return left.length > 0;
+  return held;
 }
 /** #5191: hold a sealed post to an owner whose edges were not checked in the last
     EDGE_FRESH_MS, and ask (once per room per EDGE_FRESH_MS). True when the post was taken.
