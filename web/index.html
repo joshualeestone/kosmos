@@ -33652,7 +33652,10 @@ async function paintAccounts(opts) {
     });
   }
   /* #9809: Use a different account. Two presses, like Remove: the first arms and shows what the second does; the
-     second opens the sign-in step, which signs Antigravity out first. Leaving the button disarms. */
+     second opens the sign-in step, which signs Antigravity out first. Leaving the button disarms.
+     Review 1: the two presses must be two decisions. A double-click, or a key held down, is one gesture, and
+     Antigravity asks nothing once told to sign out, so a second press inside AGY_SWITCH_ARM_MS of the first is
+     ignored (the warning has to have been on screen that long), and so is a repeating key. */
   for (const btn of box.querySelectorAll('[data-agy-switch]')) {
     const REST_LABEL = 'Use a different Google account';
     const say = () => { const row = btn.closest ? btn.closest('[data-agy-row]') : null; return row ? row.querySelector('[data-agy-switch-say]') : null; };
@@ -33663,11 +33666,13 @@ async function paintAccounts(opts) {
       btn.setAttribute('aria-label', on ? 'Sign out and switch? ' + REST_LABEL : REST_LABEL);
       const p = say(); if (p) p.hidden = !on;
     };
+    let armedAt = 0;
     btn.addEventListener('blur', () => { if (!btn.disabled) arm(false); });
-    btn.addEventListener('click', () => {
-      if (btn.dataset.armed !== '1') { arm(true); return; }
+    btn.addEventListener('keydown', (e) => { if (e && e.repeat && (e.key === 'Enter' || e.key === ' ') && e.preventDefault) e.preventDefault(); });
+    btn.addEventListener('click', (e) => {
+      if (btn.dataset.armed !== '1') { arm(true); armedAt = Date.now(); return; }
+      if (Date.now() - armedAt < AGY_SWITCH_ARM_MS || (e && e.detail > 1)) return;   // still armed; the warning stays up
       arm(false);
-      FR_AGY_READY = false;   // the sign-in this page saw is the one being left
       acctGeminiSignInAgain(true).catch(() => {
         const m = document.getElementById('acct-gemini-sub-code');
         const step = document.getElementById('acct-gemini-sub-step');
@@ -39089,6 +39094,7 @@ let ACCT_GEMINI_PRESS = 0;
    appears once the availability read answers, so this waits for it (up to 3 s) rather than racing. */
 /* #9809: `switchAccount` is the row's Use a different account: the same step, but its sign-in signs Antigravity out
    of the account it holds first. The person confirmed that on the row (Antigravity itself asks nothing). */
+const AGY_SWITCH_ARM_MS = 700;   // #9809: how long "Sign out and switch?" must have been showing before a press counts
 async function acctGeminiSignInAgain(switchAccount) {
   openAcctAdd(); acctPick('google');
   const pick = document.getElementById('acct-gemini-pick');
@@ -39113,7 +39119,9 @@ async function acctGeminiSignInAgain(switchAccount) {
   if (!step.hasAttribute('tabindex')) step.setAttribute('tabindex', '-1');
   step.focus();
   ACCT_AGY_SUB.next = 'open';
-  ACCT_AGY_SUB.switching = switchAccount === true;
+  /* Only for a start that will run (review 1): start() returns at once while the driver is busy, and a flag left set
+     then would turn the step's next plain Sign in with Google into a sign-out. */
+  if (!ACCT_AGY_SUB.busy) ACCT_AGY_SUB.switching = switchAccount === true;
   ACCT_AGY_SUB.start();
 }
 /* #3939 slice 3c-2 (review round 12): the ONE delayed "Claude sign-in first" line. It speaks a moment after the
@@ -39347,7 +39355,7 @@ function agySubDriver(pre, onReady) { return {
     this.leave();
   },
   leave() {
-    this.gen += 1; this.busy = false; this.next = 'check'; this.checks = 0; this.switching = false;
+    this.gen += 1; this.busy = false; this.next = 'check'; this.checks = 0; this.switching = false; this.wasSigningOut = false;
     { const spin = this.el('spin'); if (spin) spin.hidden = true; }   // #9796: a step that was left shows no progress
     /* A sign-in nobody is watching any more ends, rather than waiting out its half hour. Not one whose
        window the person has open (round 26): closing this dialog must not cut off the Terminal they are
@@ -39396,6 +39404,12 @@ function agySubDriver(pre, onReady) { return {
       }
       const state = st && st.state;
       this.windowOpen = !!(st && st.shown && !st.showFailed);
+      /* #9809 review 1: the sign-out is over (the board forgot the earlier sign-in when it sent it), so the list behind
+         this dialog is painted again once. A person who stops here must not find a row still saying "Signed in". */
+      if (this.wasSigningOut && state && state !== 'signing-out') {
+        this.wasSigningOut = false;
+        if (typeof paintAccounts === 'function') { try { Promise.resolve(paintAccounts()).catch(() => {}); } catch { /* the list paints on its next read */ } }
+      }
       if (state === 'code') {
         // A code Antigravity did not take comes back here with the reason (#3998 review round 2).
         /* The words: Antigravity's reason for refusing a code, else Kosmos's own refusal of what was
@@ -39434,6 +39448,7 @@ function agySubDriver(pre, onReady) { return {
       } else if (state === 'signing-out') {
         this.rows(false, false);   // #9809: Antigravity is being signed out of the earlier account; nothing to press
         this.say(AGY_SIGNING_OUT_WORDS, '', false, false, true);
+        this.wasSigningOut = true;
       } else if (state === 'checking' || state === 'setup') {
         this.rows(false, false);
         // "checking" is also Kosmos asking Antigravity whether it is signed in (round 9): the code only after one was sent.
@@ -39636,6 +39651,9 @@ function agySubDriver(pre, onReady) { return {
            first. One press, one sign-out: a later Sign in with Google from this step is the plain one. */
         const switching = this.switching; this.switching = false;
         const started = switching ? await this.post('/api/antigravity/signin/switch') : await this.post('/api/antigravity/signin');
+        /* The sign-in this page saw is the one being left, once the board has really started leaving it (review 1:
+           not before, or a press that started nothing would stop first run calling Gemini ready). */
+        if (switching && started && started.ok) { FR_AGY_READY = false; this.leftAccount = true; }
         if (!live()) {
           // Left while it was starting: stop the sign-in this press began, or agy would carry on out of
           // sight (and open Google's page after the person had closed the dialog).

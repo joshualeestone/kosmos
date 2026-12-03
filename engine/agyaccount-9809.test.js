@@ -23,8 +23,11 @@ function sandbox() {
   agyaccount.setHomeForTests(dir);
   return dir;
 }
-const log = (dir, name, text, ageMs) => {
-  const f = path.join(dir, 'log', name);
+/* agy names a log for the second its run STARTED (measured: all 43 logs on the mini read cli-YYYYMMDD_HHMMSS.log).
+   `started` is that stamp's clock part; `ageMs` is when the file was last WRITTEN, which must not decide the order. */
+const logName = (started) => 'cli-20261203_' + started + '.log';
+const log = (dir, started, text, ageMs) => {
+  const f = path.join(dir, 'log', /\./.test(started) ? started : logName(started));
   fs.writeFileSync(f, text);
   const t = new Date(Date.now() - ageMs);
   fs.utimesSync(f, t, t);
@@ -35,7 +38,7 @@ test('#9809: nothing readable is null, never a guess (and never another tool\'s 
   try {
     assert.equal(agyaccount.read(), null, 'CONTROL: an empty agy folder names nobody');
     fs.writeFileSync(path.join(dir, '..', 'google_accounts.json'), JSON.stringify({ active: 'other@example.com' }));
-    log(dir, 'cli-1.log', 'I1203 08:00:00.000000 1 auth.go:157] ChainedAuth: authenticated via keyring (effective: keyring)\n', 1000);
+    log(dir, '080000', 'I1203 08:00:00.000000 1 auth.go:157] ChainedAuth: authenticated via keyring (effective: keyring)\n', 1000);
     assert.equal(agyaccount.read(), null, 'a log with no address line named an account');
   } finally { agyaccount.setHomeForTests(null); }
 });
@@ -48,19 +51,45 @@ test('#9809: a test process with no sandbox reads nothing (never the person\'s o
 test('#9809: the newest log that names an address answers; older logs do not outvote it', () => {
   const dir = sandbox();
   try {
-    log(dir, 'cli-old.log', LOG('first@example.com'), 60000);
+    log(dir, '080000', LOG('first@example.com'), 60000);
     assert.deepEqual(agyaccount.read(), { email: 'first@example.com', source: 'log' });
-    log(dir, 'cli-new.log', LOG('second@example.com'), 1000);
+    log(dir, '090000', LOG('second@example.com'), 1000);
     assert.equal(agyaccount.read().email, 'second@example.com', 'an older log outvoted the newest');
     // A newer run that wrote no address line (a help run) does not hide the account.
-    log(dir, 'cli-newest.log', 'no sign-in lines here\n', 10);
+    log(dir, '100000', 'no sign-in lines here\n', 10);
     assert.equal(agyaccount.read().email, 'second@example.com');
-    // A file that is not one of agy's logs is not read.
+    // A file that is not one of agy's logs is not read, whatever it is called.
     log(dir, 'notes.txt', LOG('stray@example.com'), 1);
+    log(dir, 'cli-zzz.log', LOG('stray@example.com'), 1);
     assert.equal(agyaccount.read().email, 'second@example.com');
     // Only the newest few are looked at: an address further back than that is not shown.
-    for (let i = 0; i < agyaccount.LOGS_READ; i++) log(dir, 'cli-quiet-' + i + '.log', 'quiet\n', 5 - i);
+    for (let i = 0; i < agyaccount.LOGS_READ; i++) log(dir, '11000' + i, 'quiet\n', 5 - i);
     assert.equal(agyaccount.read(), null, 'an address from further back than the newest logs was shown');
+  } finally { agyaccount.setHomeForTests(null); }
+});
+
+test('#9809 review 1: logs are ordered by when the run STARTED, not by when the file was last written', () => {
+  const dir = sandbox();
+  try {
+    // The run that began as the earlier account is still writing (written 1 s ago); the newer run was written a minute ago.
+    log(dir, '080000', LOG('left@example.com'), 1000);
+    log(dir, '090000', LOG('now@example.com'), 60000);
+    assert.equal(agyaccount.read().email, 'now@example.com', 'a still-writing older run named the account just left');
+    assert.equal(agyaccount.newestRunSignedIn(), true);
+    log(dir, '100000', 'no sign-in lines here\n', 120000);
+    assert.equal(agyaccount.newestRunSignedIn(), false, 'the newest-started run did not sign in, and an older one answered');
+  } finally { agyaccount.setHomeForTests(null); }
+});
+
+test('#9809 review 1: a long run that signs in a second time names the LATER address, from the end of its log', () => {
+  const dir = sandbox();
+  try {
+    const filler = 'I1203 09:00:00.000000 1 x.go:1] working\n'.repeat(4000);   // well past the first stretch read
+    assert.ok(Buffer.byteLength(filler) > 2 * 64 * 1024, 'CONTROL: the filler is longer than both stretches');
+    log(dir, '090000', LOG('left@example.com') + filler + LOG('now@example.com'), 1000);
+    assert.equal(agyaccount.read().email, 'now@example.com', 'the hidden sign-in\'s own run still named the account it left');
+    log(dir, '090000', LOG('left@example.com') + filler, 1000);
+    assert.equal(agyaccount.read().email, 'left@example.com', 'CONTROL: with no later line the first one answers');
   } finally { agyaccount.setHomeForTests(null); }
 });
 
@@ -74,7 +103,7 @@ test('#9809: a run that signs in again names the later address; a line that is n
 test('#9809: the fallback token file, when agy wrote one, outranks the log', () => {
   const dir = sandbox();
   try {
-    log(dir, 'cli-1.log', LOG('log@example.com'), 1000);
+    log(dir, '080000', LOG('log@example.com'), 1000);
     fs.writeFileSync(path.join(dir, 'antigravity-oauth-token'), JSON.stringify({ auth_method: 'consumer', token: {}, id_token: jwt({ email: 'token@example.com', iat: 1 }) }));
     assert.deepEqual(agyaccount.read(), { email: 'token@example.com', source: 'token' });
     // A token file that names nobody (no id_token, bad JSON, a payload without an address) falls through to the log.
@@ -89,9 +118,9 @@ test('#9809: newestRunSignedIn asks agy\'s newest log only; an older signed-in r
   const dir = sandbox();
   try {
     assert.equal(agyaccount.newestRunSignedIn(), false, 'CONTROL: no logs, no sign of a sign-in');
-    log(dir, 'cli-old.log', LOG('first@example.com'), 60000);
+    log(dir, '080000', LOG('first@example.com'), 60000);
     assert.equal(agyaccount.newestRunSignedIn(), true);
-    log(dir, 'cli-new.log', 'I1203 09:53:15.768535       1 printmode.go:410] Print mode: not authenticated, trying silent auth\n', 1000);
+    log(dir, '090000', 'I1203 09:53:15.768535       1 printmode.go:410] Print mode: not authenticated, trying silent auth\n', 1000);
     assert.equal(agyaccount.newestRunSignedIn(), false, 'an older signed-in run answered for a newer one that did not sign in');
     assert.equal(agyaccount.read().email, 'first@example.com', 'CONTROL: read() still looks further back, for the row\'s address');
     log(dir, 'notes.txt', LOG('stray@example.com'), 1);

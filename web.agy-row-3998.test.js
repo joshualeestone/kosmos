@@ -348,11 +348,14 @@ test('kosmos#9809: the first press only arms and shows the warning; the second s
     classList: { toggle(c, on) { if (on) btn.classes.add(c); else btn.classes.delete(c); } },
     setAttribute(k, v) { btn.attrs[k] = v; }, addEventListener(t, fn) { btn.listeners[t] = fn; },
     closest: () => ({ querySelector: () => say }) };
-  let ready = true;
+  const ARM_MS = Number((/const AGY_SWITCH_ARM_MS = (\d+);/.exec(PAGE) || [])[1]);
+  assert.ok(ARM_MS >= 500, 'the gap between the two presses is under half a second (a double-click is about that)');
+  const clock = { t: 5000000 };
   // eslint-disable-next-line no-new-func
-  new Function('box', 'acctGeminiSignInAgain', 'document', 'FR_AGY_READY_SET', src.replace('FR_AGY_READY = false;', 'FR_AGY_READY_SET();'))(
-    { querySelectorAll: () => [btn] }, (sw) => { made.push(sw); return Promise.resolve(); }, { getElementById: () => null }, () => { ready = false; });
-  btn.listeners.click();
+  new Function('box', 'acctGeminiSignInAgain', 'document', 'AGY_SWITCH_ARM_MS', 'Date', src)(
+    { querySelectorAll: () => [btn] }, (sw) => { made.push(sw); return Promise.resolve(); }, { getElementById: () => null }, ARM_MS, { now: () => clock.t });
+  assert.doesNotMatch(src, /FR_AGY_READY/, 'the row clears the page\'s note before anything has started (review 1); the driver does it once the board answered');
+  btn.listeners.click({ detail: 1 });
   assert.deepEqual(made, [], 'one press signed out');
   assert.equal(btn.textContent, 'Sign out and switch?');
   assert.equal(btn.attrs['aria-label'], 'Sign out and switch? Use a different Google account', 'the heard name does not start with the words shown');
@@ -361,10 +364,37 @@ test('kosmos#9809: the first press only arms and shows the warning; the second s
   btn.listeners.blur();
   assert.equal(btn.textContent, 'Use a different account', 'leaving the button did not disarm it');
   assert.equal(say.hidden, true);
-  btn.listeners.click();
+  btn.listeners.click({ detail: 1 });
   assert.deepEqual(made, [], 'a press after disarming signed out');
-  btn.listeners.click();
+  // Review 1: a double-click, or a held key, is ONE gesture. The second press counts only after the warning has been up a moment.
+  clock.t += ARM_MS - 1;
+  btn.listeners.click({ detail: 1 });
+  assert.deepEqual(made, [], 'a second press inside the gap signed out (a double-click would)');
+  assert.equal(btn.textContent, 'Sign out and switch?', 'the ignored press disarmed the button or hid the warning');
+  assert.equal(say.hidden, false);
+  clock.t += ARM_MS * 3;
+  btn.listeners.click({ detail: 2 });
+  assert.deepEqual(made, [], 'the second click of a double-click signed out');
+  let prevented = 0;
+  btn.listeners.keydown({ repeat: true, key: 'Enter', preventDefault: () => { prevented += 1; } });
+  btn.listeners.keydown({ repeat: true, key: ' ', preventDefault: () => { prevented += 1; } });
+  btn.listeners.keydown({ repeat: false, key: 'Enter', preventDefault: () => { prevented += 1; } });
+  btn.listeners.keydown({ repeat: true, key: 'Tab', preventDefault: () => { prevented += 1; } });
+  assert.equal(prevented, 2, 'a held Enter or Space must not press the button again; a first press and other keys are left alone');
+  btn.listeners.click({ detail: 1 });
   assert.deepEqual(made, [true], 'the second press did not start the switch');
-  assert.equal(ready, false, 'the page still held the sign-in being left');
   assert.equal(btn.textContent, 'Use a different account');
+});
+
+test('kosmos#9809 review 1: the page forgets its own "signed in here" note only once the board started the switch, and the flag is set only for a start that runs', () => {
+  const post = PAGE.indexOf("this.post('/api/antigravity/signin/switch')");
+  assert.notEqual(post, -1);
+  const after = PAGE.slice(post, post + 700);
+  assert.match(after, /if \(switching && started && started\.ok\) \{ FR_AGY_READY = false;/, 'the note is cleared before the board answered, or never');
+  const fn = PAGE.slice(PAGE.indexOf('async function acctGeminiSignInAgain('), PAGE.indexOf('async function acctGeminiSignInAgain(') + 2600);
+  assert.match(fn, /if \(!ACCT_AGY_SUB\.busy\) ACCT_AGY_SUB\.switching = switchAccount === true;\s*ACCT_AGY_SUB\.start\(\);/, 'a busy driver keeps a switch flag its start() never used');
+  assert.doesNotMatch(fn.replace(/if \(!ACCT_AGY_SUB\.busy\) ACCT_AGY_SUB\.switching = [^;]+;/, ''), /\.switching\s*=/, 'the flag is set a second way');
+  // The list behind the dialog is painted again once the sign-out is over.
+  const follow = PAGE.slice(PAGE.indexOf('async follow(mine) {'), PAGE.indexOf('async follow(mine) {') + 1800);
+  assert.match(follow, /if \(this\.wasSigningOut && state && state !== 'signing-out'\) \{\s*this\.wasSigningOut = false;\s*if \(typeof paintAccounts === 'function'\)/);
 });

@@ -329,6 +329,9 @@ function step() {
       end('failed', AFTER_CODE.includes(S.step) ? 'Antigravity closed before its setup finished' : 'Antigravity closed before the sign-in finished');
       return;
     }
+    /* #9809 review 1: an agy that closed while the earlier account was still being left is never asked. A yes would
+       be that account's, and the sign-in would end "done" as the account the person asked to leave. */
+    if (leaving()) { end('failed', 'Antigravity closed before the sign-in finished'); return; }
     const mine = S;
     mine.busy = true;
     Promise.resolve().then(() => confirmSignedIn()).then((r) => {   // a throw is a rejection, so busy is always cleared
@@ -357,16 +360,25 @@ function step() {
      out, its ready screen is NOT the end and is never asked about (a yes there would finish the sign-in as the account
      the person asked to leave): it is where /logout is typed. An agy that was already signed out draws the menu at
      once, and nothing is typed. */
-  if (S.switching && !S.signedOut) {
-    if (name === 'menu') {
+  if (leaving()) {
+    /* Review 1: agy's ready line for ANOTHER account than the one first seen is a new sign-in the person finished in
+       the shown window while no tick caught the menu or the code screen in between. Only the address is compared
+       (the line also names the model, which a person may change). The same account signed in again cannot be told
+       apart, and waits out the shown window's own limit. */
+    const who = name === 'ready' ? readyAccountOf(text) : null;
+    if (who && S.leavingAccount && who !== S.leavingAccount) {
+      S.signedOut = true; forgetSignIn();
+    } else if (name === 'menu' || name === 'code') {
+      /* agy draws these only signed out (review 1: the code screen counts, for a tick that missed the menu). After
+         agy's ready screen that is agy signed out, whoever pressed the key (a person in the shown window counts):
+         Kosmos no longer holds a sign-in. */
       S.signedOut = true;
-      /* The menu after agy's ready screen is agy signed out, whoever pressed the key (a person in the shown
-         window counts): Kosmos no longer holds a sign-in. */
       if (S.logoutSent || S.sawSignedIn) forgetSignIn();
-      S.state = 'starting'; S.step = null; S.because = null;
+      if (name === 'menu') { S.state = 'starting'; S.step = null; S.because = null; }
     } else if (name === 'ready' || (S.logoutTyped && LOGOUT_PICK.test(text))) {
       if (name !== S.screen) { S.screen = name; S.screenSince = now(); }
       S.sawSignedIn = true;
+      if (who && !S.leavingAccount) S.leavingAccount = who;
       signOutStep(text);
       return;
     }
@@ -515,7 +527,9 @@ function step() {
   const steady = text === S.lastUnknown;
   S.lastUnknown = text;
   const shownMayAsk = S.shown && steady;
-  const mayAsk = !blank && (shownMayAsk || ASK_STEPS.includes(S.step));
+  /* #9809 review 1: never while the earlier account is still being left (a yes would be that account's). Such a
+     screen is shown as stuck after the usual moment instead. */
+  const mayAsk = !blank && !leaving() && (shownMayAsk || ASK_STEPS.includes(S.step));
   const ask = mayAsk && S.checks < MAX_CHECKS && (S.state === 'stuck'
     ? text !== S.stuckText && now() - S.lastCheckAt > STUCK_MS   // a redrawing screen does not spend them all at once
     : settled || now() - S.lastSeen > STUCK_MS);
@@ -541,6 +555,15 @@ function step() {
   });
 }
 
+/* #9809: true while a "Use a different account" sign-in has not yet seen agy signed out. Until then agy is never asked
+   whether it is signed in: its yes would be the account being left. */
+function leaving() { return !!S && S.switching === true && !S.signedOut; }
+/* The address on agy's ready line ("<address> (Antigravity Starter Quota) - Gemini ..."), or null. */
+function readyAccountOf(text) {
+  const line = readyLineOf(text);
+  const m = line ? /^(\S+@\S+)\s+\(/.exec(line) : null;
+  return m ? m[1] : null;
+}
 /* #9809: on agy's ready screen, in a sign-in that began as "Use a different account". One thing per tick: the command
    is typed, and Enter goes only on a frame that draws agy's own suggestion for it as the chosen line (so Enter can
    never land on a half-typed command, or send a prompt to the model). A flag is set BEFORE its key (round 16: a key
@@ -548,7 +571,9 @@ function step() {
    Kosmos only watches for the menu. A screen that does not move on is shown, not guessed at. */
 function signOutStep(text) {
   if (S.state !== 'stuck') { S.state = 'signing-out'; S.because = null; }
-  S.step = 'sign-out'; S.lastSeen = now();
+  /* S.step is left alone (review 1): after the trust question it stays 'trust', which is what keeps trust words left
+     above agy's ready line from being read as the trust screen again (underReady) and answered with an Enter. */
+  S.lastSeen = now();
   if (S.shown || S.state === 'stuck') return;
   if (!S.logoutTyped) {
     S.logoutTyped = true; S.logoutAt = now();

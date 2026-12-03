@@ -26,6 +26,11 @@ const path = require('node:path');
 
 const LOGS_READ = 5;                 // the newest logs looked at
 const LOG_HEAD_BYTES = 64 * 1024;    // agy writes its sign-in lines in a run's first second
+const LOG_TAIL_BYTES = 64 * 1024;    // and again when a long session signs in a second time (the hidden sign-in's own run)
+/* agy names a run's log for the second it STARTED (measured: cli-20261203_095315.log). Logs are ordered by that, not by
+   when they were last written (review 1): a run that began earlier as one account and is still writing would
+   otherwise outrank the newer run that signed in as another, and the row would name the account just left. */
+const LOG_NAME = /^cli-(\d{8}_\d{6})\.log$/;
 const ADDRESS = /^[^\s@<>"']{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/;
 const LOG_LINE = /OAuth: authenticated successfully as (\S+)\s*$/m;
 
@@ -61,12 +66,24 @@ function fromLog(text) {
   return found;
 }
 
+/* A log's first and last stretch (the whole file when it is small). fromLog takes the LAST sign-in line in it. */
 function head(file) {
   const fd = fs.openSync(file, 'r');
   try {
+    const size = fs.fstatSync(fd).size;
     const buf = Buffer.alloc(LOG_HEAD_BYTES);
-    return buf.subarray(0, fs.readSync(fd, buf, 0, LOG_HEAD_BYTES, 0)).toString('utf8');
+    let text = buf.subarray(0, fs.readSync(fd, buf, 0, LOG_HEAD_BYTES, 0)).toString('utf8');
+    if (size > LOG_HEAD_BYTES) {
+      const n = Math.min(LOG_TAIL_BYTES, size - LOG_HEAD_BYTES);
+      const tail = Buffer.alloc(n);
+      text += '\n' + tail.subarray(0, fs.readSync(fd, tail, 0, n, size - n)).toString('utf8');
+    }
+    return text;
   } finally { fs.closeSync(fd); }
+}
+/* agy's logs in a folder, newest STARTED first. Only names agy itself writes. */
+function logsNewestFirst(logDir) {
+  return fs.readdirSync(logDir).filter((n) => LOG_NAME.test(n)).sort().reverse().map((n) => path.join(logDir, n));
 }
 
 /** { email, source: 'token' | 'log' } for the account agy is signed in as, or null when nothing readable says. */
@@ -78,14 +95,9 @@ function read() {
     if (email) return { email, source: 'token' };
   } catch { /* the usual case: agy keeps it in the keychain */ }
   let logs = [];
-  try {
-    const logDir = path.join(dir, 'log');
-    logs = fs.readdirSync(logDir).filter((n) => /^cli-.*\.log$/.test(n))
-      .map((n) => { const f = path.join(logDir, n); try { return { f, at: fs.statSync(f).mtimeMs }; } catch { return null; } })
-      .filter(Boolean).sort((a, b) => b.at - a.at).slice(0, LOGS_READ);
-  } catch { logs = []; }
-  for (const l of logs) {
-    try { const email = fromLog(head(l.f)); if (email) return { email, source: 'log' }; } catch { /* next */ }
+  try { logs = logsNewestFirst(path.join(dir, 'log')).slice(0, LOGS_READ); } catch { logs = []; }
+  for (const f of logs) {
+    try { const email = fromLog(head(f)); if (email) return { email, source: 'log' }; } catch { /* next */ }
   }
   return null;
 }
@@ -94,20 +106,15 @@ function read() {
  * Whether agy's NEWEST run signed in (its newest log names the account it authenticated as). Stricter than read(): one
  * log only, so a run that did not sign in is never outvoted by an older one that did. engine/agyusage.js asks this
  * before it starts a usage reading on a computer where agy keeps its sign-in in the keychain and so has no token file.
+ * It cannot see a sign-OUT: agy writes nothing to its log when /logout runs (measured 12-03), so a newest run that
+ * signed in and then signed out still answers yes here.
  */
 function newestRunSignedIn() {
   const dir = home();
   if (!dir) return false;
   try {
-    const logDir = path.join(dir, 'log');
-    let newest = null;
-    for (const n of fs.readdirSync(logDir)) {
-      if (!/^cli-.*\.log$/.test(n)) continue;
-      const f = path.join(logDir, n);
-      let at; try { at = fs.statSync(f).mtimeMs; } catch { continue; }
-      if (!newest || at > newest.at) newest = { f, at };
-    }
-    return !!(newest && fromLog(head(newest.f)));
+    const newest = logsNewestFirst(path.join(dir, 'log'))[0];
+    return !!(newest && fromLog(head(newest)));
   } catch { return false; }
 }
 
