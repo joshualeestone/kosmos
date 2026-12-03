@@ -37,6 +37,16 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
   - An older coordinator answers 404 to `/v1/mac/badge`, which the board logs at most once per 10 s per change, until the relay half is deployed.
 - **Also removed:** a guard in the timer that repeated what clearing on event start already does. Mutation showed it could never decide anything.
 
+## Review 3 (sonnet): 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 3 NITs
+- **W FIXED:** every event cost a second status build about 2 s later, because its own build was dropped by the counting guard and so set off a recount. A build dropped while an event counts now sets off nothing (that event's push carries a number counted after it). Only a build that began before the event, with a number the phones do not have, is counted again.
+- **W FIXED:** a number that did not reach the phones (an untaken send, or an event whose count came back empty) waited for the next status build, which may never come with the window closed. Now it is counted again on its own, at most `BADGE_RETRIES` (3) times in a row; a taken send resets the run.
+- **W, NAMED, not changed:** each push now waits for a status build, up to 3 s. That is the cost #9759 already accepts for its notice route, and the plan's intent. A needs_you is not shortened: one rule for every kind keeps one number.
+- **CONVENTION FIXED:** the badge source's comment now says `eventAt` is phonenotify's clock and the deadline `Date.now()`, the same clock on a board.
+- **NIT FIXED:** the kind's own switch is read again when the count is in, as the master switch already was.
+- **NITs NOT CHANGED:**
+  - The recount calls `badgeNow` again after the build has already called it. That changes nothing, and it is kept for a source that does not call it; the comment says so.
+  - A board restart sends its number once (already named under review 1).
+
 ## Rejected
 - **Sending the event at once and following with a badge-only push.** That is two pushes per event, and the second at Apple's low priority, which Apple may hold.
 - **A remembered number.** Review 1 of #9745 caught exactly that: one too low.
@@ -54,4 +64,5 @@ Card: kosmos#9773 (board half; the relay half is kosmos-relay branch pushbadge-9
 - `server.phonenotify-badge-9773.test.js` (1, the real board): a status read sends the board's number; an event's push carries the number after it, with a control that the event moved it by one. Mutations killed: no badgeNow in the build, no builder handed over.
 - Review 1 added 6 arms: an event's own build sends nothing alone; an older build is not sent after an event (control: a later one is); an untaken number is resent (control: a taken one is not); the gates read again; an ack waits for its event; a waiting number dropped by a newer event. Mutations killed for each: the counting guard, the settle rule, the done restore, the second gate read, the ack wait, the pending drop.
 - Review 2 added 3 arms: a waiting number during and after an event; a dropped number counted again after the event settles; a clock stepped back. Mutations killed: the clear on event start, the recount, the clock clamp.
-- Every test that injects a phonenotify sender, plus #9745's server test: 146 of 146 pass.
+- Review 3 added 6 arms: one count per event; an untaken number counted again (control: a taken one is not); retries bounded; a taken send resets them; an empty event count counted again; a kind switched off while counting. Mutations killed: the recount on an event's own build, the retry on failure, the retry cap, the reset, the empty-count retry, the kind re-read.
+- Every test that injects a phonenotify sender, plus #9745's server test: 152 of 152 pass.
