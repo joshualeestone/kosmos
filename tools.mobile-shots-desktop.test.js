@@ -81,7 +81,11 @@ test('#9800: a desktop-only screen (cons-agents) is skipped at the narrow deskto
 });
 test('#9800: across the narrow size, nav-menu is the only phone-only screen planned and no desktop-only one is', () => {
   const src = require('node:fs').readFileSync(SCRIPT, 'utf8');
-  const named = (flag) => [...src.matchAll(new RegExp(`\\{ name: '([a-z0-9-]+)'[^\\n]*\\b${flag}: true`, 'g'))].map((m) => m[1]);
+  // Each screen entry's head: from its `{ name: '...'` to its `go:`, so a flag on a later line still counts.
+  const heads = src.split(/\{ name: '/).slice(1).map((c) => ({ name: c.slice(0, c.indexOf("'")), head: c.slice(0, c.indexOf('go:')) }));
+  // needsAppTabs / needsData screens are skipped at every size without their flag, so they would pass this sweep for a
+  // reason that has nothing to do with the narrow rule; they are left out rather than counted as proof.
+  const named = (flag) => heads.filter((h) => new RegExp(`\\b${flag}: true`).test(h.head) && !/\bneedsAppTabs: true|\bneedsData: '/.test(h.head)).map((h) => h.name);
   const phone = named('phoneOnly');
   const desk = named('desktopOnly');
   // CONTROL: the scan finds the flags at all, so an empty list cannot pass as "none planned".

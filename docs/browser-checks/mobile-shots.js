@@ -132,7 +132,8 @@ const SIZES = {
   /* #5782: the same desktop at 2x, for marketing composites that are shown larger than 1280. Not in the default sweep. */
   desktop2x: { width: 1280, height: 800, dpr: 2, label: 'desktop at 2x', desktop: true, scale: 'device' },   // always saved at 2x (2560x1600), whatever --scale says
   /* kosmos#9800: a computer's window made narrow (mouse, no touch), where the top bar folds its tabs into the menu
-     button (#burger) as on a phone. Josh's screenshot was 524 wide. Not in the default sweep. */
+     button (#burger) as on a phone. Josh's screenshot was 524 wide. Not in the default sweep. A desktop size, so the
+     phone audits (tap size, field font) do not run here; the overflow audit does. */
   narrow: { width: 520, height: 800, dpr: 2, label: 'narrow desktop window', desktop: true, narrow: true },
 };
 /* --remote's address (kosmos#5510): .test is reserved and never resolves, so a slip can only fail, never reach a real host. */
@@ -154,7 +155,7 @@ const DEFAULT_SIZES = ['se', 'iphone15', 'promax', 'android'];
 /* Why a screen is not shot at a size, or '' when it is. A tablet (#6107) is a touch size like a phone, but a
    phone-only screen (the #burger menu, shown up to 56rem and hidden above) does not exist on a wider tablet; tab8,
    the iPad mini and the 11-inch iPad upright (600, 744, 834px) all still show it. The 896 below is that 56rem by
-   value: today the only phoneOnly screen (nav-menu) keys on it. A desktop-only screen is skipped at phone sizes and
+   value: the phoneOnly screens key on it. A desktop-only screen is skipped at phone sizes and
    at tablets under 960px: from 960px a tablet can show the one-screen view (and the desktop-only screens force it,
    openConsAgents), so it shoots those too, upright or sideways.
    kosmos#9800: the narrow desktop size (520px, a computer's window made narrow) skips phone-only screens like any desktop
