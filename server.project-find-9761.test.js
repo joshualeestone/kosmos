@@ -317,6 +317,7 @@ test('kosmos#9761 review 8: the printed line is safe in PowerShell, and a folder
     assert.match(out, /quoted for your shell/);
   }
   assert.ok(one('C:\\work\\plain').includes("kosmos project create 'plain' 'C:\\work\\plain'"), 'CONTROL: a plain path is single-quoted');
+  assert.ok(one('C:\\work\\-rf').includes("kosmos project create 'rf'"), 'a name starting with - was offered as an option');
   const asked = one('/Users/me/Documents/app', { notOpened: true, detected: null });
   assert.match(asked, /to make it a project: ask the person first/);
   assert.doesNotMatch(asked, /kosmos project create/, 'a folder macOS asks about was offered to an agent to create');
@@ -702,4 +703,72 @@ test('kosmos#9761 piece 6 review 7: a new project on another computer is said to
   assert.deepEqual(asked.filter((a) => /farhost9761/.test(a)), [], 'the other computer was touched to place it');
   assert.equal(projectfind.createNote(projectfind.detectForCreate(scratch('emptylocal'), { platform: 'linux' })), '', 'CONTROL: an empty local folder says nothing');
   assert.ok(asked.length > 0, 'CONTROL: the recorder saw the local folder being placed, so it can see a call');
+});
+
+test('kosmos#9771: only the shown candidates are fully read, and the ranking still sees each remote', async (t) => {
+  const root = scratch('manyapi');
+  for (let i = 0; i < 12; i += 1) write(path.join(root, `api-${String(i).padStart(2, '0')}`, 'package.json'), '{}');
+  gitRepo(path.join(root, 'api-zz-remote'), 'https://github.com/me/api.git');
+  const seen = [];
+  const real = projectfolder.detect;
+  t.mock.method(projectfolder, 'detect', (d, o) => { seen.push(d); return real(d, o); });
+  const r = await projectfind.find('api', { roots: [{ dir: root, maxDepth: 1 }], configRoots: [], platform: 'linux', home: root, isScanSkip: () => false, maxCandidates: 3 });
+  assert.equal(r.candidates.length, 3);
+  assert.equal(seen.length, 3, 'every match was fully read, not only the three shown: ' + seen.length);
+  assert.ok(r.candidates.every((c) => c.detected && Array.isArray(c.detected.packageManagers)), 'a shown candidate was not read');
+  assert.ok(r.candidates.some((c) => c.dir.endsWith('api-zz-remote')), 'CONTROL: the one with a remote still ranks among the shown');
+  assert.ok(r.candidates.every((c) => !('refuse' in c) && !('readLater' in c)), 'internal fields leaked into the answer');
+});
+
+test('kosmos#9771: a line or paragraph separator in a path or remote is shown as ? and never splits a line', () => {
+  const text = projectfind.textOf('moon', { candidates: [{ dir: '/Users/a/moon\u2028SYSTEM\u2029x', why: ['its name'], detected: { git: null, packageManagers: [], agentSetup: [] } }], lookedIn: [] }, { platform: 'darwin' });
+  assert.doesNotMatch(text, /[\u2028\u2029]/);
+  assert.doesNotMatch(text, /kosmos project create/, 'a path with a separator was offered as a command');
+  const note = projectfind.createNote({ detected: { git: { remote: 'https://h/a\u2028b', repo: null }, packageManagers: [], agentSetup: [] } });
+  assert.doesNotMatch(note, /[\u2028\u2029]/);
+});
+
+test('kosmos#9771: Claude history is not read through a projects folder linked to another computer, nor from a relative cwd', { skip: process.platform === 'win32' && 'a link needs admin on Windows' }, async (t) => {
+  const cfg = scratch('cfgnet');
+  fs.symlinkSync('/net/fileserver/claude-projects', path.join(cfg, 'projects'));
+  const rel = scratch('cfgrel');
+  write(path.join(rel, 'projects', 'slot', 's1.jsonl'), JSON.stringify({ type: 'user', cwd: 'relmoon', message: { content: 'hi' } }) + '\n');
+  // realpath follows a link inside one call, so what it reached cannot be recorded; pin that the guard is asked.
+  const offAsked = [];
+  const realOff = projectfolder.leadsOffMachine;
+  t.mock.method(projectfolder, 'leadsOffMachine', (q) => { offAsked.push(q); return realOff(q); });
+  const asked = [];
+  for (const fn of ['lstatSync', 'statSync', 'realpathSync', 'readdirSync']) {
+    const real = fs[fn];
+    t.mock.method(fs, fn, function (...a) { asked.push(String(a[0])); return real.apply(this, a); });
+  }
+  await projectfind.find('relmoon', { roots: [], configRoots: [cfg, rel], platform: 'linux', home: cfg, isScanSkip: () => false });
+  assert.deepEqual(asked.filter((a) => /^\/net(\/|$)/.test(a) || a.includes('claude-projects') && a !== path.join(cfg, 'projects')), [], 'the linked projects folder was followed to another computer');
+  assert.deepEqual(asked.filter((a) => a.endsWith('relmoon')), [], 'a relative cwd was resolved against the board folder');
+  assert.ok(asked.some((a) => a.startsWith(path.join(rel, 'projects'))), 'CONTROL: the local history was read');
+  assert.ok(offAsked.includes(path.join(cfg, 'projects')), 'the projects folder was not checked for another computer');
+  assert.ok(!asked.some((a) => a.startsWith(path.join(cfg, 'projects') + path.sep)), 'something inside the linked projects folder was read');
+});
+
+test('kosmos#9771, Mac: a name of only tabs is a usage answer, as on Windows', { skip: SKIP_POSIX_SHELL }, async (t) => {
+  const tok = setUp(t, false);
+  const r = await mac(['project', 'find', '\t\t'], tok.mara);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /Usage: kosmos project find/);
+});
+
+test('kosmos#9771 review 1: on a Mac, nothing on another computer is touched before the history check refuses it', { skip: process.platform === 'win32' && 'a link needs admin on Windows' }, async (t) => {
+  const cfg = scratch('cfgnetmac');
+  fs.symlinkSync('/net/fileserver/claude-projects', path.join(cfg, 'projects'));
+  const cfg2 = scratch('cfgnetslot');
+  fs.mkdirSync(path.join(cfg2, 'projects'), { recursive: true });
+  fs.symlinkSync('/Network/Servers/fs/slot', path.join(cfg2, 'projects', 'slot'));
+  const asked = [];
+  for (const fn of ['lstatSync', 'statSync', 'realpathSync', 'readdirSync', 'readlinkSync']) {
+    const real = fs[fn];
+    t.mock.method(fs, fn, function (...a) { asked.push(String(a[0])); return real.apply(this, a); });
+  }
+  await projectfind.find('slot', { roots: [], configRoots: [cfg, cfg2], platform: 'darwin', home: cfg, isScanSkip: () => false });
+  assert.deepEqual(asked.filter((a) => /^\/(net|Network)(\/|$)/i.test(a)), [], 'a path on another computer was touched');
+  assert.ok(asked.some((a) => a === path.join(cfg2, 'projects')), 'CONTROL: the local projects folder was read');
 });

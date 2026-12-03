@@ -148,7 +148,10 @@ async function historyDirs(configRoots, deadline, bounded, prot) {
   const seenRoots = new Set();
   let n = 0;
   for (const root of configRoots) {
-    if (leadsProtected(path.join(root, 'projects'), prot)) continue;   // a config root linked into iCloud Drive is not opened
+    /* Another computer first (kosmos#9771 review 1): the Mac privacy check walks a link's target with lstat, which on a
+       mounted /net would already reach the other host. */
+    if (projectfolder.leadsOffMachine(path.join(root, 'projects'))) continue;   // a config root linked to another computer
+    if (leadsProtected(path.join(root, 'projects'), prot)) continue;   // nor one linked into iCloud Drive
     let real;
     try { real = fs.realpathSync(path.join(root, 'projects')); } catch { continue; }
     if (seenRoots.has(real)) continue;
@@ -159,6 +162,7 @@ async function historyDirs(configRoots, deadline, bounded, prot) {
       if (++n % TURN_EVERY === 0) await turn();
       if (Date.now() > deadline) { bounded.time = true; return [...out]; }
       const dir = path.join(real, name);
+      if (projectfolder.leadsOffMachine(dir)) continue;   // nor a per-folder link to another computer (#9771)
       if (leadsProtected(dir, prot)) continue;   // Claude writes real folders here; a link into Documents is not opened
       let newest = null, at = -1;
       let files;
@@ -238,8 +242,12 @@ async function find(name, opts) {
       // placeOf refuses another computer without touching it, so that is said as such, not as gone (review 13).
       if (projectfolder.offMachine(dir) || projectfolder.leadsOffMachine(dir)) offMachine = true;
       else missing = true;
-    } else if (!notOpened) detected = projectfolder.detect(dir, { refuse });
-    byDir.set(k, { dir, why: [why], match: s, detected, notOpened, missing, offMachine, kosmosProject: extra || null });
+    }
+    /* The full read (lockfiles, agent files) waits until the candidates are ranked and capped (kosmos#9771): a short
+       name can match hundreds of folders, and reading every one spent the deadline on folders nobody is shown. The
+       ranking needs only the remote, which gitOf above already read. */
+    byDir.set(k, { dir, why: [why], match: s, detected, notOpened, missing, offMachine, kosmosProject: extra || null,
+      git, readLater: !!place && !notOpened, refuse });
   }
 
   // 1. Kosmos projects.
@@ -297,7 +305,7 @@ async function find(name, opts) {
   /* Best first: how well the name matched, then a folder Kosmos or Claude already knows, then one with a git remote,
      then the shorter path (a copy nested inside a tool's work folder is rarely the one a person means). */
   const known = (c) => (c.kosmosProject ? 2 : 0) + (c.why.includes('Claude has worked here') ? 1 : 0);
-  const remote = (c) => (c.detected && c.detected.git && c.detected.git.remote ? 1 : 0);
+  const remote = (c) => (c.git && c.git.remote ? 1 : 0);
   const all = [...byDir.values()].sort((a, b) => (b.match - a.match) || (known(b) - known(a))
     || (remote(b) - remote(a)) || (a.dir.length - b.dir.length) || a.dir.localeCompare(b.dir));
   const cap = o.maxCandidates || LIMITS.MAX_CANDIDATES;
@@ -306,7 +314,12 @@ async function find(name, opts) {
      they are named as not looked in rather than left silent (review 13). */
   const notLooked = prot.length ? NOT_LOOKED_IN.map((n) => path.join(home, n)).concat(['iCloud Drive', 'other drives'])
     : NOT_LOOKED_IN.filter((n) => isScanSkip(n)).map((n) => path.join(home, n));
-  return { candidates: all.slice(0, cap), lookedIn, notLookedIn: notLooked, notLookedWhy: prot.length ? 'mac' : 'skipped', bounded, narrow: o.narrow === true };
+  const picked = all.slice(0, cap).map((c) => {
+    const { git, readLater, refuse, ...out } = c;
+    if (readLater) out.detected = projectfolder.detect(c.dir, { refuse });
+    return out;
+  });
+  return { candidates: picked, lookedIn, notLookedIn: notLooked, notLookedWhy: prot.length ? 'mac' : 'skipped', bounded, narrow: o.narrow === true };
 }
 
 /* The real sources, for the route: the store's projects, Claude's config roots and the discovery roots. The sandbox
@@ -349,9 +362,9 @@ function quoteArg(s, platform) {
 /* Paths and names come from disk (a folder's name, a transcript's cwd) and are printed in Kosmos's voice, so a control,
    format or surrogate character (a newline, an escape, a bidi override) is shown as '?' and can never start a line of
    its own (kosmos#9761 review 12). A path that held one is not offered as a command to run. */
-const ODD = /[\p{Cc}\p{Cf}\p{Cs}]/gu;
+const ODD = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
 const shown = (s) => String(s).replace(ODD, '?');
-const isOdd = (s) => /[\p{Cc}\p{Cf}\p{Cs}]/u.test(String(s));
+const isOdd = (s) => /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(String(s));
 function textOf(rawName, r, opts) {
   const platform = (opts && opts.platform) || process.platform;
   const name = shown(rawName);
@@ -375,7 +388,9 @@ function textOf(rawName, r, opts) {
     else if (x.notOpened) lines.push('     to make it a project: ask the person first, since macOS will ask them before Kosmos can use it.');
     else if (isOdd(x.dir)) lines.push('     to make it a project: its path holds characters that cannot be shown, so ask the person to confirm it first.');
     else {
-      const qn = quoteArg((platform === 'win32' ? path.win32 : path.posix).basename(x.dir), platform), qd = quoteArg(x.dir, platform);
+      // A name starting with '-' would be read as an option (kosmos#9771); the project's name is free, so drop them.
+      const nm = (platform === 'win32' ? path.win32 : path.posix).basename(x.dir).replace(/^-+/, '') || 'project';
+      const qn = quoteArg(nm, platform), qd = quoteArg(x.dir, platform);
       if (qn === null || qd === null) lines.push('     to make it a project: kosmos project create with its name and this path, quoted for your shell (it holds a quote, $ or `).');
       else lines.push(`     to make it a project: kosmos project create ${qn} ${qd}`);
     }
@@ -437,7 +452,7 @@ function createNote(r) {
   }
   // Control and invisible format characters (C0, DEL, C1, zero-width, bidi, Unicode tags) become spaces: a remote
   // from the folder's own .git/config must not add a line, an escape, or text a person cannot see (review 4).
-  return lines.map((l) => l.replace(/["\\]/g, "'").replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, ' ')).join('\n');
+  return lines.map((l) => l.replace(/["\\]/g, "'").replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, ' ')).join('\n');
 }
 
 module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, placeOf, detectForCreate, createNote };
