@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: agentname-9818
-diff_hash: 528e61ec48373e53ac64b966df9f4bba051945ae924903dff241bd2787136c43
+diff_hash: 2876ce8555115b30a9c85c8a1426d6849fad58eeaa1836083c29a328cedcac78
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-03T19:49:16Z
@@ -61,3 +61,7 @@ DEFERRED: the 7 above, each with its reason. No BLOCKER was raised in any round.
 - One resolver (remove.resolve) for restart, model, move and remove, so the four commands read a name the same way.
 - The self-check runs on the resolved name, so resolving cannot let an agent restart itself through its display name.
 - An older board keeps the old behaviour exactly (pinned by a control).
+
+### Rebase
+Rebased onto main 680a33a32f on 2026-12-03 with no conflicts. The added and removed lines are byte-identical to the reviewed
+diff (compared with the +/- lines only); only context and offsets moved, so diff_hash is recomputed and no review is repeated.
