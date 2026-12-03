@@ -88,6 +88,10 @@ const APP = store.APP || 'AgentWorkforce';
 const NODE_NAME = 'node.exe';
 const POINTER_NAME = 'engine-path';
 const BOOT_NAME = 'supervisor-boot.js';
+/* kosmos#9764: beside the shim, an anchor made for a board with its own data folder (AGENT_WORKFORCE_DATA from
+   before any world: a sandbox, or a person's chosen folder) names that folder, so every task that runs this shim
+   reaches it, a line from before argument eight included. The product's anchor has none. */
+const DATA_ROOT_NAME = 'data-root';
 /* The Windows updater's two records (engine/win32apply.js), kept beside the pointer they
    change. Here, with the other anchor names, so the updater that writes them and the board's
    logon shim that reads the journal (win32board.BOOT_JS) spell them one way. */
@@ -201,6 +205,26 @@ const BOOT_JS = [
   '   default world. (Field 7 is checked by hand only for that case: without',
   '   win32argv.js there is no parser to ask.) */',
   'const args = process.argv.slice(2);',
+  '/* kosmos#9764: a sandboxed board\'s data root rides as field 8, because a task',
+  '   carries no environment and the supervisor would otherwise freeze the REAL',
+  '   store root. Set before anything loads, and before a world (whose roots are',
+  '   under it). Absent on a real install\'s line. */',
+  "const onLine = typeof args[7] === 'string' && args[7] !== '' && args[7] !== '-' ? args[7] : '';",
+  "let marked = null;   // null: no file beside this shim (the product's anchor)",
+  "try { marked = String(fs.readFileSync(path.join(__dirname, " + JSON.stringify(DATA_ROOT_NAME) + "), 'utf8')).trim(); }",
+  "catch (e) { marked = e && e.code === 'ENOENT' ? null : ''; }",
+  "if (marked === '') {",
+  "  process.stderr.write('kosmos: this agent belongs to a Kosmos with its own data folder, and that folder\\'s name beside ' + __dirname + ' could not be read\\n');",
+  '  process.exit(3);',
+  '}',
+  "const dataRoot = onLine || marked || '';",
+  'if (dataRoot) {',
+  '  if (!path.isAbsolute(dataRoot)) {',
+  "    process.stderr.write('kosmos: this agent\\'s data folder is not a full path (' + dataRoot + ')\\n');",
+  '    process.exit(3);',
+  '  }',
+  "  process.env.AGENT_WORKFORCE_DATA = dataRoot;",
+  '}',
   "const argvAt = path.join(engine, 'win32argv.js');",
   "const worldsAt = path.join(engine, 'worlds.js');",
   "const namedWorld = typeof args[6] === 'string' && args[6] !== '' && args[6] !== '-';",
@@ -377,6 +401,12 @@ function ensureAnchored(opts) {
     /* The shim too: every agent's task runs it at logon, and a torn one is a
        syntax error there, which stops every agent exactly as a torn pointer does. */
     win32swap.writeFileAtomic(bootAt, BOOT_JS);
+    /* kosmos#9764: name this anchor's data folder beside the shim when it has its own (DATA_ROOT_NAME), and take a
+       stale one away when it has not, so the product's anchor never sends an agent to another folder. */
+    const ownData = worlds.preWorldEnv(env).AGENT_WORKFORCE_DATA;
+    const dataAt = path.join(dir, DATA_ROOT_NAME);
+    if (ownData) win32swap.writeFileAtomic(dataAt, String(ownData));
+    else fs.rmSync(dataAt, { force: true });
   } catch (e) {
     return { ok: false, because: 'we could not set up the files an agent needs to start at login (' + (e && e.message) + ')' };
   }
@@ -394,7 +424,7 @@ function readPointer(platform, home, env) {
 }
 
 module.exports = {
-  APP, NODE_NAME, POINTER_NAME, BOOT_NAME, BOOT_JS, STAGED_INFIX, RETIRED_INFIX,
+  APP, NODE_NAME, POINTER_NAME, BOOT_NAME, DATA_ROOT_NAME /* kosmos#9764 */, BOOT_JS, STAGED_INFIX, RETIRED_INFIX,
   RETIRED_SWEEP_MIN_AGE_MS, UPDATE_JOURNAL_NAME, UPDATE_HELD_NAME, UPDATE_STATUS_NAME, UPDATE_WORK_DIRNAME, bundleIsInUpdateWork,
   anchorDir, ensureAnchored, readPointer, interpreterSizeDiffers,
 };

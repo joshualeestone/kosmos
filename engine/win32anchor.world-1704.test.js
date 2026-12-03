@@ -163,6 +163,84 @@ test('#1704 an agent that cannot enter its Kosmos STOPS, loudly and non-zero', (
   assert.equal(out.stdout, '', 'the supervisor never loaded');
 });
 
+/* kosmos#9764: the task starts the shim with NO data root in its environment (the tests above put one there, which
+   a real task never has). Argument eight is how a sandboxed board's root reaches the supervisor. */
+function bareLogonEnv() {
+  const env = logonEnv();
+  delete env.AGENT_WORKFORCE_DATA;
+  delete env.AGENT_WORKFORCE_HOME;
+  return env;
+}
+
+test('#9764 THE SHIM PUTS ARGUMENT EIGHT IN THE ENVIRONMENT BEFORE THE SUPERVISOR LOADS', () => {
+  const boot = standInEngine();
+  const data = sandbox();
+  const out = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-', '-', data],
+    { encoding: 'utf8', env: bareLogonEnv() });
+  assert.equal(out.status, 0, out.stderr);
+  const seen = JSON.parse(out.stdout);
+  assert.equal(seen.data, data, 'the supervisor was not loaded under the sandbox\'s data root');
+  assert.equal(seen.root, nodePath.join(data, store.APP), 'and the STORE resolves the sandbox\'s root');
+  // CONTROL: the same task line without argument eight gets no data root, so the read above can tell the two apart.
+  const bare = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-'],
+    { encoding: 'utf8', env: bareLogonEnv() });
+  assert.equal(bare.status, 0, bare.stderr);
+  const plain = JSON.parse(bare.stdout);
+  assert.equal(plain.data, null);
+  assert.notEqual(plain.root, nodePath.join(data, store.APP));
+});
+
+test('#9764 a NAMED world in a sandbox enters the world under the sandbox\'s root', () => {
+  const boot = standInEngine();
+  const data = sandbox();
+  const out = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-', 'test', data],
+    { encoding: 'utf8', env: bareLogonEnv() });
+  assert.equal(out.status, 0, out.stderr);
+  const seen = JSON.parse(out.stdout);
+  const expected = worlds.envOverridesFor(worlds.baseRoot(Object.assign(bareLogonEnv(), { AGENT_WORKFORCE_DATA: data })), { id: 'test' });
+  assert.equal(seen.world, 'test');
+  assert.equal(seen.data, expected.AGENT_WORKFORCE_DATA, 'the world\'s root is not under the sandbox');
+});
+
+test('#9764 A TASK LINE WITHOUT ARGUMENT EIGHT STILL REACHES THE SANDBOX through the folder named beside the shim', () => {
+  /* A task a sandboxed board registered before argument eight existed, or any line that lost it: the anchor it runs
+     is the sandbox's, and that anchor names its folder, so the supervisor still never touches the real store. */
+  const boot = standInEngine();
+  const data = sandbox();
+  fs.writeFileSync(nodePath.join(nodePath.dirname(boot), anchor.DATA_ROOT_NAME), data, 'utf8');
+  const out = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-'],
+    { encoding: 'utf8', env: bareLogonEnv() });
+  assert.equal(out.status, 0, out.stderr);
+  const seen = JSON.parse(out.stdout);
+  assert.equal(seen.data, data);
+  assert.equal(seen.root, nodePath.join(data, store.APP), 'the supervisor would have used another store');
+  // Argument eight wins over the file (a re-registered line is the newer fact).
+  const other = sandbox();
+  const won = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-', '-', other],
+    { encoding: 'utf8', env: bareLogonEnv() });
+  assert.equal(won.status, 0, won.stderr);
+  assert.equal(JSON.parse(won.stdout).data, other);
+});
+
+test('#9764 a folder name beside the shim that cannot be read STOPS the agent rather than running it on the real store', () => {
+  const boot = standInEngine();
+  fs.mkdirSync(nodePath.join(nodePath.dirname(boot), anchor.DATA_ROOT_NAME));   // a directory: reading it fails, not ENOENT
+  const out = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-'],
+    { encoding: 'utf8', env: bareLogonEnv() });
+  assert.notEqual(out.status, 0);
+  assert.match(out.stderr, /could not be read/);
+  assert.equal(out.stdout, '', 'the supervisor loaded');
+});
+
+test('#9764 a relative argument eight STOPS, loudly and non-zero', () => {
+  const boot = standInEngine();
+  const out = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-', '-', 'rel/data'],
+    { encoding: 'utf8', env: bareLogonEnv() });
+  assert.notEqual(out.status, 0);
+  assert.match(out.stderr, /not a full path/);
+  assert.equal(out.stdout, '', 'the supervisor never loaded');
+});
+
 test('#5386: the stand-in engine carries every module worlds.js loads at load time', () => {
   const files = withTopLevelDeps(['worlds.js']);
   for (const f of ['store.js', 'launchidentity.js', 'win32env.js']) assert.ok(files.includes(f), f + ' missing from ' + files.join(','));

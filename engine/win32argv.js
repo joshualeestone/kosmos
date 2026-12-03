@@ -9,7 +9,7 @@
  * registered last week must keep working when a new argument is added. NEVER
  * REORDER THESE; add to the end.
  *
- *   argv:  <name> <cwd> [model] [configDir] [runner] [claudeBin] [world]
+ *   argv:  <name> <cwd> [model] [configDir] [runner] [claudeBin] [world] [dataRoot]
  *
  * 🛑 `claudeBin` IS ARGUMENT SIX, AND IT WAS ADDED BECAUSE THE TASK PATH LOST IT
  * (7c-2). `create.js` resolves the runner's absolute path (`runners.resolveBin`,
@@ -30,6 +30,14 @@
  * unchanged, and a task registered before it existed is a default-world agent,
  * which is exactly what it was.
  *
+ * 🛑 `dataRoot` IS ARGUMENT EIGHT (kosmos#9764), FOR THE SAME REASON AGAIN. A board run
+ * in a sandbox (its own AGENT_WORKFORCE_DATA) registers a task whose shim is anchored in
+ * the sandbox, but the supervisor that task starts has no environment, so it froze the
+ * REAL data root: it logged and wrote its presence there, and the sandbox board waited
+ * for a start it could never see. Written only by a sandboxed board that can reach Task
+ * Scheduler (win32job.taskExec), so a real install's line is unchanged; the boot shim
+ * puts it in the environment before anything loads (win32anchor.BOOT_JS).
+ *
  * ⚠️ A LEAF, WITH NO REQUIRES, because the anchored boot shim parses the world
  * with this BEFORE it loads any module that freezes store.ROOT -- the world's
  * roots have to be in the environment first (win32anchor.BOOT_JS).
@@ -45,6 +53,7 @@ function specFromArgv(argv) {
     runner: at(4) || 'claude',
     claudeBin: at(5),
     world: at(6),
+    dataRoot: at(7),
   };
 }
 
