@@ -211,7 +211,9 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
   assert.ok(e0 > -1, 'askEsc moved out of the Allow block; re-anchor');
   const esc = new Function(JS.slice(e0, JS.indexOf('\n', e0)) + '\nreturn askEsc;')();   // one line on the page
   assert.equal(esc('<b>'), '&lt;b&gt;', 'CONTROL: the escaper lifted is the page\'s own');
-  const say = new Function('d', 'deskBrowser', 'askEsc', stmt + '\nreturn say;');
+  // kosmos#9731: `oneTap` and `kind` are the render's own locals; false keeps every line below as it was.
+  const sayFull = new Function('d', 'deskBrowser', 'askEsc', 'oneTap', 'kind', stmt + '\nreturn say;');
+  const say = (d, deskBrowser, askEsc) => sayFull(d, deskBrowser, askEsc, false, 'x');
   assert.equal(say({ name: 'iPhone', code: 'QR-RX' }, null, esc), 'Allow only if your iPhone shows this code.');
   // Controls: the exact name only (a device names itself), and no code keeps the no-code line.
   for (const name of ['iPhone · Safari', 'iphone', 'iPhone ', 'Android phone', 'iPad', 'Unknown device']) {
@@ -219,6 +221,11 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
   }
   assert.equal(say({ name: 'iPhone' }, null, esc), 'Allow only if this is the device in your hand.', 'no code: nothing to match');
   assert.equal(say({ name: 'iPhone', code: 'QR-RX', cloud: true }, null, esc).startsWith('Allow if you just started'), true, 'a cloud machine keeps its own line');
+
+  // kosmos#9731 (option 1): a sign-in confirmed by email and phone asks once, with the device's own kind escaped.
+  assert.equal(sayFull({ name: 'iPhone', code: 'QR-RX' }, null, esc, true, 'iPhone'), 'Your new iPhone signed in with your email and phone. Allow?');
+  assert.equal(sayFull({ name: '<b>', code: 'QR-RX' }, null, esc, true, '<b>'), 'Your new &lt;b&gt; signed in with your email and phone. Allow?');
+  assert.equal(sayFull({ name: 'x', joining_computer: 'mac' }, null, esc, true, 'x'), '', 'a computer joining keeps its empty line');
 });
 
 test('kosmos#6666: while Kosmos+ is paused for maintenance the Plus section says why no request shows', () => {

@@ -1,0 +1,30 @@
+# onetap-9731: one-tap Allow on the board (kosmos#9731 option 1)
+
+Josh 12-02 16:53: "one tap, no code". Each computer shows "Your new iPhone signed in with your email and phone.
+Allow?" and one tap allows it. Remote Allow from another computer (0.8.42) still works. Auto-allow on Kosmos+'s word
+is NOT built. Design: kosmos#9731 comment 7368811835.
+
+## Done when
+- A phone or browser row whose snapshot says `phone_confirmed: true` reads "Your new <kind> signed in with your email
+  and phone. Allow?", shows no code and speaks none, and Allow is ready.
+- Its Allow sends the same body as today (shown_code included), so the tunnel's checks stand.
+- Without the mark (an older tunnel or Kosmos+, an email-only or authenticator sign-in) the card is today's.
+- A computer joining, a code check and a cloud machine never take the one-tap card, whatever the row says.
+
+## Pieces
+- engine/remote.js pendingDevices: `phone_confirmed`, a JSON true on a phone or browser row only; cleared for a cloud
+  row and a minted computer: row.
+- web/index.html askRows render: `oneTap`; the sentence; no askcodebig; no code in Allow's spoken name;
+  code_changed worded for it ("signed in again before you pressed Allow").
+- Writer: kosmos-relay phoneok-9731 (Kosmos+ records it at signin/second and on a phone enrolment; the tunnel carries
+  it into pending.json). Until that ships, nothing here changes on screen.
+
+## Weakest premises
+- The mark is Kosmos+'s word, and it drops only the eye check of a code derived from the device id (match_code), not a
+  key proof; the tap on the person's own computer is still what admits anyone. Josh accepted this for option 1.
+- Under the board-v2 marker phone rows are not offered at all (typed-code Allow, kosmos#6590). Nothing writes the
+  marker outside tests today; when it ships, the one-tap must move to that flow (follow-up).
+
+## Not here
+- The phone's own words while it waits (Mona's SignInView / SignInLogic): told separately.
+- Option 2 (computers vouching), after this.
