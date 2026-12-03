@@ -167,7 +167,7 @@ function orderOk(script) {
 test('#9827: the poll tells the app BEFORE paintTalk zeroes the open conversation\'s count', () => {
   assert.ok(orderOk(SCRIPT), 'macNoticeTell must run after LAST = data.agents and before paintTalk');
   // CONTROL: the call moved after paintTalk (where it first was) must fail this check.
-  const line = SCRIPT.match(/^ *try \{ macNoticeTell\(data\.agents\);[^\n]*\n/m);
+  const line = SCRIPT.match(/^ *if \(!\(tick\.answeredSeq > pollSeq\)\) \{ try \{ macNoticeTell\(data\.agents\);[^\n]*\n/m);
   assert.ok(line, 'the call line is where this test looks for it');
   const moved = SCRIPT.replace(line[0], '').replace(/(\n *paintTalk\(CURRENT\.sessionName[^\n]*\n)/, '$1' + line[0]);
   assert.notEqual(moved, SCRIPT, 'the control copy changed nothing');
@@ -322,4 +322,24 @@ test('#9827: when the page clears the open agent\'s count, the notice record fol
   const at = SCRIPT.indexOf('    dmRec.dmUnread = 0;');
   assert.ok(at > 0);
   assert.match(SCRIPT.slice(at, at + 600), /MAC_NOTICE\.seen\.set\(sessionName, 0\)/);
+});
+
+test('#9827 review 12: an agent missing from one poll keeps its count, so its return with a new message is a rise', () => {
+  const first = rises(null, cards(0, 0)).next;
+  const gone = rises(first, [cards(0, 0)[0]]);   // bo missing this poll
+  assert.equal(gone.next.get(bo.sessionName), 0, 'bo keeps its last count while missing');
+  assert.deepEqual(rises(gone.next, cards(0, 1)).rises.map((r) => r.session), [bo.sessionName], 'its return with a message is a rise');
+  // CONTROL: a record that forgot bo treats the return as a first sight, which is the defect.
+  const forgot = new Map(gone.next); forgot.delete(bo.sessionName);
+  assert.deepEqual(rises(forgot, cards(0, 1)).rises, []);
+});
+
+test('#9827 review 12: only the newest poll answer tells the app (an older one answering late is skipped)', () => {
+  const at = SCRIPT.indexOf('macNoticeTell(data.agents)');
+  assert.ok(at > 0);
+  const line = SCRIPT.slice(SCRIPT.lastIndexOf('\n', at), SCRIPT.indexOf('\n', at));
+  assert.match(line, /if \(!\(tick\.answeredSeq > pollSeq\)\)/, 'the call is gated on this being the newest answer');
+  // And answeredSeq is set before it, from this poll, so the newest answer passes its own gate.
+  const set = SCRIPT.lastIndexOf('if (!(tick.answeredSeq > pollSeq)) tick.answeredSeq = pollSeq;', at);
+  assert.ok(set > 0 && at - set < 2000, 'answeredSeq is recorded just before the call');
 });
