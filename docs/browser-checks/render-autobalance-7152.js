@@ -36,6 +36,8 @@ const conn = { state: 'connected', badge: 'working', checkedLive: true, because:
 const claude = (id, extra) => ({ provider: 'anthropic', providerName: 'Anthropic / Claude', email: id + '@example.com', label: id + '@example.com', dir: '/home/.claude-' + id,
   organization: null, isDefault: false, keyTail: null, name: null, memoryShared: true, connection: conn, bulkTargetable: true,
   agentsHere: { names: [], complete: true }, weekly: { usedPct: 20, resetsAt: now + 50 * H, at: now - H }, fiveHour: null, ...extra });
+/* kosmos#9795 round 5: the signed-out cases use an ended login, a shape the engine sends (loginStopped). */
+const ENDED = { ...conn, loginEnded: true };
 const TWO = [claude('full', { name: 'Work', weekly: { usedPct: 93, resetsAt: now + 35 * H, at: now - H }, agentsHere: { names: ['s-a', 's-x'], complete: true } }), claude('spare', { name: 'Spare' })];
 const AGENTS = [{ sessionName: 's-a', name: 'Ada', state: 'idle' }, { sessionName: 's-x', name: '<b>Bo</b>', state: 'idle' }];
 const WHY = 'it is at 93% of its weekly limit, which resets in 35 h';
@@ -59,7 +61,7 @@ const CASES = {
   badtwo: { accounts: TWO, autobalance: { on: true, eligible: 2, moves: [], held: [], short: [], unreadable: true } },
   /* The shape the route sends for a setting file it could not read (review 5): off on the engine, ok false. */
   unset: { accounts: TWO, autobalance: { on: false, ok: false, eligible: 2, moves: [], held: [], short: [], atRisk: [] } },
-  loginrisk: { accounts: TWO, autobalance: { on: true, ok: true, eligible: 2, moves: [], held: [], short: [], atRisk: [{ from: '/home/.claude-full', why: 'its login has stopped working', kind: 'login' }] } },
+  loginrisk: { accounts: [{ ...TWO[0], connection: ENDED }, TWO[1]], autobalance: { on: true, ok: true, eligible: 2, moves: [], held: [], short: [], atRisk: [{ from: '/home/.claude-full', why: 'its login has stopped working', kind: 'login' }] } },
   heldshort: { accounts: TWO, autobalance: { on: true, ok: true, eligible: 2, moves: [], held: [{ from: '/home/.claude-full', why: WHY }], short: ['/home/.claude-full'], atRisk: [{ from: '/home/.claude-full', why: WHY }] } },
   shortrisk: { accounts: TWO, autobalance: { on: true, ok: true, eligible: 2, moves: [], held: [], short: ['/home/.claude-full'], atRisk: [{ from: '/home/.claude-full', why: WHY }] } },
   busy: { accounts: TWO, autobalance: { on: true, eligible: 2, moves: [], held: [], short: [], atRisk: [{ from: '/home/.claude-full', why: WHY }] } },
@@ -99,7 +101,7 @@ const CASES = {
   offOutRecord: { accounts: TWO, autobalance: { on: true, eligible: 2, moves: [], held: [], short: [], atRisk: [], recording: false, offOutside: { readings: false, record: true, moves: false }, recent: [] } },
   movingPaused: { accounts: TWO, autobalance: { on: true, eligible: 2, moves: [], held: [], short: [], atRisk: [], recording: true, moving: true, movePaused: 'record', recent: [] } },
   /* kosmos#7621 review 1: a held account whose login stopped, while moving: the mover leaves it to the person. */
-  movingHeldLogin: { accounts: TWO, autobalance: { on: true, eligible: 2, moves: [], held: [{ from: '/home/.claude-full', why: 'its login has stopped working' }], short: [], recording: true, moving: true, recent: [],
+  movingHeldLogin: { accounts: [{ ...TWO[0], connection: ENDED }, TWO[1]], autobalance: { on: true, eligible: 2, moves: [], held: [{ from: '/home/.claude-full', why: 'its login has stopped working' }], short: [], recording: true, moving: true, recent: [],
     atRisk: [{ from: '/home/.claude-full', why: 'its login has stopped working', kind: 'login' }] } },
   /* kosmos#7621 item 3: a moving board with nowhere it can use. */
   movingHeld: { accounts: TWO, autobalance: { on: true, eligible: 2, moves: [], held: [{ from: '/home/.claude-full', why: WHY }], short: [], recording: true, moving: true, recent: [],
@@ -291,11 +293,11 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
         'movingPausedMoves', 'movingLeft'];
       const loud = quiet.filter((k) => !r[k] || r[k].lines.length !== 0);
       say(loud.length === 0, tag + ' all well: no status line, whatever the engine would move, hold or could not read (' + quiet.length + ' states)', JSON.stringify(loud.map((k) => [k, r[k] && r[k].lines])));
-      const WORK_OUT = 'Work is signed out. Sign in again';   // these rows are not ended logins (the unit test covers each word)
+      const WORK_OUT = "Work's login expired. Sign in again";   // an ended login (the unit test covers each wording)
       say(r.loginrisk && r.loginrisk.lines.length === 1 && r.loginrisk.lines[0] === WORK_OUT && r.loginrisk.reauth && r.loginrisk.reauth.dir === '/home/.claude-full',
         tag + ' an expired login is the one status line, with Sign in again for it', JSON.stringify(r.loginrisk && { lines: r.loginrisk.lines, reauth: r.loginrisk.reauth }));
       say(r.movingHeldLogin && r.movingHeldLogin.lines.length === 1 && r.movingHeldLogin.lines[0] === WORK_OUT, tag + ' a held stopped login, moves on: the same one line', JSON.stringify(r.movingHeldLogin && r.movingHeldLogin.lines));
-      say(r.movingNow && r.movingNow.lines.length === 1 && r.movingNow.lines[0] === 'Spare is signed out. Sign in again' && r.movingNow.reauth && r.movingNow.reauth.dir === '/home/.claude-spare',
+      say(r.movingNow && r.movingNow.lines.length === 1 && r.movingNow.lines[0] === 'Spare is not connected. Sign in again' && r.movingNow.reauth && r.movingNow.reauth.dir === '/home/.claude-spare',
         tag + ' beside a move it would make, only the expired login is said', JSON.stringify(r.movingNow && r.movingNow.lines));
       say(r.signins && r.signins.length === 1 && r.signins[0][0] === '/home/.claude-full' && r.signins[0][1] === 'full@example.com',
         tag + ' Sign in again opens that account\'s own sign-in (its directory and email)', JSON.stringify(r.signins));

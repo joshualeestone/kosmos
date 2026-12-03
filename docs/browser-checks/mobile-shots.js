@@ -2756,7 +2756,7 @@ const SCREENS = [
     await page.mouse.move(1, 1);
   } },
   /* kosmos#9795 (Josh, 12-03 08:03: "What is all this text?"): AI Models, the auto-balance row as it now reads: one line
-     of description, the one status line (an account signed out, with Sign in again), the last real move, and Show history
+     of description, the one status line (an account whose login expired, with Sign in again), the last real move, and Show history
      closed; the second screen opens it. Only the account list is stubbed (example.com accounts). */
   { name: 'settings-autobalance-9795', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => { await abShot9795(page, false); } },
   { name: 'settings-autobalance-history-9795', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => { await abShot9795(page, true); } },

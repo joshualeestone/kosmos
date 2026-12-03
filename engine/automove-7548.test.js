@@ -615,7 +615,7 @@ test('#7548: Settings\' recent() draws the mover\'s lines, newest first, and nev
   sweep.append(file, { ...base, kind: 'skipped', at: NOW - 5000 });
   sweep.append(file, { ...base, kind: 'released', at: NOW - 4000 });
   sweep.append(file, { kind: 'person', at: NOW - 3000, agent: 'bo' });
-  sweep.append(file, { kind: 'works', at: NOW - 2000, works: 'yes' });   // names no agent
+  sweep.append(file, { kind: 'works', at: NOW - 2000, works: 'no' });   // names no agent (kosmos#9795: 'no', which is drawn, so the agent guard is what keeps it out)
   /* kosmos#9795: a decision (what it would have moved) is no longer drawn, so it is not sent. */
   assert.deepEqual(sweep.recent(file).map((l) => l.kind + (l.outcome ? ':' + l.outcome : '')), ['released', 'skipped', 'works', 'move:changed']);
 });

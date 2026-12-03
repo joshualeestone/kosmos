@@ -65,7 +65,7 @@ test('two expired logins: one line names both, its button signs in the first', (
   assert.match(status, /data-ab-reauth="\/w"/);
 });
 
-test('one account is said as its own row says it: ended, refused, or signed out', () => {
+test('one account is said as its own row says it: ended, run out, refused, or signed out', () => {
   const said = (conn) => {
     const list = [{ dir: '/x', label: 'x@example.com', connection: conn }, { dir: '/s', label: 'spare@example.com' }];
     const el = () => ({ innerHTML: '', hidden: false });
@@ -79,7 +79,7 @@ test('one account is said as its own row says it: ended, refused, or signed out'
   assert.equal(said({ badge: 'working', loginEnded: true }), "x@example.com's login expired. Sign in again");
   assert.equal(said({ badge: 'rejected' }), 'x@example.com is not connected. Sign in again');
   assert.equal(said({ badge: 'working', loginEnded: true, loginStopsAt: Date.now() + 3600e3 }), "x@example.com's sign-in has run out. Sign in again", 'agents still working until a stop time: not expired');
-  assert.equal(said({ badge: 'signed_out', state: 'none' }), 'x@example.com is signed out. Sign in again');
+  assert.equal(said({ badge: 'signed_out', state: 'none' }), 'x@example.com is not connected. Sign in again', 'the row\'s own fallback words (round 5)');
 });
 
 test('two accounts not all ended are said together without a reason', () => {

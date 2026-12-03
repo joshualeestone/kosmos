@@ -32408,9 +32408,10 @@ function paintAutobalance(ab, list) {
          row ("sign-in has run out", with the time), so it is not here either (the row's own stopsAt rule). */
       const stopsLater = (d) => { const x = acct(d); const t = x && x.connection ? x.connection.loginStopsAt : null; return Number.isFinite(t) && t > Date.now(); };
       const ended = (d) => { const x = acct(d); return !!(x && x.connection && x.connection.loginEnded === true) && !stopsLater(d); };
-      const one = (d, n) => { const x = acct(d); const b = x && x.connection ? x.connection.badge : '';
+      const one = (d, n) => { const x = acct(d);
+        /* Challenge round 5: a refused or signed-out login's row says "not connected" (its fallback words), so this does. */
         return ended(d) ? n + '\'s login expired.' : x && x.connection && x.connection.loginEnded === true ? n + '\'s sign-in has run out.'
-          : b === 'rejected' ? n + ' is not connected.' : n + ' is signed out.'; };
+          : n + ' is not connected.'; };
       const all = names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
       const said = names.length === 1 ? one(out[0], names[0]) : out.every(ended) ? 'The logins for ' + all + ' expired.' : all + ' need signing in again.';
       /* One button, for the first: its sign-in repaints this row, and the next one, if any, takes its place. */
