@@ -13,6 +13,8 @@ final class NotificationService: UNNotificationServiceExtension {
     // The words, as soon as they are in: what the time limit shows if the picture is still on its way.
     private var wordsOnly: UNNotificationContent?
     private var work: Task<Void, Never>?
+    // kosmos#9745: the icon's number, once the computer has said it: whichever notice is finally shown carries it.
+    private var badge: Int?
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         // kosmos#7017 review 4: whatever Allow and Deny a push arrived with is cleared first, on every path this extension
@@ -39,7 +41,12 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         let task = Task { [weak self] in
-            let shown = await Self.messageContent(original: arrived, ask: ask, info: info, stored: stored) { words in
+            let shown = await Self.messageContent(original: arrived, ask: ask, info: info, stored: stored, badgeSaid: { n in
+                guard let self else { return }
+                self.lock.lock()
+                self.badge = n
+                self.lock.unlock()
+            }) { words in
                 guard let self else { return }
                 self.lock.lock()
                 self.wordsOnly = words
@@ -77,8 +84,17 @@ final class NotificationService: UNNotificationServiceExtension {
         lock.lock()
         let h = handler
         handler = nil
+        let n = badge
         lock.unlock()
-        h?(Self.withPop(content))
+        h?(Self.withBadge(Self.withPop(content), n))
+    }
+
+    // kosmos#9745: the notice with the app icon's number the computer gave (iOS shows it only when the person allows
+    // badges for Kosmos). nil leaves the icon as it is.
+    static func withBadge(_ content: UNNotificationContent, _ n: Int?) -> UNNotificationContent {
+        guard let n, let copy = content.mutableCopy() as? UNMutableNotificationContent else { return content }
+        copy.badge = NSNumber(value: n)
+        return copy
     }
 
     static func withPop(_ content: UNNotificationContent) -> UNNotificationContent {
@@ -142,10 +158,13 @@ final class NotificationService: UNNotificationServiceExtension {
 
     // The notice as a message from the agent, or nil to show it as it came.
     static func messageContent(original: UNNotificationContent, ask: URLRequest, info: [AnyHashable: Any], stored: String?,
+                               badgeSaid: (Int) -> Void = { _ in },
                                wordsReady: (UNNotificationContent) -> Void) async -> UNNotificationContent? {
         // iOS gives the extension about 30 seconds: the words get most of it, the picture what is left after them.
-        guard let (data, http) = await fetch(ask, within: 15, maxBytes: PhoneNotice.maxAnswerBytes),
-              let words = PhoneNotice.words(status: http.statusCode, contentType: http.value(forHTTPHeaderField: "Content-Type"), data: data, userInfo: info),
+        guard let (data, http) = await fetch(ask, within: 15, maxBytes: PhoneNotice.maxAnswerBytes) else { return nil }
+        // kosmos#9745: the icon's number, from any answer that says one, before the words are checked.
+        if let n = PhoneNotice.badge(status: http.statusCode, contentType: http.value(forHTTPHeaderField: "Content-Type"), data: data) { badgeSaid(n) }
+        guard let words = PhoneNotice.words(status: http.statusCode, contentType: http.value(forHTTPHeaderField: "Content-Type"), data: data, userInfo: info),
               !Task.isCancelled,
               let content = original.mutableCopy() as? UNMutableNotificationContent
         else { return nil }

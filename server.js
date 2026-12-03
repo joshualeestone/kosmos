@@ -1878,6 +1878,9 @@ const remote = require('./engine/remote');
 const stepup = require('./engine/stepup');   // kosmos#8728: the second step, typed on this board
 const accountComputers = require('./engine/account-computers'); // kosmos#4648
 const phonenotify = require('./engine/phonenotify');
+/* kosmos#9745: the Dock's number as the last /api/status read worked it out, and when: each phone notice answer carries
+   it, so the phone's icon shows it while the app is closed (engine/phonenotice.js badgeFrom). */
+let lastWaiting = null;
 /* #6488: after every way of connecting this computer to Kosmos+ (a register, the sign-up, the company sign-in,
    switching Kosmos+ on), the phone-notifications default runs at once instead of at the next tick. Not awaited.
    It starts one signed call, so a Remove pressed in the next moments waits for it (up to the mac-request timeout);
@@ -9929,6 +9932,7 @@ const server = http.createServer(async (req, res) => {
         counts.heldForYou = tasks.heldForPersonCount(projectList, asking);
       } catch { counts.heldForYou = 0; }
       counts.waiting = waitingBadgeOn(badgeSettings) ? waitingTotal(counts, rows) : null;
+      lastWaiting = { n: counts.waiting, at: Date.now() };   // kosmos#9745: the phone's icon number (engine/phonenotice.js badgeFrom)
       body = strictStringify({   // #7108: never a lone surrogate (the iPhone polls this route and refuses one whole)
         ...snap, agents: rows, counts, connection, version, dependsOnClaude,
         /* #6178: each Claude account's weekly usage on this computer, from the helper /api/accounts uses, kept for
@@ -10161,7 +10165,10 @@ const server = http.createServer(async (req, res) => {
     const pnotice = require('./engine/phonenotice');
     process.stderr.write('phonenotice: asked for the words of a notice (' + pnotice.idKind(noticeId) + ') ref ' + pnotice.idRef(noticeId) +
       (got ? ' for ' + pnotice.logName(got.session) : '') + '; ' + (got && !borrowed ? 'answered them' : 'answered nothing (' + (borrowed ? 'borrowed-name' : why) + '), so it shows plain') + '\n');
-    if (!got || borrowed) { sendJson(res, 404, { error: 'we have no words for that notification' }); return; }
+    /* kosmos#9745: the icon's number rides every answer, words or none, so the phone sets it either way. */
+    const badge = pnotice.badgeFrom(lastWaiting, Date.now());
+    const badged = badge === null ? {} : { badge };
+    if (!got || borrowed) { sendJson(res, 404, { error: 'we have no words for that notification', ...badged }); return; }
     const roster = safeRoster();
     const card = ourCardByName(roster, got.session);   // as the thread readers find it: any spelling, tied only
     let picture = null;
@@ -10170,7 +10177,7 @@ const server = http.createServer(async (req, res) => {
     const permission = got.kind === 'report' ? phonePermissionNow(got.session, (require('./engine/phonenotice').parseId(noticeId) || {}).at, roster) : null;
     /* kosmos#7032: a room post names its room, so a tap on the notice opens that room (the push itself does not say). */
     sendJson(res, 200, { kind: got.kind, session: got.session, agent: (card && card.name) || got.session, text: got.text, picture,
-      ...(got.project ? { project: got.project } : {}), ...(permission ? { permission } : {}) });
+      ...(got.project ? { project: got.project } : {}), ...(permission ? { permission } : {}), ...badged });
     return;
   }
 
