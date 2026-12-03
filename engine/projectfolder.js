@@ -45,22 +45,29 @@ const offMachine = (s) => {
   const k = require('./winpath').classify(t).kind;
   return k === 'share' || k === 'unplaceable' || k === 'no-file-namespace';
 };
-function leadsOffMachine(p) {
-  if (offMachine(p)) return true;
+/* ONE walk for both questions (kosmos#9771 review 5): is this on another computer, and is it a place the caller must
+   not open (`stopAt`, a check on a path's spelling that touches nothing, such as macOS's privacy-prompted folders).
+   Both are asked of every component, and of every link's own text, BEFORE that component is lstat'ed, so neither
+   check can touch what the other protects. Two separate walks could not be ordered safely: each lstats what only the
+   other knows to refuse. Returns 'off', 'stop' (a refused place, or a loop of links) or false. */
+function walkLink(p, stopAt) {
+  const stop = typeof stopAt === 'function' ? stopAt : () => false;
+  if (offMachine(p)) return 'off';
   let full = path.resolve(String(p));
   let root = path.parse(full).root;
   let parts = path.relative(root, full).split(path.sep).filter(Boolean);
   let done = root, hops = 0;
   for (let i = 0; i < parts.length; i += 1) {
     const next = path.join(done, parts[i]);
-    if (offMachine(next)) return true;
+    if (offMachine(next)) return 'off';
+    if (stop(next)) return 'stop';
     let st;
     try { st = fs.lstatSync(next); } catch { return false; }   // a missing component leads nowhere
     if (st.isSymbolicLink()) {
-      if (++hops > 40) return true;   // a loop of links: do not chase it
+      if (++hops > 40) return 'stop';   // a loop of links: do not chase it, and do not open it
       let to;
       try { to = fs.readlinkSync(next); } catch { return false; }
-      if (offMachine(to)) return true;
+      if (offMachine(to)) return 'off';
       full = path.resolve(done, to, ...parts.slice(i + 1));
       root = path.parse(full).root;
       parts = path.relative(root, full).split(path.sep).filter(Boolean);
@@ -71,17 +78,26 @@ function leadsOffMachine(p) {
   }
   return false;
 }
-function exists(p) { if (leadsOffMachine(p)) return false; try { fs.statSync(p); return true; } catch { return false; } }
-/* Another computer is asked about before the caller's check (kosmos#9771 review 3): on a Mac that check follows a
-   link's target with lstat, which on a mounted /net would already reach the other host. */
-const okTo = (refuse, p) => !leadsOffMachine(p) && !refuse(p);
+const leadsOffMachine = (p) => walkLink(p, null) !== false;
+/* Callers have already walked the path (refusal), so this only asks whether it is there. */
+function exists(p) { try { fs.statSync(p); return true; } catch { return false; } }
+/* Why a path may not be opened: 'off', 'stop' or false. A refuse that carries its spelling check as `stopAt` gets the
+   one walk; a plain function is asked after the off-machine walk (it can only add refusals). */
+function refusal(refuse, p) {
+  if (refuse && typeof refuse.stopAt === 'function') return walkLink(p, refuse.stopAt);
+  const w = walkLink(p, null);
+  if (w) return w;
+  return refuse(p) ? 'stop' : false;
+}
+const okTo = (refuse, p) => !refusal(refuse, p);
+const refusedAs = (k) => (k === 'off' ? { refused: true, offMachine: true } : { refused: true });
 
 /* The folder's git directory: `.git` is a directory in a normal clone, and a file ("gitdir: <path>") in a worktree or
    a submodule. Null when the folder is not a git checkout. */
 function gitDir(dir, refuse) {
   const dot = path.join(dir, '.git');
-  if (leadsOffMachine(dot)) return { refused: true, offMachine: true };
-  if (!okTo(refuse, dot)) return { refused: true };
+  const r = refusal(refuse, dot);
+  if (r) return refusedAs(r);
   let st;
   try { st = fs.statSync(dot); } catch { return null; }
   if (st.isDirectory()) return dot;
@@ -91,23 +107,29 @@ function gitDir(dir, refuse) {
   const m = /^gitdir:\s*(.+?)\s*$/m.exec(text);
   if (!m) return null;
   const gd = path.resolve(dir, m[1]);
-  return (offMachine(m[1]) || leadsOffMachine(gd)) ? { refused: true, offMachine: true } : gd;
+  if (offMachine(m[1])) return refusedAs('off');
+  const r2 = refusal(refuse, gd);
+  return r2 ? refusedAs(r2) : gd;
 }
 
 /* A worktree's own gitdir holds no config: `commondir` points at the main repository's, which does. Null when that is
    a place the caller may not open. */
 function configFile(gd, refuse) {
   const own = path.join(gd, 'config');
-  if (!okTo(refuse, own) || leadsOffMachine(own)) return null;
+  const r = refusal(refuse, own);
+  if (r) return refusedAs(r);
   if (exists(own)) return own;
-  if (!okTo(refuse, path.join(gd, 'commondir'))) return null;
+  const cd = path.join(gd, 'commondir');
+  const r2 = refusal(refuse, cd);
+  if (r2) return refusedAs(r2);
   try {
-    const common = fs.readFileSync(path.join(gd, 'commondir'), 'utf8').trim();
-    if (common && (offMachine(common) || leadsOffMachine(path.resolve(gd, common)))) return null;
+    const common = fs.readFileSync(cd, 'utf8').trim();
+    if (common && offMachine(common)) return refusedAs('off');
     if (common) {
       const at = path.resolve(gd, common);
       // The file opened is asked about too: the main repository's config can itself be a link into Documents.
-      return !okTo(refuse, at) || !okTo(refuse, path.join(at, 'config')) ? null : path.join(at, 'config');   // okTo: another computer first (#9771 review 4)
+      const r3 = refusal(refuse, at) || refusal(refuse, path.join(at, 'config'));
+      return r3 ? refusedAs(r3) : path.join(at, 'config');
     }
   } catch { /* none */ }
   return own;
@@ -160,7 +182,7 @@ function configValue(raw) {
    format: sections are [remote "name"], keys are `url = ...`. */
 function remoteOf(gd, refuse) {
   const file = configFile(gd, refuse);
-  if (file === null) return undefined;   // not read: see detect
+  if (file && file.refused) return file;   // not read, and why: see gitOf
   let text;
   try { text = fs.readFileSync(file, 'utf8').slice(0, 65536); } catch { return null; }
   let section = null, first = null, origin = null;
@@ -187,9 +209,11 @@ function gitOf(dir, opts) {
   if (typeof dir !== 'string' || !dir) return null;
   const gd = gitDir(dir, refuse);
   if (!gd) return null;
-  if (gd.refused) return gd.offMachine ? { remote: null, repo: null, notRead: true, offMachine: true } : { remote: null, repo: null, notRead: true };
-  const remote = !okTo(refuse, gd) ? undefined : remoteOf(gd, refuse);
-  return remote === undefined ? { remote: null, repo: null, notRead: true } : { remote, repo: remote ? repoOf(remote) : null };
+  const notRead = (x) => (x.offMachine ? { remote: null, repo: null, notRead: true, offMachine: true } : { remote: null, repo: null, notRead: true });
+  if (gd.refused) return notRead(gd);
+  const remote = remoteOf(gd, refuse);
+  if (remote && remote.refused) return notRead(remote);
+  return { remote, repo: remote ? repoOf(remote) : null };
 }
 
 /* `opts.refuse(path)`, when given, names places this must not open (macOS's privacy-prompted folders, #2125). It is
@@ -201,7 +225,7 @@ function detect(dir, opts) {
   if (typeof dir !== 'string' || !dir) return out;
   // A folder on another computer is not read at all, and says so: reading it contacts that host (#7331), and its .git
   // would otherwise read as a git checkout whose remote was refused (kosmos#9761 review 13).
-  if (leadsOffMachine(dir)) return { ...out, offMachine: true };
+  if (walkLink(dir, opts && opts.refuse && opts.refuse.stopAt) === 'off') return { ...out, offMachine: true };
   out.git = gitOf(dir, opts);
   const refuse = (opts && typeof opts.refuse === 'function') ? opts.refuse : () => false;
   const has = (file) => { const at = path.join(dir, file); return okTo(refuse, at) && exists(at); };
@@ -226,4 +250,4 @@ function describe(d) {
   return parts.length ? parts.join('; ') : 'no git, package manager or agent setup found';
 }
 
-module.exports = { detect, gitOf, describe, repoOf, safeRemote, offMachine, leadsOffMachine, PACKAGE_FILES, AGENT_FILES };
+module.exports = { detect, gitOf, describe, repoOf, safeRemote, offMachine, leadsOffMachine, walkLink, PACKAGE_FILES, AGENT_FILES };
