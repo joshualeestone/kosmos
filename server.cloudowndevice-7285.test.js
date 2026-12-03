@@ -171,7 +171,9 @@ test('#7285 review 2: a Forget or sign-in in flight answers with its own words, 
 
 test('kosmos#9731: Remove everywhere is for a person at a screen, never this computer, and never the requesting browser on ANY computer', async () => {
   const realOwn = remote.ownDeviceIds;
+  const realEvery = remote.removesEverywhere;
   remote.ownDeviceIds = () => ['k1.thismac'];
+  remote.removesEverywhere = () => true;
   LIST = { ok: true, data: { devices: [] } };
   const postE = async (id, headers, everywhere = true) => {
     const res = await fetch(base + '/api/remote/devices/remove', { method: 'POST', headers, body: JSON.stringify({ device_id: id, everywhere }) });
@@ -195,6 +197,14 @@ test('kosmos#9731: Remove everywhere is for a person at a screen, never this com
       const got = await postE('k1.lost-phone', { ...VIA_PLUS, 'x-kosmos-session-device': blank });
       assert.equal(got.body.code, 'own_device_unknown', 'a blank session header ' + JSON.stringify(blank));
     }
+    // Review 7: the device header alone (no key header) is checked by device id; a blank device header beside a key
+    // header is still unnamed.
+    const devOnly = await postE('d-mine', { ...VIA_PLUS, 'x-kosmos-session-device': 'd-mine' });
+    assert.equal(devOnly.body.code, 'own_device', 'device header alone');
+    assert.equal((await postE('k1.lost-phone', { ...VIA_PLUS, 'x-kosmos-session-device': 'd-mine' })).status, 200, 'device header alone, another device');
+    const blankDev = await postE('k1.lost-phone', { ...VIA_PLUS, 'x-kosmos-session-key': 'k1.mine', 'x-kosmos-session-device': ' ' });
+    assert.equal(blankDev.body.code, 'own_device_unknown', 'a blank device header beside a key header');
+    calls.length = 0;
     // Review 3: on a computer that is not a cloud machine, a row held by the session's KEY is refused too, and a list
     // that cannot be read refuses.
     LIST = { ok: true, data: { devices: [{ device_id: 'k1.sib', keys: ['k1.mine'] }] } };
@@ -227,7 +237,13 @@ test('kosmos#9731: Remove everywhere is for a person at a screen, never this com
     const cloud = await postE('d-mine', { ...VIA_PLUS, ...SESSION });
     assert.equal(cloud.status, 409);
     assert.equal(cloud.body.code, 'own_device_cloud');
+    // Review 7: a computer that does not offer it says so, before any reason about headers.
+    remote.removesEverywhere = () => false;
+    const off = await postE('k1.lost-phone', VIA_PLUS);
+    assert.equal(off.status, 400);
+    assert.match(off.body.error, /cannot remove a device from your other computers yet/);
   } finally {
     remote.ownDeviceIds = realOwn;
+    remote.removesEverywhere = realEvery;
   }
 });

@@ -4568,6 +4568,7 @@ module.exports = {
   deviceDeny,
   deviceRemove,
   removesEverywhere,
+  NO_EVERYWHERE_WORDS,
   /* #988: ONE derivation of each of these, for the same reason the #790 comment
      above gives. engine/updating.js speaks to the coordinator directly and must
      not re-derive either, or the two disagree the moment one of them learns

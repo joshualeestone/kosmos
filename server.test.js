@@ -12499,9 +12499,10 @@ test('kosmos#5422: the allowed list hides every id this computer has signed in w
 
 test('kosmos#9731: the Remove route asks for everywhere only on everywhere: true; the list carries removes_everywhere', async () => {
   const remoteEngine = require('./engine/remote');
-  const orig = { deviceRemove: remoteEngine.deviceRemove, devicesList: remoteEngine.devicesList, pendingDevices: remoteEngine.pendingDevices, ownDeviceIds: remoteEngine.ownDeviceIds };
+  const orig = { deviceRemove: remoteEngine.deviceRemove, devicesList: remoteEngine.devicesList, pendingDevices: remoteEngine.pendingDevices, ownDeviceIds: remoteEngine.ownDeviceIds, removesEverywhere: remoteEngine.removesEverywhere };
   const asked = [];
   try {
+    remoteEngine.removesEverywhere = () => true;   // this computer offers it (the snapshot is not under test here)
     remoteEngine.deviceRemove = async (id, opts) => { asked.push({ id, opts }); return { ok: true, because: null, data: { removed: true, everywhere_asked: !!(opts && opts.everywhere) } }; };
     const post = (body, extra) => req('/api/remote/devices/remove', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...(extra || {}) }, body: JSON.stringify(body) });
     const yes = await post({ device_id: 'dev-1', everywhere: true });

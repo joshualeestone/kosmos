@@ -15354,7 +15354,11 @@ const server = http.createServer(async (req, res) => {
         const cloudHere = cloudMachine.isCloudMachine();
         /* kosmos#9731 (review 2): for a plain Remove a missing header changes nothing (an older tunnel). Every tunnel that
            offers Remove everywhere also names the session (#7285 came first), so an everywhere Remove from a remote
-           session without the device header (or with a blank one, review 3) is one we cannot check, and is refused. */
+           session without the device header (or with a blank one, review 3) is one we cannot check, and is refused.
+           Unlike the #7285 arm below, here the header's PRESENCE lets a request on, so this arm relies on the tunnel
+           being the forwarder that writes it over any visitor's copy (review 7). A computer that does not offer Remove
+           everywhere says so first, rather than a reason about headers (review 7). */
+        if (everywhere && !remote.removesEverywhere()) { sendJson(res, 400, { error: remote.NO_EVERYWHERE_WORDS }); return; }
         if (everywhere && id && isRemoteRequest(req) && !String(req.headers['x-kosmos-session-device'] || '').split(',').some((x) => x.trim())) {
           sendJson(res, 409, { code: 'own_device_unknown', error: 'We could not tell which browser this is, so it is not removed from every computer. Remove it from every computer at this computer\'s own screen.' });
           return;
