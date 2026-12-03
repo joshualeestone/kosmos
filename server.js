@@ -33300,6 +33300,15 @@ if (require.main === module) {
        in place before the first agent launches. Never fatal and never awaited --
        an agent launched before it lands simply starts without a browser. */
     try { require('./engine/agentbrowser').kickInstall(); } catch { /* agents start without a browser */ }
+    /* kosmos#9764: session rows for agents that no longer exist go on their own, at start and hourly, judged by the
+       same test startingAgent uses (the agent's worker folder, and not removed). Never fatal, never blocks. */
+    const pruneSessions = () => {
+      try {
+        require('./engine/win32sessions').pruneMissing((name) => Boolean(name) && fs.existsSync(create.workerDir(name)) && !removal.isRemoved(name));
+      } catch { /* the next hour tries again */ }
+    };
+    setTimeout(pruneSessions, 60 * 1000).unref();
+    setInterval(pruneSessions, 60 * 60 * 1000).unref();
   } else {
     /* #3633: the Mac half of the agents' own browser. On a Mac the install also
        fetches the pinned browser (about 100 MB, once), so a failure is logged and

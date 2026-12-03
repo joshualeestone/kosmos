@@ -212,6 +212,41 @@ function pruneName(name, keepIds) {
   return r.ok ? { ok: true, removed } : r;
 }
 
+/**
+ * kosmos#9764: drop every row whose agent no longer exists. A removal forgets its own
+ * session, and a restart prunes its name (pruneName), but a row whose agent was never
+ * this board's (a sandboxed board's agent that reached this store, #9764) or whose
+ * removal could not take the lock stays forever, matching nothing live. `exists(name)`
+ * is the board's own answer (its worker folder, and not removed); a row younger than
+ * `graceMs` is kept whatever it says, so a create that has recorded its session before
+ * its agent is fully in place is never undone, and a row `exists` cannot answer for
+ * (it throws) is kept. One locked rewrite; nothing to drop writes nothing.
+ * Returns { ok:true, removed } or { ok:false, because }.
+ */
+function pruneMissing(exists, opts) {
+  if (typeof exists !== 'function') return { ok: false, because: 'no way to tell which agents exist' };
+  const o = opts || {};
+  const now = Number.isFinite(o.now) ? o.now : Date.now();
+  const graceMs = Number.isFinite(o.graceMs) ? o.graceMs : PRUNE_GRACE_MS;
+  let removed = 0;
+  const r = rewrite('we could not prune the ownership record', (current) => {
+    removed = 0;
+    for (const id of Object.keys(current)) {
+      const row = current[id];
+      const name = row && typeof row.name === 'string' ? row.name : '';
+      const at = row && typeof row.at === 'string' ? Date.parse(row.at) : NaN;
+      if (!Number.isFinite(at) || now - at < graceMs) continue;
+      let here;
+      try { here = exists(name) !== false; } catch { here = true; }
+      if (!here) { delete current[id]; removed += 1; }
+    }
+    return removed ? current : null;
+  });
+  return r.ok ? { ok: true, removed } : r;
+}
+/* How old a row must be before pruneMissing may drop it: far longer than any create takes. */
+const PRUNE_GRACE_MS = 60 * 60 * 1000;
+
 /** Is this exact session one Kosmos created? The fail-closed ownership question. */
 function isOurs(sessionId) {
   if (!validId(sessionId)) return false;
@@ -219,4 +254,4 @@ function isOurs(sessionId) {
   return Object.prototype.hasOwnProperty.call(rec, sessionId);
 }
 
-module.exports = { get DIR() { return dir(); }, get FILE() { return file(); }, read, readStrict, record, forget, pruneName, rowIsUnder, isOurs, validId, validName };
+module.exports = { get DIR() { return dir(); }, get FILE() { return file(); }, read, readStrict, record, forget, pruneName, pruneMissing /* kosmos#9764 */, PRUNE_GRACE_MS, rowIsUnder, isOurs, validId, validName };
