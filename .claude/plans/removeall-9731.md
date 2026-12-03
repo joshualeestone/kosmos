@@ -29,6 +29,10 @@ reaches every computer of the account, so the route takes it only from a person 
 for this computer's own ids, and the requesting-browser check (#7285) runs for it on every computer, not only cloud
 machines: from a Mac it would otherwise take the browser off a cloud machine the same person reaches it by.
 
+## A computer's row (review 11)
+Never offered and refused in the engine for a minted `computer:` id: a computer leaves the account by Remove this
+computer on itself (Baron 12-02; the coordinator also refuses a computer's own enrolment id, kosmos#9767).
+
 ## Rejected
 - Falling back to a plain Remove when everywhere is not possible: the person asked for more than that.
 - A freshness window like `paused`: a stale snapshot would hide the button after a sleep.

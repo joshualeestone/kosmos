@@ -1380,6 +1380,16 @@ test('kosmos#9731: Remove everywhere passes --everywhere only when the snapshot 
   assert.equal(older.ok, false);
   assert.match(older.because, /cannot remove a device from your other computers yet/);
   assert.equal(removes().length, n2 + 1, 'an everywhere Remove fell back to removing it here only');
+  // A computer's row (a minted computer: id): never removed everywhere from here, and the tunnel is not asked.
+  process.env.FAKE_TUNNEL_MODE = '';
+  const n3 = removes().length;
+  const comp = await remote.deviceRemove('computer:' + 'a'.repeat(32), { everywhere: true });
+  assert.equal(comp.ok, false);
+  assert.match(comp.because, /That is one of your computers\. It was not removed/);
+  assert.equal(removes().length, n3, 'the tunnel was asked to remove a computer everywhere');
+  // CONTROL: the same id, a plain Remove, goes to the tunnel as before.
+  assert.equal((await remote.deviceRemove('computer:' + 'a'.repeat(32))).ok, true);
+  assert.equal(removes().length, n3 + 1);
   // The list carries the flag for the page.
   process.env.FAKE_TUNNEL_MODE = '';
   assert.equal((await remote.devicesList()).data.removes_everywhere, true);
