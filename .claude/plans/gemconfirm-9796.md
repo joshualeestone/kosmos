@@ -7,20 +7,26 @@ real request on the mini at 08:08). Four things made it look failed.
 
 1. **The row read a grey "Signed in".** server.js built the Gemini subscription row with a hard-coded
    `signed_in_unverified`, although the only thing that writes the record behind it is `agystatus.check()`, which IS a
-   real request (agy answers one short prompt). Fix: `agystatus.connectionFor(last, now)`, pure, as Meta Muse's
-   `musestatus.connectionFor`: green (`working`, `observedFrom: 'check'`, how long ago) while the record is at most
-   3 days old; `signed_in_unverified` with `notConfirmedSince` after that; the muted "Signed in" only for a record with
-   no date. The page row and the phone's pill draw the three states. `kosmos accounts` already words them.
+   real request (agy answers one short prompt). Fix: `agystatus.connectionFor(last, now)`, pure: green (`working`,
+   `observedFrom: 'check'`, how long ago) while the record is at most 3 days old (Meta Muse's window); after that the
+   muted "Signed in" it always had, with when it last answered in the tooltip. NOT Muse's amber "Not confirmed since"
+   (review 1): only a check renews this record, an agent's finished turn does not, so amber would nag a person whose
+   Gemini agents work every day, and the home box would count it as a sign-in that "may need signing in again". The
+   page row and the phone's pill draw the two states. `kosmos accounts` already words them.
 2. **"Sign in again" was the only way to turn it green, and it looped.** The row gains **Check now**: one real request
-   through the existing `POST /api/antigravity/check`. A yes repaints the row; anything else says "Could not confirm"
-   on the button and changes nothing (the check never guesses a signed-out verdict).
+   through the existing `POST /api/antigravity/check`. A settled answer (yes, or Antigravity gone) repaints the row
+   and is said in the panel's status line, with focus kept on the row; no answer says "Could not confirm" on the
+   button and in the status line and changes nothing. While it runs, the list's follow-up reads wait (acctListBusy).
 3. **The connected card's only button was Close.** `acctShowSuccess` takes an optional next step. Gemini's is the
    primary button **Make a Gemini agent** (focused), beside **Done**; it records Gemini on the subscription as the
-   provider the New agent form opens on, closes the dialog and opens the form. Other providers' successes are
+   provider the New agent form opens on, closes the dialog and opens the form through createEnter, so a form the
+   person left to come and sign in (kosmos#8040) comes back as they left it. Other providers' successes are
    unchanged (one Close button).
-4. **The check after the sign-in said only "Checking Antigravity on this computer...".** It now says what it is, how
-   long it can take (agystatus allows agy 30 s, then ends it at 40 s) and that nothing is needed meanwhile, with the
-   page's progress mark while Kosmos works and no mark while the step waits on the person.
+4. **The checks said only "Checking Antigravity on this computer...".** The check that confirms a finished sign-in
+   now says what it is, how long it can take (agystatus allows agy 30 s, then ends it at 40 s) and that nothing is
+   needed meanwhile. The first check, before any sign-in, has its own words (it looks for an install and a sign-in;
+   it confirms nothing yet). Both show the page's progress mark while Kosmos works, none while the step waits on the
+   person.
 5. **On the mini, after signing in through Kosmos+, the New agent form told him to go and sign in.** That hint was
    gated on `FR_AGY_READY`, a variable only the page that ran the sign-in sets. `agySignedInNow()` also asks the
    board's own account lists (the Gemini subscription row), which every page has.
@@ -30,13 +36,15 @@ real request on the mini at 08:08). Four things made it look failed.
 - Grok subscription: green after sign-in already (the free live check, #3997). Measured 08:2x on this computer:
   `kosmos accounts` says "signed in" for the Grok subscription and "signed in by Kosmos's record, not yet confirmed
   by a real request" for Gemini, which is this bug.
-- Meta Muse: green after its own sign-in already (#4569, `musestatus.connectionFor`). Not measured live: no Muse
-  sign-in on this computer yet.
+- Meta Muse: green after its own sign-in already (#4569, `musestatus.connectionFor`). Measured by Splinter after
+  Josh signed Meta in at 08:23: `kosmos accounts` says "signed in" for the Meta account.
 
 ## Decisions (mine; Josh can override)
 
 - **The window is 3 days**, Muse's. Rejected: green for ever (a sign-in that died later would read green), and a
-  shorter window (the row would go amber between uses for no new information).
+  shorter window (the row would lose its green between uses for no new information).
+- **Known limit, deferred:** the New agent form's hint is painted before the accounts read lands on a first open, so
+  it can still show once to a signed-in person until the form repaints (review 1, N6).
 - **Weakest premise:** a green row means "a real request answered at that time", not "it works now". Antigravity can
   be signed out outside Kosmos inside the 3 days and the row stays green until a check or a failing agent. Muse's row
   has the same limit; an agent run that is refused does not yet turn this row red (Muse's does). That would be the

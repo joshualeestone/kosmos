@@ -172,10 +172,11 @@ function lastKnown() {
   try { const r = JSON.parse(fs.readFileSync(file, 'utf8')); return r && typeof r.signedIn === 'boolean' ? r : null; } catch { return null; }
 }
 /* #9796 (Josh, 12-03: he signed in, it worked, and the row read a grey "Signed in"): every record lastKnown() holds
-   was written by check(), and check() IS a real request (agy answers one short prompt, or on Windows lists its
-   models). So a recent record is a sign-in Kosmos has seen work, and its row is green, as Meta Muse's is (#4569).
-   Past SEEN_FRESH_MS it says it is not confirmed since then (Muse's #8173 rule and window): a sign-in that died
-   later must not read green for ever. */
+   was written by check(), and check() asked Antigravity itself (one short prompt, or on Windows its model list). So a
+   recent record is a sign-in Kosmos has seen work, and its row is green, as Meta Muse's is (#4569), for the same
+   window. Past it the row goes back to the muted "Signed in" it always had, with the date in its tooltip. It does NOT
+   say "not confirmed since", as Muse's does (review 1): nothing but a check renews this record (an agent's finished
+   turn does not), so that would nag a person whose Gemini agents work every day, every three days. */
 const SEEN_FRESH_MS = 3 * 24 * 60 * 60 * 1000;
 /** PURE: the connection the Gemini subscription row carries, from lastKnown() ({ signedIn: true, at }). */
 function connectionFor(last, now = Date.now()) {
@@ -183,7 +184,7 @@ function connectionFor(last, now = Date.now()) {
   if (!Number.isFinite(at)) return { state: 'connected', checkedLive: false, badge: 'signed_in_unverified' };
   const age = now - at;
   /* A record dated after now (a clock stepped back) is not trusted as fresh. */
-  if (age < 0 || age > SEEN_FRESH_MS) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified', notConfirmedSince: at };
+  if (age < 0 || age > SEEN_FRESH_MS) return { state: 'connected', checkedLive: false, checkedAt: last.at, badge: 'signed_in_unverified' };
   return { state: 'connected', checkedLive: true, checkedAt: last.at, badge: 'working', observedFrom: 'check', observedAgeMs: age };
 }
 /** Forget it (Remove on the account row): Kosmos stops listing it; agy's own sign-in is untouched. */

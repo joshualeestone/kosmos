@@ -167,14 +167,11 @@ enum Models {
     // The connBadge chain, in the page's order, after the two subscription rows the page draws before it (review 2).
     static func pill(_ a: Account, _ clock: Clock = Clock()) -> Pill {
         let l = a.live
-        // Gemini on the Google subscription (#9796): green while its last real check is recent, the date once it is
-        // days old, and the muted "Signed in" for a record with no date. The board decides which.
+        // Gemini on the Google subscription (#9796): green while Antigravity's last answer to Kosmos is recent, else
+        // the muted "Signed in". The board decides which.
         if l.authMode == "antigravity" {
             let ago = agoWords(l.observedAgeMs)
             if a.badge == "working" { return Pill(words: "Signed in" + (ago.isEmpty ? "" : " · confirmed " + ago), tone: .connected) }
-            if a.badge == "signed_in_unverified", let since = l.notConfirmedSince {
-                return Pill(words: "Not confirmed since " + shortDate(since, clock, yearWhenOther: true), tone: .unverified)
-            }
             return Pill(words: "Signed in", tone: .unknown)
         }
         // Meta Muse: its own three states and the default.
