@@ -454,7 +454,9 @@ function prodCheck(pool, env = process.env, root = ROOT) {
      Only the very next version, so a release in between that did show something is never passed over. */
   // Review 7: { commit } when it passes, else { why } (or null when it is not the next version at all), so the stop says why.
   const showedNothing = (last, ptrVersion, read) => {
-    if (!last || !nextPatch(last, ptrVersion)) return null;
+    if (!last) return null;
+    // Review 11: say so, since build then refuses a release that showed nothing (it names what to record by hand).
+    if (!nextPatch(last, ptrVersion)) return { why: 'more than one version past the pool: if it showed no What\'s New, build names what to record by hand' };
     const at = read();
     if (!at.ok) return { why: at.because };
     if (at.version !== ptrVersion) return { why: 'prod changed while it was read (' + ptrVersion + ', then ' + at.version + '): cut again' };
@@ -464,7 +466,7 @@ function prodCheck(pool, env = process.env, root = ROOT) {
       : s === 'rejected' ? 'its What\'s New at ' + at.commit + ' names it but today\'s rules reject it (build: its message says what to do)'
       : 'it showed a What\'s New at ' + at.commit };
   };
-  const why = (c) => (c && c.why ? ' (one past the pool, but ' + c.why + ')' : '');
+  const why = (c) => (c && c.why ? (/^more than one/.test(c.why) ? ' (' + c.why + ')' : ' (one past the pool, but ' + c.why + ')') : '');
   const notes = [];
   let macCurrent = pool.lastProd && newerFirst(served.version, pool.lastProd) >= 0;
   let macPast = null;

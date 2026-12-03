@@ -274,3 +274,21 @@ test('kosmos#9779 review 8: a Mac build one past that names its version but toda
   } finally { cleanup(h.dir, p.dir, pf.dir); }
 });
 
+test('kosmos#9779 review 11: stop reasons go to stderr and notes to stdout (the cut shows stderr only); two past says why', () => {
+  const h = history();
+  const p = prod({ commit: h.none });
+  const pf = poolFile();
+  const run = () => { const w = process.stdout.write, e = process.stderr.write; let out = '', err = ''; process.stdout.write = (x) => { out += x; return true; }; process.stderr.write = (x) => { err += x; return true; }; try { return { code: tool.prodCheck(tool.readPool(pf.file), p.env, h.dir), out, err }; } finally { process.stdout.write = w; process.stderr.write = e; } };
+  try {
+    const pass = run();
+    assert.equal(pass.code, 0);
+    assert.match(pass.out, /one past the pool's 0\.8\.41, and it showed no What's New/);
+    assert.equal(pass.err, '');
+    const pool = tool.readPool(pf.file); pool.lastProd = '0.8.40'; fs.writeFileSync(pf.file, JSON.stringify(pool));
+    const stop = run();
+    assert.equal(stop.code, 3);
+    assert.match(stop.err, /^prod serves 0\.8\.42 but the pool records 0\.8\.40.*\(more than one version past the pool: if it showed no What's New, build names what to record by hand\)/);
+    assert.equal(stop.out, '');
+  } finally { cleanup(h.dir, p.dir, pf.dir); }
+});
+
