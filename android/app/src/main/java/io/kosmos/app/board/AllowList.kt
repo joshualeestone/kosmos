@@ -233,80 +233,76 @@ class AllowList(
      */
     private suspend fun ask(mac: Board.Mac, url: String): Pair<Boolean, AllowState> {
         val host = url.removePrefix("https://").trimEnd('/')
-        var (token, ended) = handoff(mac)
-        if (token == null) return false to ended
+        val first = handoff(mac)
+        var token = first.first ?: return false to first.second
         val k = try { key() } catch (_: Exception) { null }   // read once per computer, not on every 3 s poll
         var waiting = false
         var fresh = 0
         var misses = 0
         var resigned = 0
-        try {
-            while (currentCoroutineContext().isActive && rowState(mac.address) == AllowState.ASKING) {
-                val proof = when (val p = proof(url, host, token!!, k)) {
-                    is Proof.Signed -> p.proof
-                    Proof.Unproven -> null
-                    Proof.Miss -> {
-                        resigned = 0
-                        if (++misses < 3) { sleep(3_000); continue }
-                        return false to AllowState.NOT_ANSWERING
-                    }
-                }
-                // Skipped (or the run over) while the nonce was fetched: never knock on a computer the person moved past.
-                if (!stillAsking(mac.address)) return false to AllowState.NOT_ANSWERING
-                val r = net.send(BoardRequests.session(url, token, proof))
-                if (r.status == 0) {
+        while (currentCoroutineContext().isActive && rowState(mac.address) == AllowState.ASKING) {
+            val proof = when (val p = proof(url, host, token, k)) {
+                is Proof.Signed -> p.proof
+                Proof.Unproven -> null
+                Proof.Miss -> {
+                    resigned = 0
                     if (++misses < 3) { sleep(3_000); continue }
                     return false to AllowState.NOT_ANSWERING
                 }
-                val answer = Board.classifySession(r.status, r.body, waiting)
-                if (answer != Board.SessionAnswer.Busy && answer != Board.SessionAnswer.Resign) misses = 0
-                if (answer != Board.SessionAnswer.Resign) resigned = 0
-                when (answer) {
-                    Board.SessionAnswer.Admitted -> {
-                        // A late allow for a skipped computer still lets the board in (its row reads Allowed); not once
-                        // the whole run is over (the step left).
-                        if (runJob?.isActive != false) Board.sessionCookie(r.setCookies)?.let { onLetIn(url, it) }
-                        return true to AllowState.ALLOWED
-                    }
-                    is Board.SessionAnswer.Pending -> {
-                        waiting = true
-                        fresh = 0
-                        // Only while this computer is the one asked: a skipped one's code never shows over the next.
-                        _state.update { s -> if (s.asking == mac.address && answer.code != null) s.copy(code = answer.code) else s }
-                        sleep(3_000)
-                    }
-                    Board.SessionAnswer.Retry -> sleep(3_000)
-                    Board.SessionAnswer.Busy -> {
-                        if (++misses >= 3) return false to AllowState.NOT_ANSWERING
-                        sleep(3_000)
-                    }
-                    Board.SessionAnswer.Resign -> {
-                        // A spent nonce, or a cloud computer that has just allowed this key: sign again shortly, five
-                        // times in a row at most, then counted as a miss.
-                        if (++resigned <= 5) { sleep(300); continue }
-                        resigned = 0
-                        if (++misses >= 3) return false to AllowState.NOT_ANSWERING
-                        sleep(3_000)
-                    }
-                    Board.SessionAnswer.Denied -> return false to AllowState.SAID_NO
-                    is Board.SessionAnswer.Held -> return false to AllowState.NOT_ANSWERING
-                    is Board.SessionAnswer.Refused -> {
-                        // A cloud computer refuses a sign-in that proved no key, and no fresh handoff cures that.
-                        if (mac.hosted && proof == null) return false to AllowState.SIGN_IN_AGAIN
-                        // A handoff expires during a long wait for Allow, and a computer that has just started refuses
-                        // until it knows its account again: a few fresh ones.
-                        if (fresh >= FRESH_HANDOFFS) return false to AllowState.NOT_ANSWERING
-                        fresh++
-                        sleep(5_000)
-                        if (!stillAsking(mac.address)) return false to AllowState.NOT_ANSWERING
-                        val (next, why) = handoff(mac)
-                        if (next == null) return false to why
-                        token = next
-                    }
+            }
+            // Skipped (or the run over) while the nonce was fetched: never knock on a computer the person moved past.
+            if (!stillAsking(mac.address)) return false to AllowState.NOT_ANSWERING
+            val r = net.send(BoardRequests.session(url, token, proof))
+            if (r.status == 0) {
+                if (++misses < 3) { sleep(3_000); continue }
+                return false to AllowState.NOT_ANSWERING
+            }
+            val answer = Board.classifySession(r.status, r.body, waiting)
+            if (answer != Board.SessionAnswer.Busy && answer != Board.SessionAnswer.Resign) misses = 0
+            if (answer != Board.SessionAnswer.Resign) resigned = 0
+            when (answer) {
+                Board.SessionAnswer.Admitted -> {
+                    // A late allow for a skipped computer still lets the board in (its row reads Allowed); not once
+                    // the whole run is over (the step left).
+                    if (runJob?.isActive != false) Board.sessionCookie(r.setCookies)?.let { onLetIn(url, it) }
+                    return true to AllowState.ALLOWED
+                }
+                is Board.SessionAnswer.Pending -> {
+                    waiting = true
+                    fresh = 0
+                    // Only while this computer is the one asked: a skipped one's code never shows over the next.
+                    _state.update { s -> if (s.asking == mac.address && answer.code != null) s.copy(code = answer.code) else s }
+                    sleep(3_000)
+                }
+                Board.SessionAnswer.Retry -> sleep(3_000)
+                Board.SessionAnswer.Busy -> {
+                    if (++misses >= 3) return false to AllowState.NOT_ANSWERING
+                    sleep(3_000)
+                }
+                Board.SessionAnswer.Resign -> {
+                    // A spent nonce, or a cloud computer that has just allowed this key: sign again shortly, five
+                    // times in a row at most, then counted as a miss.
+                    if (++resigned <= 5) { sleep(300); continue }
+                    resigned = 0
+                    if (++misses >= 3) return false to AllowState.NOT_ANSWERING
+                    sleep(3_000)
+                }
+                Board.SessionAnswer.Denied -> return false to AllowState.SAID_NO
+                is Board.SessionAnswer.Held -> return false to AllowState.NOT_ANSWERING
+                is Board.SessionAnswer.Refused -> {
+                    // A cloud computer refuses a sign-in that proved no key, and no fresh handoff cures that.
+                    if (mac.hosted && proof == null) return false to AllowState.SIGN_IN_AGAIN
+                    // A handoff expires during a long wait for Allow, and a computer that has just started refuses
+                    // until it knows its account again: a few fresh ones.
+                    if (fresh >= FRESH_HANDOFFS) return false to AllowState.NOT_ANSWERING
+                    fresh++
+                    sleep(5_000)
+                    if (!stillAsking(mac.address)) return false to AllowState.NOT_ANSWERING
+                    val (next, why) = handoff(mac)
+                    if (next == null) return false to why
+                    token = next
                 }
             }
-        } catch (e: CancellationException) {
-            throw e
         }
         return false to AllowState.NOT_ANSWERING
     }
