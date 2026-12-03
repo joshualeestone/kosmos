@@ -49,9 +49,9 @@ struct AgentsView: View {
     private static var sampleOpened = false
     #endif
 
+    @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = Board.showDiagnosticsDefault   // kosmos#9833: the closed-chat note shows only while on
     // kosmos#7343: the order the list is in, kept on this phone: as the computer orders them (who needs you first), or by
     // name.
-    @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = Board.showDiagnosticsDefault   // kosmos#9833: the closed-chat note shows only while on
     @AppStorage(Board.agentSortKey) private var agentSort = Board.agentSortDefault.rawValue
     // kosmos#7421: By project's key, each agent's first project name, read when that order is chosen or the list shows.
     @State private var projectNames: [String: String] = [:]
@@ -336,7 +336,9 @@ struct AgentsView: View {
         let why = Board.chatClosedWhy(cause, lastChange: change?.what, secondsBefore: change.map { Date().timeIntervalSince($0.at) })
         NSLog("[Chat] an open chat closed: %@", why)
         // kosmos#9833 review 2: with the switch off the note is never kept, only logged, so turning the switch on later
-        // cannot bring back an earlier event.
+        // cannot bring back a note that was already passed over. Review 8: a close FOUND later (recorded while this tab
+        // was away) follows the switch as it is when found, so one found after the switch was turned on is shown, as
+        // "Found at".
         guard showDiagnostics else { return }
         closedNote = Board.chatClosedLine(name: name, why: why, at: Date().formatted(date: .omitted, time: .shortened), noticedLater: noticedLater)
     }

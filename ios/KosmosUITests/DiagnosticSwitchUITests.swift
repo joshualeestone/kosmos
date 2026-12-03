@@ -2,11 +2,21 @@ import XCTest
 
 // kosmos#9833 (Josh 12-03 4:34 pm): diagnostic notes show only while "Show diagnostic messages" is on, and it is off unless
 // the person turned it on. The note here is the closed-chat one (kosmos#8055), started by KOSMOS_SAMPLE_CLOSED_NOTE in a
-// Debug build. Two tests give the stored value per launch as an argument and leave nothing behind. The third turns the real
-// switch and ends with it off; if it fails midway the switch can stay on, which the next launch of it forgets and which
-// no other class looks at.
+// Debug build. Two tests give the stored value per launch as an argument. The third turns the real switch; tearDown forgets
+// the stored value after every test, so nothing is left behind even when one fails midway.
 final class DiagnosticSwitchUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
+
+    // Review 8: the third test turns the real switch. If it failed midway the switch could stay on, and a later class that
+    // closes a chat would meet a card. One launch that forgets the stored value puts the simulator back.
+    override func tearDown() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_DIAG_UNSET": "1"]
+        app.launch()
+        _ = app.staticTexts["Cleo"].waitForExistence(timeout: 20)
+        app.terminate()
+        super.tearDown()
+    }
 
     private func launch(shown: Bool) -> XCUIApplication {
         let app = XCUIApplication()
