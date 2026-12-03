@@ -1048,11 +1048,13 @@ async function verbPost(ctx, args) {
     if (got.code !== undefined) return got.code;
     text = got.text;
   }
-  /* kosmos#9734, as install/kosmos: the project is there and the message is not, but text is waiting on a pipe, which
-     is read only with --stdin. Say what is missing and how, rather than the bare usage line. */
-  if (project && !text && !file && !fromStdin && !process.stdin.isTTY) {
-    ctx.err('Nothing was posted: the message is missing. Text piped in is read only with --stdin: kosmos post --stdin ' + project + ', with the message piped in.');
-    return 2;
+  /* kosmos#9734, as install/kosmos: one word and no message, with text piped in: the message was most likely piped
+     without --stdin, which printed only the usage line. Only text that really arrived counts (ctx.stdinHasText, the
+     probe the words-and-pipe check uses), and the sentence names no word of the caller's. In PowerShell piped text never
+     reaches kosmos at all, so the advice there is the here-string. */
+  if (project && !text && !file && !fromStdin) {
+    if (ctx.psPipeline) { ctx.err('Nothing was posted: no message came after the project id, and text piped into kosmos in PowerShell does not reach it.'); ctx.err(PS_HERE_STRING); return 2; }
+    if (await ctx.stdinHasText()) { ctx.err('Nothing was posted: no message came after the project id. A message piped in is read only with --stdin: kosmos post --stdin <project-id>, with the message piped in.'); return 2; }
   }
   if (!project || (!text && !file)) { ctx.err(USAGE.post); return 2; }
   const body = { project, text, from_pane: '' };
@@ -1713,6 +1715,7 @@ async function taskList(ctx, args) {
   /* kosmos#9734, as install/kosmos: any other word after the project was ignored and every task listed. */
   if (args.length >= 2 && !['--state', '--stale', '--open', '--blocked', '--built'].includes(args[1])) {
     if (/^(--)?(held|on-hold|hold)$/.test(args[1])) ctx.err('There is no ' + args[1] + ' filter; nothing was listed. On-hold tasks: kosmos task list ' + project + ' --state held');
+    else if (/^(open|built|done)$/.test(args[1])) ctx.err('"' + args[1] + '" goes after --state; nothing was listed: kosmos task list ' + project + ' --state ' + args[1]);
     else ctx.err('kosmos task list takes no "' + args[1] + '" after the project; nothing was listed. After the project: nothing (every task), --state open|built|held|done, --open, --blocked, --built, or --stale [<days>].');
     return 2;
   }
