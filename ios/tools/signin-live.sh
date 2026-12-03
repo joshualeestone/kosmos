@@ -3,8 +3,8 @@
 # simulator. It compiles ios/Kosmos/SignInLogic.swift (the app's own request bodies and its own reading of each
 # answer) with ios/tools/signin-live/main.swift and walks: start, the emailed code, verify, the authenticator step where
 # the account has one, then one question asked with the session it was given, and the same question with a wrong token
-# (which must be refused). Prints PASS, or FAIL with the step, on standard output; a run that ends any other way
-# says so.
+# (which must be refused). Prints PASS, or FAIL with the step, on standard output; a run that is stopped or
+# crashes says so too.
 #
 #   ios/tools/signin-live.sh --email <address> --totp <secrets-map target> [--code-cmd <path>] [--origin <https url>]
 #
@@ -15,9 +15,9 @@
 # the run, as a simulator does), passkeys, a company's own sign-in, and the Allow on a computer.
 #
 # The account is a TEST account, never a person's, as for ui-signin.sh: its authenticator is read from the secrets map
-# (secrets-map.sh value <target>) into a 0600 file in the run's own folder, which is deleted at the end; never the
+# (secrets-map.sh value <target>) into a 0600 file in the run's own folder, deleted when the script ends or is stopped (a kill -9 leaves it); never the
 # environment, the repo, a log or the command line. The emailed code comes from --code-cmd (default
-# ~/.local/bin/kosmos-signin-code): `<cmd> anchor` before the code is sent, `<cmd> code <address> <place> <seconds>` after.
+# ~/.local/bin/kosmos-signin-code, or KOSMOS_SIGNIN_CODE_CMD): `<cmd> anchor` before the code is sent, `<cmd> code <address> <place> <seconds>` after.
 # Each run sends one real email and leaves one more signed-in device on the test account. No code, token or key is printed.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -29,7 +29,7 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || { echo "signin-live: $1 needs a value" >&2; exit 2; }
       case "$1" in --email) email="$2" ;; --totp) totp_target="$2" ;; --code-cmd) code_cmd="$2" ;; --origin) origin="$2" ;; esac
       shift 2 ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^[^#]/p' "$0" | grep '^#'; exit 0 ;;   # the header, however long it grows
     *) echo "signin-live: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -42,10 +42,14 @@ command -v xcrun >/dev/null || { echo "FAIL  signin-live: no xcrun (the Xcode co
 work="$(mktemp -d)" || exit 1
 child=""
 # The program is stopped with this script (a TERM sent to this script alone would otherwise leave it signing in, with
-# its folder gone under it), then the folder is removed.
-cleanup() { [ -n "$child" ] && kill "$child" 2>/dev/null; rm -rf "${work:?}"; }
+# its folder gone under it), and the fetcher it may be waiting on with it; then the folder is removed.
+cleanup() {
+  if [ -n "$child" ]; then pkill -TERM -P "$child" 2>/dev/null; kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; fi
+  rm -rf "${work:?}"
+}
 trap cleanup EXIT
-trap 'exit 143' TERM; trap 'exit 130' INT HUP
+stopped() { echo "STOPPED signin-live: stopped by a signal, no verdict"; exit "$1"; }
+trap 'stopped 143' TERM; trap 'stopped 130' INT; trap 'stopped 129' HUP
 ( umask 077; secrets-map.sh value "$totp_target" > "$work/otp" 2>/dev/null ) && [ -s "$work/otp" ] \
   || { echo "FAIL  signin-live: no authenticator for $totp_target (none filed, or not filed as a bare token)"; exit 1; }
 xcrun swiftc -Onone -o "$work/signin-live" "$here/../Kosmos/SignInLogic.swift" "$here/signin-live/main.swift" > "$work/build.log" 2>&1 \
@@ -55,7 +59,7 @@ anchor="$("$code_cmd" anchor 2>/dev/null)"
 [ -n "$anchor" ] || { echo "FAIL  signin-live: the code fetcher gave no place in the inbox ($code_cmd anchor)"; exit 1; }
 # In the background and waited for, so the traps above run when a signal arrives, not after the program ends.
 SIGNIN_LIVE_ORIGIN="$origin" SIGNIN_LIVE_EMAIL="$email" SIGNIN_LIVE_CODE_CMD="$code_cmd" SIGNIN_LIVE_ANCHOR="$anchor" \
-  SIGNIN_LIVE_OTP_FILE="$work/otp" "$work/signin-live" &
+  SIGNIN_LIVE_OTP_FILE="$work/otp" SIGNIN_LIVE_WORK="$work" "$work/signin-live" &
 child=$!
 wait "$child"; rc=$?; child=""
 # The program prints PASS and exits 0, or FAIL and exits 1. Anything else is a crash with no verdict: say so.
