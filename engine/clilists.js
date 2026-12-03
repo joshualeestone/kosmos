@@ -184,7 +184,8 @@ function takeLook(store, who, rows, partial, cap = 500) {
 function agentLines(agents, partial, recovered) {
   const rows = (Array.isArray(agents) ? agents : []).filter((a) => a && typeof a.name === 'string' && a.name);
   const lines = rows.flatMap((a) => [agentLine(a), ...stateLines(a)]);
-  const back = (Array.isArray(recovered) ? recovered : []).filter((r) => r && typeof r.name === 'string' && r.name);
+  // Review 7: never beside a partial list (the route sends none then, and a partial list proves nothing).
+  const back = (!partial && Array.isArray(recovered) ? recovered : []).filter((r) => r && typeof r.name === 'string' && r.name);
   if (back.length) {
     lines.push('No longer Can\'t tell since your last look: ' + back.map((r) => r.name + ' (' + oneLine(typeof r.state === 'string' && r.state ? r.state : 'state not known') + ')').join(', '));
   }

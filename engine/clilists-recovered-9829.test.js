@@ -47,6 +47,7 @@ test('kosmos#9829 agentLines prints one recovered line after the rows, and none 
   const now = [row('Ada', 'Working'), row('Bo', "Can't tell", 'unread')];
   const withBack = lists.agentLines(now, false, [{ name: 'Ada', state: 'Working' }]).lines;
   assert.equal(withBack[withBack.length - 1], "No longer Can't tell since your last look: Ada (Working)");
+  assert.ok(!lists.agentLines(now, true, [{ name: 'Ada', state: 'Working' }]).lines.some((l) => /since your last look/.test(l)), 'review 7: printed beside a partial list');
   const without = lists.agentLines(now, false).lines;
   assert.ok(!without.some((l) => /since your last look/.test(l)), 'a board too old to send recovered says nothing');
   assert.ok(!lists.agentLines(now, false, []).lines.some((l) => /since your last look/.test(l)));
