@@ -2758,14 +2758,18 @@ function pendingDevices() {
          `cloud: true`, from the coordinator's own record). It has no joining_computer and no code by design (Kosmos+
          holds root on it, so a code would prove nothing), and its Allow only tells Kosmos+ (devices.rs allow_outcome). */
       cloud: d.cloud === true,
+      /* kosmos#9731 (option 1, one tap): Kosmos+ says this sign-in finished with the email code AND the account's texted
+         code (the tunnel's `phone_confirmed`), so the card asks once, with no code to check. Only a JSON true, and only
+         on a phone or browser row (cleared below for a computer or a cloud machine). The Allow is unchanged. */
+      phone_confirmed: d.phone_confirmed === true && !d.joining_computer && d.recheck !== true && d.cloud !== true,
     }))
     // kosmos#8525: a cloud machine has no code to show and is never paired with, whatever the row carries.
-    .map((d) => (d.cloud ? { ...d, code: '', joining_computer: null, recheck: false, code_wait: null } : d))
+    .map((d) => (d.cloud ? { ...d, code: '', joining_computer: null, recheck: false, code_wait: null, phone_confirmed: false } : d))
     /* #6315: a minted computer: id is a computer whatever else the row says. Without a usable joining_computer name
        (the coordinator stops naming it once its lineage is no longer waiting, or the name fails NAME_RULE) it would be
        drawn as a phone whose Allow can never work, so it is shown the way a former computer is: Allow off, Not me. */
     // kosmos#8525: a cloud machine is not that case; it was drawn as "cannot be allowed" and the person was stuck.
-    .map((d) => (d.device_id.startsWith('computer:') && !d.joining_computer && !d.cloud ? { ...d, code: '', code_wait: d.code_wait || 'was_a_computer' } : d))
+    .map((d) => (d.device_id.startsWith('computer:') && !d.joining_computer && !d.cloud ? { ...d, code: '', code_wait: d.code_wait || 'was_a_computer', phone_confirmed: false } : d))
     /* kosmos#6590 (S-7d branch c): under the board-v2 marker a phone or a browser is let in only by the typed code its own
        page shows (devicesWaiting), so the coordinator's rows for them are not offered: an Allow by their id admits
        nobody there, and a Not me by id would tell Kosmos+ to end that sign-in everywhere. Computers keep their rows. */
