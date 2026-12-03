@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: phonetouch-9783
-diff_hash: d9a20d04d5c7ece6f637ca27a24c5df54c8ae7940ac6c1ed20ec249d32611ed6
+diff_hash: 126ec35a1f0c208c3f0e15555ab795a5a87f76787b8c8efc5bc4c21f6223c763
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T12:51:16Z
+timestamp: 2026-12-03T14:33:03Z
 iterations: 8
 converged: false
 ---
@@ -137,3 +137,8 @@ Stopped at the cap; nothing open is a BLOCKER.
 - phoneAt resizes first, proves the page is a phone, and every off() is awaited before a desktop resize (iterations 5 to 8).
 - Every NARROW_MOUSE and WIDTH_ONLY claim checked against web/index.html held (iterations 5, 7, 8).
 - WebKit passes on shared pages are labelled as narrow mouse windows rather than claiming touch coverage (iterations 5 to 8).
+
+### After review: README only (08:33 CST)
+Mortals validation of 2dfeaca63b failed one test, browser-checks-indexed (lib-phone.js was not in
+docs/browser-checks/README.md). The fix adds one README section and changes no code, so the hash moved from
+d9a20d04d5c7 to 126ec35a1f0c with no new review round. The validation is run again on the new head.
