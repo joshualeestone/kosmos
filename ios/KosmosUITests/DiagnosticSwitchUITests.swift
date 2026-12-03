@@ -9,7 +9,8 @@ final class DiagnosticSwitchUITests: XCTestCase {
     private func launch(shown: Bool) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_CLOSED_NOTE": "1"]
-        app.launchArguments = ["-kosmos.showDiagnostics", shown ? "YES" : "NO"]
+        // A property-list boolean, so the stored value the app reads is a real Bool (review 1: the string "YES" may not be).
+        app.launchArguments = ["-kosmos.showDiagnostics", shown ? "<true/>" : "<false/>"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Cleo"].waitForExistence(timeout: 20), "the agents list did not show")
         return app
@@ -23,7 +24,8 @@ final class DiagnosticSwitchUITests: XCTestCase {
         let app = launch(shown: false)
         Thread.sleep(forTimeInterval: 2)   // a note that was coming has had time to draw
         XCTAssertFalse(note(app).exists, "a diagnostic note showed with the switch off")
-        XCTAssertFalse(app.staticTexts["Diagnostic"].exists, "the word Diagnostic showed with the switch off")
+        let word = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "your chat with Cleo closed")).firstMatch
+        XCTAssertFalse(word.exists, "the closed-chat sentence showed with the switch off")
     }
 
     // The control for the test above: the same launch with the switch on shows the note, so "off" hid something real.

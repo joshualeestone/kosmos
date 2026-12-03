@@ -7165,7 +7165,7 @@ do {
     // kosmos#9833: "Show diagnostic messages" is off unless set, kept once set, and is its own key (an account change clears others).
     do {
         let suite = "kosmos.test.diag.9833"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
-        check(!Board.showsDiagnostics(d), "9833: diagnostic notes are off when the person never set the switch")
+        check(!Board.showsDiagnostics(d) && Board.showDiagnosticsDefault == false, "9833: diagnostic notes are off when the person never set the switch (the one default both views start from)")
         d.set(true, forKey: Board.showDiagnosticsKey)
         check(Board.showsDiagnostics(UserDefaults(suiteName: suite)!), "9833: once on, a new read of the same store says on")
         d.set(false, forKey: Board.showDiagnosticsKey)
