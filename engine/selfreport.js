@@ -180,8 +180,8 @@ function isAutoPermissionWait(standing) {
    version that names an overload or a timeout. `unknown` and the hook's fallback ("an api error") are not on the list:
    they may need someone to act, so they keep their block (a stated residual). */
 /* kosmos#9817: turns_failing and conversation_refused are the Muse front's (bin/agy-report-bridge.js): two turns in a row
-   failed, or Meta refused the conversation for good.
-   The front reports idle only after a turn that completed, so that idle is proof the agent answers again. */
+   failed, or Meta refused the conversation for good. Its idle is sent after a turn that completed, or by a front that
+   has just started and kept no refusal for its session (review 1: so a plain restart reads Idle until turns fail again). */
 const TRANSIENT_PROVIDER_BLOCK = /^provider api \((server_error|overloaded_error|overloaded|timeout|api_error|network_error|connection_error|turns_failing|conversation_refused)\)$/i;
 
 /* #6209: an AUTOMATIC provider block (Claude Code's StopFailure hook: blocked on "provider api (...)", by auto). A turn
@@ -196,6 +196,12 @@ function isAutoProviderBlock(standing) {
        network failure). Everything else (a usage limit or a sign-in, held by #5805 and #5948; billing; a bad request)
        needs someone to act, and whether a turn ending on it fires Stop is not measured, so it keeps its block. */
     && TRANSIENT_PROVIDER_BLOCK.test(String(standing.on || ''));
+}
+
+/* kosmos#9817: one of the Muse front's own two kinds (see TRANSIENT_PROVIDER_BLOCK). */
+function isMuseFrontBlock(standing) {
+  return !!standing && standing.found === true && standing.state === 'blocked' && standing.by === 'auto'
+    && /^provider api \((turns_failing|conversation_refused)\)$/i.test(String(standing.on || ''));
 }
 
 /* kosmos#8782: the `on` of any automatic provider block, whatever its kind (the StopFailure hook's "provider api (...)"). */
@@ -440,7 +446,11 @@ function record(sessionName, entry) {
     if (providerBlockEnds) {
       /* kosmos#8782: the gone run's walk only for a kind #6209 keeps; a transient block keeps #6209's walk, so a gone
          run never makes a block harder to clear than main does. */
-      const under = lineUnderProviderBlock(sessionName, fromGoneRun);
+      /* kosmos#9817 review 1: the Muse front's two kinds end at its idle whatever lay under them. That idle is sent only
+         by a front that has just started (a new conversation, after "Start a new conversation") or after a turn that
+         completed, and a block kept over an earlier wait left the card blocked, and the button up, over a conversation
+         that works. The wait it covered is not put back (the #6209 review 7 residual, unchanged). */
+      const under = isMuseFrontBlock(standing) ? { unknown: false, wait: null } : lineUnderProviderBlock(sessionName, fromGoneRun);
       if (under.unknown) {
         return { recorded: false, skipped: 'waiting', because: 'it is blocked on the provider and Kosmos could not tell what that block replaced, so an automatic idle did not overwrite it' };
       }

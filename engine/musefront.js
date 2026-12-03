@@ -111,7 +111,11 @@ function readRefused(workspace, sessionId) {
     if (!got || !got.ok) return null;
     const [id, ...rest] = got.buf.toString('utf8').split('\n');
     if (!UUID_RE.test(id) || id.toLowerCase() !== String(sessionId || '').toLowerCase()) return null;
-    return Array.from(printable(rest.join(' ')).replace(/\s+/g, ' ').trim()).slice(0, REFUSED_MAX).join('') || 'Meta would not continue this conversation';
+    /* Review 1: the file sits in the agent's own folder, so the agent can write it. Nothing in it is quoted but Meta's
+       sentence and a request id, matched by muserun's own patterns; the rest is Kosmos's fixed sentence. */
+    const muserun = require('./muserun');
+    const said = muserun.sealedLine(printable(rest.join(' ')).slice(0, REFUSED_MAX));   // Meta's sentence and request id, by pattern
+    return said ? muserun.SEALED_HEAD + '. Meta said: ' + said : muserun.SEALED_HEAD;
   } catch { return null; }
 }
 /** Forget the refusal (a turn completed, or the session is a new one). The same guards as forgetModel. Never throws. */
@@ -599,9 +603,11 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
         const failed = r && r.ok ? null : (r && r.because === MUSE_STOPPED ? null : why);
         /* A conversation Meta refused for good (muserun: refused 'sealed') needs no second turn to be sure: no later
            turn of it can go through, so the card says so at once, and the front remembers it across a restart. */
-        if (r && r.ok) { if (sealed) forget(workspace); sealed = false; }
+        /* Review 1: only a turn that completed ends it. A sealed conversation that next fails another way (a timeout, a
+           lost sign-in) is still one Meta refused, so the kind and the kept record stay; and a completed turn always
+           forgets the record, whatever came between, so a later restart cannot offer to set a working conversation aside. */
+        if (r && r.ok) { forget(workspace); sealed = false; }
         else if (r && r.refused === 'sealed') { sealed = true; failedInARow = Math.max(failedInARow, FAILING_AFTER); keep(workspace, sessionId, why); }
-        else if (failed) sealed = false;   // it failed another way: the newest reason is the one reported
         if (!queue.length) {
           noteSent = null;
           if (failed && failedInARow >= FAILING_AFTER) report('failing', null, dmAnswer, failed, sealed ? 'sealed' : undefined);

@@ -426,7 +426,9 @@ async function main() {
      HANDLER_TIMEOUT_S), and if anything fails before it is written, the exit path answers ASK. */
   const eventName = process.argv[2] || '';
   if (eventName !== 'PreToolUse') answer(answerFor(eventName));
-  if (!STATE_FOR_EVENT[eventName] && eventName !== LAUNCH_EVENT) return;
+  // kosmos#9817 review 1: the Muse front's failing event is not an agy hook either, and was dropped here, so nothing of it
+  // reached the board (bridges.board-proof-1765.test.js runs it as a child now).
+  if (!STATE_FOR_EVENT[eventName] && eventName !== LAUNCH_EVENT && eventName !== TURNS_FAILING_EVENT) return;
   const raw = await readStdin();
   let payload = null;
   try { payload = JSON.parse(raw || ''); } catch { /* the event name alone still reports */ }

@@ -38,8 +38,14 @@ remedy to point at.
 
 - **Sealed blocks at the first turn, other failures at the second.** Meta's answer is final for that conversation, so
   a second turn adds nothing. Any other failure may be a blip, and the card asks for two.
-- **The block is a kind a completed turn clears.** The front never sends idle after a failed turn once the block is
-  up, so an idle is proof the agent answers again.
+- **The block ends at the front's own idle.** The front sends idle after a turn that completed, or when it has just
+  started with no refusal kept for its conversation. That idle clears the block whatever lay under it (review 1: over
+  an earlier question the block stayed for good, and the button with it). Accepted: a plain restart of an agent whose
+  turns fail for another reason reads Idle again until two more turns fail.
+- **Only a completed turn ends a refusal.** A refused conversation that next fails another way is still reported as
+  refused, and the kept record is dropped on any completed turn.
+- **The kept record is never quoted.** It sits in the agent's own folder, so only Meta's sentence and a request id,
+  matched by pattern, are read back from it.
 - **Set aside, never delete.** As was done by hand on the board where it happened.
 - **No handoff in the new-conversation confirm.** The agent cannot run a turn, so it cannot write one.
 - **The warning says "may", and covers two causes.** Two things fit the timeline: a new sign-in on the same computer,
@@ -66,3 +72,8 @@ remedy to point at.
 - A new conversation starts blank. A note telling the agent its earlier conversation was set aside, and where, is not
   written.
 - On Windows the same front and bridge run, so parts 1 to 3 apply; nothing here was run on Windows.
+
+## Review round 1 (what it found that the tests had not)
+
+The bridge's `main()` dropped the new event before any request, so nothing of parts 2 and 3 reached the board. Every
+test called `reportFor` directly. `bridges.board-proof-1765.test.js` now runs the bridge as a process with it.
