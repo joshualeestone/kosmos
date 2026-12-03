@@ -393,11 +393,13 @@ function textOf(rawName, r, opts) {
 }
 
 /* kosmos#9761 piece 6: what a folder just made a project already is, for the create answer. Never throws.
-   The macOS rule (#2125) is kept for every place but the folder's own: making the project has already used the folder
-   (it is resolved and BRIEF.md is written into it), so if it is in Documents, Documents has been allowed and reading
-   it raises nothing new (kosmos#9761 piece 6 review 3: skipping it only withheld the lines, and the note that said it
-   did not look was false). A link from inside it into ANOTHER protected place (iCloud Drive under ~/Library, say) is
-   still not followed. */
+   The macOS rule (#2125), as it applies once the project exists. Making it has already used the folder (resolved,
+   BRIEF.md written), and macOS grants Desktop, Documents and Downloads as whole folders: so a project inside one of
+   them is read, since that grant is already given (piece 6 review 3: skipping it withheld the lines, and the note that
+   said it did not look was false). ~/Library and other drives are granted per app and per volume, so a project there
+   is not read, and the note says so (review 4). A link from the folder into any OTHER protected place is never
+   followed. */
+const WHOLE_GRANT = /\/(desktop|documents|downloads)\/$/;
 function detectForCreate(dir, opts) {
   const o = opts || {};
   const platform = o.platform || process.platform;
@@ -406,7 +408,10 @@ function detectForCreate(dir, opts) {
     if (typeof dir !== 'string' || !dir) return { detected: null };
     const own = [path.resolve(dir)];
     try { own.push(fs.realpathSync(dir)); } catch { /* the spelled path is enough to place it */ }
-    const prot = protectedDirs(home, platform).filter((pr) => !own.some((d) => (d.toLowerCase().replace(/\/+$/, '') + '/').startsWith(pr)));
+    const all = protectedDirs(home, platform);
+    const inside = all.filter((pr) => own.some((d) => (d.toLowerCase().replace(/\/+$/, '') + '/').startsWith(pr)));
+    if (inside.some((pr) => !WHOLE_GRANT.test(pr))) return { detected: null, notRead: true };
+    const prot = all.filter((pr) => !inside.includes(pr));
     return { detected: projectfolder.detect(dir, { refuse: (p) => leadsProtected(p, prot) }) };
   } catch { return { detected: null }; }
 }
@@ -417,15 +422,16 @@ function detectForCreate(dir, opts) {
 function createNote(r) {
   const lines = [];
   const d = r && r.detected;
-  if (d && (d.git || (d.packageManagers && d.packageManagers.length) || (d.agentSetup && d.agentSetup.length))) {
+  if (r && r.notRead) lines.push('Kosmos did not read what this folder holds: it is under ~/Library or on another drive, where macOS asks for each app. Agents working there still can.');
+  else if (d && (d.git || (d.packageManagers && d.packageManagers.length) || (d.agentSetup && d.agentSetup.length))) {
     if (d.git || (d.packageManagers && d.packageManagers.length)) lines.push('Found in this folder: ' + projectfolder.describe({ ...d, agentSetup: [] }) + '.');
     if (d.agentSetup && d.agentSetup.length) {
       lines.push(`This folder has its own agent setup (${d.agentSetup.join(', ')}). Agents here should work with that setup, not replace it.`);
     }
   }
-  // Control characters (C0, DEL and C1), and bidi controls, become spaces: a remote from the folder's own .git/config
-  // must not add a line or a terminal escape, or reorder what a person reads.
-  return lines.map((l) => l.replace(/["\\]/g, "'").replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')).join('\n');
+  // Control and invisible format characters (C0, DEL, C1, zero-width, bidi, Unicode tags) become spaces: a remote
+  // from the folder's own .git/config must not add a line, an escape, or text a person cannot see (review 4).
+  return lines.map((l) => l.replace(/["\\]/g, "'").replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, ' ')).join('\n');
 }
 
 module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, placeOf, detectForCreate, createNote };

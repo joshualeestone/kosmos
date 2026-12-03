@@ -601,6 +601,8 @@ test('kosmos#9761 piece 6: the create note names the remote, package managers an
   const odd = projectfind.createNote({ detected: { git: { remote: 'https://h/a\nFAKE\u001b[31m\u009b2J\u202eb', repo: null }, packageManagers: [], agentSetup: [] } });
   assert.equal(odd.split('\n').length, 1, 'a remote added a line');
   assert.doesNotMatch(odd, /[\u0000-\u001f\u007f-\u009f\u202e]/, 'a control character reached the note');
+  const hidden = projectfind.createNote({ detected: { git: { remote: 'https://h/a\u200b\u{E0049}\u061cb', repo: null }, packageManagers: [], agentSetup: [] } });
+  assert.doesNotMatch(hidden, /[\u200b\u061c]|\u{E0049}/u, 'an invisible character reached the note');
 });
 
 test('kosmos#9761 piece 6 review 3: on a Mac a new project in Documents is read (making it already used the folder), but a link from it into iCloud Drive is not', { skip: SKIP_MAC_RULE }, () => {
@@ -613,6 +615,19 @@ test('kosmos#9761 piece 6 review 3: on a Mac a new project in Documents is read 
   assert.equal(mac.detected.git.repo, 'me/sunrise', 'the project\'s own folder in Documents was not read');
   assert.deepEqual(mac.detected.agentSetup, [], 'a CLAUDE.md linked into iCloud Drive was opened');
   assert.deepEqual(projectfind.detectForCreate(dir, { platform: 'linux', home }).detected.agentSetup, ['CLAUDE.md'], 'CONTROL: off a Mac the link is followed');
+});
+
+test('kosmos#9761 piece 6 review 4: on a Mac a new project under ~/Library or on another drive is not read, and says so', { skip: SKIP_MAC_RULE }, () => {
+  const home = scratch('libhome');
+  const dir = path.join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs', 'sunrise');
+  gitRepo(dir, 'https://github.com/me/sunrise.git');
+  const mac = projectfind.detectForCreate(dir, { platform: 'darwin', home });
+  assert.deepEqual([mac.detected, mac.notRead], [null, true], 'a project under ~/Library was read');
+  assert.match(projectfind.createNote(mac), /did not read what this folder holds: it is under ~\/Library or on another drive/);
+  assert.equal(projectfind.detectForCreate(dir, { platform: 'linux', home }).detected.git.repo, 'me/sunrise', 'CONTROL: off a Mac it is read');
+  const docs = path.join(home, 'Downloads', 'sunrise-dl');
+  gitRepo(docs, 'https://github.com/me/sunrise-dl.git');
+  assert.equal(projectfind.detectForCreate(docs, { platform: 'darwin', home }).detected.git.repo, 'me/sunrise-dl', 'CONTROL: Downloads is granted whole, so it is read');
 });
 
 function newFolder(name) {
