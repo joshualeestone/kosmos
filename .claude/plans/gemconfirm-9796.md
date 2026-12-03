@@ -58,6 +58,10 @@ real request on the mini at 08:08). Four things made it look failed.
 - Review 7: the Check now request gives up after 75 s, so a held request cannot leave the button dead; Remove
   clears the page's note too; Make a Gemini agent refreshes the menu entry first, for an Antigravity installed in
   the same visit.
+- Review 8 (the round cap): the wait for Check now's repaint is bounded at 15 s; the start of a check is said in
+  the status line. Left: when a newer repaint overtakes Check now's own, the result is written on a button that
+  repaint then replaces (the status line still says it); a Sign in again that is abandoned on a green row leaves
+  it grey until the next Check now, since its own checks could not confirm it.
 - Known and left: pressing Remove while a Check now is out can bring the row back if the check then says yes; a
   page left open keeps the "confirmed N ago" words it was painted with until its next repaint (Muse's row is the
   same); Make a Gemini agent leaves Gemini as the remembered provider for the next new agent.
