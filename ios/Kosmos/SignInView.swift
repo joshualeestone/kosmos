@@ -49,6 +49,8 @@ final class SignInModel: ObservableObject {
     @Published private(set) var issued: String?
     /// kosmos#9111: the Mac the shown code came from, once its gate answered (an account can have more than one Mac).
     @Published private(set) var gateMac: String?
+    /// kosmos#9731: this sign-in finished a texted second step, so the computer offers one tap (SignIn.oneTapAllow).
+    @Published private(set) var oneTap = false
     /// Bumped when an issued session is dropped (backed out of, or ended): ContentView signs it out, and the web page
     /// forgets it (`lastAbandoned`).
     @Published private(set) var abandoned = 0
@@ -175,7 +177,7 @@ final class SignInModel: ObservableObject {
     }
 
     func verifySecond() {
-        guard !busy, case .second(let email, _, let challenge, _) = step else { return }
+        guard !busy, case .second(let email, let kind, let challenge, _) = step else { return }
         guard let typed = SignIn.code(code) else { error = "The code is six digits."; return }
         guard let client else { return }
         attempt += 1; let mine = attempt
@@ -188,6 +190,8 @@ final class SignInModel: ObservableObject {
                 // A wrong second code stays on the second step (the challenge is still good), never back to the email code.
                 if case .refused(let message, false) = answer { error = message ?? "That code is not right."; return }
                 take(answer, email: email)
+                // After take: landing a new session resets it, and only this path sets it.
+                if case .signedIn = answer { oneTap = SignIn.oneTapAllow(secondKind: kind) }
             } catch { if mine == attempt { fail(error) } }
         }
     }
@@ -545,6 +549,7 @@ final class SignInModel: ObservableObject {
         error = message
         if let session {
             gateMac = nil   // a new sign-in: no Mac has answered it yet
+            oneTap = false
             issued = session.token
             // Denied at sign-in is not final: Kosmos+ has turned it back into a fresh Allow on the Mac (signin.rs
             // issue_session_proven_at), so it is watched as the web page watches it (review round 2).
@@ -762,13 +767,24 @@ struct SignInView: View {
             title(hasComputer ? "Allow this iPhone on your computer" : SignUp.setupTitle)
             if hasComputer {
                 // The one thing to match comes first, at every text size (Mona Lisa's review).
-                if let matchCode {
-                    Text(matchCode).font(.system(.largeTitle, design: .monospaced).weight(.semibold))
-                        .foregroundColor(Palette.primary).accessibilityLabel("Code \(matchCode.map { String($0) }.joined(separator: " "))")
+                if model.oneTap {
+                    // kosmos#9731: the computer shows one tap and no code, so there is nothing to match here. The code
+                    // stays, small, for a computer that still shows one.
+                    line(SignIn.allowOneTap)
+                    if let mac = model.gateMac { Text("On \(mac)").font(.footnote).foregroundColor(Palette.secondary) }
+                    if let matchCode {
+                        Text(SignIn.allowCodeAside(matchCode)).font(.footnote).foregroundColor(Palette.secondary)
+                            .accessibilityLabel("If your computer shows a code, it is \(matchCode.map { String($0) }.joined(separator: " ")).")
+                    }
+                } else {
+                    if let matchCode {
+                        Text(matchCode).font(.system(.largeTitle, design: .monospaced).weight(.semibold))
+                            .foregroundColor(Palette.primary).accessibilityLabel("Code \(matchCode.map { String($0) }.joined(separator: " "))")
+                    }
+                    // kosmos#9111: once the computer's own gate answered, the code is that computer's, so it is named.
+                    if let mac = model.gateMac { Text("On \(mac)").font(.footnote).foregroundColor(Palette.secondary) }
+                    line("Your computer is asking whether to let this iPhone in. Allow it there if it shows this code.")
                 }
-                // kosmos#9111: once the computer's own gate answered, the code is that computer's, so it is named.
-                if let mac = model.gateMac { Text("On \(mac)").font(.footnote).foregroundColor(Palette.secondary) }
-                line("Your computer is asking whether to let this iPhone in. Allow it there if it shows this code.")
                 HStack(spacing: 8) { SweepDots(scales: false); Text("Waiting for your computer").font(.footnote).foregroundColor(Palette.secondary) }
             } else {
                 // kosmos#9615 (b) slice 2: no computer yet (a new account always). What it is, the link to send there,

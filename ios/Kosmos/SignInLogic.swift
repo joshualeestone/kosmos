@@ -553,6 +553,14 @@ enum SignIn {
     static let companyCannotOpen = "Your company's sign-in page could not open on this iPhone. Try again in a minute."
     /// The key was refused (a new one is made, so another try works) and the key could not be kept (nothing changes
     /// between tries, so it names what can: review 1).
+    /// kosmos#9731 (Angel m8987): a computer offers a one-tap Allow, with no code to match, only for a sign-in that
+    /// finished the second step by a text, on an account whose second step was already texts. So only then does the
+    /// phone say to press Allow; a phone that set texts up during this sign-in keeps the match-the-code words.
+    static func oneTapAllow(secondKind: String) -> Bool { secondKind == "sms" }
+    static let allowOneTap = "Press Allow on your computer."
+    /// Under it, small: the computer's card lasts a day and an older computer still shows a code (Angel m8982).
+    static func allowCodeAside(_ code: String) -> String { "If your computer shows a code, it is \(code)." }
+
     static let keyRefused = "Kosmos+ could not check this iPhone's sign-in key. Send a new code to try again."
     static let keyNotKept = "This iPhone could not keep its sign-in key. Check that it has a passcode set, restart it, then try again."
     static let unknownAnswer = "Kosmos+ answered in a way this version of Kosmos does not know. Update Kosmos from the App Store, then try again."
