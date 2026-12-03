@@ -860,6 +860,40 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
       const clWas = await cloudSheet({ device_id: CLOUD_ID, name: 'cloud-d296a63b', code: '', first_seen: now() - 20, joining_computer: null, code_wait: 'was_a_computer', cloud: false });
       chk(clWas && clWas.allowOff && /cannot be allowed/.test(clWas.wait) && !/cloud machine/.test(clWas.head),
         `${tag} #8525 CONTROL: the same id as a former computer still cannot be allowed`, JSON.stringify(clWas));
+      /* kosmos#9731 (option 1, Josh 12-02 16:53): a phone whose sign-in finished with the email code and the account's texted
+         code asks once: "Your new iPhone signed in with your email and phone. Allow?", no code shown or spoken, Allow on.
+         Its Allow still names the code it was shown, so the tunnel's own checks stand. CONTROL: the same row without the
+         mark keeps its code line; a computer joining keeps its field whatever the row says. */
+      const sheetOf = async (row) => {
+        pending = [row];
+        await page.evaluate(() => { ASK.done = {}; pollAsk(); });
+        await page.waitForSelector('#plus-ask-rows [data-ask="allow"][data-id="' + row.device_id + '"]', { timeout: 5000 }).catch(() => {});
+        return page.evaluate((id) => {
+          const b = document.querySelector('#plus-ask-rows [data-ask="allow"][data-id="' + id + '"]');
+          const r = b && b.closest('.askreq');
+          return r ? { head: (r.querySelector('.askwho b') || {}).textContent || '', say: (r.querySelector('.asksay') || {}).textContent || '',
+            code: !!r.querySelector('.askcodebig'), field: !!r.querySelector('.askcodein'), text: r.innerText,
+            allowOff: !!(b.disabled || b.getAttribute('aria-disabled') === 'true'), label: b.getAttribute('aria-label') } : null;
+        }, row.device_id);
+      };
+      const tapRow = { device_id: 'd-one', name: 'iPhone', code: 'K7-9Z', first_seen: now() - 20, joining_computer: null, phone_confirmed: true };
+      const tap = await sheetOf(tapRow);
+      chk(tap && tap.say === 'Your new iPhone signed in with your email and phone. Allow?' && !tap.code && !tap.field && !tap.allowOff
+        && tap.label === 'Allow iPhone' && !/K7-9Z/.test(tap.text + tap.label),
+        `${tag} kosmos#9731: a phone confirmed by email and phone asks once, with no code shown or spoken`, JSON.stringify(tap));
+      if (width === 1400 && process.env.SHOTS_DIR) await page.locator('#plus-ask-rows .askreq').first().screenshot({ path: path.join(process.env.SHOTS_DIR, 'onetap-9731-sheet.png') });
+      await page.click('#plus-ask-rows [data-ask="allow"][data-id="d-one"]');
+      await page.waitForFunction(() => /is connected\./.test(document.getElementById('plus-ask-rows').innerText), null, { timeout: 5000 }).catch(() => {});
+      chk(allowBodies['d-one'] && allowBodies['d-one'].shown_code === 'K7-9Z',
+        `${tag} kosmos#9731: its Allow still names the code it was shown`, JSON.stringify(allowBodies['d-one']));
+      delete allowBodies['d-one'];
+      const plain = await sheetOf({ ...tapRow, device_id: 'd-two', phone_confirmed: undefined });
+      chk(plain && plain.code && plain.say === 'Allow only if your iPhone shows this code.',
+        `${tag} kosmos#9731 CONTROL: without the mark the phone keeps its code line`, JSON.stringify(plain));
+      const joinTap = await sheetOf({ device_id: PC2_ID, name: 'macmini', code: '', first_seen: now() - 20, joining_computer: 'macmini', phone_confirmed: true });
+      chk(joinTap && joinTap.field && !/email and phone/.test(joinTap.text),
+        `${tag} kosmos#9731: a computer joining keeps its code field whatever the row says`, JSON.stringify(joinTap));
+      await page.evaluate(() => { ASK.done = {}; });
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       chk(wide <= 0, `${tag} no sideways scroll`, String(wide));
       chk(errs.length === 0, `${tag} no page errors`, JSON.stringify(errs));
