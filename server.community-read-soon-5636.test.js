@@ -65,7 +65,7 @@ const readAs = (tok, q) => fetch(base() + '/api/community/read' + q, { headers: 
 test('#5636 F4: soon=1 on a slow read answers 202 within the short wait, then the next ask gets the result without a second fetch', async () => {
   /* kosmos#9754: the read is long against the 150 ms short wait, so the bound below can be generous. A 202 alone shows the
      answer came before the read ended; the bound shows the wait stayed short, and nothing else pins that. It was 450 ms
-     against a 500 ms read, and a Windows runner took 460 ms (12-03 01:12 UTC): runner speed, not a wait regression. */
+     against a 500 ms read, and a Windows runner took 460 ms (12-03 01:12 UTC), once, which reads as runner speed rather than a wait regression. */
   slowService(3000);
   const tok = sendertoken.mint('Reader').token;
   const t0 = Date.now();
