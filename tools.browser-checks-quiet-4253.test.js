@@ -86,8 +86,8 @@ test('#4253: the lib names the same dead addresses the runners export (one fact,
 // Every proof harness directly under tools/ that builds its boards' env (found by its boardEnv, not listed by hand).
 const HARNESSES = fs.readdirSync(path.join(__dirname, 'tools'))
   .filter((f) => f.endsWith('.js') && /function boardEnv\(/.test(fs.readFileSync(path.join(__dirname, 'tools', f), 'utf8')));
-test('#4253: the harness list is found, and holds both known proofs', () => {
-  for (const t of ['fed-own-e2e.js', 'family-e2e-6239.js']) assert.ok(HARNESSES.includes(t), t + ' was not found by its boardEnv');
+test('#4253: the harness list is found, and holds the known proofs', () => {
+  for (const t of ['fed-own-e2e.js', 'family-e2e-6239.js', 'fed-two-e2e-9740.js']) assert.ok(HARNESSES.includes(t), t + ' was not found by its boardEnv');
 });
 for (const tool of HARNESSES) {
   test('#4253: ' + tool + '\'s boards (an env built from nothing) name all three dead addresses', () => {
