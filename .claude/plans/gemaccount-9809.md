@@ -81,6 +81,19 @@ tool cannot start under the full profile. The fleet's own sign-in was read by th
 - Known and left: the usage gate cannot see a sign-out (agy writes none to its log), so one usage run can start on
   a signed-out agy; it fails and the existing stop holds. Said in the code.
 
+## Added in review 2
+
+- A hidden switch shown as stuck only because agy's first screens were slow carries on once the ready screen is
+  here. A stuck state of the sign-out's own stays.
+- **Not on Windows.** Its sign-in is another flow with no sign-out step, so the row does not draw the button there.
+  Switching accounts on Windows is not built.
+- In the shown window, a sign-out the person did there leaves the panel saying to finish it there.
+- A log line cut where a stretch of the log ends is dropped, never shown as a shorter address.
+- The gap between the two presses is time alone (a steady clicker's click count no longer refuses them); the
+  warning's words are written into its status line when armed, so a screen reader hears them.
+- A sign-out key that certainly did not go is sent again; an Enter that may have gone is not pressed twice, and
+  the earlier sign-in is forgotten for it. Stop during the sign-out repaints the list.
+
 ## Tests
 
 - `engine/agyaccount-9809.test.js`, `engine/agyusage-6176.test.js` (keychain arm), `engine/agysignin.test.js`
