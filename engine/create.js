@@ -8066,6 +8066,7 @@ function createAgentInner(opts) {
     /* kosmos#9744: why the start failed, on every platform: on the step and the outcome in the response (paths
        replaced, see withoutPaths), and as it was in created.jsonl and board.log. The sentence keeps what it said
        before on Linux and the Mac, and on Windows names only the act that failed. */
+    // Only one platform arm runs per create, so at most one of these is set; the order is not a precedence.
     const startWhy = linuxStartWhy || (win32StartWhy && win32StartWhy.full) || darwinStartWhy;
     const startStep = steps.find((s) => s.label === 'started it' && s.ok === false);
     if (startStep && startWhy) startStep.because = withoutPaths(startWhy);

@@ -27,6 +27,8 @@ step dropped it. So a create came back "partial" with no cause in the API respon
 - `withoutPaths` cuts from anything that starts a path (a drive, \\server, / or ~/ not inside a word, file:) to the
   next bracket or the end of the line, whatever quotes it holds: a path can hold a space, a quote or an apostrophe,
   and a reason cut to 200 characters can lose its closing quote. Cutting too much is the safe way to be wrong.
+  A path with no root (a relative `Users\jane\...`) is not recognised and is out of scope: the reasons these acts
+  produce name absolute paths.
 - A throw inside win32StartViaJob after the job was registered is undone by rollBack({ unload: true }), whose win32
   arm ends and removes the job (create.js rollBack).
 
