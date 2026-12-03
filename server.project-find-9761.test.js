@@ -553,3 +553,23 @@ test('kosmos#9761 review 12: off a Mac, placeOf asks whether the path leads to a
   projectfind.placeOf(c, []);
   assert.deepEqual(seen, [c]);
 });
+
+test('kosmos#9761 review 13: a folder on another computer is said to be there, not read, and never called a git checkout', () => {
+  for (const d of ['/net/nas/proj', '/Network/Servers/nas/proj', '\\\\nas\\share\\proj']) {
+    assert.deepEqual(projectfolder.detect(d), { git: null, packageManagers: [], agentSetup: [], offMachine: true }, d);
+  }
+  const local = scratch('plainlocal');
+  assert.equal(projectfolder.detect(local).offMachine, undefined, 'CONTROL: a local folder is read');
+  const text = projectfind.textOf('proj', { candidates: [{ dir: '/net/nas/proj', why: ['a Kosmos project'], offMachine: true, kosmosProject: { id: 'p1' } }], lookedIn: [] }, { platform: 'linux' });
+  assert.match(text, /its folder is on another computer, so it was not read\./);
+  assert.doesNotMatch(text, /not on this computer any more/);
+});
+
+test('kosmos#9761 review 13: off a Mac, the home folders the walk skips are named as not looked in', async () => {
+  const home = scratch('winhome');
+  const r = await projectfind.find('moonbeam', { roots: [{ dir: home, maxDepth: 2 }], configRoots: [], platform: 'linux', home, isScanSkip: (n) => ['Desktop', 'Documents', 'Downloads'].includes(n) });
+  assert.deepEqual(r.notLookedIn, ['Desktop', 'Documents', 'Downloads'].map((n) => path.join(home, n)));
+  assert.match(projectfind.textOf('moonbeam', r, { platform: 'linux' }), /Not looked in: .*Documents.* \(Kosmos does not search them\)/);
+  const none = await projectfind.find('moonbeam', { roots: [{ dir: home, maxDepth: 2 }], configRoots: [], platform: 'linux', home, isScanSkip: () => false });
+  assert.deepEqual(none.notLookedIn, [], 'CONTROL: a walk that skips nothing names nothing');
+});

@@ -197,6 +197,9 @@ function gitOf(dir, opts) {
 function detect(dir, opts) {
   const out = { git: null, packageManagers: [], agentSetup: [] };
   if (typeof dir !== 'string' || !dir) return out;
+  // A folder on another computer is not read at all, and says so: reading it contacts that host (#7331), and its .git
+  // would otherwise read as a git checkout whose remote was refused (kosmos#9761 review 13).
+  if (leadsOffMachine(dir)) return { ...out, offMachine: true };
   out.git = gitOf(dir, opts);
   const refuse = (opts && typeof opts.refuse === 'function') ? opts.refuse : () => false;
   const has = (file) => { const at = path.join(dir, file); return okTo(refuse, at) && exists(at); };
