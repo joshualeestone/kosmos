@@ -60,3 +60,16 @@ test('#5359: the classes of a failed answer are the same whatever the body', () 
   assert.deepEqual(answer(200, { accounts: [] }).lines, ['No provider accounts are set up on this board yet. The person adds one in Settings > AI Models.']);
   assert.equal(answer(200, { accounts: [row({ state: 'connected', badge: 'working' })] }).lines[0], 'Anthropic / Claude: a@example.com: signed in');
 });
+
+test('kosmos#9796: a Gemini subscription last confirmed days ago says when, never "not yet confirmed by a real request" (it was)', () => {
+  const agy = (connection) => ({ provider: 'antigravity', providerName: 'Gemini', authMode: 'antigravity', connection });
+  const stale = accountLine(agy({ state: 'connected', badge: 'signed_in_unverified', checkedAt: '2026-11-24T18:00:00.000Z' }));
+  assert.match(stale, /: signed in when Kosmos last checked, on Nov 24, 2026; not confirmed since\. The person can press Check now in Settings > AI Models$/);
+  assert.doesNotMatch(stale, /not yet confirmed by a real request/);
+  // CONTROL: with no date on record the old words stand, and another provider's row with the same badge keeps them.
+  assert.match(accountLine(agy({ state: 'connected', badge: 'signed_in_unverified' })), /not yet confirmed by a real request$/);
+  assert.match(accountLine({ provider: 'xai', providerName: 'Grok', authMode: 'subscription', email: 'g@example.com',
+    connection: { state: 'connected', badge: 'signed_in_unverified', checkedAt: '2026-11-24T18:00:00.000Z' } }), /not yet confirmed by a real request$/);
+  // A confirmed one is plainly signed in.
+  assert.match(accountLine(agy({ state: 'connected', badge: 'working' })), /: signed in$/);
+});

@@ -33634,12 +33634,15 @@ async function paintAccounts(opts) {
     // A throw is said where the person is looking, not lost (round 1, as Gemini's round 19).
     btn.addEventListener('click', (ev) => { acctMuseSignInAgain(ev).catch(() => acctAddPickSay('Kosmos could not open Meta\'s sign-in just now. Try again.')); });
   }
-  /* #9796: Check now on the Gemini subscription row. One request to Antigravity (POST /api/antigravity/check, which
-     remembers a yes or a no). Review 1: a settled answer, either way, repaints, so a row Antigravity no longer backs
-     does not stay green; the result is said in the panel's status line, which a repaint keeps, and focus goes to
-     the row's new button (the pressed one is replaced). The name a screen reader hears follows the words shown. */
+  /* #9796: Check now on the Gemini subscription row. One request to Antigravity (POST /api/antigravity/check; the
+     board remembers a yes, a "not on this computer", and that a check could not confirm). Every answer repaints
+     (review 2: a check that cannot confirm takes the row's green away on the board, so the old row must not stay
+     green beside "Could not confirm", as the Claude Check now learned in #3997). The result is said on the row's
+     button as it is AFTER the repaint (this one is replaced, and other writers can repaint the list meanwhile)
+     and in the panel's status line; focus that the disabled or replaced button dropped goes to the new one. The
+     name a screen reader hears follows the words shown. */
   for (const btn of box.querySelectorAll('[data-agy-check]')) {
-    const REST = 'Check now'; const REST_TITLE = btn.title;
+    const REST = 'Check now';
     const show = (b, text) => { b.textContent = text; b.setAttribute('aria-label', text === REST ? 'Check the Google subscription now' : text + ' (the Google subscription)'); };
     const say = (text) => { const m = document.getElementById('set-accounts-msg'); if (m) { acctCancelSay(); m.textContent = text; } };
     btn.addEventListener('click', async () => {
@@ -33647,22 +33650,23 @@ async function paintAccounts(opts) {
       btn.disabled = true; show(btn, 'Checking… up to a minute');
       let r = null;
       try { r = await (await fetch('/api/antigravity/check', { method: 'POST' })).json(); } catch { r = null; }
+      try { await paintAccounts(); } catch { /* the old row stays; what was learned is still said below */ }
+      const live = box.querySelector('[data-agy-check]') || (btn.isConnected ? btn : null);
+      const refocus = (to) => { const a = document.activeElement; if (to && (!a || a === document.body || !a.isConnected)) to.focus(); };
       if (r && typeof r.signedIn === 'boolean') {
-        try { await paintAccounts(); } catch { /* the old row stays; the sentence below still says what was learned */ }
-        const fresh = box.querySelector('[data-agy-check]');
         say(r.signedIn ? 'Antigravity answered just now: the Google subscription is signed in.'
-          : 'Antigravity is not signed in on this computer any more. To use Gemini on your Google subscription, choose Add a provider, then Google Gemini.');
-        const to = fresh || document.getElementById('acct-add-open');
-        const a = document.activeElement;
-        if (to && (!a || a === document.body || !a.isConnected)) to.focus();
+          : 'Antigravity is not on this computer any more, so Kosmos no longer lists the Google subscription. To set it up again, choose Add a provider, then Google Gemini.');
+        refocus(live || document.getElementById('acct-add-open'));
         return;
       }
-      /* No answer either way (agy slow, offline): not a signed-out verdict, so nothing is repainted. A follow-up
-         read cannot have replaced this button (acctListBusy holds them off while it is disabled). */
+      /* No answer either way (agy slow or offline, or signed out: it never says a plain no). */
       const why = (r && r.because ? frCap(r.because) + '. ' : '') + 'Try again, or press Sign in again.';
-      show(btn, 'Could not confirm'); btn.title = why; btn.disabled = false;
       say('Kosmos could not confirm the Google subscription just now. ' + why);
-      setTimeout(() => { if (btn.isConnected && btn.textContent === 'Could not confirm') { show(btn, REST); btn.title = REST_TITLE; } }, 6000);
+      if (!live) return;
+      const restTitle = live.title;
+      live.disabled = false; show(live, 'Could not confirm'); live.title = why;
+      refocus(live);
+      setTimeout(() => { if (live.isConnected && live.textContent === 'Could not confirm') { show(live, REST); live.title = restTitle; } }, 6000);
     });
   }
   for (const btn of box.querySelectorAll('[data-agy-forget]')) {
@@ -37572,6 +37576,13 @@ function acctMakeAgentOn(provider) {
      form waiting (kosmos#8040), and it comes back as they left it, focus on its name. Otherwise a new form opens,
      and focus goes to its first choice: closeAcctAdd sent it to a button in Settings, which this hides. */
   const kept = !!CREATE_KEPT && Date.now() - CREATE_KEPT < CREATE_KEPT_MS;
+  if (kept) {
+    /* Review 2: the kept form comes back on the provider they just connected, whatever it was left on (createEnter
+       puts back the form's own provider). Only when the menu offers it; a pick made here counts as theirs. */
+    const prov = document.getElementById('create-provider');
+    const opt = prov && Array.prototype.find.call(prov.options, (o) => o.value === provider && !o.disabled);
+    if (opt && prov.value !== provider) { prov.value = provider; applyCreateProviderUI(); CREATE_PROVIDER_TOUCHED = true; }
+  }
   createEnter();
   if (!kept) { const first = document.querySelector('#cstep-kind .nak-btn'); if (first) first.focus(); }
 }
@@ -39299,9 +39310,9 @@ let FR_AGY_READY = false;   // Gemini on a Google subscription confirmed signed 
 /* #9796 (Josh, on the mini, after signing in through Kosmos+): FR_AGY_READY is set only by the page that ran the
    sign-in, so every other page, and the same one after a reload, told him to go and sign in. The board's own account
    list says it too (its Gemini subscription row), and that is true on every page. */
-function agySignedInNow() {
+function agySignedInNow(list) {   // `list`: an account list the caller just read (first run's), asked as well
   if (FR_AGY_READY) return true;
-  const lists = [typeof CREATE_ACCOUNTS !== 'undefined' ? CREATE_ACCOUNTS : null, typeof ACCOUNTS !== 'undefined' ? ACCOUNTS : null];
+  const lists = [list, typeof CREATE_ACCOUNTS !== 'undefined' ? CREATE_ACCOUNTS : null, typeof ACCOUNTS !== 'undefined' ? ACCOUNTS : null];
   return lists.some((l) => Array.isArray(l) && l.some((x) => x && x.authMode === 'antigravity' && x.connection && x.connection.state === 'connected'));
 }
 /* #3568: Windows signs in without a Terminal (the driver's win* steps). */
@@ -39546,7 +39557,7 @@ function agySubDriver(pre, onReady) { return {
       if (first) this.say("Google's sign-in page is open in your browser. Sign in there, then copy the code the page shows and paste it here. Google allows about a minute.", '', false);
     } else if (state === 'checking') {
       const go = this.el('paste-go'); if (go) go.disabled = true;
-      this.say('Checking with Google…', '', false);
+      this.say('Checking with Google…', '', false, false, true);   // #9796: Kosmos is working, so the progress mark shows
     } else if (state === 'signed-in') {
       this.winId = null;
       this.winShowPaste(false);
@@ -39636,7 +39647,7 @@ function agySubDriver(pre, onReady) { return {
         return;
       }
       if (this.next === 'install') {
-        this.say('Installing Antigravity from Google…', '', false);
+        this.say('Installing Antigravity from Google…', '', false, false, true);
         const got = await this.post('/api/antigravity/install');
         if (!live()) return;
         if (!got) {
@@ -39945,7 +39956,7 @@ async function frPaintKeyed(known) {
     const connected = mine.some((x) => x.connection && x.connection.state === 'connected');
     /* A key saved but not yet confirmed (the provider did not answer) is not "Connected",
        and must not offer Connect again either: a second paste would make a second account. */
-    const agyReady = provider === 'google' && FR_AGY_READY;   // #3568: Gemini on a Google subscription
+    const agyReady = provider === 'google' && agySignedInNow(list);   // #3568: Gemini on a Google subscription; #9796: from the board's list too, so a reload still knows
     const saved = !connected && !agyReady && mine.some((x) => x.connection && x.connection.state === 'unknown');
     const name = provider === 'google' ? 'Gemini' : 'Grok';
     const on = connected || agyReady;
@@ -39982,7 +39993,7 @@ async function frPaintKeyed(known) {
   /* #3731: and GPT's Continue (#2134): a connected Gemini or Grok is a usable model provider, so
      the step offers Next rather than leaving "Skip connecting a model" as the only way on, unless
      Claude has already offered its own. */
-  const anyKeyed = FR_AGY_READY || list.some((x) => (acctProvider(x) === 'google' || acctProvider(x) === 'xai') && x.connection && x.connection.state === 'connected');
+  const anyKeyed = agySignedInNow(list) || list.some((x) => (acctProvider(x) === 'google' || acctProvider(x) === 'xai') && x.connection && x.connection.state === 'connected');
   const claudeConnected = FR && FR.subscription && FR.subscription.state === 'connected';
   if (anyKeyed && !claudeConnected && FR_STEP === 5) frActions({ label: 'Next', go: () => frGo(frStepAfter(5)) }, null);
 }
