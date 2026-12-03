@@ -215,8 +215,9 @@ test('status.js writes its slow snapshot line through the cap', () => {
   const src = fs.readFileSync(path.join(__dirname, 'status.js'), 'utf8');
   assert.ok(src.includes("if (took >= 1000) slowSnapshotLine('[slow-snapshot] ' + took + ' ms');"));
   assert.ok(src.includes("const slowSnapshotLine = require('./loopheld').perMinute("));
-  assert.ok(src.includes('if (paneCapture) return timedSnapshot();'), 'a Windows board is timed too');
-  assert.ok(src.includes('try { return timedSnapshot(); } finally { gathered = null; }'), 'the gathered path is timed and still clears');
+  // kosmos#9773 marks each snapshot with when its capture began (markFrom), around the same timed call.
+  assert.ok(src.includes('if (paneCapture) return markFrom(await timedSnapshot(), asked);'), 'a Windows board is timed too');
+  assert.ok(src.includes('try { return markFrom(await timedSnapshot(), from); } finally { gathered = null; }'), 'the gathered path is timed and still clears');
 });
 
 test('a failing logger or counter does not reach the board', () => {
