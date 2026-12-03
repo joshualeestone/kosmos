@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: findleft-9771
-diff_hash: b73d7d938ea61c88f538c2c4d58ccf282a8d73e3bcbd2ffb506a9babe84d0500
+diff_hash: 3395bf9801b28084b5126c7e2f68304345451a52a6b489cc6493d174fc3f44c5
 validation: pending (related tests queued on 154f40966d; the full Mortals validation follows on the pushed head)
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
-timestamp: 2026-12-03T05:37:46Z
+timestamp: 2026-12-03T14:21:31Z
 iterations: 8
 converged: true
 ---
@@ -54,3 +54,8 @@ so it includes both bases. It is to merge right after them, as one set.
 ### Measured
 Every fix has a mutant run that goes red (listed in the plan's ledger). The test file passes 55/55. Windows-only
 branches (drive-relative and root-relative link text) are reasoned, not run: they need a Windows host.
+
+### Rebase onto main c9f6bbdf43 (2026-12-03 08:21 CST)
+A clean rebase after the 0.8.43 hold lifted: no conflicts, and `git diff --stat` against main is identical before and after
+(same files, same insertions and deletions). Only the diff's index lines changed, so the hash moved from b73d7d938ea6 to 3395bf9801b2.
+The reviewed content is unchanged; no new review round.
