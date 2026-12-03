@@ -46,6 +46,8 @@ tool cannot start under the full profile. The fleet's own sign-in was read by th
   `switch-no-suggestion`), through a real tmux.
 - What `/logout` does to a sign-in kept in the keychain (the isolated copy used file storage by construction).
 - Whether `/logout` also signs the account out on Google's side.
+- Whether agy writes a second "authenticated successfully as" line into a running session's log when a person
+  signs in again inside it. The code no longer depends on it (review 7).
 - agy's real ready frame while the suggestion line is drawn (the isolated copy had no quota line, because its
   made-up token could not pass Google's eligibility check). The driver accepts either the ready line or the
   suggestion line once the command is typed, so it does not depend on the two being drawn together.
@@ -138,6 +140,16 @@ tool cannot start under the full profile. The fleet's own sign-in was read by th
   typed), which offers the window, where before it could sit at "signing out" for the half hour.
 - The switch address refuses on Windows at the server too.
 - Three design-shot screens for the row (at rest, armed, signing out) in `docs/browser-checks/mobile-shots.js`.
+
+## Added in review 7 (nothing above minor; the reviewer would merge)
+
+- **After a sign-out Kosmos saw, agy's logs from before it name nobody.** The hidden sign-in's own log began as the
+  account that was left, and whether agy writes the new account into it is not measured, so the row could have
+  said "Signed in as" the account just left. An address shows again only from a run that started later (the check
+  that confirms the new sign-in is one). The usage gate uses the same rule, which closes most of the gap left in
+  review 1. Kept in memory only; a sign-out done outside Kosmos is still not seen.
+- The trust wait has its own words ("Antigravity did not show its prompt") and carries on by itself when the prompt
+  comes late.
 
 ## Tests
 

@@ -1807,8 +1807,15 @@ test('#9809 review 5: the sign-out command is not typed while the trust question
     assert.equal(s.status().state, 'signing-out', 'CONTROL: inside the usual moment it still waits');
     st2.t += 12000; s.tickForTests(); await settle();
     assert.equal(s.status().state, 'stuck', 'a prompt that never came left the switch at "signing out"');
-    assert.match(s.status().because, /nothing was signed out/);
+    assert.equal(s.status().because, 'Antigravity did not show its prompt, so nothing was signed out');
     assert.deepEqual(st2.sent, ['Enter']);
+    /* Review 7: when the prompt does come, it carries on by itself, as a slow start does. */
+    s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'CONTROL: still no prompt, still stuck');
+    st2.screen = Q2 + '\n' + PROMPT('').replace('> \n', '>\n');
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.deepEqual(st2.sent, ['Enter', 'C-u', '-l -- /logout'], 'a prompt that came late was never typed at');
+    assert.equal(s.status().state, 'signing-out');
   } finally { s.resetForTests(); }
 });
 
