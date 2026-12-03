@@ -55,6 +55,14 @@ class SignInHttp(
         request("POST", SignIn.confirmPath, SignIn.confirmBody(code), bearer = token)
     }
 
+    /** GET /v1/signin/review: only its status, which says whether App Review's password door is open (SignIn.reviewDoorOpen). */
+    fun reviewDoor(): Int = guarded { request("GET", SignIn.reviewPath, body = null, bearer = null) }.status
+
+    /** POST /v1/signin/review: the review account's email and password. */
+    fun review(email: String, password: String): Reply = guarded {
+        post(SignIn.reviewPath, SignIn.reviewBody(email = email, password = password, deviceName = deviceName))
+    }
+
     /** GET /v1/account/me with the session token: the Allow the watch polls. */
     fun me(token: String): Reply = guarded { request("GET", SignIn.mePath, body = null, bearer = token) }
 

@@ -18,6 +18,9 @@ object NativeSignIn {
         /** The email step: type the address, press Send code. */
         data object Email : Screen
 
+        /** App Review's password, offered only while Kosmos+'s review door is open (kosmos#7357). */
+        data object Password : Screen
+
         /** The code step: a six-digit code was emailed to [email]. */
         data class Code(val email: String) : Screen
 
@@ -85,6 +88,21 @@ object NativeSignIn {
     }
 
     const val setupFailed = "Kosmos+ could not send the steps just now. Try again in a minute."
+
+    const val noPassword = "Enter the password."
+
+    /**
+     * What the review door said. A refusal stays on the password step (no code was sent); a closed door goes back to
+     * the email step and says to use a code.
+     */
+    fun afterReview(status: Int, body: Map<String, Any?>?, email: String): Outcome {
+        if (status == -1) return Outcome(Screen.Password, unreachable)
+        return when (val r = SignIn.reviewAnswer(status, body)) {
+            SignIn.ReviewAnswer.Closed -> Outcome(Screen.Email, SignIn.reviewClosed)
+            is SignIn.ReviewAnswer.Refused -> Outcome(Screen.Password, r.message)
+            is SignIn.ReviewAnswer.Answered -> fromAnswer(r.answer, email)
+        }
+    }
 
     /** What setup-email said: the steps are on their way, or a refusal to show on the New to Kosmos? step. */
     fun afterSetupEmail(status: Int, body: Map<String, Any?>?, email: String): Outcome {
@@ -210,6 +228,6 @@ object NativeSignIn {
         is Screen.SetupPhone -> Screen.Setup(from.token, sms = true)
         is Screen.SetupTextConfirm -> Screen.SetupPhone(from.token)
         is Screen.StepsSent -> Screen.NewHere(from.email)
-        is Screen.Code, is Screen.Second, is Screen.Setup, is Screen.Allow, is Screen.Denied, is Screen.NewHere -> Screen.Email
+        is Screen.Password, is Screen.Code, is Screen.Second, is Screen.Setup, is Screen.Allow, is Screen.Denied, is Screen.NewHere -> Screen.Email
     }
 }

@@ -37,6 +37,18 @@ class KeystoreDeviceKey private constructor(
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val ALIAS = "kosmos_device_v1"
 
+        /**
+         * Drops the kept key (m733, as iOS forgetDeviceKey): a review sign-in's session is a device the server made,
+         * never this key, so a key from an earlier code sign-in must not be proved under it. The next code sign-in
+         * makes a new one. A failure leaves the key as it was.
+         */
+        fun forget() {
+            try {
+                KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
+            } catch (_: Exception) {
+            }
+        }
+
         /** The device's key, generated on first use and reused after. */
         fun orCreate(): KeystoreDeviceKey {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
