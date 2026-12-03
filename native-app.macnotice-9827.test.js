@@ -1,0 +1,168 @@
+'use strict';
+/**
+ * kosmos#9827 (Josh 12-03 15:18): the ding on his Mac was the PHONE's push mirrored by macOS, so a click opened
+ * iPhone Mirroring. The Mac app now posts its own notification for an agent's new direct message, and a click opens
+ * Kosmos on that conversation.
+ *
+ *   node --test native-app.macnotice-9827.test.js
+ *
+ * What this covers, by what it reads:
+ *   - the page's rise rule (macNoticeRises), run on real fleet cards: first sight only records, a rise is a notice,
+ *     an unknown count keeps the last known one, the Guide is left out;
+ *   - what the page tells the app (macNoticeTell): the phone's kind, the session, the name, and whether that
+ *     conversation is the one open, and never a message's words;
+ *   - WHERE in the poll it runs: before paintTalk, which zeroes the open conversation's count on the same object
+ *     (control: a copy with the call after paintTalk fails);
+ *   - the click target (kosmosOpenFromNotice) opens only an agent the board knows;
+ *   - the app side, read from main.swift: the handler's name and who it trusts, the permission asked with .badge
+ *     (without it the Dock badge would go dark), the delegate, and the bundle build running its selftest.
+ * NOT covered here, and said so on the card: posting and the click themselves need a window server and an installed
+ * bundle. The pure parts of the app (the words, when to post) are rows of --kosmos-app-notice-selftest, which the
+ * bundle build runs.
+ */
+require('./test-support/tmpscope');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const nodePath = require('node:path');
+const fleet = require('./test-support/fleet');
+const page = require('./test-support/page');
+
+const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+const SCRIPT = page.scriptOf(PAGE);
+const SWIFT = fs.readFileSync(nodePath.join(__dirname, 'native-app', 'main.swift'), 'utf8');
+const BUILD = fs.readFileSync(nodePath.join(__dirname, 'tools', 'build-kosmos-bundle.sh'), 'utf8');
+
+/* Real cards from the fleet (fixture discipline). dmUnread and isGuide are server-payload fields the roster fixture
+   does not emit, so they are SET on real cards here. */
+const board = fleet.install([fleet.agent('mara', { state: 'working' }), fleet.agent('bo', { state: 'idle' })]);
+const [mara, bo] = board.agents;
+const cards = (m, b, extra = []) => [{ ...mara, dmUnread: m }, { ...bo, dmUnread: b }, ...extra];
+
+const rises = new Function(page.lift(SCRIPT, 'macNoticeRises') + '\nreturn macNoticeRises;')();
+
+test('#9827: the first reading after a load only records; it never rings for what was already unread', () => {
+  const r = rises(null, cards(3, 1));
+  assert.deepEqual(r.rises, []);
+  assert.equal(r.next.get(mara.sessionName), 3);
+  assert.equal(r.next.get(bo.sessionName), 1);
+});
+
+test('#9827: a rise in one agent\'s count is one notice for that agent, by its name', () => {
+  const first = rises(null, cards(0, 1));
+  const r = rises(first.next, cards(1, 1));
+  assert.deepEqual(r.rises, [{ session: mara.sessionName, agent: mara.name }]);
+  // CONTROL: the same count again, or a fall (the person read it), is no notice.
+  assert.deepEqual(rises(r.next, cards(1, 1)).rises, []);
+  assert.deepEqual(rises(r.next, cards(0, 0)).rises, []);
+});
+
+test('#9827: an unknown count keeps the last known one, so the next message is still a rise', () => {
+  const a = rises(null, cards(1, 0));
+  const b = rises(a.next, cards(null, 0));
+  assert.deepEqual(b.rises, [], 'an unknown count is not a notice');
+  assert.equal(b.next.get(mara.sessionName), 1, 'the last known count is kept');
+  assert.deepEqual(rises(b.next, cards(2, 0)).rises.map((x) => x.session), [mara.sessionName]);
+  // and an unknown is never taken as zero (which would make 1 read as a rise from nothing)
+  assert.deepEqual(rises(b.next, cards(1, 0)).rises, []);
+});
+
+test('#9827: the Guide is left out, as in the Messages tally; an agent seen for the first time only records', () => {
+  const guide = { ...fleet.agent('guide', { ours: false }), sessionName: 'guide', dmUnread: 0, isGuide: true };
+  const a = rises(null, cards(0, 0, [guide]));
+  assert.deepEqual(rises(a.next, cards(0, 0, [{ ...guide, dmUnread: 2 }])).rises, []);
+  const newcomer = { ...mara, sessionName: 'new-discord', name: 'new', dmUnread: 4 };
+  assert.deepEqual(rises(a.next, cards(0, 0, [newcomer])).rises, []);
+});
+
+/* macNoticeTell with a stand-in for the app's handler: what the page actually sends. */
+function tellWith(current, seen, agents) {
+  const sent = [];
+  const window = { webkit: { messageHandlers: { kosmosNotify: { postMessage: (m) => sent.push(m) } } } };
+  const src = page.liftAll(SCRIPT, ['macNoticeRises', 'macNoticeTell']);
+  const fn = new Function('window', 'CURRENT', 'MAC_NOTICE', src + '\nreturn macNoticeTell;');
+  const state = { seen };
+  fn(window, current, state)(agents);
+  return { sent, state };
+}
+
+test('#9827: the page tells the app the phone\'s kind, who, and whether that conversation is open; never words', () => {
+  const seen = rises(null, cards(0, 0)).next;
+  const { sent } = tellWith({ sessionName: bo.sessionName }, seen, cards(1, 2));
+  assert.deepEqual(sent, [
+    { kind: 'replied', session: mara.sessionName, agent: mara.name, open: false },
+    { kind: 'replied', session: bo.sessionName, agent: bo.name, open: true },
+  ]);
+  for (const m of sent) assert.deepEqual(Object.keys(m).sort(), ['agent', 'kind', 'open', 'session'], 'no other field, so no words');
+});
+
+test('#9827: outside the Mac app the page sends nothing and keeps no record', () => {
+  const src = page.liftAll(SCRIPT, ['macNoticeRises', 'macNoticeTell']);
+  const state = { seen: null };
+  new Function('window', 'CURRENT', 'MAC_NOTICE', src + '\nreturn macNoticeTell;')({}, null, state)(cards(1, 1));
+  assert.equal(state.seen, null);
+});
+
+/* The poll's own order: the notice reads the counts before paintTalk zeroes the open conversation's. */
+function orderOk(script) {
+  const tick = page.lift(script, 'tick');
+  const call = tick.indexOf('macNoticeTell(data.agents)');
+  const paint = tick.indexOf('paintTalk(CURRENT.sessionName');
+  const store = tick.indexOf('LAST = data.agents;');
+  return call > -1 && paint > -1 && store > -1 && store < call && call < paint;
+}
+
+test('#9827: the poll tells the app BEFORE paintTalk zeroes the open conversation\'s count', () => {
+  assert.ok(orderOk(SCRIPT), 'macNoticeTell must run after LAST = data.agents and before paintTalk');
+  // CONTROL: the call moved after paintTalk (where it first was) must fail this check.
+  const line = SCRIPT.match(/^ *try \{ macNoticeTell\(data\.agents\);[^\n]*\n/m);
+  assert.ok(line, 'the call line is where this test looks for it');
+  const moved = SCRIPT.replace(line[0], '').replace(/(\n *paintTalk\(CURRENT\.sessionName[^\n]*\n)/, '$1' + line[0]);
+  assert.notEqual(moved, SCRIPT, 'the control copy changed nothing');
+  assert.equal(orderOk(moved), false, 'a call after paintTalk still passed, so this test cannot see that defect');
+});
+
+test('#9827: a click opens only an agent the board knows', () => {
+  const opened = [];
+  const fn = new Function('LAST', 'openDetail', page.lift(SCRIPT, 'kosmosOpenFromNotice') + '\nreturn kosmosOpenFromNotice;');
+  const open = fn(cards(0, 0), (s) => opened.push(s));
+  assert.equal(open(mara.sessionName), true);
+  assert.equal(open('nobody-here'), false);
+  assert.equal(open(''), false);
+  assert.equal(open(42), false);
+  assert.deepEqual(opened, [mara.sessionName]);
+});
+
+test('#9827: Settings has the switch, only in the Mac app, hidden until the app answers', () => {
+  const box = PAGE.match(/<section class="dbox" id="mn-box"[^>]*>/);
+  assert.ok(box, 'the Notifications on this Mac section is there');
+  assert.match(box[0], /\bhidden\b/, 'it ships hidden; macNoticePaint shows it only in the Mac app');
+  assert.match(box[0], /data-win-hide/);
+  assert.match(PAGE, /<button class="toggle" id="mn-toggle" role="switch"[^>]*hidden>/, 'the switch ships hidden (no guessed On)');
+  assert.match(PAGE, /Allow notifications from iPhone/, 'it says how to stop the phone\'s copy on this Mac');
+  assert.match(page.lift(SCRIPT, 'macNoticePaint'), /postMessage\(\{ ask: 'setting' \}\)/);
+});
+
+test('#9827: the app hears kosmosNotify from the board or a Kosmos+ page, and nothing else', () => {
+  assert.match(SWIFT, /config\.userContentController\.add\(NoticeMessageProxy\(delegate\), name: "kosmosNotify"\)/);
+  const cls = SWIFT.slice(SWIFT.indexOf('final class NoticeMessageProxy'), SWIFT.indexOf('struct MacNotice'));
+  assert.match(cls, /guard message\.frameInfo\.isMainFrame/);
+  assert.match(cls, /owner\.isBoardOrigin\(host: origin\.host, port: origin\.port, scheme: origin\.protocol\)\s*\|\| \(page\.map\(isKosmosPlusURL\) \?\? false\) else \{ return \}/);
+});
+
+test('#9827: permission is asked with .badge, at the first notice, and the click comes back to the app', () => {
+  // Without .badge an app that has asked reads badgeSetting .disabled, and badgesAllowed would hide the Dock badge.
+  assert.match(SWIFT, /requestAuthorization\(options: \[\.alert, \.sound, \.badge\]\)/);
+  const launch = SWIFT.slice(SWIFT.indexOf('func applicationDidFinishLaunching'), SWIFT.indexOf('func applicationDidFinishLaunching') + 400);
+  assert.match(launch, /UNUserNotificationCenter\.current\(\)\.delegate = self/);
+  assert.match(SWIFT, /extension AppDelegate: UNUserNotificationCenterDelegate/);
+  assert.match(SWIFT, /kosmosOpenFromNotice\(/, 'the click calls the page\'s own opener');
+  // The click opens a conversation only on the page that asked for the notice.
+  assert.match(SWIFT, /guard let origin, pageOrigin\(of: webView\?\.url\) == origin else/);
+});
+
+test('#9827: the bundle build runs the notice selftest and needs its verdict line', () => {
+  assert.match(BUILD, /"\$STAGE\/app\/bin\/kosmos-app" --kosmos-app-notice-selftest/);
+  assert.match(BUILD, /\*"notice: all good \("\*\) ;;/);
+  assert.match(SWIFT, /print\("\\nnotice: all good \(\\\(ran\) rows\)"\)/);
+});

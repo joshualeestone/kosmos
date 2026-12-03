@@ -20182,6 +20182,18 @@ window.kosmosMeasureScrollbarWidth();
       </div>
       <p class="dhint" id="wb-note" role="status" tabindex="-1"></p>
     </section>
+    <!-- kosmos#9827: the Mac app's own notification for a message. Kept in the app, not on the board: it is about THIS
+         Mac (a laptop viewing another computer's board has its own switch). Shown only inside the Mac app (the
+         kosmosNotify handler), and the switch stays hidden until the app has said where it stands (macNoticePaint). -->
+    <section class="dbox" id="mn-box" data-win-hide data-linux-hide hidden>
+      <h3 class="dlab">Notifications on this Mac</h3>
+      <div class="setrow" id="mn-row" style="margin-top:14px;">
+        <div><b>Notify me on this Mac when an agent messages me</b>
+          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification, and clicking it opens that conversation here. None while you are reading that conversation. On by default.</p>
+          <p class="dhint" style="margin:6px 0 0;">If you also get the same message from your iPhone on this Mac, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
+        <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this Mac when an agent messages me" hidden><i></i></button>
+      </div>
+    </section>
     <section class="dbox">
       <h3 class="dlab">Sounds</h3>
       <div class="setrow" id="snd-row" style="margin-top:14px;">
@@ -28768,6 +28780,48 @@ function paintMyAgents() {
   }
   MY_AGENTS_OPEN = open;
 }
+/* kosmos#9827 (Josh 12-03 15:18): the ding on his Mac was the PHONE's push, mirrored by macOS, so a click opened iPhone
+   Mirroring. The Mac app now posts its own (native-app/main.swift NoticeMessageProxy), and this page is what sees a
+   message arrive: its poll runs against whatever board the window shows, the far computer's too (connect mode). A RISE
+   in an agent's dmUnread since the last poll is a new direct message. The first reading after a load only records, so
+   opening the window never rings for what was already unread; a count that is unknown (null) is skipped, not taken as
+   zero (which would make the next reading look like a rise), and its last known count is kept. The Guide is left out, as in the Messages tally (dmTotal).
+   Each notice says whether that agent's conversation is the one open (`open`); the app, which knows whether its window
+   is in front, posts nothing for it then. Never a message's words: the poll carries none. */
+const MAC_NOTICE = { seen: null };
+function macNoticeRises(seen, agents) {
+  const next = new Map();
+  const rises = [];
+  for (const a of Array.isArray(agents) ? agents : []) {
+    if (!a || a.isGuide === true || typeof a.sessionName !== 'string' || !a.sessionName) continue;
+    const n = a.dmUnread;
+    if (typeof n !== 'number' || !Number.isFinite(n)) {
+      // Unknown this poll: keep the last known count, so a message that lands next poll is still a rise.
+      if (seen && seen.has(a.sessionName)) next.set(a.sessionName, seen.get(a.sessionName));
+      continue;
+    }
+    next.set(a.sessionName, n);
+    if (seen && seen.has(a.sessionName) && n > seen.get(a.sessionName)) rises.push({ session: a.sessionName, agent: a.name || '' });
+  }
+  return { next, rises };
+}
+function macNoticeTell(agents) {
+  const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosNotify;
+  if (!h) return;
+  const { next, rises } = macNoticeRises(MAC_NOTICE.seen, agents);
+  MAC_NOTICE.seen = next;
+  for (const r of rises) {
+    h.postMessage({ kind: 'replied', session: r.session, agent: r.agent, open: !!(CURRENT && CURRENT.sessionName === r.session) });
+  }
+}
+/* The app calls this when the person clicks one of its notices: that agent's conversation. */
+function kosmosOpenFromNotice(session) {
+  if (typeof session !== 'string' || !session) return false;
+  if (!LAST.some((x) => x && x.sessionName === session)) return false;
+  openDetail(session);
+  return true;
+}
+
 async function tick() {
   const checked = document.getElementById('checked');
   let answered = false;   // set when the server replied, even with a refusal (#268)
@@ -28835,6 +28889,10 @@ async function tick() {
 
     const lim = new URLSearchParams(location.search).get('limit');
     LAST = data.agents;
+    /* kosmos#9827: in the Mac app, an agent's new direct message becomes the app's own notification (macNoticeTell).
+       HERE, before any painter: paintTalk zeroes the open conversation's dmUnread on this same object later in this
+       tick, which would hide exactly the message the person is most likely to get (the window left on that agent). */
+    try { macNoticeTell(data.agents); } catch { /* not in the Mac app, or no window (a test): nothing to tell */ }
     /* #3559: the Tasks view prints agents by the board's names; repaint it once when the roster
        brings a name it did not have (never on an unchanged poll, so the list does not churn). */
     /* Isolated: a Tasks repaint failing must never read as the board's own read failing. */
@@ -30367,6 +30425,30 @@ async function saveWaitingBadge() {
   } finally { WB_SAVING = false; }
 }
 document.getElementById('wb-toggle') && document.getElementById('wb-toggle').addEventListener('click', saveWaitingBadge);
+/* kosmos#9827: the switch for the app's own message notifications. The app holds the value (this Mac's), so the page
+   asks it and paints only its answer; a click asks the app to store the other value, and the app's answer repaints. */
+function macNoticeHandler() {
+  try { return (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosNotify) || null; } catch { return null; }
+}
+function macNoticePaint() {
+  const box = document.getElementById('mn-box');
+  const h = macNoticeHandler();
+  if (box) box.hidden = !h;
+  if (!h) return;
+  try { h.postMessage({ ask: 'setting' }); } catch { /* the app answers next time Settings opens */ }
+}
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('kosmos-notice-setting', (e) => {
+    const on = e && e.detail && e.detail.on;
+    paintSwitch('mn-toggle', typeof on === 'boolean' ? on : null);
+  });
+}
+document.getElementById('mn-toggle') && document.getElementById('mn-toggle').addEventListener('click', () => {
+  const tog = document.getElementById('mn-toggle');
+  const h = macNoticeHandler();
+  if (!tog || !h || !tog.hasAttribute('aria-checked')) return;   // not painted yet: never send a guess
+  try { h.postMessage({ setting: tog.getAttribute('aria-checked') !== 'true' }); } catch { /* unchanged; the switch keeps the app's last answer */ }
+});
 
 async function paintAutomation() {
   const mine = ++AH_EPOCH;
@@ -31011,6 +31093,7 @@ async function paintSettings() {
      the master sound toggle from storage on open (always a real boolean, never null). */
   paintSwitch('snd-toggle', soundMasterOn());
   paintWaitingBadge();   // #4025
+  macNoticePaint();   // kosmos#9827
   const loc = document.getElementById('set-applocation');
   const mach = document.getElementById('set-machine');
   try {
