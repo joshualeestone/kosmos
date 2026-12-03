@@ -4410,21 +4410,3 @@ test('kosmos#9765: a remove made while the links record cannot be read still hol
   assert.strictEqual(ownerPost(id, 'once the links read again'), false, 'a remove made while the links record could not be read held nothing');
   assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), [], 'a post went under the key the removed member holds');
 });
-
-test('kosmos#9765: a project unshared drops its removal holds, so sharing it again starts clean', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
-  const id = 'proj-9765-unshare';
-  const { h } = await pinnedRoom(id, 'us', 2);
-  h.gate = new Promise(() => {});
-  fedseats.afterRemove(id, 'edge-inv-us-0');
-  await settle();
-  assert.strictEqual(ownerPost(id, 'held'), false, 'fixture: the post was meant to be held');
-  federation.forgetLink(id);
-  fedseats.stop(id);
-  // Shared again under the same id, the same member pinned again (a new room record from the same invites).
-  const { seat, room } = await pinnedRoom(id, 'us', 2);
-  const k = fedseal.roomState(id);
-  const from = lines(seat).length;
-  assert.strictEqual(ownerPost(id, 'shared again'), true, 'a hold from before the unshare held a post after sharing again');
-  assert.deepStrictEqual(openedTexts(seat, from, { [k.epoch]: k.keys[k.epoch] }, room), ['shared again']);
-});

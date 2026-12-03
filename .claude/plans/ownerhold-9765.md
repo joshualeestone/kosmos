@@ -17,7 +17,10 @@ covered: a removed member's posts to the owner wait for a check after the remove
   started, a link re-read) keeps them (iteration 3). A hold whose party is not pinned yet holds nothing now but is
   kept: a hello in flight at the remove can pin them a moment later. It is forgotten once its pin was seen and went
   (iteration 5). A computer's hold carries the pin time ownRemove read before it began, never one adopted later
-  (iteration 6). A project no longer shared drops its holds when its seat stops.
+  (iteration 6). Holds are not cleared on unshare (iteration 7: clearing
+  in stop() treated an unreadable links record as unshared, and the delete route stops the seat before it forgets
+  the link). A leftover hold cannot match a later share under the same id: the coordinator never reuses an edge id,
+  and a computer's hold needs that exact pin time. Reasoned, not tested.
 - `sendPost`: in a sealed owner room with a key, while `keyHeldByRemoved`, the post is held (`holdPost`) with a room
   line saying why. It goes once they are no longer pinned (or while not pinned), under the key then in force; past the
   hour it is dropped with the existing note. Fail closed: a check that fails, or comes back without rotating (the
@@ -53,15 +56,14 @@ covered: a removed member's posts to the owner wait for a check after the remove
 - engine/fedseats.test.js: held then sent under the new key only (with a no-remove control); a check that comes back
   without rotating keeps it held until the room moves; a rotation for someone else, with the removed member still
   pinned, keeps it held until they are dropped; a seat replaced keeps the hold; a failed check keeps it held; an edge not pinned holds nothing
-  until a late hello pins it, then holds; a remove made while the links record is unreadable still holds; an unshare
-  drops the holds. engine/fedseats.ownremove-7028.test.js: an own computer's remove holds then sends under the new key; a
+  until a late hello pins it, then holds; a remove made while the links record is unreadable still holds. engine/fedseats.ownremove-7028.test.js: an own computer's remove holds then sends under the new key; a
   computer let back in before any post holds nothing; a remove that did not happen holds nothing; nor does one
   whose record could not be read, once it can. engine/fedseats.test.js: a remove made while the record is unreadable
   still holds. server.fedmembers-4649: the route passes the edge.
 - Mutants, all caught: no hold; release on "check returned"; no ownRemove hold; pinned test ignored; release on the
   epoch moving; pin time ignored; holds lost when the seat stops; a failed remove keeps its hold; an unreadable-after remove keeps its
   hold; noteKeyHold failing open on an unreadable record; an unseen hold forgotten; the hold noted after the link
-  gate; holds kept after an unshare. Not tested: "drop every hold for that computer" in place of
+  gate. Not tested: "drop every hold for that computer" in place of
   "drop the one this remove made" (needs two overlapping removes of one computer, which sealStep runs in turn).
 - engine/fedseats*.test.js, server federation tests, engine.reachable, tools.every-test-runs, no-name-refs-3071,
   no-brand-refs-1881: 396/396.
