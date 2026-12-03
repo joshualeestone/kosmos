@@ -1,5 +1,7 @@
 package io.kosmos.app.signin
 
+import io.kosmos.app.board.Board
+
 /**
  * kosmos#8046 native sign-in (Android): the screen-step reducer, pure and framework-free so the JVM suite proves it.
  * It mirrors ios/Kosmos/SignInView.swift's step machine (kosmos#9727): the email step, the six-digit code, the second
@@ -342,6 +344,30 @@ object NativeSignIn {
         SignIn.webForTerms -> companyTermsLost
         SignIn.webForCompany -> companyCannotOpen
         else -> unknownAnswer
+    }
+
+    /**
+     * kosmos#8046 screen 10: the Allow list's answers as one saveable string (address, name, state per line), so a
+     * recreated activity shows the rows at once and asks only what is left. [keepOnly]: Ask again, where only those
+     * addresses keep their answer and the rest are waiting.
+     */
+    fun saveAllowAnswers(rows: List<Board.AllowRow>, keepOnly: Set<String>? = null): String = rows.joinToString("\n") { r ->
+        val state = if (keepOnly != null && r.address !in keepOnly) Board.AllowState.WAITING else r.state
+        listOf(r.address, r.name, state.name).joinToString("\t") { it.replace('\t', ' ').replace('\n', ' ') }
+    }
+
+    /** The answers a resumed list keeps (the iPhone's resumeAllowing): never asked again without the person. */
+    private val resumeKeeps = setOf(Board.AllowState.ALLOWED, Board.AllowState.SAID_NO, Board.AllowState.SKIPPED, Board.AllowState.SIGN_IN_AGAIN)
+
+    /** The rows to show, and the answers to keep, from [saveAllowAnswers]. Anything unreadable is dropped. */
+    fun restoreAllowAnswers(saved: String): Pair<List<Board.AllowRow>, Map<String, Board.AllowState>> {
+        val rows = saved.split("\n").mapNotNull { line ->
+            val f = line.split("\t")
+            if (f.size != 3 || f[0].isEmpty()) return@mapNotNull null
+            val state = Board.AllowState.values().firstOrNull { it.name == f[2] } ?: return@mapNotNull null
+            Board.AllowRow(f[1], f[0], state)
+        }
+        return rows to rows.filter { it.state in resumeKeeps }.associate { it.address to it.state }
     }
 
     /** One poll of the Allow (GET /v1/account/me), applied to the waiting [session]; a wait that goes on keeps [oneTap]. */

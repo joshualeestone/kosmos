@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -430,24 +431,41 @@ fun NativeSignInScreen(
 
     // kosmos#8046 screen 10: while the Allow step waits with a computer on the account, each computer is asked in turn,
     // with the session just issued (iOS ContentView.knockIfWaiting). A new session, or leaving the step, ends the run.
+    // Each Ask again is a new run (askRound); the answers so far are saved (allowAnswers) so a recreated activity asks
+    // only the computers left unasked or not answering (the iPhone's resumeAllowing), never one that allowed, said no
+    // or was skipped.
     val allowToken = (screen as? NativeSignIn.Screen.Allow)?.session?.takeIf { it.hasComputer }?.token
-    val allowList = remember(allowToken, origin) {
+    var askRound by rememberSaveable { mutableIntStateOf(0) }
+    var allowAnswers by rememberSaveable { mutableStateOf("") }
+    var allowFor by rememberSaveable { mutableStateOf<String?>(null) }
+    if (allowFor != allowToken) {
+        // Another sign-in (or none): its answers are not this one's.
+        allowFor = allowToken
+        allowAnswers = ""
+    }
+    val allowList = remember(allowToken, origin, askRound) {
         allowToken?.let { token ->
+            val rows = NativeSignIn.restoreAllowAnswers(allowAnswers).first
             AllowList(
                 net = UrlBoardNet(), coordinator = origin, session = token,
                 key = { KeystoreDeviceKey.orCreate() }, remembered = null, onLetIn = ::letBoardIn,
+                start = rows,
             )
         }
     }
-    var askRound by remember(allowList) { mutableIntStateOf(0) }
-    var askKeep by remember(allowList) { mutableStateOf<Map<String, Board.AllowState>>(emptyMap()) }
-    LaunchedEffect(allowList, askRound) {
+    LaunchedEffect(allowList) {
         val list = allowList ?: return@LaunchedEffect
-        withContext(Dispatchers.IO) { list.run(askKeep) }
+        // Read before the run's own rows start overwriting the saved answers.
+        val keep = NativeSignIn.restoreAllowAnswers(allowAnswers).second
+        launch { list.state.collect { st -> if (st.rows.isNotEmpty()) allowAnswers = NativeSignIn.saveAllowAnswers(st.rows) } }
+        withContext(Dispatchers.IO) { list.run(keep) }
     }
     val listState = allowList?.state?.collectAsState()?.value
     val listing = listState != null && listState.rows.isNotEmpty()
-    val listingNow by rememberUpdatedState(listing)
+    // The account watch is held from the moment the list starts, not only once it is read (the iPhone's askingEach):
+    // a slow or failing read never lets an earlier answer end the step before the other computers are asked.
+    val holdWatch = listState != null && !listState.noList && !listState.refused
+    val holdWatchNow by rememberUpdatedState(holdWatch)
 
     // While the computer's Allow is pending, poll it every few seconds (as the iOS watch and the web page do).
     LaunchedEffect(screen) {
@@ -460,7 +478,7 @@ fun NativeSignInScreen(
             val outcome = NativeSignIn.afterAllow(read, waiting, allow.oneTap)
             // Screen 10: while the list is up, a computer's answer is the list's to show; only its Continue or Done moves
             // on (the iPhone keeps the list over its .allow and .denied steps). A sign-out still ends it.
-            if (listingNow && (outcome.screen is NativeSignIn.Screen.Done || outcome.screen is NativeSignIn.Screen.Denied)) continue
+            if (holdWatchNow && (outcome.screen is NativeSignIn.Screen.Done || outcome.screen is NativeSignIn.Screen.Denied)) continue
             apply(outcome)
             if (outcome.screen !is NativeSignIn.Screen.Allow) break
         }
@@ -628,7 +646,11 @@ fun NativeSignInScreen(
                                 state = listState!!,
                                 code = listState.code ?: s.session.matchCode,
                                 skip = { allowList!!.skip(it) },
-                                again = { askKeep = allowList!!.againKeeps(); askRound++ },
+                                again = {
+                                    // Ask again keeps only the allowed and the sign-in-again rows; the rest ask afresh.
+                                    allowAnswers = NativeSignIn.saveAllowAnswers(listState.rows, keepOnly = allowList!!.againKeeps().keys)
+                                    askRound++
+                                },
                                 finish = { onSignedIn(s.session.token) },
                             )
                         } else if (s.session.hasComputer) {
@@ -1147,10 +1169,12 @@ private fun AllowRowLine(row: Board.AllowRow, skip: () -> Unit) {
             }
         }
         if (row.state == Board.AllowState.ASKING) {
+            // The 48 dp target is the clickable's own size: padding outside it would not be tappable.
             Box(
-                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp)
+                modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
                     .clickable(onClickLabel = "Skip ${row.name}", role = Role.Button, onClick = skip)
-                    .semantics { contentDescription = "Skip ${row.name}" },
+                    .semantics { contentDescription = "Skip ${row.name}" }
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("Skip", style = TextStyle(fontSize = 15.sp), color = p.ink) }
         }
