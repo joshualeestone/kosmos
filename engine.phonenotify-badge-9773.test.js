@@ -479,3 +479,45 @@ test('a caller that changes its event while it counts changes nothing sent', asy
   await settle(); await settle();
   assert.equal(sent[0].body.agent, 'Leo');
 });
+
+test('an event push the coordinator did not take: onResult hears false once, and its number is sent again', async () => {
+  pn.setBadgeSource(() => Promise.resolve(4));
+  pn.setSender((url, headers, body, done) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); if (done) done(false); });
+  const heard = [];
+  try {
+    now += 60 * 1000;
+    pn.happened({ ...event(22), onResult: (ok) => heard.push(ok) });
+    await settle(); await settle();
+  } finally { pn.setSender((url, headers, body) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); }); }
+  assert.deepEqual(heard, [false]);
+  now += pn.BADGE_SETTLE_MS + 1;
+  pn.badgeNow(4, now);
+  assert.deepEqual(sent.map((s) => [s.route, s.body.badge]), [['/v1/mac/notify', 4], ['/v1/mac/badge', 4]],
+    'a number the phones never got counted as had');
+});
+
+test('an event push: a sender that answers twice and an onResult that throws tell it once', async () => {
+  pn.setBadgeSource(() => Promise.resolve(2));
+  pn.setSender((url, headers, body, done) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); done(true); done(true); });
+  let calls = 0;
+  try {
+    pn.happened({ ...event(23), onResult: () => { calls += 1; throw new Error('the caller\'s'); } });
+    await settle(); await settle();
+  } finally { pn.setSender((url, headers, body) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); }); }
+  assert.equal(calls, 1);
+});
+
+test('an event push whose sender throws: onResult hears false and its number is not counted as had', async () => {
+  pn.setBadgeSource(() => Promise.resolve(6));
+  pn.setSender(() => { throw new Error('no sender'); });
+  const heard = [];
+  try {
+    now += 60 * 1000;
+    pn.happened({ ...event(24), onResult: (ok) => heard.push(ok) });
+    await settle(); await settle();
+  } finally { pn.setSender((url, headers, body) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); }); }
+  assert.deepEqual(heard, [false]);
+  now += pn.BADGE_SETTLE_MS + 1;
+  pn.badgeNow(6, now);
+  assert.deepEqual(sent.map((s) => s.body.badge), [6], 'a number a thrown send never carried counted as had');
+});

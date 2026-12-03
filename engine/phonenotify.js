@@ -533,7 +533,9 @@ let badgeTimer = null;
 let badgePending = null;
 let recountTimer = null;   // a number a guard dropped is counted again once the event has settled
 /* A number that did not reach the phones (an untaken send, an event count that came back empty) is counted
-   again this many times in a row at most, so a coordinator that keeps failing is not asked forever; a taken send resets it. */
+   again this many times in a row at most, so a coordinator that keeps failing is not asked forever; a taken send resets it.
+   It bounds only these retries of the board's own: while a window polls, each status build may still send, once per
+   BADGE_EVERY_MS. */
 const BADGE_RETRIES = 3;
 let badgeRetries = 0;
 /* An event owns its number. While an event's count is in flight, and for BADGE_SETTLE_MS after an event, a
@@ -625,8 +627,8 @@ function badgeNow(n, began = null) {
     // A clock stepped back must not hold these for the size of the step.
     if (lastEventAt > now0 + BADGE_SETTLE_MS) lastEventAt = now0;
     if (badgeBlockedUntil > now0 + BADGE_BLOCKED_MS) badgeBlockedUntil = -Infinity;
-    // An event is counting; its push carries a number counted after it (so no recount, which made
-    // every event cost a second status build; an event whose count comes back empty retries itself).
+    // An event is counting; its push carries a number counted after it, so a recount would only repeat a build (an
+    // event whose count comes back empty retries itself).
     if (eventsCounting > 0) { if (!Number.isFinite(began) || began >= lastEventAt) seenWhileCounting.add(n); return; }
     // A build begun before the event, or just after it, may carry an older number. One that differs
     // from what the phones have is counted again once the event has settled.
