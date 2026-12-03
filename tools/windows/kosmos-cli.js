@@ -844,7 +844,7 @@ const replyFileTaught = () => true;
 /* What --help prints for a verb: its usage, and for reply the --file line too where it is taught, as install/kosmos's
    help does on a Mac. */
 function helpFor(verb, rules = path) {
-  const said = verb === 'reply' && replyFileTaught(rules) ? USAGE.reply + '\n' + USAGE_REPLY_FILE : USAGE[verb];
+  const said = verb === 'reply' ? USAGE.reply + (replyFileTaught(rules) ? '\n' + USAGE_REPLY_FILE : '') + '\n' + USAGE_REPLY_STATUS : USAGE[verb];   // kosmos#9810
   const note = said && psHelpNote(verb);
   return note ? said + '\n' + note : said;
 }
@@ -861,6 +861,7 @@ function psHelpNote(verb) { return Object.prototype.hasOwnProperty.call(PS_HELP_
 const REPLY_FILE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const REPLY_FILE_CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;
 const REPLY_FILE_CONTROL_SAYS = 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then send it again.';
+const USAGE_REPLY_STATUS = '       kosmos reply --status   (whether your last reply reached them, and whether they opened the conversation since)';   // kosmos#9810, as install/kosmos
 const USAGE_REPLY_FILE_NEEDS_PATH = '--file needs the path of the file to attach, so nothing was sent: kosmos reply --file <path> "what it is"';
 /* #6726 and kosmos#9242: take --file <path> (or --file=<path>) out of args before `--`, wherever it sits (past `--` it is
    words), make a relative path absolute, and refuse one that cannot be sent as written. Shared by reply and post, so the
@@ -909,6 +910,15 @@ function takeFileArg(ctx, args, words) {
 const POST_FILE_WORDS = { twice: '--file was given twice, so nothing was posted. Attach one file per post.', needsPath: '--file needs the path of the file to attach, so nothing was posted: kosmos post <project-id> --file <path> "what it is"', control: 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then post it again.', nothing: 'nothing was posted' };
 const REPLY_FILE_WORDS = { twice: '--file was given twice, so nothing was sent. Attach one file per reply.', needsPath: USAGE_REPLY_FILE_NEEDS_PATH, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
 async function verbReply(ctx, args) {
+  /* kosmos#9810, as install/kosmos _reply_status: --status says whether your last answer reached the person. */
+  if (args[0] === '--status') {
+    if (args.length !== 1) { ctx.err('kosmos reply --status takes nothing else, so nothing was sent.'); return 2; }
+    const r = await ctx.call('GET', '/api/inbox?as=text&status=1&from_pane=');
+    if (!r.reached) return ctx.unreachable('check whether your reply reached them');
+    ctx.out(String(r.text || '').replace(/\n$/, ''));
+    if (r.status >= 400) { tokenRefusedHint(ctx, r); return 1; }
+    return 0;
+  }
   /* #4582: --stdin (leading) reads the reply from standard input, as msg and post do (#2909), via
      the shared readPipedMessage; every failure after the read keeps the piped reply in a private
      file, since it may have no other copy. Parity with install/kosmos. */
@@ -5520,7 +5530,7 @@ function clause(s) { return s ? String(s).replace(/[.\s]+$/, '') : ''; }
 /* A "maybe" is exit 3, never 1: 1 invites the retry that duplicates the send. */
 function maybe(err, sentence) { err(sentence); return 3; }
 
-module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
+module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, USAGE_REPLY_STATUS, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
   taskList, // #1307: the task list's rendering (the webhook mark), for cli.task-webhook-1307.test.js
   listeningOn, // kosmos#6970: its netstat reading, for tools.windows-kosmos-cli-refused-6970.test.js
 };

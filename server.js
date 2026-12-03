@@ -21110,6 +21110,7 @@ const server = http.createServer(async (req, res) => {
        only what came at or after a time (`since=`). Both are filters BEFORE the limit. */
     let unanswered = false;
     let sinceRaw = null;
+    let replyStatus = false;   // kosmos#9810: `kosmos reply --status`
     try {
       const q = new URL(req.url, ROUTING_BASE).searchParams;
       asText = q.get('as') === 'text';
@@ -21118,6 +21119,7 @@ const server = http.createServer(async (req, res) => {
       if (Number.isFinite(n) && n > 0) limit = Math.min(n, 50);
       unanswered = q.get('unanswered') === '1';
       sinceRaw = q.has('since') ? q.get('since') : null;
+      replyStatus = q.get('status') === '1';
     } catch { asText = false; fromPane = null; }
     const fail = (status, msg) => {
       if (asText) sendText(res, status, msg + '\n');   // #7686 review 2: this route's 200 head can already be out
@@ -21147,6 +21149,36 @@ const server = http.createServer(async (req, res) => {
       let thread;
       try { thread = chat.readThread(chat.DIRECT, sender.card.sessionName); }
       catch { fail(503, 'we cannot read your conversation with the person on this computer right now'); return; }
+      /* kosmos#9810: `kosmos reply --status`, whether the agent's answer reached its person. The agent had no way to ask:
+         `kosmos msg --status` reads only agent-to-agent messages, and an answer written in the session and never sent
+         leaves no error to find. Read from the same thread and rule the page's "Nothing back yet." uses (chat.dmOwes),
+         and the person's last open of the conversation (dm-seen, written by the page and the phone). "Opened" is all
+         Kosmos knows of reading, so that is the word. */
+      if (replyStatus) {
+        const me = sender.card.sessionName;
+        const owes = chat.dmOwes(thread && Array.isArray(thread.messages) ? thread.messages : null, me);
+        if (owes.state === 'unknown') { fail(503, 'we cannot read your conversation with the person on this computer right now'); return; }
+        let openedAt = null;
+        try { const seen = chat.dmSeenRead(); openedAt = seen && typeof seen[me] === 'string' ? seen[me] : null; } catch { openedAt = null; }
+        const ms = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null);
+        const opened = ms(openedAt) !== null && ms(owes.lastSentAt) !== null && ms(openedAt) >= ms(owes.lastSentAt);
+        const state = owes.state === 'owes' ? 'not_sent' : owes.lastSentAt ? 'sent' : 'none';
+        if (!asText) { sendJson(res, 200, { ok: true, state, lastSentAt: owes.lastSentAt, lastHeardAt: owes.lastHeardAt, openedAt, opened: state === 'sent' ? opened : null }); return; }
+        const ago = (v) => { const m = Math.max(0, Math.floor((nowInbox - ms(v)) / 60000)); return m < 1 ? 'just now' : m < 120 ? m + (m === 1 ? ' minute ago' : ' minutes ago') : m < 2880 ? Math.floor(m / 60) + ' hours ago' : Math.floor(m / 1440) + ' days ago'; };
+        let t;
+        if (state === 'not_sent') {
+          t = 'Not sent: the person\'s message of ' + owes.lastHeardAt + ' (' + ago(owes.lastHeardAt) + ') has no reply from you after it.'
+            + (owes.lastSentAt ? ' Your last reply was ' + owes.lastSentAt + ' (' + ago(owes.lastSentAt) + ').' : ' You have not replied to them yet.')
+            + ' An answer written in your session does not send it: run kosmos reply "<your answer>". To read what is waiting: kosmos inbox --unanswered.';
+        } else if (state === 'sent') {
+          t = 'Sent: your last reply reached their conversation at ' + owes.lastSentAt + ' (' + ago(owes.lastSentAt) + '), after their last message.'
+            + (opened ? ' They opened the conversation after it, at ' + openedAt + '.' : ' They have not opened the conversation since, as far as Kosmos can tell.');
+        } else {
+          t = 'Nothing between you and the person yet.';
+        }
+        res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(t + '\n');
+        return;
+      }
       /* Review 1 of #4784:
          - Kosmos's own words stored in the agent's name (the daily-limit notice, `kosmos: true`) are not the
            agent's, so they are left out rather than printed as "you:".

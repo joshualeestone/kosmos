@@ -1,0 +1,99 @@
+'use strict';
+require('./test-support/tmpscope');
+
+/**
+ * kosmos#9810 piece 2: `kosmos reply --status` (GET /api/inbox?status=1), whether the agent's last answer reached its
+ * person. The card's check: an answer written in the session and never sent reads "Not sent"; after a real reply
+ * (keepAgentReply, what `kosmos reply` stores) the same command reads "Sent", with whether the person opened the
+ * conversation after it.
+ *
+ *   node --test server.reply-status-9810.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-9810-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_FAKE_PANES = path.join(SANDBOX, 'panes.txt');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const { start, server, boardAuthState, keepAgentReply } = require('./server');
+const fleet = require('./test-support/fleet');
+const chat = require('./engine/chat');
+const sendertoken = require('./engine/sendertoken');
+const { assertSandboxedDataRoot } = require('./test-support/data-root-sandbox');
+assertSandboxedDataRoot(SANDBOX, [require('./engine/store').ROOT, chat.threadFile(chat.DIRECT, 'kim')]);
+
+let base;
+const placed = { state: chat.DELIVERY.PLACED };
+const T = Date.parse('2026-12-01T10:00:00Z');
+const at = (min) => new Date(T + min * 60000).toISOString();
+
+test.before(async () => {
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  boardAuthState.token = 'BOARDTOKEN_9810_0123456789abcdef';
+  boardAuthState.on = false;
+});
+test.after(() => { try { server.close(); } catch { /* best effort */ } });
+
+async function status(who, asText = true) {
+  const board = fleet.install([fleet.agent(who, { state: 'idle' })]);
+  const tok = sendertoken.mint(who).token;
+  try {
+    const res = await fetch(base + '/api/inbox?status=1' + (asText ? '&as=text' : ''), { headers: { 'x-kosmos-agent-token': tok } });
+    const text = await res.text();
+    let json = {}; try { json = JSON.parse(text); } catch { /* text arm */ }
+    return { code: res.status, text, json };
+  } finally { sendertoken.revoke(who); board.restore(); }
+}
+
+test('the card\'s check: an answer never sent reads Not sent with the message\'s time; a real reply then reads Sent', async () => {
+  chat.appendMessage(chat.DIRECT, 'kim', { text: 'first', at: at(0), delivery: placed });
+  keepAgentReply('kim', 'answer one', at(5));
+  chat.appendMessage(chat.DIRECT, 'kim', { text: 'where is the plan?', at: at(60), delivery: placed });
+  const before = await status('kim');
+  assert.equal(before.code, 200, before.text);
+  assert.match(before.text, new RegExp('^Not sent: the person\'s message of ' + at(60) + ' \\(\\d+ days ago\\) has no reply from you after it\\. Your last reply was ' + at(5)));
+  assert.match(before.text, /run kosmos reply "<your answer>"/);
+  const j = await status('kim', false);
+  assert.equal(j.json.state, 'not_sent');
+  assert.equal(j.json.lastHeardAt, at(60));
+  keepAgentReply('kim', 'here it is', at(70));
+  const after = await status('kim');
+  assert.match(after.text, new RegExp('^Sent: your last reply reached their conversation at ' + at(70)));
+  assert.match(after.text, /They have not opened the conversation since/);
+  assert.equal((await status('kim', false)).json.state, 'sent');
+});
+
+test('an open of the conversation after the reply is said; one before it is not', async () => {
+  chat.appendMessage(chat.DIRECT, 'ana', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('ana', 'a', at(10));
+  chat.markDmSeen('ana', T + 5 * 60000);
+  assert.match((await status('ana')).text, /They have not opened the conversation since/, 'CONTROL: opened before the reply');
+  chat.markDmSeen('ana', T + 20 * 60000);
+  const r = await status('ana');
+  assert.match(r.text, new RegExp('They opened the conversation after it, at ' + at(20)));
+  assert.equal((await status('ana', false)).json.opened, true);
+});
+
+test('never answered, and nothing at all', async () => {
+  chat.appendMessage(chat.DIRECT, 'bo', { text: 'hello?', at: at(0), delivery: placed });
+  assert.match((await status('bo')).text, /^Not sent: .* You have not replied to them yet\./);
+  assert.equal((await status('cy')).text, 'Nothing between you and the person yet.\n');
+});
+
+test('a person message that never reached the pane, or a menu answer, is not owed (as the page reads it)', async () => {
+  chat.appendMessage(chat.DIRECT, 'di', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('di', 'a', at(10));
+  chat.appendMessage(chat.DIRECT, 'di', { text: 'lost', at: at(20), delivery: { state: chat.DELIVERY.COULD_NOT } });
+  chat.appendMessage(chat.DIRECT, 'di', { text: '1', wire: '1', at: at(30), delivery: placed });
+  assert.match((await status('di')).text, /^Sent: /);
+});
