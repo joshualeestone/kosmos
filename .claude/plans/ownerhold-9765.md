@@ -14,13 +14,16 @@ covered: a removed member's posts to the owner wait for a check after the remove
   sent every key the room moves to, so the hold ends only when that pin goes (a computer let back in is a new pin).
   The epoch moving is not enough: a rotation for someone else, from an edge list that still shows them, sends them the
   new key too (iteration 2). Holds are kept per project, not on the seat, so a seat replaced (contact stopped and
-  started, a link re-read) keeps them (iteration 3).
+  started, a link re-read) keeps them (iteration 3). A hold whose party is not pinned yet holds nothing now but is
+  kept: a hello in flight at the remove can pin them a moment later. It is forgotten once its pin was seen and went
+  (iteration 5).
 - `sendPost`: in a sealed owner room with a key, while `keyHeldByRemoved`, the post is held (`holdPost`) with a room
-  line saying why. It goes once they are no longer pinned (or were never pinned), under the key then in force; past the
+  line saying why. It goes once they are no longer pinned (or while not pinned), under the key then in force; past the
   hour it is dropped with the existing note. Fail closed: a check that fails, or comes back without rotating (the
   coordinator's list lagging the revoke), never lets it out under the old key.
 - `afterRemove(projectId, edgeId)`: records the hold for that edge, and flushes the seat's held posts as soon as its
-  check returns. server.js's remove route passes `body.edge_id`. Withdraw is unchanged (no edge, nobody holds a key).
+  check returns. The hold is noted before the link is read, so an unreadable links record does not skip it.
+  server.js's remove route passes `body.edge_id`. Withdraw is unchanged (no edge, nobody holds a key).
 - `ownRemove`: records the hold for that computer, and flushes after its key step. A remove the screen is told did
   not happen (the computer still pinned) drops its hold. So does one whose record cannot be read afterwards: while it
   cannot, posts are held for that anyway; once it can, the computer is still pinned (it did not happen) or gone.
@@ -46,13 +49,14 @@ covered: a removed member's posts to the owner wait for a check after the remove
 ## Validation (focused, Splinter 11-30)
 - engine/fedseats.test.js: held then sent under the new key only (with a no-remove control); a check that comes back
   without rotating keeps it held until the room moves; a rotation for someone else, with the removed member still
-  pinned, keeps it held until they are dropped; a seat replaced keeps the hold; a failed check keeps it held; a never-pinned edge or no edge
-  holds nothing. engine/fedseats.ownremove-7028.test.js: an own computer's remove holds then sends under the new key; a
+  pinned, keeps it held until they are dropped; a seat replaced keeps the hold; a failed check keeps it held; an edge not pinned holds nothing
+  until a late hello pins it, then holds; a remove made while the links record is unreadable still holds. engine/fedseats.ownremove-7028.test.js: an own computer's remove holds then sends under the new key; a
   computer let back in before any post holds nothing; a remove that did not happen holds nothing; nor does one
   whose record could not be read, once it can. engine/fedseats.test.js: a remove made while the record is unreadable
   still holds. server.fedmembers-4649: the route passes the edge.
 - Mutants, all caught: no hold; release on "check returned"; no ownRemove hold; pinned test ignored; release on the
   epoch moving; pin time ignored; holds lost when the seat stops; a failed remove keeps its hold; an unreadable-after remove keeps its
-  hold; noteKeyHold failing open on an unreadable record.
+  hold; noteKeyHold failing open on an unreadable record; an unseen hold forgotten; the hold noted after the link
+  gate.
 - engine/fedseats*.test.js, server federation tests, engine.reachable, tools.every-test-runs, no-name-refs-3071,
   no-brand-refs-1881: 396/396.
