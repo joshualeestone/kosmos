@@ -37,7 +37,7 @@ final class TenSendsUITests: XCTestCase {
             let shown = onScreenWithin(3, mine, list, box)
             XCTAssertTrue(shown.0, "send \(i): the sent message is not on screen: \(shown.1)")
             Thread.sleep(forTimeInterval: 2)   // past the sample's 1 s answer and the read after it
-            let settled = onScreen(mine, list, box)
+            let settled = onScreenOnceDrawn(3, mine, list, box)
             XCTAssertTrue(settled.0, "send \(i): the sent message left the screen as the send settled: \(settled.1)")
         }
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "ten-sends-uikit"; shot.lifetime = .keepAlways; add(shot)
@@ -49,7 +49,7 @@ final class TenSendsUITests: XCTestCase {
     /// here is whether the message is drawn where the person looks: a real, non-empty frame inside the list's visible band
     /// and above the message box. A blank (no row, or a row with no size) fails both halves.
     /// The row can exist a moment before it has a frame (inserted, not yet laid out). Allow that moment, no more: a
-    /// message still not drawn after 3 s fails, and the settled check 2 s later reads it again with no grace.
+    /// message still not drawn after 3 s fails. The settled check 2 s later reads it again (onScreenOnceDrawn).
     private func onScreenWithin(_ seconds: TimeInterval, _ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
         let deadline = Date().addingTimeInterval(seconds)
         let first = onScreen(el, list, box)
@@ -63,11 +63,36 @@ final class TenSendsUITests: XCTestCase {
         return (false, "first read \(first.1); after \(seconds) s \(last.1)")
     }
 
+    /// kosmos#9811: the settled read. When a send settles, the Mac's own row takes the pending row's place: another row,
+    /// so for a moment the words belong to a row that is being put in and has no frame to read (XCTest's null frame,
+    /// (inf, inf, 0, 0)). On a loaded CI Mac that moment met the single read here, on PRs that touch no part of the chat
+    /// (send 3, 4, 6 and 8 across #9729, #9759 and #9763, 12-03). A frame that cannot be read says nothing about where
+    /// the message is, so it is read again, for at most `seconds`. A frame that CAN be read and is off screen fails at
+    /// once, with no grace: that is the fault this test is for. So does a message with no frame for the whole wait, which
+    /// is a blank that stays (what build 78 showed).
+    private func onScreenOnceDrawn(_ seconds: TimeInterval, _ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
+        let deadline = Date().addingTimeInterval(seconds)
+        var read = onScreenRead(el, list, box)
+        while !read.drawn, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.25)
+            read = onScreenRead(el, list, box)
+        }
+        return read.drawn ? (read.ok, read.what) : (false, "no frame could be read for \(seconds) s: \(read.what)")
+    }
+
     private func onScreen(_ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
-        guard el.exists else { return (false, "gone") }
+        let read = onScreenRead(el, list, box)
+        return (read.ok, read.what)
+    }
+
+    /// `drawn`: the element is there and has a real frame (not XCTest's null frame, not an empty one), so `ok` is a
+    /// reading of where it is. Not drawn is never ok.
+    private func onScreenRead(_ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (ok: Bool, drawn: Bool, what: String) {
+        guard el.exists else { return (false, false, "gone") }
         let f = el.frame, band = list.frame
+        let drawn = !f.isNull && !f.isInfinite && f.width > 1 && f.height > 1
         let bottom = min(band.maxY, box.frame.minY)
-        let ok = f.width > 1 && f.height > 1 && f.minY >= band.minY - 1 && f.maxY <= bottom + 1
-        return (ok, "\(f), visible band \(band.minY) to \(bottom)")
+        let ok = drawn && f.minY >= band.minY - 1 && f.maxY <= bottom + 1
+        return (ok, drawn, "\(f), visible band \(band.minY) to \(bottom)")
     }
 }
