@@ -1431,13 +1431,15 @@ function checkedBeforeRemove(s) {
   return s.edgesCheckedAt <= s.removedAt;
 }
 /** kosmos#9765: project id -> the removals this screen made from that owner room whose party may still hold its key.
-    Per project, not per seat, so a seat replaced (contact stopped and started, a link re-read) keeps them. In memory
+    Per project, not per seat, so a seat replaced (contact stopped and started, a link re-read) keeps them. Not
+    cleared when a project is unshared: a leftover hold cannot match a later share under the same id (the coordinator
+    never reuses an edge id, and a computer's hold needs that exact pin time), so it only costs a few bytes. In memory
     only: a board restarted before the room rotates has none, and its posts go under the old key until the 60 s pass
     rotates it. */
 const keyHolds = new Map();
 /** kosmos#9765: note that this screen removed a guest ({ edge }) or one of this account's computers ({ pub, at }: its
     sealing key and the time of the pin being removed, read by the caller) from an owner room. Returns the hold, or
-    null when this is not an owner room. */
+    null when this is not an owner room or the room has no key yet. */
 function noteKeyHold(projectId, who) {
   const st = roomSeal(projectId);
   // A record that cannot be read now is still held for (fail closed): the next post reads it again.
@@ -1717,8 +1719,6 @@ function letGo(child, ms = STOP_KILL_MS) {
 }
 
 function stop(projectId) {
-  // kosmos#9765: a project no longer shared keeps no removal holds (a later share under the same id starts clean).
-  if (!safeLink(projectId)) keyHolds.delete(projectId);
   const s = seats.get(projectId);
   if (!s) return;
   // Held posts go with the seat, silently: stop() also runs for an id that now names another
