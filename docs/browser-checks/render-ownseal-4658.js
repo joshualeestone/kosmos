@@ -66,7 +66,7 @@ const MSG = (page) => page.evaluate(() => (document.querySelector('#pj-fed-own .
       const browser = await engine.launch({ headless: process.env.HEADED === '0' });
       try {
         // WIDTH_ONLY (kosmos#9783): the 390 arm is a mouse window on purpose; Members under the room is PJ_PHONE_MQ,
-        // (max-width: 30rem) alone, and its no-sideways-scroll read is truthful only without isMobile.
+        // (max-width: 30rem) alone.
         const arms = [[false, 1280, 'tabs'], [true, 1280, 'tabs'], [true, 390, 'tabs'], [true, 1280, 'consolidated']]
           .concat(engineName === 'chromium' ? [[true, 820, 'tablet']] : []);
         for (const [live, width, view] of arms) {

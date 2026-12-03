@@ -26,7 +26,8 @@
  *
  * An arm that means a narrow MOUSE window (the desktop layout surviving narrow, or the contrast to a touch arm) opens
  * without PHONE on purpose, and says so with the marker NARROW_MOUSE in a comment, so the next sweep does not flag it.
- * An arm at a phone width whose rule under test reads width alone, beside a touch phone arm, says WIDTH_ONLY.
+ * An arm at a phone width whose rule under test reads width alone (usually beside a touch phone arm) says WIDTH_ONLY.
+ * Older arms that still pass isMobile are kosmos#9787.
  */
 const PHONE = Object.freeze({ hasTouch: true });
 
