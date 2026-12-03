@@ -1,0 +1,72 @@
+# kosmos#9809: Gemini says which Google account it is signed in as, and offers a different one
+
+Josh, 2026-12-03: he pressed connect for Gemini, Google never asked him for an account, and he could not tell which
+account had been used or how to choose another. Antigravity (agy) had been signed in on the computer for weeks.
+
+Stacked on gemconfirm-9796 (PR #9808). The PR for this branch opens after #9808 merges, rebased onto main.
+
+## What is built
+
+1. **The row names the account.** `engine/agyaccount.js` reads the address from what agy itself leaves readable: its
+   fallback token file when present, else its own log's "OAuth: authenticated successfully as <address>" line (the
+   newest few logs, newest first). Never the keychain (that can raise a password dialog) and never the Gemini CLI's
+   accounts file (another tool's sign-in). Nothing readable shows no address. A test process reads nothing real.
+   The board puts it on the Gemini subscription row's `email`, which the page row and the phone row already print.
+2. **The connected box says when Google never asked.** A yes on the step's first check means this computer was
+   already signed in; the box says so, names the account, and says where the choice of account is. First run's
+   "is ready" box names the account too.
+3. **Use a different account.** A button on the Gemini row. Two presses: the first arms it and shows, in words on
+   the page that name the account, what the second does; the second opens the sign-in step, which starts at
+   `POST /api/antigravity/signin/switch`. `agysignin.start({ switchAccount: true })` types `/logout` on agy's ready
+   screen, presses Enter only on a frame that draws agy's own suggestion for it as the chosen line, never asks agy
+   about the account being left, forgets the sign-in Kosmos held, and from agy's menu on is the usual sign-in.
+4. **Gemini usage for a keychain sign-in.** `engine/agyusage.js` started a usage reading only when agy's token file
+   existed. That file is agy's fallback, absent when the sign-in is in the keychain, so such a sign-in never showed
+   usage. agy's newest log naming the account its newest run signed in as now counts too (one log only).
+
+## Measured, 2026-12-03, on an isolated copy of agy 1.5.23
+
+The copy ran with a throwaway HOME, `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, and a sandbox profile that forbids
+running `/usr/bin/security` and denies the mach lookups a direct Security call needs. Controls on the profile: an
+existing keychain item is found outside it (rc 0), is not findable with the mach denials alone (rc 44), and the
+tool cannot start under the full profile. The fleet's own sign-in was read by the board's Check now before (yes,
+09:59 CST) and after (yes, 10:01 CST). No dialog appeared.
+
+- `/logout` shows one suggestion line, "> /logout  Log out". **Enter signs out at once, with no confirmation**, the
+  token file is deleted, and agy draws "Select login method". So the confirmation is Kosmos's own, on the row.
+- agy's log writes "authenticated via keyring" even when the token came from the file, so that line does not show
+  where a sign-in is kept.
+- agy reaches the keychain on a Mac by running `/usr/bin/security`.
+
+## Not proven, and said so on the card
+
+- **The real sign-out of a person's own Google account has never been run**, by a test or by an agent. The
+  computer's own sign-in is Josh's account and only he can sign back in. The flow is proven against a planted fake
+  agy that draws the measured screens (`test-support/fake-agy-signin.sh`, flows `switch` and
+  `switch-no-suggestion`), through a real tmux.
+- What `/logout` does to a sign-in kept in the keychain (the isolated copy used file storage by construction).
+- Whether `/logout` also signs the account out on Google's side.
+- agy's real ready frame while the suggestion line is drawn (the isolated copy had no quota line, because its
+  made-up token could not pass Google's eligibility check). The driver accepts either the ready line or the
+  suggestion line once the command is typed, so it does not depend on the two being drawn together.
+
+## Calls made
+
+- **No date ("since when").** The token's issue time exists only in the fallback file and may move when agy
+  refreshes it. A date would be a guess. Rejected: showing the token's `iat`.
+- **The success card points at the row; it carries no switch button of its own.** The switch needs a two-press
+  confirmation with a written warning, and the card has one action slot. Weakest premise: a person reading the card
+  has to close it and find the row. What would change it: Josh wanting the button on the card.
+- **The phone row is unchanged.** It already prints the row's `email` (fixture "agy with email"). The phone offers
+  no sign-in actions for this row; those stay on the computer's board.
+- **Forget the sign-in when Enter goes on `/logout`, and again when the menu follows the ready screen.** After the
+  sign-out agy is signed out whatever happens next, so the row must not keep saying "Signed in".
+
+## Tests
+
+- `engine/agyaccount-9809.test.js`, `engine/agyusage-6176.test.js` (keychain arm), `engine/agysignin.test.js`
+  (eight #9809 tests, one through a real tmux), `server.runners.test.js` (the row's email, the switch address),
+  `web.agy-on-3568.test.js`, `web.agy-row-3998.test.js`, `docs/browser-checks/render-settings-agy-3874.js`.
+- Mutations run and seen red: Enter without the suggestion line, the ready screen asked while switching, no forget
+  on Enter, typing in a shown window, no forget on the menu, one press signing out, the switch outliving its start,
+  a plain sign-in using the switch address, Sign in again switching, the warning shown unarmed.
