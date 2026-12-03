@@ -902,6 +902,7 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
         await page.evaluate(() => { ASK.done = {}; pollAsk(); });
         await page.waitForSelector('#plus-ask-rows [data-ask="allow"][data-id="' + row.device_id + '"]', { timeout: 5000 }).catch(() => {});
         sheetRefusedOnce = { code: 'allow_code_changed', error: CODE_WORDS };
+        refusedAt = 0;
         await page.click('#plus-ask-rows [data-ask="allow"][data-id="' + row.device_id + '"]');
         await page.waitForFunction(() => /changed/.test(document.getElementById('plus-ask-rows').innerText), null, { timeout: 5000 }).catch(() => {});
         // Review 11: a read within 300 ms of the refusal, so the page's own 5 s poll only stands in for it about 1 run in 17.
@@ -912,7 +913,7 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
           return r ? { text: r.innerText, label: b.getAttribute('aria-label') } : null;
         }, row.device_id);
         delete allowBodies[row.device_id];
-        return { ...got, reread: pendingAt.some((t) => t >= refusedAt && t - refusedAt <= 300) };
+        return { ...got, refused: refusedAt > 0, reread: refusedAt > 0 && pendingAt.some((t) => t >= refusedAt && t - refusedAt <= 300) };
       };
       const tapRefused = await refusedOn({ ...tapRow, device_id: 'd-tr' });
       chk(tapRefused.text && tapRefused.text.includes('This request changed. Look at it again, then press Allow if it is yours.')
