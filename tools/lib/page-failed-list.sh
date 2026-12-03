@@ -32,9 +32,11 @@ kosmos_page_failed_list() {
     case "$line" in
       FAILED-LIST:*) last=list; list="${line#FAILED-LIST:}" ;;
       "all page checks passed"|"every page check that ran passed"*) last=green ;;
-      # A check's result comes before its run's summary, so one seen after a summary is a newer run's, and that run
-      # has no answer until its own summary arrives.
-      "PASS "*|"FAIL "*|"SKIP "*|"COULD NOT RUN"*) last=checks ;;
+      # A check's result, or a run's own start-up or stop line (🛑 a refusal, ‼️ a warning or the did-NOT-complete
+      # banner, ⚠️ a retry, a quarantine or seed note), comes before that run's summary: the runner prints nothing
+      # after its summary block. So one seen after a summary is a newer run's, which has no answer until its own
+      # summary arrives.
+      "PASS "*|"FAIL "*|"SKIP "*|"COULD NOT RUN"*|"🛑"*|"‼️"*|"⚠️"*|"QUARANTINED"*|"quarantined"*|"SEED NOT COPIED"*) last=checks ;;
       "ran:"*) last=ran ;;   # the start of a run's summary block: what follows it is that run's answer
     esac
   done < "$log"
@@ -45,7 +47,7 @@ kosmos_page_failed_list() {
       echo "page-failed-list: cannot read the failed list: the last run printed its summary but no FAILED-LIST line and no passing line" >&2
       return 2 ;;
     checks)
-      echo "page-failed-list: cannot read the failed list: the last run printed check results but no summary (it was cut short)" >&2
+      echo "page-failed-list: cannot read the failed list: the last run printed no summary (it refused to start or was cut short; its own 🛑 or ‼️ lines in the output say which)" >&2
       return 2 ;;
     *)
       echo "page-failed-list: cannot read the failed list: the runner printed no summary (it refused to start, was cut short, or its summary changed); its own lines in the output say which" >&2
