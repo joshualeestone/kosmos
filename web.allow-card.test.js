@@ -162,15 +162,18 @@ test('#4824: what a Remove said stays through every repaint until the next Remov
   assert.match(JS, /if \(!box \|\| box\.hidden\) \{ ASK\.said = ''; return; \}/);
   assert.match(JS, /ASK\.saidAt = Date\.now\(\);/);
   // #4824: one Remove at a time; the row says Removing while the connector is still telling Kosmos+.
-  const handler = JS.slice(JS.indexOf("if (act === 'removeyes')"));
-  assert.match(handler, /if \(ASK\.removing\) return;\s*ASK\.confirm = null;\s*ASK\.removing = id;\s*paintDevices\(\);/);
+  // kosmos#9731: Remove from every computer (removeall) takes the same path and the same lock.
+  const at = JS.indexOf("if (act === 'removeyes' || act === 'removeall')");
+  assert.ok(at > 0, 'the Remove handler was not found');
+  const handler = JS.slice(at);
+  assert.match(handler, /if \(ASK\.removing\) return;\s*const everywhere = act === 'removeall';\s*ASK\.confirm = null;\s*ASK\.removing = id;\s*paintDevices\(\);/);
   assert.match(handler, /finally \{ ASK\.removing = null; \}/);
   assert.match(JS, /if \(act === 'remove'\) \{ if \(ASK\.removing\) return;/);
   assert.match(JS, /confirming \|\| ASK\.removing \? ' disabled' : ''/);
   assert.doesNotMatch(JS.slice(JS.indexOf('async function paintDevices'), JS.indexOf('function removedWords')), /msg\.textContent = '';/, 'a repaint clears the line again');
   assert.match(JS, /if \(act === 'remove'\) \{ if \(ASK\.removing\) return; ASK\.confirm = id; ASK\.said = '';/);
   assert.match(JS, /if \(act === 'keep'\) \{ ASK\.confirm = null; ASK\.said = '';/);
-  assert.match(JS.slice(JS.indexOf("if (act === 'removeyes')")), /ASK\.said = removedWords\(/);
+  assert.match(handler, /: removedWords\(got\);/);
 });
 
 /* kosmos#5786 (Josh 10-10, a new customer: "there is no where for me to confirm this code"): a browser on a computer

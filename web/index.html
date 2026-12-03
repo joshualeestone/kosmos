@@ -59406,8 +59406,9 @@ async function paintDevices() {
     const confirming = ASK.confirm === d.device_id;
     out.push('<div class="devrow"><div class="devbody"><div class="devname">' + askEsc(name) + '</div><div class="devmeta">' + meta + '</div></div>' +
       '<div class="acts"><button class="btn" type="button" data-dev="remove" data-id="' + askEsc(d.device_id) + '"' + (confirming || ASK.removing ? ' disabled' : '') + '>' + (ASK.removing === d.device_id ? 'Removing' : 'Remove') + '</button></div>' +
-      (confirming ? '<div class="confirm">Remove this ' + askEsc(name) + '? It stops right away. It can ask again by signing in.' +
-        (ASK.everywhere ? ' Remove here takes it off this computer\'s list; Remove from every computer asks Kosmos+ to take it off the lists of all your computers.' : '') +
+      (confirming ? '<div class="confirm">Remove this ' + askEsc(name) + '? ' + (ASK.everywhere
+          ? 'Remove here takes it off this computer\'s list right away; Remove from every computer also asks Kosmos+ to take it off the lists of all your computers.'
+          : 'It stops right away.') + ' It can ask again by signing in.' +
         '<div class="acts"><button class="btn" type="button" data-dev="removeyes" data-id="' + askEsc(d.device_id) + '">' + (ASK.everywhere ? 'Remove here' : 'Remove') + '</button>' +
         // kosmos#9731: offered only when this Kosmos+ takes it (the list says removes_everywhere).
         (ASK.everywhere ? '<button class="btn" type="button" data-dev="removeall" data-id="' + askEsc(d.device_id) + '">Remove from every computer</button>' : '') +
@@ -59446,6 +59447,7 @@ async function paintDevices() {
 }
 /* #4824: what a Remove reached, from the connector's answer (kosmos#4803). The removal on this
    computer always stands; the rest is said only when the answer says it happened. */
+const REMOVE_CUT_WORDS = 'This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.';
 function removedWords(said) {
   if (!said || typeof said !== 'object') return 'Removed here.'; // an answer that could not be read says nothing more
   const s = said;
@@ -59462,7 +59464,7 @@ function removedWords(said) {
       : ' Kosmos+ has not taken the request yet, so it still opens your other computers for now.' + (s.removed === false
         ? ' If it is still there later, remove it on each of your other computers.'   // kosmos#9767: retry not confirmed for this case
         : ' This computer keeps asking while Remote access is on here, and your other computers take it off once Kosmos+ has it.'))];
-    if (s.removed !== false && s.local_cutoff !== true) out.push('This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.');
+    if (s.removed !== false && s.local_cutoff !== true) out.push(REMOVE_CUT_WORDS);
     return out.join(' ');
   }
   // A connector from before kosmos#4803 answers neither field: it never tries to reach the other computers or to
@@ -59473,7 +59475,7 @@ function removedWords(said) {
   const out = [here + (s.signed_out === true
     ? (s.removed === false ? ' Its current sign-in on your other computers ends' : ' Its current sign-in on your other computers ends too') + '; it stays allowed there until you remove it there.'
     : ' Kosmos+ could not confirm its sign-in was ended, so it may still open your other computers until you remove it there too.')];
-  if (s.local_cutoff !== true) out.push('This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.');
+  if (s.local_cutoff !== true) out.push(REMOVE_CUT_WORDS);
   return out.join(' ');
 }
 document.getElementById('plus-devlist').addEventListener('click', async (e) => {
@@ -59503,11 +59505,10 @@ document.getElementById('plus-devlist').addEventListener('click', async (e) => {
         const got = await res.json().catch(() => null);
         /* kosmos#9731 (review 2): asked for every computer, but the answer does not say Kosmos+ was asked: say so plainly
            rather than in the words of a plain Remove. */
-        const cut = 'This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.';
-        ASK.said = everywhere && !got
+            ASK.said = everywhere && !got
           ? 'We could not read what happened. If it is still on the list above, remove it again; check your other computers too.'
           : everywhere && got.everywhere_asked !== true && got.timed_out !== true
-            ? (got.removed === false ? 'It was not on this computer\'s list.' : got.signed_out === true ? 'Removed.' : 'Removed here.') + ' Kosmos+ was not asked to take it off your other computers, so remove it on each of them too.' + (got.local_cutoff !== true && got.removed !== false ? ' ' + cut : '')
+            ? (got.removed === false ? 'It was not on this computer\'s list.' : got.signed_out === true ? 'Removed.' : 'Removed here.') + ' Kosmos+ was not asked to take it off your other computers, so remove it on each of them too.' + (got.local_cutoff !== true && got.removed !== false ? ' ' + REMOVE_CUT_WORDS : '')
             : removedWords(got);
       }
     } finally { ASK.removing = null; }
