@@ -24,14 +24,16 @@ function ciClasses() {
 }
 // Returns the classes and their reasons, plus any class listed twice (review 1: a Map would keep one silently).
 function notOnCi(text) {
-  const m = new Map(); const twice = [];
+  const m = new Map(); const twice = []; let last = null;
   for (const raw of text.split('\n')) {
     const line = raw.replace(/\r$/, '').trim();
     if (!line || line.startsWith('#')) continue;
+    // Review 2: an indented line carries on the reason above it (the file wraps at 120 characters).
+    if (/^[ \t]/.test(raw) && last) { m.set(last, (m.get(last) + ' ' + line).trim()); continue; }
     const i = line.indexOf(':');
     const c = i < 0 ? line : line.slice(0, i).trim();
     if (m.has(c)) twice.push(c);
-    m.set(c, i < 0 ? '' : line.slice(i + 1).trim());
+    m.set(c, i < 0 ? '' : line.slice(i + 1).trim()); last = c;
   }
   m.twice = twice;
   return m;
@@ -39,11 +41,15 @@ function notOnCi(text) {
 // Review 1: the test classes are read from their declarations, not from file names: one file can hold several
 // (SignInUITests.swift holds BoardCheckTests and TOTPTests too), and a class need not match its file's name. A test class
 // is an XCTestCase descendant that no other class inherits from (DuoPanesCase is a shared base: its subclasses run).
+// Review 2: every folder under the target (Xcode compiles a synchronised folder, subfolders too); attributes and access
+// words before `class` (@MainActor public final class X), and a base type on the next line; block comments are dropped
+// first, so a declaration quoted in one is not read as a class.
+const DECL = /^[ \t]*(?:@\w+(?:\([^)\n]*\))?\s+)*(?:(?:final|public|open|internal|private|fileprivate)\s+)*class\s+(\w+)\s*:\s*(\w+)/gm;
 function testClasses(dir) {
   const base = new Map();
-  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.swift'))) {
-    const src = fs.readFileSync(path.join(dir, f), 'utf8');
-    for (const m of src.matchAll(/^[ \t]*(?:final[ \t]+)?class[ \t]+(\w+)[ \t]*:[ \t]*(\w+)/gm)) base.set(m[1], m[2]);
+  for (const f of fs.readdirSync(dir, { recursive: true }).filter((n) => String(n).endsWith('.swift'))) {
+    const src = fs.readFileSync(path.join(dir, String(f)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const m of src.matchAll(DECL)) base.set(m[1], m[2]);
   }
   const isTest = (c, seen = new Set()) => base.get(c) === 'XCTestCase' || (base.has(base.get(c)) && !seen.has(c) && isTest(base.get(c), seen.add(c)));
   const parents = new Set(base.values());
@@ -101,13 +107,41 @@ test('kosmos#9815: CONTROL, the rule turns red on each way a class can go missin
   // A class listed twice, and the parser's tolerance of an indented comment and Windows line endings.
   const t = notOnCi('A: one\r\n  # an indented note\r\nA: again\n');
   assert.deepEqual([[...t.keys()], t.twice], [['A'], ['A']]);
+  const w = notOnCi('A: one\n  two\nB: three\n');
+  assert.deepEqual([...w.entries()], [['A', 'one two'], ['B', 'three']]);
 });
 
+// Review 2: one job's lines, from its key to the next job's, with comment lines removed, so a comment cannot pass.
+function job(y, name) {
+  const lines = y.split('\n'); const i = lines.indexOf('  ' + name + ':');
+  if (i < 0) return '';
+  let j = i + 1; while (j < lines.length && !/^  [A-Za-z0-9_-]+:\s*$/.test(lines[j])) j++;
+  return lines.slice(i, j).filter((l) => !/^\s*#/.test(l)).join('\n');
+}
+// The run line of an arm: ui-sample.sh with --shard and, for the UIKit arm only, --uikit.
+function runsArm(block, uikit) {
+  return block.split('\n').some((l) => /ios\/tools\/ui-sample\.sh .*--shard "\$\{\{ matrix\.shard \}\}"/.test(l) && /--uikit\b/.test(l) === uikit);
+}
 test('kosmos#9815: the ios workflow runs both arms, each in both halves (else a listed class still runs nowhere)', () => {
-  // Review 1: the printed lists are what CI runs only while ios.yml calls each arm with each half. The halves' own tests
-  // (ios.ui-sample-shard-8453 and -9582) check each job's matrix; this checks the two calls exist together.
+  // Review 1: the printed lists are what CI runs only while ios.yml calls each arm with each half.
   const y = fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'ios.yml'), 'utf8');
-  assert.match(y, /ios\/tools\/ui-sample\.sh --shard "\$\{\{ matrix\.shard \}\}"/, 'the plain arm is not run by shard');
-  assert.match(y, /ios\/tools\/ui-sample\.sh --uikit --shard "\$\{\{ matrix\.shard \}\}"/, 'the --uikit arm is not run by shard');
-  assert.equal((y.match(/shard: \["1\/2", "2\/2"\]/g) || []).length, 2, 'the two jobs do not each run both halves');
+  for (const [name, uikit] of [['ui', false], ['uikit', true]]) {
+    const b = job(y, name);
+    assert.ok(b, 'CONTROL: the ' + name + ' job was not found');
+    assert.ok(/^\s+shard: \["1\/2", "2\/2"\]\s*$/m.test(b), 'the ' + name + ' job does not run both halves');
+    assert.ok(runsArm(b, uikit), 'the ' + name + ' job does not run its arm by shard');
+  }
+  // CONTROL: the same reads turn red on a commented-out run line and on the wrong arm.
+  const b = job(y, 'ui');
+  const commented = b.split('\n').map((l) => (/ui-sample\.sh/.test(l) && !/^\s*#/.test(l) ? l.replace(/^(\s*)/, '$1# ') : l)).join('\n');
+  assert.equal(runsArm(job('  ui:\n' + commented.split('\n').slice(1).join('\n'), 'ui'), false), false, 'a commented-out run line passed');
+  assert.equal(runsArm(b, true), false, 'the plain job read as running the UIKit arm');
+});
+
+test('kosmos#9815: CONTROL, declarations are found in subfolders, after attributes, and not inside a block comment', () => {
+  const d = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'uiclasses-'));
+  fs.mkdirSync(path.join(d, 'Sub'));
+  fs.writeFileSync(path.join(d, 'Sub', 'A.swift'), '@MainActor public final class NestedUITests: XCTestCase {}\n');
+  fs.writeFileSync(path.join(d, 'B.swift'), 'class Base: XCTestCase {}\nfinal class Kid:\n  Base {}\n/*\nfinal class QuotedUITests: XCTestCase {}\n*/\n');
+  assert.deepEqual(testClasses(d).sort(), ['Kid', 'NestedUITests']);
 });

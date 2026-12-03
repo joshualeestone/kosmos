@@ -6,11 +6,15 @@ by Splinter 2026-12-03 12:40.
 ## What
 
 - `ios.ui-classes-on-ci-9815.test.js`: the CI classes come from `ui-sample.sh`'s printed lists (plain and `--uikit`),
-  the lists `.github/workflows/ios.yml` runs. Each `*UITests.swift` in `ios/KosmosUITests` must be in one of them, or on
-  `ios/tools/ui-not-on-ci.txt` with a reason, never both. Lines for missing classes and lines with no reason fail too.
-- `ios/tools/ui-not-on-ci.txt`: twelve classes. Five with the reason already written in their file or runner, seven
-  never run on CI and marked "not yet sized".
-- `ui-sample.sh`: a two-line comment above `classes=` pointing at the rule. No behaviour change.
+  the lists `.github/workflows/ios.yml` runs. The test classes come from Swift declarations under `ios/KosmosUITests`
+  (subfolders too): every XCTestCase class no other class inherits from. Each must be in a CI list or on
+  `ios/tools/ui-not-on-ci.txt` with a reason, never both; list lines for missing classes, lines with no reason, classes
+  listed twice and CI names with no class all fail. A third test reads the `ui` and `uikit` jobs in ios.yml (comment
+  lines removed) for both halves and their arm's run line.
+- `ios/tools/ui-not-on-ci.txt`: fourteen classes. Five with the reason already written in their file or runner, nine
+  never run on CI (seven "not yet sized", BoardCheckTests and TOTPTests "not yet run").
+- `ui-sample.sh`: a two-line comment above `classes=` pointing at the rule. `SignInUITests.swift`: TOTPTests's comment
+  no longer says it runs in every `xcodebuild test`. No behaviour change.
 
 ## Decided
 
@@ -31,10 +35,14 @@ by Splinter 2026-12-03 12:40.
 
 ## Tests
 
-- The rule is a pure function; the control hands it a made-up class, a class dropped from the CI list, a line with no
-  reason, a line for a removed class and a class on both lists, and checks each gives exactly its one complaint.
-- On the real files: removing BoardHandoffUITests's line turns the guard red with its name; restored, green.
-- All seven `ios.*ui*` test files: 32 of 32 pass.
+- The rule is a pure function; the control hands it a made-up class, a class dropped from the CI list, a misspelt CI
+  name, a line with no reason, a line for a removed class, a class on both lists and a class listed twice, and checks
+  each gives exactly its complaint. Parser controls: CRLF, indented comments, continuation lines.
+- Declaration control on a temp folder: a class in a subfolder with attributes, a subclass with its base on the next
+  line, and one inside a block comment (not counted).
+- On the real files: removing BoardHandoffUITests's or TOTPTests's line turns the guard red with its name; commenting
+  out the uikit job's run line in ios.yml turns the workflow test red; each restored, green.
+- All seven `ios.*ui*` test files: 34 of 34 pass.
 
 ## Review 1 (sonnet): 0 BLOCKERs, 3 WARNINGs, 2 CONVENTIONs, 2 NITs
 - **W FIXED:** test classes came from file names, so SignInUITests.swift's BoardCheckTests and TOTPTests (in no CI list)
@@ -48,3 +56,15 @@ by Splinter 2026-12-03 12:40.
 - **C, no change:** the pointer comment's place in ui-sample.sh (reviewer: leave as is).
 - **NITs FIXED:** an indented comment, CRLF endings and a class listed twice are handled, with a control.
 - **NIT, no change:** the dropped-class control uses an arbitrary CI class; any one shows the rule.
+
+## Review 2 (opus): 0 BLOCKERs, 4 WARNINGs, 2 CONVENTIONs, 4 NITs
+- **W FIXED:** top folder only; now recursive (the target is a synchronised folder), with a subfolder control.
+- **W FIXED:** the declaration pattern missed attributes, access words and a base on the next line; widened, controlled.
+- **W FIXED:** the workflow checks could pass on a comment or on the wrong arm; now per job with comments removed, and
+  measured red with the real uikit run line commented out.
+- **W FIXED:** TOTPTests's "not yet sized" was a weak reason (maths only); it now says not yet run, first candidate, and
+  the Swift comment claiming it runs in every xcodebuild test is corrected. BoardCheckTests likewise.
+- **NIT FIXED:** the header says named, not exercised. **NIT FIXED:** block comments are dropped before matching.
+  **NIT, no change:** a base class from another module is not seen (none today; all bases are XCTestCase or local).
+- **NIT FIXED:** NewMessagesUITests's reason notes the UIKit arm may now take it. **NIT FIXED:** plan top refreshed.
+- **C FIXED:** the list file wraps at 120. **C FIXED:** the header no longer overstates the scan.

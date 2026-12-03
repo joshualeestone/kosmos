@@ -1,22 +1,31 @@
-# kosmos#9815: the iPhone UI test classes no CI job runs, each with its reason. Every class in ios/KosmosUITests/ (every XCTestCase class no other class inherits from) is either
-# in a CI arm of ui-sample.sh (its plain list or its --uikit list) or on this list; ios.ui-classes-on-ci-9815.test.js fails
-# otherwise, so a new class cannot be left out silently. One line per class: the class, a colon, then why.
+# kosmos#9815: the iPhone UI test classes no CI job runs, each with its reason. Every test class under
+# ios/KosmosUITests/ (each XCTestCase class that no other class inherits from) is either named in a CI arm of
+# ui-sample.sh (its plain list or its --uikit list) or on this list; ios.ui-classes-on-ci-9815.test.js fails otherwise,
+# so a new class cannot be left out silently. Named is not exercised: a class whose tests all skip on CI still passes.
+# One line per class: the class, a colon, then why. An indented line carries on the reason above it.
 #
 # Kept off CI for a stated reason:
-ChatOpensAtNewestUITests: its 260-message chat is too big for a CI runner's XCTest query (ui-sample.sh, "classes=" notes); by hand on a Mac.
-NewMessagesUITests: the same 260-message chat as ChatOpensAtNewestUITests (ui-sample.sh header); by hand on a Mac.
+ChatOpensAtNewestUITests: its 260-message chat is too big for a CI runner's XCTest query (ui-sample.sh, "classes="
+  notes); by hand on a Mac.
+NewMessagesUITests: the same 260-message chat; ui-sample.sh's header keeps it by hand on both arms, though ChatSearch
+  and ChatDrag, also 260-message classes, now run on the UIKit arm, so it may be a candidate there.
 SignInUITests: needs a real test account; run by ios/tools/ui-signin.sh, which no CI job calls.
-PhotoTrayRealLibraryUITests: tests iOS's real photo prompt and library, which a CI simulator's are not ours to rely on.
-DotsRefreshUITests: pull to refresh with a real drag, run by hand; its decisions run in CI as logic tests (ios.yml, kosmos#8078).
+PhotoTrayRealLibraryUITests: tests iOS's real photo prompt and library, which a CI simulator's are not ours to rely
+  on.
+DotsRefreshUITests: pull to refresh with a real drag, run by hand; its decisions run in CI as logic tests (ios.yml,
+  kosmos#8078).
 #
-# Never run on CI and not yet sized (kosmos#9815). No reason was ever written for these; they join a ui-sample.sh half
-# once a run on a Mac measures how long they take, since both halves are near their time limit.
-DuoPanesUITests: not yet sized. Its base class's header says this Mac's Xcode has no Duo simulator, but it runs with a regular-size stand-in (as DuoFoldUITests does on CI).
-ProjectInfoUITests: not yet sized. Opt-in (TEST_RUNNER_KOSMOS_UI_PLUS), which CI sets, so that is not a reason to keep it off.
+# Never run on CI and not yet sized or run (kosmos#9815). No reason was ever written for these; each joins a
+# ui-sample.sh half once a run on a Mac shows it passes and how long it takes, since both halves are near their limit.
+DuoPanesUITests: not yet sized. Its base class's header says this Mac's Xcode has no Duo simulator, but it runs with
+  a regular-size stand-in (as DuoFoldUITests does on CI).
+ProjectInfoUITests: not yet sized. Opt-in (TEST_RUNNER_KOSMOS_UI_PLUS), which CI sets, so that is no reason to keep
+  it off.
 BoardHandoffUITests: not yet sized.
 CentredWaitsUITests: not yet sized.
 FirstAgentUITests: not yet sized.
 AgentActionsUITests: not yet sized.
 AttachedPreviewUITests: not yet sized.
-BoardCheckTests: not yet sized. In SignInUITests.swift; checks ui-signin.sh's board check on the sample board, no account needed.
-TOTPTests: not yet sized. In SignInUITests.swift; the sign-in code's maths against RFC 6238, no app or account needed.
+BoardCheckTests: not yet run. In SignInUITests.swift; one launch of the sample board, no account needed, so cheap.
+TOTPTests: not yet run. In SignInUITests.swift; maths only, no app launch, so time is no obstacle: the first
+  candidate for a half once one run shows it passes there.
