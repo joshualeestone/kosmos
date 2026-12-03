@@ -4263,7 +4263,7 @@ test('kosmos#9765: an owner\'s post while the remove\'s check is out is held, th
   assert.strictEqual(ownerPost(id, 'right after the remove'), false);
   await settle();
   assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), [], 'the owner\'s post went under the key the removed member holds');
-  assert.ok(h.notes.some((n) => /is held on this computer: this shared room is moving to a new key after a removal/.test(n.text)), JSON.stringify(h.notes));
+  assert.ok(h.notes.some((n) => /is held on this computer: this shared room is moving to a new key after a removal\. It is sent once the person or computer removed no longer has this room.s key/.test(n.text)), JSON.stringify(h.notes));
   h.gate = null;
   go();
   assert.strictEqual(await removed, true, 'the remove\'s check did not rotate the room');
@@ -4358,4 +4358,22 @@ test('kosmos#9765: a rotation for someone else, while the removed member is stil
   assert.strictEqual(st.epoch, 2);
   assert.deepStrictEqual(openedTexts(seat, from, { 1: mid.keys[1] }, room), [], 'a held post went under the epoch-1 key member 0 holds');
   assert.deepStrictEqual(openedTexts(seat, from, { 2: st.keys[2] }, room), ['while member 0 is still pinned', 'still while pinned', 'after member 0 is out']);
+});
+
+test('kosmos#9765: a seat replaced while the removed member is still pinned keeps the hold', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
+  const id = 'proj-9765-reseat';
+  const { h, room } = await pinnedRoom(id, 'rs', 2);
+  const k0 = fedseal.roomState(id).keys[0];
+  // The list lags: the remove's check rotates nothing, and member 0 stays pinned.
+  assert.strictEqual(await fedseats.afterRemove(id, 'edge-inv-rs-0'), false, 'fixture: nothing was meant to rotate');
+  // The seat is replaced (contact stopped and started again).
+  fedseats.stop(id);
+  await fedseats.ensure(id);
+  const fresh = h.spawned[h.spawned.length - 1];
+  assert.notStrictEqual(fresh, h.spawned[0], 'fixture: the seat was meant to be replaced');
+  say(fresh, { event: 'connected', room, expires_at: 9 });
+  await settle();
+  assert.strictEqual(ownerPost(id, 'through the new seat'), false, 'the new seat sent while the removed member was still pinned');
+  assert.deepStrictEqual(openedTexts(fresh, 0, { 0: k0 }, room), [], 'a post went under the key the removed member holds');
 });
