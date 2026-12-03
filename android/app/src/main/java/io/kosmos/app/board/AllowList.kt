@@ -45,8 +45,10 @@ class AllowList(
         val asking: String? = null,
         /** Read and found no computer this phone can ask: the one-computer screen stays (the iPhone's allowNoList). */
         val noList: Boolean = false,
-        /** Kosmos+ refused the list (a 401 or 403): the sign-in is not good for this. */
+        /** Kosmos+ refused the list (a 401 or 403), or a handoff (401): the sign-in is not good for this. */
         val refused: Boolean = false,
+        /** Reads of the list that failed so far (Kosmos+ not answering, or not the list); it is still being read. */
+        val readFailures: Int = 0,
     )
 
     // The list stays on screen while it is read again (the iPhone's startList): the rows as they stood, none asking.
@@ -83,6 +85,7 @@ class AllowList(
         // Kosmos+ not answering, or an answer that is not the list: tried again (15 s, doubling to two minutes). A
         // sign-out (401) or a refusal (403) is not.
         while (!readable(reply) && reply.status != 401 && reply.status != 403) {
+            _state.update { it.copy(readFailures = it.readFailures + 1) }
             sleep(backoff(tries++))
             if (!currentCoroutineContext().isActive) return
             reply = net.send(BoardRequests.macs(coordinator, session))
@@ -103,6 +106,8 @@ class AllowList(
         coroutineScope {
           while (true) {
             while (currentCoroutineContext().isActive) {
+                // A sign-out heard on a handoff (401) ends the list: no computer can be asked with this session.
+                if (_state.value.refused) return@coroutineScope
                 val i = Board.nextToAsk(_state.value.rows) ?: break
                 val row = _state.value.rows[i]
                 val mac = reachable.firstOrNull { it.address == row.address }
@@ -117,8 +122,18 @@ class AllowList(
                 // the next one. The job settles its own row (a late answer for a skipped row is dropped by settle).
                 _state.update { it.copy(rows = Board.settle(it.rows, row.address, AllowState.ASKING), asking = row.address, code = null) }
                 val job = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-                    val (allowed, ended) = ask(mac, url)
-                    settle(row.address, if (allowed) AllowState.ALLOWED else ended)
+                    var ended = AllowState.NOT_ANSWERING
+                    try {
+                        val (allowed, why) = ask(mac, url)
+                        ended = if (allowed) AllowState.ALLOWED else why
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Anything unexpected in one computer's ask is that computer not answering, never the list.
+                    } finally {
+                        // Always settled, so the run never waits on a row left asking (settle drops it once skipped).
+                        settle(row.address, ended)
+                    }
                 }
                 askJob = row.address to job
                 job.start()
@@ -158,6 +173,11 @@ class AllowList(
         val r = net.send(BoardRequests.handoff(coordinator, session, mac.address, fresh = mac.hosted))
         val token = if (r.status in 200..299) Board.parseHandoffToken(r.body) else null
         if (token != null) return token to AllowState.NOT_ANSWERING
+        // A 401 is a sign-out (the iPhone's handoff): the list ends, and the account watch takes the step back.
+        if (r.status == 401) {
+            _state.update { it.copy(refused = true) }
+            return null to AllowState.NOT_ANSWERING
+        }
         // A cloud computer that wants a fresher sign-in: only signing in again on this phone cures it.
         if (mac.hosted && r.status == 403 && Board.isStepUpRequired(r.body)) return null to AllowState.SIGN_IN_AGAIN
         return null to AllowState.NOT_ANSWERING

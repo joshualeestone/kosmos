@@ -355,7 +355,7 @@ class BoardAllowTest {
         l.skip("a.kosmosplus.com")
         run.join()
         assertEquals(listOf(AllowState.SKIPPED, AllowState.ALLOWED), l.state.value.rows.map { it.state })
-        assertTrue("A is not knocked on for long after its skip", (w.knocks["a.kosmosplus.com"] ?: 0) <= 2)
+        assertTrue("A is not knocked on again after its skip", (w.knocks["a.kosmosplus.com"] ?: 0) <= 1)
     }
 
     @Test fun anOfflineComputerThatWakesIsAsked() = runBlocking {
@@ -437,5 +437,61 @@ class BoardAllowTest {
         assertEquals(mapOf("mini.kosmosplus.com" to AllowState.ALLOWED), io.kosmos.app.signin.NativeSignIn.restoreAllowAnswers(again).second)
         assertTrue(io.kosmos.app.signin.NativeSignIn.restoreAllowAnswers("garbage").first.isEmpty())
         assertTrue(io.kosmos.app.signin.NativeSignIn.restoreAllowAnswers("").first.isEmpty())
+    }
+
+    @Test fun aSignOutOnAHandoffEndsTheList() = runBlocking {
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"), mapOf("name" to "B", "address" to "b.kosmosplus.com")))
+        w.handoffStatus = 401
+        w.handoffBody = mapOf("error" to "signed out")
+        val l = list(w)
+        l.run()
+        assertTrue(l.state.value.refused)
+        assertEquals("only the first computer's handoff was tried", 1, w.requests.count { it.url.endsWith("/handoff") })
+        assertTrue(w.knocks.isEmpty())
+    }
+
+    @Test fun aGateThatGivesNoNonceIsAMissThenNotAnswering() = runBlocking {
+        val k = SoftKey()
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com")))
+        var nonces = 0
+        val net = io.kosmos.app.board.BoardNet { r ->
+            if (r.url.endsWith("/_kosmos/nonce")) { nonces++; BoardReply(503, null) } else w.send(r)
+        }
+        val l = AllowList(net = net, coordinator = coordinator, session = "kst1", key = { k }, remembered = null,
+            onLetIn = { _, _ -> }, sleep = { yield() })
+        l.run()
+        assertNull("a nonce miss never posts an unproven session", w.knocks["a.kosmosplus.com"])
+        assertEquals(3, nonces)
+        assertEquals(listOf(AllowState.NOT_ANSWERING), l.state.value.rows.map { it.state })
+    }
+
+    @Test fun failedReadsAreCountedWhileTheListIsReadAgain() = runBlocking {
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com")))
+        w.sessions["a.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
+        var reads = 0
+        val waits = mutableListOf<Long>()
+        val failures = mutableListOf<Int>()
+        lateinit var l: AllowList
+        val net = io.kosmos.app.board.BoardNet { r ->
+            if (r.url.endsWith("/v1/account/macs") && ++reads <= 2) BoardReply(502, null) else w.send(r)
+        }
+        l = AllowList(net = net, coordinator = coordinator, session = "kst1", key = { null }, remembered = null,
+            onLetIn = { _, _ -> }, sleep = { waits.add(it); failures.add(l.state.value.readFailures); yield() })
+        l.run()
+        assertEquals("waits 15 s, then 30 s", listOf(15_000L, 30_000L), waits.take(2))
+        assertEquals("each failed read is counted, so the screen can let the watch go", listOf(1, 2), failures.take(2))
+        assertEquals(listOf(AllowState.ALLOWED), l.state.value.rows.map { it.state })
+    }
+
+    @Test fun anExceptionInOneAskIsNotAnsweringNotACrash() = runBlocking {
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"), mapOf("name" to "B", "address" to "b.kosmosplus.com")))
+        w.sessions["b.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
+        val net = io.kosmos.app.board.BoardNet { r ->
+            if (r.url.startsWith("https://a.") ) throw IllegalStateException("boom") else w.send(r)
+        }
+        val l = AllowList(net = net, coordinator = coordinator, session = "kst1", key = { null }, remembered = null,
+            onLetIn = { _, _ -> }, sleep = { yield() })
+        l.run()
+        assertEquals(listOf(AllowState.NOT_ANSWERING, AllowState.ALLOWED), l.state.value.rows.map { it.state })
     }
 }
