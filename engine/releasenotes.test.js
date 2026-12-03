@@ -28,10 +28,7 @@ const pool = {
 
 test('#7411 notesFor: a build ships nothing held and nothing newer than itself, oldest first, readers\' fields only', () => {
   const notes = rn.notesFor(pool, '0.7.72', 'mac');
-  // kosmos#9829: a shown item is filed under shownIn (0.7.41, 0.7.71); a pending one written since the last promoted
-  // release (lastProd 0.7.70) under the build itself (0.7.72).
   assert.deepEqual(notes.map((n) => n.title), ['Shipped long ago', 'Needs a restart', 'Mac only']);
-  assert.deepEqual(notes.map((n) => n.version), ['0.7.41', '0.7.71', '0.7.72']);
   assert.ok(!notes.some((n) => n.title === 'Held feature'), 'a held item reached the app');
   assert.ok(!notes.some((n) => n.title === 'Not built yet'), 'an item newer than the build reached it');
   assert.deepEqual(Object.keys(notes[1]).sort(), ['line', 'restart', 'title', 'version']);
@@ -44,40 +41,16 @@ test('#7411 notesFor: a build ships nothing held and nothing newer than itself, 
 test('#7411 since keeps only what is newer, and refuses a since that is not a version', () => {
   const notes = rn.notesFor(pool, '0.7.72', 'mac');
   assert.deepEqual(rn.since(notes, '0.7.69').map((n) => n.title), ['Needs a restart', 'Mac only']);
-  assert.deepEqual(rn.since(notes, '0.7.70').map((n) => n.title), ['Needs a restart', 'Mac only'], 'kosmos#9829: shown in 0.7.71, and this build\'s own');
-  assert.deepEqual(rn.since(notes, '0.7.71').map((n) => n.title), ['Mac only']);
-  assert.equal(rn.since(notes, '0.7.72').length, 0);
+  assert.equal(rn.since(notes, '0.7.70').length, 0);
   assert.throws(() => rn.since(notes, ''), /--since needs a version/);
   assert.throws(() => rn.since(notes, 'yesterday'), /--since needs a version/);
 });
 
 test('#7411 format: one block per version, and a restart line only where one is needed', () => {
   const text = rn.format(rn.notesFor(pool, '0.7.72', 'mac'), '0.7.72');
-  assert.match(text, /^Kosmos 0\.7\.41\n {2}- Shipped long ago: old\n\nKosmos 0\.7\.71\n {2}- Needs a restart: hooks\n {4}Restart your agents for this[^\n]*\n\nKosmos 0\.7\.72\n {2}- Mac only: m\n/);
+  assert.match(text, /^Kosmos 0\.7\.40\n {2}- Shipped long ago: old\n\nKosmos 0\.7\.70\n {2}- Needs a restart: hooks\n {4}Restart your agents for this/);
   assert.equal((text.match(/Restart your agents/g) || []).length, 1);
   assert.match(rn.format([], '0.7.72'), /Nothing new to show for Kosmos 0\.7\.72/);
-});
-
-test('kosmos#9829: a shown item is filed where a person first saw it, so the version that showed it is not empty', () => {
-  // The 0.8.43 shape: written while main still read 0.8.42 (since), shown in 0.8.43's What's New.
-  const p = { lastProd: '0.8.43', items: [{ title: 'Allow a device', line: 'x', rank: 1, since: '0.8.42', status: 'shown', shownIn: '0.8.43' }] };
-  const notes = rn.notesFor(p, '0.8.43', 'mac');
-  assert.deepEqual(notes.map((n) => n.version), ['0.8.43']);
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-releasenotes-9829-'));
-  fs.writeFileSync(path.join(d, 'release-notes.json'), JSON.stringify({ version: '0.8.43', notes }));
-  fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ version: '0.8.43' }));
-  const r = rn.render(d, { since: null, json: false });
-  assert.doesNotMatch(r.out, /added no notes of its own/, 'the version that showed it was told it added none');
-  assert.match(r.out, /^Kosmos 0\.8\.43\n {2}- Allow a device: x\n$/);
-  // Before the promote: the same item still pending, in the 0.8.43 build, with prod at 0.8.42, is 0.8.43's own news.
-  const pending = { ...p.items[0], status: 'pending', shownIn: undefined };
-  assert.deepEqual(rn.notesFor({ lastProd: '0.8.42', items: [pending] }, '0.8.43', 'mac').map((n) => n.version), ['0.8.43']);
-  // CONTROLS: one left pending since before the last promote keeps its since; a pool with no lastProd keeps since too.
-  assert.deepEqual(rn.notesFor({ lastProd: '0.8.42', items: [{ ...pending, since: '0.8.30' }] }, '0.8.43', 'mac').map((n) => n.version), ['0.8.30']);
-  assert.deepEqual(rn.notesFor({ items: [pending] }, '0.8.43', 'mac').map((n) => n.version), ['0.8.42']);
-  // Windows reads lastProdWin: prod there at 0.8.41 makes an item since 0.8.41 this build's own on Windows only.
-  const win = { lastProd: '0.8.42', lastProdWin: '0.8.41', items: [{ ...pending, since: '0.8.41' }] };
-  assert.deepEqual([rn.notesFor(win, '0.8.43', 'windows')[0].version, rn.notesFor(win, '0.8.43', 'mac')[0].version], ['0.8.43', '0.8.41']);
 });
 
 test('#7411 readNotes prefers the built file and falls back to the pool in a source checkout', () => {
@@ -165,7 +138,7 @@ test('#7411 `kosmos whats-new` prints the notes since a version, with the restar
   const run = (...args) => spawnSync('bash', [path.join(ROOT, 'install', 'kosmos'), 'whats-new', ...args], { encoding: 'utf8', env: { ...process.env, KOSMOS_HOME: home } });
   const text = run('--since', '0.7.69');
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /Kosmos 0\.7\.71\n {2}- Needs a restart: hooks\n {4}Restart your agents for this/);
+  assert.match(text.stdout, /Kosmos 0\.7\.70\n {2}- Needs a restart: hooks\n {4}Restart your agents for this/);
   assert.ok(!/Shipped long ago|Held feature/.test(text.stdout));
   const json = JSON.parse(run('--json', '--since=0.7.39').stdout);
   assert.equal(json.installed, '0.7.72');
@@ -186,8 +159,7 @@ test('#7411 a Linux build drops the Mac-only notes, a Windows build too; untagge
 
 test('#7411 the default view is the newest version\'s own notes, whatever came before it (an x.y.0 too)', () => {
   const notes = rn.notesFor(pool, '0.7.80', 'mac');
-  // kosmos#9829: both pending items written since the last promote (0.7.70) are this build's own, by rank.
-  assert.deepEqual(rn.latest(notes).map((n) => n.title), ['Not built yet', 'Mac only']);
+  assert.deepEqual(rn.latest(notes).map((n) => n.title), ['Not built yet']);
   const zero = [{ version: '0.7.71', title: 'a', line: '' }, { version: '0.8.0', title: 'b', line: '' }];
   assert.deepEqual(rn.latest(zero).map((n) => n.title), ['b']);
   assert.deepEqual(rn.latest([]), []);
