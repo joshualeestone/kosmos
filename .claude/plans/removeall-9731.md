@@ -4,6 +4,11 @@ Card: kosmos#9731 (Josh 16:53: Remove everywhere is needed under both options). 
 Pairs with relay #897 (`devices remove --everywhere`, the coordinator's `removes_everywhere`) and a small relay follow-up
 that writes `removes_everywhere` into the tunnel's pending.json snapshot.
 
+## Not done by this PR
+The button cannot appear until the tunnel writes `removes_everywhere` (a top-level boolean, true only when the
+coordinator's poll says so) into pending.json. That writer is Angel's next relay PR (held out of #897). So this PR
+says "Addresses #9731", never "Fixes".
+
 ## Finished looks like
 On a computer whose tunnel and Kosmos+ take it, the Devices list's Remove confirm offers "Remove here" and "Remove
 from every computer"; the second removes the device here and asks Kosmos+ to take it off every computer of the
@@ -38,7 +43,7 @@ Also: nothing hides the button if Kosmos+ stops offering it while the snapshot s
 ## Second weakest premise (review 5)
 The requesting-browser check sees only this computer's lists. On another computer, this browser's key can hold an id
 this one does not show, so an everywhere Remove of that id could end this browser's way into that computer. Follow-up
-kosmos#9767 in kosmos-relay (Angel): the far side refuses to remove the key the request came from. Also to confirm there: that a
+kosmos#9767 (relay work, Baron): the far side refuses to remove the key the request came from. Also to confirm there: that a
 device not on the asking computer's list still gets an owed tell retried (the page's "keeps asking" sentence).
 
 ## Tests

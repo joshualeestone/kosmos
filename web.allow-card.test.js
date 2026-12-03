@@ -174,7 +174,7 @@ test('#4824: what a Remove said stays through every repaint until the next Remov
   assert.doesNotMatch(JS.slice(JS.indexOf('async function paintDevices'), JS.indexOf('function removedWords')), /msg\.textContent = '';/, 'a repaint clears the line again');
   assert.match(JS, /if \(act === 'remove'\) \{ if \(ASK\.removing\) return; ASK\.confirm = id; ASK\.said = '';/);
   assert.match(JS, /if \(act === 'keep'\) \{ ASK\.confirm = null; ASK\.said = '';/);
-  assert.match(handler, /: removedWords\(got\);/);
+  assert.match(handler, /ASK\.said = removedWords\(got, everywhere\);/);
 });
 
 /* kosmos#5786 (Josh 10-10, a new customer: "there is no where for me to confirm this code"): a browser on a computer
