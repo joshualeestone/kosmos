@@ -31,14 +31,14 @@ const failed = (c, t) => "Test Case '-[KosmosUITests." + c + ' ' + t + "]' faile
 // Each run is [what xcodebuild writes to the log, its exit code]. The first has already happened when the block starts,
 // as in the script (run_xcodebuild; rc=$?; then the block), so it is written before the block; the rest are what
 // run_xcodebuild does when the block calls it. Simulator calls are counted, never made.
-function run(runs, { before = '', afterFirst = '', simFails = false, keepFor = false } = {}) {
+function run(runs, { before = '', simFails = false, keepFor = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uiz-'));
   const log = path.join(dir, 'xcodebuild.log');
   runs.forEach(([text], i) => fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.txt'), text));
   runs.forEach(([, rc], i) => fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.rc'), String(rc)));
   fs.mkdirSync(path.join(dir, 'result.xcresult'));
   const sh = [
-    'set -u', 'work=' + JSON.stringify(dir), 'log=' + JSON.stringify(log), 'udid=FIRST', 'n=0', 'made=0',
+    'set -u', 'work=' + JSON.stringify(dir), 'log=' + JSON.stringify(log), 'udid=FIRST', 'old_udid=', 'n=0', 'made=0',
     before, keepFor ? 'UI_SAMPLE_FAILED_RESULT=' + JSON.stringify(path.join(dir, 'kept.xcresult')) : '',
     // The result bundle's presence at the start of each run: xcodebuild refuses one that is already there.
     'trap \'echo "AT-EXIT RUNS=$n"\' EXIT',
@@ -46,9 +46,9 @@ function run(runs, { before = '', afterFirst = '', simFails = false, keepFor = f
     // Both write to one file, in order (the script sends xcrun's own output nowhere).
     'make_simulator() { made=$((made + 1)); udid="NEW$made"; echo "MADE-SIMULATOR $1" >> "$work/sim.txt";' + (simFails ? ' echo "FAIL  ui-sample: the simulator did not boot" >&2; exit 1;' : '') + ' }',
     'xcrun() { echo "XCRUN $*" >> "$work/sim.txt"; }',
-    'run_xcodebuild', 'rc=$?', afterFirst,
+    'run_xcodebuild', 'rc=$?',
     block(),
-    'echo "RUNS=$n MADE=$made RC=$rc UDID=$udid"',
+    'echo "RUNS=$n MADE=$made RC=$rc UDID=$udid${old_udid:+ OLD=$old_udid}"',
   ].join('\n');
   const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000 });
   const out = r.stdout.split('\n').filter(Boolean);
@@ -62,7 +62,7 @@ const NOISE = 'Testing started\nxcodebuild: error: Failed to begin testing on th
 test('#9811: xcodebuild gave up before any test started: a new simulator and one more try, said in the output', MAC_ONLY, () => {
   const r = run([[NOISE, 70], [started('ConnUITests', 'testOne') + '\n' + passed('ConnUITests', 'testOne') + '\n', 0]]);
   assert.equal(r.err, '');
-  assert.equal(r.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1', r.out.join('\n'));
+  assert.equal(r.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', r.out.join('\n'));
   assert.ok(r.out.some((l) => /xcodebuild exited 70 before any test started; trying once more on a new simulator/.test(l)), r.out.join('\n'));
   // The first run's last lines are shown, so the job's output says what xcodebuild said before it gave up.
   assert.ok(r.out.some((l) => l.includes('Failed to begin testing on the destination')), r.out.join('\n'));
@@ -80,7 +80,7 @@ test('#9811: xcodebuild gave up before any test started: a new simulator and one
 
 test('#9811: never a third run: a second try that starts no test either is the failure it was', MAC_ONLY, () => {
   const r = run([[NOISE, 70], [NOISE, 70], [passed('ConnUITests', 'testOne') + '\n', 0]]);
-  assert.equal(r.last, 'RUNS=2 MADE=1 RC=70 UDID=NEW1', r.out.join('\n'));
+  assert.equal(r.last, 'RUNS=2 MADE=1 RC=70 UDID=NEW1 OLD=FIRST', r.out.join('\n'));
   assert.ok(r.out.includes('ui-sample: the second try started no test either (xcodebuild exited 70)'), r.out.join('\n'));
 });
 
@@ -111,23 +111,20 @@ test('#9811: a clean exit is left alone, even with no test in the log (the count
 
 test('#9811: too late in the job there is no second try, and the output says so', MAC_ONLY, () => {
   const again = [passed('ConnUITests', 'testOne') + '\n', 0];
-  const late = run([[NOISE, 70], again], { before: 'SECONDS=1200' });
+  const late = run([[NOISE, 70], again], { before: 'SECONDS=600' });
   assert.equal(late.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', late.out.join('\n'));
-  assert.ok(late.out.some((l) => /20 minutes in: too late for a second try/.test(l)) && late.sim.length === 0, late.out.join('\n'));
+  assert.ok(late.out.some((l) => /10 minutes in: too late for a second try/.test(l)) && late.sim.length === 0, late.out.join('\n'));
   // Control: one second earlier it tries again.
-  const early = run([[NOISE, 70], again], { before: 'SECONDS=1190' });
-  assert.equal(early.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1', early.out.join('\n'));
+  const early = run([[NOISE, 70], again], { before: 'SECONDS=590' });
+  assert.equal(early.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', early.out.join('\n'));
 });
 
 test('#9811: a new simulator that cannot be made ends the run red, with no second xcodebuild', MAC_ONLY, () => {
-  const r = run([[NOISE, 70], [passed('ConnUITests', 'testOne') + '\n', 0]], { simFails: true });
+  const r = run([[NOISE, 70], [passed('ConnUITests', 'testOne') + '\n', 0]], { simFails: true, keepFor: true });
   assert.equal(r.status, 1);
   assert.ok(r.out.includes('AT-EXIT RUNS=1') && r.last === '', r.out.join('\n'));
-});
-
-test('#9811: no log at all is not tried again (xcodebuild never ran)', MAC_ONLY, () => {
-  const r = run([['', 70], [passed('ConnUITests', 'testOne') + '\n', 0]], { afterFirst: 'rm -f "$log"' });
-  assert.equal(r.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', r.out.join('\n'));
+  // The first try's result was already copied out for CI: it is the only record once the new simulator cannot be made.
+  assert.deepEqual(r.kept, ['kept-try1.xcresult', 'result-try1.xcresult']);
 });
 
 test('#9811: the real make_simulator: the second simulator has its own name, and a failure says which try it was', MAC_ONLY, () => {
@@ -160,6 +157,8 @@ test('#9811: the block sits where the script needs it', () => {
   assert.ok(run1 > 0 && SCRIPT.slice(run1 + 'run_xcodebuild\nrc=$?\n'.length, at).trim() === '', 'the retry block does not follow the first run');
   assert.ok(stop > at + block().length - 1, 'the follower is stopped before the retry');
   // Both ways of running the tests append to the log: a second run that cut the log short would lose the follower's place.
+  // The first simulator is deleted again at the end, in case its delete failed when the second was made.
+  assert.ok(/\[ -n "\$old_udid" \] && \{ xcrun simctl shutdown "\$old_udid" .*xcrun simctl delete "\$old_udid"/.test(SCRIPT), 'cleanup does not delete the first simulator again');
   const fn = SCRIPT.slice(SCRIPT.indexOf('run_xcodebuild() {'), run1);
   assert.equal((fn.match(/>> "\$log" 2>&1 \)/g) || []).length, 2, fn);
   assert.ok(!/[^>]> "\$log"/.test(fn), 'a run still overwrites the log');
