@@ -4,9 +4,10 @@ import CryptoKit
 // kosmos#9727, a hand-run check: the iPhone app's sign-in conversation with the real Kosmos+ sign-in server, with the
 // app's own request bodies and its own reading of each answer (SignInLogic.swift), and no simulator. It proves what the
 // UI tests on sample data cannot: that the server accepts what this app sends and that this app understands what comes
-// back. It does not prove the screens. The sign-in requests are sent as SignInClient.post sends them (that file needs UIKit);
-// the sign-out is the app's own request, sent on this same session (the app sends it on its account screen's).
-// A TEST account only. No code, token or key is printed. A refusal's own sentence from the server is (one line, capped).
+// back. It does not prove the screens. The sign-in requests are sent as SignInClient.post sends them (that file needs
+// UIKit); the sign-out is the app's own request, sent on this same session (the app sends it from its account screen).
+// A TEST account only. No code, token or key is printed. A refusal's own sentence from the server is (one line,
+// capped).
 // One difference from the app that the server could see: the User-Agent is this Mac program's, not the iOS app's.
 setvbuf(stdout, nil, _IOLBF, 0)   // each line as it happens, also into a pipe: the wait for the email is minutes
 // Stopped by the script (TERM): end at once and say nothing, so no verdict follows the script's own STOPPED line.
@@ -16,6 +17,12 @@ signal(SIGHUP) { _ in _exit(129) }
 signal(SIGQUIT) { _ in _exit(131) }
 func env(_ k: String) -> String { ProcessInfo.processInfo.environment[k] ?? "" }
 func step(_ s: String) { print("signin-live: " + s) }
+final class Fired: @unchecked Sendable {   // set on the watchdog's queue, read on the main one
+    private let lock = NSLock(); private var on = false
+    func set() { lock.lock(); on = true; lock.unlock() }
+    var value: Bool { lock.lock(); defer { lock.unlock() }; return on }
+}
+
 // A run that fails after it was signed in still ends its session, as well as it can in 5 s, so a red run leaves no
 // working session behind either. A run stopped by a signal cannot do this (see the handlers above).
 // Unsafe by the compiler's rules, safe here: the steps run one after another, so it is never written while read.
@@ -24,8 +31,13 @@ func fail(_ s: String) -> Never {
     print("FAIL  signin-live: " + s)
     if let (http, forget) = liveSession {
         let done = DispatchSemaphore(value: 0)
-        http.dataTask(with: forget) { _, _, _ in done.signal() }.resume()
+        let ended = Fired()
+        http.dataTask(with: forget) { _, r, _ in
+            if let code = (r as? HTTPURLResponse)?.statusCode, (200...299).contains(code) || code == 401 { ended.set() }
+            done.signal()
+        }.resume()
         _ = done.wait(timeout: .now() + 5)
+        print("signin-live:    " + (ended.value ? "this run's session was ended" : "this run's session could NOT be ended: it stays signed in on the test account"))
     }
     exit(1)
 }
@@ -73,12 +85,6 @@ func post(_ path: String, _ body: [String: Any]) async -> (Int, Any?) {
     do { (data, response) = try await http.data(for: request) } catch { fail("no answer from \(path): \(why(error))") }
     guard let answer = response as? HTTPURLResponse else { fail("no answer from \(path): not an http answer") }
     return (answer.statusCode, try? JSONSerialization.jsonObject(with: data))
-}
-
-final class Fired: @unchecked Sendable {   // set on the watchdog's queue, read on the main one
-    private let lock = NSLock(); private var on = false
-    func set() { lock.lock(); on = true; lock.unlock() }
-    var value: Bool { lock.lock(); defer { lock.unlock() }; return on }
 }
 
 // The fetcher has its own time limit; this one is for a fetcher that hangs past it. 124 is "stopped here".
@@ -216,8 +222,8 @@ if case .second(let kind, let challenge, _) = answer {
         fail("the second step was refused (the server's sentence is on the line above). It is the app's, unless the code was already used (a code is good once, so another run in the same 30 s spends it), the filed authenticator is not the account's, or this Mac's clock is off. One more run after a minute tells the two apart")
     }
 } else if case .signedIn = answer {
-    // Every run signs with a new device key, so no device is trusted, and the account has an authenticator (the script
-    // requires one): a sign-in that skipped it is the failure this check exists to catch.
+    // Every run signs with a new device key, so no device is trusted, and an authenticator is filed for the account (the
+    // script requires that): a sign-in that skipped it is the failure this check exists to catch.
     fail("signed in without the authenticator being asked for, on an account that has one")
 }
 
@@ -226,10 +232,12 @@ guard case .signedIn(let session) = answer else { fail("the conversation did not
 
 step("5. the session is used: asking Kosmos+ who this is")
 var me = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))
+me.cachePolicy = .reloadIgnoringLocalCacheData   // as the app asks it; asked three times here, each must be the server's own answer
 me.setValue("Bearer " + session.token, forHTTPHeaderField: "Authorization")
 let data: Data, response: URLResponse
 do { (data, response) = try await http.data(for: me) } catch { fail("no answer from \(SignIn.mePath): \(why(error))") }
 guard let got = response as? HTTPURLResponse else { fail("no answer from \(SignIn.mePath): not an http answer") }
+if let whose = notTheApps(got.statusCode) { fail("\(SignIn.mePath) answered \(got.statusCode): \(whose)") }
 let json = try? JSONSerialization.jsonObject(with: data)
 let who = SignIn.accountEmail(status: got.statusCode, json: json)
 guard who?.lowercased() == email.lowercased() else { fail("the session's account address differs from the one typed, or was not given (status \(got.statusCode))") }
@@ -252,10 +260,12 @@ parts[parts.count - 1] = String(lastPart)
 let wrong = parts.joined(separator: ".")
 guard wrong != session.token, wrong.count == session.token.count else { fail("control: could not make a different token") }
 var bad = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))
+bad.cachePolicy = .reloadIgnoringLocalCacheData
 bad.setValue("Bearer " + wrong, forHTTPHeaderField: "Authorization")
 let r2: URLResponse
 do { (_, r2) = try await http.data(for: bad) } catch { fail("no answer to the control: \(why(error))") }
 guard let badGot = r2 as? HTTPURLResponse else { fail("no answer to the control: not an http answer") }
+if let whose = notTheApps(badGot.statusCode) { fail("the control was answered \(badGot.statusCode): \(whose)") }
 guard SignIn.allowRead(status: badGot.statusCode, json: nil) == .ended else { fail("control: a token one character off was answered \(badGot.statusCode), not the 401 the app reads as signed out") }
 step("   control: a token one character off is refused (\(badGot.statusCode))")
 
@@ -268,6 +278,7 @@ do { (_, r4) = try await http.data(for: forget) } catch { fail("no answer to sig
 let forgot = (r4 as? HTTPURLResponse)?.statusCode ?? 0
 // The app also takes a 401 as signed out (nothing left to end); here the session was just shown working, so only a
 // plain success is the sign-out doing its job.
+if let whose = notTheApps(forgot) { fail("sign-out was answered \(forgot): \(whose)") }
 guard (200...299).contains(forgot), Account.forgetAnswer(status: forgot) == .signOutHere else { fail("sign-out was answered \(forgot), not a success") }
 liveSession = nil
 step("   sign-out answered \(forgot)")
@@ -275,7 +286,8 @@ let r3: URLResponse
 do { (_, r3) = try await http.data(for: me) } catch { fail("no answer after sign-out: \(why(error))") }
 let after = (r3 as? HTTPURLResponse)?.statusCode ?? 0
 if (200...299).contains(after) { fail("after sign-out the session still works (status \(after)); the sign-out did not end it") }
-guard SignIn.allowRead(status: after, json: nil) == .ended else { fail("after sign-out the question was answered \(after), neither working nor refused; that is the server's, so run this again") }
+if let whose = notTheApps(after) { fail("after sign-out the question was answered \(after): \(whose)") }
+guard SignIn.allowRead(status: after, json: nil) == .ended else { fail("after sign-out the question was answered \(after), which the app does not read as signed out (it reads only 401 so)") }
 step("   the signed-out session is refused (\(after))")
 
 print("PASS  signin-live: start, emailed code, verify, the second step, a working session and sign-out (\(allowWords)), against \(origin.host ?? "?")")
