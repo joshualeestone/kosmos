@@ -12600,6 +12600,16 @@ const server = http.createServer(async (req, res) => {
             return;
           }
         }
+        /* Review 3: only a conversation Meta refused is set aside. The page offers this from the card, which lags a
+           restart, so a second press (or another tab) would otherwise set the new conversation aside. */
+        if (wantsNew) {
+          let refusedNow = null;
+          try { refusedNow = require('./engine/musefront').refusedNow(museDir); } catch { refusedNow = null; }
+          if (!refusedNow) {
+            sendJson(res, 400, { outcome: removal.OUTCOME.REFUSED, steps: [], because: `Meta has not refused ${shown}'s current conversation, so Kosmos left it as it is. Nothing was changed.` });
+            return;
+          }
+        }
         let setAside = null;
         let jobWritten = false;
         const jobStep = !wantsJob ? undefined : () => {

@@ -1022,6 +1022,9 @@ test('#2519: the non-string INVENTORY outside profile is fixed, so a new produce
       'backgroundShells',
       /* kosmos#8877: whether the card is blocked by Claude Code's own usage-limit report. One boolean, nothing identifying. */
       'limitReported',
+      /* kosmos#9817: whether the card is blocked because Meta will not continue this Muse agent's conversation. One
+         boolean, nothing identifying. */
+      'conversationRefused',
     ];
     const PINNED_BOOLEAN = ['hasAvatar'];
     /* #2698: avatarVer is a PINNED NUMBER (category 1), forced to a constant in

@@ -54,10 +54,11 @@ test('kosmos#9817: a turn the person stopped is neither a failure nor a recovery
   let h = harness([BAD(SEALED), STOPPED, BAD(SEALED)]);
   await say(h, 'one', 'two', 'three');
   assert.deepEqual(h.reports, [['working'], ['idle', SEALED], ['working'], ['idle'], ['working'], ['failing', SEALED]]);
-  // Stopped while its turns are failing: no idle is sent over the block.
+  // Stopped while its turns are failing: no idle over the block, and the block is said again (review 3: the first
+  // report is best effort, and Working must not be the card's last word).
   h = harness([BAD(SEALED), BAD(SEALED), STOPPED]);
   await say(h, 'one', 'two', 'three');
-  assert.deepEqual(h.reports, [['working'], ['idle', SEALED], ['working'], ['failing', SEALED], ['working']]);
+  assert.deepEqual(h.reports, [['working'], ['idle', SEALED], ['working'], ['failing', SEALED], ['working'], ['failing', SEALED]]);
   // CONTROL: stops alone never report failing.
   h = harness([STOPPED, STOPPED, STOPPED]);
   await say(h, 'one', 'two', 'three');
@@ -162,11 +163,11 @@ test('kosmos#9817 CONTROL: an ordinary failure is not that kind, is not kept, an
   assert.deepEqual(h.kept, [['forget', '/w']], 'nothing kept; a completed turn always forgets (review 1), whatever came before');
 });
 
-test('kosmos#9817: a refusal the last life kept still stands: a stop sends no idle over it, a completed turn ends it', async () => {
+test('kosmos#9817: a refusal the last life kept still stands: a stop sends no idle over it (it says the refusal again), a completed turn ends it', async () => {
   const h = sealedHarness([STOPPED, REFUSED, OK('DONE')], { refusedAtStart: SEALED });
   await say(h, 'one', 'two', 'three');
   assert.deepEqual(h.reports, [
-    ['working', null, null],                                   // stopped: nothing over the block
+    ['working', null, null], ['failing', SEALED, 'sealed'],   // stopped: never idle over the block; it is said again
     ['working', null, null], ['failing', SEALED, 'sealed'],
     ['working', null, null], ['idle', null, null],
   ]);
@@ -269,10 +270,10 @@ test('kosmos#9817 review 2: a stop after failures that were never said (another 
   assert.deepEqual(h.reports.filter((x) => x[0] !== 'working'), [['failing', SEALED, 'sealed']],
     'the card stayed on Working: the refusal was never reported, and the stop said nothing');
 });
-test('kosmos#9817 review 2 CONTROL: a stop after a failing run that WAS said adds nothing', async () => {
+test('kosmos#9817 review 3: a stop after a failing run that was said says it again, never idle and never nothing', async () => {
   const h = sealedHarness([REFUSED, STOPPED]);
   await say(h, 'one', 'two');
-  assert.deepEqual(h.reports.filter((x) => x[0] !== 'working'), [['failing', SEALED, 'sealed']]);
+  assert.deepEqual(h.reports.filter((x) => x[0] !== 'working'), [['failing', SEALED, 'sealed'], ['failing', SEALED, 'sealed']]);
 });
 test('kosmos#9817 review 2: the request number survives the read-back after a restart', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-refused-id-'));

@@ -133,31 +133,6 @@ function initStub() {
     chk(plain.title === 'Restart Mira?' && plain.go === 'Restart Mira' && plain.handoffHidden === false, 'CONTROL: a plain Restart opens the ordinary confirm, handoff offered', JSON.stringify(plain));
     chk(plain.posted.length === 1 && !/newConversation/.test(plain.posted[0].body || ''), 'CONTROL: a plain Restart sends no newConversation', JSON.stringify(plain.posted));
 
-    // Review 2: once a new conversation was started for this agent, the offer stays away while its card still says
-    // refused (a second press would set the NEW conversation aside), and comes back only after the card has moved on.
-    const again = await page.evaluate(() => {
-      if (typeof NEWCONV_STARTED !== 'string') return { error: 'NEWCONV_STARTED is missing (re-anchor this check)' };
-      const p = document.getElementById('d-newconv');
-      const mk = (o) => ({ sessionName: 'mira', name: 'Mira', state: 'blocked', stateEvidence: '', told: {}, instructions: {}, ...o });
-      const paint = (o) => { paintDetailState(mk(o)); return p.hidden; };
-      const out = { before: paint({ conversationRefused: true }) };
-      NEWCONV_STARTED = 'mira';                                   // what a restart that took sets
-      out.justStarted = paint({ conversationRefused: true });     // the old report still stands
-      out.other = (() => { paintDetailState({ ...mk({ conversationRefused: true }), sessionName: 'noor', name: 'Noor' }); return p.hidden; })();   // CONTROL: another agent
-      out.movedOn = paint({ state: 'idle' });                     // the new conversation's first report
-      out.cleared = NEWCONV_STARTED;
-      out.refusedAgain = paint({ conversationRefused: true });    // Meta refuses the new one too: offered again
-      return out;
-    });
-    if (again.error) chk(false, again.error);
-    else {
-      chk(again.before === false, 'CONTROL: the offer is shown for a refused conversation', JSON.stringify(again));
-      chk(again.justStarted === true, 'after a new conversation was started, the offer is away while the old report stands', JSON.stringify(again));
-      chk(again.other === false, 'CONTROL: another agent\'s refused conversation is still offered', JSON.stringify(again));
-      chk(again.movedOn === true && again.cleared === '', 'the card moving on ends that hold', JSON.stringify(again));
-      chk(again.refusedAgain === false, 'a refusal of the new conversation is offered again', JSON.stringify(again));
-    }
-
     // Part 4: the warning before a Muse sign-in, written from the cards the page holds when the step is shown.
     const warn = await page.evaluate(() => {
       if (typeof acctMuseShow !== 'function' || typeof museSigninWarning !== 'function') return { error: 'acctMuseShow or museSigninWarning is missing (re-anchor this check)' };

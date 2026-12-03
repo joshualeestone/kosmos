@@ -38621,7 +38621,7 @@ const ACCT_MUSE = museSigninFlow('acct-muse-', {
    conversation is tied to the sign-in it began under. Which sign-in did it there is not settled (a new one on the same
    computer, or the same Meta account signing in on a second computer), so the words cover both and say "may".
    '' when no card is a Meta Muse agent. Every Muse agent has a conversation: its front makes one when it starts. */
-function museSigninWarning(cards) {
+function museSigninWarning(cards, platform) {
   const names = (Array.isArray(cards) ? cards : []).filter((a) => a && a.runner === 'muse')
     .map((a) => String(a.name || a.displayName || a.sessionName || '').trim()).filter(Boolean);
   if (!names.length) return '';
@@ -38630,7 +38630,10 @@ function museSigninWarning(cards) {
     : names[0] + ', ' + names[1] + ' and ' + (names.length - 2) + ' more have';
   return who + ' a Meta Muse conversation on this computer. Meta ties a conversation to the sign-in it began under, so after a'
     + ' new sign-in here, or the same Meta account signing in on another computer, Meta may refuse to go on with '
-    + (names.length === 1 ? 'it' : 'them') + '. If that happens, the agent\u2019s page says so and offers \u201cStart a new conversation\u201d; the earlier one is kept aside.';
+    + (names.length === 1 ? 'it' : 'them') + '. '
+    // Review 3: a Windows Muse agent does not report this to its card yet (kosmos#9820), so no button is promised there.
+    + (platform === 'win32' ? 'If that happens, the agent says so in its reply.'
+      : 'If that happens, the agent\u2019s page says so and offers \u201cStart a new conversation\u201d; the earlier one is kept aside.');
 }
 function acctMuseShow(on) {
   const flow = document.getElementById('acct-muse-flow');
@@ -38639,7 +38642,7 @@ function acctMuseShow(on) {
   /* kosmos#9817: written each time the step is shown, from the cards the page holds now. */
   const warn = document.getElementById('acct-muse-warn');
   if (warn) {
-    const words = on ? museSigninWarning(typeof LAST !== 'undefined' ? LAST : []) : '';
+    const words = on ? museSigninWarning(typeof LAST !== 'undefined' ? LAST : [], typeof servedPlatform === 'function' ? servedPlatform() : '') : '';
     if (warn.textContent !== words) warn.textContent = words;
     warn.hidden = !words;
   }
@@ -48988,11 +48991,7 @@ function paintDetailState(card) {
      Written only when it changes (this runs every poll). */
   const newConv = document.getElementById('d-newconv');
   if (newConv) {
-    const refusedNow = card.conversationRefused === true && a.state === 'blocked';
-    /* Review 2: after a new conversation was started here, the offer stays away until this agent's card has stopped
-       saying refused once (the new conversation's first report): a second press would set the new one aside. */
-    if (!refusedNow && typeof NEWCONV_STARTED === 'string' && NEWCONV_STARTED === a.sessionName) NEWCONV_STARTED = '';
-    const on = refusedNow && !(typeof NEWCONV_STARTED === 'string' && NEWCONV_STARTED === a.sessionName);
+    const on = card.conversationRefused === true && a.state === 'blocked';
     if (newConv.hidden === on) newConv.hidden = !on;
     if (on) {
       const words = a.name + ' cannot go on with its conversation: Meta will not continue one that began under a different'
@@ -56574,7 +56573,6 @@ let RST_WRITE_JOB = false;
 /* kosmos#9817: this open is "Start a new conversation" for a Muse agent Meta will not continue; the press sends
    newConversation, and no handoff is offered (the agent cannot run a turn to write one). */
 let RST_NEW_CONV = false;
-let NEWCONV_STARTED = '';   // kosmos#9817 review 2: the agent a new conversation was just started for (see paintDetailState)
 let RST_GO_LABEL = '';   // kosmos#8724: the Restart button's own label for this open, put back when the offer is withdrawn
 
 function openRestartModal(btn, name, opts) {
@@ -57032,7 +57030,6 @@ document.getElementById('rst-go').addEventListener('click', async () => {
        as this comment already prescribes. The wake hello fires on both paths
        regardless of whether its receipt can be written. */
     const note = noteFor(btn);
-    if (RST_NEW_CONV) { NEWCONV_STARTED = name; const nc = document.getElementById('d-newconv'); if (nc && CURRENT && CURRENT.sessionName === name) nc.hidden = true; }   // kosmos#9817 review 2
     /* #2686: auto-send the wake 'hello' instead of asking the person to type it.
        Guard the receipt on BOTH the open agent still being this one AND the node
        still being connected. isConnected covers the stale notice, which
