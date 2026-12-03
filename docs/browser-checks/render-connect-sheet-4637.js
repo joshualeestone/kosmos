@@ -891,10 +891,10 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
       const plain = await sheetOf({ ...tapRow, device_id: 'd-two', phone_confirmed: undefined });
       chk(plain && plain.code && plain.say === 'Allow only if your iPhone shows this code.',
         `${tag} kosmos#9731 CONTROL: without the mark the phone keeps its code line`, JSON.stringify(plain));
-      const joinTap = await sheetOf({ device_id: PC2_ID, name: 'macmini', code: '', first_seen: now() - 20, joining_computer: 'macmini', phone_confirmed: true });
+      const joinTap = await sheetOf({ device_id: PC2_ID, name: 'macmini', code: '482 915', first_seen: now() - 20, joining_computer: 'macmini', phone_confirmed: true });
       chk(joinTap && joinTap.field && !/email and phone/.test(joinTap.text),
         `${tag} kosmos#9731: a computer joining keeps its code field whatever the row says`, JSON.stringify(joinTap));
-      const wasTap = await sheetOf({ device_id: 'd-was', name: 'iPhone', code: '', first_seen: now() - 20, joining_computer: null, code_wait: 'was_a_computer', phone_confirmed: true });
+      const wasTap = await sheetOf({ device_id: 'd-was', name: 'iPhone', code: '777 777', first_seen: now() - 20, joining_computer: null, code_wait: 'was_a_computer', phone_confirmed: true });
       chk(wasTap && !/email and phone/.test(wasTap.text) && wasTap.allowOff,
         `${tag} kosmos#9731 (review 1): a former computer never reads as a one-tap phone`, JSON.stringify(wasTap));
       await page.evaluate(() => { ASK.done = {}; });
