@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: projfind-9761
-diff_hash: ed6ee93c2f4f28ab20652aae3b79ce0647e3de7972f91d8aba4ddbf8ea45b5c7
+diff_hash: 5d1c315e694eb553c8c8c9a96ca5dcc832dfd15f91ceab270d81c3352a179fd9
 validation: passed (Mortals, a134437d9, hash 617d2112b82e, base f519cbde6a, 2026-12-03T06:04Z)
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
 timestamp: 2026-12-03T14:21:30Z
@@ -86,3 +86,10 @@ back each other up go red only together).
 A clean rebase after the 0.8.43 hold lifted: no conflicts, and `git diff --stat` against main is identical before and after
 (same files, same insertions and deletions). Only the diff's index lines changed, so the hash moved from 617d2112b82e to ed6ee93c2f4f.
 The reviewed content is unchanged; no new review round.
+
+### Added after review (Windows CI, run 47125807527)
+Windows shard 3 failed four tests in server.project-find-9761.test.js on this stack. Fixed: protectedDirs joins the Mac list with path.posix (the host join wrote backslashes on Windows), pinned free of backslashes with a control; every link to a share in the test names its type (untyped, Node on Windows stats the target to pick file or folder, which contacted the share and threw UNKNOWN); the route test asserts the whole create line quoted for the host (PowerShell single quotes on Windows).
+One blind review (Sonnet) of the fixes: 0 BLOCKER, 1 WARNING, 0 CONVENTION, 3 NIT. The WARNING: the share-link test died
+at its first line on Windows, so its later assertions have never run there; the Windows job on this push is the proof.
+Two NITs fixed (the backslash pin, the recorder's control and host name); one kept (a second lstat walk on create).
+The test file passes on the Mac (projfind 32, projcreate 40, findleft 55). diff_hash recomputed.
