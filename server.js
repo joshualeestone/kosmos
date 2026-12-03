@@ -6625,7 +6625,7 @@ async function remoteAllowCheck(headers, id, body, caps) {
   const waiting = (remote.pendingDevices().devices || []).find((d) => d && d.device_id === id);
   if (!waiting) return { refuse: REMOTE_ALLOW_WORDS.gone, status: 409 };
   if (!id.startsWith('computer:') && waiting.cloud !== true) {
-    const tap = waiting.phone_confirmed === true;   // kosmos#9731: worded for a card that shows no code
+    const tap = waiting.phone_confirmed === true && !waiting.denied_at;   // kosmos#9731: as the page's one-tap card
     if (typeof waiting.code !== 'string' || !waiting.code) return { refuse: tap ? REMOTE_ALLOW_WORDS.tapNoCode : REMOTE_ALLOW_WORDS.noCode, status: 409 };
     if (body.shown_code !== waiting.code) return { refuse: tap ? REMOTE_ALLOW_WORDS.tapChanged : REMOTE_ALLOW_WORDS.code, status: 409 };
   }
