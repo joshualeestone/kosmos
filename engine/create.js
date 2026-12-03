@@ -5164,18 +5164,28 @@ function afterAccountGone(dir, out) {
 }
 
 /* kosmos#9744: a failed win32StartViaJob, as `act` (which of the three acts failed, in words) and `full` (the act and
-   its reason, first line, cut to 200 characters). The sentence a person reads gets only `act`. `full` is the raw
-   first line, path included when the reason has one (win32job's definition write, win32anchor), and it goes on the
-   step and the outcome in the API response, into created.jsonl and into board.log, all on this computer. */
+   its reason, first line, cut to 200 characters). */
 const WIN32_START_AT = {
   register: 'registering its startup job',
   run: 'running its startup job',
   supervisor: 'waiting for its supervisor to start',
 };
+function firstLine(text) {
+  return String(text == null ? '' : text).replace(/\r/g, '').trim().split('\n')[0].trim();
+}
+/* kosmos#9744: a start reason as the create RESPONSE carries it. The response can reach a browser on another device
+   (through the relay), so a path in the reason, which can name the person's home folder, becomes <path>.
+   created.jsonl and board.log keep the line as it was. */
+function withoutPaths(text) {
+  return String(text)
+    .replace(/(['"])[^'"]*[\\/][^'"]*\1/g, '$1<path>$1')
+    .replace(/\b[A-Za-z]:\\[^\s'"()]*/g, '<path>')
+    .replace(/(^|[\s(=:])\/[^\s'"()]+/g, '$1<path>');
+}
 function win32StartFailure(r) {
   const act = WIN32_START_AT[r && r.at] || 'starting it';
   /* No carriage return: win32job cuts schtasks' CRLF output at the newline, which leaves one inside the brackets. */
-  const why = String((r && r.because) || 'no reason was returned').replace(/\r/g, '').trim().split('\n')[0];
+  const why = firstLine(r && r.because) || 'no reason was returned';
   return { act, full: (act + ': ' + why).slice(0, 200) };
 }
 
@@ -6155,7 +6165,7 @@ function createAgent(opts) {
     outcome: (out && out.outcome) || 'unknown',
     because: (out && out.because) ? String(out.because).slice(0, 300) : null,
     /* kosmos#9744: why a start failed, in full, when it did (absent otherwise). */
-    ...((out && typeof out.startBecause === 'string' && out.startBecause) ? { startBecause: out.startBecause.slice(0, 300) } : {}),
+    ...((out && typeof out.startBecauseFull === 'string' && out.startBecauseFull) ? { startBecause: out.startBecauseFull.slice(0, 300) } : {}),
     /* #170: the same id the profile carries, on the creation line, so "was
        this agent ever created" and "which agent was it" are one lookup even
        after every file is wiped. Read back rather than passed through: the
@@ -6166,6 +6176,8 @@ function createAgent(opts) {
       ? (store.readProfile(out.name).id || null)
       : null,
   });
+  /* kosmos#9744: the unscrubbed reason was for the birth record only; the response keeps startBecause, paths replaced. */
+  if (out && 'startBecauseFull' in out) delete out.startBecauseFull;
   return out;
 }
 function createAgentInner(opts) {
@@ -7911,7 +7923,11 @@ function createAgentInner(opts) {
        second copy. */
     if (jobPlatform === 'win32') {
       if (DRY_RUN) return true;
-      win32Launched = win32StartViaJob(name, { runner, runnerBin, configDir, model: modelArg });
+      try {
+        win32Launched = win32StartViaJob(name, { runner, runnerBin, configDir, model: modelArg });
+      } catch (e) {
+        win32Launched = { ok: false, because: (e && e.message) || String(e) };   // no `at`: reads as "starting it"
+      }
       if (win32Launched.ok !== true) win32StartWhy = win32StartFailure(win32Launched);
       return win32Launched.ok === true;
     }
@@ -7938,8 +7954,12 @@ function createAgentInner(opts) {
     try {
       run('/bin/launchctl', ['enable', `gui/${process.getuid()}/${serviceLabel(name)}`]);
     } catch { /* nothing to enable */ }
-    const r = run('/bin/launchctl', ['bootstrap', `gui/${process.getuid()}`, plistPath(name)]);
-    if (!(r && r.ok !== false)) darwinStartWhy = String((r && (r.stderr || r.because)) || '').trim().split('\n')[0].slice(0, 200);
+    /* kosmos#9744: the real runner is execFileSync, which THROWS on a refused bootstrap, with launchctl's text on
+       the error's stderr; a test runner returns { ok: false, stderr }. Both keep launchctl's first line. */
+    let r;
+    try { r = run('/bin/launchctl', ['bootstrap', `gui/${process.getuid()}`, plistPath(name)]); }
+    catch (e) { r = { ok: false, stderr: String((e && (e.stderr || e.message)) || '') }; }
+    if (!(r && r.ok !== false)) darwinStartWhy = (firstLine(r && (r.stderr || r.because)) || 'launchctl gave no reason').slice(0, 200);
     return r && r.ok !== false;
   });
 
@@ -8041,17 +8061,18 @@ function createAgentInner(opts) {
     // that sentence. And `bootstrap` can register a service and still fail, so
     // deleting the plist alone would leave a job nothing on disk explains.
     rollBack({ unload: true });
-    /* kosmos#9744: the full reason goes on the step, into created.jsonl (startBecause) and into board.log. The
-       sentence keeps what it said before on Linux and the Mac, and on Windows names only the act that failed. */
+    /* kosmos#9744: why the start failed, on every platform: on the step and the outcome in the response (paths
+       replaced, see withoutPaths), and as it was in created.jsonl and board.log. The sentence keeps what it said
+       before on Linux and the Mac, and on Windows names only the act that failed. */
     const startWhy = linuxStartWhy || (win32StartWhy && win32StartWhy.full) || darwinStartWhy;
     const startStep = steps.find((s) => s.label === 'started it' && s.ok === false);
-    if (startStep && startWhy) startStep.because = startWhy;
+    if (startStep && startWhy) startStep.because = withoutPaths(startWhy);
     console.error('[create] ' + name + ': could not start it (' + (startWhy || 'no reason was recorded') + '); it was taken back off this computer');
     // What the sentence adds: Linux's own sentence, the Windows act, and nothing on the Mac (its sentence is unchanged).
     const said = linuxStartWhy || (win32StartWhy && (win32StartWhy.act + ' did not work'));
     return {
       outcome: OUTCOME.PARTIAL,
-      ...(startWhy ? { startBecause: startWhy } : {}),
+      ...(startWhy ? { startBecause: withoutPaths(startWhy), startBecauseFull: startWhy } : {}),
       because: 'we set it up but could not start it'
         + (said ? ` (${said})` : '')
         + ', so we have taken it back off your computer rather than leave something half installed. You can try that name again.',

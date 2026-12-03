@@ -2,8 +2,9 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#9744: a Windows create whose "started it" step fails says why, in all three places someone looks: the
- * response's step, created.jsonl (startBecause), and board.log (the board's stderr). The sentence a person reads names
- * only the act that failed, because a reason can carry a file error and its path.
+ * response's step and startBecause (with any path replaced, since the response can reach another device),
+ * created.jsonl's startBecause and board.log (the board's stderr), both as given. The sentence a person reads names
+ * only the act that failed.
  *
  * Found on a Windows PC: a create came back "partial" with no reason anywhere, so nobody could tell whether
  * schtasks, the supervisor or the sandbox guard had refused it. win32StartViaJob always had the reason; the create
@@ -100,7 +101,7 @@ const ARMS = [
      sentence a person reads does not carry the path. */
   { label: 'writing the anchor, with a path in the reason',
     anchor: { ok: false, because: 'we could not copy the engine (EACCES: permission denied, open \'C:\\Users\\pat\\AppData\\x.js\')' },
-    act: 'registering its startup job', path: 'C:\\Users\\pat',
+    act: 'registering its startup job', path: 'C:\\Users\\pat', shown: /we could not copy the engine \(EACCES: permission denied, open '<path>'\)/,
     at: /registering its startup job: we could not copy the engine \(EACCES: permission denied, open 'C:\\Users\\pat\\AppData\\x\.js'\)/ },
 ];
 
@@ -113,11 +114,17 @@ for (const arm of ARMS) {
     assert.equal(r.outcome, create.OUTCOME.PARTIAL, 'the start failed, so the create is partial: ' + r.because);
     const step = (r.steps || []).find((s) => s.label === 'started it');
     assert.ok(step && step.ok === false, 'CONTROL: the "started it" step is the one that failed');
-    assert.match(String(step.because || ''), arm.at, 'the step carries which act failed and why');
-    assert.match(String(r.startBecause || ''), arm.at, 'the response carries it beside the sentence');
+    const shown = arm.shown || arm.at;   // what the response shows: the reason, any path replaced
+    assert.match(String(step.because || ''), shown, 'the step carries which act failed and why');
+    assert.match(String(r.startBecause || ''), shown, 'the response carries it beside the sentence');
+    if (arm.path) {
+      assert.ok(!String(step.because).includes(arm.path) && !String(r.startBecause).includes(arm.path), 'no path in the response');
+    }
+    assert.equal(r.startBecauseFull, undefined, 'the unscrubbed line never leaves createAgent');
     assert.ok(String(r.because).includes('(' + arm.act + ' did not work)'), 'the sentence names the act: ' + r.because);
     assert.doesNotMatch(String(r.because), arm.at, 'the sentence does not carry the raw reason');
     if (arm.path) assert.ok(!String(r.because).includes(arm.path), 'and no path reaches the sentence');
+    if (arm.path) assert.ok(String(born.startBecause).includes(arm.path), 'created.jsonl, on this computer, keeps the line as given');
     assert.ok(born, 'CONTROL: the attempt has its created.jsonl line');
     assert.match(String(born.startBecause || ''), arm.at, 'created.jsonl carries it');
     const line = said.find((l) => l.startsWith('[create] ' + name + ': could not start it ('));
@@ -140,12 +147,20 @@ test('kosmos#9744 CONTROL: a start that works writes no failed-start line and no
   assert.equal(said.filter((l) => /could not start it/.test(l)).length, 0, 'no failed-start line in board.log');
 });
 
+// Skipped on Windows: the darwin arm calls process.getuid(), which Windows does not have.
 test('kosmos#9744 a Mac start that launchctl refuses keeps launchctl\'s reason too', { skip: process.platform === 'win32' }, () => {
   /* The Mac arm used to keep only a boolean as well, so its board.log line would say no reason was recorded while
      launchctl had printed one. The sentence on the Mac is unchanged. */
   machine({});
-  create.setRunner((file, args) => (file === '/bin/launchctl' && args[0] === 'bootstrap')
-    ? { ok: false, stderr: 'Bootstrap failed: 5: Input/output error\nmore' } : { ok: true });
+  /* The real runner is execFileSync, which THROWS on a non-zero exit with launchctl's text on the error's stderr. */
+  create.setRunner((file, args) => {
+    if (file === '/bin/launchctl' && args[0] === 'bootstrap') {
+      const e = new Error('Command failed: /bin/launchctl bootstrap');
+      e.stderr = 'Bootstrap failed: 5: Input/output error\nmore';
+      throw e;
+    }
+    return { ok: true };
+  });
   const { r, said, born } = createCapturing('startwhy-mac', 'darwin');
   assert.equal(r.outcome, create.OUTCOME.PARTIAL, 'CONTROL: the Mac start failed: ' + r.because);
   const step = (r.steps || []).find((s) => s.label === 'started it');
@@ -153,4 +168,19 @@ test('kosmos#9744 a Mac start that launchctl refuses keeps launchctl\'s reason t
   assert.equal(born && born.startBecause, 'Bootstrap failed: 5: Input/output error', 'created.jsonl carries it');
   assert.ok(said.some((l) => l.includes('[create] startwhy-mac: could not start it (Bootstrap failed: 5')), 'board.log carries it');
   assert.match(String(r.because), /^we set it up but could not start it, so we have taken it back/, 'the Mac sentence is as before');
+});
+
+test('kosmos#9744 a Windows start that THROWS still says why', () => {
+  /* The supervisor wait throwing (as any seam inside win32StartViaJob could) used to leave no reason at all. */
+  machine({ startsNothing: true });
+  win32create.setPark(() => { throw new Error('the clock stopped'); });
+  let out;
+  try { out = createCapturing('startwhy-throws'); } finally { win32create.setPark(() => {}); }
+  const { r, said, born } = out;
+  assert.equal(r.outcome, create.OUTCOME.PARTIAL, 'CONTROL: the start failed: ' + r.because);
+  const step = (r.steps || []).find((s) => s.label === 'started it');
+  assert.equal(step && step.because, 'starting it: the clock stopped', 'the step carries the thrown reason');
+  assert.equal(born && born.startBecause, 'starting it: the clock stopped', 'created.jsonl carries it');
+  assert.ok(said.some((l) => l.includes('could not start it (starting it: the clock stopped)')), 'board.log carries it');
+  assert.ok(String(r.because).includes('(starting it did not work)'), 'the sentence names the act: ' + r.because);
 });
