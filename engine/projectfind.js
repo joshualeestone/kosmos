@@ -93,36 +93,16 @@ function leadsProtected(p, prot) { return refuserFor(prot)(p); }
    { real } (the resolved path) when it is a folder, and null when it is missing, not a folder or unreadable. */
 function placeOf(dir, prot) {
   /* Never another computer (kosmos#9761 review 12): a history cwd or a walk root spelled as a share or a network
-     automount, or reached through a link to one, is not touched, since reading it contacts that host (#7331). */
+     automount, or reached through a link to one, is not touched, since reading it contacts that host (#7331). One walk
+     asks that and the protected-place question of each component before touching it (kosmos#9771 reviews 5, 6). */
   if (projectfolder.offMachine(dir)) return null;
-  // Nothing is protected off a Mac: where it leads is its real path, and no component needs comparing first.
-  if (!prot.length) {
-    if (projectfolder.leadsOffMachine(dir)) return null;
-    try { const real = fs.realpathSync(dir); return fs.statSync(real).isDirectory() ? { protected: false, real } : null; } catch { return null; }
-  }
-  let { root: done, parts } = rootAndParts(dir);
-  let hops = 0;
-  for (let i = 0; i < parts.length; i += 1) {
-    const next = path.join(done, parts[i]);
-    if (isProtected(next, prot)) return { protected: true };
-    if (projectfolder.offMachine(next)) return null;
-    let st;
-    try { st = fs.lstatSync(next); } catch { return null; }
-    if (st.isSymbolicLink()) {
-      if (++hops > 40) return null;
-      let to;
-      let raw;
-      try { raw = fs.readlinkSync(next); } catch { return null; }
-      if (projectfolder.offMachine(raw)) return null;
-      to = path.resolve(done, raw);
-      ({ root: done, parts } = rootAndParts(path.join(to, ...parts.slice(i + 1))));
-      i = -1;
-      continue;
-    }
-    done = next;
-  }
-  if (isProtected(done, prot)) return { protected: true };
-  try { return fs.statSync(done).isDirectory() ? { protected: false, real: done } : null; } catch { return null; }
+  const w = projectfolder.resolveWalk(dir, prot.length ? (c) => isProtected(c, prot) : null);
+  if (w.kind === 'stop') return { protected: true };
+  if (w.kind || !w.real) return null;   // another computer, a loop of links, or missing
+  // Off a Mac the canonical spelling (case, short names on Windows) comes from realpath, over a chain the walk cleared.
+  let real = w.real;
+  if (!prot.length) { try { real = fs.realpathSync(w.real); } catch { return null; } }
+  try { return fs.statSync(real).isDirectory() ? { protected: false, real } : null; } catch { return null; }
 }
 
 /* The `cwd` of the newest transcript in each of Claude's per-folder records. The folder NAME is not the path (dashes
@@ -441,4 +421,4 @@ function createNote(r) {
   return lines.map((l) => l.replace(/["\\]/g, "'").replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, ' ')).join('\n');
 }
 
-module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, leadsProtected, placeOf, detectForCreate, createNote };
+module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, refuserFor, placeOf, detectForCreate, createNote };

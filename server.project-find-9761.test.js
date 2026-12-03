@@ -557,12 +557,16 @@ test('kosmos#9761 review 12: a history folder or walk root on another computer i
 test('kosmos#9761 review 12: off a Mac, placeOf asks whether the path leads to another computer before resolving it', (t) => {
   // On a Mac or Linux host realpath follows a link inside one call, so what it reached cannot be recorded; this pins the
   // wiring instead, and projectfolder's own tests prove leadsOffMachine on link chains.
+  // kosmos#9771 review 6: placeOf now walks with projectfolder.resolveWalk, before realpath.
   const seen = [];
-  const real = projectfolder.leadsOffMachine;
-  t.mock.method(projectfolder, 'leadsOffMachine', (p) => { seen.push(p); return real(p); });
+  const real = projectfolder.resolveWalk;
+  t.mock.method(projectfolder, 'resolveWalk', (p, s) => { seen.push('walk ' + p); return real(p, s); });
+  const rp = fs.realpathSync;
+  t.mock.method(fs, 'realpathSync', function (...a) { seen.push('realpath'); return rp.apply(this, a); });
   const c = scratch('placewire');
+  seen.length = 0;
   projectfind.placeOf(c, []);
-  assert.deepEqual(seen, [c]);
+  assert.deepEqual(seen, ['walk ' + c, 'realpath']);
 });
 
 test('kosmos#9761 review 13: a folder on another computer is said to be there, not read, and never called a git checkout', () => {
@@ -810,7 +814,7 @@ test('kosmos#9771 review 4: on a Mac, a worktree whose main config links to anot
     t.mock.method(fs, fn, function (...a) { asked.push(String(a[0])); return real.apply(this, a); });
   }
   const prot = [path.join(root, 'Documents')];
-  const g = projectfolder.gitOf(d, { refuse: (p) => projectfind.leadsProtected(p, prot) });
+  const g = projectfolder.gitOf(d, { refuse: projectfind.refuserFor(prot) });
   assert.deepEqual(asked.filter((a) => /^\/net(\/|$)/.test(a)), [], 'a path on another computer was touched');
   assert.equal(g.notRead, true, 'CONTROL: the remote was not read');
   assert.ok(asked.includes(path.join(main, 'worktrees', 'wt', 'commondir')), 'CONTROL: the commondir was reached');
@@ -856,4 +860,45 @@ test('kosmos#9771 review 5: a config or commondir refused for another computer i
   assert.deepEqual(g, { remote: null, repo: null, notRead: true, offMachine: true });
   assert.match(projectfind.textOf('cfgoff', { candidates: [{ dir: d, why: ['its name'], detected: projectfolder.detect(d) }], lookedIn: [] }, { platform: 'linux' }), /its git repository is on another computer/);
   assert.match(projectfolder.describe(projectfolder.detect(d)), /git, on another computer/);
+});
+
+test('kosmos#9771 review 6: a .. in a link text or a path is walked, never folded away as text', { skip: process.platform === 'win32' && 'a link needs admin on Windows' }, (t) => {
+  const d = scratch('dotdot');
+  fs.symlinkSync('/net/fileserver9771/x', path.join(d, 'sub'));
+  fs.symlinkSync('sub/..', path.join(d, '.git'));
+  const home = scratch('dotdothome');
+  const e = path.join(home, 'work', 'e');
+  fs.mkdirSync(e, { recursive: true });
+  fs.symlinkSync(path.join(home, 'Documents'), path.join(e, 'sub'));
+  fs.symlinkSync('sub/..', path.join(e, 'CLAUDE.md'));
+  const asked = [];
+  for (const fn of ['lstatSync', 'statSync', 'realpathSync', 'readdirSync', 'readlinkSync', 'existsSync', 'readFileSync']) {
+    const real = fs[fn];
+    t.mock.method(fs, fn, function (...a) { asked.push(String(a[0])); return real.apply(this, a); });
+  }
+  assert.equal(projectfolder.walkLink(path.join(d, '.git'), null), 'off', 'a link through sub/.. was not followed into sub');
+  assert.deepEqual(projectfolder.gitOf(d), { remote: null, repo: null, notRead: true, offMachine: true });
+  assert.equal(projectfind.placeOf(d + path.sep + 'sub' + path.sep + '..', []), null, 'a path through sub/.. was placed without walking sub');
+  const prot = projectfind.protectedDirs(home, 'darwin');
+  assert.equal(projectfolder.walkLink(path.join(e, 'CLAUDE.md'), (c) => projectfind.isProtected(c, prot)), 'stop');
+  assert.deepEqual(projectfolder.detect(e, { refuse: projectfind.refuserFor(prot) }).agentSetup, [], 'CLAUDE.md through sub/.. into Documents was counted');
+  assert.deepEqual(projectfind.placeOf(e + path.sep + 'sub' + path.sep + '..', prot), { protected: true });
+  assert.deepEqual(asked.filter((a) => a.startsWith('/net') || a.startsWith(path.join(home, 'Documents'))), [], 'another computer or Documents was touched');
+  // CONTROL: a .. after a plain folder still resolves where the OS would.
+  fs.mkdirSync(path.join(d, 'plain'));
+  assert.deepEqual(projectfolder.resolveWalk([d, 'plain', '..', 'plain'].join(path.sep), null), { kind: null, real: path.join(d, 'plain') });
+});
+
+test('kosmos#9771 review 6: a loop of links is neither another computer nor followed', { skip: process.platform === 'win32' && 'a link needs admin on Windows' }, () => {
+  const d = scratch('loop');
+  fs.symlinkSync(path.join(d, 'b'), path.join(d, 'a'));
+  fs.symlinkSync(path.join(d, 'a'), path.join(d, 'b'));
+  assert.equal(projectfolder.resolveWalk(path.join(d, 'a'), null).kind, 'loop');
+  assert.equal(projectfolder.leadsOffMachine(path.join(d, 'a')), false, 'a loop was called another computer');
+  assert.equal(projectfolder.walkLink(path.join(d, 'a'), null), 'stop', 'a loop was not refused');
+});
+
+test('kosmos#9771 review 6: the create note says a git folder on another computer is there', () => {
+  const note = projectfind.createNote({ detected: { git: { remote: null, repo: null, notRead: true, offMachine: true }, packageManagers: [], agentSetup: [] } });
+  assert.match(note, /git, on another computer/);
 });
