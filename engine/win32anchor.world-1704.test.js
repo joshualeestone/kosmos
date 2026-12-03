@@ -236,7 +236,7 @@ test('#9764 a folder name beside the shim that cannot be read STOPS the agent ra
 });
 
 test('#9764 review 2: folder names beside the shim that are not a full path, or not JSON, STOP the agent', () => {
-  for (const body of ['C:\\x', JSON.stringify({ AGENT_WORKFORCE_WORKERS: 'rel/w' }), JSON.stringify(['/x'])]) {
+  for (const body of ['C:\\x', JSON.stringify({ AGENT_WORKFORCE_WORKERS: 'rel/w' }), JSON.stringify(['/x']), 'null', '']) {
     const boot = standInEngine();
     fs.writeFileSync(nodePath.join(nodePath.dirname(boot), anchor.ROOTS_NAME), body, 'utf8');
     const out = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-'],
@@ -244,6 +244,12 @@ test('#9764 review 2: folder names beside the shim that are not a full path, or 
     assert.notEqual(out.status, 0, body);
     assert.equal(out.stdout, '', 'the supervisor loaded on ' + body);
   }
+});
+
+test('#9764 review 3: the Windows full-path rule the shim emits is the one the board uses, and it names a drive or a share', () => {
+  assert.ok(anchor.BOOT_JS.includes(anchor.WIN_FULL_PATH.toString()), 'the shim does not emit the shared rule');
+  for (const ok of ['C:\\x', 'C:/x', 'D:\\.', '\\\\srv\\s']) assert.equal(anchor.WIN_FULL_PATH.test(ok), true, ok);
+  for (const bad of ['\\data', 'D:foo', 'rel\\x', '\\\\', '/x']) assert.equal(anchor.WIN_FULL_PATH.test(bad), false, bad);
 });
 
 test('#9764 a relative argument eight STOPS, loudly and non-zero', () => {

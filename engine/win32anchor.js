@@ -96,6 +96,10 @@ const ROOTS_NAME = 'sandbox-roots.json';
 /* The roots a sandbox moves (engine/sandbox.js) that an agent's own processes read. AGENT_WORKFORCE_LAUNCH is the
    board's alone (where it registers tasks), so it is not carried. */
 const ROOTS_KEYS = Object.freeze(['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS']);
+/* kosmos#9764: a Windows full path that names its drive (`C:\x`, `C:/x`) or a share (`\\srv\s`). A bare `\data`
+   would resolve against whatever drive the task starts on. ONE pattern, emitted into BOOT_JS and used by
+   win32job.lineDataRoot, so the board and the shim cannot disagree and a Mac can test the Windows arm. */
+const WIN_FULL_PATH = /^([A-Za-z]:[\\/]|\\\\[^\\])/;
 /* The Windows updater's two records (engine/win32apply.js), kept beside the pointer they
    change. Here, with the other anchor names, so the updater that writes them and the board's
    logon shim that reads the journal (win32board.BOOT_JS) spell them one way. */
@@ -215,12 +219,12 @@ const BOOT_JS = [
   '   under it). Absent on a real install\'s line. */',
   '/* A full path only; on Windows also one that names its drive (or a share), since',
   '   a bare \\\\data would resolve against whatever drive the task starts on. */',
-  "const full = (v) => typeof v === 'string' && path.isAbsolute(v) && (process.platform !== 'win32' || /^([A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\])/.test(v));",
+  "const full = (v) => typeof v === 'string' && path.isAbsolute(v) && (process.platform !== 'win32' || " + WIN_FULL_PATH.toString() + ".test(v));",
   "const stop = (why) => { process.stderr.write('kosmos: ' + why + '\\n'); process.exit(3); };",
-  "let roots = null;   // null: no file beside this shim (the product's anchor)",
-  "try { roots = JSON.parse(fs.readFileSync(path.join(__dirname, " + JSON.stringify(ROOTS_NAME) + "), 'utf8')); }",
-  "catch (e) { if (!(e && e.code === 'ENOENT')) stop('this agent belongs to a Kosmos with its own folders, and their names beside ' + __dirname + ' could not be read'); }",
-  "if (roots !== null && (typeof roots !== 'object' || Array.isArray(roots))) stop('the folder names beside ' + __dirname + ' are not readable');",
+  "let roots = null, hasRoots = false;   // no file beside this shim: the product's anchor",
+  "try { const raw = fs.readFileSync(path.join(__dirname, " + JSON.stringify(ROOTS_NAME) + "), 'utf8'); hasRoots = true; roots = JSON.parse(raw); }",
+  "catch (e) { if (hasRoots || !(e && e.code === 'ENOENT')) stop('this agent belongs to a Kosmos with its own folders, and their names beside ' + __dirname + ' could not be read'); }",
+  "if (hasRoots && (!roots || typeof roots !== 'object' || Array.isArray(roots))) stop('the folder names beside ' + __dirname + ' are not readable');",
   "for (const k of " + JSON.stringify(ROOTS_KEYS) + ") {",
   "  const v = roots ? roots[k] : undefined;",
   "  if (v === undefined) continue;",
@@ -436,7 +440,7 @@ function readPointer(platform, home, env) {
 }
 
 module.exports = {
-  APP, NODE_NAME, POINTER_NAME, BOOT_NAME, ROOTS_NAME, ROOTS_KEYS /* kosmos#9764 */, BOOT_JS, STAGED_INFIX, RETIRED_INFIX,
+  APP, NODE_NAME, POINTER_NAME, BOOT_NAME, ROOTS_NAME, ROOTS_KEYS, WIN_FULL_PATH /* kosmos#9764 */, BOOT_JS, STAGED_INFIX, RETIRED_INFIX,
   RETIRED_SWEEP_MIN_AGE_MS, UPDATE_JOURNAL_NAME, UPDATE_HELD_NAME, UPDATE_STATUS_NAME, UPDATE_WORK_DIRNAME, bundleIsInUpdateWork,
   anchorDir, ensureAnchored, readPointer, interpreterSizeDiffers,
 };

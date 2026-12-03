@@ -60,10 +60,10 @@ test('#9764 the default grace is long enough for a create to finish', () => {
 test('#9764 existsForPrune: only a removed agent, or one with no profile AND no folder under a visible root, is gone', () => {
   const enoent = () => Object.assign(new Error('no'), { code: 'ENOENT' });
   const dir = { isDirectory: () => true };
-  const there = { '/w': dir, '/w/ava': dir, '/p/con.json': dir, '/w/cut': dir };
+  const there = { '/w': dir, '/p': dir, '/w/ava': dir, '/p/con.json': dir, '/w/cut': dir };
   const statted = [];
   const stat = (p) => { statted.push(p); if (there[p]) return there[p]; throw enoent(); };
-  const deps = { root: () => '/w', defaultDirFor: (n) => '/w/' + n, profileAt: (n) => '/p/' + n + '.json', isRemoved: (n) => n === 'cut', stat };
+  const deps = { root: () => '/w', profilesDir: () => '/p', defaultDirFor: (n) => '/w/' + n, profileAt: (n) => '/p/' + n + '.json', isRemoved: (n) => n === 'cut', stat };
   const exists = win32sessions.existsForPrune(deps);
   assert.equal(exists('ava'), true, 'a folder of its own');
   assert.equal(exists('zz9750a'), false, 'no profile and no folder is gone');
@@ -76,6 +76,11 @@ test('#9764 existsForPrune: only a removed agent, or one with no profile AND no 
   // The workers root cannot be seen (an offline drive): throws, which pruneMissing keeps.
   const blind = win32sessions.existsForPrune(Object.assign({}, deps, { stat: () => { throw enoent(); } }));
   assert.throws(() => blind('ava'));
+  // Review 3: the profiles folder itself missing (a store moved or offline) is not "no profile".
+  const noProfiles = win32sessions.existsForPrune(Object.assign({}, deps, { stat: (p) => { if (p === '/w') return dir; throw enoent(); } }));
+  assert.throws(() => noProfiles('zz9750a'));
+  // Review 3: a name that could build a path of its own is not judged.
+  for (const bad of ['', '..', 'a/b', 'a\\b']) assert.throws(() => exists(bad), 'judged ' + JSON.stringify(bad));
   // A refused read of the profile is not "no profile".
   const refused = win32sessions.existsForPrune(Object.assign({}, deps, { stat: (p) => { if (p === '/w') return dir; throw Object.assign(new Error('no'), { code: 'EACCES' }); } }));
   assert.throws(() => refused('ava'));

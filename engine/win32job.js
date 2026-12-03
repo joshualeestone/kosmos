@@ -317,8 +317,8 @@ function taskExec(spec) {
 /* kosmos#9764: the data root a task must carry so its supervisor uses this board's store: the board's own
    AGENT_WORKFORCE_DATA from before any world (a world's is taken back out, as every world shares the install's
    anchor, #1704), and only where this process could reach Task Scheduler (the same predicate as the sandbox guard,
-   guardBoot), so the test files that set their own AGENT_WORKFORCE_DATA keep the lines they pin. Production never
-   sets it, so a real install's line is unchanged. A test of this turns it on with setSandboxGuard(true). Only a
+   guardBoot), so the test files that set their own AGENT_WORKFORCE_DATA keep the lines they pin. A real install sets
+   none, so its line is unchanged; a board started with its own AGENT_WORKFORCE_DATA now hands it to its agents too. A test of this turns it on with setSandboxGuard(true). Only a
    full path: a relative one would resolve against wherever the task happens to start. */
 /* kosmos#9764 review 1: a data root as it can sit inside the line's double quotes, or null. A trailing backslash would
    escape the closing quote (`"C:\d\"` reads as `C:\d"`), so trailing separators go, and a bare drive root keeps
@@ -328,7 +328,7 @@ function lineDataRoot(v) {
   let at = v.replace(/[\\/]+$/, '');
   if (/^[A-Za-z]:$/.test(at)) at += '\\.';
   // A drive and its separator, or a share: a bare `\\data` would resolve against the task's own start drive (review 2).
-  return /^([A-Za-z]:[\\/]|\\\\[^\\])/.test(at) ? at : null;
+  return win32anchor.WIN_FULL_PATH.test(at) ? at : null;
 }
 function sandboxDataRoot() {
   if (!sandboxGuardForced && (runFn || !schtasksMayRunInThisProcess())) return null;
