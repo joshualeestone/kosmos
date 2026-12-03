@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
+const { PHONE, phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const REPO = path.resolve(__dirname, '..', '..');
 /* #5325: every folder this check makes is removed when it exits. */
@@ -91,7 +91,7 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
   const errs = [];
   try {
     for (const [size, viewport] of [['800-tall window', { width: 1280, height: 800 }], ['phone', { width: 390, height: 700 }]]) {
-      const p = await b.newPage({ viewport });
+      const p = await b.newPage({ viewport, ...(viewport.width <= 640 ? PHONE : {}) });   // kosmos#9783: the 'phone' pass is a phone (touch)
       p.on('pageerror', (e) => errs.push(String(e)));
       await p.route('**/api/first-run', (r) => r.fulfill({ json: { done: true } }));   // past the guided setup, which this does not walk
 

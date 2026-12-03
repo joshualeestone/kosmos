@@ -320,7 +320,8 @@ function chk(ok, label, extra) {
       const tag = `[${theme} ${width}]`;
       /* #4771: at 390 the seventh tile adds a row, and even an empty list then runs past a 1000px window, where the
          bleed arm below cannot measure. A taller window keeps it measuring (the 390x844 phone run is separate). */
-      // NARROW_MOUSE (kosmos#9783): no touch on purpose, the mouse pass; the touch phone is the separate arm near the top of this file.
+      // NARROW_MOUSE (kosmos#9783): no touch on purpose. The file keeps its 390x844 touch phone as a separate arm near the top (tap and
+      // field sizes); this loop's 390 pass checks tile wrap, pair wrap and bleed in a narrow mouse window.
       const page = await browser.newPage({ viewport: { width, height: width < 500 ? 1200 : 1000 }, colorScheme: theme });
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));

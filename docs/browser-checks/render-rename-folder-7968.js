@@ -131,8 +131,7 @@ const PORT = freePort();
     await p.reload({ waitUntil: 'networkidle' });
     await pastFirstRun(p);
     await openSettings('Saved Start');
-    await phoneAt(p, { width: 390, height: 700 });   // kosmos#9783: a phone (narrow AND touch); the page closes with touch on
-    // a phone: the offer is furthest from Save here
+    await phoneAt(p, { width: 390, height: 700 });   // a phone: the offer is furthest from Save here (kosmos#9783: narrow AND touch; the page closes with touch on)
     await p.fill('#pjs-name', 'Saved Other');
     await p.focus('#pjs-save');
     await p.keyboard.press('Enter');   // by the key, so the next press is the second press of it

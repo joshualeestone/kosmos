@@ -270,7 +270,8 @@ function readUsage(page) {
     ok(narrow.barHidden === true, 'at 390 wide the share bar column gives way to the name');
     ok(narrow.mutedWhole === true, 'at 390 wide the non-agent row label still reads in full');
     ok(narrow.nameShare >= 0.35, `at 390 wide the name cell takes at least a third of the row (got ${Math.round(narrow.nameShare * 100)}%)`);
-    // #2617: a wide section puts the model table beside the donut at half width.
+    // #2617: a wide section puts the model table beside the donut at half width. (kosmos#9783: still on the 390 touch phone,
+    // as it was at 390 before; the rule keys on the table's own width.)
     // The narrow rule keys on each table's own width, so it must fire there too.
     const sideBySide = await p.evaluate(() => {
       const sec = document.getElementById('s-sec-usage');

@@ -732,6 +732,7 @@ function tapProbe4663(skip) {
        still WIDE (control: the cap is doing real work, not passing on a short message that never
        reached the column). The wide-width look is covered by the 640/760/1400 fixtures above, which
        the far gutter leaves unchanged because 78ch binds first there. */
+    // NARROW_MOUSE (kosmos#9783): no touch on purpose, a deliberately narrow host window for the far-gutter fixture.
     const narrowPage = await browser.newPage({ viewport: { width: 420, height: 900 }, colorScheme: 'light' });
     try {
       await narrowPage.addInitScript(() => {

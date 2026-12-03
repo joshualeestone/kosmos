@@ -170,16 +170,15 @@ const resetSpoken = (page) => page.evaluate(() => { window.__spoken = []; });
     chk(c21.drawn && c21.dy <= 6 && c21.gap >= 0 && c21.gap <= 24, 'C21 the direct conversation\'s toggle renders on its search\'s line, just before it', JSON.stringify(c21));
     // kosmos#9608 2b: a phone is narrow AND touch, so C21b (a 375 px phone) turns touch on for this arm; this is what
     // Playwright's hasTouch does in Chromium. A 375 px window with a mouse keeps the rail, where the toggle may wrap.
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
-    await page.setViewportSize({ width: 375, height: 800 });
+    // kosmos#9783: phoneAt narrows first, then turns touch on (touch at 1200 wide would be a tablet for a moment).
+    const c21bTouchOff = await phoneAt(page, { width: 375, height: 800 });
     const c21b = await page.evaluate(() => {
       const b = document.getElementById('d-conv').getBoundingClientRect();
       const s = document.getElementById('d-talk-search-wrap').getBoundingClientRect();
       return { coarse: matchMedia('(pointer: coarse)').matches, drawn: b.width > 0 && s.width > 0, dy: Math.round(Math.abs((b.top + b.height / 2) - (s.top + s.height / 2))),
         before: b.right <= s.left + 1, inside: s.right <= document.documentElement.clientWidth + 1 };
     });
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await c21bTouchOff();
     await page.setViewportSize({ width: 1200, height: 800 });
     chk(c21b.coarse, 'C21b the 375px arm is a touch phone (the pointer is coarse)', JSON.stringify(c21b));
     chk(c21b.drawn && c21b.dy <= 6 && c21b.before && c21b.inside, 'C21b at 375px the direct conversation\'s toggle still sits on its search\'s line', JSON.stringify(c21b));
