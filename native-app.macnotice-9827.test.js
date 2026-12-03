@@ -82,8 +82,8 @@ test('#9827: the Guide is left out, as in the Messages tally; an agent seen for 
 
 /* macNoticeTell with a stand-in for the app's handler: what the page actually sends. */
 /* A stand-in document whose Talk section is laid out (rects) or not, and a tab. */
-const docWith = (laidOut) => ({ getElementById: (id) => (id === 'd-sec-talk' ? { hidden: false, getClientRects: () => (laidOut ? [{}] : []) }
-  : id === 'panel-detail' ? { hidden: false } : null) });
+const docWith = (laidOut, panelHidden = false) => ({ getElementById: (id) => (id === 'd-sec-talk' ? { hidden: false, getClientRects: () => (laidOut ? [{}] : []) }
+  : id === 'panel-detail' ? { hidden: panelHidden } : null) });
 /* The tab openDetail itself writes, read from the page, so the fixture cannot agree with a wrong guess in the code. */
 const OPEN_TAB = (() => {
   const body = page.liftAll(SCRIPT, ['openDetail']);
@@ -93,12 +93,12 @@ const OPEN_TAB = (() => {
 })();
 const TELL_FNS = ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen', 'macNoticeRings'];
 const TELL_ARGS = ['window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', 'soundMasterOn', 'soundIsQuietedByDnd'];
-function tellWith(current, seen, agents, { tab = OPEN_TAB, laidOut = true, sound = true, dnd = false } = {}) {
+function tellWith(current, seen, agents, { tab = OPEN_TAB, laidOut = true, panelHidden = false, sound = true, dnd = false } = {}) {
   const sent = [];
   const window = { webkit: { messageHandlers: { kosmosNotify: { postMessage: (m) => sent.push(m) } } } };
   const fn = new Function(...TELL_ARGS, page.liftAll(SCRIPT, TELL_FNS) + '\nreturn macNoticeTell;');
   const state = { seen };
-  fn(window, current, state, tab, docWith(laidOut), () => sound, () => dnd)(agents);
+  fn(window, current, state, tab, docWith(laidOut, panelHidden), () => sound, () => dnd)(agents);
   return { sent, state };
 }
 
@@ -126,6 +126,7 @@ test('#9827: open means the conversation is ON SCREEN, not merely the last agent
   assert.deepEqual(openOf({ tab: 'agents', laidOut: true }), [false], 'back on the agents list, CURRENT still set: not on screen');
   assert.deepEqual(openOf({ tab: 'projects', laidOut: true }), [false], 'on another tab, CURRENT still set: not on screen');
   assert.deepEqual(openOf({ tab: OPEN_TAB, laidOut: false }), [false], 'the Talk section not laid out: not on screen');
+  assert.deepEqual(openOf({ tab: OPEN_TAB, panelHidden: true }), [false], 'the agent panel hidden: not on screen');
   assert.deepEqual(tellWith(mara, seen(), cards(0, 1)).sent.map((m) => m.open), [false], 'another agent open: not this one');
 });
 
@@ -288,4 +289,22 @@ test('#9827: after a Don\'t Allow, Settings says macOS is not showing them, and 
   assert.equal(els['mn-refused'].hidden, true, 'switched off here: nothing to explain');
   fire({ on: true, refused: 'yes' });
   assert.equal(els['mn-refused'].hidden, true, 'only a real true');
+});
+
+test('#9827: the person\'s own click or key press drops a held click, so it never pulls them away later', () => {
+  const at = SCRIPT.indexOf('const drop = () => { try { MAC_NOTICE.pendingOpen = null; }');
+  assert.ok(at > 0, 'the drop is there');
+  const block = SCRIPT.slice(SCRIPT.lastIndexOf('if (typeof document', at), SCRIPT.indexOf('function macNoticeOpenPending()', at));
+  const listeners = {};
+  const state = { pendingOpen: { session: bo.sessionName, at: 1 } };
+  new Function('document', 'MAC_NOTICE', block)({ addEventListener: (n, f, capture) => { listeners[n] = [f, capture]; } }, state);
+  assert.deepEqual(Object.keys(listeners).sort(), ['keydown', 'pointerdown']);
+  assert.ok(listeners.pointerdown[1] === true, 'capture, so a handler that stops the event cannot keep it held');
+  listeners.pointerdown[0]();
+  assert.equal(state.pendingOpen, null);
+  state.pendingOpen = { session: bo.sessionName, at: 1 };
+  listeners.keydown[0]();
+  assert.equal(state.pendingOpen, null);
+  // CONTROL: no navigation clears it; only openDetail by the held click itself does (kosmosOpenFromNotice).
+  assert.doesNotMatch(page.lift(SCRIPT, 'showTab'), /pendingOpen/);
 });
