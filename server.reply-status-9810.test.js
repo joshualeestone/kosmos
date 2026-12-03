@@ -130,3 +130,15 @@ test('round 3: "after their last message" only when there is one', async () => {
   assert.match(r.text, /^Sent: your last reply reached their conversation at \S+ \([^)]*\)\. /);
   assert.doesNotMatch(r.text, /after their last message/);
 });
+
+test('round 5: while paused, Kosmos\'s own notice in the agent\'s name is not "your reply"', async () => {
+  const store = require('./engine/store');
+  chat.appendMessage(chat.DIRECT, 'iv', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('iv', 'a', at(10));
+  chat.appendMessage(chat.DIRECT, 'iv', { text: 'where is it?', at: at(20), delivery: placed });
+  keepAgentReply('iv', 'Kosmos: your daily limit is reached', at(30), { kosmos: true });
+  store.writeProfile('iv', { kind: 'swarm', swarm: { active: false, pausedAt: at(25) } });
+  assert.equal(require('./engine/swarm').pauseOf(store.readProfile('iv')).paused, true, 'fixture: paused');
+  assert.equal(chat.dmOwes(chat.readThread(chat.DIRECT, 'iv').messages, 'iv', { paused: true, pausedSince: at(25) }).state, 'clear', 'CONTROL: dmOwes alone counts the standing notice as sent');
+  assert.match((await status('iv')).text, /^Not sent: the person's message of /);
+});

@@ -3388,9 +3388,13 @@ _reply_status() {
   fi
   _code="${_body##*$'\n'}"
   _body="${_body%$'\n'*}"
-  printf '%s' "$_body"
   case "$_code" in
-    4??|5??) token_refused_hint "$_tok" "$_body"; exit 1 ;;
+    4??|5??) printf '%s' "$_body"; token_refused_hint "$_tok" "$_body"; exit 1 ;;
+  esac
+  # Review round 5: a board older than --status ignores it and answers with the inbox; say so rather than print that.
+  case "$_body" in
+    'Sent: '*|'Not sent: '*|'You have not replied '*) printf '%s' "$_body" ;;
+    *) say "This Kosmos is older than kosmos reply --status, so it showed your messages instead. To see whether a reply reached them, read the newest lines: kosmos inbox --unanswered lists what you have not answered."; exit 1 ;;
   esac
   exit 0
 }

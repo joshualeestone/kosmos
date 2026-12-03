@@ -104,3 +104,21 @@ test('kosmos#9810: a refused status exits 1 on both CLIs', () => withStubBoard(a
   const w = await runWin(['reply', '--status'], 403, 'this board only shows an agent its messages with its own agent token\n');
   assert.equal(w.code, 1);
 }, { status: 403, text: 'this board only shows an agent its messages with its own agent token\n' }));
+
+test('kosmos#9810 round 5: an older board answers --status with the inbox; both CLIs say so and exit 1', () => withStubBoard(async (port) => {
+  if (!SKIP_POSIX_SHELL) {
+    const out = await runCli(['reply', '--status'], envFor(port));
+    assert.equal(out.code, 1, out.stdout + out.stderr);
+    assert.match(out.stdout + out.stderr, /This Kosmos is older than kosmos reply --status/);
+    assert.doesNotMatch(out.stdout, /the person: Please check/, 'the inbox is not printed as if it were the status');
+  }
+  const w = await runWin(['reply', '--status'], 200, '2026-09-30 21:00:20Z the person: Please check the invoice\n');
+  assert.equal(w.code, 1);
+  assert.match(w.err, /This Kosmos is older than kosmos reply --status/);
+}, { status: 200, text: '2026-09-30 21:00:20Z the person: Please check the invoice\n' }));
+
+test('kosmos#9810 round 5: a bare reply names --status on Windows as on the Mac', async () => {
+  const w = await runWin(['reply']);
+  assert.equal(w.code, 2);
+  assert.ok(w.err.includes(win.USAGE_REPLY_STATUS), w.err);
+});

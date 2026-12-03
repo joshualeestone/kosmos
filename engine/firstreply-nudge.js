@@ -319,8 +319,20 @@ function laterOwed(thread, pause, agent) {
   const d = personOwes(thread.messages, agent, pause);
   if (d.state === 'unknown') return { state: 'unknown', heardAt: null, because: d.because };
   if (d.state !== 'owes') return { state: 'clear', heardAt: null, because: 'nothing from the person is newer than its last reply' };
-  if (!d.lastSentAt) return { state: 'clear', heardAt: null, because: 'it has never answered; the first-contact reminder covers that' };
-  const after = Date.parse(d.lastSentAt);
+  /* Round 5: an agent that has never replied is reminded of its FIRST message by the first-contact reminder (once a board
+     run); the messages after that first one are this reminder's, so an agent that never manages to reply is not left
+     with one reminder in all. */
+  let after;
+  if (d.lastSentAt) after = Date.parse(d.lastSentAt);
+  else {
+    const firstAt = thread.messages
+      .filter((m) => m && typeof m === 'object' && (m.from === undefined || m.from === null) && m.automatic !== true
+        && m.kind !== 'kosmos' && m.kind !== 'question' && !(typeof m.wire === 'string' && m.wire)
+        && m.delivery && m.delivery.state === chat.DELIVERY.PLACED && typeof m.at === 'string' && Number.isFinite(Date.parse(m.at)))
+      .map((m) => Date.parse(m.at)).sort((x, y) => x - y)[0];
+    if (!Number.isFinite(firstAt)) return { state: 'clear', heardAt: null, because: 'nothing from the person to remind of' };
+    after = firstAt;   // the first message itself is the first-contact reminder's
+  }
   const t = (m) => Date.parse(m.at);
   const waiting = thread.messages
     .map((m, i) => ({ m, i }))
@@ -455,7 +467,7 @@ function sweepLater(o) {
       if (card.state !== 'idle' || require('./status').stateIsRemembered(card)) continue;
       // One read for this and the Prompter's nudge (owedNow): paused, a declared reply channel (kosmos#5805, it answers
       // elsewhere, out of Kosmos's sight) or an unknown one give null, and nothing is said.
-      const lo = owedNow(session, { env: o.env || {}, paused: pauseFor, replyChannel: channelFor, thread: read });
+      const lo = owedNow(session, { env: o.env || process.env, paused: pauseFor, replyChannel: channelFor, thread: read });
       if (!lo || lo.state !== 'owes') { if (lo && lo.state === 'clear' && book.delete(session)) changed = true; continue; }
       const { due, entry, key } = laterGate(book, session, lo, now);
       if (!due) continue;

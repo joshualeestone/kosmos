@@ -21162,7 +21162,8 @@ const server = http.createServer(async (req, res) => {
         // says Sent: on purpose, since the agent is never told to answer a line the person did not write.
         let pz = null;
         try { pz = require('./engine/swarm').pauseOf(store.readProfile(me)); } catch { pz = null; }
-        const owes = firstreplyNudge.personOwes(thread && Array.isArray(thread.messages) ? thread.messages : null, me, pz);
+        // Round 5: Kosmos's own notice written in the agent's name (a daily limit, kosmos: true) is never "your reply".
+        const owes = firstreplyNudge.personOwes(thread && Array.isArray(thread.messages) ? thread.messages.filter((m) => !(m && m.kosmos === true)) : null, me, pz);
         if (owes.state === 'unknown') { fail(503, 'we cannot read your conversation with the person on this computer right now'); return; }
         // Review round 1: an unreadable dm-seen is UNKNOWN, never "not opened" (chat.js's own rule for that file).
         let openedAt = null; let seenKnown = false;
