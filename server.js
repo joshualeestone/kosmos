@@ -21179,7 +21179,7 @@ const server = http.createServer(async (req, res) => {
             + (owes.lastSentAt ? ' Your last reply was ' + owes.lastSentAt + ' (' + ago(owes.lastSentAt) + ').' : ' You have not replied to them yet.')
             + ' An answer written in your session does not send it: run kosmos reply "<your answer>". To read what is waiting: kosmos inbox --unanswered.';
         } else if (state === 'sent') {
-          t = 'Sent: your last reply reached their conversation at ' + owes.lastSentAt + ' (' + ago(owes.lastSentAt) + ')' + (owes.lastHeardAt ? ', after their last message.' : '.')
+          t = 'Sent: your last reply reached their conversation at ' + owes.lastSentAt + ' (' + ago(owes.lastSentAt) + ')' + (owes.lastHeardAt ? ', after their last message that reached you.' : '.')
             + (!seenKnown ? ' Kosmos cannot tell right now whether they opened the conversation since.'
               : opened ? ' They opened the conversation after it, at ' + openedAt + '.' : ' They have not opened the conversation since, as far as Kosmos can tell.');
         } else {

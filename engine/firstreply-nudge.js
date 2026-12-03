@@ -233,6 +233,10 @@ function sweepOnce(o) {
       try { fc = firstContact(read(session), pz); } catch { fc = null; }
       const p = plan(card, fc, entry, now);
       if (p.act !== 'nudge') continue;
+      /* kosmos#9810 round 7: this book is in memory, the later reminder's is kept, so after a board restart a reminder
+         already sent about these messages by the later one is not followed by this "one-time" one. */
+      const lb = o.laterBook instanceof Map ? o.laterBook.get(session) : null;
+      if (lb && Number.isFinite(lb.lastAt)) { book.set(session, { ...(entry || {}), nudgedAt: lb.lastAt, tries: 0 }); continue; }
       /* kosmos#5805 part 2: an agent that declared where it answers the person (kosmos reply-channel) may have answered
          there, out of Kosmos's sight, so "nothing has reached them yet" would be a guess. It is never nudged. Read only
          once a nudge is due, so a sweep does not read every profile. Only the channel last logged is booked (never a
@@ -266,7 +270,9 @@ function sweepOnce(o) {
       if (mayHaveReached && o.laterBook instanceof Map) {
         try {
           const lo = laterOwed(read(session), pz, session);
-          if (lo && lo.state === 'owes') { laterSpend(o.laterBook, session, lo, now); if (typeof o.persist === 'function') o.persist(); }
+          // Round 7: never for weeks-old messages, which the later reminder would then put back on its schedule.
+          const g = lo && lo.state === 'owes' ? laterGate(o.laterBook, session, lo, now) : null;
+          if (g && (g.entry || now - Date.parse(g.key) <= LATER_STALE_MS)) { laterSpend(o.laterBook, session, lo, now); if (typeof o.persist === 'function') o.persist(); }
         } catch { /* best-effort */ }
       }
       const because = (!mayHaveReached && tries >= MAX_TRIES) ? p.because + '; nothing reached the pane in ' + tries + ' tries, so this session is left alone' : p.because;
@@ -353,7 +359,7 @@ function laterOwed(thread, pause, agent) {
   if (!waiting.length) return { state: 'clear', heardAt: null, because: 'only lines Kosmos sent automatically are newer than its last reply' };
   const first = waiting[0];
   return { state: 'owes', heardAt: first.at, keyAt: waiting[waiting.length - 1].at, words: require('./agentnudge').plainWords(first.text, LATER_WORDS_CAP),
-    count: waiting.length, because: null };
+    count: waiting.length, because: null, ...(d.lastSentAt ? {} : { neverReplied: true }) };
 }
 
 /* The one "does this agent owe a reply we may remind it of" read, for both the later reminder and the Prompter's nudge
@@ -483,10 +489,11 @@ function sweepLater(o) {
       /* Round 6: while the first-contact reminder is still to come for this agent, it goes first (its delivery spends this
          slot), so the two are never typed for the same messages in one tick. */
       const fb = o.book instanceof Map ? o.book.get(session) : null;
-      if (!nudged(fb) && !spent(fb)) {
+      {
         let fc = null;
         try { fc = firstContact(read(session), null); } catch { fc = null; }
-        if (fc && fc.state === 'owes') continue;
+        const fp = plan(card, fc, fb, now).act;   // round 7: the first-contact sweep's own decision, so a case it never sends is not waited on
+        if (fp === 'nudge' || fp === 'wait') continue;
       }
       const display = card.name || session;
       let state = null; let held = false;

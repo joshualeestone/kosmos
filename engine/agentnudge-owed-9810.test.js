@@ -166,3 +166,15 @@ test('round 3: the nudge carries the owed line only when the reminder is due: no
     assert.match(c.calls[0].text, /[.)a-z]\. Also, the person you work for wrote/, 'CONTROL: due, and a sentence of its own');
   } finally { w.restore(); }
 });
+
+test('round 7: an agent that never replied gets no owed line in the nudge (the two reminders cover it)', () => {
+  const w = world([{ name: 'owesfive' }]);
+  try {
+    taskOn(w, w.key.owesfive, 'write the notes');
+    const now = Date.now() + INTERVAL + 1000;
+    const book = new Map();
+    const r = pass(w, { now, owed: () => ({ ...owedAt(now, 30), neverReplied: true }), laterBook: book });
+    assert.doesNotMatch(r.calls[0].text, /Also, /);
+    assert.equal(book.size, 0);
+  } finally { w.restore(); }
+});

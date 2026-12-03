@@ -229,3 +229,31 @@ test('round 6: the later reminder waits while the first-contact one is still to 
   assert.equal(nudge.sweepLater({ ...base, book: new Map() }).results.length, 0, 'first contact pending');
   assert.equal(nudge.sweepLater({ ...base, book: new Map([[s, { nudgedAt: NOW - 30 * MIN, tries: 1 }]]) }).results.length, 1, 'CONTROL: once it was sent');
 });
+
+test('round 7: a first-contact reminder about weeks-old messages spends no later slot (nothing old is put back on the schedule)', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  const rows = [person(at(21 * 24 * 60 * MIN), 'first'), person(at(20 * 24 * 60 * MIN), 'second')];
+  const laterBook = new Map(); const sent = [];
+  const deps = { allowed: () => true, env: {}, roster: () => roster, book: new Map(), laterBook, now: () => NOW, thread: () => ({ messages: rows }),
+    paused: () => null, replyChannel: () => null, DELIVERY, deliver: (x, text) => { sent.push(text); return { state: DELIVERY.PLACED }; } };
+  nudge.makeTick(deps)();
+  assert.equal(sent.length, 1, 'the one-time reminder still goes, as before');
+  assert.equal(laterBook.size, 0);
+  assert.equal(nudge.makeTick({ ...deps, now: () => NOW + 2 * 60 * MIN })().later.length, 0, 'and no later reminder follows');
+});
+
+test('round 7: after a restart, a later reminder already sent is not followed by the one-time first-contact one', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  const rows = [person(at(3 * 60 * MIN), 'first'), person(at(2 * 60 * MIN), 'second')];
+  const sent = [];
+  const laterBook = new Map([[s, { forAt: at(2 * 60 * MIN), count: 2, lastAt: NOW - 2 * MIN, tries: 0 }]]);
+  const book = new Map();   // the first-contact book is in memory: empty after a restart
+  const deps = { allowed: () => true, env: {}, roster: () => roster, book, laterBook, now: () => NOW, thread: () => ({ messages: rows }),
+    paused: () => null, replyChannel: () => null, DELIVERY, deliver: (x, text) => { sent.push(text); return { state: DELIVERY.PLACED }; } };
+  nudge.makeTick(deps)();
+  assert.equal(sent.length, 0, JSON.stringify(sent));
+  assert.ok(book.get(s) && book.get(s).nudgedAt === NOW - 2 * MIN, 'it counts as sent');
+  const sent2 = [];
+  nudge.makeTick({ ...deps, book: new Map(), laterBook: new Map(), deliver: (x, t) => { sent2.push(t); return { state: DELIVERY.PLACED }; } })();
+  assert.equal(sent2.length, 1, 'CONTROL: with no later reminder sent, the first-contact one goes');
+});
