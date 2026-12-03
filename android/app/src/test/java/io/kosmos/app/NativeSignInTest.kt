@@ -249,8 +249,20 @@ class NativeSignInTest {
         assertEquals(SignIn.refusal("The number needs the country code, like +12145551234."), out.error)
     }
 
-    @Test fun textEnrolWithoutAnAnswerSaysATextMayComeAnyway() {
-        assertEquals(NativeSignIn.Outcome(phoneStep, SignIn.textMayBeComing), NativeSignIn.afterTextEnrol(-1, null, phoneStep))
+    @Test fun textEnrolTimedOutSaysATextMayComeAnyway() {
+        assertEquals(NativeSignIn.Outcome(phoneStep, SignIn.textMayBeComing), NativeSignIn.afterTextEnrol(NativeSignIn.TIMED_OUT, null, phoneStep))
+    }
+
+    @Test fun textEnrolNeverSentSaysUnreachableNotMayCome() {
+        assertEquals(NativeSignIn.Outcome(phoneStep, NativeSignIn.unreachable), NativeSignIn.afterTextEnrol(-1, null, phoneStep))
+    }
+
+    @Test fun aTimeoutAnywhereElseIsNoAnswerNotARefusal() {
+        // -2 must never read as a refused code (a non-2xx status with no body).
+        assertEquals(NativeSignIn.Outcome(Screen.Code(email), NativeSignIn.unreachable), NativeSignIn.afterVerify(NativeSignIn.TIMED_OUT, null, email))
+        assertEquals(NativeSignIn.Outcome(Screen.Email, NativeSignIn.unreachable), NativeSignIn.afterStart(NativeSignIn.TIMED_OUT, null, email))
+        assertEquals(NativeSignIn.Outcome(second, NativeSignIn.unreachable), NativeSignIn.afterSecond(NativeSignIn.TIMED_OUT, null, second))
+        assertEquals(NativeSignIn.Outcome(Screen.Password, NativeSignIn.unreachable), NativeSignIn.afterReview(NativeSignIn.TIMED_OUT, null, email))
     }
 
     @Test fun wrongSetupCodeStaysWithTheRightLine() {

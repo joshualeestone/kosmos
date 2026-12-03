@@ -8,7 +8,7 @@ package io.kosmos.app.signin
  * case the web page used to take is said on the email step instead, in the iPhone's words.
  *
  * Inputs are the already-parsed answers (SignIn.answer / SignIn.allowRead / SignIn.enrolled), so this file never
- * touches the network. A status of -1 means the request never got an answer (no connection, a timeout); SignInHttp
+ * touches the network. A negative status means no answer came (-2: sent and not answered in time; -1: any other failure); SignInHttp
  * reports it that way.
  */
 object NativeSignIn {
@@ -70,6 +70,9 @@ object NativeSignIn {
      */
     data class Outcome(val screen: Screen, val error: String? = null, val company: String? = null)
 
+    /** SignInHttp's status for a request sent whose answer did not come in time (mirrored here, which is JVM-pure). */
+    const val TIMED_OUT = -2
+
     const val unreachable = "Kosmos+ could not be reached. Check your connection, then try again."
     const val couldNotSend = "Kosmos+ could not send a code just now. Try again in a minute."
     const val wrongCode = "That code is not right or has expired."
@@ -103,7 +106,7 @@ object NativeSignIn {
      * own sign-in is required, so no code is coming and its page opens now. [origin] is the coordinator's.
      */
     fun afterStart(status: Int, body: Map<String, Any?>?, email: String, origin: String = ""): Outcome {
-        if (status == -1) return Outcome(Screen.Email, unreachable)
+        if (status < 0) return Outcome(Screen.Email, unreachable)
         if (status !in 200..299) {
             return Outcome(Screen.Email, SignIn.refusal(body?.get("error")) ?: couldNotSend)
         }
@@ -131,7 +134,7 @@ object NativeSignIn {
      * A refused pass is not a code to retype: back to the email, with the sentence.
      */
     fun afterCompanyVerify(status: Int, body: Map<String, Any?>?, email: String, grant: String): Outcome {
-        if (status == -1) return Outcome(Screen.Email, unreachable)
+        if (status < 0) return Outcome(Screen.Email, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer == SignIn.Answer.NeedsTerms) {
             val named = (body?.get("terms_version") as? String)?.takeIf { it.isNotEmpty() } ?: termsVersion
@@ -145,7 +148,7 @@ object NativeSignIn {
      * again (the box unticked by the screen); the same one, or none, means this app cannot agree to what is current.
      */
     fun afterTermsVerify(status: Int, body: Map<String, Any?>?, at: Screen.CompanyTerms): Outcome {
-        if (status == -1) return Outcome(at, unreachable)
+        if (status < 0) return Outcome(at, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer == SignIn.Answer.NeedsTerms) {
             val named = (body?.get("terms_version") as? String)?.takeIf { it.isNotEmpty() }
@@ -166,7 +169,7 @@ object NativeSignIn {
      * the email step and says to use a code.
      */
     fun afterReview(status: Int, body: Map<String, Any?>?, email: String): Outcome {
-        if (status == -1) return Outcome(Screen.Password, unreachable)
+        if (status < 0) return Outcome(Screen.Password, unreachable)
         return when (val r = SignIn.reviewAnswer(status, body)) {
             SignIn.ReviewAnswer.Closed -> Outcome(Screen.Email, SignIn.reviewClosed)
             is SignIn.ReviewAnswer.Refused -> Outcome(Screen.Password, r.message)
@@ -176,7 +179,7 @@ object NativeSignIn {
 
     /** What setup-email said: the steps are on their way, or a refusal to show on the New to Kosmos? step. */
     fun afterSetupEmail(status: Int, body: Map<String, Any?>?, email: String): Outcome {
-        if (status == -1) return Outcome(Screen.NewHere(email), unreachable)
+        if (status < 0) return Outcome(Screen.NewHere(email), unreachable)
         if (status !in 200..299) return Outcome(Screen.NewHere(email), SignIn.refusal(body?.get("error")) ?: setupFailed)
         return Outcome(Screen.StepsSent(email))
     }
@@ -189,7 +192,7 @@ object NativeSignIn {
 
     /** What verify said, mapped to the next screen. */
     fun afterVerify(status: Int, body: Map<String, Any?>?, email: String): Outcome {
-        if (status == -1) return Outcome(Screen.Code(email), unreachable)
+        if (status < 0) return Outcome(Screen.Code(email), unreachable)
         return fromAnswer(SignIn.answer(status, body), email)
     }
 
@@ -198,7 +201,7 @@ object NativeSignIn {
      * is still good, never back to the email code (iOS verifySecond).
      */
     fun afterSecond(status: Int, body: Map<String, Any?>?, at: Screen.Second): Outcome {
-        if (status == -1) return Outcome(at, unreachable)
+        if (status < 0) return Outcome(at, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer is SignIn.Answer.Refused && !answer.proofRefused) return Outcome(at, answer.message ?: wrongSecond)
         return fromAnswer(answer, at.email)
@@ -206,7 +209,7 @@ object NativeSignIn {
 
     /** What "Set up an authenticator app" said (POST /v1/second/enrol, kind totp). */
     fun afterEnrol(status: Int, body: Map<String, Any?>?, at: Screen.Setup): Outcome {
-        if (status == -1) return Outcome(at, unreachable)
+        if (status < 0) return Outcome(at, unreachable)
         return when (val e = SignIn.enrolled(status, body)) {
             is SignIn.Enrolled.Totp -> Outcome(Screen.SetupConfirm(at.token, at.sms, e.otpauth, e.secret))
             // Not asked for: an authenticator was.
@@ -221,7 +224,9 @@ object NativeSignIn {
      * answers only once its text provider has), so it says so and offers "I got a code" (iOS textMayBeComing).
      */
     fun afterTextEnrol(status: Int, body: Map<String, Any?>?, at: Screen.SetupPhone): Outcome {
-        if (status == -1) return Outcome(at, SignIn.textMayBeComing)
+        // -2: sent, but no answer in time. -1 is any other failure (no connection first of all), so not "may come".
+        if (status == TIMED_OUT) return Outcome(at, SignIn.textMayBeComing)
+        if (status < 0) return Outcome(at, unreachable)
         return when (val e = SignIn.enrolled(status, body)) {
             is SignIn.Enrolled.Sms -> Outcome(Screen.SetupTextConfirm(at.token, e.sentTo))
             is SignIn.Enrolled.Totp -> Outcome(at, tryAgain)
@@ -234,7 +239,7 @@ object NativeSignIn {
      * already, only the code was wrong or late. A setup Kosmos+ says to start again goes back to the email.
      */
     fun afterConfirm(status: Int, body: Map<String, Any?>?, at: Screen, email: String): Outcome {
-        if (status == -1) return Outcome(at, unreachable)
+        if (status < 0) return Outcome(at, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer is SignIn.Answer.Refused && !answer.proofRefused) {
             if (SignIn.startsOver(answer.message)) return Outcome(Screen.Email, answer.message)

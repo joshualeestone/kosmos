@@ -24,7 +24,10 @@ class SignInHttp(
     private val deviceName: String,
     private val key: () -> SignIn.DeviceKey,
 ) {
-    /** An answer from the coordinator. [status] is -1 when no answer came (the request failed or timed out). */
+    /**
+     * An answer from the coordinator. [status] is -1 when no answer came, and [TIMED_OUT] (-2) when the request was
+     * sent but the answer did not come in time (a text enrol may have gone through all the same).
+     */
     data class Reply(val status: Int, val body: Map<String, Any?>?)
 
     fun start(email: String): Reply = guarded {
@@ -72,6 +75,8 @@ class SignInHttp(
     // A key that cannot be made, or any I/O failure, is "no answer", never a crash on the sign-in screen.
     private inline fun guarded(block: () -> Reply): Reply = try {
         block()
+    } catch (_: java.net.SocketTimeoutException) {
+        Reply(TIMED_OUT, null)
     } catch (_: Exception) {
         Reply(-1, null)
     }
@@ -110,13 +115,14 @@ class SignInHttp(
         }
     }
 
-    private companion object {
-        const val TIMEOUT_MS = 15_000
+    companion object {
+        const val TIMED_OUT = NativeSignIn.TIMED_OUT
+        private const val TIMEOUT_MS = 15_000
 
-        fun toMap(obj: JSONObject): Map<String, Any?> =
+        private fun toMap(obj: JSONObject): Map<String, Any?> =
             obj.keys().asSequence().associateWith { unwrap(obj.get(it)) }
 
-        fun unwrap(value: Any?): Any? = when (value) {
+        private fun unwrap(value: Any?): Any? = when (value) {
             null, JSONObject.NULL -> null
             is JSONObject -> toMap(value)
             is JSONArray -> (0 until value.length()).map { unwrap(value.get(it)) }
