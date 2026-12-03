@@ -146,7 +146,8 @@ async function open(browser, BASE, answer, listExtra) {
       await page.close();
     }
     // kosmos#9731: Remove everywhere, offered only when the list says this Kosmos+ takes it.
-    for (const [key, extra] of [['everywhere', { removes_everywhere: true }], ['unasked', { removes_everywhere: true }], ['no-everywhere', {}]]) {
+    for (const [key, extra] of [['everywhere', { removes_everywhere: true }], ['unasked', { removes_everywhere: true }], ['no-everywhere', {}],
+      ['computer-row', { removes_everywhere: true, allowed: [{ device_id: 'computer:' + 'a'.repeat(32), name: 'Studio Mac', allowed_at: now() - 86400, last_seen: now() - 600 }] }]]) {
       const answer = { ok: true, removed: true, device_id: 'd-mac', local_cutoff: true, signed_out: true, ...(key === 'everywhere' ? { everywhere_asked: true } : {}) };
       const { page, errs } = await open(browser, BASE, answer, extra);
       const bodies = [];
@@ -195,6 +196,9 @@ async function open(browser, BASE, answer, listExtra) {
         chk(!/could not record/.test(w.notlistedNocut), 'everywhere: no cutoff worry for a device that was not on this list', JSON.stringify(w.notlistedNocut));
         chk(/Kosmos\+ has not taken the request yet/.test(w.owed) && !/could not record/.test(w.owed), 'everywhere: not yet taken, said as owed', JSON.stringify(w.owed));
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'device-remove-9731-everywhere.png') }); }
+      } else if (key === 'computer-row') {
+        // kosmos#9731: a computer leaves by Remove this computer on itself, so its row never offers everywhere.
+        chk(!all && yesText === 'Remove', 'computer-row: no Remove from every computer on a computer\'s row, even with the flag', JSON.stringify({ all: !!all, yesText }));
       } else {
         chk(!all && yesText === 'Remove', 'control: without removes_everywhere, no second button and the confirm reads Remove', JSON.stringify({ all: !!all, yesText }));
         chk(!/Remove here takes it off/.test((await page.textContent('#plus-devlist .confirm')) || ''), 'control: no two-choice sentence without the flag');

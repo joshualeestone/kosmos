@@ -81,7 +81,7 @@ test('the change-your-password sentence appears on the Deny branch and the re-as
    ONCE, as cards, not again in the devices list. */
 test('Remove confirms inline with the sentence the tunnel makes true; Allow / Not me only, and requests show once', () => {
   // kosmos#9731: the same sentence, unless this Kosmos+ removes everywhere (then it says what each choice does).
-  assert.match(JS, /Remove this ' \+ askEsc\(name\) \+ '\? ' \+ \(ASK\.everywhere\s*\? '(?:[^'\\]|\\.)*'\s*: 'It stops right away\.'\) \+ ' It can ask again by signing in\.'/);
+  assert.match(JS, /Remove this ' \+ askEsc\(name\) \+ '\? ' \+ \(offerAll\s*\? '(?:[^'\\]|\\.)*'\s*: 'It stops right away\.'\) \+ ' It can ask again by signing in\.'/);
   assert.equal((JS.match(/data-ask="later"/g) || []).length, 0, 'a Not now dismiss is back');
   assert.doesNotMatch(JS, />Deny</, 'a Deny button is back beside Not me: two ways to say no');
   // One Not me on the request card (kosmos#6590 adds its own, data-wait="drop", on each waiting browser's row).

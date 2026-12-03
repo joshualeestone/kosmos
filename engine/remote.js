@@ -2866,6 +2866,7 @@ function removesEverywhere() {
   try { raw = JSON.parse(fs.readFileSync(pendingFile(), 'utf8')); } catch { return false; }
   return !!raw && raw.removes_everywhere === true;
 }
+const NO_EVERYWHERE_COMPUTER_WORDS = 'That is one of your computers. It was not removed. Remove a computer from your account on that computer, with Remove this computer.';
 const NO_EVERYWHERE_WORDS = 'This computer cannot remove a device from your other computers yet. It was not removed. Remove it here, then on each of your other computers.';
 /* kosmos#9667: as vouchedFor, for the allow it was noted for only (ten minutes of slack between the two clocks). */
 function allowedFromFor(notes, d) {
@@ -3009,6 +3010,10 @@ async function deviceRemove(id, { everywhere = false } = {}) {
   { const b = busy(); if (b) return b; }
   const bad = checkId(id); if (bad) return bad;
   if (!enrolled()) return { ok: false, because: 'finish the Plus sign-up first' };
+  /* kosmos#9731: a computer leaves the account by Remove this computer on itself, never by Remove everywhere from
+     another (Baron 12-02: the coordinator refuses a computer's own enrolment id too). A minted computer: id is the one
+     sure sign here; the coordinator's refusal covers any computer this misses. */
+  if (everywhere && String(id).startsWith('computer:')) return { ok: false, because: NO_EVERYWHERE_COMPUTER_WORDS };
   // kosmos#9731: Remove everywhere only when this Kosmos+ takes it; never quietly a Remove of this computer alone.
   if (everywhere && !removesEverywhere()) return { ok: false, because: NO_EVERYWHERE_WORDS };
   const args = deviceArgs('remove', id, true);
@@ -4570,6 +4575,7 @@ module.exports = {
   deviceRemove,
   removesEverywhere,
   NO_EVERYWHERE_WORDS,
+  NO_EVERYWHERE_COMPUTER_WORDS,
   /* #988: ONE derivation of each of these, for the same reason the #790 comment
      above gives. engine/updating.js speaks to the coordinator directly and must
      not re-derive either, or the two disagree the moment one of them learns

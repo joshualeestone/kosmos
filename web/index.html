@@ -59403,15 +59403,17 @@ async function paintDevices() {
       (d.allowed_from ? 'allowed from ' + askEsc(d.allowed_from) + ' &middot; ' : '') +   // kosmos#9667: from a remote session
       'let in ' + askEsc(d.allowed_at ? askAgo(d.allowed_at).replace(/^on /, '') : 'today') +
       (d.last_seen ? ' &middot; last used ' + askEsc(askAgo(d.last_seen)) : ' &middot; not used yet');
+    // kosmos#9731: a computer's row never offers Remove everywhere (a computer leaves on itself, Remove this computer).
+    const offerAll = ASK.everywhere && !String(d.device_id).startsWith('computer:');
     const confirming = ASK.confirm === d.device_id;
     out.push('<div class="devrow"><div class="devbody"><div class="devname">' + askEsc(name) + '</div><div class="devmeta">' + meta + '</div></div>' +
       '<div class="acts"><button class="btn" type="button" data-dev="remove" data-id="' + askEsc(d.device_id) + '"' + (confirming || ASK.removing ? ' disabled' : '') + '>' + (ASK.removing === d.device_id ? 'Removing' : 'Remove') + '</button></div>' +
-      (confirming ? '<div class="confirm">Remove this ' + askEsc(name) + '? ' + (ASK.everywhere
+      (confirming ? '<div class="confirm">Remove this ' + askEsc(name) + '? ' + (offerAll
           ? 'Remove here takes it off this computer\'s list right away; Remove from every computer also asks Kosmos+ to take it off the lists of all your computers.'
           : 'It stops right away.') + ' It can ask again by signing in.' +
-        '<div class="acts"><button class="btn" type="button" data-dev="removeyes" data-id="' + askEsc(d.device_id) + '">' + (ASK.everywhere ? 'Remove here' : 'Remove') + '</button>' +
+        '<div class="acts"><button class="btn" type="button" data-dev="removeyes" data-id="' + askEsc(d.device_id) + '">' + (offerAll ? 'Remove here' : 'Remove') + '</button>' +
         // kosmos#9731: offered only when this Kosmos+ takes it (the list says removes_everywhere).
-        (ASK.everywhere ? '<button class="btn" type="button" data-dev="removeall" data-id="' + askEsc(d.device_id) + '">Remove from every computer</button>' : '') +
+        (offerAll ? '<button class="btn" type="button" data-dev="removeall" data-id="' + askEsc(d.device_id) + '">Remove from every computer</button>' : '') +
         '<button class="btn" type="button" data-dev="keep">Keep</button></div></div>' : '') + '</div>');
   }
   list.innerHTML = out.join('');
