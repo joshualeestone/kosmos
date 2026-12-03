@@ -31,8 +31,10 @@
 #
 # The Team ID comes from ios/Signing.xcconfig and nowhere else. Signing is automatic by default, so the Mac
 # running this needs Xcode signed in to an Apple ID on that team (Xcode, Settings, Accounts), or an
-# App Store Connect API key given as ASC_KEY_PATH (the AuthKey_<id>.p8 file), ASC_KEY_ID and
-# ASC_ISSUER_ID. --upload needs the key.
+# App Store Connect API key given as ASC_KEY_PATH, ASC_KEY_ID and ASC_ISSUER_ID. --upload needs the key.
+# ASC_KEY_PATH may be the key as the secrets map keeps it (secrets-map.sh path kosmos-ios), whatever its file name:
+# the upload tool finds a key only by the name AuthKey_<id>.p8, so this run links that name to it in a private
+# temporary folder and removes the folder when it ends (kosmos#9693). The key itself is never copied.
 #
 # Nothing is uploaded unless the exported .ipa passes check-ipa-entitlements.sh (aps-environment
 # production, this team, this bundle id), and the upload sends that same .ipa file. That makes the
@@ -144,10 +146,16 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
   : "${ASC_KEY_ID:?ASC_KEY_PATH is set, so ASC_KEY_ID must be too}"
   : "${ASC_ISSUER_ID:?ASC_KEY_PATH is set, so ASC_ISSUER_ID must be too}"
   [ -f "$ASC_KEY_PATH" ] || { echo "archive.sh: no key file at ASC_KEY_PATH=$ASC_KEY_PATH" >&2; exit 2; }
-  # altool finds the key by name (AuthKey_<id>.p8) in API_PRIVATE_KEYS_DIR; checked now, before
-  # the archive, so a misnamed key does not fail the upload at the very end.
-  [ "$(basename "$ASC_KEY_PATH")" = "AuthKey_$ASC_KEY_ID.p8" ] || {
-    echo "archive.sh: the key file must be named AuthKey_$ASC_KEY_ID.p8 for the upload tool to find it" >&2; exit 2; }
+  # The id becomes part of a file name below: an App Store Connect key id is letters and digits only.
+  [[ "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "archive.sh: ASC_KEY_ID must be letters and digits only (an App Store Connect key id)" >&2; exit 2; }
+  # altool finds the key by name (AuthKey_<id>.p8) in API_PRIVATE_KEYS_DIR. A key under another name (the secrets
+  # map's) gets a link with that name in a fresh private folder (mktemp -d makes it mode 700), removed on exit.
+  if [ "$(basename "$ASC_KEY_PATH")" != "AuthKey_$ASC_KEY_ID.p8" ]; then
+    keydir=$(mktemp -d "${TMPDIR:-/tmp}/kosmos-asckey.XXXXXX")
+    trap 'rm -rf "$keydir"' EXIT
+    ln -s "$(cd "$(dirname "$ASC_KEY_PATH")" && pwd)/$(basename "$ASC_KEY_PATH")" "$keydir/AuthKey_$ASC_KEY_ID.p8"
+    ASC_KEY_PATH="$keydir/AuthKey_$ASC_KEY_ID.p8"
+  fi
   auth+=(-authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 fi
 
