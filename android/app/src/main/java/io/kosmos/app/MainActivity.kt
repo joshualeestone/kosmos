@@ -33,6 +33,10 @@ import io.kosmos.app.shell.ShellLoad
 import io.kosmos.app.signin.KeystoreSessionStore
 import io.kosmos.app.signin.NativeSignInScreen
 import io.kosmos.app.sweep.SweepDots
+import io.kosmos.app.push.FirebasePush
+import io.kosmos.app.push.PushLogic
+import io.kosmos.app.push.PushNotices
+import io.kosmos.app.push.PushPermission
 
 /**
  * kosmos#8046 slice 1 (hybrid shell): the native entry point. Mirrors iOS ContentView's minimal board host: one
@@ -44,16 +48,32 @@ import io.kosmos.app.sweep.SweepDots
  * document-start hand-over beat the page's restore()) is device-verified through the signed debug APK handed to Josh.
  */
 class MainActivity : ComponentActivity() {
+    // kosmos#8046 native push: the board page a tapped notification asked for, checked by PushLogic.boardUrl.
+    private var pushOpen by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pushOpen = pushUrl(intent)
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    BoardApp()
+                    BoardApp(pushOpen)
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        pushUrl(intent)?.let { pushOpen = it }
+    }
+
+    // The activity is exported, so any app can start it with these extras: they are checked here, not trusted.
+    private fun pushUrl(intent: android.content.Intent?): String? = PushLogic.boardUrl(
+        intent?.getStringExtra(PushNotices.EXTRA_ADDRESS),
+        intent?.getStringExtra(PushNotices.EXTRA_SESSION),
+        getString(R.string.hostName),
+    )
 }
 
 /**
@@ -62,7 +82,7 @@ class MainActivity : ComponentActivity() {
  * page (the board host with no session), as before.
  */
 @Composable
-fun BoardApp() {
+fun BoardApp(pushOpen: String? = null) {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
@@ -75,19 +95,24 @@ fun BoardApp() {
             onSignedIn = { t ->
                 runCatching { KeystoreSessionStore(context).save(t) }
                 token = t
+                FirebasePush.start(context) // kosmos#8046: register this phone for notices now there is a session
             },
             onWeb = { skipNative = true },
         )
     } else {
-        BoardHost(session = token)
+        // kosmos#8046 native push: each launch with a session re-registers (a token can change between launches).
+        androidx.compose.runtime.LaunchedEffect(token) { if (token != null) FirebasePush.start(context) }
+        PushPermission(enabled = token != null)
+        BoardHost(session = token, pushOpen = pushOpen)
     }
 }
 
 @Composable
-private fun BoardHost(session: String?) {
+private fun BoardHost(session: String?, pushOpen: String? = null) {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
-    val boardUrl = remember { context.getString(R.string.launchUrl) }
+    // A tapped notification opens its board page; otherwise the launcher's page (kosmos#8046 native push).
+    val boardUrl = remember { pushOpen ?: context.getString(R.string.launchUrl) }
 
     var loading by remember { mutableStateOf(true) }
     var failure by remember { mutableStateOf<ShellLoad.LoadFailure?>(null) }
@@ -128,6 +153,11 @@ private fun BoardHost(session: String?) {
                     }
                 },
             )
+
+            // A notification tapped while the app is already open: load its page in the same WebView.
+            androidx.compose.runtime.LaunchedEffect(pushOpen) {
+                if (pushOpen != null && pushOpen != boardUrl) webView?.loadUrl(pushOpen)
+            }
 
             if (loading && failure == null) {
                 AndroidView(modifier = Modifier.align(Alignment.Center), factory = { ctx -> SweepDots(ctx) })
