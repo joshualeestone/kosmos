@@ -292,6 +292,8 @@ test('kosmos#9761 review 7: on a Mac, Documents spelled through the data volume 
   assert.equal(projectfind.isProtected('/Users/me/Documents/app', prot), true);
   assert.equal(projectfind.isProtected('/System/Volumes/Data/Users/me/code/app', prot), false, 'CONTROL: the rest of the data volume is not');
   assert.deepEqual(projectfind.protectedDirs('/Users/me', 'linux'), [], 'CONTROL: off a Mac nothing is');
+  // A Mac list on any host: the host's own join on Windows wrote \ and the data-volume spelling never matched (CI shard 3).
+  assert.deepEqual(projectfind.protectedDirs('/Users/me', 'darwin').filter((p) => p.includes('\\')), [], 'the Mac list was joined with the host\'s separator');
 });
 
 test('kosmos#9761 review 8: a remote shows no query, no fragment and nothing after a space; a header comment is allowed', () => {
