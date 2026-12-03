@@ -1983,6 +1983,17 @@ const personalinstr = require('./engine/personalinstr'); // #4446: a personal in
 const projects = require('./engine/projects');
 // #7210: a phone notification from a project asks that project's level (All / Mentions only / Muted) before it is sent.
 phonenotify.setProjectLevel((pid) => projects.notifyLevel(pid));
+/* kosmos#9773: the iPhone icon's number on every push, counted after the event the way the notice route counts it
+   (#9745: one count at a time through noticeCounter, a capture begun after it was asked). buildStatusBody lives in the
+   request handler, so the handler hands it here on each request; before the first request a push goes with no number. */
+let statusBuilder = null;
+phonenotify.setBadgeSource((eventAt) => {
+  if (!statusBuilder) return null;
+  const pnotice = require('./engine/phonenotice');
+  const build = statusBuilder;
+  return noticeCounter.count(eventAt, () => build({ after: true }), Date.now() + pnotice.BADGE_WAIT_MS)
+    .then((built) => (built ? pnotice.badgeOf(built.waiting) : null));
+});
 const autoretell = require('./engine/autoretell');
 /* #3923: when each agent-made Try again (`?retell=1`) happened, for its own hourly bound. */
 const RETELL_RECENT = [];
@@ -8663,6 +8674,7 @@ function switchRestartWhy(back) {
 function switchCanStart(back) { return !(back && back.cannotStart === true); }
 function switchNextStep(back, step) { return switchCanStart(back) ? ' ' + step : ''; }
 const server = http.createServer(async (req, res) => {
+  statusBuilder = buildStatusBody;   // kosmos#9773: the count a push carries (phonenotify's badge source above)
   gateLog(req);
   const pathname = pathOf(req);
   if (pathname !== null) watchSlowRequest(req, res, pathname);
@@ -10041,6 +10053,9 @@ const server = http.createServer(async (req, res) => {
         lastAbandonedWorld: require('./engine/worldenv').lastAbandonedWorld(),
         engine: engineFreshness(),
       });
+      /* kosmos#9773: every status build is a fresh count (the status route's, the notice route's, a push's own); a number
+         the phones do not have yet (read on another device, an agent no longer waiting) goes to them as a badge-only push. */
+      phonenotify.badgeNow(require('./engine/phonenotice').badgeOf(counts.waiting));
       return { body, waiting: counts.waiting };
   }
   if ((pathname === '/api/status' && (req.method === 'GET' || req.method === 'HEAD')) || (pathname === '/api/agents/list' && req.method === 'GET')) {

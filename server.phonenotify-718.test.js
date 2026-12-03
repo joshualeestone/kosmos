@@ -115,6 +115,7 @@ function unenrol() { fs.rmSync(STATE, { recursive: true, force: true }); }
 test.before(async () => {
   phonenotify.setAvailableForTests(true);   // the ship gate is covered in server.phonenotify-gate-718.test.js
   await start(0);
+  phonenotify.setBadgeSource(null);   // kosmos#9773: these arms test kinds and words; the icon number is server.phonenotify-badge-9773.test.js's
   base = `http://127.0.0.1:${server.address().port}`;
   boardAuthState.on = false;
   phonenotify.setSender((url, headers, body) => sent.push({ url, headers, body: JSON.parse(body) }));

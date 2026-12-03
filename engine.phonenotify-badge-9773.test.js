@@ -1,0 +1,154 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#9773: the iPhone icon's number rides each push, and a change with no event to carry it goes alone.
+ * The number is #9745's (phonenotice.badgeOf(counts.waiting)); server.js hands phonenotify a badge source and calls
+ * badgeNow after each status build. Here the source and the clock are injected, so each arm controls the count.
+ *   - count up: an event's push carries the number counted after it (CONTROL: no source, no number, sent at once);
+ *   - a source that does not answer in BADGE_WAIT_MS: the push still goes, without a number;
+ *   - count down (read on another device): a status build at a lower number sends one badge-only push; a second change
+ *     inside BADGE_EVERY_MS waits and the newest wins; the same number again sends nothing;
+ *   - an event's number counts as sent, so the same number from the next status build sends nothing;
+ *   - the Mac unreachable by the phone does not matter: the number is in the push the Mac sent.
+ *
+ *   node --test engine.phonenotify-badge-9773.test.js
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-9773pn-'));
+const state = path.join(dir, 'remote');
+fs.mkdirSync(state, { recursive: true });
+for (const f of ['mac_id', 'address', 'tls.crt', 'tls.key']) fs.writeFileSync(path.join(state, f), 'x');
+fs.writeFileSync(path.join(state, 'phone-notify.json'),
+  JSON.stringify({ on: true, notifyId: '11111111-2222-4333-8444-555555555555', token: 'knt1_badgetest0123456789' }));
+process.env.AGENT_WORKFORCE_DATA = path.join(dir, 'data');
+process.env.AGENT_WORKFORCE_TUNNEL_STATE = state;
+process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR = 'http://127.0.0.1:9';   // never dialled: a sender is injected
+delete process.env.KOSMOS_NO_PHONE_NOTICES;
+
+const remote = require('./engine/remote');
+fs.mkdirSync(path.dirname(remote.FILE), { recursive: true });
+fs.writeFileSync(remote.FILE, JSON.stringify({ on: true }));   // Kosmos+ switched on here (#6488)
+remote.macRequest = async () => ({ ok: false, notSent: true, because: 'no coordinator in this test' });
+const pn = require('./engine/phonenotify');
+pn.setAvailableForTests(true);
+let sent = [];
+pn.setSender((url, headers, body) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); });
+let now = 1_800_000_000_000;
+pn.setClock(() => now);
+
+const event = (n) => ({ kind: 'replied', session: 'leo' + n, agent: 'Leo' });   // replied: no cooldown
+const settle = () => new Promise((r) => setImmediate(r));
+
+test.beforeEach(() => { sent = []; pn.resetBadgeForTests(); pn.resetCooldownForTests(); });
+const counting = () => pn.setBadgeSource(() => Promise.resolve(null));   // a board that counts; the arm drives badgeNow itself
+test.after(() => { pn.resetBadgeForTests(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+test('CONTROL: with no badge source an event is sent at once, with no number, and no number goes alone', () => {
+  assert.equal(pn.happened(event(1)), true);
+  assert.equal(sent.length, 1, 'not sent at once');
+  assert.equal(sent[0].route, '/v1/mac/notify');
+  assert.equal('badge' in sent[0].body, false);
+  pn.badgeNow(3);
+  assert.equal(sent.length, 1, 'a board that does not count sent a number alone');
+});
+
+test('count up: the push carries the number counted AFTER the event', async () => {
+  let askedAt = null;
+  pn.setBadgeSource((at) => { askedAt = at; return Promise.resolve(4); });
+  assert.equal(pn.happened(event(2)), true, 'happened stopped returning at once');
+  await settle();
+  assert.equal(askedAt, now, 'the count was not asked for after the event');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].body.badge, 4);
+  assert.equal(sent[0].body.kind, 'replied');
+  // The number counts as sent: the same number from the next status build sends nothing.
+  pn.badgeNow(4);
+  assert.equal(sent.length, 1, 'a number the phones already have was sent again');
+});
+
+test('a count of 0 (the person switched the count off, or nothing waits) rides as 0, which clears the icon', async () => {
+  pn.setBadgeSource(() => Promise.resolve(0));
+  pn.happened(event(3));
+  await settle();
+  assert.equal(sent[0].body.badge, 0);
+});
+
+test('a count that is not a whole number in range, or a source that throws, sends the push without one', async () => {
+  for (const bad of [null, -1, 1.5, 100000, 'x']) {
+    sent = [];
+    pn.setBadgeSource(() => Promise.resolve(bad));
+    pn.happened(event(4));
+    await settle();
+    assert.equal(sent.length, 1, 'lost the push for ' + bad);
+    assert.equal('badge' in sent[0].body, false, 'sent ' + bad);
+  }
+  sent = [];
+  pn.setBadgeSource(() => { throw new Error('boom'); });
+  pn.happened(event(5));
+  await settle();
+  assert.equal(sent.length, 1);
+  assert.equal('badge' in sent[0].body, false);
+});
+
+test('a source that does not answer within BADGE_WAIT_MS: the push still goes, without a number', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  pn.setBadgeSource(() => new Promise(() => {}));   // never answers
+  pn.happened(event(6));
+  await settle();
+  assert.equal(sent.length, 0, 'sent before the wait was over');
+  t.mock.timers.tick(pn.BADGE_WAIT_MS);
+  await settle(); await settle();
+  assert.equal(sent.length, 1, 'a count that never came held the push for good');
+  assert.equal('badge' in sent[0].body, false);
+});
+
+test('count down from another device: a lower number goes alone, once; a second change inside the window waits and the newest wins', async (t) => {
+  counting();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  pn.badgeNow(5);
+  assert.deepEqual(sent.map((s) => [s.route, s.body.badge]), [['/v1/mac/badge', 5]], 'the first number did not go');
+  assert.equal('kind' in sent[0].body, false, 'a badge-only push carried an event');
+  assert.equal(sent[0].body.installId, '11111111-2222-4333-8444-555555555555');
+  pn.badgeNow(5);
+  assert.equal(sent.length, 1, 'the same number went twice');
+  now += 2000;
+  pn.badgeNow(3);
+  pn.badgeNow(2);
+  assert.equal(sent.length, 1, 'a second badge-only push went inside the window');
+  now += pn.BADGE_EVERY_MS;
+  t.mock.timers.tick(pn.BADGE_EVERY_MS - 2000);
+  assert.deepEqual(sent.map((s) => s.body.badge), [5, 2], 'the newest number did not win');
+});
+
+test('a change back to the number the phones have, inside the window, sends nothing', async (t) => {
+  counting();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  pn.badgeNow(5);
+  now += 1000;
+  pn.badgeNow(4);
+  pn.badgeNow(5);
+  now += pn.BADGE_EVERY_MS;
+  t.mock.timers.tick(pn.BADGE_EVERY_MS);
+  assert.deepEqual(sent.map((s) => s.body.badge), [5]);
+});
+
+test('badge-only pushes obey the same gates: phone notices off sends nothing (CONTROL: on sends)', () => {
+  counting();
+  const file = path.join(state, 'phone-notify.json');
+  const on = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(on), on: false }));
+  try {
+    pn.badgeNow(7);
+    assert.equal(sent.length, 0, 'a board with phone notices off sent a number');
+  } finally { fs.writeFileSync(file, on); }
+  // Not reset: a number the gate stopped must not count as sent, so switching back on sends it.
+  pn.badgeNow(7);
+  assert.equal(sent.length, 1, 'the control did not send (or the stopped number counted as sent)');
+});
