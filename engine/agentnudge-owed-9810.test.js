@@ -95,7 +95,7 @@ test('an owed reply rides on the nudge, and the later reminder does not follow i
     const r = pass(w, { now, owed: () => lo, laterBook });
     assert.equal(r.calls.length, 1);
     assert.match(r.calls[0].text, /Pick it up/, 'still the task nudge');
-    assert.match(r.calls[0].text, /Also, the person you work for wrote to you 30 minutes ago and nothing you have sent since has reached them: .*kosmos reply "<your answer>"/);
+    assert.match(r.calls[0].text, /Also, the person you work for wrote to you 30 minutes ago \("where is it\?"\) and nothing you have sent since has reached them: .*kosmos reply "<your answer>"/);
     assert.doesNotMatch(r.calls[0].text, /\n/, 'one line');
     assert.equal(r.res.results[0].owedReply, true);
     assert.deepEqual(laterBook.get(w.key.owesone), { forAt: lo.heardAt, count: 1, lastAt: now, tries: 0 });
@@ -142,7 +142,7 @@ test('prompterTick hands owed and laterBook to the sweep', () => {
       owed: () => owedAt(now, 90), laterBook,
     });
     assert.equal(out.nudged.length, 1);
-    assert.match(calls[0], /Also, the person you work for wrote to you 90 minutes ago/);
+    assert.match(calls[0], /Also, the person you work for wrote to you 90 minutes ago \("where is it\?"\)/);
     assert.equal(laterBook.get(w.key.owesthree).count, 1);
   } finally { w.restore(); }
 });
