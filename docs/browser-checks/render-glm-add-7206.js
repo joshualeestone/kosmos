@@ -13,6 +13,7 @@
  *     DeepSeek alone does not touch an open GLM form;
  *   - the setup step's GLM row reads "Add in Settings" only while GLM's switch is on; DeepSeek's stays "Coming soon";
  *   - slice 3: MiniMax by its own switch alone, in its own words, posting vendor minimax.
+ *   - #9793: Kimi by its own switch alone, in its own words, posting vendor kimi.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-glm-add-7206.js
  */
@@ -227,6 +228,26 @@ const chk = (ok, label, extra) => {
   await q(() => frPaintCompat()); await settle();
   const t2 = await tiles();
   chk(t2.minimax && t2.minimax.soon === 'Add in Settings' && t2.glm && t2.glm.soon === 'Coming soon', 'MiniMax only: its setup row reads Add in Settings, GLM\'s Coming soon', JSON.stringify(t2));
+
+  // ---- #9793: Kimi, by its own switch alone, on the same form
+  const km0off = await row('kimi');
+  chk(km0off.disabled && /coming soon/.test(km0off.text || '') && t2.kimi && t2.kimi.soon === 'Coming soon', 'MiniMax only: Kimi\'s row and setup row stay Coming soon', JSON.stringify({ km0off, kimi: t2.kimi }));
+  await q(() => { window.__on = ['kimi']; });
+  await reopen();
+  const km0 = await row('kimi');
+  const mm1 = await row('minimax');
+  chk(!km0.disabled && km0.text === 'Kimi' && mm1.disabled, 'Kimi only: its row is offered, MiniMax\'s is not', JSON.stringify({ km0, mm1 }));
+  await pick('kimi'); await settle();
+  const fkm = await form();
+  chk(fkm.shown && fkm.label === 'Kimi API key (Moonshot)' && /^https:\/\/platform\.moonshot\.ai\//.test(fkm.href || '') && /pointed at Kimi/.test(fkm.words) && !/GLM|DeepSeek|MiniMax|Coding Plan/.test(fkm.words),
+    'Kimi: the form is in Kimi\'s words only', JSON.stringify({ label: fkm.label, href: fkm.href, words: fkm.words }));
+  await q(() => { window.__posts.length = 0; document.getElementById('acct-compat-key').value = 'km-good-7777'; document.getElementById('acct-compat-go').click(); });
+  await settle();
+  const pkm = await q(() => window.__posts.slice());
+  chk(pkm.length === 1 && pkm[0].vendor === 'kimi', 'Kimi: an accepted key posts vendor kimi', JSON.stringify(pkm));
+  await q(() => frPaintCompat()); await settle();
+  const tk3 = await tiles();
+  chk(tk3.kimi && tk3.kimi.soon === 'Add in Settings' && tk3.minimax && tk3.minimax.soon === 'Coming soon', 'Kimi only: its setup row reads Add in Settings, MiniMax\'s Coming soon', JSON.stringify(tk3));
 
   chk(errs.length === 0, 'no page errors', errs.join(' | '));
   await browser.close();
