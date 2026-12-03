@@ -111,14 +111,16 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
       let remoteNow = REMOTE;   // #4794: switched to waiting-allow for the joining arms
       await page.route('**/api/remote', (route, req) => route.fulfill(json(req.method() === 'GET' ? remoteNow : { ok: true })));
       let pendingReads = 0;        // kosmos#9731 (review 9): a stale-sheet refusal reads the list again
-      await page.route('**/api/remote/pending', (route) => { pendingReads++; return route.fulfill(json({ devices: pending, email: 'you@example.com' })); });
+      const pendingAt = [];        // when each read came, to tell the re-read from the page's own 5 s poll (review 11)
+      let refusedAt = 0;
+      await page.route('**/api/remote/pending', (route) => { pendingReads++; pendingAt.push(Date.now()); return route.fulfill(json({ devices: pending, email: 'you@example.com' })); });
       let phoneFailsOnce = true;   // the phone's first Allow fails: its sheet must still read as waiting
       const allowBodies = {};      // #4794: what each Allow sent
       let codeChangedOnce = false; // #4794: set to refuse one computer Allow with code_changed
       let sheetRefusedOnce = null; // kosmos#9731 (review 9): the remote Allow's stale-sheet refusal, server's own words
       await page.route('**/api/remote/devices/allow', (route, req) => {
         const sent = JSON.parse(req.postData() || '{}'); const id = sent.device_id; allowBodies[id] = sent;
-        if (sheetRefusedOnce) { const r = sheetRefusedOnce; sheetRefusedOnce = null; return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify(r) }); }
+        if (sheetRefusedOnce) { const r = sheetRefusedOnce; sheetRefusedOnce = null; refusedAt = Date.now(); return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify(r) }); }
         if (codeChangedOnce) { codeChangedOnce = false; return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'code_changed' }) }); }
         if (id === 'd-ph' && phoneFailsOnce) { phoneFailsOnce = false; return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the tunnel did not answer' }) }); }
         pending = pending.filter((d) => d.device_id !== id); return route.fulfill(json({ ok: true }));
@@ -900,18 +902,17 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
         await page.evaluate(() => { ASK.done = {}; pollAsk(); });
         await page.waitForSelector('#plus-ask-rows [data-ask="allow"][data-id="' + row.device_id + '"]', { timeout: 5000 }).catch(() => {});
         sheetRefusedOnce = { code: 'allow_code_changed', error: CODE_WORDS };
-        const before = pendingReads;
         await page.click('#plus-ask-rows [data-ask="allow"][data-id="' + row.device_id + '"]');
         await page.waitForFunction(() => /changed/.test(document.getElementById('plus-ask-rows').innerText), null, { timeout: 5000 }).catch(() => {});
-        // Review 10: within a second, so the page's own 5 s poll cannot stand in for the re-read after a refusal.
-        for (let i = 0; i < 10 && pendingReads <= before; i++) await page.waitForTimeout(100);
+        // Review 11: a read within 300 ms of the refusal, so the page's own 5 s poll only stands in for it about 1 run in 17.
+        for (let i = 0; i < 10 && !pendingAt.some((t) => t >= refusedAt && t - refusedAt <= 300); i++) await page.waitForTimeout(100);
         const got = await page.evaluate((id) => {
           const b = document.querySelector('#plus-ask-rows [data-ask="allow"][data-id="' + id + '"]');
           const r = b && b.closest('.askreq');
           return r ? { text: r.innerText, label: b.getAttribute('aria-label') } : null;
         }, row.device_id);
         delete allowBodies[row.device_id];
-        return { ...got, reread: pendingReads > before };
+        return { ...got, reread: pendingAt.some((t) => t >= refusedAt && t - refusedAt <= 300) };
       };
       const tapRefused = await refusedOn({ ...tapRow, device_id: 'd-tr' });
       chk(tapRefused.text && tapRefused.text.includes('This request changed. Look at it again, then press Allow if it is yours.')
@@ -934,7 +935,7 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
         return r ? { text: r.innerText, off: !!b.disabled, label: b.getAttribute('aria-label') } : null;
       });
       delete allowBodies['d-th'];
-      chk(held && held.text.includes('This request changed. Look at it again; Allow comes back when it has.') && held.off
+      chk(held && held.text.includes('This request changed. Look at it again; Allow comes back within a minute.') && held.off
         && !/code/i.test(held.text + held.label),
         `${tag} kosmos#9731 (review 10): a tunnel refusal on a one-tap card holds Allow without asking for it, and names no code`, JSON.stringify(held));
       const plain = await sheetOf({ ...tapRow, device_id: 'd-two', phone_confirmed: undefined });
