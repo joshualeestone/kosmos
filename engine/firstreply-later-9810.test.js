@@ -257,3 +257,24 @@ test('round 7: after a restart, a later reminder already sent is not followed by
   nudge.makeTick({ ...deps, book: new Map(), laterBook: new Map(), deliver: (x, t) => { sent2.push(t); return { state: DELIVERY.PLACED }; } })();
   assert.equal(sent2.length, 1, 'CONTROL: with no later reminder sent, the first-contact one goes');
 });
+
+test('round 8: one card that throws does not stop the sweep for the cards after it', () => {
+  const roster = rosterOf('idle'); const real = roster[0];
+  const bad = { ...real, sessionName: 'broken-card' };
+  Object.defineProperty(bad, 'name', { get() { throw new Error('bad card'); } });
+  const sent = [];
+  const r = nudge.sweepLater({ roster: [bad, real], laterBook: new Map(), now: NOW, paused: () => null, replyChannel: () => null, DELIVERY,
+    thread: (sess) => ({ messages: [agent(sess, at(60 * MIN)), person(at(30 * MIN))] }), deliver: (x, text) => { sent.push(x); return { state: DELIVERY.PLACED }; } });
+  assert.deepEqual(r.results.map((x) => x.act), ['error', 'remind']);
+  assert.deepEqual(sent, [real.sessionName]);
+});
+
+test('round 8: a later-book entry about older messages does not retire the first-contact reminder for new ones', () => {
+  const roster = rosterOf('idle'); const s = roster[0].sessionName;
+  const rows = [person(at(20 * MIN), 'new first message')];
+  const sent = [];
+  const laterBook = new Map([[s, { forAt: at(29 * 24 * 60 * MIN), count: 4, lastAt: NOW - 28 * 24 * 60 * MIN, tries: 0 }]]);
+  nudge.makeTick({ allowed: () => true, env: {}, roster: () => roster, book: new Map(), laterBook, now: () => NOW, thread: () => ({ messages: rows }),
+    paused: () => null, replyChannel: () => null, DELIVERY, deliver: (x, text) => { sent.push(text); return { state: DELIVERY.PLACED }; } })();
+  assert.equal(sent.length, 1, 'the first-contact reminder goes');
+});

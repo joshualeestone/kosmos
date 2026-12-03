@@ -205,7 +205,7 @@ function nudgeText(part) {
     + 'say so: on another agent, a deploy or a review, kosmos report blocked --on <what> --owner <who>; '
     + 'on a person (a decision, a meeting, an answer), kosmos report needs_you \'<your question>\', which Kosmos follows up and blocked never is'
     /* kosmos#9810 piece 4: a task waiting on the person is parked on THEM, where it shows in what is waiting on them and
-       this nudge skips it (openParts leaves onHoldForPerson out). The flag existed and nothing an agent read named it. */
+       this nudge skips it (openParts skips any task tasks.isOnHold reads as held). The flag existed and nothing an agent read named it. */
     + (id ? '; when this task cannot go on until they decide or do something only they can, park it on them: kosmos task hold ' + id + ' ' + part.n + ' --for-you --because \'<what you need from them>\'' : '')
     /* #6683: an agent told to hold a task wrote "on hold" into its title, which nothing reads, and was nudged again;
        the held state it asked for exists. Named here, where an agent meets the nudge. */
