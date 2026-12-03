@@ -964,8 +964,9 @@ function allowanceOf(key, now = Date.now()) {
   let used = 0;
   if (key) {
     if (!ledger) seed(now);
-    for (const [id, e] of entriesFor(key)) {
-      if (now - e.at >= DAY_MS) { entriesFor(key).delete(id); continue; }
+    const held = ledger.get(key) || new Map();   // a read adds no entry for a key that has none
+    for (const [id, e] of held) {
+      if (now - e.at >= DAY_MS) { held.delete(id); continue; }
       used += e.size;
       frees.push({ at: e.at + DAY_MS, size: e.size });
     }
