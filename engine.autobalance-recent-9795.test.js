@@ -65,3 +65,27 @@ test('works no and not-seen are still sent', () => {
   sweep.append(file, { kind: 'works', at: 1001, agent: 'b', from: '/a', to: '/b', works: 'not-seen' });
   assert.deepEqual(sweep.recent(file).map((l) => l.works), ['not-seen', 'no']);
 });
+
+test('trimming the record keeps the last real move, as the oldest line (challenge round 6)', () => {
+  const file = fresh();
+  sweep.append(file, move(1000, 'echo'));
+  const lines = [];
+  for (let i = 0; i < sweep.KEEP_LINES + 20; i += 1) lines.push({ kind: 'decision', at: 2000 + i, moves: [], held: [], atRisk: [{ from: '/a', kind: 'usage' }] });
+  sweep.appendAll(file, lines);
+  const kept = sweep.readLines(file);
+  assert.equal(kept.length, sweep.KEEP_LINES + 1);
+  assert.deepEqual([kept[0].kind, kept[0].agent], ['move', 'echo'], 'the last real move was trimmed away');
+  assert.equal(kept[1].at, 2000 + 20, 'otherwise the newest lines are kept');
+  assert.deepEqual(sweep.recent(file).map((l) => l.agent), ['echo'], 'Settings still gets it');
+});
+
+test('CONTROL: a newer real move inside the kept lines means nothing older is kept', () => {
+  const file = fresh();
+  sweep.append(file, move(1000, 'old'));
+  const lines = [];
+  for (let i = 0; i < sweep.KEEP_LINES + 5; i += 1) lines.push(i === sweep.KEEP_LINES ? move(2000 + i, 'new') : { kind: 'decision', at: 2000 + i, moves: [], held: [], atRisk: [] });
+  sweep.appendAll(file, lines);
+  const kept = sweep.readLines(file);
+  assert.equal(kept.length, sweep.KEEP_LINES);
+  assert.ok(!kept.some((l) => l.agent === 'old'));
+});

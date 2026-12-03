@@ -12,7 +12,7 @@
  * Plan: .claude/plans/automove-7152.md. The board wires it (server.js autobalanceSweepDeps(), the sweep beside slice
  * 1's usage poll); every effect is a dep, so a test drives it with no files but the record's.
  *
- * THE RECORD: JSON lines in the board's data folder, newest last, at most KEEP_LINES. Agent names, account folders and
+ * THE RECORD: JSON lines in the board's data folder, newest last, at most KEEP_LINES (plus the last real move, kosmos#9795). Agent names, account folders and
  * labels, and the decision's own reason (percentages and hours, or "its login has stopped working"): never an email.
  */
 
@@ -60,6 +60,14 @@ function appendAll(file, entries) {
     const lines = readLines(file);
     lines.push(...entries);
     const keep = lines.slice(-KEEP_LINES);
+    /* kosmos#9795 (challenge round 6): Settings shows the last real move, so trimming never drops the newest move that
+       changed accounts; it stays as the oldest line (at most KEEP_LINES + 1). It is older than every line kept, so the
+       file stays in time order, and the mover's holds read only recent times, so an old move holds nothing. */
+    const isLast = (l) => l && l.kind === 'move' && l.outcome === 'changed';
+    if (!keep.some(isLast)) {
+      const last = lines.slice(0, Math.max(0, lines.length - KEEP_LINES)).reverse().find(isLast);
+      if (last) keep.unshift(last);
+    }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(tmp, keep.map((l) => JSON.stringify(l)).join('\n') + '\n', { mode: 0o600 });
     fs.renameSync(tmp, file);
