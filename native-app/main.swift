@@ -2084,6 +2084,147 @@ final class DownloadMessageProxy: NSObject, WKScriptMessageHandler {
     }
 }
 
+/* kosmos#9827 (Josh 12-03 15:18: the ding on his Mac was the PHONE's push, mirrored by macOS, so a click opened iPhone
+   Mirroring): the page says an agent's message arrived, and the app posts its OWN notification, whose click brings this
+   window to the front on that conversation. Heard from the main frame of the board or of a Kosmos+ computer's page, the
+   same two places DownloadMessageProxy hears: Josh's app usually shows another computer's board (connect mode), and the
+   page's own poll is what sees the message there. The page sends {kind, session, agent, open}; never a message's words. */
+final class NoticeMessageProxy: NSObject, WKScriptMessageHandler {
+    weak var owner: AppDelegate?
+    init(_ owner: AppDelegate) { self.owner = owner }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let owner else { return }
+        let origin = message.frameInfo.securityOrigin
+        let page = URL(string: "\(origin.protocol)://\(origin.host)" + (origin.port > 0 ? ":\(origin.port)" : ""))
+        guard owner.isBoardOrigin(host: origin.host, port: origin.port, scheme: origin.protocol)
+                || (page.map(isKosmosPlusURL) ?? false) else { return }
+        owner.pageSaidNotice(message.body, from: pageOrigin(protocol: origin.protocol, host: origin.host, port: origin.port))
+    }
+}
+
+/// kosmos#9827: one notice the page asked for, read by AppDelegate.macNotice(from:) (PURE, for --kosmos-app-notice-selftest).
+struct MacNotice: Equatable {
+    let session: String
+    let title: String
+    let open: Bool   // the page has this agent's conversation open
+}
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    /* The words are the phone's (relay coordinator/src/push.rs notice_text and KIND_VERBS): "<Agent> <verb>", an empty
+       name reads "An agent". A kind the phone has no verb for is refused here rather than given its catch-all: the page
+       sends only `replied` today, and a new kind should be added to both lists on purpose. */
+    static let macNoticeVerbs: [String: String] = ["replied": "replied", "needs_you": "needs you", "posted": "posted",
+                                                   "ready": "has work ready for you"]
+    static func macNoticeSessionOK(_ s: String) -> Bool {
+        !s.isEmpty && s.count <= 200 && !s.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+    static func macNotice(from body: Any?) -> MacNotice? {
+        guard let d = body as? [String: Any],
+              let kind = d["kind"] as? String, let verb = macNoticeVerbs[kind],
+              let session = d["session"] as? String, macNoticeSessionOK(session) else { return nil }
+        let raw = (d["agent"] as? String) ?? ""
+        let clean = String(String.UnicodeScalarView(raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = clean.isEmpty ? "An agent" : String(clean.prefix(80))
+        // true only as a real boolean: 1 is an NSNumber too, and a page that sends a number has not said "open".
+        let open = (d["open"] as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false
+        return MacNotice(session: session, title: "\(name) \(verb)", open: open)
+    }
+    /// Whether to post: switched on, and not while the person is looking at that very conversation in Kosmos.
+    static func shouldPostMacNotice(on: Bool, appFront: Bool, open: Bool) -> Bool { on && !(appFront && open) }
+
+    /// Settings > Computer > "Message notifications on this Mac"; never set means on (the card: on by default).
+    static let macNoticesKey = "KosmosMacMessageNotices"
+    var macNoticesOn: Bool {
+        get { UserDefaults.standard.object(forKey: Self.macNoticesKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.macNoticesKey) }
+    }
+
+    /// Main thread (a script message). `origin` is the page that asked, so a click opens the conversation only there.
+    func pageSaidNotice(_ body: Any, from origin: String) {
+        // The page asks for the switch's state, or sets it (Settings > Computer).
+        if let d = body as? [String: Any] {
+            if let on = d["setting"] as? NSNumber, CFGetTypeID(on) == CFBooleanGetTypeID() { macNoticesOn = on.boolValue }
+            if d["setting"] != nil || d["ask"] != nil { tellPageNoticeSetting(); return }
+        }
+        // UNUserNotificationCenter needs a real bundle (as for the badge): a bare binary posts nothing.
+        guard Bundle.main.bundleIdentifier != nil, let notice = Self.macNotice(from: body) else { return }
+        let front = NSApp.isActive && (window?.isKeyWindow ?? false) && !(window?.isMiniaturized ?? true)
+        guard Self.shouldPostMacNotice(on: macNoticesOn, appFront: front, open: notice.open) else { return }
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .notDetermined:
+                /* Asked here, the first time a notice is due, and never at launch (a system dialog nobody asked for).
+                   .badge too: an app that has asked WITHOUT it reads badgeSetting .disabled, and badgesAllowed would
+                   then hide the Dock badge that shows today. */
+                center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                    DispatchQueue.main.async {
+                        logLine("#9827: macOS notification permission \(granted ? "given" : "not given")")
+                        if granted { self.postMacNotice(notice, from: origin) }
+                    }
+                }
+            case .denied:
+                return
+            default:
+                DispatchQueue.main.async { self.postMacNotice(notice, from: origin) }
+            }
+        }
+    }
+
+    private func postMacNotice(_ notice: MacNotice, from origin: String) {
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        content.sound = .default
+        content.threadIdentifier = notice.session
+        content.userInfo = ["session": notice.session, "origin": origin]
+        // One per agent: a newer message from the same agent replaces the older notice rather than stacking.
+        let req = UNNotificationRequest(identifier: "kosmos-message-" + notice.session, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(req) { err in
+            if let err { DispatchQueue.main.async { logLine("#9827: the notice was not posted: \(err.localizedDescription)") } }
+        }
+    }
+
+    private func tellPageNoticeSetting() {
+        let on = macNoticesOn ? "true" : "false"
+        webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('kosmos-notice-setting', { detail: { on: \(on) } }))", completionHandler: nil)
+    }
+
+    // Shown even while Kosmos is in front: the page already left out the conversation the person is reading.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        let session = info["session"] as? String
+        let origin = info["origin"] as? String
+        DispatchQueue.main.async {
+            self.openFromNotice(session: session, origin: origin)
+            done()
+        }
+    }
+
+    /// The click: Kosmos to the front, and on the agent's conversation when the window still shows the page that asked.
+    func openFromNotice(session: String?, origin: String?) {
+        if let w = window {
+            if w.isMiniaturized { w.deminiaturize(nil) }
+            w.makeKeyAndOrderFront(nil)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        guard let session, Self.macNoticeSessionOK(session),
+              let data = try? JSONSerialization.data(withJSONObject: [session]),
+              let arr = String(data: data, encoding: .utf8) else { return }
+        guard let origin, pageOrigin(of: webView?.url) == origin else {
+            logLine("#9827: a notice was clicked, but the window now shows another page; brought to the front only")
+            return
+        }
+        webView?.evaluateJavaScript("typeof kosmosOpenFromNotice === 'function' && kosmosOpenFromNotice(\(arr)[0])", completionHandler: nil)
+    }
+}
+
 final class ModeMessageProxy: NSObject, WKScriptMessageHandler {
     weak var owner: AppDelegate?
     init(_ owner: AppDelegate) { self.owner = owner }
@@ -2609,6 +2750,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     fileprivate var badgeOrigin: (host: String, port: Int)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // kosmos#9827: a click on Kosmos's own notification comes back here (a bare binary has no notification center).
+        if Bundle.main.bundleIdentifier != nil { UNUserNotificationCenter.current().delegate = self }
         // #2124: single-instance. A fresh install could run this app from two bundle
         // PATHS (the installer's launched copy + the dragged /Applications copy), which
         // LaunchServices treats as separate apps. Dedup by bundle id: if another instance
@@ -5090,6 +5233,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         config.userContentController.add(ModeMessageProxy(delegate), name: "kosmosMode")
         // kosmos#8120: the page hears a download start, save or fail, and can show a saved one in Finder.
         config.userContentController.add(DownloadMessageProxy(delegate), name: "kosmosDownload")
+        // kosmos#9827: the page says an agent's message arrived; the app posts its own notification.
+        config.userContentController.add(NoticeMessageProxy(delegate), name: "kosmosNotify")
         // #4409: the mic button's bridge. Its presence is how the page knows it may draw the button.
         let voice = VoiceBridge(delegate)
         config.userContentController.add(voice, name: "kosmosVoice")
@@ -9564,6 +9709,48 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     if ran != expected { print("\nupdate-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
     if bad > 0 { print("\nupdate-check: \(bad) row(s) wrong"); exit(1) }
     print("\nupdate-check: all good (\(ran) rows)")
+    exit(0)
+}
+
+/* kosmos#9827: what the page's message becomes: the phone's words, and whether it is posted. */
+if CommandLine.arguments.contains("--kosmos-app-notice-selftest") {
+    var bad = 0
+    var ran = 0
+    func row(_ body: Any?, _ want: MacNotice?, _ why: String) {
+        ran += 1
+        let got = AppDelegate.macNotice(from: body)
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + why + (got == want ? "" : "  (got \(String(describing: got)))"))
+    }
+    row(["kind": "replied", "session": "angel", "agent": "Angel"], MacNotice(session: "angel", title: "Angel replied", open: false), "a reply reads as the phone's: <Agent> replied")
+    row(["kind": "replied", "session": "angel", "agent": "Angel", "open": true], MacNotice(session: "angel", title: "Angel replied", open: true), "open says the page shows that conversation")
+    row(["kind": "replied", "session": "angel", "agent": "Angel", "open": 1], MacNotice(session: "angel", title: "Angel replied", open: false), "a number is not open: only a real true")
+    row(["kind": "replied", "session": "angel", "agent": "   "], MacNotice(session: "angel", title: "An agent replied", open: false), "an empty name reads An agent, as on the phone")
+    row(["kind": "replied", "session": "angel"], MacNotice(session: "angel", title: "An agent replied", open: false), "no name reads An agent")
+    row(["kind": "needs_you", "session": "leo", "agent": "Leo"], MacNotice(session: "leo", title: "Leo needs you", open: false), "needs_you uses the phone's verb")
+    row(["kind": "replied", "session": "a", "agent": "Ang\u{0007}el\n"], MacNotice(session: "a", title: "Angel replied", open: false), "control characters are dropped from the name")
+    row(["kind": "replied", "session": "a", "agent": String(repeating: "x", count: 200)], MacNotice(session: "a", title: String(repeating: "x", count: 80) + " replied", open: false), "a name is cut at 80 characters")
+    row(["kind": "test", "session": "angel", "agent": "Angel"], nil, "a kind the phone has no verb for is refused")
+    row(["session": "angel", "agent": "Angel"], nil, "no kind is refused")
+    row(["kind": "replied", "agent": "Angel"], nil, "no session is refused")
+    row(["kind": "replied", "session": "", "agent": "Angel"], nil, "an empty session is refused")
+    row(["kind": "replied", "session": "an\ngel", "agent": "Angel"], nil, "a session with a control character is refused")
+    row(["kind": "replied", "session": String(repeating: "s", count: 201), "agent": "Angel"], nil, "a session over 200 characters is refused")
+    row("replied", nil, "a body that is not an object is refused")
+    row(nil, nil, "no body")
+    func post(_ on: Bool, _ front: Bool, _ open: Bool, _ want: Bool, _ why: String) {
+        ran += 1
+        let got = AppDelegate.shouldPostMacNotice(on: on, appFront: front, open: open)
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + why)
+    }
+    post(true, false, false, true, "Kosmos behind: posted")
+    post(true, false, true, true, "Kosmos behind, even on that conversation: posted (nobody is looking)")
+    post(true, true, false, true, "Kosmos in front on another conversation: posted")
+    post(true, true, true, false, "CONTROL: Kosmos in front on that conversation: not posted")
+    post(false, false, false, false, "switched off: never posted")
+    if bad > 0 { print("\nnotice: \(bad) row(s) wrong"); exit(1) }
+    print("\nnotice: all good (\(ran) rows)")
     exit(0)
 }
 

@@ -638,6 +638,20 @@ if [ "$_badge_rc" -ne 0 ]; then
   exit 1
 fi
 printf '%s\n' "$_badge_out" | sed 's/^/    /'
+
+# ---- the app's own message notification (kosmos#9827) ------------------------
+# What the page's message becomes (the phone's words, never the message's) and whether it is posted at all (never
+# while Kosmos is in front on that conversation) are pure functions with their own rows. Posting and the click need a
+# window server and a bundle, so they are checked on an installed app, not here. A verdict line must be there: a
+# selftest that ran no rows, or died before its last line, is not a pass.
+_notice_rc=0
+_notice_out="$(perl -e 'alarm 20; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-notice-selftest 2>&1)" || _notice_rc=$?
+case "$_notice_out" in *"notice: all good ("*) ;; *) [ "$_notice_rc" -ne 0 ] || _notice_rc=1 ;; esac
+if [ "$_notice_rc" -ne 0 ]; then
+  printf '%s\n' "the native app's message notification (#9827) is wrong, or its selftest did not finish (exit $_notice_rc):" "$_notice_out" >&2
+  exit 1
+fi
+printf '%s\n' "$_notice_out" | tail -1 | sed 's/^/    /'
 case "$_badge_out" in
   *"badge-check: all good"*) ;;
   *) echo "the #3996 gate exited 0 without reporting a verdict. Treat that as the gate being broken, not as a pass." >&2; exit 1 ;;
