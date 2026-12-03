@@ -166,7 +166,7 @@ test('#3998 review round 4: a test process never reads or writes the real board\
   assert.equal(fs.existsSync(real) ? fs.readFileSync(real, 'utf8') : null, before, 'a test removed the person\'s own record');
 });
 
-test('kosmos#9796: a recent real check makes the row green; days later it says since when; no date stays the muted "Signed in"', () => {
+test('kosmos#9796: a recent check makes the row green; days later, or with no date, it is the muted "Signed in" again, never "not confirmed since"', () => {
   const now = Date.parse('2026-12-03T14:10:00.000Z');
   const at = (ms) => new Date(now - ms).toISOString();
   // The sign-in Josh did: checked two minutes ago by a real request.
@@ -176,11 +176,15 @@ test('kosmos#9796: a recent real check makes the row green; days later it says s
   assert.equal(agystatus.connectionFor({ signedIn: true, at: at(agystatus.SEEN_FRESH_MS) }, now).badge, 'working');
   const stale = agystatus.connectionFor({ signedIn: true, at: at(agystatus.SEEN_FRESH_MS + 1) }, now);
   assert.equal(stale.badge, 'signed_in_unverified', 'a check older than the window still read green');
-  assert.equal(stale.notConfirmedSince, now - agystatus.SEEN_FRESH_MS - 1);
+  // Review 1: no since-when. Only a check renews this record, so "not confirmed since" would nag working agents.
+  assert.equal('notConfirmedSince' in stale, false, 'a stale row asked for the amber "Not confirmed since"');
+  assert.equal(stale.checkedAt, at(agystatus.SEEN_FRESH_MS + 1), 'the row lost the date its tooltip shows');
   assert.equal(stale.checkedLive, false);
   assert.equal('observedAgeMs' in stale, false, 'a stale row carried a "confirmed ... ago" age');
   // A record dated after now (a clock stepped back) is not green.
-  assert.equal(agystatus.connectionFor({ signedIn: true, at: new Date(now + 60000).toISOString() }, now).badge, 'signed_in_unverified');
+  const ahead = agystatus.connectionFor({ signedIn: true, at: new Date(now + 60000).toISOString() }, now);
+  assert.equal(ahead.badge, 'signed_in_unverified');
+  assert.equal('notConfirmedSince' in ahead, false);
   // No date, an unreadable date, or nothing at all: the muted "Signed in", with no since-when to show.
   for (const last of [{ signedIn: true }, { signedIn: true, at: 'not a date' }, null]) {
     const c = agystatus.connectionFor(last, now);

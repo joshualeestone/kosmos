@@ -77,14 +77,15 @@ test('#6176 slice 4: the Antigravity row asks once, says a reading is coming, th
   assert.equal(r0.connection.observedFrom, 'check');
   assert.ok(r0.connection.observedAgeMs >= 0 && r0.connection.observedAgeMs < 60000);
   {
-    // And the same record four days old says since when instead (written as the file agystatus reads).
+    // And the same record four days old is the muted "Signed in" again (written as the file agystatus reads).
     const lastFile = path.join(dir, 'last.json');
     const kept = fs.readFileSync(lastFile, 'utf8');
     const old = new Date(Date.now() - 4 * 864e5).toISOString();
     fs.writeFileSync(lastFile, JSON.stringify({ signedIn: true, at: old }));
     const rOld = await row('');
     assert.equal(rOld.connection.badge, 'signed_in_unverified', 'a four-day-old check still read green');
-    assert.equal(rOld.connection.notConfirmedSince, Date.parse(old));
+    assert.equal(rOld.connection.checkedAt, old, 'the row lost when it was last confirmed');
+    assert.equal('notConfirmedSince' in rOld.connection, false, 'a stale Gemini row asked for the amber "Not confirmed since"');
     fs.writeFileSync(lastFile, kept);
   }
   assert.equal(runs, 0, 'a read that was not Settings (no ?agents=1) asked agy');

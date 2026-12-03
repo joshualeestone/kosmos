@@ -188,8 +188,8 @@ const view = () => ({
     return { shown: !make.hidden && r.width > 0 && r.height > 0, label: make.textContent, focus: document.activeElement && document.activeElement.id,
       close: close.textContent, box: document.getElementById('acct-success-box').textContent.replace(/\s+/g, ' ').trim() };
   });
-  chk(m1.shown && m1.label === 'Make a Gemini agent' && m1.focus === 'acct-success-make' && m1.close === 'Done' && /answered a real request, so it is working/.test(m1.box),
-    '#9796 the connected card offers Make a Gemini agent (focused), the way out reads Done, and the box says a real request answered', JSON.stringify(m1));
+  chk(m1.shown && m1.label === 'Make a Gemini agent' && m1.focus === 'acct-success-make' && m1.close === 'Done' && /answered Kosmos just now, so it is working/.test(m1.box),
+    '#9796 the connected card offers Make a Gemini agent (focused), the way out reads Done, and the box says Antigravity answered', JSON.stringify(m1));
   if (shots) await page.locator('#acct-add-dialog').screenshot({ path: path.join(shots, 'settings-gemini-connected-3998.png') });
   await q(() => { closeAcctAdd(); });
   await open('open');
@@ -280,14 +280,17 @@ const view = () => ({
       await new Promise((r) => setTimeout(r, 400));
       let pref = null; try { pref = localStorage.getItem(CREATE_PREF_KEYS.provider); } catch { pref = 'blocked'; }
       const panel = document.getElementById('panel-create'); const r = panel.getBoundingClientRect();
-      return { before, modalOpen: !document.getElementById('acct-add-modal').hidden, create: !panel.hidden && r.width > 0 && r.height > 0, pref };
+      const a = document.activeElement;
+      return { before, modalOpen: !document.getElementById('acct-add-modal').hidden, create: !panel.hidden && r.width > 0 && r.height > 0, pref,
+        focusIn: !!(a && a !== document.body && panel.contains(a)), focusOn: a && (a.id || a.className) };
     });
-    chk(m2.before.make && m2.before.modal && !m2.modalOpen && m2.create && (m2.pref === 'antigravity' || m2.pref === 'blocked'),
-      '#9796 Make a Gemini agent closes the dialog and opens the New agent form, with Gemini on the subscription as the provider to open on', JSON.stringify(m2));
+    chk(m2.before.make && m2.before.modal && !m2.modalOpen && m2.create && m2.pref === 'antigravity' && m2.focusIn,
+      '#9796 Make a Gemini agent closes the dialog and opens the New agent form, with Gemini on the subscription recorded as the provider to open on and focus inside the form', JSON.stringify(m2));
     chk(g.errs.length === 0, 'no page errors (#9796 success card)', g.errs.join(' | '));
     await g.page.close();
   }
   /* kosmos#9796: the row in AI Models. A sign-in a real request confirmed is green; the control row is the muted one. */
+  const dots = [];
   for (const [name, conn, cls, words] of [
     ['confirmed', { state: 'connected', badge: 'working', observedFrom: 'check', observedAgeMs: 120000 }, 'acct-connected', /^Signed in · confirmed 2 minutes ago/],
     ['control: no date', { state: 'connected', badge: 'signed_in_unverified' }, 'acct-unknown', /^Signed in/]]) {
@@ -306,8 +309,10 @@ const view = () => ({
     }, conn);
     chk(r.row && r.cls === cls && words.test(r.words) && r.check && r.checkText === 'Check now', '#9796 the Gemini row, ' + name + ': ' + cls + ' with Check now', JSON.stringify(r));
     chk(g.errs.length === 0, 'no page errors (#9796 row, ' + name + ')', g.errs.join(' | '));
+    dots.push(r.color);
     await g.page.close();
   }
+  chk(dots.length === 2 && dots[0] && dots[1] && dots[0] !== dots[1], '#9796 the confirmed row\'s dot is drawn a different colour from the unconfirmed control\'s', JSON.stringify(dots));
 
   // CONTROL: not offered (not a Mac, or switched off): no choice, today's path.
   const n = await openPage(browser, false);

@@ -85,6 +85,7 @@ function agyRow(a) {
 test('kosmos#9796: a sign-in a real request confirmed draws green with how long ago, never the muted grey', () => {
   const html = agyRow({ ...SUB, connection: { state: 'connected', badge: 'working', observedFrom: 'check', observedAgeMs: 120000 } });
   assert.match(html, /<span class="acct-connected"[^>]*><span class="dot" aria-hidden="true"><\/span>Signed in · confirmed 2 minutes ago/);
+  assert.match(html, /Antigravity answered Kosmos on this sign-in 2 minutes ago, so it is working/);
   assert.doesNotMatch(html, /acct-unknown|acct-unverified/, 'a confirmed sign-in also drew an unconfirmed pill');
   // CONTROL: the same row with no confirmation is the muted one, so the green above is the badge's doing.
   const grey = agyRow(SUB);
@@ -92,17 +93,17 @@ test('kosmos#9796: a sign-in a real request confirmed draws green with how long 
   assert.doesNotMatch(grey, /acct-connected/);
 });
 
-test('kosmos#9796: a check that is days old says since when, and points at Check now rather than only Sign in again', () => {
-  const since = Date.parse('2026-11-24T18:00:00.000Z');
-  const html = agyRow({ ...SUB, connection: { state: 'connected', badge: 'signed_in_unverified', notConfirmedSince: since } });
-  assert.match(html, /<span class="acct-unverified"[^>]*>.*Not confirmed since /);
-  assert.match(html, /Press Check now to ask Antigravity/);
-  assert.doesNotMatch(html, /acct-connected/);
+test('kosmos#9796: a check that is days old is the muted "Signed in" with when it last answered, never the amber "Not confirmed since"', () => {
+  // Even if a board sent a since-when, this row does not draw it: only a check renews it, so it would nag (review 1).
+  const html = agyRow({ ...SUB, connection: { state: 'connected', badge: 'signed_in_unverified', checkedAt: '2026-11-24T18:00:00.000Z', notConfirmedSince: Date.parse('2026-11-24T18:00:00.000Z') } });
+  assert.match(html, /<span class="acct-unknown"/);
+  assert.match(html, /Kosmos last confirmed it [^.]*2026/);
+  assert.match(html, /Press Check now to ask it again/);
+  assert.doesNotMatch(html, /acct-connected|acct-unverified|Not confirmed since/);
 });
 
 test('kosmos#9796: every state of the row has Check now beside Sign in again and Remove', () => {
-  for (const c of [{ state: 'connected', badge: 'working', observedAgeMs: 1000 }, { state: 'connected', badge: 'signed_in_unverified' },
-    { state: 'connected', badge: 'signed_in_unverified', notConfirmedSince: 1795543200000 }]) {
+  for (const c of [{ state: 'connected', badge: 'working', observedAgeMs: 1000 }, { state: 'connected', badge: 'signed_in_unverified' }]) {
     const html = agyRow({ ...SUB, connection: c });
     const order = ['data-agy-check="1"', 'data-agy-reauth="1"', 'data-agy-forget="1"'].map((k) => html.indexOf(k));
     assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], 'the three actions, Check now first: ' + JSON.stringify(c));
@@ -110,47 +111,79 @@ test('kosmos#9796: every state of the row has Check now beside Sign in again and
   }
 });
 
-/* Check now's handler, run against one button and a stubbed board. */
-function checkNow(answer) {
+/* Check now's handler, run against one button and a stubbed board. `rowAfter` is the row a repaint draws: true for a
+   new button, false for no row (Antigravity gone). */
+function checkNow(answer, rowAfter = true) {
   const at = PAGE.indexOf("for (const btn of box.querySelectorAll('[data-agy-check]')) {");
   const end = PAGE.indexOf("for (const btn of box.querySelectorAll('[data-agy-forget]')) {", at);
   assert.ok(at > 0 && end > at, 'the Check now handler moved: re-anchor this test');
-  const btn = { disabled: false, textContent: 'Check now', title: '', isConnected: true, addEventListener(ev, fn) { this.click = fn; } };
-  const calls = []; const timers = []; let painted = 0;
+  const mk = () => ({ disabled: false, textContent: 'Check now', title: 'the cost', isConnected: true, attrs: {}, focused: false,
+    setAttribute(k, v) { this.attrs[k] = v; }, focus() { this.focused = true; }, addEventListener(ev, fn) { this.click = fn; } });
+  const btn = mk(); const fresh = mk(); const addOpen = mk(); const msg = { textContent: '' };
+  const calls = []; const timers = []; let painted = 0; let cancelled = 0; let current = btn;
   const fetchStub = async (url, init) => {
     calls.push([url, init && init.method]);
     if (answer === 'throw') throw new Error('offline');
     return { json: async () => answer };
   };
+  const doc = { activeElement: null, body: {}, getElementById: (id) => (id === 'set-accounts-msg' ? msg : id === 'acct-add-open' ? addOpen : null) };
   // eslint-disable-next-line no-new-func
-  new Function('box', 'fetch', 'paintAccounts', 'frCap', 'setTimeout', PAGE.slice(at, end))(
-    { querySelectorAll: () => [btn] }, fetchStub, () => { painted += 1; }, (t) => t.charAt(0).toUpperCase() + t.slice(1), (fn) => { timers.push(fn); });
-  return { btn, calls, timers, painted: () => painted };
+  new Function('box', 'fetch', 'paintAccounts', 'frCap', 'setTimeout', 'document', 'acctCancelSay', PAGE.slice(at, end))(
+    { querySelectorAll: () => [btn], querySelector: () => current },
+    fetchStub, async () => { painted += 1; btn.isConnected = false; current = rowAfter ? fresh : null; },
+    (t) => t.charAt(0).toUpperCase() + t.slice(1), (fn) => { timers.push(fn); }, doc, () => { cancelled += 1; });
+  return { btn, fresh, addOpen, msg, calls, timers, painted: () => painted, cancelled: () => cancelled };
 }
 
-test('kosmos#9796: Check now asks the board for one real check and repaints on a yes', async () => {
+test('kosmos#9796: Check now asks the board for one check, repaints on a yes, says so and keeps the keyboard on the row', async () => {
   const f = checkNow({ installed: true, signedIn: true });
   const done = f.btn.click();
   assert.equal(f.btn.disabled, true, 'a second press could start a second request');
   assert.match(f.btn.textContent, /^Checking/);
+  assert.match(f.btn.attrs['aria-label'], /^Checking/, 'a screen reader still hears "Check now" while it is checking');
   await done;
   assert.deepEqual(f.calls, [['/api/antigravity/check', 'POST']]);
   assert.equal(f.painted(), 1, 'the row was not painted again after a yes');
+  assert.equal(f.msg.textContent, 'Antigravity answered just now: the Google subscription is signed in.');
+  assert.equal(f.fresh.focused, true, 'focus was left on a button the repaint removed');
 });
 
-test('kosmos#9796: a check that could not confirm says so on the button, repaints nothing, and comes back to Check now', async () => {
+test('kosmos#9796: Check now learning Antigravity is gone repaints too (the row must not stay green), says so, and sends focus to Add a provider', async () => {
+  const f = checkNow({ installed: false, signedIn: false }, false);
+  await f.btn.click();
+  assert.equal(f.painted(), 1, 'a settled "not signed in" left the old row on screen');
+  assert.match(f.msg.textContent, /^Antigravity is not signed in on this computer any more\./);
+  assert.equal(f.addOpen.focused, true);
+  assert.notEqual(f.btn.textContent, 'Could not confirm', 'a settled no was worded as "could not confirm"');
+});
+
+test('kosmos#9796: a check that could not confirm says so on the button and in the status line, repaints nothing, and comes back to Check now with its tooltip', async () => {
   for (const answer of [{ installed: true, signedIn: null, because: 'antigravity did not answer in time' }, 'throw']) {
     const f = checkNow(answer);
     await f.btn.click();
     assert.equal(f.painted(), 0, 'an unconfirmed check repainted the row: ' + JSON.stringify(answer));
     assert.equal(f.btn.textContent, 'Could not confirm');
+    assert.equal(f.btn.attrs['aria-label'], 'Could not confirm (the Google subscription)');
+    assert.equal(f.btn.disabled, false, 'the person cannot try again');
     assert.match(f.btn.title, /Try again, or press Sign in again\.$/);
-    if (answer !== 'throw') assert.match(f.btn.title, /^Antigravity did not answer in time\. /);
+    assert.match(f.msg.textContent, /^Kosmos could not confirm the Google subscription just now\. /);
+    if (answer !== 'throw') assert.match(f.msg.textContent, /Antigravity did not answer in time\. Try again/);
     assert.equal(f.timers.length, 1);
     f.timers[0]();
-    assert.equal(f.btn.disabled, false);
     assert.equal(f.btn.textContent, 'Check now');
+    assert.equal(f.btn.attrs['aria-label'], 'Check the Google subscription now');
+    assert.equal(f.btn.title, 'the cost', 'the tooltip that says what a check costs did not come back');
   }
+});
+
+test('kosmos#9796: a Check now in flight holds off the list\'s follow-up reads, which would replace its button', () => {
+  // eslint-disable-next-line no-new-func
+  const busy = new Function(grab('function acctListBusy(').split('\n')[0] + '\nreturn acctListBusy;')();
+  const asked = [];
+  const box = (hit) => ({ querySelector: (sel) => { asked.push(sel); return hit ? {} : null; } });
+  assert.equal(busy(box(true)), true);
+  assert.equal(busy(box(false)), false, 'CONTROL: an idle list is not busy');
+  assert.ok(asked[0].split(',').map((x) => x.trim()).includes('[data-agy-check]:disabled'), 'a disabled Gemini Check now is not counted as busy: ' + asked[0]);
 });
 
 /* The create form's "sign in first" hint (Josh, on the mini: told to sign in after he had). */
