@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: iconbadge-9745
-diff_hash: b25cd63ef9bcaab98270d1b93edd89c503fbc72fbfeabe2d82d22ca0b866ced2
+diff_hash: 4a79a20a08ad6efb8b9e3f67bee63325c595b1337bb1b4e5f7de242a9e31a98e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T16:38:26Z
+timestamp: 2026-12-03T18:28:25Z
 iterations: 9
 converged: true
 ---
@@ -13,6 +13,7 @@ converged: true
 ## [CHALLENGE-LOOP] Summary
 
 
+**Rebased onto main 686202c348 (2026-12-03 12:26 CST, build 82, on main alone):** no conflict; the only change since the last proof is the commit moving the #9745 LogicTests block above main's #9698 block (no code change). iPhone logic tests VERDICT PASS 2974/2974 on this exact tree (028ebca4ad), and validation passed at hash 4a79a20a08ad.
 **Rebased onto main 9ad1b47630 (2026-12-03, for build 82):** one conflict, in ios/LogicTests/main.swift, where main's #9698 test block and this branch's #9745 block were added at the same place; both kept, unchanged. There: iPhone logic tests VERDICT PASS 2974/2974, and validation passed at hash b25cd63ef9bc.
 **Iterations:** 9
 **Converged:** Yes
