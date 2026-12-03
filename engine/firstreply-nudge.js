@@ -359,7 +359,10 @@ function loadLaterBook(file = laterBookFile()) {
     if (j && typeof j.book === 'object' && j.book && !Array.isArray(j.book)) {
       const cut = Date.now() - LATER_BOOK_KEEP_MS;
       for (const [k, v] of Object.entries(j.book)) {
-        if (v && typeof v === 'object' && typeof v.forAt === 'string' && !(Number.isFinite(v.lastAt) && v.lastAt < cut)) book.set(k, v);
+        if (!(v && typeof v === 'object' && typeof v.forAt === 'string')) continue;
+        const latest = Math.max(...[v.lastAt, v.retryAt, Date.parse(v.forAt)].filter(Number.isFinite));
+        if (Number.isFinite(latest) && latest < cut) continue;   // round 3: a retry-only entry carries no lastAt
+        book.set(k, v);
       }
     }
   } catch { /* none yet, or unreadable: start empty */ }
@@ -403,12 +406,23 @@ function laterDue(lo, entry) {
   return entry.lastAt + LATER_SCHEDULE_MS[Math.min(k, LATER_SCHEDULE_MS.length - 1)];
 }
 
+/* Round 3: THE one "is a reminder about this waiting set due now" gate, for this sweep and the Prompter's owed line alike,
+   so the nudge obeys the staleness bound, the cap and the schedule (it used to carry the line for any owed reply, and its
+   spend put weeks-old chatter back on the schedule). Returns { due, entry, key }. */
+function laterGate(book, session, lo, now) {
+  const key = lo.keyAt || lo.heardAt;
+  const prior = book instanceof Map ? book.get(session) : null;
+  const entry = prior && prior.forAt === key ? prior : null;   // a newer message from the person starts afresh
+  if (!entry && now - Date.parse(key) > LATER_STALE_MS) return { due: false, entry, key };   // old chatter starts nothing
+  return { due: now >= laterDue(lo, entry), entry, key };
+}
+
 /* kosmos#9810 piece 3: the line the Prompter's idle nudge carries when the same agent also owes its person a reply, so
    a stalled agent with open work gets one message rather than the nudge and this reminder side by side. Sending it
    spends this reminder's slot (laterSpend), as a delivered reminder does. */
 function laterLine(lo, now) {
   const age = ageWords(now - Date.parse(lo.heardAt));
-  return ' Also, the person you work for wrote to you ' + age + ' ago and nothing you have sent since has reached them: writing an answer here does not send it, so run kosmos reply "<your answer>" (what is waiting: kosmos inbox --unanswered).';
+  return '. Also, the person you work for wrote to you ' + age + ' ago and nothing you have sent since has reached them: writing an answer here does not send it, so run kosmos reply "<your answer>" (what is waiting: kosmos inbox --unanswered).';
 }
 function laterSpend(book, session, lo, now) {
   if (!(book instanceof Map) || !session || !lo || lo.state !== 'owes') return;
@@ -441,11 +455,8 @@ function sweepLater(o) {
       // elsewhere, out of Kosmos's sight) or an unknown one give null, and nothing is said.
       const lo = owedNow(session, { env: o.env || {}, paused: pauseFor, replyChannel: channelFor, thread: read });
       if (!lo || lo.state !== 'owes') { if (lo && lo.state === 'clear' && book.delete(session)) changed = true; continue; }
-      const prior = book.get(session);
-      const key = lo.keyAt || lo.heardAt;
-      const entry = prior && prior.forAt === key ? prior : null;   // a newer message from the person starts afresh
-      if (!entry && now - Date.parse(key) > LATER_STALE_MS) continue;   // round 2: old chatter starts nothing
-      if (now < laterDue(lo, entry)) continue;
+      const { due, entry, key } = laterGate(book, session, lo, now);
+      if (!due) continue;
       const display = card.name || session;
       let state = null; let held = false;
       try { const r = o.deliver(session, laterText(lo, now), o.roster); state = r && r.state; held = Boolean(r && r.held === true); }
@@ -504,4 +515,4 @@ function makeTick(deps) {
 }
 
 module.exports = { plan, firstContact, directThread, sweepOnce, makeTick, nudgeEnabled, MIN_QUIET_MS, MAX_TRIES, NUDGE_TEXT, NUDGE_TEXT_AUTOMATIC,
-  laterOwed, laterText, laterDue, sweepLater, laterLine, laterSpend, owedNow, loadLaterBook, saveLaterBook, personOwes, LATER_MAX, LATER_STALE_MS, ageWords, LATER_SCHEDULE_MS, LATER_WORDS_CAP, LATER_RETRY_MS };
+  laterOwed, laterText, laterDue, sweepLater, laterLine, laterSpend, laterGate, owedNow, loadLaterBook, saveLaterBook, personOwes, LATER_MAX, LATER_STALE_MS, ageWords, LATER_SCHEDULE_MS, LATER_WORDS_CAP, LATER_RETRY_MS };

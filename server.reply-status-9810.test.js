@@ -87,7 +87,9 @@ test('an open of the conversation after the reply is said; one before it is not'
 test('never answered, and nothing at all', async () => {
   chat.appendMessage(chat.DIRECT, 'bo', { text: 'hello?', at: at(0), delivery: placed });
   assert.match((await status('bo')).text, /^Not sent: .* You have not replied to them yet\./);
-  assert.equal((await status('cy')).text, 'Nothing between you and the person yet.\n');
+  assert.equal((await status('cy')).text, 'You have not replied to the person yet, and no message of theirs has reached you.\n');
+  chat.appendMessage(chat.DIRECT, 'gi', { text: 'never placed', at: at(0), delivery: { state: chat.DELIVERY.COULD_NOT } });
+  assert.match((await status('gi')).text, /^You have not replied to the person yet, and no message of theirs has reached you\./, 'they wrote, it never reached the pane');
 });
 
 test('a person message that never reached the pane, or a menu answer, is not owed (as the page reads it)', async () => {
@@ -120,4 +122,11 @@ test('a line Kosmos sent automatically for the person is not "Not sent" (the rem
   assert.match((await status('fa')).text, /^Sent: /, 'a restart\'s hello is not the person\'s message');
   chat.appendMessage(chat.DIRECT, 'fa', { text: 'real', at: at(30), delivery: placed });
   assert.match((await status('fa')).text, /^Not sent: the person's message of /, 'CONTROL: their own message is');
+});
+
+test('round 3: "after their last message" only when there is one', async () => {
+  keepAgentReply('ho', 'hello, I am set up', at(0));
+  const r = await status('ho');
+  assert.match(r.text, /^Sent: your last reply reached their conversation at \S+ \([^)]*\)\. /);
+  assert.doesNotMatch(r.text, /after their last message/);
 });

@@ -21157,7 +21157,9 @@ const server = http.createServer(async (req, res) => {
       if (replyStatus) {
         const me = sender.card.sessionName;
         // Round 2: the reminder's own rule (personOwes: dmOwes over the person's own words, a line Kosmos sent for them left
-        // out), with the pause as the page passes it, so --status and the reminder can never disagree.
+        // out), with the pause as the page passes it, so --status and the reminder can never disagree. The page's "Nothing
+        // back yet." reads dmOwes over every row, so after a restart's automatic hello the page can show it while this
+        // says Sent: on purpose, since the agent is never told to answer a line the person did not write.
         let pz = null;
         try { pz = require('./engine/swarm').pauseOf(store.readProfile(me)); } catch { pz = null; }
         const owes = firstreplyNudge.personOwes(thread && Array.isArray(thread.messages) ? thread.messages : null, me, pz);
@@ -21176,11 +21178,11 @@ const server = http.createServer(async (req, res) => {
             + (owes.lastSentAt ? ' Your last reply was ' + owes.lastSentAt + ' (' + ago(owes.lastSentAt) + ').' : ' You have not replied to them yet.')
             + ' An answer written in your session does not send it: run kosmos reply "<your answer>". To read what is waiting: kosmos inbox --unanswered.';
         } else if (state === 'sent') {
-          t = 'Sent: your last reply reached their conversation at ' + owes.lastSentAt + ' (' + ago(owes.lastSentAt) + '), after their last message.'
+          t = 'Sent: your last reply reached their conversation at ' + owes.lastSentAt + ' (' + ago(owes.lastSentAt) + ')' + (owes.lastHeardAt ? ', after their last message.' : '.')
             + (!seenKnown ? ' Kosmos cannot tell right now whether they opened the conversation since.'
               : opened ? ' They opened the conversation after it, at ' + openedAt + '.' : ' They have not opened the conversation since, as far as Kosmos can tell.');
         } else {
-          t = 'Nothing between you and the person yet.';
+          t = 'You have not replied to the person yet, and no message of theirs has reached you.';
         }
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(t + '\n');
         return;
