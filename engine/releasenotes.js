@@ -3,7 +3,9 @@
  * kosmos#7411: release notes an agent (or a person) can read for every version, and which fixes need a running agent
  * restarted. `kosmos whats-new [--since <version>] [--json]` prints them.
  *
- * The source is release/whats-new-pool.json, every highlight with the version it shipped in (`since`). The app does
+ * The source is release/whats-new-pool.json: every highlight with the version it was written in (`since`) and, once
+ * a release that carried it is recorded as prod, the version that shipped it (`shipped`, kosmos#9829; filedUnder
+ * below says which a note is filed under). The app does
  * NOT ship the pool itself: it also holds `held` items (features Josh held or dropped) and pending ones newer than a
  * build, which must not reach users. Each build writes app/release-notes.json with notesFor(pool, its version), and a
  * source checkout with no such file derives the same list from the pool (the same filter, so the two cannot differ).
