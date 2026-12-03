@@ -140,6 +140,7 @@ async function historyDirs(configRoots, deadline, bounded, prot) {
       if (++n % TURN_EVERY === 0) await turn();
       if (Date.now() > deadline) { bounded.time = true; return [...out]; }
       const dir = path.join(real, name);
+      if (leadsProtected(dir, prot)) continue;   // Claude writes real folders here; a link into Documents is not opened
       let newest = null, at = -1;
       let files;
       try { files = fs.readdirSync(dir); } catch { continue; }
@@ -189,8 +190,9 @@ async function find(name, opts) {
        Kosmos project stores are one folder, not a project and a "make it a project" line. */
     const k = key(place && place.real ? place.real : dir);
     /* The folder's own name or the project's name counts most; a repository name alone (a worktree or a backup copy
-       of the same repository is named otherwise) one less. The name is scored first, so a folder that cannot match is
-       never read past its `.git` (kosmos#9761 review 2: a full read of every walked folder spent the deadline on non-matches). */
+       of the same repository is named otherwise) one less. The name and the git remote are scored first, so a folder
+       that cannot match never has its lockfiles and agent files read (kosmos#9761 review 2: a full read of every walked
+       folder spent the deadline on non-matches). */
     const own = Math.max(score(name, path.basename(dir)), extra && extra.name ? score(name, extra.name) : 0);
     /* Every path detect touches is checked first, by where it leads: a .git, CLAUDE.md or lockfile inside the folder
        can itself be a link into Documents or iCloud Drive (kosmos#9761 review 3), and so can a gitdir or commondir it names. */
