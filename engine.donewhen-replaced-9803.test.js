@@ -185,7 +185,7 @@ test('review 5: a replacing mark says how many reports it set aside; a mark that
   assert.equal(first.stampedReports, undefined, 'CONTROL: the first file replaces nothing');
   const again = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B), note: 'redone' });
   ok(again);
-  assert.deepEqual(again.stampedReports, { count: 2, name: "'report.md'" });
+  assert.deepEqual(again.stampedReports, { count: 1, name: "'report.md'" }, 'the met report only; the unmet one was never counted met');
 });
 
 test('review 5: with reports already set aside, a mark that sends files is asked for a note first', () => {
