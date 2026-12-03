@@ -106,3 +106,24 @@ Fixed besides:
 The move-count guard for `musefront.js` (the set-aside is a second deliberate rename), a test that built cards by hand,
 a test file without `tmpscope`, and the recorded agent card (the new card field). All four are fixed. I should have
 run the guards that name a touched file before queueing forty minutes of validation.
+
+## Review round 4
+
+One MAJOR, and it was my own round-3 change: reading stderr whatever the run's own words were, and counting retry
+notices, could mark a turn that failed for another reason as refused for good, and so offer to set a working
+conversation aside. Undone and narrowed:
+- stderr is read only when the run's own failure words are absent or only a status ("API error 400", "Bad Request");
+  a run that names another cause is never overridden. On stderr a retry notice does not count and the sentence must
+  come with Meta's status in front. A wrapped sentence is read from two adjacent lines only.
+- The page's offer needs the kept record: if the refusal could not be kept, the card is blocked with Meta's reason
+  but as an ordinary failing run, so no button is shown that the board would then refuse.
+- A conversation already set aside whose restart did not take can be restarted by a second press.
+- A usage limit no longer counts as a failing turn (the card would have stayed blocked after the limit reset).
+- A kept record without Meta's sentence is no record.
+
+Left, as NITs: the card's blocked line says the fact twice ("It cannot go on with this conversation ...: Meta would
+not continue this conversation ..."); `setSessionAside`'s own refusal sentences are no longer reachable through the
+route and are worded for a developer.
+
+Safe direction of every narrowing: a wording that is missed leaves the generic sentence and an ordinary failing
+run at the second turn, never a wrong "refused for good".

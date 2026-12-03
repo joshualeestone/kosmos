@@ -12606,7 +12606,7 @@ const server = http.createServer(async (req, res) => {
           let refusedNow = null;
           try { refusedNow = require('./engine/musefront').refusedNow(museDir); } catch { refusedNow = null; }
           if (!refusedNow) {
-            sendJson(res, 400, { outcome: removal.OUTCOME.REFUSED, steps: [], because: `Meta has not refused ${shown}'s current conversation, so Kosmos left it as it is. Nothing was changed.` });
+            sendJson(res, 400, { outcome: removal.OUTCOME.REFUSED, steps: [], because: `Kosmos has no record that Meta refused ${shown}'s current conversation, so it left it as it is. Nothing was changed.` });
             return;
           }
         }

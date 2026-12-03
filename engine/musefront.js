@@ -115,7 +115,7 @@ function readRefused(workspace, sessionId) {
        sentence and a request id, matched by muserun's own patterns; the rest is Kosmos's fixed sentence. */
     const muserun = require('./muserun');
     const said = muserun.sealedLine(printable(rest.join(' ')).slice(0, REFUSED_MAX));   // Meta's sentence and request id, by pattern
-    if (!said) return muserun.SEALED_HEAD;
+    if (!said) return null;   // review 4: a record without Meta's sentence is no record (the agent can write this file)
     // Review 2: the record holds the request id as Kosmos wrote it, "(request <id>)", which sealedLine does not read.
     const req = /\(request ([A-Za-z0-9][A-Za-z0-9_-]{5,63})\)/.exec(rest.join(' '));
     return muserun.SEALED_HEAD + '. Meta said: ' + said + (req && !said.includes('(request ') ? ' (request ' + req[1] + ')' : '');
@@ -137,7 +137,16 @@ function forgetRefused(workspace) {
 function refusedNow(workspace) {
   if (typeof workspace !== 'string' || !path.isAbsolute(workspace)) return null;
   let id = '';
-  try { id = fs.readFileSync(sessionFile(workspace), 'utf8').trim(); } catch { return null; }
+  try { id = fs.readFileSync(sessionFile(workspace), 'utf8').trim(); }
+  catch (e) {
+    /* Review 4: no saved conversation, but a refusal still kept: it was set aside and the restart did not take (the
+       next front forgets the record when it starts). The record's own id stands in, so the restart can go on. */
+    if (!e || e.code !== 'ENOENT') return null;
+    try {
+      const got = require('./workerfile').readWorkerFile(refusedFile(workspace), workspace);
+      id = got && got.ok ? got.buf.toString('utf8').split('\n')[0].trim() : '';
+    } catch { return null; }
+  }
   return UUID_RE.test(id) ? readRefused(workspace, id) : null;
 }
 function setSessionAside(workspace, nowMs = Date.now()) {
@@ -615,7 +624,9 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
            that completes ends the run, and its idle clears the block (selfreport TRANSIENT_PROVIDER_BLOCK). */
         const why = r && typeof r.because === 'string' ? printable(r.because) : 'Muse Code did not finish the turn';
         if (r && r.ok) failedInARow = 0;
-        else if (!(r && r.because === MUSE_STOPPED)) failedInARow += 1;
+        // Review 4: a usage limit is not a failing run. It ends on its own, and a card blocked on it would stay blocked
+        // after the limit reset, until someone messaged the agent. Its words still ride on the idle report.
+        else if (!(r && (r.because === MUSE_STOPPED || r.refused === 'quota'))) failedInARow += 1;
         const failed = r && r.ok ? null : (r && r.because === MUSE_STOPPED ? null : why);
         /* A conversation Meta refused for good (muserun: refused 'sealed') needs no second turn to be sure: no later
            turn of it can go through, so the card says so at once, and the front remembers it across a restart. */
@@ -623,7 +634,13 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
            lost sign-in) is still one Meta refused, so the kind and the kept record stay; and a completed turn always
            forgets the record, whatever came between, so a later restart cannot offer to set a working conversation aside. */
         if (r && r.ok) { forget(workspace); sealed = false; lastWhy = null; }
-        else if (r && r.refused === 'sealed') { sealed = true; failedInARow = Math.max(failedInARow, FAILING_AFTER); keep(workspace, sessionId, why); }
+        else if (r && r.refused === 'sealed') {
+          /* Review 4: the kind (and with it the page's offer) only when the refusal was kept: the restart route sets a
+             conversation aside only on that record, so an offer without it is a button the board refuses. Blocked at
+             once either way, with Meta's reason. */
+          if (keep(workspace, sessionId, why) !== false) sealed = true;
+          failedInARow = Math.max(failedInARow, FAILING_AFTER);
+        }
         if (failed) lastWhy = failed;
         if (!queue.length) {
           noteSent = null;
