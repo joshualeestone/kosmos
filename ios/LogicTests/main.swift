@@ -7353,32 +7353,6 @@ do {
     }
 }
 
-// kosmos#9698: every phone is put on the New chat list once, whatever its switch says; a later off is kept.
-do {
-    let suite = "kosmos-logic-9698"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
-    let key = "kosmos.chat.uikitlist"
-    d.set(false, forKey: key)
-    check(Board.newListOnce(d, key: key) && Board.uikitListChosen(d, key: key) && d.bool(forKey: Board.newListOnceKey),
-          "kosmos#9698: a stored off with no marker reads on and sets the marker (Josh's phone after 79)")
-    d.set(false, forKey: key)
-    check(!Board.newListOnce(d, key: key) && !Board.uikitListChosen(d, key: key),
-          "kosmos#9698: a person who turns it off after the once keeps off")
-    d.removePersistentDomain(forName: suite)
-    check(Board.newListOnce(d, key: key) && d.object(forKey: key) as? Bool == true && d.bool(forKey: Board.newListOnceKey),
-          "kosmos#9698: never set is stored on, and the marker is set")
-    check(!Board.newListOnce(d, key: key), "kosmos#9698 CONTROL: a second launch does nothing")
-    // With kosmos#9697, as KosmosApp.init runs them: the capture first (it reports the off that came through the update),
-    // then the once, then the note moves to on, so the next build compares against on, not the off.
-    d.removePersistentDomain(forName: suite)
-    d.set("1.0 (80)|off", forKey: Board.listSwitchSeenKey); d.set(false, forKey: key)
-    let report = Board.listSwitchLaunch(d, key: key, app: "1.0 (81)")
-    if Board.newListOnce(d, key: key) { Board.listSwitchChanged(d, on: true, app: "1.0 (81)") }
-    check(report == ["app": "1.0 (81)", "value": "off", "prev": "off"] && d.string(forKey: Board.listSwitchSeenKey) == "1.0 (81)|on",
-          "kosmos#9698: the report says what came through the update, and the note then says on")
-    check(Board.listSwitchLaunch(d, key: key, app: "1.0 (82)")?["prev"] == "on", "kosmos#9698: the next build compares against the on, not a gained on")
-    d.removePersistentDomain(forName: suite)
-}
-
 section("kosmos#9745: the app icon's red number")
 do {
     func said(_ body: String, _ status: Int = 200, _ type: String? = "application/json; charset=utf-8") -> Int? {
@@ -7406,5 +7380,31 @@ do {
     check(Board.iconBadge(fromStatus: Data("{}".utf8)) == nil && Board.iconBadge(fromStatus: Data("x".utf8)) == nil, "no counts, or not JSON: nil")
     check(Board.iconBadge(fromStatus: status(#"{"waiting":-1}"#)) == nil, "a negative count: nil")
 }
+// kosmos#9698: every phone is put on the New chat list once, whatever its switch says; a later off is kept.
+do {
+    let suite = "kosmos-logic-9698"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
+    let key = "kosmos.chat.uikitlist"
+    d.set(false, forKey: key)
+    check(Board.newListOnce(d, key: key) && Board.uikitListChosen(d, key: key) && d.bool(forKey: Board.newListOnceKey),
+          "kosmos#9698: a stored off with no marker reads on and sets the marker (Josh's phone after 79)")
+    d.set(false, forKey: key)
+    check(!Board.newListOnce(d, key: key) && !Board.uikitListChosen(d, key: key),
+          "kosmos#9698: a person who turns it off after the once keeps off")
+    d.removePersistentDomain(forName: suite)
+    check(Board.newListOnce(d, key: key) && d.object(forKey: key) as? Bool == true && d.bool(forKey: Board.newListOnceKey),
+          "kosmos#9698: never set is stored on, and the marker is set")
+    check(!Board.newListOnce(d, key: key), "kosmos#9698 CONTROL: a second launch does nothing")
+    // With kosmos#9697, as KosmosApp.init runs them: the capture first (it reports the off that came through the update),
+    // then the once, then the note moves to on, so the next build compares against on, not the off.
+    d.removePersistentDomain(forName: suite)
+    d.set("1.0 (80)|off", forKey: Board.listSwitchSeenKey); d.set(false, forKey: key)
+    let report = Board.listSwitchLaunch(d, key: key, app: "1.0 (81)")
+    if Board.newListOnce(d, key: key) { Board.listSwitchChanged(d, on: true, app: "1.0 (81)") }
+    check(report == ["app": "1.0 (81)", "value": "off", "prev": "off"] && d.string(forKey: Board.listSwitchSeenKey) == "1.0 (81)|on",
+          "kosmos#9698: the report says what came through the update, and the note then says on")
+    check(Board.listSwitchLaunch(d, key: key, app: "1.0 (82)")?["prev"] == "on", "kosmos#9698: the next build compares against the on, not a gained on")
+    d.removePersistentDomain(forName: suite)
+}
+
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
