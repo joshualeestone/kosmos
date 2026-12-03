@@ -335,6 +335,21 @@ function laterDue(lo, entry) {
   return entry.lastAt + LATER_SCHEDULE_MS[Math.min(k, LATER_SCHEDULE_MS.length - 1)];
 }
 
+/* kosmos#9810 piece 3: the line the Prompter's idle nudge carries when the same agent also owes its person a reply, so
+   a stalled agent with open work gets one message rather than the nudge and this reminder side by side. Sending it
+   spends this reminder's slot (laterSpend), as a delivered reminder does. */
+function laterLine(lo, now) {
+  const age = ageWords(now - Date.parse(lo.heardAt));
+  const who = lo.automatic ? 'a line sent to you automatically for the person you work for ' + age + ' ago' : 'the person you work for wrote to you ' + age + ' ago';
+  return ' Also, ' + who + ' and nothing you have sent since has reached them: writing an answer here does not send it, so run kosmos reply "<your answer>" (what is waiting: kosmos inbox --unanswered).';
+}
+function laterSpend(book, session, lo, now) {
+  if (!(book instanceof Map) || !session || !lo || lo.state !== 'owes') return;
+  const prior = book.get(session);
+  const count = prior && prior.forAt === lo.heardAt && Number.isInteger(prior.count) ? prior.count : 0;
+  book.set(session, { forAt: lo.heardAt, count: count + 1, lastAt: now, tries: 0 });
+}
+
 /*
  * One sweep of the later-message reminder. o is sweepOnce's, with laterBook (Map session -> { forAt, count, lastAt,
  * tries, retryAt }) in place of book. Returns { results }. Never throws.
@@ -419,4 +434,4 @@ function makeTick(deps) {
 }
 
 module.exports = { plan, firstContact, directThread, sweepOnce, makeTick, nudgeEnabled, MIN_QUIET_MS, MAX_TRIES, NUDGE_TEXT, NUDGE_TEXT_AUTOMATIC,
-  laterOwed, laterText, laterDue, sweepLater, ageWords, LATER_SCHEDULE_MS, LATER_WORDS_CAP, LATER_RETRY_MS };
+  laterOwed, laterText, laterDue, sweepLater, laterLine, laterSpend, ageWords, LATER_SCHEDULE_MS, LATER_WORDS_CAP, LATER_RETRY_MS };

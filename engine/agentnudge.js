@@ -288,7 +288,13 @@ function sweepOnce(o) {
         // clear (churn with no push). `bound` fires every idle sweep it stays given up, keeping the clock fresh.
         if (p.gaveUp && bound && card.state === 'idle') { try { bound(session, p.because); } catch { /* best-effort: a board-signal failure never breaks the sweep */ } }
         if (p.act !== 'nudge') continue;
-        const text = nudgeText(p.part);
+        /* kosmos#9810 piece 3: when the agent also owes its person a reply, this one nudge says so, and its delivery spends
+           the later-reply reminder's slot, so a stalled agent is not sent two messages for one stall. Optional deps. */
+        let lo = null;
+        if (typeof o.owed === 'function') { try { lo = o.owed(session); } catch { lo = null; } }
+        const owes = Boolean(lo && lo.state === 'owes' && Number.isFinite(Date.parse(lo.heardAt)));
+        const fr = owes ? require('./firstreply-nudge') : null;
+        const text = nudgeText(p.part) + (owes ? fr.laterLine(lo, now) : '');
         if (sent.length >= cap) { say({ name: display, session, act: 'held', because: 'Agent Communication\'s limit of ' + cap + ' an hour is reached' }); continue; }
         let state = null;
         let held = false;
@@ -303,7 +309,8 @@ function sweepOnce(o) {
         const tries = ((entry && Number.isInteger(entry.tries)) ? entry.tries : 0) + 1;
         book.set(session, { nudgedAt: mayHaveReached ? now : null, tries, delivery: state, ...(seen.waiting ? { waited: seen.waiting } : {}) });
         if (mayHaveReached) sent.push(now);
-        results.push({ session, name: display, act: 'nudge', delivered, delivery: state, because: p.because, task: p.part.n });
+        if (mayHaveReached && owes) fr.laterSpend(o.laterBook, session, lo, now);
+        results.push({ session, name: display, act: 'nudge', delivered, delivery: state, because: p.because, task: p.part.n, ...(owes ? { owedReply: true } : {}) });
         // Logged when it may have reached the pane, on the first try, and when given up on (firstreply-nudge's rule).
         if (mayHaveReached || tries === 1 || tries >= MAX_TRIES) say({ name: display, session, act: 'nudge', delivered, delivery: state, because: p.because + ' (task #' + p.part.n + ')' });
       } catch (err) {
@@ -369,6 +376,7 @@ function prompterTick(o) {
         toAsk, next: o.outcome.next, roster: o.roster, projects: records, book: o.book, sent: o.sent,
         now: Number.isFinite(o.now) ? o.now : Date.now(), intervalMs: Number(setting.intervalMinutes) * 60 * 1000, limit,
         deliver: o.deliver, DELIVERY: o.DELIVERY, log: o.log, bound: o.bound,   // #5154 slice B: give-up -> board
+        owed: o.owed, laterBook: o.laterBook,   // kosmos#9810 piece 3
       }).results;
     }
   } catch { /* never throws into the tick */ }
