@@ -18,7 +18,7 @@
 # (secrets-map.sh value <target>) into a 0600 file in the run's own folder, which is deleted at the end; never the
 # environment, the repo, a log or the command line. The emailed code comes from --code-cmd (default
 # ~/.local/bin/kosmos-signin-code): `<cmd> anchor` before the code is sent, `<cmd> code <address> <place> <seconds>` after.
-# Each run sends one real email and leaves one more signed-in device on the test account. Nothing secret is printed.
+# Each run sends one real email and leaves one more signed-in device on the test account. No code, token or key is printed.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 email="" totp_target="" code_cmd="${KOSMOS_SIGNIN_CODE_CMD:-$HOME/.local/bin/kosmos-signin-code}" origin="https://login.kosmosplus.com"
@@ -40,18 +40,24 @@ command -v secrets-map.sh >/dev/null || { echo "FAIL  signin-live: secrets-map.s
 command -v xcrun >/dev/null || { echo "FAIL  signin-live: no xcrun (the Xcode command line tools)"; exit 1; }
 [ -x "$code_cmd" ] || { echo "FAIL  signin-live: no code fetcher at $code_cmd (--code-cmd)"; exit 1; }
 work="$(mktemp -d)" || exit 1
-trap 'rm -rf "${work:?}"' EXIT
+child=""
+# The program is stopped with this script (a TERM sent to this script alone would otherwise leave it signing in, with
+# its folder gone under it), then the folder is removed.
+cleanup() { [ -n "$child" ] && kill "$child" 2>/dev/null; rm -rf "${work:?}"; }
+trap cleanup EXIT
 trap 'exit 143' TERM; trap 'exit 130' INT HUP
 ( umask 077; secrets-map.sh value "$totp_target" > "$work/otp" 2>/dev/null ) && [ -s "$work/otp" ] \
-  || { echo "FAIL  signin-live: no authenticator filed for $totp_target"; exit 1; }
+  || { echo "FAIL  signin-live: no authenticator for $totp_target (none filed, or not filed as a bare token)"; exit 1; }
 xcrun swiftc -Onone -o "$work/signin-live" "$here/../Kosmos/SignInLogic.swift" "$here/signin-live/main.swift" > "$work/build.log" 2>&1 \
   || { echo "FAIL  signin-live: it did not compile; the last lines:"; tail -n 20 "$work/build.log"; exit 1; }
 # The place in the inbox is taken BEFORE the code is asked for, so an older code is never read as this run's.
 anchor="$("$code_cmd" anchor 2>/dev/null)"
 [ -n "$anchor" ] || { echo "FAIL  signin-live: the code fetcher gave no place in the inbox ($code_cmd anchor)"; exit 1; }
+# In the background and waited for, so the traps above run when a signal arrives, not after the program ends.
 SIGNIN_LIVE_ORIGIN="$origin" SIGNIN_LIVE_EMAIL="$email" SIGNIN_LIVE_CODE_CMD="$code_cmd" SIGNIN_LIVE_ANCHOR="$anchor" \
-  SIGNIN_LIVE_OTP_FILE="$work/otp" "$work/signin-live" | tee "$work/out"
-rc=${PIPESTATUS[0]}
-# The program prints its own PASS or FAIL; if it ended without either (a crash), say so, so no run ends silent.
-grep -q -E '^(PASS|FAIL)  signin-live:' "$work/out" || echo "FAIL  signin-live: the program ended with $rc and no verdict"
+  SIGNIN_LIVE_OTP_FILE="$work/otp" "$work/signin-live" &
+child=$!
+wait "$child"; rc=$?; child=""
+# The program prints PASS and exits 0, or FAIL and exits 1. Anything else is a crash with no verdict: say so.
+case "$rc" in 0|1) ;; *) echo "FAIL  signin-live: the program ended with $rc and no verdict" ;; esac
 exit "$rc"
