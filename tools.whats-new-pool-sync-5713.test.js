@@ -175,7 +175,9 @@ test('#5713 review 1: the sync names the skipped-version step, and a build that 
     const r = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
     assert.equal(r.ok, true, r.because);
     assert.equal(r.wrote, '0.7.35');
-    assert.match(r.note, /If a version between 0\.7\.33 and 0\.7\.35 also reached prod, record it with: node tools\/whats-new-pool\.js shown/);
+    // kosmos#9779 review 5: by hand (`shown` refuses a version older than the lastProd just recorded).
+    assert.match(r.note, /If a version between 0\.7\.33 and 0\.7\.35 also reached prod and showed a What's New, set its lines that are not Windows-only to "status": "shown".*by hand \(one that showed none needs nothing\)/);
+    assert.doesNotMatch(r.note, /whats-new-pool\.js shown/, 'never a command that refuses now');
     // CONTROL: with nothing synced, a refusal carries no commit line.
     const refused = withProd(p.env, () => quiet(() => tool.main(['build', '0.7.35', `--pool=${pf.file}`, `--out=${out}`])));
     assert.equal(refused.code, 3);

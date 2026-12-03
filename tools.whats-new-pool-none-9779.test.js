@@ -167,6 +167,7 @@ test('kosmos#9779 review 1: showedAt by shape: no file, a file that does not par
       ['a file that does not parse', { 'web/whats-new.json': '{ not json' }, 'nothing'],
       ['a file for another version', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', highlights: [] }) }, 'nothing'],
       ['a file for another version whose "also" is not a list', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', also: '0.8.42', highlights: [] }) }, 'nothing'],
+      ['a file for another version whose "also" is a list without it', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', also: ['0.8.40'], highlights: [] }) }, 'nothing'],
       ['a file for another version whose "also" names it', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', also: ['0.8.42'], highlights: [{ icon: 'tasks', title: 'T', line: 'What T does, in one sentence.' }] }) }, 'something'],
       ['a file for it that today\'s window rules would reject (an icon nobody has)', { 'web/whats-new.json': JSON.stringify({ version: '0.8.42', highlights: [{ icon: 'no-such-icon', title: 'T', line: 'x' }] }) }, 'rejected'],   // review 2: neither answer is safe
       ['a file for it that today\'s rules pass', { 'web/whats-new.json': JSON.stringify({ version: '0.8.42', highlights: [{ icon: 'tasks', title: 'T', line: 'What T does, in one sentence.' }] }) }, 'something'],
