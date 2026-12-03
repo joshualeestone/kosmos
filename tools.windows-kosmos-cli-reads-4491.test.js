@@ -34,7 +34,7 @@ const READS = [
   [['task', 'list', 'p4491'], '/api/tasks?project=p4491&order=state', { body: { tasks: [], count: 0 } }],
   [['task', 'activity', 'p4491', '1'], '/api/project/p4491/task/1/activity?words=1', { body: { events: [], count: 0 } }],   // #5874
   [['agent', 'roles'], '/api/roles?catalogue=1', { body: ROLES }],
-  [['agent', 'list'], '/api/agents/list', { body: { agents: [] } }],   // #7748
+  [['agent', 'list'], '/api/agents/list?look=1', { body: { agents: [] } }],   // #7748; look=1: kosmos#9829
   [['agent', 'role-draft'], '/api/roles', { body: ROLES }],
 ];
 
