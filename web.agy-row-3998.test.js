@@ -158,6 +158,8 @@ test('kosmos#9796: Check now asks the board for one check, repaints on a yes, sa
   assert.match(f.btn.attrs['aria-label'], /^Checking/, 'a screen reader still hears "Check now" while it is checking');
   await done;
   assert.deepEqual(f.calls, [['/api/antigravity/check', 'POST']]);
+  assert.match(PAGE, /fetch\('\/api\/antigravity\/check', \{ method: 'POST', signal: AbortSignal\.timeout\(75000\) \}\)/, 'the wait for the check has no end, so a held request leaves Check now dead');
+  assert.match(PAGE, /await fetch\('\/api\/antigravity\/forget', \{ method: 'POST' \}\); \} catch \{[^}]*\}\n\s+FR_AGY_READY = false;/, 'Remove leaves the page calling the sign-in ready');
   assert.equal(f.painted(), 1, 'the row was not painted again after a yes');
   // Review 4: the in-place repaint (no "Checking..." over the whole list), and the button enabled before it, since
   // an in-place repaint waits while the list is busy and a disabled Check now is what makes it busy.
@@ -283,7 +285,7 @@ test('kosmos#9796: a page that did not run the sign-in still knows Gemini is sig
 });
 
 /* Make a Gemini agent (the connected card's next step), the page's own function against stubs. */
-function makeAgent({ keptAgoMs, formProvider, optionDisabled = false }) {
+function makeAgent({ keptAgoMs, formProvider, optionDisabled = false, installedSince = false }) {
   const src = grab('function acctMakeAgentOn(');
   const calls = []; const stored = {};
   const first = { focused: false, focus() { this.focused = true; } };
@@ -291,10 +293,11 @@ function makeAgent({ keptAgoMs, formProvider, optionDisabled = false }) {
   const doc = { getElementById: (id) => (id === 'create-provider' ? prov : null), querySelector: (sel) => (sel === '#cstep-kind .nak-btn' ? first : null) };
   const now = 1000000000;
   // eslint-disable-next-line no-new-func
-  new Function('localStorage', 'CREATE_PREF_KEYS', 'closeAcctAdd', 'createEnter', 'applyCreateProviderUI', 'document', 'CREATE_KEPT', 'CREATE_KEPT_MS', 'CREATE_PROVIDER_TOUCHED', 'Date',
+  new Function('localStorage', 'CREATE_PREF_KEYS', 'closeAcctAdd', 'createEnter', 'applyCreateProviderUI', 'document', 'CREATE_KEPT', 'CREATE_KEPT_MS', 'CREATE_PROVIDER_TOUCHED', 'Date', 'paintAgyOption',
     src + '\nacctMakeAgentOn("antigravity");')(
     { setItem: (k, v) => { stored[k] = v; } }, { provider: 'kosmos.create.provider' }, () => calls.push('close'), () => calls.push('enter:' + prov.value),
-    () => calls.push('applyUI'), doc, keptAgoMs == null ? 0 : now - keptAgoMs, 30 * 60 * 1000, false, { now: () => now });
+    () => calls.push('applyUI'), doc, keptAgoMs == null ? 0 : now - keptAgoMs, 30 * 60 * 1000, false, { now: () => now },
+    (sel) => { if (installedSince) sel.options[1].disabled = false; });   // the page's own refresh of the menu entry
   return { calls, stored, prov, first };
 }
 
@@ -312,6 +315,9 @@ test('kosmos#9796 review 2: a form the person left to come and sign in comes bac
   // Already on Gemini: nothing to switch. Not offered in the menu: left alone, never set to a disabled option.
   assert.deepEqual(makeAgent({ keptAgoMs: 60000, formProvider: 'antigravity' }).calls, ['close', 'enter:antigravity']);
   assert.deepEqual(makeAgent({ keptAgoMs: 60000, formProvider: 'xai', optionDisabled: true }).calls, ['close', 'enter:xai']);
+  // Review 7: an entry painted off before Antigravity was installed in this same visit is brought up to date first.
+  assert.deepEqual(makeAgent({ keptAgoMs: 60000, formProvider: 'xai', optionDisabled: true, installedSince: true }).calls, ['close', 'applyUI', 'enter:antigravity'],
+    'the form came back on the other provider under a button that said Gemini');
   // CONTROL: a form kept too long ago is not a kept form.
   assert.deepEqual(makeAgent({ keptAgoMs: 31 * 60 * 1000, formProvider: 'xai' }).calls, ['close', 'enter:xai']);
 });
