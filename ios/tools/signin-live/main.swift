@@ -18,7 +18,8 @@ func env(_ k: String) -> String { ProcessInfo.processInfo.environment[k] ?? "" }
 func step(_ s: String) { print("signin-live: " + s) }
 // A run that fails after it was signed in still ends its session, as well as it can in 5 s, so a red run leaves no
 // working session behind either. A run stopped by a signal cannot do this (see the handlers above).
-var liveSession: (URLSession, URLRequest)?
+// Unsafe by the compiler's rules, safe here: the steps run one after another, so it is never written while read.
+nonisolated(unsafe) var liveSession: (URLSession, URLRequest)?
 func fail(_ s: String) -> Never {
     print("FAIL  signin-live: " + s)
     if let (http, forget) = liveSession {
@@ -133,8 +134,23 @@ guard totp(Data("12345678901234567890".utf8), at: Date(timeIntervalSince1970: 59
 let key = SignIn.DeviceKey.software(P256.Signing.PrivateKey())
 let name = "iPhone"
 
+// The authenticator is read BEFORE anything is sent, so one this check cannot use costs no email and no code.
+guard let text = otpText, !text.isEmpty else { fail("no authenticator file") }
+var secretText = text
+if text.hasPrefix("otpauth://") {
+    let items = URLComponents(string: text)?.queryItems ?? []
+    func item(_ n: String) -> String? { items.first(where: { $0.name == n })?.value }
+    // Only the standard Kosmos+ kind is computed here; another kind would give a wrong code that reads as the app's.
+    guard (item("algorithm") ?? "SHA1").uppercased() == "SHA1", (item("digits") ?? "6") == "6", (item("period") ?? "30") == "30" else {
+        fail("the authenticator filed for this account is not SHA1, 6 digits, 30 s, which is all this check computes")
+    }
+    secretText = item("secret") ?? ""
+}
+guard let secret = base32(secretText), !secret.isEmpty else { fail("the authenticator filed for this account is not one this check reads") }
+
 step("1. start: asking Kosmos+ to email a code")
 let (s1, j1) = await post(SignIn.startPath, SignIn.startBody(email: email, deviceID: key.id, deviceName: name))
+if !(200..<300).contains(s1), let whose = notTheApps(s1) { fail("start answered \(s1): \(whose)") }
 guard (200..<300).contains(s1) else { fail("start answered \(s1): \(SignIn.refusal((j1 as? [String: Any])?["error"]) ?? "no sentence")") }
 if SignIn.companySignInRequired(json: j1) { fail("start says a company sign-in is required for this test account") }
 step("   start answered \(s1); a code is on its way")
@@ -158,6 +174,12 @@ let body: [String: Any]
 do { body = try SignIn.verifyBody(email: email, code: code, deviceName: name, key: key) } catch { fail("the app could not build the verify request: \(error)") }
 let (s2, j2) = await post(SignIn.verifyPath, body)
 var answer = SignIn.answer(status: s2, json: j2)
+// A limit or a server error is the server's, whatever sentence comes with it.
+func notTheApps(_ status: Int) -> String? {
+    if status == 429 { return "the server's limit on tries (too many runs close together); wait and run again. Not the app's failure" }
+    if status >= 500 { return "a server error (\(status)); not the app's failure" }
+    return nil
+}
 func say(_ a: SignIn.Answer) -> String {
     switch a {
     case .signedIn(let s): return "signed in (device \(s.deviceStatus.rawValue), a computer connected: \(s.hasComputer), a match code: \(s.matchCode != nil))"
@@ -168,32 +190,28 @@ func say(_ a: SignIn.Answer) -> String {
     case .needsTerms: return "terms must be agreed first"
     }
 }
+// Wherever an answer is "signed in", its session is remembered at once, so every FAIL after it can end it.
+func remember(_ a: SignIn.Answer) {
+    if case .signedIn(let s) = a, !s.token.isEmpty { liveSession = (http, Account.forgetRequest(coordinator: origin, session: s.token)) }
+}
+remember(answer)
 step("   verify answered \(s2): the app reads it as: \(say(answer))")
+if case .refused = answer, let whose = notTheApps(s2) { fail("verify answered \(s2): \(whose)") }
 if case .refused(_, let proof) = answer, !proof {
     fail("verify was refused (the server's sentence is on the line above). It is the app's, unless the code itself was old: the fetcher can hand over an earlier code when the new one is late. One more run after a minute tells the two apart")
 }
 
 if case .second(let kind, let challenge, _) = answer {
     guard kind == "totp" else { fail("the second step is \(kind), which this check cannot answer (it only has an authenticator); not the app's failure") }
-    guard let text = otpText, !text.isEmpty else { fail("no authenticator file") }
-    var secretText = text
-    if text.hasPrefix("otpauth://") {
-        let items = URLComponents(string: text)?.queryItems ?? []
-        func item(_ n: String) -> String? { items.first(where: { $0.name == n })?.value }
-        // Only the standard Kosmos+ kind is computed here; another kind would give a wrong code that reads as the app's.
-        guard (item("algorithm") ?? "SHA1").uppercased() == "SHA1", (item("digits") ?? "6") == "6", (item("period") ?? "30") == "30" else {
-            fail("the authenticator filed for this account is not SHA1, 6 digits, 30 s, which is all this check computes")
-        }
-        secretText = item("secret") ?? ""
-    }
-    guard let secret = base32(secretText), !secret.isEmpty else { fail("the authenticator filed for this account is not one this check reads") }
     // A code sent in the last seconds of its 30 can arrive in the next step and be refused: wait for a fresh one.
     let left = 30 - Int(Date().timeIntervalSince1970) % 30
     if left < 5 { try? await Task.sleep(nanoseconds: UInt64(left) * 1_000_000_000 + 500_000_000) }
     step("4. second: the authenticator's code (kind \(kind), not shown)")
     let (s3, j3) = await post(SignIn.secondPath, SignIn.secondBody(challenge: challenge, code: totp(secret, at: Date())))
     answer = SignIn.answer(status: s3, json: j3)
+    remember(answer)
     step("   second answered \(s3): the app reads it as: \(say(answer))")
+    if case .refused = answer, let whose = notTheApps(s3) { fail("second answered \(s3): \(whose)") }
     if case .refused = answer {
         fail("the second step was refused (the server's sentence is on the line above). It is the app's, unless the code was already used (a code is good once, so another run in the same 30 s spends it), the filed authenticator is not the account's, or this Mac's clock is off. One more run after a minute tells the two apart")
     }
@@ -205,8 +223,6 @@ if case .second(let kind, let challenge, _) = answer {
 
 if case .refused(_, let proof) = answer, proof { fail("the server refused the device key's proof, which is the app's own signing (see the line above)") }
 guard case .signedIn(let session) = answer else { fail("the conversation did not end signed in: \(say(answer))") }
-liveSession = (http, Account.forgetRequest(coordinator: origin, session: session.token))
-guard !session.token.isEmpty else { fail("signed in with an empty token") }
 
 step("5. the session is used: asking Kosmos+ who this is")
 var me = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))

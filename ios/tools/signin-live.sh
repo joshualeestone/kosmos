@@ -1,10 +1,10 @@
 #!/bin/bash
 # kosmos#9727: the iPhone app's sign-in conversation with the REAL Kosmos+ sign-in server, run by hand on a Mac, with no
-# simulator. It compiles ios/Kosmos/SignInLogic.swift and AccountLogic.swift (the app's own requests and its own reading
-# of each answer) with ios/tools/signin-live/main.swift and walks: start, the emailed code, verify, the authenticator step
-# (the account must have one), one question asked with the session it was given, the same question with a wrong token
-# (which must be refused), then the app's sign-out (after which the session must be refused). Prints PASS, or FAIL
-# with the step, on standard output; a run that is stopped or crashes says so too.
+# simulator. It compiles ios/Kosmos/SignInLogic.swift and AccountLogic.swift (the app's own request bodies, its sign-out
+# request and its own reading of each answer) with ios/tools/signin-live/main.swift and walks: start, the emailed code,
+# verify, the authenticator step (the account must have one), one question asked with the session it was given, the
+# same question with a wrong token (which must be refused), then the app's sign-out (after which the session must be
+# refused). Prints PASS, or FAIL with the step, on standard output; a run that is stopped or crashes says so too.
 #
 #   ios/tools/signin-live.sh --email <address> --totp <secrets-map target> [--code-cmd <path>] [--origin <https url>]
 #
@@ -15,11 +15,13 @@
 # the run, as a simulator does), passkeys, a company's own sign-in, and the Allow on a computer.
 #
 # The account is a TEST account, never a person's, as for ui-signin.sh: its authenticator is read from the secrets map
-# (secrets-map.sh value <target>) into a 0600 file in the run's own folder, which the program reads and removes as it starts; never the
-# environment, the repo, a log or the command line. The emailed code comes from --code-cmd (default
-# ~/.local/bin/kosmos-signin-code, or KOSMOS_SIGNIN_CODE_CMD): `<cmd> anchor` before the code is sent, `<cmd> code <address> <place> <seconds>` after.
-# Each run sends one real email and adds one device to the test account. Its session is signed out at the end, and
-# on a FAIL as well as it can be; a run stopped by a signal leaves its session. No code, token or key is printed.
+# (secrets-map.sh value <target>) into a 0600 file in the run's own folder, which the program reads and removes as it
+# starts; never the environment, the repo, a log or the command line. The emailed code comes from --code-cmd (default
+# ~/.local/bin/kosmos-signin-code, or KOSMOS_SIGNIN_CODE_CMD): `<cmd> anchor` before the code is sent, and
+# `<cmd> code <address> <place> <seconds>` after.
+# Each run sends one real email and adds one device, left waiting for its Allow, to the test account. Its session is
+# signed out at the end, and on a FAIL as well as it can be; a run stopped by a signal leaves its session. No code,
+# token or key is printed.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 email="" totp_target="" code_cmd="${KOSMOS_SIGNIN_CODE_CMD:-$HOME/.local/bin/kosmos-signin-code}" origin="https://login.kosmosplus.com"
@@ -62,10 +64,16 @@ trap 'stopped 143' TERM; trap 'stopped 130' INT; trap 'stopped 129' HUP; trap 's
 xcrun swiftc -Onone -o "$work/signin-live" "$here/../Kosmos/SignInLogic.swift" "$here/../Kosmos/AccountLogic.swift" "$here/signin-live/main.swift" > "$work/build.log" 2>&1 \
   || { echo "FAIL  signin-live: it did not compile; the last lines:"; tail -n 20 "$work/build.log"; exit 1; }
 # The place in the inbox is taken BEFORE the code is asked for, so an older code is never read as this run's.
-"$code_cmd" anchor > "$work/anchor" 2>/dev/null &   # waited for, so a TERM stops a fetcher that hangs here too
-child=$!; wait "$child"; child=""
+# Waited for, so a TERM stops a fetcher that hangs here too (it has no time limit of its own here). Its own words on
+# failure are shown: it prints a place in the inbox, never a code.
+"$code_cmd" anchor > "$work/anchor" 2> "$work/anchor.err" &
+child=$!; wait "$child"; arc=$?; child=""
 anchor="$(cat "$work/anchor" 2>/dev/null)"
-[ -n "$anchor" ] || { echo "FAIL  signin-live: the code fetcher gave no place in the inbox ($code_cmd anchor)"; exit 1; }
+if [ "$arc" -ne 0 ] || [ -z "$anchor" ]; then
+  echo "FAIL  signin-live: the code fetcher gave no place in the inbox ($code_cmd anchor, exit $arc); not the app's failure"
+  head -c 600 "$work/anchor.err"
+  exit 1
+fi
 # Written only now, after the compile and the inbox place, and removed by the program as it starts.
 ( umask 077; secrets-map.sh value "$totp_target" > "$work/otp" 2>/dev/null ) && [ -s "$work/otp" ] \
   || { echo "FAIL  signin-live: no authenticator for $totp_target (none filed, or filed in a form secrets-map.sh value does not hand over)"; exit 1; }
