@@ -141,6 +141,10 @@ fun NativeSignInScreen(
     fun apply(outcome: NativeSignIn.Outcome) {
         busy = false
         error = outcome.error
+        // Any answer other than one that opens a company's page means the person went another way: a company return
+        // after this is not one they are waiting for.
+        if (outcome.company == null) companyPending = false
+        if (outcome.error != null) notice = null
         var next = outcome.screen
         // A refused code keeps the company's page offered beside it (the answer does not repeat start's sso_url).
         val was = screen
@@ -206,7 +210,9 @@ fun NativeSignInScreen(
         scope.launch {
             val reply = withContext(Dispatchers.IO) { http.setupEmail(at.email) }
             startCooldown(reply.status, reply.body)
-            apply(NativeSignIn.afterStepsResend(reply.status, reply.body, at))
+            val outcome = NativeSignIn.afterStepsResend(reply.status, reply.body, at)
+            apply(outcome)
+            if (outcome.error == null) notice = "Sent again."
         }
     }
 
@@ -350,12 +356,16 @@ fun NativeSignInScreen(
         error = null
         notice = null
         code = ""
+        // A 429's wait belongs to the step it was for (iOS endWait: a new address, Back or a restart ends it).
+        cooldown = 0
+        companyPending = false
         if (to is NativeSignIn.Screen.NewHere) newHereEmail = to.email
         screen = to
     }
 
-    // Not while a request is out (back() would refuse): the system back then leaves the app as usual.
-    BackHandler(enabled = NativeSignIn.back(screen) != null && !busy) { back() }
+    // Kept on while a request is out, so a back gesture then is ignored (back() refuses) rather than leaving the app
+    // with the request still going.
+    BackHandler(enabled = NativeSignIn.back(screen) != null) { back() }
 
     LaunchedEffect(screen) {
         if (screen != NativeSignIn.Screen.Email || reviewAsked) return@LaunchedEffect
@@ -422,7 +432,7 @@ fun NativeSignInScreen(
                         Body("Use the email address of your Kosmos+ account. We will send you a six-digit code.")
                         KosmosField(
                             value = email,
-                            onValueChange = { email = it; error = null },
+                            onValueChange = { email = it; error = null; notice = null; cooldown = 0 },
                             label = "Email",
                             enabled = !busy,
                             keyboardType = KeyboardType.Email,
@@ -468,7 +478,7 @@ fun NativeSignInScreen(
                         Body("For the App Review account. Everyone else signs in with a code sent by email.")
                         KosmosField(
                             value = email,
-                            onValueChange = { email = it; error = null },
+                            onValueChange = { email = it; error = null; notice = null; cooldown = 0 },
                             label = "Email",
                             enabled = !busy,
                             keyboardType = KeyboardType.Email,
@@ -520,7 +530,7 @@ fun NativeSignInScreen(
                         Body("Kosmos runs your agents on a computer, so you set it up there first. Type your email address and we will send you the steps.")
                         KosmosField(
                             value = newHereEmail,
-                            onValueChange = { newHereEmail = it; error = null },
+                            onValueChange = { newHereEmail = it; error = null; cooldown = 0 },
                             label = "Email",
                             enabled = !busy,
                             keyboardType = KeyboardType.Email,
@@ -716,7 +726,7 @@ private fun copySecret(context: Context, secret: String) {
 private fun shareLink(context: Context) {
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
-        .putExtra(Intent.EXTRA_TEXT, "Install Kosmos on your computer: https://installkosmos.com")
+        .putExtra(Intent.EXTRA_TEXT, "Install Kosmos on your computer: https://installkosmos.com/#install")
     context.startActivity(Intent.createChooser(send, "Install Kosmos on your computer").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
@@ -936,7 +946,12 @@ private fun TermsRow(agreed: Boolean, enabled: Boolean, onAgreed: (Boolean) -> U
         }
         append(".")
     }
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+    // The row itself toggles the box (a tap on the sentence away from the two links); the links take their own taps.
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = "Agree") { onAgreed(!agreed) },
+    ) {
         androidx.compose.material3.Checkbox(
             checked = agreed,
             onCheckedChange = onAgreed,

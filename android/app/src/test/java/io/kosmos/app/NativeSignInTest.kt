@@ -199,11 +199,13 @@ class NativeSignInTest {
 
     @Test fun noWebReasonIsShownAsItsWebSentence() {
         // Every web case is said natively; none of the old "continues on the sign-in page" lines reach a screen.
-        for (r in listOf(SignIn.webForKey, SignIn.webForTerms, SignIn.webForUnknown, SignIn.webForCompany, SignIn.webForSetup, "x")) {
-            val words = NativeSignIn.nativeWords(r)
-            assertFalse(r, words.contains("continues on"))
-            assertFalse(r, words.contains("next page"))
-            assertFalse(r, words.contains("iPhone"))
+        assertEquals(NativeSignIn.keyRefused, NativeSignIn.nativeWords(SignIn.webForKey))
+        assertEquals(NativeSignIn.companyTermsLost, NativeSignIn.nativeWords(SignIn.webForTerms))
+        assertEquals(NativeSignIn.companyCannotOpen, NativeSignIn.nativeWords(SignIn.webForCompany))
+        assertEquals(NativeSignIn.unknownAnswer, NativeSignIn.nativeWords(SignIn.webForUnknown))
+        assertEquals(NativeSignIn.unknownAnswer, NativeSignIn.nativeWords("anything else"))
+        for (w in listOf(NativeSignIn.keyRefused, NativeSignIn.companyTermsLost, NativeSignIn.companyCannotOpen, NativeSignIn.unknownAnswer)) {
+            assertFalse(w, w.contains("continues on") || w.contains("iPhone") || w.contains("App Store"))
         }
     }
 
@@ -365,13 +367,22 @@ class NativeSignInTest {
     @Test fun acknowledgedAllowIsDoneAndKeepsTheToken() {
         val read = SignIn.AllowRead.Status(SignIn.DeviceStatus.ACKED, matchCode = null, hasComputer = true)
         val out = NativeSignIn.afterAllow(read, session("pending", match = "472913", computer = true))
-        assertEquals(Screen.Done(session("acked", match = null, computer = true)), out.screen)
+        assertEquals(Screen.Done(session("acked", match = "472913", computer = true)), out.screen)
     }
 
-    @Test fun stillPendingKeepsWaiting() {
+    @Test fun aComputerConnectingMeanwhileShowsItsCode() {
         val read = SignIn.AllowRead.Status(SignIn.DeviceStatus.PENDING, matchCode = "472913", hasComputer = true)
-        val out = NativeSignIn.afterAllow(read, session("pending", computer = true))
+        val out = NativeSignIn.afterAllow(read, session("pending"))
         assertEquals(Screen.Allow(session("pending", match = "472913", computer = true)), out.screen)
+    }
+
+    @Test fun onePollWithoutAComputerNeverTakesTheCodeAway() {
+        // Only ever from no computer to one (iOS watchAllow): a reconnecting computer's empty poll changes nothing.
+        val shown = session("pending", match = "472913", computer = true)
+        val empty = SignIn.AllowRead.Status(SignIn.DeviceStatus.PENDING, matchCode = null, hasComputer = false)
+        assertEquals(Screen.Allow(shown), NativeSignIn.afterAllow(empty, shown).screen)
+        val other = SignIn.AllowRead.Status(SignIn.DeviceStatus.PENDING, matchCode = "111111", hasComputer = true)
+        assertEquals(Screen.Allow(shown), NativeSignIn.afterAllow(other, shown).screen)
     }
 
     @Test fun deniedAllowShowsTheDeniedScreen() {
