@@ -21178,9 +21178,10 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#9761: `kosmos project find <name>`. Folders on this computer that could be the project a person names, each
        with what it already is (git remote, package manager, agent setup), read by engine/projectfind.js. It reads folder
        NAMES and a few files in each (.git/config, lockfiles), never a project's contents, and never opens Desktop,
-       Documents or Downloads (#2125). An agent could find the same with its own shell; this saves it the hand search.
-       Refused, as GET /api/find is, to other sites, sibling boards and remote sessions. A token-only caller is named or
-       refused, and of Kosmos's own projects it is told only those it is on. */
+       Documents or Downloads, ~/Library or other drives (#2125). Refused, as GET /api/find is, to other sites, sibling
+       boards and remote sessions. A caller held to its own token is named or refused; it is told no folder that is, or
+       is inside, a Kosmos project it is not on, whichever source found it, and nothing from Claude's own records (the
+       setup guide's sandbox may not read them, review 1). */
     const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can search it' : null)
       || (isRemoteRequest(req) ? 'searching this computer is done at the computer itself, not from a remote session' : null);
     if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
@@ -21193,9 +21194,10 @@ const server = http.createServer(async (req, res) => {
     let all;
     try { all = projects.readAll(); } catch { fail(503, 'Kosmos could not read its list of projects just now, so it did not look. Try again in a moment.'); return; }
     const mine = tokenOnly ? all.filter((p) => tokenOnlyOnProject(p, tokenOnly)) : all;
+    const narrow = tokenOnly ? { hide: all.filter((p) => !mine.includes(p)).map((p) => p && p.folder), noHistory: true } : {};
     const projectfind = require('./engine/projectfind');
     let r;
-    try { r = await projectfind.findOnThisComputer(name, { projects: mine }); } catch { fail(500, 'Kosmos could not finish looking.'); return; }
+    try { r = await projectfind.findOnThisComputer(name, { projects: mine, ...narrow }); } catch { fail(500, 'Kosmos could not finish looking.'); return; }
     if (asText) sendText(res, 200, projectfind.textOf(name, r));
     else sendJson(res, 200, { ok: true, ...r });
     return;

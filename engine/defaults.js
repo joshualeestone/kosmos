@@ -532,16 +532,9 @@ const LINES = [
   'your name on it. The folder is where that project keeps its files; a short',
   'quoted description after the folder is optional.',
   '',
-  'It prints the new project id when it works, or the reason it could not, such',
-  'as the hourly cap on how many one agent makes. Once it exists you post to it',
-  'and hand it work the same way as any other project.',
-  '',
-  '**When the person names a project of theirs you cannot place** (a nickname, "my',
-  'app"), run `kosmos project find "<name>"` before you search the disk by hand. It',
-  'lists the folders that could be it, best first, with each one\u2019s git remote,',
-  'package manager and agent setup, and the line that makes it a project. When the',
-  'folder has its own agent setup (a CLAUDE.md or .claude folder), work with that',
-  'setup; do not replace it.',
+  'Asked about a project of theirs you cannot place, run `kosmos project find "<name>"`',
+  'before searching the disk. It lists where it may be, with its git remote and any',
+  'agent setup it has: work with that.',
   '',
   '**A project can keep one shared list of the things it tracks** (accounts, leads,',
   'vendors): `kosmos records <project-id>` reads it, and `kosmos records set',
@@ -1370,8 +1363,14 @@ function block() {
  *     every brief.
  *     WEAKEST PREMISES, NAMED: that an agent about to run a long job reads this section; and that an agent sure it
  *     has found a Kosmos bug still reads "never change the files" as covering a fix.
+ * 64. kosmos#9761 (outside-user feedback, 12-02: an agent searched a person's disk by hand for a project they named
+ *     by a nickname). "Making a project" names `kosmos project find "<name>"`, and says a folder's own agent setup is
+ *     worked with. To pay for it under #8735's ceiling, the sentences on what `project create` prints and that a new
+ *     project is used like any other go: the command prints its id or its reason every time it runs.
+ *     WEAKEST PREMISE, NAMED: that an agent reads "Making a project" when the person names an unknown project rather
+ *     than when it means to make one; `kosmos project --help` lists the verb too.
  */
-const DOCTRINE_VERSION = 63;
+const DOCTRINE_VERSION = 64;
 
 /**
  * The block as named sections (#539): the `##` preamble first, then each

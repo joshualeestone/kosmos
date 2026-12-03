@@ -2,7 +2,7 @@
 /**
  * kosmos#9761: what an existing code folder already is, read from its files and nothing else.
  *
- *   detect(dir) -> { git: { remote, repo } | null, packageManagers: [...], agentSetup: [...] }
+ *   detect(dir, { refuse }) -> { git: { remote, repo, notRead? } | null, packageManagers: [...], agentSetup: [...] }
  *
  * Read only. No `git` process runs and nothing is fetched: the remote is read from the folder's own `.git/config`, so a
  * folder on a slow volume or with a broken git install answers the same, and a find over many folders stays quick.
@@ -46,13 +46,17 @@ function gitDir(dir) {
   return m ? path.resolve(dir, m[1]) : null;
 }
 
-/* A worktree's own gitdir holds no config: `commondir` points at the main repository's, which does. */
-function configFile(gd) {
+/* A worktree's own gitdir holds no config: `commondir` points at the main repository's, which does. Null when that is
+   a place the caller may not open. */
+function configFile(gd, refuse) {
   const own = path.join(gd, 'config');
   if (exists(own)) return own;
   try {
     const common = fs.readFileSync(path.join(gd, 'commondir'), 'utf8').trim();
-    if (common) return path.join(path.resolve(gd, common), 'config');
+    if (common) {
+      const at = path.resolve(gd, common);
+      return refuse(at) ? null : path.join(at, 'config');
+    }
   } catch { /* none */ }
   return own;
 }
@@ -76,9 +80,11 @@ function repoOf(url) {
 
 /* The URL of the remote named `origin`, else the first remote in the file. Read with a small parser of git's INI
    format: sections are [remote "name"], keys are `url = ...`. */
-function remoteOf(gd) {
+function remoteOf(gd, refuse) {
+  const file = configFile(gd, refuse);
+  if (file === null) return undefined;   // not read: see detect
   let text;
-  try { text = fs.readFileSync(configFile(gd), 'utf8').slice(0, 65536); } catch { return null; }
+  try { text = fs.readFileSync(file, 'utf8').slice(0, 65536); } catch { return null; }
   let section = null, first = null, origin = null;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
@@ -95,13 +101,17 @@ function remoteOf(gd) {
   return url === null ? null : safeRemote(url);
 }
 
-function detect(dir) {
+/* `opts.refuse(path)`, when given, names places this must not open (macOS's privacy-prompted folders, #2125). A
+   worktree's `.git` file or its `commondir` can point into one, so both are checked before they are followed; such a
+   checkout answers `git: { remote: null, repo: null, notRead: true }`. */
+function detect(dir, opts) {
+  const refuse = (opts && typeof opts.refuse === 'function') ? opts.refuse : () => false;
   const out = { git: null, packageManagers: [], agentSetup: [] };
   if (typeof dir !== 'string' || !dir) return out;
   const gd = gitDir(dir);
   if (gd) {
-    const remote = remoteOf(gd);
-    out.git = { remote, repo: remote ? repoOf(remote) : null };
+    const remote = refuse(gd) ? undefined : remoteOf(gd, refuse);
+    out.git = remote === undefined ? { remote: null, repo: null, notRead: true } : { remote, repo: remote ? repoOf(remote) : null };
   }
   const seen = new Set();
   for (const [file, tool] of PACKAGE_FILES) {
@@ -118,7 +128,7 @@ function detect(dir) {
 /* One line for a person or an agent: "git (origin github.com/a/b), npm, has its own agent setup (CLAUDE.md)". */
 function describe(d) {
   const parts = [];
-  if (d && d.git) parts.push(d.git.remote ? `git, remote ${d.git.remote}` : 'git, no remote');
+  if (d && d.git) parts.push(d.git.remote ? `git, remote ${d.git.remote}` : d.git.notRead ? 'git, remote not read' : 'git, no remote');
   if (d && d.packageManagers && d.packageManagers.length) parts.push(d.packageManagers.join(', '));
   if (d && d.agentSetup && d.agentSetup.length) parts.push(`its own agent setup (${d.agentSetup.join(', ')})`);
   return parts.length ? parts.join('; ') : 'no git, package manager or agent setup found';
