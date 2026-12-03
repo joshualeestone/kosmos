@@ -956,6 +956,7 @@ function ledgerAdd(sessionName, id, at, size) {
 /* kosmos#9836: what an agent has attached in the last 24 hours, what is left, and when each copy ages out, so it can
    see the allowance BEFORE a send instead of learning it from a refusal. Keyed as the ledger is (store.safeKey of the
    session name, which is also the agent token store's key: GET /api/attachments/allowance passes the token's key).
+   The keys agree because sendertoken names its token file by store.safeKey(session name), the same call keyOf makes.
    One count for the command and the refusal, so the "left" one prints is the one the other enforces.
    `frees`: { at, size } per copy still counted, oldest first; `at` is when it stops counting. */
 function allowanceOf(key, now = Date.now()) {
@@ -1017,7 +1018,11 @@ function allowanceText(day) {
    this computer opens nothing. Whether they can download THIS file from the Files list or its project's page is asked
    of projects.resolveListedFile with the download route's own rules (listed mode), never assumed: a project's page
    lists only a few folders deep, and hides scratch names. Files' own attach root is its top level (allowedRoot), which
-   the flat list shows, so maxDepth 0. */
+   the flat list shows, so maxDepth 0.
+   KNOWN GAP (challenge iteration 3): the check is the list's RULES, not its length. The Files list and a project's page
+   show the newest files first, up to a cap (AGENT_FILES_MAX_CAP, the project file cap, LIST_MAX_SCAN in a big folder),
+   so an old file in a crowded folder passes and may sit past the end of what the page shows. The file being sent is
+   usually one just made, at the top. */
 function overWords(day, size, where, real) {
   const w = attachments.sizeWords;
   const head = 'you have attached ' + w(day.used) + ' to your replies and posts in the last 24 hours, and an agent can attach up to ' + DAILY_WORDS + ' a day, so ' + w(day.left) + ' is left and this file is ' + w(size)
