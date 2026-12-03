@@ -69,8 +69,9 @@ async function openPage(browser, offered) {
       }
       if (/\/api\/antigravity(\?|$)/.test(u)) {
         if (window.__agyHold) await window.__agyHold;   // a slow availability read, released by the check
-        return enc({ enabled: true, supported: isOffered, installed: false });
+        return enc({ enabled: true, supported: isOffered, installed: window.__agyInstalled === true });   // #9809: an installed computer settles the read
       }
+      if (/\/api\/runners(\?|$)/.test(u) && window.__runnersHold) await window.__runnersHold;   // #9809: a runner read that answers late
       if (/\/api\/runners(\?|$)/.test(u)) return enc({ runners: { gemini: { present: false, downloadBytes: 20772697, job: null }, grok: { present: true } } });
       if (/\/api\/accounts(\?|$)/.test(u)) return enc({ accounts: window.__accounts || [] });
       if (/\/api\/history(\?|$)/.test(u)) return enc({ readable: false });   // Settings reads it when shown (#9796 row arm)
@@ -358,6 +359,39 @@ const view = () => ({
       && r.second.spin && !r.second.paste && r.second.stop,
       '#9809 the second press starts the sign-in at the switch address, once, and the step says it is signing out, with its progress mark and Stop', JSON.stringify(r.second));
     chk(g.errs.length === 0, 'no page errors (#9809 Use a different account)', g.errs.join(' | '));
+    await g.page.close();
+  }
+  /* kosmos#9809 (found by the design shots, 12-03): on a computer where Antigravity is INSTALLED the availability read
+     is already settled, so the second press starts the switch at once, and the dialog's own runner read answers
+     after it. That late answer must not put the choice back over the step and stop the sign-in it just started.
+     The arm above cannot see this: its availability read says not installed, so the two reads finish together. */
+  {
+    const g = await openPage(browser, true);
+    const r = await g.q(async () => {
+      window.__agyInstalled = true;
+      window.__accounts = [{ provider: 'antigravity', providerName: 'Gemini', dir: null, authMode: 'antigravity', email: 'someone@example.com', connection: { state: 'connected', badge: 'signed_in_unverified' } }];
+      window.__signin = [{ state: 'signing-out', switching: true }];
+      frClose(); showTab('settings'); settingsOpen('accounts');
+      await paintAccounts();
+      await new Promise((ok) => setTimeout(ok, 300));
+      const btn = document.querySelector('[data-agy-row] [data-agy-switch]');
+      if (!btn) return { found: false };
+      let release; window.__runnersHold = new Promise((ok) => { release = ok; });
+      btn.focus(); btn.click();
+      await new Promise((ok) => setTimeout(ok, 900));
+      btn.click();
+      await new Promise((ok) => setTimeout(ok, 600));
+      const before = { posts: window.__posts.slice(), text: document.getElementById('acct-gemini-sub-code').textContent };
+      release();
+      await new Promise((ok) => setTimeout(ok, 800));
+      return { found: true, before, posts: window.__posts.slice(), step: !document.getElementById('acct-gemini-sub-step').hidden,
+        pick: !document.getElementById('acct-gemini-pick').hidden, text: document.getElementById('acct-gemini-sub-code').textContent };
+    });
+    chk(r.found && r.before.posts.join() === 'switch' && /^Signing Antigravity out/.test(r.before.text),
+      'CONTROL: with Antigravity installed the second press starts the switch before the runner read answers', JSON.stringify(r.found ? r.before : r));
+    chk(r.found && r.posts.join() === 'switch' && r.step && !r.pick && /^Signing Antigravity out/.test(r.text),
+      '#9809 a runner read that answers after the switch started leaves the step showing and stops nothing', JSON.stringify(r));
+    chk(g.errs.length === 0, 'no page errors (#9809 installed, late runner read)', g.errs.join(' | '));
     await g.page.close();
   }
   /* CONTROL for the arm above: Sign in again on the same row never asks the switch address. */
