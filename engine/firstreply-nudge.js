@@ -261,6 +261,14 @@ function sweepOnce(o) {
       const mayHaveReached = delivered || (D.UNCONFIRMED != null && state === D.UNCONFIRMED);
       const tries = ((entry && Number.isInteger(entry.tries)) ? entry.tries : 0) + 1;
       book.set(session, { nudgedAt: mayHaveReached ? now : null, tries, delivery: state });
+      /* kosmos#9810 round 6: a first-contact reminder that may have reached the pane spends the later reminder's slot for
+         the same messages (an agent that never replied, the person writing again), as the Prompter's nudge does. */
+      if (mayHaveReached && o.laterBook instanceof Map) {
+        try {
+          const lo = laterOwed(read(session), pz, session);
+          if (lo && lo.state === 'owes') { laterSpend(o.laterBook, session, lo, now); if (typeof o.persist === 'function') o.persist(); }
+        } catch { /* best-effort */ }
+      }
       const because = (!mayHaveReached && tries >= MAX_TRIES) ? p.because + '; nothing reached the pane in ' + tries + ' tries, so this session is left alone' : p.because;
       results.push({ session, name: display, act: 'nudge', delivered, delivery: state, because });
       // A pane that refuses the text (say a paused swarm) is logged on the first try and when given up on.
@@ -308,8 +316,9 @@ const LATER_BOOK_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
    so the status never says "Not sent" about a line the person never wrote, and the two cannot disagree. */
 function personOwes(rows, agent, pause) {
   if (!Array.isArray(rows)) return require('./chat').dmOwes(null, agent, pause);
-  const theirs = rows.filter((m) => !(m && typeof m === 'object' && (m.from === undefined || m.from === null)
-    && (m.automatic === true || m.kind === 'kosmos' || m.kind === 'question')));
+  // Round 6: and Kosmos's own notice written in the agent's name (kosmos: true, a daily limit) is never its reply.
+  const theirs = rows.filter((m) => !(m && typeof m === 'object' && (m.kosmos === true || ((m.from === undefined || m.from === null)
+    && (m.automatic === true || m.kind === 'kosmos' || m.kind === 'question')))));
   return require('./chat').dmOwes(theirs, agent, pause);
 }
 
@@ -471,6 +480,14 @@ function sweepLater(o) {
       if (!lo || lo.state !== 'owes') { if (lo && lo.state === 'clear' && book.delete(session)) changed = true; continue; }
       const { due, entry, key } = laterGate(book, session, lo, now);
       if (!due) continue;
+      /* Round 6: while the first-contact reminder is still to come for this agent, it goes first (its delivery spends this
+         slot), so the two are never typed for the same messages in one tick. */
+      const fb = o.book instanceof Map ? o.book.get(session) : null;
+      if (!nudged(fb) && !spent(fb)) {
+        let fc = null;
+        try { fc = firstContact(read(session), null); } catch { fc = null; }
+        if (fc && fc.state === 'owes') continue;
+      }
       const display = card.name || session;
       let state = null; let held = false;
       try { const r = o.deliver(session, laterText(lo, now), o.roster); state = r && r.state; held = Boolean(r && r.held === true); }
@@ -518,11 +535,11 @@ function makeTick(deps) {
         roster, book: deps.book, now: deps.now ? deps.now() : Date.now(),
         thread: deps.thread, paused: deps.paused, replyChannel: deps.replyChannel, deliver: deps.deliver, DELIVERY: deps.DELIVERY, log: deps.log, bound: deps.bound, cleared: deps.cleared,   // #5154 slice B: give-up + recovery -> board
       };
-      const out = sweepOnce(o);
-      /* kosmos#9810: the later-message reminder, after the first-contact one, with its own book and its own brake. */
-      if (deps.laterBook instanceof Map && (deps.env || process.env).AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF !== '1') {
-        out.later = sweepLater({ ...o, laterBook: deps.laterBook, persist: deps.persistLater }).results;
-      }
+      /* kosmos#9810: the later-message reminder, after the first-contact one, with its own book and its own brake. The
+         first-contact sweep is handed the later book too, so its delivery spends the later slot (round 6). */
+      const later = deps.laterBook instanceof Map && (deps.env || process.env).AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF !== '1';
+      const out = sweepOnce(later ? { ...o, laterBook: deps.laterBook, persist: deps.persistLater } : o);
+      if (later) out.later = sweepLater({ ...o, laterBook: deps.laterBook, persist: deps.persistLater }).results;   // o.book: first contact's
       return out;
     } catch { return null; }
   };
