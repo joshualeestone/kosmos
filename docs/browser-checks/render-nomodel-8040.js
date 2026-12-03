@@ -389,6 +389,8 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
       const look = await p.evaluate(() => { const k = document.getElementById('create-kept'), bl = document.getElementById('create-blurb'), s = (e) => parseFloat(getComputedStyle(e).fontSize); return { kept: s(k), blurb: s(bl), above: !!(k.compareDocumentPosition(bl) & Node.DOCUMENT_POSITION_FOLLOWING) }; });
       if (SHOTS) {
         const phoneTouchOff = await phoneAt(p, { width: 390, height: 800 });   // kosmos#9783: a phone is narrow AND touch since #9608
+        // On the 'phone' pass the page already has touch; off() below drops it with the resize to 1280, which would
+        // otherwise be a touch tablet. Only the shot is taken here, nothing is asserted.
         await p.locator('#cstep-name').screenshot({ path: path.join(SHOTS, 'create-kept-phone.png') });
         await phoneTouchOff();
         await p.setViewportSize({ width: 1280, height: 800 });
