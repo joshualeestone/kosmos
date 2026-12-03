@@ -1,0 +1,89 @@
+import SwiftUI
+
+/// kosmos#9832: the app's text size control on screen. The rules (the five positions, the #8200 cap, what is saved)
+/// are TextSize in TextSizeLogic.swift; this file only maps them to SwiftUI.
+extension DynamicTypeSize {
+    /// A place on iOS's ladder of twelve sizes (TextSize's numbering), in SwiftUI's own order, smallest first.
+    static func atPlace(_ place: Int) -> DynamicTypeSize {
+        let all = DynamicTypeSize.allCases
+        return all[min(max(place, 0), all.count - 1)]
+    }
+    var place: Int { DynamicTypeSize.allCases.firstIndex(of: self) ?? TextSize.defaultStep }
+}
+
+/// Applied once, at the app's root. It reads the phone's own size from above itself and sets the app's size below.
+/// ONE rule for every screen: ChatList's cells (UIKit hosting, which does not inherit this) carry the same value in from
+/// its environment, and the Settings preview is a real chat bubble under this same modifier.
+struct AppTextSize: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var phone
+    @AppStorage(TextSize.storeKey) private var step = TextSize.defaultStep
+    func body(content: Content) -> some View {
+        content.dynamicTypeSize(.atPlace(TextSize.place(phone: phone.place, step: TextSize.step(stored: step))))
+    }
+}
+
+/// Settings, "Text size" (Mona's design on the card): the control row first, at a fixed height so the plus never moves
+/// under the thumb; then a preview drawn by the chat's own bubble; then "Reset to default" only when not 100%.
+struct TextSizeSection: View {
+    @AppStorage(TextSize.storeKey) private var stored = TextSize.defaultStep
+    private var step: Int { TextSize.step(stored: stored) }
+
+    var body: some View {
+        Section {
+            HStack(spacing: 16) {
+                Button { stored = step - 1 } label: {
+                    Image(systemName: "textformat.size.smaller").frame(width: 44, height: 44)
+                }
+                .disabled(!TextSize.canGoSmaller(step))
+                .accessibilityLabel("Smaller text")
+                .accessibilityIdentifier("settings-text-smaller")
+                Spacer()
+                Text(TextSize.labels[step] + (step == TextSize.defaultStep ? " (default)" : ""))
+                    .monospacedDigit()
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the row's own label keeps the row's height fixed
+                    .accessibilityIdentifier("settings-text-size-value")
+                Spacer()
+                Button { stored = step + 1 } label: {
+                    Image(systemName: "textformat.size.larger").frame(width: 44, height: 44)
+                }
+                .disabled(!TextSize.canGoLarger(step))
+                .accessibilityLabel("Larger text")
+                .accessibilityIdentifier("settings-text-larger")
+            }
+            .buttonStyle(.borderless)
+            .frame(height: 52)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .accessibilityElement(children: .contain)
+            TextSizePreview()
+                .accessibilityIdentifier("settings-text-size-preview")
+            if TextSize.showsReset(step) {
+                Button("Reset to default") { stored = TextSize.defaultStep }
+                    .accessibilityIdentifier("settings-text-size-reset")
+            }
+        } header: {
+            Text("Text size").id("text-size")
+        } footer: {
+            Text("Changes the text in Kosmos on this phone, on top of the text size set for the phone.")
+                .font(.footnote).foregroundColor(Palette.secondary)
+        }
+    }
+}
+
+/// Two message bubbles drawn by ChatBubble, the chat's own view, so the preview and a real message share one rule.
+struct TextSizePreview: View {
+    private static let rows = [
+        Board.ChatRow(id: "text-size-preview-agent", atRaw: nil, at: nil, text: "Here is how your messages will read.", who: .agent),
+        Board.ChatRow(id: "text-size-preview-person", atRaw: nil, at: nil, text: "Looks good.", who: .person),
+    ]
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(Self.rows) { row in
+                ChatBubble(row: row, firstOfRun: true, lastOfRun: true, widthShare: 0.8, name: "Bo",
+                           failed: nil, sendAgain: {})
+            }
+        }
+        .padding(.vertical, 8)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+}
