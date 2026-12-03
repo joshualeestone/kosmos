@@ -165,11 +165,22 @@ async function open(browser, BASE, answer, listExtra) {
         chk(bodies.length === 1 && bodies[0] && bodies[0].everywhere === true && bodies[0].device_id === 'd-mac', 'everywhere: Remove from every computer posts everywhere: true', JSON.stringify(bodies));
         chk(/^Removed\. Your other computers take it off their lists too, each the next time it checks in with Kosmos\+/.test(said), 'everywhere: says the other computers take it off', JSON.stringify(said));
         chk(!/[\u2014]/.test(said), 'everywhere: no em dash');
+        // The page's own words for the other everywhere answers (review 1): a cutoff it could not record is still said,
+        // and a device that was not on this list is not taken off "too".
+        const w = await page.evaluate(() => ({
+          nocut: removedWords({ removed: true, everywhere_asked: true, signed_out: true, local_cutoff: false }),
+          notlisted: removedWords({ removed: false, everywhere_asked: true, signed_out: true, local_cutoff: true }),
+          owed: removedWords({ removed: true, everywhere_asked: true, signed_out: false, local_cutoff: true }),
+        }));
+        chk(/could not record the end of its current sign-in/.test(w.nocut), 'everywhere: a cutoff not recorded is still said', JSON.stringify(w.nocut));
+        chk(/^It was not on this computer's list\. Your other computers take it off their lists, each/.test(w.notlisted), 'everywhere: not on this list, so no "too"', JSON.stringify(w.notlisted));
+        chk(/Kosmos\+ has not taken the request yet/.test(w.owed) && !/could not record/.test(w.owed), 'everywhere: not yet taken, said as owed', JSON.stringify(w.owed));
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'device-remove-9731-everywhere.png') }); }
       } else {
         chk(!all && yesText === 'Remove', 'control: without removes_everywhere, no second button and the confirm reads Remove', JSON.stringify({ all: !!all, yesText }));
+        const sent = page.waitForRequest((req) => /\/api\/remote\/devices\/remove$/.test(req.url()), { timeout: 5000 }).catch(() => null);
         await page.click('#plus-devlist [data-dev="removeyes"]');
-        await page.waitForTimeout(800);
+        await sent;
         chk(bodies.length === 1 && bodies[0] && !('everywhere' in bodies[0]), 'control: the confirm\'s Remove posts no everywhere', JSON.stringify(bodies));
       }
       chk(errs.length === 0, key + ': no page errors', errs.join(' | '));
