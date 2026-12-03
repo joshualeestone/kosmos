@@ -59,8 +59,9 @@ improvement it gained would have died with the session that wrote it.
    A version that reached prod with no What's New at all (its `web/whats-new.json` missing, or for another version
    with no `"also"` naming it) needs nothing by hand: when it is the very next version `prod-check` lets it through,
    and `build` records the version prod serves (kosmos#9779). Only when that build's commit cannot be read at all, or its
-   file names the version but today's rules reject it, does `build` ask for `node tools/whats-new-pool.js shown
-   <version> --promoted --none` (or, if it did show, `--from-history`). `icon` is one of `swarm`, `tasks`, `phone`,
+   file names the version but today's rules reject it, does `build` ask a person: on the Mac, `node
+   tools/whats-new-pool.js shown <version> --promoted --none` (or, if it did show, `--from-history --ref=<commit>`);
+   on Windows, by hand (`lastProdWin` and its Windows-only lines), since `shown` moves the Mac record. `icon` is one of `swarm`, `tasks`, `phone`,
    `list`, `chat`, `shield`, `spark`; a title of about 40 characters; one plain
    sentence for the line; no em dashes. A highlight about one platform carries
    `"platforms": ["mac"]` (or `["windows"]`) and shows only there (#5224). A title or

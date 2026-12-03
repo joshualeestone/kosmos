@@ -250,3 +250,20 @@ test('kosmos#9779 review 7: a Windows build one past that names its version but 
   } finally { cleanup(dir, p.dir, pf.dir); }
 });
 
+test('kosmos#9779 review 8: a Mac build one past that names its version but today\'s rules reject stops (3) and says why; a pool with no lastProd stops too', () => {
+  const h = history();
+  const git = (...a) => execFileSync('git', ['-C', h.dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  fs.writeFileSync(path.join(h.dir, 'web', 'whats-new.json'), JSON.stringify({ version: '0.8.42', highlights: [{ icon: 'no-such-icon', title: 'P', line: 'x' }] }));
+  git('add', '.'); git('commit', '-q', '-m', 'a 0.8.42 today\'s rules reject');
+  const p = prod({ commit: git('rev-parse', 'HEAD') });
+  const pf = poolFile();
+  try {
+    const r = check(pf, p, h.dir);
+    assert.equal(r.code, 3, r.said);
+    assert.match(r.said, /^prod serves 0\.8\.42 but the pool records 0\.8\.41.*\(one past the pool, but its What's New at [0-9a-f]{40} names it but today's rules reject it/m);
+    const pool = tool.readPool(pf.file); delete pool.lastProd; fs.writeFileSync(pf.file, JSON.stringify(pool));
+    const p2 = prod({ commit: h.none });
+    try { assert.equal(check(pf, p2, h.dir).code, 3, 'no lastProd never passes'); } finally { cleanup(p2.dir); }
+  } finally { cleanup(h.dir, p.dir, pf.dir); }
+});
+
