@@ -71,7 +71,7 @@ function initStub() {
     else {
       console.log('  measured: ' + JSON.stringify(painted));
       chk(painted.refused.hidden === false, 'a refused conversation SHOWS the notice', JSON.stringify(painted.refused));
-      chk(/^Mira cannot go on with its conversation/.test(painted.refused.text) && /Meta will not continue/.test(painted.refused.text)
+      chk(/^Mira cannot go on with this conversation/.test(painted.refused.text) && /Meta will not continue/.test(painted.refused.text)
         && /kept aside, not deleted/.test(painted.refused.text), 'the notice names the agent, the cause, and that the earlier conversation is kept', painted.refused.text);
       chk(painted.refused.aim === 'mira', 'the button is aimed at this agent', painted.refused.aim);
       chk(painted.failing.hidden === true, 'CONTROL: turns failing another way hide the notice', JSON.stringify(painted.failing));
@@ -94,11 +94,15 @@ function initStub() {
       title: document.getElementById('rst-title').textContent,
       small: document.getElementById('rst-small').textContent,
       go: document.getElementById('rst-go').textContent,
+      keep: document.getElementById('rst-keep').textContent,
+      costShown: getComputedStyle(document.getElementById('rst-cost')).display !== 'none',
       handoffHidden: document.getElementById('rst-handoff-go').hidden,
       focus: document.activeElement ? document.activeElement.id : '',
     }));
     chk(dialog.open && dialog.title === 'Start a new conversation with Mira?', 'the button opens the confirm with its own title', JSON.stringify(dialog));
-    chk(/will not remember the earlier one/.test(dialog.small) && /kept aside, not deleted/.test(dialog.small), 'the confirm says what is lost and what is kept', dialog.small);
+    chk(/^Mira starts a new conversation and will not remember the earlier one\./.test(dialog.small) && /kept aside, not deleted\.$/.test(dialog.small), 'the confirm says what is lost and what is kept, in one paragraph', dialog.small);
+    chk(dialog.costShown === false, 'the shared second paragraph is not shown in this form (design review)', String(dialog.costShown));
+    chk(dialog.keep === 'Not now', 'the way out says Not now: nothing is running to leave', dialog.keep);
     chk(dialog.go === 'Start a new conversation', 'the confirm\'s button says what it does', dialog.go);
     chk(dialog.handoffHidden === true, 'no handoff is offered (the agent cannot run a turn to write one)', String(dialog.handoffHidden));
     chk(dialog.focus === 'rst-keep', 'focus lands on the harmless answer', dialog.focus);
@@ -153,11 +157,11 @@ function initStub() {
     if (warn.error) chk(false, warn.error);
     else {
       chk(warn.one.hidden === false && /^Mira has a Meta Muse conversation on this computer\./.test(warn.one.text), 'one Muse agent: the sign-in step names it before the press', warn.one.text);
-      chk(/a new sign-in here, or the same Meta account signing in on another computer/.test(warn.one.text) && /may refuse to go on with it\./.test(warn.one.text),
+      chk(/a new sign-in here, or the same Meta account signing in on another computer/.test(warn.one.text) && /may refuse to continue it\./.test(warn.one.text),
         'the warning covers both a sign-in here and the same account on another computer, and says may', warn.one.text);
-      chk(/offers \u201cStart a new conversation\u201d; the earlier one is kept aside\.$/.test(warn.one.text), 'it says what the person can do if it happens', warn.one.text);
-      chk(/^Mira and Noor have /.test(warn.two.text) && /go on with them\./.test(warn.two.text), 'two Muse agents are both named', warn.two.text);
-      chk(/^Mira, Noor and 2 more have /.test(warn.four.text), 'more than two are counted, not listed', warn.four.text);
+      chk(/Mira\u2019s page says so and offers a new conversation; the earlier one is kept aside\.$/.test(warn.one.text), 'it says what the person can do if it happens', warn.one.text);
+      chk(/^Mira and Noor have /.test(warn.two.text) && /continue them\./.test(warn.two.text), 'two Muse agents are both named', warn.two.text);
+      chk(/^Mira and 3 other agents have /.test(warn.four.text), 'more than two are counted, not listed', warn.four.text);
       chk(warn.none.hidden === true && warn.none.text === '', 'CONTROL: with no Muse agent there is no warning', JSON.stringify(warn.none));
       chk(warn.putAway.hidden === true && warn.putAway.text === '', 'the warning goes when the step is put away', JSON.stringify(warn.putAway));
     }

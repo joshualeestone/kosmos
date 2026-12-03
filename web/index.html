@@ -13224,6 +13224,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
    accessibility tree, so a screen reader may miss the first follow-up written into it. Empty, it is visually hidden
    OUT OF FLOW instead (review 1: its parent .dtext is a flex column with a gap, and any in-flow item, even at zero
    height, is charged that gap, 4px on a sideways phone DM). Written into, it is an ordinary line again. */
+#rst-modal.rst-newconv #rst-cost, #rst-modal.rst-newconv #rst-list { display: none; }   /* kosmos#9817: see openRestartModal */
 #d-linklost-msg:empty, #d-newconv-msg:empty { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0;
                         overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* #5977 (Mona Lisa's review): first run's Qwen row reads as available (it is, in Settings), not as Coming soon;
@@ -13991,8 +13992,8 @@ window.kosmosMeasureScrollbarWidth();
       <!-- kosmos#9817: a Meta Muse agent whose conversation Meta will not continue (card.conversationRefused) cannot answer
            in it, whatever is sent. One sentence and the one remedy: the shared restart confirm, asked to begin a new
            conversation; the earlier one is kept aside. Shown ONLY while the card says so. -->
-      <p class="fhint detail-linklost" id="d-newconv" hidden><span id="d-newconv-text"></span>
-        <button type="button" class="btn" id="d-newconv-go" data-restart-agent="" data-restart-new-conversation="1" data-restart-note="d-newconv-msg">Start a new conversation</button></p>
+      <p class="fhint detail-linklost" id="d-newconv" hidden><span id="d-newconv-text"></span><br>
+        <button type="button" class="btn" id="d-newconv-go" style="margin-top:8px;" data-restart-agent="" data-restart-new-conversation="1" data-restart-note="d-newconv-msg">Start a new conversation</button></p>
       <div class="fmsg" id="d-newconv-msg" role="status" aria-live="polite"></div>
       <!-- #5668: a token-only agent whose last guard run was not whole (with the reason), or whose denied paths are past
            what the sandbox is known to take (its commands may stop running). Shown only then; a guarded agent shows nothing. -->
@@ -38625,15 +38626,17 @@ function museSigninWarning(cards, windows) {
   const names = (Array.isArray(cards) ? cards : []).filter((a) => a && a.runner === 'muse')
     .map((a) => String(a.name || a.displayName || a.sessionName || '').trim()).filter(Boolean);
   if (!names.length) return '';
-  const who = names.length === 1 ? names[0] + ' has'
-    : names.length === 2 ? names[0] + ' and ' + names[1] + ' have'
-    : names[0] + ', ' + names[1] + ' and ' + (names.length - 2) + ' more have';
-  return who + ' a Meta Muse conversation on this computer. Meta ties a conversation to the sign-in it began under, so after a'
-    + ' new sign-in here, or the same Meta account signing in on another computer, Meta may refuse to go on with '
-    + (names.length === 1 ? 'it' : 'them') + '. '
+  const one = names.length === 1;
+  // Design review (Mona Lisa, 12-03): two are both named; more are counted, not listed.
+  const who = one ? names[0] + ' has a Meta Muse conversation'
+    : names.length === 2 ? names[0] + ' and ' + names[1] + ' have Meta Muse conversations'
+    : names[0] + ' and ' + (names.length - 1) + ' other agents have Meta Muse conversations';
+  return who + ' on this computer. Meta ties a conversation to the sign-in it began under, so after a'
+    + ' new sign-in here, or the same Meta account signing in on another computer, Meta may refuse to continue '
+    + (one ? 'it' : 'them') + '. '
     // Review 3: a Windows Muse agent does not report this to its card yet (kosmos#9820), so no button is promised there.
-    + (windows === true ? 'If that happens, the agent says so in its reply.'
-      : 'If that happens, the agent\u2019s page says so and offers \u201cStart a new conversation\u201d; the earlier one is kept aside.');
+    + (windows === true ? 'If that happens, ' + (one ? names[0] : 'each agent') + ' says so in its reply.'
+      : 'If that happens, ' + (one ? names[0] + '\u2019s' : 'each agent\u2019s') + ' page says so and offers a new conversation; the earlier one is kept aside.');
 }
 function acctMuseShow(on) {
   const flow = document.getElementById('acct-muse-flow');
@@ -48994,8 +48997,9 @@ function paintDetailState(card) {
     const on = card.conversationRefused === true && a.state === 'blocked';
     if (newConv.hidden === on) newConv.hidden = !on;
     if (on) {
-      const words = a.name + ' cannot go on with its conversation: Meta will not continue one that began under a different'
-        + ' Muse sign-in. Start a new conversation to get ' + a.name + ' answering again. The earlier one is kept aside, not deleted.';
+      // Design review (Mona Lisa, 12-03): the button is on its own line under this, so the sentence does not repeat it.
+      const words = a.name + ' cannot go on with this conversation: Meta will not continue one that began under a different'
+        + ' Muse sign-in. The earlier one is kept aside, not deleted.';
       const t = document.getElementById('d-newconv-text');
       if (t && t.textContent !== words) t.textContent = words;
       const b = document.getElementById('d-newconv-go');
@@ -56593,7 +56597,11 @@ function openRestartModal(btn, name, opts) {
     ? ('Saved. Restart ' + shown + ' to use it now?')
     : ('Restart ' + shown + '?');
   document.getElementById('rst-small').textContent = newConv
-    ? (shown + ' restarts on a new conversation and will not remember the earlier one. Its files and instructions stay as they are, and the earlier conversation is kept aside, not deleted. ' + cost.small)
+    /* Design review (Mona Lisa, 12-03): one paragraph that says each thing once and names the agent one way. The shared
+       second paragraph (#rst-cost) and the in-flight sentence are not shown in this form: the conversation cannot go on
+       either way, so they give the person nothing to weigh. */
+    ? (shown + ' starts a new conversation and will not remember the earlier one. Anything ' + shown + ' was part way through ends, including anything agreed and not done yet. '
+      + shown + '\u2019s files and instructions stay as they are, and the earlier conversation is kept aside, not deleted.')
     : savedCtx && opts.lead
     ? (opts.lead + ' ' + cost.small)
     : cost.small;
@@ -56612,6 +56620,10 @@ function openRestartModal(btn, name, opts) {
   RST_BUSY = false;   // #2831: a fresh open is never mid-restart
   RST_WRITE_JOB = false;   // kosmos#8724
   RST_NEW_CONV = newConv;  // kosmos#9817
+  // The new-conversation form: no shared second paragraph (a class, so the loader's show and hide cannot bring it back),
+  // and the way out is "Not now", since nothing is running to leave.
+  document.getElementById('rst-modal').classList.toggle('rst-newconv', newConv);
+  document.getElementById('rst-keep').textContent = newConv ? 'Not now' : 'Leave it running';
   const go = document.getElementById('rst-go');
   go.hidden = false;
   go.disabled = false;
