@@ -235,13 +235,15 @@ if command -v ruby >/dev/null 2>&1; then
     File.write(ARGV[1], j["browser-checks-full"]["steps"].find { |s| s["id"] == "failed" }["run"])
     File.write(ARGV[2], j["file-red-card"]["steps"][0]["run"])
   ' "$WF_FULL" "$BT/collect.sh" "$BT/card.sh" || fail "could not extract the embedded scripts"
+  # Both run from the checkout, as an Actions step does: the collector calls tools/lib/page-failed-list.sh by its
+  # repo-relative path (kosmos#9785).
   # Collector, NO log (an earlier step failed): must reach its fallback, not abort.
-  out="$(RUNNER_TEMP="$BT/nolog" GITHUB_OUTPUT="$BT/o1" bash -eo pipefail -c ': > "$GITHUB_OUTPUT"; . "$1"' _ "$BT/collect.sh" 2>&1)" \
+  out="$(RUNNER_TEMP="$BT/nolog" GITHUB_OUTPUT="$BT/o1" bash -eo pipefail -c 'cd "$2"; : > "$GITHUB_OUTPUT"; . "$1"' _ "$BT/collect.sh" "$REPO" 2>&1)" \
     || fail "the label collector aborted with no log under -e/pipefail: $out"
   grep -q '^labels=(none captured' "$BT/o1" || fail "the collector wrote no fallback with no log: $(cat "$BT/o1")"
   # Collector WITH a log that also carries assertion-level FAIL lines: only the summary's labels.
   mkdir -p "$BT/log"; printf '  FAIL  an assertion line\nFAIL  render-fields (failed twice)\nFAILED:  render-fields regress-a-night (server did not boot)\nFAILED-LIST:  render-fields|regress-a-night (server did not boot)\n' > "$BT/log/browser-checks.log"
-  RUNNER_TEMP="$BT/log" GITHUB_OUTPUT="$BT/o2" bash -eo pipefail -c ': > "$GITHUB_OUTPUT"; . "$1"' _ "$BT/collect.sh" >/dev/null 2>&1 || fail "the collector failed on a real log"
+  RUNNER_TEMP="$BT/log" GITHUB_OUTPUT="$BT/o2" bash -eo pipefail -c 'cd "$2"; : > "$GITHUB_OUTPUT"; . "$1"' _ "$BT/collect.sh" "$REPO" >/dev/null 2>&1 || fail "the collector failed on a real log"
   [ "$(cat "$BT/o2")" = "labels=render-fields|regress-a-night (server did not boot)" ] || fail "the collector read the wrong labels: $(cat "$BT/o2")"
   # The card's retry wrapper, extracted from the card script itself: two failures then a
   # success must go through; three failures must raise ::error:: and return non-zero.

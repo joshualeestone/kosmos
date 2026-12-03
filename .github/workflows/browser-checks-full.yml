@@ -136,9 +136,10 @@ jobs:
           # failed and left no log: the fallback line below has to run either way.
           log="$RUNNER_TEMP/browser-checks.log"
           labels=""
-          # Any spacing after the token, so a cosmetic edit to the driver's log line cannot
-          # silently empty every card (the driver's token itself is pinned by the test).
-          if [ -f "$log" ]; then labels=$(sed -n 's/^FAILED-LIST:[[:space:]]*//p' "$log" | tail -n 1 || true); fi
+          # The one reader of that line (kosmos#9785), shared with release.sh's page-red abort:
+          # the last run's list, one entry per line, rejoined with "|". A log it cannot read
+          # (no list, a run cut short) leaves labels empty, so the fallback line below says so.
+          if [ -f "$log" ]; then labels=$(bash tools/lib/page-failed-list.sh "$log" 2>/dev/null | paste -sd'|' - || true); fi
           echo "labels=${labels:-(none captured; see the run log)}" >> "$GITHUB_OUTPUT"
 
   # 🔑 A nightly red must reach the fleet, not just the run's actor (GitHub mails only

@@ -1320,8 +1320,9 @@ if [ "$_suite_exit" -ne 0 ]; then
   _suite_failed="$(kosmos_failures_report_read "$_suite_log" "$REPO")" || true
   case "$_suite_failed" in
     "ok 0"|"ok 0"$'\n'*)
-      # Node was green: the red is in a later stage (a shell test, the page gate inside the suite) or a leak guard.
-      echo "no node test file failed: the red is in a later stage of the suite or a leak guard (leak guards: $(kosmos_red_gates_read "$_suite_log")); see the full output (the isolation rerun below decides whether it stops the cut)" ;;
+      # No file named. Not proof node passed (cut-rerun-guard.sh: node can exit red naming no test, and then the
+      # later stages never ran), so the line names all three places rather than guessing one.
+      echo "no failing test file was named: the red is node's own exit (no test named), a later stage of the suite, or a leak guard (leak guards: $(kosmos_red_gates_read "$_suite_log")); see the full output (the isolation rerun below decides whether it stops the cut)" ;;
     "ok "*) _suite_first="${_suite_failed%%$'\n'*}"
             echo "failing tests: ${_suite_first#ok }, in these files (from the suite's failures report; the isolation rerun below decides whether they stop the cut):"
             # Not "FAILED": the isolation rerun can still dismiss these, and a scan for FAILED must not count them.
@@ -1432,7 +1433,8 @@ if [ "$_page_exit" -ne 0 ]; then
   _page_rc=0; _page_failed="$(kosmos_page_failed_list "$_page_log" 2>"$_page_log.why")" || _page_rc=$?
   if [ "$_page_rc" -eq 0 ]; then
     echo "the page checks are red (exit $_page_exit): $(printf '%s\n' "$_page_failed" | grep -c .) failed, from the runner's FAILED-LIST:"
-    printf '%s\n' "$_page_failed" | sed 's/^/  FAILED  /'
+    # "red", not FAILED: the runner's own FAIL lines are echoed above, and a scan for FAIL must not count one twice.
+    printf '%s\n' "$_page_failed" | sed 's/^/  red  /'
   else
     # The reader's own reason, not a guessed cause: a refusal to start, a run cut short and a changed summary all
     # land here, and the 🛑 lines above say which. Exit 1 (its last summary is a pass) on a red exit lands here too.

@@ -47,9 +47,9 @@ n="$(printf '%s\n' "$out" | grep -c .)"
 phrase="$(grep -c 'failed twice' "$FOUR")"
 [ "$rc" -eq 0 ] && ok "four failures: exit 0" || bad "four failures: exit $rc ($(cat "$WORK/err"))"
 [ "$n" -eq 4 ] && ok "four failures: reports 4 (a search for 'failed twice' finds $phrase)" || bad "four failures: reported $n, wanted 4: [$out]"
-printf '%s\n' "$out" | grep -qxF 'render-agent-files-3614 (server did not boot)' \
+grep -qxF 'render-agent-files-3614 (server did not boot)' <<< "$out" \
   && ok "an entry with spaces is kept whole" || bad "an entry with spaces was split or lost: [$out]"
-printf '%s\n' "$out" | grep -qxF 'render-newlook-4470' \
+grep -qxF 'render-newlook-4470' <<< "$out" \
   && ok "a failure that never printed 'failed twice' is named" || bad "render-newlook-4470 missing: [$out]"
 
 # Control: the same red output without the FAILED-LIST line. It must refuse, not answer 0, and not answer the two a
@@ -112,6 +112,11 @@ want="$(printf 'x\n*\nrender-y [webkit]')"
 printf 'FAILED-LIST:  a|b\r\n' > "$WORK/crlf.log"
 out="$(bash "$LIB" "$WORK/crlf.log" 2>/dev/null)"
 [ "$out" = "$(printf 'a\nb')" ] && ok "CRLF line endings" || bad "CRLF: [$out]"
+
+# The nightly workflow reads the list through this lib too (one reader, kosmos#9785), not its own parser.
+WF="$REPO_ROOT/.github/workflows/browser-checks-full.yml"
+grep -qF 'bash tools/lib/page-failed-list.sh "$log"' "$WF" && ok "browser-checks-full.yml reads FAILED-LIST through this lib" || bad "browser-checks-full.yml no longer reads FAILED-LIST through this lib"
+grep -qE "sed[^|]*FAILED-LIST" "$WF" && bad "browser-checks-full.yml parses FAILED-LIST itself again (a second reader)" || ok "browser-checks-full.yml has no second FAILED-LIST parser"
 
 # Sourced, as release.sh uses it: the function exists and gives the same answer.
 out="$(. "$LIB"; kosmos_page_failed_list "$FOUR" | grep -c .)"
