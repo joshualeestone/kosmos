@@ -33201,9 +33201,18 @@ async function paintAccounts(opts) {
         + 'title="' + esc('Asks Antigravity one short question on your Google subscription to confirm the sign-in still works. It can take up to a minute.') + '">Check now</button>'
         + '<button class="acct-reauth" type="button" data-agy-reauth="1" aria-label="Sign in again to the Google subscription" '
         + 'title="' + esc('Signs in to Google again through Antigravity, the same way as adding it.') + '">Sign in again</button>'
+        /* #9809 (Josh, 12-03: "I can't tell which account it used"): the way to another Google account. Two presses:
+           Antigravity signs out the moment it is told to and asks nothing, so the asking is here. */
+        + '<button class="acct-reauth acct-remove" type="button" data-agy-switch="1" aria-label="Use a different Google account" '
+        + 'title="' + esc('Signs Antigravity out of ' + (a.email || 'its Google account') + ' on this computer, then opens Google\'s sign-in for the account you want.') + '">Use a different account</button>'
         + '<button class="acct-reauth acct-remove" type="button" data-agy-forget="1" aria-label="Remove the Google subscription from Kosmos" '
         + 'title="' + esc('Kosmos stops listing it here. Antigravity stays signed in on this computer and its agents keep working, so it comes back the next time Kosmos checks Antigravity.') + '">Remove</button>'
-        + '</div>' + acctUsageHtml(a, list) + '</div>';   // #6176 slice 4: Gemini usage as Antigravity reported it
+        + '</div>'
+        /* What the second press does, in words on the page while the button is armed (a title is mouse-only). */
+        /* Antigravity signs out at once and asks nothing (measured 12-03), so this is the only warning there is. */
+        + '<p class="dhint" data-agy-switch-say="1" role="status" hidden>' + esc('This signs Antigravity out of ' + (a.email || 'its Google account')
+          + ' on this computer straight away. Gemini agents here stop working until you finish signing in with the other account. Press Sign out and switch? to go on.') + '</p>'
+        + acctUsageHtml(a, list) + '</div>';   // #6176 slice 4: Gemini usage as Antigravity reported it
     }
     /* #3939 slice 3c-2: Meta Muse, signed in through Muse Code's own sign-in (on a Mac, the Keychain).
        Like the Gemini subscription row above: no folder, no key, none of a Claude row's actions. Only
@@ -34005,6 +34014,30 @@ async function paintAccounts(opts) {
       try { await fetch('/api/antigravity/forget', { method: 'POST' }); } catch { /* the repaint shows where it stands */ }
       FR_AGY_READY = false;   // #9796 review 7: this page's "the sign-in ran here" note does not outlive a removal
       paintAccounts();
+    });
+  }
+  /* #9809: Use a different account. Two presses, like Remove: the first arms and shows what the second does; the
+     second opens the sign-in step, which signs Antigravity out first. Leaving the button disarms. */
+  for (const btn of box.querySelectorAll('[data-agy-switch]')) {
+    const REST_LABEL = 'Use a different Google account';
+    const say = () => { const row = btn.closest ? btn.closest('[data-agy-row]') : null; return row ? row.querySelector('[data-agy-switch-say]') : null; };
+    const arm = (on) => {
+      btn.dataset.armed = on ? '1' : '';
+      btn.textContent = on ? 'Sign out and switch?' : 'Use a different account';
+      btn.classList.toggle('armed', on);
+      btn.setAttribute('aria-label', on ? 'Sign out and switch? ' + REST_LABEL : REST_LABEL);
+      const p = say(); if (p) p.hidden = !on;
+    };
+    btn.addEventListener('blur', () => { if (!btn.disabled) arm(false); });
+    btn.addEventListener('click', () => {
+      if (btn.dataset.armed !== '1') { arm(true); return; }
+      arm(false);
+      FR_AGY_READY = false;   // the sign-in this page saw is the one being left
+      acctGeminiSignInAgain(true).catch(() => {
+        const m = document.getElementById('acct-gemini-sub-code');
+        const step = document.getElementById('acct-gemini-sub-step');
+        if (m && step) { step.hidden = false; m.hidden = false; m.textContent = 'Kosmos could not start the sign-in just now. Nothing was signed out. Try again.'; }
+      });
     });
   }
   for (const btn of box.querySelectorAll('[data-grok-reauth]')) {
@@ -39422,7 +39455,9 @@ let ACCT_GEMINI_PRESS = 0;
 /* #3998: Sign in again on the Gemini subscription row: Add a provider on Google Gemini, straight to
    the hidden sign-in (not the check, which would only say it is already signed in). The choice
    appears once the availability read answers, so this waits for it (up to 3 s) rather than racing. */
-async function acctGeminiSignInAgain() {
+/* #9809: `switchAccount` is the row's Use a different account: the same step, but its sign-in signs Antigravity out
+   of the account it holds first. The person confirmed that on the row (Antigravity itself asks nothing). */
+async function acctGeminiSignInAgain(switchAccount) {
   openAcctAdd(); acctPick('google');
   const pick = document.getElementById('acct-gemini-pick');
   const visit = typeof ACCT_APIKEY_GEN !== 'undefined' ? ACCT_APIKEY_GEN : null;
@@ -39446,6 +39481,7 @@ async function acctGeminiSignInAgain() {
   if (!step.hasAttribute('tabindex')) step.setAttribute('tabindex', '-1');
   step.focus();
   ACCT_AGY_SUB.next = 'open';
+  ACCT_AGY_SUB.switching = switchAccount === true;
   ACCT_AGY_SUB.start();
 }
 /* #3939 slice 3c-2 (review round 12): the ONE delayed "Claude sign-in first" line. It speaks a moment after the
@@ -39656,12 +39692,15 @@ const AGY_CONFIRMING_WORDS = 'Confirming the sign-in: Kosmos is asking Antigravi
 /* Review 1: the FIRST check runs before any sign-in (it is how Kosmos learns whether one is needed), so it does not
    claim to confirm one. */
 const AGY_FIRST_CHECK_WORDS = 'Checking whether Antigravity is installed and signed in on this computer. This can take up to a minute, and there is nothing to do until it answers.';
+/* #9809: said while a "Use a different account" sign-in signs Antigravity out of the earlier account. */
+const AGY_SIGNING_OUT_WORDS = 'Signing Antigravity out of its Google account on this computer. Google\'s sign-in opens next.';
 function agySubDriver(pre, onReady) { return {
   busy: false,
   gen: 0,          // bumped when the row closes: an answer for a closed row writes nothing (review round 1)
   next: 'check',   // what the step's button does next: 'install' Antigravity, 'open' its sign-in, or 'check'
   signing: false,  // #3998: a hidden Antigravity sign-in this step started and has not finished
   checks: 0,       // #9809: checks asked since the row opened; a yes on the FIRST one means Google never asked the person anything
+  switching: false,   // #9809: the next sign-in this step starts signs Antigravity out of its account first (Use a different account)
   signinId: '',    // #3998: which sign-in that is, so this step never stops or types into another tab's
   sendingCode: false,   // #3998: a code is on its way (a second press is ignored)
   codeError: '',   // #3998: why the last pasted code was refused, until the person types again
@@ -39676,7 +39715,7 @@ function agySubDriver(pre, onReady) { return {
     this.leave();
   },
   leave() {
-    this.gen += 1; this.busy = false; this.next = 'check'; this.checks = 0;
+    this.gen += 1; this.busy = false; this.next = 'check'; this.checks = 0; this.switching = false;
     { const spin = this.el('spin'); if (spin) spin.hidden = true; }   // #9796: a step that was left shows no progress
     /* A sign-in nobody is watching any more ends, rather than waiting out its half hour. Not one whose
        window the person has open (round 26): closing this dialog must not cut off the Terminal they are
@@ -39760,6 +39799,9 @@ function agySubDriver(pre, onReady) { return {
           const intro = this.el('terms-intro'); if (intro && intro.focus) intro.focus();
         }
         this.say('Almost done. One last step from Google:', '', false);   // the details are the row below (one sentence, not two)
+      } else if (state === 'signing-out') {
+        this.rows(false, false);   // #9809: Antigravity is being signed out of the earlier account; nothing to press
+        this.say(AGY_SIGNING_OUT_WORDS, '', false, false, true);
       } else if (state === 'checking' || state === 'setup') {
         this.rows(false, false);
         // "checking" is also Kosmos asking Antigravity whether it is signed in (round 9): the code only after one was sent.
@@ -39958,7 +40000,10 @@ function agySubDriver(pre, onReady) { return {
         /* #3998: no Terminal. The board runs Antigravity's sign-in out of sight; the person sees
            Google's page in the browser and pastes its code here (follow() drives the rest). Its own
            press, never a side effect of a check (review round 1 of #3568). */
-        const started = await this.post('/api/antigravity/signin');
+        /* #9809: Use a different account starts the same sign-in at its own address, which signs Antigravity out
+           first. One press, one sign-out: a later Sign in with Google from this step is the plain one. */
+        const switching = this.switching; this.switching = false;
+        const started = switching ? await this.post('/api/antigravity/signin/switch') : await this.post('/api/antigravity/signin');
         if (!live()) {
           // Left while it was starting: stop the sign-in this press began, or agy would carry on out of
           // sight (and open Google's page after the person had closed the dialog).
@@ -39972,7 +40017,7 @@ function agySubDriver(pre, onReady) { return {
           return;
         }
         this.signing = true; this.signinId = String(started.id || ''); this.codeError = '';
-        this.say("Opening Google's sign-in in your browser…", '', false);
+        this.say(switching ? AGY_SIGNING_OUT_WORDS : "Opening Google's sign-in in your browser…", '', false, false, switching);
         this.follow(mine);
         return;
       }
@@ -40084,7 +40129,9 @@ const FR_AGY_SUB = agySubDriver('fr-gemini-sub-', async () => {
    by engine/agyaccount.js), or '' when agy leaves nothing readable. Never a date: none Kosmos can trust. */
 function agyConnectedDetail(account, already) {
   const tail = ' Antigravity answered Kosmos just now, so it is working.';
-  if (already) return 'This computer was already signed in to Antigravity' + (account ? ' as ' + account : '') + ', so Google did not ask you to sign in.' + tail;
+  /* The already-signed-in case is the one where the person never chose the account, so it says where the choice is. */
+  if (already) return 'This computer was already signed in to Antigravity' + (account ? ' as ' + account : '') + ', so Google did not ask you to sign in.' + tail
+    + ' To use another Google account, close this and press Use a different account on its row.';
   return 'Signed in' + (account ? ' as ' + account : ' with your Google subscription') + ', through Antigravity on this computer.' + tail;
 }
 const ACCT_AGY_SUB = agySubDriver('acct-gemini-sub-', async (how) => {
