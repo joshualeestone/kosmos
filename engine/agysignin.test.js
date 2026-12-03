@@ -1794,6 +1794,22 @@ test('#9809 review 5: the sign-out command is not typed while the trust question
     s.tickForTests(); await settle();
     assert.deepEqual(st.sent, ['Enter', 'C-u', '-l -- /logout']);
   } finally { s.resetForTests(); }
+  /* Review 6: a prompt that never comes is shown as stuck after the usual moment, not left at "signing out" for the
+     half hour. Nothing was typed. */
+  const st2 = scripted(s, '');
+  const Q2 = 'Accessing workspace:\n\n' + path.join(st2.root, 'agy-signin') + '\n\nDo you trust the contents of this project?\n\n> Yes, I trust this folder\n';
+  st2.screen = Q2;
+  try {
+    s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    st2.screen = Q2 + '\n' + READY;
+    s.tickForTests(); st2.t += 10000; s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'signing-out', 'CONTROL: inside the usual moment it still waits');
+    st2.t += 12000; s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'stuck', 'a prompt that never came left the switch at "signing out"');
+    assert.match(s.status().because, /nothing was signed out/);
+    assert.deepEqual(st2.sent, ['Enter']);
+  } finally { s.resetForTests(); }
 });
 
 test('#9809 review 5: a switch that ends done never says "already signed in"', async () => {

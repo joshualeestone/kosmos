@@ -17188,6 +17188,9 @@ const server = http.createServer(async (req, res) => {
     // Only STARTING needs the subscription to be offered: Stop and Show must work on a sign-in already
     // running, whatever changed since.
     if ((sub === '' || sub === '/switch') && !agy.offered()) { req.resume(); sendJson(res, 400, { ok: false, error: 'Gemini on a Google subscription is not offered on this computer' }); return; }
+    /* Review 6: not on Windows, where the sign-in is another flow with no sign-out step (the page draws no button for
+       it there; this makes it true at the address too). */
+    if (sub === '/switch' && agy.platform() === 'win32') { req.resume(); sendJson(res, 400, { ok: false, error: 'Using a different Google account is not available on Windows yet' }); return; }
     /* #9809 "Use a different account": /switch is the same start, told to sign Antigravity out of its account first.
        Antigravity itself asks nothing before it signs out (measured 12-03), so the page asks the person before it
        ever posts here. */

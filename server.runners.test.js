@@ -289,6 +289,14 @@ test('#3568/#3998: POST /api/antigravity/signin and /install answer through the 
       assert.notEqual(json(w1).id, id, 'the switch did not start a sign-in of its own');
       assert.equal((await req('/api/antigravity/signin/switch')).status, 405, 'a GET on switch did something');
       assert.equal((await stopAs(json(w1).id)).status, 200);
+      // Review 6: refused on Windows, which has no sign-out step; nothing is started.
+      agystatus.setPlatformForTests('win32');
+      try {
+        const w2 = await req('/api/antigravity/signin/switch', { method: 'POST' });
+        assert.equal(w2.status, 400, w2.body);
+        assert.match(json(w2).error, /not available on Windows/);
+        assert.equal(json(await req('/api/antigravity/signin')).state, 'stopped', 'a switch started on Windows');
+      } finally { agystatus.setPlatformForTests(null); }
     } finally { signin.resetForTests(); }
     // CONTROL: a failed install is a 400 with its reason, not a 200.
     fs.rmSync(bin, { force: true });

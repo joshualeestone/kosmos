@@ -132,6 +132,13 @@ tool cannot start under the full profile. The fleet's own sign-in was read by th
 - Behaviour change to know: Remove pressed while Check now is running now keeps the row removed, and that Check now
   says the sign-in changed while Antigravity was being asked. Before, the row came back.
 
+## Added in review 6 (nothing above minor)
+
+- The wait for the trust question to clear is bounded: after the usual moment it is shown as stuck (nothing was
+  typed), which offers the window, where before it could sit at "signing out" for the half hour.
+- The switch address refuses on Windows at the server too.
+- Three design-shot screens for the row (at rest, armed, signing out) in `docs/browser-checks/mobile-shots.js`.
+
 ## Tests
 
 - `engine/agyaccount-9809.test.js`, `engine/agyusage-6176.test.js` (keychain arm), `engine/agysignin.test.js`
