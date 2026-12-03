@@ -121,6 +121,11 @@ const ARMS = [
     anchor: { ok: false, because: 'we could not copy the engine (ENOENT \\Users\\jane\\x.js)' },
     act: 'registering its startup job', path: 'jane', shown: /we could not copy the engine \(ENOENT <path>$/,
     at: /registering its startup job: we could not copy the engine \(ENOENT \\Users\\jane\\x\.js\)/ },
+  /* An account name (DOMAIN\user) is not a path but carries the person's name the same way. */
+  { label: 'an account name',
+    anchor: { ok: false, because: 'the task cannot run as DESKTOP-X\\jane (no rights)' },
+    act: 'registering its startup job', path: 'jane', shown: /the task cannot run as <path>$/,
+    at: /registering its startup job: the task cannot run as DESKTOP-X\\jane \(no rights\)/ },
 ];
 
 for (const arm of ARMS) {

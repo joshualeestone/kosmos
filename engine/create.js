@@ -5177,13 +5177,14 @@ function firstLine(text) {
 /* kosmos#9744: a start reason as the create RESPONSE carries it. The response can reach a browser on another device
    (through the relay), so a path in the reason, which can name the person's home folder, is cut out. A path can hold
    spaces, quotes and brackets ("Program Files (x86)", "OneDrive - Acme (Corp)"), so no character reliably ends one:
-   from anything that starts a path (a drive, a backslash, / or ~/ not inside a word, or file:) the rest of the line
-   becomes <path>. The reason is one line, so what goes is only what follows the path. created.jsonl and board.log
+   from anything that starts a path (a drive, any backslash with the word before it, so an account such as
+   DESKTOP-X\jane goes too, / or ~name/ not inside a word, or file:) the rest of the line becomes <path>. The reason is one line, so what goes is only what follows the path. created.jsonl and board.log
    keep the line as it was. */
 function withoutPaths(text) {
   return String(text)
     .replace(/\bfile:[^\n]*/gi, '<path>')
-    .replace(/(^|[^A-Za-z0-9])(?:[A-Za-z]:[\\/]|\\|~?\/)[^\n]*/g, '$1<path>');
+    .replace(/[\w.$:-]*\\[^\n]*/g, '<path>')   // the word before a backslash goes too: a drive (C:) or an account
+    .replace(/(^|[^A-Za-z0-9])(?:[A-Za-z]:\/|~[\w.-]*\/|\/)[^\n]*/g, '$1<path>');
 }
 function win32StartFailure(r) {
   const act = WIN32_START_AT[r && r.at] || WIN32_START_UNKNOWN;
@@ -7929,7 +7930,9 @@ function createAgentInner(opts) {
       try {
         win32Launched = win32StartViaJob(name, { runner, runnerBin, configDir, model: modelArg });
       } catch (e) {
-        win32Launched = { ok: false, because: (e && e.message) || String(e) };   // no `at`: reads as "starting it"
+        /* No `at`, so it reads as "starting it". No sessionId either, so rollBack skips its end-by-session; its
+           win32 arm still ends and removes the task, which is what stops the agent. */
+        win32Launched = { ok: false, because: (e && e.message) || String(e) };
       }
       if (win32Launched.ok !== true) win32StartWhy = win32StartFailure(win32Launched);
       return win32Launched.ok === true;

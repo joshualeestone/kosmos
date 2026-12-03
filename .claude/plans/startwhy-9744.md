@@ -24,7 +24,8 @@ step dropped it. So a create came back "partial" with no cause in the API respon
 - The sentence a person reads: on Windows it names only the act ("(registering its startup job did not work)"). A start that threw has no act to name, so its sentence adds nothing. On
   the Mac it is as it was. On Linux it carries systemd's reason as before, now with paths replaced like startBecause,
   since the same response carries both.
-- `withoutPaths`: from anything that starts a path (a drive, a backslash, / or ~/ not inside a word, file:) the rest
+- `withoutPaths`: from anything that starts a path (a drive, any backslash with the word before it, so an account
+  such as DESKTOP-X\jane goes too, / or ~name/ not inside a word, file:) the rest
   of the line becomes <path>. Decided after three review rounds each found a path shape that a narrower cut leaked
   (a space, an unclosed quote, a bracket as in "Program Files (x86)"): no character reliably ends a path, and the
   reason is one line, so what goes is only what follows the path. It also cuts ordinary "/switch" text such as
