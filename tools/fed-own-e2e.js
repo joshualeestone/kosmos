@@ -47,6 +47,10 @@
  *      The inbound federated text never reaches the other board's pane (typed.log),
  *      while each board's OWN local post does (the instrument's positive control, on
  *      both boards). Both typed.logs are read again at the very end of the run.
+ *   6b. Before B posts, B is let into the room (#4658): B's first post is held while it waits,
+ *      B shows a code with pending:true, A lists B (its mac_id) as waiting with that same code,
+ *      the held post is not on A yet, A allows, B confirms, B is no longer pending, and the
+ *      held post then arrives on A (never typed into A's pane).
  *   7. Controls that can fail: (a) board C on a DIFFERENT account must be refused A's
  *      own code with verify 409, reason other-account (#4699), on every path. Should a
  *      build accept it anyway (a FAIL), C must still end up in a different room,
@@ -108,8 +112,9 @@ const SEND_MS = 30000;                                                      // h
 const LEAVE_MS = 30000;                                                     // how long a stopped seat may take to leave
 // The bounded waits, worst case: coordinator 60 + relay 30 + 3 boards x 60 + 6 codes x 20
 // + seats 90 + 3 sends x 30 + 2 deliveries x 30 + C's seat 45 + C leaving 30 + 2 absences
-// x 12 + 7b send 30 + 2 = ~770 s, before HTTP timeouts. 15 min covers it with margin.
-const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 15 * 60 * 1000;
+// x 12 + 7b send 30 + 2 + 6b's let-in (4 polls x 30 + its held delivery 30) = ~920 s, before HTTP
+// timeouts. 20 min covers it with margin.
+const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 20 * 60 * 1000;
 const RUN = crypto.randomBytes(3).toString('hex');
 const T0 = Date.now();
 
@@ -701,38 +706,42 @@ async function main() {
   // 6b. kosmos#9740: B is let into the room (kosmos#4658). Until the owner's computer allows it, a computer that
   // joined by own code holds its posts, by design. Before this step the harness posted from B straight away and
   // reported that designed hold as a FAIL, so a real regression could not be told from the missing step.
-  // The control first: B's post IS held while B waits, so the delivery asserted below is the let-in's doing.
   const heldText = 'held-B-' + RUN;
   r = await post(B, pidB, heldText);
-  const heldAfter = await linesAfter(B, pidB, heldText);
-  chk(r.status === 200 && !!heldAfter && heldAfter.some((l) => /held on this computer/i.test(l)),
-    'step 6b control: before the let-in, B\'s post is held on B (designed, kosmos#4658)', r.status + ' ' + JSON.stringify(fedproofNextLine(heldAfter)).slice(0, 200));
+  const heldNext = fedproofNextLine(await linesAfter(B, pidB, heldText));
+  chk(r.status === 200 && /held on this computer: this computer is waiting to be let into this shared project/.test(heldNext),
+    'step 6b control: before the let-in, B\'s post is held on B because B waits to be let in (the very next row says so)', r.status + ' ' + JSON.stringify(heldNext).slice(0, 200));
   const cmp = await waitFor(async () => {
     const x = await http(B.base, 'GET', '/api/federation/own-compare?project=' + encodeURIComponent(pidB), undefined, SCREEN);
     return x.status === 200 && x.json && x.json.code ? x.json : null;
-  }, 60000, 500);
+  }, 30000, 500);
   chk(!!cmp && cmp.pending === true, 'step 6b: B shows a code and says it is waiting to be let in', JSON.stringify(cmp));
   const waitingB = cmp && await waitFor(async () => {
     const x = await http(A.base, 'GET', '/api/federation/own-waiting?project=' + encodeURIComponent(pidA), undefined, SCREEN);
-    return x.status === 200 && x.json && (x.json.computers || []).find((c) => c.code === cmp.code) || null;
-  }, 60000, 500);
-  chk(!!waitingB && waitingB.mac === macB, 'step 6b: A lists B (its mac_id) as waiting, with the SAME code B shows',
-    waitingB ? 'mac ' + waitingB.mac : 'not listed');
+    return x.status === 200 && x.json && (x.json.computers || []).find((c) => c.mac === macB) || null;
+  }, 30000, 500);
+  chk(!!waitingB && waitingB.code === cmp.code, 'step 6b: A lists B (its mac_id) as waiting, with the SAME code B shows',
+    waitingB ? 'A shows ' + waitingB.code + ', B shows ' + cmp.code : 'not listed');
   if (waitingB) {
+    // Not on A before the Allow, with A's room shown readable (it holds A's own post), so the arrival below follows the let-in.
+    const aRoom = await roomText(A, pidA);
+    chk(aRoom.includes(aText) && !(await hasExternal(A, pidA, heldText)), 'step 6b: before the Allow, B\'s held post is not on A (A\'s room read, holding A\'s own post)');
     r = await http(A.base, 'POST', '/api/federation/own-allow', { project: pidA, pub: waitingB.pub, code: cmp.code }, SCREEN);
     chk(r.status === 200 && r.json && r.json.allowed === true, 'step 6b: A allows B into the room', r.status + ' ' + r.text.slice(0, 200));
     const conf = await waitFor(async () => {
       const x = await http(B.base, 'POST', '/api/federation/own-confirm', { project: pidB, code: cmp.code }, SCREEN);
       return x.status === 200 && x.json && x.json.confirmed === true ? x : null;
-    }, 60000, 1000);
+    }, 30000, 1000);
     chk(!!conf, 'step 6b: B confirms the codes match');
     const letIn = await waitFor(async () => {
       const x = await http(B.base, 'GET', '/api/federation/own-compare?project=' + encodeURIComponent(pidB), undefined, SCREEN);
       return x.status === 200 && x.json && x.json.pending === false;
-    }, 60000, 500);
+    }, 30000, 500);
     chk(!!letIn, 'step 6b: B is no longer waiting to be let in (it was, above)');
     const heldArrived = await waitFor(() => hasExternal(A, pidA, heldText), DELIVERY_MS);
     chk(!!heldArrived, 'step 6b: the post B held while waiting arrives on A after the let-in');
+    chk(!fedproofReadLog(A.typed).includes(heldText), 'step 6b: B\'s held post was NOT typed into A\'s agent pane');
+    TYPED_WATCH.push({ board: A, text: heldText, expect: false });
   }
   const sb = await postUntilSent(B, pidB, 'from-B-' + RUN);
   const bText = sb.text;
