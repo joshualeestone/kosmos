@@ -474,7 +474,7 @@ async function linesAfter(b, id, text) {
    kosmos#9169: a date line is not a row, so one between them (local midnight) is skipped. */
 function fedproofNextLine(after) { return ((after || []).find((l) => l.trim() && !/^-- .+ --$/.test(l)) || ''); }
 /* Post, and repeat with a fresh text while the board answers that post with a "stayed on
-   this computer" note (its seat not yet marked connected). The note is written in the same
+   this computer" note (its seat not yet marked connected) or an "is held on this computer:" note. The note is written in the same
    request (server.js federateOut), so it is in the room when the response arrives. */
 async function postUntilSent(b, id, prefix) {
   const until = Date.now() + SEND_MS;
@@ -696,7 +696,7 @@ async function main() {
     'step 6: each computer holds its OWN seat (member = its own mac_id)', parts.map((p) => p[1]).join(' / '));
 
   // The board marks a seat connected when the connector prints its event, just after the
-  // relay's line; a post before that is answered "stayed on this computer", so retry until not.
+  // relay's line; a post before that is answered "stayed on this computer" (or held), so retry until not.
   const sa = await postUntilSent(A, pidA, 'from-A-' + RUN);
   const aText = sa.text;
   chk(!!aText && sa.r.json && sa.r.json.delivery && sa.r.json.delivery.state !== 'could_not', 'step 6: A posts into the room (placed, and no stayed-on-this-computer note after it)',
@@ -721,12 +721,12 @@ async function main() {
     return x.status === 200 && x.json && (x.json.computers || []).find((c) => c.mac === macB) || null;
   }, 30000, 500);
   chk(!!waitingB && waitingB.code === cmp.code, 'step 6b: A lists B (its mac_id) as waiting, with the SAME code B shows',
-    waitingB ? 'A shows ' + waitingB.code + ', B shows ' + cmp.code : 'not listed');
-  if (cmp && waitingB) {
+    waitingB ? 'A shows ' + waitingB.code + ', B shows ' + cmp.code : cmp ? 'not listed' : 'B never showed a code, so A was not asked');
+  if (cmp && waitingB && waitingB.code === cmp.code) {
     const early = await waitFor(() => hasExternal(A, pidA, heldText), ABSENCE_MS);
     const aRoom = await roomText(A, pidA);
     chk(!early && aRoom.includes(aText), 'step 6b: before the Allow, B\'s held post does not reach A in ' + ABSENCE_MS / 1000 + ' s of watching (A\'s room read, holding A\'s own post)');
-    r = await http(A.base, 'POST', '/api/federation/own-allow', { project: pidA, pub: waitingB.pub, code: cmp.code }, SCREEN);
+    r = await http(A.base, 'POST', '/api/federation/own-allow', { project: pidA, pub: waitingB.pub, code: waitingB.code }, SCREEN);
     chk(r.status === 200 && r.json && r.json.allowed === true, 'step 6b: A allows B into the room', r.status + ' ' + r.text.slice(0, 200));
     let lastConfirm = '';
     const conf = await waitFor(async () => {

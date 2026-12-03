@@ -20,5 +20,6 @@ Step 6's existing B to A delivery check then runs unchanged.
 No product code. The two-account proof (item 2) and the live run (item 3) are separate.
 
 ## Validation
-The harness itself, twice, against the October debug binaries on this Mac: 56/56 both times
-(main was 48/49). Focused: the tests that read this file (fedproof helpers in sync, browser-checks quiet).
+The harness itself, against the October debug binaries on this Mac (main was 48/49 there), and the
+focused tests that read this file (fedproof helpers in sync, browser-checks quiet) with the name, brand
+and reachable guards. The run counts for the final commit are in the PR body.
