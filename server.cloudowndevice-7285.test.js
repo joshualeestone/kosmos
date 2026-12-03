@@ -278,6 +278,7 @@ test('kosmos#9767: a remote Remove everywhere names the asking browser key to ke
     // A tunnel without the capability is never handed the flag.
     remote.connectorCapabilities = () => new Set(['session-headers', 'session-id']);
     assert.deepEqual(await ask(session(K)), { everywhere: true, keepKey: null }, 'a tunnel without remove-keep-key');
+    // (A board behind the person's own reverse proxy takes no key: server.remoteallow-proxy-9667.test.js.)
   } finally {
     remote.removesEverywhere = realEvery; remote.connectorCapabilities = realCaps; cm.isCloudMachine = realCloud;
   }

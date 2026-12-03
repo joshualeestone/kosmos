@@ -4592,7 +4592,7 @@ module.exports = {
   deviceDeny,
   deviceRemove,
   removesEverywhere,
-  NO_EVERYWHERE_WORDS,
+  NO_EVERYWHERE_WORDS, KEEP_KEY /* kosmos#9767: the one shape of a k1. id, for server.js too */,
   NO_EVERYWHERE_COMPUTER_WORDS,
   /* #988: ONE derivation of each of these, for the same reason the #790 comment
      above gives. engine/updating.js speaks to the coordinator directly and must
