@@ -324,3 +324,47 @@ test('kosmos#9796 review 2: a form the person left to come and sign in comes bac
   // CONTROL: a form kept too long ago is not a kept form.
   assert.deepEqual(makeAgent({ keptAgoMs: 31 * 60 * 1000, formProvider: 'xai' }).calls, ['close', 'enter:xai']);
 });
+
+/* kosmos#9809: Use a different account on the row. Antigravity signs out at once and asks nothing, so the row asks. */
+test('kosmos#9809: the row offers Use a different account, with its warning written out (hidden until armed) and naming the account', () => {
+  const html = agyRow({ ...SUB, email: 'someone@example.com' });
+  assert.match(html, /<button class="acct-reauth acct-remove" type="button" data-agy-switch="1" aria-label="Use a different Google account"[^>]*>Use a different account<\/button>/);
+  assert.match(html, /<p class="dhint" data-agy-switch-say="1" role="status" hidden>This signs Antigravity out of someone@example\.com on this computer straight away\. Gemini agents here stop working until you finish signing in with the other account\. Press Sign out and switch\? to go on\.<\/p>/);
+  assert.ok(html.indexOf('data-agy-reauth') < html.indexOf('data-agy-switch') && html.indexOf('data-agy-switch') < html.indexOf('data-agy-forget'), 'it sits between Sign in again and Remove');
+  // With no address readable the words still say what is signed out.
+  const bare = agyRow({ ...SUB, email: null });
+  assert.match(bare, /This signs Antigravity out of its Google account on this computer straight away/);
+  assert.doesNotMatch(bare, /out of null|out of undefined/);
+});
+
+test('kosmos#9809: the first press only arms and shows the warning; the second starts the switch; leaving disarms', () => {
+  const at = PAGE.indexOf("querySelectorAll('[data-agy-switch]')");
+  assert.notEqual(at, -1);
+  const from = PAGE.lastIndexOf('for (const btn of', at);
+  const src = PAGE.slice(from, PAGE.indexOf("for (const btn of box.querySelectorAll('[data-grok-reauth]')", at));
+  const made = [];
+  const say = { hidden: true };
+  const btn = { dataset: {}, textContent: 'Use a different account', disabled: false, listeners: {}, attrs: {}, classes: new Set(),
+    classList: { toggle(c, on) { if (on) btn.classes.add(c); else btn.classes.delete(c); } },
+    setAttribute(k, v) { btn.attrs[k] = v; }, addEventListener(t, fn) { btn.listeners[t] = fn; },
+    closest: () => ({ querySelector: () => say }) };
+  let ready = true;
+  // eslint-disable-next-line no-new-func
+  new Function('box', 'acctGeminiSignInAgain', 'document', 'FR_AGY_READY_SET', src.replace('FR_AGY_READY = false;', 'FR_AGY_READY_SET();'))(
+    { querySelectorAll: () => [btn] }, (sw) => { made.push(sw); return Promise.resolve(); }, { getElementById: () => null }, () => { ready = false; });
+  btn.listeners.click();
+  assert.deepEqual(made, [], 'one press signed out');
+  assert.equal(btn.textContent, 'Sign out and switch?');
+  assert.equal(btn.attrs['aria-label'], 'Sign out and switch? Use a different Google account', 'the heard name does not start with the words shown');
+  assert.ok(btn.classes.has('armed'));
+  assert.equal(say.hidden, false, 'the warning stayed hidden while armed');
+  btn.listeners.blur();
+  assert.equal(btn.textContent, 'Use a different account', 'leaving the button did not disarm it');
+  assert.equal(say.hidden, true);
+  btn.listeners.click();
+  assert.deepEqual(made, [], 'a press after disarming signed out');
+  btn.listeners.click();
+  assert.deepEqual(made, [true], 'the second press did not start the switch');
+  assert.equal(ready, false, 'the page still held the sign-in being left');
+  assert.equal(btn.textContent, 'Use a different account');
+});
