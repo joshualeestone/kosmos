@@ -35,3 +35,16 @@ by Splinter 2026-12-03 12:40.
   reason, a line for a removed class and a class on both lists, and checks each gives exactly its one complaint.
 - On the real files: removing BoardHandoffUITests's line turns the guard red with its name; restored, green.
 - All seven `ios.*ui*` test files: 32 of 32 pass.
+
+## Review 1 (sonnet): 0 BLOCKERs, 3 WARNINGs, 2 CONVENTIONs, 2 NITs
+- **W FIXED:** test classes came from file names, so SignInUITests.swift's BoardCheckTests and TOTPTests (in no CI list)
+  were unseen. Classes now come from declarations: every XCTestCase descendant no other class inherits from (DuoPanesCase,
+  a shared base, is left out; its subclasses DuoPanesUITests and DuoFoldUITests count). Both added to the list; removing
+  TOTPTests's line turns the guard red.
+- **W FIXED:** a CI name with no class behind it (a misspelling in classes=) was not reported; it is now, with a control.
+- **W FIXED:** nothing here checked that ios.yml runs both arms in both halves; a third test asserts the two shard calls
+  and the two matrices together (each job's matrix shape stays with ios.ui-sample-shard-8453 / -9582).
+- **C FIXED:** "opt-in" was given as a reason for ProjectInfoUITests, but CI sets TEST_RUNNER_KOSMOS_UI_PLUS; the line says so.
+- **C, no change:** the pointer comment's place in ui-sample.sh (reviewer: leave as is).
+- **NITs FIXED:** an indented comment, CRLF endings and a class listed twice are handled, with a control.
+- **NIT, no change:** the dropped-class control uses an arbitrary CI class; any one shows the rule.

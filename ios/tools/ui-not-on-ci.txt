@@ -1,4 +1,4 @@
-# kosmos#9815: the iPhone UI test classes no CI job runs, each with its reason. Every class in ios/KosmosUITests/ is either
+# kosmos#9815: the iPhone UI test classes no CI job runs, each with its reason. Every class in ios/KosmosUITests/ (every XCTestCase class no other class inherits from) is either
 # in a CI arm of ui-sample.sh (its plain list or its --uikit list) or on this list; ios.ui-classes-on-ci-9815.test.js fails
 # otherwise, so a new class cannot be left out silently. One line per class: the class, a colon, then why.
 #
@@ -11,10 +11,12 @@ DotsRefreshUITests: pull to refresh with a real drag, run by hand; its decisions
 #
 # Never run on CI and not yet sized (kosmos#9815). No reason was ever written for these; they join a ui-sample.sh half
 # once a run on a Mac measures how long they take, since both halves are near their time limit.
-DuoPanesUITests: not yet sized; its header says this Mac's Xcode has no Duo simulator, though it runs with a regular-size stand-in.
-ProjectInfoUITests: not yet sized; opt-in, screenshots kept for design review.
+DuoPanesUITests: not yet sized. Its base class's header says this Mac's Xcode has no Duo simulator, but it runs with a regular-size stand-in (as DuoFoldUITests does on CI).
+ProjectInfoUITests: not yet sized. Opt-in (TEST_RUNNER_KOSMOS_UI_PLUS), which CI sets, so that is not a reason to keep it off.
 BoardHandoffUITests: not yet sized.
 CentredWaitsUITests: not yet sized.
 FirstAgentUITests: not yet sized.
 AgentActionsUITests: not yet sized.
 AttachedPreviewUITests: not yet sized.
+BoardCheckTests: not yet sized. In SignInUITests.swift; checks ui-signin.sh's board check on the sample board, no account needed.
+TOTPTests: not yet sized. In SignInUITests.swift; the sign-in code's maths against RFC 6238, no app or account needed.
