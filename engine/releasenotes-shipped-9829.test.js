@@ -60,5 +60,13 @@ test('kosmos#9829 review 3: after the first stamp, a note merged after a cut wit
   assert.deepEqual(versions(pool, '0.8.44', 'mac'), ['B@0.8.44']);
   const { stampsFloor, ...noFloor } = pool;
   assert.deepEqual(versions(noFloor, '0.8.44', 'mac'), ['B@0.8.42'], 'CONTROL: without a floor the last release is the line');
-  assert.deepEqual(versions(Object.assign({}, pool, { items: [item({ title: 'Old', since: '0.8.41', status: 'pending' })] }), '0.8.44', 'mac'), ['Old@0.8.41'], 'written before the floor: since');
+  // Review 4: once there are stamps, an unstamped note is the build's whatever its since; one the first stamp found
+  // older carries "before-stamps" and files under since.
+  assert.deepEqual(versions(Object.assign({}, pool, { items: [item({ title: 'Old', since: '0.8.41', status: 'pending' })] }), '0.8.44', 'mac'), ['Old@0.8.44']);
+  assert.deepEqual(versions(Object.assign({}, pool, { items: [item({ title: 'Old', since: '0.8.41', status: 'pending', shipped: { mac: 'before-stamps' } })] }), '0.8.44', 'mac'), ['Old@0.8.41']);
+  assert.deepEqual(versions(Object.assign({}, pool, { lastProdWin: '0.8.40', items: [item({ title: 'Old', since: '0.8.41', status: 'pending', shipped: { mac: 'before-stamps' } })] }), '0.8.44', 'windows'), ['Old@0.8.44'],
+    'CONTROL: the marker is per platform (Windows has no stamps; written after its last release 0.8.40, so the build\'s)');
+  // NIT (review 4): with no lastProdWin, Windows reads lastProd as its last release.
+  assert.deepEqual(versions({ lastProd: '0.8.41', items: [item({ title: 'W', since: '0.8.41', status: 'pending' })] }, '0.8.44', 'windows'), ['W@0.8.44']);
+  assert.deepEqual(versions({ lastProd: '0.8.42', items: [item({ title: 'W', since: '0.8.41', status: 'pending' })] }, '0.8.44', 'windows'), ['W@0.8.41'], 'CONTROL');
 });

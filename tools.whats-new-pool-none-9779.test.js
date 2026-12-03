@@ -218,10 +218,13 @@ test('kosmos#9779 review 10: a sync two versions past, onto a release that showe
     const before = fs.readFileSync(pf.file, 'utf8');
     const mac = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
     assert.equal(mac.ok, false);
-    assert.match(mac.because, /a version in between may have reached prod and shown highlights\. Record each one that did first.*if none did, node tools\/whats-new-pool\.js shown 0\.8\.42 --promoted --none$/);
+    assert.match(mac.because, /a version in between may have reached prod and shown highlights\. Record each one that did first.*if none did, node tools\/whats-new-pool\.js shown 0\.8\.42 --promoted --none\./);
+    // kosmos#9829: then how to stamp it, with the real commit; the release before it is not known two versions past.
+    assert.match(mac.because, /\. Once 0\.8\.42 is recorded by hand, stamp its notes: node tools\/whats-new-pool\.js stamp 0\.8\.42 --platform=mac --ref=[0-9a-f]{40} --after=<the mac release before it>$/);
     const win = tool.syncWithWinProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
     assert.equal(win.ok, false);
     assert.match(win.because, /^Windows prod serves 0\.8\.42 .*a Windows version in between may have shown Windows-only highlights/);
+    assert.match(win.because, /stamp 0\.8\.42 --platform=windows --ref=[0-9a-f]{40} --after=<the windows release before it>$/);
     assert.doesNotMatch(win.because, /whats-new-pool\.js shown/);
     assert.equal(fs.readFileSync(pf.file, 'utf8'), before, 'a refusal writes nothing');
     // Control: one past, the same commit, records.
