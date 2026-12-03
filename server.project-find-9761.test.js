@@ -708,7 +708,8 @@ test('kosmos#9761 piece 6 review 7: a new project on another computer is said to
 test('kosmos#9771: only the shown candidates are fully read, and the ranking still sees each remote', async (t) => {
   const root = scratch('manyapi');
   for (let i = 0; i < 12; i += 1) write(path.join(root, `api-${String(i).padStart(2, '0')}`, 'package.json'), '{}');
-  gitRepo(path.join(root, 'api-zz-remote'), 'https://github.com/me/api.git');
+  // Its repo name does not match and its path is the longest, so only the remote tiebreak can rank it in (review 2).
+  gitRepo(path.join(root, 'api-zzzz-remote'), 'https://github.com/me/unrelated.git');
   const seen = [];
   const real = projectfolder.detect;
   t.mock.method(projectfolder, 'detect', (d, o) => { seen.push(d); return real(d, o); });
@@ -716,7 +717,8 @@ test('kosmos#9771: only the shown candidates are fully read, and the ranking sti
   assert.equal(r.candidates.length, 3);
   assert.equal(seen.length, 3, 'every match was fully read, not only the three shown: ' + seen.length);
   assert.ok(r.candidates.every((c) => c.detected && Array.isArray(c.detected.packageManagers)), 'a shown candidate was not read');
-  assert.ok(r.candidates.some((c) => c.dir.endsWith('api-zz-remote')), 'CONTROL: the one with a remote still ranks among the shown');
+  assert.ok(r.candidates.some((c) => c.dir.endsWith('api-zzzz-remote')), 'the one with a remote did not rank among the shown');
+  assert.ok(projectfind.textOf('-', { candidates: [{ dir: '/Users/me/-', why: ['its name'], detected: { git: null, packageManagers: [], agentSetup: [] } }], lookedIn: [] }, { platform: 'darwin' }).includes('kosmos project create "project" "/Users/me/-"'), 'a name of only dashes did not fall back to project');
   assert.ok(r.candidates.every((c) => !('refuse' in c) && !('readLater' in c)), 'internal fields leaked into the answer');
 });
 

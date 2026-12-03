@@ -26,3 +26,6 @@ not the shell any supported agent uses here.
   Mac the privacy check touched a /net target before the off-machine check --> FIXED, order swapped, and a per-folder
   link guarded too; a darwin test pins it (both mutants red). [NIT] a test half that could never hold --> removed.
   [NIT] `shown` shadowed the module function --> renamed `picked`.
+- Round 2 (blind, sonnet): [WARNING] the remote-ranking control could pass on the name alone --> FIXED: the remote
+  folder's repo name does not match and its path is longest, so only the remote tiebreak ranks it in (mutant red).
+  [NIT] a posix name of only dashes is untested --> tested. [NIT] gitOf read twice per shown candidate: kept, harmless.
