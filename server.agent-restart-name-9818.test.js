@@ -126,4 +126,17 @@ test('review 1: remove.resolve says when the name is an agent\'s own, even with 
   assert.notEqual(removal.resolve('nothere9818', process.platform, []).exact, true, 'CONTROL: no folder, not exact');
 });
 
+test('review 2: the lookup is the board\'s own read: no board token, or a page from another site, learns nothing', async () => {
+  folderAgent('auth9818', 'Auth9818');
+  const none = await fetch(`${base}/api/agent/Auth9818/restart?resolve=1`);
+  const noneText = await none.text();
+  assert.ok(none.status === 401 || none.status === 403, none.status + ' ' + noneText.slice(0, 160));
+  assert.doesNotMatch(noneText, /auth9818/);
+  const cross = await fetch(`${base}/api/agent/Auth9818/restart?resolve=1`, { headers: { 'x-kosmos-board-token': BOARD, origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' } });
+  const crossText = await cross.text();
+  assert.equal(cross.status, 403, crossText.slice(0, 160));
+  assert.doesNotMatch(crossText, /auth9818/);
+  assert.equal((await look('Auth9818')).json.name, 'auth9818', 'CONTROL: with the token, from the board, it answers');
+});
+
 test.after(() => { try { board && board.restore(); } catch { /* best effort */ } try { server.close(); } catch { /* best effort */ } });
