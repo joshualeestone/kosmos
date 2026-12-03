@@ -110,7 +110,7 @@ function remoteOf(gd, refuse) {
   let section = null, first = null, origin = null;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
-    const sec = /^\[\s*remote\s+"([^"]*)"\s*\]$/.exec(line);
+    const sec = /^\[\s*remote\s+"([^"]*)"\s*\]$/i.exec(line);   // section names are case-insensitive in git
     if (sec) { section = sec[1]; continue; }
     if (/^\[/.test(line)) { section = null; continue; }
     if (section === null) continue;
