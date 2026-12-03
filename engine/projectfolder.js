@@ -30,13 +30,19 @@ const AGENT_FILES = Object.freeze([
   ['CLAUDE.md', 'CLAUDE.md'], ['.claude', '.claude folder'], ['AGENTS.md', 'AGENTS.md'], ['GEMINI.md', 'GEMINI.md'],
 ]);
 
-function exists(p) { try { fs.statSync(p); return true; } catch { return false; } }
 /* `refuse(path)` names places this must not open; every path is asked about before it is touched. */
 /* A path a git file's CONTENTS name (a worktree's gitdir, its commondir) is never followed to another computer: a
    share (\\host\share, //host/share, \\?\UNC\...) or a namespace that cannot be placed. Following it would reach
    that host over SMB, the contact #7331 refuses before a project is made, here named by a file in the folder
    (kosmos#9761 review 9). Spelling only (engine/winpath.js classify), so the check itself touches nothing. */
 const offMachine = (s) => { const k = require('./winpath').classify(String(s)).kind; return k === 'share' || k === 'unplaceable' || k === 'no-file-namespace'; };
+/* A link whose target is spelled as another computer (a Windows file link to \\host\share\x, as a CLAUDE.md, a
+   lockfile or the .git itself) is not followed either: stat would follow it there (kosmos#9761 review 10). Read by
+   lstat and readlink, which touch only the link. */
+function linkLeadsOffMachine(p) {
+  try { return fs.lstatSync(p).isSymbolicLink() && offMachine(fs.readlinkSync(p)); } catch { return false; }
+}
+function exists(p) { if (linkLeadsOffMachine(p)) return false; try { fs.statSync(p); return true; } catch { return false; } }
 const okTo = (refuse, p) => !refuse(p);
 
 /* The folder's git directory: `.git` is a directory in a normal clone, and a file ("gitdir: <path>") in a worktree or
@@ -45,6 +51,7 @@ function gitDir(dir, refuse) {
   const dot = path.join(dir, '.git');
   if (!okTo(refuse, dot)) return { refused: true };
   let st;
+  if (linkLeadsOffMachine(dot)) return { refused: true };
   try { st = fs.statSync(dot); } catch { return null; }
   if (st.isDirectory()) return dot;
   if (!st.isFile()) return null;
@@ -80,7 +87,9 @@ function safeRemote(url) {
   /* A URL holds no whitespace (git writes a space as %20), so anything after the first is not the remote: a folder's
      own .git/config cannot put a sentence into what Kosmos prints. A scheme URL also loses its ?query and #fragment,
      where a token can sit (?access_token=...). Capped, for a config that holds a very long value. (review 8) */
-  let s = String(url || '').trim().slice(0, 300);
+  /* No control or invisible format character (zero-width, bidi, Unicode tag characters) survives: what is shown is
+     read by agents too, and such characters can carry text a person never sees (review 10). */
+  let s = String(url || '').replace(/\p{Cc}/gu, ' ').replace(/[\p{Cf}\p{Cs}]/gu, '').trim().slice(0, 300);
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = s.split(/\s/)[0].replace(/[?#].*$/, '');
   else if (/^[^@/\s]+@[^:/\s]+:/.test(s)) s = s.split(/\s/)[0];   // user@host:path; a local path may hold a space
   // Greedy to the LAST @ before the first /, as git reads userinfo: a password with an @ in it is removed whole.
@@ -179,4 +188,4 @@ function describe(d) {
   return parts.length ? parts.join('; ') : 'no git, package manager or agent setup found';
 }
 
-module.exports = { detect, gitOf, describe, repoOf, safeRemote, PACKAGE_FILES, AGENT_FILES };
+module.exports = { detect, gitOf, describe, repoOf, safeRemote, linkLeadsOffMachine, PACKAGE_FILES, AGENT_FILES };
