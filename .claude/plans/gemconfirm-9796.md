@@ -31,6 +31,22 @@ real request on the mini at 08:08). Four things made it look failed.
    gated on `FR_AGY_READY`, a variable only the page that ran the sign-in sets. `agySignedInNow()` also asks the
    board's own account lists (the Gemini subscription row), which every page has.
 
+## Added in review 2
+
+- **A check that cannot confirm takes the green away.** A signed-out Antigravity never answers a plain no (the check
+  maps it to "could not confirm"), so `remember()` now notes an unconfirmed check beside the last yes
+  (`unconfirmedAt`) and `connectionFor` stops calling the row green while that note is the newer. The next yes
+  clears it. Check now repaints after every answer and writes its result on the row's button as it is after the
+  repaint.
+- Check now's "gone" sentence says Antigravity is not on this computer (the only settled no there is).
+- First run's Gemini row and its Next ask `agySignedInNow(list)` too, so a reloaded first run still shows it connected.
+- A kept New agent form comes back on Gemini when Make a Gemini agent is pressed, whatever it was left on.
+- `kosmos accounts` words a days-old Gemini confirmation as "signed in when Kosmos last checked, on <date>".
+- A clock stepped back a few minutes does not turn a just-confirmed row grey.
+- Deferred: the phone's New agent picker always shows its "If Antigravity is not signed in yet" hint (it is worded
+  as a condition, and the phone does not read the account list there); the Windows check lists models rather than
+  sending a prompt, so "one short request" overstates its cost there (Windows Antigravity is behind its own switch).
+
 ## Grok and Meta Muse (the card asks for the same check)
 
 - Grok subscription: green after sign-in already (the free live check, #3997). Measured 08:2x on this computer:
