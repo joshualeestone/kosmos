@@ -1058,6 +1058,24 @@ async function verbPost(ctx, args) {
   const project = args.shift();
   /* kosmos#8769, as install/kosmos: a lone --stdin after the project has one reading only, so it is the flag. */
   if (!fromStdin && args.length === 1 && args[0] === '--stdin') { fromStdin = true; args.shift(); }
+  /* kosmos#9803 item 2, as install/kosmos: with the message on stdin, leading flags given after the project are flags,
+     when every word left is one of them. */
+  if (args.length) {
+    let ok = true; let s = fromStdin; let nr = noReply; let irt = inReplyTo; let nw = newPost;
+    for (let i = 0; i < args.length && ok; i += 1) {
+      const a = args[i];
+      if (a === '--stdin') s = true;
+      else if (a === '--no-reply') nr = true;
+      else if (a === '--new') nw = true;
+      else if (a === '--in-reply-to') { i += 1; irt = args[i] || ''; if (!irt || irt.startsWith('--')) ok = false; }
+      else if (typeof a === 'string' && a.startsWith('--in-reply-to=')) { irt = a.slice('--in-reply-to='.length); if (!irt) ok = false; }
+      else ok = false;
+    }
+    if (ok && s) {
+      fromStdin = true; noReply = nr; inReplyTo = irt; newPost = nw; args = [];
+      if (newPost && inReplyTo) { ctx.err('Use --new or --in-reply-to, not both: a reply is already bound to the room its message came from.'); return 2; }
+    }
+  }
   let text = args.join(' ');
   /* #2909: a --stdin after the project, beside other words, would post the literal word and drop the piped message. */
   if (!fromStdin && args.includes('--stdin')) { ctx.err('--stdin must come before the project id: kosmos post --stdin <project-id>, with the message piped in.'); return 2; }
@@ -4147,6 +4165,8 @@ async function feedbackTriage(ctx, args) {
       return 2;
     }
     cardsText = piped.text;
+    // kosmos#9803 item 3: an empty list that ended is said plainly, never used (every item would read as new).
+    if (!/\S/.test(cardsText || '')) { ctx.err('Nothing was triaged: the card list piped in was empty, so every item would show as new. Leave out --cards, or pass the titles in a file: --cards <file>'); return 2; }
   }
   else if (o.cards) {
     try { cardsText = fs.readFileSync(o.cards, 'utf8'); } catch { ctx.err('could not read cards file: ' + o.cards); return 2; }

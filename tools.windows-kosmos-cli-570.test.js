@@ -1209,3 +1209,29 @@ test('kosmos#8769 item 4: room on a busy board shows the kept copy (exit 1); non
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test('kosmos#9803 item 2: post --stdin <project> --in-reply-to <id> binds (as install/kosmos); a late flag beside a word does not', async () => {
+  const placed = () => ({ body: { delivery: { state: 'placed' } } });
+  const a = await run(['post', '--stdin', 'proj-1', '--in-reply-to', 'm12'], placed, undefined, async () => ({ text: 'the answer', ended: true }));
+  assert.equal(a.code, 0, a.err);
+  assert.equal(a.calls[0].body.in_reply_to, 'm12');
+  assert.equal(a.calls[0].body.text, 'the answer');
+  const b = await run(['post', 'proj-1', '--stdin', '--no-reply', '--in-reply-to=m13'], placed, undefined, async () => ({ text: 'second', ended: true }));
+  assert.equal(b.code, 0, b.err);
+  assert.equal(b.calls[0].body.in_reply_to, 'm13');
+  assert.equal(b.calls[0].body.reply_expected, false);
+  const mixed = await run(['post', '--stdin', 'proj-1', '--in-reply-to', 'm12', 'extra'], placed, undefined, async () => ({ text: 'x', ended: true }));
+  assert.equal(mixed.code, 2, 'CONTROL: a word beside the late flag is refused as before');
+  assert.equal(mixed.calls.length, 0);
+});
+
+test('kosmos#9803 item 3: triage --cards - with an empty pipe that ends says so plainly and prints no digest (as install/kosmos)', async () => {
+  for (const text of ['', '\n  \n']) {
+    const pipe = new PassThrough();
+    pipe.end(text);
+    const r = await feedbackRun(['feedback', 'triage', '--cards', '-'], () => cli.readStandardInput(pipe, SHORT_QUIET_MS * 3), { feedback: { reportsForTriage: () => ({ ok: true, reports: [], notes: [] }) } });
+    assert.equal(r.code, 2, JSON.stringify(text));
+    assert.equal(r.out, '');
+    assert.match(r.err, /^Nothing was triaged: the card list piped in was empty, so every item would show as new\. Leave out --cards, or pass the titles in a file: --cards <file>/);
+  }
+});

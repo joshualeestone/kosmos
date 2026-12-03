@@ -193,3 +193,13 @@ test('#8905 review: with no node at all (no bundled one, none on PATH), a silent
   assert.match(r.both, /Nothing was posted: the piped post could not be read/);
   assert.ok(r.ms < 10000, 'it waited ' + r.ms + ' ms for a pipe it could never read');
 });
+
+test('kosmos#9803 item 3: kosmos feedback triage --cards - with an empty pipe that ENDS says so plainly, nothing triaged', async () => {
+  const h = makeHome();
+  for (const input of ['', '\n  \n']) {
+    const r = await run(CLI, ['feedback', 'triage', '--cards', '-'], h, input);
+    assert.equal(r.code, 2, JSON.stringify(input) + ': ' + r.both);
+    assert.match(r.both, /Nothing was triaged: the card list piped in was empty, so every item would show as new\. Leave out --cards, or pass the titles in a file: --cards <file>/);
+    assert.doesNotMatch(r.both, /triage read this computer's own reports/, 'no digest after the refusal');
+  }
+});

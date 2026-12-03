@@ -3753,6 +3753,32 @@ cmd_post() {
   # kosmos#8769: a lone --stdin after the project id has one reading only (the message is on stdin), so it is taken as the
   # flag. With any other word beside it the intent is unclear, and it is refused as before (#2909).
   if [ "$from_stdin" = 0 ] && [ $# -eq 1 ] && [ "$1" = "--stdin" ]; then from_stdin=1; shift; fi
+  # kosmos#9803 item 2: with the message on stdin, the words after the project id are never message text, so the
+  # leading flags given there (--no-reply, --in-reply-to <id>, --new, --stdin) have one reading and are taken as flags,
+  # as they are before the project. Only when EVERY word left is one of them and the message is on stdin; anything
+  # else is read as before (message text, or the stdin-or-arguments refusal).
+  if [ $# -gt 0 ]; then
+    local -a _late_r=("$@")
+    local _late=1 _late_j=0 _late_s="$from_stdin" _late_nr="$no_reply" _late_irt="$in_reply_to" _late_new="$new_post"
+    while [ "$_late_j" -lt "${#_late_r[@]}" ]; do
+      case "${_late_r[$_late_j]}" in
+        --stdin) _late_s=1 ;;
+        --no-reply) _late_nr=1 ;;
+        --new) _late_new=1 ;;
+        --in-reply-to) _late_j=$((_late_j + 1)); _late_irt="${_late_r[$_late_j]:-}"; case "$_late_irt" in ''|--*) _late=0 ;; esac ;;
+        --in-reply-to=*) _late_irt="${_late_r[$_late_j]#--in-reply-to=}"; [ -n "$_late_irt" ] || _late=0 ;;
+        *) _late=0 ;;
+      esac
+      _late_j=$((_late_j + 1))
+    done
+    if [ "$_late" = 1 ] && [ "$_late_s" = 1 ]; then
+      from_stdin=1; no_reply="$_late_nr"; in_reply_to="$_late_irt"; new_post="$_late_new"; set --
+      if [ "$new_post" = 1 ] && [ -n "$in_reply_to" ]; then
+        say "Use --new or --in-reply-to, not both: a reply is already bound to the room its message came from."
+        exit 2
+      fi
+    fi
+  fi
   if [ "$from_stdin" = 1 ]; then
     if [ -n "$project" ] && [ $# -gt 0 ]; then
       say "Give the message on stdin OR as arguments, not both: kosmos post --stdin <project-id> < message.md"
@@ -7256,8 +7282,9 @@ cmd_feedback() {
         esac
       done
       local t_cardlist=""
+      # kosmos#9803 item 3: a piped list that ended empty is said plainly and not used (every item would read as new).
       if [ -n "$t_cards" ]; then
-        if [ "$t_cards" = "-" ]; then _read_stdin_quiet "$KOSMOS_STDIN_CARDS_QUIET_S" strict || _stdin_refused $? "triaged" "card list" "Part of a list would show filed items as new. Pass the titles in a file instead: --cards <file>"; t_cardlist="$KOSMOS_STDIN_TEXT"; else t_cardlist="$(cat "$t_cards" 2>/dev/null)" || { say "could not read cards file: $t_cards"; exit 2; }; fi
+        if [ "$t_cards" = "-" ]; then _read_stdin_quiet "$KOSMOS_STDIN_CARDS_QUIET_S" strict || _stdin_refused $? "triaged" "card list" "Part of a list would show filed items as new. Pass the titles in a file instead: --cards <file>"; t_cardlist="$KOSMOS_STDIN_TEXT"; case "$t_cardlist" in *[![:space:]]*) ;; *) say "Nothing was triaged: the card list piped in was empty, so every item would show as new. Leave out --cards, or pass the titles in a file: --cards <file>"; exit 2 ;; esac; else t_cardlist="$(cat "$t_cards" 2>/dev/null)" || { say "could not read cards file: $t_cards"; exit 2; }; fi
       fi
       # Which reports are read (store or --dir, --since, the guarded per-file read)
       # and the digest itself are engine functions, feedback.reportsForTriage and
