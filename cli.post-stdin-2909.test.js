@@ -359,3 +359,29 @@ test('#2909: without --stdin, piped input is ignored and the args are the messag
   assert.equal(out.code, 0, out.stdout + out.stderr);
   assert.equal(seen[0].text, 'plain words');
 }));
+
+/* kosmos#9803 item 2 (a feedback report): with the message on stdin, the leading flags given AFTER the project id are
+   taken as flags, since no word there can be message text. Only when every word left is one of them. */
+test('kosmos#9803: --stdin <project> --in-reply-to <id> (and --no-reply) binds, the text from stdin', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  const env = { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%42' };
+  const a = await runCli(['post', '--stdin', 'proj', '--in-reply-to', 'm12'], env, 'the answer');
+  assert.equal(a.code, 0, a.stdout + a.stderr);
+  assert.equal(seen[0].in_reply_to, 'm12');
+  assert.equal(seen[0].text, 'the answer');
+  const b = await runCli(['post', 'proj', '--stdin', '--no-reply', '--in-reply-to=m13'], env, 'second');
+  assert.equal(b.code, 0, b.stdout + b.stderr);
+  assert.equal(seen[1].in_reply_to, 'm13');
+  assert.equal(seen[1].reply_expected, false);
+  assert.equal(seen[1].text, 'second');
+}));
+
+test('kosmos#9803 CONTROL: a late flag beside a real word, or without stdin, is read as before', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  const env = { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%42' };
+  const mixed = await runCli(['post', '--stdin', 'proj', '--in-reply-to', 'm12', 'extra'], env, 'piped');
+  assert.equal(mixed.code, 2, mixed.stdout + mixed.stderr);
+  assert.match(mixed.stdout + mixed.stderr, /stdin OR as arguments/);
+  const both = await runCli(['post', '--stdin', 'proj', '--new', '--in-reply-to', 'm12'], env, 'piped');
+  assert.equal(both.code, 2);
+  assert.match(both.stdout + both.stderr, /Use --new or --in-reply-to, not both/);
+  assert.equal(seen.length, 0, 'nothing was posted');
+}));
