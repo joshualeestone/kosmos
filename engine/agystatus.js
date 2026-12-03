@@ -116,11 +116,16 @@ const shared = inflight.collapse(checkOnce);
    caller, including one that joined the same run after the forget, and it is not remembered. */
 let forgetGen = 0;
 let flying = null;
+let flyingGen = 0;
 function check() {
+  /* Review 5: a caller that arrives AFTER a forget does not share the run from before it (that answer is about the
+     sign-in that was left, and would read "could not confirm" for a good new one): it waits for that run to end,
+     then asks afresh. */
+  if (flying && flyingGen !== forgetGen) { const old = flying; return old.then(() => check(), () => check()); }
   if (!flying) {
     const gen = forgetGen;
     const run = shared().then((r) => ({ r, gen }));
-    flying = run;
+    flying = run; flyingGen = gen;
     const clear = () => { if (flying === run) flying = null; };
     run.then(clear, clear);
   }

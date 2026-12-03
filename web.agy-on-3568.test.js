@@ -741,6 +741,22 @@ test('kosmos#9809: a step told to switch starts at the switch address once, says
   d.leave();
 });
 
+test('kosmos#9809 review 4: Sign in again on a signed-in Antigravity ends on the "already signed in" box; one that went through Google does not', async () => {
+  const run = async (done) => {
+    const f = agyFlow({
+      'POST /api/antigravity/signin': [{ ok: true, id: 'a1b2c3d4e5f60718', state: 'starting' }],
+      'GET /api/antigravity/signin': [{ id: 'a1b2c3d4e5f60718', state: 'starting' }, done],
+    }, { accounts: [{ authMode: 'antigravity', email: 'someone@example.com' }] });
+    const d = f.ACCT_AGY_SUB;
+    d.next = 'open';
+    await d.start();
+    await f.settle(() => f.successes.length > 0);
+    return f.successes[0][1];
+  };
+  assert.match(await run({ id: 'a1b2c3d4e5f60718', state: 'done', already: true }), /^BOX:Gemini is connected\|This computer was already signed in to Antigravity as someone@example\.com, so Google did not ask you to sign in\./);
+  assert.match(await run({ id: 'a1b2c3d4e5f60718', state: 'done' }), /^BOX:Gemini is connected\|Signed in as someone@example\.com, through Antigravity on this computer\./, 'CONTROL: a sign-in that went through Google is not "already"');
+});
+
 test('kosmos#9809: leaving the step drops a switch that never started, and a plain step never asks the switch address', async () => {
   const f = agyFlow({ 'POST /api/antigravity/signin': [{ ok: true, id: 'b1b2c3d4e5f60718', state: 'starting' }], 'GET /api/antigravity/signin': [{ id: 'b1b2c3d4e5f60718', state: 'stopped' }] });
   const d = f.ACCT_AGY_SUB;
