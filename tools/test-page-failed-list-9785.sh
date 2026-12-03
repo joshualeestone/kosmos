@@ -79,6 +79,26 @@ done
 out="$(bash "$LIB" "$WORK/two.log" 2>/dev/null)"
 [ "$out" = "new-a" ] && ok "two lists: the last one is read" || bad "two lists: read [$out], wanted new-a"
 
+# A green run, then a run killed before its summary: the killed run has no answer, and the green one must not speak
+# for it. And the reverse: a red run, then a green one, reads as green.
+{ printf 'PASS  render-a\nran:     render-a\nall page checks passed\n'; printf 'PASS  render-a\nFAIL  render-b (failed twice)\n'; } > "$WORK/green-then-killed.log"
+out="$(bash "$LIB" "$WORK/green-then-killed.log" 2>/dev/null)"; rc=$?
+[ "$rc" -eq 2 ] && [ -z "$out" ] && ok "green then a killed run: exit 2, not the green run's pass" || bad "green then a killed run: exit $rc, out [$out]"
+{ printf 'FAIL  render-b (failed twice)\nran:     render-b\nFAILED:  render-b\nFAILED-LIST:  render-b\n'; printf 'PASS  render-b\nran:     render-b\nall page checks passed\n'; } > "$WORK/red-then-green.log"
+out="$(bash "$LIB" "$WORK/red-then-green.log" 2>/dev/null)"; rc=$?
+[ "$rc" -eq 1 ] && [ -z "$out" ] && ok "red then green: exit 1 (the later run)" || bad "red then green: exit $rc, out [$out]"
+
+# Entries are printed as written: no glob expansion, whatever directory it runs from.
+printf 'FAILED-LIST:  x|*|render-y [webkit]\n' > "$WORK/glob.log"
+out="$(cd "$REPO_ROOT/tools/lib" && bash "$LIB" "$WORK/glob.log" 2>/dev/null)"
+want="$(printf 'x\n*\nrender-y [webkit]')"
+[ "$out" = "$want" ] && ok "glob characters in entries are not expanded" || bad "glob characters expanded: [$out]"
+
+# CRLF line endings read the same.
+printf 'FAILED-LIST:  a|b\r\n' > "$WORK/crlf.log"
+out="$(bash "$LIB" "$WORK/crlf.log" 2>/dev/null)"
+[ "$out" = "$(printf 'a\nb')" ] && ok "CRLF line endings" || bad "CRLF: [$out]"
+
 # Sourced, as release.sh uses it: the function exists and gives the same answer.
 out="$(. "$LIB"; kosmos_page_failed_list "$FOUR" | grep -c .)"
 [ "$out" = 4 ] && ok "sourced: kosmos_page_failed_list reports 4" || bad "sourced: reported [$out]"
