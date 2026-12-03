@@ -252,9 +252,9 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
   assert.equal(namesCode({ because: 'Too many tries with a code. Wait a minute.', sheetRefused: false }), false);
   assert.equal(namesCode({ because: 'That request is no longer waiting, so nothing was allowed.' }), false, 'CONTROL: other refusals keep their words');
   // The page keeps the server's tag on the error (one place, the Allow's error branch).
-  assert.match(JS, /const sheetRefused = !!said && said\.code === 'allow_code_changed';\n\s*const sheetStale = sheetRefused \|\| \(!!said && said\.code === 'allow_no_code'\);/);
+  assert.match(JS, /const sheetRefused = !!said && \(said\.code === 'allow_code_changed' \|\| said\.code === 'allow_no_code'\);/);
   // Review 5: and the error state carries it, and the list is read again after one.
-  assert.match(JS, /ASK\.done\[id\] = \{ state: 'error',[^\n]*, sheetRefused \};\n\s*if \(\(tag \|\| sheetStale\) && typeof pollAsk === 'function'\) pollAsk\(\);/);
+  assert.match(JS, /ASK\.done\[id\] = \{ state: 'error',[^\n]*, sheetRefused \};\n\s*if \(\(tag \|\| sheetRefused\) && typeof pollAsk === 'function'\) pollAsk\(\);/);
   assert.doesNotMatch(ew[2], /code/i);
   assert.doesNotMatch(ew[3], /code/i);
   assert.doesNotMatch(ew[2], /press Allow/, 'review 6: Allow is held, so the words do not ask for it');

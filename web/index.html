@@ -59051,7 +59051,7 @@ function paintAsk() {
     const deskBrowser = /^(Mac|Windows PC|Chromebook|Linux computer) \u00b7 (Edge|Opera|Firefox|Samsung Internet|Chrome|Safari)$/.exec(String(d.name || ''));
     /* kosmos#9731 (option 1, Josh 12-02 16:53): a phone or browser whose sign-in finished with the email code and the
        account's texted code asks once, with no code to check by eye. That eye check was the only check of a phone's
-       code (the tunnel is not given a phone's code); the Allow still sends shown_code, which the board compares with the
+       code (deviceAllow passes no code for a phone, engine/remote.js); the Allow still sends shown_code, which the board compares with the
        row only in the remote-Allow stale-sheet guard (server.js remoteAllowCheck), so the row must carry its code.
        Never a computer's row of any kind (askComputerRow: joining, a former computer, a cloud machine), a code check,
        or a row with a wait line, or (review 7) a device the person already turned away, which asks with its code. */
@@ -59079,7 +59079,7 @@ function paintAsk() {
       // kosmos#9731 (review 2, 3): a one-tap card shows no code, so no refusal about a code is worded in code terms:
       // a tunnel tag (code_*) or the remote-Allow stale-sheet refusal by its tag (review 3, 4), never other words.
       : oneTap && (/^code_/.test(String(e.because)) || e.sheetRefused === true) ? (holdAllow
-        ? 'This request changed. Look at it again; Allow comes back in a moment.'
+        ? 'This request changed. Look at it again; Allow comes back when it has.'
         : 'This request changed. Look at it again, then press Allow if it is yours.')
       : e.because === 'code_short' ? 'Type the six digits shown on ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
       : e.because === 'code_typed' ? 'That is not the code ' + name + ' shows. Check it on ' + name + ' and type it again.'
@@ -59236,13 +59236,12 @@ async function askAct(act, id, at) {
     /* #4794: code_changed / code_pending are the tunnel's pairing refusals, worded on the card; the list is read again so a
        new code repaints. */
     const tag = why === 'code_changed' || why === 'code_pending' || why === 'code_many';
-    /* kosmos#9731 (review 4, 6): the remote-Allow stale-sheet refusal, kept by its tag so a one-tap card can word it
-       without a code (allow_no_code's own words already name none). After either, on any card, the list is read again
+    /* kosmos#9731 (review 4, 10): the remote-Allow stale-sheet refusals, kept by tag so a one-tap card words them without
+       a code (the server words them by its own, possibly newer, row). After either, on any card, the list is read again
        so the card repaints in the form the row now has: deliberate for every sheet, since the row has changed. */
-    const sheetRefused = !!said && said.code === 'allow_code_changed';
-    const sheetStale = sheetRefused || (!!said && said.code === 'allow_no_code');
+    const sheetRefused = !!said && (said.code === 'allow_code_changed' || said.code === 'allow_no_code');
     ASK.done[id] = { state: 'error', at: Date.now(), device: d, code: d.code || '', because: tag ? why : plusWords(why || 'We could not save that. Try again.'), sheetRefused };
-    if ((tag || sheetStale) && typeof pollAsk === 'function') pollAsk();
+    if ((tag || sheetRefused) && typeof pollAsk === 'function') pollAsk();
   }
   /* #3978: a retry that fails with the same words would be an identical write, which setLive skips: no
      announcement and no sign the press did anything. Forget the last write so the answer is said again. */
