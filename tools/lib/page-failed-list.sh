@@ -34,7 +34,7 @@ kosmos_page_failed_list() {
       "all page checks passed"|"every page check that ran passed"*) last=green ;;
       # A check's result comes before its run's summary, so one seen after a summary is a newer run's, and that run
       # has no answer until its own summary arrives.
-      "PASS "*|"FAIL "*|"COULD NOT RUN"*) last=checks ;;
+      "PASS "*|"FAIL "*|"SKIP "*|"COULD NOT RUN"*) last=checks ;;
       "ran:"*) last=ran ;;   # the start of a run's summary block: what follows it is that run's answer
     esac
   done < "$log"

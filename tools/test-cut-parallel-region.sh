@@ -155,7 +155,7 @@ run "serial: RED suite names its failing files"                     "YARN_EXIT=1
 run "serial: page REFUSED to start: its 🛑 line reaches the cut log" "YARN_EXIT=0 PAGE_EXIT=2 PAGE_REFUSE=1" 1 "🛑 stub refusal: no Playwright"
 run "serial: page REFUSED to start: no guessed cause, the reader's"  "YARN_EXIT=0 PAGE_EXIT=2 PAGE_REFUSE=1" 1 "the runner printed no summary"
 run "serial: RED suite with no failing node file says where to look" "YARN_EXIT=1 RERUN_RC=1 REPORT_ZERO=1" 1 "no node test file failed: the red is in a later stage of the suite or a leak guard (leak guards: red stub-leak-guard)"
-run "serial: RED suite with an unreadable report says so"           "YARN_EXIT=1 RERUN_RC=1 REPORT_BAD=1" 1 "which test files failed cannot be read: stub report unreadable"
+run "serial: RED suite with an unreadable report says so"           "YARN_EXIT=1 RERUN_RC=1 REPORT_BAD=1" 1 "which test files failed cannot be read: stub report unreadable (the isolation rerun below decides"
 
 echo "--- PARALLEL mode (opt-in + quiet box -> overlap) ---"
 # Pin BOTH cores and max-load so the parallel arms take the overlap branch on ANY host,

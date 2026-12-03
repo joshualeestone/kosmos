@@ -84,6 +84,9 @@ out="$(bash "$LIB" "$WORK/two.log" 2>/dev/null)"
 { printf 'PASS  render-a\nran:     render-a\nall page checks passed\n'; printf 'PASS  render-a\nFAIL  render-b (failed twice)\n'; } > "$WORK/green-then-killed.log"
 out="$(bash "$LIB" "$WORK/green-then-killed.log" 2>/dev/null)"; rc=$?
 [ "$rc" -eq 2 ] && [ -z "$out" ] && ok "green then a killed run: exit 2, not the green run's pass" || bad "green then a killed run: exit $rc, out [$out]"
+{ printf 'PASS  render-a\nran:     render-a\nall page checks passed\n'; printf 'SKIP  render-b (not in KOSMOS_BC_CI_ALLOWLIST)\n'; } > "$WORK/green-then-skip.log"
+bash "$LIB" "$WORK/green-then-skip.log" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 2 ] && ok "green then a killed run with only a SKIP line: exit 2" || bad "green then SKIP-only killed run: exit $rc, wanted 2"
 { printf 'FAIL  render-b (failed twice)\nran:     render-b\nFAILED:  render-b\nFAILED-LIST:  render-b\n'; printf 'PASS  render-b\nran:     render-b\nall page checks passed\n'; } > "$WORK/red-then-green.log"
 out="$(bash "$LIB" "$WORK/red-then-green.log" 2>/dev/null)"; rc=$?
 [ "$rc" -eq 1 ] && [ -z "$out" ] && ok "red then green: exit 1 (the later run)" || bad "red then green: exit $rc, out [$out]"
