@@ -3,7 +3,7 @@
 Card: kosmos#9794 (Josh via Splinter, 2026-12-03 07:57). Inventory and the call: issuecomment-7380856533, corrected in issuecomment-7381025146.
 
 ## Finished looks like
-- The pool (top 500 female and male names by total U.S. births, 2015 to 2024, SSA national data) is in the repo with its source, years and file checksums, and can be rebuilt (`tools/names-us.js`).
+- The pool (top 500 female and male names by total U.S. births, 2015 to 2024, SSA national data) is in the repo (`tools/names-us.json`) with its source, years and file checksums, and can be rebuilt (`tools/names-us.js`).
 - The team screen's "Shorter names" and "Another" suggest only pool names, of the portrait's presentation where the catalogue gives one.
 - Every prebuilt-team member in the catalogue (separate repo, branch ssanames-9794) has a pool name of the same presentation; roles, wording and structure unchanged.
 

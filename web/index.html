@@ -67439,7 +67439,7 @@ function tcFillProjects() {
 }
 
 /* kosmos#9794 (Josh, 12-03): agent names come from the most popular U.S. first names, the top 500 female and male by
-   total births 2015 to 2024 (Social Security Administration data; engine/names-us.json records the source and rebuilds
+   total births 2015 to 2024 (Social Security Administration data; tools/names-us.json records the source and rebuilds
    with tools/names-us.js). This is the same list, kept equal to that file by web.names-us-9794.test.js. */
 const NAME_POOL_US = Object.freeze({
   female: Object.freeze([
@@ -67544,13 +67544,14 @@ const NAME_POOL_SKIP = new Set(['Ace', 'Apollo', 'Armani', 'Bentley', 'Cash', 'C
   'King', 'Kingston', 'Legend', 'Major', 'Maverick', 'Messiah', 'Miracle', 'Prince', 'Royal', 'Royalty', 'Trinity']);
 /* kosmos#8092, #9794: names to offer, from the pool: 3 to 5 plain letters, so anyone can type them on any keyboard.
    A suggestion only: the person can always type their own, and Make still checks the name is free. `presentation` is
-   the catalogue portrait's ('woman', 'man', or another, for which only names in both lists are offered); none at all
-   offers either list. */
+   the catalogue portrait's: a woman (or female) gets the female list, a man (or male) the male list, a nonbinary person
+   only names on both; any other value, or none, offers either list, so a new word never narrows the choice. */
 function namePoolFor(presentation, maxLen = 5) {
   const fit = (n) => n.length >= 3 && n.length <= maxLen && !NAME_POOL_SKIP.has(n);
-  if (presentation === 'woman') return NAME_POOL_US.female.filter(fit);
-  if (presentation === 'man') return NAME_POOL_US.male.filter(fit);
-  if (typeof presentation === 'string' && presentation) return NAME_POOL_US.female.filter((n) => fit(n) && NAME_POOL_US.male.includes(n));
+  const p = typeof presentation === 'string' ? presentation.trim().toLowerCase() : '';
+  if (p === 'woman' || p === 'female') return NAME_POOL_US.female.filter(fit);
+  if (p === 'man' || p === 'male') return NAME_POOL_US.male.filter(fit);
+  if (/non-?binary/.test(p)) { const male = new Set(NAME_POOL_US.male); return NAME_POOL_US.female.filter((n) => fit(n) && male.has(n)); }
   return [...new Set(NAME_POOL_US.female.concat(NAME_POOL_US.male))].filter(fit);
 }
 /* Whether two names are a slip apart: one letter changed, added or dropped, or two side by side swapped (equal names

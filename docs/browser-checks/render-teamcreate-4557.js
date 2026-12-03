@@ -76,9 +76,9 @@ const TEAM = {
   members: [
     /* #4720: as the published catalogue now is, two members name a portrait. The board serves the lead's
        (/api/catalogue/portrait answers it); the writer's cannot be had (404), so it gets the generated mark. */
-    { slot: 'content', role: 'copy', title: 'Content Writer', name: 'Leo', reportsTo: 'lead', avatar: { image: 'avatars/marketing-content.webp' } },
-    { slot: 'lead', role: 'marketing', title: 'Chief Marketing Officer', name: 'Maya', reportsTo: null, avatar: { image: 'avatars/marketing-lead.webp' } },
-    { slot: 'social', role: 'social', title: 'Social Media Manager', name: 'Ana', reportsTo: 'lead', avatar: { image: null } },
+    { slot: 'content', role: 'copy', title: 'Content Writer', name: 'Leo', reportsTo: 'lead', avatar: { image: 'avatars/marketing-content.webp', presentation: 'man' } },
+    { slot: 'lead', role: 'marketing', title: 'Chief Marketing Officer', name: 'Maya', reportsTo: null, avatar: { image: 'avatars/marketing-lead.webp', presentation: 'woman' } },
+    { slot: 'social', role: 'social', title: 'Social Media Manager', name: 'Ana', reportsTo: 'lead', avatar: { image: null, presentation: 'woman' } },
   ],
 };
 teamseed.setCatalogue({
@@ -299,14 +299,18 @@ function chk(ok, label, extra) {
            offers a name already on the board or elsewhere in the team; both go once the team starts. */
         {
           const { page, errs, posted } = await newPage(1280);
-          // The board's agents as /api/status gives them: one reached as 'ali' though shown as 'Ali Bot', so only its typed name collides.
-          await page.evaluate(() => { window.__realStatus = window.statusFetchWithin; window.statusFetchWithin = () => Promise.resolve(new Response(JSON.stringify({ agents: [{ sessionName: 'ade', name: 'Ade' }, { sessionName: 'ali', name: 'Ali Bot' }] }), { status: 200 })); });
-          await page.evaluate(() => { Math.random = () => 0; });   // the first free name, so "not Ade, not Ali" can be seen
+          // The board's agents as /api/status gives them: one reached as 'ava' though shown as 'Ava Bot', so only its typed name collides. #9794: both are
+          // pool names that come before the lead's first free one (Emma, then Ava, then Mia), so skipping them can be seen.
+          await page.evaluate(() => { window.__realStatus = window.statusFetchWithin; window.statusFetchWithin = () => Promise.resolve(new Response(JSON.stringify({ agents: [{ sessionName: 'emma', name: 'Emma' }, { sessionName: 'ava', name: 'Ava Bot' }] }), { status: 200 })); });
+          await page.evaluate(() => { Math.random = () => 0; });   // the first free name, so "not Emma, not Ava" can be seen
           await page.evaluate(() => openTeamCreate('marketing'));
           await settle(page, () => document.querySelectorAll('#tc-list li').length === 3);
           await settle(page, () => TC && Array.isArray(TC.boardNames));
           await page.evaluate(() => { if (window.__realStatus) window.statusFetchWithin = window.__realStatus; });
           const before = await rows(page);
+          // #9794: each row carries its portrait's presentation from /api/teams/seeded/<key>, which picks its half of the pool.
+          const pres = await page.evaluate(() => TC.members.map((m) => m.presentation));
+          chk(JSON.stringify(pres) === '["woman","man","woman"]', `${E} #9794 each row knows its portrait's presentation (lead, writer, social)`, JSON.stringify(pres));
           chk(await page.isVisible('#tc-short'), `${E} #8092 Use short names is offered while the names can change`);
           // The name box stays the main thing in its column: at least twice Another's width (the narrower 1.2fr column gave
           // about 100px beside a 60px Another, which fails this).
@@ -324,11 +328,11 @@ function chk(ok, label, extra) {
           await page.keyboard.press('Enter');
           const one = await rows(page);
           const focus = await page.evaluate(() => document.activeElement && document.activeElement.matches('#tc-list li[data-slot="lead"] .tc-another') && document.activeElement.getAttribute('aria-label'));
-          chk(one[0].name === 'Amir' && one.slice(1).every((r, i) => r.name === before[i + 1].name), `${E} #8092 Another name gives the lead the first short name free of the board (not Ade, and not Ali, which an agent is reached by) and leaves the others`, JSON.stringify({ before: before.map((r) => r.name), after: one.map((r) => r.name) }));
+          chk(one[0].name === 'Mia' && one.slice(1).every((r, i) => r.name === before[i + 1].name), `${E} #8092 Another name gives the lead the first short name free of the board (#9794: a woman's name for the lead's portrait; not Emma, and not Ava, which an agent is reached by) and leaves the others`, JSON.stringify({ before: before.map((r) => r.name), after: one.map((r) => r.name) }));
           chk(typeof focus === 'string' && /^Another name for the /.test(focus), `${E} #8092 and the keyboard stays on that button, which says what it does`, JSON.stringify(focus));
           await settle(page, () => /is now/.test(document.getElementById('tc-name-said').textContent));
           const said = await page.evaluate(() => ({ text: document.getElementById('tc-name-said').textContent, live: document.getElementById('tc-name-said').getAttribute('aria-live'), word: document.querySelector('#tc-list li[data-slot="lead"] .tc-another').textContent }));
-          chk(said.live === 'polite' && /^The .+ is now Amir\.$/.test(said.text) && said.word === 'Another', `${E} #8092 the new name is said aloud, and the button shows a word, not only an icon`, JSON.stringify(said));
+          chk(said.live === 'polite' && /^The .+ is now Mia\.$/.test(said.text) && said.word === 'Another', `${E} #8092 the new name is said aloud, and the button shows a word, not only an icon`, JSON.stringify(said));
           await page.click('#tc-short');
           const all = await rows(page);
           if (process.env.KOSMOS_8092_SHOTS && engineName === 'chromium') {   // optional, for the design review
@@ -339,7 +343,7 @@ function chk(ok, label, extra) {
             await page.setViewportSize({ width: 1280, height: 900 });
           }
           const names = all.map((r) => r.name);
-          chk(names.every((n) => /^[A-Za-z]{3,5}$/.test(n)) && new Set(names.map((n) => n.toLowerCase())).size === names.length && !names.some((n) => /^(ade|ali)$/i.test(n)) && await page.evaluate((ns) => ns.every((x, i) => ns.every((y, j) => i === j || !tcOneApart(x.toLowerCase(), y.toLowerCase()))), names),
+          chk(names.every((n) => /^[A-Za-z]{3,5}$/.test(n)) && new Set(names.map((n) => n.toLowerCase())).size === names.length && !names.some((n) => /^(emma|ava)$/i.test(n)) && await page.evaluate((ns) => ns.every((x, i) => ns.every((y, j) => i === j || !tcOneApart(x.toLowerCase(), y.toLowerCase()))), names),
             `${E} #8092 Use short names gives every row a short plain name, none twice, none one letter from another, none on the board`, JSON.stringify(names));
           chk(names[0] !== one[0].name && names.slice(1).every((n, i) => n !== before[i + 1].name), `${E} #8092 CONTROL: every row did change, the lead again too`, JSON.stringify({ before: before.map((r) => r.name), names }));
           await settle(page, () => document.getElementById('tc-name-said').textContent === 'Changed 3 names.');
@@ -458,19 +462,22 @@ function chk(ok, label, extra) {
           const { page, errs, posted, script } = await newPage(1280);
           await page.evaluate(() => openTeamCreate('marketing'));
           await settle(page, () => document.querySelectorAll('#tc-list li').length === 3);
-          // Not one letter from a teammate or a board agent: beside "Anir" and the board's "Ali", Amir, Anil and Ari are skipped
-          // and Asha offered (without the rule: Amir); with "Amie" on the board, Amir is skipped and Anil offered.
+          // Not one letter from a teammate or a board agent (#9794 pool names, from the page's own functions): with Emma and Ava
+          // on the board the lead's first free name is Mia (the control arm); beside a teammate "Mya" it is skipped and Emily
+          // offered; with the real team back and "Mya" on the board instead, Mia is skipped again and Emily offered.
           const near = await page.evaluate(() => {
             const real = Math.random; Math.random = () => 0;
             const keep = TC.members.map((m) => m.name); const boardKeep = TC.boardNames;
-            TC.boardNames = ['ade', 'ali']; TC.members[1].name = 'Anir'; TC.members[2].name = 'Zzz';
+            TC.boardNames = ['emma', 'ava']; TC.members[1].name = 'Qqq'; TC.members[2].name = 'Zzz';
+            const control = tcShortName(TC.members[0]);
+            TC.members[1].name = 'Mya';
             const got = tcShortName(TC.members[0]);
             TC.members.forEach((m, i) => { m.name = keep[i]; }); TC.boardNames = boardKeep;
-            const board = (() => { TC.boardNames = ['ade', 'ali', 'amie']; const g = tcShortName(TC.members[0]); TC.boardNames = boardKeep; return g; })();
+            const board = (() => { TC.boardNames = ['emma', 'ava', 'mya']; const g = tcShortName(TC.members[0]); TC.boardNames = boardKeep; return g; })();
             Math.random = real;
-            return { got, board, pair: [tcOneApart('mae', 'mai'), tcOneApart('ana', 'anil'), tcOneApart('ari', 'anir'), tcOneApart('ana', 'anna'), tcOneApart('anna', 'ana'), tcOneApart('mia', 'mai'), tcOneApart('mia', 'aim'), tcOneApart('amir', 'mira')] };
+            return { control, got, board, pair: [tcOneApart('mae', 'mai'), tcOneApart('ana', 'anil'), tcOneApart('ari', 'anir'), tcOneApart('ana', 'anna'), tcOneApart('anna', 'ana'), tcOneApart('mia', 'mai'), tcOneApart('mia', 'aim'), tcOneApart('amir', 'mira')] };
           });
-          chk(near.got === 'Asha' && near.board === 'Anil' && JSON.stringify(near.pair) === '[true,false,false,true,true,true,false,false]', `${E} #8092 a name one letter from a teammate's, or a board agent's, is not offered`, JSON.stringify(near));
+          chk(near.control === 'Mia' && near.got === 'Emily' && near.board === 'Emily' && JSON.stringify(near.pair) === '[true,false,false,true,true,true,false,false]', `${E} #8092 a name one letter from a teammate's, or a board agent's, is not offered`, JSON.stringify(near));
           await page.click('#tc-short');
           const short = (await rows(page)).map((r) => r.name);
           script[short[2]] = 'that name could not be used just now';   // the last member is refused once
