@@ -5561,7 +5561,7 @@ const outbox = require('./engine/outbox');
    open`'s board-nonce run from a terminal with no KOSMOS_WORLD, and those must
    never be refused for it. */
 const WORLD_CHECKED_AGENT_ROUTES = new Set(['POST /api/report', 'POST /api/reply', 'POST /api/msg', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/connections/found', 'GET /api/find',
-  'POST /api/agents/check', 'POST /api/agents/check/status']);   // agents/check: kosmos#9496, it sends as /api/msg does; find: kosmos#9488, names from another Kosmos must never answer; connections/found: kosmos#8519, as toolfail; toolfail: #6071, a digest meant for another Kosmos is refused like a report
+  'POST /api/agents/check', 'POST /api/agents/check/status', 'GET /api/attachments/allowance']);   // attachments/allowance: kosmos#9836, as find; agents/check: kosmos#9496, it sends as /api/msg does; find: kosmos#9488, names from another Kosmos must never answer; connections/found: kosmos#8519, as toolfail; toolfail: #6071, a digest meant for another Kosmos is refused like a report
 
 /* #6071: when POST /api/toolfail last said each kind of line (a refusal reason, an agent's first failure of a run). */
 const TOOLFAIL_SAID = new Map();
@@ -7771,7 +7771,7 @@ const LOOPBACK_AGENT_ROUTES = new Set(['POST /api/team', 'GET /api/report', 'GET
 const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
   'POST /api/agents/check', 'POST /api/agents/check/status',   // kosmos#9496: it sends what that agent could send with POST /api/msg, at most one check a minute and 8 an hour on a board; the read answers the asker only
   'POST /api/post', 'POST /api/whoami', 'POST /api/react',
-  'GET /api/projects/overview', 'GET /api/roles', 'GET /api/agents/list', 'GET /api/find', 'GET /api/projects/find', 'GET /api/tasks', 'GET /api/tasks/mine', 'GET /api/community/read',
+  'GET /api/projects/overview', 'GET /api/roles', 'GET /api/agents/list', 'GET /api/find', 'GET /api/projects/find', 'GET /api/attachments/allowance', 'GET /api/tasks', 'GET /api/tasks/mine', 'GET /api/community/read',
   'POST /api/undo/keep', 'POST /api/agent/reply-channel', 'POST /api/toolfail', 'GET /api/project-file/who',
   'POST /api/heavy', 'GET /api/heavy',   // kosmos#9217: an agent records its heavy job (the handler names the caller), and lists them
   'GET /api/connections/found', 'POST /api/connections/found']);   // kosmos#8519: the read is the disk only; the write names the caller (resolveAgentSender)   // overview: #4581, `kosmos project list`; undo/keep: #5153 (Baron's review), owner-checked in its handler; toolfail: #6071, its handler resolves the caller token-first (resolveAgentSender)
@@ -21251,6 +21251,34 @@ const server = http.createServer(async (req, res) => {
     try { r = await projectfind.findOnThisComputer(name, { projects: mine, ...narrow }); } catch { fail(500, 'Kosmos could not finish looking.'); return; }
     if (asText) sendText(res, 200, projectfind.textOf(name, r));
     else sendJson(res, 200, { ok: true, ...r });
+    return;
+  }
+  if (pathname === '/api/attachments/allowance' && req.method === 'GET') {
+    /* kosmos#9836: `kosmos attachments`, what this agent has attached to replies and room posts in the last 24 hours,
+       what is left of the day's allowance and when more frees (engine/replyfile.js allowanceOf, the count `attach`
+       enforces). Only the agent its OWN header token names (agentTokenCaller, as GET /api/tasks/mine): no name is read
+       from the request, so an agent reads only its own. The ledger and the token store share a key (store.safeKey of
+       the session name). A remote session cannot attach (POST /api/reply refuses it), so it is not answered here. */
+    let asText = false;
+    try { asText = new URL(req.url, ROUTING_BASE).searchParams.get('as') === 'text'; } catch { asText = false; }
+    const fail = (status, msg) => {
+      if (asText) sendText(res, status, msg + '\n');
+      else sendJson(res, status, { ok: false, because: msg });
+    };
+    const refusedRead = crossSiteRead(req)
+      || (isRemoteRequest(req) ? 'a file is attached only by an agent running on this computer, so its allowance is read there too' : null);
+    if (refusedRead) { fail(403, refusedRead); return; }
+    if (!String(req.headers['x-kosmos-agent-token'] || '').trim()) {
+      fail(403, 'only an agent Kosmos started, with its own agent token, attaches files, so only it has an allowance to show; run kosmos attachments as that agent');
+      return;
+    }
+    const caller = agentTokenCaller(req);
+    if (!caller) { fail(403, 'Kosmos could not tell which agent this token belongs to, so it cannot say what it attached'); return; }
+    const replyfile = require('./engine/replyfile');
+    let day;
+    try { day = replyfile.allowanceOf(caller.key); } catch { fail(500, 'Kosmos could not count what you attached just now. Try again in a moment.'); return; }
+    if (asText) sendText(res, 200, replyfile.allowanceText(day) + '\n');
+    else sendJson(res, 200, { ok: true, used: day.used, left: day.left, limit: day.limit, frees: day.frees.map((f) => ({ at: new Date(f.at).toISOString(), size: f.size })) });
     return;
   }
   if (pathname === '/api/find' && req.method === 'GET') {

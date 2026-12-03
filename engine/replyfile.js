@@ -302,7 +302,7 @@ function libraryOpen(chain, k, rootDepth) {
 function allowedRoot(sessionName, real, roster, given, { filesDir, projectList, win = false, onlyProject = null } = {}) {
   const chain = chainOf(real);
   const filesReal = filesRoot(sessionName, filesDir);
-  if (filesReal && chain[1] && chain[1].id && chain[1].id === idOf(filesReal)) return { root: filesReal };
+  if (filesReal && chain[1] && chain[1].id && chain[1].id === idOf(filesReal)) return { root: filesReal, files: true };   // files: kosmos#9836's refusal
   let all = projectList;
   if (!Array.isArray(all)) { try { all = projects.readAll(); } catch { all = []; } }
   /* #7221 review 1 finding 3: on Windows, a project folder written as a share (\\host\share, which any agent can
@@ -811,10 +811,8 @@ function attach(sessionName, given, { roster, platform = process.platform, scope
     return { ok: false, because: 'that file is larger than ' + attachments.MAX_WORDS + ', the most a conversation carries; tell them where it is saved instead' };
   }
   if (size === 0) return { ok: false, because: 'there is nothing in that file' };
-  const used = sentToday(sessionName);
-  if (used + size > DAILY_BYTES) {
-    return { ok: false, because: 'you have attached ' + attachments.sizeWords(used) + ' to your replies and posts in the last 24 hours, and an agent can attach up to 200 MB a day; tell them where this one is saved instead' };
-  }
+  const day = allowance(sessionName);
+  if (day.used + size > DAILY_BYTES) return { ok: false, because: overWords(day, size, where, real) };
   const name = path.basename(real);   // review r2 finding 5: the file's own name, not a link's (report.pdf -> notes.txt is notes.txt)
   try {
     /* #6734: copied across in chunks into the stored file, never held whole; a refused read leaves nothing stored. */
@@ -955,16 +953,83 @@ function ledgerAdd(sessionName, id, at, size) {
   if (!ledger) seed();
   entriesFor(key).set(id, { at: Number.isFinite(at) ? at : Date.now(), size });
 }
-function sentToday(sessionName, now = Date.now()) {
-  const key = keyOf(sessionName);
-  if (!key) return 0;
-  if (!ledger) seed(now);
-  let total = 0;
-  for (const [id, e] of entriesFor(key)) {
-    if (now - e.at >= DAY_MS) entriesFor(key).delete(id);
-    else total += e.size;
+/* kosmos#9836: what an agent has attached in the last 24 hours, what is left, and when each copy ages out, so it can
+   see the allowance BEFORE a send instead of learning it from a refusal. Keyed as the ledger is (store.safeKey of the
+   session name, which is also the agent token store's key: GET /api/attachments/allowance passes the token's key).
+   One count for the command and the refusal, so the "left" one prints is the one the other enforces.
+   `frees`: { at, size } per copy still counted, oldest first; `at` is when it stops counting. */
+function allowanceOf(key, now = Date.now()) {
+  const frees = [];
+  let used = 0;
+  if (key) {
+    if (!ledger) seed(now);
+    for (const [id, e] of entriesFor(key)) {
+      if (now - e.at >= DAY_MS) { entriesFor(key).delete(id); continue; }
+      used += e.size;
+      frees.push({ at: e.at + DAY_MS, size: e.size });
+    }
   }
-  return total;
+  frees.sort((a, b) => a.at - b.at);
+  return { used, left: Math.max(0, DAILY_BYTES - used), limit: DAILY_BYTES, frees, now };
+}
+function allowance(sessionName, now = Date.now()) { return allowanceOf(keyOf(sessionName), now); }
+
+/** When `size` more bytes would fit: `day.now` if they fit already, otherwise the moment enough older copies have aged
+    out. A single file is at most attachments.MAX_BYTES, half the day, so it always fits once everything has aged out. */
+function fitsAt(day, size) {
+  let used = day.used;
+  if (used + size <= day.limit) return day.now;
+  for (const f of day.frees) {
+    used -= f.size;
+    if (used + size <= day.limit) return f.at;
+  }
+  return day.frees.length ? day.frees[day.frees.length - 1].at : day.now;
+}
+
+/* A time on this computer's clock, as HH:MM, "tomorrow" when it is; rounded UP to the minute, so the time said is one
+   at which the copy has already stopped counting (17:20:30 is said 17:21, never 17:20). Every time here is within 24
+   hours, so it is today or tomorrow. */
+function clockWords(ms, now) {
+  const d = new Date(Math.ceil(ms / 60000) * 60000);
+  const n = new Date(now);
+  const hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const sameDay = d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+  return sameDay ? hhmm : hhmm + ' tomorrow';
+}
+
+const DAILY_WORDS = '200 MB';
+const EDITIONS = 'Replies and room posts count together, and every file counts in full, a new edition of an earlier file too.';
+
+/** `kosmos attachments` (kosmos#9836): the words both CLIs print, from allowanceOf. */
+function allowanceText(day) {
+  const w = attachments.sizeWords;
+  if (!day.frees.length) return 'Attachments in the last 24 hours: none. You can attach up to ' + DAILY_WORDS + ' a day to your replies and room posts, and all of it is free now.\n' + EDITIONS;
+  const first = day.frees[0];
+  const last = day.frees[day.frees.length - 1];
+  const next = day.frees.length === 1
+    ? 'It frees at ' + clockWords(first.at, day.now) + ' (this computer\'s time).'
+    : 'Next to free: ' + w(first.size) + ' at ' + clockWords(first.at, day.now) + '; all of it by ' + clockWords(last.at, day.now) + ' (this computer\'s time).';
+  return 'Attachments in the last 24 hours: ' + w(day.used) + ' used of ' + DAILY_WORDS + ' a day, ' + w(day.left) + ' left.\n' + next + '\n' + EDITIONS;
+}
+
+/* The refusal past the day's allowance (kosmos#9836). It says how much is left, when this file would fit, and a way to
+   hand it over that the person can use: they read Kosmos on a laptop or a phone, often through Kosmos+, where a path on
+   this computer opens nothing. Whether they can download THIS file from the Files list or its project's page is asked
+   of projects.resolveListedFile with the download route's own rules (listed mode), never assumed: a project's page
+   lists only a few folders deep, and hides scratch names. Files' own attach root is its top level (allowedRoot), which
+   the flat list shows, so maxDepth 0. */
+function overWords(day, size, where, real) {
+  const w = attachments.sizeWords;
+  const head = 'you have attached ' + w(day.used) + ' to your replies and posts in the last 24 hours, and an agent can attach up to ' + DAILY_WORDS + ' a day, so ' + w(day.left) + ' is left and this file is ' + w(size)
+    + '. It fits from ' + clockWords(fitsAt(day, size), day.now) + ' (this computer\'s time; kosmos attachments shows the day). ';
+  let listed = false;
+  try {
+    const rel = path.relative(where.root, real).split(path.sep).join('/');
+    listed = projects.resolveListedFile(where.root, rel, 'this folder', { listed: true, act: 'download', ...(where.files ? { maxDepth: 0 } : {}) }).ok === true;
+  } catch { listed = false; }
+  if (listed && where.files) return head + 'Until then: it is in your Files folder, which they can open from Files on your page in Kosmos wherever they read it, so tell them its name';
+  if (listed) return head + 'Until then: it is in a project folder whose page lists it, which they can open in Kosmos wherever they read it, so tell them the project and the file\'s name';
+  return head + 'Until then: where it is now, Kosmos does not list it for them, so its path would not help them. Save a copy directly in your Files folder and tell them its name';
 }
 
 /** Take back a stored copy whose reply was not kept, so nothing is left that no message carries. */
@@ -1032,5 +1097,5 @@ function searchFiles(name) {
   try { return filesRoot(name); } catch { return null; }
 }
 
-module.exports = { attach, discard, searchFolders, searchFiles, typeOf, readOwn, sentToday, seed, setRealpathForTests, OPEN_FLAGS, DAILY_BYTES, NOT_YOURS, HARD_LINK, KEPT_FOR_KOSMOS, WIDE_PROJECT, HIDDEN_IN_HOME, IN_LIBRARY, ON_NETWORK, DEVICE_NAME, UNREADABLE_LINK, STREAM, LONG_FORM, TOO_MANY_LINKS, DEAD_LINK, OTHER_FOLDER_UNPLACED,
+module.exports = { attach, discard, searchFolders, searchFiles, typeOf, readOwn, seed, allowance, allowanceOf, allowanceText, fitsAt, clockWords, setRealpathForTests, OPEN_FLAGS, DAILY_BYTES, NOT_YOURS, HARD_LINK, KEPT_FOR_KOSMOS, WIDE_PROJECT, HIDDEN_IN_HOME, IN_LIBRARY, ON_NETWORK, DEVICE_NAME, UNREADABLE_LINK, STREAM, LONG_FORM, TOO_MANY_LINKS, DEAD_LINK, OTHER_FOLDER_UNPLACED,
   winSpellingRefusalForTests: winSpellingRefusal };

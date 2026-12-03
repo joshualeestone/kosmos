@@ -411,14 +411,14 @@ for (const [how, stand] of [
     const real = chat.appendMessage;
     const copies = storedCount();
     const before = rows().length;
-    const dayBefore = replyfile.sentToday(WHO);
+    const dayBefore = replyfile.allowance(WHO).used;
     chat.appendMessage = stand;
     let r;
     try { r = await reply({ text: 'hi', file: src }); } finally { chat.appendMessage = real; }
     assert.notEqual(r.json.kept, true, r.text);
     assert.equal(rows().length, before);
     assert.equal(storedCount(), copies, 'DANGEROUS: a copy no message carries was left in the store');
-    assert.equal(replyfile.sentToday(WHO), dayBefore, 'a copy that was never sent still counts against the day');
+    assert.equal(replyfile.allowance(WHO).used, dayBefore, 'a copy that was never sent still counts against the day');
   }));
 }
 
@@ -460,19 +460,19 @@ test('#6726 r1-8: past 200 MB of reply attachments in 24 hours the next is refus
    until the next seed, which is how this test can tell a ledger from a walk of the store on every reply. */
 test('#6726 r2-4: the day\'s total comes from the ledger, not a walk of the store per reply', () => withLeo(async () => {
   replyfile.seed();
-  const before = replyfile.sentToday(WHO);
+  const before = replyfile.allowance(WHO).used;
   const id = require('node:crypto').randomBytes(12).toString('hex');
   const dir = path.join(agentStore(), id);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'record.json'), JSON.stringify({ id, name: 'x', size: 12345, at: new Date().toISOString(), scope: 'agent', owner: WHO, by: 'agent' }));
   try {
-    assert.equal(replyfile.sentToday(WHO), before, 'a record nobody attached changed the total: the store was walked');
+    assert.equal(replyfile.allowance(WHO).used, before, 'a record nobody attached changed the total: the store was walked');
     replyfile.seed();
-    assert.equal(replyfile.sentToday(WHO), before + 12345, 'CONTROL: a seed does read it');
+    assert.equal(replyfile.allowance(WHO).used, before + 12345, 'CONTROL: a seed does read it');
     const src = write(path.join(FILES, 'ledger.txt'), 'abc');
     const r = await reply({ text: 'hi', file: src });
     assert.equal(r.json.kept, true, r.text);
-    assert.equal(replyfile.sentToday(WHO), before + 12345 + 3, 'an attach did not add to the ledger');
+    assert.equal(replyfile.allowance(WHO).used, before + 12345 + 3, 'an attach did not add to the ledger');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     replyfile.seed();
@@ -860,18 +860,18 @@ test('#6726 r6-2: an agent\'s own Files under a dot folder attaches; a project f
 /* Review r6 finding 5: the boot read skips a record folder last changed more than a day ago without parsing it. */
 test('#6726 r6-5: a record folder older than a day is not read by the seed', () => withLeo(async () => {
   replyfile.seed();
-  const before = replyfile.sentToday(WHO);
+  const before = replyfile.allowance(WHO).used;
   const rid = require('node:crypto').randomBytes(12).toString('hex');
   const dir = path.join(agentStore(), rid);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'record.json'), JSON.stringify({ id: rid, name: 'x', size: 777, at: new Date().toISOString(), scope: 'agent', owner: WHO, by: 'agent' }));
   try {
     replyfile.seed();
-    assert.equal(replyfile.sentToday(WHO), before + 777, 'CONTROL: a fresh folder is read');
+    assert.equal(replyfile.allowance(WHO).used, before + 777, 'CONTROL: a fresh folder is read');
     const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
     fs.utimesSync(dir, old, old);
     replyfile.seed();
-    assert.equal(replyfile.sentToday(WHO), before, 'a folder last changed two days ago was parsed');
+    assert.equal(replyfile.allowance(WHO).used, before, 'a folder last changed two days ago was parsed');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     replyfile.seed();
