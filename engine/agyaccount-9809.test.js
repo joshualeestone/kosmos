@@ -84,3 +84,18 @@ test('#9809: the fallback token file, when agy wrote one, outranks the log', () 
     }
   } finally { agyaccount.setHomeForTests(null); }
 });
+
+test('#9809: newestRunSignedIn asks agy\'s newest log only; an older signed-in run does not answer for it', () => {
+  const dir = sandbox();
+  try {
+    assert.equal(agyaccount.newestRunSignedIn(), false, 'CONTROL: no logs, no sign of a sign-in');
+    log(dir, 'cli-old.log', LOG('first@example.com'), 60000);
+    assert.equal(agyaccount.newestRunSignedIn(), true);
+    log(dir, 'cli-new.log', 'I1203 09:53:15.768535       1 printmode.go:410] Print mode: not authenticated, trying silent auth\n', 1000);
+    assert.equal(agyaccount.newestRunSignedIn(), false, 'an older signed-in run answered for a newer one that did not sign in');
+    assert.equal(agyaccount.read().email, 'first@example.com', 'CONTROL: read() still looks further back, for the row\'s address');
+    log(dir, 'notes.txt', LOG('stray@example.com'), 1);
+    assert.equal(agyaccount.newestRunSignedIn(), false, 'a file that is not one of agy\'s logs answered');
+  } finally { agyaccount.setHomeForTests(null); }
+  assert.equal(agyaccount.newestRunSignedIn(), false, 'a test process with no sandbox read the person\'s own agy folder');
+});
