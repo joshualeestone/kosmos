@@ -53,12 +53,18 @@ class KeystoreDeviceKey private constructor(
         fun orCreate(): KeystoreDeviceKey {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             // A kept entry that can no longer be read (a restore, an OS update) is dropped and made again, rather than
-            // failing every sign-in from then on.
+            // failing every sign-in from then on. Only after a second failed read: the Keystore also fails a read for a
+            // moment around boot, and dropping a good key then would make this phone a new device mid sign-in.
             val kept = try {
                 ks.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry
             } catch (_: java.security.GeneralSecurityException) {
-                ks.deleteEntry(ALIAS)
-                null
+                Thread.sleep(300)
+                try {
+                    ks.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry
+                } catch (_: java.security.GeneralSecurityException) {
+                    ks.deleteEntry(ALIAS)
+                    null
+                }
             }
             val entry = kept ?: generate(ks)
             return KeystoreDeviceKey(entry.privateKey, entry.certificate.publicKey.encoded)

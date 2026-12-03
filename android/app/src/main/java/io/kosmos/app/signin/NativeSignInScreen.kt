@@ -127,7 +127,7 @@ fun NativeSignInScreen(
     // an edit to the number, since the text may come all the same) until the step changes.
     var textMayCome by rememberSaveable { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
-    var agreed by remember { mutableStateOf(false) }
+    var agreed by rememberSaveable { mutableStateOf(false) }
     // App Review's password door (kosmos#7357): asked once when the email step shows; an answer that says neither
     // open nor closed is asked again next time.
     var reviewDoor by remember { mutableStateOf(false) }
@@ -207,6 +207,7 @@ fun NativeSignInScreen(
         if (busy || cooldown > 0) return
         busy = true
         error = null
+        notice = null   // so a second Sent again. is a new line TalkBack announces
         scope.launch {
             val reply = withContext(Dispatchers.IO) { http.start(address) }
             startCooldown(reply.status, reply.body)
@@ -990,12 +991,15 @@ private fun TermsRow(agreed: Boolean, enabled: Boolean, onAgreed: (Boolean) -> U
         // One checkbox to TalkBack, labelled by the sentence (the Material pattern: the row toggles, the box only draws).
         modifier = Modifier.fillMaxWidth().toggleable(value = agreed, enabled = enabled, role = Role.Checkbox, onValueChange = onAgreed),
     ) {
-        androidx.compose.material3.Checkbox(
-            checked = agreed,
-            onCheckedChange = null,
-            enabled = enabled,
-            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = p.ink, uncheckedColor = p.secondary, checkmarkColor = p.ground),
-        )
+        // A box that only draws is 24 dp; the 48 dp frame keeps it level with the sentence's first line.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Checkbox(
+                checked = agreed,
+                onCheckedChange = null,
+                enabled = enabled,
+                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = p.ink, uncheckedColor = p.secondary, checkmarkColor = p.ground),
+            )
+        }
         Text(words, style = TextStyle(fontSize = 15.sp, lineHeight = 22.sp), color = p.ink, modifier = Modifier.padding(top = 12.dp))
     }
 }
