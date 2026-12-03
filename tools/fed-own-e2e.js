@@ -42,7 +42,7 @@
  *      each dev code off the coordinator's stdout. Distinct mac_id, standing good.
  *   4b. B is ALLOWED by A (#4681): B's join code, A's Allow with that code, B's "codes match".
  *   5. A makes a project and its own code; B verifies and joins it (edge "own:<ref>").
- *   6. Both seats up; A posts, B must hold it as an external row; B posts, A must hold
+ *   6. Both seats up; A posts, B must hold it as an external row; (6b runs here); B posts, A must hold
  *      it. Each computer has its own seat (two distinct relay members in one room).
  *      The inbound federated text never reaches the other board's pane (typed.log),
  *      while each board's OWN local post does (the instrument's positive control, on
@@ -484,7 +484,7 @@ async function postUntilSent(b, id, prefix) {
     const r = await post(b, id, text);
     tried.push(text);
     const after = await linesAfter(b, id, text);
-    const stayed = after && after.some((l) => ANY_STAYED.test(l));
+    const stayed = after && after.some((l) => ANY_STAYED.test(l) || /held on this computer/i.test(l));
     if (r.status === 200 && after && !stayed) return { text, r, tried };
     if (Date.now() > until) return { text: null, r, tried };
     await sleep(500);
@@ -709,8 +709,8 @@ async function main() {
   const heldText = 'held-B-' + RUN;
   r = await post(B, pidB, heldText);
   const heldNext = fedproofNextLine(await linesAfter(B, pidB, heldText));
-  chk(r.status === 200 && /held on this computer: this computer is waiting to be let in/.test(heldNext),
-    'step 6b control: before the let-in, B\'s post is held on B because B waits to be let in (the very next row says so)', r.status + ' ' + JSON.stringify(heldNext).slice(0, 200));
+  chk(r.status === 200 && /held on this computer: this computer is waiting to be let into this shared project/.test(heldNext),
+    'step 6b: before the let-in, B\'s post is held on B because B waits to be let in (the very next row says so)', r.status + ' ' + JSON.stringify(heldNext).slice(0, 200));
   const cmp = await waitFor(async () => {
     const x = await http(B.base, 'GET', '/api/federation/own-compare?project=' + encodeURIComponent(pidB), undefined, SCREEN);
     return x.status === 200 && x.json && x.json.code ? x.json : null;
@@ -722,29 +722,29 @@ async function main() {
   }, 30000, 500);
   chk(!!waitingB && waitingB.code === cmp.code, 'step 6b: A lists B (its mac_id) as waiting, with the SAME code B shows',
     waitingB ? 'A shows ' + waitingB.code + ', B shows ' + cmp.code : 'not listed');
-  // Without B listed there is nothing to allow, and step 6's B post would then fail for the reason this step exists to remove.
-  if (!waitingB) throw new Error('B was never listed as waiting on A; see board logs');
-  // Not on A before the Allow, with A's room shown readable (it holds A's own post), so the arrival below follows the let-in.
-  const aRoom = await roomText(A, pidA);
-  chk(aRoom.includes(aText) && !(await hasExternal(A, pidA, heldText)), 'step 6b: before the Allow, B\'s held post is not on A yet (A\'s room read, holding A\'s own post)');
-  r = await http(A.base, 'POST', '/api/federation/own-allow', { project: pidA, pub: waitingB.pub, code: cmp.code }, SCREEN);
-  chk(r.status === 200 && r.json && r.json.allowed === true, 'step 6b: A allows B into the room', r.status + ' ' + r.text.slice(0, 200));
-  let lastConfirm = '';
-  const conf = await waitFor(async () => {
-    const x = await http(B.base, 'POST', '/api/federation/own-confirm', { project: pidB, code: cmp.code }, SCREEN);
-    lastConfirm = x.status + ' ' + x.text.slice(0, 200);
-    return x.status === 200 && x.json && x.json.confirmed === true ? x : null;
-  }, 30000, 1000);
-  chk(!!conf, 'step 6b: B confirms the codes match', lastConfirm);
-  const letIn = await waitFor(async () => {
-    const x = await http(B.base, 'GET', '/api/federation/own-compare?project=' + encodeURIComponent(pidB), undefined, SCREEN);
-    return x.status === 200 && x.json && x.json.pending === false;
-  }, 30000, 500);
-  chk(!!letIn, 'step 6b: B is no longer waiting to be let in (it was, above)');
-  const heldArrived = await waitFor(() => hasExternal(A, pidA, heldText), DELIVERY_MS);
-  chk(!!heldArrived, 'step 6b: the post B held while waiting arrives on A after the let-in');
-  chk(!fedproofReadLog(A.typed).includes(heldText), 'step 6b: B\'s held post was NOT typed into A\'s agent pane');
-  TYPED_WATCH.push({ board: A, text: heldText, expect: false });
+  if (cmp && waitingB) {
+    const aRoom = await roomText(A, pidA);
+    chk(aRoom.includes(aText) && !(await hasExternal(A, pidA, heldText)), 'step 6b: before the Allow, B\'s held post is not on A (one read, after the code polls; A\'s room read, holding A\'s own post)');
+    r = await http(A.base, 'POST', '/api/federation/own-allow', { project: pidA, pub: waitingB.pub, code: cmp.code }, SCREEN);
+    chk(r.status === 200 && r.json && r.json.allowed === true, 'step 6b: A allows B into the room', r.status + ' ' + r.text.slice(0, 200));
+    let lastConfirm = '';
+    const conf = await waitFor(async () => {
+      const x = await http(B.base, 'POST', '/api/federation/own-confirm', { project: pidB, code: cmp.code }, SCREEN);
+      lastConfirm = x.status + ' ' + x.text.slice(0, 200);
+      return x.status === 200 && x.json && x.json.confirmed === true ? x : null;
+    }, 30000, 1000);
+    chk(!!conf, 'step 6b: B confirms the codes match', lastConfirm);
+    const letIn = await waitFor(async () => {
+      const x = await http(B.base, 'GET', '/api/federation/own-compare?project=' + encodeURIComponent(pidB), undefined, SCREEN);
+      return x.status === 200 && x.json && x.json.pending === false;
+    }, 30000, 500);
+    chk(!!letIn, 'step 6b: B is no longer waiting to be let in (it was, above)');
+    chk(/This computer was let into this shared project/.test(await roomText(B, pidB)), 'step 6b: B\'s room says it was let in');
+    const heldArrived = await waitFor(() => hasExternal(A, pidA, heldText), DELIVERY_MS);
+    chk(!!heldArrived, 'step 6b: the post B held while waiting arrives on A after the let-in');
+    chk(!fedproofReadLog(A.typed).includes(heldText), 'step 6b: B\'s held post was NOT typed into A\'s agent pane');
+    TYPED_WATCH.push({ board: A, text: heldText, expect: false });
+  }
   const sb = await postUntilSent(B, pidB, 'from-B-' + RUN);
   const bText = sb.text;
   chk(!!bText && sb.r.json && sb.r.json.delivery && sb.r.json.delivery.state !== 'could_not', 'step 6: B posts into the room (placed, and no stayed-on-this-computer note after it)',
