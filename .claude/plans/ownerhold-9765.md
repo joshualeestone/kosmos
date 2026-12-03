@@ -10,10 +10,12 @@ covered: a removed member's posts to the owner wait for a check after the remove
 
 ## Change
 - engine/fedseats.js `noteKeyHold` / `keyHeldByRemoved`: a remove on this screen records who was removed (a guest by
-  edge, one of this account's computers by sealing key) and the room's epoch then. While the room has not moved past
-  that epoch and they are still pinned, they may hold its current key.
+  edge, one of this account's computers by sealing key and the time of its pin). While they are still pinned they are
+  sent every key the room moves to, so the hold ends only when that pin goes (a computer let back in is a new pin).
+  The epoch moving is not enough: a rotation for someone else, from an edge list that still shows them, sends them the
+  new key too (iteration 2).
 - `sendPost`: in a sealed owner room with a key, while `keyHeldByRemoved`, the post is held (`holdPost`) with a room
-  line saying why. It goes once the room has moved (or they turn out not pinned), under the key then in force; past the
+  line saying why. It goes once they are no longer pinned (or were never pinned), under the key then in force; past the
   hour it is dropped with the existing note. Fail closed: a check that fails, or comes back without rotating (the
   coordinator's list lagging the revoke), never lets it out under the old key.
 - `afterRemove(projectId, edgeId)`: records the hold for that edge, and flushes the seat's held posts as soon as its
@@ -23,15 +25,22 @@ covered: a removed member's posts to the owner wait for a check after the remove
 ## Not changed / not covered
 - The room's remove line: it is now true.
 - No seat at remove time, or a seat replaced while the check is out: nowhere to keep the hold (as #5191's own note).
-  Holds live in memory: a board restart while one waits forgets it (held posts are lost on restart anyway).
+- Holds live in memory. A board restarted after a remove and before the room rotates has no hold: a post made before
+  its 60 s pass rotates the room goes under the old key. Persisting the hold in the room record would close it; not
+  done here (a restart inside that window is rare, and the record format is shared with older boards).
+- The moment between the coordinator answering the revoke and the route calling afterRemove (one await): a post in it
+  is not held. Recording the hold before the revoke request would close it, at the cost of undoing it on a refusal.
 - The hour-drop note is the existing generic one; it does not say the room could not be checked.
-- The window was never observed (four runs of the two-account proof); this closes what the code shows.
+- The window was never observed (four runs of the two-account proof). This closes it while the board keeps running,
+  short of the two residuals above.
 
 ## Validation (focused, Splinter 11-30)
 - engine/fedseats.test.js: held then sent under the new key only (with a no-remove control); a check that comes back
-  without rotating keeps it held until the room moves; a failed check keeps it held; a never-pinned edge or no edge
+  without rotating keeps it held until the room moves; a rotation for someone else, with the removed member still
+  pinned, keeps it held until they are dropped; a failed check keeps it held; a never-pinned edge or no edge
   holds nothing. engine/fedseats.ownremove-7028.test.js: an own computer's remove holds then sends under the new key; a
   computer let back in before any post holds nothing. server.fedmembers-4649: the route passes the edge.
-- Mutants, all caught: no hold; release on "check returned"; no ownRemove hold; pinned test ignored; epoch ignored.
+- Mutants, all caught: no hold; release on "check returned"; no ownRemove hold; pinned test ignored; release on the
+  epoch moving; pin time ignored.
 - engine/fedseats*.test.js, server federation tests, engine.reachable, tools.every-test-runs, no-name-refs-3071,
   no-brand-refs-1881: 396/396.

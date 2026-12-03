@@ -4330,3 +4330,32 @@ test('kosmos#9765: removing someone who never held the key holds nothing, and a 
   assert.strictEqual(ownerPost(id, 'nobody removed holds the key'), true);
   assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), ['nobody removed holds the key']);
 });
+
+test('kosmos#9765: a rotation for someone else, while the removed member is still pinned, does not release the post', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
+  const id = 'proj-9765-other';
+  const { seat, room, revoke } = await pinnedRoom(id, 'ou', 3);
+  const k0 = fedseal.roomState(id).keys[0];
+  // Member 0 is removed, but the coordinator's list still shows it active: its check rotates nothing.
+  assert.strictEqual(await fedseats.afterRemove(id, 'edge-inv-ou-0'), false, 'fixture: nothing was meant to rotate');
+  const from = lines(seat).length;
+  assert.strictEqual(ownerPost(id, 'while member 0 is still pinned'), false);
+  // Member 1 goes instead: the room moves to epoch 1, and member 0, still pinned, is sent that key too.
+  revoke(1);
+  assert.strictEqual(await fedseats.rotateForRevoked(id, federation.linkFor(id), null), true);
+  const mid = fedseal.roomState(id);
+  assert.strictEqual(mid.epoch, 1);
+  assert.ok(Object.values(mid.peers).some((p) => p.edge === 'edge-inv-ou-0'), 'fixture: member 0 was meant to stay pinned');
+  ownerPost(id, 'still while pinned');
+  await settle();
+  assert.deepStrictEqual(openedTexts(seat, from, { 0: k0, 1: mid.keys[1] }, room).length, 0, 'a post went under a key the removed member was sent');
+  // Now the list catches up: member 0 is dropped, and both posts go, in order, under a key it was never sent.
+  revoke(0);
+  assert.strictEqual(await fedseats.rotateForRevoked(id, federation.linkFor(id), null), true);
+  ownerPost(id, 'after member 0 is out');
+  await settle();
+  const st = fedseal.roomState(id);
+  assert.strictEqual(st.epoch, 2);
+  assert.deepStrictEqual(openedTexts(seat, from, { 1: mid.keys[1] }, room), [], 'a held post went under the epoch-1 key member 0 holds');
+  assert.deepStrictEqual(openedTexts(seat, from, { 2: st.keys[2] }, room), ['while member 0 is still pinned', 'still while pinned', 'after member 0 is out']);
+});
