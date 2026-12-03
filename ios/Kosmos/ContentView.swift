@@ -483,7 +483,10 @@ struct ContentView: View {
             #if !KOSMOS_STORE_SHOTS
             // A 403 can pass ("try again in a moment"), so it is not signed out here: its screen's Sign in is
             // signInAgain below, which signs out and comes here.
-            if case .signedOut = phase {
+            // Not while the failure screens' sample holds the tabs (KOSMOS_SAMPLE_FAILURE, a Debug build only): it starts
+            // past the sign-in screen with no session (startsSignedOut), so the board is signed out by design, and the
+            // sign-in screen would cover the screen being photographed (the pool's UI run on #9762, 12-03).
+            if case .signedOut = phase, Self.sampleFailure == nil {
                 if SessionKeychain.live.load() != nil { pushManager.signedOutByKosmosPlus() }
                 if !nativeSignIn { signIn.restart(); nativeSignIn = true }
             }
@@ -541,7 +544,7 @@ struct ContentView: View {
             #if !KOSMOS_STORE_SHOTS
             // Review 3: and not right after a finished sign-in, whose session may be held in memory only (a keychain save
             // that failed), so the keychain alone cannot say no sign-in just happened.
-            if !on, signIn.step != .done, case .signedOut = board.phase, SessionKeychain.live.load() == nil { signIn.restart(); nativeSignIn = true }
+            if !on, Self.sampleFailure == nil, signIn.step != .done, case .signedOut = board.phase, SessionKeychain.live.load() == nil { signIn.restart(); nativeSignIn = true }
             #endif
         }
         .onChange(of: isUnlocked) { open in NSLog("[Chat] the lock is %@", open ? "open" : "shut"); board.noteTabsChange(open ? "the lock opened" : "the lock shut") }
