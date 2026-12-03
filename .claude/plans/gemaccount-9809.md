@@ -94,6 +94,22 @@ tool cannot start under the full profile. The fleet's own sign-in was read by th
 - A sign-out key that certainly did not go is sent again; an Enter that may have gone is not pressed twice, and
   the earlier sign-in is forgotten for it. Stop during the sign-out repaints the list.
 
+## Added in review 3
+
+- **The switch address is behind the remote second step**, like the plain sign-in's (`REMOTE_STEP_UP_EXACT`). It was
+  missing, so a remote session without the second step could sign Antigravity out though it could not start a
+  plain sign-in.
+- In a shown window the state is never "signing out": the panel says Antigravity is still signed in to the earlier
+  account and to sign out in the window, and stops saying so once the person has.
+- Neither connected box points at Use a different account on Windows, which has no such button.
+- A timed-out Enter no longer forgets the sign-in (it may not have landed); the menu or code screen that follows a
+  real sign-out forgets it.
+- A log small enough for both stretches is read whole; a last line still being written is not shown.
+- Closing the dialog during the sign-out repaints the list, as Stop does.
+- Left (nits): the warning's status line is hidden at rest, so some screen readers may not read it when it appears
+  (its words are also the button's title and the button's own name changes); `/api/accounts` reads agy's log
+  folder on each call (a directory listing and at most five small reads).
+
 ## Tests
 
 - `engine/agyaccount-9809.test.js`, `engine/agyusage-6176.test.js` (keychain arm), `engine/agysignin.test.js`

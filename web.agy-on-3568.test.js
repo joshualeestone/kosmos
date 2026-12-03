@@ -735,7 +735,7 @@ test('kosmos#9809: a step told to switch starts at the switch address once, says
   const before = f.posts.length;
   d.next = 'open';
   await d.start();
-  const after = f.posts.slice(before).filter((x) => f.bodies.every(() => true) && /\/api\/antigravity\/signin(\/switch)?$/.test(x));
+  const after = f.posts.slice(before).filter((x) => /\/api\/antigravity\/signin(\/switch)?$/.test(x));
   assert.ok(!f.posts.slice(before).includes('/api/antigravity/signin/switch'), 'a second press signed out again');
   assert.ok(after.includes('/api/antigravity/signin'), 'CONTROL: the second press started a plain sign-in');
   d.leave();
@@ -764,7 +764,14 @@ test('kosmos#9809: first run\'s Gemini box names the account the board\'s row na
   const at = PAGE.indexOf('function frAgyReadyDetail(account) {');
   assert.notEqual(at, -1);
   // eslint-disable-next-line no-new-func
-  const detail = new Function(PAGE.slice(at, PAGE.indexOf('function agyConnectedDetail', at)) + '\nreturn frAgyReadyDetail;')();
+  const lift = (onWindows) => new Function('agyOnWindows', PAGE.slice(at, PAGE.indexOf('const ACCT_AGY_SUB = agySubDriver(', at)) + '\nreturn { frAgyReadyDetail, agyConnectedDetail };')(() => onWindows);
+  const detail = lift(false).frAgyReadyDetail;
+  /* Review 3: Windows has no Use a different account, so neither box points at it there. */
+  const win = lift(true);
+  assert.equal(win.frAgyReadyDetail('someone@example.com'), 'This computer is signed in to Antigravity as someone@example.com.');
+  assert.doesNotMatch(win.agyConnectedDetail('someone@example.com', true), /Use a different account|another Google account/, 'Windows is pointed at a button it does not draw');
+  assert.match(win.agyConnectedDetail('someone@example.com', true), /already signed in to Antigravity as someone@example\.com/, 'CONTROL: the rest of the sentence is still said on Windows');
+  assert.match(lift(false).agyConnectedDetail('someone@example.com', true), /press Use a different account on its row\.$/, 'CONTROL: elsewhere it does point at the row');
   assert.equal(detail('someone@example.com'), 'This computer is signed in to Antigravity as someone@example.com. To use another Google account, go to Settings, AI Models after setup.');
   assert.equal(detail(''), 'This computer is signed in to Antigravity with your Google account.', 'with no address readable it names none');
   // The box reads the address from the list the paint already holds: the subscription row's, never another row's.
