@@ -207,19 +207,26 @@ test('kosmos#9779 review 3: through the syncs, a file naming the version that to
   } finally { cleanup(dir, p.dir, pf.dir); }
 });
 
-test('kosmos#9779 review 6: a sync two versions past, onto a release that showed nothing, records it and says an in-between one is by hand', () => {
+test('kosmos#9779 review 10: a sync two versions past, onto a release that showed nothing, refuses on both families and writes nothing (a version in between may have shown highlights)', () => {
   const h = history();
   const p = prod({ commit: h.none });
   const pf = poolFile();
   try {
     const pool = tool.readPool(pf.file);
-    pool.lastProd = '0.8.40';
+    pool.lastProd = '0.8.40'; pool.lastProdWin = '0.8.40';
     fs.writeFileSync(pf.file, JSON.stringify(pool));
-    const r = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
-    assert.equal(r.ok, true, r.because);
-    assert.equal(tool.readPool(pf.file).lastProd, '0.8.42');
-    assert.equal(tool.readPool(pf.file).items.find((i) => i.title === 'P').status, 'pending', 'nothing marked');
-    assert.match(r.note, /If a version between 0\.8\.40 and 0\.8\.42 also reached prod and showed a What's New, .*by hand \(one that showed none needs nothing\)/);
+    const before = fs.readFileSync(pf.file, 'utf8');
+    const mac = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
+    assert.equal(mac.ok, false);
+    assert.match(mac.because, /a version in between may have reached prod and shown highlights\. Record each one that did first.*if none did, node tools\/whats-new-pool\.js shown 0\.8\.42 --promoted --none$/);
+    const win = tool.syncWithWinProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
+    assert.equal(win.ok, false);
+    assert.match(win.because, /^Windows prod serves 0\.8\.42 .*a Windows version in between may have shown Windows-only highlights/);
+    assert.doesNotMatch(win.because, /whats-new-pool\.js shown/);
+    assert.equal(fs.readFileSync(pf.file, 'utf8'), before, 'a refusal writes nothing');
+    // Control: one past, the same commit, records.
+    const p1 = tool.readPool(pf.file); p1.lastProd = '0.8.41'; fs.writeFileSync(pf.file, JSON.stringify(p1));
+    assert.equal(tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir).ok, true);
   } finally { cleanup(h.dir, p.dir, pf.dir); }
 });
 
