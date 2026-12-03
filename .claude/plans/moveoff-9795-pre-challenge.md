@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: moveoff-9795
-diff_hash: 7718a78c54917b4471b8810b19f7b8d6abd3c1379f58cd0243499ad3d6abc137
-validation: passed
+diff_hash: bfc4faa33b6013668068cdc112035e236ee9cefb6ead13d5489557be81607c77
+validation: failed-then-fixed
 subdir_audit: passed
-timestamp: 2026-12-03T15:02:13Z
-iterations: 8
+timestamp: 2026-12-03T17:54:05Z
+iterations: 9
 converged: false
 ---
 
@@ -94,6 +94,17 @@ in 8c912a3ec2 and measured by the unit tests and the browser check instead of a 
 - [NIT] keptFor skip also skips rule 8 rest for that line --> DEFERRED: main dropped the line entirely, so no regression
 **Duplicates:** server outside; unit tests cannot reach the repaint code (the browser check covers it)
 Stopped at the cap; nothing open is a BLOCKER.
+
+### Iteration 9 (past the cap, on a BLOCKER: Mortals validation red)
+Mortals validation of 24a0250cec failed (status failed, hash 7718a78c5491): fixture-discipline (the new test hand-built
+a roster row) and the browser-check surface gate (render-signin-visible-3892.js, via the shared `linkish` token).
+Fixed in 5db9b6f55c: a real test-support/fleet card in a sandboxed data root, and a Browser-check-surface trailer.
+The surface gate is green with the trailer and red with it stripped (control). Both test files: 33 pass, 0 fail.
+- [BLOCKER] Mortals validation red on 24a0250cec: FIXED in 5db9b6f55c (round 9's reason for passing the cap).
+- Round 9 reviewer (Sonnet, a different model from rounds 1 to 8, blind, given only the fix commit): 0 BLOCKER,
+  0 WARNING, 0 CONVENTION. 1 NIT: the trailer says "the Settings auto-move row", which covers both the Sign in again
+  button and the Show history summary; the commit body names both. DEFERRED, no change.
+- Mortals revalidation of the new head is pending; it waits for the build-82 push hold to lift.
 
 ### Final Ledger
 
