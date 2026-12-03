@@ -92,6 +92,9 @@ const TRUST_YES = /^>\s*Yes, I trust this folder\s*$/;
    in its panel, before start({ switchAccount: true }) is ever called; from the menu on it is the usual sign-in. */
 const LOGOUT_COMMAND = '/logout';
 const LOGOUT_PICK = /^\s*>\s*\/logout\s+Log out\s*$/m;
+/* Review 7: the trust question stayed drawn and no prompt came. Its own words (Kosmos never looked for the command),
+   and unlike NO_SIGN_OUT it carries on by itself when the prompt does come, as a slow start does. */
+const NO_PROMPT = 'Antigravity did not show its prompt, so nothing was signed out';
 const NO_SIGN_OUT = 'Kosmos could not find Antigravity\'s sign-out command, so nothing was signed out';
 const SIGN_OUT_UNSEEN = 'Kosmos asked Antigravity to sign out and could not see that it did';
 
@@ -381,14 +384,14 @@ function step() {
        apart, and waits out the shown window's own limit. */
     const who = name === 'ready' ? readyAccountOf(text) : null;
     if (who && S.leavingAccount && otherAccount(who, S.leavingAccount)) {
-      S.signedOut = true; forgetSignIn(); S.step = null;
+      S.signedOut = true; leftTheAccount(); S.step = null;
     } else if (name === 'menu' || name === 'code') {
       /* agy draws these only signed out (review 1: the code screen counts, for a tick that missed the menu). After
          agy's ready screen that is agy signed out, whoever pressed the key (a person in the shown window counts):
          Kosmos no longer holds a sign-in. */
       S.signedOut = true;
       S.step = null;   // review 4: a 'trust' step left from before the sign-out would let the next passing frame be asked about
-      if (S.logoutSent || S.sawSignedIn) forgetSignIn();
+      if (S.logoutSent || S.sawSignedIn) leftTheAccount();
       /* Not in the shown window (review 2): there the person is driving, and the panel keeps saying so. */
       if (name === 'menu' && !S.shown) { S.state = 'starting'; S.because = null; }
       else if (S.shown && S.because === SIGN_OUT_IN_WINDOW) S.because = null;   // signed out there: the reason no longer holds
@@ -580,6 +583,12 @@ function trustStillAsked(text) {
   for (let i = 0; i < lines.length; i++) if (TRUST_YES.test(lines[i])) at = i;
   return at !== -1 && !lines.slice(at + 1).some((l) => /^>/.test(l));
 }
+/* agy was signed out of the earlier account (or told to be): Kosmos holds that sign-in no longer, and agy's logs from
+   before now name nobody (review 7: the hidden run's own log began as the account that was left). */
+function leftTheAccount() {
+  forgetSignIn();
+  try { require('./agyaccount').noteSignedOut(); } catch { /* the row then names whoever the newest log names */ }
+}
 /* #9809: true while a "Use a different account" sign-in has not yet seen agy signed out. Until then agy is never asked
    whether it is signed in: its yes would be the account being left. */
 function leaving() { return !!S && S.switching === true && !S.signedOut; }
@@ -610,7 +619,7 @@ function signOutStep(text) {
   /* Review 2: a hidden switch that was shown as stuck only because agy's first screens took a while (an unrecognised
      frame for longer than the usual moment) carries on once the ready screen is here, as the menu does. A stuck
      state of the sign-out's own (no suggestion line, no sign-out seen) stays. */
-  if (S.state === 'stuck' && !S.shown && S.because === UNKNOWN) { S.state = 'signing-out'; S.because = null; }
+  if (S.state === 'stuck' && !S.shown && (S.because === UNKNOWN || (S.because === NO_PROMPT && !trustStillAsked(text)))) { S.state = 'signing-out'; S.because = null; }
   if (S.shown) { S.state = 'stuck'; S.because = SIGN_OUT_IN_WINDOW; }   // review 3: never "signing out" in a window the person drives
   else if (S.state !== 'stuck') { S.state = 'signing-out'; S.because = null; }
   /* S.step is left alone (review 1): after the trust question it stays 'trust', which is what keeps trust words left
@@ -626,9 +635,10 @@ function signOutStep(text) {
        it is shown as stuck (nothing was typed, so nothing was signed out), which offers the window. */
     if (trustStillAsked(text)) {
       if (!S.trustWaitSince) S.trustWaitSince = now();
-      else if (now() - S.trustWaitSince > SAME_SCREEN_MS) { S.state = 'stuck'; S.because = NO_SIGN_OUT; logLine('the trust question stayed drawn with no prompt after it'); }
+      else if (now() - S.trustWaitSince > SAME_SCREEN_MS && S.state !== 'stuck') { S.state = 'stuck'; S.because = NO_PROMPT; logLine('the trust question stayed drawn with no prompt after it'); }
       return;
     }
+    S.trustWaitSince = 0;   // a later wait gets its own moment
     S.logoutTyped = true; S.logoutAt = now();
     keys('C-u'); keys('-l', '--', LOGOUT_COMMAND);
     return;
@@ -640,7 +650,7 @@ function signOutStep(text) {
          (a timeout) is never pressed twice, and the sign-in is NOT forgotten for it (review 3: it may not have landed,
          and a working sign-in would leave the list): the menu or code screen that follows a real sign-out forgets it. */
       try { keys('Enter'); } catch (e) { if (tmuxsignin.deliveryUnknown(e)) S.enterSpent = true; throw e; }
-      forgetSignIn(); S.enterSpent = true;
+      leftTheAccount(); S.enterSpent = true;
       return;
     }
     if (now() - S.logoutAt > SAME_SCREEN_MS) { S.state = 'stuck'; S.because = NO_SIGN_OUT; logLine('no sign-out suggestion was drawn'); }

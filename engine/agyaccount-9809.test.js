@@ -140,6 +140,25 @@ test('#9809 review 3: a file both stretches cover is read whole; a last line sti
   } finally { agyaccount.setHomeForTests(null); }
 });
 
+test('#9809 review 7: after a sign-out Kosmos saw, the logs from before it name nobody; a run started later names the account again', () => {
+  const dir = sandbox();
+  try {
+    log(dir, '080000', LOG('left@example.com'), 60000);
+    log(dir, '090000', LOG('left@example.com'), 1000);   // the hidden sign-in's own run, begun as the account being left
+    assert.equal(agyaccount.read().email, 'left@example.com', 'CONTROL: before the sign-out the row names it');
+    assert.equal(agyaccount.newestRunSignedIn(), true);
+    agyaccount.noteSignedOut();
+    assert.equal(agyaccount.read(), null, 'the row still named the account that was just left');
+    assert.equal(agyaccount.newestRunSignedIn(), false, 'a usage run would start on a signed-out agy');
+    // Even if agy writes the new account into that same log, it is a later run that speaks (the confirming check).
+    log(dir, '090000', LOG('left@example.com') + LOG('now@example.com'), 1);
+    assert.equal(agyaccount.read(), null);
+    log(dir, '093000', LOG('now@example.com'), 1);
+    assert.deepEqual(agyaccount.read(), { email: 'now@example.com', source: 'log' });
+    assert.equal(agyaccount.newestRunSignedIn(), true);
+  } finally { agyaccount.setHomeForTests(null); }
+});
+
 test('#9809: a run that signs in again names the later address; a line that is not an address is not shown', () => {
   assert.equal(agyaccount.fromLog(LOG('one@example.com') + LOG('two@example.com')), 'two@example.com');
   assert.equal(agyaccount.fromLog('OAuth: authenticated successfully as <script>\n'), null);
