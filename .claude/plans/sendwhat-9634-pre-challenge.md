@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: sendwhat-9634
-diff_hash: c0ebc3c721082c1c2d6a6bf98bc96f9b017c9c948c4aa6a2f318e4044aa19e87
+diff_hash: 5ff384ea9b102a4c90842623a21fa394fa48bc8f709a87abff97918cb794eb39
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T21:25:27Z
+timestamp: 2026-12-03T16:16:33Z
 iterations: 8
 converged: false
 ---
@@ -21,6 +21,8 @@ Initial validation (6.0): validation_log_run_or_skip PASSED (pre-pr: 65 test fil
 Final validation (6j) on 7d3c25f5b4 (queued run 15:02-15:04 CST): run-room.sh 987/987, run.sh 2837/2837, ui-sample.sh --build-only PASS, validation_log_run_or_skip PASSED (pre-pr: 65 test files and the gates), audit_subdir_claudemd_changed_paths passed. Mutants: Sent set before the answer fails the room suite (1 of 986); a reworded board HEADING fails it (1 of 987).
 
 Self-generated (kosmos#120): not classified by the blame lookup in this run, so every finding below is recorded BRANCH, the fail-safe value. Prose findings on lines this loop wrote (rounds 2, 4, 6, 8) were fixed by correcting or removing the claim, not by adding one.
+
+**Rebased 12-03 onto main 9ad1b47630:** one conflict, in ios/LogicTests/main.swift, where main (#9698) and this branch each added a test block at the same place; both kept, nothing of main's removed. No code changed, so no reviewer read it again; the logic suites and validation were run again on the result.
 
 ### Per-Iteration Breakdown
 
