@@ -5174,16 +5174,15 @@ function firstLine(text) {
   return String(text == null ? '' : text).replace(/\r/g, '').trim().split('\n')[0].trim();
 }
 /* kosmos#9744: a start reason as the create RESPONSE carries it. The response can reach a browser on another device
-   (through the relay), so a path in the reason, which can name the person's home folder, becomes <path>. Paths can
-   hold spaces, so an unquoted one is cut to the next quote, bracket or end of line: cutting too much is the safe
-   way to be wrong. created.jsonl and board.log keep the line as it was. */
+   (through the relay), so a path in the reason, which can name the person's home folder, becomes <path>. A path can
+   hold a space, a quote or an apostrophe, and a reason cut to 200 characters can lose its closing quote, so from
+   anything that starts a path (a drive, \\server, / or ~/ not inside a word, or file:) everything is cut to the next
+   bracket or the end of the line: cutting too much is the safe way to be wrong. created.jsonl and board.log keep the
+   line as it was. */
 function withoutPaths(text) {
   return String(text)
-    .replace(/(['"`])[^'"`]*[\\/][^'"`]*\1/g, '$1<path>$1')        // a quoted path
-    .replace(/\bfile:[^'"`()\n]*/gi, '<path>')                       // a file: URL
-    .replace(/(^|[^A-Za-z0-9])[A-Za-z]:[\\/][^'"`()\n]*/g, '$1<path>') // C:\... or C:/...
-    .replace(/\\\\[^'"`()\n]*/g, '<path>')                            // \\server\share
-    .replace(/(^|[\s(=:,])~?\/[^'"`()\n]*/g, '$1<path>');          // /Users/..., ~/...
+    .replace(/\bfile:[^()\n]*/gi, '<path>')
+    .replace(/(^|[^A-Za-z0-9])(?:[A-Za-z]:[\\/]|\\\\|~?\/)[^()\n]*/g, '$1<path>');
 }
 function win32StartFailure(r) {
   const act = WIN32_START_AT[r && r.at] || 'starting it';
@@ -6180,7 +6179,7 @@ function createAgent(opts) {
       : null,
   });
   /* kosmos#9744: the unscrubbed reason was for the birth record only; the response keeps startBecause, paths replaced. */
-  if (out && 'startBecauseFull' in out) delete out.startBecauseFull;
+  if (out && typeof out === 'object' && 'startBecauseFull' in out) delete out.startBecauseFull;
   return out;
 }
 function createAgentInner(opts) {
@@ -8071,8 +8070,9 @@ function createAgentInner(opts) {
     const startStep = steps.find((s) => s.label === 'started it' && s.ok === false);
     if (startStep && startWhy) startStep.because = withoutPaths(startWhy);
     console.error('[create] ' + name + ': could not start it (' + (startWhy || 'no reason was recorded') + '); it was taken back off this computer');
-    // What the sentence adds: Linux's own sentence, the Windows act, and nothing on the Mac (its sentence is unchanged).
-    const said = linuxStartWhy || (win32StartWhy && (win32StartWhy.act + ' did not work'));
+    // What the sentence adds: Linux's own reason (paths replaced, as in startBecause), the Windows act, and nothing on
+    // the Mac (its sentence is unchanged).
+    const said = (linuxStartWhy && withoutPaths(linuxStartWhy)) || (win32StartWhy && (win32StartWhy.act + ' did not work'));
     return {
       outcome: OUTCOME.PARTIAL,
       ...(startWhy ? { startBecause: withoutPaths(startWhy), startBecauseFull: startWhy } : {}),

@@ -22,10 +22,11 @@ step dropped it. So a create came back "partial" with no cause in the API respon
   - writes one stderr line, `[create] <name>: could not start it (<reason as given>); ...`, which is board.log.
     This line is new on Linux and the Mac too.
 - The sentence a person reads: on Windows it names only the act ("(registering its startup job did not work)"). On
-  Linux and the Mac it is as it was. Linux's sentence already carried its reason unscrubbed before this change; that
-  is left as it was (not this card).
-- `withoutPaths` cuts an unquoted path to the next quote, bracket or end of line, because a path can hold a space
-  (a home folder named for a person); it also covers quoted paths, file: URLs, drive paths, UNC paths and ~/ paths.
+  the Mac it is as it was. On Linux it carries systemd's reason as before, now with paths replaced like startBecause,
+  since the same response carries both.
+- `withoutPaths` cuts from anything that starts a path (a drive, \\server, / or ~/ not inside a word, file:) to the
+  next bracket or the end of the line, whatever quotes it holds: a path can hold a space, a quote or an apostrophe,
+  and a reason cut to 200 characters can lose its closing quote. Cutting too much is the safe way to be wrong.
 - A throw inside win32StartViaJob after the job was registered is undone by rollBack({ unload: true }), whose win32
   arm ends and removes the job (create.js rollBack).
 
@@ -39,6 +40,8 @@ with a space in it, and a UNC path (kept out of the response and the sentence, k
 execFileSync does; and a control that a working start writes none of it. Mutants, each red: Windows capture dropped,
 the full reason in the sentence, the Windows catch removed, the Mac catch removed, no path scrubbing, the old
 narrow scrubber, no UNC rule, and the unscrubbed line left in the response.
+A Linux arm in create.linux-4918.test.js: systemd's reason naming "/home/jane doe/..." reaches no part of the
+response; its mutant (Linux sentence unscrubbed) is red. The thrown Windows start asserts the rollback removed the job.
 
 ## After merge
 Homer reruns the create on the Windows sandbox, reads the board.log line, and reruns the #9743 board check.
