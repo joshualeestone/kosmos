@@ -221,3 +221,10 @@ test('kosmos#9803 review 3: a cards file holding only a byte order mark is empty
   assert.equal(r.code, 2, r.both);
   assert.match(r.both, /the cards file .* is empty/);
 });
+
+test('kosmos#9803 review 4: a piped card list holding only a byte order mark is empty too (as on Windows)', async () => {
+  const h = makeHome();
+  const r = await run(CLI, ['feedback', 'triage', '--cards', '-'], h, '\ufeff\n');
+  assert.equal(r.code, 2, r.both);
+  assert.match(r.both, /the card list piped in was empty/);
+});
