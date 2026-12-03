@@ -154,8 +154,8 @@
             android:exported="false" />
 
         <!-- kosmos#8046 native push (#718, #2854): FCM delivers the coordinator's data-only notices here, and the app
-             draws them with its own icon and a tap into MainActivity. Auto-init is off so nothing reaches Firebase
-             until FirebasePush.start runs, and it runs only in a build that carries a Firebase app's settings. -->
+             draws them with its own icon and a tap into MainActivity. Auto-init is off here; FirebasePush.start
+             turns it on, only in a build that carries a Firebase app's settings, and FirebasePush.stop turns it off. -->
         <service
             android:name="io.kosmos.app.push.KosmosMessagingService"
             android:exported="false">

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.kosmos.app.push.FirebasePush
+import io.kosmos.app.push.PushLogic
 import io.kosmos.app.push.PushNotices
 import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.BoardSessionScripts
@@ -71,7 +72,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun tap(intent: android.content.Intent?) {
-        PushNotices.openUrl(intent, getString(R.string.hostName))?.let { pushTap = PushTap(it, ++taps) }
+        PushNotices.openUrl(this, intent, getString(R.string.hostName))?.let { pushTap = PushTap(it, ++taps) }
     }
 }
 
@@ -106,7 +107,7 @@ fun BoardApp(pushTap: PushTap? = null) {
     } else {
         // kosmos#8046 native push: register at sign-in and at each launch with a session (a token can change between
         // launches). The notification ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
-        LaunchedEffect(token) { if (token != null) FirebasePush.start(context) }
+        LaunchedEffect(token) { token?.let { FirebasePush.start(context, it) } }
         BoardHost(session = token, pushTap = pushTap)
     }
 }
@@ -116,7 +117,9 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     // A tapped notification opens its board page; otherwise the launcher's page (kosmos#8046 native push).
-    val boardUrl = remember { pushTap?.url ?: context.getString(R.string.launchUrl) }
+    val boardUrl = remember {
+        pushTap?.let { PushLogic.withSession(it.url, session) } ?: context.getString(R.string.launchUrl)
+    }
     val firstTap = remember { pushTap?.seq }
 
     var loading by remember { mutableStateOf(true) }
@@ -165,7 +168,7 @@ private fun BoardHost(session: String?, pushTap: PushTap? = null) {
                 if (t.loadsOver(firstTap)) {
                     failure = null // a tap over the error page loads the tapped page in view, not behind the pane
                     loading = true
-                    webView?.loadUrl(t.url)
+                    webView?.loadUrl(PushLogic.withSession(t.url, session))
                 }
             }
 

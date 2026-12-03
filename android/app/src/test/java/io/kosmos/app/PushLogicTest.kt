@@ -109,4 +109,11 @@ class PushLogicTest {
         assertFalse(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = true, dismissed = true))
         assertFalse(PushLogic.offersAsk(granted = true, asked = false, agentsCurrent = true, dismissed = false))
     }
+
+    /** The session rides in the fragment, as AddressChoice's hand-off does; never without a session. */
+    @Test fun aTappedPageCarriesTheSessionInItsFragment() {
+        assertEquals("https://studio.kosmosplus.com/#kst=KST1.a", PushLogic.withSession("https://studio.kosmosplus.com/", "KST1.a"))
+        assertEquals("https://studio.kosmosplus.com/", PushLogic.withSession("https://studio.kosmosplus.com/", null))
+        assertEquals("https://studio.kosmosplus.com/", PushLogic.withSession("https://studio.kosmosplus.com/", ""))
+    }
 }

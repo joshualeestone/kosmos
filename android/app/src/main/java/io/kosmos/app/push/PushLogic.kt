@@ -58,9 +58,8 @@ object PushLogic {
     /**
      * The board page a tap opens: https://<address>/, plus ?tab=detail&agent=<session> when the push names a plain
      * agent session. The host rule is the shell's own (ShellLoad.isMacHost), the one that decides which links stay in
-     * the app, so the two cannot drift. A push is not trusted input, so anything but a single label under the relay domain gives null
-     * and the app opens as it would from the launcher. The same rule runs again when MainActivity reads the intent,
-     * because an exported activity can be started by any app with any extras.
+     * the app. A push is not trusted input, so anything but a single label under the relay domain gives null
+     * and the app opens as it would from the launcher.
      */
     fun boardUrl(address: String?, session: String?, coordinatorHost: String): String? {
         if (address == null || !address.all { it.code < 128 }) return null
@@ -69,6 +68,13 @@ object PushLogic {
         val base = "https://$host/"
         return if (session != null && isAgentSession(session)) "${base}?tab=detail&agent=$session" else base
     }
+
+    /**
+     * The page to load with the app's session handed to it in the fragment, as AddressChoice does for "Open my Kosmos"
+     * (#2854): a Mac's page reads #kst= and keeps it, and a fragment never leaves the phone. No session, no fragment.
+     */
+    fun withSession(url: String, session: String?): String =
+        if (session.isNullOrEmpty()) url else "$url#kst=$session"
 
     /**
      * Whether to offer the notification ask (iOS PushBridgeLogic.offersAsk, kosmos#7222): never at launch or sign-in,
