@@ -407,8 +407,10 @@ const read = (pg) => pg.evaluate(() => {
 
   // Kosmos+ remote: the K mark (and so its label) is hidden only at phone width, as on main; the note still shows there
   for (const vp of [{ width: 1400, height: 800 }, { width: 390, height: 844 }]) {
-    // kremote is in place before the answer is painted, as on a remote board (kosmos#6397 decides pill or notice then)
-    const ctx = await b.newContext({ viewport: vp });
+    // kremote is in place before the answer is painted, as on a remote board (kosmos#6397 decides pill or notice then).
+    // kosmos#9608 part 2b: a phone is narrow AND touch, so the 390 arm is a touch device (a narrow mouse window keeps the mark).
+    const phone = vp.width <= 600;
+    const ctx = await b.newContext({ viewport: vp, hasTouch: phone, isMobile: phone });
     await ctx.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('kremote')); });
     const { pg } = await open(ctx, () => ({ count: 12, congrats: true }), { key: 'remote ' + vp.width, viewport: vp, markHidden: vp.width <= 600 });
     await pg.waitForTimeout(400);

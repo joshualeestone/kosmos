@@ -129,10 +129,13 @@ function chk(ok, label, extra) {
       all: vis(document.getElementById('d-files-all')),
     };
   };
+  // kosmos#9608 part 2b: a phone is narrow AND touch, so a phone-width arm is a touch device; a narrow window with a
+  // mouse keeps the desktop rail and would not be the phone this check measures.
+  const touchAt = (width) => (width <= 640 ? { hasTouch: true, isMobile: true } : {});
   try {
     for (const [theme, width] of [['light', 1400], ['dark', 1400], ['light', 760], ['light', 412], ['dark', 412]]) {
       const tag = `[${theme} ${width}]`;
-      const page = await browser.newPage({ viewport: { width, height: 950 }, colorScheme: theme });
+      const page = await browser.newPage({ viewport: { width, height: 950 }, colorScheme: theme, ...touchAt(width) });
       await openAgent(page, 'april');
       const a = await page.evaluate(read);
       if (width === 760) { await page.click('#d-rail-fold'); chk(await page.isVisible('#d-rail-files'), `${tag} #9499: an agent with files has the Files icon in the rail`); await page.click('#d-rail-fold'); }
@@ -205,7 +208,7 @@ function chk(ok, label, extra) {
       }
       await page.close();
 
-      const page2 = await browser.newPage({ viewport: { width, height: 950 }, colorScheme: theme });
+      const page2 = await browser.newPage({ viewport: { width, height: 950 }, colorScheme: theme, ...touchAt(width) });
       await openAgent(page2, 'mikey');
       const m = await page2.evaluate(read);
       chk(m.rows.length === 0 && !m.visible && m.msg === '', `${tag} #3757: an agent with no files shows no Files section at all`, JSON.stringify(m));
@@ -226,7 +229,7 @@ function chk(ok, label, extra) {
       await page2.close();
 
       // #3994 (Josh, 16:14 on 0.6.99): ONE file, and View All still shows and leads to Open in Finder.
-      const page1 = await browser.newPage({ viewport: { width, height: 950 }, colorScheme: theme });
+      const page1 = await browser.newPage({ viewport: { width, height: 950 }, colorScheme: theme, ...touchAt(width) });
       await openAgent(page1, 'una');
       const one = await page1.evaluate(() => {
         const vis = (n) => !!(n && (n.offsetWidth || n.offsetHeight || n.getClientRects().length));
@@ -251,7 +254,7 @@ function chk(ok, label, extra) {
 
       // #3757: more files than the list shows: ten rows, View All at the right of the header, and
       // View All opens the Files screen with every file and Open in Finder.
-      const page3 = await browser.newPage({ viewport: { width, height: 950 }, colorScheme: theme });
+      const page3 = await browser.newPage({ viewport: { width, height: 950 }, colorScheme: theme, ...touchAt(width) });
       await openAgent(page3, 'rex');
       const r = await page3.evaluate(() => {
         const vis = (n) => !!(n && (n.offsetWidth || n.offsetHeight || n.getClientRects().length));
