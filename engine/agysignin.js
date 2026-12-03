@@ -621,7 +621,14 @@ function signOutStep(text) {
     /* Review 5: not while agy still draws the trust question as the thing to answer (its ready line can already be
        under it for a moment after Kosmos pressed Enter): the command would go onto that list, and the prompt that
        follows would have nothing typed on it. The next look types it. */
-    if (trustStillAsked(text)) return;
+    /* Bounded (review 6): a frame that keeps the answered trust list and never draws a prompt line Kosmos knows
+       would otherwise sit at "signing out" until the half-hour limit, with no way offered. After the usual moment
+       it is shown as stuck (nothing was typed, so nothing was signed out), which offers the window. */
+    if (trustStillAsked(text)) {
+      if (!S.trustWaitSince) S.trustWaitSince = now();
+      else if (now() - S.trustWaitSince > SAME_SCREEN_MS) { S.state = 'stuck'; S.because = NO_SIGN_OUT; logLine('the trust question stayed drawn with no prompt after it'); }
+      return;
+    }
     S.logoutTyped = true; S.logoutAt = now();
     keys('C-u'); keys('-l', '--', LOGOUT_COMMAND);
     return;

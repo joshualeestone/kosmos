@@ -445,6 +445,28 @@ const roomReachSeen9837 = async (page, some) => {
    screen without depending on phone navigation; the frame shots use the ☰. */
 /* 'load', not 'networkidle': some screens hold a connection open (live
    updates), so the network never goes idle there. */
+/* #9809: the Gemini row's three shots share one walk; `stage` says how far it goes (rest, armed, signing-out). */
+async function gemSwitch9809(page, stage) {
+    const accounts = [{ provider: 'antigravity', providerName: 'Gemini', dir: null, authMode: 'antigravity', email: 'someone@example.com',
+      connection: { state: 'connected', badge: 'working', observedFrom: 'check', observedAgeMs: 180000 } }];
+    const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    await page.route((u) => new URL(u).pathname === '/api/accounts', (route) => json(route, { accounts }));
+    await page.route((u) => new URL(u).pathname === '/api/antigravity', (route) => json(route, { enabled: true, supported: true, installed: true }));
+    const ID = 'a1b2c3d4e5f60718';
+    await page.route((u) => /^\/api\/antigravity\/signin(\/(switch|stop))?$/.test(new URL(u).pathname), (route) => json(route,
+      route.request().method() === 'POST' ? { ok: true, id: ID, state: 'starting', switching: true } : { id: ID, state: 'signing-out', switching: true }));
+    await at(page, '?tab=settings&sec=accounts');
+    const btn = page.locator('#set-accounts [data-agy-row] [data-agy-switch]');
+    await btn.waitFor({ state: 'visible', timeout: 12000 });
+    await btn.scrollIntoViewIfNeeded();
+    if (stage === 'rest') return;
+    await btn.click();
+    await page.waitForSelector('#set-accounts [data-agy-row] [data-agy-switch-say]:not([hidden])', { timeout: 5000 });
+    if (stage === 'armed') return;
+    await page.waitForTimeout(900);   // the second press counts only a moment after the first (the page's own gap)
+    await btn.click();
+    await page.waitForFunction(() => /^Signing Antigravity out/.test((document.getElementById('acct-gemini-sub-code') || {}).textContent || ''), null, { timeout: 12000 });
+}
 const at = async (page, qs) => {
   await page.goto(page.url().split('?')[0] + qs, { waitUntil: 'load' });
   await page.waitForTimeout(900);
@@ -2787,6 +2809,12 @@ const SCREENS = [
     await at(page, '?tab=settings&sec=accounts');
     await page.waitForSelector('#set-accounts .acct-box.acct-expiring', { state: 'visible', timeout: 12000 });
   } },
+  /* #9809: the Gemini (Google subscription) row naming its Google account, with Use a different account: at rest, armed
+     (its written warning showing), and the sign-in step while Antigravity is being signed out. Only the account list
+     and Antigravity's own addresses are stubbed, with an example.com account; nothing is signed out anywhere. */
+  { name: 'settings-accounts-gemini-switch-rest-9809', owner: 'Renet Tilley', noServiceWorker: true, go: async (page) => { await gemSwitch9809(page, 'rest'); } },
+  { name: 'settings-accounts-gemini-switch-armed-9809', owner: 'Renet Tilley', noServiceWorker: true, go: async (page) => { await gemSwitch9809(page, 'armed'); } },
+  { name: 'settings-accounts-gemini-switch-signing-out-9809', owner: 'Renet Tilley', noServiceWorker: true, go: async (page) => { await gemSwitch9809(page, 'signing-out'); } },
   /* #6176: AI Models with each Claude account's weekly AND five-hour readings: one with both (the second line under the
      first), one close to its five-hour limit, and one with only a weekly reading (the control). Only the account list
      is stubbed, with example.com accounts. */
