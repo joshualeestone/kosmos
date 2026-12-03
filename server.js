@@ -6605,19 +6605,6 @@ const REMOTE_STEP_UP_STARTING = Object.freeze({
      request may be the proxy's, whose visitor can write every header above, and the board cannot tell it from Kosmos+.
    The "allowed from" name is the device's own (it gave it when it asked), shown as text; the id is in the log line.
    Returns { from: { name, device } } or { refuse, status }. */
-/* kosmos#9767: the key (k1. id) of the browser asking for a Remove everywhere, for the tunnel to pass on so the
-   account's other computers keep that key (they hold lists this computer cannot see, and one of them may record the
-   removed id on this very browser's key). From the gate's x-kosmos-session-key, and only when ALL of these hold: the
-   request came through the tunnel, the header is exactly one k1. id (a comma-joined or odd value names nothing), and
-   the tunnel this board runs lists the capability remove-keep-key (an older one refuses the flag). Otherwise null: the
-   removal goes on as it did before this flag, it is never refused for lacking it. A window on this computer has no
-   key at the gate, so nothing to keep. */
-function removeKeepKey(req, everywhere) {
-  if (!everywhere || !isRemoteRequest(req)) return null;
-  const v = req.headers['x-kosmos-session-key'];
-  if (typeof v !== 'string' || !/^k1\.[A-Za-z0-9_-]{32}$/.test(v.trim())) return null;
-  return remote.connectorCapabilities().has('remove-keep-key') ? v.trim() : null;
-}
 const REMOTE_ALLOW_WORDS = Object.freeze({
   self: Object.freeze({ code: 'allow_self', error: 'A device cannot allow itself. Allow it from another device you have already let in, or at the computer.' }),
   gone: Object.freeze({ code: 'allow_gone', error: 'That request is no longer waiting, so nothing was allowed.' }),
@@ -6665,6 +6652,29 @@ async function remoteAllowCheck(headers, id, body, caps) {
   }
   if (!device) return { from: { name: 'another of your computers', device: null } };
   return { from: { name: row.name || 'a device you let in', device } };
+}
+/* kosmos#9767: the key (k1. id) of the browser asking for a Remove everywhere, for the tunnel to pass on so the
+   account's other computers keep that key (they hold lists this computer cannot see, and one of them may record the
+   removed id on this very browser's key). From the gate's x-kosmos-session-key, and only when ALL of these hold:
+   - the request was forwarded (isRemoteRequest: a forwarding header is there), and this is not a board the person put
+     their own reverse proxy in front of (AGENT_WORKFORCE_ALLOWED_HOSTS). There a forwarded request may be the proxy's,
+     whose visitor can write the header, and unlike the own-device check above this header does not only refuse: a
+     key named here is KEPT on the other computers, so it is taken only from Kosmos+, which writes it over any
+     visitor's copy (as remoteAllowCheck refuses such a board);
+   - the header is exactly one k1. id (a comma-joined or odd value names nothing);
+   - the tunnel this board runs lists the capability remove-keep-key (an older one refuses the flag).
+   Otherwise null: the removal goes on as it did before this flag, it is never refused for lacking it (taking a lost
+   phone off comes first). A well-formed key left out because the tunnel does not list the capability, or has not
+   said yet (just started, or one from an earlier board being ended), is noted in this computer's log. A window on
+   this computer has no key at the gate, so nothing to keep. */
+function removeKeepKey(req, everywhere) {
+  if (!everywhere || !isRemoteRequest(req) || ALLOWED_HOSTS.size) return null;
+  const v = req.headers['x-kosmos-session-key'];
+  if (typeof v !== 'string' || !remote.KEEP_KEY.test(v.trim())) return null;
+  if (remote.connectorCapabilities().has('remove-keep-key')) return v.trim();
+  process.stderr.write('remote: a Remove everywhere went out without the asking browser\'s key to keep (kosmos#9767): this computer\'s Kosmos+ does not list remove-keep-key'
+    + (remote.connectorCapabilitiesPending() ? ' yet' : '') + '\n');
+  return null;
 }
 /* The refusal for this request, or null. One place, before any route reads a body. */
 function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
@@ -15569,8 +15579,8 @@ const server = http.createServer(async (req, res) => {
            header is there refuses: here we cannot tell, and refusing only stops a removal. */
         /* kosmos#9731 (review 1): an everywhere Remove from a remote session is checked the same way on EVERY computer, so
            the browser making it cannot take itself off. Checked against THIS computer's lists only: another computer's
-           key for this browser can hold ids this one does not show (review 5), so the far side needs its own check
-           (relay follow-up in the plan). */
+           key for this browser can hold ids this one does not show (review 5), so the far side has its own guard:
+           the asking browser's key goes with the removal (removeKeepKey, kosmos#9767) and the other computers keep it. */
         const cloudHere = cloudMachine.isCloudMachine();
         /* kosmos#9731 (review 2): for a plain Remove a missing header changes nothing (an older tunnel). Every tunnel that
            offers Remove everywhere also names the session (#7285 came first), so an everywhere Remove from a remote
@@ -15629,7 +15639,7 @@ const server = http.createServer(async (req, res) => {
         }
         const got = verb === 'allow' ? await remote.deviceAllow(id, body.name, body.code)
           : verb === 'deny' ? await remote.deviceDeny(id)
-            : await remote.deviceRemove(id, { everywhere, keepKey: removeKeepKey(req, everywhere) });   // kosmos#9731: Remove everywhere
+            : await remote.deviceRemove(id, { everywhere, keepKey: removeKeepKey(req, everywhere) });   // kosmos#9731: Remove everywhere; kosmos#9767: the asker's key
         if (!got.ok) { sendJson(res, 400, { error: got.because }); return; }
         if (allowedFrom) {
           // kosmos#9667: in this computer's log, and noted for the Devices list ("allowed from").
@@ -34210,6 +34220,7 @@ module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyM
   _sendJsonForTest: sendJson, _sendTextForTest: sendText, _refuseDownloadForTest: refuseDownload, // kosmos#7686: never a second head, for its test
   madeOnThisComputer, ticketCallerHere, boardCookieHere, // kosmos#6406: the ticket route's "on this computer" rule
   remoteAllowCheck, REMOTE_ALLOW_WORDS, // kosmos#9667
+  removeKeepKey, // kosmos#9767
   cameThroughForwarder, isRemoteRequest, REMOTE_NOT_ALLOWED, // kosmos#6595: a request through a forwarder, and the refusals
   remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
   nameCheckFleet, // #5957: the name check's fleet, so its Windows arm is tested on any computer

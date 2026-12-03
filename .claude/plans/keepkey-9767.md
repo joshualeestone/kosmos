@@ -10,9 +10,11 @@ and takes only the removed id off it. The tunnel lists the capability `remove-ke
 pass the flag.
 
 ## What changes
-- `server.js` `removeKeepKey(req, everywhere)`: the key to keep, or null. Not null only when the request is an
-  everywhere Remove through the tunnel, the gate's `x-kosmos-session-key` is exactly one `k1.` id (`k1.` and 32
-  base64url characters, as `devkey.rs` makes it), and `remote.connectorCapabilities()` lists `remove-keep-key`.
+- `server.js` `removeKeepKey(req, everywhere)`: the key to keep, or null. Not null only when the request is a
+  forwarded everywhere Remove (`isRemoteRequest`), the board has no reverse proxy of the person's own in front of it
+  (`AGENT_WORKFORCE_ALLOWED_HOSTS` empty), the gate's `x-kosmos-session-key` is exactly one `k1.` id (`k1.` and 32
+  base64url characters, as `devkey.rs` makes it; the one regex is `remote.KEEP_KEY`), and
+  `remote.connectorCapabilities()` lists `remove-keep-key`.
 - `engine/remote.js` `deviceRemove(id, { everywhere, keepKey })`: checks the shape again and appends
   `--keep-key <id>`. A tunnel that refuses the flag (clap, exit 2, nothing done) is asked once more without it.
 
@@ -24,9 +26,14 @@ pass the flag.
   process does not get the flag. The engine checks shape only, so it stays testable with the fake tunnel.
 - The retry without the flag is still `--everywhere`. It is never the local-only retry; the existing refusals of
   `--everywhere` and `--coordinator` apply to the second answer as they did to the first.
-- The header is trusted as the own-device guard beside it already trusts it: a tunnel that offers Remove everywhere
-  writes it over any visitor's copy (kosmos#7285). A wrong key kept would only leave one key on far computers; it
-  cannot widen what is removed.
+- The header is trusted only from Kosmos+, which writes it over any visitor's copy (kosmos#7285). `isRemoteRequest`
+  is true for any forwarding header, so on a board behind the person's own reverse proxy a visitor could write the
+  header, and here (unlike the own-device guard, where a header can only refuse) a key named is a key kept. So such a
+  board names no key, as `remoteAllowCheck` refuses it (review round 1). A wrong key kept would leave one key on far
+  computers; it cannot widen what is removed.
+- A tunnel whose capabilities are not known yet (just started, or one from an earlier board being ended) is treated
+  as one without the flag: the removal goes out without the key, and this computer's log says so. Accepted: taking a
+  lost phone off comes before keeping the asker's key on another computer, and the window is seconds (review round 1).
 
 ## Not in this branch
 - The run on two real computers (after 0.8.44 serves, which carries the tunnel half).

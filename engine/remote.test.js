@@ -372,14 +372,15 @@ if (args[0] === 'devices') {
     process.stderr.write((mode.includes('ansi') ? "\\u001b[1m\\u001b[31merror:\\u001b[0m unexpected argument '\\u001b[33m--coordinator\\u001b[0m' found\\n" : "error: unexpected argument '--coordinator' found\\n") + "\\nUsage: kosmos-tunnel devices remove --state-dir <STATE_DIR> --device-id <DEVICE_ID>\\n\\nFor more information, try '--help'.\\n");
     process.exit(2);
   }
-  // kosmos#9767: a tunnel from before --keep-key (clap's refusal of the unknown flag, exit 2, nothing done).
-  if (verb === 'remove' && mode.includes('no-keep-key') && args.includes('--keep-key')) {
-    process.stderr.write("error: unexpected argument '--keep-key' found\\n");
-    process.exit(2);
-  }
   // kosmos#9731: a tunnel from before Remove everywhere (clap's refusal of the unknown flag, exit 2, nothing done).
   if (verb === 'remove' && mode.includes('no-everywhere') && args.includes('--everywhere')) {
     process.stderr.write("error: unexpected argument '--everywhere' found\\n");
+    process.exit(2);
+  }
+  // kosmos#9767: a tunnel from before --keep-key (clap's refusal of the unknown flag, exit 2, nothing done). After
+  // --everywhere, as clap names the first flag it does not know and argv carries --everywhere first.
+  if (verb === 'remove' && mode.includes('no-keep-key') && args.includes('--keep-key')) {
+    process.stderr.write("error: unexpected argument '--keep-key' found\\n");
     process.exit(2);
   }
   if (verb === 'remove' && args.includes('--coordinator')) {
@@ -1376,6 +1377,8 @@ test('kosmos#9767: Remove everywhere passes --keep-key only for one k1. id, and 
   fs.writeFileSync(nodePath.join(dir, 'pending.json'), JSON.stringify({ devices: [], removes_everywhere: true }));
   const K = 'k1.' + 'b'.repeat(30) + '_-';
   process.env.FAKE_TUNNEL_MODE = '';
+  // The mode is put back whatever fails, so one red here is not every later test's red.
+  try {
   const n0 = removes().length;
   const yes = await remote.deviceRemove('dev-1', { everywhere: true, keepKey: K });
   assert.equal(yes.ok, true, yes.because);
@@ -1409,15 +1412,14 @@ test('kosmos#9767: Remove everywhere passes --keep-key only for one k1. id, and 
   const n2 = removes().length;
   assert.equal((await remote.deviceRemove('dev-1', { everywhere: true })).ok, true);
   assert.equal(removes().length, n2 + 1);
-  // It also refuses --everywhere: said in words after the one retry, never a third ask and never here only.
+  // A tunnel from before Remove everywhere refuses that flag first: said in words, asked once, never here only.
   process.env.FAKE_TUNNEL_MODE = 'no-keep-key no-everywhere';
   const n3 = removes().length;
   const older = await remote.deviceRemove('dev-1', { everywhere: true, keepKey: K });
   assert.equal(older.ok, false);
   assert.equal(older.because, remote.NO_EVERYWHERE_WORDS);
-  assert.equal(removes().length, n3 + 2);
-  assert.ok(removes().slice(n3).every((c) => c.includes('--everywhere')), 'fell back to removing it here only');
-  process.env.FAKE_TUNNEL_MODE = '';
+  assert.equal(removes().length, n3 + 1, 'asked again after --everywhere was refused');
+  } finally { process.env.FAKE_TUNNEL_MODE = ''; }
 });
 
 test('kosmos#9731: Remove everywhere passes --everywhere only when the snapshot says Kosmos+ takes it; never a quiet local Remove', async () => {

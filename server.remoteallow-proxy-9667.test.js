@@ -28,7 +28,7 @@ process.env.AGENT_WORKFORCE_ALLOWED_HOSTS = 'kosmos.example.invalid';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { remoteAllowCheck, REMOTE_ALLOW_WORDS } = require('./server');
+const { remoteAllowCheck, REMOTE_ALLOW_WORDS, removeKeepKey } = require('./server');
 const remote = require('./engine/remote');
 
 const MINE = 'k1.' + 'MACBOOK'.repeat(5).slice(0, 32);
@@ -46,4 +46,18 @@ test('#9667: behind the person\'s own proxy, a full sign-in naming a listed devi
     assert.equal(got.refuse && got.refuse.error, REMOTE_ALLOW_WORDS.proxy.error);
     assert.equal(asked, 0, 'the check read the request or the list before refusing');
   } finally { Object.assign(remote, real); }
+});
+
+test('kosmos#9767: behind the person\'s own proxy, a Remove everywhere takes no key to keep from a forwarded request', () => {
+  const realCaps = remote.connectorCapabilities;
+  let asked = 0;
+  remote.connectorCapabilities = () => { asked += 1; return new Set(['session-headers', 'remove-keep-key']); };
+  try {
+    // Everything that would name the key on a board Kosmos+ alone forwards to (server.cloudowndevice-7285.test.js
+    // pins that it does there): here the header may be any visitor's, and a key named is a key kept.
+    const req = { headers: { 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-key': MINE, 'x-kosmos-session-device': 'd-mine' } };
+    assert.match(MINE, remote.KEEP_KEY, 'the fixture is not a k1. id, so this would pass for the wrong reason');
+    assert.equal(removeKeepKey(req, true), null);
+    assert.equal(asked, 0, 'the tunnel was read for a request that names no key here');
+  } finally { remote.connectorCapabilities = realCaps; }
 });
