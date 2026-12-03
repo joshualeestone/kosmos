@@ -638,6 +638,11 @@ if [ "$_badge_rc" -ne 0 ]; then
   exit 1
 fi
 printf '%s\n' "$_badge_out" | sed 's/^/    /'
+case "$_badge_out" in
+  *"badge-check: all good"*) ;;
+  *) echo "the #3996 gate exited 0 without reporting a verdict. Treat that as the gate being broken, not as a pass." >&2; exit 1 ;;
+esac
+echo "==> native app: the Dock badge reads the board's waiting count (#3996)"
 
 # ---- the app's own message notification (kosmos#9827) ------------------------
 # What the page's message becomes (the phone's words, never the message's) and whether it is posted at all (never
@@ -652,11 +657,7 @@ if [ "$_notice_rc" -ne 0 ]; then
   exit 1
 fi
 printf '%s\n' "$_notice_out" | tail -1 | sed 's/^/    /'
-case "$_badge_out" in
-  *"badge-check: all good"*) ;;
-  *) echo "the #3996 gate exited 0 without reporting a verdict. Treat that as the gate being broken, not as a pass." >&2; exit 1 ;;
-esac
-echo "==> native app: the Dock badge reads the board's waiting count (#3996)"
+echo "==> native app: its own message notification reads as the phone's (#9827)"
 
 # ---- this computer's mode (kosmos#4356) ---------------------------------------
 # A computer either runs agents or connects to agents on another computer. The app reads that from

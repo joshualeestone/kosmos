@@ -27,6 +27,23 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
   slice (it needs a field). Card point 2's "project room" is that slice.
 - Words: none. The poll does not carry them, and the phone's rule is "never the words"; matching it keeps one rule.
 
+## Calls made in review
+- Sound: the Mac notice has none of its own. The page already plays its pop for a new agent message, following Kosmos's
+  Sounds switch and Do Not Disturb; a system sound as well rang twice for one message.
+- A person who answers Don't Allow keeps the Dock badge (badgesAllowed reads a denial as not refusing badges): they
+  refused notices, and the badge showed before Kosmos ever asked.
+- `open` is "on screen" (agents tab, Talk section laid out), not "the last agent opened".
+- An agent seen for the first time (just created, or just appeared on the board) only records its count, as the page's
+  pop does, so its very first message is not a notice. Accepted for this slice.
+- Turning the switch off stops notices at once; the hidden window's full-pace polling stops at the next start (said in
+  the Settings row).
+
+## Must be measured on an installed app before the card closes
+- A notice arrives with Kosmos behind other apps, minimised, and closed (window hidden), and its click opens the
+  conversation. In connect mode too.
+- The hidden window's polling cost (CPU, and Kosmos+ traffic in connect mode) with inactiveSchedulingPolicy .none.
+- The page's pop plays while the window is hidden.
+
 ## Weakest premise
 That the page's poll keeps running while Kosmos's window is behind other windows or minimized. WKWebView may throttle
 timers in an occluded window. Must be measured on an installed app; if it stops, the app has to keep the web view
