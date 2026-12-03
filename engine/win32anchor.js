@@ -409,12 +409,9 @@ function ensureAnchored(opts) {
        and a plain write truncates it first: a crash in between left it empty,
        and the board and every agent then exited 3 at the next logon. A reader
        now sees the old engine or the new one, complete. */
-    win32swap.writeFileAtomic(pointerAt, String(engineDir));
-    /* The shim too: every agent's task runs it at logon, and a torn one is a
-       syntax error there, which stops every agent exactly as a torn pointer does. */
-    win32swap.writeFileAtomic(bootAt, BOOT_JS);
     /* kosmos#9764: name this anchor's folders beside the shim when it has its own data folder (ROOTS_NAME), and take
-       a stale file away when it has not, so the product's anchor never sends an agent to another folder. */
+       a stale file away when it has not, so the product's anchor never sends an agent to another folder. BEFORE the
+       shim (review 5): a new shim that ran in between with no file would take the anchor for the product's. */
     const pre = worlds.preWorldEnv(env);
     const rootsAt = path.join(dir, ROOTS_NAME);
     if (pre.AGENT_WORKFORCE_DATA) {
@@ -424,6 +421,10 @@ function ensureAnchored(opts) {
     } else {
       fs.rmSync(rootsAt, { force: true, recursive: true });   // review 1: a folder of that name too, or the shim stops every agent
     }
+    win32swap.writeFileAtomic(pointerAt, String(engineDir));
+    /* The shim too: every agent's task runs it at logon, and a torn one is a
+       syntax error there, which stops every agent exactly as a torn pointer does. */
+    win32swap.writeFileAtomic(bootAt, BOOT_JS);
   } catch (e) {
     return { ok: false, because: 'we could not set up the files an agent needs to start at login (' + (e && e.message) + ')' };
   }

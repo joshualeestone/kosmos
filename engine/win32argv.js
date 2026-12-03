@@ -34,8 +34,8 @@
  * in a sandbox (its own AGENT_WORKFORCE_DATA) registers a task whose shim is anchored in
  * the sandbox, but the supervisor that task starts has no environment, so it froze the
  * REAL data root: it logged and wrote its presence there, and the sandbox board waited
- * for a start it could never see. Written only by a sandboxed board that can reach Task
- * Scheduler (win32job.taskExec), so a real install's line is unchanged; the boot shim
+ * for a start it could never see. Written only by a board started with its own data root
+ * that can reach Task Scheduler (win32job.taskExec), so a real install's line is unchanged; the boot shim
  * puts it in the environment before anything loads (win32anchor.BOOT_JS).
  *
  * ⚠️ A LEAF, WITH NO REQUIRES, because the anchored boot shim parses the world
