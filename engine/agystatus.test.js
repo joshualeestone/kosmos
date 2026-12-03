@@ -165,3 +165,28 @@ test('#3998 review round 4: a test process never reads or writes the real board\
   agystatus.forget();
   assert.equal(fs.existsSync(real) ? fs.readFileSync(real, 'utf8') : null, before, 'a test removed the person\'s own record');
 });
+
+test('kosmos#9796: a recent real check makes the row green; days later it says since when; no date stays the muted "Signed in"', () => {
+  const now = Date.parse('2026-12-03T14:10:00.000Z');
+  const at = (ms) => new Date(now - ms).toISOString();
+  // The sign-in Josh did: checked two minutes ago by a real request.
+  const fresh = agystatus.connectionFor({ signedIn: true, at: at(120000) }, now);
+  assert.deepEqual(fresh, { state: 'connected', checkedLive: true, checkedAt: at(120000), badge: 'working', observedFrom: 'check', observedAgeMs: 120000 });
+  // The edge: exactly the window is still green, one millisecond past is not.
+  assert.equal(agystatus.connectionFor({ signedIn: true, at: at(agystatus.SEEN_FRESH_MS) }, now).badge, 'working');
+  const stale = agystatus.connectionFor({ signedIn: true, at: at(agystatus.SEEN_FRESH_MS + 1) }, now);
+  assert.equal(stale.badge, 'signed_in_unverified', 'a check older than the window still read green');
+  assert.equal(stale.notConfirmedSince, now - agystatus.SEEN_FRESH_MS - 1);
+  assert.equal(stale.checkedLive, false);
+  assert.equal('observedAgeMs' in stale, false, 'a stale row carried a "confirmed ... ago" age');
+  // A record dated after now (a clock stepped back) is not green.
+  assert.equal(agystatus.connectionFor({ signedIn: true, at: new Date(now + 60000).toISOString() }, now).badge, 'signed_in_unverified');
+  // No date, an unreadable date, or nothing at all: the muted "Signed in", with no since-when to show.
+  for (const last of [{ signedIn: true }, { signedIn: true, at: 'not a date' }, null]) {
+    const c = agystatus.connectionFor(last, now);
+    assert.equal(c.badge, 'signed_in_unverified', JSON.stringify(last));
+    assert.equal('notConfirmedSince' in c, false, JSON.stringify(last));
+  }
+  // A signed-out record is never green, however recent (the caller lists no row for it; this is the belt).
+  assert.equal(agystatus.connectionFor({ signedIn: false, at: at(1000) }, now).badge, 'signed_in_unverified');
+});

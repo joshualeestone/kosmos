@@ -15566,6 +15566,7 @@ window.kosmosMeasureScrollbarWidth();
         <div class="frow" id="acct-gemini-sub-open-row" hidden style="margin-top:8px;">
           <a class="btn" id="acct-gemini-sub-open" href="#" target="_blank" rel="noopener">About Antigravity</a>
         </div>
+        <p class="dhint" id="acct-gemini-sub-spin" hidden style="margin:8px 0 0;"><span class="spin spin-sweep" style="--sz:14px" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></p>
         <p class="dhint" id="acct-gemini-sub-code" role="status" aria-live="polite" hidden style="margin:8px 0 0;"></p>
         <!-- #3998: the code Google's page shows is pasted HERE, not into a terminal; Kosmos passes it to
              Antigravity, which it runs out of sight. -->
@@ -15903,6 +15904,8 @@ window.kosmosMeasureScrollbarWidth();
            chrome restored otherwise. -->
       <div class="acct-connbox" id="acct-success-box" hidden></div>
       <div class="rm-acts" style="margin-top: var(--space-6);">
+        <!-- #9796: a next step on success (Gemini: Make a Gemini agent), shown only when acctShowSuccess is given one. -->
+        <button class="btn uprime" id="acct-success-make" type="button" hidden></button>
         <button class="btn" id="acct-success-close" type="button">Close</button>
       </div>
     </div>
@@ -16787,6 +16790,7 @@ window.kosmosMeasureScrollbarWidth();
                   <div class="frow" id="fr-gemini-sub-open-row" hidden style="margin-top:8px;">
                     <a class="btn" id="fr-gemini-sub-open" href="#" target="_blank" rel="noopener">Open the sign-in page</a>
                   </div>
+                  <p class="dhint" id="fr-gemini-sub-spin" hidden style="margin:8px 0 0;"><span class="spin spin-sweep" style="--sz:14px" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></p>
                   <p class="dhint" id="fr-gemini-sub-code" role="status" aria-live="polite" hidden style="margin:8px 0 0;"></p>
                   <!-- #3998: the code Google's page shows is pasted HERE, not into a terminal; Kosmos passes it to
                        Antigravity, which it runs out of sight. -->
@@ -32801,17 +32805,34 @@ async function paintAccounts(opts) {
        sign-in, so the row has no folder and none of a key row's actions: Sign in again (the hidden
        sign-in) and Remove (Kosmos stops listing it; Antigravity stays signed in on this computer). */
     if (a && a.authMode === 'antigravity') {
-      /* A remembered answer, not a live one (a live check costs a prompt on the subscription): the
-         muted "Signed in" of signed_in_unverified, as Grok's subscription row shows. */
-      const when = a.connection && a.connection.checkedAt ? ' Kosmos last confirmed it ' + new Date(a.connection.checkedAt).toLocaleString() + '.' : '';
-      // True of this row (round 10): nothing rechecks it by itself; Sign in again does.
-      const why = 'Antigravity was signed in to Google the last time Kosmos checked.' + when + ' Kosmos does not recheck it by itself; Sign in again checks it.';
+      /* #9796 (Josh, 12-03: the sign-in worked and the row read a grey "Signed in", so he signed in again, twice):
+         the three states Meta Muse's row uses. Green while the last real request (the sign-in's own check, or
+         Check now) is recent; "Not confirmed since" once it is days old; the muted "Signed in" only for a record
+         with no date. The board decides which (engine/agystatus.js connectionFor). */
+      const c = a.connection || {};
+      const ago = agoWords(c.observedAgeMs);
+      let agyPill;
+      if (c.badge === 'working') {
+        const why = 'Antigravity answered a real request on this sign-in' + (ago ? ' ' + ago : ' recently') + ', so it is working. Kosmos does not check it again by itself; Check now does.';
+        agyPill = '<span class="acct-connected" title="' + esc(why) + '"><span class="dot" aria-hidden="true"></span>Signed in' + (ago ? ' · confirmed ' + esc(ago) : '') + '<span class="vh"> (' + esc(why) + ')</span></span>';
+      } else if (c.badge === 'signed_in_unverified' && Number.isFinite(c.notConfirmedSince)) {
+        const sinceAt = new Date(c.notConfirmedSince);
+        const since = sinceAt.toLocaleDateString(undefined, sinceAt.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+        const why = 'Kosmos last saw this sign-in work on ' + since + ', so it cannot say it still works. Press Check now to ask Antigravity; it uses one short request on your Google subscription.';
+        agyPill = '<span class="acct-unverified" title="' + esc(why) + '"><span class="dot" aria-hidden="true"></span>Not confirmed since ' + esc(since) + '<span class="vh"> (' + esc(why) + ')</span></span>';
+      } else {
+        const why = 'Antigravity was signed in to Google the last time Kosmos checked. Press Check now to ask it again; it uses one short request on your Google subscription.';
+        agyPill = '<span class="acct-unknown" title="' + esc(why) + '"><span class="dot" aria-hidden="true"></span>Signed in<span class="vh"> (' + esc(why) + ')</span></span>';
+      }
       return '<div class="acct-box" data-agy-row="1"><div class="acct-box-top"><div class="acct-who"><b>' + esc(a.email || 'Google subscription') + '</b>'
         /* With no email the title already says "Google subscription", so the tag does not repeat it (0.7.03 walk). */
         + '<span class="acct-tag"> ' + (a.email ? 'Google subscription, through Antigravity on this computer' : 'Through Antigravity on this computer') + '</span></div>'
         // The why is also in the text a screen reader reads (round 14): a title alone is mouse-only.
-        + '<span class="acct-unknown" title="' + esc(why) + '"><span class="dot" aria-hidden="true"></span>Signed in<span class="vh"> (' + esc(why) + ')</span></span></div>'
+        + agyPill + '</div>'
         + '<div class="acct-actions">'
+        /* #9796: Check now, so a row that is not green has a way to become green other than signing in again. */
+        + '<button class="acct-reauth" type="button" data-agy-check="1" aria-label="Check the Google subscription now" '
+        + 'title="' + esc('Asks Antigravity one short question on your Google subscription to confirm the sign-in still works. It can take up to a minute.') + '">Check now</button>'
         + '<button class="acct-reauth" type="button" data-agy-reauth="1" aria-label="Sign in again to the Google subscription" '
         + 'title="' + esc('Signs in to Google again through Antigravity, the same way as adding it.') + '">Sign in again</button>'
         + '<button class="acct-reauth acct-remove" type="button" data-agy-forget="1" aria-label="Remove the Google subscription from Kosmos" '
@@ -33541,6 +33562,21 @@ async function paintAccounts(opts) {
   for (const btn of box.querySelectorAll('[data-muse-reauth]')) {
     // A throw is said where the person is looking, not lost (round 1, as Gemini's round 19).
     btn.addEventListener('click', (ev) => { acctMuseSignInAgain(ev).catch(() => acctAddPickSay('Kosmos could not open Meta\'s sign-in just now. Try again.')); });
+  }
+  /* #9796: Check now on the Gemini subscription row. One real request (POST /api/antigravity/check, which remembers
+     a yes); the repaint then draws what the board says. An answer that could not confirm it says so on the button
+     and changes nothing: it is not a signed-out verdict (the check never guesses one). */
+  for (const btn of box.querySelectorAll('[data-agy-check]')) {
+    btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true; btn.textContent = 'Checking… up to a minute';
+      let r = null;
+      try { r = await (await fetch('/api/antigravity/check', { method: 'POST' })).json(); } catch { r = null; }
+      if (r && r.signedIn === true) { paintAccounts(); return; }
+      btn.textContent = 'Could not confirm';
+      btn.title = (r && r.because ? frCap(r.because) + '. ' : '') + 'Try again, or press Sign in again.';
+      setTimeout(() => { if (btn.isConnected) { btn.disabled = false; btn.textContent = 'Check now'; } }, 6000);
+    });
   }
   for (const btn of box.querySelectorAll('[data-agy-forget]')) {
     /* Two presses, like Disconnect: the first arms (danger style, and the name a screen reader
@@ -37394,7 +37430,7 @@ async function worldHideSubmit() {
    row) and shows the reused green check + the account it connected to + a way out.
    closeAcctAdd puts the modal back to its form state on the way out, so the next open
    is clean. */
-function acctShowSuccess(accountLabel, goldBox) {
+function acctShowSuccess(accountLabel, goldBox, make) {
   /* kosmos#1656: only paint success while the modal is actually open. The Claude path
      is poll-driven (acctFlowWatch), so a sign-in that completes AFTER the person has
      dismissed the modal must not mutate a hidden modal's state, which would strand a
@@ -37430,7 +37466,22 @@ function acctShowSuccess(accountLabel, goldBox) {
   /* Name the dialog by its "Success!" heading, not the form title we just hid, so a
      screen reader entering the dialog on success does not hear "Add a provider". */
   document.getElementById('acct-add-dialog').setAttribute('aria-labelledby', 'acct-success-t');
-  document.getElementById('acct-success-close').focus();
+  /* #9796 (Josh, 12-03: the connected card's only button was Close, which read as a dead end): a success that has a
+     next step offers it as the primary button, and the other button then reads Done. make: { label, go }. */
+  const makeBtn = document.getElementById('acct-success-make');
+  const closeBtn = document.getElementById('acct-success-close');
+  const go = make && typeof make.go === 'function' && make.label ? make.go : null;
+  /* Set on every success, so one provider's next step never stays on the button for the next provider. */
+  makeBtn.hidden = !go; makeBtn.textContent = go ? make.label : ''; makeBtn.onclick = go;
+  closeBtn.textContent = go ? 'Done' : 'Close';
+  (go ? makeBtn : closeBtn).focus();
+}
+/* #9796: from a provider's success card straight to a new agent on it. The create form opens on the provider last
+   chosen (readCreatePrefs), so that choice is recorded first; the form still checks it can be used before applying it. */
+function acctMakeAgentOn(provider) {
+  try { localStorage.setItem(CREATE_PREF_KEYS.provider, provider); } catch { /* blocked storage: the form opens on its default */ }
+  closeAcctAdd();
+  openCreate();
 }
 let ACCT_ADD_RETURN_FOCUS = null;
 /* #3939 slice 3c-2 (review round 1): each open and close of Add a provider is a new visit, so an answer
@@ -39150,12 +39201,23 @@ const FR_KEYED = { google: { pre: 'gemini' }, xai: { pre: 'grok' } };
    step is: check agy (installed? signed in?), and either say it is ready, show Google's installer, or
    open agy once in Terminal for the sign-in and offer Check again. Nothing is typed into agy. */
 let FR_AGY_READY = false;   // Gemini on a Google subscription confirmed signed in on this computer
+/* #9796 (Josh, on the mini, after signing in through Kosmos+): FR_AGY_READY is set only by the page that ran the
+   sign-in, so every other page, and the same one after a reload, told him to go and sign in. The board's own account
+   list says it too (its Gemini subscription row), and that is true on every page. */
+function agySignedInNow() {
+  if (FR_AGY_READY) return true;
+  const lists = [typeof CREATE_ACCOUNTS !== 'undefined' ? CREATE_ACCOUNTS : null, typeof ACCOUNTS !== 'undefined' ? ACCOUNTS : null];
+  return lists.some((l) => Array.isArray(l) && l.some((x) => x && x.authMode === 'antigravity' && x.connection && x.connection.state === 'connected'));
+}
 /* #3568: Windows signs in without a Terminal (the driver's win* steps). */
 const agyOnWindows = () => typeof onWindows === 'function' && onWindows();
 const frCap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 /* #3874: one driver, two places. `pre` is the id prefix of the step it paints (first run's Gemini
    row, or Settings' Add a provider); `onReady` is what that place does once agy is signed in. Each
    call makes its own state, so a check in one never writes into the other. */
+/* #9796 (Josh, 12-03: "Checking Antigravity on this computer..." sat with only Stop and Close): what the check is, how
+   long it can take (agystatus allows agy 30 s, then 40 s), and that nothing is needed from the person meanwhile. */
+const AGY_CONFIRMING_WORDS = 'Confirming the sign-in: Kosmos is asking Antigravity one short question. This can take up to a minute, and there is nothing to do until it answers.';
 function agySubDriver(pre, onReady) { return {
   busy: false,
   gen: 0,          // bumped when the row closes: an answer for a closed row writes nothing (review round 1)
@@ -39261,8 +39323,8 @@ function agySubDriver(pre, onReady) { return {
       } else if (state === 'checking' || state === 'setup') {
         this.rows(false, false);
         // "checking" is also Kosmos asking Antigravity whether it is signed in (round 9): the code only after one was sent.
-        this.say(state === 'checking' ? (st.step === 'code-sent' ? 'Checking the code with Google…' : 'Checking with Antigravity…')
-          : "Finishing Antigravity's setup…", '', false);
+        this.say(state === 'checking' ? (st.step === 'code-sent' ? 'Checking the code with Google…' : AGY_CONFIRMING_WORDS)
+          : "Finishing Antigravity's setup…", '', false, false, true);
       } else if (state === 'stuck' && st.shown && st.showFailed) {
         // The window did not open: say so and offer it again (round 10).
         this.rows(false, true);
@@ -39417,10 +39479,12 @@ function agySubDriver(pre, onReady) { return {
     this.say(frCap((r && r.error) || 'We could not pass that code just now') + '.', '', false);
   },
   el(part) { return document.getElementById(pre + part); },
-  say(text, button, about, done) {
+  say(text, button, about, done, busy) {
     /* Only when the words change: this runs every second while a sign-in is followed, and the line is
        a live region, so rewriting the same words made a screen reader read them again each second. */
     const code = this.el('code'); if (code) { if (code.textContent !== text) code.textContent = text; code.hidden = !text; }
+    /* #9796: a step Kosmos is working through (nothing for the person to press) shows it is moving. */
+    const spin = this.el('spin'); if (spin) spin.hidden = !busy;
     // Stop is there for the whole step, like Grok's, except once it is ready (review round 2).
     const stop = this.el('cancel-row'); if (stop) stop.hidden = !!done;
     const go = this.el('go');
@@ -39498,7 +39562,7 @@ function agySubDriver(pre, onReady) { return {
         this.say('Antigravity is installed. Now sign in with your Google account.', 'Sign in with Google', false);
         return;
       }
-      this.say('Checking Antigravity on this computer…', '', false);
+      this.say(AGY_CONFIRMING_WORDS, '', false, false, true);
       const r = await this.post('/api/antigravity/check');
       if (!live()) return;
       if (r && typeof r.installed === 'boolean') {
@@ -39580,7 +39644,8 @@ const ACCT_AGY_SUB = agySubDriver('acct-gemini-sub-', async () => {
   /* #3998 (Josh, 11:34: "This success message is different than the way we're displaying all of our
      other success messages"): the same gold connected box GPT and Grok end on. */
   acctShowSuccess('your Google subscription', frCheckRow({ state: 'ok', title: 'Gemini is connected',
-    detail: 'Signed in with your Google subscription, through Antigravity on this computer.' }));
+    detail: 'Signed in with your Google subscription, through Antigravity on this computer. Antigravity answered a real request, so it is working.' }),
+    { label: 'Make a Gemini agent', go: () => acctMakeAgentOn('antigravity') });
 }).wire();
 const KEYED_SUB_START = { google: () => FR_AGY_SUB.start(), xai: () => FR_GROK_SUB.start() };
 /* #3568 (Windows): the code box's Continue and Enter are wired once, in the driver's wire() (sendCode hands a
@@ -67092,7 +67157,7 @@ function applyCreateProviderUI() {
     if (modelRow) modelRow.hidden = true;
     if (why) {
       why.textContent = (pv === 'alibaba' ? 'The Qwen account names the model.' : pv === 'deepseek' ? 'The DeepSeek account names the model.' : pv === 'glm' ? 'The Z.ai GLM account names the model.' : pv === 'minimax' ? 'The MiniMax account names the model.' : switchKeyedWord(pv) + ' picks its own model.')   // #5977
-        + (pv === 'antigravity' && !FR_AGY_READY
+        + (pv === 'antigravity' && !agySignedInNow()
           ? ' If Antigravity is not signed in yet, sign in first: in Settings, AI Models, choose Add a provider, then Google Gemini.' : '');
       why.hidden = false;
     }
@@ -67559,7 +67624,7 @@ function tcPaintModel(pv, ac) {
   if (vendorPicksModel(pv)) {
     row.hidden = true;
     show('<option value="" selected></option>', true, (pv === 'alibaba' ? 'The Qwen account names the model.' : pv === 'deepseek' ? 'The DeepSeek account names the model.' : pv === 'glm' ? 'The Z.ai GLM account names the model.' : pv === 'minimax' ? 'The MiniMax account names the model.' : switchKeyedWord(pv) + ' picks its own model.')   // #5977
-      + (pv === 'antigravity' && !FR_AGY_READY   // the single create's own hint, word for word
+      + (pv === 'antigravity' && !agySignedInNow()   // the single create's own hint, word for word
         ? ' If Antigravity is not signed in yet, sign in first: in Settings, AI Models, choose Add a provider, then Google Gemini.' : ''), false);
     return;
   }
