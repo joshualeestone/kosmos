@@ -795,3 +795,24 @@ test('kosmos#9771 review 3: on a Mac, a candidate whose .git links to another co
   assert.match(projectfind.textOf('moon', r, { platform: 'darwin' }), /its git repository is on another computer/);
   assert.ok(Object.keys(c).every((k) => !['git', 'refuse', 'readLater'].includes(k)), 'internal fields leaked into the answer: ' + Object.keys(c));
 });
+
+test('kosmos#9771 review 4: on a Mac, a worktree whose main config links to another computer is refused before the privacy check', { skip: process.platform === 'win32' && 'a link needs admin on Windows' }, async (t) => {
+  const root = scratch('wtnet');
+  const d = path.join(root, 'wt');
+  const main = path.join(root, 'main');
+  fs.mkdirSync(path.join(main, 'worktrees', 'wt'), { recursive: true });
+  fs.symlinkSync('/net/host/c', path.join(main, 'config'));
+  write(path.join(main, 'worktrees', 'wt', 'commondir'), '../..\n');
+  write(path.join(d, '.git'), `gitdir: ${path.join(main, 'worktrees', 'wt')}\n`);
+  const asked = [];
+  for (const fn of ['lstatSync', 'statSync', 'realpathSync', 'readdirSync', 'readlinkSync', 'existsSync']) {
+    const real = fs[fn];
+    t.mock.method(fs, fn, function (...a) { asked.push(String(a[0])); return real.apply(this, a); });
+  }
+  const prot = [path.join(root, 'Documents')];
+  const g = projectfolder.gitOf(d, { refuse: (p) => projectfind.leadsProtected(p, prot) });
+  assert.deepEqual(asked.filter((a) => /^\/net(\/|$)/.test(a)), [], 'a path on another computer was touched');
+  assert.equal(g.notRead, true, 'CONTROL: the remote was not read');
+  assert.ok(asked.includes(path.join(main, 'worktrees', 'wt', 'commondir')), 'CONTROL: the commondir was reached');
+  assert.match(projectfolder.describe({ git: { remote: null, repo: null, notRead: true, offMachine: true }, packageManagers: [], agentSetup: [] }), /git, on another computer/);
+});

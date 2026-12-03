@@ -456,4 +456,4 @@ function createNote(r) {
   return lines.map((l) => l.replace(/["\\]/g, "'").replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, ' ')).join('\n');
 }
 
-module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, placeOf, detectForCreate, createNote };
+module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, leadsProtected, placeOf, detectForCreate, createNote };
