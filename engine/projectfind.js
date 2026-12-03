@@ -231,12 +231,14 @@ async function find(name, opts) {
       if (extra && !had.kosmosProject) had.kosmosProject = extra;
       return;
     }
-    let detected = null, missing = false;
+    let detected = null, missing = false, offMachine = false;
     if (!place) {
       if (!extra) return;   // a missing folder is worth saying only for a Kosmos project, whose name the person knows
-      missing = true;
+      // placeOf refuses another computer without touching it, so that is said as such, not as gone (review 13).
+      if (projectfolder.offMachine(dir) || projectfolder.leadsOffMachine(dir)) offMachine = true;
+      else missing = true;
     } else if (!notOpened) detected = projectfolder.detect(dir, { refuse });
-    byDir.set(k, { dir, why: [why], match: s, detected, notOpened, missing, kosmosProject: extra || null });
+    byDir.set(k, { dir, why: [why], match: s, detected, notOpened, missing, offMachine, kosmosProject: extra || null });
   }
 
   // 1. Kosmos projects.
@@ -299,8 +301,11 @@ async function find(name, opts) {
     || (remote(b) - remote(a)) || (a.dir.length - b.dir.length) || a.dir.localeCompare(b.dir));
   const cap = o.maxCandidates || LIMITS.MAX_CANDIDATES;
   if (all.length > cap) bounded.count = true;
-  const notLooked = prot.length ? NOT_LOOKED_IN.map((n) => path.join(home, n)).concat(['iCloud Drive', 'other drives']) : [];
-  return { candidates: all.slice(0, cap), lookedIn, notLookedIn: notLooked, bounded, narrow: o.narrow === true };
+  /* Off a Mac nothing asks, but the walk still skips the folders discover skips (Desktop, Documents, Downloads), so
+     they are named as not looked in rather than left silent (review 13). */
+  const notLooked = prot.length ? NOT_LOOKED_IN.map((n) => path.join(home, n)).concat(['iCloud Drive', 'other drives'])
+    : NOT_LOOKED_IN.filter((n) => isScanSkip(n)).map((n) => path.join(home, n));
+  return { candidates: all.slice(0, cap), lookedIn, notLookedIn: notLooked, notLookedWhy: prot.length ? 'mac' : 'skipped', bounded, narrow: o.narrow === true };
 }
 
 /* The real sources, for the route: the store's projects, Claude's config roots and the discovery roots. The sandbox
@@ -319,6 +324,8 @@ async function findOnThisComputer(name, extra) {
     roots = discover.defaultScanRoots().filter((r) => r.maxDepth > 0);
     // Visual Studio's default clone folder on Windows, first, so the walk's limits never cut it off.
     if (process.platform === 'win32') roots.unshift({ dir: path.join(os.homedir(), 'source', 'repos'), maxDepth: 3 });
+    // GitHub Desktop's default clone folder on Windows, inside the Documents the walk skips (review 13).
+    if (process.platform === 'win32') roots.unshift({ dir: path.join(os.homedir(), 'Documents', 'GitHub'), maxDepth: 2 });
   }
   return find(name, { configRoots, roots, ...(extra || {}), projects });
 }
@@ -348,6 +355,7 @@ function textOf(rawName, r, opts) {
   c.forEach((x, i) => {
     lines.push(`  ${i + 1}. ${shown(x.dir)}`);
     if (x.missing) lines.push('     its folder is not on this computer any more.');
+    else if (x.offMachine) lines.push('     its folder is on another computer, so it was not read.');
     else if (x.notOpened) lines.push('     not looked inside: macOS asks the person before anything opens this folder.');
     else if (x.detected && x.detected.git && x.detected.git.notRead) lines.push('     its git repository is in a folder macOS asks about, so its remote was not read.');
     else lines.push('     ' + projectfolder.describe(x.detected));
@@ -364,7 +372,8 @@ function textOf(rawName, r, opts) {
   lines.push('Looked in: ' + shown(((r && r.lookedIn) || []).join(', ')) + '.');
   if (r && r.narrow) lines.push('An agent known only by its own token is shown only the Kosmos projects it is on. Ask the person for the folder\'s path, or run this where the board\'s own token is set up.');
   if (r && r.notLookedIn && r.notLookedIn.length) {
-    lines.push('Not looked in: ' + shown(r.notLookedIn.join(', ')) + ' (macOS asks the person first). If the folder is there, ask the person for its path.');
+    const why = r.notLookedWhy === 'skipped' ? 'Kosmos does not search them' : 'macOS asks the person first';
+    lines.push('Not looked in: ' + shown(r.notLookedIn.join(', ')) + ' (' + why + '). If the folder is there, ask the person for its path.');
   }
   const b = (r && r.bounded) || {};
   if (b.dirs || b.time) lines.push('The search stopped early (it looks at ' + LIMITS.MAX_DIRS + ' folders or ' + (LIMITS.MAX_MS / 1000) + ' s at most), so a folder may have been missed.');
