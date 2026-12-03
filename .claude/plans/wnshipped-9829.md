@@ -34,6 +34,13 @@ and filing pending items by lastProd alone (moved between builds after each prom
   release late, never early). The note says so and says to correct "shipped" by hand.
 - The first stamp: a notes-only item written in the floor release and shipped in it is stamped with the next one
   (late). Nothing in the pool can tell it from one written then and shipped later.
+- The first stamp, the other direction (review 5): a carried note with a since older than the floor is marked
+  "before-stamps" and files under since, even when it first shipped in this release (a held item released now, or a
+  note merged late with an old since). Windows' first stamp can come many releases after the Mac's. The note names
+  every title it marked, so a person can correct one by hand.
+- Matching is by title: a note renamed or removed between its cut and its promote is not stamped; the note names it.
+- `stamp` checks the ref's package.json names the version, but trusts `--after` (only before a platform's first
+  stamp); the note names every title it stamped and marked, so a wrong guess is visible.
 
 ## Done when
 Stamps written by build in a test pool with a fake prod and a real git commit; notesFor files by stamp; the 0.8.43 shape
