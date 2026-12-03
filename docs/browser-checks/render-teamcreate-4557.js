@@ -68,6 +68,7 @@ const srv = require('../../server.js');
 const projects = require('../../engine/projects');
 const teamseed = require('../../engine/teamseed');
 const create = require('../../engine/create');
+const { PHONE, touchOnIfChromium } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const TEAM = {
   key: 'marketing', kind: 'business', rank: 1, label: 'Marketing Team', blurb: 'One line',
@@ -112,7 +113,7 @@ function chk(ok, label, extra) {
           /* 🛑 serviceWorkers: 'block' is load-bearing. The board's service worker answers fetches in webkit
              BEFORE page.route sees them, so without it webkit's creates reached the REAL /api/agents
              (measured: every intercept arm red on webkit, the lead "Not made" by the real server). */
-          const ctx = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: 'block' });
+          const ctx = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: 'block', ...(width <= 640 ? PHONE : {}) });
           const page = await ctx.newPage();
           const errs = [];
           page.on('pageerror', (e) => errs.push(e.message));
@@ -312,10 +313,12 @@ function chk(ok, label, extra) {
           const wide = await page.evaluate(() => { const li = document.querySelector('#tc-list li'); return { box: li.querySelector('.tc-name').getBoundingClientRect().width, another: li.querySelector('.tc-another').getBoundingClientRect().width }; });
           chk(wide.box >= 2 * wide.another, `${E} #8092 at desktop width the name box keeps room beside Another`, JSON.stringify(wide));
           // At phone width, on a row still being named: the box usable, Another inside the row, nothing scrolls sideways.
+          const phoneTouchOff1 = await touchOnIfChromium(page);   // kosmos#9783: a phone is narrow AND touch since #9608
           await page.setViewportSize({ width: 390, height: 900 });
           await page.waitForTimeout(200);
           const phone = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth, rows: [...document.querySelectorAll('#tc-list li')].map((li) => { const r = li.getBoundingClientRect(), a = li.querySelector('.tc-another').getBoundingClientRect(); return { box: li.querySelector('.tc-name').getBoundingClientRect().width, inside: a.right <= r.right + 0.5 && a.left >= r.left - 0.5 && a.width > 0 }; }) }));
           chk(phone.sw <= phone.vw && phone.rows.every((r) => r.box >= 120 && r.inside), `${E} #8092 390 wide, before the start: every name box usable and its Another inside the row`, JSON.stringify(phone));
+          await phoneTouchOff1();
           await page.setViewportSize({ width: 1280, height: 900 });
           await page.waitForTimeout(200);
           await page.focus('#tc-list li[data-slot="lead"] .tc-another');
@@ -331,8 +334,10 @@ function chk(ok, label, extra) {
           const all = await rows(page);
           if (process.env.KOSMOS_8092_SHOTS && engineName === 'chromium') {   // optional, for the design review
             await page.locator('#cstep-teammake').screenshot({ path: process.env.KOSMOS_8092_SHOTS + '/team-names-desktop.png' });
+            const shotTouchOff = await touchOnIfChromium(page);   // kosmos#9783: the phone shot is a phone (touch)
             await page.setViewportSize({ width: 390, height: 900 });
             await page.locator('#cstep-teammake').screenshot({ path: process.env.KOSMOS_8092_SHOTS + '/team-names-phone.png' });
+            await shotTouchOff();
             await page.setViewportSize({ width: 1280, height: 900 });
           }
           const names = all.map((r) => r.name);
@@ -844,6 +849,7 @@ function chk(ok, label, extra) {
           chk(pf.team && pf.panel && pf.row === 'Said hello (picture not set)' && pf.marked === 0 && /2 pictures were not set: see their rows\./.test(pf.note) && pf.go,
             `${E} #4936 all hellos placed but two pictures failed: the step stays, the row and the note say so (counted), and Go to your team is offered`, JSON.stringify(pf));
           /* Review 10: on a phone the longer hello states fit: nothing scrolls sideways and the status stays inside its row. */
+          const phoneTouchOff2 = await touchOnIfChromium(page);   // kosmos#9783: a phone is narrow AND touch since #9608
           await page.setViewportSize({ width: 390, height: 844 });
           await page.waitForTimeout(200);
           const narrow = await page.evaluate(() => { const li = document.querySelector('#tc-list li[data-slot="lead"]'); const st = li.querySelector('.tc-state'); const seat = li.querySelector('.tc-seat');
@@ -853,6 +859,7 @@ function chk(ok, label, extra) {
               seatText: seat.scrollWidth <= seat.clientWidth + 1, state: st.textContent }; });
           chk(narrow.fits && narrow.inside && narrow.apart && narrow.seatText && narrow.state === 'Said hello (picture not set)',
             `${E} #4936 at phone width the lead's long hello state and its "leads the team" seat do not overlap, and nothing scrolls sideways`, JSON.stringify(narrow));
+          await phoneTouchOff2();
           await page.setViewportSize({ width: 1280, height: 900 });
           await page.click('#tc-hello');
           await settle(page, () => TC === null && document.querySelectorAll('.just-made').length >= 3);

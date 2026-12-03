@@ -40,6 +40,7 @@ const srv = require('../../server.js');
 const projects = require('../../engine/projects');
 const federation = require('../../engine/federation');
 const remote = require('../../engine/remote');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 remote.kosmosPlus = () => true;   // the own-code route needs Kosmos Plus; the page gate is stubbed the same way below
 remote.address = () => 'study.kosmos.test';   // kosmos#4699: a code names the computer that made it, so the route needs this one's address
 remote.COORDINATOR = () => 'https://login.kosmos.test';   // the account's computers are trusted only under the coordinator's domain
@@ -67,7 +68,7 @@ function chk(ok, label, extra) {
           const E = `[${engineName} ${live ? 'live' : 'not live'} ${width}]`;
           const a = projects.create({ name: 'Four Computers ' + engineName + width + live });
           const b = projects.create({ name: 'Another ' + engineName + width + live });
-          const ctx = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: 'block' });
+          const ctx = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: 'block', ...(width <= 640 ? PHONE : {}) });
           const page = await ctx.newPage();
           const errs = [];
           page.on('pageerror', (e) => errs.push(e.message));

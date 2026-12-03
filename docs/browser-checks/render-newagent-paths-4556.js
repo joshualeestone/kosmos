@@ -44,6 +44,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const nodePath = require('node:path');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 let chromium;
 try { ({ chromium } = require('playwright')); }
@@ -132,7 +133,7 @@ const visible = (page, sel) => page.evaluate((s) => { const e = document.querySe
     for (const [label, width] of [['desktop', 1280], ['phone', 390]]) {
       const t = '[' + theme + ' ' + label + ']';
       SEEDED = null;
-      const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const page = await ctx.newPage();
       page.on('pageerror', (e) => problems.push(t + ' pageerror: ' + e.message));
       await page.goto(base + '?tab=agents', { waitUntil: 'networkidle' });

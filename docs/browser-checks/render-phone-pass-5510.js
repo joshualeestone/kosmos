@@ -117,6 +117,7 @@ const lines = (pg) => pg.evaluate(() => {
     ok(await pg.evaluate(() => getComputedStyle(document.getElementById('pj-emoji-btn')).display !== 'none'),
       `${engine} 1280 CONTROL: the emoji button shows on a desktop`);
     ok(await pg.evaluate(() => document.getElementById('pj-post').placeholder) === LONG_HINT, `${engine} 1280 CONTROL: the room hint keeps the @name tip`);
+    // NARROW_MOUSE (kosmos#9783): no touch on purpose, the mouse contrast: only touch hides the emoji button.
     await pg.setViewportSize({ width: 360, height: 800 });
     await pg.waitForTimeout(150);
     ok(await pg.evaluate(() => document.getElementById('pj-post').placeholder) === SHORT_HINT, `${engine} P: narrowing the window shortens the hint`);

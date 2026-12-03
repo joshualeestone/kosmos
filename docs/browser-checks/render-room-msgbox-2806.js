@@ -1928,6 +1928,7 @@ function tapProbe4663(skip) {
       chk(deskPageErrors.length === 0, '[desktop] no script errors on the page', deskPageErrors.join(' | '));
       await deskPage.close();
     }
+    // NARROW_MOUSE (kosmos#9783): no touch on purpose, the mouse contrast to the touch arms (hover reactions).
     const hoverPage = await browser.newPage({ viewport: { width: 375, height: 800 }, colorScheme: 'light' });
     const hoverPageErrors = watchErrors(hoverPage);
     try {

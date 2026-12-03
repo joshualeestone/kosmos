@@ -22,6 +22,7 @@
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-dm-emoji-3744.js [shotsDir]
  */
 const path = require('node:path');
+const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 let chromium;
 try { ({ chromium } = require('playwright')); }
 catch { console.log('render-dm-emoji-3744: playwright not on NODE_PATH - SKIPPED, not passed.'); process.exit(0); }
@@ -362,6 +363,7 @@ const FX = {
       await page.waitForTimeout(100);
 
       // A phone: no smiley in the DM (its own keyboard has emoji), so the words keep the width.
+      const phoneTouchOff = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForTimeout(150);
       const phone = await page.evaluate(() => {
@@ -369,6 +371,7 @@ const FX = {
         return { shown: b.getBoundingClientRect().width > 0, sayWidth: Math.round(document.getElementById('d-say').getBoundingClientRect().width) };
       });
       chk(!phone.shown, `${t} at phone width the DM has no smiley, so the words keep their room`, JSON.stringify(phone));
+      await phoneTouchOff();
       await page.setViewportSize({ width: 1200, height: 900 });
       await page.waitForTimeout(100);
 

@@ -35,6 +35,7 @@ try { ({ chromium } = require('playwright')); }
 catch { console.log('render-plus-panel-3829: playwright not on NODE_PATH - SKIPPED, not passed.'); process.exit(0); }
 const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
+const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const SHOTS = process.argv[2] || null;
 const fail = [];
@@ -272,9 +273,11 @@ const STATES = {
           const cxWide = await page.evaluate(CX);
           chk(okBlock(cxWide, false), `${t} #5787: the connect block: line art, a white "Scan to connect" code for login.kosmosplus.com beside the App Store and Google Play buttons, greyed, "Coming soon" inside each and clear of the name`, JSON.stringify(cxWide));
           const vp0 = page.viewportSize();
+          const phoneTouchOff = await touchOn(page);   // kosmos#9783: a phone is narrow AND touch since #9608
           await page.setViewportSize({ width: 390, height: vp0.height }); await page.waitForTimeout(300);
           const cxPhone = await page.evaluate(CX);
           chk(okBlock(cxPhone, true), `${t} #5787 at 390 wide: the code above the stores, every ribbon inside its button, no sideways scroll`, JSON.stringify(cxPhone));
+          await phoneTouchOff();
           await page.setViewportSize(vp0); await page.waitForTimeout(300);
           /* A store that goes live: its button becomes a link to the store with no ribbon; the other stays greyed. */
           const live = await page.evaluate(() => { plusStoresPaint({ android: 'https://play.google.com/store/apps/details?id=io.kosmos.app', ios: 'javascript:alert(1)' });

@@ -31,6 +31,7 @@
 
 const { chromium } = require('playwright');
 const path = require('node:path');
+const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const URL = process.env.KOSMOS_URL || 'http://127.0.0.1:17372';
 const OUT = process.argv[2] || '/tmp/leshots';
@@ -264,6 +265,7 @@ const CASES = [
       await shown();
     }
     // Phone width (375): the notice, with its account line, still clears New agent and stays on screen.
+    const phoneTouchOff1 = await touchOn(pg);   // kosmos#9783: a phone is narrow AND touch since #9608
     await pg.setViewportSize({ width: 375, height: 812 });
     await pg.waitForTimeout(400);
     const phone = await pg.evaluate(() => {
@@ -277,6 +279,7 @@ const CASES = [
     chk(phone.rendered && phone.newAgentShown, '5018: CONTROL: at 375 the notice and New agent both render', JSON.stringify(phone));
     chk(phone.newAgentShown && !phone.overlap, '5018: at 375 the notice does not cover New agent', JSON.stringify(phone));
     chk(phone.onScreen, '5018: at 375 the notice stays on screen', JSON.stringify(phone));
+    await phoneTouchOff1();
     await pg.setViewportSize({ width: 1400, height: 800 });
     await pg.waitForTimeout(300);
 
@@ -385,12 +388,14 @@ const CASES = [
 
     // On a phone the stack is capped at the header's width; the same two cards still share both edges (here the abort
     // card, its second line hidden under 720px, is the narrower one and is stretched).
+    const phoneTouchOff2 = await touchOn(pg);   // kosmos#9783: a phone is narrow AND touch since #9608
     await pg.setViewportSize({ width: 375, height: 812 });
     await pg.waitForTimeout(300);
     const phone = await edges();
     chk(lined(phone) && phone.login[0] >= 0 && phone.login[1] <= 375, '5443: at 375 the two cards share both edges and stay on screen', JSON.stringify(phone));
     const phoneCentred = await centredSpare();
     chk(!!phoneCentred && phoneCentred.spare >= 8, '5443: CONTROL: at 375, centred instead, the same two cards are different widths', JSON.stringify(phoneCentred));
+    await phoneTouchOff2();
     await pg.setViewportSize({ width: 1400, height: 800 });
     await pg.waitForTimeout(300);
 
@@ -421,6 +426,7 @@ const CASES = [
     chk(!!left && Math.abs(left.chipMid - left.cardMid) >= 20, '5443: CONTROL: not centred, the chip sits off the column centre', JSON.stringify(left));
     await unCentre.evaluate((el) => el.remove());
     // At 375 the chip may wrap (its phone rule); it stays on screen, centred under the card, its slot its own height.
+    const phoneTouchOff3 = await touchOn(pg);   // kosmos#9783: a phone is narrow AND touch since #9608
     await pg.setViewportSize({ width: 375, height: 812 });
     await pg.waitForTimeout(300);
     const chPhone = await chip();

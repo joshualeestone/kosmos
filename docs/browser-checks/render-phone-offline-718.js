@@ -44,6 +44,7 @@ process.env.AGENT_WORKFORCE_ALLOWED_HOSTS = 'remote.test';   // read when server
 const { chromium } = require('playwright');
 const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const fail = [];
 let pass = 0;
@@ -70,7 +71,7 @@ const TWO_POLLS_MS = 16000;
   const port = server.address().port;
   const browser = await chromium.launch({ headless: process.env.HEADED === '0', args: ['--host-resolver-rules=MAP remote.test 127.0.0.1'] });
   const fresh = async () => {
-    const ctx = await browser.newContext({ viewport: { width: 375, height: 667 } });
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, ...PHONE });
     const page = await ctx.newPage();
     return { ctx, page };
   };

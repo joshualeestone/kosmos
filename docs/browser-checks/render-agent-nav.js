@@ -373,6 +373,7 @@ function chk(ok, label, extra) {
 
       // kosmos#9608 2b: a phone is narrow AND touch. At 420 px with a mouse this page is a narrow desktop window: the rail
       // stays (the nav beside the section) and nothing overflows.
+      // NARROW_MOUSE (kosmos#9783): no touch on purpose, the mouse contrast to the touch arm below it.
       await page.setViewportSize({ width: 420, height: 900 });
       await page.waitForTimeout(300);
       const desk = await page.evaluate(() => {

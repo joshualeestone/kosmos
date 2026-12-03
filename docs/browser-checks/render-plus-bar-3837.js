@@ -174,6 +174,7 @@ const openPlus = async (page) => {
 
     // P9 kosmos#9608 2b: a narrow window with a mouse (Josh's desktop app at about 611 px, over Kosmos+) is a desktop, not
     // a phone: the bar is not the 48 px phone header with its menu. Red with the width-only phone query put back.
+    // NARROW_MOUSE (kosmos#9783): no touch on purpose, P9, the mouse contrast to the touch arm P8.
     const narrow = await browser.newPage({ viewport: { width: 611, height: 800 } });
     try {
       await narrow.goto('http://remote.test:' + port + '/', { waitUntil: 'networkidle' });

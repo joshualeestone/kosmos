@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const REPO = path.resolve(__dirname, '..', '..');
 /* #5325: every folder this check makes is removed when it exits. */
@@ -387,8 +388,10 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
       // out-rank the class and make the line a second blurb).
       const look = await p.evaluate(() => { const k = document.getElementById('create-kept'), bl = document.getElementById('create-blurb'), s = (e) => parseFloat(getComputedStyle(e).fontSize); return { kept: s(k), blurb: s(bl), above: !!(k.compareDocumentPosition(bl) & Node.DOCUMENT_POSITION_FOLLOWING) }; });
       if (SHOTS) {
+        const phoneTouchOff = await touchOn(p);   // kosmos#9783: a phone is narrow AND touch since #9608
         await p.setViewportSize({ width: 390, height: 800 });
         await p.locator('#cstep-name').screenshot({ path: path.join(SHOTS, 'create-kept-phone.png') });
+        await phoneTouchOff();
         await p.setViewportSize({ width: 1280, height: 800 });
         await p.locator('#cstep-name').screenshot({ path: path.join(SHOTS, 'create-kept-light.png') });
         await p.emulateMedia({ colorScheme: 'dark' });

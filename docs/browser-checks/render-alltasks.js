@@ -28,6 +28,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const REPO = path.resolve(__dirname, '..', '..');
 const freePort = () => Number(require('node:child_process').execFileSync(process.execPath,
@@ -334,7 +335,7 @@ const say = (n, cond, note) => {
     say('[consolidated] the door opens Tasks in the display column, scoped', cons.cons && cons.shown && cons.inColumn && / on Alpha Project$/.test(cons.title), JSON.stringify(cons));
 
     /* ---- a phone: the head with its button scrolls nothing sideways ---- */
-    const ph = await b.newPage({ viewport: { width: 390, height: 844 } });
+    const ph = await b.newPage({ viewport: { width: 390, height: 844 }, ...PHONE });
     ph.on('pageerror', (e) => errs.push(String(e)));
     await ph.evaluate(() => 0).catch(() => {});
     await ph.goto(`http://127.0.0.1:${PORT}/?tab=tasks`, { waitUntil: 'networkidle' });

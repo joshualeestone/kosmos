@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { touchOn } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 /**
  * The version "Later" remembered, from either stored shape.
@@ -401,7 +402,8 @@ const RELPORT = freePort();
     if (cleared !== null) die('Check for Update did not clear the Later note: ' + cleared);
 
     // Mobile pass: at 375 the toast must still clear whatever header
-    // controls are visible.
+    // controls are visible. A phone is narrow AND touch since #9608 (kosmos#9783): touch on for this pass only.
+    const mobileTouchOff = await touchOn(p);
     await p.setViewportSize({ width: 375, height: 812 });
     await p.evaluate(() => localStorage.removeItem('kosmos-update-later'));
     served = '9.9.9'; // the offer is back for the mobile pass
@@ -423,6 +425,7 @@ const RELPORT = freePort();
     if (mboxes.toast.x + mboxes.toast.width > edge.vw) die('mobile: the chip runs past the right edge ' + JSON.stringify({ toast: mboxes.toast, edge }));
     if (edge.sw > edge.vw) die('mobile: the page scrolls sideways ' + JSON.stringify(edge));
     await p.screenshot({ path: path.join(OUT, 'update-toast-375.png') });
+    await mobileTouchOff();
 
     // #5140 (day-one): a brand-new user on a phone, past the welcome, with no agents yet. Their first action is New
     // agent, and a floating notice must not sit on it. The pass above dismisses the welcome with Escape, where New
@@ -431,8 +434,13 @@ const RELPORT = freePort();
     await p.evaluate(async () => { await fetch('/api/first-run/complete', { method: 'POST' }).then((r) => r.text()); });
     await p.evaluate(() => localStorage.removeItem('kosmos-update-later'));
     // Renet's review: not only phones. A new user can be on a tablet or a narrow window, so the same measurement runs at
-    // phone, tablet and desktop widths; every width must leave New agent clear and clickable.
-    for (const width of [320, 375, 414, 768, 834, 1024, 1280]) {
+    // phone, tablet and desktop widths; every width must leave New agent clear and clickable. kosmos#9783: the narrow
+    // widths run twice, as a narrow mouse window (NARROW_MOUSE, the review's case) and as a phone (touch), since #9608
+    // made a phone narrow AND touch.
+    for (const [width, touch] of [[320, false], [375, false], [414, false], [768, false], [834, false], [1024, false], [1280, false],
+      [320, true], [375, true], [414, true]]) {
+      const touchOff = touch ? await touchOn(p) : null;
+      const at = width + (touch ? ' with touch' : '');
       await p.setViewportSize({ width, height: 900 });
       // The passes above end in Settings > Updates and a reload keeps that page; a new user lands on the agents board.
       await p.goto(`http://127.0.0.1:${PORT}/?tab=agents`, { waitUntil: 'networkidle' });
@@ -453,11 +461,12 @@ const RELPORT = freePort();
           takesClick: !!(hit && document.getElementById('new-agent').contains(hit)),
           clear: getComputedStyle(document.documentElement).getPropertyValue('--topnotes-clear').trim() };
       });
-      empty.width = width; empty.clearSet = clearSet;
-      if (!empty.emptyBoard || !empty.boardShown || empty.welcomeShown || !empty.newAgent || !empty.chip) die('CONTROL #5140: past the welcome on an empty board at ' + width + ', New agent and the update notice must both render, on the agents board ' + JSON.stringify(empty));
-      if (empty.cover || !empty.takesClick) die('#5140: on an empty board at ' + width + ' the update notice covers New agent, a new user\'s first action ' + JSON.stringify(empty));
-      console.log('PASS  #5140: empty board at ' + width + ', the update notice clears New agent and New agent takes the click ' + JSON.stringify(empty));
-      if (width === 375) await p.screenshot({ path: path.join(OUT, 'update-toast-375-empty.png') });
+      empty.width = width; empty.touch = touch; empty.clearSet = clearSet;
+      if (!empty.emptyBoard || !empty.boardShown || empty.welcomeShown || !empty.newAgent || !empty.chip) die('CONTROL #5140: past the welcome on an empty board at ' + at + ', New agent and the update notice must both render, on the agents board ' + JSON.stringify(empty));
+      if (empty.cover || !empty.takesClick) die('#5140: on an empty board at ' + at + ' the update notice covers New agent, a new user\'s first action ' + JSON.stringify(empty));
+      console.log('PASS  #5140: empty board at ' + at + ', the update notice clears New agent and New agent takes the click ' + JSON.stringify(empty));
+      if (width === 375) await p.screenshot({ path: path.join(OUT, touch ? 'update-toast-375-empty-touch.png' : 'update-toast-375-empty.png') });
+      if (touchOff) await touchOff();
     }
 
     if (errs.length) die('page errors: ' + errs.join(' | '));

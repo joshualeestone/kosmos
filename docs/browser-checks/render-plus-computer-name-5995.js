@@ -54,6 +54,7 @@ const { chromium } = require('playwright');
 const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 const remote = require('../../engine/remote');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const OUT = process.env.SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'pluscname-shots-'));
 const fail = [];
@@ -193,7 +194,7 @@ async function codeStep(page) {
     }
     // The same box at phone width in the light theme: the explanation is a full sentence in a narrow card.
     {
-      const page = await openWizard(browser, BASE, errs, null, { viewport: { width: 390, height: 844 }, colorScheme: 'light' });
+      const page = await openWizard(browser, BASE, errs, null, { viewport: { width: 390, height: 844 }, colorScheme: 'light', ...PHONE });
       await shownName(page);
       const email = await box(page, '#plus-signin-email');
       const name = await box(page, '#plus-si-computer');

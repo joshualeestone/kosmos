@@ -222,6 +222,7 @@ const shown = (page, sel) => page.evaluate((s) => { const el = document.querySel
     // stays one line ending in an ellipsis at any width.
     await page.click('#d-mic');
     await page.evaluate(() => { window.kosmosVoiceEvent({ kind: 'error', reason: 'speech-denied', canOpenSettings: true }); window.kosmosVoiceEvent({ kind: 'stopped' }); });
+    // NARROW_MOUSE (kosmos#9783): no touch on purpose, a narrow Mac app window; phones are the separate P arms.
     await page.setViewportSize({ width: 420, height: 800 });
     const narrow = await page.evaluate(() => {
       const go = document.querySelector('.voice-pill .vp-go');

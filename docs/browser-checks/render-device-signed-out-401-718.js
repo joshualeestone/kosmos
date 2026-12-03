@@ -22,6 +22,7 @@
 'use strict';
 
 const playwright = require('playwright');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const BASE = process.argv[2] || 'http://127.0.0.1:4399';
 const HEADED = process.env.HEADED !== '0';
@@ -46,7 +47,7 @@ const BOARD_NOT_SIGNED_IN = /This board is not signed in/i;
   const browser = await playwright.chromium.launch({ headless: !HEADED });
   // Mobile-sized, since this is the phone state; the logic is the same at any width.
   const fresh = async () => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, ...PHONE });
     return { ctx, page: await ctx.newPage() };
   };
   const stub = async (page, status, json) => {

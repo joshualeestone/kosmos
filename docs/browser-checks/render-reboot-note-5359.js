@@ -30,6 +30,7 @@
 
 const { chromium } = require('playwright');
 const path = require('node:path');
+const { PHONE } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const URL = process.env.KOSMOS_URL || 'http://127.0.0.1:17372';
 const OUT = process.argv[2] || '/tmp/rnshots';
@@ -172,7 +173,7 @@ const CASES = [
   /* Review 7: on a phone the note keeps its line (phones hide every notice's small line except the login notice's and
      this one's). Control: the same page at desktop width shows it too, so a hidden line here is the phone rule. */
   {
-    const pg = await b.newPage({ viewport: { width: 390, height: 844 } });
+    const pg = await b.newPage({ viewport: { width: 390, height: 844 }, ...PHONE });
     await pg.clock.setFixedTime(new Date(NOON));
     await pg.route('**/api/board/restart-note', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ note: noteAt(7 * MIN, 0) }) }).catch(() => {}));
     await pg.goto(URL, { waitUntil: 'networkidle' });
@@ -203,7 +204,7 @@ const CASES = [
     ];
     for (const w of WORDS) {
       for (const width of [1400, 390]) {
-        const pg = await b.newPage({ viewport: { width, height: 844 } });
+        const pg = await b.newPage({ viewport: { width, height: 844 }, ...(width <= 640 ? PHONE : {}) });
         await pg.clock.setFixedTime(new Date(NOON));
         await pg.route('**/api/board/restart-note', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ note: { ...base, checks: w.checks } }) }).catch(() => {}));
         await pg.goto(URL, { waitUntil: 'networkidle' });
@@ -223,7 +224,7 @@ const CASES = [
       ['damaged', { count: 3, dates: ['not a date', '2026-11-20T16:00:00Z', '2026-11-21T16:00:00Z'] }, null],
       ['same-day', { count: 3, dates: ['2026-11-20T15:00:00Z', '2026-11-20T18:00:00Z', '2026-11-21T16:00:00Z'] }, /\(twice on Nov 20, Nov 21\)\. If you did not/]]) {
       for (const width of [1400, 390]) {
-        const pg = await b.newPage({ viewport: { width, height: 844 }, timezoneId: 'UTC', locale: 'en-US' });   // the dates read the same on any host
+        const pg = await b.newPage({ viewport: { width, height: 844 }, ...(width <= 640 ? PHONE : {}), timezoneId: 'UTC', locale: 'en-US' });   // the dates read the same on any host
         await pg.clock.setFixedTime(new Date(NOON));
         await pg.route('**/api/board/restart-note', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ note: { ...base, checks: {}, ...(pattern ? { pattern } : {}) } }) }).catch(() => {}));
         await pg.goto(URL, { waitUntil: 'networkidle' });
