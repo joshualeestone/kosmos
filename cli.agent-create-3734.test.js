@@ -48,7 +48,7 @@ function withStub(answer, fn) {
       res.writeHead(400, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ error: 'there is no folder at that path' }));
     }
-    if (req.method === 'GET' && req.url === '/api/agents/list') {
+    if (req.method === 'GET' && (req.url === '/api/agents/list' || req.url === '/api/agents/list?look=1')) {   // look=1: the list, kosmos#9829
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ agents: [{ name: 'Ada', role: 'Writer', state: 'Idle' }, { name: 'Roo', role: null, state: 'Not running' }], partial: true }));
     }
