@@ -10,7 +10,7 @@ func env(_ k: String) -> String { ProcessInfo.processInfo.environment[k] ?? "" }
 func step(_ s: String) { print("signin-live: " + s) }
 func fail(_ s: String) -> Never { print("FAIL  signin-live: " + s); exit(1) }
 
-let origin = URL(string: env("SIGNIN_LIVE_ORIGIN"))!
+guard let origin = URL(string: env("SIGNIN_LIVE_ORIGIN")), origin.scheme == "https", origin.host != nil else { fail("the server address is not an https address with a host (--origin)") }
 let email = env("SIGNIN_LIVE_EMAIL")
 let codeCmd = env("SIGNIN_LIVE_CODE_CMD"), anchor = env("SIGNIN_LIVE_ANCHOR"), otpFile = env("SIGNIN_LIVE_OTP_FILE")
 
@@ -18,13 +18,22 @@ let config = URLSessionConfiguration.ephemeral
 config.timeoutIntervalForRequest = 15
 config.httpCookieAcceptPolicy = .never
 config.httpShouldSetCookies = false
-let http = URLSession(configuration: config)
+// As the app: no redirect is followed. None of these calls expects one, and following it could carry a code or the
+// session to another host; it would also let this check pass on an answer the app itself refuses.
+final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+let http = URLSession(configuration: config, delegate: RefuseRedirects(), delegateQueue: nil)
 
 func post(_ path: String, _ body: [String: Any]) async -> (Int, Any?) {
     var request = URLRequest(url: origin.appendingPathComponent(path))
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try! JSONSerialization.data(withJSONObject: body)
+    guard let sent = try? JSONSerialization.data(withJSONObject: body) else { fail("the request to \(path) could not be written") }
+    request.httpBody = sent
     guard let (data, response) = try? await http.data(for: request), let answer = response as? HTTPURLResponse else { fail("no answer from \(path)") }
     return (answer.statusCode, try? JSONSerialization.jsonObject(with: data))
 }
@@ -66,8 +75,9 @@ guard (200..<300).contains(s1) else { fail("start answered \(s1): \(SignIn.refus
 if SignIn.companySignInRequired(json: j1) { fail("start says a company sign-in is required for this test account") }
 step("   start answered \(s1); a code is on its way")
 
-let (rc, code) = run(codeCmd, ["code", email, anchor, "180"])
-guard rc == 0, code.count == 6, code.allSatisfy(\.isNumber) else { fail("the emailed code did not arrive within 3 minutes (fetcher exit \(rc))") }
+// Read with the app's own SignIn.code, as a person's typing is.
+let (rc, fetched) = run(codeCmd, ["code", email, anchor, "180"])
+guard rc == 0, let code = SignIn.code(fetched) else { fail("the emailed code did not arrive within 3 minutes (fetcher exit \(rc)); this is the fetcher or the email, not the app") }
 step("2. the emailed code arrived (6 digits, not shown)")
 
 step("3. verify: the code, signed with this run's device key")
@@ -90,15 +100,31 @@ step("   verify answered \(s2): the app reads it as: \(say(answer))")
 var secondAsked = false
 if case .second(let kind, let challenge, _) = answer {
     secondAsked = true
-    guard kind == "totp" || kind == "authenticator" || !otpFile.isEmpty else { fail("the second step is \(kind), which this check cannot answer") }
+    guard kind == "totp" else { fail("the second step is \(kind), which this check cannot answer (it only has an authenticator); not the app's failure") }
     guard let text = try? String(contentsOfFile: otpFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) else { fail("no authenticator file") }
     var secretText = text
-    if text.hasPrefix("otpauth://"), let q = URLComponents(string: text)?.queryItems?.first(where: { $0.name == "secret" })?.value { secretText = q }
+    if text.hasPrefix("otpauth://") {
+        let items = URLComponents(string: text)?.queryItems ?? []
+        func item(_ n: String) -> String? { items.first(where: { $0.name == n })?.value }
+        // Only the standard Kosmos+ kind is computed here; another kind would give a wrong code that reads as the app's.
+        guard (item("algorithm") ?? "SHA1").uppercased() == "SHA1", (item("digits") ?? "6") == "6", (item("period") ?? "30") == "30" else {
+            fail("the authenticator filed for this account is not SHA1, 6 digits, 30 s, which is all this check computes")
+        }
+        secretText = item("secret") ?? ""
+    }
     guard let secret = base32(secretText), !secret.isEmpty else { fail("the authenticator filed for this account is not one this check reads") }
+    // A code sent in the last seconds of its 30 can arrive in the next step and be refused: wait for a fresh one.
+    let left = 30 - Int(Date().timeIntervalSince1970) % 30
+    if left < 5 { try? await Task.sleep(nanoseconds: UInt64(left) * 1_000_000_000 + 500_000_000) }
     step("4. second: the authenticator's code (kind \(kind), not shown)")
     let (s3, j3) = await post(SignIn.secondPath, SignIn.secondBody(challenge: challenge, code: totp(secret, at: Date())))
     answer = SignIn.answer(status: s3, json: j3)
     step("   second answered \(s3): the app reads it as: \(say(answer))")
+    if case .refused = answer {
+        fail("the authenticator's code was refused. A code is good once: one used by another run in the same 30 s is refused, so run this again after a minute before reading it as the app's")
+    }
+} else if !otpFile.isEmpty, case .signedIn = answer {
+    step("   note: this account has an authenticator filed, and the server did not ask for it")
 }
 
 guard case .signedIn(let session) = answer else { fail("the conversation did not end signed in: \(say(answer))") }
@@ -116,11 +142,14 @@ var allowWords = "unknown"
 if case .status(let d, _, let has) = allow { allowWords = "device \(d.rawValue), a computer connected: \(has)" } else if case .ended = allow { allowWords = "ended" }
 step("   the account is the one that signed in; the app reads the Allow as: \(allowWords)")
 
-// Control: the same question with a wrong token must be refused, so the answer above means something.
+// Control: the same question with a token of the same shape that is not the session (its last character changed) must
+// be refused, so the answer above means something.
+let last = session.token.last!
+let wrong = String(session.token.dropLast()) + (last == "A" ? "B" : "A")
 var bad = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))
-bad.setValue("Bearer not-a-session", forHTTPHeaderField: "Authorization")
+bad.setValue("Bearer " + wrong, forHTTPHeaderField: "Authorization")
 guard let (_, r2) = try? await http.data(for: bad), let badGot = r2 as? HTTPURLResponse else { fail("no answer to the control") }
-guard SignIn.allowRead(status: badGot.statusCode, json: nil) == .ended else { fail("control: a wrong token was not refused (status \(badGot.statusCode))") }
-step("   control: a wrong token is refused (\(badGot.statusCode))")
+guard SignIn.allowRead(status: badGot.statusCode, json: nil) == .ended else { fail("control: a token one character off was not refused as the app expects (status \(badGot.statusCode))") }
+step("   control: a token one character off is refused (\(badGot.statusCode))")
 
-print("PASS  signin-live: start, emailed code, verify, the second step\(secondAsked ? "" : " (not asked for)") and a working session, against \(origin.host ?? "?")")
+print("PASS  signin-live: start, emailed code, verify, the second step\(secondAsked ? "" : " (NOT asked for)") and a working session (\(allowWords)), against \(origin.host ?? "?")")

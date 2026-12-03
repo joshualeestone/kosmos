@@ -3,7 +3,8 @@
 # simulator. It compiles ios/Kosmos/SignInLogic.swift (the app's own request bodies and its own reading of each
 # answer) with ios/tools/signin-live/main.swift and walks: start, the emailed code, verify, the authenticator step where
 # the account has one, then one question asked with the session it was given, and the same question with a wrong token
-# (which must be refused). Prints PASS, or FAIL with the step.
+# (which must be refused). Prints PASS, or FAIL with the step, on standard output; a run that ends any other way
+# says so.
 #
 #   ios/tools/signin-live.sh --email <address> --totp <secrets-map target> [--code-cmd <path>] [--origin <https url>]
 #
@@ -23,10 +24,11 @@ here="$(cd "$(dirname "$0")" && pwd)"
 email="" totp_target="" code_cmd="${KOSMOS_SIGNIN_CODE_CMD:-$HOME/.local/bin/kosmos-signin-code}" origin="https://login.kosmosplus.com"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --email) email="${2:-}"; shift 2 ;;
-    --totp) totp_target="${2:-}"; shift 2 ;;
-    --code-cmd) code_cmd="${2:-}"; shift 2 ;;
-    --origin) origin="${2:-}"; shift 2 ;;
+    # A flag given last with no value would make `shift 2` fail and this loop never end.
+    --email|--totp|--code-cmd|--origin)
+      [ $# -ge 2 ] || { echo "signin-live: $1 needs a value" >&2; exit 2; }
+      case "$1" in --email) email="$2" ;; --totp) totp_target="$2" ;; --code-cmd) code_cmd="$2" ;; --origin) origin="$2" ;; esac
+      shift 2 ;;
     -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "signin-live: unknown argument $1" >&2; exit 2 ;;
   esac
@@ -34,16 +36,22 @@ done
 case "$email" in *@*) ;; *) echo "signin-live: --email needs the test account's address" >&2; exit 2 ;; esac
 case "$origin" in https://*) ;; *) echo "signin-live: --origin must be an https address" >&2; exit 2 ;; esac
 [ -n "$totp_target" ] || { echo "signin-live: --totp needs the secrets-map target of the account's authenticator" >&2; exit 2; }
-[ -x "$code_cmd" ] || { echo "FAIL  signin-live: no code fetcher at $code_cmd (--code-cmd)" >&2; exit 1; }
+command -v secrets-map.sh >/dev/null || { echo "FAIL  signin-live: secrets-map.sh is not on PATH"; exit 1; }
+command -v xcrun >/dev/null || { echo "FAIL  signin-live: no xcrun (the Xcode command line tools)"; exit 1; }
+[ -x "$code_cmd" ] || { echo "FAIL  signin-live: no code fetcher at $code_cmd (--code-cmd)"; exit 1; }
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 trap 'exit 143' TERM; trap 'exit 130' INT HUP
 ( umask 077; secrets-map.sh value "$totp_target" > "$work/otp" 2>/dev/null ) && [ -s "$work/otp" ] \
-  || { echo "FAIL  signin-live: no authenticator filed for $totp_target" >&2; exit 1; }
+  || { echo "FAIL  signin-live: no authenticator filed for $totp_target"; exit 1; }
 xcrun swiftc -Onone -o "$work/signin-live" "$here/../Kosmos/SignInLogic.swift" "$here/signin-live/main.swift" > "$work/build.log" 2>&1 \
-  || { echo "FAIL  signin-live: it did not compile; the last lines:" >&2; tail -n 20 "$work/build.log" >&2; exit 1; }
+  || { echo "FAIL  signin-live: it did not compile; the last lines:"; tail -n 20 "$work/build.log"; exit 1; }
 # The place in the inbox is taken BEFORE the code is asked for, so an older code is never read as this run's.
 anchor="$("$code_cmd" anchor 2>/dev/null)"
-[ -n "$anchor" ] || { echo "FAIL  signin-live: the code fetcher gave no place in the inbox ($code_cmd anchor)" >&2; exit 1; }
+[ -n "$anchor" ] || { echo "FAIL  signin-live: the code fetcher gave no place in the inbox ($code_cmd anchor)"; exit 1; }
 SIGNIN_LIVE_ORIGIN="$origin" SIGNIN_LIVE_EMAIL="$email" SIGNIN_LIVE_CODE_CMD="$code_cmd" SIGNIN_LIVE_ANCHOR="$anchor" \
-  SIGNIN_LIVE_OTP_FILE="$work/otp" "$work/signin-live"
+  SIGNIN_LIVE_OTP_FILE="$work/otp" "$work/signin-live" | tee "$work/out"
+rc=${PIPESTATUS[0]}
+# The program prints its own PASS or FAIL; if it ended without either (a crash), say so, so no run ends silent.
+grep -q -E '^(PASS|FAIL)  signin-live:' "$work/out" || echo "FAIL  signin-live: the program ended with $rc and no verdict"
+exit "$rc"
