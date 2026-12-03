@@ -186,6 +186,7 @@ struct ChatList: UIViewRepresentable {
                     .environment(\.openMessageActions, open)
                     .environment(\.shownMessageActions, env.shownMessageActions)
                     .environment(\.paneWidth, env.paneWidth)   // kosmos#9002: a bubble's width is its pane's
+                    .environment(\.dynamicTypeSize, env.dynamicTypeSize)   // kosmos#9832: the app's text size, which a hosted cell does not inherit
             }
             .margins(.horizontal, 16).margins(.vertical, 0)
             .minSize(height: 0)   // a list cell's default 44 pt would add room under a day line or the working line

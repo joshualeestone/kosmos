@@ -41,6 +41,7 @@ struct KosmosApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(pushManager: appDelegate.pushManager)
+                .modifier(AppTextSize())   // kosmos#9832: the app's own text size, on top of the phone's
                 #if DEBUG
                 .onAppear { DuoSample.apply() }   // kosmos#9002
                 .overlay(alignment: .top) { DuoSampleFoldControl() }
