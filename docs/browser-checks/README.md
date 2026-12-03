@@ -930,6 +930,15 @@ lists the checks that still do).
 waits until it has closed. One look after load is a race on a slow machine; `tools.browser-checks-firstrun-9519.test.js`
 refuses a new one.
 
+### `lib-phone.js` is a library, not a check
+
+kosmos#9783: what a check must pass to open a PHONE. Since #9608 the board's phone is narrow AND touch, so a page
+opened at a phone width with a mouse is a narrow desktop window. `PHONE` (`{ hasTouch: true }`, no `isMobile`, which
+widens `innerWidth` on Chromium and blinds sideways-scroll checks) goes in every page or context that means a phone.
+`phoneAt(page, size)` resizes a shared Chromium page first, then turns touch on and proves the phone query matches;
+its `off()` turns touch off before the caller resizes back. `phoneAtIfChromium` leaves other engines a narrow mouse
+window. The markers `NARROW_MOUSE` and `WIDTH_ONLY` say why an arm at a phone width opens without touch.
+
 ### `lib-firstrun-steps.js` is a library, not a check
 
 The other non-browser `.js` in here. The first-run wizard numbers its steps (`fr-pane-N`,
