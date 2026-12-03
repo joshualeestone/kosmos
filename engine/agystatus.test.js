@@ -242,3 +242,30 @@ test('kosmos#9796 review 2: a check that cannot confirm after a yes takes the gr
     assert.equal(agystatus.connectionFor(stepped).badge, 'signed_in_unverified', 'a clock step back kept the row green after a failed check');
   } finally { agystatus.setLastFileForTests(null); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('#9809 review 4: a check already running when the sign-in is forgotten does not put it back, and answers "could not confirm"', async () => {
+  await withFakeAgy(async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agystatus-9809-')), 'last.json');
+    agystatus.setLastFileForTests(() => file);
+    let answer = null;
+    agystatus.setRunnerForTests((bin, done) => { answer = done; });
+    try {
+      const before = agystatus.check();            // started while the earlier account is signed in
+      await new Promise((r) => setImmediate(r));
+      assert.equal(typeof answer, 'function', 'CONTROL: the check is in flight');
+      agystatus.forget();                           // Use a different account signs agy out
+      const joined = agystatus.check();            // asked AFTER the sign-out, but it joins the same run
+      answer(null, 'ok');                           // the earlier account's yes
+      const [a, b] = await Promise.all([before, joined]);
+      assert.equal(a.signedIn, null, 'the earlier account\'s yes was passed on after the sign-in was forgotten');
+      assert.equal(b.signedIn, null, 'a caller that joined the old run got the earlier account\'s yes');
+      assert.equal(agystatus.lastKnown(), null, 'the forgotten sign-in came back');
+      // CONTROL: a check started after the forget is remembered as ever.
+      const after = agystatus.check();
+      await new Promise((r) => setImmediate(r));
+      answer(null, 'ok');
+      assert.equal((await after).signedIn, true);
+      assert.equal(agystatus.lastKnown().signedIn, true, 'CONTROL: a fresh yes is remembered');
+    } finally { agystatus.setLastFileForTests(null); agystatus.resetForTests(); }
+  });
+});

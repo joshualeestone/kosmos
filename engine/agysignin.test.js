@@ -1682,7 +1682,7 @@ test('#9809 review 2: a sign-out key that certainly did not go is sent again; on
     assert.deepEqual(st.sent, ['C-u', '-l -- /logout', 'Enter'], 'an Enter that never went was not pressed again');
     assert.equal(forgot, 1);
   } finally { s.resetForTests(); }
-  // An Enter that MAY have gone (a timeout) is not pressed twice, and the earlier sign-in is not kept.
+  // An Enter that MAY have gone (a timeout) is not pressed twice; the sign-in is kept until agy is seen signed out.
   const st2 = scripted(s, PICK);
   forgot = 0; let timeouts = 0;
   s.setForTests({ forgetSignIn: () => { forgot += 1; },
@@ -1703,6 +1703,79 @@ test('#9809 review 2: a sign-out key that certainly did not go is sent again; on
     s.tickForTests(); await settle();
     assert.equal(forgot, 1, 'agy was seen signed out and Kosmos still held the earlier sign-in');
   } finally { s.resetForTests(); }
+});
+
+test('#9809 review 4: an address cut short on the ready line is not another account', async () => {
+  const s = require('./agysignin');
+  const LONG = PROMPT('').replace('earlier@example.com', 'earlier.longname@example.com');
+  for (const cut of ['earlier.longname@exam…', 'earlier.longname@example.co', 'earlier.longname@example', 'EARLIER.longname@example.com']) {
+    const st = scripted(s, LONG);
+    st.answer = { signedIn: true };
+    let forgot = 0;
+    s.setForTests({ forgetSignIn: () => { forgot += 1; }, openFile: (file, done) => done(null) });
+    try {
+      const { id } = s.start({ switchAccount: true });
+      await s.show(id);
+      s.tickForTests(); await settle();
+      st.screen = LONG.replace('earlier.longname@example.com', cut);   // the narrower window redraws the line
+      s.tickForTests(); s.tickForTests(); s.tickForTests(); await settle();
+      assert.equal(st.checks, 0, cut + ': read as another account, and the account being left was asked about');
+      assert.notEqual(s.status().state, 'done', cut);
+      assert.equal(forgot, 0, cut);
+    } finally { s.resetForTests(); }
+  }
+});
+
+test('#9809 review 4: after a sign-out, a trust step from before it does not let a passing frame be asked about', async () => {
+  const s = require('./agysignin');
+  const st = scripted(s, '');
+  st.screen = 'Accessing workspace:\n\n' + path.join(st.root, 'agy-signin') + '\n\nDo you trust the contents of this project?\n\n> Yes, I trust this folder\n';
+  st.answer = { signedIn: null };
+  s.setForTests({ forgetSignIn: () => {}, openFile: (file, done) => done(null) });
+  try {
+    const { id } = s.start({ switchAccount: true });
+    s.tickForTests(); await settle();
+    assert.equal(s.status().step, 'trust', 'CONTROL: the trust question was answered');
+    st.screen = PROMPT('');
+    s.tickForTests(); await settle();
+    await s.show(id);
+    st.screen = MENU;   // the person signed out in the window
+    s.tickForTests(); await settle();
+    st.screen = LOADING;   // a frame passing by
+    s.tickForTests(); await settle();
+    assert.equal(st.checks, 0, 'a signed-out agy was asked whether it is signed in (it may open a second Google page)');
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 4: a sign-in that ends done without a signed-out screen says it was already signed in', async () => {
+  const s = require('./agysignin');
+  let st = scripted(s, PROMPT(''));
+  st.answer = { signedIn: true };
+  try {
+    s.start();
+    s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'done');
+    assert.equal(s.status().already, true, 'Sign in again on a signed-in agy did not say Google never asked');
+  } finally { s.resetForTests(); }
+  st = scripted(s, CODE_SCREEN);   // CONTROL: one that went through Google's page does not
+  st.answer = { signedIn: true };
+  try {
+    s.start();
+    s.tickForTests(); await settle();
+    st.screen = PROMPT('');
+    s.tickForTests(); s.tickForTests(); s.tickForTests(); await settle();
+    assert.equal(s.status().state, 'done');
+    assert.equal(s.status().already, undefined);
+  } finally { s.resetForTests(); }
+});
+
+test('#9809 review 4: the page\'s shown-window sentence is keyed on words the engine really says', () => {
+  const s = require('./agysignin');
+  const page = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  const m = /st\.switching && st\.because && \/([^/]+)\/\.test\(st\.because\) \? frCap\(st\.because\)/.exec(page);
+  assert.ok(m, 'the page no longer builds the shown-window sentence from the engine\'s reason');
+  assert.match(s.SIGN_OUT_IN_WINDOW, new RegExp(m[1]), 'the engine\'s reason was reworded and the page fell back to its generic sentence');
+  assert.match(s.SIGN_OUT_IN_WINDOW, /clear its line/, 'Kosmos may already have typed the command there');
 });
 
 test('#9809: the suggestion pattern is the measured line and nothing looser', () => {

@@ -110,6 +110,19 @@ tool cannot start under the full profile. The fleet's own sign-in was read by th
   (its words are also the button's title and the button's own name changes); `/api/accounts` reads agy's log
   folder on each call (a directory listing and at most five small reads).
 
+## Added in review 4
+
+- **An address cut short on agy's ready line is not another account.** A narrower shown window can redraw the line
+  with the address shortened; that read as a new sign-in and could finish the switch as the account being left.
+  Two addresses are different accounts only when both are whole and neither is the start of the other.
+- A trust step left from before the sign-out is cleared, so a signed-out agy is not asked whether it is signed in.
+- **A check already running when the sign-in is forgotten does not put it back** (Check now pressed, then Use a
+  different account): its yes is "could not confirm" to every caller and is not remembered.
+- The shown-window words say to clear the line before typing the command (Kosmos may have typed it already).
+- **Sign in again on a signed-in agy** now ends on the "already signed in, Google did not ask" box too.
+- Left (nits): during a switch the step can read "Opening Google's sign-in" for a second between two signing-out
+  lines; a switch stopped before the sign-out leaves first run thinking Gemini is not ready until the next check.
+
 ## Tests
 
 - `engine/agyaccount-9809.test.js`, `engine/agyusage-6176.test.js` (keychain arm), `engine/agysignin.test.js`
