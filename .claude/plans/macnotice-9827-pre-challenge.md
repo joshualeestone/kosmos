@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: macnotice-9827
-diff_hash: 1f7647acdee8ec7fddbf102dcadd7d1877c50b52fc690965be66f5975f6d09cd
+diff_hash: 19f49ab589907280570f43993e7a141c5110aaf16adaf26a840707423e2198a5
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T22:06:44Z
-iterations: 9
+timestamp: 2026-12-03T23:03:17Z
+iterations: 13
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 9 (iteration 1 the baseline validation; reviewers 2 opus-default, 3 sonnet, 4 opus, 5 sonnet, 6 opus, 7 sonnet, 8 opus, 9 sonnet). Converged at iteration 9: nits only.
+**Iterations:** 13 (iteration 1 the baseline validation; reviewers 2 opus-default, 3 sonnet, 4 opus, 5 sonnet, 6 opus, 7 sonnet, 8 opus, 9 sonnet, 10 opus, 11 sonnet, 12 opus, 13 sonnet). First converged at 9; reopened after CI found the "this Mac" copy rule (a repo test the loop had not run), converged again at iteration 13: nits only.
 **Converged:** Yes
-**Total findings:** 4 BLOCKERs, 21 WARNINGs, 0 CONVENTIONs, about 24 NITs
-**Fixed:** every BLOCKER and 13 WARNINGs | **Deferred:** 7 WARNINGs, each with its reason in the plan | **Not an issue:** 1 | **Asked (awaiting user):** 0
+**Total findings:** 5 BLOCKERs, 29 WARNINGs, 0 CONVENTIONs, about 33 NITs
+**Fixed:** every BLOCKER and 16 WARNINGs | **Deferred:** 12 WARNINGs, each with its reason in the plan | **Not an issue:** 1 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -99,4 +99,39 @@ converged: true
 - [NIT] Comments: provisional authorization, the bundle note's scope, the net-count limit beside the code. Not changed (nits).
 - No BLOCKER, WARNING or CONVENTION: converged.
 
-**Validation:** yarn test:pre-pr green on the final commit (see the frontmatter); the bundle selftest "notice: all good (31 rows)"; compiler warnings identical to main's.
+#### Reopened: CI on 2a87afc6ef (counted as a BLOCKER)
+- [BLOCKER] engine/machine.test.js: the page said "this Mac" four times (the copy rule is "this computer"). FIXED in 76d185af91.
+
+#### Iteration 10
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0
+- [WARNING] paintTalk zeroed the open agent's count while the notice record kept 1, so a window left on that agent noticed only the first message. FIXED: the record clears with it; test with a control.
+- [WARNING] Full-pace polling for every macOS 14+ install while notices are on. DEFERRED: "accepted until measured" in the plan.
+- [WARNING] Connect mode needs the far computer on this release. DEFERRED: known limit and must-measure row in the plan.
+- [NIT] "this Mac's" in a comment; deprecated activate; the badge cache. First FIXED, others not changed.
+
+#### Iteration 11
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1 (iteration 10's clear made a stale poll a rise)
+- [WARNING] A poll read before the server's clear re-notices one message. DEFERRED: known limit in the plan (the identifier replaces the first notice).
+- Validation then found web.dm-badge-2863's 2600-character window broken by iteration 10's lines. FIXED: one line (d3276009c4).
+
+#### Iteration 12
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0
+- [WARNING] An older poll answering late reset counts and noticed twice. FIXED: only the newest answer tells the app; test.
+- [WARNING] An agent missing from one poll lost its count, so its return was never noticed. FIXED: carried forward; test with a control (fails without the fix).
+- [WARNING] Polling cost (same as iteration 10). DEFERRED, as above.
+- [WARNING] Delivered notices are not removed when read. DEFERRED: slice 2 follow-up in the plan.
+- [NIT] The plan's `open` description. FIXED. Others not changed.
+
+#### Iteration 13
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs (each already stated in the plan)
+**Self-generated:** 0
+**Converged:** no new actionable findings.
+
+**Validation:** yarn test:pre-pr green on bd2beaa681 (17:02 CST); before that (see the frontmatter); the bundle selftest "notice: all good (31 rows)"; compiler warnings identical to main's.
