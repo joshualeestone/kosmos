@@ -2858,9 +2858,8 @@ async function devicesList() {
 }
 /* kosmos#9731: whether Remove everywhere can be offered: the tunnel's last snapshot says this Kosmos+ takes it
    (`removes_everywhere: true`, written only by a tunnel that has the verb). No freshness window, unlike `paused`: the
-   ability does not come and go between polls, and an older tunnel under a newer snapshot is refused in words. That holds when the tunnel
-   refuses the flag the way clap does (exit 2, unexpected argument); any other refusal reaches the person as the
-   tunnel's own error. */
+   ability does not come and go between polls, and an older tunnel under a newer snapshot is refused in words when it refuses the flag the way
+   clap does (exit 2, unexpected argument). Any other refusal reaches the person as the tunnel's own error. */
 function removesEverywhere() {
   let raw;
   try { raw = JSON.parse(fs.readFileSync(pendingFile(), 'utf8')); } catch { return false; }
@@ -3001,7 +3000,10 @@ async function deviceDeny(id) {
     A connector from before kosmos#4803 refuses the flag before doing anything (clap: "unexpected
     argument '--coordinator'", exit 2, measured on that build), so it is asked again without it: the
     removal here works as it always did, and the answer has neither `signed_out` nor `local_cutoff`, which the
-    page (removedWords) says as how an older connector works. */
+    page (removedWords) says as how an older connector works.
+    kosmos#9731: with { everywhere: true } it also passes --everywhere (Kosmos+ takes the device off every computer of
+    the account). Refused before the tunnel is asked unless the snapshot says removes_everywhere; a tunnel that refuses
+    --everywhere or --coordinator is refused in words, never retried as a Remove here only. */
 async function deviceRemove(id, { everywhere = false } = {}) {
   { const b = busy(); if (b) return b; }
   const bad = checkId(id); if (bad) return bad;
