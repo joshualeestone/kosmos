@@ -10,7 +10,8 @@
  * middle of the header (measured on 0.8.43 at 520px: button x 454 to 498, list x 196 to 324).
  *
  * This opens the menu (by clicking #burger, as a person does) at narrow widths, light and dark, and asserts:
- *   - the list's right edge is within EDGE_PX of the button's right edge;
+ *   - the list's right edge is within EDGE_PX of the button's right edge, and within 1px of the header's right edge
+ *     (where the fix anchors it; the button itself overhangs the header by 2px below 40rem, .burger's margin: -2px);
  *   - its top is below the button's bottom, and no more than GAP_PX below it;
  *   - it lies wholly inside the window.
  *
@@ -56,7 +57,7 @@ async function openAndMeasure(page) {
   return page.evaluate(() => {
     const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, r: r.right, t: r.top, b: r.bottom } : null; };
     const burger = document.getElementById('burger');
-    return { burger: rect(burger), list: rect(document.getElementById('tabs')), expanded: burger && burger.getAttribute('aria-expanded'), vw: innerWidth };
+    return { burger: rect(burger), list: rect(document.getElementById('tabs')), header: rect(document.querySelector('.apphead header')), expanded: burger && burger.getAttribute('aria-expanded'), vw: innerWidth };
   });
 }
 
@@ -67,6 +68,7 @@ function judge(m) {
   const edge = Math.round((m.list.r - m.burger.r) * 10) / 10;
   const gap = Math.round((m.list.t - m.burger.b) * 10) / 10;
   if (Math.abs(edge) > EDGE_PX) wrong.push(`the list's right edge is ${edge}px from the button's (allowed ${EDGE_PX}): list x ${Math.round(m.list.l)} to ${Math.round(m.list.r)}, button x ${Math.round(m.burger.l)} to ${Math.round(m.burger.r)}`);
+  if (m.header && Math.abs(m.list.r - m.header.r) > 1) wrong.push(`the list's right edge is ${Math.round((m.list.r - m.header.r) * 10) / 10}px from the header's right edge (allowed 1)`);
   if (gap < 0 || gap > GAP_PX) wrong.push(`the list's top is ${gap}px below the button's bottom (allowed 0 to ${GAP_PX})`);
   if (m.list.l < 0 || m.list.r > m.vw) wrong.push(`the list runs out of the window (x ${Math.round(m.list.l)} to ${Math.round(m.list.r)}, window ${m.vw})`);
   return wrong;

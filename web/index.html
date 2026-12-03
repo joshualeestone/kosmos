@@ -1910,7 +1910,8 @@ html.kremote .pnav-level:focus-visible { outline-color: var(--k-ink-2); }   /* k
      (where the button ends). The wide rule `header > .tabs { justify-self: center }` still applies here, and on an
      absolutely positioned grid child it beats left/right: the list shrank to its words and sat in the middle of
      the bar. `end` keeps the same shrink-to-fit width and moves it under the button. `left: auto` is the fallback for
-     an engine that ignores justify-self here; it does not fix the bug on its own. */
+     an engine that ignores justify-self here: measured with justify-self forced to normal, it alone keeps the list at
+     the right (x 391 to 496 at 520px, Chromium and WebKit), where the old left: 0 stretched it across the bar. */
   .apphead .tabs {
     position: absolute; top: 100%; left: auto; right: 0; z-index: 5; justify-self: end;
     flex-direction: column; align-items: stretch; justify-content: flex-start;
