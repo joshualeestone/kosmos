@@ -141,7 +141,7 @@ test('kosmos#9817: with no saved conversation there is nothing Meta refused, so 
   fs.rmSync(nodePath.join(DIR, '.kosmos'), { recursive: true, force: true });
   const r = await post('mira', { newConversation: true });
   assert.equal(r.code, 400);
-  assert.match(r.j.because, /Meta has not refused/);
+  assert.match(r.j.because, /has no record that Meta refused/);
   assert.deepEqual(acted, []);
 });
 
@@ -157,7 +157,7 @@ test('kosmos#9817 review 3: a conversation Meta has not refused is never set asi
   musefront.forgetRefused(DIR);
   const r = await post('mira', { newConversation: true });
   assert.equal(r.code, 400);
-  assert.match(r.j.because, /Meta has not refused .* current conversation.* Nothing was changed\./);
+  assert.match(r.j.because, /has no record that Meta refused .* current conversation.* Nothing was changed\./);
   assert.deepEqual(acted, [], 'the restart ran');
   assert.equal(saved(), first, 'a working conversation was set aside');
   // The same after a new conversation has begun: the record kept for the old one does not count for the new one.
@@ -170,4 +170,16 @@ test('kosmos#9817 review 3: a conversation Meta has not refused is never set asi
   const again = await post('mira', { newConversation: true });
   assert.equal(again.code, 400, 'the second press set the NEW conversation aside');
   assert.equal(saved(), second);
+});
+
+test('kosmos#9817 review 4: set aside already, the restart did not take: a second press restarts, with nothing left to set aside', async () => {
+  after = { outcome: removal.OUTCOME.PARTIAL, steps: [], because: 'its window would not close' };
+  const one = await post('mira', { newConversation: true });
+  assert.equal(one.j.newConversation, true, JSON.stringify(one.j));
+  assert.equal(fs.existsSync(musefront.sessionFile(DIR)), false, 'CONTROL: the conversation is aside and no new one has begun');
+  after = null; acted = [];
+  const two = await post('mira', { newConversation: true });
+  assert.equal(two.code, 200, 'the button the person is still shown no longer works: ' + JSON.stringify(two.j));
+  assert.deepEqual(acted, ['mira']);
+  assert.equal(two.j.keptAs, null);
 });

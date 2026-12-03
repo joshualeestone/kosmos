@@ -171,30 +171,44 @@ const SEALED_REFUSED = /(?:\bAPI\s+error\s+\d{3}\s*:\s*)?`?\breasoning[\s._]+enc
 const REQUEST_ID = /\brequest[ _-]?id\b["']?\s*[:=]\s*["']?([A-Za-z0-9][A-Za-z0-9_-]{5,63})(?![A-Za-z0-9_-])/i;
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;   // colour and cursor codes, which a terminal tool writes inside a sentence
 /* Meta's words for the LAST line of `text` that carries the refusal, with the request id when that line names one;
-   null when none does. Review 3: colour codes are taken out first, and a sentence a tool wrapped over two lines is
-   found in the text read as one line. A retry notice counts too (unlike the quota's): a 400 is an answer, and this is
-   only read for a turn that did not complete. */
-function sealedLine(text) {
-  const clean = String(text || '').replace(ANSI, '');
+   null when none does. Colour codes are taken out first, and a sentence a tool wrapped over two lines is found in the
+   two ADJACENT lines read as one (review 4: never the whole text flattened, which stitched unrelated lines and took
+   a request id from anywhere).
+   `fromStderr` (review 4, undoing my round-3 widening): stderr is not the run's own verdict. It can hold a retry that
+   recovered, an echoed prompt or a debug line, so there a retry notice does not count and the sentence must come with
+   Meta's status in front ("API error 400: ..."), the one form the report shows. */
+const STATUS_PREFIX = /^\s*API\s+error\s+\d{3}\s*:/i;
+function sealedLine(text, fromStderr = false) {
+  const lines = String(text || '').replace(ANSI, '').split('\n').map((l) => l.trim());
+  const counts = (line) => {
+    if (fromStderr && RETRYING.test(line)) return false;
+    const m = SEALED_REFUSED.exec(line);
+    return !!m && (!fromStderr || STATUS_PREFIX.test(m[0]));
+  };
   let found = null;
-  for (const raw of clean.split('\n')) {
-    const line = raw.trim();
-    if (SEALED_REFUSED.test(line)) found = line;
-  }
+  for (const line of lines) if (counts(line)) found = line;
   if (found === null) {
-    const flat = clean.replace(/\s+/g, ' ');
-    if (!SEALED_REFUSED.test(flat)) return null;
-    found = flat;
+    for (let i = 0; i + 1 < lines.length; i++) {
+      if (!lines[i] || !lines[i + 1]) continue;
+      if (fromStderr && (RETRYING.test(lines[i]) || RETRYING.test(lines[i + 1]))) continue;
+      const pair = lines[i] + ' ' + lines[i + 1];
+      if (counts(pair)) found = pair;
+    }
   }
+  if (found === null) return null;
   const words = SEALED_REFUSED.exec(found)[0].replace(/[\s`]+/g, ' ').trim();
   const id = REQUEST_ID.exec(found);
   return id ? words + ' (request ' + id[1] + ')' : words;
 }
-/* The run's own failure words first, then stderr. Review 3: unlike the quota, stderr is read whatever the run's own
-   words were. Their detail is often only "API error 400" or "Bad Request", and this sentence on Muse Code's own error
-   stream means one thing. Never the rest of the run's output: a tool's error or the model's words can quote it. */
+/* Read from the same places, in the same order, as quotaRefusal: the run's own failure words, else stderr; and stderr
+   also when those words are only a status. Review 4: "API error 400" and "Bad Request" name no other cause, so they
+   count as generic here; a run that names another cause (a context length, a panic) is never overridden by stderr. */
+const STATUS_ONLY_LINE = /^(?:API\s+error\s+\d{3}|(?:\d{3}\s+)?Bad\s+Request|HTTP\s+\d{3})[.:]?$/i;
+const STATUS_ONLY = (said) => said.split('\n').every((l) => GENERIC_CODE.test(l.trim()) || STATUS_ONLY_LINE.test(l.trim()));
 function sealedRefusal(stderr, stdout) {
-  return sealedLine(failureWords(stdout)) || sealedLine(stderr);
+  const said = failureWords(stdout);
+  if (!said) return sealedLine(stderr, true);
+  return sealedLine(said) || (STATUS_ONLY(said) ? sealedLine(stderr, true) : null);
 }
 const sealedBecause = (words) => SEALED_HEAD + '. Meta said: ' + words;
 /* Why a turn that did not complete failed, when Meta's refusal says so: { because, refused } or null. `refused` is the

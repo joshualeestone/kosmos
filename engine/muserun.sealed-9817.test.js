@@ -54,9 +54,17 @@ test('kosmos#9817: sealedRefusal reads the run\'s own failure words first, then 
   assert.equal(run.sealedRefusal('', failed), META);
   // Review 3: the run's own words are often only a status ("API error 400", "Bad Request"), with Meta's sentence on
   // stderr, so stderr is read whatever they were.
-  for (const words of ['API error 400', 'Bad Request', 'panic: index out of range']) {
+  for (const words of ['API error 400', 'Bad Request', '400 Bad Request', 'provider_error']) {
     assert.equal(run.sealedRefusal(META, ev(9, 'run.terminal.completed', { terminal: 'failed', error: words })), META, words);
   }
+  // Review 4: a run that names another cause is never overridden by stderr (a retry that recovered, an echo, a log line).
+  for (const words of ['panic: index out of range', 'context_length_exceeded: the prompt is too long']) {
+    assert.equal(run.sealedRefusal(META, ev(9, 'run.terminal.completed', { terminal: 'failed', error: words })), null, words);
+  }
+  // On stderr a retry notice does not count, and the sentence must come with Meta's status in front of it.
+  assert.equal(run.sealedRefusal('warn: ' + META + '; retrying without saved reasoning', ''), null);
+  assert.equal(run.sealedRefusal('error: turn failed for prompt "why does reasoning encrypted_content was not issued to this caller happen"', ''), null);
+  assert.equal(run.sealedRefusal('ERROR ' + META, ''), META, 'CONTROL: the plain line on stderr is read');
   assert.equal(run.sealedRefusal('some other trouble', ev(9, 'run.terminal.completed', { terminal: 'failed', error: 'Bad Request' })), null, 'CONTROL: stderr without the sentence');
   const generic = ev(9, 'run.failed', { error: 'provider_error' });
   assert.equal(run.sealedRefusal(META, generic), META, 'a generic code names no cause, so stderr is read');
@@ -107,8 +115,12 @@ test('kosmos#9817 review 3: the shapes Meta\'s sentence may arrive in, and what 
   assert.equal(run.sealedLine('\x1b[31mAPI error 400:\x1b[0m reasoning \x1b[1mencrypted_content\x1b[0m was not issued to this caller'), META);
   // Wrapped over two lines.
   assert.equal(run.sealedLine('API error 400: reasoning encrypted_content was not\n  issued to this caller'), META);
-  // Inside a retry notice: a 400 is an answer.
+  // In the run's own failure words a retry notice still counts (the run gave up); on stderr it does not.
   assert.equal(run.sealedLine('retrying (2/3): ' + META + '\ngiving up'), META);
+  assert.equal(run.sealedLine('retrying (2/3): ' + META + '\ngiving up', true), null);
+  // Review 4: only two ADJACENT lines are read as one, and the request id comes from those lines alone.
+  assert.equal(run.sealedLine('debug request_id: aaaaaa111111 GET /models ok\nmore\nAPI error 400: reasoning\n  encrypted_content was not issued to this caller'), META);
+  assert.equal(run.sealedLine('API error 400: reasoning\n  encrypted_content was not issued to this caller request_id=bbbbbb222222'), META + ' (request bbbbbb222222)');
   // CONTROLS: near misses stay unrecognised, and nothing but the sentence and an id is quoted.
   assert.equal(run.sealedLine('reasoning summary was not issued to this caller'), null);
   assert.equal(run.sealedLine('encrypted_content was not issued to this caller'), null);
