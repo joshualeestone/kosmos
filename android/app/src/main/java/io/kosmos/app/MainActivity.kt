@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,7 +123,7 @@ fun BoardApp(pushTap: PushTap? = null) {
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
     var skipNative by remember { mutableStateOf(false) }
-    var signedOutThrough by remember { mutableStateOf(0) }
+    var signedOutThrough by rememberSaveable { mutableStateOf(0) } // kept across recreation, as the tap itself is
     if (token == null) SideEffect { pushTap?.let { if (it.seq > signedOutThrough) signedOutThrough = it.seq } }
 
     if (token == null && !skipNative) {
@@ -135,8 +136,8 @@ fun BoardApp(pushTap: PushTap? = null) {
             onWeb = { skipNative = true },
         )
     } else {
-        // kosmos#8046 native push: register at sign-in and at each launch with a session (a token can change between
-        // launches). The notification ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
+        // kosmos#8046 native push: register whenever the board is shown with a session (sign-in, each launch, and
+        // again on recreation; the route takes a repeat as the same row). The notification ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
         LaunchedEffect(token) { token?.let { FirebasePush.start(context, it) } }
         BoardHost(session = token, pushTap = PushTap.forBoard(pushTap, token != null, signedOutThrough))
     }

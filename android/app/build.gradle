@@ -60,6 +60,14 @@ android {
         buildConfigField "String", "FIREBASE_API_KEY", javaString(firebaseSettings.apiKey.toString())
         buildConfigField "String", "FIREBASE_PROJECT_ID", javaString(firebaseSettings.projectId.toString())
         buildConfigField "String", "FIREBASE_SENDER_ID", javaString(firebaseSettings.senderId.toString())
+        // The same settings as the resources Firebase's own start-up provider reads (what the google-services plugin
+        // would generate), so the default FirebaseApp exists before any receiver or service in a cold process.
+        if ([firebaseSettings.appId, firebaseSettings.apiKey, firebaseSettings.projectId, firebaseSettings.senderId].every { it }) {
+            resValue "string", "google_app_id", firebaseSettings.appId.toString()
+            resValue "string", "google_api_key", firebaseSettings.apiKey.toString()
+            resValue "string", "project_id", firebaseSettings.projectId.toString()
+            resValue "string", "gcm_defaultSenderId", firebaseSettings.senderId.toString()
+        }
     }
 
     signingConfigs {

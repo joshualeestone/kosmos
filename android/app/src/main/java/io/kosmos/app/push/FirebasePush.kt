@@ -58,7 +58,9 @@ object FirebasePush {
         val ctx = context.applicationContext
         runCatching {
             FirebaseMessaging.getInstance().isAutoInitEnabled = true
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { token -> registerAsync(ctx, token, session) }
+            FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token -> registerAsync(ctx, token, session) }
+                .addOnFailureListener { Log.w(TAG, "no FCM token", it) }
         }.onFailure { Log.w(TAG, "could not start FCM", it) }
     }
 
@@ -84,6 +86,6 @@ object FirebasePush {
                     runCatching { FirebaseMessaging.getInstance().deleteToken() }
                 }
             }
-        }
+        }.onFailure { Log.w(TAG, "could not stop FCM", it) }
     }
 }
