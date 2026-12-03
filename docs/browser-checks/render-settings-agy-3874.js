@@ -66,10 +66,11 @@ async function openPage(browser, offered) {
       }
       if (/\/api\/antigravity(\?|$)/.test(u)) {
         if (window.__agyHold) await window.__agyHold;   // a slow availability read, released by the check
-        return enc({ enabled: true, supported: isOffered, installed: false });
+        return enc({ enabled: true, supported: isOffered, installed: window.__agyInstalled === true });
       }
+      if (/\/api\/runners(\?|$)/.test(u) && window.__runnersHold) await window.__runnersHold;
       if (/\/api\/runners(\?|$)/.test(u)) return enc({ runners: { gemini: { present: false, downloadBytes: 20772697, job: null }, grok: { present: true } } });
-      if (/\/api\/accounts(\?|$)/.test(u)) return enc({ accounts: [] });
+      if (/\/api\/accounts(\?|$)/.test(u)) return enc({ accounts: window.__accounts || [] });
       return enc({});
     };
   }, offered);
@@ -236,6 +237,34 @@ const view = () => ({
   }
 
   // CONTROL: not offered (not a Mac, or switched off): no choice, today's path.
+  /* PROBE (kosmos#9809, never merged): Sign in again on the Gemini row, on the code released as 0.8.43, on a computer
+     where Antigravity is INSTALLED. Arm 1: the dialog's runner read at this stub's usual speed. Arm 2: it answers
+     600 ms after the press. CONTROL arm 0: Antigravity NOT installed (the shape the shipped check has always used). */
+  for (const arm of ['not-installed', 'installed', 'installed-late']) {
+    const g = await openPage(browser, true);
+    const r = await g.q(async (arm) => {
+      window.__agyInstalled = arm !== 'not-installed';
+      window.__accounts = [{ provider: 'antigravity', providerName: 'Gemini', dir: null, authMode: 'antigravity', email: 'someone@example.com', connection: { state: 'connected', badge: 'signed_in_unverified' } }];
+      window.__signin = [{ state: 'starting' }];
+      frClose(); showTab('settings'); settingsOpen('accounts');
+      await paintAccounts();
+      await new Promise((ok) => setTimeout(ok, 300));
+      const btn = document.querySelector('[data-agy-row] [data-agy-reauth]');
+      if (!btn) return { found: false, rows: document.querySelectorAll('[data-agy-row]').length };
+      let release = () => {}; if (arm === 'installed-late') window.__runnersHold = new Promise((ok) => { release = ok; });
+      btn.click();
+      await new Promise((ok) => setTimeout(ok, 600));
+      const drawn = (id) => { const el = document.getElementById(id); const b = el.getBoundingClientRect(); return !el.hidden && b.width > 0 && b.height > 0; };
+      const before = { posts: window.__posts.slice(), text: document.getElementById('acct-gemini-sub-code').textContent, words: drawn('acct-gemini-sub-code') };
+      release();
+      await new Promise((ok) => setTimeout(ok, 2500));
+      return { found: true, before, posts: window.__posts.slice(), step: drawn('acct-gemini-sub-step'), words: drawn('acct-gemini-sub-code'),
+        pick: drawn('acct-gemini-pick'), text: document.getElementById('acct-gemini-sub-code').textContent };
+    }, arm);
+    chk(r.found && r.posts.join() === 'signin' && r.step && r.words && !r.pick,
+      'PROBE 0.8.43 Sign in again (' + arm + '): the sign-in starts once, is not stopped, and its step is on screen', JSON.stringify(r));
+    await g.page.close();
+  }
   const n = await openPage(browser, false);
   await n.q(() => { frClose(); openAcctAdd(); }); await n.q(settle);
   await n.q(() => acctPick('google')); await n.q(settle);
