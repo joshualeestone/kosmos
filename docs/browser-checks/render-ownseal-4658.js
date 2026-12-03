@@ -65,6 +65,8 @@ const MSG = (page) => page.evaluate(() => (document.querySelector('#pj-fed-own .
     for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       const browser = await engine.launch({ headless: process.env.HEADED === '0' });
       try {
+        // WIDTH_ONLY (kosmos#9783): the 390 arm is a mouse window on purpose; Members under the room is PJ_PHONE_MQ,
+        // (max-width: 30rem) alone, and its no-sideways-scroll read is truthful only without isMobile.
         const arms = [[false, 1280, 'tabs'], [true, 1280, 'tabs'], [true, 390, 'tabs'], [true, 1280, 'consolidated']]
           .concat(engineName === 'chromium' ? [[true, 820, 'tablet']] : []);
         for (const [live, width, view] of arms) {
@@ -73,7 +75,7 @@ const MSG = (page) => page.evaluate(() => (document.querySelector('#pj-fed-own .
           const ownerP = projects.create({ name: 'Owner ' + engineName + width + live + view });
           const quietP = projects.create({ name: 'Quiet ' + engineName + width + live + view });
           const ctx = await browser.newContext(view === 'tablet'
-            ? { viewport: { width, height: 1180 }, hasTouch: true, serviceWorkers: 'block' }   // kosmos#9783: no isMobile, it blinds the `wide` overflow read
+            ? { viewport: { width, height: 1180 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
             : { viewport: { width, height: 1000 }, serviceWorkers: 'block' });
           const page = await ctx.newPage();
           const errs = [];
