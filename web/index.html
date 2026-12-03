@@ -39661,6 +39661,7 @@ function agySubDriver(pre, onReady) { return {
   gen: 0,          // bumped when the row closes: an answer for a closed row writes nothing (review round 1)
   next: 'check',   // what the step's button does next: 'install' Antigravity, 'open' its sign-in, or 'check'
   signing: false,  // #3998: a hidden Antigravity sign-in this step started and has not finished
+  checks: 0,       // #9809: checks asked since the row opened; a yes on the FIRST one means Google never asked the person anything
   signinId: '',    // #3998: which sign-in that is, so this step never stops or types into another tab's
   sendingCode: false,   // #3998: a code is on its way (a second press is ignored)
   codeError: '',   // #3998: why the last pasted code was refused, until the person types again
@@ -39675,7 +39676,7 @@ function agySubDriver(pre, onReady) { return {
     this.leave();
   },
   leave() {
-    this.gen += 1; this.busy = false; this.next = 'check';
+    this.gen += 1; this.busy = false; this.next = 'check'; this.checks = 0;
     { const spin = this.el('spin'); if (spin) spin.hidden = true; }   // #9796: a step that was left shows no progress
     /* A sign-in nobody is watching any more ends, rather than waiting out its half hour. Not one whose
        window the person has open (round 26): closing this dialog must not cut off the Terminal they are
@@ -40002,6 +40003,7 @@ function agySubDriver(pre, onReady) { return {
         return;
       }
       this.say(AGY_FIRST_CHECK_WORDS, '', false, false, true);
+      this.checks += 1;
       const r = await this.post('/api/antigravity/check');
       if (!live()) return;
       if (r && typeof r.installed === 'boolean') {
@@ -40026,7 +40028,9 @@ function agySubDriver(pre, onReady) { return {
       } else if (r.signedIn === true) {
         this.next = 'check';
         this.say('Ready. Gemini runs on your Google subscription on this computer: pick Google Gemini (Google subscription) when you create an agent.', '', false, true);
-        try { Promise.resolve(onReady()).catch(() => {}); } catch { /* round 20: a repaint that fails is not an unhandled rejection */ }
+        /* #9809 (Josh, 12-03: he pressed connect, was never asked for an account, and took that for a failure): a
+           yes on the row's first check means this computer was signed in before he pressed anything. Ready says so. */
+        try { Promise.resolve(onReady({ already: this.checks === 1 })).catch(() => {}); } catch { /* round 20: a repaint that fails is not an unhandled rejection */ }
       } else if (agyOnWindows()) {
         /* #3568: the Windows check costs no prompt and opens nothing, so a not-signed-in answer goes
            straight to Google's page: no screen whose only job is a second press. */
@@ -40076,14 +40080,22 @@ const FR_AGY_SUB = agySubDriver('fr-gemini-sub-', async () => {
 }).wire();
 /* #3874: Settings, Add a provider. Ready records the signed-in fact every screen reads (the create
    hint, the guided setup's Gemini row on its next paint), but paints nothing of first run's. */
-const ACCT_AGY_SUB = agySubDriver('acct-gemini-sub-', async () => {
+/* #9809: what the connected box says. `account` is the Google address the board's row names (agy's own record, read
+   by engine/agyaccount.js), or '' when agy leaves nothing readable. Never a date: none Kosmos can trust. */
+function agyConnectedDetail(account, already) {
+  const tail = ' Antigravity answered Kosmos just now, so it is working.';
+  if (already) return 'This computer was already signed in to Antigravity' + (account ? ' as ' + account : '') + ', so Google did not ask you to sign in.' + tail;
+  return 'Signed in' + (account ? ' as ' + account : ' with your Google subscription') + ', through Antigravity on this computer.' + tail;
+}
+const ACCT_AGY_SUB = agySubDriver('acct-gemini-sub-', async (how) => {
   FR_AGY_READY = true;
   // The new Gemini subscription row appears behind the dialog, as GPT's and Grok's successes do.
   await paintAccounts();
   /* #3998 (Josh, 11:34: "This success message is different than the way we're displaying all of our
      other success messages"): the same gold connected box GPT and Grok end on. */
+  const sub = (Array.isArray(ACCOUNTS) ? ACCOUNTS : []).find((x) => x && x.authMode === 'antigravity');
   acctShowSuccess('your Google subscription', frCheckRow({ state: 'ok', title: 'Gemini is connected',
-    detail: 'Signed in with your Google subscription, through Antigravity on this computer. Antigravity answered Kosmos just now, so it is working.' }),
+    detail: agyConnectedDetail((sub && sub.email) || '', !!(how && how.already)) }),
     { label: 'Make a Gemini agent', go: () => acctMakeAgentOn('antigravity') });
 }).wire();
 const KEYED_SUB_START = { google: () => FR_AGY_SUB.start(), xai: () => FR_GROK_SUB.start() };
