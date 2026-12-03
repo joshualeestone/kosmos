@@ -523,6 +523,7 @@ const SITE_COUNTS = {
   'render-room-archive-7365.js': [2, 1],
   'render-room-block-8631.js': [2, 0],
   'render-room-busy-scope-2882.js': [1, 1],
+  'render-room-reach-9837.js': [1, 0],
   'render-room-reply-3745.js': [2, 1],
   'render-room-scroll.js': [1, 0],
   'render-room-send-shows-now-6168.js': [1, 1],
