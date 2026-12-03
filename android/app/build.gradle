@@ -54,10 +54,12 @@ android {
         versionCode 5
         versionName "0.2.0"
         // kosmos#8046 native push: empty unless KOSMOS_FIREBASE_CONFIG is set (see firebaseSettings above).
-        buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseSettings.appId}\""
-        buildConfigField "String", "FIREBASE_API_KEY", "\"${firebaseSettings.apiKey}\""
-        buildConfigField "String", "FIREBASE_PROJECT_ID", "\"${firebaseSettings.projectId}\""
-        buildConfigField "String", "FIREBASE_SENDER_ID", "\"${firebaseSettings.senderId}\""
+        // Written as Java string literals, so a quote or backslash in the file cannot break the generated class.
+        def javaString = { String v -> '"' + v.replace('\\', '\\\\').replace('"', '\\"') + '"' }
+        buildConfigField "String", "FIREBASE_APP_ID", javaString(firebaseSettings.appId.toString())
+        buildConfigField "String", "FIREBASE_API_KEY", javaString(firebaseSettings.apiKey.toString())
+        buildConfigField "String", "FIREBASE_PROJECT_ID", javaString(firebaseSettings.projectId.toString())
+        buildConfigField "String", "FIREBASE_SENDER_ID", javaString(firebaseSettings.senderId.toString())
     }
 
     signingConfigs {

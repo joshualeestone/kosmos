@@ -100,4 +100,13 @@ class PushLogicTest {
             assertEquals(want, r.register("kst", token))
         }
     }
+
+    /** kosmos#7222 on iOS: the ask is offered on the Agents screen with agents on it, once, never at sign-in. */
+    @Test fun theNotificationAskIsOfferedOnlyWithAgentsOnScreenAndOnlyOnce() {
+        assertTrue(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = true, dismissed = false))
+        assertFalse(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = false, dismissed = false))
+        assertFalse(PushLogic.offersAsk(granted = false, asked = true, agentsCurrent = true, dismissed = false))
+        assertFalse(PushLogic.offersAsk(granted = false, asked = false, agentsCurrent = true, dismissed = true))
+        assertFalse(PushLogic.offersAsk(granted = true, asked = false, agentsCurrent = true, dismissed = false))
+    }
 }

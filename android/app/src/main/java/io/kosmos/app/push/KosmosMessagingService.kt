@@ -9,6 +9,13 @@ import com.google.firebase.messaging.RemoteMessage
  * into the app. A new token is registered with the session at once.
  */
 class KosmosMessagingService : FirebaseMessagingService() {
+    // The google-services plugin is not used, so no provider makes the default FirebaseApp: a process FCM starts cold
+    // to deliver a message has none until this runs.
+    override fun onCreate() {
+        FirebasePush.ensureApp(this)
+        super.onCreate()
+    }
+
     override fun onNewToken(token: String) {
         FirebasePush.registerAsync(this, token)
     }
@@ -17,7 +24,7 @@ class KosmosMessagingService : FirebaseMessagingService() {
         handle(message.data)
     }
 
-    /** Separate from the Firebase type so the tests can drive it with a plain map. */
+    /** The data message's notice, drawn by the app. False when it has no title or notifications are off. */
     fun handle(data: Map<String, String>): Boolean {
         val notice = PushLogic.notice(data) ?: return false
         return PushNotices.show(this, notice)

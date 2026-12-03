@@ -62,7 +62,27 @@ class PushNoticesTest {
         assertNull(FirebasePush.options("", "", "", ""))
         assertNull(FirebasePush.options("1:2:android:3", "key", "kosmos-play", "")) // partial is off, not half-on
         assertNotNull(FirebasePush.options("1:2:android:3", "key", "kosmos-play", "61555512457"))
-        // The build under test carries no settings (no KOSMOS_FIREBASE_CONFIG), so FCM is never started.
-        assertFalse(FirebasePush.configured())
+        // Configured exactly when the build carries all four settings (KOSMOS_FIREBASE_CONFIG), whichever build this is.
+        val all = listOf(
+            BuildConfig.FIREBASE_APP_ID, BuildConfig.FIREBASE_API_KEY,
+            BuildConfig.FIREBASE_PROJECT_ID, BuildConfig.FIREBASE_SENDER_ID,
+        ).all { it.isNotBlank() }
+        assertEquals(all, FirebasePush.configured())
+    }
+
+    /** MainActivity is exported: what it opens from a start is the tap's page only after the same check, never raw. */
+    @Test fun aStartOpensOnlyACheckedPage() {
+        val host = ctx.getString(R.string.hostName)
+        val domain = host.substringAfter('.')
+        val mac = "studio.$domain"
+        val tapped = PushNotices.tapIntent(ctx, notice.copy(address = mac))
+        assertEquals("https://$mac/?tab=detail&agent=mona", PushNotices.openUrl(tapped, host))
+        val hostile = android.content.Intent(ctx, MainActivity::class.java)
+            .putExtra(PushNotices.EXTRA_ADDRESS, "evil.example.com")
+            .putExtra(PushNotices.EXTRA_SESSION, "mona")
+        assertNull(PushNotices.openUrl(hostile, host))
+        assertNull(PushNotices.openUrl(hostile.putExtra(PushNotices.EXTRA_ADDRESS, host), host)) // the coordinator itself
+        assertNull(PushNotices.openUrl(android.content.Intent(ctx, MainActivity::class.java), host)) // a launcher start
+        assertNull(PushNotices.openUrl(null, host))
     }
 }
