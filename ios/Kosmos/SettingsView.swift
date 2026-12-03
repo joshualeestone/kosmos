@@ -342,7 +342,7 @@ struct SettingsView: View {
     // MARK: The board's own Settings
 
     // kosmos#9833 (Josh 12-03): diagnostic notes show only while this is on. Off by default; only what is shown changes.
-    // kosmos#9833: a setting of this phone, not of the board.
+    // A setting of this phone, not of the board.
     private var diagnostics: some View {
         Section {
             Toggle(Board.diagnosticsSwitchWord, isOn: $showDiagnostics).foregroundColor(Palette.primary)

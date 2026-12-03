@@ -162,7 +162,8 @@ classes="$classes ChatDiagSendUITests:2"
 #   Share instead) (2 checks). Lazy arm only: rooms draw with the lazy list.
 classes="$classes RoomDiagSendUITests:2"
 # kosmos#9833: DiagnosticSwitchUITests, a diagnostic note shows only while "Show diagnostic messages" is on: off shows
-# nothing, and the same launch with it on shows the note under the word Diagnostic (the control).
+# nothing, the same launch with it on shows the note under the word Diagnostic (the control), and a phone that never set
+# it shows none until the switch is turned on in Settings (3 checks).
 classes="$classes DiagnosticSwitchUITests:3"
 skip=""
 arm="lazy"

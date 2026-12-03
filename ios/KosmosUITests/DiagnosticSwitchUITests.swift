@@ -2,7 +2,9 @@ import XCTest
 
 // kosmos#9833 (Josh 12-03 4:34 pm): diagnostic notes show only while "Show diagnostic messages" is on, and it is off unless
 // the person turned it on. The note here is the closed-chat one (kosmos#8055), started by KOSMOS_SAMPLE_CLOSED_NOTE in a
-// Debug build. The stored value is given per launch as an argument, so neither arm leaves anything behind on the simulator.
+// Debug build. Two tests give the stored value per launch as an argument and leave nothing behind. The third turns the real
+// switch and ends with it off; if it fails midway the switch can stay on, which the next launch of it forgets and which
+// no other class looks at.
 final class DiagnosticSwitchUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
@@ -43,6 +45,15 @@ final class DiagnosticSwitchUITests: XCTestCase {
         return sw
     }
 
+    // After the swipes up to the switch, iOS 26 collapses the tab bar to the selected tab alone, so Agents is not in it
+    // (measured 11-08, NewChatListSwitchUITests). Swiping back down brings the full bar back.
+    private func backToAgents(_ app: XCUIApplication) {
+        let agents = app.tabBars.buttons["Agents"]
+        for _ in 0..<6 where !agents.exists { app.swipeDown() }
+        XCTAssertTrue(agents.waitForExistence(timeout: 5), "no Agents tab to go back to")
+        agents.tap()
+    }
+
     private func turn(_ sw: XCUIElement, on: Bool) {
         // The knob is at the row's trailing end; a tap on the row's middle lands on the label and may not flip it.
         if (sw.value as? String == "1") != on { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() }
@@ -62,12 +73,12 @@ final class DiagnosticSwitchUITests: XCTestCase {
         var sw = settingsSwitch(app)
         XCTAssertEqual(sw.value as? String, "0", "the switch is not off on a phone that never set it")
         turn(sw, on: true)
-        app.tabBars.buttons["Agents"].tap()
+        backToAgents(app)
         XCTAssertTrue(note(app).waitForExistence(timeout: 10), "no diagnostic note after the switch was turned on in Settings")
         sw = settingsSwitch(app)
         XCTAssertEqual(sw.value as? String, "1", "the switch did not keep its value")
         turn(sw, on: false)
-        app.tabBars.buttons["Agents"].tap()
+        backToAgents(app)
         assertNoNote(app, "after the switch was turned off again")
     }
 

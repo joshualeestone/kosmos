@@ -108,6 +108,8 @@ struct AgentsView: View {
     private var listPage: some View {
         content
             .safeAreaInset(edge: .bottom) { if showDiagnostics, let closedNote { closedLine(closedNote) } }
+            // Turned off while this tab is alive (iPad's panes): a showing note goes for good, not only from view.
+            .onChange(of: showDiagnostics) { if !$0 { closedNote = nil } }
             .overlay(alignment: .topLeading) {
                 if sampleClosedFired {   // set by the Debug sample hook only
                     Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("sample close")
