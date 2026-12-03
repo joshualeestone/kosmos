@@ -207,13 +207,16 @@ test('#9764 A TASK LINE WITHOUT ARGUMENT EIGHT STILL REACHES THE SANDBOX through
      is the sandbox's, and that anchor names its folder, so the supervisor still never touches the real store. */
   const boot = standInEngine();
   const data = sandbox();
-  fs.writeFileSync(nodePath.join(nodePath.dirname(boot), anchor.DATA_ROOT_NAME), data, 'utf8');
+  const projects = sandbox(); const workers = sandbox();
+  fs.writeFileSync(nodePath.join(nodePath.dirname(boot), anchor.ROOTS_NAME),
+    JSON.stringify({ AGENT_WORKFORCE_DATA: data, AGENT_WORKFORCE_PROJECTS: projects, AGENT_WORKFORCE_WORKERS: workers }), 'utf8');
   const out = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-'],
     { encoding: 'utf8', env: bareLogonEnv() });
   assert.equal(out.status, 0, out.stderr);
   const seen = JSON.parse(out.stdout);
   assert.equal(seen.data, data);
   assert.equal(seen.root, nodePath.join(data, store.APP), 'the supervisor would have used another store');
+  assert.equal(seen.workers, workers, 'review 2: the sandbox\'s workers folder did not ride');
   // Argument eight wins over the file (a re-registered line is the newer fact).
   const other = sandbox();
   const won = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-', '-', other],
@@ -224,12 +227,23 @@ test('#9764 A TASK LINE WITHOUT ARGUMENT EIGHT STILL REACHES THE SANDBOX through
 
 test('#9764 a folder name beside the shim that cannot be read STOPS the agent rather than running it on the real store', () => {
   const boot = standInEngine();
-  fs.mkdirSync(nodePath.join(nodePath.dirname(boot), anchor.DATA_ROOT_NAME));   // a directory: reading it fails, not ENOENT
+  fs.mkdirSync(nodePath.join(nodePath.dirname(boot), anchor.ROOTS_NAME));   // a directory: reading it fails, not ENOENT
   const out = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-'],
     { encoding: 'utf8', env: bareLogonEnv() });
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, /could not be read/);
   assert.equal(out.stdout, '', 'the supervisor loaded');
+});
+
+test('#9764 review 2: folder names beside the shim that are not a full path, or not JSON, STOP the agent', () => {
+  for (const body of ['C:\\x', JSON.stringify({ AGENT_WORKFORCE_WORKERS: 'rel/w' }), JSON.stringify(['/x'])]) {
+    const boot = standInEngine();
+    fs.writeFileSync(nodePath.join(nodePath.dirname(boot), anchor.ROOTS_NAME), body, 'utf8');
+    const out = cp.spawnSync(process.execPath, [boot, 'ava', 'C:\\work\\ava', '-', '-', 'claude', '-'],
+      { encoding: 'utf8', env: bareLogonEnv() });
+    assert.notEqual(out.status, 0, body);
+    assert.equal(out.stdout, '', 'the supervisor loaded on ' + body);
+  }
 });
 
 test('#9764 a relative argument eight STOPS, loudly and non-zero', () => {

@@ -327,7 +327,8 @@ function lineDataRoot(v) {
   if (typeof v !== 'string' || !v || v.includes('"')) return null;
   let at = v.replace(/[\\/]+$/, '');
   if (/^[A-Za-z]:$/.test(at)) at += '\\.';
-  return at && path.win32.isAbsolute(at) && !/^[A-Za-z]:(?![\\/])/.test(at) ? at : null;
+  // A drive and its separator, or a share: a bare `\\data` would resolve against the task's own start drive (review 2).
+  return /^([A-Za-z]:[\\/]|\\\\[^\\])/.test(at) ? at : null;
 }
 function sandboxDataRoot() {
   if (!sandboxGuardForced && (runFn || !schtasksMayRunInThisProcess())) return null;

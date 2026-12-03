@@ -57,26 +57,66 @@ test('#9764 the default grace is long enough for a create to finish', () => {
   assert.equal(win32sessions.pruneMissing(null).ok, false, 'no exists() must refuse, not drop everything');
 });
 
-test('#9764 review 1: existsByFolder counts only a folder that is NOT THERE as gone, and keeps everything when it cannot see', () => {
+test('#9764 existsForPrune: only a removed agent, or one with no profile AND no folder under a visible root, is gone', () => {
   const enoent = () => Object.assign(new Error('no'), { code: 'ENOENT' });
   const dir = { isDirectory: () => true };
-  const folders = { '/w': dir, '/w/ava': dir };
-  const stat = (p) => { if (folders[p]) return folders[p]; throw enoent(); };
-  const exists = win32sessions.existsByFolder({ root: () => '/w', dirFor: (n) => '/w/' + n, isRemoved: (n) => n === 'cut', stat });
-  assert.equal(exists('ava'), true);
-  assert.equal(exists('zz9750a'), false, 'a folder that is not there is gone');
-  folders['/w/cut'] = dir;
+  const there = { '/w': dir, '/w/ava': dir, '/p/con.json': dir, '/w/cut': dir };
+  const statted = [];
+  const stat = (p) => { statted.push(p); if (there[p]) return there[p]; throw enoent(); };
+  const deps = { root: () => '/w', defaultDirFor: (n) => '/w/' + n, profileAt: (n) => '/p/' + n + '.json', isRemoved: (n) => n === 'cut', stat };
+  const exists = win32sessions.existsForPrune(deps);
+  assert.equal(exists('ava'), true, 'a folder of its own');
+  assert.equal(exists('zz9750a'), false, 'no profile and no folder is gone');
   assert.equal(exists('cut'), false, 'a removed agent is gone though its folder is there');
-  // The workers root cannot be seen (an offline drive): every name throws, which pruneMissing keeps.
-  const blind = win32sessions.existsByFolder({ root: () => '/w', dirFor: (n) => '/w/' + n, stat: () => { throw enoent(); } });
+  // Review 2: a connected agent (a profile; its folder recorded elsewhere) exists by its profile, and NO folder of
+  // its is asked about (#7232: a share whose server is down is never touched).
+  statted.length = 0;
+  assert.equal(exists('con'), true);
+  assert.deepEqual(statted, ['/p/con.json']);
+  // The workers root cannot be seen (an offline drive): throws, which pruneMissing keeps.
+  const blind = win32sessions.existsForPrune(Object.assign({}, deps, { stat: () => { throw enoent(); } }));
   assert.throws(() => blind('ava'));
-  // A refused read of the agent's own folder (EACCES) is not "gone".
-  const refused = win32sessions.existsByFolder({ root: () => '/w', dirFor: (n) => '/w/' + n,
-    stat: (p) => { if (p === '/w') return dir; throw Object.assign(new Error('no'), { code: 'EACCES' }); } });
+  // A refused read of the profile is not "no profile".
+  const refused = win32sessions.existsForPrune(Object.assign({}, deps, { stat: (p) => { if (p === '/w') return dir; throw Object.assign(new Error('no'), { code: 'EACCES' }); } }));
   assert.throws(() => refused('ava'));
   // End to end: with the root unseen, an hour-old row of a live agent stays.
   const now = Date.parse('2026-12-02T22:00:00Z');
   seed({ live: { name: 'ava', runner: 'claude', at: at(3 * HOUR, now) } });
   assert.deepEqual(win32sessions.pruneMissing(blind, { now }), { ok: true, removed: 0 });
   assert.deepEqual(Object.keys(win32sessions.read()), ['live']);
+});
+
+test('#9764 review 2: boardExists reads THIS store\'s profiles and workers folder (the board\'s real wiring)', () => {
+  const store = require('./store');
+  const create = require('./create');
+  const prev = process.env.AGENT_WORKFORCE_WORKERS;
+  process.env.AGENT_WORKFORCE_WORKERS = nodePath.join(SANDBOX, 'workers');
+  try {
+    fs.mkdirSync(nodePath.join(create.workersDir(), 'hasdir'), { recursive: true });
+    fs.mkdirSync(nodePath.dirname(store.profilePath('hasprofile')), { recursive: true });
+    fs.writeFileSync(store.profilePath('hasprofile'), '{}');
+    const exists = win32sessions.boardExists();
+    assert.equal(exists('hasdir'), true);
+    assert.equal(exists('hasprofile'), true);
+    assert.equal(exists('zz9750a'), false, 'a sandbox agent this board never made reads as existing');
+    const now = Date.now();
+    seed({
+      a: { name: 'hasdir', runner: 'claude', at: at(3 * HOUR, now) },
+      b: { name: 'hasprofile', runner: 'claude', at: at(3 * HOUR, now) },
+      c: { name: 'zz9750a', runner: 'claude', at: at(3 * HOUR, now) },
+    });
+    assert.deepEqual(win32sessions.pruneMissing(exists, { now }), { ok: true, removed: 1 });
+    assert.deepEqual(Object.keys(win32sessions.read()).sort(), ['a', 'b']);
+  } finally {
+    if (prev === undefined) delete process.env.AGENT_WORKFORCE_WORKERS; else process.env.AGENT_WORKFORCE_WORKERS = prev;
+  }
+});
+
+test('#9764 review 2: a row rewritten between the judgement and the lock is kept', () => {
+  const now = Date.parse('2026-12-02T22:00:00Z');
+  seed({ s1: { name: 'zz9750a', runner: 'claude', at: at(3 * HOUR, now) } });
+  // exists() runs outside the lock; a start that records the same session meanwhile must win.
+  const r = win32sessions.pruneMissing(() => { assert.equal(win32sessions.record('s1', { name: 'zz9750a', runner: 'claude' }).ok, true); return false; }, { now });
+  assert.deepEqual(r, { ok: true, removed: 0 });
+  assert.deepEqual(Object.keys(win32sessions.read()), ['s1']);
 });

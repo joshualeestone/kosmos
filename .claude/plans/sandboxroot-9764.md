@@ -10,14 +10,14 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
 1. **Argument eight** on the task line (win32argv, win32job.taskExec): a sandboxed board's own
    AGENT_WORKFORCE_DATA (preWorldEnv, so a world's root is never taken for it), written only where Task Scheduler
    is reachable (the sandbox guard's predicate) and only when absolute. A real install's line is unchanged.
-2. **A data-root file beside the anchored shim** (win32anchor.ensureAnchored): written when the anchoring board
+2. **A sandbox-roots.json file beside the anchored shim** (DATA, PROJECTS, WORKERS; review 2) (win32anchor.ensureAnchored): written when the anchoring board
    has its own AGENT_WORKFORCE_DATA, removed when it has not. A task line without argument eight (registered
    before it, or by any path that lost it) still reaches the sandbox, because the anchor it runs is the sandbox's.
 3. **The boot shim** sets AGENT_WORKFORCE_DATA from argument eight, else the file, before anything loads and
    before a world is entered. A relative root, or a file that exists but cannot be read, stops the agent
    (exit 3, a sentence) rather than running it on the real store.
 4. **Pruning** (Splinter's addition): win32sessions.pruneMissing drops record rows older than an hour whose agent
-   does not exist (the board's own test, as startingAgent uses it: worker folder present and not removed). The
+   does not exist (boardExists: no profile and no default worker folder under a visible workers root, or removed). The
    board runs it a minute after start and hourly. win32-laststate.json needs no change: win32capture already
    drops a name a good read no longer lists once its state is 10 minutes old (#5949, tested in
    win32capture.hold-5949), so the zz9750a key goes on the next good read that writes.
@@ -32,6 +32,21 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
 - N4 FIXED: a FOLDER named data-root in the product's anchor is removed too.
 - N5, N7 NOT CHANGED: the downgrade and updater-folder early returns leave the file as they leave the pointer and
   shim; a moved sandbox folder keeps naming the old path until its board anchors again.
+
+## Review 2 (opus): 1 BLOCKER, 3 WARNINGs, 1 CONVENTION, 4 NITs
+- B1 FIXED: the prune asked create.workerDir, which stats a connected agent's recorded folder (a share) and falls
+  back to `<workers>\<name>` when it cannot, so a share's hiccup read as "gone". Now win32sessions.existsForPrune:
+  a PROFILE is enough to exist (no folder of a connected agent is ever stat'ed, C1 / #7232); otherwise only ENOENT
+  on the default folder under a visible root, or a removal, is gone.
+- W1 FIXED: exists() ran under the record's lock. Now judged outside it; under the lock only a row still exactly as
+  judged (same name and at) is dropped. Test: a start that re-records the row meanwhile wins.
+- W2 FIXED: the sandbox's PROJECTS and WORKERS folders now ride too: the file beside the shim is
+  sandbox-roots.json with the three roots (LAUNCH is the board's only). Argument eight still carries DATA and wins.
+- W3 FIXED: the wiring is win32sessions.boardExists, tested against a real sandboxed store (a profile, a folder,
+  and a sandbox agent's row dropped); the board logs a prune that dropped rows or failed.
+- N3 FIXED: a drive-less `\data` is refused on the line and in the shim.
+- N1: the test comment now says no production caller passes dataRoot. N2 (two environments, latent, no caller
+  passes s.env) and N4 (a briefly unreadable file stops the agent, as the pointer read already does) NOT CHANGED.
 
 ## Rejected
 - Refusing to register a task from a sandbox: it keeps the real root safe but leaves Windows create untestable

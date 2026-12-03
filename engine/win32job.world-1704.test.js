@@ -84,7 +84,7 @@ test('#9764 a sandboxed board\'s task line carries its data root as argument eig
       inWorld('test', () => {
         assert.deepEqual(args(win32job.taskExec(spec)).slice(6), ['test', 'C:\\sandbox\\data'], 'a named world, then the root');
       });
-      // A re-registration from a task's own line keeps the root it carried, whatever this process has.
+      // An explicit dataRoot wins over this process's (no production caller passes one today; pinned so one would).
       assert.deepEqual(args(win32job.taskExec(Object.assign({}, spec, { dataRoot: 'C:\\other' }))).slice(7), ['C:\\other']);
     });
     // CONTROLS: no sandbox root (the product), and a relative one, write nothing past the world.
@@ -98,7 +98,7 @@ test('#9764 a sandboxed board\'s task line carries its data root as argument eig
     withData('D:\\', () => inWorld(undefined, () => {
       assert.deepEqual(args(win32job.taskExec(spec)).slice(7), ['D:\\.']);
     }));
-    for (const bad of ['C:data', 'C:\\a"b', '\\']) {
+    for (const bad of ['C:data', 'C:\\a"b', '\\', '\\data', '/data']) {
       assert.equal(args(win32job.taskExec(Object.assign({}, spec, { dataRoot: bad }))).length, 6, bad + ' was written');
     }
     withData('relative\\data', () => inWorld(undefined, () => {
