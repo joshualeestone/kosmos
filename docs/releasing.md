@@ -60,9 +60,8 @@ improvement it gained would have died with the session that wrote it.
    with no `"also"` naming it) needs nothing by hand when it is the very next version and this checkout has that build's
    commit: `prod-check` lets it through, and `build` records it (kosmos#9779). When it is further past, when that
    build's commit cannot be read at all, or when its file names the version but today's rules reject it, `build` asks
-   a person and its message says how: on the Mac, `node tools/whats-new-pool.js shown <version> --promoted --none`
-   (or, if it did show, `--from-history --ref=<commit>`); on Windows, by hand (`lastProdWin` and its Windows-only
-   lines), since `shown` moves the Mac record. `icon` is one of `swarm`, `tasks`, `phone`,
+   a person and its message names the way for each case (on Windows always by hand, since `shown` moves the Mac
+   record). Build the pool after each such release, before the next cut: two in a row leave one to record by hand. `icon` is one of `swarm`, `tasks`, `phone`,
    `list`, `chat`, `shield`, `spark`; a title of about 40 characters; one plain
    sentence for the line; no em dashes. A highlight about one platform carries
    `"platforms": ["mac"]` (or `["windows"]`) and shows only there (#5224). A title or

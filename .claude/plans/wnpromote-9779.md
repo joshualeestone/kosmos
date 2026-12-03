@@ -46,3 +46,10 @@ was never pushed it is 'unknown' and still refuses.
 - Under the opt-out, a file naming V whose highlights are all Windows-only shows no Mac window but reads 'something',
   so prod-check stops (3): the safe direction.
 - A Windows version republished from a second build overwrites its manifest; the sync reads only the current one.
+
+## Rejected (review 11)
+- Walking back through every version between the pool and prod (each one's manifest on the site) so a run of
+  opt-out releases records itself. Rejected for now: a version in between may be a staging-only cut whose manifest
+  says nothing about prod, so the walk would guess. Instead every line that used to say "can wait" says to build
+  before the next cut, and a gap refuses with the hand steps. Would change my mind: two opt-out releases in a row
+  in practice.
