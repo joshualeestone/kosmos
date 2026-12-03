@@ -4238,3 +4238,58 @@ test('#8625 CONTROL: unwired (no isBlocked), the same flood spends the minute bu
   const kept = h.recorded.filter((r) => r.projectId === 'proj-blk2');
   assert.strictEqual(kept.some((r) => r.from === 'Bea'), false, 'without the early drop, Bea is cut off by the flood');
 });
+
+// ---- kosmos#9765: an owner's own post right after a remove waits for the new key ----
+
+/** The frames a seat wrote after `from` that open under `keys`, as their texts. */
+const openedTexts = (seat, from, keys, room) => lines(seat).slice(from).map((f) => { try { return fedseal.open(keys, room, f); } catch { return null; } }).filter(Boolean).map((o) => o.m.text);
+
+test('kosmos#9765: an owner\'s post while the remove\'s check is out is held, then goes under the new key only', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
+  const id = 'proj-9765-hold';
+  const { h, seat, room, revoke } = await pinnedRoom(id, 'oh', 2);
+  const k0 = fedseal.roomState(id).keys[0];
+  // Control: with no remove, an owner's post goes at once under the key it has.
+  let from = lines(seat).length;
+  assert.strictEqual(fedseats.post(id, { from: 'Owner', kind: 'person', text: 'before the remove' }), true);
+  assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), ['before the remove'], 'fixture: the owner could not post before the remove');
+  let go;
+  h.gate = new Promise((r) => { go = r; });
+  revoke(0);
+  const removed = fedseats.afterRemove(id);
+  await settle();
+  from = lines(seat).length;
+  assert.strictEqual(fedseats.post(id, { from: 'Owner', kind: 'person', text: 'right after the remove' }), false);
+  await settle();
+  assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), [], 'the owner\'s post went under the key the removed member holds');
+  assert.ok(h.notes.some((n) => /is held on this computer: this shared room's key is changing after the remove/.test(n.text)), JSON.stringify(h.notes));
+  h.gate = null;
+  go();
+  assert.strictEqual(await removed, true, 'the remove\'s check did not rotate the room');
+  await settle();
+  const st = fedseal.roomState(id);
+  assert.strictEqual(st.epoch, 1);
+  assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), [], 'the held post went under the old key');
+  assert.deepStrictEqual(openedTexts(seat, from, { 1: st.keys[1] }, room), ['right after the remove'], 'the held post did not go under the new key once the check was in');
+  // And once checked, the next post goes at once again.
+  from = lines(seat).length;
+  assert.strictEqual(fedseats.post(id, { from: 'Owner', kind: 'person', text: 'later' }), true);
+});
+
+test('kosmos#9765: a remove whose check fails keeps the owner\'s post held, never sent under the old key', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
+  const id = 'proj-9765-fail';
+  const { h, seat, room, revoke } = await pinnedRoom(id, 'of', 2);
+  const k0 = fedseal.roomState(id).keys[0];
+  revoke(0);
+  h.gate = Promise.reject(new Error('Kosmos+ is unreachable'));
+  h.gate.catch(() => {});
+  const removed = fedseats.afterRemove(id);
+  await settle();
+  const from = lines(seat).length;
+  assert.strictEqual(fedseats.post(id, { from: 'Owner', kind: 'person', text: 'while it cannot check' }), false);
+  assert.strictEqual(await removed, false, 'fixture: the check was meant to fail');
+  await settle();
+  assert.strictEqual(fedseal.roomState(id).epoch, 0, 'fixture: the room was not meant to rotate');
+  assert.deepStrictEqual(openedTexts(seat, from, { 0: k0 }, room), [], 'an owner\'s post went under the old key when the check after the remove failed');
+});
