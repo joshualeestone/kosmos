@@ -1986,7 +1986,8 @@ phonenotify.setProjectLevel((pid) => projects.notifyLevel(pid));
 /* kosmos#9773: the iPhone icon's number on every push, counted after the event the way the notice route counts it
    (#9745: one count at a time through noticeCounter, a capture begun after it was asked). buildStatusBody lives in the
    request handler, so the two routes that count (/api/status, /api/phone/notice) hand it here; before the first of
-   those a push goes with no number. It reads nothing of the request. */
+   those a push goes with no number. It reads nothing of the request. eventAt is phonenotify's clock and the deadline
+   Date.now(): the same clock on a board (phonenotify.setClock is a test seam). */
 let statusBuilder = null;
 phonenotify.setBadgeSource((eventAt) => {
   if (!statusBuilder) return null;
