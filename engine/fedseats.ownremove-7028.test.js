@@ -373,3 +373,22 @@ test('kosmos#9765: a remove the screen is told did not happen holds nothing back
   const out = lines(seat).slice(from).map((f) => { try { return fedseal.open({ 0: k0 }, 'room-rm-9765c', f); } catch { return null; } }).filter(Boolean).map((o) => o.m.text);
   assert.deepStrictEqual(out, ['after a failed remove']);
 });
+
+test('kosmos#9765: a remove whose record cannot be read afterwards holds nothing back once it can be read again', async (t) => {
+  const { seat, b } = await ownerWithTwo('rm-9765d', 'room-rm-9765d', { computers: rows('mac-a', 'mac-b') });
+  const k0 = fedseal.roomState('rm-9765d').keys[0];
+  const read = fedseal.roomState;
+  let broken = false;
+  const save = t.mock.method(fedseal, 'setRoomState', () => { broken = true; throw new Error('disk full'); });
+  const load = t.mock.method(fedseal, 'roomState', (id) => { if (broken) throw new Error('unreadable'); return read(id); });
+  const r = await fedseats.ownRemove('rm-9765d', b.pub);
+  assert.strictEqual(r.ok, false, 'fixture: the remove was meant to report it may not have happened');
+  assert.match(r.because, /could not be read/);
+  save.mock.restore();
+  load.mock.restore();
+  assert.ok(Object.prototype.hasOwnProperty.call(fedseal.roomState('rm-9765d').own, b.pub), 'fixture: the computer was meant to stay');
+  const from = lines(seat).length;
+  assert.strictEqual(fedseats.post('rm-9765d', { from: 'Owner', kind: 'person', text: 'once it reads again' }), true, 'a remove that did not happen held every later post');
+  const out = lines(seat).slice(from).map((f) => { try { return fedseal.open({ 0: k0 }, 'room-rm-9765d', f); } catch { return null; } }).filter(Boolean).map((o) => o.m.text);
+  assert.deepStrictEqual(out, ['once it reads again']);
+});

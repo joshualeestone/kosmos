@@ -1148,8 +1148,10 @@ async function ownRemove(projectId, pub) {
   let r;
   try { r = await revokeCheck(projectId, link, undefined, [pub]); } catch { r = undefined; }
   const after = roomSeal(projectId);
-  // A remove the screen is told did not happen holds nothing back (an unreadable record says it may have: kept).
-  if (after && after.own && Object.prototype.hasOwnProperty.call(after.own, pub)) dropKeyHold(projectId, pub);
+  // A remove the screen is told did not happen holds nothing back. Nor does one whose record cannot be read: while it
+  // cannot, every post is held for that anyway, and once it can, the computer is either still pinned (it did not
+  // happen) or gone (nothing to wait for).
+  if (after === undefined || (after.own && Object.prototype.hasOwnProperty.call(after.own, pub))) dropKeyHold(projectId, pub);
   const live = seats.get(projectId);
   if (live) { try { flushHeld(projectId, live); } catch { /* the next pass flushes */ } }
   if (after === undefined) return { ok: false, because: 'the room\'s records could not be read, so this computer may not have been taken out; try again' };
@@ -1433,9 +1435,10 @@ const keyHolds = new Map();
     sealing key, with the time it was pinned) from an owner room. */
 function noteKeyHold(projectId, who) {
   const st = roomSeal(projectId);
-  if (!hasKey(st) || st.role !== 'owner') return;
+  // A record that cannot be read now is still held for (fail closed): the next post reads it again.
+  if (st !== undefined && (!hasKey(st) || st.role !== 'owner')) return;
   const hold = Object.assign({}, who);
-  if (typeof hold.pub === 'string') hold.at = st.own && st.own[hold.pub] ? st.own[hold.pub].at : undefined;
+  if (typeof hold.pub === 'string') hold.at = st && st.own && st.own[hold.pub] ? st.own[hold.pub].at : undefined;
   keyHolds.set(projectId, (keyHolds.get(projectId) || []).concat([hold]));
 }
 /** kosmos#9765: a remove of that computer did not happen (the screen was told so): its hold goes. */
@@ -1444,7 +1447,7 @@ function dropKeyHold(projectId, pub) {
   if (left.length) keyHolds.set(projectId, left); else keyHolds.delete(projectId);
 }
 /** kosmos#9765: whether someone this screen removed is still pinned in this owner room, and so is sent every key it
-    moves to: a guest by its edge (a revoked edge is never pinned again), a computer by its key and the time of that
+    moves to: a guest by its edge (pinned only while the coordinator lists it active), a computer by its key and the time of that
     pin (one let back in later is a new pin, and holds nothing back). Only the pin going ends the hold, not the room
     moving to a new epoch: a rotation for someone else, from an edge list that still shows them, sends them the new
     key too. One never pinned holds no key from this room, so nothing waits for them. Holds that ended are forgotten. */
@@ -2155,7 +2158,7 @@ function sendPost(projectId, { from, kind, text, files, invites, sealedHeld, beh
     // longer hold the room's key (keyHeldByRemoved). If that is not so within the hour it is not sent, and the room
     // is told. Fail closed: a check that keeps failing never lets it out under the old key.
     if (hasKey(sealed) && sealed.role === 'owner' && keyHeldByRemoved(projectId, sealed)) {
-      return holdPost(projectId, s, msg, 'this shared room is moving to a new key after a removal', 'once the person or computer removed no longer has this room\'s key, if that is within the hour', heldAt);
+      return holdPost(projectId, s, msg, 'this shared room is moving to a new key after a removal', 'once the person or computer removed is no longer sent this room\'s keys, if that is within the hour', heldAt);
     }
     if (!hasKey(sealed) || !s.room) {
       return holdPost(projectId, s, msg, hasKey(sealed)
