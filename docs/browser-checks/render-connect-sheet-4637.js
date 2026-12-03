@@ -893,7 +893,7 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
         `${tag} kosmos#9731 CONTROL: without the mark the phone keeps its code line`, JSON.stringify(plain));
       const joinTap = await sheetOf({ device_id: PC2_ID, name: 'macmini', code: '482 915', first_seen: now() - 20, joining_computer: 'macmini', phone_confirmed: true });
       chk(joinTap && joinTap.field && !/email and phone/.test(joinTap.text),
-        `${tag} kosmos#9731: a computer joining keeps its code field whatever the row says`, JSON.stringify(joinTap));
+        `${tag} kosmos#9731: a computer joining keeps its code field whatever the row says (a field regression; the gate's computer arm is the unit test's)`, JSON.stringify(joinTap));
       const wasTap = await sheetOf({ device_id: 'd-was', name: 'iPhone', code: '777 777', first_seen: now() - 20, joining_computer: null, code_wait: 'was_a_computer', phone_confirmed: true });
       chk(wasTap && !/email and phone/.test(wasTap.text) && wasTap.allowOff,
         `${tag} kosmos#9731 (review 1): a former computer never reads as a one-tap phone`, JSON.stringify(wasTap));
