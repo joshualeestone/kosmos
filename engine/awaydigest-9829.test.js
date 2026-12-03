@@ -17,6 +17,14 @@ test('kosmos#9829: no report at all, reports with no session start, and reports 
   assert.equal(away.noWindowText(mine), 'Kosmos has no report from you from before this session began (2026-12-03T20:30:00Z), so it cannot tell when you were last running. kosmos report show shows your latest one.');
 });
 
+test('kosmos#9829 review 4: at startup with reports it says only that it cannot tell; a start past Date\'s range does not throw', () => {
+  const later = [{ state: 'started', at: now + 30 * M }];
+  assert.equal(away.noWindowText(later, { startup: true }), 'Kosmos cannot tell when you were last running.');
+  assert.equal(away.noWindowText([], { startup: true }), 'Kosmos has no earlier report from you, so it cannot tell when you were last running.', 'CONTROL: no report is still said as before');
+  assert.match(away.noWindowText(later), /before this session began/, 'CONTROL: by hand the session-start sentence stands');
+  assert.match(away.noWindowText([{ state: 'started', at: 9e15 }]), /^Kosmos has reports from you, but none that marks/);
+});
+
 test('kosmos#9829: a person\'s clear is not the agent being heard from', () => {
   /* Review 3: an earlier test here named the newest of two starts, but two starts always give windowFrom a window, so
      noWindowText is never asked about them; it pinned a sentence no caller can produce, and is gone. */

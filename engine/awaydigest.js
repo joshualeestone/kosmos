@@ -69,13 +69,17 @@ function windowFrom(history, { startup, nowMs }) {
    report from minutes before: the record is the same one; what was missing was a report from BEFORE this session.
    history: as windowFrom takes it (oldest first). A person's clear is not the agent being heard from, as there.
    Call it ONLY when windowFrom returned null for the same history (review 3): with a report before the newest start
-   there is a window, and the third sentence would be false. */
-function noWindowText(history) {
+   there is a window, and the third sentence would be false. `startup` as windowFrom took it (review 4): at startup a
+   null window with reports means only a clock that reads them as later than now, and no session start is involved,
+   so it says only that it cannot tell. */
+function noWindowText(history, { startup } = {}) {
   const rows = Array.isArray(history) ? history.filter((r) => r && Number.isFinite(r.at) && r.by !== 'operator') : [];
   const tail = ', so it cannot tell when you were last running.';
   if (!rows.length) return 'Kosmos has no earlier report from you' + tail;
+  if (startup) return 'Kosmos cannot tell when you were last running.';
   let began = NaN;
   for (const r of rows) if (r.state === 'started') began = r.at;
+  if (Number.isFinite(began) && !Number.isFinite(new Date(began).getTime())) began = NaN;   // review 4: past Date's range
   if (!Number.isFinite(began)) return 'Kosmos has reports from you, but none that marks when this session began' + tail;
   return 'Kosmos has no report from you from before this session began (' + isoSecond(began) + ')' + tail
     + ' kosmos report show shows your latest one.';   // review 1: it shows one report, not a list
