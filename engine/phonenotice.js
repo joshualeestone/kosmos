@@ -180,4 +180,31 @@ function badgeOf(waiting) {
   return Number.isInteger(waiting) && waiting >= 0 ? waiting : null;
 }
 
-module.exports = { BADGE_WAIT_MS, badgeOf, TEXT_MAX, REPORT_TAIL_BYTES, parseId, idKind, logName, idRef, shorten, reportNote, replyText, postWords, explain, wordsFor };
+/** kosmos#9745 reviews 3 and 4: one count at a time for the notice route, so a burst of notices on a slow board never
+ *  stacks status builds, and every notice still gets a number that counts its own event. `count(eventAt, build)`:
+ *  - joins the count running now when it began at or after the notice's event (eventAt, ms), or after this call (a
+ *    room post's id carries no time, and a count begun after the phone asked is after its event either way);
+ *  - otherwise waits for the running count to settle, then asks again (so it joins, or starts, a fresh one);
+ *  - starts `build()` when none runs, or when the one running began more than STUCK_MS ago (a stuck build is replaced,
+ *    never waited on for good).
+ *  The caller bounds the whole wait (BADGE_WAIT_MS). A rejected build rejects its joiners; nothing is left unhandled. */
+const STUCK_MS = 10 * 1000;
+function makeCounter(clock = Date.now) {
+  let running = null;   // { started, promise }
+  function count(eventAt, build, askedAt = clock()) {
+    const now = clock();
+    if (running && now - running.started <= STUCK_MS) {
+      const after = Number.isFinite(eventAt) ? Math.min(eventAt, askedAt) : askedAt;
+      if (running.started >= after) return running.promise;
+      return running.promise.then(() => {}, () => {}).then(() => count(eventAt, build, askedAt));
+    }
+    const mine = { started: now, promise: null };
+    mine.promise = Promise.resolve().then(build).finally(() => { if (running === mine) running = null; });
+    mine.promise.catch(() => {});
+    running = mine;
+    return mine.promise;
+  }
+  return { count, running: () => running };
+}
+
+module.exports = { STUCK_MS, makeCounter, BADGE_WAIT_MS, badgeOf, TEXT_MAX, REPORT_TAIL_BYTES, parseId, idKind, logName, idRef, shorten, reportNote, replyText, postWords, explain, wordsFor };
