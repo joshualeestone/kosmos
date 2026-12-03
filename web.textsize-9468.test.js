@@ -41,7 +41,11 @@ test('#9468: the page, its head script and the engine offer the same steps', () 
 });
 
 test('#9468: the root follows the scale, and the tokens the body text uses are rem', () => {
-  assert.match(PAGE, /\.tsz-b \{[^}]*font-size: calc\(\.9375rem \/ var\(--text-scale, 1\) \* var\(--tsz\)\)/, 'the preview draws the choice, whatever is saved');
+  assert.match(PAGE, /\.tsz-b \{[^}]*font-size: calc\(var\(--msg-text-size\) \/ var\(--text-scale, 1\) \* var\(--tsz\)\)/, 'the preview draws the choice, whatever is saved');
+  // kosmos#9831: the preview and a real message read one size and one line height, so Settings cannot show another.
+  assert.match(PAGE, /\.tsz-b \{[^}]*line-height: calc\(var\(--msg-text-leading\) \/ var\(--text-scale, 1\) \* var\(--tsz\)\)/);
+  assert.match(PAGE, /#d-dmthread \.msg-bd \{[^}]*font-size: var\(--msg-text-size\); line-height: var\(--msg-text-leading\);/);
+  assert.doesNotMatch(PAGE, /\.tsz-b \{[^}]*(?:font-size|line-height): (?:calc\()?[\d.]/, 'the preview has no size of its own');
   assert.match(PAGE, /\nhtml \{ font-size: calc\(100% \* var\(--text-scale, 1\)\); \}/);
   const tokens = [...PAGE.matchAll(/--text-(title-1|title-3|body|callout|subhead|caption): ([^;]+);/g)];
   assert.equal(tokens.length, 6);
