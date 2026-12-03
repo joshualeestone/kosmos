@@ -131,6 +131,15 @@ function forgetRefused(workspace) {
 /* kosmos#9817: "Start a new conversation". The session id file is renamed, never deleted (as was done by hand on Josh's
    board), so the next front makes a new session and the old conversation can still be found by its id. Returns
    { ok, kept } (kept: the new file's name, or null when there was no saved conversation) or { ok: false, because }. */
+/** Whether the conversation saved in `workspace` is one Meta refused: the kept words, or null. Reads only (no session
+    is made). Review 3: the restart route sets a conversation aside only then, so a second press, another tab or a
+    reload cannot set a new, working conversation aside. */
+function refusedNow(workspace) {
+  if (typeof workspace !== 'string' || !path.isAbsolute(workspace)) return null;
+  let id = '';
+  try { id = fs.readFileSync(sessionFile(workspace), 'utf8').trim(); } catch { return null; }
+  return UUID_RE.test(id) ? readRefused(workspace, id) : null;
+}
 function setSessionAside(workspace, nowMs = Date.now()) {
   if (typeof workspace !== 'string' || !path.isAbsolute(workspace)) return { ok: false, because: 'Kosmos does not know which folder this agent works in' };
   const file = sessionFile(workspace);
@@ -497,9 +506,9 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
   let failedInARow = 0;  // kosmos#9817: turns that failed since the last one that completed
   /* kosmos#9817: Meta refused this conversation for good. `refusedAtStart` is what the last life kept for this session. */
   let sealed = typeof refusedAtStart === 'string' && !!refusedAtStart;
-  /* Review 2: whether the board has been told of the failing run, and its newest reason. Failures while another message
-     waited were never reported (only the queue's last turn reports), so a stop after them left the card on Working. */
-  let failingSaid = sealed;   // a refusal kept from the last life is reported at start-up (main)
+  /* Review 2: the failing run's newest reason. Failures while another message waited were never reported (only the
+     queue's last turn reports), so a stop after them left the card on Working. Review 3: a report is best effort, so a
+     stop while the run is failing always says it again (the same report twice changes nothing on the board). */
   let lastWhy = sealed ? refusedAtStart : null;
   if (sealed) failedInARow = FAILING_AFTER;
   let stopTurn = null;   // ends the turn that is running now, when runTurn handed one over
@@ -613,16 +622,15 @@ function createFront({ workspace, sessionId, runTurn, report, write, keep = keep
         /* Review 1: only a turn that completed ends it. A sealed conversation that next fails another way (a timeout, a
            lost sign-in) is still one Meta refused, so the kind and the kept record stay; and a completed turn always
            forgets the record, whatever came between, so a later restart cannot offer to set a working conversation aside. */
-        if (r && r.ok) { forget(workspace); sealed = false; failingSaid = false; lastWhy = null; }
+        if (r && r.ok) { forget(workspace); sealed = false; lastWhy = null; }
         else if (r && r.refused === 'sealed') { sealed = true; failedInARow = Math.max(failedInARow, FAILING_AFTER); keep(workspace, sessionId, why); }
         if (failed) lastWhy = failed;
         if (!queue.length) {
           noteSent = null;
-          if (failedInARow >= FAILING_AFTER && (failed || !failingSaid)) {
-            // A failed turn, or (review 2) a stop when the failures before it were never said.
+          if (failedInARow >= FAILING_AFTER) {
+            // A failed turn, or a stop while the run is failing: never idle over it, and never nothing (reviews 2, 3).
             report('failing', null, dmAnswer, failed || lastWhy || 'Muse Code did not finish the turn', sealed ? 'sealed' : undefined);
-            failingSaid = true;
-          } else if (failedInARow >= FAILING_AFTER) { /* a stop while its turns are failing: the block stands, no idle over it */ }
+          }
           else report('idle', null, dmAnswer, failed);
           dmAnswer = null; dmAnswerFresh = false;
         }
@@ -829,4 +837,4 @@ function main(argv = process.argv) {
 
 if (require.main === module) main();
 
-module.exports = { refusedFile, keepRefused, readRefused, forgetRefused, setSessionAside, turnRecord, logTurn, turnLogFile, TURN_LOG_MAX, createFront, loadSession, startup, sessionFile, modelFile, keepModel, forgetModel, makeReporter, printable, answersTheDm, finalCopy, FINAL_MAX, FINAL_CUT_MARK, UUID_RE, PROMPT, HELLO, WORKING_EVERY_MS };
+module.exports = { refusedFile, keepRefused, readRefused, forgetRefused, setSessionAside, refusedNow, turnRecord, logTurn, turnLogFile, TURN_LOG_MAX, createFront, loadSession, startup, sessionFile, modelFile, keepModel, forgetModel, makeReporter, printable, answersTheDm, finalCopy, FINAL_MAX, FINAL_CUT_MARK, UUID_RE, PROMPT, HELLO, WORKING_EVERY_MS };

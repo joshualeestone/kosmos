@@ -71,7 +71,10 @@ remedy to point at.
 
 - A new conversation starts blank. A note telling the agent its earlier conversation was set aside, and where, is not
   written.
-- On Windows the same front and bridge run, so parts 1 to 3 apply; nothing here was run on Windows.
+- **Windows gets only part 1.** A Windows Muse agent runs through `engine/win32codexsup.js` and `engine/win32muse.js`,
+  which never run the front or its reporter, so the card is not told and no button is offered there (review 3 found my
+  earlier sentence here, that parts 1 to 3 apply on Windows, to be false). Filed as kosmos#9820. Until then the sign-in
+  warning on Windows promises only that the agent's reply says so. Nothing here was run on Windows.
 
 ## Review round 1 (what it found that the tests had not)
 
@@ -86,3 +89,20 @@ the offer stays away after a new conversation is started until the card has move
 `newConversation` with `writeJob`, which an older check always answers first.
 
 Accepted, as above: a question the agent had open when its turns began to fail is gone when the block clears.
+
+## Review round 3
+
+One MAJOR: the Windows claim above was false (corrected, kosmos#9820 filed, the warning's words differ on Windows).
+Fixed besides:
+- **A second press is refused by the server.** The route sets a conversation aside only when the front kept a refusal
+  for the conversation saved now. The page-level hold added in round 2 is gone: it could not see another tab or a
+  reload, and could hide the offer for good.
+- **A stop while turns are failing always says so again.** A report is best effort, so "already said" could not be known.
+- **More shapes of Meta's sentence are recognised**: the field's dotted name, backticks, colour codes, a sentence
+  wrapped over two lines, a retry notice; and stderr is read whatever the run's own words were. Still unmeasured.
+
+## The first full validation was red, on four repo guards, none of them run before it
+
+The move-count guard for `musefront.js` (the set-aside is a second deliberate rename), a test that built cards by hand,
+a test file without `tmpscope`, and the recorded agent card (the new card field). All four are fixed. I should have
+run the guards that name a touched file before queueing forty minutes of validation.

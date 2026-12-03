@@ -56,7 +56,10 @@ test.beforeEach(() => {
   fs.rmSync(DIR, { recursive: true, force: true });
   fs.mkdirSync(DIR, { recursive: true });
   first = musefront.loadSession(DIR).id;
+  // Review 3: the route sets aside only a conversation Meta refused, as the front keeps it.
+  musefront.keepRefused(DIR, first, REFUSED_WORDS);
 });
+const REFUSED_WORDS = 'Meta would not continue this conversation: its saved reasoning belongs to a different Muse sign-in, so Muse Code stopped. Meta said: API error 400: reasoning encrypted_content was not issued to this caller';
 test.after(() => {
   Object.assign(removal, { restart: REAL.restart });
   Object.assign(create, { readJob: REAL.readJob, workerDir: REAL.workerDir });
@@ -78,7 +81,7 @@ test('kosmos#9817: newConversation sets the saved conversation aside, restarts, 
   assert.equal(r.j.outcome, removal.OUTCOME.RESTARTED);
   assert.equal(r.j.newConversation, true);
   assert.match(r.j.keptAs, /^muse-session\.aside-\d{8}T\d{6}Z$/);
-  assert.deepEqual(kosmosFiles(), [r.j.keptAs], 'the old file is renamed, and nothing else is there');
+  assert.deepEqual(kosmosFiles().filter((f) => f !== 'muse-refused'), [r.j.keptAs], 'the old file is renamed, and no session file is left');
   assert.equal(fs.readFileSync(nodePath.join(DIR, '.kosmos', r.j.keptAs), 'utf8').trim(), first, 'the earlier conversation is still findable');
   assert.deepEqual(acted, ['mira']);
   assert.notEqual(musefront.loadSession(DIR).id, first, 'the next start makes a new conversation');
@@ -115,12 +118,12 @@ test('kosmos#9817: a restart its own checks refuse moves nothing', async () => {
   assert.equal(saved(), first, 'a refused restart set the conversation aside');
 });
 
-test('kosmos#9817: a conversation that cannot be set aside stops the restart, with the reason', async () => {
+test('kosmos#9817: a saved conversation that is not an ordinary file is left alone, and nothing is restarted', async () => {
   fs.rmSync(musefront.sessionFile(DIR));
-  fs.mkdirSync(musefront.sessionFile(DIR));   // not an ordinary file
+  fs.mkdirSync(musefront.sessionFile(DIR));   // not an ordinary file: no conversation Kosmos can say Meta refused
   const r = await post('mira', { newConversation: true });
   assert.equal(r.code, 400);
-  assert.match(r.j.because, /saved conversation is not an ordinary file, so mira was not restarted/);
+  assert.match(r.j.because, /Nothing was changed\./);
   assert.deepEqual(acted, []);
 });
 
@@ -134,12 +137,12 @@ test('kosmos#9817: set aside, but the restart did not take: the answer says the 
   assert.equal(saved(), null);
 });
 
-test('kosmos#9817: no saved conversation yet is fine: the restart runs and nothing is kept', async () => {
+test('kosmos#9817: with no saved conversation there is nothing Meta refused, so nothing is restarted', async () => {
   fs.rmSync(nodePath.join(DIR, '.kosmos'), { recursive: true, force: true });
   const r = await post('mira', { newConversation: true });
-  assert.equal(r.code, 200);
-  assert.equal(r.j.newConversation, true);
-  assert.equal(r.j.keptAs, null);
+  assert.equal(r.code, 400);
+  assert.match(r.j.because, /Meta has not refused/);
+  assert.deepEqual(acted, []);
 });
 
 test('kosmos#9817: newConversation together with writeJob is refused by the job check, and nothing is set aside', async () => {
@@ -148,4 +151,23 @@ test('kosmos#9817: newConversation together with writeJob is refused by the job 
   assert.match(r.j.because, /does not need setting up/);   // the older check: this pins that the pair never reaches the set-aside
   assert.deepEqual(acted, []);
   assert.equal(saved(), first);
+});
+
+test('kosmos#9817 review 3: a conversation Meta has not refused is never set aside (a second press, another tab, a reload)', async () => {
+  musefront.forgetRefused(DIR);
+  const r = await post('mira', { newConversation: true });
+  assert.equal(r.code, 400);
+  assert.match(r.j.because, /Meta has not refused .* current conversation.* Nothing was changed\./);
+  assert.deepEqual(acted, [], 'the restart ran');
+  assert.equal(saved(), first, 'a working conversation was set aside');
+  // The same after a new conversation has begun: the record kept for the old one does not count for the new one.
+  musefront.keepRefused(DIR, first, REFUSED_WORDS);
+  const ok = await post('mira', { newConversation: true });
+  assert.equal(ok.code, 200, 'CONTROL: the refused conversation is set aside');
+  const second = musefront.loadSession(DIR).id;
+  assert.notEqual(second, first);
+  acted = [];
+  const again = await post('mira', { newConversation: true });
+  assert.equal(again.code, 400, 'the second press set the NEW conversation aside');
+  assert.equal(saved(), second);
 });

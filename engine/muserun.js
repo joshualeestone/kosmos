@@ -166,26 +166,35 @@ function quotaRefusal(stderr, stdout) {
    output exists here (no conversation on this computer predates its Muse sign-in). A wording this misses leaves
    COULD_NOT_RUN, as before. */
 const SEALED_HEAD = 'Meta would not continue this conversation: its saved reasoning belongs to a different Muse sign-in, so Muse Code stopped';
-const SEALED_REFUSED = /(?:\bAPI\s+error\s+\d{3}\s*:\s*)?\breasoning\s+encrypted[_ ]content\s+was\s+not\s+issued\s+to\s+this\s+caller\b/i;
+/* Review 3: the field's real name has a dot (`reasoning.encrypted_content`), and it may come in backticks. */
+const SEALED_REFUSED = /(?:\bAPI\s+error\s+\d{3}\s*:\s*)?`?\breasoning[\s._]+encrypted[_ .]?content\b`?\s+was\s+not\s+issued\s+to\s+this\s+caller\b/i;
 const REQUEST_ID = /\brequest[ _-]?id\b["']?\s*[:=]\s*["']?([A-Za-z0-9][A-Za-z0-9_-]{5,63})(?![A-Za-z0-9_-])/i;
+const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;   // colour and cursor codes, which a terminal tool writes inside a sentence
 /* Meta's words for the LAST line of `text` that carries the refusal, with the request id when that line names one;
-   null when none does. A 400 is an answer, never a retry in progress, but stderr keeps the quota's rule all the same. */
-function sealedLine(text, skipRetrying = false) {
+   null when none does. Review 3: colour codes are taken out first, and a sentence a tool wrapped over two lines is
+   found in the text read as one line. A retry notice counts too (unlike the quota's): a 400 is an answer, and this is
+   only read for a turn that did not complete. */
+function sealedLine(text) {
+  const clean = String(text || '').replace(ANSI, '');
   let found = null;
-  for (const raw of String(text || '').split('\n')) {
+  for (const raw of clean.split('\n')) {
     const line = raw.trim();
-    if (SEALED_REFUSED.test(line) && !(skipRetrying && RETRYING.test(line))) found = line;
+    if (SEALED_REFUSED.test(line)) found = line;
   }
-  if (found === null) return null;
-  const words = SEALED_REFUSED.exec(found)[0].replace(/\s+/g, ' ');
+  if (found === null) {
+    const flat = clean.replace(/\s+/g, ' ');
+    if (!SEALED_REFUSED.test(flat)) return null;
+    found = flat;
+  }
+  const words = SEALED_REFUSED.exec(found)[0].replace(/[\s`]+/g, ' ').trim();
   const id = REQUEST_ID.exec(found);
   return id ? words + ' (request ' + id[1] + ')' : words;
 }
-/* Read from the same places, in the same order, as quotaRefusal: the run's own failure words, else stderr. */
+/* The run's own failure words first, then stderr. Review 3: unlike the quota, stderr is read whatever the run's own
+   words were. Their detail is often only "API error 400" or "Bad Request", and this sentence on Muse Code's own error
+   stream means one thing. Never the rest of the run's output: a tool's error or the model's words can quote it. */
 function sealedRefusal(stderr, stdout) {
-  const said = failureWords(stdout);
-  if (!said) return sealedLine(stderr, true);
-  return sealedLine(said) || (CODES_ONLY(said) ? sealedLine(stderr, true) : null);
+  return sealedLine(failureWords(stdout)) || sealedLine(stderr);
 }
 const sealedBecause = (words) => SEALED_HEAD + '. Meta said: ' + words;
 /* Why a turn that did not complete failed, when Meta's refusal says so: { because, refused } or null. `refused` is the

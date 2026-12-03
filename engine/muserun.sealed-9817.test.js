@@ -49,11 +49,15 @@ test('kosmos#9817: sealedLine quotes only Meta\'s sentence, its status and a req
   assert.equal(run.sealedLine(META + ' request_id=abc'), META, 'too short to be an id');
 });
 
-test('kosmos#9817: sealedRefusal reads the run\'s own failure words first, stderr only when they name no cause', () => {
+test('kosmos#9817: sealedRefusal reads the run\'s own failure words first, then stderr, and never the rest of the run', () => {
   const failed = ev(9, 'run.failed', { error: { message: META } });
   assert.equal(run.sealedRefusal('', failed), META);
-  const panic = ev(9, 'run.terminal.completed', { terminal: 'failed', error: 'panic: index out of range' });
-  assert.equal(run.sealedRefusal(META, panic), null, 'a run failure that names another cause is not overridden by stderr');
+  // Review 3: the run's own words are often only a status ("API error 400", "Bad Request"), with Meta's sentence on
+  // stderr, so stderr is read whatever they were.
+  for (const words of ['API error 400', 'Bad Request', 'panic: index out of range']) {
+    assert.equal(run.sealedRefusal(META, ev(9, 'run.terminal.completed', { terminal: 'failed', error: words })), META, words);
+  }
+  assert.equal(run.sealedRefusal('some other trouble', ev(9, 'run.terminal.completed', { terminal: 'failed', error: 'Bad Request' })), null, 'CONTROL: stderr without the sentence');
   const generic = ev(9, 'run.failed', { error: 'provider_error' });
   assert.equal(run.sealedRefusal(META, generic), META, 'a generic code names no cause, so stderr is read');
   // Never a tool's output or the model's own words.
@@ -92,4 +96,22 @@ test('kosmos#9817: a turn Meta refused this way says so and is marked refused; a
     assert.equal(r.ok, true);
     assert.equal(r.refused, null);
   } finally { gate.resetForTests(); run.resetForTests(); }
+});
+
+test('kosmos#9817 review 3: the shapes Meta\'s sentence may arrive in, and what is quoted from each', () => {
+  const PLAIN = 'reasoning encrypted_content was not issued to this caller';
+  // The field's real name has a dot, and may be in backticks.
+  assert.equal(run.sealedLine('API error 400: reasoning.encrypted_content was not issued to this caller'), 'API error 400: reasoning.encrypted_content was not issued to this caller');
+  assert.equal(run.sealedLine('`reasoning.encrypted_content` was not issued to this caller'), 'reasoning.encrypted_content was not issued to this caller');
+  // Colour codes inside the sentence.
+  assert.equal(run.sealedLine('\x1b[31mAPI error 400:\x1b[0m reasoning \x1b[1mencrypted_content\x1b[0m was not issued to this caller'), META);
+  // Wrapped over two lines.
+  assert.equal(run.sealedLine('API error 400: reasoning encrypted_content was not\n  issued to this caller'), META);
+  // Inside a retry notice: a 400 is an answer.
+  assert.equal(run.sealedLine('retrying (2/3): ' + META + '\ngiving up'), META);
+  // CONTROLS: near misses stay unrecognised, and nothing but the sentence and an id is quoted.
+  assert.equal(run.sealedLine('reasoning summary was not issued to this caller'), null);
+  assert.equal(run.sealedLine('encrypted_content was not issued to this caller'), null);
+  assert.equal(run.sealedLine('reasoning encrypted_content was not\nsomething else\nissued to this caller'), null);
+  assert.equal(run.sealedLine('secret=abc ' + PLAIN + ' and /Users/someone/file'), PLAIN);
 });
