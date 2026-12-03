@@ -156,7 +156,13 @@ test('#9737 item 9 (review 1): a supervisor that died while a Kosmos restart had
 
 test('#9737 item 9: judge reads a gone task first too, and an unreadable task still defers to the change', () => {
   const d = { cause: 'restart', startedAt: new Date(T0).toISOString(), ageMs: 0 };
-  assert.match(sn.judge({ disruption: d, task: { known: true, registered: false } }).why, /its task is gone/);
+  const GONE = { known: true, registered: false };
+  assert.match(sn.judge({ disruption: null, task: GONE }).why, /its task is gone/);
+  const during = sn.judge({ disruption: d, task: GONE });   // review 6: a world switch reads another world's task as gone
+  assert.strictEqual(during.by, 'disruption');
+  assert.match(during.why, /a Kosmos restart was in progress/);
+  const after = sn.judge({ disruption: { ...d, startedAt: new Date(T0 - DAY).toISOString() }, task: GONE, pidSince: T0 });
+  assert.match(after.why, /its task is gone/, 'a change it came back from excuses nothing: gone answers');
   assert.strictEqual(sn.judge({ disruption: d, task: OFF }).by, 'disruption', 'a task off during a change keeps the second look');
   assert.strictEqual(sn.judge({ disruption: null, task: OFF }).by, undefined);
   assert.strictEqual(sn.judge({ disruption: d, task: { known: false, because: 'x' } }).by, 'disruption');
@@ -255,6 +261,15 @@ test('#9737 review 2: boardDeps refuses a module missing a function, rather than
 test('#9737 review 2: an agent found down whose task is switched off (a pause before the shutdown) says nothing and starts nothing', async () => {
   const boot = T0 - 60 * 60 * 1000;
   const f = board([m({ a: false })], { bootMs: boot, written: { a: boot + 1000 }, task: () => OFF });
+  const out = await f.run(GRACE_READINGS + 3);
+  assert.deepStrictEqual(out.map((x) => x.act), ['deliberate']);
+  assert.deepStrictEqual(f.calls.log, []);
+  assert.deepStrictEqual(f.calls.start, []);
+});
+
+test('#9737 review 6: an agent found down whose task is gone says nothing and starts nothing', async () => {
+  const boot = T0 - 60 * 60 * 1000;
+  const f = board([m({ a: false })], { bootMs: boot, written: { a: boot + 1000 }, task: () => ({ known: true, registered: false }) });
   const out = await f.run(GRACE_READINGS + 3);
   assert.deepStrictEqual(out.map((x) => x.act), ['deliberate']);
   assert.deepStrictEqual(f.calls.log, []);

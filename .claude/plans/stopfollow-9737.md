@@ -18,7 +18,7 @@ Stacked on `stopnotice-9705` (PR #9743). Card: kosmos#9737.
 ## Decided, not built
 - **Item 3 (phone shows a plain needs-you):** a stop kind on the phone needs the words stored where the phone can ask for them (`phonenotice.parseId` knows report, reply and post only). That is phone-side work. The `needsyouack.remember` rows are kept: they let opening the agent's chat ack the push and stop its deferred email, which works by id. The card's "can never match" was reasoned, not measured.
 - **Item 4 (one 5-minute window per agent):** kept. The log line says truthfully that the notice was not sent, and a second phone push within 5 minutes for the same agent is the noise the window exists to stop.
-- **Item 5 (another world's agent reads "its task is gone"):** left. It fails safe, nothing is started, and presence records are not world-keyed, so a fix needs a world on the record first.
+- **Item 5 (another world's agent reads "its task is gone"):** left. Item 9's reordering must not make it louder, so a gone task answers first only when no change is on file; during a world switch it is left to the change, as before (review 6). It fails safe, nothing is started, and presence records are not world-keyed, so a fix needs a world on the record first.
 - **Item 7 (budget in memory):** left. With item 8, a board restart can start a crash-looping agent again before the cap; the board restarting itself is rarer than the 30-minute window, and persisting the budget is a store change of its own.
 
 ## Weakest premise

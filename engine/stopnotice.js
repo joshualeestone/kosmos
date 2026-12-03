@@ -172,12 +172,14 @@ function judge(facts) {
   const f = facts || {};
   const d = f.disruption;
   const t = f.task;
-  /* kosmos#9737 item 9: a task known to be gone answers first, with no second look: only removal deletes a task
-     (win32job re-registers with /Create /F, an overwrite in place), so no Kosmos change leaves one gone for a moment. A task switched off during a change says so, rather than
-     "a Kosmos restart was in progress" (a pause for a world switch switches the task off AND records a restart), but
-     keeps the change's second look: a Kosmos restart switches the task off for a moment too, and a supervisor that died
-     during one must not be left down as "switched off" (review 1). */
-  if (t && t.known === true && t.registered !== true) return { own: false, why: 'its task is gone (the agent was removed)' };
+  /* kosmos#9737 item 9: a task switched off during a change says so, rather than "a Kosmos restart was in progress" (a
+     pause for a world switch switches the task off AND records a restart), but keeps the change's second look: a Kosmos
+     restart switches the task off for a moment too, and a supervisor that died during one must not be left down as
+     "switched off" (review 1). A task read as gone while a change is on file is left to the change as before (review 6):
+     the task is read with no world id, so during a world switch another world's agent reads gone without being removed
+     (item 5). With no change on file, gone answers at once. */
+  const gone = !!(t && t.known === true && t.registered !== true);
+  if (gone && !(d && typeof d === 'object')) return { own: false, why: 'its task is gone (the agent was removed)' };
   const off = !!(t && t.known === true && t.enabled !== true);
   if (d && typeof d === 'object') {
     const began = Date.parse(d.startedAt);
@@ -186,7 +188,7 @@ function judge(facts) {
     const cameBack = Number.isFinite(began) && Number.isFinite(f.pidSince) && f.pidSince > began;
     if (!cameBack) {
       return { own: false, by: 'disruption', ageMs: Number.isFinite(d.ageMs) ? d.ageMs : null,
-        why: off ? 'its task is switched off (it was stopped or paused) during a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart')
+        why: off && !gone ? 'its task is switched off (it was stopped or paused) during a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart')
           : 'a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart') + (d.failed === true ? ' that failed' : '') + ' was in progress' };
     }
   }
@@ -194,6 +196,7 @@ function judge(facts) {
   if (!t || t.known !== true) {
     return { own: null, why: 'we could not read its task' + (t && t.because ? ' (' + t.because + ')' : '') };
   }
+  if (gone) return { own: false, why: 'its task is gone (the agent was removed)' };
   if (off) return { own: false, why: 'its task is switched off (it was stopped or paused)' };
   return already ? { own: true, already: true } : { own: true };
 }
