@@ -23,6 +23,19 @@ action the person takes, so it is not behind it.
 - Weakest premise: that the closed-chat note is the only diagnostic line. Found by reading BoardLogic, ChatView, RoomView
   and AgentsView for text shown to the person; a line built elsewhere would still show.
 
+## A named exception: the chat's "Send what happened" banner stays outside the switch
+The chat's banner ("This conversation went blank and was rebuilt", with Send what happened) explains the app's own
+behaviour too, and review 1 asked for it behind the switch. It stays outside by the card's own rule: the card names
+"Send what happened itself" among the things not behind the switch, so that a report from a person who never turned the
+switch on is as useful as before. Hiding the banner would hide the only way to send that report. Told to Splinter as a
+decision he can overrule.
+
+## Known gaps in the tests (review 1)
+- No test taps the switch in Settings and then sees the note: the two views share one key constant and one default
+  constant, which the logic test pins. The sample note is cleared when the Agents tab leaves the screen, so a tap test
+  needs the note started another way. Owed.
+- No arm launches a truly fresh install: the simulator keeps earlier values. The off arm gives the value explicitly.
+
 ## Files
 - `ios/Kosmos/BoardLogic.swift`: the key, the read, the words.
 - `ios/Kosmos/SettingsView.swift`: the Diagnostics section and its switch.

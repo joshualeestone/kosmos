@@ -37,7 +37,7 @@ struct SettingsView: View {
         case failed(String)
     }
 
-    @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = false   // kosmos#9833
+    @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = Board.showDiagnosticsDefault   // kosmos#9833
     @AppStorage(ChatView.uikitListKey) private var newChatList = true   // kosmos#8221 slice 5; on by default since build 79 (kosmos#7420)
     @Environment(\.openURL) private var openURL
     @State private var load: Load = .reading
@@ -347,7 +347,7 @@ struct SettingsView: View {
             Toggle(Board.diagnosticsSwitchWord, isOn: $showDiagnostics).foregroundColor(Palette.primary)
                 .accessibilityIdentifier("settings-show-diagnostics")
         } header: {
-            Text("Diagnostics").id("diagnostics")
+            Text("Diagnostics")
         } footer: {
             Text(Board.diagnosticsFooter).font(.footnote).foregroundColor(Palette.secondary)
         }

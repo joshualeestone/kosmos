@@ -51,7 +51,7 @@ struct AgentsView: View {
 
     // kosmos#7343: the order the list is in, kept on this phone: as the computer orders them (who needs you first), or by
     // name.
-    @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = false   // kosmos#9833: the closed-chat note shows only while on
+    @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = Board.showDiagnosticsDefault   // kosmos#9833: the closed-chat note shows only while on
     @AppStorage(Board.agentSortKey) private var agentSort = Board.agentSortDefault.rawValue
     // kosmos#7421: By project's key, each agent's first project name, read when that order is chosen or the list shows.
     @State private var projectNames: [String: String] = [:]
@@ -333,6 +333,7 @@ struct AgentsView: View {
         .background(Palette.banner)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .padding(.horizontal, 16).padding(.bottom, 8)
+        .background(Palette.ground)   // review 1: the strip around the card is the page, not list rows showing through
     }
 
     // kosmos#7034: the row's star control, for the swipe and the long press.

@@ -40,7 +40,11 @@ enum Board {
     /// this phone's defaults, so an app update keeps it and an account change does not touch it. It decides only what is
     /// SHOWN: the device log and "Send what happened" record the same either way.
     static let showDiagnosticsKey = "kosmos.showDiagnostics"
-    static func showsDiagnostics(_ defaults: UserDefaults) -> Bool { defaults.bool(forKey: showDiagnosticsKey) }
+    /// The value when the person never set it. Both views that read the switch start from this one constant.
+    static let showDiagnosticsDefault = false
+    static func showsDiagnostics(_ defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: showDiagnosticsKey) == nil ? showDiagnosticsDefault : defaults.bool(forKey: showDiagnosticsKey)
+    }
     static let diagnosticsSwitchWord = "Show diagnostic messages"
     static let diagnosticsFooter = "Shows a short note when the app does something by itself, such as closing a chat. It is for finding problems, and you can leave it off."
     /// The word over a diagnostic note, so the sentence under it is not read as an error the person caused.
