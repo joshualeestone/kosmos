@@ -1029,6 +1029,9 @@ function overWords(day, size, where, real) {
   } catch { listed = false; }
   if (listed && where.files) return head + 'Until then: it is in your Files folder, which they can open from Files on your page in Kosmos wherever they read it, so tell them its name';
   if (listed) return head + 'Until then: it is in a project folder whose page lists it, which they can open in Kosmos wherever they read it, so tell them the project and the file\'s name';
+  /* Challenge iteration 1: a name the list never shows (a dot-name, an Office ~$ file and the like, projects.isScratchName)
+     stays off it wherever a copy goes, so the copy needs another name. */
+  if (projects.isScratchName(path.basename(real))) return head + 'Until then: its name keeps it off the list Kosmos shows them, wherever it is saved. Save a copy in your Files folder under a plain name (not starting with a dot or ~$) and tell them that name';
   return head + 'Until then: where it is now, Kosmos does not list it for them, so its path would not help them. Save a copy directly in your Files folder and tell them its name';
 }
 
