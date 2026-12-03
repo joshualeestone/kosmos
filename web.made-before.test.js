@@ -264,6 +264,7 @@ test('kosmos#8672: signed out, an agent on another runner or provider with no mo
     [{ runner: 'claude', account: { provider: 'deepseek' } }, 'DeepSeek'],
     [{ runner: 'claude', account: { provider: 'glm' } }, 'Z.ai GLM'],
     [{ runner: 'claude', account: { provider: 'minimax' } }, 'MiniMax'],
+    [{ runner: 'claude', account: { provider: 'kimi' } }, 'Kimi'],   // #9793
   ];
   for (const [agent, want] of cases) {
     assert.equal(runModelLineSignedOut(agent, { needs: true }), want, JSON.stringify(agent) + ' lost its provider line while signed out');

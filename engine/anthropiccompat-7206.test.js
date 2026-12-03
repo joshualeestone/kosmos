@@ -375,3 +375,24 @@ test('#7206 slice 3: MiniMax is a third row, on exactly when its own switch (com
   } finally { sw.setVendor('minimax', false); }
   assert.equal(compat.enabled('darwin', 'minimax'), false, 'CONTROL: MiniMax stayed on after its switch went off');
 });
+
+test('#9793: Kimi is a fourth row, on exactly when its own switch (compat-kimi-on) is', () => {
+  const sw = require('../test-support/compat-switch');
+  const v = compat.VENDORS.kimi;
+  assert.deepEqual([v.id, v.name, v.baseUrl, v.checkUrl], ['kimi', 'Kimi', 'https://api.moonshot.ai/anthropic', 'https://api.moonshot.ai/v1/models']);
+  assert.deepEqual([...v.models], ['kimi-k3.1-pro', 'kimi-k3']);
+  assert.equal(compat.markerFor('kimi'), 'compat-kimi-on');
+  assert.equal(compat.enabled('darwin', 'kimi'), false, 'Kimi is on with its switch off');
+  sw.set(true); sw.setVendor('glm', true); sw.setVendor('minimax', true);
+  try { assert.equal(compat.enabled('darwin', 'kimi'), false, 'another vendor\'s switch turned Kimi on'); }
+  finally { sw.set(false); sw.setVendor('glm', false); sw.setVendor('minimax', false); }
+  sw.setVendor('kimi', true);
+  try {
+    assert.deepEqual([compat.enabled('darwin', 'kimi'), compat.enabled('darwin', 'deepseek'), compat.enabled('darwin', 'glm'), compat.enabled('darwin', 'minimax')], [true, false, false, false]);
+    assert.equal(compat.enabled('win32', 'kimi'), false, 'never on off a Mac');
+  } finally { sw.setVendor('kimi', false); }
+  assert.equal(compat.enabled('darwin', 'kimi'), false, 'CONTROL: Kimi stayed on after its switch went off');
+  /* The folder's name says whose it is, and the old coming-soon menu value was never a vendor. */
+  assert.equal(compat.vendorOfName('/h/.kosmos-kimi-work'), 'kimi');
+  assert.equal(compat.vendorOfName('/h/.kosmos-moonshot-work'), null);
+});

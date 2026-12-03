@@ -42,7 +42,7 @@ enum Models {
         let rows: [Account]
     }
     // acctProvider, the page's own (ACCT_KEYED_ROUTE's ids, antigravity and meta by provider or authMode, else anthropic).
-    static let keyedIds: Set<String> = ["openai", "google", "xai", "alibaba", "deepseek", "glm", "minimax"]
+    static let keyedIds: Set<String> = ["openai", "google", "xai", "alibaba", "deepseek", "glm", "minimax", "kimi"]
     static func providerId(_ a: Account) -> String {
         let p = a.rawProvider
         if p == "antigravity" || a.live.authMode == "antigravity" { return "antigravity" }
@@ -50,7 +50,7 @@ enum Models {
         return keyedIds.contains(p) ? p : "anthropic"
     }
     // PROVIDER_ORDER and providerRank: a provider the order does not know sorts after all it knows.
-    static let providerOrder = ["anthropic", "openai", "google", "antigravity", "xai", "meta", "alibaba", "deepseek", "glm", "minimax", "moonshot", "mistral"]
+    static let providerOrder = ["anthropic", "openai", "google", "antigravity", "xai", "meta", "alibaba", "deepseek", "glm", "minimax", "kimi", "mistral"]
     static func providerRank(_ id: String) -> Int {
         let v = id.lowercased() == "claude" ? "anthropic" : id.lowercased()
         return providerOrder.firstIndex(of: v) ?? providerOrder.count
@@ -60,7 +60,7 @@ enum Models {
     static func name(_ a: Account) -> String {
         if a.live.authMode == "antigravity" { return a.email ?? "Google subscription" }
         if a.live.authMode == "muse" { return "Meta account" }
-        if ["glm", "minimax"].contains(a.rawProvider), a.name == nil, a.email == nil, let t = a.keyTail { return "API key ending " + t }
+        if ["glm", "minimax", "kimi"].contains(a.rawProvider), a.name == nil, a.email == nil, let t = a.keyTail { return "API key ending " + t }
         return NewAgentPicker.primaryName(a)
     }
     // accountGroupsHtml (review 2): grouped by the row's providerName (an OpenAI row with none is "OpenAI", any other

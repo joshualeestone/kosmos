@@ -40,6 +40,7 @@ const RUNNERS = [
   { runner: 'codex', account: { provider: 'alibaba' }, modelName: 'coder-30b' },
   { account: { provider: 'deepseek' } }, { account: { provider: 'deepseek' }, modelName: 'v4' },
   { account: { provider: 'glm' }, modelName: '4.6' }, { account: { provider: 'minimax' } },
+  { account: { provider: 'kimi' } }, { account: { provider: 'kimi' }, modelName: 'k3' },   // #9793
   { runner: 'gemini' }, { runner: 'gemini', modelName: 'Gemini 3.8 Flash', settingModelName: 'Gemini 3.8 Pro' },
   { runner: 'grok' }, { runner: 'grok', modelName: 'Grok 4.6' }, { runner: 'antigravity' }, { runner: 'muse' },
 ];
