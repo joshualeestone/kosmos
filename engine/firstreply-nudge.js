@@ -287,7 +287,8 @@ const LATER_WORDS_CAP = 160;
 const LATER_SCHEDULE_MS = [10 * 60 * 1000, 60 * 60 * 1000, 4 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
 /* A try that reached nothing is tried again this much later; after MAX_TRIES in a row the slot is counted as spent. */
 const LATER_RETRY_MS = 5 * 60 * 1000;
-/* Round 1: at most this many reminders about one waiting message (10 minutes, 1 hour, 4 hours, a day after it). A new
+/* Round 1: at most this many reminders about one waiting message: the first 10 minutes after it, then each 1 hour, 4 hours
+   and a day after the reminder before (so about 10 minutes, 1 h 10, 5 h 10 and 29 h after the message). A new
    message from the person starts the count again. Without a cap a person's "thanks" was a reminder a day for ever. */
 const LATER_MAX = 4;
 /* Round 2: a waiting set whose newest message is older than this starts no reminders (one already started runs on). Without
@@ -422,7 +423,8 @@ function laterGate(book, session, lo, now) {
    spends this reminder's slot (laterSpend), as a delivered reminder does. */
 function laterLine(lo, now) {
   const age = ageWords(now - Date.parse(lo.heardAt));
-  return '. Also, the person you work for wrote to you ' + age + ' ago and nothing you have sent since has reached them: writing an answer here does not send it, so run kosmos reply "<your answer>" (what is waiting: kosmos inbox --unanswered).';
+  // Round 4: it counts as one of the reminders, so it quotes the message as they do.
+  return '. Also, the person you work for wrote to you ' + age + ' ago ("' + (lo.words || '(no text)') + '") and nothing you have sent since has reached them: writing an answer here does not send it, so run kosmos reply "<your answer>" (what is waiting: kosmos inbox --unanswered).';
 }
 function laterSpend(book, session, lo, now) {
   if (!(book instanceof Map) || !session || !lo || lo.state !== 'owes') return;
