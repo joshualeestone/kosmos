@@ -33584,6 +33584,7 @@ async function paintAccounts(opts) {
       if (ACCT_AGY_CHECKING || btn.disabled) return;
       ACCT_AGY_CHECKING = true;
       btn.disabled = true; show(btn, 'Checking… up to a minute');
+      say('Checking the Google subscription with Antigravity. This can take up to a minute.');   // review 8: said in the status line too, which a screen reader announces
       let r = null;
       /* Review 7: the board answers within about 45 s, but a relay that holds the request would leave the page-wide
          flag set for good (the button dead, the list's background reads waiting). So the wait has an end. */
@@ -33593,7 +33594,10 @@ async function paintAccounts(opts) {
       ACCT_AGY_CHECKING = 'painting';   // still refuses a press; a button built from here on is drawn at rest
       btn.disabled = false;
       const cur = box.querySelector('[data-agy-check]'); if (cur && cur !== btn) cur.disabled = false;   // a rebuilt one, disabled above
-      try { await paintAccounts({ followUp: 1 }); } catch { /* the list stays as it was; what was learned is still said below */ }
+      /* Review 8: the repaint's own read has no limit, so its wait has one here (a held read must not leave the
+         flag on 'painting', every Check now dead until a reload). The read itself carries on and paints when it lands. */
+      const limit = new Promise((done) => { AbortSignal.timeout(15000).addEventListener('abort', done); });
+      try { await Promise.race([paintAccounts({ followUp: 1 }), limit]); } catch { /* the list stays as it was; what was learned is still said below */ }
       ACCT_AGY_CHECKING = false;
       const live = box.querySelector('[data-agy-check]') || (btn.isConnected ? btn : null);
       const refocus = (to) => { const a = document.activeElement; if (to && (!a || a === document.body || !a.isConnected)) to.focus(); };

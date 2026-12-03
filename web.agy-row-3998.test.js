@@ -156,6 +156,7 @@ test('kosmos#9796: Check now asks the board for one check, repaints on a yes, sa
   assert.equal(f.btn.disabled, true, 'a second press could start a second request');
   assert.match(f.btn.textContent, /^Checking/);
   assert.match(f.btn.attrs['aria-label'], /^Checking/, 'a screen reader still hears "Check now" while it is checking');
+  assert.equal(f.msg.textContent, 'Checking the Google subscription with Antigravity. This can take up to a minute.', 'the start of the check is not announced');
   await done;
   assert.deepEqual(f.calls, [['/api/antigravity/check', 'POST']]);
   assert.match(PAGE, /fetch\('\/api\/antigravity\/check', \{ method: 'POST', signal: AbortSignal\.timeout\(75000\) \}\)/, 'the wait for the check has no end, so a held request leaves Check now dead');
@@ -227,6 +228,8 @@ test('kosmos#9796 review 4: when the repaint leaves the old row (it waited, or i
   assert.equal(during.calls.length, 1, 'a press while the repaint was out sent a second request');
   assert.equal(during.painted(), 1);
   assert.equal(during.checking(), false, 'the page was left saying a check is out');
+  // Review 8: the repaint's wait is bounded, so a held account read cannot leave every Check now dead.
+  assert.match(PAGE, /const limit = new Promise\(\(done\) => \{ AbortSignal\.timeout\(15000\)\.addEventListener\('abort', done\); \}\);\n\s+try \{ await Promise\.race\(\[paintAccounts\(\{ followUp: 1 \}\), limit\]\); \}/);
   // Review 6: a button REBUILT while the check is out (another repaint) shows it and refuses a press.
   const rebuilt = checkNow({ installed: true, signedIn: true }, 'same', false, false, true);
   assert.equal(rebuilt.btn.disabled, true, 'a rebuilt button could start a second check');
