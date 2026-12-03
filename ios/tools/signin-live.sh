@@ -3,8 +3,8 @@
 # simulator. It compiles ios/Kosmos/SignInLogic.swift and AccountLogic.swift (the app's own requests and its own reading
 # of each answer) with ios/tools/signin-live/main.swift and walks: start, the emailed code, verify, the authenticator step
 # (the account must have one), one question asked with the session it was given, the same question with a wrong token
-# (which must be refused), then the app's sign-out (after which the session must be refused). Prints PASS, or FAIL with the step, on standard output; a run that is stopped or
-# crashes says so too.
+# (which must be refused), then the app's sign-out (after which the session must be refused). Prints PASS, or FAIL
+# with the step, on standard output; a run that is stopped or crashes says so too.
 #
 #   ios/tools/signin-live.sh --email <address> --totp <secrets-map target> [--code-cmd <path>] [--origin <https url>]
 #
@@ -18,7 +18,8 @@
 # (secrets-map.sh value <target>) into a 0600 file in the run's own folder, which the program reads and removes as it starts; never the
 # environment, the repo, a log or the command line. The emailed code comes from --code-cmd (default
 # ~/.local/bin/kosmos-signin-code, or KOSMOS_SIGNIN_CODE_CMD): `<cmd> anchor` before the code is sent, `<cmd> code <address> <place> <seconds>` after.
-# Each run sends one real email and adds one device to the test account; its session is signed out at the end. No code, token or key is printed.
+# Each run sends one real email and adds one device to the test account. Its session is signed out at the end, and
+# on a FAIL as well as it can be; a run stopped by a signal leaves its session. No code, token or key is printed.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 email="" totp_target="" code_cmd="${KOSMOS_SIGNIN_CODE_CMD:-$HOME/.local/bin/kosmos-signin-code}" origin="https://login.kosmosplus.com"
@@ -58,8 +59,6 @@ cleanup() {
 trap cleanup EXIT
 stopped() { echo "STOPPED signin-live: stopped by a signal, no verdict"; exit "$1"; }
 trap 'stopped 143' TERM; trap 'stopped 130' INT; trap 'stopped 129' HUP; trap 'stopped 131' QUIT
-( umask 077; secrets-map.sh value "$totp_target" > "$work/otp" 2>/dev/null ) && [ -s "$work/otp" ] \
-  || { echo "FAIL  signin-live: no authenticator for $totp_target (none filed, or filed in a form secrets-map.sh value does not hand over)"; exit 1; }
 xcrun swiftc -Onone -o "$work/signin-live" "$here/../Kosmos/SignInLogic.swift" "$here/../Kosmos/AccountLogic.swift" "$here/signin-live/main.swift" > "$work/build.log" 2>&1 \
   || { echo "FAIL  signin-live: it did not compile; the last lines:"; tail -n 20 "$work/build.log"; exit 1; }
 # The place in the inbox is taken BEFORE the code is asked for, so an older code is never read as this run's.
@@ -67,6 +66,9 @@ xcrun swiftc -Onone -o "$work/signin-live" "$here/../Kosmos/SignInLogic.swift" "
 child=$!; wait "$child"; child=""
 anchor="$(cat "$work/anchor" 2>/dev/null)"
 [ -n "$anchor" ] || { echo "FAIL  signin-live: the code fetcher gave no place in the inbox ($code_cmd anchor)"; exit 1; }
+# Written only now, after the compile and the inbox place, and removed by the program as it starts.
+( umask 077; secrets-map.sh value "$totp_target" > "$work/otp" 2>/dev/null ) && [ -s "$work/otp" ] \
+  || { echo "FAIL  signin-live: no authenticator for $totp_target (none filed, or filed in a form secrets-map.sh value does not hand over)"; exit 1; }
 # In the background and waited for, so the traps above run when a signal arrives, not after the program ends.
 SIGNIN_LIVE_ORIGIN="$origin" SIGNIN_LIVE_EMAIL="$email" SIGNIN_LIVE_CODE_CMD="$code_cmd" SIGNIN_LIVE_ANCHOR="$anchor" \
   SIGNIN_LIVE_OTP_FILE="$work/otp" SIGNIN_LIVE_WORK="$work" "$work/signin-live" &

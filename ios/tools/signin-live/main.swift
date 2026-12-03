@@ -4,21 +4,37 @@ import CryptoKit
 // kosmos#9727, a hand-run check: the iPhone app's sign-in conversation with the real Kosmos+ sign-in server, with the
 // app's own request bodies and its own reading of each answer (SignInLogic.swift), and no simulator. It proves what the
 // UI tests on sample data cannot: that the server accepts what this app sends and that this app understands what comes
-// back. It does not prove the screens. The requests are sent as SignInClient.post sends them (that file needs UIKit).
+// back. It does not prove the screens. The sign-in requests are sent as SignInClient.post sends them (that file needs UIKit);
+// the sign-out is the app's own request, sent on this same session (the app sends it on its account screen's).
 // A TEST account only. No code, token or key is printed. A refusal's own sentence from the server is (one line, capped).
 // One difference from the app that the server could see: the User-Agent is this Mac program's, not the iOS app's.
 setvbuf(stdout, nil, _IOLBF, 0)   // each line as it happens, also into a pipe: the wait for the email is minutes
 // Stopped by the script (TERM): end at once and say nothing, so no verdict follows the script's own STOPPED line.
 signal(SIGTERM) { _ in _exit(143) }
 signal(SIGINT) { _ in _exit(130) }
+signal(SIGHUP) { _ in _exit(129) }
+signal(SIGQUIT) { _ in _exit(131) }
 func env(_ k: String) -> String { ProcessInfo.processInfo.environment[k] ?? "" }
 func step(_ s: String) { print("signin-live: " + s) }
-func fail(_ s: String) -> Never { print("FAIL  signin-live: " + s); exit(1) }
+// A run that fails after it was signed in still ends its session, as well as it can in 5 s, so a red run leaves no
+// working session behind either. A run stopped by a signal cannot do this (see the handlers above).
+var liveSession: (URLSession, URLRequest)?
+func fail(_ s: String) -> Never {
+    print("FAIL  signin-live: " + s)
+    if let (http, forget) = liveSession {
+        let done = DispatchSemaphore(value: 0)
+        http.dataTask(with: forget) { _, _, _ in done.signal() }.resume()
+        _ = done.wait(timeout: .now() + 5)
+    }
+    exit(1)
+}
 
 guard let origin = URL(string: env("SIGNIN_LIVE_ORIGIN")), origin.scheme == "https", origin.host != nil else { fail("the server address is not an https address with a host (--origin)") }
 let email = env("SIGNIN_LIVE_EMAIL")
+step("server: \(origin.host ?? "?")")   // seen at once if --origin was mistyped: the proof and the session go there
 let codeCmd = env("SIGNIN_LIVE_CODE_CMD"), anchor = env("SIGNIN_LIVE_ANCHOR"), otpFile = env("SIGNIN_LIVE_OTP_FILE")
-// The authenticator is read into memory and its file removed at once, so a run cut short by anything leaves no secret on disk.
+// The authenticator is read into memory and its file removed at once (the script writes it just before starting this),
+// so the secret is on disk for a moment only.
 let otpText = (try? String(contentsOfFile: otpFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
 try? FileManager.default.removeItem(atPath: otpFile)
 
@@ -189,6 +205,7 @@ if case .second(let kind, let challenge, _) = answer {
 
 if case .refused(_, let proof) = answer, proof { fail("the server refused the device key's proof, which is the app's own signing (see the line above)") }
 guard case .signedIn(let session) = answer else { fail("the conversation did not end signed in: \(say(answer))") }
+liveSession = (http, Account.forgetRequest(coordinator: origin, session: session.token))
 guard !session.token.isEmpty else { fail("signed in with an empty token") }
 
 step("5. the session is used: asking Kosmos+ who this is")
@@ -229,12 +246,20 @@ step("   control: a token one character off is refused (\(badGot.statusCode))")
 // The run's session is ended as the app's Sign out ends one, so runs do not pile up working sessions on the account;
 // the same token must then be refused, which is the control once more with the real token.
 step("6. signing out: the app's own sign-out request")
-do { _ = try await http.data(for: Account.forgetRequest(coordinator: origin, session: session.token)) } catch { fail("no answer to sign-out: \(why(error))") }
+let forget = Account.forgetRequest(coordinator: origin, session: session.token)
+let r4: URLResponse
+do { (_, r4) = try await http.data(for: forget) } catch { fail("no answer to sign-out: \(why(error))") }
+let forgot = (r4 as? HTTPURLResponse)?.statusCode ?? 0
+// The app also takes a 401 as signed out (nothing left to end); here the session was just shown working, so only a
+// plain success is the sign-out doing its job.
+guard (200...299).contains(forgot), Account.forgetAnswer(status: forgot) == .signOutHere else { fail("sign-out was answered \(forgot), not a success") }
+liveSession = nil
+step("   sign-out answered \(forgot)")
 let r3: URLResponse
 do { (_, r3) = try await http.data(for: me) } catch { fail("no answer after sign-out: \(why(error))") }
-guard let after = r3 as? HTTPURLResponse, SignIn.allowRead(status: after.statusCode, json: nil) == .ended else {
-    fail("after sign-out the session still answers (status \((r3 as? HTTPURLResponse)?.statusCode ?? 0)); the app's sign-out did not end it")
-}
-step("   the signed-out session is refused (\(after.statusCode))")
+let after = (r3 as? HTTPURLResponse)?.statusCode ?? 0
+if (200...299).contains(after) { fail("after sign-out the session still works (status \(after)); the sign-out did not end it") }
+guard SignIn.allowRead(status: after, json: nil) == .ended else { fail("after sign-out the question was answered \(after), neither working nor refused; that is the server's, so run this again") }
+step("   the signed-out session is refused (\(after))")
 
 print("PASS  signin-live: start, emailed code, verify, the second step, a working session and sign-out (\(allowWords)), against \(origin.host ?? "?")")
