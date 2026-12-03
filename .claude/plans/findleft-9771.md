@@ -41,3 +41,12 @@ not the shell any supported agent uses here.
   exported) goes red on the old line. [NIT] the create path said 'remote not read' for a git folder on another
   computer --> describe says 'git, on another computer'. [CONVENTION] the relative-cwd guard is the base's, only the
   test is new --> plan reworded.
+- Round 5 (blind, default model): [BLOCKER] putting the off-machine walk first moved the hole: each of the two link
+  walks lstats what only the other refuses (a .git linked into ~/Documents was lstat'ed; a link to /Volumes/NAS
+  reached the server) --> FIXED by ONE walk, projectfolder.walkLink(p, stopAt), asking both questions of every
+  component and every link text before its lstat; a refuse carries its spelling check as stopAt so projectfolder
+  makes that one walk itself. leadsProtected, okTo, gitDir, configFile, the history read and detect all go
+  through it. [WARNING] a config or commondir refused for another computer read as 'macOS asks about' --> FIXED,
+  configFile and remoteOf carry offMachine to gitOf. [NIT] exists walked twice --> exists is a plain stat now,
+  every caller has walked first. Mutants (no stopAt, stop after lstat, no per-component off, config off not said)
+  each red. [NIT] a non-ASCII blank in the Mac CLI name gets the board's message instead: kept.

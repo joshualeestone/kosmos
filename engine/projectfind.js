@@ -79,27 +79,13 @@ function rootAndParts(p, pm = path) {
   const root = pm.parse(full).root;
   return { root, parts: pm.relative(root, full).split(pm.sep).filter(Boolean) };
 }
-function leadsProtected(p, prot) {
-  if (!prot.length) return false;
-  let { root: done, parts } = rootAndParts(p);
-  let hops = 0;
-  for (let i = 0; i < parts.length; i += 1) {
-    const next = path.join(done, parts[i]);
-    if (isProtected(next, prot)) return true;
-    let st;
-    try { st = fs.lstatSync(next); } catch { return false; }
-    if (st.isSymbolicLink()) {
-      if (++hops > 40) return true;   // a loop of links: do not chase it, and do not open it
-      let to;
-      try { to = path.resolve(done, fs.readlinkSync(next)); } catch { return false; }
-      ({ root: done, parts } = rootAndParts(path.join(to, ...parts.slice(i + 1))));
-      i = -1;
-      continue;
-    }
-    done = next;
-  }
-  return false;
+/* A refuse for projectfolder: one walk that stops at another computer or at a protected place, whichever comes first,
+   touching neither (kosmos#9771 review 5). `stopAt` lets projectfolder make that one walk itself and say which. */
+function refuserFor(prot) {
+  const stopAt = prot.length ? (c) => isProtected(c, prot) : () => false;
+  return Object.assign((p) => projectfolder.walkLink(p, stopAt) !== false, { stopAt });
 }
+function leadsProtected(p, prot) { return refuserFor(prot)(p); }
 
 /* Where a path really leads, worked out one component at a time from each link's own text, so a link anywhere in it
    (`~/work -> ~/Documents/work`, or the folder itself) is seen BEFORE anything under a protected place is touched:
@@ -150,8 +136,8 @@ async function historyDirs(configRoots, deadline, bounded, prot) {
   for (const root of configRoots) {
     /* Another computer first (kosmos#9771 review 1): the Mac privacy check walks a link's target with lstat, which on a
        mounted /net would already reach the other host. */
-    if (projectfolder.leadsOffMachine(path.join(root, 'projects'))) continue;   // a config root linked to another computer
-    if (leadsProtected(path.join(root, 'projects'), prot)) continue;   // nor one linked into iCloud Drive
+    // One walk (review 5): a config root linked into iCloud Drive or to another computer is not opened.
+    if (leadsProtected(path.join(root, 'projects'), prot)) continue;
     let real;
     try { real = fs.realpathSync(path.join(root, 'projects')); } catch { continue; }
     if (seenRoots.has(real)) continue;
@@ -162,8 +148,7 @@ async function historyDirs(configRoots, deadline, bounded, prot) {
       if (++n % TURN_EVERY === 0) await turn();
       if (Date.now() > deadline) { bounded.time = true; return [...out]; }
       const dir = path.join(real, name);
-      if (projectfolder.leadsOffMachine(dir)) continue;   // nor a per-folder link to another computer (#9771)
-      if (leadsProtected(dir, prot)) continue;   // Claude writes real folders here; a link into Documents is not opened
+      if (leadsProtected(dir, prot)) continue;   // Claude writes real folders here; a link into Documents or to another computer is not opened
       let newest = null, at = -1;
       let files;
       try { files = fs.readdirSync(dir); } catch { continue; }
@@ -222,7 +207,7 @@ async function find(name, opts) {
     const own = Math.max(score(name, path.basename(dir)), extra && extra.name ? score(name, extra.name) : 0);
     /* Every path detect touches is checked first, by where it leads: a .git, CLAUDE.md or lockfile inside the folder
        can itself be a link into Documents or iCloud Drive (kosmos#9761 review 3), and so can a gitdir or commondir it names. */
-    const refuse = (p2) => leadsProtected(p2, prot);
+    const refuse = refuserFor(prot);
     let notOpened = !!(place && place.protected);
     let git = null;
     if (place && !notOpened) git = projectfolder.gitOf(dir, { refuse });
@@ -433,7 +418,7 @@ function detectForCreate(dir, opts) {
     const prot = all.filter((pr) => !inside.includes(pr));
     // Read it by its real path (review 5): a spelled path through links can pass another protected place on the way
     // to the one it is in, and would then be refused as a whole, reading a folder with no .git as "remote not read".
-    return { detected: projectfolder.detect(own[own.length - 1], { refuse: (p) => leadsProtected(p, prot) }) };
+    return { detected: projectfolder.detect(own[own.length - 1], { refuse: refuserFor(prot) }) };
   } catch { return { detected: null }; }
 }
 
