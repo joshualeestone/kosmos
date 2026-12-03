@@ -7,15 +7,24 @@ null frame: nothing could be read for the message at that instant. It is not a p
 
 ## What I read (not run: no simulator boots while Josh is at the computer)
 - The sample send (`BoardClient`, KOSMOS_SAMPLE_SEND_SLOW=1): the post answers after 1 s, the Mac's own row reaches
-  the thread 0.5 s later, and the next read swaps it in for the pending row. The two rows have different ids, so the
+  the thread 0.5 s later. The read right after the send comes before that row exists, so the swap is made by the
+  chat's reading loop, which turns every 5 s: anywhere from about 1.5 s to 6 s after the tap (review 1 traced
+  this; my first reading had it wrong). The two rows have different ids (a UUID, and "sample-" plus a UUID), so the
   list takes one row out and puts another in.
-- The test sleeps 2 s after each send and then reads the frame ONCE, "with no grace". On a loaded Mac the swap can
-  fall on that read: the words are then in a row with no frame yet.
+- The test sleeps 2 s after each send and then reads the frame ONCE, "with no grace". The swap can fall on that
+  read on any Mac. That the row being put in has no frame for a moment is inferred, not seen.
 
 ## The change (the test only)
-The settled read (`onScreenOnceDrawn`) reads again, for at most 3 s, while there is no frame to read. A frame that
-can be read and is off screen fails at once, as before. A message with no frame for the whole 3 s fails: a blank
-that stays, which is what build 78 showed and what this test exists for.
+The settled read (`onScreenOnceDrawn`) reads again, for at most 1 s, while the message is in the list with no
+frame to read. A frame that can be read and is off screen fails at once, as before, and so does a message that is
+not in the list at all. A message with no frame for the whole 1 s fails: a blank that stays, which is what build 78
+showed and what this test exists for.
+
+## Found and not changed here
+Because the swap comes up to 6 s after the tap, the settled read at 2 s often runs BEFORE the swap, so "still on
+screen once the send has settled" is often not measured, and the swap can land during the next send's typing where
+nothing checks the earlier message. Making the test wait for the pending row to go first would fix that; it needs a
+simulator to get right, so it is on the card, not in this change.
 
 ## What finished looks like
 The test no longer fails on a single unreadable frame, and still fails on a message that is off screen or blank.
@@ -26,7 +35,7 @@ The test no longer fails on a single unreadable frame, and still fails on a mess
   the test is for.
 
 ## Weakest premise
-That the null frame is the row swap, a moment, and not a blank lasting longer than 3 s on a loaded Mac. I could not
-run it. If it is a real blank, this test now says so in its own words ("no frame could be read for 3 s") in place
+That the null frame is the row swap, a moment, and not a blank lasting longer than 1 s. I could not
+run it. If it is a real blank, this test now says so in its own words ("no frame could be read for 1 s") in place
 of the old misleading "left the screen", and the card stays open for the list.
 The card closes only after the test has stayed green across the iPhone runs that follow, not on the merge.

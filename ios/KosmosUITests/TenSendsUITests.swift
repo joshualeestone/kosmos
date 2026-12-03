@@ -36,8 +36,8 @@ final class TenSendsUITests: XCTestCase {
             XCTAssertTrue(mine.waitForExistence(timeout: 10), "send \(i): the sent message never appeared")
             let shown = onScreenWithin(3, mine, list, box)
             XCTAssertTrue(shown.0, "send \(i): the sent message is not on screen: \(shown.1)")
-            Thread.sleep(forTimeInterval: 2)   // past the sample's 1 s answer and the read after it
-            let settled = onScreenOnceDrawn(3, mine, list, box)
+            Thread.sleep(forTimeInterval: 2)   // past the sample's 1 s answer; the Mac's row lands 0.5 s later and is swapped in on the chat's next 5 s read
+            let settled = onScreenOnceDrawn(1, mine, list, box)
             XCTAssertTrue(settled.0, "send \(i): the sent message left the screen as the send settled: \(settled.1)")
         }
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "ten-sends-uikit"; shot.lifetime = .keepAlways; add(shot)
@@ -63,21 +63,24 @@ final class TenSendsUITests: XCTestCase {
         return (false, "first read \(first.1); after \(seconds) s \(last.1)")
     }
 
-    /// kosmos#9811: the settled read. When a send settles, the Mac's own row takes the pending row's place: another row,
-    /// so for a moment the words belong to a row that is being put in and has no frame to read (XCTest's null frame,
-    /// (inf, inf, 0, 0)). On a loaded CI Mac that moment met the single read here, on PRs that touch no part of the chat
-    /// (send 3, 4, 6 and 8 across #9729, #9759 and #9763, 12-03). A frame that cannot be read says nothing about where
-    /// the message is, so it is read again, for at most `seconds`. A frame that CAN be read and is off screen fails at
-    /// once, with no grace: that is the fault this test is for. So does a message with no frame for the whole wait, which
-    /// is a blank that stays (what build 78 showed).
+    /// kosmos#9811: the settled read. When a send settles, the Mac's own row takes the pending row's place, and it is
+    /// another row (its own id), put in while the pending one is taken out. Most likely (read from the code, not seen
+    /// on a simulator) the words then belong, for a moment, to a row with no frame to read: XCTest's null frame,
+    /// (inf, inf, 0, 0), which is what the single read here met on PRs that touch no part of the chat (send 3, 4, 6 and
+    /// 8 across #9729, #9759 and #9763, 12-03). The swap is made by the chat's own reading loop, which turns every 5 s,
+    /// so it can fall on this read on any Mac. A frame that cannot be read says nothing about where the message is, so
+    /// it is read again, for at most `seconds`. Everything else fails at once, with no grace: a frame that CAN be read
+    /// and is off screen, and a message that is not in the list at all (a row far off screen is not there to find).
+    /// A message with no frame for the whole wait fails too: a blank that stays (what build 78 showed).
     private func onScreenOnceDrawn(_ seconds: TimeInterval, _ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
         let deadline = Date().addingTimeInterval(seconds)
         var read = onScreenRead(el, list, box)
-        while !read.drawn, Date() < deadline {
+        while read.there, !read.drawn, Date() < deadline {
             Thread.sleep(forTimeInterval: 0.25)
             read = onScreenRead(el, list, box)
         }
-        return read.drawn ? (read.ok, read.what) : (false, "no frame could be read for \(seconds) s: \(read.what)")
+        if !read.there || read.drawn { return (read.ok, read.what) }
+        return (false, "no frame could be read for \(seconds) s: \(read.what)")
     }
 
     private func onScreen(_ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (Bool, String) {
@@ -85,14 +88,14 @@ final class TenSendsUITests: XCTestCase {
         return (read.ok, read.what)
     }
 
-    /// `drawn`: the element is there and has a real frame (not XCTest's null frame, not an empty one), so `ok` is a
-    /// reading of where it is. Not drawn is never ok.
-    private func onScreenRead(_ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (ok: Bool, drawn: Bool, what: String) {
-        guard el.exists else { return (false, false, "gone") }
+    /// `there`: the element is in the list. `drawn`: it also has a real frame (not XCTest's null frame, not an empty
+    /// one), so `ok` is a reading of where it is. Not there, or not drawn, is never ok.
+    private func onScreenRead(_ el: XCUIElement, _ list: XCUIElement, _ box: XCUIElement) -> (ok: Bool, there: Bool, drawn: Bool, what: String) {
+        guard el.exists else { return (false, false, false, "gone") }
         let f = el.frame, band = list.frame
         let drawn = !f.isNull && !f.isInfinite && f.width > 1 && f.height > 1
         let bottom = min(band.maxY, box.frame.minY)
         let ok = drawn && f.minY >= band.minY - 1 && f.maxY <= bottom + 1
-        return (ok, drawn, "\(f), visible band \(band.minY) to \(bottom)")
+        return (ok, true, drawn, "\(f), visible band \(band.minY) to \(bottom)")
     }
 }
