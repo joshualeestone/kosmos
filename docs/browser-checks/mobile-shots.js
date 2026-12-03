@@ -1248,6 +1248,32 @@ async function navBadge9741(page, n) {
   }
   await page.waitForSelector('#nav-badge-projects', { state: 'visible', timeout: 5000 });
 }
+/* kosmos#9795: the auto-balance row's two screens (one call each, so each entry stays a literal). */
+async function abShot9795(page, open) {
+    const H = 3600000, now = Date.now();
+    const row = (email, dir, extra) => ({ provider: 'anthropic', providerName: 'Anthropic / Claude', email, label: email, dir,
+      organization: null, isDefault: false, keyTail: null, memoryShared: true, offerable: true, apiKey: false, bulkTargetable: true,
+      connection: { state: 'connected', badge: 'working', checkedLive: true, plan: null }, agentsHere: { names: [], complete: true }, ...extra });
+    const accounts = [
+      row('work@example.com', '/home/.claude-work', { weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H } }),
+      row('spare@example.com', '/home/.claude-spare', { weekly: { usedPct: 30, resetsAt: now + 90 * H, at: now - H } }),
+    ];
+    const day = 24 * H, mv = (k, at, extra) => ({ kind: k, at: now - at, agent: 'echo', from: '/home/.claude-work', to: '/home/.claude-spare', ...extra });
+    const autobalance = { on: true, ok: true, eligible: 2, moves: [], held: [], short: [], recording: true, moving: true, armed: true,
+      atRisk: [{ from: '/home/.claude-work', why: 'its login has stopped working', kind: 'login' }],
+      outside: { count: 18, on: { '/home/.claude-work': 7 }, unread: 7 }, lastTick: 'gap',
+      recent: [mv('works', 4 * day - H, { works: 'yes' }), mv('move', 4 * day, { outcome: 'changed', why: 'it was at 86% of its weekly limit' }),
+        { kind: 'decision', at: now - 4 * day - H, moves: [{ agent: 'echo', from: '/home/.claude-work', to: '/home/.claude-spare', why: 'x', kind: 'usage' }] },
+        mv('skipped', 5 * day, { because: 'it was working' }), mv('move', 6 * day, { outcome: 'refused' })] };
+    await page.route((u) => new URL(u).pathname === '/api/accounts', (route) => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ accounts, autobalance }) }));
+    await at(page, '?tab=settings&sec=accounts');
+    await page.waitForFunction(() => { const r = document.getElementById('ab-recent'); return r && /Moved/.test(r.textContent); }, null, { timeout: 12000 });
+    if (open) await page.locator('#ab-recent details.ab-history > summary').click();
+    await page.evaluate(() => document.getElementById('ab-row').scrollIntoView({ block: 'center' }));
+    await page.mouse.move(1, 1);
+}
+
 const SCREENS = [
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
@@ -2729,27 +2755,11 @@ const SCREENS = [
     await page.waitForFunction(() => { const w = document.querySelector('#set-accounts .acct-box[data-acct-dir="/home/.claude-work"] .acct-move-warn'); return w && /cannot run there/.test(w.textContent); }, null, { timeout: 5000 });
     await page.mouse.move(1, 1);
   } },
-  /* kosmos#8048 slice B: AI Models, the auto-balance row when agents here were not started by Kosmos: the count, and how
-     many sit on the account that is running out. Only the account list is stubbed (example.com accounts). */
-  { name: 'settings-autobalance-outside-8048', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
-    const H = 3600000, now = Date.now();
-    const row = (email, dir, extra) => ({ provider: 'anthropic', providerName: 'Anthropic / Claude', email, label: email, dir,
-      organization: null, isDefault: false, keyTail: null, memoryShared: true, offerable: true, apiKey: false, bulkTargetable: true,
-      connection: { state: 'connected', badge: 'working', checkedLive: true, plan: null }, agentsHere: { names: [], complete: true }, ...extra });
-    const accounts = [
-      row('work@example.com', '/home/.claude-work', { weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 7, outsideUnread: 7 } }),
-      row('spare@example.com', '/home/.claude-spare', { weekly: { usedPct: 30, resetsAt: now + 90 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 4, outsideUnread: 7 } }),
-    ];
-    const autobalance = { on: true, ok: true, eligible: 2, moves: [], held: [], short: [], recent: [], recording: true, moving: true, armed: true,
-      atRisk: [{ from: '/home/.claude-work', why: 'it has used 84% of its weekly limit and does not reset for 2 days', kind: 'usage' }],
-      outside: { count: 18, on: { '/home/.claude-work': 7, '/home/.claude-spare': 4 }, unread: 7 } };
-    await page.route((u) => new URL(u).pathname === '/api/accounts', (route) => route.fulfill({
-      status: 200, contentType: 'application/json', body: JSON.stringify({ accounts, autobalance }) }));
-    await at(page, '?tab=settings&sec=accounts');
-    await page.waitForFunction(() => { const l = document.getElementById('ab-lines'); const o = document.getElementById('ab-outside'); return l && o && /not started by Kosmos/.test(o.textContent); }, null, { timeout: 12000 });
-    await page.evaluate(() => document.getElementById('ab-row').scrollIntoView({ block: 'center' }));
-    await page.mouse.move(1, 1);
-  } },
+  /* kosmos#9795 (Josh, 12-03 08:03: "What is all this text?"): AI Models, the auto-balance row as it now reads: one line
+     of description, the one status line (an account signed out, with Sign in again), the last real move, and Show history
+     closed; the second screen opens it. Only the account list is stubbed (example.com accounts). */
+  { name: 'settings-autobalance-9795', owner: 'IceCreamKitty', noServiceWorker: true, go: async (page) => { await abShot9795(page, false); } },
+  { name: 'settings-autobalance-history-9795', owner: 'IceCreamKitty', noServiceWorker: true, go: async (page) => { await abShot9795(page, true); } },
   /* #5977: Add a provider, Qwen picked: the address and model fields (labelled), and the panel for Qwen on this
      computer. The Ollama route is stubbed (needs_model: Ollama has qwen2.5:7b, Kosmos's 16k copy is not made yet), so
      the shot never depends on this Mac's own Ollama. */

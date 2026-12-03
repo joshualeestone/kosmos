@@ -19606,15 +19606,17 @@ window.kosmosMeasureScrollbarWidth();
            write already queued. Focus a container, let the live region speak. -->
       <div id="set-accounts" tabindex="-1"></div>
       <p class="dhint" id="set-accounts-msg" role="status" aria-live="polite" style="margin:10px 0 0;"></p>
-      <!-- kosmos#7152 slice 2: usage auto-balance. The lines say what it WOULD do; slice 3's box under them (#ab-recent)
-           shows the record of what it would have moved, and (kosmos#8846) what it moved. Shown only when /api/accounts?agents=1 reports two or more Claude
-           logins; the switch, as every status control here, stays hidden until a read says on or off. -->
+      <!-- kosmos#7152: usage auto-balance. kosmos#9795 (Josh, 12-03 08:03: "What is all this text? ... It just looks
+           terrible."): one line of description; #ab-lines holds at most one status line, only when it needs the
+           person (with its button); #ab-recent the last real move and a closed Show history. What it would have moved,
+           sightings and the diagnostics stay in the record (engine/autobalance-sweep.js), not on this screen.
+           Shown only when /api/accounts?agents=1 reports two or more Claude logins; the switch, as every status control
+           here, stays hidden until a read says on or off. -->
       <div class="setrow" id="ab-row" style="margin-top:14px;" hidden>
         <div><b>Move agents off an account that is running out</b>
-          <p class="dhint" style="margin:2px 0 0;">When a Claude account reaches 80% of its weekly limit and does not reset within 6 hours, Kosmos moves the agents on it that are idle, or stopped at the limit, to the account with the most room (one Kosmos has measured, under 70%, and not near its five-hour limit). The same goes for one model's own weekly limit: when it reaches 80% on an account, the agents there on that model are moved, to an account where that model has room. If an account's login stops working, it says which agents could move.<span id="ab-dry"> For now it only says what it would do. Nothing is moved.</span></p>
+          <p class="dhint" style="margin:2px 0 0;">When an account gets close to its weekly limit, Kosmos moves idle agents to one with more room.</p>
           <div id="ab-lines"></div>
           <div id="ab-recent"></div>
-          <div id="ab-outside"></div>
           <p class="dhint" id="ab-msg" role="status" style="margin:8px 0 0;"></p></div>
         <button class="toggle" id="ab-toggle" role="switch" aria-label="Move agents off an account that is running out" hidden><i></i></button>
       </div>
@@ -32353,18 +32355,21 @@ async function moveAccountAgents(fromDir, toDir, names, onProgress, stoppedAtCli
   return parts.join(' ');
 }
 
-/* kosmos#7152 slice 2: what usage auto-balance WOULD move, from the /api/accounts?agents=1 read (engine/autobalance.js
-   decides; this only draws). Hidden with fewer than two Claude subscription accounts. Account names as the list shows
-   them, agents by their board name; nothing here leaves this computer. */
+/* kosmos#7152: the usage auto-balance row, from the /api/accounts?agents=1 read (engine/autobalance.js decides; this only
+   draws). Hidden with fewer than two Claude subscription accounts. Account names as the list shows them, agents by their
+   board name; nothing here leaves this computer.
+   kosmos#9795 (Josh, 12-03 08:03): the row says one thing at a time. #ab-lines holds at most ONE status line, and only
+   when it needs the person: the setting could not be read; an account is signed out (with Sign in again, the account
+   row's own button); or the switch here cannot work because moves or readings are switched off where Kosmos is
+   started. Nothing when all is well. What Kosmos would move, would have moved, saw working, could not check, and the
+   agents it did not start stay in the record and the engine's own reads, off this screen. */
 let AB_SAVING = false;
 function paintAutobalance(ab, list) {
   const row = document.getElementById('ab-row');
   if (!row) return;
   const lines = document.getElementById('ab-lines');
-  const recentBox = document.getElementById('ab-recent');   // slice 3: kept apart from the decision's own lines
+  const recentBox = document.getElementById('ab-recent');
   if (recentBox) recentBox.innerHTML = '';
-  const outsideBox = document.getElementById('ab-outside');   // kosmos#8048 slice B: after the record, whose "them" is the agents it moves
-  if (outsideBox) outsideBox.innerHTML = '';
   if (!ab || !(ab.eligible >= 2)) {
     row.hidden = true;
     paintSwitch('ab-toggle', null);
@@ -32372,168 +32377,87 @@ function paintAutobalance(ab, list) {
     return;
   }
   row.hidden = false;
-  /* Review 5: a setting file that could not be read (ok false) reads off on the engine, but the page shows it as
-     unknown, not as a confident Off, as every status control here. */
+  /* Review 5 (#7152): a setting file that could not be read (ok false) reads off on the engine, but the page shows it
+     as unknown, not as a confident Off, as every status control here. */
   const known = ab.ok !== false && (ab.on === true || ab.on === false);
   paintSwitch('ab-toggle', known ? ab.on === true : null);
-  const label = (dir) => { const x = (list || []).find((a) => a && a.dir === dir); return x ? acctPrimaryName(x) : 'another account'; };
+  const acct = (dir) => (list || []).find((a) => a && a.dir === dir) || null;
+  const label = (dir) => { const x = acct(dir); return x ? acctPrimaryName(x) : 'another account'; };
   const who = (n) => (((LAST || []).find((x) => x && x.sessionName === n) || {}).name || n);
   const line = (t) => '<p class="dhint" style="margin:8px 0 0;">' + t + '</p>';
-  /* Review 9: an account whose login has stopped is not "running out"; it cannot be used. */
-  /* kosmos#8862 review 1: a risk from one model's own limit says so, since the account's own meter can read far lower. */
-  const opening = (x) => esc(label(x.from)) + (x.kind === 'login' ? ' cannot be used right now' : (typeof x.model === 'string' && x.model ? ' is running out for ' + esc(x.model) : ' is running out')) + ', because ' + esc(x.why);
-  /* kosmos#8056: the hint's last sentences are false on a board whose mover is armed. */
-  const abDry = document.getElementById('ab-dry');
-  if (abDry) abDry.hidden = ab.armed === true;
   let html = '';
-  if (!known) html = line('We could not read this setting just now.');   // review 3: as the Assigner's says
-  else if (ab.unreadable) html = line('Kosmos could not work out what it would move just now.');
+  if (!known) html = line('We could not read this setting just now.');
   else if (ab.on === true) {
-    const moves = Array.isArray(ab.moves) ? ab.moves : [];
-    const held = Array.isArray(ab.held) ? ab.held : [];
-    const short = Array.isArray(ab.short) ? ab.short : [];
-    /* kosmos#7548 review round 6: while this board moves, a move line says what the mover will do (it waits for two checks
-       of an agent idle or at its limit), a move off a stopped login says the mover leaves it, since it moves for usage only, and (review round 7) an
-       agent the mover is leaving alone for now says so. */
-    /* Review round 8: the route's moves carry no kind (only the sweep's record adds it), so it is read from the account's
-       own at-risk entry, as the sweep's kindOf does. */
-    const kindOf = (m) => m.kind || ((Array.isArray(ab.atRisk) ? ab.atRisk : []).find((x) => x && x.from === m.from) || {}).kind || null;
-    const moveLine = (m) => (ab.moving !== true
-      ? 'Would move ' + esc(who(m.agent)) + ' from ' + esc(label(m.from)) + ' to ' + esc(label(m.to)) + ', because ' + esc(m.why) + '.'
-      : kindOf(m) === 'login'
-        ? esc(who(m.agent)) + ' is on ' + esc(label(m.from)) + ', which cannot be used right now. Kosmos moves agents only when an account is running out, so move it yourself if it needs to work.'
-      : m.leaving === true   // review 2: before the pause, since a moved agent stays put after the record is written
-        ? 'Kosmos would move ' + esc(who(m.agent)) + ' from ' + esc(label(m.from)) + ' to ' + esc(label(m.to)) + ', because ' + esc(m.why) + ', but Kosmos leaves it where it is for now.'   // kosmos#7621 review 1: moved, refused or not checkable lately, so the reason is not named
-      /* kosmos#7621 item 6: while the mover waits for its record, the header says moves stopped, so the lines do too. */
-      : ab.movePaused === 'record'
-        ? 'Kosmos would move ' + esc(who(m.agent)) + ' from ' + esc(label(m.from)) + ' to ' + esc(label(m.to)) + ', because ' + esc(m.why) + ', once it can write its record again.'
-        : 'Kosmos will move ' + esc(who(m.agent)) + ' from ' + esc(label(m.from)) + ' to ' + esc(label(m.to)) + ' once it is idle, or stopped at the limit, at two checks in a row, because ' + esc(m.why) + '.');
-    /* kosmos#8862 review 1: a held entry names its agents, since others on the same account may be moving; an entry
-       without them (an older board) reads "agents" as before. */
-    const heldWho = (h) => (Array.isArray(h.agents) && h.agents.length ? h.agents.map((a) => esc(who(a))).join(', ') : 'agents');
-    html = moves.map((m) => line(moveLine(m))).join('')
-      /* Review 1: the engine does not say why no account could take them (room, memory, a limit, a login), so this does not either. */
-      + held.map((h) => line(ab.moving === true && kindOf(h) === 'login'   // kosmos#7621 review 1: the mover moves for usage only
-        ? 'The agents free to move on ' + esc(label(h.from)) + ' cannot be used right now. Kosmos moves agents only when an account is running out, so move them yourself if they need to work.'
-        : ab.moving === true   // kosmos#7621 item 3: while moving, an account the mover holds counts as one that cannot take them
-        ? 'Kosmos would move ' + heldWho(h) + ' off ' + esc(label(h.from)) + ', because ' + esc(h.why) + ', but no account it can use takes them right now.'
-        : 'Would move ' + heldWho(h) + ' off ' + esc(label(h.from)) + ', because ' + esc(h.why) + ', but no other account can take them right now.')).join('')
-      /* Review 5: with the reason, so an account whose list is short still says why it is running out (review 7: unless
-         a move or held line above already said it). */
-      + short.map((d) => { const r = moves.some((m) => m.from === d) || held.some((h) => h.from === d) ? null : (Array.isArray(ab.atRisk) ? ab.atRisk : []).find((x) => x.from === d);
-        return line((r ? opening(r) + '. ' : '') + 'Kosmos could not read every agent on ' + esc(label(d)) + ', so there may be more to move.'); }).join('');
-    /* Review 3: an account at risk with no agent free to move on it is said, not silent. kosmos#8056: not "working", since one waiting on the person is neither. */
-    const said = new Set([...moves.map((m) => m.from), ...held.map((h) => h.from), ...short]);
-    html += (Array.isArray(ab.atRisk) ? ab.atRisk : []).filter((x) => !said.has(x.from))
-      /* kosmos#8862 review 1: a risk from one model's limit is about the agents on that model, not all of them. */
-      .map((x) => line(opening(x) + (typeof x.model === 'string' && x.model ? ', but none of its agents on ' + esc(x.model) + ' is free to move.' : ', but none of its agents is free to move.'))).join('');
-    if (!html) html = line('Nothing to move right now.');
-    /* kosmos#8048 slice B: agents started some other way (a person's own launcher) have no Kosmos job to restart them
-       with, so nothing above can move them. Said, with how many sit on each account that is running out, in its own box
-       after the record (review 1: the record's "Kosmos moves them itself" must not follow it). */
-    const out = ab.outside && typeof ab.outside === 'object' && Number.isInteger(ab.outside.count) && ab.outside.count > 0 ? ab.outside : null;
-    let outHtml = '';
-    if (out) {
-      outHtml += line(out.count === 1 ? 'One agent here was not started by Kosmos, so Kosmos cannot move it.'
-        : out.count + ' agents here were not started by Kosmos, so Kosmos cannot move them.');
-      /* Review 1: those whose account is not read yet are counted, so the numbers below are not read as the whole. */
-      const unread = Number.isInteger(out.unread) && out.unread > 0 ? out.unread : 0;
-      if (unread) outHtml += line('Kosmos has not read which account ' + (unread === 1 ? 'one of them is' : unread + ' of them are') + ' on yet.');
-      const on = out.on && typeof out.on === 'object' ? out.on : {};
-      const seen = new Set();
-      for (const x of (Array.isArray(ab.atRisk) ? ab.atRisk : [])) {
-        const n = x && Number.isInteger(on[x.from]) ? on[x.from] : 0;
-        if (n < 1 || seen.has(x.from)) continue;
-        seen.add(x.from);
-        outHtml += line(esc(label(x.from)) + (x.kind === 'login' ? ', which cannot be used right now, has '
-          : typeof x.model === 'string' && x.model ? ', which is running out for ' + esc(x.model) + ', has ' : ', which is running out, has ') + (n === 1 ? 'one of them' : n + ' of them') + ' on it.');
-      }
-      if (outsideBox) outsideBox.innerHTML = outHtml;
-    }
-  }
-  /* Slice 3: what Kosmos would have moved lately, from the sweep's record. Shown also when the current decision could
-     not be worked out, since the history is what a person needs then. Worded from the sweep's own gate (recording), so
-     the page never says it keeps a record where it does not. Nothing moves on its own in this slice. */
-  if (recentBox && known && ab.on === true) {
-    /* kosmos#8841: an off set where Kosmos is started (not in Settings) is named, since nothing else on the page says it. */
+    /* An account whose login stopped (the engine's at-risk entry of kind login), once each, in the list's order. */
+    const out = [];
+    for (const x of Array.isArray(ab.atRisk) ? ab.atRisk : []) if (x && x.kind === 'login' && typeof x.from === 'string' && !out.includes(x.from)) out.push(x.from);
     const offOut = ab.offOutside && typeof ab.offOutside === 'object' ? ab.offOutside : {};
-    recentBox.innerHTML = ab.recording !== true
-      ? (offOut.readings === true
-        ? line('Kosmos is not keeping a record of what it would move on this computer, because usage readings are switched off in how Kosmos starts on this computer. The switch here cannot turn them back on.')
-        : offOut.record === true
-        ? line('Kosmos is not keeping a record of what it would move on this computer, because that record is switched off in how Kosmos starts on this computer. The switch here cannot turn it back on.')
-        : line('Kosmos is not keeping a record of what it would move on this computer.'))   // review 10: what is known, not why
-      /* kosmos#7548, kosmos#8846: moving is on by default with 2+ Claude accounts (Settings turns it off); said only when the
-         board reports it moves (ab.moving), so the page never says it moves where it does not. */
-      : (ab.moving === true
-        /* Review round 6: a moving board whose record could not take a line moves nobody until it can, and says so. */
-        ? (ab.movePaused === 'record'
-          ? line('Kosmos has stopped moving agents for now, because it could not write its record. It starts again once it can.')
-          : line('Kosmos moves them itself, one agent at a time, and says each move here.'))
-        /* Review round 6: moves switched off after a run leave the mover's lines in the record, so "not yet" would be
-           false above them. */
-        : offOut.moves === true
-          ? line('Kosmos does not move agents on this computer, because automatic moves are switched off in how Kosmos starts on this computer. The switch here cannot turn them back on. It keeps a record of what it would have moved.')
-        : (Array.isArray(ab.recent) && ab.recent.some((e) => e && e.kind !== 'decision')
-          ? line('Kosmos is not moving agents on this computer now. It keeps a record of what it would have moved.')
-          : line('Kosmos does not move agents on its own yet. It keeps a record of what it would have moved.')))
-        /* Review 20: said when the last check could not measure every account, so a quiet record is not read as calm. */
-        + (ab.lastTick === 'gap' || ab.lastTick === 'unreadable' || ab.unmeasuredNow === true ? line('Kosmos could not check everything at its last check, so the record may be missing a change.') : '')   // review 21: and while a written gap lasts
-        + abRecentHtml(Array.isArray(ab.recent) ? ab.recent : [], label, who, line);
+    if (out.length) {
+      const names = out.map((d) => esc(label(d)));
+      const said = names.length === 1 ? names[0] + ' is signed out.' : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' are signed out.';
+      /* One button, for the first: its sign-in repaints this row, and the next one, if any, takes its place. */
+      html = '<p class="dhint ab-status" style="margin:8px 0 0;">' + said + ' <button type="button" class="linkish ab-reauth" data-ab-reauth="' + esc(out[0]) + '"'
+        + ' aria-label="Sign in again as ' + esc(label(out[0])) + '">Sign in again</button></p>';
+    } else if (ab.recording !== true && offOut.readings === true) {
+      html = line('Usage readings are switched off in how Kosmos starts on this computer, so the switch here cannot move agents.');
+    } else if (ab.recording !== true && offOut.record === true) {
+      html = line('Its record is switched off in how Kosmos starts on this computer, so the switch here cannot move agents.');
+    } else if (ab.moving !== true && offOut.moves === true) {
+      html = line('Automatic moves are switched off in how Kosmos starts on this computer, so the switch here cannot move agents.');
+    }
+    /* The last real move, and the rest of the record behind Show history, closed. */
+    if (recentBox) recentBox.innerHTML = abRecentHtml(Array.isArray(ab.recent) ? ab.recent : [], label, who, line);
   }
-  if (lines) lines.innerHTML = html;
+  if (lines) {
+    lines.innerHTML = html;
+    const btn = typeof lines.querySelector === 'function' ? lines.querySelector('[data-ab-reauth]') : null;
+    if (btn) btn.addEventListener('click', () => { const x = acct(btn.dataset.abReauth); openAcctReauth(btn.dataset.abReauth, (x && x.email) || ''); });
+  }
 }
-/* Slice 3: the newest record entries (engine/autobalance-sweep.js), newest first, a line per would-move, and (kosmos#7548)
-   a line per move, sighting, skip or release the mover wrote. Accounts by
-   the name the list shows, or the record's own label when the account is gone from the list. An entry from another day
-   says which day. */
+/* kosmos#9795: the record (engine/autobalance-sweep.js, newest first) drawn as the last real move, one short line, and a
+   closed Show history holding the mover's lines. What it would have moved (decision entries) and "was seen working"
+   are never drawn here; they stay in the record. Accounts by the name the list shows, or the record's own label when
+   the account is gone from the list. */
 function abRecentHtml(recent, label, who, line) {
   const name = (dir, kept) => { const l = label(dir); return l === 'another account' && kept ? kept : l; };
+  const day = (ms) => { const d = new Date(ms); return isNaN(d) ? '' : d.toDateString() === new Date().toDateString() ? 'today' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
   const at = (ms) => {
     const d = new Date(ms);
     if (isNaN(d)) return '';
     const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     return (d.toDateString() === new Date().toDateString() ? 'At ' + t : 'On ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' at ' + t) + ', ';
   };
+  let last = '';
   const out = [];
   for (const e of recent) {
-    if (!e || typeof e !== 'object') continue;
+    if (!e || typeof e !== 'object' || e.kind === 'decision') continue;
+    if (e.kind === 'works' && e.works === 'yes') continue;
     const when = at(e.at);
-    /* A line opens with an agent's name or "Kosmos", so it needs no capital; the one that does not names its own. */
     const lead = (rest, first = rest) => (when ? when + rest : first);
-    /* kosmos#7548 (slice 3b): the mover's own lines (engine/automove.js), one each. */
-    if (e.kind !== 'decision') {
-      const agent = esc(who(e.agent));
-      const from = esc(name(e.from, e.fromLabel));
-      const to = esc(name(e.to, e.toLabel));
-      if (e.kind === 'move' && e.outcome === 'changed') out.push(lead('Kosmos moved ' + agent + ' from ' + from + ' to ' + to + (e.why ? ', because ' + esc(e.why) : '') + '.'));
-      else if (e.kind === 'move' && e.outcome === 'stopped') out.push(lead('the move of ' + agent + ' to ' + to + ' was stopped. Check which account it is on above.', 'The move of ' + agent + ' to ' + to + ' was stopped. Check which account it is on above.'));   // review round 8: a stop can leave it where a person put it since
-      else if (e.kind === 'move' && e.outcome === 'partial') out.push(lead('Kosmos saved ' + to + ' for ' + agent + ' but did not see it restart there. Check which account it is on above.'));   // kosmos#7621 review 2: a late restart or a stop can be partial too
-      else if (e.kind === 'move' && e.outcome === 'unknown') out.push(lead('Kosmos tried to move ' + agent + ' to ' + to + ' and could not tell whether it went through. Check which account it is on above.'));
-      else if (e.kind === 'move' && e.outcome === 'refused') out.push(lead('Kosmos tried to move ' + agent + ' to ' + to + ', and the move was refused, so it stays on ' + from + '.'));
-      else if (e.kind === 'skipped') out.push(lead('Kosmos did not move ' + agent + ', because ' + esc(e.because || 'it was no longer free to move') + '.')   /* kosmos#8056: the record words its reason (older records say no longer idle, true when written); the fallback is for a damaged line */);
-      else if (e.kind === 'released') out.push(lead(agent + ' is not on ' + to + ' now (a person moved it or removed it, or the move did not go through), so Kosmos leaves it where it is for a day.'));
-      else if (e.kind === 'works' && e.works === 'yes') out.push(lead(agent + ' was seen working on ' + to + '.'));
-      else if (e.kind === 'works' && e.works === 'no') out.push(lead(agent + "'s first request on " + to + ' was refused. Move it back if it needs to work now; Kosmos will not move agents to ' + to + ' for a day.'));
-      else if (e.kind === 'works' && e.works === 'not-seen') out.push(lead(agent + ' was not seen working on ' + to + ' in the day since it moved, so Kosmos waits a day before moving another agent there.'));
-      /* kosmos#8048: a target the mover held because the agents would lose skills or hooks there (or it could not check). */
-      else if (e.kind === 'held-loss') {
-        for (const pr of Array.isArray(e.pairs) ? e.pairs : []) {
-          if (!pr || typeof pr !== 'object') continue;
-          out.push(lead('Kosmos did not move agents from ' + esc(name(pr.from, pr.fromLabel)) + ' to ' + esc(name(pr.to, pr.toLabel)) + ', because on ' + esc(name(pr.to, pr.toLabel)) + ' they would not have skills or hooks they have now, or Kosmos could not check.'));
-        }
-      }
-      continue;
+    const agent = esc(who(e.agent));
+    const from = esc(name(e.from, e.fromLabel));
+    const to = esc(name(e.to, e.toLabel));
+    if (e.kind === 'move' && e.outcome === 'changed') {
+      if (!last) { const d = day(e.at); last = 'Moved ' + agent + ' to ' + to + (d ? ', ' + d : '') + '.'; }
+      out.push(lead('Kosmos moved ' + agent + ' from ' + from + ' to ' + to + (e.why ? ', because ' + esc(e.why) : '') + '.'));
     }
-    for (const m of Array.isArray(e.moves) ? e.moves : []) {
-      if (!m || typeof m !== 'object' || m.kind === 'login') continue;   // review 12: never made, so not drawn as a would-move
-      const mv = esc(who(m.agent)) + ' from ' + esc(name(m.from, m.fromLabel)) + ' to ' + esc(name(m.to, m.toLabel));
-      /* review 9: no time read from the entry, so the line starts with a capital */
-      out.push((when ? when + 'it' : 'It') + ' would have moved ' + mv + (m.why ? ', because ' + esc(m.why) : '') + '.'
-        + ((Array.isArray(e.unmeasured) && e.unmeasured.length) || (Array.isArray(e.notMeasured) && e.notMeasured.length) ? ' Some accounts could not be measured then.' : ''));   // review 20, 22
+    else if (e.kind === 'move' && e.outcome === 'stopped') out.push(lead('the move of ' + agent + ' to ' + to + ' was stopped. Check which account it is on above.', 'The move of ' + agent + ' to ' + to + ' was stopped. Check which account it is on above.'));
+    else if (e.kind === 'move' && e.outcome === 'partial') out.push(lead('Kosmos saved ' + to + ' for ' + agent + ' but did not see it restart there. Check which account it is on above.'));
+    else if (e.kind === 'move' && e.outcome === 'unknown') out.push(lead('Kosmos tried to move ' + agent + ' to ' + to + ' and could not tell whether it went through. Check which account it is on above.'));
+    else if (e.kind === 'move' && e.outcome === 'refused') out.push(lead('Kosmos tried to move ' + agent + ' to ' + to + ', and the move was refused, so it stays on ' + from + '.'));
+    else if (e.kind === 'skipped') out.push(lead('Kosmos did not move ' + agent + ', because ' + esc(e.because || 'it was no longer free to move') + '.'));
+    else if (e.kind === 'released') out.push(lead(agent + ' is not on ' + to + ' now (a person moved it or removed it, or the move did not go through), so Kosmos leaves it where it is for a day.'));
+    else if (e.kind === 'works' && e.works === 'no') out.push(lead(agent + "'s first request on " + to + ' was refused. Move it back if it needs to work now; Kosmos will not move agents to ' + to + ' for a day.'));
+    else if (e.kind === 'works' && e.works === 'not-seen') out.push(lead(agent + ' was not seen working on ' + to + ' in the day since it moved, so Kosmos waits a day before moving another agent there.'));
+    else if (e.kind === 'held-loss') {
+      for (const pr of Array.isArray(e.pairs) ? e.pairs : []) {
+        if (!pr || typeof pr !== 'object') continue;
+        out.push(lead('Kosmos did not move agents from ' + esc(name(pr.from, pr.fromLabel)) + ' to ' + esc(name(pr.to, pr.toLabel)) + ', because on ' + esc(name(pr.to, pr.toLabel)) + ' they would not have skills or hooks they have now, or Kosmos could not check.'));
+      }
     }
   }
-  return out.length ? '<p class="dhint" style="margin:12px 0 0;font-weight:600;">Lately</p>' + out.map(line).join('') : '';
+  return (last ? '<p class="dhint ab-last" style="margin:8px 0 0;">' + last + '</p>' : '')
+    + (out.length ? '<details class="ab-history" style="margin:6px 0 0;"><summary class="linkish">Show history</summary>' + out.map(line).join('') + '</details>' : '');
 }
 async function abToggleClick() {
   const tog = document.getElementById('ab-toggle');
