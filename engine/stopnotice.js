@@ -44,15 +44,20 @@ const RECHECKS = 3;
 /* Readings in a row that cannot decide (its pid alive, its pipe gone) before it is said, once: 5 min. */
 const UNDECIDED_READINGS = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/* kosmos#9737 item 8: an agent found down when the board starts is judged only after this long, so a logon start has
+   brought it up first. Under Windows Fast Startup uptime counts from the last FULL boot, so after an ordinary restart
+   every record can read as written "after this boot"; the logon start brings those up within this grace, and an up
+   reading drops the watch. Only one nothing will start (a board restart: no logon) is still down when it ends. */
+const FOUND_GRACE_MS = 5 * 60 * 1000;
 /* The waits before each try again after a try that got no start in; past the last, it gives up and tells the person. */
 const RETRY_DELAYS_MS = [0, 60 * 1000, 2 * 60 * 1000, 5 * 60 * 1000];
 
 /* The causes disruption.js records, in words a person reads. An unknown one reads as a restart, as disruption.js does. */
 const CAUSE_WORDS = { restart: 'restart', model: 'model change', provider: 'provider change', account: 'account change', instructions: 'instructions change' };
 
-/* A tracker over successive readings. `observe(reading, now, pids)` takes a Map (name -> true | false | null) and,
+/* A tracker over successive readings. `observe(reading, now, pids, written, bootMs)` takes a Map (name -> true | false | null) and,
    optionally, a Map name -> supervisor pid for the names read up. It returns { stopped: [{ name, upAt, pidSince }],
-   missing: [name] }: the names that stopped at this reading (upAt: when last seen up; pidSince: when the supervisor last
+   missing, undecided }: the names that stopped at this reading (upAt: when last seen up; pidSince: when the supervisor last
    seen up was first seen, null when no pid was known), and the names started again (`expect`) that have not come back
    by their deadline. A reading that is not a Map is skipped entirely (a failed read must never count toward a stop). */
 function tracker() {
@@ -64,6 +69,8 @@ function tracker() {
   const goneSince = new Map();  // name -> first reading of its current absence (to forget a removed agent after a day)
   let failedLooks = 0;
   let looked = false;   // kosmos#9737 item 8: whether a reading has been taken yet
+  /* `written` (optional): name -> when its record was written (ms); `bootMs`: when this machine booted (ms). Both are
+     read only at the first reading (kosmos#9737 item 8). */
   function observe(reading, now, pids, written, bootMs) {
     const out = { stopped: [], missing: [], undecided: [] };
     if (!(reading instanceof Map)) return out;
@@ -75,7 +82,7 @@ function tracker() {
       for (const [name, v] of reading) {
         const at = written.get(name);
         if (v === false && Number.isFinite(at) && at > bootMs && !seen.has(name)) {
-          seen.set(name, { downs: 0, upAt: at, pid: null, pidSince: null, found: true });
+          seen.set(name, { downs: 0, upAt: at, pid: null, pidSince: null, found: true, downAt: now, notBefore: now + FOUND_GRACE_MS });
         }
       }
     }
@@ -164,11 +171,12 @@ function judge(facts) {
   const f = facts || {};
   const d = f.disruption;
   const t = f.task;
-  /* kosmos#9737 item 9: a task known to be gone or switched off answers first. A pause for a world switch switches the
-     task off AND records a restart; read the other way round it was logged as "a Kosmos restart was in progress" and
-     looked at again 3 minutes later for nothing. */
+  /* kosmos#9737 item 9: a task known to be gone answers first. A task switched off during a change says so, rather than
+     "a Kosmos restart was in progress" (a pause for a world switch switches the task off AND records a restart), but
+     keeps the change's second look: a Kosmos restart switches the task off for a moment too, and a supervisor that died
+     during one must not be left down as "switched off" (review 1). */
   if (t && t.known === true && t.registered !== true) return { own: false, why: 'its task is gone (the agent was removed)' };
-  if (t && t.known === true && t.enabled !== true) return { own: false, why: 'its task is switched off (it was stopped or paused)' };
+  const off = !!(t && t.known === true && t.enabled !== true);
   if (d && typeof d === 'object') {
     const began = Date.parse(d.startedAt);
     /* A change it already came back from: the supervisor last seen up was first seen after the change began, so it is
@@ -176,13 +184,15 @@ function judge(facts) {
     const cameBack = Number.isFinite(began) && Number.isFinite(f.pidSince) && f.pidSince > began;
     if (!cameBack) {
       return { own: false, by: 'disruption', ageMs: Number.isFinite(d.ageMs) ? d.ageMs : null,
-        why: 'a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart') + (d.failed === true ? ' that failed' : '') + ' was in progress' };
+        why: off ? 'its task is switched off (it was stopped or paused) during a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart')
+          : 'a Kosmos ' + (CAUSE_WORDS[d.cause] || 'restart') + (d.failed === true ? ' that failed' : '') + ' was in progress' };
     }
   }
   const already = !!(d && typeof d === 'object');   // a change on file it had already come back from
   if (!t || t.known !== true) {
     return { own: null, why: 'we could not read its task' + (t && t.because ? ' (' + t.because + ')' : '') };
   }
+  if (off) return { own: false, why: 'its task is switched off (it was stopped or paused)' };
   return already ? { own: true, already: true } : { own: true };
 }
 
@@ -195,13 +205,15 @@ function windowLeft(verdict) {
 function budget() {
   const starts = new Map();
   function recent(name, now) {
-    const kept = (starts.get(name) || []).filter((t) => t <= now && now - t < WINDOW_MS);   // kosmos#9737 item 14: a clock stepped back
+    const kept = (starts.get(name) || []).filter((t) => now - t < WINDOW_MS);
     if (kept.length) starts.set(name, kept); else starts.delete(name);
-    return kept;
+    /* kosmos#9737 item 14: a start dated after now (the clock stepped back) is not counted, but is kept, so a clock that
+       steps forward again counts it once more. */
+    return kept.filter((t) => t <= now);
   }
   return {
     allowed: (name, now) => recent(name, now).length < MAX_STARTS,
-    record: (name, now) => { const k = recent(name, now); k.push(now); starts.set(name, k); },
+    record: (name, now) => { recent(name, now); const k = starts.get(name) || []; k.push(now); starts.set(name, k); },
     count: (name, now) => recent(name, now).length,
     firstAt: (name, now) => { const k = recent(name, now); return k.length ? k[0] : null; },
   };
@@ -399,4 +411,4 @@ function boardDeps(m) {
 /* A log or notice never stops the tick; resolves to what it returned (false when it threw). */
 async function safe(fn, ...args) { try { return typeof fn === 'function' ? Boolean(await fn(...args)) : false; } catch { return false; } }
 
-module.exports = { STOP_READINGS, MAX_STARTS, WINDOW_MS, COMEBACK_MS, RETRY_DELAYS_MS, DISRUPTION_WINDOW_MS, RECHECKS, UNDECIDED_READINGS, CAUSE_WORDS, tracker, judge, budget, stopLine, tick, boardDeps };
+module.exports = { STOP_READINGS, MAX_STARTS, WINDOW_MS, COMEBACK_MS, RETRY_DELAYS_MS, DISRUPTION_WINDOW_MS, RECHECKS, UNDECIDED_READINGS, FOUND_GRACE_MS, CAUSE_WORDS, tracker, judge, budget, stopLine, tick, boardDeps };
