@@ -38,13 +38,25 @@ test('a last move older than the newest ten is sent after them, as the oldest', 
   assert.deepEqual([got[10].kind, got[10].agent], ['move', 'old']);
 });
 
-test('CONTROL: a last move already among the ten is not sent twice', () => {
+test('a last move already among the ten is not sent again, and an older one is not added', () => {
+  /* Challenge round 3: more than ten lines, with a move inside the newest ten and an older one outside them, so the
+     guard is what keeps the older one out (without it, eleven lines). */
+  const file = fresh();
+  sweep.append(file, move(1000, 'older'));
+  for (let i = 0; i < 5; i += 1) sweep.append(file, { kind: 'skipped', at: 2000 + i, agent: 'ada', from: '/a', to: '/b' });
+  sweep.append(file, move(3000, 'newer'));
+  for (let i = 0; i < 6; i += 1) sweep.append(file, { kind: 'skipped', at: 4000 + i, agent: 'bo', from: '/a', to: '/b' });
+  const got = sweep.recent(file);
+  assert.equal(got.length, 10);
+  assert.equal(got.filter((l) => l.kind === 'move').map((l) => l.agent).join(), 'newer');
+});
+
+test('CONTROL: with fewer lines than ten, every one is sent once', () => {
   const file = fresh();
   sweep.append(file, move(1000, 'first'));
   for (let i = 0; i < 3; i += 1) sweep.append(file, { kind: 'skipped', at: 2000 + i, agent: 'ada', from: '/a', to: '/b' });
   sweep.append(file, move(3000, 'newest'));
-  const got = sweep.recent(file);
-  assert.deepEqual(got.map((l) => l.agent), ['newest', 'ada', 'ada', 'ada', 'first']);
+  assert.deepEqual(sweep.recent(file).map((l) => l.agent), ['newest', 'ada', 'ada', 'ada', 'first']);
 });
 
 test('works no and not-seen are still sent', () => {

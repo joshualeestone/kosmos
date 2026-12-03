@@ -153,7 +153,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
           if (url.indexOf('/api/accounts') !== -1) return current === 'fail' ? Promise.resolve({ ok: false, status: 503, json: async () => ({}) }) : Promise.resolve({ ok: true, json: async () => current });
           if (url.indexOf('/api/autobalance-setting') !== -1) {
             puts.push(opts && opts.body);
-            current = { ...current, autobalance: { ...current.autobalance, on: false } };
+            if (current !== 'fail') current = { ...current, autobalance: { ...current.autobalance, on: false } };   // a failing read stays failing (round 3)
             return Promise.resolve({ ok: true, json: async () => ({ on: false, ok: true }) });
           }
           return realFetch(u, opts);
@@ -259,6 +259,21 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
         if (det2) det2.querySelector('summary').click();
         await new Promise((res) => setTimeout(res, 50));
         out.histClosedAgain = { open: det2 ? det2.open : null, sum: det2 ? det2.querySelector('summary').textContent.trim() : null };
+        /* Challenge round 3: focus on Sign in again survives a repaint too. */
+        current = cases.loginrisk; await paintAccounts();
+        const rb0 = document.querySelector('#ab-lines button.ab-reauth');
+        if (rb0) rb0.focus();
+        await paintAccounts();
+        const rb1 = document.querySelector('#ab-lines button.ab-reauth');
+        out.reauthFocus = !!rb1 && rb1 !== rb0 && document.activeElement === rb1;
+        /* Challenge round 3: switched off while the next read fails, the last move and the history go at once too. */
+        current = cases.moving; await paintAccounts();
+        out.offFailBefore = look().recent.length;
+        current = 'fail';
+        document.getElementById('ab-toggle').click();
+        for (let i = 0; i < 50 && look().checked !== 'false' && document.querySelector('#ab-recent p'); i += 1) await new Promise((res) => setTimeout(res, 20));
+        await new Promise((res) => setTimeout(res, 300));
+        out.offFail = look();
         const signins = [];
         openAcctReauth = (dir, email) => { signins.push([dir, email]); };
         current = cases.loginrisk; await paintAccounts();
@@ -276,14 +291,16 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
         'movingPausedMoves', 'movingLeft'];
       const loud = quiet.filter((k) => !r[k] || r[k].lines.length !== 0);
       say(loud.length === 0, tag + ' all well: no status line, whatever the engine would move, hold or could not read (' + quiet.length + ' states)', JSON.stringify(loud.map((k) => [k, r[k] && r[k].lines])));
-      const WORK_OUT = "Work's login expired. Sign in again";
+      const WORK_OUT = 'Work is signed out. Sign in again';   // these rows are not ended logins (the unit test covers each word)
       say(r.loginrisk && r.loginrisk.lines.length === 1 && r.loginrisk.lines[0] === WORK_OUT && r.loginrisk.reauth && r.loginrisk.reauth.dir === '/home/.claude-full',
         tag + ' an expired login is the one status line, with Sign in again for it', JSON.stringify(r.loginrisk && { lines: r.loginrisk.lines, reauth: r.loginrisk.reauth }));
       say(r.movingHeldLogin && r.movingHeldLogin.lines.length === 1 && r.movingHeldLogin.lines[0] === WORK_OUT, tag + ' a held stopped login, moves on: the same one line', JSON.stringify(r.movingHeldLogin && r.movingHeldLogin.lines));
-      say(r.movingNow && r.movingNow.lines.length === 1 && r.movingNow.lines[0] === "Spare's login expired. Sign in again" && r.movingNow.reauth && r.movingNow.reauth.dir === '/home/.claude-spare',
+      say(r.movingNow && r.movingNow.lines.length === 1 && r.movingNow.lines[0] === 'Spare is signed out. Sign in again' && r.movingNow.reauth && r.movingNow.reauth.dir === '/home/.claude-spare',
         tag + ' beside a move it would make, only the expired login is said', JSON.stringify(r.movingNow && r.movingNow.lines));
       say(r.signins && r.signins.length === 1 && r.signins[0][0] === '/home/.claude-full' && r.signins[0][1] === 'full@example.com',
         tag + ' Sign in again opens that account\'s own sign-in (its directory and email)', JSON.stringify(r.signins));
+      say(r.reauthFocus === true, tag + ' focus on Sign in again comes back to it after a repaint', JSON.stringify(r.reauthFocus));
+      say(r.offFailBefore > 0 && r.offFail && r.offFail.recent.length === 0 && r.offFail.last === null, tag + ' switched off while the next read fails: the last move and the history go at once (drawn before it: the control)', JSON.stringify([r.offFailBefore, r.offFail && r.offFail.recent]));
       say(r.off && r.off.shown && r.off.checked === 'false' && r.off.lines.length === 0 && r.off.recent.length === 0, tag + ' switched off: it reads off and draws nothing', JSON.stringify(r.off));
       say(r.bad && !r.bad.shown, tag + ' a failed decision with one account still hides the row', JSON.stringify(r.bad));
       say(r.unset && r.unset.shown && r.unset.checked === null && r.unset.togHidden && r.unset.lines.length === 1 && r.unset.lines[0] === 'We could not read this setting just now.', tag + ' a setting file that could not be read shows unknown, not a confident Off', JSON.stringify(r.unset));

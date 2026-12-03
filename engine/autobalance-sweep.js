@@ -2,7 +2,8 @@
 /**
  * kosmos#7152 slice 3: usage auto-balance on a timer, RECORDING ONLY. Each tick reads the cheap rows (no live check),
  * runs slice 2's decision (engine/autobalance.js) and writes it to a record when it CHANGES, so a person (and the PM)
- * can read a day of what Kosmos would have moved, and why, before anything moves on its own.
+ * can read a day of what Kosmos would have moved, and why, before anything moves on its own. (In this file: since
+ * kosmos#9795 Settings no longer shows what it would have moved.)
  *
  * 🛑 NOTHING HERE MOVES AN AGENT. Moving is slice 3b, built on branch automove-live-7152 and split out after eight review
  * rounds found every warning of rounds 4 to 8 in the moving half (a person's own move, a Stop, partial and unknown
