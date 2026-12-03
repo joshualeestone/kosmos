@@ -33270,10 +33270,12 @@ if (require.main === module) {
        an agent launched before it lands simply starts without a browser. */
     try { require('./engine/agentbrowser').kickInstall(); } catch { /* agents start without a browser */ }
     /* kosmos#9764: session rows for agents that no longer exist go on their own, at start and hourly, judged by the
-       same test startingAgent uses (the agent's worker folder, and not removed). Never fatal, never blocks. */
+       agent's worker folder, and not removed: win32sessions.existsByFolder, which keeps every row when a folder cannot
+       be seen). Never fatal, never blocks. */
     const pruneSessions = () => {
       try {
-        require('./engine/win32sessions').pruneMissing((name) => Boolean(name) && fs.existsSync(create.workerDir(name)) && !removal.isRemoved(name));
+        const sessions = require('./engine/win32sessions');
+        sessions.pruneMissing(sessions.existsByFolder({ root: () => create.workersDir(), dirFor: (name) => create.workerDir(name), isRemoved: (name) => removal.isRemoved(name) }));
       } catch { /* the next hour tries again */ }
     };
     setTimeout(pruneSessions, 60 * 1000).unref();

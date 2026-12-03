@@ -22,6 +22,17 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
    drops a name a good read no longer lists once its state is 10 minutes old (#5949, tested in
    win32capture.hold-5949), so the zz9750a key goes on the next good read that writes.
 
+## Review 1 (sonnet): 0 BLOCKERs, 3 WARNINGs, 4 NITs
+- W1 FIXED: the prune's existence test was existsSync, which reads an offline drive or a refused read as "gone" and
+  could drop every live agent's row. Now win32sessions.existsByFolder: only ENOENT under a workers root that is
+  there counts as gone; anything else throws, which pruneMissing keeps.
+- W2 FIXED: a trailing backslash escaped the line's closing quote. lineDataRoot strips trailing separators, keeps a
+  drive root as `D:\.`, and refuses a quote or a drive-relative `C:x`; the same check covers an explicit spec.dataRoot (N6).
+- W3 NAMED: a person's own AGENT_WORKFORCE_DATA now reaches their agents too (already a weakest premise; on the card).
+- N4 FIXED: a FOLDER named data-root in the product's anchor is removed too.
+- N5, N7 NOT CHANGED: the downgrade and updater-folder early returns leave the file as they leave the pointer and
+  shim; a moved sandbox folder keeps naming the old path until its board anchors again.
+
 ## Rejected
 - Refusing to register a task from a sandbox: it keeps the real root safe but leaves Windows create untestable
   from source, which is what blocks #9743's board arm.
