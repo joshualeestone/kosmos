@@ -138,4 +138,28 @@ class NativeSignInTest {
         val out = NativeSignIn.afterAllow(SignIn.AllowRead.Unknown, session("pending"))
         assertEquals(Screen.Allow(session("pending")), out.screen)
     }
+
+    @Test fun setupEmailSentShowsStepsSent() {
+        assertEquals(Screen.StepsSent(email), NativeSignIn.afterSetupEmail(200, null, email).screen)
+    }
+
+    @Test fun setupEmailRefusalStaysOnNewHereWithItsLine() {
+        val out = NativeSignIn.afterSetupEmail(500, mapOf("error" to "nope"), email)
+        assertEquals(Screen.NewHere(email), out.screen)
+        assertEquals(SignIn.refusal("nope"), out.error)
+        assertEquals(NativeSignIn.setupFailed, NativeSignIn.afterSetupEmail(500, null, email).error)
+    }
+
+    @Test fun setupEmailNoAnswerIsUnreachable() {
+        val out = NativeSignIn.afterSetupEmail(-1, null, email)
+        assertEquals(Screen.NewHere(email), out.screen)
+        assertEquals(NativeSignIn.unreachable, out.error)
+    }
+
+    @Test fun retryAfterComesOnlyWithA429() {
+        assertEquals(30, NativeSignIn.retryAfterSecs(429, mapOf("retry_after_secs" to 30)))
+        assertEquals(null, NativeSignIn.retryAfterSecs(500, mapOf("retry_after_secs" to 30)))
+        assertEquals(null, NativeSignIn.retryAfterSecs(429, mapOf("retry_after_secs" to 0)))
+        assertEquals(null, NativeSignIn.retryAfterSecs(429, null))
+    }
 }

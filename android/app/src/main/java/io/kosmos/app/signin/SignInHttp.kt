@@ -17,6 +17,8 @@ import java.net.URL
  * Device-only: it uses org.json and HttpURLConnection, which the JVM unit tests do not run, so it is verified on a
  * device with the signed debug APK.
  */
+private const val setupEmailPath = "/v1/setup-email"
+
 class SignInHttp(
     private val origin: String,
     private val deviceName: String,
@@ -32,6 +34,9 @@ class SignInHttp(
     fun verify(email: String, code: String): Reply = guarded {
         post(SignIn.verifyPath, SignIn.verifyBody(email = email, code = code, deviceName = deviceName, key = key()))
     }
+
+    /** POST /v1/setup-email: the setup steps for the computer, emailed to [email]. Nothing is created on the phone. */
+    fun setupEmail(email: String): Reply = guarded { post(setupEmailPath, mapOf("email" to email)) }
 
     /** GET /v1/account/me with the session token: the Allow the watch polls. */
     fun me(token: String): Reply = guarded { request("GET", SignIn.mePath, body = null, bearer = token) }

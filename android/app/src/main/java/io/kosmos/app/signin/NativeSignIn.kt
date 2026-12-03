@@ -23,8 +23,14 @@ object NativeSignIn {
         /** Waiting for the computer to allow this phone. [session] holds the token the watch polls with. */
         data class Allow(val session: SignIn.Session) : Screen
 
-        /** The computer said no. Continue hands over to the web sign-in page. */
+        /** The computer said no. Use a different email goes back to [Email]; nothing leads to a web page. */
         data class Denied(val session: SignIn.Session) : Screen
+
+        /** New to Kosmos?: set up the computer first. Nothing is created on the phone; the steps are emailed. */
+        data class NewHere(val email: String) : Screen
+
+        /** The steps were emailed to [email]; the person sets up the computer there, then signs in here. */
+        data class StepsSent(val email: String) : Screen
 
         /** This sign-in continues on the web sign-in page; [reason] is the one line shown first. */
         data class Web(val reason: String) : Screen
@@ -53,6 +59,21 @@ object NativeSignIn {
         }
         if (SignIn.companySignInRequired(body)) return Outcome(Screen.Web(SignIn.webForCompany))
         return Outcome(Screen.Code(email))
+    }
+
+    const val setupFailed = "Kosmos+ could not send the steps just now. Try again in a minute."
+
+    /** What setup-email said: the steps are on their way, or a refusal to show on the New to Kosmos? step. */
+    fun afterSetupEmail(status: Int, body: Map<String, Any?>?, email: String): Outcome {
+        if (status == -1) return Outcome(Screen.NewHere(email), unreachable)
+        if (status !in 200..299) return Outcome(Screen.NewHere(email), SignIn.refusal(body?.get("error")) ?: setupFailed)
+        return Outcome(Screen.StepsSent(email))
+    }
+
+    /** Seconds a send must wait after a 429 (retry_after_secs); null when the answer carries none. */
+    fun retryAfterSecs(status: Int, body: Map<String, Any?>?): Int? {
+        if (status != 429) return null
+        return (body?.get("retry_after_secs") as? Number)?.toInt()?.takeIf { it > 0 }
     }
 
     /** What verify said, mapped to the next screen. */
