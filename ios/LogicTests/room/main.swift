@@ -2573,7 +2573,8 @@ do {
     check(room.contains("            openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts"), "kosmos#9644: a showing starts when the room appears")
     let sendAt = room.range(of: "            sendOpenCount()   // kosmos#9644"), hideAt = room.range(of: "visible = false; roomScrolling = false")
     check(sendAt != nil && hideAt != nil && sendAt!.upperBound < hideAt!.lowerBound, "kosmos#9644: sent as the room leaves, before what excuses a blank is put away")
-    check(room.contains("if phase == .background, visible { sendOpenCount() }"), "kosmos#9644: sent when the app goes to the background")
+    check(room.contains("if phase == .background, visible { sendOpenCount(); endedInBackground = true }"), "kosmos#9644: sent when the app goes to the background")
+    check(room.contains("if endedInBackground { endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark) }"), "kosmos#9644 review 4: coming back from the background is a new showing, with its own report and ring mark")
     check(room.contains("roomRebuilds += 1\n            openCount.rebuilt()"), "kosmos#9644: a room's rebuild is counted")
     check(room.contains("roomDrawn.insert(item.id); openCount.rows(empty: false)") && room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true) }"),
           "kosmos#9644: posts drawn and the last one leaving reach the count")

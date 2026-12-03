@@ -61,6 +61,9 @@ struct RoomView: View {
     // kosmos#9644 review 1: the computer this showing is counted on, as ChatView's epoch. A count or report is sent only
     // while it is still the client's: a change not yet seen here means it belongs to another computer.
     @State private var countEpoch = 0
+    // Review 4: a showing ended by the app going to the background, so the return to active starts a new one (its own
+    // report and ring mark), and a bare inactive-to-active (Control Centre) does not.
+    @State private var endedInBackground = false
     // kosmos#9644 slice 1: a room's blank, offered to the person as the chat's (#9634): the report, once per showing; and
     // its send, belonging to the report it was sent for (a retry is the same id).
     @State private var roomDiagReport: String?
@@ -279,7 +282,7 @@ struct RoomView: View {
         .onAppear {
             visible = true
             store.enterOwnCompare(project.id)   // kosmos#7137: this visit's own-compare read draws the line, never the last one's
-            countEpoch = client.chatEpoch
+            countEpoch = client.chatEpoch; endedInBackground = false
             openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts
             // kosmos#9644: one report per showing, so a room that blanks again after a member's chat may report again; a
             // report still Sending is never replaced (roomBlankLook).
@@ -381,7 +384,10 @@ struct RoomView: View {
             if phase == .background { loop?.cancel(); loop = nil } else if phase == .active && visible && loop == nil { start() }
             // kosmos#9644: a showing ends when the app goes to the background, and a new one starts on coming back.
             // Not visible: onDisappear already finished this room's count, so there is nothing to reset (the chat resets here).
-            if phase == .background, visible { sendOpenCount() } else if phase == .active, visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }
+            if phase == .background, visible { sendOpenCount(); endedInBackground = true } else if phase == .active, visible {
+                openCount.shown(rowsDrawn: !roomDrawn.isEmpty)
+                if endedInBackground { endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark) }
+            }
         }
         // Handed-back words go in when they arrive, if the box is empty then (the board's restoreUnsent); otherwise they
         // wait for the room's next opening, never for the box to empty (that is the moment Post is pressed).
