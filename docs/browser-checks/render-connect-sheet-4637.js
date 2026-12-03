@@ -110,12 +110,15 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
       ];
       let remoteNow = REMOTE;   // #4794: switched to waiting-allow for the joining arms
       await page.route('**/api/remote', (route, req) => route.fulfill(json(req.method() === 'GET' ? remoteNow : { ok: true })));
-      await page.route('**/api/remote/pending', (route) => route.fulfill(json({ devices: pending, email: 'you@example.com' })));
+      let pendingReads = 0;        // kosmos#9731 (review 9): a stale-sheet refusal reads the list again
+      await page.route('**/api/remote/pending', (route) => { pendingReads++; return route.fulfill(json({ devices: pending, email: 'you@example.com' })); });
       let phoneFailsOnce = true;   // the phone's first Allow fails: its sheet must still read as waiting
       const allowBodies = {};      // #4794: what each Allow sent
       let codeChangedOnce = false; // #4794: set to refuse one computer Allow with code_changed
+      let sheetRefusedOnce = null; // kosmos#9731 (review 9): the remote Allow's stale-sheet refusal, server's own words
       await page.route('**/api/remote/devices/allow', (route, req) => {
         const sent = JSON.parse(req.postData() || '{}'); const id = sent.device_id; allowBodies[id] = sent;
+        if (sheetRefusedOnce) { const r = sheetRefusedOnce; sheetRefusedOnce = null; return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify(r) }); }
         if (codeChangedOnce) { codeChangedOnce = false; return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'code_changed' }) }); }
         if (id === 'd-ph' && phoneFailsOnce) { phoneFailsOnce = false; return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'the tunnel did not answer' }) }); }
         pending = pending.filter((d) => d.device_id !== id); return route.fulfill(json({ ok: true }));
@@ -888,6 +891,34 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
       chk(allowBodies['d-one'] && allowBodies['d-one'].shown_code === 'K7-9Z',
         `${tag} kosmos#9731: its Allow still names the code it was shown`, JSON.stringify(allowBodies['d-one']));
       delete allowBodies['d-one'];
+      /* Review 9: a remote Allow refused as a stale sheet (allow_code_changed, here in the ordinary card's words, the
+         case where the row lost its mark between reads) is drawn as the neutral sentence on a one-tap card, with no code
+         anywhere on it, and the list is read again. CONTROL: the same refusal on a card with no mark keeps its words. */
+      const CODE_WORDS = 'The code on this request has changed since it was shown. Check the code on the new device again, then press Allow.';
+      const refusedOn = async (row) => {
+        pending = [row];
+        await page.evaluate(() => { ASK.done = {}; pollAsk(); });
+        await page.waitForSelector('#plus-ask-rows [data-ask="allow"][data-id="' + row.device_id + '"]', { timeout: 5000 }).catch(() => {});
+        sheetRefusedOnce = { code: 'allow_code_changed', error: CODE_WORDS };
+        const before = pendingReads;
+        await page.click('#plus-ask-rows [data-ask="allow"][data-id="' + row.device_id + '"]');
+        await page.waitForFunction(() => /changed/.test(document.getElementById('plus-ask-rows').innerText), null, { timeout: 5000 }).catch(() => {});
+        for (let i = 0; i < 50 && pendingReads <= before; i++) await page.waitForTimeout(100);
+        const got = await page.evaluate((id) => {
+          const b = document.querySelector('#plus-ask-rows [data-ask="allow"][data-id="' + id + '"]');
+          const r = b && b.closest('.askreq');
+          return r ? { text: r.innerText, label: b.getAttribute('aria-label') } : null;
+        }, row.device_id);
+        delete allowBodies[row.device_id];
+        return { ...got, reread: pendingReads > before };
+      };
+      const tapRefused = await refusedOn({ ...tapRow, device_id: 'd-tr' });
+      chk(tapRefused.text && tapRefused.text.includes('This request changed. Look at it again, then press Allow if it is yours.')
+        && !/code/i.test(tapRefused.text + tapRefused.label) && tapRefused.reread,
+        `${tag} kosmos#9731 (review 9): a stale-sheet refusal on a one-tap card is drawn with no code, and the list is read again`, JSON.stringify(tapRefused));
+      const plainRefused = await refusedOn({ ...tapRow, device_id: 'd-pr', phone_confirmed: undefined });
+      chk(plainRefused.text && plainRefused.text.includes(CODE_WORDS),
+        `${tag} kosmos#9731 CONTROL: the same refusal on a card with no mark keeps the server's words`, JSON.stringify(plainRefused));
       const plain = await sheetOf({ ...tapRow, device_id: 'd-two', phone_confirmed: undefined });
       chk(plain && plain.code && plain.say === 'Allow only if your iPhone shows this code.',
         `${tag} kosmos#9731 CONTROL: without the mark the phone keeps its code line`, JSON.stringify(plain));
