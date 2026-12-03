@@ -48,6 +48,11 @@ real request on the mini at 08:08). Four things made it look failed.
 - Review 4: a days-old row whose check just failed carries the note too; the note is never dated before the yes
   it doubts; first run calls Gemini ready only for a row Kosmos has seen answer (green), and no hint or first-run
   row counts a row whose last check failed; Check now repaints in place (no placeholder over the whole list).
+- Review 5: a check that does not say yes clears the page's own "signed in here" note; the green tooltip says
+  "was working then"; the usage line offers Check now before Sign in again; Check now's name for a screen reader
+  holds its visible words; "not offered here" is not worded as a removal. Left: the home box still counts a
+  Gemini row whose last check failed among the connected ones (its rule is pinned to #8159's field). A repaint that has to wait (another row is mid-action) shows the new state when
+  it runs, a few seconds on.
 - Known and left: pressing Remove while a Check now is out can bring the row back if the check then says yes; a
   page left open keeps the "confirmed N ago" words it was painted with until its next repaint (Muse's row is the
   same); Make a Gemini agent leaves Gemini as the remembered provider for the next new agent.

@@ -85,7 +85,7 @@ function agyRow(a) {
 test('kosmos#9796: a sign-in a real request confirmed draws green with how long ago, never the muted grey', () => {
   const html = agyRow({ ...SUB, connection: { state: 'connected', badge: 'working', observedFrom: 'check', observedAgeMs: 120000 } });
   assert.match(html, /<span class="acct-connected"[^>]*><span class="dot" aria-hidden="true"><\/span>Signed in · confirmed 2 minutes ago/);
-  assert.match(html, /Antigravity answered Kosmos on this sign-in 2 minutes ago, so it is working/);
+  assert.match(html, /Antigravity answered Kosmos on this sign-in 2 minutes ago, so it was working then/);
   assert.doesNotMatch(html, /acct-unknown|acct-unverified/, 'a confirmed sign-in also drew an unconfirmed pill');
   // CONTROL: the same row with no confirmation is the muted one, so the green above is the badge's doing.
   const grey = agyRow(SUB);
@@ -115,21 +115,21 @@ test('kosmos#9796: every state of the row has Check now beside Sign in again and
     const html = agyRow({ ...SUB, connection: c });
     const order = ['data-agy-check="1"', 'data-agy-reauth="1"', 'data-agy-forget="1"'].map((k) => html.indexOf(k));
     assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], 'the three actions, Check now first: ' + JSON.stringify(c));
-    assert.match(html, /aria-label="Check the Google subscription now"/);
+    assert.match(html, /aria-label="Check now \(the Google subscription\)"/);
   }
 });
 
 /* Check now's handler, run against one button and a stubbed board. `rowAfter` is what a repaint draws: true for a
    new button, false for no row (Antigravity gone). Focus starts on the page body, as it is once the pressed button
    is disabled or replaced; `focusElsewhere` puts it on something else the person moved to meanwhile. */
-function checkNow(answer, rowAfter = true, focusElsewhere = false) {
+function checkNow(answer, rowAfter = true, focusElsewhere = false, pressDuringPaint = false) {
   const at = PAGE.indexOf("for (const btn of box.querySelectorAll('[data-agy-check]')) {");
   const end = PAGE.indexOf("for (const btn of box.querySelectorAll('[data-agy-forget]')) {", at);
   assert.ok(at > 0 && end > at, 'the Check now handler moved: re-anchor this test');
   const mk = () => ({ disabled: false, textContent: 'Check now', title: 'the cost', isConnected: true, attrs: {}, focused: false,
     setAttribute(k, v) { this.attrs[k] = v; }, focus() { this.focused = true; }, addEventListener(ev, fn) { this.click = fn; } });
   const btn = mk(); const fresh = mk(); const addOpen = mk(); const msg = { textContent: '' };
-  const calls = []; const timers = []; let painted = 0; let current = btn; const paintOpts = []; const disabledAtPaint = [];
+  const ready = {}; const calls = []; const timers = []; let painted = 0; let current = btn; const paintOpts = []; const disabledAtPaint = [];
   const fetchStub = async (url, init) => {
     calls.push([url, init && init.method]);
     if (answer === 'throw') throw new Error('offline');
@@ -138,15 +138,16 @@ function checkNow(answer, rowAfter = true, focusElsewhere = false) {
   const body = {};
   const doc = { activeElement: focusElsewhere ? { isConnected: true } : body, body, getElementById: (id) => (id === 'set-accounts-msg' ? msg : id === 'acct-add-open' ? addOpen : null) };
   // eslint-disable-next-line no-new-func
-  new Function('box', 'fetch', 'paintAccounts', 'frCap', 'setTimeout', 'document', 'acctCancelSay', PAGE.slice(at, end))(
+  new Function('box', 'fetch', 'paintAccounts', 'frCap', 'setTimeout', 'document', 'acctCancelSay', 'ready', 'let FR_AGY_READY = true; ready.get = () => FR_AGY_READY;\n' + PAGE.slice(at, end))(
     { querySelectorAll: () => [btn], querySelector: () => current },
     fetchStub, async (opts) => {
+      if (pressDuringPaint) btn.click();   // a press while the repaint is out (the button is enabled for it)
       painted += 1; paintOpts.push(opts); disabledAtPaint.push(btn.disabled);
       if (rowAfter === 'same') return;                       // the in-place repaint waited, or its read failed: the old row stays
       btn.isConnected = false; current = rowAfter ? fresh : null;
     },
-    (t) => t.charAt(0).toUpperCase() + t.slice(1), (fn) => { timers.push(fn); }, doc, () => {});
-  return { btn, fresh, addOpen, msg, calls, timers, painted: () => painted, paintOpts, disabledAtPaint };
+    (t) => t.charAt(0).toUpperCase() + t.slice(1), (fn) => { timers.push(fn); }, doc, () => {}, ready);
+  return { btn, fresh, addOpen, msg, calls, timers, painted: () => painted, paintOpts, disabledAtPaint, ready: () => ready.get() };
 }
 
 test('kosmos#9796: Check now asks the board for one check, repaints on a yes, says so and puts dropped focus on the row\'s new button', async () => {
@@ -164,6 +165,7 @@ test('kosmos#9796: Check now asks the board for one check, repaints on a yes, sa
   assert.deepEqual(f.disabledAtPaint, [false], 'the repaint was asked for while this button still held the list busy');
   assert.equal(f.msg.textContent, 'Antigravity answered just now: the Google subscription is signed in.');
   assert.equal(f.fresh.focused, true, 'focus was left on a button the repaint removed');
+  assert.equal(f.ready(), true, 'a yes cleared the page\'s own signed-in note');
   // Focus the person moved elsewhere meanwhile is theirs: it is not taken back.
   const g = checkNow({ installed: true, signedIn: true }, true, true);
   await g.btn.click();
@@ -177,6 +179,10 @@ test('kosmos#9796: Check now learning Antigravity is no longer on this computer 
   assert.match(f.msg.textContent, /^Antigravity is not on this computer any more, so Kosmos no longer lists the Google subscription\./);
   assert.doesNotMatch(f.msg.textContent, /not signed in/, 'an uninstall was worded as a sign-out');
   assert.equal(f.addOpen.focused, true);
+  // Review 5: "not offered here" (switched off) is not a removal, and is not worded as one.
+  const off = checkNow({ installed: false, signedIn: false, offered: false, because: 'Gemini on a Google subscription is switched off on this computer' }, false);
+  await off.btn.click();
+  assert.equal(off.msg.textContent, 'Kosmos did not check: Gemini on a Google subscription is switched off on this computer.');
 });
 
 test('kosmos#9796 review 2: a check that could not confirm repaints too (the board took the green away), and says so on the NEW button and in the status line', async () => {
@@ -184,6 +190,7 @@ test('kosmos#9796 review 2: a check that could not confirm repaints too (the boa
     const f = checkNow(answer);
     await f.btn.click();
     assert.equal(f.painted(), 1, 'the old, possibly green, row was left beside "Could not confirm": ' + JSON.stringify(answer));
+    assert.equal(f.ready(), false, 'the page went on calling a sign-in ready after a check could not confirm it (review 5)');
     assert.equal(f.fresh.textContent, 'Could not confirm', 'the result was written on the replaced button only');
     assert.equal(f.fresh.attrs['aria-label'], 'Could not confirm (the Google subscription)');
     assert.equal(f.fresh.disabled, false, 'the person cannot try again');
@@ -194,7 +201,7 @@ test('kosmos#9796 review 2: a check that could not confirm repaints too (the boa
     assert.equal(f.timers.length, 1);
     f.timers[0]();
     assert.equal(f.fresh.textContent, 'Check now');
-    assert.equal(f.fresh.attrs['aria-label'], 'Check the Google subscription now');
+    assert.equal(f.fresh.attrs['aria-label'], 'Check now (the Google subscription)');
     assert.equal(f.fresh.title, 'the cost', 'the tooltip that says what a check costs did not come back');
   }
 });
@@ -213,6 +220,10 @@ test('kosmos#9796 review 4: when the repaint leaves the old row (it waited, or i
   const first = twice.btn.click(); const second = twice.btn.click();
   await first; await second;
   assert.equal(twice.calls.length, 1, 'two presses sent two requests');
+  const during = checkNow({ installed: true, signedIn: true }, 'same', false, true);
+  await during.btn.click();
+  assert.equal(during.calls.length, 1, 'a press while the repaint was out sent a second request');
+  assert.equal(during.painted(), 1);
   // No row on screen afterwards (another repaint is under way): nothing to write on, so only the status line says it.
   const gone = checkNow({ installed: true, signedIn: null }, false);
   await gone.btn.click();
