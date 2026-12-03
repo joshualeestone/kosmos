@@ -32405,7 +32405,7 @@ function acctCodexUsageHtml(a) {
 function acctGrokUsageHtml(a) {
   return acctLimitsUsageHtml(a, 'Grok', 'No current usage reading for this sign-in. Grok reports it now and then while it runs.');
 }
-const ACCT_AGY_STOPPED = 'Antigravity could not report usage. Sign in again to ask it again.';
+const ACCT_AGY_STOPPED = 'Antigravity could not report usage. Press Check now, or Sign in again, to ask it again.';   // #9796 review 5: a Check now that answers restarts the reading too, and costs far less than a sign-in
 function acctAgyUsageHtml(a) {
   /* Three states with no reading, each said as it is (review 4): asking now, stopped after a failed run (it waits for
      the sign-in to be confirmed, which Sign in again does), or simply none yet. */
@@ -33136,7 +33136,7 @@ async function paintAccounts(opts) {
       const ago = agoWords(c.observedAgeMs);
       let agyPill;
       if (c.badge === 'working') {
-        const why = 'Antigravity answered Kosmos on this sign-in' + (ago ? ' ' + ago : ' recently') + ', so it is working. Kosmos does not check it again by itself; Check now does.';
+        const why = 'Antigravity answered Kosmos on this sign-in' + (ago ? ' ' + ago : ' recently') + ', so it was working then. Kosmos does not check it again by itself; Check now does.';
         agyPill = '<span class="acct-connected" title="' + esc(why) + '"><span class="dot" aria-hidden="true"></span>Signed in' + (ago ? ' · confirmed ' + esc(ago) : '') + '<span class="vh"> (' + esc(why) + ')</span></span>';
       } else {
         const when = c.checkedAt ? ' Kosmos last confirmed it ' + new Date(c.checkedAt).toLocaleString() + '.' : '';
@@ -33155,7 +33155,7 @@ async function paintAccounts(opts) {
         + agyPill + '</div>'
         + '<div class="acct-actions">'
         /* #9796: Check now, so a row that is not green has a way to become green other than signing in again. */
-        + '<button class="acct-reauth" type="button" data-agy-check="1" aria-label="Check the Google subscription now" '
+        + '<button class="acct-reauth" type="button" data-agy-check="1" aria-label="Check now (the Google subscription)" '
         + 'title="' + esc('Asks Antigravity one short question on your Google subscription to confirm the sign-in still works. It can take up to a minute.') + '">Check now</button>'
         + '<button class="acct-reauth" type="button" data-agy-reauth="1" aria-label="Sign in again to the Google subscription" '
         + 'title="' + esc('Signs in to Google again through Antigravity, the same way as adding it.') + '">Sign in again</button>'
@@ -33897,7 +33897,7 @@ async function paintAccounts(opts) {
      the new one. The name a screen reader hears follows the words shown. */
   for (const btn of box.querySelectorAll('[data-agy-check]')) {
     const REST = 'Check now';
-    const show = (b, text) => { b.textContent = text; b.setAttribute('aria-label', text === REST ? 'Check the Google subscription now' : text + ' (the Google subscription)'); };
+    const show = (b, text) => { b.textContent = text; b.setAttribute('aria-label', text + ' (the Google subscription)'); };   // the name always holds the words shown (review 5)
     const say = (text) => { const m = document.getElementById('set-accounts-msg'); if (m) { acctCancelSay(); m.textContent = text; } };
     let checking = false;
     btn.addEventListener('click', async () => {
@@ -33913,8 +33913,12 @@ async function paintAccounts(opts) {
       checking = false;
       const live = box.querySelector('[data-agy-check]') || (btn.isConnected ? btn : null);
       const refocus = (to) => { const a = document.activeElement; if (to && (!a || a === document.body || !a.isConnected)) to.focus(); };
+      /* Review 5: this page's own "the sign-in ran here" note does not outlive a check that did not say yes, or
+         the New agent hint and first run would go on calling a doubted or removed sign-in ready. */
+      if (!(r && r.signedIn === true)) FR_AGY_READY = false;
       if (r && typeof r.signedIn === 'boolean') {
         say(r.signedIn ? 'Antigravity answered just now: the Google subscription is signed in.'
+          : r.offered === false ? 'Kosmos did not check' + (r.because ? ': ' + r.because : '') + '.'   // switched off, or not available here: nothing was removed
           : 'Antigravity is not on this computer any more, so Kosmos no longer lists the Google subscription. To set it up again, choose Add a provider, then Google Gemini.');
         if (live && live === btn) show(btn, REST);   // the repaint did not replace it (it waited, or the read failed)
         refocus(live || document.getElementById('acct-add-open'));
