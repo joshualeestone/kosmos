@@ -59,3 +59,12 @@ not the shell any supported agent uses here.
   offMachine wording untested --> tested. Mutants (fold link text, fold the path, loop as off) each red.
 - Landing: the base (projfind-9761) still has the two-walk and the .. shapes. This branch is to merge right after
   the base and piece 6, as one set, not separately later.
+- Round 7 (blind, default model): no BLOCKER. [WARNING] /.nofollow and /.resolve reach any folder under a spelling no
+  protected prefix matches --> FIXED, refused at the root with /.vol (mutant red). [WARNING] Windows splitting was
+  tested only through the dead rootAndParts --> rootAndParts removed; rawParts takes the path module and is tested
+  with path.win32. [NIT] an NFD spelling of home --> isProtected compares NFC (mutant red). [NIT] a readlink failing
+  after lstat cleared the path --> refused (mutant red). [NIT] Windows drive-relative and root-relative link texts
+  --> drive-relative refused, root-relative read from the link's drive (untestable off Windows; reasoned).
+  [CONVENTION] two stale comments --> removed. [NIT] dedup key vs read path for a dir spelled /a/l/.. : no caller
+  passes such a spelling; kept. [NIT] detectForCreate's realpath before a walk: the base's, on a folder the person
+  already chose; kept.

@@ -281,9 +281,9 @@ test('kosmos#9761 review 3: one folder reached under two spellings is one candid
 
 test('kosmos#9761 review 7: a Windows path is split below its drive or share, never with the drive as a folder', () => {
   // On a real Windows host path is path.win32; this runs that module on any host.
-  assert.deepEqual(projectfind.rootAndParts('C:\\Users\\a\\code', path.win32), { root: 'C:\\', parts: ['Users', 'a', 'code'] });
-  assert.deepEqual(projectfind.rootAndParts('\\\\host\\share\\x\\y', path.win32), { root: '\\\\host\\share\\', parts: ['x', 'y'] });
-  assert.deepEqual(projectfind.rootAndParts('/Users/a/code', path.posix), { root: '/', parts: ['Users', 'a', 'code'] });
+  assert.deepEqual(projectfolder.rawParts('C:\\Users\\a\\code', path.win32), { root: 'C:\\', parts: ['Users', 'a', 'code'] });
+  assert.deepEqual(projectfolder.rawParts('\\\\host\\share\\x\\y', path.win32), { root: '\\\\host\\share\\', parts: ['x', 'y'] });
+  assert.deepEqual(projectfolder.rawParts('/Users/a/code', path.posix), { root: '/', parts: ['Users', 'a', 'code'] });
 });
 
 test('kosmos#9761 review 7: on a Mac, Documents spelled through the data volume is protected too', () => {
@@ -901,4 +901,38 @@ test('kosmos#9771 review 6: a loop of links is neither another computer nor foll
 test('kosmos#9771 review 6: the create note says a git folder on another computer is there', () => {
   const note = projectfind.createNote({ detected: { git: { remote: null, repo: null, notRead: true, offMachine: true }, packageManagers: [], agentSetup: [] } });
   assert.match(note, /git, on another computer/);
+});
+
+test('kosmos#9771 review 7: /.nofollow, /.resolve and an NFD spelling cannot reach a protected place unasked', { skip: process.platform === 'win32' && 'a link needs admin on Windows' }, (t) => {
+  const home = scratch('aliasé');
+  const app = path.join(home, 'work', 'app');
+  fs.mkdirSync(app, { recursive: true });
+  fs.symlinkSync('/.nofollow' + path.join(home, 'Documents', 'x', '.git'), path.join(app, '.git'));
+  fs.symlinkSync('/.resolve' + path.join(home, 'Documents', 'CLAUDE.md'), path.join(app, 'CLAUDE.md'));
+  fs.symlinkSync(path.join(home, 'Documents').normalize('NFD'), path.join(app, 'AGENTS.md'));
+  const prot = projectfind.protectedDirs(home, 'darwin');
+  const asked = [];
+  for (const fn of ['lstatSync', 'statSync', 'realpathSync', 'readdirSync', 'readlinkSync', 'existsSync', 'readFileSync']) {
+    const real = fs[fn];
+    t.mock.method(fs, fn, function (...a) { asked.push(String(a[0]).normalize('NFC')); return real.apply(this, a); });
+  }
+  const d = projectfolder.detect(app, { refuse: projectfind.refuserFor(prot) });
+  assert.deepEqual(asked.filter((a) => a.includes(path.join(home, 'Documents').normalize('NFC'))), [], 'a protected place was touched');
+  assert.equal(d.git.notRead, true);
+  assert.deepEqual(d.agentSetup, [], 'a refused agent file was counted');
+  assert.equal(projectfolder.walkLink('/.vol/1/2', null), 'stop');
+  assert.equal(projectfolder.walkLink(path.join(app, 'nothere'), null), false, 'CONTROL: an ordinary missing path is not refused');
+});
+
+test('kosmos#9771 review 7: a link that cannot be read is refused, not cleared', { skip: process.platform === 'win32' && 'a link needs admin on Windows' }, (t) => {
+  const d = scratch('rlfail');
+  fs.symlinkSync(path.join(d, 'elsewhere'), path.join(d, 'l'));
+  t.mock.method(fs, 'readlinkSync', () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }); });
+  assert.equal(projectfolder.walkLink(path.join(d, 'l'), null), 'stop');
+});
+
+test('kosmos#9771 review 7: Windows paths split from their root, with either separator', () => {
+  assert.deepEqual(projectfolder.rawParts('C:/Users/a/..', path.win32), { root: 'C:/', parts: ['Users', 'a', '..'] });
+  assert.deepEqual(projectfolder.rawParts('..\\b', path.win32), { root: null, parts: ['..', 'b'] });
+  assert.deepEqual(projectfolder.rawParts('a\\b', path.posix), { root: null, parts: ['a\\b'] }, 'a backslash split a name off Windows');
 });

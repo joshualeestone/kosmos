@@ -56,12 +56,16 @@ function walkLink(p, stopAt) {
 }
 /* A path's components as written, NOT normalized: path.resolve folds `sub/..` away as text without asking whether `sub`
    is a link, and the OS then follows `sub` (kosmos#9771 review 6). Backslash separates only on Windows. */
-function rawParts(s) {
+function rawParts(s, pm = path) {
   const t = String(s);
-  const abs = path.isAbsolute(t);
-  const root = abs ? path.parse(t).root : null;
-  return { root, parts: (abs ? t.slice(root.length) : t).split(path.sep === '\\' ? /[\\/]+/ : /\/+/).filter(Boolean) };
+  const abs = pm.isAbsolute(t);
+  const root = abs ? pm.parse(t).root : null;
+  return { root, parts: (abs ? t.slice(root.length) : t).split(pm.sep === '\\' ? /[\\/]+/ : /\/+/).filter(Boolean) };
 }
+/* macOS reaches any folder through /.nofollow/<path>, /.resolve/<path> or /.vol/<dev>/<inode>, spellings no protected
+   prefix matches (kosmos#9771 review 7); no project is ever spelled that way, so they are refused at the root. */
+const ALIAS_ROOTS = new Set(['.nofollow', '.resolve', '.vol']);
+const WIN = path.sep === '\\';
 /* The walk itself: { kind: 'off' | 'stop' | 'loop' | null, real }. `real` is where the path leads (every component
    checked, none a link), or null when a component is missing. A `..` steps back from that checked part only. */
 function resolveWalk(p, stopAt) {
@@ -74,6 +78,7 @@ function resolveWalk(p, stopAt) {
     const c = parts[i];
     if (c === '.') continue;
     if (c === '..') { done = path.dirname(done); continue; }
+    if (done === path.parse(done).root && ALIAS_ROOTS.has(c.toLowerCase())) return { kind: 'stop', real: null };
     const next = path.join(done, c);
     if (offMachine(next)) return { kind: 'off', real: null };
     if (stop(next)) return { kind: 'stop', real: null };
@@ -82,10 +87,14 @@ function resolveWalk(p, stopAt) {
     if (st.isSymbolicLink()) {
       if (++hops > 40) return { kind: 'loop', real: null };   // a loop of links: do not chase it, and do not open it
       let to;
-      try { to = fs.readlinkSync(next); } catch { return { kind: null, real: null }; }
+      // A link that cannot be read is not followed by anyone here: refused, not cleared (review 7).
+      try { to = fs.readlinkSync(next); } catch { return { kind: 'stop', real: null }; }
       if (offMachine(to)) return { kind: 'off', real: null };
+      // On Windows a drive-relative text (C:foo) depends on that drive's current folder, which this cannot know.
+      if (WIN && /^[A-Za-z]:(?![\\/])/.test(to)) return { kind: 'stop', real: null };
       const r = rawParts(to);
-      if (r.root !== null) done = r.root;   // a relative link text is read from the folder the link is in
+      // A relative text is read from the folder the link is in; a root-relative one (\foo) from that folder's drive.
+      if (r.root !== null) done = (WIN && /^[\\/]$/.test(r.root)) ? path.parse(done).root : r.root;
       parts = r.parts.concat(parts.slice(i + 1));
       i = -1;
       continue;
@@ -268,4 +277,4 @@ function describe(d) {
   return parts.length ? parts.join('; ') : 'no git, package manager or agent setup found';
 }
 
-module.exports = { detect, gitOf, describe, repoOf, safeRemote, offMachine, leadsOffMachine, walkLink, resolveWalk, PACKAGE_FILES, AGENT_FILES };
+module.exports = { detect, gitOf, describe, repoOf, safeRemote, offMachine, leadsOffMachine, walkLink, resolveWalk, rawParts, PACKAGE_FILES, AGENT_FILES };
