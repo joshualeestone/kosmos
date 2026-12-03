@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.41",
+  "lastProd": "0.8.42",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -3449,5 +3449,5 @@
       "notesOnly": true
     }
   ],
-  "lastProdWin": "0.8.41"
+  "lastProdWin": "0.8.42"
 }
