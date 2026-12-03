@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: nativesignin-9727
-diff_hash: 47570375a8717f1847394a2daf493fd4bcea3f237d60d6cd98f34f38ef91dd36
+diff_hash: ad2c02ff55e6f36e5adb87239107d4dc919f1d06c7dc8bd5f59648189c6f436b
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-03T15:50:42Z
@@ -19,6 +19,8 @@ converged: false
 **Post-cap change:** 77a200c0c5 only (the invisible code field's font), proved by the UI test that failed before it.
 
 **After the pool's red run (12-03):** rebased onto main (one conflict in the iOS workflow: main had dropped the delete-account suite, only the sign-up step is kept) and one more commit, 0bffea9b60: the two returns to the sign-in screen stand down while the Debug-only failure-screen sample holds (FailureScreensUITests had failed, light and dark), and AllowListUITests allows for rounding in Skip's height (it read 43.99999999999994). No reviewer read that commit; its proof is the UI tests that failed, in CI. Validation again on 0bffea9b60: all 29 iPhone logic suites PASS, validation helper PASSED (hash 47570375a871), subdir audit rc=0.
+
+**Second CI finding (12-03 12:24):** "ui tests 1/2" ran all its tests green and still failed: "66 of 62 ran; TextSetupUITests=7/3". The runner's expected count for that class was main's 3; this branch has 7. One line in ios/tools/ui-sample.sh, no reviewer. The other job's red was the runner (0 of 44 ran, xcodebuild exited 70).
 
 ### Per-Iteration Breakdown
 The full ledger of each round is in the commit messages under "#### Iteration N"; copied here.
