@@ -59077,8 +59077,8 @@ function paintAsk() {
        happening, so an earlier refusal is not repeated beside it (review 1). */
     const errWords = !(e && e.state === 'error') || waitLine || staleTag ? ''
       // kosmos#9731 (review 2, 3): a one-tap card shows no code, so no refusal about a code is worded in code terms:
-      // a tunnel tag (code_*) or a remote refusal worded for the ordinary card the row has just become (review 3).
-      : oneTap && (/^code_/.test(String(e.because)) || /\bcode\b/i.test(String(e.because))) ? 'This request changed. Look at it again, then press Allow if it is yours.'
+      // a tunnel tag (code_*) or the remote-Allow stale-sheet refusal by its tag (review 3, 4), never other words.
+      : oneTap && (/^code_/.test(String(e.because)) || e.stale === true) ? 'This request changed. Look at it again, then press Allow if it is yours.'
       : e.because === 'code_short' ? 'Type the six digits shown on ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
       : e.because === 'code_typed' ? 'That is not the code ' + name + ' shows. Check it on ' + name + ' and type it again.'
       : e.because === 'code_new' ? name + ' has a new code. Type the new one from ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
@@ -59234,8 +59234,11 @@ async function askAct(act, id, at) {
     /* #4794: code_changed / code_pending are the tunnel's pairing refusals, worded on the card; the list is read again so a
        new code repaints. */
     const tag = why === 'code_changed' || why === 'code_pending' || why === 'code_many';
-    ASK.done[id] = { state: 'error', at: Date.now(), device: d, code: d.code || '', because: tag ? why : plusWords(why || 'We could not save that. Try again.') };
-    if (tag && typeof pollAsk === 'function') pollAsk();
+    /* kosmos#9731 (review 4): the remote-Allow stale-sheet refusals, kept by their tag so a one-tap card can word them;
+       the list is read again so the card repaints in the form the row now has. */
+    const stale = !!said && (said.code === 'allow_code_changed' || said.code === 'allow_no_code');
+    ASK.done[id] = { state: 'error', at: Date.now(), device: d, code: d.code || '', because: tag ? why : plusWords(why || 'We could not save that. Try again.'), stale };
+    if ((tag || stale) && typeof pollAsk === 'function') pollAsk();
   }
   /* #3978: a retry that fails with the same words would be an identical write, which setLive skips: no
      announcement and no sign the press did anything. Forget the last write so the answer is said again. */

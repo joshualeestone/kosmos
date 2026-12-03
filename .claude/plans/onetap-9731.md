@@ -26,6 +26,9 @@ is NOT built. Design: kosmos#9731 comment 7368811835.
 - The mark is Kosmos+'s word, and it drops the eye check of a code derived from the device id (match_code), not a key
   proof. That eye check was the ONLY check of a phone's code at a computer: nothing mechanical checked it. The tap on
   the person's own computer is still what admits anyone. Josh accepted this for option 1.
+- Review 4: "iPhone" in the sentence is the device's own name matched exactly, the same trust card 9670 already gives
+  it; the vouching part (email and phone) is Kosmos+'s mark, not the name. A tunnel code_changed may still hold Allow
+  for up to a minute (holdAllow), as on the ordinary card.
 - Deferred (review 1 NIT): Not me on a one-tap card still gives the email-password advice; the phone was used too.
 - Under the board-v2 marker phone rows are not offered at all (typed-code Allow, kosmos#6590). Nothing writes the
   marker outside tests today; when it ships, the one-tap must move to that flow (follow-up).
