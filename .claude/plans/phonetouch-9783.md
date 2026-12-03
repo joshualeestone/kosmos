@@ -29,7 +29,7 @@ phone that opens with a mouse now tests a narrow desktop window and can still pa
 - render-nomodel-8040's SHOTS block runs once, on the desktop pass, so its phone pass stays a phone.
 - render-phone-taps-5218 and render-task-taps-5200 drop `isMobile` (hasTouch only): both compare `scrollWidth` with
   `innerWidth`, which `isMobile` makes unable to fail. The same class in about 20 other checks that already passed
-  `isMobile` is the follow-up card, not this branch.
+  `isMobile` is the follow-up card kosmos#9787, not this branch.
 - Measured 2026-12-03 before relying on it: `hasTouch` alone matches the phone query on Chromium and WebKit. No
   `isMobile`: on Chromium it widens `innerWidth` to the content (a 600 px element on a 390 page reads 608), so a
   `scrollWidth > innerWidth` sideways-scroll check could never fail. CDP touch switches the media queries at once,
