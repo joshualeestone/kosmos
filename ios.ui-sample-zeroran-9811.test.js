@@ -111,11 +111,11 @@ test('#9811: a clean exit is left alone, even with no test in the log (the count
 
 test('#9811: too late in the job there is no second try, and the output says so', MAC_ONLY, () => {
   const again = [passed('ConnUITests', 'testOne') + '\n', 0];
-  const late = run([[NOISE, 70], again], { before: 'SECONDS=1800' });
+  const late = run([[NOISE, 70], again], { before: 'SECONDS=1200' });
   assert.equal(late.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', late.out.join('\n'));
-  assert.ok(late.out.some((l) => /30 minutes in: too late for a second try/.test(l)) && late.sim.length === 0, late.out.join('\n'));
+  assert.ok(late.out.some((l) => /20 minutes in: too late for a second try/.test(l)) && late.sim.length === 0, late.out.join('\n'));
   // Control: one second earlier it tries again.
-  const early = run([[NOISE, 70], again], { before: 'SECONDS=1790' });
+  const early = run([[NOISE, 70], again], { before: 'SECONDS=1190' });
   assert.equal(early.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1', early.out.join('\n'));
 });
 
@@ -128,6 +128,30 @@ test('#9811: a new simulator that cannot be made ends the run red, with no secon
 test('#9811: no log at all is not tried again (xcodebuild never ran)', MAC_ONLY, () => {
   const r = run([['', 70], [passed('ConnUITests', 'testOne') + '\n', 0]], { afterFirst: 'rm -f "$log"' });
   assert.equal(r.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', r.out.join('\n'));
+});
+
+test('#9811: the real make_simulator: the second simulator has its own name, and a failure says which try it was', MAC_ONLY, () => {
+  const a = SCRIPT.indexOf('make_simulator() {'), b = SCRIPT.indexOf('\n}\n', a);
+  assert.ok(a > 0 && b > a, 'make_simulator moved in ui-sample.sh: re-anchor this test');
+  const fn = SCRIPT.slice(a, b + 3);
+  const go = (fail) => spawnSync('/bin/bash', ['-c', [
+    'set -u', 'dtype=com.apple.CoreSimulator.SimDeviceType.iPhone-17e', 'runtime=com.apple.CoreSimulator.SimRuntime.iOS-26-5',
+    // create prints the new simulator's id (its name, here); boot can be made to fail.
+    'xcrun() { echo "XCRUN $*" >&2; case "$2" in create) echo "ID-OF-$3";; boot) ' + (fail === 'boot' ? 'return 1' : 'return 0') + ';; esac; ' + (fail === 'create' ? '[ "$2" != create ]' : 'true') + '; }',
+    fn, 'make_simulator', 'first=$udid', 'make_simulator "-again"', 'echo "FIRST=$first SECOND=$udid"',
+  ].join('\n')], { encoding: 'utf8', timeout: 30000 });
+  const ok = go('');
+  const m = /^FIRST=ID-OF-(kosmos-ui-sample-\d+) SECOND=ID-OF-(kosmos-ui-sample-\d+-again)$/m.exec(ok.stdout);
+  assert.ok(m && m[2] === m[1] + '-again', ok.stdout + ok.stderr);
+  assert.ok(ok.stderr.includes('XCRUN simctl bootstatus ID-OF-' + m[2] + ' -b'), ok.stderr);
+  // A failure on the first call names no try (stops there); the wording for the second is checked on the source.
+  const noBoot = go('boot');
+  assert.equal(noBoot.status, 1);
+  assert.ok(/FAIL {2}ui-sample: the simulator did not boot\n/.test(noBoot.stderr) && !noBoot.stdout.includes('FIRST='), noBoot.stderr);
+  const noMake = go('create');
+  assert.equal(noMake.status, 1);
+  assert.ok(/simulator could be made on .*iOS-26-5\n/.test(noMake.stderr), noMake.stderr);
+  assert.equal((fn.match(/\$\{1:\+ \(for the second try\)\}/g) || []).length, 2, fn);
 });
 
 test('#9811: the block sits where the script needs it', () => {
@@ -143,4 +167,5 @@ test('#9811: the block sits where the script needs it', () => {
   assert.ok(/\nmake_simulator\n/.test(SCRIPT) && block().includes('make_simulator "-again"'));
   // A pass after a second try says so on the PASS line itself.
   assert.ok(/echo "PASS  ui-sample: .*\$note\$retried"/.test(SCRIPT), 'the PASS line does not carry the retry note');
+  assert.ok(/echo "FAIL  ui-sample: \$ran of \$want ran, .*\(xcodebuild exited \$rc\)\$retried/.test(SCRIPT), 'the FAIL line does not carry the retry note');
 });
