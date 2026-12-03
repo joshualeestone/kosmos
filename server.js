@@ -6605,6 +6605,19 @@ const REMOTE_STEP_UP_STARTING = Object.freeze({
      request may be the proxy's, whose visitor can write every header above, and the board cannot tell it from Kosmos+.
    The "allowed from" name is the device's own (it gave it when it asked), shown as text; the id is in the log line.
    Returns { from: { name, device } } or { refuse, status }. */
+/* kosmos#9767: the key (k1. id) of the browser asking for a Remove everywhere, for the tunnel to pass on so the
+   account's other computers keep that key (they hold lists this computer cannot see, and one of them may record the
+   removed id on this very browser's key). From the gate's x-kosmos-session-key, and only when ALL of these hold: the
+   request came through the tunnel, the header is exactly one k1. id (a comma-joined or odd value names nothing), and
+   the tunnel this board runs lists the capability remove-keep-key (an older one refuses the flag). Otherwise null: the
+   removal goes on as it did before this flag, it is never refused for lacking it. A window on this computer has no
+   key at the gate, so nothing to keep. */
+function removeKeepKey(req, everywhere) {
+  if (!everywhere || !isRemoteRequest(req)) return null;
+  const v = req.headers['x-kosmos-session-key'];
+  if (typeof v !== 'string' || !/^k1\.[A-Za-z0-9_-]{32}$/.test(v.trim())) return null;
+  return remote.connectorCapabilities().has('remove-keep-key') ? v.trim() : null;
+}
 const REMOTE_ALLOW_WORDS = Object.freeze({
   self: Object.freeze({ code: 'allow_self', error: 'A device cannot allow itself. Allow it from another device you have already let in, or at the computer.' }),
   gone: Object.freeze({ code: 'allow_gone', error: 'That request is no longer waiting, so nothing was allowed.' }),
@@ -15616,7 +15629,7 @@ const server = http.createServer(async (req, res) => {
         }
         const got = verb === 'allow' ? await remote.deviceAllow(id, body.name, body.code)
           : verb === 'deny' ? await remote.deviceDeny(id)
-            : await remote.deviceRemove(id, { everywhere });   // kosmos#9731: Remove everywhere
+            : await remote.deviceRemove(id, { everywhere, keepKey: removeKeepKey(req, everywhere) });   // kosmos#9731: Remove everywhere
         if (!got.ok) { sendJson(res, 400, { error: got.because }); return; }
         if (allowedFrom) {
           // kosmos#9667: in this computer's log, and noted for the Devices list ("allowed from").

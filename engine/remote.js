@@ -3010,8 +3010,14 @@ async function deviceDeny(id) {
     page (removedWords) says as how an older connector works.
     kosmos#9731: with { everywhere: true } it also passes --everywhere (Kosmos+ takes the device off every computer of
     the account). Refused before the tunnel is asked unless the snapshot says removes_everywhere; a tunnel that refuses
-    --everywhere or --coordinator is refused in words, never retried as a Remove here only. */
-async function deviceRemove(id, { everywhere = false } = {}) {
+    --everywhere or --coordinator is refused in words, never retried as a Remove here only.
+    kosmos#9767: with { keepKey } beside everywhere it also passes --keep-key <k1. id>, the key of the browser asking,
+    so the account's other computers keep that key and take only the removed device off it. The CALLER decides whether
+    this tunnel takes the flag (its capability remove-keep-key); here only the shape is checked, and anything that is
+    not one k1. id is left out, which is a Remove everywhere as it was before. A tunnel that refuses the flag all the
+    same (clap, exit 2, nothing done) is asked once more without it: still everywhere, never here only. */
+const KEEP_KEY = /^k1\.[A-Za-z0-9_-]{32}$/;
+async function deviceRemove(id, { everywhere = false, keepKey = null } = {}) {
   { const b = busy(); if (b) return b; }
   const bad = checkId(id); if (bad) return bad;
   if (!enrolled()) return { ok: false, because: 'finish the Plus sign-up first' };
@@ -3023,9 +3029,16 @@ async function deviceRemove(id, { everywhere = false } = {}) {
   if (everywhere && !removesEverywhere()) return { ok: false, because: NO_EVERYWHERE_WORDS };
   const args = deviceArgs('remove', id, true);
   if (everywhere) args.push('--everywhere');
-  const r = await tracked(setupRun(args, null, retireTimeoutMs()));
+  const keep = everywhere && typeof keepKey === 'string' && KEEP_KEY.test(keepKey) ? keepKey : null;
+  let r = await tracked(setupRun(keep ? args.concat('--keep-key', keep) : args, null, retireTimeoutMs()));
   // ANSI colour codes out first: a CLICOLOR_FORCE environment makes clap colour the argument.
-  const said = (String(r.stderr || '') + '\n' + String(r.because || '')).replace(/\x1b\[[0-9;]*m/g, '');
+  const saidBy = (x) => (String(x.stderr || '') + '\n' + String(x.because || '')).replace(/\x1b\[[0-9;]*m/g, '');
+  if (keep && !r.ok && r.code === 2 && /unexpected argument '--keep-key'/.test(saidBy(r))) {
+    // A Forget may have started between the two spawns; the same refusal as the first call then.
+    { const b = busy(); if (b) return b; }
+    r = await tracked(setupRun(args, null, retireTimeoutMs()));
+  }
+  const said = saidBy(r);
   // A tunnel without the verb (rolled back under a newer snapshot) refuses it before doing anything: nothing removed.
   if (everywhere && !r.ok && r.code === 2 && /unexpected argument '--everywhere'/.test(said)) return { ok: false, because: NO_EVERYWHERE_WORDS };
   if (!r.ok && r.code === 2 && /unexpected argument '--coordinator'/.test(said)) {
