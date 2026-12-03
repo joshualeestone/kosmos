@@ -151,10 +151,16 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
   # altool finds the key by name (AuthKey_<id>.p8) in API_PRIVATE_KEYS_DIR. A key under another name (the secrets
   # map's) gets a link with that name in a fresh private folder (mktemp -d makes it mode 700), removed on exit.
   if [ "$(basename "$ASC_KEY_PATH")" != "AuthKey_$ASC_KEY_ID.p8" ]; then
+    # The link's target must be absolute (the link lives elsewhere). CDPATH cleared: with it set, cd may pick another
+    # folder and print it into the target.
+    keyabs="$(CDPATH='' cd -P -- "$(dirname -- "$ASC_KEY_PATH")" >/dev/null && pwd -P)/$(basename -- "$ASC_KEY_PATH")"
     keydir=$(mktemp -d "${TMPDIR:-/tmp}/kosmos-asckey.XXXXXX")
-    trap 'rm -rf "$keydir"' EXIT
-    ln -s "$(cd "$(dirname "$ASC_KEY_PATH")" && pwd)/$(basename "$ASC_KEY_PATH")" "$keydir/AuthKey_$ASC_KEY_ID.p8"
+    trap 'rm -rf "$keydir"' EXIT   # this script's only EXIT trap: extend it, never replace it
+    ln -s "$keyabs" "$keydir/AuthKey_$ASC_KEY_ID.p8"
     ASC_KEY_PATH="$keydir/AuthKey_$ASC_KEY_ID.p8"
+    # Checked now, through the link, so a link to nothing fails here and not at the upload after a whole archive.
+    # Premise: altool follows a symlinked key (build 79 uploaded through a hand-made link of this shape).
+    [ -f "$ASC_KEY_PATH" ] || { echo "archive.sh: could not link the key as AuthKey_$ASC_KEY_ID.p8 (from $keyabs)" >&2; exit 2; }
   fi
   auth+=(-authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 fi
