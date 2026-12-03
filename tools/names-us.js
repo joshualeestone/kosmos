@@ -25,7 +25,7 @@ const TOP = 500;
 const SKIP = Object.freeze(['Ace', 'Angel', 'Apollo', 'April', 'Armani', 'Bentley', 'Bishop', 'Blessing', 'Casey', 'Cash',
   'Chance', 'Destiny', 'Faith', 'Genesis', 'Gunner', 'Harmony', 'Heaven', 'Hope', 'Irma', 'Jesus', 'Josh', 'Joshua', 'Journey', 'Justice',
   'Kash', 'Kehlani', 'King', 'Kingston', 'Legend', 'Leo', 'Leonardo', 'Major', 'Maverick', 'Messiah', 'Miracle',
-  'Mohamed', 'Mohammad', 'Mohammed', 'Muhammad', 'Nevaeh', 'Prince', 'Promise', 'Rafael', 'Raphael', 'Royal', 'Royalty', 'Saint', 'Serenity',
+  'Mohamed', 'Mohammad', 'Mohammed', 'Muhammad', 'Nevaeh', 'Peter', 'Prince', 'Promise', 'Rafael', 'Raphael', 'Royal', 'Royalty', 'Saint', 'Serenity',
   'Trinity', 'Vivienne', 'Zion']);
 
 /* Totals per name and sex over the years, then the top `top` of each, most births first (ties by name). */
