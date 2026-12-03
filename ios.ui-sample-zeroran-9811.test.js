@@ -14,6 +14,9 @@ const { spawnSync } = require('node:child_process');
 const { skipOnWin32 } = require('./test-support/skip-on-win32');
 const MAC_ONLY = { skip: skipOnWin32('it runs a piece of ios/tools/ui-sample.sh with /bin/bash, an absolute POSIX path; that script drives xcodebuild, which is only on a Mac') };
 
+// Only these reach the script's pieces: an exported UI_SAMPLE_* or GITHUB_ACTIONS in the caller would change what they do.
+const CLEAN_ENV = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR || '/tmp' };
+
 const SCRIPT = fs.readFileSync(path.join(__dirname, 'ios', 'tools', 'ui-sample.sh'), 'utf8');
 const START = '# kosmos#9811: xcodebuild can give up before ANY test starts';
 const END = 'echo "ui-sample: the second try started no test either (xcodebuild exited $rc)"\n  fi\nfi\n';
@@ -50,7 +53,7 @@ function run(runs, { before = '', simFails = false, keepFor = false } = {}) {
     block(),
     'echo "RUNS=$n MADE=$made RC=$rc UDID=$udid${old_udid:+ OLD=$old_udid}"',
   ].join('\n');
-  const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000 });
+  const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: CLEAN_ENV });
   const out = r.stdout.split('\n').filter(Boolean);
   const last = out.filter((l) => l.startsWith('RUNS='))[0] || '';
   const sim = fs.existsSync(path.join(dir, 'sim.txt')) ? fs.readFileSync(path.join(dir, 'sim.txt'), 'utf8').split('\n').filter(Boolean) : [];
@@ -140,7 +143,7 @@ test('#9811: the real make_simulator: the second simulator has its own name, and
     // create prints the new simulator's id (its name, here); boot can be made to fail.
     'xcrun() { echo "XCRUN $*" >&2; case "$2" in create) echo "ID-OF-$3";; boot) ' + (fail === 'boot' ? 'return 1' : 'return 0') + ';; esac; ' + (fail === 'create' ? '[ "$2" != create ]' : 'true') + '; }',
     fn, 'make_simulator', 'first=$udid', 'make_simulator "-again"', 'echo "FIRST=$first SECOND=$udid"',
-  ].join('\n')], { encoding: 'utf8', timeout: 30000 });
+  ].join('\n')], { encoding: 'utf8', timeout: 30000, env: CLEAN_ENV });
   const ok = go('');
   const m = /^FIRST=ID-OF-(kosmos-ui-sample-\d+) SECOND=ID-OF-(kosmos-ui-sample-\d+-again)$/m.exec(ok.stdout);
   assert.ok(m && m[2] === m[1] + '-again', ok.stdout + ok.stderr);

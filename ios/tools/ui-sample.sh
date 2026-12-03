@@ -34,7 +34,7 @@
 # out: it needs a real account (ios/tools/ui-signin.sh). The keyboard checks need the on-screen keyboard, so a run stops if
 # the Simulator's hardware keyboard preference is on (a setting others on a shared Mac use; it is never changed here).
 # UI_SAMPLE_FAILED_RESULT=<path>: on a failed run, copy the result bundle there before it is deleted (CI's job sets it).
-# kosmos#9811: if xcodebuild gives up with exit 70 before any test starts, the run gets a second simulator and one more
+# kosmos#9811: if xcodebuild gives up with exit 70 before any test starts (and no build failed), the run gets a second simulator and one more
 # try, and says so. The first try's result is then copied to <path minus .xcresult>-try1.xcresult (CI uploads it only
 # from a job that ends red).
 # UI_SAMPLE_RETRY_BEFORE=<seconds>: no second try once the script has run this long (600).
@@ -376,7 +376,8 @@ rc=$?
 # more try, in this same job, and says so. Only on the sign that was measured, exit 70 with no test case started and no
 # failed build: any other exit (65 is a failed test, a failed build, a test bundle that would not load) stands, and so
 # does a run in which a test started, passed or failed, so a real red is never tried away. Widen it only for another
-# sign that has been seen in a real log. Once only: a second run that starts no test either is the failure it was.
+# sign that has been seen in a real log. (That job's output had no test case's start in it either, and this script copies
+# every start to the output, so "none started" is what was measured, not only "none finished".) Once only: a second run that starts no test either is the failure it was.
 # Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one, on a shared build, gave up
 # within 5; a run that builds the app itself, about 12 minutes, is past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this
@@ -395,16 +396,18 @@ if no_test_started "$log" "$rc"; then
   else
     echo "ui-sample: xcodebuild exited $rc before any test started; trying once more on a new simulator (kosmos#9811). Its last lines:"
     tail -n 12 "$log" 2>/dev/null | cut -c1-300 | sed 's/^/ui-sample:   /'
-    [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::xcodebuild exited $rc before any test started; tried once more on a new simulator"
+    [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::xcodebuild exited $rc before any test started; trying once more on a new simulator"
     xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; old_udid="$udid"; udid=""
     # The first try's result is the only record of why xcodebuild gave up, and xcodebuild refuses a bundle that is
     # already there: so it is moved aside, and copied beside the failed result now (CI uploads it only if the job ends
     # red; if the second try passes the copy is not uploaded, and the lines printed above are the record).
     if [ -d "$work/result.xcresult" ]; then
-      mv "$work/result.xcresult" "$work/result-try1.xcresult" || rm -rf "${work:?}/result.xcresult"
-      if [ -n "${UI_SAMPLE_FAILED_RESULT:-}" ] && [ -d "$work/result-try1.xcresult" ]; then
-        cp -R "$work/result-try1.xcresult" "${UI_SAMPLE_FAILED_RESULT%.xcresult}-try1.xcresult" && echo "ui-sample: the first try's result copied to ${UI_SAMPLE_FAILED_RESULT%.xcresult}-try1.xcresult (CI keeps it only if this job fails)"
+      if [ -n "${UI_SAMPLE_FAILED_RESULT:-}" ]; then
+        try1="${UI_SAMPLE_FAILED_RESULT%.xcresult}-try1.xcresult"
+        rm -rf "${try1:?}"   # cp -R into a folder that is already there would nest the copy inside it
+        cp -R "$work/result.xcresult" "$try1" && echo "ui-sample: the first try's result copied to $try1 (CI keeps it only if this job fails)"
       fi
+      mv "$work/result.xcresult" "$work/result-try1.xcresult" || rm -rf "${work:?}/result.xcresult"
     fi
     retried=" (on a second try, a new simulator: xcodebuild exited $rc before any test started the first time)"
     make_simulator "-again"
