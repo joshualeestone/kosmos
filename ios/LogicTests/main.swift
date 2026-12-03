@@ -7162,18 +7162,14 @@ do {
 do {
     check(Board.chatClosedLine(name: "Dana", why: "the screen closed it under 1 s after the app came back, probably not a press on back", at: "2:14 PM")
           == "At 2:14 PM, your chat with Dana closed: the screen closed it under 1 s after the app came back, probably not a press on back.", "the line names the time, the agent and the cause")
-    // kosmos#9833: "Show diagnostic messages" is off unless set, kept once set, and is its own key (an account change clears others).
+    // kosmos#9833: "Show diagnostic messages" is off unless set, and is its own key (an account change clears others).
+    // Review 3: the views read the stored value themselves (@AppStorage), so no helper is pinned here; that the note
+    // follows the switch is DiagnosticSwitchUITests, through the path a real close takes.
     do {
-        let suite = "kosmos.test.diag.9833"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
-        check(!Board.showsDiagnostics(d) && Board.showDiagnosticsDefault == false, "9833: diagnostic notes are off when the person never set the switch (the one default both views start from)")
-        d.set(true, forKey: Board.showDiagnosticsKey)
-        check(Board.showsDiagnostics(UserDefaults(suiteName: suite)!), "9833: once on, a new read of the same store says on")
-        d.set(false, forKey: Board.showDiagnosticsKey)
-        check(!Board.showsDiagnostics(d), "9833 CONTROL: turned off again, it reads off")
+        check(Board.showDiagnosticsDefault == false, "9833: diagnostic notes are off when the person never set the switch (the one default both views start from)")
         check(Board.showDiagnosticsKey != Board.openChatKey && Board.showDiagnosticsKey != Board.rememberedMacKey && Board.showDiagnosticsKey != Board.agentSortKey,
               "9833: the switch has its own key, none of the ones an account or computer change removes")
         check(Board.diagnosticsSwitchWord == "Show diagnostic messages" && Board.diagnosticWord == "Diagnostic", "9833: Josh's words for the switch, and the note's word")
-        d.removePersistentDomain(forName: suite)
     }
     check(Board.chatClosedLine(name: "Dana", why: "x", at: "2:20 PM", noticedLater: true) == "Found at 2:20 PM: your chat with Dana had closed: x.",
           "a close found later says when it was found, not when it happened")
