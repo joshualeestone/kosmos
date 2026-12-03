@@ -4,7 +4,8 @@
  *
  * Measured in a feedback report: an agent typed a plural (`kosmos tasks`) and was told it was unknown, while the
  * real command was the singular with a list verb (`kosmos task list`). The answer listed every command, so the agent
- * had to find the right one itself. Now the answer starts with one suggestion, or none when nothing is close.
+ * had to find the right one itself. Now the answer starts with a suggestion (two when two
+ * commands are equally near, kosmos#9829), or none when nothing is close.
  *
  * Both CLIs call this one module, as engine/howhint.js is called: install/kosmos runs it as a program with the
  * unknown word and its own command names (read from kosmos_command_list, the list --help prints), and the Windows CLI
