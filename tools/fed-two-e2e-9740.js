@@ -4,10 +4,10 @@
  * kosmos#9740 (item 2): END-TO-END PROOF that two Kosmos boards on this Mac, signed in to
  * TWO DIFFERENT Kosmos+ accounts, share a project by an owner's invite through a LOCAL debug
  * coordinator and relay (never production): invite, verify and join, posts both ways, remove,
- * withdraw. It replaces the 10-03 hand run on two Macs (#3311 stage 1). Made from
- * tools/fed-own-e2e.js (#4693, one account's two computers); the helpers both share are kept
- * identical by tools.fedproof-helpers-in-sync-6287.test.js. The live run (#3311 stage 2) is
- * not this file: it needs real test accounts.
+ * withdraw. It replaces the 10-03 hand run on two Macs (#3311 stage 1) with a one-Mac script,
+ * itself run by hand. Made from tools/fed-own-e2e.js (#4693, one account's two computers); the
+ * helpers both share are kept identical by tools.fedproof-helpers-in-sync-6287.test.js. The live
+ * run (#9740 item 3, #3311 stage 2) is not this file: it waits for real test accounts (#9752).
  *
  * USAGE
  *   1. Build the three debug binaries from kosmos-relay origin/main. The coordinator must give an
@@ -57,7 +57,8 @@
  *      told its post was refused) is a known gap and not asserted.
  *   9. A makes a second invite and withdraws it: the Members list shows withdrawn, and the code
  *      is refused as not found.
- *  10. The typed.logs are read again, then PASS/FAIL per step, a verdict, exit 1 on any FAIL. Every process it started
+ *  10. The typed.logs are read again, then PASS/FAIL per step, a verdict, exit 1 on any FAIL.
+ *      Every process it started
  *      (and each one's descendants: seats, tunnels) is stopped by exact pid, and the
  *      sandbox removed, on success and on failure. Once stopping has begun no new
  *      process is started, and the stop is repeated until nothing it owns is left.
@@ -666,8 +667,8 @@ async function main() {
   chk(!!bText && !!(await waitFor(() => hasExternal(A, pidA, bText), DELIVERY_MS)), 'step 7: B\'s post arrives on A as an external row');
   chk(!!aText && fedproofReadLog(A.typed).includes(aText), 'step 7 control: A\'s typed.log records what Kosmos types (A\'s own post reached A\'s agent)');
   chk(!!bText && fedproofReadLog(B.typed).includes(bText), 'step 7 control: B\'s typed.log records what Kosmos types (B\'s own post reached B\'s agent)');
-  chk(!fedproofReadLog(B.typed).includes(aText), 'step 7: A\'s post was NOT typed into B\'s agent pane (an outsider\'s room is read, never typed)');
-  chk(!fedproofReadLog(A.typed).includes(bText), 'step 7: B\'s post was NOT typed into A\'s agent pane');
+  chk(!!aText && !fedproofReadLog(B.typed).includes(aText), 'step 7: A\'s post was NOT typed into B\'s agent pane (an outsider\'s room is read, never typed)');
+  chk(!!bText && !fedproofReadLog(A.typed).includes(bText), 'step 7: B\'s post was NOT typed into A\'s agent pane');
   TYPED_WATCH.push({ board: A, text: aText, expect: true }, { board: B, text: bText, expect: true },
     { board: B, text: aText, expect: false }, { board: A, text: bText, expect: false });
   const never = 'never-posted-' + RUN;
@@ -682,19 +683,33 @@ async function main() {
   // Posted at once, not after waiting for the room's key to rotate (fedseats.afterRemove runs unawaited): from the
   // moment of the remove A's room tells the person "New messages here are sealed with a new key they do not have", and
   // B's posts are held on A until a check made after the remove (#5191). A post of A's crossing here is that promise
-  // broken, a product finding, not a harness race.
+  // broken, a product finding, not a harness race; but whether it shows depends on timing (sendPost has no owner-side
+  // hold while afterRemove's check is out, so a post sealed before the rotation goes under the old key), so it has its
+  // own FAIL label below and a red there is read as that, not as the remove itself failing.
   const bAfter = 'after-remove-B-' + RUN;
   const aAfter = 'after-remove-A-' + RUN;
   const pb = await post(B, pidB, bAfter);
   const pa = await post(A, pidA, aAfter);
-  const aNote = (await linesAfter(A, pidA, aAfter) || []).find((l) => ANY_STAYED.test(l) || /is held on this computer:/i.test(l)) || null;
-  chk(pa.status === 200 && pa.json && pa.json.delivery && pa.json.delivery.state === 'placed' && !aNote,
-    'step 8: A\'s post after the remove is sent (placed, no stayed or held note after it), so its absence on B is not a post that never left',
-    pa.status + ' ' + (aNote || JSON.stringify(pa.json && pa.json.delivery)).slice(0, 160));
+  // Each post left its board: a 200 that is not could_not, and no stayed or held note after it (the federation signal;
+  // delivery.state is about the board's own agent pane). Without this an absence below could be a post that never left.
+  const leftNote = async (b, id, t) => (await linesAfter(b, id, t) || []).find((l) => ANY_STAYED.test(l) || /is held on this computer:/i.test(l)) || null;
+  for (const [b, id, t, p] of [[A, pidA, aAfter, pa], [B, pidB, bAfter, pb]]) {
+    const note = await leftNote(b, id, t);
+    chk(p.status === 200 && p.json && p.json.delivery && p.json.delivery.state !== 'could_not' && !note,
+      'step 8: ' + b.letter + '\'s post after the remove left ' + b.letter + ' (no stayed or held note after it)',
+      p.status + ' ' + (note || JSON.stringify(p.json && p.json.delivery)).slice(0, 160));
+  }
   info('after the remove: B\'s post ' + pb.status + ' ' + JSON.stringify(pb.json && pb.json.delivery && pb.json.delivery.state) + ', A\'s post ' + pa.status + ' '
     + JSON.stringify(pa.json && pa.json.delivery && pa.json.delivery.state) + '; seats in the room now: ' + relayMembers().filter((x) => x.room === seats.room).map((x) => x.member).join(', '));
-  const leak = await waitFor(async () => (await hasExternal(A, pidA, bAfter)) || (await hasExternal(B, pidB, aAfter)), ABSENCE_MS);
-  chk(!leak, 'step 8: after the remove, neither post crosses (watched ' + ABSENCE_MS / 1000 + ' s)');
+  let aLeak = false;
+  let bLeak = false;
+  await waitFor(async () => {
+    if (await hasExternal(A, pidA, bAfter)) bLeak = true;
+    if (await hasExternal(B, pidB, aAfter)) aLeak = true;
+    return aLeak && bLeak;
+  }, ABSENCE_MS);
+  chk(!bLeak, 'step 8: after the remove, B\'s post does not reach A (watched ' + ABSENCE_MS / 1000 + ' s)');
+  chk(!aLeak, 'step 8: after the remove, A\'s post does not reach B (the room\'s "new key they do not have" promise; watched ' + ABSENCE_MS / 1000 + ' s)');
   // So the absence is not a dead relay: at the end of the watch the relay runs and A holds a live seat in the room (the
   // log parser nets connects and disconnects, so a reconnect in between reads the same).
   chk(alive(REL.proc.child.pid) && relayMembers().some((x) => x.room === seats.room && x.member === seatA),
