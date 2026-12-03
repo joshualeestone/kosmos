@@ -196,13 +196,17 @@ struct AgentsView: View {
             // kosmos#7222: a change made in iOS Settings is seen here, and a yes given there registers (review 1).
             push.refreshPermission(registerIfAllowed: true)
             #if DEBUG
-            // The sample chat's screenshots (a Debug build only): KOSMOS_SAMPLE_OPEN=<agent> opens that chat, once a launch.
-            #if DEBUG
+            // kosmos#9833: KOSMOS_SAMPLE_CLOSED_NOTE=1 reports one closed chat through noteClosed, once a launch. Half a second
+            // in and only while the tab is still showing (review 4: a tab that appears and leaves during launch would
+            // clear the note for good). 1 s after a return is under Board.chatClosedSoonAfterReturn, so a note is made.
             if !Self.sampleClosedDone, ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSED_NOTE"] == "1" {
-                Self.sampleClosedDone = true
-                noteClosed("Cleo", .popped(secondsSinceReturn: 1))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    guard visible, !Self.sampleClosedDone else { return }
+                    Self.sampleClosedDone = true
+                    noteClosed("Cleo", .popped(secondsSinceReturn: 1))
+                }
             }
-            #endif
+            // The sample chat's screenshots (a Debug build only): KOSMOS_SAMPLE_OPEN=<agent> opens that chat, once a launch.
             if !Self.sampleOpened, let open = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_OPEN"], !open.isEmpty {
                 Self.sampleOpened = true
                 openAgent = Board.Agent(session: open, name: open.prefix(1).uppercased() + open.dropFirst(), role: nil, state: "idle", task: nil, needsYou: false)
