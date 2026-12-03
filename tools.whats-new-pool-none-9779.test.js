@@ -151,7 +151,7 @@ test('kosmos#9779 review 1: a Windows pointer that cannot be read after the Mac 
 
 /* Review 1: showedAt reads structure only (never today's window rules), and anything it cannot read exactly is
    'unknown'. One commit per shape. */
-test('kosmos#9779 review 1: showedAt by shape: no file, a file that does not parse, another version, a bad "also", a file today\'s rules would reject, and no web/ folder', () => {
+test('kosmos#9779 review 1: showedAt by shape: no file, a file that does not parse, another version, a bad "also", a file for it today\'s rules reject (unknown) or pass, and no web/ folder', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-none-shapes-'));
   const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
@@ -167,8 +167,9 @@ test('kosmos#9779 review 1: showedAt by shape: no file, a file that does not par
       ['a file that does not parse', { 'web/whats-new.json': '{ not json' }, 'nothing'],
       ['a file for another version', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', highlights: [] }) }, 'nothing'],
       ['a file for another version whose "also" is not a list', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', also: '0.8.42', highlights: [] }) }, 'nothing'],
-      ['a file for another version whose "also" names it', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', also: ['0.8.42'], highlights: [] }) }, 'something'],
-      ['a file for it that today\'s window rules would reject (an icon nobody has)', { 'web/whats-new.json': JSON.stringify({ version: '0.8.42', highlights: [{ icon: 'no-such-icon', title: 'T', line: 'x' }] }) }, 'something'],
+      ['a file for another version whose "also" names it', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', also: ['0.8.42'], highlights: [{ icon: 'tasks', title: 'T', line: 'What T does, in one sentence.' }] }) }, 'something'],
+      ['a file for it that today\'s window rules would reject (an icon nobody has)', { 'web/whats-new.json': JSON.stringify({ version: '0.8.42', highlights: [{ icon: 'no-such-icon', title: 'T', line: 'x' }] }) }, 'unknown'],   // review 2: neither answer is safe
+      ['a file for it that today\'s rules pass', { 'web/whats-new.json': JSON.stringify({ version: '0.8.42', highlights: [{ icon: 'tasks', title: 'T', line: 'What T does, in one sentence.' }] }) }, 'something'],
       ['no web/ folder at all', { 'README.md': 'x' }, 'unknown'],
     ];
     for (const [name, files, want] of shapes) assert.equal(tool.showedAt('0.8.42', dir, commitWith(files)), want, name);

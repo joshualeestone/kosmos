@@ -241,9 +241,10 @@ function shownAt(version, root, commit) {
    app opens its window only for a web/whats-new.json that names its version, itself or in "also". So:
    'nothing'   the commit has web/ but no web/whats-new.json, or the file does not parse, or it names another version
                and its "also" (when it is a list) does not name this one;
-   'something' the file names this version (then shownAt and markShown read it as before);
+   'something' the file names this version and today's window rules pass it (then shownAt and markShown read it);
    'unknown'   anything this checkout cannot answer exactly: the commit, its web/ folder or the file's bytes missing
-               (a fetch, a partial clone) or a git error. Never read as 'nothing'. */
+               (a fetch, a partial clone) or a git error; and (review 2) a file that names this version but today's
+               rules reject, where the build's own rules may have shown it or not. Never read as 'nothing'. */
 function showedAt(version, root, commit) {
   const cp = require('node:child_process');
   const git = (args) => cp.execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });
@@ -260,8 +261,8 @@ function showedAt(version, root, commit) {
   let obj;
   try { obj = JSON.parse(text); } catch { return 'nothing'; }   // the app cannot draw a file it cannot parse
   if (!obj || typeof obj !== 'object') return 'nothing';
-  if (obj.version === version) return 'something';
-  return Array.isArray(obj.also) && obj.also.includes(version) ? 'something' : 'nothing';
+  if (obj.version !== version && !(Array.isArray(obj.also) && obj.also.includes(version))) return 'nothing';
+  return require('../engine/whatsnew').problems(obj, version).length ? 'unknown' : 'something';
 }
 
 function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
@@ -276,9 +277,12 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
   const showed = showedAt(served.version, root, served.commit);
   const obj = showed === 'something' ? shownAt(served.version, root, served.commit) : null;
   if (showed === 'unknown') {
-    return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), but this checkout cannot read that commit\'s What\'s New exactly (not fetched, or a partial clone): git fetch, then build again' };
+    return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), but this checkout cannot read that commit\'s What\'s New exactly'
+      + ' (not fetched, a partial clone, or a file there that names it but today\'s rules reject): git fetch, then build again; ONLY if '
+      + served.version + ' showed no What\'s New window at all, record it with node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none' };
   }
-  if (!obj && showed === 'something') return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), and its What\'s New there names it but could not be read as a window' };
+  if (!obj && showed === 'something') return { ok: false, because: 'prod serves ' + served.version + ' (cut from ' + served.commit + '), and its What\'s New there names it but could not be read as a window;'
+    + ' ONLY if it showed no window at all, record it with node tools/whats-new-pool.js shown ' + served.version + ' --promoted --none' };
   const before = pool.lastProd || null;
   // kosmos#9779: a release that showed no What's New is recorded with nothing marked, by itself (it was a hand step).
   const r = showed === 'nothing'
@@ -293,7 +297,7 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
     : ': ' + r.marked + ' highlight(s) marked shown there')
     + (r.marked === 0 && showed !== 'nothing' ? ' (every one was already recorded, or is Windows-only)' : '')
     + ', and the pool now records it (commit release/whats-new-pool.json with the build)'
-    + (before && !nextPatch(before, served.version) ? '. If a version between ' + before + ' and ' + served.version + ' also reached prod, record it with: node tools/whats-new-pool.js shown <that version> --promoted --from-history --ref=<its commit>' : '')
+    + (before && !nextPatch(before, served.version) ? '. If a version between ' + before + ' and ' + served.version + ' also reached prod, record it with: node tools/whats-new-pool.js shown <that version> --promoted --from-history --ref=<its commit> (or, if it showed no What\'s New, shown <that version> --promoted --none)' : '')
     + (env.KOSMOS_PROD_POINTER_URL ? ' [prod read from ' + env.KOSMOS_PROD_POINTER_URL + ']' : '') };
 }
 
