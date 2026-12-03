@@ -131,7 +131,8 @@ function chk(ok, label, extra) {
   };
   // kosmos#9608 part 2b: a phone is narrow AND touch, so a phone-width arm is a touch device; a narrow window with a
   // mouse keeps the desktop rail and would not be the phone this check measures.
-  const touchAt = (width) => (width <= 640 ? { hasTouch: true, isMobile: true } : {});
+  // hasTouch alone gives (pointer: coarse) and (hover: none), as in railkeep's own checks; isMobile is not needed.
+  const touchAt = (width) => (width <= 640 ? { hasTouch: true } : {});
   try {
     for (const [theme, width] of [['light', 1400], ['dark', 1400], ['light', 760], ['light', 412], ['dark', 412]]) {
       const tag = `[${theme} ${width}]`;
