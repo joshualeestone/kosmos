@@ -132,8 +132,8 @@ test('the self-check reads the resolved name: your display name ("Miles") is sti
 }, 'researcher'));
 
 test('CONTROL: an older board with no lookup restarts by the name as typed, as before', () => withStub('OLD', async (port, seen) => {
-  for (const r of await both(port, ['agent', 'restart', 'angel', '--yes'])) assert.equal(r.code, 0, r.who + ': ' + r.text);
-  assert.ok(seen.length >= 1 && seen.every((s) => s === 'POST /api/agent/angel/restart'), JSON.stringify(seen));
+  for (const r of await both(port, ['agent', 'restart', 'Angel', '--yes'])) assert.equal(r.code, 0, r.who + ': ' + r.text);
+  assert.ok(seen.length >= 1 && seen.every((s) => s === 'POST /api/agent/Angel/restart'), 'review 3: exactly as typed: ' + JSON.stringify(seen));
 }));
 
 test('review 1: the board\'s words are printed with no control character, on both CLIs', () => withStub({ ok: false, found: false, because: 'there is no agent called Z\u001b[31mZ on this computer' }, async (port, seen) => {
