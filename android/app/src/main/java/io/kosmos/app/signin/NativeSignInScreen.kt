@@ -435,20 +435,15 @@ fun NativeSignInScreen(
     // only the computers left unasked or not answering (the iPhone's resumeAllowing), never one that allowed, said no
     // or was skipped.
     val allowToken = (screen as? NativeSignIn.Screen.Allow)?.session?.takeIf { it.hasComputer }?.token
-    var askRound by rememberSaveable { mutableIntStateOf(0) }
-    var allowAnswers by rememberSaveable { mutableStateOf("") }
-    var allowFor by rememberSaveable { mutableStateOf<String?>(null) }
-    if (allowFor != allowToken) {
-        // Another sign-in (or none): its answers are not this one's.
-        allowFor = allowToken
-        allowAnswers = ""
-    }
+    // Keyed on the session: another sign-in starts with no answers and round 0.
+    var askRound by rememberSaveable(allowToken) { mutableIntStateOf(0) }
+    var allowAnswers by rememberSaveable(allowToken) { mutableStateOf("") }
     val allowList = remember(allowToken, origin, askRound) {
         allowToken?.let { token ->
             val rows = NativeSignIn.restoreAllowAnswers(allowAnswers).first
             AllowList(
                 net = UrlBoardNet(), coordinator = origin, session = token,
-                key = { KeystoreDeviceKey.orCreate() }, remembered = null, onLetIn = ::letBoardIn,
+                key = { KeystoreDeviceKey.kept() }, remembered = null, onLetIn = ::letBoardIn,
                 start = rows,
             )
         }
@@ -458,13 +453,21 @@ fun NativeSignInScreen(
         // Read before the run's own rows start overwriting the saved answers.
         val keep = NativeSignIn.restoreAllowAnswers(allowAnswers).second
         launch { list.state.collect { st -> if (st.rows.isNotEmpty()) allowAnswers = NativeSignIn.saveAllowAnswers(st.rows) } }
-        withContext(Dispatchers.IO) { list.run(keep) }
+        try {
+            withContext(Dispatchers.IO) { list.run(keep) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The list failing is never the sign-in failing: the one-computer screen and its Continue stay.
+        }
     }
     val listState = allowList?.state?.collectAsState()?.value
     val listing = listState != null && listState.rows.isNotEmpty()
     // The account watch is held from the moment the list starts, not only once it is read (the iPhone's askingEach):
     // a slow or failing read never lets an earlier answer end the step before the other computers are asked.
-    val holdWatch = listState != null && !listState.noList && !listState.refused
+    // Released after two failed reads, so Kosmos+ not listing the computers never strands an answer the watch has.
+    val holdWatch = listState != null && !listState.noList && !listState.refused &&
+        (listState.rows.isNotEmpty() || listState.readFailures < 2)
     val holdWatchNow by rememberUpdatedState(holdWatch)
 
     // While the computer's Allow is pending, poll it every few seconds (as the iOS watch and the web page do).

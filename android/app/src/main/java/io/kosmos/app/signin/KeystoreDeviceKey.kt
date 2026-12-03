@@ -49,6 +49,18 @@ class KeystoreDeviceKey private constructor(
             }
         }
 
+        /**
+         * The kept key, never a new one (as iOS keptDeviceKey): the gates are shown only a key this phone signed in
+         * with. null when there is none (a review sign-in dropped it) or it cannot be read now; the gate is then asked
+         * with the token alone, as the gate page does.
+         */
+        fun kept(): KeystoreDeviceKey? = try {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            (ks.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry)?.let { KeystoreDeviceKey(it.privateKey, it.certificate.publicKey.encoded) }
+        } catch (_: Exception) {
+            null
+        }
+
         /** The device's key, generated on first use and reused after. */
         fun orCreate(): KeystoreDeviceKey {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
