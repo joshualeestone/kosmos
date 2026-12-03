@@ -31,11 +31,14 @@ const AGENT_FILES = Object.freeze([
 ]);
 
 function exists(p) { try { fs.statSync(p); return true; } catch { return false; } }
+/* `refuse(path)` names places this must not open; every path is asked about before it is touched. */
+const okTo = (refuse, p) => !refuse(p);
 
 /* The folder's git directory: `.git` is a directory in a normal clone, and a file ("gitdir: <path>") in a worktree or
    a submodule. Null when the folder is not a git checkout. */
-function gitDir(dir) {
+function gitDir(dir, refuse) {
   const dot = path.join(dir, '.git');
+  if (!okTo(refuse, dot)) return { refused: true };
   let st;
   try { st = fs.statSync(dot); } catch { return null; }
   if (st.isDirectory()) return dot;
@@ -50,7 +53,9 @@ function gitDir(dir) {
    a place the caller may not open. */
 function configFile(gd, refuse) {
   const own = path.join(gd, 'config');
+  if (!okTo(refuse, own)) return null;
   if (exists(own)) return own;
+  if (!okTo(refuse, path.join(gd, 'commondir'))) return null;
   try {
     const common = fs.readFileSync(path.join(gd, 'commondir'), 'utf8').trim();
     if (common) {
@@ -109,8 +114,9 @@ function remoteOf(gd, refuse) {
 function gitOf(dir, opts) {
   const refuse = (opts && typeof opts.refuse === 'function') ? opts.refuse : () => false;
   if (typeof dir !== 'string' || !dir) return null;
-  const gd = gitDir(dir);
+  const gd = gitDir(dir, refuse);
   if (!gd) return null;
+  if (gd.refused) return { remote: null, repo: null, notRead: true };
   const remote = refuse(gd) ? undefined : remoteOf(gd, refuse);
   return remote === undefined ? { remote: null, repo: null, notRead: true } : { remote, repo: remote ? repoOf(remote) : null };
 }
@@ -119,15 +125,17 @@ function detect(dir, opts) {
   const out = { git: null, packageManagers: [], agentSetup: [] };
   if (typeof dir !== 'string' || !dir) return out;
   out.git = gitOf(dir, opts);
+  const refuse = (opts && typeof opts.refuse === 'function') ? opts.refuse : () => false;
+  const has = (file) => { const at = path.join(dir, file); return okTo(refuse, at) && exists(at); };
   const seen = new Set();
   for (const [file, tool] of PACKAGE_FILES) {
-    if (seen.has(tool) || !exists(path.join(dir, file))) continue;
+    if (seen.has(tool) || !has(file)) continue;
     seen.add(tool);
   }
   // package.json with no JavaScript lockfile is npm's.
-  if (![...seen].some((t) => JS_LOCKS.has(t)) && exists(path.join(dir, 'package.json'))) seen.add('npm');
+  if (![...seen].some((t) => JS_LOCKS.has(t)) && has('package.json')) seen.add('npm');
   out.packageManagers = [...seen];
-  for (const [file, label] of AGENT_FILES) if (exists(path.join(dir, file))) out.agentSetup.push(label);
+  for (const [file, label] of AGENT_FILES) if (has(file)) out.agentSetup.push(label);
   return out;
 }
 
