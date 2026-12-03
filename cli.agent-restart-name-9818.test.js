@@ -135,3 +135,12 @@ test('CONTROL: an older board with no lookup restarts by the name as typed, as b
   for (const r of await both(port, ['agent', 'restart', 'angel', '--yes'])) assert.equal(r.code, 0, r.who + ': ' + r.text);
   assert.ok(seen.length >= 1 && seen.every((s) => s === 'POST /api/agent/angel/restart'), JSON.stringify(seen));
 }));
+
+test('review 1: the board\'s words are printed with no control character, on both CLIs', () => withStub({ ok: false, found: false, because: 'there is no agent called Z\u001b[31mZ on this computer' }, async (port, seen) => {
+  for (const r of await both(port, ['agent', 'restart', 'Zz', '--yes'])) {
+    assert.equal(r.code, 1, r.who);
+    assert.doesNotMatch(r.text, /\u001b/, r.who);
+    assert.match(r.text, /there is no agent called Z \[31mZ on this computer/, r.who);
+  }
+  assert.equal(seen.length, 0);
+}));

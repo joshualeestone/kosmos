@@ -12469,7 +12469,9 @@ const server = http.createServer(async (req, res) => {
     if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
     try {
       const cards = await cardsForResolve();
-      if (!Array.isArray(cards)) { sendJson(res, 200, { ok: false, readFailed: true, because: 'we could not read the agents just now, so we could not tell which agent that name is' }); return; }
+      // Review 1: a list that cannot be read (one pane line it could not parse) resolves nothing and refuses nothing, as
+      // the /model lookup goes on: the name as given, so a restart by the exact name works as it did before.
+      if (!Array.isArray(cards)) { sendJson(res, 200, { ok: true, name: asked }); return; }
       const r = removal.resolve(asked, process.platform, cards);
       if (r.ambiguous && r.ambiguous.length) {
         const seen = (f) => (r.shown && r.shown[f] && r.shown[f] !== f ? `${f}, shown as ${r.shown[f]}` : f);
@@ -12477,7 +12479,17 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const card = cards.find((c) => c && c.name === r.name);
-      if (!card && !r.exact) { sendJson(res, 200, { ok: false, found: false, because: `there is no agent called ${asked} on this computer; kosmos agent list shows their names` }); return; }
+      /* Review 1: "no agent" only when nothing at all answers to the name: no card by name or shown name (the /model
+         route's onACard; it also catches a card resolve would not act on), and no removed agent, whose own restart
+         sentence ("was removed ... put it back") the POST says. */
+      const lower = String(asked).trim().toLowerCase();
+      const onACard = cards.some((c) => c && (String(c.name).toLowerCase() === lower || (c.shown != null && String(c.shown).trim().toLowerCase() === lower)));
+      let removedAs = null;
+      if (!card && !r.exact && !onACard) {
+        try { const rn = removal.removedNames(); if (rn && rn.ok === true && Array.isArray(rn.names)) removedAs = rn.names.find((n) => String(n).toLowerCase() === lower) || null; } catch { removedAs = null; }
+      }
+      if (removedAs) { sendJson(res, 200, { ok: true, name: String(removedAs) }); return; }
+      if (!card && !r.exact && !onACard) { sendJson(res, 200, { ok: false, found: false, because: `there is no agent called ${asked} on this computer; kosmos agent list shows their names` }); return; }
       sendJson(res, 200, { ok: true, name: r.name, ...(card && card.shown ? { shown: String(card.shown) } : {}) });
     } catch (err) {
       sendJson(res, 200, { ok: false, readFailed: true, because: 'we could not tell which agent that name is just now', detail: String((err && err.message) || err) });
