@@ -7162,6 +7162,19 @@ do {
 do {
     check(Board.chatClosedLine(name: "Dana", why: "the screen closed it under 1 s after the app came back, probably not a press on back", at: "2:14 PM")
           == "At 2:14 PM, your chat with Dana closed: the screen closed it under 1 s after the app came back, probably not a press on back.", "the line names the time, the agent and the cause")
+    // kosmos#9833: "Show diagnostic messages" is off unless set, kept once set, and is its own key (an account change clears others).
+    do {
+        let suite = "kosmos.test.diag.9833"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
+        check(!Board.showsDiagnostics(d), "9833: diagnostic notes are off when the person never set the switch")
+        d.set(true, forKey: Board.showDiagnosticsKey)
+        check(Board.showsDiagnostics(UserDefaults(suiteName: suite)!), "9833: once on, a new read of the same store says on")
+        d.set(false, forKey: Board.showDiagnosticsKey)
+        check(!Board.showsDiagnostics(d), "9833 CONTROL: turned off again, it reads off")
+        check(Board.showDiagnosticsKey != Board.openChatKey && Board.showDiagnosticsKey != Board.rememberedMacKey && Board.showDiagnosticsKey != Board.agentSortKey,
+              "9833: the switch has its own key, none of the ones an account or computer change removes")
+        check(Board.diagnosticsSwitchWord == "Show diagnostic messages" && Board.diagnosticWord == "Diagnostic", "9833: Josh's words for the switch, and the note's word")
+        d.removePersistentDomain(forName: suite)
+    }
     check(Board.chatClosedLine(name: "Dana", why: "x", at: "2:20 PM", noticedLater: true) == "Found at 2:20 PM: your chat with Dana had closed: x.",
           "a close found later says when it was found, not when it happened")
     check(Board.chatClosedCause(.forgotten(why: "the sign-in page ended the sign-in (by you, or by itself)", byPerson: false)) == "the sign-in page ended the sign-in (by you, or by itself)", "an account change is named")
