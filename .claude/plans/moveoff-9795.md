@@ -1,0 +1,43 @@
+# moveoff-9795: the "Move agents off an account that is running out" setting says one thing at a time
+
+Card: kosmos#9795 (Splinter, from Josh 2026-12-03 08:03: "What is all this text? Can we do something to make all this
+go away? It just looks terrible."). Layout decided on the card.
+
+## What the row shows now
+- The toggle, and one line: "When an account gets close to its weekly limit, Kosmos moves idle agents to one with more room."
+- At most ONE status line, only when it needs the person:
+  1. the setting could not be read: "We could not read this setting just now.";
+  2. an account signed out (the engine's at-risk entry of kind login): "work@example.com is signed out. [Sign in again]";
+     the button is the account row's own sign-in (openAcctReauth). Two or more: one line names them all, the button
+     signs in the first; its repaint brings the next;
+  3. the switch here cannot work because readings, the record, or moves are switched off where Kosmos is started.
+  Nothing when all is well.
+- The last real move, one line: "Moved Echo to work@example.com, Nov 28." ("today" when it is today).
+- "Show history", closed: the mover's lines, newest first, as before.
+
+## Off the screen (still in the record and the engine's reads)
+Would-move and would-have-moved lines, "was seen working", "Kosmos could not check everything", the count of agents
+Kosmos did not start (each account's own box still says it, #8048), "Nothing to move right now", the moving/recording
+header sentences, the "Lately" heading, and the dry-run hint.
+
+## Decided
+- "Sign in again", not the card's "Sign in": the account rows above use "Sign in again" for the same action, and the
+  button opens exactly their flow. Changing the word is one string if Josh prefers the card's.
+- The switch-off-outside lines stay as status lines: without them the switch looks on and nothing happens, which is a
+  thing the person needs to know. "Could not write its record" (movePaused) is dropped: it clears itself and the person
+  cannot act on it.
+
+## Tests
+- web.autobalance-quiet-9795.test.js (new): the status-line rules, the last move, the closed history, markup as text,
+  the one-line description.
+- web.autobalance-off-outside-8841.test.js: the outside lines as the status line.
+- web.autobalance-outside-8048.test.js: the setting no longer counts outside agents; the account box tests unchanged.
+- docs/browser-checks/render-autobalance-7152.js: rewritten to this design, Chromium and WebKit, 1100 and 390; adds a
+  real tap on Show history and on Sign in again. 116 PASS on the branch; 60 FAIL against main's page (the control).
+- docs/browser-checks/mobile-shots.js: settings-autobalance-9795 and settings-autobalance-history-9795 replace the
+  #8048 outside-count screen, for the design shots.
+
+## Weakest premise
+That "signed out" is the right word for an at-risk entry of kind login (the engine says "its login has stopped
+working"; the account row's badge says "Login expired"). If an expired login and a signed-out one ever differ for the
+person, this line should use the row's word.
