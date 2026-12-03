@@ -7151,21 +7151,46 @@ do {
     check(closing.allSatisfy { !$0.passing }, "Kosmos+ not answering, a refusal, signed out, no computer and a wait for Allow are not states the client leaves by itself")
     // kosmos#8055 (Josh 12-03 4:31 pm): with a chat open the Agents tab draws a list in EVERY phase, so no phase swaps the page
     // under the chat and closes it. Walked over every phase, with the list read and with it empty.
-    func page(_ p: BoardClient.Phase, open: Bool, hasAgents: Bool) -> Bool? {
+    func page(_ p: BoardClient.Phase, open: Bool, hasAgents: Bool, twoPanes: Bool = false, stale: Bool = false) -> Bool? {
         var live = false
         if case .live = p { live = true }
-        return Board.agentsPage(chatOpen: open, hasAgents: hasAgents, keepsList: p.keepsList, live: live, stale: false)
+        return Board.agentsPage(chatOpen: open, hasAgents: hasAgents, keepsList: p.keepsList, passing: p.passing, twoPanes: twoPanes, live: live, stale: stale)
     }
     check(all.allSatisfy { page($0, open: true, hasAgents: true) != nil && page($0, open: true, hasAgents: false) != nil },
-          "8055: with a chat open, every phase keeps a list under it (none swaps the page and closes the chat)")
+          "8055: in one column with a chat open, every phase keeps a list under it (none swaps the page and closes the chat)")
     check(closing.allSatisfy { page($0, open: true, hasAgents: true) == true },
           "8055: under an open chat, a phase that needs the person draws the list marked not updating")
     check(closing.allSatisfy { page($0, open: false, hasAgents: true) == nil && page($0, open: false, hasAgents: false) == nil },
           "8055 CONTROL: with no chat open, the same phases still show the connection screen")
     check(page(.live(mac: mac), open: false, hasAgents: true) == false && page(.starting, open: false, hasAgents: false) == nil,
           "8055 CONTROL: with no chat open, a live list is drawn fresh and a first connect with nothing read shows the wait")
-    check(Board.keepsPageUnderOpen(open: true) && !Board.keepsPageUnderOpen(open: false),
-          "Agents, Today and Tasks keep their page while a chat or task is open, and never hold it with nothing open")
+    check(page(.live(mac: mac), open: true, hasAgents: false, stale: true) == true && page(.live(mac: mac), open: true, hasAgents: true, stale: true) == true,
+          "8055: a chat open over a live list not read again yet draws it marked not updating")
+    // Review 1: two panes (an unfolded Duo). The list has its own pane, so the connection screen may show beside the chat.
+    check(closing.allSatisfy { page($0, open: true, hasAgents: true, twoPanes: true) == nil },
+          "8055: in two panes a phase that needs the person shows its connection screen beside the open chat")
+    check(all.filter { $0.passing }.allSatisfy { page($0, open: true, hasAgents: false, twoPanes: true) != nil },
+          "8055: in two panes the list is still kept under an open chat through the brief phases, as before")
+    check(Board.keepsPageUnderOpen(open: true, passing: false, twoPanes: false) && !Board.keepsPageUnderOpen(open: true, passing: false, twoPanes: true)
+          && !Board.keepsPageUnderOpen(open: false, passing: true, twoPanes: false),
+          "Agents, Today and Tasks keep their page while a chat or task is open (one column: always; two panes: brief phases), never with nothing open")
+    check(Board.listNotFreshWords(keepsList: true) == "Checking for updates." && Board.listNotFreshWords(keepsList: false) == "Not updating.",
+          "8055: a list held in a phase that needs the person does not say it is checking")
+    // Review 1: signed out. The sign-in screen replaces the whole app, so it waits while "no session read" may pass.
+    check(Board.signedOutStep(noSession: false, sessionRead: true, deliberate: false, inFront: true, rereadsDone: 0) == .raise
+          && Board.signedOutStep(noSession: true, sessionRead: false, deliberate: true, inFront: true, rereadsDone: 0) == .raise,
+          "8055 CONTROL: a session Kosmos+ refused, or a sign-out the person made, raises the sign-in screen at once")
+    check(Board.signedOutStep(noSession: true, sessionRead: false, deliberate: false, inFront: true, rereadsDone: 0) == .readAgain(after: 1)
+          && Board.signedOutStep(noSession: true, sessionRead: false, deliberate: false, inFront: true, rereadsDone: 1) == .readAgain(after: 2),
+          "8055: no session read in front: read again after 1 s, then 2 s, before the sign-in screen replaces the tabs")
+    check(Board.signedOutStep(noSession: true, sessionRead: false, deliberate: false, inFront: true, rereadsDone: 2) == .raise,
+          "8055: still no session after the re-reads: the sign-in screen comes up (about 3 s late, never never)")
+    check(Board.signedOutStep(noSession: true, sessionRead: true, deliberate: false, inFront: true, rereadsDone: 1) == .startAgain
+          && Board.signedOutStep(noSession: true, sessionRead: true, deliberate: false, inFront: false, rereadsDone: 0) == .startAgain,
+          "8055: the session readable again: the board starts again and the sign-in screen never came up")
+    check(Board.signedOutStep(noSession: true, sessionRead: false, deliberate: false, inFront: false, rereadsDone: 0) == .wait
+          && Board.signedOutStep(noSession: true, sessionRead: false, deliberate: false, inFront: false, rereadsDone: 2) == .wait,
+          "8055: away from the front the app is not swapped: it waits for the return")
     check(all.allSatisfy { !$0.word.isEmpty && !$0.word.contains("Studio") && !$0.word.contains("7K3Q") && !$0.word.contains("\u{2014}") },
           "each phase has words for the device log, with no computer's name, no Allow code and no em dash")
 }

@@ -20,19 +20,35 @@ enum Board {
     }
 
     /// kosmos#8055: whether a tab keeps its page (never the connection screen) because a chat or task is open on top of it.
-    /// Swapping the page under the open link closes what is open, so it is kept through a brief state (Phase.passing);
-    /// a refusal, a sign-out or a wait for Allow still swap it and close what is open. Agents, Today and Tasks all ask this.
-    /// kosmos#8055 (Josh 12-03 4:31 pm, dropped again one second after a return): the page is now kept in EVERY phase, not
-    /// only the brief ones. A phase that needs the person (Kosmos+ not answering, a sign-in the Keychain did not give back,
-    /// a wait for Allow, a refusal) used to swap the page and so close the chat; it now waits under the chat, and the
+    /// In one column the open chat is a link over the page, and swapping the page closes it, so the page is kept in EVERY
+    /// phase (Josh 12-03 4:31 pm, dropped again one second after a return; before, only through the brief phases). A
+    /// phase that needs the person (Kosmos+ not answering, a wait for Allow, a refusal) waits under the chat, and its
     /// connection screen shows when the person goes back. Only an account or computer change closes a chat in code.
-    static func keepsPageUnderOpen(open: Bool) -> Bool { open }
+    /// In two panes (an unfolded Duo) the list has a pane of its own, so swapping it closes nothing and there is no
+    /// going back to it: there the page is kept through the brief phases only, as before, and the connection screen
+    /// (with its Allow code or Try again) shows beside the chat. Agents, Today and Tasks all ask this.
+    static func keepsPageUnderOpen(open: Bool, passing: Bool, twoPanes: Bool) -> Bool { open && (passing || !twoPanes) }
+
+    /// kosmos#8055 review 1: what to do when the board says signed out. The sign-in screen replaces the whole app (tabs
+    /// and any open chat), so it comes up at once only when that is certain: Kosmos+ refused the session, or the person
+    /// signed out. When the run only found NO session to read, the Keychain may be unreadable for a moment (a return,
+    /// a phone not yet unlocked), so the session is read again first: back, the board starts again and nothing on
+    /// screen moved; still gone after the re-reads, the sign-in screen comes up. Away from the front it waits for the
+    /// return, so the app is never swapped behind the person's back.
+    enum SignedOutStep: Equatable { case raise, readAgain(after: Double), startAgain, wait }
+    static let signedOutRereads: [Double] = [1, 2]
+    static func signedOutStep(noSession: Bool, sessionRead: Bool, deliberate: Bool, inFront: Bool, rereadsDone: Int) -> SignedOutStep {
+        if !noSession || deliberate { return .raise }
+        if sessionRead { return .startAgain }
+        if !inFront { return .wait }
+        return rereadsDone < signedOutRereads.count ? .readAgain(after: signedOutRereads[rereadsDone]) : .raise
+    }
 
     /// What the Agents tab draws: nil is the connection screen, otherwise the list, true when marked not updating.
-    /// With a chat open it is always a list (keepsPageUnderOpen), marked not updating unless the board is live and fresh.
-    static func agentsPage(chatOpen: Bool, hasAgents: Bool, keepsList: Bool, live: Bool, stale: Bool) -> Bool? {
+    /// With a chat open and its page kept (keepsPageUnderOpen) it is a list, marked not updating unless live and fresh.
+    static func agentsPage(chatOpen: Bool, hasAgents: Bool, keepsList: Bool, passing: Bool, twoPanes: Bool, live: Bool, stale: Bool) -> Bool? {
         if hasAgents && keepsList { return stale }
-        if keepsPageUnderOpen(open: chatOpen) { return live ? stale : true }
+        if keepsPageUnderOpen(open: chatOpen, passing: passing, twoPanes: twoPanes) { return live ? stale : true }
         return nil
     }
 
@@ -176,6 +192,11 @@ enum Board {
     /// app coming back) when it came at most 10 s before, so the screen names what redrew it, not only that it was redrawn.
     /// `connection` (kosmos#8055, Josh 12-03): the connection's state at the close, in its own short word ("live", "Kosmos+
     /// not answering"), so the note itself names the state a close happened in. Left out when empty.
+    /// The words under a list that is not being refreshed, when the computer itself is not the reason (that has its own
+    /// line): "Checking for updates." while the client is working on it by itself, and "Not updating." in a phase that
+    /// needs the person, where nothing is being checked (review 1: such a list now shows under an open chat).
+    static func listNotFreshWords(keepsList: Bool) -> String { keepsList ? "Checking for updates." : "Not updating." }
+
     static func chatClosedWhy(_ why: String, lastChange: String?, secondsBefore: Double?, connection: String = "") -> String {
         let state = connection.isEmpty ? "" : "; the connection was: " + connection
         guard let lastChange, !lastChange.isEmpty, let s = secondsBefore, s >= 0, s <= 10 else { return why + state }

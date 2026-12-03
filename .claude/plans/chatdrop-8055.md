@@ -16,19 +16,38 @@ Which state Josh's phone was in at 4:31. The app wrote it only to the phone's ow
 no state closes the chat any more. The note now names the state, so the next report says which.
 
 ## The change
-- `Board.keepsPageUnderOpen(open:)`: the page stays under an open chat or task whatever the phase. Agents, Today and
+- `Board.keepsPageUnderOpen(open:passing:twoPanes:)`: in one column the page stays under an open chat or task whatever
+  the phase. In two panes (an unfolded Duo) the list has a pane of its own, so swapping it closes nothing: there it is
+  kept through the brief phases only, as before, and the connection screen shows beside the chat. Agents, Today and
   Tasks all ask it.
 - `Board.agentsPage(...)`: what the Agents tab draws, as one function, so a logic test walks every phase.
-- Under an open chat a phase that needs the person draws the list marked not updating; the connection screen shows when
-  the person goes back.
+- Under an open chat a phase that needs the person draws the list marked "Not updating." (not "Checking for updates.",
+  which was untrue there); the connection screen shows when the person goes back.
 - Only an account or computer change closes a chat in code (the existing forgotten path).
-- The closed-chat note ends with the connection's state at the close ("the connection was: Kosmos+ not answering").
-- `KOSMOS_SAMPLE_RETURN_FLIP=down`, a sample hook: a return through Kosmos+ not answering with the list still read.
+- The closed-chat note ends with the connection's state at the close ("the connection was: Kosmos+ not answering"). A
+  close found later names no state: nobody recorded the one it happened in.
+- `KOSMOS_SAMPLE_RETURN_FLIP=down` and `=nosession`, sample hooks for the two UI tests.
+
+## The sign-in screen (review 1's blocker, a path that arrives with build 83)
+Build 83's native sign-in (#9762) replaces the whole app with the sign-in screen as soon as the board says "signed out".
+The board says that both when Kosmos+ refuses the session (certain) and when it simply found NO session to read, which
+also happens when the Keychain cannot be read for a moment. The second swapped the tabs away, and any open chat with
+them; when the session was readable again the tabs came back on the agents list.
+- `BoardClient.signedOutNoSession` says which of the two it was.
+- `Board.signedOutStep`: refused, or signed out by the person: the sign-in screen at once, as before. No session read:
+  read again after 1 s and 2 s; readable again, the board starts again and nothing on screen moved; still gone, the
+  sign-in screen (about 3 s late). Away from the front it waits for the return.
+- Josh's 4:31 pm drop was on build 81, which has none of this (Splinter, by ancestry), so this is not what he saw. In 81
+  the same unreadable read ended in the Agents page being swapped, which the page keeping above now covers.
+- Not measured: how often a session is unreadable on a return. It is stored readable after the first unlock, so it
+  should take a passing system error.
 
 ## Tests
-- Logic: all 14 phases, with a chat open and with the list read or empty, draw a list; with no chat open the same
-  phases still show the connection screen (the control).
-- UI: `testAReturnThroughKosmosPlusNotAnsweringKeepsTheChat`. Needs a simulator; not yet run.
+- Logic: all 14 phases, one column, chat open, list read or empty: a list. No chat open: the connection screen (the
+  control). Two panes: the connection screen for the phases that need the person, the list through the brief ones.
+  `signedOutStep` in each arm. The words under a held list.
+- UI (WarmReturnChatUITests, 5): a plain return; through a reconnect with no agents; through Kosmos+ not answering;
+  through a second with no session to read; a chat opened during the first connect. See the pull request for which ran.
 
 ## Decisions
 - Rejected: adding more phases to the brief list one by one. That is how the Keychain case stayed "not covered".

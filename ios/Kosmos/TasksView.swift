@@ -14,6 +14,7 @@ struct TasksTab: View {
     @State private var wasBackground = false
     @State private var openAgent: Board.Agent?
     @State private var openTask: TaskPageRef?
+    @TwoPanes private var twoPanes   // kosmos#8055: Board.keepsPageUnderOpen reads it
     @State private var listProject: String?
     // kosmos#7078: the New task sheet (its project, picked in the list) and the line it leaves after a create.
     @State private var newTaskFor: NewTaskStart?
@@ -25,9 +26,9 @@ struct TasksTab: View {
         ListAndOpen(isOpen: somethingOpen, nothingOpen: "Choose a task", coversTabs: openAgent != nil) {
             Group {
                 // kosmos#8054: the list is read only through a computer this phone is let into (BoardClient.refreshTasks).
-                // kosmos#8055: not while a chat or a task is open on top through a brief state (swapping the page closes what
-                // is open); a refusal still shows it.
-                if !Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil),
+                // kosmos#8055: not while a chat or a task is open on top (swapping the page closes what is open), in every
+                // state in one column (Board.keepsPageUnderOpen).
+                if !Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil, passing: client.phase.passing, twoPanes: twoPanes),
                    Board.showsConnectionScreen(liveOrStarting: client.phase.liveOrStarting, keepsList: client.phase.keepsList,
                                                hasList: client.tasksList != nil) {
                     BoardStates(client: client, openBoard: openBoard,
