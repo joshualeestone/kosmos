@@ -558,6 +558,7 @@ const resetStore = (state) => fs.writeFileSync(tipsStore.FILE(), JSON.stringify(
 
     // T10: on a narrow window the card is pinned 12px from each edge with no arrow.
     await page.click('#tabs [data-tab="agents"]');
+    // WIDTH_ONLY (kosmos#9783): the pinned-card rule is @media (max-width: 40rem) alone, so a mouse window tests it; T32b below is the touch phone.
     await page.setViewportSize({ width: 390, height: 800 });
     await page.waitForTimeout(300);
     await openRingTip(page);
@@ -844,6 +845,7 @@ const resetStore = (state) => fs.writeFileSync(tipsStore.FILE(), JSON.stringify(
     await page.keyboard.press('Escape');
     // T32c: a window shorter than the card (a phone on its side). The words scroll inside the card, so the
     // whole card, its buttons included, still fits on screen.
+    // Touch from T32b carries through T32c to T32f on purpose (a phone on its side); it goes off before T32g, a desktop arm.
     await page.setViewportSize({ width: 844, height: 300 });
     await page.waitForTimeout(300);
     await openRingTip(page);

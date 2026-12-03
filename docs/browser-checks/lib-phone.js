@@ -26,6 +26,7 @@
  *
  * An arm that means a narrow MOUSE window (the desktop layout surviving narrow, or the contrast to a touch arm) opens
  * without PHONE on purpose, and says so with the marker NARROW_MOUSE in a comment, so the next sweep does not flag it.
+ * An arm at a phone width whose rule under test reads width alone, beside a touch phone arm, says WIDTH_ONLY.
  */
 const PHONE = Object.freeze({ hasTouch: true });
 
@@ -45,12 +46,18 @@ async function phoneAt(page, size) {
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
     await cdp.detach().catch(() => {});
   };
-  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  const is = await page.evaluate(() => ({
-    hoverNone: window.matchMedia('(hover: none)').matches,
-    phone: window.matchMedia('(max-width: 40rem) and (hover: none)').matches,
-    landscapePhone: window.matchMedia('(hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem)').matches,
-  }));
+  let is;
+  try {
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    is = await page.evaluate(() => ({
+      hoverNone: window.matchMedia('(hover: none)').matches,
+      phone: window.matchMedia('(max-width: 40rem) and (hover: none)').matches,
+      landscapePhone: window.matchMedia('(hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem)').matches,
+    }));
+  } catch (e) {
+    await off();
+    throw e;
+  }
   if (!is.hoverNone || !(is.phone || is.landscapePhone)) {
     await off();
     throw new Error(`lib-phone phoneAt: the page is not a phone at ${size.width}x${size.height} with touch on ${JSON.stringify(is)}`);
