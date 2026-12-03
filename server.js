@@ -21158,12 +21158,13 @@ const server = http.createServer(async (req, res) => {
         const me = sender.card.sessionName;
         const owes = chat.dmOwes(thread && Array.isArray(thread.messages) ? thread.messages : null, me);
         if (owes.state === 'unknown') { fail(503, 'we cannot read your conversation with the person on this computer right now'); return; }
-        let openedAt = null;
-        try { const seen = chat.dmSeenRead(); openedAt = seen && typeof seen[me] === 'string' ? seen[me] : null; } catch { openedAt = null; }
+        // Review round 1: an unreadable dm-seen is UNKNOWN, never "not opened" (chat.js's own rule for that file).
+        let openedAt = null; let seenKnown = false;
+        try { const seen = chat.dmSeenRead(); seenKnown = seen !== null && typeof seen === 'object'; openedAt = seenKnown && typeof seen[me] === 'string' ? seen[me] : null; } catch { seenKnown = false; }
         const ms = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null);
         const opened = ms(openedAt) !== null && ms(owes.lastSentAt) !== null && ms(openedAt) >= ms(owes.lastSentAt);
         const state = owes.state === 'owes' ? 'not_sent' : owes.lastSentAt ? 'sent' : 'none';
-        if (!asText) { sendJson(res, 200, { ok: true, state, lastSentAt: owes.lastSentAt, lastHeardAt: owes.lastHeardAt, openedAt, opened: state === 'sent' ? opened : null }); return; }
+        if (!asText) { sendJson(res, 200, { ok: true, state, lastSentAt: owes.lastSentAt, lastHeardAt: owes.lastHeardAt, openedAt, opened: state === 'sent' && seenKnown ? opened : null }); return; }
         const ago = (v) => { const m = Math.max(0, Math.floor((nowInbox - ms(v)) / 60000)); return m < 1 ? 'just now' : m < 120 ? m + (m === 1 ? ' minute ago' : ' minutes ago') : m < 2880 ? Math.floor(m / 60) + ' hours ago' : Math.floor(m / 1440) + ' days ago'; };
         let t;
         if (state === 'not_sent') {
@@ -21172,7 +21173,8 @@ const server = http.createServer(async (req, res) => {
             + ' An answer written in your session does not send it: run kosmos reply "<your answer>". To read what is waiting: kosmos inbox --unanswered.';
         } else if (state === 'sent') {
           t = 'Sent: your last reply reached their conversation at ' + owes.lastSentAt + ' (' + ago(owes.lastSentAt) + '), after their last message.'
-            + (opened ? ' They opened the conversation after it, at ' + openedAt + '.' : ' They have not opened the conversation since, as far as Kosmos can tell.');
+            + (!seenKnown ? ' Kosmos cannot tell right now whether they opened the conversation since.'
+              : opened ? ' They opened the conversation after it, at ' + openedAt + '.' : ' They have not opened the conversation since, as far as Kosmos can tell.');
         } else {
           t = 'Nothing between you and the person yet.';
         }
@@ -32142,8 +32144,10 @@ function start(port = PORT) {
          before the live-execution opt-in, operator brake AGENT_WORKFORCE_FIRSTREPLY_NUDGE_OFF=1,
          own ~1-min timer, unref'd, best-effort. */
       const FIRSTREPLY_BOOK = new Map();
-      // kosmos#9810: the later-reply reminder's book, shared with the Prompter's nudge below, which spends its slot.
-      const OWED_REPLY_BOOK = new Map();
+      // kosmos#9810: the later-reply reminder's book, shared with the Prompter's nudge below, which spends its slot. Kept
+      // under the data root (owed-reply-book.json), so an update does not remind every waiting agent again.
+      const OWED_REPLY_BOOK = firstreplyNudge.loadLaterBook();
+      const persistOwedReplyBook = () => firstreplyNudge.saveLaterBook(OWED_REPLY_BOOK);
       const firstreplyTick = firstreplyNudge.makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
         roster: () => safeRoster(),
@@ -32151,6 +32155,7 @@ function start(port = PORT) {
         /* kosmos#9810: the same reminder for a LATER message (an agent that has answered before), with the waiting
            message's first line and age, on a widening schedule; operator brake AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF=1. */
         laterBook: OWED_REPLY_BOOK,
+        persistLater: persistOwedReplyBook,
         deliver: (session, text, r) => chat.deliverAutomatic(session, text, r, undefined, undefined),
         DELIVERY: chat.DELIVERY,
         log: (r) => {
@@ -32840,8 +32845,8 @@ function start(port = PORT) {
             bound: (session, because) => { try { ownbounds.note(session, 'nudge', because); } catch { /* best-effort */ } },   // #5154 slice B: give-up signal, no stdout spam
             /* kosmos#9810 piece 3: one message per stall; the nudge names an owed reply and spends the reminder's slot.
                Off with the reminder's own brake. */
-            owed: (session) => (process.env.AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF === '1' ? null : firstreplyNudge.laterOwed(chat.readThread(chat.DIRECT, session))),
-            laterBook: OWED_REPLY_BOOK,
+            owed: (session) => firstreplyNudge.owedNow(session),   // both brakes, a reply channel and a pause say nothing
+            laterBook: OWED_REPLY_BOOK, persistLater: persistOwedReplyBook,
           });
         } catch { /* best-effort, like the nudge sweep */ }
         const delay = setting.on ? setting.intervalMinutes * 60 * 1000 : HEARTBEAT_OFF_POLL_MS;

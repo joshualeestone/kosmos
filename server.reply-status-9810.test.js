@@ -97,3 +97,18 @@ test('a person message that never reached the pane, or a menu answer, is not owe
   chat.appendMessage(chat.DIRECT, 'di', { text: '1', wire: '1', at: at(30), delivery: placed });
   assert.match((await status('di')).text, /^Sent: /);
 });
+
+test('an unreadable record of when they opened it is said as unknown, never as not opened', async () => {
+  chat.appendMessage(chat.DIRECT, 'el', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('el', 'a', at(10));
+  const saved = fs.existsSync(chat.DM_SEEN) ? fs.readFileSync(chat.DM_SEEN) : null;
+  fs.mkdirSync(path.dirname(chat.DM_SEEN), { recursive: true });
+  fs.writeFileSync(chat.DM_SEEN, 'not json');
+  try {
+    const r = await status('el');
+    assert.match(r.text, /Kosmos cannot tell right now whether they opened the conversation since\./);
+    assert.doesNotMatch(r.text, /have not opened/);
+    assert.equal((await status('el', false)).json.opened, null);
+  } finally { if (saved) fs.writeFileSync(chat.DM_SEEN, saved); else fs.rmSync(chat.DM_SEEN, { force: true }); }
+  assert.match((await status('el')).text, /They have not opened the conversation since/, 'CONTROL: readable again');
+});
