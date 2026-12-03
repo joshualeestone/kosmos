@@ -203,3 +203,12 @@ test('kosmos#9803 item 3: kosmos feedback triage --cards - with an empty pipe th
     assert.doesNotMatch(r.both, /triage read this computer's own reports/, 'no digest after the refusal');
   }
 });
+
+test('kosmos#9803 review 1: an empty cards FILE is said plainly too, nothing triaged', async () => {
+  const h = makeHome();
+  const f = path.join(h.home, 'cards.txt');
+  fs.writeFileSync(f, '\n');
+  const r = await run(CLI, ['feedback', 'triage', '--cards', f], h, '');
+  assert.equal(r.code, 2, r.both);
+  assert.match(r.both, /Nothing was triaged: the cards file .* is empty, so every item would show as new/);
+});

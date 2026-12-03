@@ -60,7 +60,7 @@ function waitsForADate(t, session, now = Date.now()) {
   for (let i = 0; i < results.length; i += 1) {
     const r = results[i];
     if (r) {
-      if (r.met !== true && !r.movedTo) return false;
+      if ((r.met !== true || r.replaced) && !r.movedTo) return false;   // kosmos#9803: met before a replaced file is not met
       if (Date.parse(r.at || '') > given) reported += 1;
       continue;
     }

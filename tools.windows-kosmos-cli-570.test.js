@@ -1235,3 +1235,12 @@ test('kosmos#9803 item 3: triage --cards - with an empty pipe that ends says so 
     assert.match(r.err, /^Nothing was triaged: the card list piped in was empty, so every item would show as new\. Leave out --cards, or pass the titles in a file: --cards <file>/);
   }
 });
+
+test('kosmos#9803 review 1: triage with an empty cards FILE is refused plainly (as install/kosmos)', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cards-9803-')), 'cards.txt');
+  fs.writeFileSync(f, '  \n');
+  const r = await feedbackRun(['feedback', 'triage', '--cards', f], () => ({ text: '', ended: true }), { feedback: { reportsForTriage: () => ({ ok: true, reports: [], notes: [] }) } });
+  assert.equal(r.code, 2);
+  assert.equal(r.out, '');
+  assert.match(r.err, /^Nothing was triaged: the cards file .* is empty, so every item would show as new/);
+});

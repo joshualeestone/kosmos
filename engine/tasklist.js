@@ -413,7 +413,7 @@ function showLines(body, num, project) {
           + (r.met === false && Number.isSafeInteger(r.movedTo) && r.movedTo > 0 ? '; moved to task ' + r.movedTo : '')   // #8668
           // kosmos#9803: reported before a delivered file was replaced, so it says nothing about the new file.
           + (r.replaced && typeof r.replaced === 'object' && typeof r.replaced.name === 'string' && typeof r.replaced.at === 'string' && r.replaced.at
-            ? '; reported before ' + (r.replaced.name ? q(r.replaced.name) : 'the file') + ' was replaced' + (whenWords(r.replaced.at) ? ' ' + whenWords(r.replaced.at) : '') + ', so not counted met until it is reported again' : ''));
+            ? '; reported before ' + (r.replaced.name ? q(r.replaced.name) : 'the file') + ' was replaced' + (whenWords(r.replaced.at) ? ' ' + whenWords(r.replaced.at) : '') + ', so not counted until it is reported again' : ''));
       } else {
         lines.push('       not reported yet');
       }

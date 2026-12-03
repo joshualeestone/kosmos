@@ -75312,8 +75312,9 @@ function tkCheckResults(t) {
 }
 function tkCheckCount(t) {
   const r = tkCheckResults(t);
-  // kosmos#9803: a check met before its file was replaced is not counted met (as engine/tasks.js checkCounts).
-  return r ? { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met && !x.replaced).length } : null;
+  // kosmos#9803: a report made before its file was replaced is counted apart, never met or not met (as both CLIs).
+  return r ? { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met && !x.replaced).length,
+    notMet: r.filter((x) => x && !x.met && !x.replaced).length, replaced: r.filter((x) => x && x.replaced).length } : null;
 }
 /* kosmos#9803: the words after a report made before a delivered file was replaced. */
 function tkReplacedWords(r) {
@@ -76092,7 +76093,8 @@ function tskRow(t, at) {
   const checkCount = t.state === 'closed' || typeof tkCheckCount !== 'function' ? null : tkCheckCount(t);   // typeof: tests lift this function alone
   const checksLine = !checkCount || !checkCount.reported ? ''
     : '<div class="why tsk-checks">' + checkCount.met + ' of ' + checkCount.total + (checkCount.total === 1 ? ' check' : ' checks') + ' reported met'
-      + (checkCount.reported > checkCount.met ? ', ' + (checkCount.reported - checkCount.met) + ' reported not met' : '') + '</div>';
+      + (checkCount.notMet ? ', ' + checkCount.notMet + ' reported not met' : '')
+      + (checkCount.replaced ? ', ' + checkCount.replaced + ' reported before a file was replaced' : '') + '</div>';   // kosmos#9803, as both CLIs
   const whoLeft = t.state === 'closed' || typeof tkWhoLeftWords !== 'function' ? '' : tkWhoLeftWords(t, tskAgentName);   // kosmos#8137; typeof: tests lift this function alone
   const whoLeftLine = whoLeft ? '<div class="why">' + esc(whoLeft) + '</div>' : '';
   /* #7508 (Mona Lisa's words): the commit a code fix was saved as, from the agent's built mark, on open and closed rows

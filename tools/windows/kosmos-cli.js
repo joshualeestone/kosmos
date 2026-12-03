@@ -4170,6 +4170,8 @@ async function feedbackTriage(ctx, args) {
   }
   else if (o.cards) {
     try { cardsText = fs.readFileSync(o.cards, 'utf8'); } catch { ctx.err('could not read cards file: ' + o.cards); return 2; }
+    // kosmos#9803 review 1: an empty file (a failed redirect) is said plainly too, as an empty pipe is.
+    if (!/\S/.test(cardsText)) { ctx.err('Nothing was triaged: the cards file ' + o.cards + ' is empty, so every item would show as new. Leave out --cards, or put the titles in it.'); return 2; }
   }
   const got = ctx.engine('feedback').reportsForTriage({ since: o.since, dir: o.dir });
   for (const note of got.notes) ctx.err(note);

@@ -90,3 +90,36 @@ test('a second replacement keeps the first mark', () => {
   ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A), note: 'three' }));
   assert.equal(results(id, n)[0].replaced.at, first);
 });
+
+test('review 1: the mark that replaces a file needs a note when checks were met, and says why', () => {
+  const { id, n } = fresh();
+  tasks.setCheckResult(id, n, 1, true, 'read it through', { by: 'mara' });
+  tasks.setCheckResult(id, n, 2, true, 'summed the table', { by: 'mara' });
+  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A) }));
+  const bare = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B) });
+  assert.equal(bare.ok, false);
+  assert.equal(bare.needsNote, true);
+  assert.match(bare.because, /reported before report\.md was replaced, so report each one again against the new file/);
+  assert.doesNotMatch(bare.because, /not met/);
+  assert.equal(task(id, n).builtFingerprint, A, 'nothing was written');
+  ok(tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', B), note: 'redone, checks to follow' }));
+  const later = tasks.setBuilt(id, n, { by: 'otto' });
+  assert.equal(later.ok, false, 'a later bare mark still needs the checks reported again');
+  assert.match(later.because, /reported before report\.md was replaced/);
+  assert.doesNotMatch(later.because, /reported not met/, 'nobody said not met');
+});
+
+test('review 1 CONTROL: a check reported not met still gets the not-met wording', () => {
+  const { id, n } = fresh();
+  tasks.setCheckResult(id, n, 1, true, 'read it through', { by: 'mara' });
+  tasks.setCheckResult(id, n, 2, false, 'one total is off', { by: 'mara' });
+  const r = tasks.setBuilt(id, n, { by: 'mara', files: files('report.md', A) });
+  assert.equal(r.ok, false);
+  assert.match(r.because, /reported not met/);
+});
+
+test('review 1: a met report made before a replacement does not let the task wait quietly for a date', () => {
+  const checkdates = require('./engine/checkdates');
+  const t = { doneWhen: ['a'], doneWhenResults: [{ met: true, how: 'x', by: 'mara', at: new Date().toISOString(), replaced: { name: 'r.md', at: new Date().toISOString() } }] };
+  assert.equal(checkdates.waitsForADate(t, 'mara'), false);
+});
