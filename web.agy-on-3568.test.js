@@ -286,7 +286,7 @@ test('#3998: Settings ends a signed-in Gemini subscription on the gold connected
   const f = agyFlow({ '/api/antigravity/check': [{ installed: true, signedIn: true }] });
   await f.ACCT_AGY_SUB.start();
   assert.equal(f.successes.length, 1, 'no success shown');
-  assert.equal(f.successes[0][1], 'BOX:Gemini is connected|Signed in with your Google subscription, through Antigravity on this computer. Antigravity answered a real request, so it is working.');
+  assert.equal(f.successes[0][1], 'BOX:Gemini is connected|Signed in with your Google subscription, through Antigravity on this computer. Antigravity answered Kosmos just now, so it is working.');
   // kosmos#9796: the card is not a dead end; it offers the agent this sign-in was for.
   assert.equal(f.successes[0][2] && f.successes[0][2].label, 'Make a Gemini agent');
   assert.equal(typeof f.successes[0][2].go, 'function');
@@ -300,10 +300,6 @@ test('kosmos#9796: the check after a sign-in says what it is and how long it can
   assert.equal(spin.hidden, false, 'a busy step shows no progress');
   f.FR_AGY_SUB.say('Paste the code', '', false);
   assert.equal(spin.hidden, true, 'a step waiting on the person still shows progress');
-  // The confirming check uses it, with words that say what is happening and for how long.
-  const words = PAGE.slice(PAGE.indexOf('const AGY_CONFIRMING_WORDS = '), PAGE.indexOf('function agySubDriver('));
-  assert.match(words, /Confirming the sign-in: Kosmos is asking Antigravity one short question\. This can take up to a minute, and there is nothing to do until it answers\./);
-  assert.match(PAGE, /this\.say\(AGY_CONFIRMING_WORDS, '', false, false, true\);/, 'the confirming step does not turn the progress mark on');
   assert.doesNotMatch(PAGE, /Checking Antigravity on this computer…|Checking with Antigravity…/, 'the old bare "Checking" words are still on the page');
   // And a whole sign-in that ends ready leaves no progress mark turning.
   f.FR_AGY_SUB.say('working', '', false, false, true);
@@ -311,6 +307,35 @@ test('kosmos#9796: the check after a sign-in says what it is and how long it can
   assert.equal(spin.hidden, true, 'the progress mark is still turning after the step is ready');
   // Both places the step is drawn carry the mark.
   for (const id of ['acct-gemini-sub-spin', 'fr-gemini-sub-spin']) assert.match(PAGE, new RegExp('<p class="dhint" id="' + id + '" hidden[^>]*><span class="spin spin-sweep"'));
+});
+
+test('kosmos#9796: the FIRST check does not claim to confirm a sign-in (none has happened yet); it says what it is looking for', async () => {
+  const f = agyFlow({ '/api/antigravity/check': [{ installed: false, signedIn: false }] });
+  const said = [];
+  const realSay = f.FR_AGY_SUB.say;
+  f.FR_AGY_SUB.say = function (text, button, about, done, busy) { said.push([text, !!busy]); return realSay.call(this, text, button, about, done, busy); };
+  await f.FR_AGY_SUB.start();
+  assert.deepEqual(said[0], ['Checking whether Antigravity is installed and signed in on this computer. This can take up to a minute, and there is nothing to do until it answers.', true]);
+  assert.ok(!said.some(([t]) => /^Confirming the sign-in/.test(t)), 'a check before any sign-in said it was confirming one');
+  assert.equal(f.el('fr-gemini-sub-spin').hidden, true, 'the progress mark is still turning on a step that waits for the person');
+});
+
+test('kosmos#9796: while Antigravity confirms a finished sign-in, the step says what the check is and how long, with the progress mark', async () => {
+  const f = agyFlow({
+    '/api/antigravity/check': [{ installed: true, signedIn: null }],
+    'POST /api/antigravity/signin': [{ ok: true, id: 'feedc0de00000002' }],
+    'GET /api/antigravity/signin': [{ id: 'feedc0de00000002', state: 'checking' }],
+    '/api/antigravity/signin/stop': [{ ok: true }],
+  });
+  await f.FR_AGY_SUB.start();          // the first check: installed, not confirmed, so the button is Sign in with Google
+  await f.FR_AGY_SUB.start();          // the press: the sign-in starts and is followed
+  await f.settle(() => /^Confirming the sign-in/.test(f.view().text));
+  assert.equal(f.view().text, 'Confirming the sign-in: Kosmos is asking Antigravity one short question. This can take up to a minute, and there is nothing to do until it answers.');
+  assert.equal(f.el('fr-gemini-sub-spin').hidden, false, 'the confirming step shows no progress');
+  assert.equal(f.view().stop, true, 'Stop is offered while it confirms');
+  // Leaving the step leaves no progress mark behind for a later error line to sit beside.
+  f.FR_AGY_SUB.leave();
+  assert.equal(f.el('fr-gemini-sub-spin').hidden, true, 'a left step still shows progress');
 });
 
 test('#3998: a failed or stuck hidden sign-in says why, offers the window only when stuck, and leaving stops it', async () => {
