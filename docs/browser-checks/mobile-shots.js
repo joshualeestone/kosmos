@@ -1255,7 +1255,7 @@ async function abShot9795(page, open) {
       organization: null, isDefault: false, keyTail: null, memoryShared: true, offerable: true, apiKey: false, bulkTargetable: true,
       connection: { state: 'connected', badge: 'working', checkedLive: true, plan: null }, agentsHere: { names: [], complete: true }, ...extra });
     const accounts = [
-      row('work@example.com', '/home/.claude-work', { weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H } }),
+      row('work@example.com', '/home/.claude-work', { connection: { state: 'connected', badge: 'working', checkedLive: true, plan: null, loginEnded: true }, weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H } }),
       row('spare@example.com', '/home/.claude-spare', { weekly: { usedPct: 30, resetsAt: now + 90 * H, at: now - H } }),
     ];
     const day = 24 * H, mv = (k, at, extra) => ({ kind: k, at: now - at, agent: 'echo', from: '/home/.claude-work', to: '/home/.claude-spare', ...extra });
