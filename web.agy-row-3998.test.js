@@ -122,7 +122,7 @@ test('kosmos#9796: every state of the row has Check now beside Sign in again and
 /* Check now's handler, run against one button and a stubbed board. `rowAfter` is what a repaint draws: true for a
    new button, false for no row (Antigravity gone). Focus starts on the page body, as it is once the pressed button
    is disabled or replaced; `focusElsewhere` puts it on something else the person moved to meanwhile. */
-function checkNow(answer, rowAfter = true, focusElsewhere = false, pressDuringPaint = false) {
+function checkNow(answer, rowAfter = true, focusElsewhere = false, pressDuringPaint = false, alreadyOut = false) {
   const at = PAGE.indexOf("for (const btn of box.querySelectorAll('[data-agy-check]')) {");
   const end = PAGE.indexOf("for (const btn of box.querySelectorAll('[data-agy-forget]')) {", at);
   assert.ok(at > 0 && end > at, 'the Check now handler moved: re-anchor this test');
@@ -138,7 +138,7 @@ function checkNow(answer, rowAfter = true, focusElsewhere = false, pressDuringPa
   const body = {};
   const doc = { activeElement: focusElsewhere ? { isConnected: true } : body, body, getElementById: (id) => (id === 'set-accounts-msg' ? msg : id === 'acct-add-open' ? addOpen : null) };
   // eslint-disable-next-line no-new-func
-  new Function('box', 'fetch', 'paintAccounts', 'frCap', 'setTimeout', 'document', 'acctCancelSay', 'ready', 'let FR_AGY_READY = true; ready.get = () => FR_AGY_READY;\n' + PAGE.slice(at, end))(
+  new Function('box', 'fetch', 'paintAccounts', 'frCap', 'setTimeout', 'document', 'acctCancelSay', 'ready', 'out', 'let FR_AGY_READY = true; let ACCT_AGY_CHECKING = out; ready.get = () => FR_AGY_READY; ready.checking = () => ACCT_AGY_CHECKING;\n' + PAGE.slice(at, end))(
     { querySelectorAll: () => [btn], querySelector: () => current },
     fetchStub, async (opts) => {
       if (pressDuringPaint) btn.click();   // a press while the repaint is out (the button is enabled for it)
@@ -146,8 +146,8 @@ function checkNow(answer, rowAfter = true, focusElsewhere = false, pressDuringPa
       if (rowAfter === 'same') return;                       // the in-place repaint waited, or its read failed: the old row stays
       btn.isConnected = false; current = rowAfter ? fresh : null;
     },
-    (t) => t.charAt(0).toUpperCase() + t.slice(1), (fn) => { timers.push(fn); }, doc, () => {}, ready);
-  return { btn, fresh, addOpen, msg, calls, timers, painted: () => painted, paintOpts, disabledAtPaint, ready: () => ready.get() };
+    (t) => t.charAt(0).toUpperCase() + t.slice(1), (fn) => { timers.push(fn); }, doc, () => {}, ready, alreadyOut);
+  return { btn, fresh, addOpen, msg, calls, timers, painted: () => painted, paintOpts, disabledAtPaint, ready: () => ready.get(), checking: () => ready.checking() };
 }
 
 test('kosmos#9796: Check now asks the board for one check, repaints on a yes, says so and puts dropped focus on the row\'s new button', async () => {
@@ -190,7 +190,7 @@ test('kosmos#9796 review 2: a check that could not confirm repaints too (the boa
     const f = checkNow(answer);
     await f.btn.click();
     assert.equal(f.painted(), 1, 'the old, possibly green, row was left beside "Could not confirm": ' + JSON.stringify(answer));
-    assert.equal(f.ready(), false, 'the page went on calling a sign-in ready after a check could not confirm it (review 5)');
+    assert.equal(f.ready(), answer === 'throw' ? true : false, 'a check that could not confirm leaves the page calling it ready (review 5); a request that never reached the board is no evidence (review 6)');
     assert.equal(f.fresh.textContent, 'Could not confirm', 'the result was written on the replaced button only');
     assert.equal(f.fresh.attrs['aria-label'], 'Could not confirm (the Google subscription)');
     assert.equal(f.fresh.disabled, false, 'the person cannot try again');
@@ -224,6 +224,14 @@ test('kosmos#9796 review 4: when the repaint leaves the old row (it waited, or i
   await during.btn.click();
   assert.equal(during.calls.length, 1, 'a press while the repaint was out sent a second request');
   assert.equal(during.painted(), 1);
+  assert.equal(during.checking(), false, 'the page was left saying a check is out');
+  // Review 6: a button REBUILT while the check is out (another repaint) shows it and refuses a press.
+  const rebuilt = checkNow({ installed: true, signedIn: true }, 'same', false, false, true);
+  assert.equal(rebuilt.btn.disabled, true, 'a rebuilt button could start a second check');
+  assert.match(rebuilt.btn.textContent, /^Checking/);
+  rebuilt.btn.disabled = false;   // even if something enabled it
+  await rebuilt.btn.click();
+  assert.equal(rebuilt.calls.length, 0);
   // No row on screen afterwards (another repaint is under way): nothing to write on, so only the status line says it.
   const gone = checkNow({ installed: true, signedIn: null }, false);
   await gone.btn.click();

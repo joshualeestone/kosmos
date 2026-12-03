@@ -53,6 +53,8 @@ real request on the mini at 08:08). Four things made it look failed.
   holds its visible words; "not offered here" is not worded as a removal. Left: the home box still counts a
   Gemini row whose last check failed among the connected ones (its rule is pinned to #8159's field). A repaint that has to wait (another row is mid-action) shows the new state when
   it runs, a few seconds on.
+- Review 6: the check in flight belongs to the page, so a Check now button rebuilt by another repaint shows
+  "Checking" and refuses a press; a request that never reached the board does not clear the page's note.
 - Known and left: pressing Remove while a Check now is out can bring the row back if the check then says yes; a
   page left open keeps the "confirmed N ago" words it was painted with until its next repaint (Muse's row is the
   same); Make a Gemini agent leaves Gemini as the remembered provider for the next new agent.
