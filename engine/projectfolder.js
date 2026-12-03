@@ -65,7 +65,8 @@ function configFile(gd, refuse) {
    (git@host:owner/repo) names a login user, not a secret, and is kept as it is. */
 function safeRemote(url) {
   const s = String(url || '').trim();
-  return s.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
+  // Greedy to the LAST @ before the first /, as git reads userinfo: a password with an @ in it is removed whole.
+  return s.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/]*@/i, '$1');
 }
 
 /* owner/repo from a remote, for matching a name against it: https://github.com/a/b.git and git@github.com:a/b both
@@ -104,15 +105,20 @@ function remoteOf(gd, refuse) {
 /* `opts.refuse(path)`, when given, names places this must not open (macOS's privacy-prompted folders, #2125). A
    worktree's `.git` file or its `commondir` can point into one, so both are checked before they are followed; such a
    checkout answers `git: { remote: null, repo: null, notRead: true }`. */
-function detect(dir, opts) {
+/* Only the git half of detect: what a name may be matched against before the folder is read any further. */
+function gitOf(dir, opts) {
   const refuse = (opts && typeof opts.refuse === 'function') ? opts.refuse : () => false;
+  if (typeof dir !== 'string' || !dir) return null;
+  const gd = gitDir(dir);
+  if (!gd) return null;
+  const remote = refuse(gd) ? undefined : remoteOf(gd, refuse);
+  return remote === undefined ? { remote: null, repo: null, notRead: true } : { remote, repo: remote ? repoOf(remote) : null };
+}
+
+function detect(dir, opts) {
   const out = { git: null, packageManagers: [], agentSetup: [] };
   if (typeof dir !== 'string' || !dir) return out;
-  const gd = gitDir(dir);
-  if (gd) {
-    const remote = refuse(gd) ? undefined : remoteOf(gd, refuse);
-    out.git = remote === undefined ? { remote: null, repo: null, notRead: true } : { remote, repo: remote ? repoOf(remote) : null };
-  }
+  out.git = gitOf(dir, opts);
   const seen = new Set();
   for (const [file, tool] of PACKAGE_FILES) {
     if (seen.has(tool) || !exists(path.join(dir, file))) continue;
@@ -134,4 +140,4 @@ function describe(d) {
   return parts.length ? parts.join('; ') : 'no git, package manager or agent setup found';
 }
 
-module.exports = { detect, describe, repoOf, safeRemote, PACKAGE_FILES, AGENT_FILES };
+module.exports = { detect, gitOf, describe, repoOf, safeRemote, PACKAGE_FILES, AGENT_FILES };

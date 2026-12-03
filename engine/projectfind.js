@@ -16,7 +16,7 @@
  * raises a macOS privacy prompt. A folder there that Claude's history names is returned with `notOpened: true` and no
  * detection, so the agent can still offer it, and the screen or CLI says why it was not looked inside.
  *
- * A name matches a candidate when, with case and every non-letter-or-digit ignored, it equals (or, for names of three
+ * A name matches a candidate when, with case and everything but letters and digits (in any script) ignored, it equals (or, for names of three
  * characters or more, is contained in) the folder's name, the repository name in its git remote, or the Kosmos project's
  * name. `match` is 3 for an exact folder or project name, 2 for an exact repository name only, 1 for a partial match.
  *
@@ -34,7 +34,8 @@ const LIMITS = Object.freeze({ MAX_DIRS: 6000, MAX_MS: 4000, MAX_CANDIDATES: 20,
 const TURN_EVERY = 40;
 const turn = () => new Promise((r) => setImmediate(r));
 
-function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+/* Letters and digits in any script, so a name in Cyrillic or Japanese matches too; everything else is ignored. */
+function norm(s) { return String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); }
 
 /* 2 = exact, 1 = contains (three characters or more), 0 = no match. */
 function score(query, value) {
@@ -59,18 +60,33 @@ function isProtected(dir, prot) {
 }
 const NOT_LOOKED_IN = ['Desktop', 'Documents', 'Downloads'];
 
-/* The folder a candidate really is, by its link's own text and never by opening the target: a symlink into a protected
-   place is itself protected. Null when the candidate is not a directory or cannot be read. */
+/* Where a path really leads, worked out one component at a time from each link's own text, so a link anywhere in it
+   (`~/work -> ~/Documents/work`, or the folder itself) is seen BEFORE anything under a protected place is touched:
+   a protected component is never lstat'ed, only compared. Returns { protected: true } when it leads into one,
+   { real } (the resolved path) when it is a folder, and null when it is missing, not a folder or unreadable. */
 function placeOf(dir, prot) {
-  let st;
-  try { st = fs.lstatSync(dir); } catch { return null; }
-  if (st.isSymbolicLink()) {
-    let to;
-    try { to = path.resolve(path.dirname(dir), fs.readlinkSync(dir)); } catch { return null; }
-    if (isProtected(to, prot)) return { protectedLink: true };
-    try { st = fs.statSync(dir); } catch { return null; }
+  let parts = path.resolve(dir).split(path.sep).filter(Boolean);
+  let done = path.parse(path.resolve(dir)).root;
+  let hops = 0;
+  for (let i = 0; i < parts.length; i += 1) {
+    const next = path.join(done, parts[i]);
+    if (isProtected(next, prot)) return { protected: true };
+    let st;
+    try { st = fs.lstatSync(next); } catch { return null; }
+    if (st.isSymbolicLink()) {
+      if (++hops > 40) return null;
+      let to;
+      try { to = path.resolve(done, fs.readlinkSync(next)); } catch { return null; }
+      const rest = path.join(to, ...parts.slice(i + 1));
+      parts = rest.split(path.sep).filter(Boolean);
+      done = path.parse(rest).root;
+      i = -1;
+      continue;
+    }
+    done = next;
   }
-  return st.isDirectory() ? { protectedLink: false } : null;
+  if (isProtected(done, prot)) return { protected: true };
+  try { return fs.statSync(done).isDirectory() ? { protected: false, real: done } : null; } catch { return null; }
 }
 
 /* The `cwd` of the newest transcript in each of Claude's per-folder records. The folder NAME is not the path (dashes
@@ -130,30 +146,39 @@ async function find(name, opts) {
   const key = (d) => (caseFold ? path.resolve(d).toLowerCase() : path.resolve(d));
   /* Folders the caller may not be told of (another agent's Kosmos projects, for a caller held to its own token): any
      candidate that is one, or is inside one, is left out whichever source found it. */
-  const hidden = (o.hide || []).filter((d) => typeof d === 'string' && d).map((d) => key(d));
-  const isHidden = (d) => { const k = key(d); return hidden.some((h) => k === h || k.startsWith(h.endsWith(path.sep) ? h : h + path.sep)); };
+  /* Each is compared by its spelling AND by where it really leads, so a link to it is hidden too (review 2). */
+  const hidden = [];
+  for (const d of (o.hide || [])) {
+    if (typeof d !== 'string' || !d) continue;
+    hidden.push(key(d));
+    const pl = placeOf(d, prot);
+    if (pl && pl.real) hidden.push(key(pl.real));
+  }
+  const under = (k, h) => k === h || k.startsWith(h.endsWith(path.sep) ? h : h + path.sep);
+  const isHidden = (...ds) => ds.some((d) => d && hidden.some((h) => under(key(d), h)));
 
   /* Record a candidate if it matches. `extra` names a Kosmos project that already uses the folder. */
   function consider(dir, why, extra) {
     if (!dir || typeof dir !== 'string' || isHidden(dir)) return;
     const k = key(dir);
-    let notOpened = isProtected(dir, prot);
-    let detected = null, repo = null;
-    if (!notOpened) {
-      const place = placeOf(dir, prot);
-      if (!place) return;
-      notOpened = place.protectedLink;
-    }
-    if (!notOpened) {
-      detected = projectfolder.detect(dir, { refuse: (p) => isProtected(p, prot) });
-      repo = detected.git && detected.git.repo ? detected.git.repo.split('/').pop() : null;
-    }
+    const place = placeOf(dir, prot);
+    if (place && place.real && isHidden(place.real)) return;
     /* The folder's own name or the project's name counts most; a repository name alone (a worktree or a backup copy
-       of the same repository is named otherwise) one less. */
+       of the same repository is named otherwise) one less. The name is scored first, so a folder that cannot match is
+       never read past its `.git` (review 2: a full read of every walked folder spent the deadline on non-matches). */
     const own = Math.max(score(name, path.basename(dir)), extra && extra.name ? score(name, extra.name) : 0);
-    const viaRepo = repo ? score(name, repo) : 0;
-    const s = Math.max(own === 2 ? 3 : own, viaRepo);
+    const refuse = (p) => isProtected(p, prot);
+    let notOpened = !!(place && place.protected);
+    let git = null;
+    if (place && !notOpened) git = projectfolder.gitOf(dir, { refuse });
+    const repo = git && git.repo ? git.repo.split('/').pop() : null;
+    const s = Math.max(own === 2 ? 3 : own, repo ? score(name, repo) : 0);
     if (s === 0) return;
+    let detected = null, missing = false;
+    if (!place) {
+      if (!extra) return;   // a missing folder is worth saying only for a Kosmos project, whose name the person knows
+      missing = true;
+    } else if (!notOpened) detected = projectfolder.detect(dir, { refuse });
     const had = byDir.get(k);
     if (had) {
       if (!had.why.includes(why)) had.why.push(why);
@@ -161,7 +186,7 @@ async function find(name, opts) {
       if (extra && !had.kosmosProject) had.kosmosProject = extra;
       return;
     }
-    byDir.set(k, { dir, why: [why], match: s, detected, notOpened, kosmosProject: extra || null });
+    byDir.set(k, { dir, why: [why], match: s, detected, notOpened, missing, kosmosProject: extra || null });
   }
 
   // 1. Kosmos projects.
@@ -179,7 +204,9 @@ async function find(name, opts) {
     }
   }
   // 3. A bounded walk.
-  const roots = (o.roots || []).filter((r) => r && r.dir && !isProtected(r.dir, prot));
+  /* A root that is a link into a protected place, or under one, is dropped: discover.js follows a linked curated root
+     once, for the external-drive case, and this must not (review 2). */
+  const roots = (o.roots || []).filter((r) => { if (!r || !r.dir) return false; const pl = placeOf(r.dir, prot); return !!(pl && pl.real); });
   /* A long list of every walked folder says less than its summary. */
   const underHome = roots.filter((r) => r.dir.toLowerCase().startsWith(home.toLowerCase() + path.sep));
   if (underHome.length > 3) lookedIn.push(`${underHome.length} folders in ${home} (except Library and other system folders), up to ${Math.max(...underHome.map((r) => (Number.isFinite(r.maxDepth) ? r.maxDepth : 5)))} deep`);
@@ -258,7 +285,8 @@ function textOf(name, r, opts) {
   else lines.push(`Folders that could be "${name}", best match first:`);
   c.forEach((x, i) => {
     lines.push(`  ${i + 1}. ${x.dir}`);
-    if (x.notOpened) lines.push('     not looked inside: macOS asks the person before anything opens this folder.');
+    if (x.missing) lines.push('     its folder is not on this computer any more.');
+    else if (x.notOpened) lines.push('     not looked inside: macOS asks the person before anything opens this folder.');
     else if (x.detected && x.detected.git && x.detected.git.notRead) lines.push('     its git repository is in a folder macOS asks about, so its remote was not read.');
     else lines.push('     ' + projectfolder.describe(x.detected));
     lines.push('     why: ' + x.why.join('; '));

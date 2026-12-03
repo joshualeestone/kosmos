@@ -21188,7 +21188,7 @@ const server = http.createServer(async (req, res) => {
     let asText = false; let name = '';
     try { const q = new URL(req.url, ROUTING_BASE).searchParams; asText = q.get('as') === 'text'; name = String(q.get('name') || '').trim().slice(0, 200); } catch { name = ''; }
     const fail = (status, msg) => { if (asText) sendText(res, status, msg + '\n'); else sendJson(res, status, { ok: false, because: msg }); };
-    if (!/[A-Za-z0-9]/.test(name)) { fail(400, 'Say the name of the project to look for.'); return; }
+    if (!/[\p{L}\p{N}]/u.test(name)) { fail(400, 'Say the name of the project to look for.'); return; }
     const tokenOnly = agentTokenOnlyCaller(req);
     if (tokenOnly === '') { fail(403, 'Kosmos cannot tell which agent is asking, so it did not look.'); return; }
     let all;
