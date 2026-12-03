@@ -40085,6 +40085,12 @@ const FR_AGY_SUB = agySubDriver('fr-gemini-sub-', async () => {
    hint, the guided setup's Gemini row on its next paint), but paints nothing of first run's. */
 /* #9809: what the connected box says. `account` is the Google address the board's row names (agy's own record, read
    by engine/agyaccount.js), or '' when agy leaves nothing readable. Never a date: none Kosmos can trust. */
+/* #9809: first run's Gemini box. `account` as above. */
+function frAgyReadyDetail(account) {
+  return account
+    ? 'This computer is signed in to Antigravity as ' + account + '. To use another Google account, go to Settings, AI Models after setup.'
+    : 'This computer is signed in to Antigravity with your Google account.';
+}
 function agyConnectedDetail(account, already) {
   const tail = ' Antigravity answered Kosmos just now, so it is working.';
   /* The already-signed-in case is the one where the person never chose the account, so it says where the choice is. */
@@ -40318,8 +40324,11 @@ async function frPaintKeyed(known) {
     if (line && !connected && agyReady) {
       if (frKeyedOpenNow(which)) frKeyedCollapse(which, true);
       line.className = 'fr-connbox';
+      /* #9809 (Josh, 12-03: "I can't tell which account it used"): the address the board's row names, when
+         Antigravity leaves one readable, and where the choice of account is (setup itself never signs anything out). */
+      const agyAs = (list.find((x) => x && x.authMode === 'antigravity' && x.email) || {}).email || '';
       line.innerHTML = frCheckRow({ state: 'ok', title: 'Google Gemini (Google subscription) is ready',
-        detail: 'This computer is signed in to Antigravity with your Google account.' });
+        detail: frAgyReadyDetail(agyAs) });
     } else if (line && connected) {
       /* As GPT's paint does (#2621): a connected provider shows no key form or choice under its box,
          or a second paste would make a second account. keepSignIn: the box is being drawn now. */

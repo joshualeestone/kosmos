@@ -759,3 +759,14 @@ test('kosmos#9809: Sign in again passes no switch; only Use a different account 
   assert.match(PAGE, /btn\.addEventListener\('click', \(\) => \{ acctGeminiSignInAgain\(\)\.catch/, 'Sign in again passes an argument now');
   assert.match(PAGE, /acctGeminiSignInAgain\(true\)\.catch/);
 });
+
+test('kosmos#9809: first run\'s Gemini box names the account the board\'s row names, and says where another account is chosen', () => {
+  const at = PAGE.indexOf('function frAgyReadyDetail(account) {');
+  assert.notEqual(at, -1);
+  // eslint-disable-next-line no-new-func
+  const detail = new Function(PAGE.slice(at, PAGE.indexOf('function agyConnectedDetail', at)) + '\nreturn frAgyReadyDetail;')();
+  assert.equal(detail('someone@example.com'), 'This computer is signed in to Antigravity as someone@example.com. To use another Google account, go to Settings, AI Models after setup.');
+  assert.equal(detail(''), 'This computer is signed in to Antigravity with your Google account.', 'with no address readable it names none');
+  // The box reads the address from the list the paint already holds: the subscription row's, never another row's.
+  assert.match(PAGE, /const agyAs = \(list\.find\(\(x\) => x && x\.authMode === 'antigravity' && x\.email\) \|\| \{\}\)\.email \|\| '';\s*\n\s*line\.innerHTML = frCheckRow\(\{ state: 'ok', title: 'Google Gemini \(Google subscription\) is ready',\s*\n\s*detail: frAgyReadyDetail\(agyAs\) \}\);/);
+});
