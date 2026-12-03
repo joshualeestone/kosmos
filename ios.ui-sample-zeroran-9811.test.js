@@ -51,7 +51,7 @@ function run(runs, { before = '', simFails = false, keepFor = false, env = {} } 
     'xcrun() { echo "XCRUN $*" >> "$work/sim.txt"; }',
     'run_xcodebuild', 'rc=$?',
     block(),
-    'echo "RUNS=$n MADE=$made RC=$rc UDID=$udid${old_udid:+ OLD=$old_udid}"',
+    'echo "RUNS=$n MADE=$made RC=$rc UDID=$udid${old_udid:+ OLD=$old_udid}"', 'echo "RETRIED=$retried"',
   ].join('\n');
   const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: Object.assign({}, CLEAN_ENV, env) });
   const out = r.stdout.split('\n').filter(Boolean);
@@ -73,6 +73,12 @@ test('#9811: xcodebuild gave up before any test started: a new simulator and one
   assert.ok(r.out.some((l) => l.includes('Failed to begin testing on the destination')), r.out.join('\n'));
   // The old simulator is shut down and deleted before the new one is made, and it is the old one by name.
   assert.deepEqual(r.sim, ['XCRUN simctl shutdown FIRST', 'XCRUN simctl delete FIRST', 'MADE-SIMULATOR -again']);
+  // What the PASS or FAIL line then adds, and nothing when there was no second try.
+  assert.ok(r.out.includes('RETRIED= (on a second try, a new simulator: xcodebuild exited 70 before any test started the first time)'), r.out.join('\n'));
+  assert.ok(run([[passed('ConnUITests', 'testOne') + '\n', 0]]).out.includes('RETRIED='));
+  // The second run starts on its own line, even if the first died mid-line.
+  const cut = run([['Testing star', 70], [passed('ConnUITests', 'testOne') + '\n', 0]]);
+  assert.ok(cut.log.includes('Testing star\n' + passed('ConnUITests', 'testOne')), JSON.stringify(cut.log));
   // The second run is on the new simulator, not the deleted one.
   assert.deepEqual(r.out.filter((l) => l.startsWith('RUN-')), ['RUN-1-ON-FIRST', 'RUN-2-ON-NEW1']);
   // The first run's result bundle is gone before the second run (xcodebuild refuses a bundle that is already there).
@@ -123,6 +129,9 @@ test('#9811: on CI the second try is also a warning on the run, and the cut-off 
   assert.ok(ci.out.includes('::warning title=ui-sample::xcodebuild exited 70 before any test started; trying once more on a new simulator'), ci.out.join('\n'));
   // Control: by hand there is no such line.
   assert.ok(!run([[NOISE, 70], again]).out.some((l) => l.startsWith('::warning')));
+  // A cut-off that is not a number means no second try.
+  const bad = run([[NOISE, 70], again], { env: { UI_SAMPLE_RETRY_BEFORE: 'soon' } });
+  assert.equal(bad.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', bad.out.join('\n'));
   const moved = run([[NOISE, 70], again], { before: 'SECONDS=300', env: { UI_SAMPLE_RETRY_BEFORE: '200' } });
   assert.equal(moved.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', moved.out.join('\n'));
 });

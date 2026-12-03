@@ -35,7 +35,8 @@
 # the Simulator's hardware keyboard preference is on (a setting others on a shared Mac use; it is never changed here).
 # UI_SAMPLE_FAILED_RESULT=<path>: on a failed run, copy the result bundle there before it is deleted (CI's job sets it).
 # kosmos#9811: if xcodebuild gives up with exit 70 before any test starts (and no build failed), the run gets a second
-# simulator and one more try, and says so. The first try's result is then copied to <path minus .xcresult>-try1.xcresult
+# simulator and one more try, and says so. With UI_SAMPLE_FAILED_RESULT set, the first try's result is copied to
+# <path minus .xcresult>-try1.xcresult
 # (CI uploads it only from a job that ends red).
 # UI_SAMPLE_RETRY_BEFORE=<seconds>: no second try once the script has run this long (600).
 set -u
@@ -379,11 +380,11 @@ rc=$?
 # sign that has been seen in a real log.
 # What was measured on 12-03 is the job's output, not xcodebuild's own log (that went with the runner): it held no test
 # case's start, and this script copies every start to the output, so "none started" was seen, not only "none finished".
-# This trusts xcodebuild to have written its test lines before it died; the first try's result is kept (below) so a
-# run that passed on its second try can still be looked into.
+# This trusts xcodebuild to have written its test lines before it died. If the second try passes, CI keeps nothing of
+# the first but the lines printed here (its result is uploaded only from a red job; by hand, --keep keeps it).
 # Once only: a second run that starts no test either is the failure it was.
 # Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one, on a shared build, gave up
-# within 5; a run that builds the app itself, about 12 minutes on CI, is usually past it and is not tried again): a second run
+# about 5 minutes into its job, run 47143471724; a run that builds the app itself, about 12 minutes on CI by ios.yml's own note, is usually past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this
 # script, 10 here, then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
 # 75, which leaves room for a longer half and one hung test (up to 14 on --uikit).
@@ -396,7 +397,9 @@ no_test_started() {   # $1 the log, $2 xcodebuild's exit code
   [ $? -eq 1 ]   # 1 is "no such line"; a grep that could not read the log (2) is not a reason to try again
 }
 if no_test_started "$log" "$rc"; then
-  if [ "$SECONDS" -ge "${UI_SAMPLE_RETRY_BEFORE:-600}" ]; then
+  retry_before="${UI_SAMPLE_RETRY_BEFORE:-600}"
+  case "$retry_before" in ''|*[!0-9]*) retry_before=0 ;; esac   # not a number: no second try, never an endless window
+  if [ "$SECONDS" -ge "$retry_before" ]; then
     echo "ui-sample: xcodebuild exited $rc before any test started, $((SECONDS / 60)) minutes in: too late for a second try in this job (kosmos#9811)"
   else
     echo "ui-sample: xcodebuild exited $rc before any test started; trying once more on a new simulator (kosmos#9811). Its last lines:"
@@ -416,6 +419,7 @@ if no_test_started "$log" "$rc"; then
     fi
     retried=" (on a second try, a new simulator: xcodebuild exited $rc before any test started the first time)"
     make_simulator "-again"
+    printf '\n' >> "$log"   # the first run may have died mid-line: the second run's first line starts on its own
     run_xcodebuild
     rc=$?
     no_test_started "$log" "$rc" && echo "ui-sample: the second try started no test either (xcodebuild exited $rc)"
