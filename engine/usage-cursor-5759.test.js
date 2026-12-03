@@ -283,9 +283,21 @@ test('#9397: a replacement whose number id collides with the old file\'s is stil
   const real = projects.exactOpenedStatAsync;
   const SHARED = 4242;   // one number id for every file: the collision
   const seen = [];
+  /* It WRAPS the real function: on Windows the exact id and volume still come from the real code on the real Stats
+     object (and are checked against a BigInt stat below), so a regression there still fails this arm. Elsewhere the
+     real function adds nothing, so the same two values are set the same way it sets them. Then only the number id is
+     made to collide. */
+  const exactWrong = [];
   projects.exactOpenedStatAsync = async (st, fh) => {
+    const out = await real(st, fh);
     const big = await fh.stat({ bigint: true });
-    const out = { ...st, ino: SHARED, inoExact: BigInt.asUintN(64, big.ino), devExact: big.dev };
+    if (process.platform === 'win32') {
+      if (out.inoExact !== BigInt.asUintN(64, big.ino)) exactWrong.push(String(out.inoExact) + ' for ' + String(BigInt.asUintN(64, big.ino)));
+    } else {
+      Object.defineProperty(out, 'inoExact', { value: BigInt.asUintN(64, big.ino), enumerable: false, configurable: true });
+      Object.defineProperty(out, 'devExact', { value: BigInt.asUintN(64, big.dev), enumerable: false, configurable: true });
+    }
+    out.ino = SHARED;
     seen.push(out);
     return out;
   };
@@ -306,6 +318,7 @@ test('#9397: a replacement whose number id collides with the old file\'s is stil
   await same('replaced by a file with a colliding number id, same size, seam and mtime: the exact id', { rebuilt: true });
   // CONTROL that the injection was in the path: the cursor read the replacement through it, number id shared.
   assert.ok(seen.some((x) => x.ino === SHARED && x.inoExact === newExact), 'the cursor read the injected, colliding stat');
+  assert.deepEqual(exactWrong, [], 'on Windows, the real exactOpenedStatAsync gave each opened file its exact id');
 });
 
 test('#5759: a transcript too big to decode is counted unreadable, never thrown out of the call', async (t) => {

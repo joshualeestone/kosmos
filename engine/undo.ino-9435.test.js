@@ -2,8 +2,8 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* #9435 (#7229's class): undo's credential check compared file ids as numbers, and an NTFS id past 2^53 rounds, so an
    ordinary file whose number id equalled a protected file's was refused as a credential (Windows CI run 46315910287).
-   One arm INJECTS such a pair (kosmos#9753; it used to search the disk for one) and shows the check tells them apart; the arms on
-   every platform keep the identity guard itself working (a hard link to a protected file is still refused). */
+   One arm INJECTS such a pair (kosmos#9753; it used to search the disk for one) and shows the check tells them
+   apart; the others keep the identity guard itself working (a hard link to a protected file is still refused). */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,7 +11,6 @@ const os = require('node:os');
 const path = require('node:path');
 const undo = require('./undo');
 
-const WIN = process.platform === 'win32';
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-undo-ino-9435-'));
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
 const setOf = (files) => ({ files, dirs: [], placeOnly: [], home: path.join(SANDBOX, 'no-home'), regDir: null, regBase: null });
