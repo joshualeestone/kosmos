@@ -142,3 +142,10 @@ test('the person\'s check-in does not list an agent that waits for a day', () =>
   assert.deepEqual(nudge.realStalls(ask, p, NOW), []);
   assert.equal(nudge.realStalls(ask, p, at(2026, 12, 4)).length, 1, 'CONTROL');
 });
+
+test('kosmos#9803: a met report made before its file was replaced is work left, not a wait', () => {
+  const t = T(['2026-11-20: it runs', '2026-11-27: it runs', '2026-12-04: it runs'], [met(), met(), null]);
+  assert.equal(waits(t), true, 'CONTROL: the same task with plain reports waits');
+  const stale = { ...met(), replaced: { name: 'r.md', at: '2026-11-30T01:00:00.000Z' } };
+  assert.equal(waits(T(t.doneWhen, [met(), stale, null])), false);
+});

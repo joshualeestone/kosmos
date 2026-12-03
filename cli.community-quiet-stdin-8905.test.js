@@ -212,3 +212,12 @@ test('kosmos#9803 review 1: an empty cards FILE is said plainly too, nothing tri
   assert.equal(r.code, 2, r.both);
   assert.match(r.both, /Nothing was triaged: the cards file .* is empty, so every item would show as new/);
 });
+
+test('kosmos#9803 review 3: a cards file holding only a byte order mark is empty too (as on Windows)', async () => {
+  const h = makeHome();
+  const f = path.join(h.home, 'cards-bom.txt');
+  fs.writeFileSync(f, '\ufeff\n');
+  const r = await run(CLI, ['feedback', 'triage', '--cards', f], h, '');
+  assert.equal(r.code, 2, r.both);
+  assert.match(r.both, /the cards file .* is empty/);
+});
