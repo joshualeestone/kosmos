@@ -903,7 +903,8 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
         const before = pendingReads;
         await page.click('#plus-ask-rows [data-ask="allow"][data-id="' + row.device_id + '"]');
         await page.waitForFunction(() => /changed/.test(document.getElementById('plus-ask-rows').innerText), null, { timeout: 5000 }).catch(() => {});
-        for (let i = 0; i < 50 && pendingReads <= before; i++) await page.waitForTimeout(100);
+        // Review 10: within a second, so the page's own 5 s poll cannot stand in for the re-read after a refusal.
+        for (let i = 0; i < 10 && pendingReads <= before; i++) await page.waitForTimeout(100);
         const got = await page.evaluate((id) => {
           const b = document.querySelector('#plus-ask-rows [data-ask="allow"][data-id="' + id + '"]');
           const r = b && b.closest('.askreq');
@@ -919,6 +920,23 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
       const plainRefused = await refusedOn({ ...tapRow, device_id: 'd-pr', phone_confirmed: undefined });
       chk(plainRefused.text && plainRefused.text.includes(CODE_WORDS),
         `${tag} kosmos#9731 CONTROL: the same refusal on a card with no mark keeps the server's words`, JSON.stringify(plainRefused));
+      /* Review 10: the tunnel's own code_changed on a one-tap card (same code, so Allow is held): the neutral sentence
+         does not ask for Allow, Allow is off, and no code or tag shows. */
+      pending = [{ ...tapRow, device_id: 'd-th' }];
+      await page.evaluate(() => { ASK.done = {}; pollAsk(); });
+      await page.waitForSelector('#plus-ask-rows [data-ask="allow"][data-id="d-th"]', { timeout: 5000 }).catch(() => {});
+      codeChangedOnce = true;
+      await page.click('#plus-ask-rows [data-ask="allow"][data-id="d-th"]');
+      await page.waitForFunction(() => /changed/.test(document.getElementById('plus-ask-rows').innerText), null, { timeout: 5000 }).catch(() => {});
+      const held = await page.evaluate(() => {
+        const b = document.querySelector('#plus-ask-rows [data-ask="allow"][data-id="d-th"]');
+        const r = b && b.closest('.askreq');
+        return r ? { text: r.innerText, off: !!b.disabled, label: b.getAttribute('aria-label') } : null;
+      });
+      delete allowBodies['d-th'];
+      chk(held && held.text.includes('This request changed. Look at it again; Allow comes back when it has.') && held.off
+        && !/code/i.test(held.text + held.label),
+        `${tag} kosmos#9731 (review 10): a tunnel refusal on a one-tap card holds Allow without asking for it, and names no code`, JSON.stringify(held));
       const plain = await sheetOf({ ...tapRow, device_id: 'd-two', phone_confirmed: undefined });
       chk(plain && plain.code && plain.say === 'Allow only if your iPhone shows this code.',
         `${tag} kosmos#9731 CONTROL: without the mark the phone keeps its code line`, JSON.stringify(plain));
