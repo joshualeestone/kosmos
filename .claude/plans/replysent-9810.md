@@ -13,7 +13,10 @@ nothing told the agent. Measured on main before building (comment on the card):
 ## Piece 1: a reminder for a later message (engine/firstreply-nudge.js sweepLater)
 An idle agent whose person's placed message is newer than its last reply gets a one-line reminder: the first line of the
 oldest waiting message (plainWords, 160), its age, kosmos reply, kosmos inbox --unanswered, kosmos reply --status.
-Schedule: 10 minutes after the message, then 1 hour, 4 hours, daily; it stops once a reply is newer. Own book, own brake
+Schedule: 10 minutes after the newest waiting message, then 1 hour, 4 hours and a day after the previous reminder, then
+no more (LATER_MAX 4; a new message starts again); it stops once a reply is newer. A waiting set whose newest message is
+over two days old starts nothing. The book is kept under the data root so an update repeats nothing. "Owes" is
+personOwes (chat.dmOwes over the person's own words), the same rule kosmos reply --status reads. Own book, own brake
 AGENT_WORKFORCE_OWED_REPLY_NUDGE_OFF=1; the first-reply brake stops both. Skips: not idle, remembered, paused, a declared
 reply channel, a menu answer, a message that never reached the pane. A try that reaches nothing retries in 5 minutes;
 after MAX_TRIES the slot counts.

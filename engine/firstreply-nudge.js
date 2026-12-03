@@ -290,6 +290,11 @@ const LATER_RETRY_MS = 5 * 60 * 1000;
 /* Round 1: at most this many reminders about one waiting message (10 minutes, 1 hour, 4 hours, a day after it). A new
    message from the person starts the count again. Without a cap a person's "thanks" was a reminder a day for ever. */
 const LATER_MAX = 4;
+/* Round 2: a waiting set whose newest message is older than this starts no reminders (one already started runs on). Without
+   it, the first sweep after this shipped reminded every agent of weeks-old chatter, four times each. */
+const LATER_STALE_MS = 2 * 24 * 60 * 60 * 1000;
+/* Book entries untouched this long are dropped when the book is read (an agent removed, or one that answers elsewhere). */
+const LATER_BOOK_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 /* What the DIRECT thread owes: { state: 'owes' | 'clear' | 'unknown', heardAt (the oldest waiting message, quoted),
    keyAt (the newest, which the schedule runs from, so a new message starts it again), words, count, because }.
@@ -297,10 +302,20 @@ const LATER_MAX = 4;
    (by time, and only this agent's own rows count as its reply), so the reminder and the status can never disagree.
    An agent that has never replied is the first-contact reminder's. Lines Kosmos sent automatically for the person (a
    restart's hello, #8864) are not waited on here: this reminder repeats, and it must not teach an agent to answer them. */
+/* Round 2: the ONE owes rule for this reminder and `kosmos reply --status`: chat.dmOwes over the thread with the rows that
+   are not the person's own words left out (a line Kosmos sent automatically for them, a Kosmos notice, a question card),
+   so the status never says "Not sent" about a line the person never wrote, and the two cannot disagree. */
+function personOwes(rows, agent, pause) {
+  if (!Array.isArray(rows)) return require('./chat').dmOwes(null, agent, pause);
+  const theirs = rows.filter((m) => !(m && typeof m === 'object' && (m.from === undefined || m.from === null)
+    && (m.automatic === true || m.kind === 'kosmos' || m.kind === 'question')));
+  return require('./chat').dmOwes(theirs, agent, pause);
+}
+
 function laterOwed(thread, pause, agent) {
   if (!thread || !Array.isArray(thread.messages)) return { state: 'unknown', heardAt: null, because: 'the conversation could not be read' };
   const chat = require('./chat');
-  const d = chat.dmOwes(thread.messages, agent, pause);
+  const d = personOwes(thread.messages, agent, pause);
   if (d.state === 'unknown') return { state: 'unknown', heardAt: null, because: d.because };
   if (d.state !== 'owes') return { state: 'clear', heardAt: null, because: 'nothing from the person is newer than its last reply' };
   if (!d.lastSentAt) return { state: 'clear', heardAt: null, because: 'it has never answered; the first-contact reminder covers that' };
@@ -342,7 +357,10 @@ function loadLaterBook(file = laterBookFile()) {
   try {
     const j = JSON.parse(require('fs').readFileSync(file, 'utf8'));
     if (j && typeof j.book === 'object' && j.book && !Array.isArray(j.book)) {
-      for (const [k, v] of Object.entries(j.book)) if (v && typeof v === 'object' && typeof v.forAt === 'string') book.set(k, v);
+      const cut = Date.now() - LATER_BOOK_KEEP_MS;
+      for (const [k, v] of Object.entries(j.book)) {
+        if (v && typeof v === 'object' && typeof v.forAt === 'string' && !(Number.isFinite(v.lastAt) && v.lastAt < cut)) book.set(k, v);
+      }
     }
   } catch { /* none yet, or unreadable: start empty */ }
   return book;
@@ -426,6 +444,7 @@ function sweepLater(o) {
       const prior = book.get(session);
       const key = lo.keyAt || lo.heardAt;
       const entry = prior && prior.forAt === key ? prior : null;   // a newer message from the person starts afresh
+      if (!entry && now - Date.parse(key) > LATER_STALE_MS) continue;   // round 2: old chatter starts nothing
       if (now < laterDue(lo, entry)) continue;
       const display = card.name || session;
       let state = null; let held = false;
@@ -485,4 +504,4 @@ function makeTick(deps) {
 }
 
 module.exports = { plan, firstContact, directThread, sweepOnce, makeTick, nudgeEnabled, MIN_QUIET_MS, MAX_TRIES, NUDGE_TEXT, NUDGE_TEXT_AUTOMATIC,
-  laterOwed, laterText, laterDue, sweepLater, laterLine, laterSpend, owedNow, loadLaterBook, saveLaterBook, LATER_MAX, ageWords, LATER_SCHEDULE_MS, LATER_WORDS_CAP, LATER_RETRY_MS };
+  laterOwed, laterText, laterDue, sweepLater, laterLine, laterSpend, owedNow, loadLaterBook, saveLaterBook, personOwes, LATER_MAX, LATER_STALE_MS, ageWords, LATER_SCHEDULE_MS, LATER_WORDS_CAP, LATER_RETRY_MS };

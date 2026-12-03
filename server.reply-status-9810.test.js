@@ -112,3 +112,12 @@ test('an unreadable record of when they opened it is said as unknown, never as n
   } finally { if (saved) fs.writeFileSync(chat.DM_SEEN, saved); else fs.rmSync(chat.DM_SEEN, { force: true }); }
   assert.match((await status('el')).text, /They have not opened the conversation since/, 'CONTROL: readable again');
 });
+
+test('a line Kosmos sent automatically for the person is not "Not sent" (the reminder\'s rule, one rule)', async () => {
+  chat.appendMessage(chat.DIRECT, 'fa', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('fa', 'a', at(10));
+  chat.appendMessage(chat.DIRECT, 'fa', { text: 'hello', at: at(20), automatic: true, delivery: placed });
+  assert.match((await status('fa')).text, /^Sent: /, 'a restart\'s hello is not the person\'s message');
+  chat.appendMessage(chat.DIRECT, 'fa', { text: 'real', at: at(30), delivery: placed });
+  assert.match((await status('fa')).text, /^Not sent: the person's message of /, 'CONTROL: their own message is');
+});

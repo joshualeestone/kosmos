@@ -21245,12 +21245,16 @@ const server = http.createServer(async (req, res) => {
       catch { fail(503, 'we cannot read your conversation with the person on this computer right now'); return; }
       /* kosmos#9810: `kosmos reply --status`, whether the agent's answer reached its person. The agent had no way to ask:
          `kosmos msg --status` reads only agent-to-agent messages, and an answer written in the session and never sent
-         leaves no error to find. Read from the same thread and rule the page's "Nothing back yet." uses (chat.dmOwes),
-         and the person's last open of the conversation (dm-seen, written by the page and the phone). "Opened" is all
+         leaves no error to find. Read with the owed-reply reminder's rule (chat.dmOwes, the page's "Nothing back yet."
+         rule, over the person's own words; a line Kosmos sent automatically for them does not count) and the person's last open of the conversation (dm-seen, written by the page and the phone). "Opened" is all
          Kosmos knows of reading, so that is the word. */
       if (replyStatus) {
         const me = sender.card.sessionName;
-        const owes = chat.dmOwes(thread && Array.isArray(thread.messages) ? thread.messages : null, me);
+        // Round 2: the reminder's own rule (personOwes: dmOwes over the person's own words, a line Kosmos sent for them left
+        // out), with the pause as the page passes it, so --status and the reminder can never disagree.
+        let pz = null;
+        try { pz = require('./engine/swarm').pauseOf(store.readProfile(me)); } catch { pz = null; }
+        const owes = firstreplyNudge.personOwes(thread && Array.isArray(thread.messages) ? thread.messages : null, me, pz);
         if (owes.state === 'unknown') { fail(503, 'we cannot read your conversation with the person on this computer right now'); return; }
         // Review round 1: an unreadable dm-seen is UNKNOWN, never "not opened" (chat.js's own rule for that file).
         let openedAt = null; let seenKnown = false;
