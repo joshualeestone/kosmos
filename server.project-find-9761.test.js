@@ -344,7 +344,7 @@ test('kosmos#9761 review 9: a gitdir or commondir that names another computer is
   for (const share of ['\\\\attacker\\share\\g', '//attacker/share/g', '\\\\?\\UNC\\attacker\\share\\g']) {
     const d = scratch('unc');
     write(path.join(d, '.git'), `gitdir: ${share}\n`);
-    assert.deepEqual(projectfolder.detect(d).git, { remote: null, repo: null, notRead: true }, 'a gitdir on a share was followed: ' + share);
+    assert.deepEqual(projectfolder.detect(d).git, { remote: null, repo: null, notRead: true, offMachine: true }, 'a gitdir on a share was followed: ' + share);
   }
   const main = scratch('uncmain');
   const wtGit = path.join(main, 'wt-git');
@@ -373,7 +373,7 @@ test('kosmos#9761 review 10: a remote carries no invisible characters, and a lin
   assert.equal(projectfolder.leadsOffMachine(path.join(d, 'AGENTS.md')), false, 'CONTROL: a link to a local file is followed');
   assert.deepEqual(projectfolder.detect(d).agentSetup, ['AGENTS.md']);
   fs.symlinkSync('//attacker/share/g', path.join(d, '.git'), 'dir');
-  assert.deepEqual(projectfolder.detect(d).git, { remote: null, repo: null, notRead: true }, 'a .git linked to a share was followed');
+  assert.deepEqual(projectfolder.detect(d).git, { remote: null, repo: null, notRead: true, offMachine: true }, 'a .git linked to a share was followed');
   // review 11: a chain of links (a local link to a link to a share), a gitdir through such a link, and network mounts.
   const c = scratch('sharechain');
   fs.symlinkSync('\\\\attacker\\share\\y', path.join(c, 'hop'), 'dir');
@@ -383,7 +383,7 @@ test('kosmos#9761 review 10: a remote carries no invisible characters, and a lin
   const g = scratch('gitdirhop');
   fs.symlinkSync('\\\\attacker\\share\\g', path.join(g, 'hop'), 'dir');
   write(path.join(g, '.git'), 'gitdir: hop/.git\n');
-  assert.deepEqual(projectfolder.detect(g).git, { remote: null, repo: null, notRead: true }, 'a gitdir through a link to a share was followed');
+  assert.deepEqual(projectfolder.detect(g).git, { remote: null, repo: null, notRead: true, offMachine: true }, 'a gitdir through a link to a share was followed');
   assert.equal(projectfolder.leadsOffMachine('/net/fileserver/x'), true);
   assert.equal(projectfolder.leadsOffMachine('/Network/Servers/fileserver/x'), true);
   assert.equal(projectfolder.leadsOffMachine(path.join(c, 'real-local')), false, 'CONTROL: a local path is not off the machine');
@@ -773,4 +773,25 @@ test('kosmos#9771 review 1: on a Mac, nothing on another computer is touched bef
   await projectfind.find('slot', { roots: [], configRoots: [cfg, cfg2], platform: 'darwin', home: cfg, isScanSkip: () => false });
   assert.deepEqual(asked.filter((a) => /^\/(net|Network)(\/|$)/i.test(a)), [], 'a path on another computer was touched');
   assert.ok(asked.some((a) => a === path.join(cfg2, 'projects')), 'CONTROL: the local projects folder was read');
+});
+
+test('kosmos#9771 review 3: on a Mac, a candidate whose .git links to another computer is refused before the privacy check, and said so', { skip: process.platform === 'win32' && 'a link needs admin on Windows' }, async (t) => {
+  const home = scratch('netgit');
+  const d = path.join(home, 'work', 'moon');
+  fs.mkdirSync(d, { recursive: true });
+  write(path.join(d, 'package.json'), '{}');
+  fs.symlinkSync('/net/fileserver/moon.git', path.join(d, '.git'));
+  fs.symlinkSync('/net/fileserver/CLAUDE.md', path.join(d, 'CLAUDE.md'));
+  const asked = [];
+  for (const fn of ['lstatSync', 'statSync', 'realpathSync', 'readdirSync', 'readlinkSync', 'existsSync']) {
+    const real = fs[fn];
+    t.mock.method(fs, fn, function (...a) { asked.push(String(a[0])); return real.apply(this, a); });
+  }
+  const r = await projectfind.find('moon', { roots: [{ dir: path.join(home, 'work'), maxDepth: 2 }], configRoots: [], platform: 'darwin', home, isScanSkip: () => false });
+  assert.deepEqual(asked.filter((a) => /^\/net(\/|$)/.test(a)), [], 'a path on another computer was touched');
+  const c = r.candidates.find((x) => x.dir === d);
+  assert.ok(c, 'CONTROL: the folder itself is found');
+  assert.equal(c.detected.git.offMachine, true);
+  assert.match(projectfind.textOf('moon', r, { platform: 'darwin' }), /its git repository is on another computer/);
+  assert.ok(Object.keys(c).every((k) => !['git', 'refuse', 'readLater'].includes(k)), 'internal fields leaked into the answer: ' + Object.keys(c));
 });

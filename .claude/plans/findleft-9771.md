@@ -29,3 +29,10 @@ not the shell any supported agent uses here.
 - Round 2 (blind, sonnet): [WARNING] the remote-ranking control could pass on the name alone --> FIXED: the remote
   folder's repo name does not match and its path is longest, so only the remote tiebreak ranks it in (mutant red).
   [NIT] a posix name of only dashes is untested --> tested. [NIT] gitOf read twice per shown candidate: kept, harmless.
+- Round 3 (blind, default model): [WARNING] on a Mac, gitOf and detect still ran the privacy check (an lstat of a
+  link's target) before the other-computer check, the base's code (projectfolder.js) --> FIXED HERE, not in the base:
+  okTo asks leadsOffMachine first, gitDir checks it before okTo, and an off-machine git folder is said as 'on another
+  computer'. Decided to fix here rather than restart the base's validations a second time: it is a lookup toward a
+  host, not code run, /net automount is off by default on macOS, and this branch lands right after the base. Both
+  mutants red. [NIT] the leak check missed git --> covered. [NIT] the Linux /net test leans on its spy --> kept, the
+  darwin tests are the real guard.

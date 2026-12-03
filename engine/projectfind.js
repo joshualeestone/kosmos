@@ -377,6 +377,7 @@ function textOf(rawName, r, opts) {
     if (x.missing) lines.push('     its folder is not on this computer any more.');
     else if (x.offMachine) lines.push('     its folder is on another computer, so it was not read.');
     else if (x.notOpened) lines.push('     not looked inside: macOS asks the person before anything opens this folder.');
+    else if (x.detected && x.detected.git && x.detected.git.notRead && x.detected.git.offMachine) lines.push('     its git repository is on another computer, so its remote was not read.');
     else if (x.detected && x.detected.git && x.detected.git.notRead) lines.push('     its git repository is in a folder macOS asks about, so its remote was not read.');
     else lines.push('     ' + projectfolder.describe(x.detected));
     lines.push('     why: ' + shown(x.why.join('; ')));
