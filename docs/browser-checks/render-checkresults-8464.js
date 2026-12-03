@@ -13,6 +13,8 @@
  *  - #8668: a 400-character report shows whole; an unmet check moved to another task says "Moved to task 5" with a
  *    link that opens it, and task 5 (which has no checks of its own) lists "Check 1 of task 4, reported not met there: ..."
  *    with a link back,
+ *  - #9803: a check reported met before its delivered file was replaced counts apart on the row ("0 of 1 check reported
+ *    met, 1 reported before a file was replaced") and its page line says so,
  *  - light and dark, 1400 and 390 wide, with no sideways scroll and no page errors.
  *
  * Not part of `npm test` -- it needs a browser. See README.md in this directory.
@@ -71,6 +73,11 @@ function chk(ok, label, extra) {
   tasks.create(proj.id, { sentence: 'Windows follow-up', who: 'ada', made });                                // 5
   const LONG = 'no Windows box here; ' + 'checked the Mac build, the Linux build and the served pointer by hand. '.repeat(6);
   tasks.setCheckResult(proj.id, 4, 1, false, LONG.trim(), { by: 'ada', movedTo: 5 });
+  // kosmos#9803: a check reported met against a delivered file that a later mark then replaced (engine setBuilt stamps it).
+  tasks.create(proj.id, { sentence: 'Draft the report', who: 'ada', made, doneWhen: ['it reads well'] });   // 6
+  tasks.setCheckResult(proj.id, 6, 1, true, 'read it through', { by: 'ada' });
+  const built = (fp, note) => tasks.setBuilt(proj.id, 6, { by: 'ada', files: [{ name: 'report.md', fingerprint: 'sha256:' + fp.repeat(64) }], ...(note ? { note } : {}) });
+  for (const [fp, note] of [['a', ''], ['b', 'redone']]) { const r = built(fp, note); if (!r.ok) throw new Error('fixture: setBuilt refused: ' + r.because); }
   require('../../engine/store').writeSettings({ tasksTabShown: true });
 
   const server = await srv.start(0);
@@ -100,6 +107,8 @@ function chk(ok, label, extra) {
       const row = (n) => rows.find((r) => r.n === n) || { checks: ['(no row)'] };
       chk(JSON.stringify(row(1).checks) === JSON.stringify(['1 of 3 checks reported met, 1 reported not met']), `${tag} the row counts the reports`, JSON.stringify(row(1).checks));
       chk(row(2).checks.length === 0 && rows.some((r) => r.n === 2), `${tag} a row with checks but no reports says nothing of them`, JSON.stringify(row(2).checks));
+      // kosmos#9803: a report made before its file was replaced is counted apart, never as met.
+      chk(JSON.stringify(row(6).checks) === JSON.stringify(['0 of 1 check reported met, 1 reported before a file was replaced']), `${tag} the row counts a report made before its file was replaced apart (#9803)`, JSON.stringify(row(6).checks));
       if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `checkresults-tasks-${theme}-${width}.png`), fullPage: true }); }
 
       /* The task's own page. */
@@ -125,6 +134,13 @@ function chk(ok, label, extra) {
       chk(one.markup === 0, `${tag} an agent's words paint as text, never as markup`, String(one.markup));
       chk(one.right <= one.vw + 1, `${tag} the checks stay inside the window`, one.right + ' > ' + one.vw);
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `checkresults-task-${theme}-${width}.png`), fullPage: true });
+
+      /* kosmos#9803: the task page says the report came before the file was replaced. */
+      await openTask(page, 6);
+      await page.waitForFunction(() => !document.getElementById('tk-donewhen-row').hidden, null, { timeout: 8000 }).catch(() => {});
+      const six = await page.evaluate(() => [...document.querySelectorAll('#tk-donewhen > li')].map((li) => (li.querySelector('.why') || {}).textContent || ''));
+      chk(JSON.stringify(six) === JSON.stringify(['Ada says met: read it through (reported before report.md was replaced, so not counted until it is reported again)']),
+        `${tag} the task page says the report came before the file was replaced (#9803)`, JSON.stringify(six));
 
       /* #8668: the moved-to link on the reporting task, and its list on the task it went to. */
       await openTask(page, 4);
