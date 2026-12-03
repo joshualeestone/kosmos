@@ -165,6 +165,20 @@ function recoveredSince(before, rows) {
     .map((a) => ({ name: a.name, state: typeof a.state === 'string' && a.state ? a.state : 'state not known' }));
 }
 
+/* kosmos#9829 item 4: one list look by one caller. `store`: a Map, caller -> the names that caller's last look showed
+   as Can't tell. `who`: the caller's key, null for a caller with no look of its own (nothing read, nothing kept). A
+   partial answer neither lists nor records, since an agent missing from it proves nothing. Otherwise answers
+   recoveredSince and keeps this look as the caller's last, the most recent caller last, at most `cap` callers (the
+   oldest look is dropped first). -> recoveredSince's answer, [] when nothing was compared. */
+function takeLook(store, who, rows, partial, cap = 500) {
+  if (!(store instanceof Map) || typeof who !== 'string' || !who || partial) return [];
+  const recovered = recoveredSince(store.get(who), rows);
+  store.delete(who);   // re-inserted last, so the oldest caller is the one the cap drops
+  store.set(who, (Array.isArray(rows) ? rows : []).filter((r) => r && r.cantTell && typeof r.name === 'string').map((r) => r.name));
+  while (store.size > cap) store.delete(store.keys().next().value);
+  return recovered;
+}
+
 /* `partial`: the board could not read every agent, so a stopped one may be missing and an empty list proves nothing.
    `recovered` (kosmos#9829): recoveredSince's answer, as the route sends it; a board too old to send it says nothing. */
 function agentLines(agents, partial, recovered) {
@@ -205,4 +219,4 @@ function roleLines(roles, word) {
   return { lines, code: 0 };
 }
 
-module.exports = { agentLines, recoveredSince, roleLines, rosterRow, modelWordsOf };
+module.exports = { agentLines, recoveredSince, takeLook, roleLines, rosterRow, modelWordsOf };

@@ -67,7 +67,9 @@ function windowFrom(history, { startup, nowMs }) {
 /* kosmos#9829 item 2: what `kosmos away` says when windowFrom found no window, by which of three things is true. It
    used to say "no earlier report" in all three, which read as false to an agent whose `kosmos report show` showed a
    report from minutes before: the record is the same one; what was missing was a report from BEFORE this session.
-   history: as windowFrom takes it (oldest first). A person's clear is not the agent being heard from, as there. */
+   history: as windowFrom takes it (oldest first). A person's clear is not the agent being heard from, as there.
+   Call it ONLY when windowFrom returned null for the same history (review 3): with a report before the newest start
+   there is a window, and the third sentence would be false. */
 function noWindowText(history) {
   const rows = Array.isArray(history) ? history.filter((r) => r && Number.isFinite(r.at) && r.by !== 'operator') : [];
   const tail = ', so it cannot tell when you were last running.';

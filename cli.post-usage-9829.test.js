@@ -34,6 +34,7 @@ test('kosmos#9829: the Mac CLI prints it when post is given no project', () => {
 
 test('kosmos#9829: the Windows CLI prints it when post is given no project', async () => {
   const out = []; const err = [];
-  await wincli.main(['post'], { env: {}, out: (x) => out.push(x), err: (x) => err.push(x) });
+  const code = await wincli.main(['post'], { env: {}, out: (x) => out.push(x), err: (x) => err.push(x) });
+  assert.notEqual(code, 0, 'post with no project is a usage error on Windows too (review 3)');
   assert.match(out.join('\n') + err.join('\n'), /Usage: kosmos post [^\n]*\[--file <path>\] <project-id>/, out.join('\n') + err.join('\n'));
 });
