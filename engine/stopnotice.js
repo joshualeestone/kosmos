@@ -45,9 +45,10 @@ const RECHECKS = 3;
 const UNDECIDED_READINGS = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /* kosmos#9737 item 8: an agent found down when the board starts is judged only after this long, so a logon start has
-   brought it up first. Under Windows Fast Startup uptime counts from the last FULL boot, so after an ordinary restart
-   every record can read as written "after this boot"; the logon start brings those up within this grace, and an up
-   reading drops the watch. Only one nothing will start (a board restart: no logon) is still down when it ends. */
+   brought it up first. Under Windows Fast Startup a shut down and power on resumes a hibernated kernel, so uptime counts
+   from the last FULL boot (a Restart is a full boot and resets it), and every record can read as written "after this
+   boot"; a wall clock stepped back after the boot can do the same. The logon start brings those up within this grace,
+   and an up reading drops the watch. Only one nothing will start (a board restart: no logon) is still down when it ends. */
 const FOUND_GRACE_MS = 5 * 60 * 1000;
 /* The waits before each try again after a try that got no start in; past the last, it gives up and tells the person. */
 const RETRY_DELAYS_MS = [0, 60 * 1000, 2 * 60 * 1000, 5 * 60 * 1000];
@@ -138,7 +139,7 @@ function tracker() {
     for (const [name, e] of expected) {
       /* An undecided reading holds the deadline (its pipe may just be busy), for at most UNDECIDED_READINGS of them. */
       if (reading.get(name) === null && ++e.nulls < UNDECIDED_READINGS) continue;
-      if (now >= e.deadline) { out.missing.push({ name, startedAt: e.startedAt, firstAt: e.firstAt }); expected.delete(name); }   // UNDECIDED_READINGS (5 min) is past it
+      if (now >= e.deadline) { out.missing.push({ name, startedAt: e.startedAt, firstAt: e.firstAt, found: e.found === true }); expected.delete(name); }   // UNDECIDED_READINGS (5 min) is past it
     }
     return out;
   }
@@ -146,7 +147,7 @@ function tracker() {
     observe,
     looked: () => looked,   // whether a reading has been taken (the record write times are wanted only before it)
     /* `now` is when the start returned; `firstAt` the stop's own time, kept if it has to be judged again. */
-    expect: (name, now, firstAt) => { expected.set(name, { deadline: now + COMEBACK_MS, nulls: 0, startedAt: now, firstAt: Number.isFinite(firstAt) ? firstAt : now }); },
+    expect: (name, now, firstAt, found) => { expected.set(name, { deadline: now + COMEBACK_MS, nulls: 0, startedAt: now, firstAt: Number.isFinite(firstAt) ? firstAt : now, found: found === true }); },
     /* A look that failed (the folder unreadable): returns how many in a row; a good look resets it. */
     lookFailed: () => (failedLooks += 1),
     lookOk: () => { failedLooks = 0; },
@@ -306,7 +307,7 @@ async function tick(deps, t, b) {
     if (verdict.own === false) {
       if (verdict.by === 'disruption') {
         /* A change began after our start: looked at again when it is over, the same way as a stop it excused. */
-        t.retry({ name, upAt: null, pid: null, pidSince: null, firstAt: miss.firstAt, rechecks: 1 }, seenAt + windowLeft(verdict) + 1000);
+        t.retry({ name, upAt: null, pid: null, pidSince: null, firstAt: miss.firstAt, rechecks: 1, found: miss.found }, seenAt + windowLeft(verdict) + 1000);
         await safe(d.log, 'agent-stopped: ' + name + ' was started again and is not back, because ' + verdict.why
           + '; will look again when it is over');
       } else {
@@ -385,7 +386,7 @@ async function tick(deps, t, b) {
     try { r = await d.start(name); } catch (e) { r = { ok: false, because: (e && e.message) || 'it threw' }; }
     if (r && r.ok) {
       b.record(name, now);   // only a start that went in counts toward "keeps stopping"
-      t.expect(name, d.now(), firstAt);   // from when the start returned: a slow schtasks does not eat the comeback window
+      t.expect(name, d.now(), firstAt, stop.found === true);   // from when the start returned: a slow schtasks does not eat the comeback window
       await safe(d.log, line('started it again', stop.rechecks > 0));
       done.push({ name, act: 'started' });
     } else {
