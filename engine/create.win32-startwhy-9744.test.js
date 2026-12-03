@@ -33,6 +33,7 @@ const launcher = require('./win32launch');
 const job = require('./win32job');
 const win32create = require('./win32create');
 const win32sessions = require('./win32sessions');
+const status = require('./status');
 
 win32create.setPark(() => {});   // never serve the real wait for the supervisor's row
 
@@ -62,10 +63,15 @@ function machine(o) {
   return calls;
 }
 
-/* One create, with what it wrote to stderr (board.log) and its created.jsonl line. */
+/* One create, with what it wrote to stderr (board.log) and its created.jsonl line.
+   The name check asks tmux which sessions are running and refuses when it cannot ask. A Windows runner has no
+   tmux, so every create here was refused before its start (seen on CI's windows shard). This file is about the
+   start, so the check answers "nothing is running", as remove.redisable-7409.test.js stubs it. */
 function createCapturing(name, platform) {
   const said = [];
   const real = process.stderr.write;
+  const realRoster = status.paneRoster;
+  status.paneRoster = () => [];
   process.stderr.write = (chunk) => { said.push(String(chunk)); return true; };
   let r;
   try {
@@ -73,7 +79,7 @@ function createCapturing(name, platform) {
       name, role: 'qa', instructions: 'A probe agent for kosmos#9744, whose start is made to fail.',
       platform: platform || 'win32', claudeBin: REAL_BIN, tmuxBin: REAL_BIN,
     });
-  } finally { process.stderr.write = real; }
+  } finally { process.stderr.write = real; status.paneRoster = realRoster; }
   const born = create.createdLog().filter((e) => e.name === name);
   return { r, said, born: born[born.length - 1] };
 }
