@@ -1,0 +1,310 @@
+package io.kosmos.app
+
+import io.kosmos.app.board.AllowList
+import io.kosmos.app.board.Board
+import io.kosmos.app.board.Board.AllowState
+import io.kosmos.app.board.BoardReply
+import io.kosmos.app.board.BoardRequest
+import io.kosmos.app.signin.EcdsaSig
+import io.kosmos.app.signin.SignIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.security.KeyFactory
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.X509EncodedKeySpec
+
+/**
+ * kosmos#8046 screen 10: the board logic and the one-at-a-time runner, with the iPhone's vectors (ios/LogicTests
+ * main.swift "native board: which Mac", "the Mac's answer", "allow list: one computer at a time").
+ */
+class BoardAllowTest {
+
+    private val coordinator = "https://login.kosmosplus.com"
+    private val host = "login.kosmosplus.com"
+
+    private fun mac(name: String, address: String, lastSeen: Double = 0.0, connected: Boolean = true, refused: Boolean = false) =
+        Board.Mac(name, address, usable = true, connected = connected, lastSeen = lastSeen, refusedThisDevice = refused)
+
+    // MARK: which computers
+
+    @Test fun macURLIsOnlyASingleLabelUnderTheRelay() {
+        assertEquals("https://studio.kosmosplus.com/", Board.macURL("studio.kosmosplus.com", host))
+        assertEquals("case does not matter", "https://studio.kosmosplus.com/", Board.macURL("STUDIO.kosmosplus.com", host))
+        assertNull("the coordinator itself is not a computer", Board.macURL("login.kosmosplus.com", host))
+        assertNull("another domain", Board.macURL("evil.example.com", host))
+        assertNull("a deeper name", Board.macURL("a.b.kosmosplus.com", host))
+    }
+
+    @Test fun parseMacsAsTheIPhone() {
+        val macs = Board.parseMacs(mapOf("macs" to listOf(
+            mapOf("name" to "Old", "address" to "old.kosmosplus.com", "retired_at" to 1700000000),
+            mapOf("name" to "Off", "address" to "off.kosmosplus.com", "remote_off" to true),
+            mapOf("name" to "Studio", "address" to "studio.kosmosplus.com", "retired_at" to null),
+            mapOf("name" to "", "address" to "laptop.kosmosplus.com"),
+            mapOf("name" to "No address"),
+        )))!!
+        assertEquals("a row with no address is dropped", 4, macs.size)
+        assertEquals(listOf(false, false, true, true), macs.map { it.usable })
+        assertEquals("an empty name is the address", "laptop.kosmosplus.com", macs[3].name)
+        val more = Board.parseMacs(mapOf("macs" to listOf(
+            mapOf("address" to "h.kosmosplus.com", "held" to true),
+            mapOf("address" to "r.kosmosplus.com", "refused" to true),
+            mapOf("address" to "c.kosmosplus.com", "hosted" to true, "this_device" to "denied"),
+            mapOf("address" to "u.kosmosplus.com", "updating_until" to 5, "this_device" to "acked"),
+        )))!!
+        assertEquals(listOf(false, false, true, true), more.map { it.usable })
+        assertTrue(more[2].hosted && more[2].refusedThisDevice)
+        assertFalse("updating is ranked as not connected", more[3].connected)
+        assertTrue(more[3].allowedThisDevice)
+        assertNull("not the list", Board.parseMacs(mapOf("error" to "x")))
+        assertNull(Board.parseMacs(null))
+    }
+
+    @Test fun reachableDropsABadRowNeverAGoodOne() {
+        val r = Board.reachableMacs(listOf(mac("Bad", "evil.example.com", 999.0), mac("Good", "good.kosmosplus.com", 1.0)), host)
+        assertEquals(listOf("good.kosmosplus.com"), r.map { it.address })
+    }
+
+    // MARK: the list
+
+    @Test fun askingOrder() {
+        val rows = Board.allowRows(listOf(
+            mac("Studio", "studio.kosmosplus.com", 300.0), mac("Mini", "mini.kosmosplus.com", 200.0),
+            mac("Attic", "attic.kosmosplus.com", 50.0, connected = false),
+        ), remembered = null)
+        assertEquals("connected by name, then the offline one", listOf("Mini", "Studio", "Attic"), rows.map { it.name })
+        assertEquals(listOf(AllowState.WAITING, AllowState.WAITING, AllowState.OFFLINE), rows.map { it.state })
+        val refusedMini = mac("Mini", "mini.kosmosplus.com", refused = true)
+        assertEquals("one that refused is asked last, even the one used last", listOf("Studio", "Mini"),
+            Board.allowRows(listOf(refusedMini, mac("Studio", "studio.kosmosplus.com")), "mini.kosmosplus.com").map { it.name })
+        assertEquals("the one used last first", listOf("Studio", "Mini"),
+            Board.allowRows(listOf(mac("Mini", "mini.kosmosplus.com"), mac("Studio", "studio.kosmosplus.com")), "studio.kosmosplus.com").map { it.name })
+    }
+
+    @Test fun oneAtATimeAndLateAnswersDropped() {
+        var rows = listOf(Board.AllowRow("A", "a", AllowState.WAITING), Board.AllowRow("B", "b", AllowState.WAITING))
+        assertEquals(0, Board.nextToAsk(rows))
+        rows = Board.settle(rows, "a", AllowState.ASKING)
+        assertNull("only one is asked at a time", Board.nextToAsk(rows))
+        rows = Board.settle(rows, "a", AllowState.SKIPPED)
+        assertEquals(1, Board.nextToAsk(rows))
+        assertEquals("a late no for a skipped row is dropped", AllowState.SKIPPED, Board.settle(rows, "a", AllowState.SAID_NO)[0].state)
+        assertEquals("a late allow wins", AllowState.ALLOWED, Board.settle(rows, "a", AllowState.ALLOWED)[0].state)
+        assertEquals("a no for a row not being asked is dropped", AllowState.WAITING, Board.settle(rows, "b", AllowState.SAID_NO)[1].state)
+    }
+
+    @Test fun whichOpensAtTheEnd() {
+        val rows = listOf(Board.AllowRow("A", "a", AllowState.ALLOWED), Board.AllowRow("B", "b", AllowState.ALLOWED), Board.AllowRow("C", "c", AllowState.SAID_NO))
+        assertEquals("the one used last when it allowed", "b", Board.allowOpens(rows, "b"))
+        assertEquals("else the first that did", "a", Board.allowOpens(rows, "c"))
+        assertNull(Board.allowOpens(listOf(Board.AllowRow("C", "c", AllowState.SAID_NO)), null))
+        assertTrue(Board.allowDone(rows))
+        assertFalse(Board.allowDone(rows + Board.AllowRow("D", "d", AllowState.WAITING)))
+    }
+
+    @Test fun wordsHaveNoIPhoneAndNoEmDash() {
+        val all = AllowState.values().map { Board.allowWord(it) } + listOf(Board.allowTitle, Board.allowLine, Board.allowNoneLine, Board.allowAskingLine("Attic"))
+        for (w in all) assertFalse(w, w.contains("iPhone") || w.contains("—"))
+        assertEquals("Press Allow on Attic.", Board.allowAskingLine("Attic"))
+    }
+
+    // MARK: the gate
+
+    @Test fun theGatesAnswers() {
+        fun a(status: Int, body: Map<String, Any?>?, waiting: Boolean = false) = Board.classifySession(status, body, waiting)
+        assertEquals(Board.SessionAnswer.Admitted, a(200, null))
+        assertEquals(Board.SessionAnswer.Pending("4821"), a(403, mapOf("pending" to true, "code" to "4821")))
+        assertEquals(Board.SessionAnswer.Pending(null), a(403, mapOf("pending" to true)))
+        assertEquals(Board.SessionAnswer.Denied, a(403, mapOf("denied" to true)))
+        assertEquals(Board.SessionAnswer.Retry, a(400, null, waiting = true))
+        assertEquals(Board.SessionAnswer.Refused("that link expired"), a(400, mapOf("because" to "that link expired")))
+        assertEquals(Board.SessionAnswer.Refused("wrong key"), a(403, mapOf("because" to "wrong key")))
+        assertEquals(Board.SessionAnswer.Refused(null), a(502, null))
+        assertEquals(Board.SessionAnswer.Resign, a(409, mapOf("retry" to true)))
+        assertEquals(Board.SessionAnswer.Refused("no"), a(409, mapOf("because" to "no")))
+        assertEquals(Board.SessionAnswer.Busy, a(503, mapOf("retry" to true)))
+        assertEquals(Board.SessionAnswer.Held("too many waiting"), a(429, mapOf("because" to "too many waiting")))
+        assertEquals(Board.SessionAnswer.Held(null), a(403, mapOf("paused" to true)))
+        assertEquals(Board.SessionAnswer.Held("busy"), a(403, mapOf("because" to "busy", "keep" to true)))
+    }
+
+    @Test fun handoffAndNonce() {
+        assertEquals("t", Board.parseHandoffToken(mapOf("token" to "t")))
+        assertNull(Board.parseHandoffToken(mapOf("token" to "")))
+        assertTrue(Board.isStepUpRequired(mapOf("code" to "step_up_required")))
+        assertFalse(Board.isStepUpRequired(mapOf("code" to "other")))
+        assertEquals("n1", Board.parseNonce(mapOf("nonce" to "n1")))
+        assertNull(Board.parseNonce(mapOf("nonce" to "")))
+    }
+
+    @Test fun theSessionCookieIsTheGatesOwnLine() {
+        val line = "__Host-kosmos_tunnel_session=abc123; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000"
+        assertEquals(line, Board.sessionCookie(listOf("other=1; Path=/", line)))
+        assertNull("an ended session is not handed on", Board.sessionCookie(listOf("__Host-kosmos_tunnel_session=; HttpOnly; Secure; Max-Age=0")))
+        assertNull("a lookalike name", Board.sessionCookie(listOf("__Host-kosmos_tunnel_session_other=x; Path=/")))
+        assertNull(Board.sessionCookie(emptyList()))
+    }
+
+    private class SoftKey : SignIn.DeviceKey {
+        private val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        override val spki: ByteArray = pair.public.encoded
+        override fun sign(message: ByteArray): ByteArray {
+            val s = Signature.getInstance("SHA256withECDSA")
+            s.initSign(pair.private)
+            s.update(message)
+            return EcdsaSig.derToRaw(s.sign())
+        }
+    }
+
+    private fun verifies(spki: ByteArray, raw: ByteArray, text: String): Boolean {
+        val v = Signature.getInstance("SHA256withECDSA")
+        v.initVerify(KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(spki)))
+        v.update(text.toByteArray())
+        return v.verify(EcdsaSig.rawToDer(raw))
+    }
+
+    @Test fun theProofIsSignedOverTheGatesMessage() {
+        val k = SoftKey()
+        val p = Board.gateProof("studio.kosmosplus.com", "n1", "hand", k)!!
+        assertEquals("n1", p.nonce)
+        assertEquals(SignIn.base64url(k.spki), p.key)
+        val tokenHash = SignIn.base64url(MessageDigest.getInstance("SHA-256").digest("hand".toByteArray()))
+        val sig = SignIn.fromBase64url(p.sig)!!
+        assertTrue(verifies(k.spki, sig, "kosmos-gate-v2\nstudio.kosmosplus.com\nn1\n$tokenHash\n${k.id}"))
+        assertFalse("CONTROL: not over another computer's", verifies(k.spki, sig, "kosmos-gate-v2\nother.kosmosplus.com\nn1\n$tokenHash\n${k.id}"))
+        assertEquals(mapOf("token" to "hand", "nonce" to "n1", "key" to p.key, "sig" to p.sig), Board.sessionBody("hand", p))
+        assertEquals(mapOf("token" to "hand"), Board.sessionBody("hand", null))
+    }
+
+    // MARK: the runner, against scripted computers
+
+    private class World(var macs: Map<String, Any?>) {
+        val sessions = mutableMapOf<String, ArrayDeque<BoardReply>>()
+        val knocks = mutableMapOf<String, Int>()
+        val requests = mutableListOf<BoardRequest>()
+        var handoffStatus = 200
+        var handoffBody: Map<String, Any?> = mapOf("token" to "hand")
+        fun send(r: BoardRequest): BoardReply {
+            requests.add(r)
+            val h = r.url.removePrefix("https://").substringBefore('/')
+            return when {
+                r.url.endsWith("/v1/account/macs") -> BoardReply(200, macs)
+                r.url.endsWith("/v1/account/handoff") -> BoardReply(handoffStatus, handoffBody)
+                r.url.endsWith("/_kosmos/nonce") -> BoardReply(404, null)
+                r.url.endsWith("/_kosmos/session") -> {
+                    knocks[h] = (knocks[h] ?: 0) + 1
+                    val q = sessions[h] ?: return BoardReply(0, null)
+                    if (q.size > 1) q.removeFirst() else q.first()
+                }
+                else -> BoardReply(0, null)
+            }
+        }
+    }
+
+    private fun macsOf(vararg rows: Map<String, Any?>) = mapOf("macs" to rows.toList())
+
+    private fun list(w: World, cookies: MutableMap<String, String> = mutableMapOf(), remembered: String? = null) =
+        AllowList(net = { w.send(it) }, coordinator = coordinator, session = "kst1", key = { null }, remembered = remembered,
+            onLetIn = { url, c -> cookies[url] = c }, sleep = { yield() })
+
+    @Test fun asksEachInTurnAndHandsTheCookieOn() = runBlocking {
+        val w = World(macsOf(
+            mapOf("name" to "Studio", "address" to "studio.kosmosplus.com", "last_seen" to 300),
+            mapOf("name" to "Mini", "address" to "mini.kosmosplus.com", "last_seen" to 200),
+            mapOf("name" to "Attic", "address" to "attic.kosmosplus.com", "last_seen" to 50, "not_connected" to true),
+        ))
+        val ok = BoardReply(200, mapOf("ok" to true), listOf("__Host-kosmos_tunnel_session=s1; HttpOnly; Secure; Path=/"))
+        w.sessions["mini.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(403, mapOf("pending" to true, "code" to "QRRX")), ok))
+        w.sessions["studio.kosmosplus.com"] = ArrayDeque(listOf(ok))
+        val cookies = mutableMapOf<String, String>()
+        val l = list(w, cookies)
+        val codes = mutableListOf<String?>()
+        val watch = launch { l.state.collect { codes.add(it.code) } }
+        l.run()
+        watch.cancel()
+        assertEquals(listOf("Mini", "Studio", "Attic"), l.state.value.rows.map { it.name })
+        assertEquals(listOf(AllowState.ALLOWED, AllowState.ALLOWED, AllowState.OFFLINE), l.state.value.rows.map { it.state })
+        assertTrue("Mini's code was shown while it was asked", codes.contains("QRRX"))
+        assertNull("no code left once nobody is asked", l.state.value.code)
+        assertNull("the offline one is never knocked on", w.knocks["attic.kosmosplus.com"])
+        assertEquals(setOf("https://mini.kosmosplus.com/", "https://studio.kosmosplus.com/"), cookies.keys)
+        assertTrue(cookies.values.all { it.startsWith("__Host-kosmos_tunnel_session=s1") })
+        val handoffs = w.requests.filter { it.url.endsWith("/handoff") }
+        assertTrue("every Kosmos+ call carries the sign-in's session", handoffs.all { it.bearer == "kst1" })
+        assertTrue("the gate hears Android", w.requests.filter { it.url.endsWith("/_kosmos/session") }.all { it.userAgent!!.contains("Android") })
+    }
+
+    @Test fun skipMovesOnAndASaidNoIsKept() = runBlocking {
+        val w = World(macsOf(
+            mapOf("name" to "Mini", "address" to "mini.kosmosplus.com"),
+            mapOf("name" to "Studio", "address" to "studio.kosmosplus.com"),
+        ))
+        w.sessions["mini.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(403, mapOf("pending" to true, "code" to "QRRX"))))
+        w.sessions["studio.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(403, mapOf("denied" to true))))
+        val l = list(w)
+        val run = launch { l.run() }
+        while (l.state.value.asking != "mini.kosmosplus.com") yield()
+        l.skip("mini.kosmosplus.com")
+        run.join()
+        assertEquals(listOf(AllowState.SKIPPED, AllowState.SAID_NO), l.state.value.rows.map { it.state })
+    }
+
+    @Test fun aCloudComputerThatWantsAFreshSignInSaysSo() = runBlocking {
+        val w = World(macsOf(
+            mapOf("name" to "Cloud", "address" to "cloud.kosmosplus.com", "hosted" to true),
+            mapOf("name" to "Mini", "address" to "mini.kosmosplus.com"),
+        ))
+        w.sessions["cloud.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(403, mapOf("because" to "no key"))))
+        w.sessions["mini.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
+        val l = list(w)
+        l.run()
+        val by = l.state.value.rows.associate { it.name to it.state }
+        assertEquals("a refusal of a key-less phone on a cloud computer", AllowState.SIGN_IN_AGAIN, by["Cloud"])
+        assertEquals("the next is still asked", AllowState.ALLOWED, by["Mini"])
+    }
+
+    @Test fun aComputerThatNeverAnswersIsNotAnsweringAfterThreeMisses() = runBlocking {
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"), mapOf("name" to "B", "address" to "b.kosmosplus.com")))
+        w.sessions["b.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
+        val l = list(w)
+        l.run()
+        assertEquals(3, w.knocks["a.kosmosplus.com"])
+        assertEquals(listOf(AllowState.NOT_ANSWERING, AllowState.ALLOWED), l.state.value.rows.map { it.state })
+    }
+
+    @Test fun refusedHandoffsAreRenewedThenGiveUp() = runBlocking {
+        val w = World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"), mapOf("name" to "B", "address" to "b.kosmosplus.com")))
+        w.sessions["a.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(403, mapOf("because" to "expired"))))
+        w.sessions["b.kosmosplus.com"] = ArrayDeque(listOf(BoardReply(200, null)))
+        val l = list(w)
+        l.run()
+        assertEquals("the first and six fresh ones", 1 + AllowList.FRESH_HANDOFFS, w.knocks["a.kosmosplus.com"])
+        assertEquals(AllowState.NOT_ANSWERING, l.state.value.rows[0].state)
+    }
+
+    @Test fun oneComputerLeavesTheOneComputerScreen() = runBlocking {
+        val l = list(World(macsOf(mapOf("name" to "A", "address" to "a.kosmosplus.com"))))
+        l.run()
+        assertTrue(l.state.value.fewerThanTwo)
+        assertTrue(l.state.value.rows.isEmpty())
+    }
+
+    @Test fun aRefusedListSaysSo() = runBlocking {
+        val w = object {
+            fun send(r: BoardRequest) = BoardReply(401, null)
+        }
+        val l = AllowList(net = { w.send(it) }, coordinator = coordinator, session = "kst1", key = { null }, remembered = null,
+            onLetIn = { _, _ -> }, sleep = { yield() })
+        l.run()
+        assertTrue(l.state.value.refused)
+    }
+}
