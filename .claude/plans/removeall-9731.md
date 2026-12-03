@@ -18,6 +18,12 @@ account, and the page says so. Where either side lacks it, the confirm is exactl
 - web/index.html: the confirm shows the second button only when the list says so; words from `everywhere_asked` and
   `signed_out` (asked, not done; if Kosmos+ has not taken it, the tunnel retries the owed tell, kosmos#6634).
 
+## Who may ask (review 1)
+A Remove here takes access away on this computer only, so it stays open to local agents (#4794). Remove everywhere
+reaches every computer of the account, so the route takes it only from a person at a Kosmos screen (isViaScreen), never
+for this computer's own ids, and the requesting-browser check (#7285) runs for it on every computer, not only cloud
+machines: from a Mac it would otherwise take the browser off a cloud machine the same person reaches it by.
+
 ## Rejected
 - Falling back to a plain Remove when everywhere is not possible: the person asked for more than that.
 - A freshness window like `paused`: a stale snapshot would hide the button after a sleep.
