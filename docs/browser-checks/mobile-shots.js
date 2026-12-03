@@ -452,6 +452,8 @@ async function gemSwitch9809(page, stage) {
     const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     await page.route((u) => new URL(u).pathname === '/api/accounts', (route) => json(route, { accounts }));
     await page.route((u) => new URL(u).pathname === '/api/antigravity', (route) => json(route, { enabled: true, supported: true, installed: true }));
+    const asked = [];   // every Antigravity address the page asked, for a failed shot's message
+    page.on('request', (r) => { const u = new URL(r.url()); if (/antigravity/.test(u.pathname)) asked.push(r.method() + u.pathname.replace('/api/antigravity', '') ); });
     const ID = 'a1b2c3d4e5f60718';
     await page.route((u) => /^\/api\/antigravity\/signin(\/(switch|stop))?$/.test(new URL(u).pathname), (route) => json(route,
       route.request().method() === 'POST' ? { ok: true, id: ID, state: 'starting', switching: true } : { id: ID, state: 'signing-out', switching: true }));
@@ -469,10 +471,11 @@ async function gemSwitch9809(page, stage) {
       await page.waitForFunction(() => /^Signing Antigravity out/.test((document.getElementById('acct-gemini-sub-code') || {}).textContent || ''), null, { timeout: 12000 });
     } catch (e) {
       // Say what the page showed instead, so a failed shot names its cause.
-      const saw = await page.evaluate(() => { const t = (id) => { const el = document.getElementById(id); return el ? (el.hidden ? '(hidden) ' : '') + (el.textContent || '').trim().slice(0, 120) : '(none)'; };
+      const saw = await page.evaluate(() => { const t = (id) => { const el = document.getElementById(id); return el ? (el.hidden ? '(hidden) ' : '') + (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 140) : '(none)'; };
         const b = document.querySelector('#set-accounts [data-agy-row] [data-agy-switch]');
-        return 'modal ' + t('acct-add-modal').slice(0, 40) + ' | step ' + t('acct-gemini-sub-code') + ' | button ' + (b ? b.textContent : '(gone)'); });
-      throw new Error('the signing-out step did not show: ' + saw);
+        return 'step ' + t('acct-gemini-sub-step') + ' / says ' + t('acct-gemini-sub-code') + ' / pick ' + t('acct-gemini-pick').slice(0, 60) + ' / button ' + (b ? b.textContent : '(gone)')
+          + ' / offered ' + (typeof AGY_OFFERED === 'undefined' ? '?' : AGY_OFFERED) + ' installed ' + (typeof AGY_INSTALLED === 'undefined' ? '?' : AGY_INSTALLED); });
+      throw new Error('the signing-out step did not show: ' + saw + ' / asked ' + asked.join(' '));
     }
 }
 const at = async (page, qs) => {
