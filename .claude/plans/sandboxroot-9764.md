@@ -48,6 +48,17 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
 - N1: the test comment now says no production caller passes dataRoot. N2 (two environments, latent, no caller
   passes s.env) and N4 (a briefly unreadable file stops the agent, as the pointer read already does) NOT CHANGED.
 
+## Review 3 (sonnet): 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 4 NITs
+- W1 FIXED: the shim's Windows-only path rule ran in no test (a Mac short-circuits it). Now one exported
+  win32anchor.WIN_FULL_PATH, emitted into BOOT_JS and used by lineDataRoot; a test checks the shim emits it and
+  runs it on drive, share, drive-less and drive-relative paths.
+- W2 FIXED: a roots file reading `null` (or empty) ran the agent on the real store; a file that exists now must
+  parse to an object, or the agent stops.
+- W3 FIXED: a missing profile counts only when the profiles folder itself is there.
+- NITs: the "production never sets it" comment corrected; a name that could build its own path is not judged
+  (row kept). NOT CHANGED: the shim-then-roots write order (milliseconds, no task registered yet in a sandbox);
+  the hourly timer wiring stays untested (boardExists is).
+
 ## Rejected
 - Refusing to register a task from a sandbox: it keeps the real root safe but leaves Windows create untestable
   from source, which is what blocks #9743's board arm.

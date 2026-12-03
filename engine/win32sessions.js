@@ -217,7 +217,8 @@ const PRUNE_GRACE_MS = 60 * 60 * 1000;
 
 /**
  * kosmos#9764: the board's "does this agent exist" for pruneMissing. An agent is GONE only when it is removed, or
- * when it has no profile (ENOENT) and no folder of its own under the workers root (ENOENT), with that root visible.
+ * when it has no profile (ENOENT, with the profiles folder there) and no folder of its own under the workers root
+ * (ENOENT, with that root there).
  * A profile is enough to exist, so a connected agent, whose folder is recorded in its profile and may sit on a share,
  * is never stat'ed here (#7232: a share whose server is down is not touched by asking). Any other answer (an
  * unreadable profile, an unseen root, a refused read) throws, which pruneMissing reads as "keep". Injectable.
@@ -232,8 +233,14 @@ function existsForPrune(deps) {
     }
   };
   return (name) => {
+    // A name that could build a path of its own is not judged (review 3): its row is kept.
+    if (typeof name !== 'string' || !name || name === '.' || name === '..' || /[\\/\u0000]/.test(name)) throw new Error('not a name we can judge');
     if (typeof d.isRemoved === 'function' && d.isRemoved(name)) return false;
     if (!missing(d.profileAt(name))) return true;
+    // A missing profile means something only when the profiles folder itself is there (review 3: a store moved or
+    // offline would otherwise read every agent as having none).
+    const profiles = stat(d.profilesDir());
+    if (!profiles || !profiles.isDirectory()) throw new Error('the profiles folder is not a folder');
     const root = stat(d.root());   // throws when the root itself cannot be seen: keep
     if (!root || !root.isDirectory()) throw new Error('the workers folder is not a folder');
     return !missing(d.defaultDirFor(name));
@@ -245,6 +252,7 @@ function boardExists() {
   const pathMod = require('node:path');
   return existsForPrune({
     profileAt: (name) => store.profilePath(name),
+    profilesDir: () => store.PROFILES,
     root: () => require('./create').workersDir(),
     // The DEFAULT folder, never workerDir: that would stat a recorded folder elsewhere, and fall back here when it
     // could not, reading a share's hiccup as "gone" (review 2).
