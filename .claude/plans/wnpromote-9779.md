@@ -34,7 +34,10 @@ Y"), on the Mac and on Windows, in every build this reads; that rule is older th
 Windows build whose "also" was edited on a release branch is read at that branch's commit, as today; if that commit
 was never pushed it is 'unknown' and still refuses.
 
-## Known, accepted (review 3 NITs)
+## Known, accepted (review 3 NITs, review 6)
+- A file naming the served version that today's rules reject ('rejected') now stops `build` until a person records
+  it, where the old code marked it. Rare (a rule change between that cut and the next build) and the safe direction:
+  marking it would guess whether a window showed. Each message names the way forward for each answer.
 - Under the opt-out, a file naming V whose highlights are all Windows-only shows no Mac window but reads 'something',
   so prod-check stops (3): the safe direction.
 - A Windows version republished from a second build overwrites its manifest; the sync reads only the current one.

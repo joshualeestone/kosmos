@@ -1106,7 +1106,7 @@ else
   # deployed, and the next cut stops on it before it claims the machine. Said here, where the promoter can act on it.
   # Not on a rollback (--allow-older): prod then serves older than the pool records, which prod-check passes, and a build
   # has nothing to record.
-  [ "$ALLOW_OLDER" = 1 ] || echo "promote-channel: NEXT, once the deploy serves $V: node tools/whats-new-pool.js build <the next cut's version> on a branch, merged to main. It records $V's highlights as shown; until it merges, the next cut stops at its What's New check (kosmos#7349). If web/whats-new.json at $V's commit is missing or for another version (so the app showed no window), and $V is the very next version after the pool's lastProd, the next cut lets it through and its build records it (kosmos#9779)."
+  [ "$ALLOW_OLDER" = 1 ] || echo "promote-channel: NEXT, once the deploy serves $V: node tools/whats-new-pool.js build <the next cut's version> on a branch, merged to main. It records $V's highlights as shown; until it merges, the next cut stops at its What's New check (kosmos#7349). If web/whats-new.json at $V's commit is missing, or for another version with no "also" naming $V (so the app showed no window), and $V is the very next version after the pool's lastProd, the next cut lets it through and its build records it (kosmos#9779)."
 fi
 echo "   -> $(cat "$SITE/dist/$PROD_NAME")"
 # kosmos#7942: the Linux check runs' outcome, last, so a skip is the last thing on the screen as well as the first.

@@ -203,3 +203,30 @@ test('kosmos#9779 review 3: through the syncs, a file naming the version that to
     assert.equal(check(pf, p, dir).code, 3);
   } finally { cleanup(dir, p.dir, pf.dir); }
 });
+
+test('kosmos#9779 review 6: a sync two versions past, onto a release that showed nothing, records it and says an in-between one is by hand', () => {
+  const h = history();
+  const p = prod({ commit: h.none });
+  const pf = poolFile();
+  try {
+    const pool = tool.readPool(pf.file);
+    pool.lastProd = '0.8.40';
+    fs.writeFileSync(pf.file, JSON.stringify(pool));
+    const r = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
+    assert.equal(r.ok, true, r.because);
+    assert.equal(tool.readPool(pf.file).lastProd, '0.8.42');
+    assert.equal(tool.readPool(pf.file).items.find((i) => i.title === 'P').status, 'pending', 'nothing marked');
+    assert.match(r.note, /If a version between 0\.8\.40 and 0\.8\.42 also reached prod and showed a What's New, .*by hand \(one that showed none needs nothing\)/);
+  } finally { cleanup(h.dir, p.dir, pf.dir); }
+});
+
+test('kosmos#9779 review 6: the Mac one past the pool with a manifest that cannot be read stops (3), never passes', () => {
+  const h = history();
+  const p = prod({ commit: h.none });
+  const pf = poolFile();
+  try {
+    fs.rmSync(path.join(p.dir, 'kosmos-0.8.42-arm64.manifest.json'));
+    assert.equal(check(pf, p, h.dir).code, 3);
+  } finally { cleanup(h.dir, p.dir, pf.dir); }
+});
+
