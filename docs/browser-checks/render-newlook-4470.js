@@ -757,7 +757,7 @@ const AGENTS_LOOK = `(() => {
     const NEW = { light: '#ffffff', dark: '#000000' };
     for (const [theme, width] of [['light', 1280], ['dark', 1280], ['light', 390]]) {
       const tag = `[${theme} ${width}]`;
-      const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, ...(width <= 640 ? { hasTouch: true } : {}) });
       const page = await ctx.newPage();
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
