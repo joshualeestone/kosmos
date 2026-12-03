@@ -104,4 +104,26 @@ test('CONTROL: an agent that exists and has no start-up file is still "was not s
   assert.match(j.because, /was not started by Kosmos, so we cannot start it again/);
 });
 
+test('review 1: a removed agent named with capitals is not "no agent": the lookup names it, and the restart says it was removed', async () => {
+  const removal = require('./engine/remove');
+  const before = fs.existsSync(removal.REMOVED_FILE) ? fs.readFileSync(removal.REMOVED_FILE) : null;
+  fs.writeFileSync(removal.REMOVED_FILE, JSON.stringify([{ name: 'gone9818', removedAt: new Date().toISOString() }]));
+  try {
+    assert.deepEqual(removal.removedNames(), { ok: true, names: ['gone9818'] }, 'fixture: the removed list reads');
+    const r = await look('Gone9818');
+    assert.equal(r.json.ok, true, r.text);
+    assert.equal(r.json.name, 'gone9818');
+    const res = await fetch(`${base}/api/agent/gone9818/restart`, { method: 'POST', headers: { 'x-kosmos-board-token': BOARD, 'content-type': 'application/json' }, body: '{}' });
+    assert.match((await res.json()).because, /gone9818 was removed, so it is not restarted; put it back from the board first/);
+  } finally { if (before === null) fs.rmSync(removal.REMOVED_FILE, { force: true }); else fs.writeFileSync(removal.REMOVED_FILE, before); }
+  assert.equal((await look('Gone9818')).json.found, false, 'CONTROL: with the removed list gone, nothing answers');
+});
+
+test('review 1: remove.resolve says when the name is an agent\'s own, even with no card (a hidden agent)', () => {
+  const removal = require('./engine/remove');
+  fs.mkdirSync(create.workerDir('hidden9818'), { recursive: true });
+  assert.equal(removal.resolve('hidden9818', process.platform, []).exact, true);
+  assert.notEqual(removal.resolve('nothere9818', process.platform, []).exact, true, 'CONTROL: no folder, not exact');
+});
+
 test.after(() => { try { board && board.restore(); } catch { /* best effort */ } try { server.close(); } catch { /* best effort */ } });

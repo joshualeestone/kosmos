@@ -3667,8 +3667,9 @@ async function agentRestart(ctx, args) {
      A board older than this answers no "ok" at all: the name goes on as typed, as it always did (the Mac does the same). */
   const rv = await ctx.call('GET', '/api/agent/' + encodeURIComponent(name) + '/restart?resolve=1', undefined, { timeoutMs: 30000, person: true });
   const rj = (rv && rv.reached && rv.json) || {};
-  if (rj.ok === true && typeof rj.name === 'string' && rj.name) name = rj.name;
-  else if (rj.ok === false && typeof rj.because === 'string') { ctx.err('Nothing was restarted: ' + clause(rj.because) + '.' + (rj.readFailed ? ' Try again in a moment.' : '')); return 1; }
+  const flat = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ');   // review 1: as agent model prints the board's words
+  if (rj.ok === true && typeof rj.name === 'string' && rj.name) name = flat(rj.name).trim() || name;
+  else if (rj.ok === false && typeof rj.because === 'string') { ctx.err('Nothing was restarted: ' + clause(flat(rj.because)) + '.' + (rj.readFailed ? ' Try again in a moment.' : '')); return 1; }
   if (await refuseIfSelf(ctx, name, 'restarted', name + ' is you, and restarting yourself ends this session before you see the answer. Use "Write a handoff, then restart" on your page instead.')) return 2;
   ctx.out('Restarting ' + name + ' stops what it is doing now, if it is running, and starts it with its current settings, skills and hooks.');
   if (!yes) {
