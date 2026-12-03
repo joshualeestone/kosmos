@@ -54,7 +54,7 @@ test('#9794 the pool file records its source and years, and holds 500 female and
   assert.equal(POOL.male[0], 'Liam');
 });
 
-test('#9794 the page carries exactly the lists in engine/names-us.json', () => {
+test('#9794 the page carries exactly the lists in tools/names-us.json', () => {
   const { NAME_POOL_US } = pageScope();
   assert.deepEqual([...NAME_POOL_US.female], POOL.female, 'rebuilt the file? copy the female list into NAME_POOL_US too');
   assert.deepEqual([...NAME_POOL_US.male], POOL.male, 'rebuilt the file? copy the male list into NAME_POOL_US too');
@@ -109,6 +109,16 @@ test('#9794 Another suggests from the row\'s own half of the pool, never a board
   }
   // Control: the halves really differ here, so the loop above could fail.
   assert.ok(!men.has('Emma') && !women.has('Liam'));
+});
+
+test('#9794 every presentation the published catalogue uses picks a half of the pool, never the fallback', () => {
+  const { namePoolFor } = pageScope();
+  const cat = JSON.parse(fs.readFileSync(nodePath.join(__dirname, 'test-support', 'catalogue-published', 'catalogue.json'), 'utf8'));
+  const seen = new Set();
+  for (const t of cat.teams) for (const m of t.members) if (m.avatar && typeof m.avatar.presentation === 'string') seen.add(m.avatar.presentation);
+  assert.ok(seen.size >= 3, `the catalogue copy names presentations (${[...seen]})`);
+  const either = namePoolFor(null).length;
+  for (const p of seen) assert.ok(namePoolFor(p).length < either, `${p} picks a half of the pool, not the either-list fallback`);
 });
 
 test('#9794 the old hand-picked list is gone from the page', () => {
