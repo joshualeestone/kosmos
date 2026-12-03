@@ -266,7 +266,8 @@ test('review 2: a number waiting for the window does not go while an event count
 test('review 2: a number a guard dropped is counted again once the event has settled', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const asks = [];
-  pn.setBadgeSource((at) => { asks.push(at); return Promise.resolve(asks.length === 1 ? null : 3); });
+  // The event's count gives 4 (review 4: not null, which retries by itself and would pass this arm with no settle recount).
+  pn.setBadgeSource((at) => { asks.push(at); return Promise.resolve(asks.length === 1 ? 4 : 3); });
   now += 60 * 1000;
   pn.happened(event(13));
   await settle();
@@ -408,4 +409,69 @@ test('review 3: an event whose count came back empty is counted again once it ha
   await settle(); await settle();
   assert.equal(asks, 2, 'an event with no number was not counted again');
   assert.deepEqual(sent.map((s) => [s.route, s.body.badge]), [['/v1/mac/notify', undefined], ['/v1/mac/badge', 3]]);
+});
+
+// ---- review 4 ----
+
+test('review 4: two sends failing in turn leave the number unknown, so the phones\' real number is sent again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  pn.setBadgeSource(() => Promise.resolve(null));   // the retries count nothing; the arm drives the numbers
+  const dones = [];
+  pn.setSender((url, headers, body, done) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); dones.push(done); });
+  try {
+    now += 60 * 1000;
+    pn.badgeNow(3);   // phones had something else; 3 goes
+    now += pn.BADGE_EVERY_MS;
+    pn.badgeNow(4);   // 4 goes
+    dones[0](false); dones[1](false);   // both failed, answered in send order
+    now += pn.BADGE_EVERY_MS;
+    pn.badgeNow(3);   // the count is back at 3: the phones never got it, so it must go
+    assert.deepEqual(sent.map((s) => s.body.badge), [3, 4, 3], 'a number the phones never got counted as had');
+  } finally { pn.setSender((url, headers, body) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); }); }
+});
+
+test('review 4: a build that saw a newer number while an event counted is counted again (CONTROL: the same number is not)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const [later, want] of [[5, 2], [4, 1]]) {
+    pn.resetBadgeForTests(); sent = [];
+    let asks = 0;
+    let answer;
+    pn.setBadgeSource(() => { asks += 1; return asks === 1 ? new Promise((r) => { answer = r; }) : Promise.resolve(later); });
+    now += 60 * 1000;
+    pn.happened(event(18));
+    pn.badgeNow(later, now + 1);   // a poll begun after the event finished first
+    answer(4);   // the event's own count, begun earlier
+    await settle(); await settle();
+    now += pn.BADGE_SETTLE_MS + 10;
+    t.mock.timers.tick(pn.BADGE_SETTLE_MS + 10);
+    await settle(); await settle();
+    assert.equal(asks, want, later === 4 ? 'CONTROL: the same number was counted again' : 'the newer number was lost');
+  }
+});
+
+test('review 4: an event whose project was muted while it counted is not sent', async () => {
+  let level = 'all';
+  pn.setProjectLevel(() => level);
+  let answer;
+  pn.setBadgeSource(() => new Promise((r) => { answer = r; }));
+  try {
+    let heard = null;
+    pn.happened({ ...event(19), projectId: 'p9773', onResult: (ok) => { heard = ok; } });
+    level = 'muted';
+    answer(2);
+    await settle(); await settle();
+    assert.equal(sent.length, 0, 'a push went for a project muted meanwhile');
+    assert.equal(heard, true);
+  } finally { pn.setProjectLevel(null); }
+});
+
+test('review 4: a delayed push keeps the time of its event, not of its send', async () => {
+  let answer;
+  pn.setBadgeSource(() => new Promise((r) => { answer = r; }));
+  pn.happened(event(20));
+  const before = Date.now();
+  await new Promise((r) => setTimeout(r, 30));
+  answer(1);
+  await settle(); await settle();
+  assert.ok(Date.parse(sent[0].body.at) <= before, 'the push carries its send time: ' + sent[0].body.at);
 });

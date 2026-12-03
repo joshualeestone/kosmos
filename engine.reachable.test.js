@@ -21,6 +21,7 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  resetBadgeForTests: 'test seam (kosmos#9773): engine/phonenotify.js keeps the icon number the phones were last sent, its timers and its retries in memory; engine.phonenotify-badge-9773.test.js clears them so each case starts clean. Production never clears them; a board restart does.',
   setPersonEnvRegistryReadForTests: 'test seam (kosmos#9444): engine/childenv.bgread-9444.test.js stands a fake with a chosen delay in for the PowerShell registry read, to show a read slower than the wait still fills the cache, on every platform',
   setPersonEnvReadTimeoutForTests: 'test seam (kosmos#9440): engine/childenv.win32-8369.test.js gives the real Windows registry read 30 s instead of the 8 s a person open waits, because a cold PowerShell on a loaded CI runner once took past 8 s',
   lastPersonEnvReadForTests: 'test seam (kosmos#9440): engine/childenv.win32-8369.test.js names how the last registry read went (ok, how long, why it failed) in its failure message',
