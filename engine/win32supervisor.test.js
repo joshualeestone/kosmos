@@ -1473,6 +1473,7 @@ test('#570 7c-2 THE TASK SUPERVISES THE STREAMING AGENT -- the detached one cann
   const exits = [];
   let hostChecks = 0;
   const browserAsks = [];
+  const procListeners = [];
   const handle = sup.main(['entry', cwd, '-', '-', 'claude'], {
     watchHost: (opts) => { const w = { opts, stopped: false, stop() { this.stopped = true; } }; watches.push(w); return w; },
     exitLater: (ms) => exits.push(ms),
@@ -1480,6 +1481,7 @@ test('#570 7c-2 THE TASK SUPERVISES THE STREAMING AGENT -- the detached one cann
     agentBrowserModule: { launchConfig: (o) => { browserAsks.push(o); return 'browser-config.json'; } },   // kosmos#8928: main()'s own default, faked one level down
     agentPermission: () => 'perm.json',   // #5406
     presence: () => ({ stop() {} }),   // kosmos#8415: no real presence pipe from this test
+    onProcess: (ev, fn) => procListeners.push([ev, fn]),   // kosmos#9737 item 13: never on this test runner's own process
   });
   /* 🛑 CLEANUP RUNS HOWEVER THE ASSERTIONS GO. main() opens the agent's pipe
      server, and a failed assertion that skipped handle.stop() left it listening,

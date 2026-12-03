@@ -25,7 +25,8 @@ function board(readings, opts) {
   const calls = { log: [], start: [], startAt: [], notify: [], task: [], taskAt: [], notifyAt: [], disruption: [] };
   let i = 0; let clock = T0;
   const deps = {
-    read: async (pids) => {
+    read: async (pids, written) => {
+      if (o.written && written instanceof Map) for (const [n, at] of Object.entries(o.written)) written.set(n, at);   // kosmos#9737
       let r = readings[Math.min(i, readings.length - 1)]; i += 1;
       if (r === 'throw') throw new Error('no read');
       if (Array.isArray(r)) { for (const [n, pid] of Object.entries(r[1])) pids.set(n, pid); r = r[0]; }   // [reading, { name: pid }]
@@ -37,6 +38,7 @@ function board(readings, opts) {
     log: (l) => { calls.log.push(l); },
     notify: (n, id) => { calls.notify.push([n, id]); calls.notifyAt.push(clock); if (o.notify) return o.notify(n, id); return o.told === undefined ? true : o.told; },
     now: () => clock,
+    bootMs: o.bootMs,
   };
   const t = sn.tracker(); const b = sn.budget();
   const run = async (n) => {
@@ -150,7 +152,7 @@ test('#9705: a task we could not read: say we could not tell, start nothing', as
   assert.deepStrictEqual(await t.run(3), [{ name: 'a', act: 'unknown' }]);
 });
 
-test('#9705: a start that fails is logged with its reason and still counted', async () => {
+test('#9705: a start that fails is logged with its reason and not counted toward "keeps stopping"', async () => {
   const f = board([m({ a: true }), m({ a: false }), m({ a: false })], { start: () => ({ ok: false, because: 'access denied' }) });
   assert.deepStrictEqual(await f.run(3), [{ name: 'a', act: 'start-failed' }]);
   assert.match(f.calls.log[0], /tried to start it again and could not: access denied; will try again at the next look$/);
@@ -164,7 +166,7 @@ test('#9705: a start that brings nothing back is said and told once, after the c
   assert.deepStrictEqual(out.map((x) => x.act), ['started', 'not-back']);
   assert.strictEqual(f.calls.notify.length, 1);
   assert.match(f.calls.notify[0][1], /^stopnoticeback:a:/);   // one lower-case word before the colon: phonenotify's idKind
-  assert.match(f.calls.log[1], /^agent-stopped: a was started again and has not come back after 90 s; told the person$/);
+  assert.match(f.calls.log[1], /^agent-stopped: a was started again and has not come back after 90 s; sent the phone notice$/);
   // and one that comes back in time is not
   const g = board([m({ a: true }), down, down, down, m({ a: true })].concat(Array(8).fill(m({ a: true }))));
   assert.deepStrictEqual((await g.run(13)).map((x) => x.act), ['started']);
@@ -180,10 +182,10 @@ test('#9705: the fourth stop inside the window is not started again; the person 
   assert.deepStrictEqual(f.calls.start, ['a', 'a', 'a']);
   assert.strictEqual(f.calls.notify.length, 1);
   assert.match(f.calls.notify[0][1], new RegExp('^stopnotice:a:' + (T0 + 30 * 1000) + ':\\d+$'));   // one id per capped stop
-  assert.match(f.calls.log[3], /not starting it again: it was started again 3 times in the last 30 min and keeps stopping; told the person$/);
+  assert.match(f.calls.log[3], /not starting it again: it was started again 3 times in the last 30 min and keeps stopping; sent the phone notice$/);
 });
 
-test('#9705: when the phone could not be told, the line says so rather than "told the person"', async () => {
+test('#9705: when the phone could not be told, the line says so rather than "sent the phone notice"', async () => {
   const cycle = [m({ a: true }), m({ a: false }), m({ a: false })];
   const f = board([].concat(cycle, cycle, cycle, cycle), { told: false });
   for (let k = 0; k < 4; k += 1) await f.run(3);
@@ -253,18 +255,19 @@ test('#9705: presenceByName({ detail }) throws on a folder it cannot list, and r
   } finally { fs.rmSync(dir, { force: true }); }
 });
 
-test('#9705: the board wires the tick on Windows only, async, from the detailed presence read', () => {
+test('#9705: the board wires the tick on Windows only, from stopnotice.boardDeps (kosmos#9737: the deps run in stopfollow-9737.test.js)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const at = src.indexOf("const stopnotice = require('./engine/stopnotice');");
   assert.ok(at > 0, 'server.js does not load engine/stopnotice');
   const guard = "if (process.platform === 'win32') {\n        const stopnotice = require('./engine/stopnotice');";
   assert.ok(src.includes(guard), 'the stop notice is not the first thing inside a Windows-only block');
   const block = src.slice(at, src.indexOf('resolve(server);', at));
-  assert.match(block, /read: \(pids\) => require\('\.\/engine\/win32presence'\)\.presenceByName\(\{ detail: true, pids \}\)/);
+  assert.match(block, /const stopDeps = stopnotice\.boardDeps\(\{/);
+  assert.match(block, /presence: require\('\.\/engine\/win32presence'\)/);
+  assert.match(block, /job: require\('\.\/engine\/win32job'\)/);
+  assert.match(block, /tickMs: STOP_NOTICE_TICK_MS,/);
+  assert.match(block, /bootMs,/);
   assert.match(block, /\}, STOP_NOTICE_TICK_MS\);/);
-  assert.match(block, /disruption: \(name\) => require\('\.\/engine\/disruption'\)\.active\(name\)/);
-  assert.match(block, /task: \(name\) => require\('\.\/engine\/win32job'\)\.taskEnabledAsync\(name\)/);
-  assert.match(block, /start: \(name\) => require\('\.\/engine\/win32job'\)\.startAsync\(name\)/);
   assert.match(block, /if \(stopTickRunning\) return;/);
   assert.match(block, /stopnotice\.tick\(stopDeps, stopTracker, stopBudget\)/);
   assert.match(block, /stopTick\.unref\(\)/);
@@ -332,7 +335,7 @@ test('#9705: a task that can never be read is tried with growing waits, then sai
   assert.match(f.calls.log[3], /; will try again in 5 min$/);
   // and it really waits: judged at 30 s, 45 s (next look), then 60, 120 and 300 s after each try
   assert.deepStrictEqual(f.calls.taskAt.map((t) => (t - T0) / 1000), [30, 45, 105, 225, 525]);
-  assert.match(f.calls.log[4], /; gave up after 5 tries \(5 times its task could not be read\); told the person$/);
+  assert.match(f.calls.log[4], /; gave up after 5 tries \(5 times its task could not be read\); sent the phone notice$/);
   assert.strictEqual(f.calls.notify.length, 1);
   assert.strictEqual(f.calls.notify[0][1], 'stopnoticegaveup:a:' + (T0 + 15 * 1000));
   assert.deepStrictEqual(f.calls.start, []);
@@ -345,7 +348,7 @@ test('#9705: a start that keeps failing is tried with growing waits, never repor
   assert.deepStrictEqual(acts, ['start-failed', 'start-failed', 'start-failed', 'start-failed', 'start-gave-up']);
   assert.strictEqual(f.calls.start.length, 5);
   assert.strictEqual(f.calls.notify.length, 1);
-  assert.match(f.calls.log[4], /; gave up after 5 tries \(5 starts failed\); told the person$/);
+  assert.match(f.calls.log[4], /; gave up after 5 tries \(5 starts failed\); sent the phone notice$/);
   assert.ok(!f.calls.log.some((l) => /keeps stopping/.test(l)), 'a start that never went in was reported as "keeps stopping"');
 });
 
@@ -404,7 +407,7 @@ test('#9705: a change on file at every look is looked at RECHECKS times, then th
   const f = board([m({ a: true })].concat(Array(80).fill(down)), { disruption: dis });
   const out = await f.run(81);
   assert.deepStrictEqual(out.map((x) => x.act), Array(sn.RECHECKS).fill('deliberate').concat('changes-gave-up'));
-  assert.match(f.calls.log[sn.RECHECKS], /; it is still down after 4 looks with a Kosmos change on file each time; not started; told the person$/);
+  assert.match(f.calls.log[sn.RECHECKS], /; it is still down after 4 looks with a Kosmos change on file each time; not started; sent the phone notice$/);
   assert.ok(!f.calls.log.some((l) => /nothing to do/.test(l)));
   assert.strictEqual(f.calls.notify.length, 1);
   assert.match(f.calls.notify[0][1], /^stopnoticechanges:a:/);
@@ -426,7 +429,7 @@ test('#9705: a presence that cannot be decided for 5 min is said once, and nothi
   const out = await f.run(46);
   assert.deepStrictEqual(out, [{ name: 'a', act: 'undecided' }]);
   assert.strictEqual(f.calls.log.length, 1);
-  assert.match(f.calls.log[0], /^agent-stopped: a could not be read for 20 readings in a row \(about 5 min\) \(its record is unreadable, or its process is alive with no pipe\); not started; told the person$/);
+  assert.match(f.calls.log[0], /^agent-stopped: a could not be read for 20 readings in a row \(about 5 min\) \(its record is unreadable, or its process is alive with no pipe\); not started; sent the phone notice$/);
   assert.strictEqual(f.calls.notify.length, 1);
   assert.match(f.calls.notify[0][1], /^stopnoticeundecided:a:/);
   // it happened at the 20th undecided reading
@@ -479,8 +482,9 @@ test('#9705: a board that comes up mid-change, first reading UNDECIDED, then the
 });
 
 test('#9705: a supervisor first seen at the very moment the change began is not after it: deliberate', async () => {
-  // gone at T0, change begins at T0+15 exactly when supervisor 200 is first read up, then it stops
-  const dis = () => ({ cause: 'restart', startedAt: new Date(T0 + 15 * 1000).toISOString(), ageMs: 0 });
+  /* gone at T0, supervisor 200 first read up at T0+15, then it stops. Since round 7 its arrival is dated at the last down
+     reading (T0), so the change begins at T0 exactly: pidSince === began, the boundary (kosmos#9737 item 10). */
+  const dis = () => ({ cause: 'restart', startedAt: new Date(T0).toISOString(), ageMs: 0 });
   const neu = [m({ a: true }), { a: 200 }]; const down = m({ a: false });
   const f = board([m({ a: false }), neu, neu, down, down], { disruption: dis });
   const out = await f.run(5);
@@ -620,7 +624,3 @@ test('#9705: a stop notice keeps its own phone window: it and the agent\'s own n
   assert.ok(!('stopped' in pn.payload('n', { kind: 'needs_you', stopped: true, id: 'x', agent: 'a', session: 'a' })));
 });
 
-test('#9705: the server sends stop notices with the board-side `stopped` flag', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.match(src, /phonenotify\.happened\(\{ kind: 'needs_you', stopped: true, id, agent: name, session: name, project: null \}\)/);
-});

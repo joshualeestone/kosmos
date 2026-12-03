@@ -178,6 +178,9 @@ function presenceByName(opts) {
   for (const f of files) {
     if (!f.endsWith(PRESENCE_EXT)) continue;
     const name = f.slice(0, -PRESENCE_EXT.length);
+    /* kosmos#9737 item 8: when the record was written, for a board that starts after its supervisor died (only asked
+       for by the stop notice; a stat that fails leaves the name out, so it is never judged by a guess). */
+    if (o.written instanceof Map) { try { o.written.set(name, fs.statSync(path.join(stateDir(), f)).mtimeMs); } catch { /* unknown */ } }
     const rec = readPresence(name);
     if (!rec) { if (detail) out.set(name, null); continue; }
     let up = false;
