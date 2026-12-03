@@ -571,4 +571,13 @@ class BoardAllowTest {
         assertEquals("only Studio was knocked on", listOf("https://studio.kosmosplus.com/_kosmos/session"), sessionsTo.toList())
         assertEquals(listOf(AllowState.SKIPPED, AllowState.ALLOWED), l.state.value.rows.map { it.state })
     }
+
+    @Test fun whatAResumeAsksAgain() {
+        fun list(vararg states: AllowState) = AllowList(net = { BoardReply(0, null) }, coordinator = coordinator, session = "s", key = { null },
+            remembered = null, onLetIn = { _, _ -> }, start = states.mapIndexed { i, st -> Board.AllowRow("C$i", "c$i.kosmosplus.com", st) })
+        assertFalse("allowed, said no and skipped are kept", list(AllowState.ALLOWED, AllowState.SAID_NO, AllowState.SKIPPED).worthResuming())
+        assertTrue("a computer left not answering", list(AllowState.ALLOWED, AllowState.NOT_ANSWERING).worthResuming())
+        assertTrue("one never asked", list(AllowState.ALLOWED, AllowState.WAITING).worthResuming())
+        assertTrue("one offline", list(AllowState.SAID_NO, AllowState.OFFLINE).worthResuming())
+    }
 }

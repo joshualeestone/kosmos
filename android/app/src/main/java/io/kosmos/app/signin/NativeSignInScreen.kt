@@ -455,7 +455,7 @@ fun NativeSignInScreen(
         if (allowFinished) return@LaunchedEffect
         // Read before the run's own rows start overwriting the saved answers.
         val keep = NativeSignIn.restoreAllowAnswers(allowAnswers).second
-        launch { list.state.collect { st -> if (st.rows.isNotEmpty()) allowAnswers = NativeSignIn.saveAllowAnswers(st.rows) } }
+        launch { list.state.collect { st -> if (st.rows.isNotEmpty() && !list.retired) allowAnswers = NativeSignIn.saveAllowAnswers(st.rows) } }
         try {
             withContext(Dispatchers.IO) { list.run(keep) }
             if (list.state.value.rows.isNotEmpty() && Board.allowDone(list.state.value.rows)) allowFinished = true
@@ -464,6 +464,31 @@ fun NativeSignInScreen(
         } catch (_: Exception) {
             // The list failing is never the sign-in failing: the one-computer screen and its Continue stay.
         }
+    }
+    // The app back from the background (a locked phone, another app): the calls made while it was away failed, so a list
+    // with rows left not answering is asked again, keeping every answer it had (the iPhone's resumeAllowing).
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    val listNow by rememberUpdatedState(allowList)
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        var away = false
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> away = true
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    val list = listNow
+                    if (away && list != null && list.worthResuming()) {
+                        list.retired = true
+                        allowAnswers = NativeSignIn.saveAllowAnswers(list.state.value.rows)
+                        allowFinished = false
+                        askRound++
+                    }
+                    away = false
+                }
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(watch)
+        onDispose { lifecycle.removeObserver(watch) }
     }
     val listState = allowList?.state?.collectAsState()?.value
     val listing = listState != null && listState.rows.isNotEmpty()
@@ -659,6 +684,7 @@ fun NativeSignInScreen(
                                     // Ask again keeps only the allowed and the sign-in-again rows; the rest ask afresh.
                                     // One read of the rows for both, so a late allow is never saved as anything else.
                                     val now = allowList!!.state.value.rows
+                                    allowList.retired = true
                                     allowAnswers = NativeSignIn.saveAllowAnswers(now, keepOnly = allowList.againKeeps(now).keys)
                                     allowFinished = false
                                     askRound++

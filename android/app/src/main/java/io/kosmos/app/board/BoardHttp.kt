@@ -85,6 +85,10 @@ class UrlBoardNet : BoardNet {
             } finally {
                 c.disconnect()
             }
+        } catch (e: java.net.HttpRetryException) {
+            // A 401 (or a redirect) to a streamed POST is thrown, not returned: it is still the server's answer (a
+            // sign-out on a handoff), never "no answer".
+            BoardReply(e.responseCode(), null)
         } catch (_: Exception) {
             BoardReply(0, null)
         }
