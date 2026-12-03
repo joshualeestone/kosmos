@@ -758,6 +758,8 @@ const AGENTS_LOOK = `(() => {
     for (const [theme, width] of [['light', 1280], ['dark', 1280], ['light', 390]]) {
       const tag = `[${theme} ${width}]`;
       // kosmos#9608 part 2b: a phone is narrow AND touch, so the narrow arm is a touch device; 1280 stays a mouse.
+      // isMobile is kept on purpose: this exact line is the one measured green alone (phonetouch-9783, 2026-12-03),
+      // and hasTouch alone has not been measured on this check.
       const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, ...(width <= 640 ? { hasTouch: true, isMobile: true } : {}) });
       const page = await ctx.newPage();
       const errs = [];
