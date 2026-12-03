@@ -85,6 +85,15 @@ object NativeSignIn {
     const val wrongSecond = "That code is not right."
     const val codeNotSix = "The code is six digits."
     const val notAnEmail = "That does not look like an email address."
+    /**
+     * kosmos#9731 (as the iPhone): a computer offers a one-tap Allow, with no code to match, only for a sign-in that
+     * finished the second step by a text on an account already on texts. Then the phone says to press Allow, with the
+     * code small beneath for a computer that still shows one. Texts set up during this sign-in keep the code words.
+     */
+    fun oneTapAllow(secondKind: String): Boolean = secondKind == "sms"
+    const val allowOneTap = "Press Allow on your computer."
+    fun allowCodeAside(code: String): String = "If your computer shows a code, it is $code."
+
     const val allowEnded = "This sign-in ended before your computer answered. Sign in again."
     const val noNumber = "Type your mobile number first."
     const val tryAgain = "That did not work. Try again."

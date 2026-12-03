@@ -5,6 +5,7 @@ import io.kosmos.app.signin.NativeSignIn.Screen
 import io.kosmos.app.signin.SignIn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** kosmos#8046 native sign-in (slice 2a): the step reducer, proven on the JVM against the same answers iOS reads. */
@@ -351,6 +352,16 @@ class NativeSignInTest {
         val at = Screen.StepsSent(email)
         assertEquals(NativeSignIn.Outcome(at, NativeSignIn.unreachable), NativeSignIn.afterStepsResend(-1, null, at))
         assertEquals(NativeSignIn.Outcome(at), NativeSignIn.afterStepsResend(200, mapOf("ok" to true), at))
+    }
+
+    // MARK: kosmos#9731 one tap
+
+    @Test fun onlyATextedSecondStepSaysPressAllow() {
+        assertTrue(NativeSignIn.oneTapAllow("sms"))
+        assertFalse(NativeSignIn.oneTapAllow("totp"))
+        assertFalse(NativeSignIn.oneTapAllow(""))
+        assertEquals("Press Allow on your computer.", NativeSignIn.allowOneTap)
+        assertEquals("If your computer shows a code, it is 482913.", NativeSignIn.allowCodeAside("482913"))
     }
 
     // MARK: Back
