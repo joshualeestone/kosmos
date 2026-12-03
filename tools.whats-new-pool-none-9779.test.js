@@ -69,7 +69,7 @@ test('kosmos#9779: prod one version past the pool on BOTH families, which showed
     const before = fs.readFileSync(pf.file, 'utf8');
     const r = check(pf, p, h.dir);
     assert.equal(r.code, 0, r.said);
-    assert.match(r.said, /prod serves 0\.8\.42, one past the pool's 0\.8\.41, and it showed no What's New/);
+    assert.match(r.said, /^prod serves 0\.8\.42, one past the pool's 0\.8\.41, and it showed no What's New/m, 'the Mac note, on its own line');
     assert.match(r.said, /Windows prod serves 0\.8\.42, one past the pool's 0\.8\.41, and it showed no What's New/);
     assert.equal(fs.readFileSync(pf.file, 'utf8'), before, 'prod-check writes nothing');
   } finally { cleanup(h.dir, p.dir, pf.dir); }
@@ -82,6 +82,9 @@ test('kosmos#9779 CONTROLS: prod-check still stops (3) on a release that DID sho
     ['Windows prod showed its What\'s New', prod({ commit: h.none, winCommit: h.some }), /Windows prod serves 0\.8\.42 but the pool records Windows prod 0\.8\.41/],
     ['two versions past (0.8.42 may have shown something)', prod({ mac: '0.8.43', win: '0.8.41', commit: h.none }), /prod serves 0\.8\.43 but the pool records 0\.8\.41/],
     ['a commit this checkout lacks', prod({ commit: 'b'.repeat(40) }), /prod serves 0\.8\.42 but the pool records 0\.8\.41/],
+    // Review 1: the Windows arm on its own, with the Mac let through by its note.
+    ['a Windows commit this checkout lacks', prod({ commit: h.none, winCommit: 'b'.repeat(40) }), /Windows prod serves 0\.8\.42 but the pool records Windows prod 0\.8\.41/],
+    ['Windows two versions past', prod({ win: '0.8.43', commit: h.none }), /Windows prod serves 0\.8\.43 but the pool records Windows prod 0\.8\.41/],
   ];
   const dirs = [h.dir];
   try {
@@ -133,4 +136,41 @@ test('kosmos#9779: showedAt reads the very commit: nothing, something, or unknow
     assert.equal(tool.showedAt('0.8.41', h.dir, h.none), 'something', 'the file there is 0.8.41\'s own');
     assert.equal(tool.showedAt('0.8.42', h.dir, 'b'.repeat(40)), 'unknown', 'an absent commit is never read as an absent window');
   } finally { cleanup(h.dir); }
+});
+
+test('kosmos#9779 review 1: a Windows pointer that cannot be read after the Mac is let through answers 4, as before', () => {
+  const h = history();
+  const p = prod({ commit: h.none });
+  const pf = poolFile();
+  try {
+    fs.rmSync(path.join(p.dir, 'latest-win.json'));
+    const r = check(pf, p, h.dir);
+    assert.equal(r.code, 4, r.said);
+  } finally { cleanup(h.dir, p.dir, pf.dir); }
+});
+
+/* Review 1: showedAt reads structure only (never today's window rules), and anything it cannot read exactly is
+   'unknown'. One commit per shape. */
+test('kosmos#9779 review 1: showedAt by shape: no file, a file that does not parse, another version, a bad "also", a file today\'s rules would reject, and no web/ folder', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-none-shapes-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+  const commitWith = (files) => {
+    for (const f of fs.readdirSync(dir)) if (f !== '.git') fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+    for (const [name, body] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), body); }
+    git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'shape');
+    return git('rev-parse', 'HEAD');
+  };
+  try {
+    const shapes = [
+      ['web/ with no whats-new.json', { 'web/index.html': 'x' }, 'nothing'],
+      ['a file that does not parse', { 'web/whats-new.json': '{ not json' }, 'nothing'],
+      ['a file for another version', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', highlights: [] }) }, 'nothing'],
+      ['a file for another version whose "also" is not a list', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', also: '0.8.42', highlights: [] }) }, 'nothing'],
+      ['a file for another version whose "also" names it', { 'web/whats-new.json': JSON.stringify({ version: '0.8.41', also: ['0.8.42'], highlights: [] }) }, 'something'],
+      ['a file for it that today\'s window rules would reject (an icon nobody has)', { 'web/whats-new.json': JSON.stringify({ version: '0.8.42', highlights: [{ icon: 'no-such-icon', title: 'T', line: 'x' }] }) }, 'something'],
+      ['no web/ folder at all', { 'README.md': 'x' }, 'unknown'],
+    ];
+    for (const [name, files, want] of shapes) assert.equal(tool.showedAt('0.8.42', dir, commitWith(files)), want, name);
+  } finally { cleanup(dir); }
 });
