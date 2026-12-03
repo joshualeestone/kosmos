@@ -269,10 +269,16 @@ function showedAt(version, root, commit) {
 /* kosmos#9779 review 3: what to do when the file at prod's commit names it but today's rules reject it: whether it showed
    cannot be told here, so both ways forward are named, the one for "it showed" first. */
 function rejectedWords(family, served) {
-  return family + ' serves ' + served.version + ' (built from ' + served.commit + '), and the What\'s New there names it, but today\'s window rules reject it,'
-    + ' so whether that build showed it cannot be told here. If it showed its window, record it with node tools/whats-new-pool.js shown ' + served.version
-    + ' --promoted --from-history --ref=' + served.commit + (family === 'prod' ? '' : ' (that records the Mac side; set its Windows-only lines shown by hand)')
-    + '; ONLY if it showed none, shown ' + served.version + ' --promoted --none' + (family === 'prod' ? '' : ' and set "lastProdWin" by hand');
+  const head = family + ' serves ' + served.version + ' (built from ' + served.commit + '), and the What\'s New there names it, but today\'s window rules reject it,'
+    + ' so whether that build showed it cannot be told here. ';
+  // Review 4: `shown` moves the Mac record (lastProd), so it is never the way forward for Windows.
+  if (family !== 'prod') {
+    return head + 'If it showed its window, set its Windows-only lines in release/whats-new-pool.json to "status": "shown", "shownIn": "' + served.version
+      + '" by hand; either way, set "lastProdWin": "' + served.version + '" by hand and commit it';
+  }
+  return head + 'If it showed its window, record it with node tools/whats-new-pool.js shown ' + served.version + ' --promoted --from-history --ref=' + served.commit
+    + ' (when that file names ' + served.version + ' only in "also", mark its lines shown by hand and set "lastProd" instead)'
+    + '; ONLY if it showed none, shown ' + served.version + ' --promoted --none';
 }
 
 function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {

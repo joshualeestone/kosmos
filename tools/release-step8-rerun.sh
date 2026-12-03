@@ -615,7 +615,7 @@ if [ "$CUT_CHANNEL" = prod ]; then
   # the next cut stops at its first What's New check until a fresh build merges. Said where the operator can act.
   echo "NEXT: prod serves $V now, so node tools/whats-new-pool.js build <the next cut's version> on a branch, merged to main. It records $V's highlights as shown; until it merges, the next cut stops at its What's New check (kosmos#7349)."
   # An opt-out cut may have shipped no What's New at all, and then the build refuses; the pool takes that as below.
-  [ "${KOSMOS_CUT_NO_WHATS_NEW:-}" != "1" ] || echo "      (this cut ran with KOSMOS_CUT_NO_WHATS_NEW=1: if $V shipped no highlights and is the very next version after the pool's lastProd, the next cut lets it through and its build records it, so the build above can wait; otherwise build as above, kosmos#9779)"
+  [ "${KOSMOS_CUT_NO_WHATS_NEW:-}" != "1" ] || echo "      (this cut ran with KOSMOS_CUT_NO_WHATS_NEW=1: if $V shipped no highlights and is the very next version after what the pool records, on the Mac and on Windows, the next cut lets it through and its build records it, so the build above can wait; otherwise build as above, kosmos#9779)"
   KOSMOS_RELEASE_IS_PROD=1 KOSMOS_SITE="$SITE" bash "$MAIN_REPO/tools/post-release-notes.sh" "$V" --publish \
     || echo "post-release-notes: hook returned non-zero (the release still shipped; this is best-effort)"
 fi
