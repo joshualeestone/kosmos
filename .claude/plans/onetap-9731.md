@@ -18,7 +18,8 @@ is NOT built. Design: kosmos#9731 comment 7368811835.
 - engine/remote.js pendingDevices: `phone_confirmed`, a JSON true on a phone or browser row only; cleared for a cloud
   row and a minted computer: row.
 - web/index.html askRows render: `oneTap`; the sentence; no askcodebig; no code in Allow's spoken name;
-  code_changed worded for it ("signed in again before you pressed Allow").
+- A refusal on a one-tap card (a tunnel code_* tag, or the remote Allow's allow_code_changed / allow_no_code by
+  tag) reads "This request changed. Look at it again, then press Allow if it is yours.", and the list is read again.
 - Writer: kosmos-relay phoneok-9731 (Kosmos+ records it at signin/second and on a phone enrolment; the tunnel carries
   it into pending.json). Until that ships, nothing here changes on screen.
 
@@ -29,7 +30,7 @@ is NOT built. Design: kosmos#9731 comment 7368811835.
 - Review 4: "iPhone" in the sentence is the device's own name matched exactly, the same trust card 9670 already gives
   it; the vouching part (email and phone) is Kosmos+'s mark, not the name. A tunnel code_changed may still hold Allow
   for up to a minute (holdAllow), as on the ordinary card.
-- Deferred (review 1 NIT): Not me on a one-tap card still gives the email-password advice; the phone was used too.
+- Deferred (review 1 and 5 NITs): the re-ask line and Not me on a one-tap card still give the email-password advice; the phone was used too.
 - Under the board-v2 marker phone rows are not offered at all (typed-code Allow, kosmos#6590). Nothing writes the
   marker outside tests today; when it ships, the one-tap must move to that flow (follow-up).
 
