@@ -15,10 +15,11 @@ null frame: nothing could be read for the message at that instant. It is not a p
   read on any Mac. That the row being put in has no frame for a moment is inferred, not seen.
 
 ## The change (the test only)
-The settled read (`onScreenOnceDrawn`) reads again, for at most 1 s, while the message is in the list with no
-frame to read. A frame that can be read and is off screen fails at once, as before, and so does a message that is
-not in the list at all. A message with no frame for the whole 1 s fails: a blank that stays, which is what build 78
-showed and what this test exists for.
+The settled read (`onScreenOnceDrawn`) takes one reading of the message (a snapshot: there or not, and its frame,
+together) and takes it again, for at most 1 s, while that reading gives no frame: a null or empty frame, no matching
+row at that instant, or XCTest failing to read the app. A frame that can be read and is off screen fails at once, as
+before. Nothing to read for the whole 1 s fails: gone from the list, or a blank that stays, which is what build 78
+showed and what this test exists for. A failed reading keeps XCTest's own error in its words.
 
 ## Found and not changed here
 Because the swap comes up to 6 s after the tap, the settled read at 2 s often runs BEFORE the swap, so "still on
@@ -34,13 +35,15 @@ The test no longer fails on a single unreadable frame, and still fails on a mess
 - Retrying any failure for 3 s: a message that leaves the screen and comes back would pass, and that is the fault
   the test is for.
 
-## Residual, named by review 2
-A message not in the list fails at once (review 1: or a message that jumps away and comes back would pass). If the
-swap ever shows as a moment with NO matching row, not a row with no frame, the flake returns as "gone". The four
-failures seen were all null frames, and the list changes rows in one update, so I expect no such moment; not measured.
+## Given up, knowingly
+Review 1 wanted a message that is not in the list to fail at once (or one that jumps away and comes back would
+pass). Review 4 pointed out that the swap may well show as "no matching row" for an instant, in which case failing
+at once keeps the flake. Both cannot hold. I chose the 1 s for every reading that gives no frame: a message that
+vanishes and is back on screen inside one second now passes. The single read before caught that only when it fell
+on the instant. A message that leaves and stays away still fails.
 
 ## Weakest premise
 That the null frame is the row swap, a moment, and not a blank lasting longer than 1 s. I could not
-run it. If it is a real blank, this test now says so in its own words ("no frame could be read for 1 s") in place
+run it. If it is a real blank, this test now says so in its own words ("nothing could be read for 1 s") in place
 of the old misleading "left the screen", and the card stays open for the list.
 The card closes only after the test has stayed green across the iPhone runs that follow, not on the merge.
