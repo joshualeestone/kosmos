@@ -27,6 +27,7 @@ struct AgentsView: View {
     var create: () -> Void = {}
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
+    @TwoPanes private var twoPanes
     @State private var visible = false
     @State private var wasBackground = false
     // The agent whose chat is open (kosmos#7008), as it was tapped (the chat follows the list for its status).
@@ -149,7 +150,7 @@ struct AgentsView: View {
     var body: some View {
         // The link sits on the page, not on a row, so a row that stops being drawn does not close the chat. The page's
         // content being swapped (the connection screen for the list) closes it too, so shownList keeps the list while a
-        // chat is open through a brief state (kosmos#8055).
+        // chat is open, in every state in one column (kosmos#8055, Board.keepsPageUnderOpen).
         ListAndOpen(isOpen: Binding(get: { openAgent != nil }, set: { if !$0 { linkClosed(); openAgent = nil } }),
                     nothingOpen: "Choose an agent") { listPage } open: { openChatPage }
         // Signed out, another account or another Mac: the open chat was the previous one's, so it closes.
@@ -236,8 +237,8 @@ struct AgentsView: View {
         .onDisappear { visible = false; wasBackground = false; client.hide(BoardClient.agentsViewer); closedNote = nil; sampleClosedFired = false }   // kosmos#8055: the line goes once the person has left the list
         // kosmos#8055 (Josh 11-17 12:52: the screen closed a chat 2 s after the app came back): the list giving way to the
         // connection screen, and coming back.
-        // In the device log only: with a chat open through a brief state the swap no longer happens, so it is not named as a
-        // chat's cause (a refusal still swaps it and closes the chat, as before).
+        // In the device log only: with a chat open in one column the swap no longer happens in any state, so it is not named
+        // as a chat's cause.
         .onChange(of: shownList == nil) { gone in
             let why = client.phase.word + ", " + String(client.agents.count) + " agents"
             let chat = openAgent == nil ? "no chat open" : "a chat open"
@@ -334,7 +335,8 @@ struct AgentsView: View {
         }
         let change = client.lastTabsChange
         let why = Board.chatClosedWhy(cause, lastChange: change?.what, secondsBefore: change.map { Date().timeIntervalSince($0.at) },
-                                     connection: client.phase.word)
+                                     // Review 1: a close found later happened in a state nobody recorded, so none is named.
+                                     connection: noticedLater ? "" : client.phase.word)
         NSLog("[Chat] an open chat closed: %@", why)
         // kosmos#9833 review 2: with the switch off the note is never kept, only logged, so turning the switch on later
         // cannot bring back a note that was already passed over. Review 8: a close FOUND later (recorded while this tab
@@ -403,13 +405,13 @@ struct AgentsView: View {
     // the person back to the top and cancels a pull in progress.
     private var shownList: Bool? {
         // kosmos#8055: swapping the page under an open chat closes it (measured 11-17: a reconnect with no agents on a return
-        // did it; WarmReturnChatUITests). Since Josh's 12-03 drop the page is kept under an open chat in every phase, not
-        // only the brief ones: a phase that needs the person waits under the chat and shows when they go back.
+        // did it; WarmReturnChatUITests). Since Josh's 12-03 drop the page is kept under an open chat in every phase in one
+        // column, not only the brief ones: a phase that needs the person waits under the chat and shows when they go back.
         // kosmos#8055 (Josh 12-03): the decision is Board.agentsPage, so a logic test walks every phase with a chat open.
         var live = false
         if case .live = client.phase { live = true }
         return Board.agentsPage(chatOpen: openAgent != nil, hasAgents: !client.agents.isEmpty, keepsList: client.phase.keepsList,
-                                live: live, stale: client.agentsListStale)
+                                passing: client.phase.passing, twoPanes: twoPanes, live: live, stale: client.agentsListStale)
     }
 
     // kosmos#7120, a Debug build only: KOSMOS_SAMPLE_STALE=1 shows the list as not updating, for its screenshots.
@@ -587,7 +589,7 @@ struct AgentsView: View {
     private var notUpdatingHeard: Double? { if case .unreachable = client.phase { return client.failingMacLastHeard }; return nil }
     private var notUpdatingWords: String {
         if case .unreachable = client.phase { return Shell.notUpdatingLine(client.failingMacName, lastHeard: notUpdatingHeard) }   // kosmos#7197: named; #7416: when
-        return "Checking for updates."
+        return Board.listNotFreshWords(keepsList: client.phase.keepsList)
     }
 
 }

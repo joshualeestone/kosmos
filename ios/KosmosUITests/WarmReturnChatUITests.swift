@@ -27,15 +27,19 @@ final class WarmReturnChatUITests: XCTestCase {
         // Review 3: the flip really happened, so the flip test cannot pass by not testing. For the plain return this is only a
         // sanity check (the switch is not set there, so it cannot fire).
         let fired = app.descendants(matching: .any)["sample-flip-fired"].exists
-        XCTAssertEqual(fired, flip, flip ? "the reconnect with no agents never happened on the return" : "a flip happened on a plain return")
+        XCTAssertEqual(fired, flip, flip ? "the sample flip (\(kind)) never happened on the return" : "a flip happened on a plain return")
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = flip ? "after-return-flip" : "after-return"; a.lifetime = .keepAlways; add(a)
-        XCTAssertTrue(composer(app).exists, "the open chat closed after the return\(flip ? " (with the brief wait)" : "")")
+        XCTAssertTrue(composer(app).exists, "the open chat closed after the return\(flip ? " (sample flip \(kind))" : "")")
     }
 
     // kosmos#8055 (Josh 12-03 4:31 pm: dropped again, one second after the return). The return passes through a phase that
     // needs the person (Kosmos+ not answering) with the list still read. That phase swapped the page and closed the chat;
     // the chat now stays, and the phase waits under it.
     func testAReturnThroughKosmosPlusNotAnsweringKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "down") }
+
+    // Review 1: the return finds no session to read for a second (the Keychain not readable yet). The app used to put the
+    // sign-in screen up at once, in place of the tabs and the chat on them; it now reads again first.
+    func testAReturnThatCannotReadTheSessionForAMomentKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "nosession") }
 
     // Review 5: opening a chat while the page shows the first connect with no agents yet (KOSMOS_SAMPLE_REACHING) now swaps
     // the page to a list as the chat opens; the chat opens and stays. A guard against the fix's own swap, not proof of the

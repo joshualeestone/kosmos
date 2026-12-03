@@ -126,8 +126,9 @@ final class BoardClient: ObservableObject {
 
         /// kosmos#8055 (reviews 4, 5, 7): the states an open chat stays open through, the ones the client leaves by itself:
         /// starting (a reconnect, often with no agents yet), connecting, the computer not answering (retried every 15 s), and
-        /// live. Every other phase needs the person (Try again, Allow, sign in) on the connection screen, so it still closes
-        /// an open chat, as before: Kosmos+ not answering, a wait for Allow, a refusal, signed out, no computer.
+        /// live. Every other phase needs the person (Try again, Allow, sign in) on the connection screen. Since 12-03 those
+        /// no longer close an open chat in one column (Board.keepsPageUnderOpen); in two panes, where the list has its own
+        /// pane, the page is still kept through these brief ones only.
         var passing: Bool {
             switch self {
             case .starting, .connecting, .unreachable, .live: return true
@@ -412,6 +413,9 @@ final class BoardClient: ObservableObject {
     /// kosmos#8055 review 3: set when that flip has happened, so WarmReturnChatUITests can see it did (ContentView marks it).
     @Published private(set) var sampleFlipped = false
     #endif
+    /// kosmos#8055: why the phase is signed out. true when the run found NO session to read (really signed out, or the
+    /// Keychain could not be read for a moment); false when Kosmos+ refused the session it was given (a 401).
+    private(set) var signedOutNoSession = false
     // The Mac this client holds a session for and the Kosmos+ session it was opened under: a sign-out or another
     // account in the board's web tabs drops it (start()).
     private var admitted: (mac: Board.Mac, url: URL, session: String)? {
@@ -513,6 +517,20 @@ final class BoardClient: ObservableObject {
                 sampleFlipDone = true
                 sampleFlipped = true
                 phase = .kosmosPlusDown
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    self.start()
+                }
+                return
+            }
+            // KOSMOS_SAMPLE_RETURN_FLIP=nosession: the return finds no session to read for one second (the Keychain not
+            // readable yet), as run() reports it: nothing from the last session shown, signed out with no session.
+            if flipKind == "nosession", gen > 1, cameBackAt != nil, !sampleFlipDone {
+                sampleFlipDone = true
+                sampleFlipped = true
+                agents = []
+                signedOutNoSession = true
+                phase = .signedOut
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                     guard let self, self.generation == gen else { return }
                     self.start()
@@ -2185,7 +2203,7 @@ final class BoardClient: ObservableObject {
 
     private func run(_ gen: Int) async {
         if admitted == nil {
-            guard let session = sessionStore.load() else { set(.signedOut, gen); return }
+            guard let session = sessionStore.load() else { signedOutNoSession = true; set(.signedOut, gen); return }
             guard let mac = await chooseMac(session: session, gen), gen == generation else { return }
             guard let url = Board.macURL(address: mac.address, coordinator: coordinator) else { set(.noMac, gen); return }
             guard await openSession(session: session, mac: mac, url: url, gen), gen == generation else {
@@ -2228,6 +2246,7 @@ final class BoardClient: ObservableObject {
             macStore.delete()
             cookies.removeCookies(since: .distantPast)
             forgetToday()   // kosmos#7030: a dead session's badge and tasks are not shown under "Sign in"
+            signedOutNoSession = false
             set(.signedOut, gen)
         }
         else if status == 403 { forgetToday(clearIcon: false); set(.kosmosPlusRefused, gen) }   // kosmos#9745 review 3: refused is not signed out
