@@ -133,6 +133,23 @@ class NativeSignInTest {
         assertEquals(NativeSignIn.keyRefused, out.error)
     }
 
+    @Test fun refusedDeviceProofDropsTheKeySoANewCodeCanWork() {
+        assertEquals(true, NativeSignIn.afterVerify(401, mapOf("code" to "device_proof_refused"), email).forgetKey)
+        assertEquals(false, NativeSignIn.afterVerify(401, null, email).forgetKey)
+    }
+
+    @Test fun aKeyThatCouldNotBeKeptSaysCheckTheScreenLock() {
+        assertEquals(NativeSignIn.Outcome(Screen.Email, NativeSignIn.keyNotKept), NativeSignIn.afterStart(NativeSignIn.KEY_NOT_KEPT, null, email))
+        assertEquals(NativeSignIn.Outcome(Screen.Code(email), NativeSignIn.keyNotKept), NativeSignIn.afterVerify(NativeSignIn.KEY_NOT_KEPT, null, email))
+    }
+
+    @Test fun aFailedResendStaysOnTheCodeStep() {
+        val at = Screen.Code(email)
+        assertEquals(NativeSignIn.Outcome(at, NativeSignIn.unreachable), NativeSignIn.afterResend(-1, null, at))
+        assertEquals(Screen.Code(email), NativeSignIn.afterResend(429, mapOf("error" to "Too many codes."), at).screen)
+        assertEquals(NativeSignIn.Outcome(at), NativeSignIn.afterResend(200, mapOf("ok" to true), at))
+    }
+
     @Test fun termsNeededAtVerifySaysSignInWithTheCompanyAgain() {
         val out = NativeSignIn.afterVerify(403, mapOf("code" to "terms_required"), email)
         assertEquals(Screen.Email, out.screen)
