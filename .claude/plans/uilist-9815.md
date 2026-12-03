@@ -68,3 +68,16 @@ by Splinter 2026-12-03 12:40.
   **NIT, no change:** a base class from another module is not seen (none today; all bases are XCTestCase or local).
 - **NIT FIXED:** NewMessagesUITests's reason notes the UIKit arm may now take it. **NIT FIXED:** plan top refreshed.
 - **C FIXED:** the list file wraps at 120. **C FIXED:** the header no longer overstates the scan.
+
+## Review 3 (sonnet, whole branch): 0 BLOCKERs, 4 WARNINGs, 2 CONVENTIONs, 3 NITs
+- **W FIXED:** a test class with a subclass dropped out of the check; shared bases are now named (DuoPanesCase), every
+  other XCTestCase descendant counts, and a new base shows red. Controlled in the temp-folder test.
+- **W FIXED:** the block-comment strip could swallow real code after a "/*" in a string; removed (a quoted declaration
+  can only turn the guard red). Controlled with a "/*" string before a class.
+- **W FIXED:** a job-level if: or a matrix exclude: would stop an arm unseen; asserted absent, measured red with
+  `if: false` on the real uikit job.
+- **W FIXED:** a trailing shell comment could flip runsArm; trailing comments are cut first, with a control.
+- **C FIXED:** the test file wraps at 120. **C, no change:** ui-sample.sh's header (reviewer: acceptable).
+- **NITs FIXED:** PhotoTray's reason reworded with its source; DotsRefresh's names its ios.yml source.
+- **NIT, no change:** any non-empty reason passes, by design (Weakest premise); the "not yet sized" lines are the ones
+  to move when timed.
