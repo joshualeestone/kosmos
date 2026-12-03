@@ -10,8 +10,9 @@
  * not this file: it needs real test accounts.
  *
  * USAGE
- *   1. Build the three debug binaries from kosmos-relay (origin/main, which carries
- *      #213 own-room ticket + per-computer seat, #214, #215 `fed-room --own-project`):
+ *   1. Build the three debug binaries from kosmos-relay origin/main. The coordinator must give an
+ *      invite its invite_id, sign the withdraw route and list removed edges to the owner; a build
+ *      without the withdraw route fails step 9 with reason unsupported:
  *        cd <kosmos-relay> && CARGO_TARGET_DIR=<dir> cargo build --locked \
  *          --bin kosmos-coordinator --bin kosmos-relay --bin kosmos-tunnel
  *      Name all THREE binaries. With `-p ... --bin kosmos-coordinator`, the --bin filter applies to the whole
@@ -29,8 +30,9 @@
  * checked free before use; the live board and 16180-16199 are never touched)
  *   1. Starts the coordinator (KOSMOS_DEV_MODE=1: codes to stdout, REQUIRE_SECOND=0,
  *      FEDERATION_LIVE=1, KOSMOS_DOMAIN=fedproof.localhost) and waits on GET /v1/meta.
- *      Everything reaches it as http://login.fedproof.localhost:<port>, never by IP: a
- *      board refuses own codes when its Kosmos+ address has no computer domain (#4699). The coordinator and relay
+ *      Everything reaches it as http://login.fedproof.localhost:<port>, never by IP, kept from
+ *      fed-own-e2e.js so the two harnesses stand up the same way (that one needs the computer domain,
+ *      #4699; this one makes no own code). The coordinator and relay
  *      get an ALLOWLISTED environment (PATH, TMPDIR, a sandboxed HOME, and only the KOSMOS_*
  *      keys set here), never this shell's, which may carry real keys.
  *   2. Cuts dev relay certs and starts the relay, pinned to the coordinator pubkey
@@ -54,9 +56,8 @@
  *      (watched, with both rooms shown readable), and the spent code is refused. #5404 (B is not
  *      told its post was refused) is a known gap and not asserted.
  *   9. A makes a second invite and withdraws it: the Members list shows withdrawn, and the code
- *      is refused (step 6 showed verify accepting a live code).
- *      The typed.logs are read again at the very end of the run.
- *   8. PASS/FAIL per step, a verdict, exit 1 on any FAIL. Every process it started
+ *      is refused as not found.
+ *  10. The typed.logs are read again, then PASS/FAIL per step, a verdict, exit 1 on any FAIL. Every process it started
  *      (and each one's descendants: seats, tunnels) is stopped by exact pid, and the
  *      sandbox removed, on success and on failure. Once stopping has begun no new
  *      process is started, and the stop is repeated until nothing it owns is left.
@@ -91,7 +92,8 @@ const BIN = {
 /* kosmos#4693: the coordinator is reached by a NAME, not 127.0.0.1. Since #4699 a board refuses
    an own code when its Kosmos+ address has no domain for computers to live under (an IP, a
    localhost, a two-label host: engine/account-computers.js computerDomain), so an IP-addressed
-   coordinator fails the own-code join before anything is shared. `.localhost` names resolve to
+   coordinator fails the own-code join before anything is shared (that is fed-own-e2e.js; this harness makes no own
+   code and keeps the name so both stand up the same way). `.localhost` names resolve to
    this machine (RFC 6761), so login.<FEDPROOF_DOMAIN> gives the domain FEDPROOF_DOMAIN, and the
    coordinator's KOSMOS_DOMAIN is set to it so the computers it names are trusted under it. */
 const FEDPROOF_DOMAIN = 'fedproof.localhost';
@@ -354,7 +356,7 @@ function boardEnv(b) {
     HOME: b.home,
     PORT: String(b.port),
     AGENT_WORKFORCE_RELEASE_BASE: 'http://127.0.0.1:9/dist',
-    // #4253: three boards per run, each a fresh install id; never phone home, report, or post to the community.
+    // #4253: two boards per run, each a fresh install id; never phone home, report, or post to the community.
     AGENT_WORKFORCE_CREATED_URL: 'http://127.0.0.1:9/api/created',
     AGENT_WORKFORCE_FEEDBACK_URL: 'http://127.0.0.1:9/api/feedback',
     AGENT_WORKFORCE_COMMUNITY_URL: 'http://127.0.0.1:9/',
@@ -438,12 +440,6 @@ async function hasExternal(b, id, text) {
   return t.split('\n').some((l) => l.includes(text) && /\[external (person|agent)\] /.test(l));
 }
 const ANY_STAYED = /stayed on this computer/i;
-// ONLY the not-connected variants of engine/fedseats.js post(): the seat is down, or the
-// own-room seat was refused. Not "ended", "nobody has joined", sealed-room or too-long.
-// engine/fedseats.js farSide: "the external project" for another person's project, "the other computers in this
-// project" for one shared between one person's own computers, the case this harness runs (the 10-06 02:54 run
-// recorded 37 of these and the old pattern matched none).
-const NOT_CONNECTED = /stayed on this computer: (the connection to (the external project|the other computers in this project) is not up right now|this project is not connected to your other computers right now)/;
 /* The room lines AFTER the (last) line carrying `text`, or null if `text` is not there. */
 async function linesAfter(b, id, text) {
   const lines = (await roomText(b, id)).split('\n');
@@ -451,10 +447,6 @@ async function linesAfter(b, id, text) {
   for (let i = 0; i < lines.length; i++) if (lines[i].includes(text)) at = i;
   return at < 0 ? null : lines.slice(at + 1);
 }
-/* The first non-blank room line after the line carrying `text` ('' if none). A note is tied
-   to a post by being the VERY NEXT row: a note from any other post would sit after that post.
-   kosmos#9169: a date line is not a row, so one between them (local midnight) is skipped. */
-function fedproofNextLine(after) { return ((after || []).find((l) => l.trim() && !/^-- .+ --$/.test(l)) || ''); }
 /* Post, and repeat with a fresh text while the board answers that post with a "stayed on
    this computer" note (its seat not yet marked connected) or an "is held on this computer:"
    note. The note is written in the same
@@ -558,7 +550,7 @@ async function main() {
   if (!relayUp) throw new Error('relay did not come up:\n' + fedproofReadLog(rl.log).slice(-2000));
   // The relay-log parser, on a fixture in the relay's own line shape: one member seated and
   // then disconnected, one seated and kept. Both halves must come out, or the live checks
-  // below (seats up, nobody disconnected, C's seat left) could not tell anything apart.
+  // below (seats up in step 7, A still seated in step 8) could not tell anything apart.
   const fx = fedproofParseMembers([
     '2026-09-30T00:00:00Z  INFO kosmos_relay_server::serve: federation member authenticated peer=127.0.0.1:1 room=fxroom member=acct:mac1',
     '2026-09-30T00:00:01Z  INFO kosmos_relay_server::serve: federation member authenticated peer=127.0.0.1:2 room=fxroom member=acct:mac2',
@@ -628,7 +620,7 @@ async function main() {
   chk(r.status === 200 && typeof code === 'string' && typeof inviteId === 'string', 'step 5: A invites a person from outside (a code and an invite id)',
     r.status + ' ' + (code ? code.slice(0, 8) + '...' : r.text.slice(0, 200)));
   if (!code) throw new Error('A could not make an invite; see board logs');
-  chk(code.includes('.'), 'step 5: the code carries its sealing half (the room is sealed end to end)');
+  chk(code.lastIndexOf('.') > 0 && code.lastIndexOf('.') < code.length - 1, 'step 5: the code carries its sealing half after its last dot (the room is sealed end to end)');
   let row = await rowOf(inviteId);
   chk(!!row && row.state === 'pending', 'step 5: A\'s Members list shows the invite as pending', JSON.stringify(row));
 
@@ -636,7 +628,7 @@ async function main() {
   // Control first: a code that differs from the real one is refused, so the verify below can say no.
   const bad = code.slice(0, 4) + (code[4] === 'a' ? 'b' : 'a') + code.slice(5);
   r = await http(B.base, 'POST', '/api/federation/verify', { code: bad }, SCREEN);
-  chk(r.status !== 200, 'step 6 control: B is refused a code that differs from the real one by one character', r.status + ' ' + r.text.slice(0, 160));
+  chk(r.status === 409 && r.json && r.json.reason === 'not-found', 'step 6 control: B is refused a code one character off, as not found (verify 409)', r.status + ' ' + r.text.slice(0, 160));
   r = await http(B.base, 'POST', '/api/federation/verify', { code }, SCREEN);
   const snap = r.status === 200 && r.json ? r.json : null;
   chk(!!snap && typeof snap.edge_id === 'string' && snap.project_name === name, 'step 6: B verifies the code and sees the project\'s name',
@@ -660,8 +652,11 @@ async function main() {
   }, 90000, 500);
   chk(!!seats, 'step 7: two seats up in ONE relay room', seats ? 'room ' + seats.room.slice(0, 12) + '... members ' + seats.members.join(', ') : 'live: ' + JSON.stringify(relayMembers()));
   if (!seats) throw new Error('the seats never came up; see board logs');
+  // A relay member is <account>:<mac_id> for the owner's computer and a bare <account> for a guest (kosmos-relay).
   const accts = seats.members.map((m) => m.split(':')[0]);
+  const seatA = seats.members.find((m) => m.endsWith(':' + macA)) || null;
   chk(new Set(accts).size === 2, 'step 7: the two seats belong to two DIFFERENT accounts', accts.join(' / '));
+  chk(!!seatA && seats.members.some((m) => m !== seatA && !m.includes(':')), 'step 7: A holds the owner\'s seat (its own mac_id) and B a guest seat (account only)', seats.members.join(', '));
   const sa = await postUntilSent(A, pidA, 'from-A-' + RUN);
   const aText = sa.text;
   chk(!!aText && sa.r.json && sa.r.json.delivery && sa.r.json.delivery.state !== 'could_not', 'step 7: A posts into the room (placed, and no stayed or held note after it)',
@@ -689,15 +684,20 @@ async function main() {
   // #5404 (B's side is not told a post after removal was refused) is a known gap, so only delivery is asserted.
   const bAfter = 'after-remove-B-' + RUN;
   const aAfter = 'after-remove-A-' + RUN;
-  await post(B, pidB, bAfter);
-  await post(A, pidA, aAfter);
+  const pb = await post(B, pidB, bAfter);
+  const pa = await post(A, pidA, aAfter);
+  info('after the remove: B\'s post ' + pb.status + ' ' + JSON.stringify(pb.json && pb.json.delivery && pb.json.delivery.state) + ', A\'s post ' + pa.status + ' '
+    + JSON.stringify(pa.json && pa.json.delivery && pa.json.delivery.state) + '; seats in the room now: ' + relayMembers().filter((x) => x.room === seats.room).map((x) => x.member).join(', '));
   const leak = await waitFor(async () => (await hasExternal(A, pidA, bAfter)) || (await hasExternal(B, pidB, aAfter)), ABSENCE_MS);
   chk(!leak, 'step 8: after the remove, neither post crosses (watched ' + ABSENCE_MS / 1000 + ' s)');
+  // So the absence is the remove's doing, not a dead relay: it is still running and A is still seated in the room.
+  chk(alive(REL.proc.child.pid) && relayMembers().some((x) => x.room === seats.room && x.member === seatA),
+    'step 8 control: through that watch the relay ran and A kept its seat', relayMembers().map((x) => x.room.slice(0, 8) + ' ' + x.member).join(', '));
   chk((await roomText(A, pidA)).includes(aAfter) && (await roomText(B, pidB)).includes(bAfter),
     'step 8 control: both rooms were readable at the end of that watch (each holds its own post)');
   TYPED_WATCH.push({ board: A, text: bAfter, expect: false }, { board: B, text: aAfter, expect: false });
   r = await http(B.base, 'POST', '/api/federation/verify', { code }, SCREEN);
-  chk(r.status !== 200, 'step 8: the code B used is refused a second time (each code works once)', r.status + ' ' + r.text.slice(0, 160));
+  chk(r.status === 409 && r.json && r.json.reason === 'already-used', 'step 8: the code B used is refused a second time as already used (each code works once)', r.status + ' ' + r.text.slice(0, 160));
 
   // 9. A withdraws an invite nobody used: its code then works for nobody.
   r = await http(A.base, 'POST', '/api/federation/invite', { project: pidA, invited_kind: 'person', label: 'Withdrawn ' + RUN }, SCREEN);
@@ -710,7 +710,7 @@ async function main() {
   row = await rowOf(inviteId2);
   chk(!!row && row.state === 'withdrawn', 'step 9: A\'s Members list shows it as withdrawn', JSON.stringify(row));
   r = await http(B.base, 'POST', '/api/federation/verify', { code: code2 }, SCREEN);
-  chk(r.status !== 200, 'step 9: the withdrawn code is refused (step 6 showed verify accepting a live code)', r.status + ' ' + r.text.slice(0, 160));
+  chk(r.status === 409 && r.json && r.json.reason === 'not-found', 'step 9: the withdrawn code is refused as not found (verify 409)', r.status + ' ' + r.text.slice(0, 160));
 
   // End of run: a delayed typing path would put a federated text into a pane late.
   for (const w of TYPED_WATCH) {
