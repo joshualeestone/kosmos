@@ -31,7 +31,7 @@ test('a report made before the file was replaced keeps its mark and is not count
   assert.deepEqual(r[0].replaced, OLD);
   assert.equal(r[1].replaced, undefined, 'CONTROL: an unmarked report has none');
   assert.equal(r[2].replaced, undefined, 'a mark with no time is not read as one');
-  assert.deepEqual(fns.tkCheckCount(T), { total: 3, reported: 3, met: 1 });
+  assert.deepEqual(fns.tkCheckCount(T), { total: 3, reported: 3, met: 1, notMet: 1, replaced: 1 });
 });
 
 test('its line says it was reported before the file was replaced; CONTROL: an unmarked one adds nothing', () => {
@@ -43,4 +43,10 @@ test('its line says it was reported before the file was replaced; CONTROL: an un
 
 test('the task page draws those words after the report', () => {
   assert.match(SCRIPT, /' says ' \+ \(r\.met \? 'met' : 'not met'\) \+ ': ' \+ r\.how\s*\+ \(typeof tkReplacedWords === 'function' \? tkReplacedWords\(r\) : ''\)/);
+});
+
+test('review 1: the task row counts a replaced report apart, as both CLIs do, never as not met', () => {
+  assert.match(SCRIPT, /\(checkCount\.notMet \? ', ' \+ checkCount\.notMet \+ ' reported not met' : ''\)/);
+  assert.match(SCRIPT, /\(checkCount\.replaced \? ', ' \+ checkCount\.replaced \+ ' reported before a file was replaced' : ''\)/);
+  assert.doesNotMatch(SCRIPT, /checkCount\.reported - checkCount\.met/, 'the old subtraction counted a replaced report as not met');
 });

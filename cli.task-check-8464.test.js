@@ -339,7 +339,7 @@ test('task show says a report was made before the file was replaced; CONTROL: an
   const { lines } = showLines(body, 7, 'p1');
   const i = lines.indexOf('    1) it builds');
   assert.ok(i > 0, lines.join('\n'));
-  assert.match(lines[i + 1], /^       otto says met: "ran it"; reported before report\.md was replaced.*, so not counted met until it is reported again$/);
+  assert.match(lines[i + 1], /^       otto says met: "ran it"; reported before report\.md was replaced.*, so not counted until it is reported again$/);
   assert.equal(lines[i + 3], '       otto says met: "read it"');
 });
 

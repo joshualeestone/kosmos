@@ -1218,6 +1218,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let repeating = false;
   let unsaid = 0;
   let unmetSaid = false;   // #8464: every check reported, some not met
+  let replacedSaid = '';   // kosmos#9803: reports made before a file was replaced (or by this mark), the file's name
   let replacedNow = null;
   let sentNow = null;   // kosmos#9105: the names of the files this mark sent (null: it sent none)
   let replacedAll = [];   // kosmos#9105: every file this mark replaced or withdrew, each with its name
@@ -1249,7 +1250,14 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       /* #8464 item 2: unless every check has been reported MET with kosmos task check. A check reported not met still
          needs the note, to say what is left (review 1: an all-unmet task went built with nothing said). */
       const counts = checkCounts(t);
-      if (!isPerson && !saidSomething && counts && counts.met < counts.total) { unsaid = counts.total; unmetSaid = counts.reported === counts.total; throw NO_WRITE; }
+      if (!isPerson && !saidSomething && counts && counts.met < counts.total) {
+        unsaid = counts.total;
+        // kosmos#9803 review 1: a report made before a file was replaced was not said "not met"; it needs reporting again.
+        const was = (checkResultsOf(t) || []).find((r) => r && r.replaced);
+        if (was) replacedSaid = was.replaced.name || 'the file';
+        else unmetSaid = counts.reported === counts.total;
+        throw NO_WRITE;
+      }
       /* The same mark again (same marker, same note, same fingerprint) changes no field and records nothing (review round 3: a looping
          agent re-marking wrote a history line each time), and writes nothing (review round 15). */
       /* #6330 slice 2: the fingerprint describes the deliverable, so another agent's mark without one (the checker's,
@@ -1462,6 +1470,13 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
          kept), so a check does not read as met against a file nobody checked. A withdrawal does not: most are a re-mark
          that forgot --file, and the same file sent back keeps its checks (#8307). */
       const firstReplaced = events.find((x) => x.kind === 'replaced');
+      /* kosmos#9803 review 1: the mark that replaces a file is the one whose checks lose their evidence, so it needs what
+         any mark with checks not counted met needs (the note rule above ran on the task before this mark): a note, or
+         the person. */
+      if (firstReplaced && !isPerson && !saidSomething && (checkResultsOf(t) || []).some((r) => r && r.met && !r.replaced)) {
+        unsaid = (checkCounts(t) || { total: 0 }).total; replacedSaid = typeof firstReplaced.name === 'string' && firstReplaced.name ? firstReplaced.name : 'the file';
+        throw NO_WRITE;
+      }
       if (firstReplaced && Array.isArray(changed.doneWhenResults) && changed.doneWhenResults.some((r) => r && typeof r === 'object' && !replacedMark(r.replaced))) {
         const mark = { name: typeof firstReplaced.name === 'string' ? firstReplaced.name : '', at: stamp };
         changed.doneWhenResults = changed.doneWhenResults.map((r) => (r && typeof r === 'object' && !replacedMark(r.replaced) ? { ...r, replaced: mark } : r));
@@ -1473,6 +1488,11 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   }
   if (closed) return { ok: false, closed: true, because: 'that task is closed already, so it is not waiting on anything' };
   if (repeating) return { ok: false, because: 'that task repeats, so it is never built and waiting: record each run with kosmos task ran instead' };
+  if (unsaid && replacedSaid) {
+    return { ok: false, needsNote: true, because: 'a done-when check on this task was reported before ' + replacedSaid + ' was replaced, so report '
+      + (unsaid === 1 ? 'it' : 'each one') + ' again against the new file (kosmos task check ' + projectId + ' ' + n + " 1 met '<how you checked it>'"
+      + '), or mark it built with a note saying how ' + (unsaid === 1 ? 'it' : 'each') + ' went' };
+  }
   if (unsaid && unmetSaid) {
     return { ok: false, needsNote: true, because: 'a done-when check on this task is reported not met, so mark it built with a note saying what is left (kosmos task built ' + projectId + ' ' + n + " '<what is left>')" };
   }
