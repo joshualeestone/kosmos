@@ -101,3 +101,13 @@ by Splinter 2026-12-03 12:40.
 - **NIT FIXED:** TOTPTests's Swift comment points at ui-not-on-ci.txt instead of a claim that goes stale.
 - **NIT FIXED:** two control comments merged; the header says the shard tests prove the halves equal the whole.
 - **NIT, no change:** "named is not exercised" is already in the list header.
+
+## Review 6 (opus, whole branch): 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 4 NITs
+- **W FIXED:** a job-level continue-on-error was not refused; it is now.
+- **W FIXED:** nothing checked uibuild, which both arms need; uibuild may not have an if:, and each arm needs only it.
+- **NIT FIXED:** the workflow rules are one function (armProblems), and a new control edits the real ios.yml in memory
+  once per rule (job if:, job continue-on-error, uibuild if:, extra needs, step if:, step continue-on-error, - if:
+  as first key, one half dropped, commented-out run line, wrong arm, trailing comment) and checks each complaint.
+- **NIT FIXED:** `package` is read as an access word; TOTPTests's comment reworded.
+- **NIT, no change:** attributes with ")" in their arguments, or a declaration after "}" on one line: none today.
+- **C, no change:** "Review N:" comments; the repo's test files use them widely (reviewer: a judgement call).

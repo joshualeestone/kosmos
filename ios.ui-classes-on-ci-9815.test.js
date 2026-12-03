@@ -50,7 +50,7 @@ function notOnCi(text) {
 // a class (and turn the guard red), never replace a real one's base and hide it. Generic classes (X<T>) and a
 // module-qualified base (XCTest.XCTestCase) are read too.
 const DECL = new RegExp('^[ \\t]*(?:@\\w+(?:\\([^)\\n]*\\))?\\s+)*' +
-  '(?:(?:final|public|open|internal|private|fileprivate)\\s+)*' +
+  '(?:(?:final|public|open|internal|package|private|fileprivate)\\s+)*' +
   'class\\s+(\\w+)(?:<[^>\\n]*>)?\\s*:\\s*(?:\\w+\\.)?(\\w+)', 'gm');
 // Review 3: shared bases with no tests of their own, by name. Every other XCTestCase descendant is a test class, even
 // one another class inherits from, so a subclass cannot take its parent out of the check. A new shared base shows up
@@ -146,31 +146,68 @@ function runsArm(block, uikit) {
   return block.split('\n').map((l) => l.replace(/\s#.*$/, '')).some((l) =>
     /ios\/tools\/ui-sample\.sh .*--shard "\$\{\{ matrix\.shard \}\}"/.test(l) && /--uikit\b/.test(l) === uikit);
 }
-test('kosmos#9815: the ios workflow runs both arms, each in both halves (else a listed class runs nowhere)', () => {
-  // Review 1: the printed lists are what CI runs only while ios.yml calls each arm with each half.
-  const y = fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'ios.yml'), 'utf8');
-  for (const [name, uikit] of [['ui', false], ['uikit', true]]) {
-    const b = job(y, name);
-    assert.ok(b, 'CONTROL: the ' + name + ' job was not found');
-    assert.ok(/^\s+shard: \["1\/2", "2\/2"\]\s*$/m.test(b), 'the ' + name + ' job does not run both halves');
-    assert.ok(runsArm(b, uikit), 'the ' + name + ' job does not run its arm by shard');
-    // Review 3: nothing that stops the job or a half from running (a job-level if:, a matrix exclude:).
-    assert.ok(!/^    if:/m.test(b) && !/^\s+exclude:/m.test(b), 'the ' + name + ' job has an if: or a matrix exclude:');
-    // Review 4: nor an if: on the step that runs the arm (other steps, such as the upload on failure, may have one).
-    const step = stepOf(b, 'ui-sample.sh');
-    assert.ok(step.includes('--shard'), 'CONTROL: the ' + name + ' job\'s run step was not found');
-    // Review 5: also as the step's first key (- if:), and no continue-on-error, which turns a red run green.
-    assert.ok(!/^\s+(?:- )?(?:if|continue-on-error):/m.test(step), 'the ' + name + ' job\'s run step has an if: or a ' +
-      'continue-on-error:');
+// What would stop an arm running on CI, as a list of complaints (empty when it runs). Review 1: the printed lists are
+// what CI runs only while ios.yml calls each arm with each half. Review 3: no job-level if: or matrix exclude:.
+// Review 4/5: no if: or continue-on-error on the run step (other steps, such as the upload on failure, may have one),
+// also as the step's first key. Review 6: no job-level continue-on-error either; the arm needs only uibuild, and
+// uibuild has no if:, since a skipped uibuild skips both arms.
+function armProblems(y, name, uikit) {
+  const b = job(y, name);
+  if (!b) return ['the ' + name + ' job was not found'];
+  const out = [];
+  if (!/^\s+shard: \["1\/2", "2\/2"\]\s*$/m.test(b)) out.push('the ' + name + ' job does not run both halves');
+  if (!runsArm(b, uikit)) out.push('the ' + name + ' job does not run its arm by shard');
+  if (/^    (?:if|continue-on-error):/m.test(b) || /^\s+exclude:/m.test(b)) {
+    out.push('the ' + name + ' job has an if:, a continue-on-error: or a matrix exclude:');
   }
-  // CONTROL: the same reads turn red on a commented-out run line, on the wrong arm, and on a trailing comment.
-  const b = job(y, 'ui');
-  const lines = b.split('\n');
-  const commented = lines.map((l) => (/ui-sample\.sh/.test(l) ? l.replace(/^(\s*)/, '$1# ') : l)).join('\n');
-  assert.equal(runsArm(job(commented, 'ui'), false), false, 'a commented-out run line passed');
-  assert.equal(runsArm(b, true), false, 'the plain job read as running the UIKit arm');
-  const noted = lines.map((l) => (/ui-sample\.sh/.test(l) ? l + ' # not --uikit' : l)).join('\n');
-  assert.equal(runsArm(noted, false), true, 'a trailing comment changed which arm the plain job runs');
+  const needs = (b.match(/^    needs:\s*(.*)$/m) || [])[1];
+  if (needs !== undefined && needs.trim() !== 'uibuild') out.push('the ' + name + ' job needs more than uibuild');
+  if (/^    if:/m.test(job(y, 'uibuild'))) out.push('uibuild has an if:');
+  const step = stepOf(b, 'ui-sample.sh');
+  if (!step.includes('--shard')) out.push('the ' + name + ' job\'s run step was not found');
+  else if (/^\s+(?:- )?(?:if|continue-on-error):/m.test(step)) {
+    out.push('the ' + name + ' job\'s run step has an if: or a continue-on-error:');
+  }
+  return out;
+}
+test('kosmos#9815: the ios workflow runs both arms, each in both halves (else a listed class runs nowhere)', () => {
+  const y = fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'ios.yml'), 'utf8');
+  assert.ok(job(y, 'uibuild'), 'CONTROL: the uibuild job was not found');
+  assert.deepEqual(armProblems(y, 'ui', false), []);
+  assert.deepEqual(armProblems(y, 'uikit', true), []);
+});
+
+test('kosmos#9815: CONTROL, each workflow rule turns red on its own change to the real ios.yml', () => {
+  const y = fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'ios.yml'), 'utf8');
+  const L = y.split('\n');
+  const at = (key) => L.indexOf('  ' + key + ':');
+  const runLine = L.findIndex((l) => /ui-sample\.sh --uikit --shard/.test(l) && !/^\s*#/.test(l));
+  let stepLine = runLine; while (!/^\s+- /.test(L[stepLine])) stepLine--;
+  const pad = (n) => ' '.repeat(L[stepLine].search(/\S/) + n);
+  const edit = (i, line) => [...L.slice(0, i + 1), line, ...L.slice(i + 1)].join('\n');
+  const swap = (i, line) => L.map((l, k) => (k === i ? line : l)).join('\n');
+  const one = (yy) => armProblems(yy, 'uikit', true);
+  assert.deepEqual(one(edit(at('uikit'), '    if: false')),
+     ['the uikit job has an if:, a continue-on-error: or a matrix exclude:']);
+  assert.deepEqual(one(edit(at('uikit'), '    continue-on-error: true')),
+    ['the uikit job has an if:, a continue-on-error: or a matrix exclude:']);
+  assert.deepEqual(one(edit(at('uibuild'), '    if: false')), ['uibuild has an if:']);
+  const needsLine = L.findIndex((l, k) => k > at('uikit') && /^    needs:/.test(l));
+  assert.deepEqual(one(swap(needsLine, '    needs: [uibuild, route]')), ['the uikit job needs more than uibuild']);
+  assert.deepEqual(one(edit(stepLine, pad(2) + 'if: false')),
+     ['the uikit job\'s run step has an if: or a continue-on-error:']);
+  assert.deepEqual(one(edit(stepLine, pad(2) + 'continue-on-error: true')),
+    ['the uikit job\'s run step has an if: or a continue-on-error:']);
+  assert.deepEqual(one(swap(stepLine, L[stepLine].replace('- name:', '- if: false\n' + pad(2) + 'name:'))),
+    ['the uikit job\'s run step has an if: or a continue-on-error:']);
+  const shardLine = L.findIndex((l, k) => k > at('uikit') && /^\s+shard: \[/.test(l));
+  assert.deepEqual(one(swap(shardLine, L[shardLine].replace(', "2/2"', ''))),
+     ['the uikit job does not run both halves']);
+  // A commented-out run line, the wrong arm, and a trailing comment.
+  assert.deepEqual(one(swap(runLine, L[runLine].replace(/^(\s*)/, '$1# '))),
+    ['the uikit job does not run its arm by shard', 'the uikit job\'s run step was not found']);
+  assert.deepEqual(armProblems(y, 'ui', true), ['the ui job does not run its arm by shard']);
+  assert.deepEqual(one(swap(runLine, L[runLine] + ' # not --uikit')), []);
 });
 
 test('kosmos#9815: CONTROL, declarations are found in subfolders, after attributes, past a "/*" in a string', () => {
