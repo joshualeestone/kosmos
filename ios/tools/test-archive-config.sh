@@ -125,5 +125,28 @@ if printf '%s\n' "$args" | grep -qx 'CODE_SIGN_STYLE=Manual' && printf '%s\n' "$
   && [ "$(/usr/libexec/PlistBuddy -c 'Print :provisioningProfiles:io.kosmos.app' "$plist" 2>/dev/null)" = 'Kosmos App Store' ] \
   && [ "$(/usr/libexec/PlistBuddy -c 'Print :provisioningProfiles:io.kosmos.app.notice' "$plist" 2>/dev/null)" = 'Kosmos Notice App Store' ]; then echo "PASS  archive.sh with a profile hands xcodebuild the hand-signing settings and the export options"
 else echo "FAIL  archive.sh with a profile: $args"; fail=1; fi
+# kosmos#9693: a key under the secrets map's name is linked as AuthKey_<id>.p8 in a private folder that the run removes;
+# a key already under that name is used where it is. A stand-in xcodebuild records the key path it was given, what that
+# path links to, and its folder's mode, while the run is going.
+mkdir -p "$work/kbin" "$work/secrets"
+printf '#!/bin/bash\nwhile [ $# -gt 0 ]; do if [ "$1" = -authenticationKeyPath ]; then k="$2"; { echo "path=$k"; echo "link=$(readlink "$k")"; echo "mode=$(stat -f %%Lp "$(dirname "$k")")"; echo "files=$(ls -A "$(dirname "$k")" | wc -l | tr -d " ")"; } > "%s/key.seen"; fi; shift; done\n' "$work" > "$work/kbin/xcodebuild"; chmod +x "$work/kbin/xcodebuild"
+printf 'not a real key\n' > "$work/secrets/app-store-connect-kosmos-AuthKey_TESTKEY123.p8"
+keyrun() {   # $1: key path, $2: key id
+  rm -f "$work/key.seen"
+  ( PATH="$work/kbin:$PATH" ASC_KEY_PATH="$1" ASC_KEY_ID="$2" ASC_ISSUER_ID=issuer "$here/archive.sh" --build 999999 ) >/dev/null 2>&1
+  cat "$work/key.seen" 2>/dev/null
+}
+seen=$(keyrun "$work/secrets/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" TESTKEY123)
+kpath=$(printf '%s\n' "$seen" | sed -n 's/^path=//p')
+if [ "$(basename "$kpath")" = AuthKey_TESTKEY123.p8 ] && printf '%s\n' "$seen" | grep -qx "link=$work/secrets/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" \
+  && printf '%s\n' "$seen" | grep -qx mode=700 && printf '%s\n' "$seen" | grep -qx files=1 && [ ! -e "$(dirname "$kpath")" ] \
+  && [ "$(ls -A "$work/secrets" | wc -l | tr -d ' ')" -eq 1 ]; then echo "PASS  a key under the secrets map's name is linked as AuthKey_<id>.p8 in a private folder, removed after the run"
+else echo "FAIL  a key under the secrets map's name: [$seen]"; fail=1; fi
+cp "$work/secrets/app-store-connect-kosmos-AuthKey_TESTKEY123.p8" "$work/AuthKey_TESTKEY123.p8"
+seen=$(keyrun "$work/AuthKey_TESTKEY123.p8" TESTKEY123)
+if printf '%s\n' "$seen" | grep -qx "path=$work/AuthKey_TESTKEY123.p8" && printf '%s\n' "$seen" | grep -qx link=; then echo "PASS  a key already named AuthKey_<id>.p8 is used where it is (control)"
+else echo "FAIL  a key already named AuthKey_<id>.p8 was not used where it is: [$seen]"; fail=1; fi
+if ( PATH="$work/kbin:$PATH" ASC_KEY_PATH="$work/AuthKey_TESTKEY123.p8" ASC_KEY_ID="../x" ASC_ISSUER_ID=issuer "$here/archive.sh" --build 999999 ) 2>&1 | grep -q 'ASC_KEY_ID must be letters and digits'; then echo "PASS  a key id that is not letters and digits is refused"
+else echo "FAIL  a key id with a slash was not refused"; fail=1; fi
 [ "$fail" -eq 0 ] && echo "VERDICT: PASS" || echo "VERDICT: FAIL"
 exit "$fail"
