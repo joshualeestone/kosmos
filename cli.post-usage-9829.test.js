@@ -27,6 +27,8 @@ test('kosmos#9829: the Mac CLI prints it when post is given no project', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-postusage-home-'));
   const r = spawnSync('bash', [path.join(ROOT, 'install', 'kosmos'), 'post'], {
     encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, KOSMOS_HOME: home, KOSMOS_PORT: '9', TMUX: '', TMUX_PANE: '' } });
+  if (typeof r.status !== 'number') throw new Error('the Mac CLI gave no exit code: ' + (r.error ? r.error.message : r.signal));   // #3628
+  assert.notEqual(r.status, 0, 'post with no project is a usage error');
   assert.match(r.stdout + r.stderr, /Usage: kosmos post [^\n]*\[--file <path>\] <project-id>/, r.stdout + r.stderr);
 });
 
