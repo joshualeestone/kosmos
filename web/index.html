@@ -59054,8 +59054,8 @@ function paintAsk() {
        code (the tunnel is not given a phone's code); the Allow still sends shown_code, which the board compares with the
        row only in the remote-Allow stale-sheet guard (server.js remoteAllowCheck), so the row must carry its code.
        Never a computer's row of any kind (askComputerRow: joining, a former computer, a cloud machine), a code check,
-       or a row with a wait line. */
-    const oneTap = d.phone_confirmed === true && !!d.code && !askComputerRow(d) && !d.recheck && !waitLine;
+       or a row with a wait line, or (review 7) a device the person already turned away, which asks with its code. */
+    const oneTap = d.phone_confirmed === true && !!d.code && !d.denied_at && !askComputerRow(d) && !d.recheck && !waitLine;
     /* Review 1: fixed words, never the device's own name, in the sentence that vouches for it. */
     const tapKind = d.name === 'iPhone' ? 'iPhone' : deskBrowser ? 'browser' : 'device';
     /* #6404: for a computer the person TYPES the code shown on it; this computer's own code is not shown, so Allow
@@ -59078,7 +59078,7 @@ function paintAsk() {
     const errWords = !(e && e.state === 'error') || waitLine || staleTag ? ''
       // kosmos#9731 (review 2, 3): a one-tap card shows no code, so no refusal about a code is worded in code terms:
       // a tunnel tag (code_*) or the remote-Allow stale-sheet refusal by its tag (review 3, 4), never other words.
-      : oneTap && (/^code_/.test(String(e.because)) || e.sheetRefused === true) ? (holdAllow
+      : oneTap && (/^code_(changed|typed|new|short)$/.test(String(e.because)) || e.sheetRefused === true) ? (holdAllow
         ? 'This request changed. Look at it again; Allow comes back in a moment.'
         : 'This request changed. Look at it again, then press Allow if it is yours.')
       : e.because === 'code_short' ? 'Type the six digits shown on ' + name + ', then press ' + (d.recheck ? 'Confirm' : 'Allow') + '.'
