@@ -1,0 +1,126 @@
+import Foundation
+import CryptoKit
+
+// kosmos#9727, a hand-run check: the iPhone app's sign-in conversation with the real Kosmos+ sign-in server, with the
+// app's own request bodies and its own reading of each answer (SignInLogic.swift), and no simulator. It proves what the
+// UI tests on sample data cannot: that the server accepts what this app sends and that this app understands what comes
+// back. It does not prove the screens. The requests are sent as SignInClient.post sends them (that file needs UIKit).
+// A TEST account only. Nothing secret is printed: no code, no token, no key.
+func env(_ k: String) -> String { ProcessInfo.processInfo.environment[k] ?? "" }
+func step(_ s: String) { print("signin-live: " + s) }
+func fail(_ s: String) -> Never { print("FAIL  signin-live: " + s); exit(1) }
+
+let origin = URL(string: env("SIGNIN_LIVE_ORIGIN"))!
+let email = env("SIGNIN_LIVE_EMAIL")
+let codeCmd = env("SIGNIN_LIVE_CODE_CMD"), anchor = env("SIGNIN_LIVE_ANCHOR"), otpFile = env("SIGNIN_LIVE_OTP_FILE")
+
+let config = URLSessionConfiguration.ephemeral
+config.timeoutIntervalForRequest = 15
+config.httpCookieAcceptPolicy = .never
+config.httpShouldSetCookies = false
+let http = URLSession(configuration: config)
+
+func post(_ path: String, _ body: [String: Any]) async -> (Int, Any?) {
+    var request = URLRequest(url: origin.appendingPathComponent(path))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try! JSONSerialization.data(withJSONObject: body)
+    guard let (data, response) = try? await http.data(for: request), let answer = response as? HTTPURLResponse else { fail("no answer from \(path)") }
+    return (answer.statusCode, try? JSONSerialization.jsonObject(with: data))
+}
+
+func run(_ cmd: String, _ args: [String]) -> (Int32, String) {
+    let p = Process(); p.executableURL = URL(fileURLWithPath: cmd); p.arguments = args
+    let out = Pipe(); p.standardOutput = out; p.standardError = FileHandle.nullDevice
+    do { try p.run() } catch { return (127, "") }
+    let data = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
+    return (p.terminationStatus, String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+}
+
+// RFC 6238, SHA1, 6 digits, 30 s: the standard Kosmos+ authenticator. The secret is read from a 0600 file.
+func base32(_ s: String) -> Data? {
+    let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"); var bits = 0, value = 0; var out = Data()
+    for ch in s.uppercased() where ch != "=" {
+        guard let i = alphabet.firstIndex(of: ch) else { return nil }
+        value = (value << 5) | i; bits += 5
+        if bits >= 8 { out.append(UInt8((value >> (bits - 8)) & 0xff)); bits -= 8 }
+    }
+    return out
+}
+func totp(_ secret: Data, at: Date) -> String {
+    var counter = UInt64(at.timeIntervalSince1970 / 30).bigEndian
+    let mac = Array(HMAC<Insecure.SHA1>.authenticationCode(for: Data(bytes: &counter, count: 8), using: SymmetricKey(data: secret)))
+    let o = Int(mac[19] & 0x0f)
+    let n = (UInt32(mac[o] & 0x7f) << 24) | (UInt32(mac[o + 1]) << 16) | (UInt32(mac[o + 2]) << 8) | UInt32(mac[o + 3])
+    return String(format: "%06d", n % 1_000_000)
+}
+// The RFC's own vector, so a wrong code is never this function's doing: 59 s, the 8-digit answer's last six.
+guard totp(Data("12345678901234567890".utf8), at: Date(timeIntervalSince1970: 59)) == "287082" else { fail("the authenticator code function is wrong (RFC 6238 vector)") }
+
+let key = SignIn.DeviceKey.software(P256.Signing.PrivateKey())
+let name = "iPhone"
+
+step("1. start: asking Kosmos+ to email a code")
+let (s1, j1) = await post(SignIn.startPath, SignIn.startBody(email: email, deviceID: key.id, deviceName: name))
+guard (200..<300).contains(s1) else { fail("start answered \(s1): \(SignIn.refusal((j1 as? [String: Any])?["error"]) ?? "no sentence")") }
+if SignIn.companySignInRequired(json: j1) { fail("start says a company sign-in is required for this test account") }
+step("   start answered \(s1); a code is on its way")
+
+let (rc, code) = run(codeCmd, ["code", email, anchor, "180"])
+guard rc == 0, code.count == 6, code.allSatisfy(\.isNumber) else { fail("the emailed code did not arrive within 3 minutes (fetcher exit \(rc))") }
+step("2. the emailed code arrived (6 digits, not shown)")
+
+step("3. verify: the code, signed with this run's device key")
+let body: [String: Any]
+do { body = try SignIn.verifyBody(email: email, code: code, deviceName: name, key: key) } catch { fail("the app could not build the verify request: \(error)") }
+let (s2, j2) = await post(SignIn.verifyPath, body)
+var answer = SignIn.answer(status: s2, json: j2)
+func say(_ a: SignIn.Answer) -> String {
+    switch a {
+    case .signedIn(let s): return "signed in (device \(s.deviceStatus.rawValue), a computer connected: \(s.hasComputer), a match code: \(s.matchCode != nil))"
+    case .second(let kind, _, _): return "a second step is asked for (\(kind))"
+    case .needsSetup(_, let sms): return "a second step must be set up first (texts possible: \(sms))"
+    case .refused(let m, let proof): return "refused (\(m ?? "no sentence"); device key refused: \(proof))"
+    case .unknown: return "an answer this app does not understand"
+    case .needsTerms: return "terms must be agreed first"
+    }
+}
+step("   verify answered \(s2): the app reads it as: \(say(answer))")
+
+var secondAsked = false
+if case .second(let kind, let challenge, _) = answer {
+    secondAsked = true
+    guard kind == "totp" || kind == "authenticator" || !otpFile.isEmpty else { fail("the second step is \(kind), which this check cannot answer") }
+    guard let text = try? String(contentsOfFile: otpFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) else { fail("no authenticator file") }
+    var secretText = text
+    if text.hasPrefix("otpauth://"), let q = URLComponents(string: text)?.queryItems?.first(where: { $0.name == "secret" })?.value { secretText = q }
+    guard let secret = base32(secretText), !secret.isEmpty else { fail("the authenticator filed for this account is not one this check reads") }
+    step("4. second: the authenticator's code (kind \(kind), not shown)")
+    let (s3, j3) = await post(SignIn.secondPath, SignIn.secondBody(challenge: challenge, code: totp(secret, at: Date())))
+    answer = SignIn.answer(status: s3, json: j3)
+    step("   second answered \(s3): the app reads it as: \(say(answer))")
+}
+
+guard case .signedIn(let session) = answer else { fail("the conversation did not end signed in: \(say(answer))") }
+guard !session.token.isEmpty else { fail("signed in with an empty token") }
+
+step("5. the session is used: asking Kosmos+ who this is")
+var me = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))
+me.setValue("Bearer " + session.token, forHTTPHeaderField: "Authorization")
+guard let (data, response) = try? await http.data(for: me), let got = response as? HTTPURLResponse else { fail("no answer from \(SignIn.mePath)") }
+let json = try? JSONSerialization.jsonObject(with: data)
+let who = SignIn.accountEmail(status: got.statusCode, json: json)
+guard who?.lowercased() == email.lowercased() else { fail("the session's account is not the one that signed in (status \(got.statusCode))") }
+let allow = SignIn.allowRead(status: got.statusCode, json: json)
+var allowWords = "unknown"
+if case .status(let d, _, let has) = allow { allowWords = "device \(d.rawValue), a computer connected: \(has)" } else if case .ended = allow { allowWords = "ended" }
+step("   the account is the one that signed in; the app reads the Allow as: \(allowWords)")
+
+// Control: the same question with a wrong token must be refused, so the answer above means something.
+var bad = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))
+bad.setValue("Bearer not-a-session", forHTTPHeaderField: "Authorization")
+guard let (_, r2) = try? await http.data(for: bad), let badGot = r2 as? HTTPURLResponse else { fail("no answer to the control") }
+guard SignIn.allowRead(status: badGot.statusCode, json: nil) == .ended else { fail("control: a wrong token was not refused (status \(badGot.statusCode))") }
+step("   control: a wrong token is refused (\(badGot.statusCode))")
+
+print("PASS  signin-live: start, emailed code, verify, the second step\(secondAsked ? "" : " (not asked for)") and a working session, against \(origin.host ?? "?")")
