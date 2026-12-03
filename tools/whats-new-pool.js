@@ -212,6 +212,10 @@ function stampShipped(pool, platform, version, root, commit, before) {
     if (tags && !tags.includes(platform)) continue;
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
     if (newerFirst(it.since, before) > 0) continue;   // since older than before: shipped before the stamps began
+    /* Review 2: shown on this platform in an earlier release (shown is the Mac's record, except for a Windows-only
+       item), so it shipped no later than that: a stamp of this version would be late. It files under since. */
+    const windowsOnly = !!tags && !tags.includes('mac');
+    if (it.status === 'shown' && (platform === 'windows') === windowsOnly && it.shownIn && newerFirst(it.shownIn, version) > 0) continue;
     it.shipped = Object.assign({}, it.shipped, { [platform]: version });
     stamped++;
   }
@@ -550,7 +554,7 @@ function prodCheck(pool, env = process.env, root = ROOT) {
   return 3;
 }
 
-function main(argv) {
+function main(argv, root = ROOT) {   // root: the checkout whose git history `stamp` and `shown --from-history` read (tests pass a temp repo)
   const whatsnew = require('../engine/whatsnew');
   // Only --name=value flags this tool knows: a typo (`--outt=`) or `--max 4` must not silently do something else.
   const unknown = argv.filter((a) => a.startsWith('--') && !/^--(max|pool|out|from|ref|platform|after)=./.test(a) && a !== '--promoted' && a !== '--from-history' && a !== '--offline' && a !== '--none');
@@ -591,9 +595,12 @@ function main(argv) {
       process.stderr.write('stamp needs <version> --platform=mac|windows --ref=<the commit that version was built from> --after=<the ' + 'release before it on that platform>; nothing stamped\n');
       return 2;
     }
+    const foreign = argv.filter((a) => /^--(max|out|from)=/.test(a));   // the flag-only options are refused above (wrongFor)
+    if (foreign.length) { process.stderr.write(foreign.join(' ') + ' does not go with stamp; nothing stamped\n'); return 2; }
+    if (newerFirst(positional[1], after) >= 0) { process.stderr.write('--after=' + after + ' is not older than ' + positional[1] + '; nothing stamped\n'); return 2; }   // --after the same as, or newer than, the version
     const poolFile = opt(argv, 'pool', POOL);
     const pool = readPool(poolFile);
-    const st = stampShipped(pool, platform, positional[1], ROOT, ref, after);
+    const st = stampShipped(pool, platform, positional[1], root, ref, after);
     if (st.note) { process.stderr.write(st.note + '\n'); return 3; }
     writePool(pool, poolFile);
     process.stdout.write(st.stamped + ' note(s) stamped as shipped in ' + positional[1] + ' on ' + platform + '\n');
@@ -603,7 +610,7 @@ function main(argv) {
   if (positional.length === 1 && positional[0] === 'prod-check') return prodCheck(readPool(opt(argv, 'pool', POOL)));
   const [cmd, version] = positional;
   if (positional.length !== 2 || !['build', 'shown'].includes(cmd) || !version || !whatsnew.VERSION_RE.test(version)) {
-    process.stderr.write('usage: node tools/whats-new-pool.js prod-check | notes <version> --platform=mac|linux|windows --out=<file> | build|shown <version like 0.7.36> [--max=5] [--pool=<file>] [--out=<file>] [--promoted] [--from-history --ref=<frozen sha> | --from=<file>]\n');
+    process.stderr.write('usage: node tools/whats-new-pool.js prod-check | notes <version> --platform=mac|linux|windows --out=<file> | stamp <version> --platform=mac|windows --ref=<commit> --after=<version> | build|shown <version like 0.7.36> [--max=5] [--pool=<file>] [--out=<file>] [--promoted] [--from-history --ref=<frozen sha> | --from=<file>]\n');
     return 2;
   }
   const poolFile = opt(argv, 'pool', POOL);
@@ -710,18 +717,20 @@ function main(argv) {
     return 2;
   }
   const from = fromHist ? 'git history at ' + opt(argv, 'ref', '') : opt(argv, 'from', whatsnew.FILE);
-  const shownObj = fromHist ? fromHistory(version, ROOT, opt(argv, 'ref', '')) : JSON.parse(fs.readFileSync(from, 'utf8'));
+  const shownObj = fromHist ? fromHistory(version, root, opt(argv, 'ref', '')) : JSON.parse(fs.readFileSync(from, 'utf8'));
   const prevProd = pool.lastProd || null;
+  const rerun = prevProd === version;   // review 2: recorded already, so the floor would be the version itself
   const r = markShown(pool, version, shownObj, from);
   if (!r.ok) { process.stderr.write(r.because + '\n'); return 3; }
   const marked = r.marked;
   // kosmos#9829 review 1: a promote recorded here stamps as build's does; with --from there is no commit to read.
-  const st = fromHist ? stampShipped(pool, 'mac', version, ROOT, opt(argv, 'ref', ''), prevProd)
+  const st = fromHist ? stampShipped(pool, 'mac', version, root, opt(argv, 'ref', ''), prevProd)
     : { note: 'no note was stamped as shipped in ' + version + ' (--from names no commit): ' + stampCommand('mac', version, '<the commit it was built from>', prevProd) };
   writePool(pool, poolFile);
   process.stdout.write(marked + ' highlight(s) marked shown in prod ' + version + ' (read from ' + from + ')'
     + (marked === 0 ? ': every one was already recorded (or is Windows-only)' : '')
-    + (st.note ? '. ' + st.note : '; ' + st.stamped + ' note(s) stamped as shipped in ' + version) + '\n');
+    + (st.note ? '. ' + st.note : '; ' + st.stamped + ' note(s) stamped as shipped in ' + version)
+    + (rerun ? '. ' + version + ' was already recorded, so only notes written since it were looked at; for the rest: ' + stampCommand('mac', version, opt(argv, 'ref', '<ref>'), null) : '') + '\n');
   return 0;
 }
 
