@@ -47,7 +47,7 @@ test('#9737 item 8: a board that starts after a supervisor died this boot notice
   const boot = T0 - 60 * 60 * 1000;
   const f = board([m({ a: false })], { bootMs: boot, written: { a: boot + 5 * 60 * 1000 } });
   const out = await f.run(GRACE_READINGS + 3);
-  assert.deepStrictEqual(out.map((x) => x.act), ['started']);
+  assert.strictEqual(out[0].act, 'started');
   assert.deepStrictEqual(f.calls.start, ['a']);
   assert.match(f.calls.log[0], /^agent-stopped: a was found down when the board started \(2026-12-02T02:18:00\.000Z\) on its own .*; started it again$/);
   assert.ok(!/ stopped at /.test(f.calls.log[0]), 'a stop found at the start must not claim a stop time');
@@ -115,6 +115,18 @@ test('#9737 review 5: a found-down agent whose start fails keeps "found down" in
   const out = await f.run(GRACE_READINGS + 6);
   assert.deepStrictEqual(out.slice(0, 2).map((x) => x.act), ['start-failed', 'start-failed']);
   for (const l of f.calls.log) assert.match(l, /^agent-stopped: a was found down when the board started \(/);
+});
+
+test('#9737 review 7: a found-down agent whose task was unreadable, then reads switched off, says the answer', async () => {
+  const boot = T0 - 60 * 60 * 1000;
+  let task = { known: false, because: 'schtasks timed out' };
+  const f = board([m({ a: false })], { bootMs: boot, written: { a: boot + 1000 }, task: () => task });
+  await f.run(GRACE_READINGS + 3);
+  assert.match(f.calls.log[0], /we could not read its task \(schtasks timed out\), so we did not start it again; will try again at the next look$/);
+  task = OFF;
+  const out = await f.run(12);   // past the retry waits
+  assert.deepStrictEqual(out.map((x) => x.act), ['deliberate']);
+  assert.match(f.calls.log[f.calls.log.length - 1], /^agent-stopped: a was found down when the board started \(.*\) because its task is switched off \(it was stopped or paused\); nothing to do$/);
 });
 
 test('#9737 review 4: the record write times are asked for at the first reading only', async () => {

@@ -346,10 +346,11 @@ async function tick(deps, t, b) {
           + (RECHECKS + 1) + ' looks with a Kosmos change on file each time; not started; ' + toldWords(told)));
         done.push({ name, act: 'changes-gave-up' });
         continue;
-      } else if (!stop.found || stop.rechecks > 0) {
+      } else if (!stop.found || stop.rechecks > 0 || (stop.tries && (stop.tries.unknown || stop.tries.failed))) {
         /* One found down at the board's start whose task is off or gone was stopped on purpose (under Fast Startup a pause
            made before the last shutdown reads as written this boot): nothing to say, it is not an incident. Unless a line
-           already said we would look again (a change was on file): then the answer is said too. */
+           already said we would look or try again (a change on file, an unreadable task, a failed start): then the
+           answer is said too (reviews 4 and 7). */
         await safe(d.log, line(''));
       }
       done.push({ name, act: 'deliberate' });
