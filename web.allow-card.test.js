@@ -259,6 +259,8 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
   assert.ok(ew, 'the one-tap refusal arm moved; re-anchor');
   const namesCode = new Function('e', 'return ' + ew[1] + ';');
   assert.equal(namesCode({ because: 'code_changed' }), true);
+  // Review 8: every tunnel code_* tag, since the neutral sentence names no code (code_pending would promise one).
+  for (const t of ['code_pending', 'code_many', 'code_typed']) assert.equal(namesCode({ because: t }), true, t);
   assert.equal(namesCode({ because: 'The code on this request has changed since it was shown.', sheetRefused: true }), true);
   // Review 4: matched by tag, never by words, so an unrelated sentence that names a code keeps its words.
   assert.equal(namesCode({ because: 'Too many tries with a code. Wait a minute.', sheetRefused: false }), false);
