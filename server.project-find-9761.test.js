@@ -603,14 +603,16 @@ test('kosmos#9761 piece 6: the create note names the remote, package managers an
   assert.doesNotMatch(odd, /[\u0000-\u001f\u007f-\u009f\u202e]/, 'a control character reached the note');
 });
 
-test('kosmos#9761 piece 6: on a Mac a new project in Documents is not looked inside, and says so', { skip: SKIP_MAC_RULE }, () => {
+test('kosmos#9761 piece 6 review 3: on a Mac a new project in Documents is read (making it already used the folder), but a link from it into iCloud Drive is not', { skip: SKIP_MAC_RULE }, () => {
   const home = scratch('createhome');
   const dir = path.join(home, 'Documents', 'sunrise');
   gitRepo(dir, 'https://github.com/me/sunrise.git');
+  write(path.join(home, 'Library', 'Mobile Documents', 'rules.md'), '# rules');
+  fs.symlinkSync(path.join(home, 'Library', 'Mobile Documents', 'rules.md'), path.join(dir, 'CLAUDE.md'));
   const mac = projectfind.detectForCreate(dir, { platform: 'darwin', home });
-  assert.deepEqual([mac.detected, mac.notOpened], [null, true], 'a folder in Documents was read');
-  assert.match(projectfind.createNote(mac), /did not look inside this folder: macOS asks before an app reads it/);
-  assert.equal(projectfind.detectForCreate(dir, { platform: 'linux', home }).detected.git.repo, 'me/sunrise', 'CONTROL: off a Mac it is read');
+  assert.equal(mac.detected.git.repo, 'me/sunrise', 'the project\'s own folder in Documents was not read');
+  assert.deepEqual(mac.detected.agentSetup, [], 'a CLAUDE.md linked into iCloud Drive was opened');
+  assert.deepEqual(projectfind.detectForCreate(dir, { platform: 'linux', home }).detected.agentSetup, ['CLAUDE.md'], 'CONTROL: off a Mac the link is followed');
 });
 
 function newFolder(name) {
@@ -643,13 +645,15 @@ test('kosmos#9761 piece 6: the Mac CLI prints the same lines, each said on its o
   assert.doesNotMatch(r.out, /\\n/, 'the line break was printed as \\n');
 });
 
-test('kosmos#9761 piece 6: on a Mac, a project made in Documents comes back unread, through the real route', { skip: process.platform !== 'darwin' && 'the board checks the macOS rule only on a Mac' }, async (t) => {
+test('kosmos#9761 piece 6 review 3: on a Mac, a project made in Documents says what it holds, through the real route', { skip: process.platform !== 'darwin' && 'the board applies the macOS rule only on a Mac' }, async (t) => {
   const tok = setUp(t, false);
   const dir = path.join(os.homedir(), 'Documents', 'sunrise-docs');   // the sandboxed home, never the person's
   assert.ok(dir.startsWith(SANDBOX), 'the home was not sandboxed: ' + dir);
   gitRepo(dir, 'https://github.com/me/sunrise-docs.git');
+  write(path.join(os.homedir(), 'Library', 'Mobile Documents', 'docs-rules.md'), '# rules');
+  fs.symlinkSync(path.join(os.homedir(), 'Library', 'Mobile Documents', 'docs-rules.md'), path.join(dir, 'CLAUDE.md'));
   const r = await win(['project', 'create', 'Sunrise Docs', dir], tok.mara);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /did not look inside this folder: macOS asks before an app reads it/);
-  assert.doesNotMatch(r.out, /sunrise-docs\.git/, 'a folder in Documents was read');
+  assert.match(r.out, /Found in this folder: git, remote https:\/\/github\.com\/me\/sunrise-docs\.git\./);
+  assert.doesNotMatch(r.out, /agent setup/, 'a CLAUDE.md linked into iCloud Drive was opened by the board');
 });
