@@ -26,12 +26,19 @@ firm answers:
   nothing turns an IP into one. (3) How long data is kept: not on the label; the privacy policy's job. (4) Shared
   projects: room messages pass through Kosmos+ readable but, as far as the code shows, are not stored; "Other User
   Content" already covers them, and the privacy policy should say they pass through. (6) The phone sends no report
-  itself; it can switch the computer's daily report on or off, and the computer sends it.
-- **The one question only Josh can answer: Kosmos Cloud.** Everything above says messages, photos and files go to
-  "the person's own computer". For a customer on a Kosmos cloud machine, that computer is one we run. If Kosmos can
-  read what is on it, Apple counts Messages, Photos or Videos and Other User Content as collected for those people.
-  Draft answer, for his yes or no: "Kosmos cannot read the contents of a cloud machine, so nothing changes." If that
-  is not true, those three rows become "collected, linked, App Functionality".
+  itself; it can switch the computer's daily report on or off, and the computer sends it (see below).
+- **The one choice only Josh can make: Kosmos Cloud.** A Kosmos Cloud machine is hosted by us, with backups in
+  our account, so under Apple's test (could we get at it for longer than a request takes) its messages, photos and
+  files count as collected, even though we do not look at them.
+  - **Recommended, and true today:** declare them. The table below already does: Emails or Text Messages and Photos
+    or Videos are added, and Other User Content is widened, each "collected, linked, App Functionality". One label
+    covers every user, so these are declared for everyone.
+  - **The alternative:** keep "not collected", which is only true after the product changes so that we cannot read
+    a cloud machine. That is weeks of work on a separate card, and the label would wait for it.
+- **Checked: the computer's daily product-feedback report (UNSURE 6).** It is sent by the computer by default, as
+  free text written by the person's agent with names and keys removed, so it can describe what the person was doing.
+  It changes no row of this label: this app does not send it (the phone only switches the setting), and Apple's
+  label covers what this app collects. It belongs in the privacy policy, which must describe it as it is.
 
 **What this is based on.** These answers come from reading the code, not from
 the policy page. The sources were `ios/Kosmos/*.swift` in this repo at `9dec76140`,
@@ -68,11 +75,13 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
 | Identifiers > **User ID** | The account id, and the name in the person's `<name>.kosmosplus.com` address | App Functionality | `accounts` (`db.rs:98`) |
 | Identifiers > **Device ID** | An id the app derives from a key it makes for each phone ("k1." and a hash, `SignInLogic.swift:95-99`), sent with the phone's name (`SignInClient.swift:29`), used to approve devices. The APNs push token and bundle id are stored with it | App Functionality | `devices` (`db.rs:213-221`), `apns_tokens` (`db.rs:307-314`) |
 | Purchases > **Purchase History** | The account's Stripe customer id and billing standing, from the Kosmos+ subscription bought on the website. Nothing is bought in the app. Declared to match the canonical Google Play packet (`docs/play-listing.md`), which declares it too (Liu Kang, #3984) | App Functionality | `accounts` (`db.rs:108,187`) |
-| User Content > **Other User Content** | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250` |
+| User Content > **Emails or Text Messages** | The person's messages with their agents and in their rooms, for people whose computer is a Kosmos Cloud machine: it is hosted by us, with backups in our account | App Functionality | on the cloud machine and its backups |
+| User Content > **Photos or Videos** | Photos and videos the person sends to an agent, for people whose computer is a Kosmos Cloud machine, as above | App Functionality | on the cloud machine and its backups |
+| User Content > **Other User Content** | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"); and, for people whose computer is a Kosmos Cloud machine, their files and agent conversations, as above | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250` |
 
 ## Not collected (and why), so the reviewer's questions have answers
 
-- **Messages, photos, videos, files, audio.** The camera and microphone
+- **Messages, photos, videos, files, audio, when the person's computer is their own Mac or Windows PC.** (On a Kosmos Cloud machine they are declared above.) The camera and microphone
   permissions are there so a photo or video taken in the app can be sent to an
   agent; it goes to the person's own Mac, end to end encrypted (see above). Two
   Photos permissions: one lets the app save an image the person chooses into

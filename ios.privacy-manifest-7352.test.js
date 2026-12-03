@@ -130,7 +130,7 @@ function labelRows() {
   // Review 4: Apple's own spellings where its words do not collapse to its constant.
   const PURPOSE_ODD = { "Developer's Advertising or Marketing": 'DevelopersAdvertising', 'Third-Party Advertising': 'ThirdPartyAdvertising', 'Other Purposes': 'Other' };
   const purposeOf = (w) => 'NSPrivacyCollectedDataTypePurpose' + (PURPOSE_ODD[w.trim()] || w.trim().replace(/['\s-]+/g, ''));
-  const TYPE_ODD = { 'Photos or Videos': 'PhotosorVideos' };
+  const TYPE_ODD = { 'Photos or Videos': 'PhotosorVideos', 'Emails or Text Messages': 'EmailsOrTextMessages' };   // kosmos#7352 12-03: Apple's own capital O
   const rows = body.map((l) => {
     const cells = l.split('|').slice(1, -1).map((c) => c.trim());
     const name = (/^[^>]+> \*\*([^*]+)\*\*$/.exec(cells[0] || '') || [])[1];
