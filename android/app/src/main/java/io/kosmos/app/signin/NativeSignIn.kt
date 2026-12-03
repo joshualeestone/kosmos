@@ -195,6 +195,12 @@ object NativeSignIn {
         return if (out.screen == Screen.Email && out.company == null) Outcome(at, out.error) else out
     }
 
+    /** "Send again" on the steps-sent screen: a failure stays there with its line, as a failed code resend does. */
+    fun afterStepsResend(status: Int, body: Map<String, Any?>?, at: Screen.StepsSent): Outcome {
+        val out = afterSetupEmail(status, body, at.email)
+        return if (out.screen is Screen.NewHere) Outcome(at, out.error) else out
+    }
+
     /** What setup-email said: the steps are on their way, or a refusal to show on the New to Kosmos? step. */
     fun afterSetupEmail(status: Int, body: Map<String, Any?>?, email: String): Outcome {
         if (status < 0) return Outcome(Screen.NewHere(email), noAnswer(status))
@@ -310,6 +316,62 @@ object NativeSignIn {
         }
         SignIn.AllowRead.Ended -> Outcome(Screen.Email, allowEnded)
         SignIn.AllowRead.Unknown -> Outcome(Screen.Allow(session))
+    }
+
+    /**
+     * A screen as plain strings, so it survives the activity being recreated (a rotation, a theme or font change, the
+     * process ended while a Custom Tab is in front) through rememberSaveable. The enrol token and the authenticator
+     * key ride in the saved state with it: losing them would strand a setup Kosmos+ already started. Done is not
+     * kept (its session is handed to the board at once). [restore] gives null for anything it cannot read.
+     */
+    fun save(screen: Screen): List<String?> = when (screen) {
+        Screen.Email, is Screen.Done -> listOf("email")
+        Screen.Password -> listOf("password")
+        is Screen.Code -> listOf("code", screen.email, screen.company)
+        is Screen.CompanyTerms -> listOf("terms", screen.email, screen.grant, screen.version)
+        is Screen.Second -> listOf("second", screen.email, screen.kind, screen.challenge, screen.sentTo)
+        is Screen.Setup -> listOf("setup", screen.token, screen.sms.toString())
+        is Screen.SetupConfirm -> listOf("setupconfirm", screen.token, screen.sms.toString(), screen.otpauth, screen.secret)
+        is Screen.SetupPhone -> listOf("setupphone", screen.token)
+        is Screen.SetupTextConfirm -> listOf("setuptext", screen.token, screen.sentTo)
+        is Screen.Allow -> listOf("allow") + saveSession(screen.session)
+        is Screen.Denied -> listOf("denied") + saveSession(screen.session)
+        is Screen.NewHere -> listOf("newhere", screen.email)
+        is Screen.StepsSent -> listOf("stepssent", screen.email)
+    }
+
+    fun restore(saved: List<String?>): Screen? {
+        fun at(i: Int): String? = saved.getOrNull(i)
+        fun need(i: Int): String = at(i) ?: throw IllegalArgumentException()
+        return try {
+            when (at(0)) {
+                "email" -> Screen.Email
+                "password" -> Screen.Password
+                "code" -> Screen.Code(need(1), at(2))
+                "terms" -> Screen.CompanyTerms(need(1), need(2), need(3))
+                "second" -> Screen.Second(need(1), need(2), need(3), at(4))
+                "setup" -> Screen.Setup(need(1), need(2) == "true")
+                "setupconfirm" -> Screen.SetupConfirm(need(1), need(2) == "true", need(3), need(4))
+                "setupphone" -> Screen.SetupPhone(need(1))
+                "setuptext" -> Screen.SetupTextConfirm(need(1), need(2))
+                "allow" -> restoreSession(saved.drop(1))?.let { Screen.Allow(it) }
+                "denied" -> restoreSession(saved.drop(1))?.let { Screen.Denied(it) }
+                "newhere" -> Screen.NewHere(need(1))
+                "stepssent" -> Screen.StepsSent(need(1))
+                else -> null
+            }
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun saveSession(s: SignIn.Session): List<String?> =
+        listOf(s.token, s.deviceStatus.name, s.matchCode, s.hasComputer.toString())
+
+    private fun restoreSession(l: List<String?>): SignIn.Session? {
+        val token = l.getOrNull(0) ?: return null
+        val status = SignIn.DeviceStatus.entries.firstOrNull { it.name == l.getOrNull(1) } ?: return null
+        return SignIn.Session(token, status, l.getOrNull(2), l.getOrNull(3) == "true")
     }
 
     /**

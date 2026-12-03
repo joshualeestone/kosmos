@@ -45,6 +45,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -104,8 +106,13 @@ fun NativeSignInScreen(
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    var screen by remember { mutableStateOf<NativeSignIn.Screen>(NativeSignIn.Screen.Email) }
-    var email by remember { mutableStateOf("") }
+    // The step and the address survive the activity being recreated (a rotation, a theme or font change, the process
+    // ended behind a Custom Tab); the typed code and password do not.
+    var screen by rememberSaveable(stateSaver = screenSaver) { mutableStateOf<NativeSignIn.Screen>(NativeSignIn.Screen.Email) }
+    var email by rememberSaveable { mutableStateOf("") }
+    // Set when this app opens a company's page, cleared when a return is taken: a return nobody here asked for (a link
+    // carrying someone else's pass) is never spent with this phone's key.
+    var companyPending by rememberSaveable { mutableStateOf(false) }
     var newHereEmail by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -126,20 +133,37 @@ fun NativeSignInScreen(
         if (cooldown > 0) { delay(1000L); cooldown -= 1 }
     }
 
+    fun openCompanyPage(page: String) {
+        companyPending = true
+        openCompany(context, page) { companyPending = false; error = NativeSignIn.companyCannotOpen }
+    }
+
     fun apply(outcome: NativeSignIn.Outcome) {
         busy = false
         error = outcome.error
-        val next = outcome.screen
+        var next = outcome.screen
+        // A refused code keeps the company's page offered beside it (the answer does not repeat start's sso_url).
+        val was = screen
+        if (next is NativeSignIn.Screen.Code && next.company == null && was is NativeSignIn.Screen.Code && was.email == next.email) {
+            next = was
+        }
         if (next != screen) {
             // A code typed for one step is never carried into the next (iOS: a step change clears it).
             code = ""
             // A new terms step, or a newer version named: the box is unticked and asked again.
             if (next is NativeSignIn.Screen.CompanyTerms) agreed = false
         }
-        if (outcome.forgetKey) scope.launch(Dispatchers.IO) { KeystoreDeviceKey.forget() }
+        if (outcome.forgetKey) {
+            // Busy until the key is gone, so the next Send code cannot sign with the refused one.
+            busy = true
+            scope.launch {
+                withContext(Dispatchers.IO) { KeystoreDeviceKey.forget() }
+                busy = false
+            }
+        }
         if (next is NativeSignIn.Screen.Done) onSignedIn(next.session.token) else screen = next
         outcome.company?.let { page ->
-            if (companyReturns) openCompany(context, page) { error = NativeSignIn.companyCannotOpen }
+            if (companyReturns) openCompanyPage(page)
             else error = NativeSignIn.companyNotYet
         }
     }
@@ -172,6 +196,17 @@ fun NativeSignInScreen(
             val outcome = NativeSignIn.afterResend(reply.status, reply.body, NativeSignIn.Screen.Code(address, (screen as? NativeSignIn.Screen.Code)?.company), origin)
             if (outcome.error == null && outcome.screen is NativeSignIn.Screen.Code) notice = "Sent again."
             apply(outcome)
+        }
+    }
+
+    fun resendSteps(at: NativeSignIn.Screen.StepsSent) {
+        if (busy || cooldown > 0) return
+        busy = true
+        error = null
+        scope.launch {
+            val reply = withContext(Dispatchers.IO) { http.setupEmail(at.email) }
+            startCooldown(reply.status, reply.body)
+            apply(NativeSignIn.afterStepsResend(reply.status, reply.body, at))
         }
     }
 
@@ -217,7 +252,9 @@ fun NativeSignInScreen(
     LaunchedEffect(companyReturn) {
         val url = companyReturn ?: return@LaunchedEffect
         onCompanyReturnTaken()
+        if (!companyPending) return@LaunchedEffect   // not a page this app opened: never spent here
         if (busy) return@LaunchedEffect   // one request at a time: a second return while one is out is dropped
+        companyPending = false
         when (val back = NativeSignIn.companyBack(url, origin)) {
             is NativeSignIn.CompanyBack.Stop -> apply(back.outcome)
             is NativeSignIn.CompanyBack.Pass -> {
@@ -317,7 +354,8 @@ fun NativeSignInScreen(
         screen = to
     }
 
-    BackHandler(enabled = NativeSignIn.back(screen) != null) { back() }
+    // Not while a request is out (back() would refuse): the system back then leaves the app as usual.
+    BackHandler(enabled = NativeSignIn.back(screen) != null && !busy) { back() }
 
     LaunchedEffect(screen) {
         if (screen != NativeSignIn.Screen.Email || reviewAsked) return@LaunchedEffect
@@ -332,11 +370,15 @@ fun NativeSignInScreen(
         }
     }
 
-    // A step with a code field opens with the keyboard up.
-    LaunchedEffect(screen) {
+    // A step with a code field opens with the keyboard up, and gets it back after a refused code (the field was
+    // disabled while the request was out, which drops focus).
+    LaunchedEffect(screen, busy) {
+        if (busy) return@LaunchedEffect
         when (screen) {
             is NativeSignIn.Screen.Code, is NativeSignIn.Screen.Second,
-            is NativeSignIn.Screen.SetupConfirm, is NativeSignIn.Screen.SetupTextConfirm -> codeFocus.requestFocus()
+            is NativeSignIn.Screen.SetupConfirm, is NativeSignIn.Screen.SetupTextConfirm ->
+                // Not yet attached (the step's first frame) throws; the person can still tap a box.
+                try { codeFocus.requestFocus() } catch (_: IllegalStateException) {}
             else -> Unit
         }
     }
@@ -460,7 +502,7 @@ fun NativeSignInScreen(
                         Pill("Sign in", filled = true, enabled = !busy) { verifyCode(s.email) }
                         s.company?.takeIf { companyReturns }?.let { page ->
                             Pill("Sign in with your company's account instead", filled = false, enabled = !busy) {
-                                openCompany(context, page) { error = NativeSignIn.companyCannotOpen }
+                                openCompanyPage(page)
                             }
                         }
                         Pill("Send the code again", filled = false, enabled = !busy && cooldown == 0) { resendCode(s.email) }
@@ -498,7 +540,7 @@ fun NativeSignInScreen(
                             error = null
                             screen = NativeSignIn.Screen.Email
                         }
-                        Pill("Send again", filled = false, enabled = !busy && cooldown == 0) { sendSteps(s.email) }
+                        Pill("Send again", filled = false, enabled = !busy && cooldown == 0) { resendSteps(s) }
                         Footnote("No email yet? Check the address for a typo, and look in spam.")
                     }
 
@@ -619,6 +661,12 @@ fun NativeSignInScreen(
     }
 }
 
+/** A step as plain strings for rememberSaveable (NativeSignIn.save / restore, pinned by the JVM tests). */
+private val screenSaver: Saver<NativeSignIn.Screen, ArrayList<String?>> = Saver(
+    save = { ArrayList(NativeSignIn.save(it)) },
+    restore = { NativeSignIn.restore(it) ?: NativeSignIn.Screen.Email },
+)
+
 /** The set-up screen's line, the iPhone's (SignUp.setupWhat): what a computer is for, and where to sign in on it. */
 internal fun setupWhat(email: String?): String {
     val who = email?.trim()?.takeIf { it.isNotEmpty() } ?: "the email you used here"
@@ -647,7 +695,9 @@ private fun openAuthenticator(context: Context, otpauth: String) {
 
 /**
  * The key is the second step itself, so the copy is marked sensitive (Android 13 and later hide it from the
- * clipboard preview) and cleared after two minutes, as the iPhone keeps it for two minutes.
+ * clipboard preview), and cleared after two minutes when it is still the clip. Android 10 and later let an app read
+ * the clipboard only while it is in front, so if the person is still in their authenticator app then, the clear
+ * does nothing: the system's own clipboard expiry is what removes it there (unlike the iPhone's two-minute limit).
  */
 private fun copySecret(context: Context, secret: String) {
     val board = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
