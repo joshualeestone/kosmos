@@ -195,7 +195,8 @@ test('old chatter starts nothing: a waiting message older than two days is not r
 
 test('a book entry untouched for a month is dropped when the book is read', () => {
   const file = path.join(SANDBOX, 'prune-' + Date.now() + '.json');
-  fs.writeFileSync(file, JSON.stringify({ book: { old: { forAt: at(0), count: 1, lastAt: NOW - 40 * 24 * 60 * MIN, tries: 0 },
-    fresh: { forAt: at(0), count: 1, lastAt: Date.now() - MIN, tries: 0 } } }));
-  assert.deepEqual([...nudge.loadLaterBook(file).keys()], ['fresh']);
+  fs.writeFileSync(file, JSON.stringify({ book: { old: { forAt: new Date(Date.now() - 41 * 24 * 60 * MIN).toISOString(), count: 1, lastAt: Date.now() - 40 * 24 * 60 * MIN, tries: 0 },
+    fresh: { forAt: at(0), count: 1, lastAt: Date.now() - MIN, tries: 0 },
+    retryonly: { forAt: new Date(Date.now() - 40 * 24 * 60 * MIN).toISOString(), count: 0, tries: 2, retryAt: Date.now() - 40 * 24 * 60 * MIN } } }));
+  assert.deepEqual([...nudge.loadLaterBook(file).keys()], ['fresh'], 'a retry-only entry with no lastAt is dropped too');
 });

@@ -292,8 +292,10 @@ function sweepOnce(o) {
            the later-reply reminder's slot, so a stalled agent is not sent two messages for one stall. Optional deps. */
         let lo = null;
         if (typeof o.owed === 'function') { try { lo = o.owed(session); } catch { lo = null; } }
-        const owes = Boolean(lo && lo.state === 'owes' && Number.isFinite(Date.parse(lo.heardAt)));
-        const fr = owes ? require('./firstreply-nudge') : null;
+        const fr = lo && lo.state === 'owes' && Number.isFinite(Date.parse(lo.heardAt)) ? require('./firstreply-nudge') : null;
+        // Round 3: only when the reminder itself is due now (its bound, cap and schedule), so a reminder just sent is not
+        // repeated by this nudge, and old chatter is not raised here and put back on the schedule.
+        const owes = Boolean(fr && fr.laterGate(o.laterBook, session, lo, now).due);
         const text = nudgeText(p.part) + (owes ? fr.laterLine(lo, now) : '');
         if (sent.length >= cap) { say({ name: display, session, act: 'held', because: 'Agent Communication\'s limit of ' + cap + ' an hour is reached' }); continue; }
         let state = null;

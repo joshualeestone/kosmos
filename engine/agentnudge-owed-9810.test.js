@@ -146,3 +146,23 @@ test('prompterTick hands owed and laterBook to the sweep', () => {
     assert.equal(laterBook.get(w.key.owesthree).count, 1);
   } finally { w.restore(); }
 });
+
+test('round 3: the nudge carries the owed line only when the reminder is due: not for old chatter, not right after a reminder', () => {
+  const w = world([{ name: 'owesfour' }]);
+  try {
+    taskOn(w, w.key.owesfour, 'write the notes');
+    const now = Date.now() + INTERVAL + 1000;
+    const stale = new Map();
+    const a = pass(w, { now, owed: () => owedAt(now, 39 * 24 * 60), laterBook: stale });
+    assert.equal(a.calls.length, 1, 'the task nudge still goes');
+    assert.doesNotMatch(a.calls[0].text, /Also, /, 'a 39-day-old message is not raised');
+    assert.equal(stale.size, 0, 'and is not put back on the schedule');
+    const lo = owedAt(now, 30);
+    const just = new Map([[w.key.owesfour, { forAt: lo.heardAt, count: 1, lastAt: now - 2 * MIN, tries: 0 }]]);
+    const b = pass(w, { now, owed: () => lo, laterBook: just });
+    assert.doesNotMatch(b.calls[0].text, /Also, /, 'a reminder two minutes ago is not repeated');
+    assert.equal(just.get(w.key.owesfour).count, 1, 'its slot is not spent again');
+    const c = pass(w, { now, owed: () => lo, laterBook: new Map() });
+    assert.match(c.calls[0].text, /[.)a-z]\. Also, the person you work for wrote/, 'CONTROL: due, and a sentence of its own');
+  } finally { w.restore(); }
+});
