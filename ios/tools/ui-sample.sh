@@ -34,9 +34,9 @@
 # out: it needs a real account (ios/tools/ui-signin.sh). The keyboard checks need the on-screen keyboard, so a run stops if
 # the Simulator's hardware keyboard preference is on (a setting others on a shared Mac use; it is never changed here).
 # UI_SAMPLE_FAILED_RESULT=<path>: on a failed run, copy the result bundle there before it is deleted (CI's job sets it).
-# kosmos#9811: if xcodebuild gives up with exit 70 before any test starts (and no build failed), the run gets a second simulator and one more
-# try, and says so. The first try's result is then copied to <path minus .xcresult>-try1.xcresult (CI uploads it only
-# from a job that ends red).
+# kosmos#9811: if xcodebuild gives up with exit 70 before any test starts (and no build failed), the run gets a second
+# simulator and one more try, and says so. The first try's result is then copied to <path minus .xcresult>-try1.xcresult
+# (CI uploads it only from a job that ends red).
 # UI_SAMPLE_RETRY_BEFORE=<seconds>: no second try once the script has run this long (600).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -374,7 +374,7 @@ rc=$?
 # kosmos#9811: xcodebuild can give up before ANY test starts (exit 70 on a hosted Mac, 12-03: "0 of 44 ran", and the job
 # was red for a PR whose tests never ran). That says nothing about the tests, so the run is given a new simulator and one
 # more try, in this same job, and says so. Only on the sign that was measured, exit 70 with no test case started and no
-# failed build: any other exit (65 is a failed test, a failed build, a test bundle that would not load) stands, and so
+# failed build: any other exit stands (65 is what a failed test gives; other causes of it were not looked into), and so
 # does a run in which a test started, passed or failed, so a real red is never tried away. Widen it only for another
 # sign that has been seen in a real log.
 # What was measured on 12-03 is the job's output, not xcodebuild's own log (that went with the runner): it held no test
@@ -383,7 +383,7 @@ rc=$?
 # run that passed on its second try can still be looked into.
 # Once only: a second run that starts no test either is the failure it was.
 # Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one, on a shared build, gave up
-# within 5; a run that builds the app itself, about 12 minutes, is past it and is not tried again): a second run
+# within 5; a run that builds the app itself, about 12 minutes on CI, is usually past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this
 # script, 10 here, then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
 # 75, which leaves room for a longer half and one hung test (up to 14 on --uikit).
@@ -392,7 +392,8 @@ rc=$?
 retried=""
 no_test_started() {   # $1 the log, $2 xcodebuild's exit code
   [ "$2" -eq 70 ] || return 1
-  ! grep -q -E "^Test Case '-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]' (started|passed|failed|skipped)|^\*\* (TEST )?BUILD FAILED \*\*|Testing cancelled because the build failed" "$1"
+  grep -q -E "^Test Case '-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]' (started|passed|failed|skipped)|^\*\* (TEST )?BUILD FAILED \*\*|Testing cancelled because the build failed" "$1"
+  [ $? -eq 1 ]   # 1 is "no such line"; a grep that could not read the log (2) is not a reason to try again
 }
 if no_test_started "$log" "$rc"; then
   if [ "$SECONDS" -ge "${UI_SAMPLE_RETRY_BEFORE:-600}" ]; then

@@ -112,7 +112,7 @@ test('#9811: a real red is never tried away: a failed test, a test that only sta
   }
 });
 
-test('#9811: a clean exit is left alone, even with no test in the log (the count below it fails that run)', MAC_ONLY, () => {
+test('#9811: a clean exit is left alone, even with no test in the log', MAC_ONLY, () => {
   const r = run([['Testing started\n', 0], [passed('ConnUITests', 'testOne') + '\n', 0]]);
   assert.equal(r.last, 'RUNS=1 MADE=0 RC=0 UDID=FIRST', r.out.join('\n'));
 });
@@ -150,7 +150,7 @@ test('#9811: too late in the job there is no second try, and the output says so'
   const late = run([[NOISE, 70], again], { before: 'SECONDS=600' });
   assert.equal(late.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', late.out.join('\n'));
   assert.ok(late.out.some((l) => /10 minutes in: too late for a second try/.test(l)) && late.sim.length === 0, late.out.join('\n'));
-  // Control: one second earlier it tries again.
+  // Control: well inside the window it tries again (600 itself is the first second that is too late).
   const early = run([[NOISE, 70], again], { before: 'SECONDS=300' });
   assert.equal(early.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', early.out.join('\n'));
 });
