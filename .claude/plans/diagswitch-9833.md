@@ -27,8 +27,9 @@ action the person takes, so it is not behind it.
 The chat's banner ("This conversation went blank and was rebuilt", with Send what happened) explains the app's own
 behaviour too, and review 1 asked for it behind the switch. It stays outside by the card's own rule: the card names
 "Send what happened itself" among the things not behind the switch, so that a report from a person who never turned the
-switch on is as useful as before. Hiding the banner would hide the only way to send that report. Told to Splinter as a
-decision he can overrule.
+switch on is as useful as before. Hiding the banner would hide the only way to send that report. Splinter ruled the same (12-03 16:46, on the card): it tells a
+person about something they just watched happen and gives the one action that helps. What would change it: Josh saying
+that banner is noise to him too, or a build where it shows without a real blank.
 
 ## Known gaps in the tests (review 1)
 - No test taps the switch in Settings and then sees the note: the two views share one key constant and one default

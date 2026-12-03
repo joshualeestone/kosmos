@@ -35,7 +35,7 @@ final class DiagnosticSwitchUITests: XCTestCase {
         XCTAssertTrue(n.waitForExistence(timeout: 10), "no diagnostic note with the switch on")
         XCTAssertTrue(n.label.contains("Diagnostic"), "the note does not carry the word Diagnostic: \(n.label)")
         XCTAssertTrue(n.label.contains("your chat with Cleo closed"), "the note does not say what closed: \(n.label)")
-        app.buttons["Dismiss"].tap()
+        app.buttons["chat-closed-note-dismiss"].tap()
         XCTAssertFalse(note(app).waitForExistence(timeout: 2), "the note stayed after Dismiss")
     }
 }

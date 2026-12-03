@@ -312,6 +312,9 @@ struct AgentsView: View {
         let change = client.lastTabsChange
         let why = Board.chatClosedWhy(cause, lastChange: change?.what, secondsBefore: change.map { Date().timeIntervalSince($0.at) })
         NSLog("[Chat] an open chat closed: %@", why)
+        // kosmos#9833 review 2: with the switch off the note is never kept, only logged, so turning the switch on later
+        // cannot bring back an earlier event.
+        guard showDiagnostics else { return }
         closedNote = Board.chatClosedLine(name: name, why: why, at: Date().formatted(date: .omitted, time: .shortened), noticedLater: noticedLater)
     }
 
@@ -325,9 +328,9 @@ struct AgentsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
             .accessibilityElement(children: .combine).accessibilityIdentifier("chat-closed-note")
-            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+            .onAppear { UIAccessibility.post(notification: .announcement, argument: Board.diagnosticWord + ". " + text) }
             Button { closedNote = nil } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44) }
-                .accessibilityLabel("Dismiss")
+                .accessibilityLabel("Dismiss").accessibilityIdentifier("chat-closed-note-dismiss")
         }
         .padding(.leading, 12)
         .background(Palette.banner)
