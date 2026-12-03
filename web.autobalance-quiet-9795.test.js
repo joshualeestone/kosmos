@@ -22,7 +22,8 @@ function lift(name) {
   return PAGE.slice(at, end + 2);
 }
 const SOURCE = lift('paintAutobalance') + lift('abRecentHtml') + lift('esc');
-const LIST = [{ dir: '/w', label: 'work@example.com', email: 'work@example.com' }, { dir: '/s', label: 'spare@example.com' }, { dir: '/h', label: 'home@example.com' }];
+const LIST = [{ dir: '/w', label: 'work@example.com', email: 'work@example.com', connection: { badge: 'working', loginEnded: true } },
+  { dir: '/s', label: 'spare@example.com' }, { dir: '/h', label: 'home@example.com', connection: { badge: 'working', loginEnded: true } }];
 
 function paint(ab) {
   const el = () => ({ innerHTML: '', hidden: false });
@@ -64,6 +65,27 @@ test('two expired logins: one line names both, its button signs in the first', (
   assert.match(status, /data-ab-reauth="\/w"/);
 });
 
+test('one account is said as its own row says it: ended, refused, or signed out', () => {
+  const said = (conn) => {
+    const list = [{ dir: '/x', label: 'x@example.com', connection: conn }, { dir: '/s', label: 'spare@example.com' }];
+    const el = () => ({ innerHTML: '', hidden: false });
+    const els = { 'ab-row': el(), 'ab-lines': el(), 'ab-recent': el() };
+    const ctx = { document: { getElementById: (id) => els[id] || null }, paintSwitch: () => {}, acctPrimaryName: (a) => a.label, LAST: [],
+      AB: { ...base, atRisk: [{ from: '/x', why: 'x', kind: 'login' }] }, LIST: list };
+    vm.createContext(ctx);
+    vm.runInContext(SOURCE + '\npaintAutobalance(AB, LIST);', ctx);
+    return text(els['ab-lines'].innerHTML);
+  };
+  assert.equal(said({ badge: 'working', loginEnded: true }), "x@example.com's login expired. Sign in again");
+  assert.equal(said({ badge: 'rejected' }), 'x@example.com is not connected. Sign in again');
+  assert.equal(said({ badge: 'signed_out', state: 'none' }), 'x@example.com is signed out. Sign in again');
+});
+
+test('two accounts not all ended are said together without a reason', () => {
+  const { status } = paint({ ...base, atRisk: [{ from: '/w', why: 'x', kind: 'login' }, { from: '/s', why: 'x', kind: 'login' }] });
+  assert.equal(text(status), 'work@example.com and spare@example.com need signing in again. Sign in again');
+});
+
 test('an expired login outranks a switch-off reason: still one line', () => {
   const { status } = paint({ ...base, moving: false, offOutside: { moves: true }, atRisk: [{ from: '/w', why: 'x', kind: 'login' }] });
   assert.equal(paras(status), 1);
@@ -93,7 +115,7 @@ test('the last real move is one short line; history is closed and holds the move
   const { recent: html } = paint({ ...base, recent });
   const last = html.match(/<p class="dhint ab-last"[^>]*>([^<]*)<\/p>/);
   assert.ok(last, html);
-  assert.match(last[1], /^Moved Echo to spare@example\.com, [A-Z][a-z]{2} 28\.$/);
+  assert.match(last[1], new RegExp('^Moved Echo to spare@example\\.com, [A-Z][a-z]{2} 28, ' + (new Date().getFullYear() - 1) + '\\.$'), 'another year says its year (challenge round 3)');
   assert.match(html, /<details class="ab-history"[^>]*><summary class="linkish">Show history<\/summary>/);
   assert.ok(!/<details[^>]*\bopen\b/.test(html), 'history opens closed');
   const hist = html.slice(html.indexOf('<details'));
@@ -108,6 +130,11 @@ test('the last real move is one short line; history is closed and holds the move
 test('a move today says today; no move at all draws no last line', () => {
   const today = paint({ ...base, recent: [{ kind: 'move', outcome: 'changed', agent: 'echo', from: '/w', to: '/s', at: Date.now() - 60000 }] }).recent;
   assert.match(today, />Moved Echo to spare@example\.com, today\.</);
+  const thisYear = new Date(); thisYear.setDate(thisYear.getDate() === 1 ? 2 : 1); thisYear.setHours(9, 0, 0, 0);
+  if (thisYear.toDateString() !== new Date().toDateString() && thisYear.getTime() < Date.now()) {
+    const html = paint({ ...base, recent: [{ kind: 'move', outcome: 'changed', agent: 'echo', from: '/w', to: '/s', at: thisYear.getTime() }] }).recent;
+    assert.match(html, />Moved Echo to spare@example\.com, [A-Z][a-z]{2} \d{1,2}\.</, 'CONTROL: this year says no year');
+  }
   const none = paint({ ...base, recent: [{ kind: 'skipped', agent: 'ada', at: NOV28 }] }).recent;
   assert.ok(!none.includes('ab-last'), none);
   assert.match(none, /Show history/);

@@ -47,7 +47,7 @@ test('kosmos#9795: the setting no longer counts the agents Kosmos did not start 
 
 test('CONTROL: the same paint draws a line when one is due, with the count still left out', () => {
   const html = lines({ ...base, atRisk: [{ from: '/a', why: 'its login has stopped working', kind: 'login' }], outside: { count: 18, on: { '/a': 7 }, unread: 7 } });
-  assert.match(html, /Work's login expired\./);
+  assert.match(html, /Work is signed out\./);
   assert.ok(!html.includes(SAID), html);
 });
 

@@ -16574,7 +16574,9 @@ const server = http.createServer(async (req, res) => {
             if (setting.on && eligibleCount >= 2 && outsideReadRuns()) autobalance.outside = outsideAgentsView(claudeAgents ? claudeAgents.roster : null, claude);
           } catch { autobalance = { on: setting.on, ok: setting.ok === true, eligible: eligibleCount, moves: [], held: [], short: [], atRisk: [], unreadable: true }; }
           /* Slice 3: whether the sweep records here at all (its own gate, so the page never says it records where it
-             does not), and its newest decisions (no email in them). */
+             does not), and its newest lines the page draws (no email in them; kosmos#9795: not decisions any more).
+             autobalance.outside above is no longer drawn by the setting (kosmos#9795); it is kept for now because it
+             reads only readings the usage poll already holds. */
           try { autobalance.recording = autobalanceSweepRuns(); } catch { autobalance.recording = false; }   // review 13: never fails the read
           /* Review 20: what the sweep's last tick did, so the page can say when it could not measure every account. */
           autobalance.lastTick = autobalanceSweepRun && typeof autobalanceSweepRun.state.lastDid === 'string' ? autobalanceSweepRun.state.lastDid : null;

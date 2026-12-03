@@ -32401,8 +32401,14 @@ function paintAutobalance(ab, list) {
     const offOut = ab.offOutside && typeof ab.offOutside === 'object' ? ab.offOutside : {};
     if (out.length) {
       const names = out.map((d) => esc(label(d)));
-      /* Mona Lisa (design review): the row's own word, "Login expired". */
-      const said = names.length === 1 ? names[0] + '\'s login expired.' : 'The logins for ' + names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' expired.';
+      /* Mona Lisa (design review): the row's own word. The engine's login kind covers an ended login ("Login expired"
+         on the row), a refused one ("Not connected"), and a signed-out one (challenge round 3), so one account is said
+         as its row says it; two or more, by what they share. */
+      const ended = (d) => { const x = acct(d); return !!(x && x.connection && x.connection.loginEnded === true); };
+      const one = (d, n) => { const x = acct(d); const b = x && x.connection ? x.connection.badge : '';
+        return ended(d) ? n + '\'s login expired.' : b === 'rejected' ? n + ' is not connected.' : n + ' is signed out.'; };
+      const all = names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+      const said = names.length === 1 ? one(out[0], names[0]) : out.every(ended) ? 'The logins for ' + all + ' expired.' : all + ' need signing in again.';
       /* One button, for the first: its sign-in repaints this row, and the next one, if any, takes its place. */
       html = '<p class="dhint ab-status" style="margin:8px 0 0;">' + said + ' <button type="button" class="linkish ab-reauth" data-ab-reauth="' + esc(out[0]) + '"'
         + ' aria-label="Sign in again as ' + esc(label(out[0])) + '">Sign in again</button></p>';
@@ -32427,7 +32433,7 @@ function paintAutobalance(ab, list) {
     if (btn) btn.addEventListener('click', () => { const x = acct(btn.dataset.abReauth); openAcctReauth(btn.dataset.abReauth, (x && x.email) || ''); });
   }
   const back = refocus === 'summary' ? row.querySelector('details.ab-history > summary') : refocus === 'reauth' ? row.querySelector('[data-ab-reauth]') : null;
-  if (back) back.focus();
+  if (back) back.focus({ preventScroll: true });   // challenge round 3: a repaint the person did not start never scrolls
 }
 /* kosmos#9795: the record (engine/autobalance-sweep.js, newest first) drawn as the last real move, one short line, and a
    closed Show history holding the mover's lines. What it would have moved (decision entries) and "was seen working"
@@ -32435,12 +32441,14 @@ function paintAutobalance(ab, list) {
    the account is gone from the list. */
 function abRecentHtml(recent, label, who, line, open) {
   const name = (dir, kept) => { const l = label(dir); return l === 'another account' && kept ? kept : l; };
-  const day = (ms) => { const d = new Date(ms); return isNaN(d) ? '' : d.toDateString() === new Date().toDateString() ? 'today' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+  /* Challenge round 3: another year says its year, as the account rows do. */
+  const md = (d) => d.toLocaleDateString([], d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = (ms) => { const d = new Date(ms); return isNaN(d) ? '' : d.toDateString() === new Date().toDateString() ? 'today' : md(d); };
   const at = (ms) => {
     const d = new Date(ms);
     if (isNaN(d)) return '';
     const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    return (d.toDateString() === new Date().toDateString() ? 'At ' + t : 'On ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' at ' + t) + ', ';
+    return (d.toDateString() === new Date().toDateString() ? 'At ' + t : 'On ' + md(d) + ' at ' + t) + ', ';
   };
   let last = '';
   const out = [];
@@ -32491,7 +32499,11 @@ async function abToggleClick() {
     if (msg) msg.textContent = '';
     paintSwitch('ab-toggle', out.on === true);
     /* Review 3: switched off, the lines go now, not when the next read lands (which can fail and leave them). */
-    if (out.on !== true) { const lines = document.getElementById('ab-lines'); if (lines) lines.innerHTML = ''; }
+    if (out.on !== true) {
+      const lines = document.getElementById('ab-lines'); if (lines) lines.innerHTML = '';
+      /* Challenge round 3 (kosmos#9795): switched off draws nothing, so the last move and the history go too. */
+      const rec = document.getElementById('ab-recent'); if (rec) rec.innerHTML = '';
+    }
     saved = true;
   } catch {
     if (msg) msg.textContent = 'We could not reach Kosmos to save that.';
