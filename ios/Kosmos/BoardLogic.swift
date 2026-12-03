@@ -36,6 +36,15 @@ enum Board {
     /// The open chat's name, kept in this phone's defaults; on a relaunch it only feeds a device-log line (a relaunch shows
     /// no line). Cleared on an account change.
     static let openChatKey = "kosmos.openChatName"
+    /// kosmos#9833 (Josh 12-03 4:34 pm): "Show diagnostic messages" in Settings. Off unless the person turned it on; kept in
+    /// this phone's defaults, so an app update keeps it and an account change does not touch it. It decides only what is
+    /// SHOWN: the device log and "Send what happened" record the same either way.
+    static let showDiagnosticsKey = "kosmos.showDiagnostics"
+    static func showsDiagnostics(_ defaults: UserDefaults) -> Bool { defaults.bool(forKey: showDiagnosticsKey) }
+    static let diagnosticsSwitchWord = "Show diagnostic messages"
+    static let diagnosticsFooter = "Shows a short note when the app does something by itself, such as closing a chat. It is for finding problems, and you can leave it off."
+    /// The word over a diagnostic note, so the sentence under it is not read as an error the person caused.
+    static let diagnosticWord = "Diagnostic"
     /// How an open chat came to close, as the Agents tab sees it.
     enum ChatClose: Equatable {
         /// The chats were forgotten (an account or computer change); `byPerson` when the person chose it.

@@ -37,6 +37,7 @@ struct SettingsView: View {
         case failed(String)
     }
 
+    @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = false   // kosmos#9833
     @AppStorage(ChatView.uikitListKey) private var newChatList = true   // kosmos#8221 slice 5; on by default since build 79 (kosmos#7420)
     @Environment(\.openURL) private var openURL
     @State private var load: Load = .reading
@@ -74,6 +75,7 @@ struct SettingsView: View {
                     chat
                     blocked
                     board
+                    diagnostics
                     about
                     deleteAccount
                 }
@@ -338,6 +340,18 @@ struct SettingsView: View {
     }
 
     // MARK: The board's own Settings
+
+    // kosmos#9833 (Josh 12-03): diagnostic notes show only while this is on. Off by default; only what is shown changes.
+    private var diagnostics: some View {
+        Section {
+            Toggle(Board.diagnosticsSwitchWord, isOn: $showDiagnostics).foregroundColor(Palette.primary)
+                .accessibilityIdentifier("settings-show-diagnostics")
+        } header: {
+            Text("Diagnostics").id("diagnostics")
+        } footer: {
+            Text(Board.diagnosticsFooter).font(.footnote).foregroundColor(Palette.secondary)
+        }
+    }
 
     // kosmos#8221 slice 5: the UIKit chat list, chosen here. On by default since build 79 (kosmos#7420); ChatView reads it when a chat opens.
     private var chat: some View {

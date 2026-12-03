@@ -32,7 +32,14 @@ struct AgentsView: View {
     // The agent whose chat is open (kosmos#7008), as it was tapped (the chat follows the list for its status).
     @State private var openAgent: Board.Agent?
     /// kosmos#8055: why a chat closed without the person pressing back, shown once on the list until dismissed.
-    @State private var closedNote: String?
+    @State private var closedNote: String? = AgentsView.sampleClosedNote
+    // kosmos#9833, a Debug build only: KOSMOS_SAMPLE_CLOSED_NOTE=1 starts with a closed-chat note, for its UI test and shots.
+    #if DEBUG
+    private static let sampleClosedNote: String? = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSED_NOTE"] == "1"
+        ? Board.chatClosedLine(name: "Cleo", why: Board.chatClosedCause(.popped(secondsSinceReturn: 1)) ?? "", at: "4:31 PM") : nil
+    #else
+    private static let sampleClosedNote: String? = nil
+    #endif
     /// kosmos#8055: this tab's own id, so a close while away it already said is not said again by it, but is by a new tab.
     @State private var tabID = UUID()
     /// kosmos#8055: the chat a launch reopened, and the computer it was reopened on, until the first completed list read.
@@ -44,6 +51,7 @@ struct AgentsView: View {
 
     // kosmos#7343: the order the list is in, kept on this phone: as the computer orders them (who needs you first), or by
     // name.
+    @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = false   // kosmos#9833: the closed-chat note shows only while on
     @AppStorage(Board.agentSortKey) private var agentSort = Board.agentSortDefault.rawValue
     // kosmos#7421: By project's key, each agent's first project name, read when that order is chosen or the list shows.
     @State private var projectNames: [String: String] = [:]
@@ -99,7 +107,7 @@ struct AgentsView: View {
     // The list, with its bar. ListAndOpen (kosmos#9002) shows the open chat over it or beside it.
     private var listPage: some View {
         content
-            .safeAreaInset(edge: .bottom) { if let closedNote { closedLine(closedNote) } }
+            .safeAreaInset(edge: .bottom) { if showDiagnostics, let closedNote { closedLine(closedNote) } }
             .navigationTitle("Agents")
             // kosmos#7343 (Josh 10-27, Mona Lisa's design): one bar on Agents, Projects and Tasks, no big title (the
             // tab bar names the screen): the Kosmos mark, the computer switcher, then order and + in one capsule.
@@ -307,16 +315,24 @@ struct AgentsView: View {
         closedNote = Board.chatClosedLine(name: name, why: why, at: Date().formatted(date: .omitted, time: .shortened), noticedLater: noticedLater)
     }
 
-    // kosmos#8055: one line over the tab bar, with its own close.
+    // kosmos#8055: a note over the tab bar, with its own close. kosmos#9833: shown only while "Show diagnostic messages" is
+    // on, as a small card in the chat banner's shape, under the word "Diagnostic".
     private func closedLine(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(text).font(.footnote).foregroundColor(Palette.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Board.diagnosticWord).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
+                Text(text).font(.footnote).foregroundColor(Palette.primary).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+            .accessibilityElement(children: .combine).accessibilityIdentifier("chat-closed-note")
+            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
             Button { closedNote = nil } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44) }
                 .accessibilityLabel("Dismiss")
         }
-        .padding(.leading, 16).padding(.trailing, 4)
-        .background(Palette.ground)
+        .padding(.leading, 12)
+        .background(Palette.banner)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 16).padding(.bottom, 8)
     }
 
     // kosmos#7034: the row's star control, for the swipe and the long press.
