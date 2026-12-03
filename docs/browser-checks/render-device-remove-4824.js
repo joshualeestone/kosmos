@@ -11,6 +11,9 @@
  *                other computers too, it still opens them ...", said as how it works, not as a failure
  * The line must still be there after one of the page's own 5 s polls has repainted the list (counted, not timed).
  * CONTROL: the next Remove click clears it, so a line that never clears cannot pass.
+ * kosmos#9731: with the list saying removes_everywhere, the confirm offers "Remove here" and "Remove from every
+ * computer"; the latter posts everywhere: true and says the other computers take it off. CONTROL: without the flag
+ * neither the second button nor the "Remove here" label appears, and the confirm's Remove posts no everywhere.
  *
  *   HEADED=0 node docs/browser-checks/render-device-remove-4824.js [shotsDir]
  */
@@ -67,14 +70,14 @@ function listReadsAfterRemove(page, n, ms) {
   });
 }
 
-async function open(browser, BASE, answer) {
+async function open(browser, BASE, answer, listExtra) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   const json = (o) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
   await page.route('**/api/remote', (route, req) => route.fulfill(json(req.method() === 'GET' ? REMOTE : { ok: true })));
   await page.route('**/api/remote/pending', (route) => route.fulfill(json({ devices: [], email: 'you@example.com', self_device_id: 'd-self' })));
-  await page.route('**/api/remote/devices**', (route) => route.fulfill(json({ on: true, allowed: [{ device_id: 'd-mac', name: 'Mac browser', allowed_at: now() - 86400, last_seen: now() - 600 }], pending: [], self_device_id: 'd-self' })));
+  await page.route('**/api/remote/devices**', (route) => route.fulfill(json({ on: true, allowed: [{ device_id: 'd-mac', name: 'Mac browser', allowed_at: now() - 86400, last_seen: now() - 600 }], pending: [], self_device_id: 'd-self', ...(listExtra || {}) })));
   // Registered last, so it wins over the list route for this one path (Playwright tries the newest route first).
   await page.route('**/api/remote/devices/remove', (route) => route.fulfill(json(answer || { ok: true })));
   await page.goto(BASE, { waitUntil: 'networkidle' });
@@ -140,6 +143,36 @@ async function open(browser, BASE, answer) {
       await page.waitForTimeout(300);
       const said = (await page.textContent('#plus-devmsg') || '').trim();
       chk(said === '', 'control: a poll after the line is forgotten does clear it, so the arms above can see a clearing repaint', JSON.stringify(said));
+      await page.close();
+    }
+    // kosmos#9731: Remove everywhere, offered only when the list says this Kosmos+ takes it.
+    for (const [key, extra] of [['everywhere', { removes_everywhere: true }], ['no-everywhere', {}]]) {
+      const answer = { ok: true, removed: true, device_id: 'd-mac', local_cutoff: true, signed_out: true, everywhere_asked: key === 'everywhere' };
+      const { page, errs } = await open(browser, BASE, answer, extra);
+      const bodies = [];
+      page.on('request', (req) => { if (/\/api\/remote\/devices\/remove$/.test(req.url())) bodies.push(req.postDataJSON()); });
+      await page.click('#plus-devlist [data-dev="remove"]');
+      // The confirm is drawn by the repaint the click starts (after a list read): wait for it, then look.
+      await page.waitForSelector('#plus-devlist [data-dev="removeyes"]', { state: 'visible', timeout: 5000 });
+      const all = await page.$('#plus-devlist [data-dev="removeall"]');
+      const yesText = ((await page.textContent('#plus-devlist [data-dev="removeyes"]')) || '').trim();
+      if (key === 'everywhere') {
+        chk(!!all && yesText === 'Remove here', 'everywhere: the confirm offers Remove here and Remove from every computer', JSON.stringify({ all: !!all, yesText }));
+        if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'device-remove-9731-confirm.png') }); }
+        if (all) await all.click();
+        await page.waitForFunction(() => document.getElementById('plus-devmsg').textContent.trim().length > 0, null, { timeout: 5000 }).catch(() => {});
+        const said = (await page.textContent('#plus-devmsg') || '').trim();
+        chk(bodies.length === 1 && bodies[0] && bodies[0].everywhere === true && bodies[0].device_id === 'd-mac', 'everywhere: Remove from every computer posts everywhere: true', JSON.stringify(bodies));
+        chk(/^Removed\. Your other computers take it off their lists too, each the next time it checks in with Kosmos\+/.test(said), 'everywhere: says the other computers take it off', JSON.stringify(said));
+        chk(!/[\u2014]/.test(said), 'everywhere: no em dash');
+        if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'device-remove-9731-everywhere.png') }); }
+      } else {
+        chk(!all && yesText === 'Remove', 'control: without removes_everywhere, no second button and the confirm reads Remove', JSON.stringify({ all: !!all, yesText }));
+        await page.click('#plus-devlist [data-dev="removeyes"]');
+        await page.waitForTimeout(800);
+        chk(bodies.length === 1 && bodies[0] && !('everywhere' in bodies[0]), 'control: the confirm\'s Remove posts no everywhere', JSON.stringify(bodies));
+      }
+      chk(errs.length === 0, key + ': no page errors', errs.join(' | '));
       await page.close();
     }
     // One Remove at a time: while the connector is still telling Kosmos+ (slow; bounded by the retire timeout), the row says Removing and
