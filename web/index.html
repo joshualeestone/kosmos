@@ -32360,7 +32360,7 @@ async function moveAccountAgents(fromDir, toDir, names, onProgress, stoppedAtCli
    draws). Hidden with fewer than two Claude subscription accounts. Account names as the list shows them, agents by their
    board name; nothing here leaves this computer.
    kosmos#9795 (Josh, 12-03 08:03): the row says one thing at a time. #ab-lines holds at most ONE status line, and only
-   when it needs the person: the setting could not be read; an account is signed out (with Sign in again, the account
+   when it needs the person: the setting could not be read; an account's login expired (with Sign in again, the account
    row's own button); or the switch here cannot work because moves or readings are switched off where Kosmos is
    started. Nothing when all is well. What Kosmos would move, would have moved, saw working, could not check, and the
    agents it did not start stay in the record and the engine's own reads, off this screen. */
@@ -32370,6 +32370,9 @@ function paintAutobalance(ab, list) {
   if (!row) return;
   const lines = document.getElementById('ab-lines');
   const recentBox = document.getElementById('ab-recent');
+  /* Mona Lisa (design review): a history the person opened stays open when the list repaints (the switch, a sign-in
+     and Check now all repaint it). */
+  const histWasOpen = !!(recentBox && typeof recentBox.querySelector === 'function' && recentBox.querySelector('details.ab-history[open]'));
   if (recentBox) recentBox.innerHTML = '';
   if (!ab || !(ab.eligible >= 2)) {
     row.hidden = true;
@@ -32395,7 +32398,8 @@ function paintAutobalance(ab, list) {
     const offOut = ab.offOutside && typeof ab.offOutside === 'object' ? ab.offOutside : {};
     if (out.length) {
       const names = out.map((d) => esc(label(d)));
-      const said = names.length === 1 ? names[0] + ' is signed out.' : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' are signed out.';
+      /* Mona Lisa (design review): the row's own word, "Login expired". */
+      const said = names.length === 1 ? names[0] + '\'s login expired.' : 'The logins for ' + names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' expired.';
       /* One button, for the first: its sign-in repaints this row, and the next one, if any, takes its place. */
       html = '<p class="dhint ab-status" style="margin:8px 0 0;">' + said + ' <button type="button" class="linkish ab-reauth" data-ab-reauth="' + esc(out[0]) + '"'
         + ' aria-label="Sign in again as ' + esc(label(out[0])) + '">Sign in again</button></p>';
@@ -32407,7 +32411,12 @@ function paintAutobalance(ab, list) {
       html = line('Automatic moves are switched off in how Kosmos starts on this computer, so the switch here cannot move agents.');
     }
     /* The last real move, and the rest of the record behind Show history, closed. */
-    if (recentBox) recentBox.innerHTML = abRecentHtml(Array.isArray(ab.recent) ? ab.recent : [], label, who, line);
+    if (recentBox) {
+      recentBox.innerHTML = abRecentHtml(Array.isArray(ab.recent) ? ab.recent : [], label, who, line, histWasOpen);
+      const det = typeof recentBox.querySelector === 'function' ? recentBox.querySelector('details.ab-history') : null;
+      /* The link says what a tap does: Show history when closed, Hide history when open. */
+      if (det) det.addEventListener('toggle', () => { const sum = det.querySelector('summary'); if (sum) sum.textContent = det.open ? 'Hide history' : 'Show history'; });
+    }
   }
   if (lines) {
     lines.innerHTML = html;
@@ -32419,7 +32428,7 @@ function paintAutobalance(ab, list) {
    closed Show history holding the mover's lines. What it would have moved (decision entries) and "was seen working"
    are never drawn here; they stay in the record. Accounts by the name the list shows, or the record's own label when
    the account is gone from the list. */
-function abRecentHtml(recent, label, who, line) {
+function abRecentHtml(recent, label, who, line, open) {
   const name = (dir, kept) => { const l = label(dir); return l === 'another account' && kept ? kept : l; };
   const day = (ms) => { const d = new Date(ms); return isNaN(d) ? '' : d.toDateString() === new Date().toDateString() ? 'today' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
   const at = (ms) => {
@@ -32458,7 +32467,7 @@ function abRecentHtml(recent, label, who, line) {
     }
   }
   return (last ? '<p class="dhint ab-last" style="margin:8px 0 0;">' + last + '</p>' : '')
-    + (out.length ? '<details class="ab-history" style="margin:6px 0 0;"><summary class="linkish">Show history</summary>' + out.map(line).join('') + '</details>' : '');
+    + (out.length ? '<details class="ab-history" style="margin:6px 0 0;"' + (open ? ' open' : '') + '><summary class="linkish">' + (open ? 'Hide history' : 'Show history') + '</summary>' + out.map(line).join('') + '</details>' : '');
 }
 async function abToggleClick() {
   const tog = document.getElementById('ab-toggle');

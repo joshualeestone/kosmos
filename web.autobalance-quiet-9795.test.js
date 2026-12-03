@@ -49,25 +49,25 @@ test('all well: no status line at all, whatever the engine would move', () => {
   }
 });
 
-test('a signed-out account is the one status line, with Sign in again for it', () => {
+test('an account whose login expired is the one status line, with Sign in again for it', () => {
   const { status } = paint({ ...base, atRisk: [{ from: '/w', why: 'its login has stopped working', kind: 'login' }, { from: '/s', why: 'it is at 85%', kind: 'usage' }] });
   assert.equal(paras(status), 1);
-  assert.equal(text(status), 'work@example.com is signed out. Sign in again');
+  assert.equal(text(status), "work@example.com's login expired. Sign in again");
   assert.match(status, /<button type="button" class="linkish ab-reauth" data-ab-reauth="\/w" aria-label="Sign in again as work@example.com">Sign in again<\/button>/);
 });
 
-test('two signed-out accounts: one line names both, its button signs in the first', () => {
+test('two expired logins: one line names both, its button signs in the first', () => {
   const { status } = paint({ ...base, atRisk: [{ from: '/w', why: 'x', kind: 'login' }, { from: '/h', why: 'x', kind: 'login' }, { from: '/w', why: 'y', kind: 'login', model: 'Opus' }] });
   assert.equal(paras(status), 1);
-  assert.match(text(status), /^work@example\.com and home@example\.com are signed out\. Sign in again$/);
+  assert.match(text(status), /^The logins for work@example\.com and home@example\.com expired\. Sign in again$/);
   assert.equal((status.match(/data-ab-reauth=/g) || []).length, 1);
   assert.match(status, /data-ab-reauth="\/w"/);
 });
 
-test('a signed-out account outranks a switch-off reason: still one line', () => {
+test('an expired login outranks a switch-off reason: still one line', () => {
   const { status } = paint({ ...base, moving: false, offOutside: { moves: true }, atRisk: [{ from: '/w', why: 'x', kind: 'login' }] });
   assert.equal(paras(status), 1);
-  assert.match(status, /is signed out/);
+  assert.match(status, /login expired/);
 });
 
 test('the setting unread says so; off says nothing and draws no record', () => {
@@ -129,4 +129,19 @@ test('the description is one line, and the long one and its parts are gone from 
   const row = PAGE.slice(PAGE.indexOf('<div class="setrow" id="ab-row"'), PAGE.indexOf('id="ab-toggle"'));
   assert.match(row, /<p class="dhint" style="margin:2px 0 0;">When an account gets close to its weekly limit, Kosmos moves idle agents to one with more room\.<\/p>/);
   for (const gone of ['id="ab-dry"', 'id="ab-outside"', '80% of its weekly limit', 'Nothing is moved']) assert.ok(!row.includes(gone), gone);
+});
+
+test('the history drawn open (it was open before the repaint) says Hide history', () => {
+  const ctxRun = (wasOpen) => {
+    const el = () => ({ innerHTML: '', hidden: false });
+    const els = { 'ab-row': el(), 'ab-lines': el(), 'ab-recent': el() };
+    els['ab-recent'].querySelector = (q) => (wasOpen && q === 'details.ab-history[open]' ? {} : null);
+    const ctx = { document: { getElementById: (id) => els[id] || null }, paintSwitch: () => {}, acctPrimaryName: (a) => a.label,
+      LAST: [], AB: { ...base, recent: [{ kind: 'move', outcome: 'changed', agent: 'echo', from: '/w', to: '/s', at: NOV28 }] }, LIST };
+    vm.createContext(ctx);
+    vm.runInContext(SOURCE + '\npaintAutobalance(AB, LIST);', ctx);
+    return els['ab-recent'].innerHTML;
+  };
+  assert.match(ctxRun(true), /<details class="ab-history"[^>]* open><summary class="linkish">Hide history<\/summary>/);
+  assert.match(ctxRun(false), /<details class="ab-history"[^>]*"><summary class="linkish">Show history<\/summary>/, 'CONTROL: closed before, closed now');
 });
