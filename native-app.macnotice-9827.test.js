@@ -187,11 +187,11 @@ test('#9827: a click opens only an agent the board knows', () => {
 
 test('#9827: Settings has the switch, only in the Mac app, hidden until the app answers', () => {
   const box = PAGE.match(/<section class="dbox" id="mn-box"[^>]*>/);
-  assert.ok(box, 'the Notifications on this Mac section is there');
+  assert.ok(box, 'the Notifications on this computer section is there');
   assert.match(box[0], /\bhidden\b/, 'it ships hidden; macNoticePaint shows it only in the Mac app');
   assert.match(box[0], /data-win-hide/);
   assert.match(PAGE, /<button class="toggle" id="mn-toggle" role="switch"[^>]*hidden>/, 'the switch ships hidden (no guessed On)');
-  assert.match(PAGE, /Allow notifications from iPhone/, 'it says how to stop the phone\'s copy on this Mac');
+  assert.match(PAGE, /Allow notifications from iPhone/, 'it says how to stop the phone\'s copy on this computer');
   assert.match(page.lift(SCRIPT, 'macNoticePaint'), /postMessage\(\{ ask: 'setting' \}\)/);
 });
 
