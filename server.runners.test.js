@@ -308,6 +308,14 @@ test('#3998: /api/accounts lists the Gemini subscription from the last confident
     assert.equal(r[0].provider, 'antigravity', 'a \'google\' row is an API key to every key path on the page');
     assert.equal(r[0].providerName, 'Gemini');
     assert.equal(r[0].dir, null, 'the row must not point at a key folder');
+    /* kosmos#9809: the row names the Google account agy itself reports, and none when agy leaves nothing readable. */
+    assert.equal(r[0].email, null, 'an address appeared with nothing of agy\'s to read it from');
+    const agyaccount = require('./engine/agyaccount');
+    const agyHome = path.join(dir, 'antigravity-cli'); fs.mkdirSync(path.join(agyHome, 'log'), { recursive: true });
+    fs.writeFileSync(path.join(agyHome, 'log', 'cli-1.log'), 'I1203 09:45:49.180163       1 server_oauth.go:226] OAuth: authenticated successfully as someone@example.com\n');
+    agyaccount.setHomeForTests(agyHome);
+    try { assert.equal((await rows())[0].email, 'someone@example.com', 'the row does not say which Google account'); }
+    finally { agyaccount.setHomeForTests(null); }
     assert.equal(r[0].connection.state, 'connected');
     /* kosmos#9796: the record is only ever written by a check that asked Antigravity itself, so a fresh one IS a
        confirmation and reads green, with when; one a later check could not confirm reads grey again. */

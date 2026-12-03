@@ -16616,7 +16616,9 @@ const server = http.createServer(async (req, res) => {
             const pending = !!(usage && usage.pending);
             agySub = [{
               provider: 'antigravity', providerName: 'Gemini', dir: null, label: null, name: null, isDefault: false,
-              email: null, authMode: 'antigravity', keyTail: null,
+              /* #9809: the Google account agy itself says it is signed in as (its token file or its own log, never
+                 the keychain and never another tool's file); null when agy leaves nothing readable. */
+              email: (() => { try { const r = require('./engine/agyaccount').read(); return r ? r.email : null; } catch { return null; } })(), authMode: 'antigravity', keyTail: null,
               /* #9796: green while the last real request (the sign-in's own check, or Check now) is recent. */
               connection: { ...agy.connectionFor(agyLast), ...(pending ? { liveCheckPending: true } : {}) },
               // No limits field where no reading can be asked for (Windows): the page then draws nothing, never a promise.
