@@ -32,6 +32,12 @@ machines: from a Mac it would otherwise take the browser off a cloud machine the
 That `removes_everywhere` in pending.json implies the installed tunnel has `--everywhere`. True by construction (only
 a tunnel with the verb writes it); a rollback under a newer snapshot is refused in words.
 
+## Second weakest premise (review 5)
+The requesting-browser check sees only this computer's lists. On another computer, this browser's key can hold an id
+this one does not show, so an everywhere Remove of that id could end this browser's way into that computer. Follow-up
+in kosmos-relay (Angel): the far side refuses to remove the key the request came from. Also to confirm there: that a
+device not on the asking computer's list still gets an owed tell retried (the page's "keeps asking" sentence).
+
 ## Tests
 engine/remote.test.js (gate, flag, both old-tunnel refusals, a plain Remove as control), server.test.js (route passes
 only true; the list carries the flag), docs/browser-checks/render-device-remove-4824.js (buttons, posted body, words;

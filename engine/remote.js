@@ -2858,8 +2858,9 @@ async function devicesList() {
 }
 /* kosmos#9731: whether Remove everywhere can be offered: the tunnel's last snapshot says this Kosmos+ takes it
    (`removes_everywhere: true`, written only by a tunnel that has the verb). No freshness window, unlike `paused`: the
-   ability does not come and go between polls, and a tunnel rolled back under an old snapshot is refused in words. That holds when the tunnel refuses the flag the
-   way clap does (exit 2, unexpected argument); any other refusal reaches the person as the tunnel's own error. */
+   ability does not come and go between polls, and an older tunnel under a newer snapshot is refused in words. That holds when the tunnel
+   refuses the flag the way clap does (exit 2, unexpected argument); any other refusal reaches the person as the
+   tunnel's own error. */
 function removesEverywhere() {
   let raw;
   try { raw = JSON.parse(fs.readFileSync(pendingFile(), 'utf8')); } catch { return false; }
