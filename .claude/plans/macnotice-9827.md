@@ -1,0 +1,36 @@
+# macnotice-9827: the Mac app posts its own notification for a message, and a click opens Kosmos on it (kosmos#9827)
+
+Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so a click opens iPhone Mirroring.
+
+## Done when
+1. An agent's new direct message to the person makes the Mac app post its OWN notification, unless Kosmos is the
+   active app with that agent's conversation open. Text = the phone's (relay push::notice_text): title
+   "<Agent> replied", no body. Never the message's words.
+2. A click brings Kosmos to the front on that agent's conversation (openDetail).
+3. It works in connect mode (the window shows another computer's board through Kosmos+): the signal comes from the
+   page's own fleet poll, which runs on whatever board the window shows.
+4. macOS is asked for permission once, the first time a notice is due (not at launch). Settings > Computer has
+   "Message notifications on this Mac", on by default; off posts nothing.
+5. Double ding: first version leaves both, and that Settings row says how to stop the phone's copy on this Mac
+   (System Settings > Notifications > Allow notifications from iPhone > Kosmos).
+
+## Design (calls made)
+- SIGNAL: the page already polls the board every few seconds (the fleet poll that feeds the Dock badge, #3996) and
+  gets each agent's dmUnread. A RISE in an agent's dmUnread since the last poll is a new message. The first poll after
+  a load only records (no notice for what was already unread). The page posts kosmosNotify {session, agent} to the
+  app. Rejected: the app polling /api/status itself (a connect computer has no board of its own; #4356); a board-side
+  event (needs a server change and a new route for the same fact the page already has).
+- SUPPRESS: the page sends nothing for the agent whose conversation is open (CURRENT) WHILE the page is visible and
+  focused; the app posts nothing while it is active and its window is key, for that agent only (the page says
+  which). Both, because each side knows one half.
+- Rooms and needs-you: NOT in this slice. The poll carries no per-room unread naming the person; that is a second
+  slice (it needs a field). Card point 2's "project room" is that slice.
+- Words: none. The poll does not carry them, and the phone's rule is "never the words"; matching it keeps one rule.
+
+## Weakest premise
+That the page's poll keeps running while Kosmos's window is behind other windows or minimized. WKWebView may throttle
+timers in an occluded window. Must be measured on an installed app; if it stops, the app has to keep the web view
+awake for the poll, or poll itself (local mode only).
+
+## Not here
+Windows (note for the Windows lane). Rooms, needs-you, ready (slice 2). Holding the phone's push (slice 3, server).
