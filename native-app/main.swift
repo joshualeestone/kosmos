@@ -2209,7 +2209,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     }
 
     /// The click: Kosmos to the front, and on the agent's conversation when the window still shows the page that asked.
-    func openFromNotice(session: String?, origin: String?) {
+    /// `pageJustLoaded`: called from didFinish, where the page that asked has loaded, so a click is never held twice.
+    func openFromNotice(session: String?, origin: String?, pageJustLoaded: Bool = false) {
         if let w = window {
             if w.isMiniaturized { w.deminiaturize(nil) }
             w.makeKeyAndOrderFront(nil)
@@ -2219,8 +2220,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
               let data = try? JSONSerialization.data(withJSONObject: [session]),
               let arr = String(data: data, encoding: .utf8) else { return }
         guard let origin else { return }
-        guard pageOrigin(of: webView?.url) == origin, webView?.isLoading != true else {
-            if webView == nil || webView?.url == nil || webView?.isLoading == true {
+        guard pageOrigin(of: webView?.url) == origin, pageJustLoaded || webView?.isLoading != true else {
+            if !pageJustLoaded, webView == nil || webView?.url == nil || webView?.isLoading == true {
                 // A click that launched Kosmos, or one during a load: opened by didFinish if that page is the one that asked.
                 pendingNoticeOpen = (session, origin, ProcessInfo.processInfo.systemUptime)
                 return
@@ -6640,7 +6641,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // kosmos#9827: a notice clicked while this page loaded opens its conversation now, if this is the page that asked.
         if let p = pendingNoticeOpen {
             pendingNoticeOpen = nil
-            if ProcessInfo.processInfo.systemUptime - p.at < 60 { openFromNotice(session: p.session, origin: p.origin) }
+            if ProcessInfo.processInfo.systemUptime - p.at < 60 { openFromNotice(session: p.session, origin: p.origin, pageJustLoaded: true) }
         }
         webView.evaluateJavaScript("document.title") { result, _ in
             logLine("PAGE LOADED, document.title=\(result ?? "<nil>")")

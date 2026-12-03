@@ -193,7 +193,7 @@ test('#9827: permission is asked with .badge, at the first notice, and the click
   assert.match(SWIFT, /extension AppDelegate: UNUserNotificationCenterDelegate/);
   assert.match(SWIFT, /kosmosOpenFromNotice\(/, 'the click calls the page\'s own opener');
   // The click opens a conversation only on the page that asked for the notice.
-  assert.match(SWIFT, /guard pageOrigin\(of: webView\?\.url\) == origin, webView\?\.isLoading != true else/);
+  assert.match(SWIFT, /guard pageOrigin\(of: webView\?\.url\) == origin, pageJustLoaded \|\| webView\?\.isLoading != true else/);
 });
 
 test('#9827: the bundle build runs the notice selftest and needs its verdict line', () => {
@@ -240,7 +240,10 @@ test('#9827: the app holds a click made while the page loads and opens it when t
   const open = SWIFT.slice(SWIFT.indexOf('func openFromNotice('), SWIFT.indexOf('final class ModeMessageProxy'));
   assert.match(open, /pendingNoticeOpen = \(session, origin, ProcessInfo\.processInfo\.systemUptime\)/);
   const at = SWIFT.indexOf('func webView(_ webView: WKWebView, didFinish navigation');
-  assert.match(SWIFT.slice(at, at + 1500), /if let p = pendingNoticeOpen \{\s*pendingNoticeOpen = nil\s*if ProcessInfo\.processInfo\.systemUptime - p\.at < 60 \{ openFromNotice\(session: p\.session, origin: p\.origin\) \}/);
+  assert.match(SWIFT.slice(at, at + 1500), /if let p = pendingNoticeOpen \{\s*pendingNoticeOpen = nil\s*if ProcessInfo\.processInfo\.systemUptime - p\.at < 60 \{ openFromNotice\(session: p\.session, origin: p\.origin, pageJustLoaded: true\) \}/,
+    'didFinish opens the held click without holding it again');
+  // Held only when the page has NOT just loaded: from didFinish a still-loading flag cannot park it a second time.
+  assert.match(open, /if !pageJustLoaded, webView == nil \|\| webView\?\.url == nil \|\| webView\?\.isLoading == true \{/);
   const t = SCRIPT.indexOf('try { macNoticeTell(data.agents); }');
   assert.match(SCRIPT.slice(t, t + 300), /if \(MAC_NOTICE\.pendingOpen\) setTimeout\(\(\) => \{ try \{ macNoticeOpenPending\(\); \} catch \{\} \}, 0\);/);
 });
