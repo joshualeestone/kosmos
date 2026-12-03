@@ -1,0 +1,54 @@
+# kosmos#9764: a sandboxed Windows board's agents must never use the real data root
+
+## Cause (confirmed on Windows by Homer, 21:10 CST 12-02)
+A Task Scheduler exec action carries no environment. A board run in a sandbox (its own AGENT_WORKFORCE_DATA)
+anchors its boot shim in the sandbox, but the supervisor the task starts froze store.ROOT from an empty
+environment, so it used the REAL data root. Homer found 10 files from two sandbox agents there (logs, liveness,
+self-reports, sender tokens, channel keys), plus three stale entries in two live stores the real board writes.
+
+## Change
+1. **Argument eight** on the task line (win32argv, win32job.taskExec): a sandboxed board's own
+   AGENT_WORKFORCE_DATA (preWorldEnv, so a world's root is never taken for it), written only where Task Scheduler
+   is reachable (the sandbox guard's predicate) and only when absolute. A real install's line is unchanged.
+2. **A data-root file beside the anchored shim** (win32anchor.ensureAnchored): written when the anchoring board
+   has its own AGENT_WORKFORCE_DATA, removed when it has not. A task line without argument eight (registered
+   before it, or by any path that lost it) still reaches the sandbox, because the anchor it runs is the sandbox's.
+3. **The boot shim** sets AGENT_WORKFORCE_DATA from argument eight, else the file, before anything loads and
+   before a world is entered. A relative root, or a file that exists but cannot be read, stops the agent
+   (exit 3, a sentence) rather than running it on the real store.
+4. **Pruning** (Splinter's addition): win32sessions.pruneMissing drops record rows older than an hour whose agent
+   does not exist (the board's own test, as startingAgent uses it: worker folder present and not removed). The
+   board runs it a minute after start and hourly. win32-laststate.json needs no change: win32capture already
+   drops a name a good read no longer lists once its state is 10 minutes old (#5949, tested in
+   win32capture.hold-5949), so the zz9750a key goes on the next good read that writes.
+
+## Rejected
+- Refusing to register a task from a sandbox: it keeps the real root safe but leaves Windows create untestable
+  from source, which is what blocks #9743's board arm.
+- Passing the whole environment through a wrapper script per agent: a second anchored file per agent to keep in
+  step, for one variable.
+- Pruning by age alone: a stopped real agent's row would go, and isOurs is fail-closed on that row.
+
+## Weakest premises
+- Read, not run on Windows: that AGENT_WORKFORCE_DATA set by the shim is the only root the supervisor needs. A
+  HOME-only sandbox is not covered, but that board already registers no task (#9557 fails closed).
+- The person's own chosen data folder (AGENT_WORKFORCE_DATA in production) now also gets the file beside its
+  anchor. That makes its agents use that folder, which they previously did not; I believe that is the fix for
+  them too, not a change in intent.
+- The prune's existence test reads the worker folder under this board's workers root. An agent whose folder was
+  moved by hand would lose its row after an hour; its next start records a new one.
+
+## Not tested here
+- The server.js wiring of the hourly prune (a timer in the board's Windows branch); pruneMissing itself is
+  unit-tested with controls. Done-when on Windows: a source sandbox creates an agent that starts, logs and writes
+  presence under the sandbox root; nothing appears under the real root; the board reports it started.
+
+## Tests
+- win32job.world-1704: argument eight on a sandboxed line (world kept with "-"), a named world then the root,
+  an explicit dataRoot wins; controls: no sandbox root, a relative root, and the guard off write nothing past seven.
+- win32anchor.world-1704: the real shim run with a bare task environment: argument eight reaches the store
+  (control: the same line without it resolves elsewhere); a named world under the sandbox; the file beside the
+  shim when argument eight is absent, and argument eight winning over it; an unreadable file and a relative root stop.
+- win32anchor: ensureAnchored names the sandbox's folder, and removes a stale name from the product's anchor.
+- win32sessions.prune-9764: drops an old row of a missing agent; keeps one inside the grace, one that exists,
+  one exists() cannot answer for, and one with no time; nothing to drop writes nothing.
