@@ -316,6 +316,8 @@ test('one CSS rule hides the Mac-only surfaces, and it is on each one the audits
     'Open Terminal (W-18)': /<div class="field" data-win-hide[^>]*>\s*<button class="btn" id="d-open-terminal"/,
     // #4025: the App icon switch, until a Windows taskbar count exists to switch.
     'Settings App icon box': /<section class="dbox" data-win-hide data-linux-hide>\s*<h3 class="dlab">App icon<\/h3>/,
+    // kosmos#9827: the Mac app's own message notifications; the Windows app has no such switch yet.
+    'Settings Notifications on this Mac box': /<section class="dbox" id="mn-box" data-win-hide data-linux-hide hidden>\s*<h3 class="dlab">Notifications on this Mac<\/h3>/,
     // #5977: the first-run Qwen row's "Add in Settings" pill; Windows cannot start a Qwen agent yet and shows "Coming to Windows".
     'First-run Qwen pill': /<b>Qwen<\/b><small>Alibaba<\/small><\/div><span class="soon" data-win-hide>Add in Settings<\/span>/,
   };
@@ -774,6 +776,8 @@ test('#5865: Settings on Linux has no Dock line, app icon, Accessibility or tmux
   const HIDDEN_ON_LINUX = {
     'Dock icon picture': /<img class="dockrow-i" data-win-hide data-linux-hide /,
     'App icon box': /<section class="dbox" data-win-hide data-linux-hide>\s*<h3 class="dlab">App icon<\/h3>/,
+    // kosmos#9827: a Linux server has no Mac app to post a notification.
+    'Notifications on this Mac box': /<section class="dbox" id="mn-box" data-win-hide data-linux-hide hidden>\s*<h3 class="dlab">Notifications on this Mac<\/h3>/,
     // The engine looks for Kosmos.app (engine/machine.js appLocationCheck has no Linux arm), so on Linux this row
     // would be a warning that it "could not find the Kosmos icon" (review 1).
     'app location row': /<div id="set-applocation" data-linux-hide>/,
