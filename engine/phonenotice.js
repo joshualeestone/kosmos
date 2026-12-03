@@ -183,22 +183,28 @@ function badgeOf(waiting) {
 /** kosmos#9745 reviews 3 and 4: one count at a time for the notice route, so a burst of notices on a slow board never
  *  stacks status builds, and every notice still gets a number that counts its own event. `count(eventAt, build)`:
  *  - joins the count running now when it began at or after the notice's event (eventAt, ms), or after this call (a
- *    room post's id carries no time, and a count begun after the phone asked is after its event either way);
- *  - otherwise waits for the running count to settle, then asks again (so it joins, or starts, a fresh one);
+ *    room post's id carries no time, and a count begun after the phone asked is after its event either way). The count
+ *    itself asks for a pane capture begun after it started (server.js buildStatusBody({ after: true })), so joining a
+ *    count never means joining a capture from before the event;
+ *  - otherwise waits for the running count to settle (at most STUCK_MS), then asks again (so it joins, or starts, a
+ *    fresh one);
  *  - starts `build()` when none runs, or when the one running began more than STUCK_MS ago (a stuck build is replaced,
  *    never waited on for good).
  *  The caller bounds the whole wait (BADGE_WAIT_MS). A rejected build rejects its joiners; nothing is left unhandled. */
 const STUCK_MS = 10 * 1000;
-function makeCounter(clock = Date.now) {
-  let running = null;   // { started, promise }
+function makeCounter(clock = Date.now, mono = () => performance.now()) {
+  let running = null;   // { started (wall clock, compared with event times), at (monotonic, for STUCK_MS), promise }
   function count(eventAt, build, askedAt = clock()) {
     const now = clock();
-    if (running && now - running.started <= STUCK_MS) {
+    if (running && mono() - running.at <= STUCK_MS) {
       const after = Number.isFinite(eventAt) ? Math.min(eventAt, askedAt) : askedAt;
       if (running.started >= after) return running.promise;
-      return running.promise.then(() => {}, () => {}).then(() => count(eventAt, build, askedAt));
+      const settled = running.promise.then(() => {}, () => {});
+      // A waiter on a count that never settles gives up after STUCK_MS and asks again, which then replaces it.
+      const atMost = new Promise((r) => { const t = setTimeout(r, STUCK_MS + 1); if (t.unref) t.unref(); settled.then(() => clearTimeout(t)); });
+      return Promise.race([settled, atMost]).then(() => count(eventAt, build, askedAt));
     }
-    const mine = { started: now, promise: null };
+    const mine = { started: now, at: mono(), promise: null };
     mine.promise = Promise.resolve().then(build).finally(() => { if (running === mine) running = null; });
     mine.promise.catch(() => {});
     running = mine;

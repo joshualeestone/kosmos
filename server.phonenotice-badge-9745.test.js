@@ -4,8 +4,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * kosmos#9745 (Josh 12-02: pushes arrive but the Kosmos icon shows no red number): every answer of the REAL
  * GET /api/phone/notice carries the app icon's number, the Dock's (counts.waiting), worked out when the phone asks, so the phone's notification extension sets the icon while the app is closed. The number
  * must count the event that sent the push: an agent idle at one status read and needing the person when the phone asks
- * gives one more than that read. CONTROL: the earlier read's number, which a remembered reading would have answered,
- * differs, so the arm can fail. Unit arms for engine/phonenotice.js badgeOf: off (null -> 0) and bad values.
+ * gives one more than that read. CONTROL: a status read after the event moved by exactly one, so the pre-event number
+ * (which a remembered reading would have answered) fails the arm. Unit arms for engine/phonenotice.js badgeOf: off (null -> 0) and bad values.
  * Sandboxed (fixture-discipline), as server.phonenotice-6487.test.js is.
  */
 const os = require('node:os');
@@ -62,8 +62,7 @@ test('#9745 the notice answer counts the event that sent the push, words or none
   assert.equal(words.status, 200, JSON.stringify(words.json));
   assert.equal(words.json.text, 'Can I send the lease today?');
   const after = await get('/api/status');
-  assert.equal(after.json.counts.waiting, w0 + 1, 'the fixture did not move the count by one: ' + JSON.stringify(after.json.counts));
-  assert.notEqual(words.json.badge, w0, 'CONTROL: the number from before the event, which a remembered reading would give');
+  assert.equal(after.json.counts.waiting, w0 + 1, 'CONTROL: the event moved the count by one, so the pre-event number differs: ' + JSON.stringify(after.json.counts));
   assert.equal(words.json.badge, w0 + 1, 'the icon number counts the event');
 
   const none = await get('/api/phone/notice?id=' + encodeURIComponent('report:2026-12-02T00:00:00.000Z:nobody'));
@@ -99,7 +98,7 @@ test('#9745 badgeOf: whole numbers pass, off is 0, anything else is none', () =>
 
 test('#9745 makeCounter: one count at a time, joined only by notices it covers; stuck and failed counts do not pin it', async () => {
   let now = 1_000_000;
-  const c = makeCounter(() => now);
+  const c = makeCounter(() => now, () => now);
   const builds = [];
   const build = () => new Promise((resolve, reject) => builds.push({ resolve, reject }));
   const tick = () => new Promise((r) => setImmediate(r));
@@ -149,4 +148,19 @@ test('#9745 makeCounter: one count at a time, joined only by notices it covers; 
   await assert.rejects(f2, /tmux went away/);
   await tick();
   assert.equal(c.running(), null, 'a failed count is cleared');
+
+  // A notice WAITING (not joined) on a count that fails starts a fresh one and gets its number.
+  now += STUCK_MS + 1;
+  const g1 = c.count(now - 1, build);
+  await tick();
+  now += 100;
+  const waiter = c.count(now - 10, build);
+  await tick();
+  const before = builds.length;
+  builds[before - 1].reject(new Error('gone'));
+  await assert.rejects(g1, /gone/);
+  for (let i = 0; i < 5; i += 1) await tick();
+  assert.equal(builds.length, before + 1, 'the waiter started a fresh count');
+  builds[before].resolve({ waiting: 7 });
+  assert.deepEqual(await waiter, { waiting: 7 });
 });

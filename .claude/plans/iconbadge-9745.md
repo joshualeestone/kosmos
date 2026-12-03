@@ -32,7 +32,9 @@ build ever set one (the app never sets a badge and no push carries one).
 - Reviews 3 and 4: one count at a time for this route (engine/phonenotice.js makeCounter). A notice joins the count
   running when it began after the notice's event (or after the phone asked, for a room post, whose id has no time);
   otherwise it waits for that count, then joins or starts a fresh one. A count running over 10 s is treated as stuck and
-  replaced. All of it inside the 3 s cap. The icon is kept (not cleared) when
+  replaced (a monotonic clock decides that), and a notice waiting on it gives up after the same limit. Review 5: the
+  count asks for a pane capture begun after it started (snapshotUnheld({ after: true }), kosmos#9486), so it never
+  shares a capture from before the event. All of it inside the 3 s cap. The icon is kept (not cleared) when
   the app merely cannot read its saved sign-in yet (a launch before first unlock) or Kosmos+ refuses; it is cleared on a
   real sign-out (401), another account, or another computer.
 - Privacy: the 404 answer now carries the count for any parseable id. The same caller (the phone, through its own sign-in) already
@@ -69,8 +71,9 @@ build ever set one (the app never sets a badge and no push carries one).
   Mutations: the gate removed (red on the garbage arm); the sibling half removed (red on the sibling arm).
 - makeCounter, with a controlled clock and hand-settled builds: join, wait-then-one-fresh-count for two waiters (a room
   post and a later event), cleared after settling, a stuck count replaced, a failed count rejecting its joiners and
-  cleared. Mutation (every notice joins): red.
-- Not tested: the 3 s cap firing (it needs a status build that hangs); its effect is no `badge` key, which the extension
+  cleared, a waiting notice whose count fails getting a fresh one. Mutation (every notice joins): red.
+- Not tested: the after-capture (the fake tmux seam returns before any real capture is shared).
+- Also not tested: the 3 s cap firing (it needs a status build that hangs); its effect is no `badge` key, which the extension
   treats as "leave the icon".
 - ios/LogicTests main.swift "kosmos#9745": PhoneNotice.badge on 200, 404, 0, missing (CONTROL), bad values, redirect,
   error page, not JSON, oversize; Board.iconBadge.
