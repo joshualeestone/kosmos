@@ -91,7 +91,7 @@ struct TodayView: View {
     private var shown: Bool? {
         // kosmos#8055: while a chat or a task is open on top through a brief state, the page under it stays (swapping it
         // closes what is open); live and not yet read, it is drawn as not updating rather than the connection screen.
-        if Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil, passing: client.phase.passing) {
+        if Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil) {
             switch client.phase { case .live: return !client.fresh; default: return true }
         }
         switch client.phase {

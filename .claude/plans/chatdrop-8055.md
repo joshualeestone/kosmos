@@ -1,0 +1,42 @@
+# chatdrop-8055: an open chat keeps its page in every connection state (kosmos#8055)
+
+## Why
+Josh, 2026-12-03 4:31 pm: back in the iPhone app, his open chat closed to the agents list one second after the return.
+The note read "the screen closed it 1 s after the app came back, probably not a press on back". He reported the same on
+11-05 and 11-17. The 11-17 fix kept the page under an open chat only through four brief states.
+
+## What the code did
+A chat is a link over the Agents tab's page. Swapping that page for the connection screen closes the link (measured
+11-17, WarmReturnChatUITests). The page was still swapped ON PURPOSE in every state except starting, connecting,
+computer not answering and live: Kosmos+ not answering, a sign-in the Keychain did not give back, a wait for Allow, a
+refusal, no computer. One bad first second after a return in any of those closed the chat.
+
+## What is NOT known
+Which state Josh's phone was in at 4:31. The app wrote it only to the phone's own log. This fix does not depend on it:
+no state closes the chat any more. The note now names the state, so the next report says which.
+
+## The change
+- `Board.keepsPageUnderOpen(open:)`: the page stays under an open chat or task whatever the phase. Agents, Today and
+  Tasks all ask it.
+- `Board.agentsPage(...)`: what the Agents tab draws, as one function, so a logic test walks every phase.
+- Under an open chat a phase that needs the person draws the list marked not updating; the connection screen shows when
+  the person goes back.
+- Only an account or computer change closes a chat in code (the existing forgotten path).
+- The closed-chat note ends with the connection's state at the close ("the connection was: Kosmos+ not answering").
+- `KOSMOS_SAMPLE_RETURN_FLIP=down`, a sample hook: a return through Kosmos+ not answering with the list still read.
+
+## Tests
+- Logic: all 14 phases, with a chat open and with the list read or empty, draw a list; with no chat open the same
+  phases still show the connection screen (the control).
+- UI: `testAReturnThroughKosmosPlusNotAnsweringKeepsTheChat`. Needs a simulator; not yet run.
+
+## Decisions
+- Rejected: adding more phases to the brief list one by one. That is how the Keychain case stayed "not covered".
+- Weakest premise: that a page swap is the only thing that closes the link one second after a return. If something else
+  does (the tab view rebuilt, the two-pane layout flipping), this does not fix it; the note's state word will show
+  "live" for such a close, which is how we would know.
+- Not checked yet: what the chat itself shows while a state that needs the person waits under it.
+
+## Not done here
+- Sending the cause and state to the computer without a tap (Splinter 12-03): a follow-up; the send can fail in exactly
+  these states, so it needs a retry design.
