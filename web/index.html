@@ -1906,8 +1906,12 @@ html.kremote .pnav-level:focus-visible { outline-color: var(--k-ink-2); }   /* k
 @media (max-width: 56rem) {
   .apphead header { grid-template-columns: auto 1fr; position: relative; }
   .burger { display: flex; }
+  /* kosmos#9800 (Josh 12-03): the open list drops under the menu button, its right edge on the header's right edge
+     (where the button ends). The wide rule `header > .tabs { justify-self: center }` still applies here, and on an
+     absolutely positioned grid child it beats left/right: the list shrank to its words and sat in the middle of
+     the bar. `end` keeps the same shrink-to-fit width and moves it under the button. */
   .apphead .tabs {
-    position: absolute; top: 100%; left: 0; right: 0; z-index: 5;
+    position: absolute; top: 100%; left: auto; right: 0; z-index: 5; justify-self: end;
     flex-direction: column; align-items: stretch; justify-content: flex-start;
     background: var(--k-surface); border: 1px solid var(--k-rule); border-radius: 12px;
     padding: 6px; margin-top: 8px; gap: 2px;
