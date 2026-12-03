@@ -22,7 +22,19 @@ enum Board {
     /// kosmos#8055: whether a tab keeps its page (never the connection screen) because a chat or task is open on top of it.
     /// Swapping the page under the open link closes what is open, so it is kept through a brief state (Phase.passing);
     /// a refusal, a sign-out or a wait for Allow still swap it and close what is open. Agents, Today and Tasks all ask this.
-    static func keepsPageUnderOpen(open: Bool, passing: Bool) -> Bool { open && passing }
+    /// kosmos#8055 (Josh 12-03 4:31 pm, dropped again one second after a return): the page is now kept in EVERY phase, not
+    /// only the brief ones. A phase that needs the person (Kosmos+ not answering, a sign-in the Keychain did not give back,
+    /// a wait for Allow, a refusal) used to swap the page and so close the chat; it now waits under the chat, and the
+    /// connection screen shows when the person goes back. Only an account or computer change closes a chat in code.
+    static func keepsPageUnderOpen(open: Bool) -> Bool { open }
+
+    /// What the Agents tab draws: nil is the connection screen, otherwise the list, true when marked not updating.
+    /// With a chat open it is always a list (keepsPageUnderOpen), marked not updating unless the board is live and fresh.
+    static func agentsPage(chatOpen: Bool, hasAgents: Bool, keepsList: Bool, live: Bool, stale: Bool) -> Bool? {
+        if hasAgents && keepsList { return stale }
+        if keepsPageUnderOpen(open: chatOpen) { return live ? stale : true }
+        return nil
+    }
 
     /// kosmos#8055 (Josh 11-05: back from another app, the chat drops to the agents list): the line that says why an open
     /// chat closed without the person pressing back, so the next time it happens the screen names the cause.
@@ -152,9 +164,12 @@ enum Board {
 
     /// A cause, with the last thing that changed the tabs (the Tasks tab coming or going, the sign-in screen, the lock, the
     /// app coming back) when it came at most 10 s before, so the screen names what redrew it, not only that it was redrawn.
-    static func chatClosedWhy(_ why: String, lastChange: String?, secondsBefore: Double?) -> String {
-        guard let lastChange, !lastChange.isEmpty, let s = secondsBefore, s >= 0, s <= 10 else { return why }
-        return why + "; just before (\(s < 1 ? "under 1 s" : "\(Int(s)) s")), " + lastChange
+    /// `connection` (kosmos#8055, Josh 12-03): the connection's state at the close, in its own short word ("live", "Kosmos+
+    /// not answering"), so the note itself names the state a close happened in. Left out when empty.
+    static func chatClosedWhy(_ why: String, lastChange: String?, secondsBefore: Double?, connection: String = "") -> String {
+        let state = connection.isEmpty ? "" : "; the connection was: " + connection
+        guard let lastChange, !lastChange.isEmpty, let s = secondsBefore, s >= 0, s <= 10 else { return why + state }
+        return why + "; just before (\(s < 1 ? "under 1 s" : "\(Int(s)) s")), " + lastChange + state
     }
 
     /// The words for an account change, by which part reported it and what it said. A deliberate sign-out and one the

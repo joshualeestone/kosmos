@@ -12,10 +12,10 @@ final class WarmReturnChatUITests: XCTestCase {
         app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Message Cleo")).firstMatch
     }
 
-    private func returnKeepsTheChat(flip: Bool) {
+    private func returnKeepsTheChat(flip: Bool, kind: String = "1") {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo"]
-        if flip { app.launchEnvironment["KOSMOS_SAMPLE_RETURN_FLIP"] = "1" }
+        if flip { app.launchEnvironment["KOSMOS_SAMPLE_RETURN_FLIP"] = kind }
         app.launch()
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "the chat did not open")
         XCUIDevice.shared.press(.home)
@@ -31,6 +31,11 @@ final class WarmReturnChatUITests: XCTestCase {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = flip ? "after-return-flip" : "after-return"; a.lifetime = .keepAlways; add(a)
         XCTAssertTrue(composer(app).exists, "the open chat closed after the return\(flip ? " (with the brief wait)" : "")")
     }
+
+    // kosmos#8055 (Josh 12-03 4:31 pm: dropped again, one second after the return). The return passes through a phase that
+    // needs the person (Kosmos+ not answering) with the list still read. That phase swapped the page and closed the chat;
+    // the chat now stays, and the phase waits under it.
+    func testAReturnThroughKosmosPlusNotAnsweringKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "down") }
 
     // Review 5: opening a chat while the page shows the first connect with no agents yet (KOSMOS_SAMPLE_REACHING) now swaps
     // the page to a list as the chat opens; the chat opens and stays. A guard against the fix's own swap, not proof of the

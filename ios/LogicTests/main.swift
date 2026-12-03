@@ -7148,12 +7148,24 @@ do {
     let closing: [BoardClient.Phase] = [.signedOut, .noMac, .waitingForAllow(mac: "Studio", code: "7K3Q"), .denied(mac: "Studio"), .kosmosPlusDown,
                                         .kosmosPlusRefused, .macRefused(mac: "Studio"), .signInAgain(mac: "Studio"),
                                         .signInHere(mac: "Studio"), .macHeld(mac: "Studio", because: nil)]
-    check(closing.allSatisfy { !$0.passing }, "CONTROL: Kosmos+ not answering, a refusal, signed out, no computer and a wait for Allow still close an open chat")
-    check(all.filter { $0.passing }.allSatisfy { Board.keepsPageUnderOpen(open: true, passing: $0.passing) }
-          && closing.allSatisfy { !Board.keepsPageUnderOpen(open: true, passing: $0.passing) },
-          "with a chat or task open, Agents, Today and Tasks keep their page through a brief state and swap it on the others")
-    check(all.allSatisfy { !Board.keepsPageUnderOpen(open: false, passing: $0.passing) },
-          "CONTROL: with nothing open the page is never held, whatever the phase")
+    check(closing.allSatisfy { !$0.passing }, "Kosmos+ not answering, a refusal, signed out, no computer and a wait for Allow are not states the client leaves by itself")
+    // kosmos#8055 (Josh 12-03 4:31 pm): with a chat open the Agents tab draws a list in EVERY phase, so no phase swaps the page
+    // under the chat and closes it. Walked over every phase, with the list read and with it empty.
+    func page(_ p: BoardClient.Phase, open: Bool, hasAgents: Bool) -> Bool? {
+        var live = false
+        if case .live = p { live = true }
+        return Board.agentsPage(chatOpen: open, hasAgents: hasAgents, keepsList: p.keepsList, live: live, stale: false)
+    }
+    check(all.allSatisfy { page($0, open: true, hasAgents: true) != nil && page($0, open: true, hasAgents: false) != nil },
+          "8055: with a chat open, every phase keeps a list under it (none swaps the page and closes the chat)")
+    check(closing.allSatisfy { page($0, open: true, hasAgents: true) == true },
+          "8055: under an open chat, a phase that needs the person draws the list marked not updating")
+    check(closing.allSatisfy { page($0, open: false, hasAgents: true) == nil && page($0, open: false, hasAgents: false) == nil },
+          "8055 CONTROL: with no chat open, the same phases still show the connection screen")
+    check(page(.live(mac: mac), open: false, hasAgents: true) == false && page(.starting, open: false, hasAgents: false) == nil,
+          "8055 CONTROL: with no chat open, a live list is drawn fresh and a first connect with nothing read shows the wait")
+    check(Board.keepsPageUnderOpen(open: true) && !Board.keepsPageUnderOpen(open: false),
+          "Agents, Today and Tasks keep their page while a chat or task is open, and never hold it with nothing open")
     check(all.allSatisfy { !$0.word.isEmpty && !$0.word.contains("Studio") && !$0.word.contains("7K3Q") && !$0.word.contains("\u{2014}") },
           "each phase has words for the device log, with no computer's name, no Allow code and no em dash")
 }
@@ -7257,6 +7269,10 @@ do {
     check(Board.chatClosedWhy("the screen closed it 1 s after the app came back, probably not a press on back", lastChange: "the Tasks tab joined the bar", secondsBefore: 0.6)
           == "the screen closed it 1 s after the app came back, probably not a press on back; just before (under 1 s), the Tasks tab joined the bar",
           "the line names what changed the tabs just before")
+    check(Board.chatClosedWhy("x", lastChange: "the Tasks tab joined the bar", secondsBefore: 0.6, connection: "starting") == "x; just before (under 1 s), the Tasks tab joined the bar; the connection was: starting"
+          && Board.chatClosedWhy("x", lastChange: nil, secondsBefore: nil, connection: "live") == "x; the connection was: live",
+          "8055: the note names the connection's state at the close, after the change just before it or alone")
+    check(Board.chatClosedWhy("x", lastChange: nil, secondsBefore: nil, connection: "") == "x", "8055 CONTROL: no state word, nothing added")
     check(Board.chatClosedWhy("x", lastChange: "the lock shut", secondsBefore: 40) == "x" && Board.chatClosedWhy("x", lastChange: nil, secondsBefore: nil) == "x"
           && Board.chatClosedWhy("x", lastChange: "", secondsBefore: 1) == "x", "CONTROL: an old change, or none, adds nothing")
     check(Board.accountChangeWhy(source: "the sign-in page", signedOut: true, heldBefore: true, readBefore: true) == "the sign-in page ended the sign-in (by you, or by itself)"
