@@ -18,6 +18,12 @@ Branch from projfind-9761 (pieces 1 to 5), whose detector this uses. Plan for th
 - **One string, no quote or backslash, lines joined by \n.** The Mac CLI has no JSON parser (bash 3.2, no jq), and
   reads it with one sed. Rejected: a second request with as=text, which doubles the round trips for every create.
 
+- **The answer keeps `detected` for every caller, an agent's included.** Agents run as the person, in the folder,
+  and can read its .git/config themselves; the board (piece 7) will want the fields, not the sentence. What it
+  shows is made safe instead, in safeRemote (projfind-9761 review 8): no credentials, no ?query or #fragment,
+  nothing after a space, so a folder's own config cannot put a token or a sentence into the note. Rejected:
+  sending only the note, which would leave the board's door parsing prose.
+
 ## Weakest premise
 That the note's words suit both a person reading a terminal and an agent. They are short, and say what to do.
 
