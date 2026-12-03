@@ -92,7 +92,7 @@ test('a message sent during a turn waits for it, runs next, and the board stays 
   assert.ok(h.out().indexOf('first answer') < h.out().indexOf('second\n> '));
 });
 
-test('a failed turn says why in the pane and still ends idle; a throwing runTurn does not stop the front', async () => {
+test('a failed turn says why in the pane and ends idle, the second in a row failing (kosmos#9817); a throwing runTurn does not stop the front', async () => {
   const h = harness((input, n) => {
     if (n === 0) return { ok: false, text: '', because: 'Muse Code is not signed in on this computer' };
     if (n === 1) throw new Error('boom');
@@ -107,7 +107,8 @@ test('a failed turn says why in the pane and still ends idle; a throwing runTurn
   h.f.feed('three\r');
   await h.f.drained();
   assert.match(h.out(), /fine\n> $/);
-  assert.deepEqual(h.reports, ['working', 'idle', 'working', 'idle', 'working', 'idle']);
+  // kosmos#9817: the second failed turn in a row reports failing, not idle; the turn that completes is idle again.
+  assert.deepEqual(h.reports, ['working', 'idle', 'working', 'failing', 'working', 'idle']);
 });
 
 test('an Escape on its own (what chat.interrupt sends) never eats the next message', async () => {

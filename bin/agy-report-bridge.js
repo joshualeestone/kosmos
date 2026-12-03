@@ -64,6 +64,18 @@ const STATE_FOR_EVENT = Object.freeze({
    STATE_FOR_EVENT on purpose: that map is what agy's hooks fire, and agy never fires this. */
 const LAUNCH_EVENT = 'KosmosLaunch';
 
+/* kosmos#9817: NOT an agy hook either. The Muse front (engine/musefront.js) runs this bridge with this event when two
+   turns in a row have failed (Meta refusing a conversation whose sealed reasoning belongs to another sign-in read Idle
+   for five hours on Josh's board). It reports an automatic provider block, the shape Claude Code's StopFailure hook
+   reports, of a kind a later turn that ends normally clears (engine/selfreport.js TRANSIENT_PROVIDER_BLOCK). */
+const TURNS_FAILING_EVENT = 'KosmosTurnsFailing';
+const TURNS_FAILING_ON = 'provider api (turns_failing)';
+/* The reason a failed turn gave, as the Muse front passes it (`kosmosFailed`): one line, bounded, or ''. */
+function failedWords(payload) {
+  const v = payload && typeof payload === 'object' ? payload.kosmosFailed : null;
+  return typeof v === 'string' ? Array.from(v.replace(/\s+/g, ' ').trim()).slice(0, 600).join('') : '';
+}
+
 /* agy's tool that asks the person something and waits (Gemini-Sub's spec, #4043). */
 const ASK_TOOL = 'ask_question';
 
@@ -227,6 +239,17 @@ function quotaResetMs(error) {
    reset as an ISO time counted from `nowMs`. */
 function reportFor(eventName, payload, nowMs) {
   if (eventName === LAUNCH_EVENT) return { state: 'idle', text: '' };   // #4417: up, and no turn has started
+  if (eventName === TURNS_FAILING_EVENT) {
+    const why = failedWords(payload);
+    const f = payload && typeof payload === 'object' ? payload.kosmosFinal : null;
+    const final = f && typeof f === 'object' && typeof f.text === 'string' && f.text.trim() && typeof f.startedAt === 'string'
+      ? { text: Array.from(f.text).slice(0, 4000).join(''), startedAt: f.startedAt } : undefined;
+    return {
+      state: 'blocked', on: TURNS_FAILING_ON, owner: 'provider',
+      text: 'Its last turns failed, so it is not answering' + (why ? ': ' + why : ''),
+      ...(final ? { final } : {}),
+    };
+  }
   const state = STATE_FOR_EVENT[eventName];
   if (!state) return null; // an event we did not hook is ignored, never guessed at
   if (eventName === 'PreToolUse' || eventName === 'PostToolUse') {
@@ -260,6 +283,8 @@ function reportFor(eventName, payload, nowMs) {
   if (state === 'idle' && payload && typeof payload === 'object') {
     /* A Stop with an error is still the end of the turn; say so on the card rather than hide it. */
     if (typeof payload.error === 'string' && payload.error.trim()) text = 'The turn ended with an error: ' + payload.error.trim();
+    /* kosmos#9817: the Muse front's reason for a turn that failed, so the card says it and not only its window. */
+    else if (failedWords(payload)) text = 'Its last turn failed: ' + failedWords(payload);
     /* #4588: still idle (the loop has ended, and an automatic blocked would outlive the resume, #2456), but the reset
        travels in `until` so the board can show the pause and resume the agent after it. */
     const wait = quotaResetMs(payload.error);
@@ -283,9 +308,9 @@ function reportFor(eventName, payload, nowMs) {
 /* The /api/report body. `auto: true` is the field the correctness argument rests on (a turn ending
    must not erase a blocked the agent filed deliberately, #1456); asserted by the test.
    `final` (#4612) is the 5th argument and `until` (#4588, a quota reset) the 6th. */
-function buildBody(state, text, env, waiting, final, until) {
+function buildBody(state, text, env, waiting, final, until, on, owner) {
   const e = env || process.env;
-  const body = { state, text, on: '', owner: '', until: until || '', auto: true, from_pane: e.TMUX_PANE || '' };
+  const body = { state, text, on: on || '', owner: owner || '', until: until || '', auto: true, from_pane: e.TMUX_PANE || '' };   // on, owner: kosmos#9817
   if (waiting) body.waiting = waiting;   // #4569 fix 4
   if (final) body.final = final;         // #4612
   return body;
@@ -435,7 +460,7 @@ async function main() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), left);
   await fetch(`http://127.0.0.1:${port}/api/report`, {
-    method: 'POST', headers, body: JSON.stringify(buildBody(mapped.state, mapped.text, process.env, mapped.waiting, mapped.final, mapped.until)), signal: controller.signal,
+    method: 'POST', headers, body: JSON.stringify(buildBody(mapped.state, mapped.text, process.env, mapped.waiting, mapped.final, mapped.until, mapped.on, mapped.owner)), signal: controller.signal,
     redirect: 'manual',   // kosmos#6464: the board never redirects; never carry the tokens elsewhere
   }).catch(() => { /* a missed report must never become a failed turn */ })
     .finally(() => clearTimeout(timer));
@@ -450,4 +475,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { keepRequestFor, postKeep, KEEP_TOOLS, KEEP_TIMEOUT_MS, STATE_FOR_EVENT, LAUNCH_EVENT, ASK_TOOL, ALLOW, ASK, answerFor, throttleKey, TIMEOUT_MS, STDIN_TIMEOUT_MS, THROTTLE_MS, markerFile, ownedDir, shouldSend, quotaResetMs, reportFor, buildBody, engineDir, holdStdioFds };
+module.exports = { TURNS_FAILING_EVENT, TURNS_FAILING_ON, keepRequestFor, postKeep, KEEP_TOOLS, KEEP_TIMEOUT_MS, STATE_FOR_EVENT, LAUNCH_EVENT, ASK_TOOL, ALLOW, ASK, answerFor, throttleKey, TIMEOUT_MS, STDIN_TIMEOUT_MS, THROTTLE_MS, markerFile, ownedDir, shouldSend, quotaResetMs, reportFor, buildBody, engineDir, holdStdioFds };

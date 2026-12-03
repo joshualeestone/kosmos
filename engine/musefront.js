@@ -375,6 +375,8 @@ function answersTheDm(prompt) { return DM_ENVELOPE.test(String(prompt).replace(S
 const NOTE_EVERY_MS = 1500;
 const BUSY_RETRY_MS = 500;
 const MUSE_BUSY = 'Muse Code is still working on this agent\'s last turn';   // muserun.BUSY; a drift turns the busy-retry test red
+/* kosmos#9817: this many failed turns in a row and the card stops reading Idle. */
+const FAILING_AFTER = 2;
 const MUSE_STOPPED = 'Stopped before Muse Code finished';                      // muserun.STOPPED; a drift turns the Escape-in-wait test red
 /* ...and posts stop being added past this many characters (review round 2: forty long posts are still one argv
    string). A single post longer than this still goes whole; room posts are bounded where they are made. */
@@ -425,6 +427,7 @@ function createFront({ workspace, sessionId, runTurn, report, write, workingEver
   const STOP_NOTES = new Set();   // #4569: stop notes waiting or running (a second stop leaves them alone)
   let stopNoteRunning = false;
   let dmAnswer = null;   // #4612: the latest DM turn's answer, until an idle report carries it
+  let failedInARow = 0;  // kosmos#9817: turns that failed since the last one that completed
   let stopTurn = null;   // ends the turn that is running now, when runTurn handed one over
   let waiters = [];
   const decoder = new StringDecoder('utf8');   // a character split across two reads stays one character
@@ -523,7 +526,21 @@ function createFront({ workspace, sessionId, runTurn, report, write, workingEver
           if (queue.some(answersTheDm)) dmAnswer = null;
           dmAnswerFresh = !!dmAnswer;
         }
-        if (!queue.length) { noteSent = null; report('idle', null, dmAnswer); dmAnswer = null; dmAnswerFresh = false; }
+        /* kosmos#9817: Meta refused every turn of a conversation for five hours and the card read Idle. A failed turn's
+           reason now rides on its idle report, and from the second failed turn in a row the front reports that its
+           turns are failing instead of idle. A turn the person stopped is neither a failure nor a recovery; a turn
+           that completes ends the run, and its idle clears the block (selfreport TRANSIENT_PROVIDER_BLOCK). */
+        const why = r && typeof r.because === 'string' ? printable(r.because) : 'Muse Code did not finish the turn';
+        if (r && r.ok) failedInARow = 0;
+        else if (!(r && r.because === MUSE_STOPPED)) failedInARow += 1;
+        const failed = r && r.ok ? null : (r && r.because === MUSE_STOPPED ? null : why);
+        if (!queue.length) {
+          noteSent = null;
+          if (failed && failedInARow >= FAILING_AFTER) report('failing', null, dmAnswer, failed);
+          else if (failedInARow >= FAILING_AFTER) { /* a stop while its turns are failing: the block stands, no idle over it */ }
+          else report('idle', null, dmAnswer, failed);
+          dmAnswer = null; dmAnswerFresh = false;
+        }
         write(PROMPT);
       }
     } finally {
@@ -669,8 +686,8 @@ function makeReporter(o = {}) {
   // The supervisor passes the bridge beside itself (in an install that is not beside the engine).
   const env = o.env || process.env;
   const bridge = o.bridge || env.KOSMOS_MUSE_BRIDGE || path.join(__dirname, '..', 'bin', 'agy-report-bridge.js');
-  const EVENT = { working: 'PreInvocation', idle: 'Stop' };
-  return (state, waitingNow, final) => {
+  const EVENT = { working: 'PreInvocation', idle: 'Stop', failing: 'KosmosTurnsFailing' };   // failing: kosmos#9817
+  return (state, waitingNow, final, failed) => {
     const ev = EVENT[state];
     if (!ev) return;
     try {
@@ -680,6 +697,7 @@ function makeReporter(o = {}) {
       const payload = {};
       if (waitingNow) payload.kosmosWaiting = waitingNow;
       if (final) payload.kosmosFinal = final;   // #4612
+      if (typeof failed === 'string' && failed) payload.kosmosFailed = failed;   // kosmos#9817: why the last turn failed
       if (child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(JSON.stringify(payload)); }
       if (child.unref) child.unref();
     } catch { /* same */ }

@@ -179,7 +179,9 @@ function isAutoPermissionWait(standing) {
    max_output_tokens and unknown, so server_error is the one that matches today; the others here are defensive, for a
    version that names an overload or a timeout. `unknown` and the hook's fallback ("an api error") are not on the list:
    they may need someone to act, so they keep their block (a stated residual). */
-const TRANSIENT_PROVIDER_BLOCK = /^provider api \((server_error|overloaded_error|overloaded|timeout|api_error|network_error|connection_error)\)$/i;
+/* kosmos#9817: turns_failing is the Muse front's (bin/agy-report-bridge.js TURNS_FAILING_ON): two turns in a row failed.
+   The front reports idle only after a turn that completed, so that idle is proof the agent answers again. */
+const TRANSIENT_PROVIDER_BLOCK = /^provider api \((server_error|overloaded_error|overloaded|timeout|api_error|network_error|connection_error|turns_failing)\)$/i;
 
 /* #6209: an AUTOMATIC provider block (Claude Code's StopFailure hook: blocked on "provider api (...)", by auto). A turn
    that then ends normally (the Stop hook's automatic idle) proves the provider answered again, so that idle clears it;
