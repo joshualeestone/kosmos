@@ -105,8 +105,12 @@ function leadsProtected(p, prot) {
    a protected component is never lstat'ed, only compared. Returns { protected: true } when it leads into one,
    { real } (the resolved path) when it is a folder, and null when it is missing, not a folder or unreadable. */
 function placeOf(dir, prot) {
+  /* Never another computer (kosmos#9761 review 12): a history cwd or a walk root spelled as a share or a network
+     automount, or reached through a link to one, is not touched, since reading it contacts that host (#7331). */
+  if (projectfolder.offMachine(dir)) return null;
   // Nothing is protected off a Mac: where it leads is its real path, and no component needs comparing first.
   if (!prot.length) {
+    if (projectfolder.leadsOffMachine(dir)) return null;
     try { const real = fs.realpathSync(dir); return fs.statSync(real).isDirectory() ? { protected: false, real } : null; } catch { return null; }
   }
   let { root: done, parts } = rootAndParts(dir);
@@ -114,12 +118,16 @@ function placeOf(dir, prot) {
   for (let i = 0; i < parts.length; i += 1) {
     const next = path.join(done, parts[i]);
     if (isProtected(next, prot)) return { protected: true };
+    if (projectfolder.offMachine(next)) return null;
     let st;
     try { st = fs.lstatSync(next); } catch { return null; }
     if (st.isSymbolicLink()) {
       if (++hops > 40) return null;
       let to;
-      try { to = path.resolve(done, fs.readlinkSync(next)); } catch { return null; }
+      let raw;
+      try { raw = fs.readlinkSync(next); } catch { return null; }
+      if (projectfolder.offMachine(raw)) return null;
+      to = path.resolve(done, raw);
       ({ root: done, parts } = rootAndParts(path.join(to, ...parts.slice(i + 1))));
       i = -1;
       continue;
@@ -174,7 +182,8 @@ async function historyDirs(configRoots, deadline, bounded, prot) {
       } catch { continue; }
       const m = /"cwd":"((?:[^"\\]|\\.)*)"/.exec(text);
       if (!m) continue;
-      try { out.add(JSON.parse('"' + m[1] + '"')); } catch { /* not a string */ }
+      // Only an absolute path names a folder; a relative one would be read against the board's own folder (review 12).
+      try { const v = JSON.parse('"' + m[1] + '"'); if (typeof v === 'string' && path.isAbsolute(v)) out.add(v); } catch { /* not a string */ }
     }
   }
   return [...out];
@@ -323,31 +332,39 @@ function quoteArg(s, platform) {
   if (platform === 'win32') return /[$`]/.test(String(s)) ? "'" + String(s).replace(/'/g, "''") + "'" : '"' + String(s) + '"';
   return '"' + String(s).replace(/(["\\$`])/g, '\\$1') + '"';
 }
-function textOf(name, r, opts) {
+/* Paths and names come from disk (a folder's name, a transcript's cwd) and are printed in Kosmos's voice, so a control,
+   format or surrogate character (a newline, an escape, a bidi override) is shown as '?' and can never start a line of
+   its own (kosmos#9761 review 12). A path that held one is not offered as a command to run. */
+const ODD = /[\p{Cc}\p{Cf}\p{Cs}]/gu;
+const shown = (s) => String(s).replace(ODD, '?');
+const isOdd = (s) => /[\p{Cc}\p{Cf}\p{Cs}]/u.test(String(s));
+function textOf(rawName, r, opts) {
   const platform = (opts && opts.platform) || process.platform;
+  const name = shown(rawName);
   const lines = [];
   const c = (r && r.candidates) || [];
   if (!c.length) lines.push(`No folder that could be "${name}" was found.`);
   else lines.push(`Folders that could be "${name}", best match first:`);
   c.forEach((x, i) => {
-    lines.push(`  ${i + 1}. ${x.dir}`);
+    lines.push(`  ${i + 1}. ${shown(x.dir)}`);
     if (x.missing) lines.push('     its folder is not on this computer any more.');
     else if (x.notOpened) lines.push('     not looked inside: macOS asks the person before anything opens this folder.');
     else if (x.detected && x.detected.git && x.detected.git.notRead) lines.push('     its git repository is in a folder macOS asks about, so its remote was not read.');
     else lines.push('     ' + projectfolder.describe(x.detected));
-    lines.push('     why: ' + x.why.join('; '));
+    lines.push('     why: ' + shown(x.why.join('; ')));
     if (x.detected && x.detected.agentSetup.length) {
       lines.push('     it has its own agent setup: work with it, do not replace it.');
     }
     if (x.kosmosProject) lines.push(`     already a Kosmos project: kosmos project show ${x.kosmosProject.id}`);
     // A folder macOS asks about is the person's to make a project: an agent running the line would raise the prompt.
     else if (x.notOpened) lines.push('     to make it a project: ask the person first, since macOS will ask them before Kosmos can use it.');
+    else if (isOdd(x.dir)) lines.push('     to make it a project: its path holds characters that cannot be shown, so ask the person to confirm it first.');
     else lines.push(`     to make it a project: kosmos project create ${quoteArg((platform === 'win32' ? path.win32 : path.posix).basename(x.dir), platform)} ${quoteArg(x.dir, platform)}`);
   });
-  lines.push('Looked in: ' + ((r && r.lookedIn) || []).join(', ') + '.');
+  lines.push('Looked in: ' + shown(((r && r.lookedIn) || []).join(', ')) + '.');
   if (r && r.narrow) lines.push('An agent known only by its own token is shown only the Kosmos projects it is on. Ask the person for the folder\'s path, or run this where the board\'s own token is set up.');
   if (r && r.notLookedIn && r.notLookedIn.length) {
-    lines.push('Not looked in: ' + r.notLookedIn.join(', ') + ' (macOS asks the person first). If the folder is there, ask the person for its path.');
+    lines.push('Not looked in: ' + shown(r.notLookedIn.join(', ')) + ' (macOS asks the person first). If the folder is there, ask the person for its path.');
   }
   const b = (r && r.bounded) || {};
   if (b.dirs || b.time) lines.push('The search stopped early (it looks at ' + LIMITS.MAX_DIRS + ' folders or ' + (LIMITS.MAX_MS / 1000) + ' s at most), so a folder may have been missed.');
@@ -355,4 +372,4 @@ function textOf(name, r, opts) {
   return lines.join('\n') + '\n';
 }
 
-module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected };
+module.exports = { find, findOnThisComputer, textOf, norm, score, LIMITS, rootAndParts, protectedDirs, isProtected, placeOf };

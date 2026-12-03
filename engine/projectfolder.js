@@ -221,4 +221,4 @@ function describe(d) {
   return parts.length ? parts.join('; ') : 'no git, package manager or agent setup found';
 }
 
-module.exports = { detect, gitOf, describe, repoOf, safeRemote, leadsOffMachine, PACKAGE_FILES, AGENT_FILES };
+module.exports = { detect, gitOf, describe, repoOf, safeRemote, offMachine, leadsOffMachine, PACKAGE_FILES, AGENT_FILES };
