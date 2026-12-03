@@ -39125,6 +39125,11 @@ async function acctGeminiSignInAgain(switchAccount) {
     return;
   }
   pick.hidden = true;
+  /* #9809 (seen in the design shots): Gemini's whole box is shown by the dialog's runner read. Where that read is
+     still out when this runs (Antigravity installed, so nothing here waited), the box was still put away and the
+     step was written into a box nobody could see. Show it here; the late read then leaves it alone. */
+  { const flow = document.getElementById('acct-gemini-flow'); if (flow) flow.hidden = false; }
+  { const key = document.getElementById('acct-apikey-flow'); if (key) key.hidden = true; }
   const step = document.getElementById('acct-gemini-sub-step');
   step.hidden = false;
   if (!step.hasAttribute('tabindex')) step.setAttribute('tabindex', '-1');
