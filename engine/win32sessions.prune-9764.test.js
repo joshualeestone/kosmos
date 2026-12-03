@@ -63,11 +63,12 @@ test('#9764 existsForPrune: only a removed agent, or one with no profile AND no 
   const there = { '/w': dir, '/p': dir, '/w/ava': dir, '/p/con.json': dir, '/w/cut': dir };
   const statted = [];
   const stat = (p) => { statted.push(p); if (there[p]) return there[p]; throw enoent(); };
-  const deps = { root: () => '/w', profilesDir: () => '/p', defaultDirFor: (n) => '/w/' + n, profileAt: (n) => '/p/' + n + '.json', isRemoved: (n) => n === 'cut', stat };
+  const deps = { root: () => '/w', profilesDir: () => '/p', defaultDirFor: (n) => '/w/' + n, profileAt: (n) => '/p/' + n + '.json', stat };
   const exists = win32sessions.existsForPrune(deps);
   assert.equal(exists('ava'), true, 'a folder of its own');
   assert.equal(exists('zz9750a'), false, 'no profile and no folder is gone');
-  assert.equal(exists('cut'), false, 'a removed agent is gone though its folder is there');
+  // Review 6: a removed agent keeps its folder and profile, and its row is the stop's to forget, never the prune's.
+  assert.equal(exists('cut'), true, 'a removed agent read as gone');
   // Review 2: a connected agent (a profile; its folder recorded elsewhere) exists by its profile, and NO folder of
   // its is asked about (#7232: a share whose server is down is never touched).
   statted.length = 0;

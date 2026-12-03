@@ -255,6 +255,44 @@ const BOOT_JS = [
 ].join('\n');
 
 /**
+ * kosmos#9764: name an anchor's folders beside its shim (ROOTS_NAME) when the board has its own data folder, and take
+ * a stale file away when it has not, so the product's anchor never sends an agent to another folder. Throws when a
+ * sandbox's file cannot be written. On the product's path a failed removal is only a failure when the file is still
+ * there afterwards (review 6: a shim reading it at logon must not fail a real install's create).
+ */
+function writeRootsAt(dir, env) {
+  const pre = worlds.preWorldEnv(env || {});
+  const rootsAt = path.join(dir, ROOTS_NAME);
+  if (pre.AGENT_WORKFORCE_DATA) {
+    const own = {};
+    for (const k of ROOTS_KEYS) if (typeof pre[k] === 'string' && pre[k]) own[k] = pre[k];
+    win32swap.writeFileAtomic(rootsAt, JSON.stringify(own));
+    return;
+  }
+  try { fs.rmSync(rootsAt, { force: true, recursive: true }); }   // review 1: a folder of that name too
+  catch (e) { if (fs.existsSync(rootsAt)) throw e; }
+}
+
+/**
+ * kosmos#9764 review 6: a sandboxed board refreshes its OWN anchor's roots file at start, so the tasks it registered
+ * before this file existed (no argument eight, no file) reach the sandbox at their next logon without a create. Only
+ * a board with its own data folder whose anchor already has a shim (nothing to do for a fresh sandbox; the product
+ * never has the folder). Never throws; returns whether it wrote.
+ */
+function refreshSandboxRoots(opts) {
+  const o = opts || {};
+  const env = o.env || process.env;
+  const platform = o.platform || process.platform;
+  try {
+    if (!worlds.preWorldEnv(env).AGENT_WORKFORCE_DATA) return false;
+    const dir = anchorDir(platform, o.home || os.homedir(), env);
+    if (!fs.existsSync(path.join(dir, BOOT_NAME))) return false;
+    writeRootsAt(dir, env);
+    return true;
+  } catch { return false; }
+}
+
+/**
  * The anchor's rule for "would copying `srcNode` over `nodeAt` change the interpreter": the sizes
  * differ, or either file cannot be read. Size alone, for the reason ensureAnchored gives (a
  * released node.exe changes size between versions, and hashing 92 MB on every agent create is not
@@ -409,18 +447,9 @@ function ensureAnchored(opts) {
        and a plain write truncates it first: a crash in between left it empty,
        and the board and every agent then exited 3 at the next logon. A reader
        now sees the old engine or the new one, complete. */
-    /* kosmos#9764: name this anchor's folders beside the shim when it has its own data folder (ROOTS_NAME), and take
-       a stale file away when it has not, so the product's anchor never sends an agent to another folder. BEFORE the
-       shim (review 5): a new shim that ran in between with no file would take the anchor for the product's. */
-    const pre = worlds.preWorldEnv(env);
-    const rootsAt = path.join(dir, ROOTS_NAME);
-    if (pre.AGENT_WORKFORCE_DATA) {
-      const own = {};
-      for (const k of ROOTS_KEYS) if (typeof pre[k] === 'string' && pre[k]) own[k] = pre[k];
-      win32swap.writeFileAtomic(rootsAt, JSON.stringify(own));
-    } else {
-      fs.rmSync(rootsAt, { force: true, recursive: true });   // review 1: a folder of that name too, or the shim stops every agent
-    }
+    /* kosmos#9764: BEFORE the shim (review 5): a new shim that ran in between with no file would take the anchor for
+       the product's. */
+    writeRootsAt(dir, env);
     win32swap.writeFileAtomic(pointerAt, String(engineDir));
     /* The shim too: every agent's task runs it at logon, and a torn one is a
        syntax error there, which stops every agent exactly as a torn pointer does. */
@@ -442,7 +471,7 @@ function readPointer(platform, home, env) {
 }
 
 module.exports = {
-  APP, NODE_NAME, POINTER_NAME, BOOT_NAME, ROOTS_NAME, ROOTS_KEYS, WIN_FULL_PATH /* kosmos#9764 */, BOOT_JS, STAGED_INFIX, RETIRED_INFIX,
+  APP, NODE_NAME, POINTER_NAME, BOOT_NAME, ROOTS_NAME, ROOTS_KEYS, WIN_FULL_PATH, refreshSandboxRoots /* kosmos#9764 */, BOOT_JS, STAGED_INFIX, RETIRED_INFIX,
   RETIRED_SWEEP_MIN_AGE_MS, UPDATE_JOURNAL_NAME, UPDATE_HELD_NAME, UPDATE_STATUS_NAME, UPDATE_WORK_DIRNAME, bundleIsInUpdateWork,
   anchorDir, ensureAnchored, readPointer, interpreterSizeDiffers,
 };

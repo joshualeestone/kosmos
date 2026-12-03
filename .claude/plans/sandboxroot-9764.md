@@ -85,8 +85,9 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
 - The person's own chosen data folder (AGENT_WORKFORCE_DATA in production) now also gets the file beside its
   anchor. That makes its agents use that folder, which they previously did not; I believe that is the fix for
   them too, not a change in intent.
-- The prune's existence test reads the worker folder under this board's workers root. An agent whose folder was
-  moved by hand would lose its row after an hour; its next start records a new one.
+- The prune's existence test: an agent with no profile and no folder of its own under the workers root reads as
+  gone. If such an agent's session were live, dropping its row takes it off the board and lets its supervisor start
+  a second session. Every agent Kosmos creates has one or the other; a folder moved by hand with no profile is the case.
 
 ## Review 5 (sonnet, whole branch): 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 4 NITs
 - W1 FIXED: the roots file is now written BEFORE the shim, so a new shim never runs in a sandbox anchor without it.
@@ -97,6 +98,18 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
 - NITs: the win32argv comment corrected (any board with its own data root). NOT CHANGED: the updater-folder and
   downgrade early returns leave the file as they leave the shim; the shim's Windows arm is tested through the shared
   WIN_FULL_PATH and the emitted text, not by running it on win32.
+
+## Review 6 (opus, whole branch): 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 5 NITs
+- W1 FIXED: the prune's "removed" arm could only reach rows a FAILED stop left (removed agents keep profile and
+  folder, and a confirmed stop forgets the row), i.e. sessions that may still run; dropping one would let the
+  supervisor start a second. The arm is gone; a removed agent's row is the stop's to forget.
+- W2 FIXED: the cost of a false "gone" for a live session is stated in pruneMissing's doc and weakest premise 3.
+- W3 FIXED: a sandbox board now refreshes its own anchor's roots file at start (refreshSandboxRoots, only when its
+  anchor already has a shim), so tasks registered before this ships reach the sandbox at their next logon.
+- CONVENTION FIXED: the two wrong comments.
+- NITs FIXED: a write-order test (roots before shim); the product path's removal fails a create only if the file is
+  still there; the "once per prune" comment narrowed. NOT CHANGED: a shim reading the roots file during its atomic
+  replace can stop that agent (same class as the pointer read); DATA equal to the product's own LOCALAPPDATA root.
 
 ## Not tested here
 - On Windows: a sandbox started with AGENT_WORKFORCE_HOME gives its agents that home too, so a default-account agent

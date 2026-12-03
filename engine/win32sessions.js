@@ -216,9 +216,11 @@ function pruneName(name, keepIds) {
 const PRUNE_GRACE_MS = 60 * 60 * 1000;
 
 /**
- * kosmos#9764: the board's "does this agent exist" for pruneMissing. An agent is GONE only when it is removed, or
- * when it has no profile (ENOENT, with the profiles folder there) and no folder of its own under the workers root
- * (ENOENT, with that root there).
+ * kosmos#9764: the board's "does this agent exist" for pruneMissing. An agent is GONE only when it has no profile
+ * (ENOENT, with the profiles folder there) and no folder of its own under the workers root (ENOENT, with that root
+ * there). A REMOVED agent is not gone by that: it keeps its profile and folder (#2609), and its row is forgotten by
+ * the stop that confirms its session ended (win32stop). A row a failed stop left is a session that may still run, so
+ * removal is deliberately not a reason here (review 6).
  * A profile is enough to exist, so a connected agent, whose folder is recorded in its profile and may sit on a share,
  * is never stat'ed here (#7232: a share whose server is down is not touched by asking). Any other answer (an
  * unreadable profile, an unseen root, a refused read) throws, which pruneMissing reads as "keep". Injectable.
@@ -232,15 +234,15 @@ function existsForPrune(deps) {
       throw e;
     }
   };
-  /* Each folder of the store is asked about ONCE per prune (review 4): on a share whose server is down every stat is
-     a timeout on the board's thread, so one per pass, not one per row. A failure is remembered and rethrown. */
+  /* The workers root and the profiles folder are asked about ONCE per prune (review 4): on a share whose server is
+     down every stat is a timeout on the board's thread. A failure is remembered and rethrown, so after the root is
+     seen to be down no row stats its own folder either. */
   const once = (fn) => { let done = false, val, err; return () => { if (!done) { done = true; try { val = fn(); } catch (e) { err = e; } } if (err) throw err; return val; }; };
   const rootSeen = once(() => { const st = stat(d.root()); if (!st || !st.isDirectory()) throw new Error('the workers folder is not a folder'); return true; });
   const profilesSeen = once(() => { const st = stat(d.profilesDir()); if (!st || !st.isDirectory()) throw new Error('the profiles folder is not a folder'); return true; });
   return (name) => {
     // A name that could build a path of its own is not judged (review 3): its row is kept.
     if (typeof name !== 'string' || !name || name === '.' || name === '..' || /[\\/\u0000]/.test(name)) throw new Error('not a name we can judge');
-    if (typeof d.isRemoved === 'function' && d.isRemoved(name)) return false;
     if (!missing(d.profileAt(name))) return true;
     // A missing profile means something only when the profiles folder itself is there (review 3: a store moved or
     // offline would otherwise read every agent as having none).
@@ -259,16 +261,17 @@ function boardExists() {
     // The DEFAULT folder, never workerDir: that would stat a recorded folder elsewhere, and fall back here when it
     // could not, reading a share's hiccup as "gone" (review 2).
     defaultDirFor: (name) => path.join(require('./create').workersDir(), String(name)),
-    isRemoved: (name) => require('./remove').isRemoved(name),
   });
 }
 
 /**
- * kosmos#9764: drop every row whose agent no longer exists. A removal forgets its own
+ * kosmos#9764: drop every row whose agent no longer exists. A confirmed stop forgets its
  * session, and a restart prunes its name (pruneName), but a row whose agent was never
- * this board's (a sandboxed board's agent that reached this store, #9764) or whose
- * removal could not take the lock stays forever, matching nothing live. `exists(name)`
- * is the board's own answer (its worker folder, and not removed); a row younger than
+ * this board's (a sandboxed board's agent that reached this store, #9764) stays forever,
+ * matching nothing live. `exists(name)` is the board's own answer (boardExists: a profile,
+ * or a folder of its own under the workers root). A false "gone" for a LIVE session takes
+ * it off the board and lets its supervisor start a second one, which is why exists() keeps
+ * every row it cannot judge. A row younger than
  * `graceMs` is kept whatever it says, so a create that has recorded its session before
  * its agent is fully in place is never undone, and a row `exists` cannot answer for
  * (it throws) is kept. One locked rewrite; nothing to drop writes nothing.
