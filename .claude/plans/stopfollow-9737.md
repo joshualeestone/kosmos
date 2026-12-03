@@ -7,11 +7,12 @@ Stacked on `stopnotice-9705` (PR #9743). Card: kosmos#9737.
 - **Item 9:** `judge` answers a known gone task before the change check. A task switched off during a change says "its task is switched off ... during a Kosmos restart" rather than "a Kosmos restart was in progress", but keeps the change's second look (review 1): a Kosmos restart switches the task off for a moment too, and a supervisor that died during one is started once the change is over.
 - **Item 11:** a stop waiting its turn (`notBefore`) does not count undecided readings.
 - **Item 14:** the budget drops start times later than now.
-- **Item 1:** `stopnotice.boardDeps(mods)` builds the tick's dependencies; the server uses it and a test runs it with fake modules. The source-text regexes it replaces are gone.
+- **Item 1:** `stopnotice.boardDeps(mods)` builds the tick's dependencies; the server uses it and a test runs it with fake modules. What the deps DO is now tested by running them; the server test still reads server.js's text, but only for what only the text can show (the module each key is given, the Windows-only block, its own try).
 - **Item 2:** "told the person" is now "sent the phone notice".
 - **Item 10:** the boundary fixture at `pidSince === began`, and a `goneSince` forget test with a control (the card's "also untested").
 - **Item 12:** the mislabelled title. **Item 13:** `onProcess` injected in the supervisor's `main()` test.
 - **Review 1:** an agent found down at the board's start is judged only after `FOUND_GRACE_MS` (5 min), because under Fast Startup uptime counts from the last full boot, so the logon start brings those up first.
+- **A found-down agent whose task is off or gone says nothing** (review 2), unless a line already said we would look again (review 4). Deliberate: under Fast Startup a pause made before the shutdown reads as written this boot, and one line per paused agent at every start is noise. The cost: a stop made while the board was down leaves no line either; the task being off is its record.
 - **Review 2:** the server's wiring sits in its own try (a module that cannot load never blocks the board's start, and says so); `boardDeps` refuses a missing function; one found down whose task is off or gone is not logged (a pause made before the shutdown is not an incident).
 
 ## Decided, not built

@@ -27,7 +27,7 @@ function board(readings, opts) {
     },
     disruption: async () => (o.disruption ? o.disruption() : null),
     task: async () => (o.task ? o.task() : ON),
-    start: async (n) => { calls.start.push(n); return { ok: true }; },
+    start: async (n) => { calls.start.push(n); return api.failStart ? { ok: false, because: 'busy' } : { ok: true }; },
     log: (l) => { calls.log.push(l); },
     notify: (n, id) => { calls.notify.push([n, id]); return true; },
     now: () => clock,
@@ -39,7 +39,8 @@ function board(readings, opts) {
     for (let k = 0; k < n; k += 1) { out.push(...await sn.tick(deps, t, b)); clock += 15 * 1000; }
     return out;
   };
-  return { calls, run, t, b };
+  const api = { calls, run, t, b, failStart: false };
+  return api;
 }
 
 test('#9737 item 8: a board that starts after a supervisor died this boot notices it, starts it, and says it was found down', async () => {
@@ -105,6 +106,15 @@ test('#9737 review 4: one found down during a change, whose task stays off, says
   assert.deepStrictEqual(out.map((x) => x.act), ['deliberate']);
   assert.match(f.calls.log[1], /^agent-stopped: a was found down when the board started \(.*\) because its task is switched off \(it was stopped or paused\); nothing to do$/);
   assert.strictEqual(f.calls.log.length, 2);
+});
+
+test('#9737 review 5: a found-down agent whose start fails keeps "found down" in its try-again line', async () => {
+  const boot = T0 - 60 * 60 * 1000;
+  const f = board([m({ a: false })], { bootMs: boot, written: { a: boot + 1000 } });
+  f.failStart = true;
+  const out = await f.run(GRACE_READINGS + 6);
+  assert.deepStrictEqual(out.slice(0, 2).map((x) => x.act), ['start-failed', 'start-failed']);
+  for (const l of f.calls.log) assert.match(l, /^agent-stopped: a was found down when the board started \(/);
 });
 
 test('#9737 review 4: the record write times are asked for at the first reading only', async () => {
