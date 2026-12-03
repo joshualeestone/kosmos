@@ -2,16 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: wnpromote-9779
-diff_hash: 2e28407cbecbc683f6c0fefec1048368d6fd975d214338dfb657c6bbd8397dbd
+diff_hash: 824eb66758f442aa54a8de19c21ab19d7f75bbe56c403e7c814b0fabe6b29c41
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T14:26:42Z
+timestamp: 2026-12-03T15:06:58Z
 iterations: 12
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
+
+**After CI (PR #9802):** suite shell 2/2 failed the step-8 rerun parity test: release.sh's step 9 to 11 block gained a comment that tools/release-step8-rerun.sh's copy lacked. The copy now matches byte for byte (comment only); the parity test passes (306 lines, with its control), and validation passed again at hash 824eb66758f4 on 2026-12-03 09:05 CST.
 **Iterations:** 12 blind reviewers, opus and sonnet alternating (1 opus, 2 sonnet, ... 12 sonnet).
 **Converged:** Yes. Iteration 12 found only NITs, all deferred as wording; no NEW BLOCKER or WARNING.
 **Final validation (6j):** passed on HEAD 43d8c1b699, clean tree, 2026-12-03 08:24 CST, run through the machine queue after the 0.8.43 merge hold lifted: validation_log_run_or_skip rc=0 (stack=typescript, hash 2e28407cbecb); subdir CLAUDE.md audit rc=0. Before that, at the same head: 197/197 across the pool, release-gate, publish-windows, whats-new-check, check-list, cut-home and win-staging-verify tests.
