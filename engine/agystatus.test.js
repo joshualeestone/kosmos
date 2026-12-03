@@ -254,12 +254,18 @@ test('#9809 review 4: a check already running when the sign-in is forgotten does
       await new Promise((r) => setImmediate(r));
       assert.equal(typeof answer, 'function', 'CONTROL: the check is in flight');
       agystatus.forget();                           // Use a different account signs agy out
-      const joined = agystatus.check();            // asked AFTER the sign-out, but it joins the same run
-      answer(null, 'ok');                           // the earlier account's yes
-      const [a, b] = await Promise.all([before, joined]);
+      const first = answer;
+      const joined = agystatus.check();            // asked AFTER the sign-out: it must not share the run from before it
+      first(null, 'ok');                            // the earlier account's yes
+      const a = await before;
       assert.equal(a.signedIn, null, 'the earlier account\'s yes was passed on after the sign-in was forgotten');
-      assert.equal(b.signedIn, null, 'a caller that joined the old run got the earlier account\'s yes');
       assert.equal(agystatus.lastKnown(), null, 'the forgotten sign-in came back');
+      /* Review 5: the later caller asks afresh once the old run has ended, and gets the NEW sign-in's own answer. */
+      for (let i = 0; i < 20 && answer === first; i++) await new Promise((r) => setImmediate(r));
+      assert.notEqual(answer, first, 'a caller that arrived after the forget was answered by the run from before it');
+      answer(null, 'ok');
+      assert.equal((await joined).signedIn, true, 'a good new sign-in read as "could not confirm"');
+      agystatus.forget();
       // CONTROL: a check started after the forget is remembered as ever.
       const after = agystatus.check();
       await new Promise((r) => setImmediate(r));
