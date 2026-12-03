@@ -130,10 +130,7 @@ object SignIn {
 
     /**
      * The verify body, with the proof. The email goes exactly as signed: the coordinator checks the proof over
-     * the email as sent, before it normalises it.
-     */
-    /**
-     * [terms]: kosmos#9727, the version agreed on the app's own screen, only for a first company sign-in that makes
+     * the email as sent, before it normalises it. [terms]: kosmos#9727, the version agreed on the app's own screen, only for a first company sign-in that makes
      * the account (Kosmos+ spends the company's pass only once the terms are agreed).
      */
     fun verifyBody(email: String, code: String, deviceName: String, key: DeviceKey, terms: String? = null): Map<String, Any> {

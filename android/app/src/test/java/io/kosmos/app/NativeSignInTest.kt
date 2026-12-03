@@ -315,6 +315,36 @@ class NativeSignInTest {
         assertEquals(Screen.Email, NativeSignIn.back(Screen.Password))
     }
 
+    // MARK: surviving a recreated activity
+
+    @Test fun everyScreenSurvivesSaveAndRestore() {
+        val all = listOf(
+            Screen.Email, Screen.Password, Screen.Code(email), Screen.Code(email, "$origin/v1/sso/begin?e=x"),
+            Screen.CompanyTerms(email, "ksso1_a", "2026-09-28"), Screen.Second(email, "sms", "c1", "••• 0123"),
+            Screen.Second(email, "totp", "c1", null), Screen.Setup("t", true), Screen.Setup("t", false),
+            Screen.SetupConfirm("t", true, "otpauth://totp/x", "ABCD"), Screen.SetupPhone("t"),
+            Screen.SetupTextConfirm("t", "your phone"), Screen.Allow(session("pending", match = "482913", computer = true)),
+            Screen.Allow(session("pending")), Screen.Denied(session("denied", computer = true)),
+            Screen.NewHere(email), Screen.StepsSent(email),
+        )
+        for (screen in all) assertEquals(screen, NativeSignIn.restore(NativeSignIn.save(screen)))
+        // Done is never kept: its session went to the board already.
+        assertEquals(Screen.Email, NativeSignIn.restore(NativeSignIn.save(Screen.Done(session()))))
+    }
+
+    @Test fun aSavedStepThatCannotBeReadIsNull() {
+        assertEquals(null, NativeSignIn.restore(listOf("code")))
+        assertEquals(null, NativeSignIn.restore(listOf("allow", "tok", "NOT_A_STATUS")))
+        assertEquals(null, NativeSignIn.restore(listOf("nonsense")))
+        assertEquals(null, NativeSignIn.restore(emptyList()))
+    }
+
+    @Test fun aFailedStepsResendStaysOnStepsSent() {
+        val at = Screen.StepsSent(email)
+        assertEquals(NativeSignIn.Outcome(at, NativeSignIn.unreachable), NativeSignIn.afterStepsResend(-1, null, at))
+        assertEquals(NativeSignIn.Outcome(at), NativeSignIn.afterStepsResend(200, mapOf("ok" to true), at))
+    }
+
     // MARK: Back
 
     @Test fun backStepsThroughTheSetupAndElseToTheEmail() {
