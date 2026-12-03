@@ -9,16 +9,23 @@ then cannot fail (blind) or has a right edge that moves with the overflow (weake
 `hasTouch` alone keeps the board's phone and tap rules (hover none, pointer coarse), measured on both engines in #9783.
 
 ## What was read
-Every page check that sets isMobile and reads innerWidth (17 files). Four were handled in #9783 (phone-taps-5218,
-task-taps-5200, streak-6160, ownseal-4658: not affected). The other 13, read arm by arm:
+Every page check that sets isMobile and reads innerWidth (19 files). Four were handled in #9783 (phone-taps-5218,
+task-taps-5200, streak-6160, ownseal-4658: not affected). The other 15, read arm by arm:
 - BLIND: render-newlook-4470 :603 and :626 (contexts :584, :611); render-file-preview-4930 :735 (context :718);
   render-recoveries-5536 :73 (context :28).
 - WEAKENED (a right edge against innerWidth): render-file-preview-4930 :734; render-tasks-view-3559 :309 (context
   :200); render-reviewerptr-6817 :161; render-recoverynote-5536 :158; render-avatar-crop-6722 :396.
-- Not affected: room-msgbox-2806 (visualViewport / clientWidth), subback-4586, dm-chatfirst-718, agent-rail-9499.
+- WEAKENED: render-voice-4409 :928 (`micRight <= vw`, vw was innerWidth at :922, P14 on phoneCtx :508).
+- Not affected: room-msgbox-2806 (visualViewport / clientWidth), subback-4586, dm-chatfirst-718, agent-rail-9499,
+  mobilenav-4823 (`iw` is only reported; the assertions use pageW).
+- render-newlook-4470's main theme loop (the 390 arm at :763, with :958, :969, :1024 and :1198) is moved to hasTouch
+  only by #9783's PR #9789, so it is not changed here.
 
 ## Change
-Drop `isMobile` from those 7 files' contexts; `hasTouch` stays, so they remain touch phones. No assertion changes.
+Drop `isMobile` from the contexts in 7 files; `hasTouch` stays, so they remain touch phones. No assertion changes.
+render-voice-4409 keeps isMobile (eight contexts with an explicit phone or iPad user agent and tablet arms); its one
+weakened read takes `documentElement.clientWidth` instead of `innerWidth`.
+The four `open(browser, w, h, theme, eng)` helpers keep their `eng` parameter for their call sites.
 
 ## Left out on purpose
 - render-chatbox-phone-4108: needs isMobile for its x1.3 text-size case (-webkit-text-size-adjust, Chromium mobile
