@@ -57,7 +57,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.withLink
@@ -535,7 +542,7 @@ fun NativeSignInScreen(
                             }
                         }
                         Pill("Send the code again", filled = false, enabled = !busy && cooldown == 0) { resendCode(s.email) }
-                        notice?.let { Body(it) }
+                        notice?.let { Body(it, announce = true) }
                         Footnote("No code yet? Check the address for a typo, and look in spam. Codes go only to addresses with a Kosmos+ account.")
                         Pill("New to Kosmos?", filled = false, enabled = !busy) {
                             newHereEmail = s.email
@@ -571,7 +578,7 @@ fun NativeSignInScreen(
                             go(NativeSignIn.Screen.Email)
                         }
                         Pill("Send again", filled = false, enabled = !busy && cooldown == 0) { resendSteps(s) }
-                        notice?.let { Body(it) }
+                        notice?.let { Body(it, announce = true) }
                         Footnote("No email yet? Check the address for a typo, and look in spam.")
                     }
 
@@ -683,7 +690,13 @@ fun NativeSignInScreen(
                 // The number screen shows its refusal on the field itself (screen 7), so it is not said twice.
                 if (screen !is NativeSignIn.Screen.SetupPhone) {
                     error?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = p.error)
+                        // Announced when it appears (TalkBack), since it can sit below the fold with the keyboard up.
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = p.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
                     }
                 }
             }
@@ -798,7 +811,7 @@ private fun BackBar(onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
-            .clickable(onClick = onBack)
+            .clickable(role = Role.Button, onClick = onBack)
             .semantics { contentDescription = "Back" }
             .padding(start = 8.dp),
         contentAlignment = Alignment.CenterStart,
@@ -901,11 +914,15 @@ private fun SixBoxes(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Six-digit code" },
+        // One field to TalkBack: "Six-digit code", how many are typed; the drawn boxes are hidden from it.
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics {
+            contentDescription = "Six-digit code"
+            stateDescription = "${code.length} of 6 typed"
+        },
         decorationBox = { inner ->
             val next = code.length.coerceAtMost(5)
             Box(modifier = Modifier.fillMaxWidth()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().clearAndSetSemantics {}) {
                     repeat(6) { i ->
                         val active = i == next && enabled
                         Box(
@@ -970,11 +987,12 @@ private fun TermsRow(agreed: Boolean, enabled: Boolean, onAgreed: (Boolean) -> U
     Row(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = "Agree") { onAgreed(!agreed) },
+        // One checkbox to TalkBack, labelled by the sentence (the Material pattern: the row toggles, the box only draws).
+        modifier = Modifier.fillMaxWidth().toggleable(value = agreed, enabled = enabled, role = Role.Checkbox, onValueChange = onAgreed),
     ) {
         androidx.compose.material3.Checkbox(
             checked = agreed,
-            onCheckedChange = onAgreed,
+            onCheckedChange = null,
             enabled = enabled,
             colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = p.ink, uncheckedColor = p.secondary, checkmarkColor = p.ground),
         )
@@ -993,17 +1011,19 @@ private fun Title(text: String) {
         text = text,
         style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.SemiBold),
         color = LocalPalette.current.ink,
+        modifier = Modifier.semantics { heading() },
     )
 }
 
 @Composable
-private fun Body(text: String, emphasis: Boolean = false) {
+private fun Body(text: String, emphasis: Boolean = false, announce: Boolean = false) {
     val p = LocalPalette.current
     Text(
         text = text,
         style = TextStyle(fontSize = 16.sp),
         color = if (emphasis) p.ink else p.secondary,
         fontWeight = if (emphasis) FontWeight.SemiBold else null,
+        modifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
     )
 }
 
