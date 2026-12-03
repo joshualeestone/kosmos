@@ -292,6 +292,9 @@ struct RoomView: View {
                 // kosmos#9644: one report per showing, so a room that blanks again after a member's chat may report again; a
                 // report still Sending is never replaced (roomBlankLook).
                 roomDiagDone = false
+                // Review 6: an earlier showing's banner is not this one's (the chat's goes with the chat); one still Sending
+                // stays, so its answer lands where the person can see it.
+                if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }
                 // kosmos#9644 review 1: where this showing starts in the shared ring, so its report carries only the room's events.
                 ChatView.trace(Self.ringMark)
             }
@@ -392,7 +395,8 @@ struct RoomView: View {
             if phase == .background { loop?.cancel(); loop = nil } else if phase == .active && visible && loop == nil { start() }
             // kosmos#9644: a showing ends when the app goes to the background, and a new one starts on coming back.
             // Not visible: onDisappear already finished this room's count, so there is nothing to reset (the chat resets here).
-            if phase == .background, visible { sendOpenCount(); endedInBackground = true } else if phase == .active, visible {
+            // Review 6: with the room's info page open the showing is still the room's, so going to the background ends it too.
+            if phase == .background, visible || countedThroughInfo { sendOpenCount(); endedInBackground = true; countedThroughInfo = false } else if phase == .active, visible {
                 openCount.shown(rowsDrawn: !roomDrawn.isEmpty)
                 if endedInBackground { endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark) }
             }
