@@ -60,7 +60,8 @@ function configFile(gd, refuse) {
     const common = fs.readFileSync(path.join(gd, 'commondir'), 'utf8').trim();
     if (common) {
       const at = path.resolve(gd, common);
-      return refuse(at) ? null : path.join(at, 'config');
+      // The file opened is asked about too: the main repository's config can itself be a link into Documents.
+      return refuse(at) || refuse(path.join(at, 'config')) ? null : path.join(at, 'config');
     }
   } catch { /* none */ }
   return own;
@@ -107,9 +108,6 @@ function remoteOf(gd, refuse) {
   return url === null ? null : safeRemote(url);
 }
 
-/* `opts.refuse(path)`, when given, names places this must not open (macOS's privacy-prompted folders, #2125). A
-   worktree's `.git` file or its `commondir` can point into one, so both are checked before they are followed; such a
-   checkout answers `git: { remote: null, repo: null, notRead: true }`. */
 /* Only the git half of detect: what a name may be matched against before the folder is read any further. */
 function gitOf(dir, opts) {
   const refuse = (opts && typeof opts.refuse === 'function') ? opts.refuse : () => false;
@@ -121,6 +119,10 @@ function gitOf(dir, opts) {
   return remote === undefined ? { remote: null, repo: null, notRead: true } : { remote, repo: remote ? repoOf(remote) : null };
 }
 
+/* `opts.refuse(path)`, when given, names places this must not open (macOS's privacy-prompted folders, #2125). It is
+   asked about every path before it is touched: the .git, a gitdir or commondir it names, the config read, and each
+   lockfile and agent file, any of which can be a link into one. A checkout whose git files are refused answers
+   `git: { remote: null, repo: null, notRead: true }`. */
 function detect(dir, opts) {
   const out = { git: null, packageManagers: [], agentSetup: [] };
   if (typeof dir !== 'string' || !dir) return out;
