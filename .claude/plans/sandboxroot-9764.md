@@ -10,7 +10,7 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
 1. **Argument eight** on the task line (win32argv, win32job.taskExec): a sandboxed board's own
    AGENT_WORKFORCE_DATA (preWorldEnv, so a world's root is never taken for it), written only where Task Scheduler
    is reachable (the sandbox guard's predicate) and only when absolute. A real install's line is unchanged.
-2. **A sandbox-roots.json file beside the anchored shim** (DATA, PROJECTS, WORKERS; review 2) (win32anchor.ensureAnchored): written when the anchoring board
+2. **A sandbox-roots.json file beside the anchored shim** (DATA, PROJECTS, WORKERS, HOME; reviews 2 and 4) (win32anchor.ensureAnchored): written when the anchoring board
    has its own AGENT_WORKFORCE_DATA, removed when it has not. A task line without argument eight (registered
    before it, or by any path that lost it) still reaches the sandbox, because the anchor it runs is the sandbox's.
 3. **The boot shim** sets AGENT_WORKFORCE_DATA from argument eight, else the file, before anything loads and
@@ -58,6 +58,19 @@ self-reports, sender tokens, channel keys), plus three stale entries in two live
 - NITs: the "production never sets it" comment corrected; a name that could build its own path is not judged
   (row kept). NOT CHANGED: the shim-then-roots write order (milliseconds, no task registered yet in a sandbox);
   the hourly timer wiring stays untested (boardExists is).
+
+## Review 4 (opus, whole branch): 0 BLOCKERs, 4 WARNINGs, 1 CONVENTION, 6 NITs
+- W1 FIXED: AGENT_WORKFORCE_HOME rides in sandbox-roots.json too (accounts, known secrets and the default workers
+  root derive from it).
+- W2 FIXED: argument eight's world exclusion is pinned: a product board in a named world writes none, a sandbox in
+  one writes the sandbox's. Perturbation (preWorldEnv removed from sandboxDataRoot) KILLED by that test.
+- W3 FIXED: a product board serving a named world anchors with no roots file (tested).
+- W4 FIXED: the workers and profiles folders are stat'ed once per prune, a failure remembered (tested).
+- CONVENTION FIXED: the sandboxDataRoot comment moved onto its function.
+- NITs FIXED: argument eight now reads the same env the anchor is made with (taskXml passes it); the shim's
+  comment escaping; a duplicate path require; the server comment and its log call. NOT CHANGED: `\\srv` with no
+  share passes the rule (the store then fails loudly); a sandbox whose DATA equals the product's own root is the
+  #9557 design's case.
 
 ## Rejected
 - Refusing to register a task from a sandbox: it keeps the real root safe but leaves Windows create untestable

@@ -232,6 +232,11 @@ function existsForPrune(deps) {
       throw e;
     }
   };
+  /* Each folder of the store is asked about ONCE per prune (review 4): on a share whose server is down every stat is
+     a timeout on the board's thread, so one per pass, not one per row. A failure is remembered and rethrown. */
+  const once = (fn) => { let done = false, val, err; return () => { if (!done) { done = true; try { val = fn(); } catch (e) { err = e; } } if (err) throw err; return val; }; };
+  const rootSeen = once(() => { const st = stat(d.root()); if (!st || !st.isDirectory()) throw new Error('the workers folder is not a folder'); return true; });
+  const profilesSeen = once(() => { const st = stat(d.profilesDir()); if (!st || !st.isDirectory()) throw new Error('the profiles folder is not a folder'); return true; });
   return (name) => {
     // A name that could build a path of its own is not judged (review 3): its row is kept.
     if (typeof name !== 'string' || !name || name === '.' || name === '..' || /[\\/\u0000]/.test(name)) throw new Error('not a name we can judge');
@@ -239,24 +244,21 @@ function existsForPrune(deps) {
     if (!missing(d.profileAt(name))) return true;
     // A missing profile means something only when the profiles folder itself is there (review 3: a store moved or
     // offline would otherwise read every agent as having none).
-    const profiles = stat(d.profilesDir());
-    if (!profiles || !profiles.isDirectory()) throw new Error('the profiles folder is not a folder');
-    const root = stat(d.root());   // throws when the root itself cannot be seen: keep
-    if (!root || !root.isDirectory()) throw new Error('the workers folder is not a folder');
+    profilesSeen();
+    rootSeen();   // throws when the root itself cannot be seen: keep
     return !missing(d.defaultDirFor(name));
   };
 }
 
 /* kosmos#9764: existsForPrune wired to this process's store, workers root and removal list: what the board runs. */
 function boardExists() {
-  const pathMod = require('node:path');
   return existsForPrune({
     profileAt: (name) => store.profilePath(name),
     profilesDir: () => store.PROFILES,
     root: () => require('./create').workersDir(),
     // The DEFAULT folder, never workerDir: that would stat a recorded folder elsewhere, and fall back here when it
     // could not, reading a share's hiccup as "gone" (review 2).
-    defaultDirFor: (name) => pathMod.join(require('./create').workersDir(), String(name)),
+    defaultDirFor: (name) => path.join(require('./create').workersDir(), String(name)),
     isRemoved: (name) => require('./remove').isRemoved(name),
   });
 }

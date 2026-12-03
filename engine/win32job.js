@@ -280,7 +280,7 @@ function anchorFor(spec) {
  * location and an unquoted argument silently truncates at the space -- the task
  * would register fine and run the wrong thing.
  */
-function taskExec(spec) {
+function taskExec(spec, env) {
   const s = spec || {};
   const node = s.node || process.execPath;
   const supervisor = s.supervisor || path.resolve(__dirname, 'win32supervisor.js');
@@ -303,7 +303,7 @@ function taskExec(spec) {
   /* kosmos#9764: the eighth is a SANDBOXED board's own data root, and only then (sandboxDataRoot), so the
      supervisor the task starts reaches the sandbox's store and not the person's. The world's place is kept
      with '-' when there is no named world, as the line is positional. */
-  const dataRoot = lineDataRoot(s.dataRoot !== undefined ? s.dataRoot : sandboxDataRoot());
+  const dataRoot = lineDataRoot(s.dataRoot !== undefined ? s.dataRoot : sandboxDataRoot(env));
   if (dataRoot) {
     while (argv.length < 7) argv.push('-');
     argv.push(dataRoot);
@@ -314,25 +314,25 @@ function taskExec(spec) {
   };
 }
 
-/* kosmos#9764: the data root a task must carry so its supervisor uses this board's store: the board's own
-   AGENT_WORKFORCE_DATA from before any world (a world's is taken back out, as every world shares the install's
-   anchor, #1704), and only where this process could reach Task Scheduler (the same predicate as the sandbox guard,
-   guardBoot), so the test files that set their own AGENT_WORKFORCE_DATA keep the lines they pin. A real install sets
-   none, so its line is unchanged; a board started with its own AGENT_WORKFORCE_DATA now hands it to its agents too. A test of this turns it on with setSandboxGuard(true). Only a
-   full path: a relative one would resolve against wherever the task happens to start. */
 /* kosmos#9764 review 1: a data root as it can sit inside the line's double quotes, or null. A trailing backslash would
    escape the closing quote (`"C:\d\"` reads as `C:\d"`), so trailing separators go, and a bare drive root keeps
-   one as `D:\.`. Only a full path: a relative one would resolve against wherever the task starts. */
+   one as `D:\.`. Only a full path that names its drive or a share (win32anchor.WIN_FULL_PATH). */
 function lineDataRoot(v) {
   if (typeof v !== 'string' || !v || v.includes('"')) return null;
   let at = v.replace(/[\\/]+$/, '');
   if (/^[A-Za-z]:$/.test(at)) at += '\\.';
-  // A drive and its separator, or a share: a bare `\\data` would resolve against the task's own start drive (review 2).
   return win32anchor.WIN_FULL_PATH.test(at) ? at : null;
 }
-function sandboxDataRoot() {
+/* kosmos#9764: the data root a task must carry so its supervisor uses this board's store: the board's own
+   AGENT_WORKFORCE_DATA from before any world (a world's is taken back out, as every world shares the install's
+   anchor, #1704), from the SAME environment the anchor is made with (installPlan's s.env, else this process's), and
+   only where this process could reach Task Scheduler (the sandbox guard's predicate, guardBoot), so the test files
+   that set their own AGENT_WORKFORCE_DATA keep the lines they pin. A real install sets none, so its line is
+   unchanged; a board started with its own AGENT_WORKFORCE_DATA hands it to its agents too. A test turns this on with
+   setSandboxGuard(true). */
+function sandboxDataRoot(env) {
   if (!sandboxGuardForced && (runFn || !schtasksMayRunInThisProcess())) return null;
-  const data = require('./worlds').preWorldEnv(process.env).AGENT_WORKFORCE_DATA;
+  const data = require('./worlds').preWorldEnv(env || process.env).AGENT_WORKFORCE_DATA;
   return typeof data === 'string' && data ? data : null;
 }
 
@@ -436,7 +436,7 @@ function headlessExec(exec, env) {
  * a second logon must not start a second supervisor for the same agent.
  */
 function taskXml(spec, env) {
-  const exec = headlessExec(taskExec(spec), env);
+  const exec = headlessExec(taskExec(spec, env), env);
   const user = xmlEscape(taskUser(env));
   return '<?xml version="1.0" encoding="UTF-16"?>\n'
     + '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\n'

@@ -93,9 +93,10 @@ const BOOT_NAME = 'supervisor-boot.js';
    every task that runs this shim reaches them, a line from before argument eight included. The product's anchor
    has none. */
 const ROOTS_NAME = 'sandbox-roots.json';
-/* The roots a sandbox moves (engine/sandbox.js) that an agent's own processes read. AGENT_WORKFORCE_LAUNCH is the
-   board's alone (where it registers tasks), so it is not carried. */
-const ROOTS_KEYS = Object.freeze(['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS']);
+/* The roots a sandbox moves (engine/sandbox.js) that an agent's own processes read, and the home many of them derive
+   from (accounts, known secrets, the default workers root; review 4). AGENT_WORKFORCE_LAUNCH is the board's alone
+   (where it registers tasks), so it is not carried. */
+const ROOTS_KEYS = Object.freeze(['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_HOME']);
 /* kosmos#9764: a Windows full path that names its drive (`C:\x`, `C:/x`) or a share (`\\srv\s`). A bare `\data`
    would resolve against whatever drive the task starts on. ONE pattern, emitted into BOOT_JS and used by
    win32job.lineDataRoot, so the board and the shim cannot disagree and a Mac can test the Windows arm. */
@@ -218,7 +219,7 @@ const BOOT_JS = [
   '   store root. Set before anything loads, and before a world (whose roots are',
   '   under it). Absent on a real install\'s line. */',
   '/* A full path only; on Windows also one that names its drive (or a share), since',
-  '   a bare \\\\data would resolve against whatever drive the task starts on. */',
+  '   a bare \\data would resolve against whatever drive the task starts on. */',
   "const full = (v) => typeof v === 'string' && path.isAbsolute(v) && (process.platform !== 'win32' || " + WIN_FULL_PATH.toString() + ".test(v));",
   "const stop = (why) => { process.stderr.write('kosmos: ' + why + '\\n'); process.exit(3); };",
   "let roots = null, hasRoots = false;   // no file beside this shim: the product's anchor",
