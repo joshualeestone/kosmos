@@ -204,6 +204,26 @@ class NativeSignInTest {
         assertEquals(Screen.Done(session("acked")), out.screen)
     }
 
+    // MARK: App Review's password door
+
+    @Test fun closedDoorGoesBackToTheEmailAndSaysUseACode() {
+        assertEquals(NativeSignIn.Outcome(Screen.Email, SignIn.reviewClosed), NativeSignIn.afterReview(404, null, email))
+    }
+
+    @Test fun wrongPasswordStaysOnThePasswordStep() {
+        assertEquals(NativeSignIn.Outcome(Screen.Password, SignIn.reviewRefused), NativeSignIn.afterReview(401, null, email))
+    }
+
+    @Test fun passwordWithoutAnAnswerStays() {
+        assertEquals(NativeSignIn.Outcome(Screen.Password, NativeSignIn.unreachable), NativeSignIn.afterReview(-1, null, email))
+    }
+
+    @Test fun rightPasswordWaitsForTheReviewComputer() {
+        val out = NativeSignIn.afterReview(200, mapOf("token" to "tok", "device_status" to "pending"), email)
+        assertEquals(Screen.Allow(session("pending")), out.screen)
+        assertEquals(Screen.Email, NativeSignIn.back(Screen.Password))
+    }
+
     // MARK: Back
 
     @Test fun backStepsThroughTheSetupAndElseToTheEmail() {

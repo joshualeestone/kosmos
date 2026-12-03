@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -96,6 +99,11 @@ fun NativeSignInScreen(
     var newHereEmail by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    // App Review's password door (kosmos#7357): asked once when the email step shows; an answer that says neither
+    // open nor closed is asked again next time.
+    var reviewDoor by remember { mutableStateOf(false) }
+    var reviewAsked by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -169,6 +177,27 @@ fun NativeSignInScreen(
         }
     }
 
+    fun passwordSignIn() {
+        if (busy) return
+        val typed = email.trim()
+        if (!SignIn.looksLikeEmail(typed)) { error = NativeSignIn.notAnEmail; return }
+        if (password.isEmpty()) { error = NativeSignIn.noPassword; return }
+        val secret = password
+        busy = true
+        error = null
+        scope.launch {
+            val reply = withContext(Dispatchers.IO) { http.review(typed, secret) }
+            if (reply.status != -1) {
+                val answer = SignIn.reviewAnswer(reply.status, reply.body)
+                // m733: the review session is a device the server made, never this key, so a kept key goes.
+                if (SignIn.reviewDropsKey(answer)) withContext(Dispatchers.IO) { KeystoreDeviceKey.forget() }
+                if (answer == SignIn.ReviewAnswer.Closed) { reviewDoor = false; reviewAsked = false }
+                if (answer !is SignIn.ReviewAnswer.Refused) password = ""
+            }
+            apply(NativeSignIn.afterReview(reply.status, reply.body, typed))
+        }
+    }
+
     // The second step's code (an authenticator's, or a text's). A wrong code stays here.
     fun verifySecond(at: NativeSignIn.Screen.Second) {
         if (busy) return
@@ -235,6 +264,14 @@ fun NativeSignInScreen(
 
     BackHandler(enabled = NativeSignIn.back(screen) != null) { back() }
 
+    LaunchedEffect(screen) {
+        if (screen != NativeSignIn.Screen.Email || reviewAsked) return@LaunchedEffect
+        reviewAsked = true
+        val open = SignIn.reviewDoorOpen(withContext(Dispatchers.IO) { http.reviewDoor() })
+        reviewDoor = open == true
+        if (open == null) reviewAsked = false
+    }
+
     // A step with a code field opens with the keyboard up.
     LaunchedEffect(screen) {
         when (screen) {
@@ -259,10 +296,11 @@ fun NativeSignInScreen(
 
     SignInTheme {
         val p = LocalPalette.current
+        // The faint gold dots behind every step, as on the iPhone sign-in (spec: the ground). Drawn first, under all.
+        DotField(modifier = Modifier.fillMaxSize().background(p.ground))
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(p.ground)
                 .systemBarsPadding()
                 .imePadding(),
         ) {
@@ -290,14 +328,50 @@ fun NativeSignInScreen(
                             onImeAction = { sendCode() },
                         )
                         Pill("Send code", filled = true, enabled = !busy && cooldown == 0) { sendCode() }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            Box(Modifier.weight(1f))
-                            Pill("New to Kosmos?", filled = false, enabled = !busy, modifier = Modifier.weight(1f)) {
+                        // Both halves take the taller one's height when a label wraps (spec: buttons).
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            // The left half: App Review's password while its door is open, else empty, so New to
+                            // Kosmos? never moves when it appears (spec screen 1).
+                            if (reviewDoor) {
+                                Pill("Sign in with a password", filled = false, enabled = !busy, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                    error = null
+                                    password = ""
+                                    screen = NativeSignIn.Screen.Password
+                                }
+                            } else {
+                                Box(Modifier.weight(1f))
+                            }
+                            Pill("New to Kosmos?", filled = false, enabled = !busy, modifier = Modifier.weight(1f).fillMaxHeight()) {
                                 newHereEmail = email
                                 error = null
                                 screen = NativeSignIn.Screen.NewHere(email)
                             }
                         }
+                    }
+
+                    NativeSignIn.Screen.Password -> {
+                        Title("Sign in with a password")
+                        Body("For the App Review account. Everyone else signs in with a code sent by email.")
+                        KosmosField(
+                            value = email,
+                            onValueChange = { email = it; error = null },
+                            label = "Email",
+                            enabled = !busy,
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next,
+                            onImeAction = {},
+                        )
+                        KosmosField(
+                            value = password,
+                            onValueChange = { password = it; error = null },
+                            label = "Password",
+                            enabled = !busy,
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Send,
+                            onImeAction = { passwordSignIn() },
+                            secret = true,
+                        )
+                        Pill("Sign in", filled = true, enabled = !busy) { passwordSignIn() }
                     }
 
                     is NativeSignIn.Screen.Code -> {
@@ -545,7 +619,7 @@ private fun SignInTheme(content: @Composable () -> Unit) {
             surface = p.surface, onSurface = p.ink, outline = p.fieldLine, error = p.error, onError = p.ground)
     }
     CompositionLocalProvider(LocalPalette provides p) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme) { Box(Modifier.fillMaxSize()) { content() } }
     }
 }
 
@@ -584,22 +658,22 @@ private fun Pill(
         Button(
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier.height(48.dp),
+            modifier = modifier.heightIn(min = 48.dp),
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(
                 containerColor = p.ink, contentColor = p.ground,
                 disabledContainerColor = p.line, disabledContentColor = p.secondary,
             ),
-        ) { Text(label, maxLines = 1) }
+        ) { Text(label, maxLines = 2, textAlign = TextAlign.Center) }
     } else {
         OutlinedButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier.height(48.dp),
+            modifier = modifier.heightIn(min = 48.dp),
             shape = CircleShape,
             border = BorderStroke(1.dp, p.fieldLine),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = p.ink, disabledContentColor = p.secondary),
-        ) { Text(label, maxLines = 1) }
+        ) { Text(label, maxLines = 2, textAlign = TextAlign.Center) }
     }
 }
 
@@ -613,10 +687,13 @@ private fun KosmosField(
     imeAction: ImeAction,
     onImeAction: () -> Unit,
     error: String? = null,
+    secret: Boolean = false,
 ) {
     val p = LocalPalette.current
     OutlinedTextField(
         isError = error != null,
+        visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation()
+            else androidx.compose.ui.text.input.VisualTransformation.None,
         supportingText = error?.let { { Text(it) } },
         value = value,
         onValueChange = onValueChange,
@@ -685,6 +762,22 @@ private fun SixBoxes(
             }
         },
     )
+}
+
+/** 34 dots of 3 to 7 dp at fixed places (the same on every launch), gold at a low alpha. Decoration: no semantics. */
+private val dotPlaces: List<Triple<Float, Float, Float>> = kotlin.random.Random(8046).let { r ->
+    List(34) { Triple(r.nextFloat(), r.nextFloat(), 3f + r.nextInt(5)) }
+}
+
+@Composable
+private fun DotField(modifier: Modifier) {
+    val p = LocalPalette.current
+    val dot = p.gold.copy(alpha = if (androidx.compose.foundation.isSystemInDarkTheme()) 0.16f else 0.20f)
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        for ((x, y, d) in dotPlaces) {
+            drawCircle(dot, radius = d.dp.toPx() / 2f, center = Offset(x * size.width, y * size.height))
+        }
+    }
 }
 
 @Composable
