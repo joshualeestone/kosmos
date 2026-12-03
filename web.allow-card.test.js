@@ -226,7 +226,7 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
   const esc = new Function(JS.slice(e0, JS.indexOf('\n', e0)) + '\nreturn askEsc;')();   // one line on the page
   assert.equal(esc('<b>'), '&lt;b&gt;', 'CONTROL: the escaper lifted is the page\'s own');
   // kosmos#9731: `oneTap` and `kind` are the render's own locals; false keeps every line below as it was.
-  const sayFull = new Function('d', 'deskBrowser', 'askEsc', 'oneTap', 'kind', stmt + '\nreturn say;');
+  const sayFull = new Function('d', 'deskBrowser', 'askEsc', 'oneTap', 'tapKind', stmt + '\nreturn say;');
   const say = (d, deskBrowser, askEsc) => sayFull(d, deskBrowser, askEsc, false, 'x');
   assert.equal(say({ name: 'iPhone', code: 'QR-RX' }, null, esc), 'Allow only if your iPhone shows this code.');
   // Controls: the exact name only (a device names itself), and no code keeps the no-code line.
@@ -238,7 +238,15 @@ test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this c
 
   // kosmos#9731 (option 1): a sign-in confirmed by email and phone asks once, with the device's own kind escaped.
   assert.equal(sayFull({ name: 'iPhone', code: 'QR-RX' }, null, esc, true, 'iPhone'), 'Your new iPhone signed in with your email and phone. Allow?');
-  assert.equal(sayFull({ name: '<b>', code: 'QR-RX' }, null, esc, true, '<b>'), 'Your new &lt;b&gt; signed in with your email and phone. Allow?');
+  assert.equal(sayFull({ name: 'iPad', code: 'QR-RX' }, null, esc, true, 'device'), 'Your new device signed in with your email and phone. Allow?');
+  // Review 1: the words are fixed, never the device's own name.
+  const tk = JS.match(/const tapKind = (.+);\n/);
+  assert.ok(tk, 'tapKind moved; re-anchor');
+  const tapKindOf = new Function('d', 'deskBrowser', 'return ' + tk[1] + ';');
+  assert.equal(tapKindOf({ name: 'iPhone' }, null), 'iPhone');
+  assert.equal(tapKindOf({ name: 'iPhone (verified by Kosmos)' }, null), 'device');
+  assert.equal(tapKindOf({ name: 'Mac \u00b7 Safari' }, ['x', 'Mac', 'Safari']), 'browser');
+  assert.equal(tapKindOf({ name: 'Unknown device' }, null), 'device');
   assert.equal(sayFull({ name: 'x', joining_computer: 'mac' }, null, esc, true, 'x'), '', 'a computer joining keeps its empty line');
 });
 

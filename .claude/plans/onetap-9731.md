@@ -7,9 +7,12 @@ is NOT built. Design: kosmos#9731 comment 7368811835.
 ## Done when
 - A phone or browser row whose snapshot says `phone_confirmed: true` reads "Your new <kind> signed in with your email
   and phone. Allow?", shows no code and speaks none, and Allow is ready.
-- Its Allow sends the same body as today (shown_code included), so the tunnel's checks stand.
+- Its Allow sends the same body as today (shown_code included). Review 1: a phone's code never reached the tunnel;
+  shown_code is read only by the remote-Allow stale-sheet guard (server.js remoteAllowCheck), which stays, worded for
+  a card with no code (allow_code_changed / allow_no_code keep their codes, new sentences).
 - Without the mark (an older tunnel or Kosmos+, an email-only or authenticator sign-in) the card is today's.
-- A computer joining, a code check and a cloud machine never take the one-tap card, whatever the row says.
+- A computer joining, a former computer (code_wait), a code check and a cloud machine never take the one-tap card,
+  whatever the row says. The sentence uses fixed words (iPhone / browser / device), never the device's own name.
 
 ## Pieces
 - engine/remote.js pendingDevices: `phone_confirmed`, a JSON true on a phone or browser row only; cleared for a cloud
@@ -20,8 +23,10 @@ is NOT built. Design: kosmos#9731 comment 7368811835.
   it into pending.json). Until that ships, nothing here changes on screen.
 
 ## Weakest premises
-- The mark is Kosmos+'s word, and it drops only the eye check of a code derived from the device id (match_code), not a
-  key proof; the tap on the person's own computer is still what admits anyone. Josh accepted this for option 1.
+- The mark is Kosmos+'s word, and it drops the eye check of a code derived from the device id (match_code), not a key
+  proof. That eye check was the ONLY check of a phone's code at a computer: nothing mechanical checked it. The tap on
+  the person's own computer is still what admits anyone. Josh accepted this for option 1.
+- Deferred (review 1 NIT): Not me on a one-tap card still gives the email-password advice; the phone was used too.
 - Under the board-v2 marker phone rows are not offered at all (typed-code Allow, kosmos#6590). Nothing writes the
   marker outside tests today; when it ships, the one-tap must move to that flow (follow-up).
 

@@ -862,8 +862,9 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
         `${tag} #8525 CONTROL: the same id as a former computer still cannot be allowed`, JSON.stringify(clWas));
       /* kosmos#9731 (option 1, Josh 12-02 16:53): a phone whose sign-in finished with the email code and the account's texted
          code asks once: "Your new iPhone signed in with your email and phone. Allow?", no code shown or spoken, Allow on.
-         Its Allow still names the code it was shown, so the tunnel's own checks stand. CONTROL: the same row without the
-         mark keeps its code line; a computer joining keeps its field whatever the row says. */
+         Its Allow still sends the code it was shown (shown_code: only the remote-Allow stale-sheet guard reads it).
+         CONTROL: the same row without the mark keeps its code line; a computer joining keeps its field and a former
+         computer its "cannot be allowed" line, whatever the row says. */
       const sheetOf = async (row) => {
         pending = [row];
         await page.evaluate(() => { ASK.done = {}; pollAsk(); });
@@ -893,6 +894,9 @@ const REMOTE = { configured: true, on: true, ok: true, enrolled: true, email: 'y
       const joinTap = await sheetOf({ device_id: PC2_ID, name: 'macmini', code: '', first_seen: now() - 20, joining_computer: 'macmini', phone_confirmed: true });
       chk(joinTap && joinTap.field && !/email and phone/.test(joinTap.text),
         `${tag} kosmos#9731: a computer joining keeps its code field whatever the row says`, JSON.stringify(joinTap));
+      const wasTap = await sheetOf({ device_id: 'd-was', name: 'iPhone', code: '', first_seen: now() - 20, joining_computer: null, code_wait: 'was_a_computer', phone_confirmed: true });
+      chk(wasTap && !/email and phone/.test(wasTap.text) && wasTap.allowOff,
+        `${tag} kosmos#9731 (review 1): a former computer never reads as a one-tap phone`, JSON.stringify(wasTap));
       await page.evaluate(() => { ASK.done = {}; });
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       chk(wide <= 0, `${tag} no sideways scroll`, String(wide));

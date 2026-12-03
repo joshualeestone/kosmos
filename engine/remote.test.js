@@ -1232,7 +1232,8 @@ test('kosmos#9731 (option 1): a phone or browser row carries phone_confirmed onl
     { device_id: 'dev-str', name: 'iPhone', first_seen: 1756000000, code: 'K7-6M', phone_confirmed: 'true' },
     { device_id: 'dev-pc', name: 'windowsbox', first_seen: 1756000000, code: 'X3-P2', joining_computer: 'windowsbox', phone_confirmed: true },
     { device_id: 'dev-cloud', name: 'her-cloud', first_seen: 1756000000, code: '', cloud: true, phone_confirmed: true },
-    { device_id: 'dev-check', name: null, first_seen: 1756000000, code: '123456', joining_computer: 'otherbox', recheck: true, phone_confirmed: true },
+    { device_id: 'dev-check', name: null, first_seen: 1756000000, code: '123456', recheck: true, phone_confirmed: true },
+    { device_id: 'dev-was', name: 'iPhone', first_seen: 1756000000, code: '', code_wait: 'was_a_computer', phone_confirmed: true },
     { device_id: 'computer:' + 'b'.repeat(32), name: 'x', first_seen: 1756000000, code: '', phone_confirmed: true },
   ] }));
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = 'relay.test:443';
@@ -1244,7 +1245,8 @@ test('kosmos#9731 (option 1): a phone or browser row carries phone_confirmed onl
     'dev-str': false,         // only a JSON true
     'dev-pc': false,          // a computer pairs by code whatever the row says
     'dev-cloud': false,       // a cloud machine has its own Allow
-    'dev-check': false,       // a code check is a computer's
+    'dev-check': false,       // a code check is a computer's (review 1: recheck alone, no joining name)
+    'dev-was': false,         // a former computer (review 1)
     ['computer:' + 'b'.repeat(32)]: false,
   });
 });
