@@ -58,7 +58,8 @@ function notesFor(pool, version, platform) {
  *  1. Stamped (tools/whats-new-pool.js `build` writes shipped[platform] when it records that platform's prod release):
  *     that release; or the build itself when the stamp is newer than it (an older build carries it unreleased).
  *  2. Unstamped, not yet shown on this platform (a shown item was released there), and written at or after the
- *     platform's last recorded release: the build.
+ *     platform's stamp floor (pool.stampsFloor, the release before its first stamp), or before any stamp its last
+ *     recorded release: the build.
  *     The item is in this build and not yet released; its promote stamps it, so it does not move later. An aborted
  *     cut leaves it unstamped, so the next build files it under itself, which is right: the aborted one never shipped.
  *  3. Otherwise `since`, as before the stamps (items older than them). */
@@ -67,13 +68,17 @@ function filedUnder(pool, it, version, platform) {
   const stamp = it.shipped && typeof it.shipped === 'object' ? it.shipped[key] : null;
   if (parseVersion(stamp)) return compareVersions(stamp, version) <= 0 ? stamp : version;
   const lastRaw = pool ? (key === 'windows' ? (pool.lastProdWin || pool.lastProd) : pool.lastProd) : null;
+  /* Review 3: once a platform has stamps, its floor (the release before the first one) is the line, not the last
+     release: a note merged after a cut with an older since was not in that release, so it is the build's. */
+  const floor = pool && pool.stampsFloor && typeof pool.stampsFloor === 'object' ? pool.stampsFloor[key] : null;
   /* Review 1 (wnshipped): `shown` says what the MAC showed, except for a Windows-only item, which Windows showed. So an
      item counts as released on this platform only by its own platform's record; a Mac promote never makes a Windows
      build file a note under a release Windows never had. (notesFor keeps only since <= version, so since >= lastRaw
      already means the build is past the last release.) */
   const windowsOnly = Array.isArray(it.platforms) && it.platforms.length > 0 && !it.platforms.includes('mac');
   const releasedHere = it.status === 'shown' && (key === 'windows' ? windowsOnly : !windowsOnly);
-  if (!releasedHere && parseVersion(lastRaw) && compareVersions(it.since, lastRaw) >= 0) return version;
+  const line = parseVersion(floor) ? floor : lastRaw;
+  if (!releasedHere && parseVersion(line) && compareVersions(it.since, line) >= 0) return version;
   return it.since;
 }
 
