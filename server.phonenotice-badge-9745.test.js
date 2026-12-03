@@ -32,7 +32,7 @@ require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378
 const { start, server } = require('./server');
 const selfreport = require('./engine/selfreport');
 const fleet = require('./test-support/fleet');
-const { badgeOf } = require('./engine/phonenotice');
+const { badgeOf, makeCounter, STUCK_MS } = require('./engine/phonenotice');
 
 let base;
 test.before(async () => { await start(0); base = `http://127.0.0.1:${server.address().port}`; });
@@ -95,4 +95,58 @@ test('#9745 badgeOf: whole numbers pass, off is 0, anything else is none', () =>
   assert.equal(badgeOf(0), 0);
   assert.equal(badgeOf(null), 0, 'the person turned the count off: the icon clears');
   for (const n of [-1, 1.5, '3', undefined, NaN, true, {}]) assert.equal(badgeOf(n), null, 'bad ' + String(n));
+});
+
+test('#9745 makeCounter: one count at a time, joined only by notices it covers; stuck and failed counts do not pin it', async () => {
+  let now = 1_000_000;
+  const c = makeCounter(() => now);
+  const builds = [];
+  const build = () => new Promise((resolve, reject) => builds.push({ resolve, reject }));
+  const tick = () => new Promise((r) => setImmediate(r));
+
+  // A notice starts the count; one whose event came before that start joins it (no second build).
+  const a = c.count(now - 1000, build);
+  await tick();
+  assert.equal(builds.length, 1);
+  const joined = c.count(now - 500, build);
+  assert.equal(joined, a, 'an event before the running count began: joins it');
+  // A room post (no time in its id) asked after the count began cannot join it: it waits, then starts a fresh one.
+  now += 100;
+  const post = c.count(NaN, build);
+  // So does a notice whose event came after the count began.
+  const later = c.count(now - 50, build);
+  await tick();
+  assert.equal(builds.length, 1, 'CONTROL: nothing new starts while one runs');
+  builds[0].resolve({ waiting: 4 });
+  assert.deepEqual(await a, { waiting: 4 });
+  for (let i = 0; i < 5; i += 1) await tick();
+  assert.equal(builds.length, 2, 'after the first settles, ONE fresh count serves both waiters');
+  builds[1].resolve({ waiting: 5 });
+  assert.deepEqual(await post, { waiting: 5 });
+  assert.deepEqual(await later, { waiting: 5 });
+  await tick();
+  assert.equal(c.running(), null, 'a settled count is cleared');
+
+  // A stuck count (never settles) is replaced once it is older than STUCK_MS.
+  const stuck = c.count(now, build);
+  await tick();
+  assert.equal(builds.length, 3);
+  now += STUCK_MS + 1;
+  const fresh = c.count(now, build);
+  await tick();
+  assert.equal(builds.length, 4, 'a count older than STUCK_MS does not pin the route');
+  builds[3].resolve({ waiting: 6 });
+  assert.deepEqual(await fresh, { waiting: 6 });
+  void stuck;
+
+  // A failed count rejects its joiner, and is cleared.
+  now += STUCK_MS + 1;
+  const f1 = c.count(now - 1, build);
+  const f2 = c.count(now - 2, build);
+  await tick();
+  builds[builds.length - 1].reject(new Error('tmux went away'));
+  await assert.rejects(f1, /tmux went away/);
+  await assert.rejects(f2, /tmux went away/);
+  await tick();
+  assert.equal(c.running(), null, 'a failed count is cleared');
 });

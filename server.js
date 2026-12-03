@@ -1878,10 +1878,8 @@ const remote = require('./engine/remote');
 const stepup = require('./engine/stepup');   // kosmos#8728: the second step, typed on this board
 const accountComputers = require('./engine/account-computers'); // kosmos#4648
 const phonenotify = require('./engine/phonenotify');
-/* kosmos#9745 review 3: the one status build the phone notice route has running, if any ({ started, promise }), so a
-   burst of notices on a slow board never stacks builds: a notice joins it when it began after the notice's event, and
-   otherwise gives no number while it runs (server.js /api/phone/notice). */
-let noticeCount = null;
+/* kosmos#9745: one status count at a time for the phone notice route (engine/phonenotice.js makeCounter). */
+const noticeCounter = require('./engine/phonenotice').makeCounter();
 /* #6488: after every way of connecting this computer to Kosmos+ (a register, the sign-up, the company sign-in,
    switching Kosmos+ on), the phone-notifications default runs at once instead of at the next tick. Not awaited.
    It starts one signed call, so a Remove pressed in the next moments waits for it (up to the mac-request timeout);
@@ -10168,22 +10166,17 @@ const server = http.createServer(async (req, res) => {
     let noticeId = null;
     try { noticeId = new URL(req.url, ROUTING_BASE).searchParams.get('id'); } catch { noticeId = null; }
     /* kosmos#9745: the app icon's number rides every answer, words or none, so the phone sets it either way. Worked out
-       NOW, so it counts the event that sent this push (a reading from the last status poll was taken before it), and
-       started before the words are looked up so the two overlap. At most BADGE_WAIT_MS: a board too busy to say in time
-       gives no number, and the phone leaves its icon as it is, rather than hold the notice back. Only for an id shaped
-       like one a push carries (a garbage id costs no build), and never to a sibling or cross-site read, which
-       /api/status itself answers without the counts (#4973). Review 3: one build at a time (noticeCount): a notice joins
-       the one running when it began after the notice's event, and otherwise gives no number while it runs. */
+       NOW, so it counts the event that sent this push (a reading from the last status poll was taken before it). The
+       answer waits for it at most BADGE_WAIT_MS: a board too busy to count in time gives no number, and the phone leaves
+       its icon as it is. Only for an id shaped like one a push carries (a garbage id costs no count), and never to a
+       sibling or cross-site read, which /api/status itself answers without the counts (#4973). One count at a time,
+       shared between notices that it covers (noticeCounter, engine/phonenotice.js makeCounter). */
     const counting = (() => {
       const parsed = require('./engine/phonenotice').parseId(noticeId);
       if (!parsed || isSiblingRead(req) || crossSiteRead(req)) return null;
-      const eventAt = parsed.at ? Date.parse(parsed.at) : NaN;
-      if (noticeCount) return Number.isFinite(eventAt) && noticeCount.started >= eventAt ? noticeCount.promise : null;
-      const mine = { started: Date.now(), promise: null };
-      mine.promise = buildStatusBody().finally(() => { if (noticeCount === mine) noticeCount = null; });
-      noticeCount = mine;
-      return mine.promise;
+      return noticeCounter.count(parsed.at ? Date.parse(parsed.at) : NaN, () => buildStatusBody());
     })();
+    if (counting) counting.catch(() => {});   // handled even if the words lookup below throws before it is awaited
     const { got, why } = require('./engine/phonenotice').explain(noticeId, { mask: guideMasked });   // #3769: rows kept before the write-side mask
     const borrowed = !!got && borrowedName(got.session);
     /* kosmos#6487: say in the board's log what was answered, so a plain notice explains itself. The id's kind and the
