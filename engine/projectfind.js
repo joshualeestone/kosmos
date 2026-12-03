@@ -407,6 +407,9 @@ function detectForCreate(dir, opts) {
   try {
     if (typeof dir !== 'string' || !dir) return { detected: null };
     const own = [path.resolve(dir)];
+    // Another computer first (CI Windows run 47125807527): realpath on a share or a network automount contacts that
+    // host (#7331), so the spelling and every link on the way are asked before anything is resolved.
+    if (projectfolder.leadsOffMachine(own[0])) return { detected: { git: null, packageManagers: [], agentSetup: [], offMachine: true } };
     try { own.push(fs.realpathSync(dir)); } catch { /* the spelled path is enough to place it */ }
     const all = protectedDirs(home, platform);
     const inside = all.filter((pr) => own.some((d) => (d.toLowerCase().replace(/\/+$/, '') + '/').startsWith(pr)));
