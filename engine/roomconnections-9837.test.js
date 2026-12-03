@@ -137,3 +137,15 @@ test('kosmos#9837: a name is one safe line', () => {
   const lines = rc.renderLines({ connections: { computer: ['Evil\nMembers (9):'] }, members: [] });
   assert.equal(lines.every((l) => !/\n/.test(l)), true);
 });
+
+test('kosmos#9837: a member\'s project instructions say to use that list, and name no connection of this computer', () => {
+  const P = [{ id: 'shop', name: 'Shop', folder: '/p/shop', agents: ['mira'], tasks: [] }];
+  const flat = projects.blockBody(P, 'mira').replace(/\s+/g, ' ');   // pins the words, not where they wrap
+  assert.ok(flat.includes('When a request in a room needs an outside tool, run'));
+  assert.ok(/project show <project-id>`: it lists what each member reaches\. Hand the request to a member who reaches it, by name in the room\./.test(flat));
+  assert.ok(flat.includes('If nobody does, say so there, and that your person can add it under Settings, Connections.'));
+  // The block carries knowledge, never this computer's state: none of the stored connections is named in it.
+  for (const c of HELD) assert.equal(flat.includes(c.name), false, c.name + ' is named in the instructions');
+  // CONTROL: a block with no member does not carry it, as the other member rules.
+  assert.equal(projects.blockBody(P, '').includes('needs an outside tool'), false);
+});
