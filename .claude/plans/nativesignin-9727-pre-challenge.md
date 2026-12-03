@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: nativesignin-9727
-diff_hash: ad2c02ff55e6f36e5adb87239107d4dc919f1d06c7dc8bd5f59648189c6f436b
+diff_hash: 07ba6463d2f42a044db768c197cf6d582650e2d4f5be97ee0d47f86d16af35b8
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T15:50:42Z
+timestamp: 2026-12-03T20:14:58Z
 iterations: 8
 converged: false
 ---
@@ -19,6 +19,8 @@ converged: false
 **Post-cap change:** 77a200c0c5 only (the invisible code field's font), proved by the UI test that failed before it.
 
 **After the pool's red run (12-03):** rebased onto main (one conflict in the iOS workflow: main had dropped the delete-account suite, only the sign-up step is kept) and one more commit, 0bffea9b60: the two returns to the sign-in screen stand down while the Debug-only failure-screen sample holds (FailureScreensUITests had failed, light and dark), and AllowListUITests allows for rounding in Skip's height (it read 43.99999999999994). No reviewer read that commit; its proof is the UI tests that failed, in CI. Validation again on 0bffea9b60: all 29 iPhone logic suites PASS, validation helper PASSED (hash 47570375a871), subdir audit rc=0.
+
+**Carried in this pull request (12-03 14:1x, the PM's decision of 13:40):** two test-only changes for kosmos#9811, each reviewed and validated on its own branch (uizero-9811, 8 rounds; tensends-9811, 7 rounds, converged), NOT re-reviewed as one diff with sign-in: the runner retries once when xcodebuild starts no test (ios/tools/ui-sample.sh, with its own test), and the TenSends settled read is taken again when XCTest gives no frame. Rebased on main 680a33a32f. On the combined tree: 29 logic suites pass, the retry's test passes, the tree guards pass, and every class in the runner's lists matches its func test count (48 entries; KeyboardSlideUITests is 6 in the UIKit list on purpose), with the control (TextSetupUITests set back to 3) showing as a mismatch.
 
 **Second CI finding (12-03 12:24):** "ui tests 1/2" ran all its tests green and still failed: "66 of 62 ran; TextSetupUITests=7/3". The runner's expected count for that class was main's 3; this branch has 7. One line in ios/tools/ui-sample.sh, no reviewer. The other job's red was the runner (0 of 44 ran, xcodebuild exited 70).
 
