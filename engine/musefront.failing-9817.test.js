@@ -261,3 +261,23 @@ test('kosmos#9817 review 1: the front\'s idle clears its own block even over a q
   assert.equal(selfreport.record(who, { state: 'idle', because: '', auto: true }).recorded, false);
   assert.equal(selfreport.read(who).state, 'blocked');
 });
+
+test('kosmos#9817 review 2: a stop after failures that were never said (another message was waiting) says them', async () => {
+  // Two messages typed at once: the first is refused while the second waits, so nothing is reported; the second is stopped.
+  const h = sealedHarness([REFUSED, STOPPED]);
+  await say(h, 'one\ntwo');
+  assert.deepEqual(h.reports.filter((x) => x[0] !== 'working'), [['failing', SEALED, 'sealed']],
+    'the card stayed on Working: the refusal was never reported, and the stop said nothing');
+});
+test('kosmos#9817 review 2 CONTROL: a stop after a failing run that WAS said adds nothing', async () => {
+  const h = sealedHarness([REFUSED, STOPPED]);
+  await say(h, 'one', 'two');
+  assert.deepEqual(h.reports.filter((x) => x[0] !== 'working'), [['failing', SEALED, 'sealed']]);
+});
+test('kosmos#9817 review 2: the request number survives the read-back after a restart', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-refused-id-'));
+  fs.mkdirSync(path.join(dir, '.kosmos'), { recursive: true });
+  const words = SEALED + ' (request req_abcdef123)';
+  assert.equal(front.keepRefused(dir, SID, words), true);
+  assert.equal(front.readRefused(dir, SID), words);
+});

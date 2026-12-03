@@ -12591,12 +12591,7 @@ const server = http.createServer(async (req, res) => {
            agent's next start then makes a new one. Refused here for an agent that is not a Muse agent. */
         const wantsNew = !!(body && body.newConversation === true);
         let museDir = null;
-        /* Review 1: never with writeJob (the page sends one or the other): a set-aside that failed after the job was
-           written would answer "not restarted" with a job left behind. */
-        if (wantsNew && wantsJob) {
-          sendJson(res, 400, { outcome: removal.OUTCOME.REFUSED, steps: [], because: `Kosmos cannot set ${shown} up and start it a new conversation in one step. Nothing was changed.` });
-          return;
-        }
+        // With writeJob too, the job check above has already refused (an agent with a job needs no setting up).
         if (wantsNew) {
           try { const job = create.readJob(name); if (job && job.runner === 'muse') museDir = create.workerDir(name); }
           catch { museDir = null; }

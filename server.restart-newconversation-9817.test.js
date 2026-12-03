@@ -142,10 +142,10 @@ test('kosmos#9817: no saved conversation yet is fine: the restart runs and nothi
   assert.equal(r.j.keptAs, null);
 });
 
-test('kosmos#9817 review 1: newConversation with writeJob is refused before anything runs', async () => {
+test('kosmos#9817: newConversation together with writeJob is refused by the job check, and nothing is set aside', async () => {
   const r = await post('mira', { newConversation: true, writeJob: true });
   assert.equal(r.code, 400);
-  assert.match(r.j.because, /nothing was changed/i);   // whichever check refuses first (an agent with a job needs no setting up)
+  assert.match(r.j.because, /does not need setting up/);   // the older check: this pins that the pair never reaches the set-aside
   assert.deepEqual(acted, []);
   assert.equal(saved(), first);
 });
