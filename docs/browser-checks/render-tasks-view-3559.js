@@ -197,7 +197,7 @@ function chk(ok, label, extra) {
     /* #4226 (Raiden's #718 phone sweep): on a touchscreen every field in the Tasks view is 16px (iOS zooms into a smaller
        one and does not zoom back) and every tap target is 44px or more. A desktop pointer is the control: fields keep
        their size and the checkbox's label adds no tap area. */
-    for (const [label, ctxOpts] of [['phone 390x844', { viewport: { width: 390, height: 844 }, hasTouch: true }],   // kosmos#9787: no isMobile (it widens innerWidth, the #6481 bound)
+    for (const [label, ctxOpts] of [['phone 390x844', { viewport: { width: 390, height: 844 }, hasTouch: true }],   // kosmos#9787: no isMobile; it widens innerWidth, which the long-title and no-sideways-scroll reads compare against
       ['desktop control 1400', { viewport: { width: 1400, height: 900 } }]]) {
       const ctx = await browser.newContext(ctxOpts);
       const page = await ctx.newPage();
