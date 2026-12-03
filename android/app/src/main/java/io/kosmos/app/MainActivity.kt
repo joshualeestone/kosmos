@@ -34,9 +34,7 @@ import io.kosmos.app.signin.KeystoreSessionStore
 import io.kosmos.app.signin.NativeSignInScreen
 import io.kosmos.app.sweep.SweepDots
 import io.kosmos.app.push.FirebasePush
-import io.kosmos.app.push.PushLogic
 import io.kosmos.app.push.PushNotices
-import io.kosmos.app.push.PushPermission
 
 /**
  * kosmos#8046 slice 1 (hybrid shell): the native entry point. Mirrors iOS ContentView's minimal board host: one
@@ -48,16 +46,19 @@ import io.kosmos.app.push.PushPermission
  * document-start hand-over beat the page's restore()) is device-verified through the signed debug APK handed to Josh.
  */
 class MainActivity : ComponentActivity() {
-    // kosmos#8046 native push: the board page a tapped notification asked for, checked by PushLogic.boardUrl.
-    private var pushOpen by mutableStateOf<String?>(null)
+    // kosmos#8046 native push: the latest tapped notification. A tap is an event, so each carries its own number and a
+    // second tap on the same page still loads it.
+    private var pushTap by mutableStateOf<PushTap?>(null)
+    private var taps = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pushOpen = pushUrl(intent)
+        // Only a fresh start: a recreated activity (rotation) keeps its page rather than reopening an old tap.
+        if (savedInstanceState == null) tap(intent)
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    BoardApp(pushOpen)
+                    BoardApp(pushTap)
                 }
             }
         }
@@ -65,16 +66,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        pushUrl(intent)?.let { pushOpen = it }
+        setIntent(intent)
+        tap(intent)
     }
 
-    // The activity is exported, so any app can start it with these extras: they are checked here, not trusted.
-    private fun pushUrl(intent: android.content.Intent?): String? = PushLogic.boardUrl(
-        intent?.getStringExtra(PushNotices.EXTRA_ADDRESS),
-        intent?.getStringExtra(PushNotices.EXTRA_SESSION),
-        getString(R.string.hostName),
-    )
+    private fun tap(intent: android.content.Intent?) {
+        PushNotices.openUrl(intent, getString(R.string.hostName))?.let { pushTap = PushTap(it, ++taps) }
+    }
 }
+
+/** A tapped notification's checked page, and which tap it was. */
+data class PushTap(val url: String, val seq: Int)
 
 /**
  * kosmos#8046 native sign-in (slice 2a): with no saved session the app opens the native email-and-code sign-in. A
@@ -82,7 +84,7 @@ class MainActivity : ComponentActivity() {
  * page (the board host with no session), as before.
  */
 @Composable
-fun BoardApp(pushOpen: String? = null) {
+fun BoardApp(pushTap: PushTap? = null) {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
@@ -95,24 +97,24 @@ fun BoardApp(pushOpen: String? = null) {
             onSignedIn = { t ->
                 runCatching { KeystoreSessionStore(context).save(t) }
                 token = t
-                FirebasePush.start(context) // kosmos#8046: register this phone for notices now there is a session
             },
             onWeb = { skipNative = true },
         )
     } else {
-        // kosmos#8046 native push: each launch with a session re-registers (a token can change between launches).
+        // kosmos#8046 native push: register at sign-in and at each launch with a session (a token can change between
+        // launches). The notification ask is not here: it belongs on the Agents screen (PushLogic.offersAsk).
         androidx.compose.runtime.LaunchedEffect(token) { if (token != null) FirebasePush.start(context) }
-        PushPermission(enabled = token != null)
-        BoardHost(session = token, pushOpen = pushOpen)
+        BoardHost(session = token, pushTap = pushTap)
     }
 }
 
 @Composable
-private fun BoardHost(session: String?, pushOpen: String? = null) {
+private fun BoardHost(session: String?, pushTap: PushTap? = null) {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     // A tapped notification opens its board page; otherwise the launcher's page (kosmos#8046 native push).
-    val boardUrl = remember { pushOpen ?: context.getString(R.string.launchUrl) }
+    val boardUrl = remember { pushTap?.url ?: context.getString(R.string.launchUrl) }
+    val firstTap = remember { pushTap?.seq }
 
     var loading by remember { mutableStateOf(true) }
     var failure by remember { mutableStateOf<ShellLoad.LoadFailure?>(null) }
@@ -155,8 +157,9 @@ private fun BoardHost(session: String?, pushOpen: String? = null) {
             )
 
             // A notification tapped while the app is already open: load its page in the same WebView.
-            androidx.compose.runtime.LaunchedEffect(pushOpen) {
-                if (pushOpen != null && pushOpen != boardUrl) webView?.loadUrl(pushOpen)
+            androidx.compose.runtime.LaunchedEffect(pushTap) {
+                val t = pushTap ?: return@LaunchedEffect
+                if (t.seq != firstTap) webView?.loadUrl(t.url) // the first tap is already the page it opened on
             }
 
             if (loading && failure == null) {

@@ -1,5 +1,6 @@
 package io.kosmos.app.push
 
+import io.kosmos.app.shell.ShellLoad
 import org.json.JSONObject
 
 /**
@@ -27,7 +28,7 @@ object PushLogic {
     /** What a coordinator answer means for the app, as on iOS (PushBridge.Outcome). */
     enum class Outcome {
         OK,
-        /** 401: the session is dead. Nothing to register with until the person signs in again. */
+        /** 401: the session is dead. Only logged for now: forgetting the session waits for the shell's sign-out. */
         SESSION_REJECTED,
         /** 403: the account refused this phone. The session stays; do not retry this token. */
         REFUSED,
@@ -54,41 +55,28 @@ object PushLogic {
         return s.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' }
     }
 
-    /** "login.kosmosplus.com" to "kosmosplus.com"; null under three labels, so a bad origin refuses every tap. */
-    fun relayDomain(coordinatorHost: String): String? {
-        val labels = coordinatorHost.split('.')
-        if (labels.size < 3 || labels.any { it.isEmpty() }) return null
-        return labels.drop(1).joinToString(".")
-    }
-
-    private fun isHostLabel(label: String): Boolean =
-        label.length in 1..63 && !label.startsWith("-") && !label.endsWith("-") && !label.startsWith("xn--") &&
-            label.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }
-
-    /** A Mac's host: one label directly under the relay domain, never the coordinator's own host. Lowercase input. */
-    fun isMacHost(host: String, coordinatorHost: String): Boolean {
-        if (!host.all { it.code < 128 }) return false
-        val coord = coordinatorHost.lowercase()
-        val domain = relayDomain(coord) ?: return false
-        if (host == coord) return false
-        val suffix = ".$domain"
-        if (!host.endsWith(suffix)) return false
-        return isHostLabel(host.dropLast(suffix.length))
-    }
-
     /**
      * The board page a tap opens: https://<address>/, plus ?tab=detail&agent=<session> when the push names a plain
-     * agent session. A push is not trusted input, so anything but a single label under the relay domain gives null
+     * agent session. The host rule is the shell's own (ShellLoad.isMacHost), the one that decides which links stay in
+     * the app, so the two cannot drift. A push is not trusted input, so anything but a single label under the relay domain gives null
      * and the app opens as it would from the launcher. The same rule runs again when MainActivity reads the intent,
      * because an exported activity can be started by any app with any extras.
      */
     fun boardUrl(address: String?, session: String?, coordinatorHost: String): String? {
         if (address == null || !address.all { it.code < 128 }) return null
         val host = address.lowercase()
-        if (!isMacHost(host, coordinatorHost)) return null
+        if (!ShellLoad.isMacHost(host, coordinatorHost)) return null
         val base = "https://$host/"
         return if (session != null && isAgentSession(session)) "${base}?tab=detail&agent=$session" else base
     }
+
+    /**
+     * Whether to offer the notification ask (iOS PushBridgeLogic.offersAsk, kosmos#7222): never at launch or sign-in,
+     * where a refusal turned notices off for good, but on the Agents screen once a connected Mac's agents are on it,
+     * and only until the person has been asked or said not now. The Agents screen is a later increment of the shell.
+     */
+    fun offersAsk(granted: Boolean, asked: Boolean, agentsCurrent: Boolean, dismissed: Boolean): Boolean =
+        !granted && !asked && agentsCurrent && !dismissed
 
     /** The words a notification shows. The coordinator sends who and where, never the message (apns.rs payload()). */
     data class Notice(val title: String, val body: String?, val address: String?, val session: String?, val id: String?)

@@ -38,6 +38,9 @@ object FirebasePush {
 
     fun configured(): Boolean = options() != null
 
+    /** The FirebaseApp, made from the build's settings if none exists yet; null in a build without them. */
+    fun ensureApp(context: Context): FirebaseApp? = app(context)
+
     private fun app(context: Context): FirebaseApp? {
         val opts = options() ?: return null
         return FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context.applicationContext, opts)

@@ -38,6 +38,16 @@ object PushNotices {
             notice.session?.let { putExtra(EXTRA_SESSION, it) }
         }
 
+    /**
+     * The page a started MainActivity should open: the extras [tapIntent] wrote, checked again with [PushLogic.boardUrl].
+     * MainActivity is exported, so any app can start it with any extras; null means open as from the launcher.
+     */
+    fun openUrl(intent: Intent?, coordinatorHost: String): String? = PushLogic.boardUrl(
+        intent?.getStringExtra(EXTRA_ADDRESS),
+        intent?.getStringExtra(EXTRA_SESSION),
+        coordinatorHost,
+    )
+
     /** A stable id per coordinator event, so a repeat of the same event replaces its notification. */
     fun notificationId(notice: PushLogic.Notice): Int = (notice.id ?: (notice.title + notice.body)).hashCode()
 
