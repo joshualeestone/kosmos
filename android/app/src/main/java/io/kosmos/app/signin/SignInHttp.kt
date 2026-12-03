@@ -89,6 +89,7 @@ class SignInHttp(
     private fun keyOrFail(): SignIn.DeviceKey = try { key() } catch (_: Exception) { throw KeyFailed() }
 
     private fun request(method: String, path: String, body: Map<String, Any>?, bearer: String?, timeoutMs: Int = TIMEOUT_MS): Reply {
+        val bytes = body?.let { JSONObject(it).toString().toByteArray(Charsets.UTF_8) }
         val connection = (URL(origin.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             instanceFollowRedirects = false
@@ -97,10 +98,12 @@ class SignInHttp(
             useCaches = false
             setRequestProperty("Accept", "application/json")
             if (bearer != null) setRequestProperty("Authorization", "Bearer $bearer")
-            // Before connect(): both are refused once connected.
-            if (body != null) {
+            // Before connect(): these are refused once connected. A fixed length makes the body non-replayable, so a
+            // dropped connection can never send a second code or a second text.
+            if (bytes != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
+                setFixedLengthStreamingMode(bytes.size)
             }
         }
         try {
@@ -111,8 +114,8 @@ class SignInHttp(
             } catch (e: java.net.SocketTimeoutException) {
                 throw java.io.IOException("connect timed out", e)
             }
-            if (body != null) {
-                connection.outputStream.use { it.write(JSONObject(body).toString().toByteArray(Charsets.UTF_8)) }
+            if (bytes != null) {
+                connection.outputStream.use { it.write(bytes) }
             }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream

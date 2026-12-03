@@ -79,13 +79,13 @@ object NativeSignIn {
     /** The line for a request that got no answer: the key's own failure names the screen lock, any other the connection. */
     fun noAnswer(status: Int): String = if (status == KEY_NOT_KEPT) keyNotKept else unreachable
 
-    const val unreachable = "Kosmos+ could not be reached. Check your connection, then try again."
+    const val unreachable = "Could not reach Kosmos+. Check your connection and try again."
     const val couldNotSend = "Kosmos+ could not send a code just now. Try again in a minute."
     const val wrongCode = "That code is not right or has expired."
     const val wrongSecond = "That code is not right."
     const val codeNotSix = "The code is six digits."
     const val notAnEmail = "That does not look like an email address."
-    const val allowEnded = "Your sign-in ended before your computer allowed it. Sign in again."
+    const val allowEnded = "This sign-in ended before your computer answered. Sign in again."
     const val noNumber = "Type your mobile number first."
     const val tryAgain = "That did not work. Try again."
 
@@ -303,15 +303,18 @@ object NativeSignIn {
     /** One poll of the Allow (GET /v1/account/me), applied to the waiting [session]. */
     fun afterAllow(read: SignIn.AllowRead, session: SignIn.Session): Outcome = when (read) {
         is SignIn.AllowRead.Status -> {
-            val updated = session.copy(
-                deviceStatus = read.deviceStatus,
-                matchCode = read.matchCode,
-                hasComputer = read.hasComputer,
-            )
+            val updated = session.copy(deviceStatus = read.deviceStatus)
             when (read.deviceStatus) {
                 SignIn.DeviceStatus.ACKED -> Outcome(Screen.Done(updated))
                 SignIn.DeviceStatus.DENIED -> Outcome(Screen.Denied(updated))
-                SignIn.DeviceStatus.PENDING -> Outcome(Screen.Allow(updated))
+                // Only ever from "no computer" to one with its code (iOS watchAllow, review round 3 there): one poll
+                // that comes back without addresses or a code never takes away a code the person is matching.
+                SignIn.DeviceStatus.PENDING ->
+                    if (!session.hasComputer && read.hasComputer) {
+                        Outcome(Screen.Allow(updated.copy(matchCode = read.matchCode, hasComputer = true)))
+                    } else {
+                        Outcome(Screen.Allow(session))
+                    }
             }
         }
         SignIn.AllowRead.Ended -> Outcome(Screen.Email, allowEnded)
