@@ -59447,7 +59447,6 @@ async function paintDevices() {
 }
 /* #4824: what a Remove reached, from the connector's answer (kosmos#4803). The removal on this
    computer always stands; the rest is said only when the answer says it happened. */
-const REMOVE_CUT_WORDS = 'This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.';
 function removedWords(said) {
   if (!said || typeof said !== 'object') return 'Removed here.'; // an answer that could not be read says nothing more
   const s = said;
@@ -59478,6 +59477,8 @@ function removedWords(said) {
   if (s.local_cutoff !== true) out.push(REMOVE_CUT_WORDS);
   return out.join(' ');
 }
+// The cutoff sentence, said by removedWords and by the everywhere answer that Kosmos+ was not asked (kosmos#9731).
+const REMOVE_CUT_WORDS = 'This computer could not record the end of its current sign-in, so if you let it in again, that old sign-in could come back.';
 document.getElementById('plus-devlist').addEventListener('click', async (e) => {
   const a = e.target.closest('[data-ask]');
   if (a) { askAct(a.getAttribute('data-ask'), a.getAttribute('data-id')); return; }
