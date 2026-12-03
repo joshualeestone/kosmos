@@ -75304,12 +75304,21 @@ function tkCheckResults(t) {
   return checks.map((_, i) => {
     const r = stored[i];
     return r && typeof r === 'object' && typeof r.met === 'boolean' && typeof r.how === 'string' ? { met: r.met, how: r.how, by: typeof r.by === 'string' ? r.by : null,
-      ...(r.met === false && Number.isSafeInteger(r.movedTo) && r.movedTo > 0 ? { movedTo: r.movedTo } : {}) } : null;   // #8668
+      ...(r.met === false && Number.isSafeInteger(r.movedTo) && r.movedTo > 0 ? { movedTo: r.movedTo } : {}),   // #8668
+      // kosmos#9803: reported before a delivered file was replaced (engine/tasks.js replacedMark).
+      ...(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.name === 'string' && typeof r.replaced.at === 'string' && r.replaced.at
+        ? { replaced: { name: r.replaced.name, at: r.replaced.at } } : {}) } : null;
   });
 }
 function tkCheckCount(t) {
   const r = tkCheckResults(t);
-  return r ? { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met).length } : null;
+  // kosmos#9803: a check met before its file was replaced is not counted met (as engine/tasks.js checkCounts).
+  return r ? { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met && !x.replaced).length } : null;
+}
+/* kosmos#9803: the words after a report made before a delivered file was replaced. */
+function tkReplacedWords(r) {
+  if (!r || !r.replaced) return '';
+  return ' (reported before ' + (r.replaced.name || 'the file') + ' was replaced, so not counted until it is reported again)';
 }
 function tkMemberName(p, sessionName, holds) {
   const m = (p.agents || []).find((a) => a && a.sessionName === sessionName);
@@ -76839,7 +76848,8 @@ function paintTaskPage() {
     const results = typeof tkCheckResults === 'function' ? tkCheckResults(t) : null;   // typeof: tests lift this function alone
     if (row && list) {
       const items = (results || []).map((r, i) => ({ check: String(t.doneWhen[i]),
-        says: !r ? 'Not reported yet' : (r.by ? tkMemberName(p, r.by) : 'An agent') + ' says ' + (r.met ? 'met' : 'not met') + ': ' + r.how,
+        says: !r ? 'Not reported yet' : (r.by ? tkMemberName(p, r.by) : 'An agent') + ' says ' + (r.met ? 'met' : 'not met') + ': ' + r.how
+          + (typeof tkReplacedWords === 'function' ? tkReplacedWords(r) : ''),   // kosmos#9803; typeof: tests lift functions alone
         movedTo: r && r.movedTo ? r.movedTo : null }));
       /* #8668: the unmet checks of other tasks on this project that say their part moved HERE, worked out from theirs
          (the link is stored once, on the reporting task, as #6923's replaced-by is). Each names the task it came from. */
