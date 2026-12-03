@@ -21179,9 +21179,7 @@ const server = http.createServer(async (req, res) => {
        with what it already is (git remote, package manager, agent setup), read by engine/projectfind.js. It reads folder
        NAMES and a few files in each (.git/config, lockfiles), never a project's contents, and never opens Desktop,
        Documents or Downloads, ~/Library or other drives (#2125). Refused, as GET /api/find is, to other sites, sibling
-       boards and remote sessions. A caller held to its own token is named or refused; it is told no folder that is, or
-       is inside, a Kosmos project it is not on, whichever source found it, and nothing from Claude's own records (the
-       setup guide's sandbox may not read them, kosmos#9761 review 1). */
+       boards and remote sessions. A caller held to its own token is named or refused, and narrowed (below). */
     const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can search it' : null)
       || (isRemoteRequest(req) ? 'searching this computer is done at the computer itself, not from a remote session' : null);
     if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
@@ -21194,11 +21192,11 @@ const server = http.createServer(async (req, res) => {
     let all;
     try { all = projects.readAll(); } catch { fail(503, 'Kosmos could not read its list of projects just now, so it did not look. Try again in a moment.'); return; }
     const mine = tokenOnly ? all.filter((p) => tokenOnlyOnProject(p, tokenOnly)) : all;
-    /* kosmos#9761 review 3: also Kosmos's own data folder and every created agent's folder (their Files and Inbox), as replyfile's
-       keptRoots treats them, which GET /api/find never shows such a caller either. A connected agent's folder outside
-       the workers root is its person's own work, and stays findable. */
-    const kosmosOwn = () => { try { return [require('./engine/store').ROOT, require('./engine/create').workersDir()]; } catch { return []; } };
-    const narrow = tokenOnly ? { hide: all.filter((p) => !mine.includes(p)).map((p) => p && p.folder).concat(kosmosOwn()), noHistory: true } : {};
+    /* kosmos#9761 review 5: such a caller is shown only the Kosmos projects it is on, as GET /api/find shows it only its
+       own Files and projects: no walk of the computer and nothing from Claude's records, which reach further than
+       anything else this caller may read (the setup guide's sandbox may not read ~/.claude at all). The text says so,
+       and how to get more. Agents on the person's own computer send the board token as well, and look everywhere. */
+    const narrow = tokenOnly ? { roots: [], noHistory: true, narrow: true } : {};
     const projectfind = require('./engine/projectfind');
     let r;
     try { r = await projectfind.findOnThisComputer(name, { projects: mine, ...narrow }); } catch { fail(500, 'Kosmos could not finish looking.'); return; }

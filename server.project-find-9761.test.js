@@ -90,6 +90,13 @@ test('kosmos#9761: a credential in a remote URL is never shown, and a worktree i
   gitRepo(at, 'https://me:p@ss@github.com/me/app.git');
   assert.equal(projectfolder.detect(at).git.remote, 'https://github.com/me/app.git');
   assert.equal(projectfolder.safeRemote('https://github.com/me/a@b.git'), 'https://github.com/me/a@b.git', 'CONTROL: an @ in the path is not userinfo');
+  // Review 5: git writes a value holding ; or # in double quotes; read raw, the quote hid the scheme and the credential stayed.
+  const q = scratch('quoted');
+  write(path.join(q, '.git', 'config'), '[remote "origin"]\n\turl = "https://me:pa;ss@github.com/me/app.git"\n');
+  assert.equal(projectfolder.detect(q).git.remote, 'https://github.com/me/app.git');
+  const c = scratch('comment');
+  write(path.join(c, '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/me/app.git ; my fork\n');
+  assert.equal(projectfolder.detect(c).git.remote, 'https://github.com/me/app.git', 'a trailing comment was shown as part of the remote');
 });
 
 // ── find ────────────────────────────────────────────────────────────────────
@@ -174,19 +181,29 @@ test('kosmos#9761 review 1: a worktree whose repository is in Documents, a link 
   assert.equal(at(linux, path.join(work, 'atlas-feature')).detected.git.repo, 'me/atlas');
 });
 
-test('kosmos#9761 review 1: a folder inside a hidden project is left out from every source, and Windows paths are quoted as they are', async () => {
-  const root = scratch('hide');
-  const proj = path.join(root, 'Team Rocket');
-  fs.mkdirSync(path.join(proj, 'rocket-sub'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'rocket-mine'));
-  history(path.join(proj, 'rocket-sub'));
-  const base = { roots: [{ dir: root, maxDepth: 3 }], configRoots: [CONFIG], platform: 'linux', home: HOME, projects: [{ id: 'p1', name: 'Team Rocket', folder: proj }] };
-  const all = await projectfind.find('rocket', base);
-  assert.equal(all.candidates.length, 3, 'CONTROL: unhidden, all three are found: ' + all.candidates.map((c) => c.dir));
-  const hid = await projectfind.find('rocket', { ...base, projects: [], hide: [proj] });
-  assert.deepEqual(hid.candidates.map((c) => c.dir), [path.join(root, 'rocket-mine')]);
+test('kosmos#9761: Windows paths are quoted as they are in the line that makes a project', () => {
   const text = projectfind.textOf('x', { candidates: [{ dir: 'C:\\Users\\me\\source\\repos\\x', why: ['found on this computer'], match: 3, detected: projectfolder.detect(''), notOpened: false, kosmosProject: null }], lookedIn: [], notLookedIn: [], bounded: {} }, { platform: 'win32' });
   assert.ok(text.includes('kosmos project create "x" "C:\\Users\\me\\source\\repos\\x"'), text);
+});
+
+test('kosmos#9761 review 5: a repository that is itself a walk root (cloned straight into the home folder) is found, and not walked into', async () => {
+  const home = scratch('roothome');
+  const repo = path.join(home, 'moonrise');
+  gitRepo(repo, 'https://github.com/me/moonrise.git');
+  fs.mkdirSync(path.join(repo, 'packages', 'moonrise-ui'), { recursive: true });
+  // As discover.defaultScanRoots gives it: every top-level home folder is its own root.
+  const r = await projectfind.find('moonrise', { roots: [{ dir: repo, maxDepth: 5 }], platform: 'linux', home });
+  assert.deepEqual(r.candidates.map((c) => c.dir), [repo], 'the root was not offered, or its insides were');
+  assert.equal(r.candidates[0].detected.git.repo, 'me/moonrise');
+});
+
+test('kosmos#9761 review 5: on Windows the walk does not spend itself in AppData', async () => {
+  const home = scratch('winhome');
+  fs.mkdirSync(path.join(home, 'AppData', 'Local', 'gizmo-cache'), { recursive: true });
+  fs.mkdirSync(path.join(home, 'code', 'gizmo'), { recursive: true });
+  const opts = (platform) => ({ roots: [{ dir: home, maxDepth: 4 }], platform, home, isScanSkip: () => false });
+  assert.deepEqual((await projectfind.find('gizmo', opts('win32'))).candidates.map((c) => path.basename(c.dir)), ['gizmo']);
+  assert.equal((await projectfind.find('gizmo', opts('linux'))).candidates.length, 2, 'CONTROL: elsewhere AppData is an ordinary folder');
 });
 
 test('kosmos#9761 review 2: a link anywhere in the path into Documents is not followed, as a root or as a folder Claude worked in', { skip: SKIP_MAC_RULE }, async () => {
@@ -204,20 +221,13 @@ test('kosmos#9761 review 2: a link anywhere in the path into Documents is not fo
   assert.deepEqual(linux.candidates[0].why.sort(), ['Claude has worked here', 'found on this computer'], 'CONTROL: and the root is walked');
 });
 
-test('kosmos#9761 review 2: a hidden project is hidden when reached through a link, and a missing project folder is said', async () => {
-  const root = scratch('hide2');
-  const real = path.join(scratch('realplace'), 'comet');
-  gitRepo(real, 'https://github.com/team/comet.git');
-  fs.symlinkSync(real, path.join(root, 'comet'));      // the walk can reach it as root/comet; the project stores the real path
-  const roots = [{ dir: root, maxDepth: 2 }];
-  // The walk does not descend into a link, so a link as a ROOT is what reaches it; and Claude's records can name it too.
-  history(path.join(root, 'comet'));
-  const base = { roots, configRoots: [CONFIG], platform: 'linux', home: HOME };
-  assert.equal((await projectfind.find('comet', base)).candidates.length, 1, 'CONTROL: unhidden, it is found');
-  assert.deepEqual((await projectfind.find('comet', { ...base, hide: [real] })).candidates, [], 'a hidden project was told through a link');
-  const gone = await projectfind.find('Vanished Thing', { ...base, projects: [{ id: 'p9', name: 'Vanished Thing', folder: path.join(root, 'no-such') }] });
+test('kosmos#9761 review 2: a Kosmos project whose folder is gone is said, not dropped', async () => {
+  const root = scratch('gone');
+  const gone = await projectfind.find('Vanished Thing', { roots: [{ dir: root, maxDepth: 2 }], platform: 'linux', home: HOME,
+    projects: [{ id: 'p9', name: 'Vanished Thing', folder: path.join(root, 'no-such') }] });
   assert.equal(gone.candidates.length, 1);
   assert.match(projectfind.textOf('Vanished Thing', gone), /its folder is not on this computer any more/);
+  assert.deepEqual((await projectfind.find('Vanished Thing', { roots: [{ dir: root, maxDepth: 2 }], platform: 'linux', home: HOME })).candidates, [], 'CONTROL: a missing folder with no project behind it is not invented');
 });
 
 test('kosmos#9761 review 2: a name in another script is matched, and is not refused as no name', async () => {
@@ -324,26 +334,20 @@ test('kosmos#9761: the route answers with each folder, what it already is, and t
   assert.equal((await ask('луна', { 'x-kosmos-board-token': BOARD })).status, 200, 'a name in another script was refused as no name');
 });
 
-test('kosmos#9761: an agent held to its own token is told only the Kosmos projects it is on', async (t) => {
+test('kosmos#9761: an agent held to its own token is told only the Kosmos projects it is on, and is told so', async (t) => {
   const tok = setUp(t);
   const mara = await ask('moonbeam', { 'x-kosmos-agent-token': tok.mara });
   assert.equal(mara.status, 200, mara.text);
-  assert.ok(mara.text.includes(path.join(CODE, 'apps', 'moonbeam')), 'the folder on disk was not found');
-  assert.ok(!/Moonbeam Ops|moonbeam-ops/.test(mara.text), 'a project it is not on (or a folder inside it) was named: ' + mara.text);
+  assert.ok(!mara.text.includes(path.join(CODE, 'apps')), 'a token-only caller was given the walk of the computer: ' + mara.text);
+  assert.ok(!/Moonbeam Ops|moonbeam-ops/.test(mara.text), 'a project it is not on was named: ' + mara.text);
   assert.doesNotMatch(mara.text, /Claude has worked here|folders Claude has worked in/, 'a token-only caller was given Claude\'s records');
+  assert.match(mara.text, /shown only the Kosmos projects it is on\. Ask the person for the folder.s path/);
   const otto = await ask('moonbeam', { 'x-kosmos-agent-token': tok.otto });
   assert.ok(otto.text.includes(made.secret), 'CONTROL: the member is told its project');
   assert.match(otto.text, /already a Kosmos project: kosmos project show /);
-  const board = await ask('moonbeam ops', { 'x-kosmos-board-token': BOARD });
-  assert.match(board.text, /Claude has worked here/, 'CONTROL: with the board token Claude\'s records are read, so the arm above can fail');
-  // Review 3: another agent's folder (its Files and Inbox) under the workers root is not told to a token-only caller.
-  const workers = process.env.AGENT_WORKFORCE_WORKERS;
-  fs.mkdirSync(path.join(workers, 'otto', 'Files', 'moonbeam-invoices'), { recursive: true });
-  const was = process.env.AGENT_WORKFORCE_SCAN_ROOTS;
-  process.env.AGENT_WORKFORCE_SCAN_ROOTS = [CODE, workers].join(path.delimiter);
-  t.after(() => { process.env.AGENT_WORKFORCE_SCAN_ROOTS = was; });
-  assert.doesNotMatch((await ask('moonbeam', { 'x-kosmos-agent-token': tok.mara })).text, /moonbeam-invoices/, 'another agent\'s Files folder was told');
-  assert.match((await ask('moonbeam', { 'x-kosmos-board-token': BOARD })).text, /moonbeam-invoices/, 'CONTROL: the board token is told it');
+  const board = await ask('moonbeam', { 'x-kosmos-board-token': BOARD });
+  assert.ok(board.text.includes(path.join(CODE, 'apps', 'moonbeam')), 'CONTROL: with the board token the computer is walked');
+  assert.match(await ask('moonbeam ops', { 'x-kosmos-board-token': BOARD }).then((r) => r.text), /Claude has worked here/, 'CONTROL: and Claude\'s records are read');
 });
 
 test('kosmos#9761: nobody, another site and a remote session are refused and told nothing', async (t) => {

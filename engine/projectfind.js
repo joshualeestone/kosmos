@@ -59,6 +59,9 @@ function isProtected(dir, prot) {
   return prot.some((p) => d.startsWith(p));
 }
 const NOT_LOOKED_IN = ['Desktop', 'Documents', 'Downloads'];
+/* Windows's own per-user data: thousands of folders an app made, never a project, which would use up the walk before it
+   reached the clone folders (kosmos#9761 review 5). discover.js's skip list is the Mac's. */
+const WIN_SKIP = new Set(['appdata']);
 
 /* Whether a path of any kind (a file, a folder, a gitdir named in a .git file) leads into a protected place, worked
    out as placeOf does: one component at a time, from each link's own text, comparing before touching. A missing
@@ -121,11 +124,12 @@ function placeOf(dir, prot) {
    and slashes both become dashes, see discover.js), so the transcript's own line is read, from its first 64 KB.
    Accounts can share one projects folder through a link (as discover.js says), so each is read once, by its real
    path. The board gets a turn every TURN_EVERY folders, and the read stops at `deadline` (it shares the walk's). */
-async function historyDirs(configRoots, deadline, bounded) {
+async function historyDirs(configRoots, deadline, bounded, prot) {
   const out = new Set();
   const seenRoots = new Set();
   let n = 0;
   for (const root of configRoots) {
+    if (leadsProtected(path.join(root, 'projects'), prot)) continue;   // a config root linked into iCloud Drive is not opened
     let real;
     try { real = fs.realpathSync(path.join(root, 'projects')); } catch { continue; }
     if (seenRoots.has(real)) continue;
@@ -176,24 +180,11 @@ async function find(name, opts) {
   const bounded = { dirs: false, time: false, count: false, visited: 0 };
   const caseFold = platform === 'darwin' || platform === 'win32';
   const key = (d) => (caseFold ? path.resolve(d).toLowerCase() : path.resolve(d));
-  /* Folders the caller may not be told of (another agent's Kosmos projects, for a caller held to its own token): any
-     candidate that is one, or is inside one, is left out whichever source found it. */
-  /* Each is compared by its spelling AND by where it really leads, so a link to it is hidden too (kosmos#9761 review 2). */
-  const hidden = [];
-  for (const d of (o.hide || [])) {
-    if (typeof d !== 'string' || !d) continue;
-    hidden.push(key(d));
-    const pl = placeOf(d, prot);
-    if (pl && pl.real) hidden.push(key(pl.real));
-  }
-  const under = (k, h) => k === h || k.startsWith(h.endsWith(path.sep) ? h : h + path.sep);
-  const isHidden = (...ds) => ds.some((d) => d && hidden.some((h) => under(key(d), h)));
 
   /* Record a candidate if it matches. `extra` names a Kosmos project that already uses the folder. */
   function consider(dir, why, extra) {
-    if (!dir || typeof dir !== 'string' || isHidden(dir)) return;
+    if (!dir || typeof dir !== 'string') return;
     const place = placeOf(dir, prot);
-    if (place && place.real && isHidden(place.real)) return;
     /* One entry per folder by where it really leads (kosmos#9761 review 3): ~/work/x reached through a link and the real path a
        Kosmos project stores are one folder, not a project and a "make it a project" line. */
     const k = key(place && place.real ? place.real : dir);
@@ -234,7 +225,7 @@ async function find(name, opts) {
   if (!o.noHistory) {
     lookedIn.push('folders Claude has worked in');
     let n = 0;
-    for (const d of await historyDirs(o.configRoots || [], deadline, bounded)) {
+    for (const d of await historyDirs(o.configRoots || [], deadline, bounded, prot)) {
       consider(d, 'Claude has worked here');
       if (++n % TURN_EVERY === 0) await turn();
     }
@@ -245,7 +236,7 @@ async function find(name, opts) {
   const roots = (o.roots || []).filter((r) => { if (!r || !r.dir) return false; const pl = placeOf(r.dir, prot); return !!(pl && pl.real); });
   /* A long list of every walked folder says less than its summary. */
   const underHome = roots.filter((r) => r.dir.toLowerCase().startsWith(home.toLowerCase() + path.sep));
-  if (underHome.length > 3) lookedIn.push(`${underHome.length} folders in ${home} (except Library and other system folders), up to ${Math.max(...underHome.map((r) => (Number.isFinite(r.maxDepth) ? r.maxDepth : 5)))} deep`);
+  if (underHome.length > 3) lookedIn.push(`${underHome.length} folders in ${home} (except system and build folders), up to ${Math.max(...underHome.map((r) => (Number.isFinite(r.maxDepth) ? r.maxDepth : 5)))} deep`);
   else for (const r of underHome) lookedIn.push(r.dir);
   for (const r of roots) if (!underHome.includes(r)) lookedIn.push(r.dir);
   const stack = roots.map((r) => ({ dir: r.dir, depth: 0, max: Number.isFinite(r.maxDepth) ? r.maxDepth : 5 })).reverse();
@@ -260,14 +251,16 @@ async function find(name, opts) {
     seen.add(id);
     bounded.visited += 1;
     if (bounded.visited % TURN_EVERY === 0) await turn();
-    if (depth > 0) consider(dir, 'found on this computer');
-    // A git checkout is a project: its insides are not separate projects.
-    if (depth > 0 && (() => { try { fs.lstatSync(path.join(dir, '.git')); return true; } catch { return false; } })()) continue;
+    /* A root is a candidate too (kosmos#9761 review 5): every top-level home folder is its own root, so a repository
+       cloned straight into the home folder (~/moonbeam) is one, and it was never offered. */
+    consider(dir, 'found on this computer');
+    // A git checkout is a project: its insides are not separate projects. lstat, so a linked .git is not followed.
+    if ((() => { try { fs.lstatSync(path.join(dir, '.git')); return true; } catch { return false; } })()) continue;
     if (depth >= max) continue;
     let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
     for (let i = ents.length - 1; i >= 0; i -= 1) {
       const e = ents[i];
-      if (!e.isDirectory() || e.name.startsWith('.') || isScanSkip(e.name)) continue;   // never follows a symlink
+      if (!e.isDirectory() || e.name.startsWith('.') || isScanSkip(e.name) || (platform === 'win32' && WIN_SKIP.has(e.name.toLowerCase()))) continue;   // never follows a symlink
       const child = path.join(dir, e.name);
       if (isProtected(child, prot)) continue;
       stack.push({ dir: child, depth: depth + 1, max });
@@ -283,7 +276,7 @@ async function find(name, opts) {
   const cap = o.maxCandidates || LIMITS.MAX_CANDIDATES;
   if (all.length > cap) bounded.count = true;
   const notLooked = prot.length ? NOT_LOOKED_IN.map((n) => path.join(home, n)).concat(['iCloud Drive', 'other drives']) : [];
-  return { candidates: all.slice(0, cap), lookedIn, notLookedIn: notLooked, bounded };
+  return { candidates: all.slice(0, cap), lookedIn, notLookedIn: notLooked, bounded, narrow: o.narrow === true };
 }
 
 /* The real sources, for the route: the store's projects, Claude's config roots and the discovery roots. The sandbox
@@ -300,8 +293,8 @@ async function findOnThisComputer(name, extra) {
   if (env) roots = env.split(path.delimiter).filter(Boolean).map((dir) => ({ dir, maxDepth: 5 }));
   else if (!status.sandboxIsInconsistent()) {
     roots = discover.defaultScanRoots().filter((r) => r.maxDepth > 0);
-    // Visual Studio's default clone folder on Windows.
-    if (process.platform === 'win32') roots.push({ dir: path.join(os.homedir(), 'source', 'repos'), maxDepth: 3 });
+    // Visual Studio's default clone folder on Windows, first, so the walk's limits never cut it off.
+    if (process.platform === 'win32') roots.unshift({ dir: path.join(os.homedir(), 'source', 'repos'), maxDepth: 3 });
   }
   return find(name, { configRoots, roots, ...(extra || {}), projects });
 }
@@ -333,6 +326,7 @@ function textOf(name, r, opts) {
     else lines.push(`     to make it a project: kosmos project create ${quoteArg((platform === 'win32' ? path.win32 : path.posix).basename(x.dir), platform)} ${quoteArg(x.dir, platform)}`);
   });
   lines.push('Looked in: ' + ((r && r.lookedIn) || []).join(', ') + '.');
+  if (r && r.narrow) lines.push('An agent known only by its own token is shown only the Kosmos projects it is on. Ask the person for the folder\'s path, or run this where the board\'s own token is set up.');
   if (r && r.notLookedIn && r.notLookedIn.length) {
     lines.push('Not looked in: ' + r.notLookedIn.join(', ') + ' (macOS asks the person first). If the folder is there, ask the person for its path.');
   }

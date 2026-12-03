@@ -85,6 +85,21 @@ function repoOf(url) {
   return parts.length >= 2 ? parts.slice(-2).join('/') : (parts[0] || null);
 }
 
+/* A git config value as git reads it (kosmos#9761 review 5): git writes a value holding ; or # in double quotes, with \"
+   and \\ escaped, and an unquoted ; or # starts a comment. Read raw, a quoted URL kept its credential (safeRemote's
+   scheme anchor did not match the leading quote) and an unquoted one kept its comment. */
+function configValue(raw) {
+  let out = '', quoted = false;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === '\\' && i + 1 < raw.length) { const nx = raw[++i]; out += nx === 'n' ? '\n' : nx === 't' ? '\t' : nx; continue; }
+    if (ch === '"') { quoted = !quoted; continue; }
+    if (!quoted && (ch === ';' || ch === '#')) break;
+    out += ch;
+  }
+  return out.trim();
+}
+
 /* The URL of the remote named `origin`, else the first remote in the file. Read with a small parser of git's INI
    format: sections are [remote "name"], keys are `url = ...`. */
 function remoteOf(gd, refuse) {
@@ -101,8 +116,9 @@ function remoteOf(gd, refuse) {
     if (section === null) continue;
     const kv = /^url\s*=\s*(.+)$/i.exec(line);
     if (!kv) continue;
-    if (section === 'origin' && origin === null) origin = kv[1];
-    if (first === null) first = kv[1];
+    const val = configValue(kv[1]);
+    if (section === 'origin' && origin === null) origin = val;
+    if (first === null) first = val;
   }
   const url = origin !== null ? origin : first;
   return url === null ? null : safeRemote(url);
