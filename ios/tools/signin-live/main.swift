@@ -10,6 +10,7 @@ import CryptoKit
 setvbuf(stdout, nil, _IOLBF, 0)   // each line as it happens, also into a pipe: the wait for the email is minutes
 // Stopped by the script (TERM): end at once and say nothing, so no verdict follows the script's own STOPPED line.
 signal(SIGTERM) { _ in _exit(143) }
+signal(SIGINT) { _ in _exit(130) }
 func env(_ k: String) -> String { ProcessInfo.processInfo.environment[k] ?? "" }
 func step(_ s: String) { print("signin-live: " + s) }
 func fail(_ s: String) -> Never { print("FAIL  signin-live: " + s); exit(1) }
@@ -17,6 +18,9 @@ func fail(_ s: String) -> Never { print("FAIL  signin-live: " + s); exit(1) }
 guard let origin = URL(string: env("SIGNIN_LIVE_ORIGIN")), origin.scheme == "https", origin.host != nil else { fail("the server address is not an https address with a host (--origin)") }
 let email = env("SIGNIN_LIVE_EMAIL")
 let codeCmd = env("SIGNIN_LIVE_CODE_CMD"), anchor = env("SIGNIN_LIVE_ANCHOR"), otpFile = env("SIGNIN_LIVE_OTP_FILE")
+// The authenticator is read into memory and its file removed at once, so a run cut short by anything leaves no secret on disk.
+let otpText = (try? String(contentsOfFile: otpFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+try? FileManager.default.removeItem(atPath: otpFile)
 
 let config = URLSessionConfiguration.ephemeral
 config.timeoutIntervalForRequest = 15
@@ -54,6 +58,12 @@ func post(_ path: String, _ body: [String: Any]) async -> (Int, Any?) {
     return (answer.statusCode, try? JSONSerialization.jsonObject(with: data))
 }
 
+final class Fired: @unchecked Sendable {   // set on the watchdog's queue, read on the main one
+    private let lock = NSLock(); private var on = false
+    func set() { lock.lock(); on = true; lock.unlock() }
+    var value: Bool { lock.lock(); defer { lock.unlock() }; return on }
+}
+
 // The fetcher has its own time limit; this one is for a fetcher that hangs past it. 124 is "stopped here".
 // Its answer goes to a file in the run's own folder, not a pipe: a pipe stays open while any program the fetcher
 // started still runs, so reading it could wait past the limit. The file is removed as soon as it is read.
@@ -65,17 +75,21 @@ func run(_ cmd: String, _ args: [String], limit: TimeInterval) -> (Int32, String
     let p = Process(); p.executableURL = URL(fileURLWithPath: cmd); p.arguments = args
     p.standardOutput = out; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
     // The fetcher can print where the email landed after the code when this is set; the code alone is wanted here.
-    var environment = ProcessInfo.processInfo.environment; environment["KOSMOS_SIGNIN_PLACEMENT"] = nil; p.environment = environment
+    var environment = ProcessInfo.processInfo.environment; environment["KOSMOS_SIGNIN_PLACEMENT"] = nil
+    for k in environment.keys where k.hasPrefix("SIGNIN_LIVE_") { environment[k] = nil }   // it needs none of this run's own
+    p.environment = environment
     do { try p.run() } catch { return (127, "") }
+    let fired = Fired()
     let watchdog = DispatchWorkItem {
+        fired.set()
         p.terminate()
         Thread.sleep(forTimeInterval: 3)
         if p.isRunning { kill(p.processIdentifier, SIGKILL) }   // a fetcher that ignores TERM
     }
     DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: watchdog)
     p.waitUntilExit(); watchdog.cancel(); try? out.close()
-    // Stopped by a signal is this limit's doing (or someone's kill): never read as a code.
-    if p.terminationReason == .uncaughtSignal { return (124, "") }
+    // Ended by a signal: this limit's doing (124), or its own crash (125). Never read as a code.
+    if p.terminationReason == .uncaughtSignal { return (fired.value ? 124 : 125, "") }
     let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
     return (p.terminationStatus, text.trimmingCharacters(in: .whitespacesAndNewlines))
 }
@@ -85,7 +99,7 @@ func base32(_ s: String) -> Data? {
     let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"); var bits = 0, value = 0; var out = Data()
     for ch in s.uppercased() where ch != "=" && !ch.isWhitespace {   // a secret filed in groups of four reads too
         guard let i = alphabet.firstIndex(of: ch) else { return nil }
-        value = (value << 5) | i; bits += 5
+        value = ((value << 5) | i) & 0x1fff; bits += 5   // only the low 13 bits are ever read
         if bits >= 8 { out.append(UInt8((value >> (bits - 8)) & 0xff)); bits -= 8 }
     }
     return out
@@ -115,6 +129,7 @@ guard rc == 0 else {
     switch rc {
     case 2: fail("the code fetcher refused what it was asked (exit 2: an address it does not list, or its own setup); not the app's failure")
     case 127: fail("the code fetcher could not be run (\(codeCmd)); not the app's failure")
+    case 125: fail("the code fetcher crashed (ended by a signal); not the app's failure")
     case 124: fail("the code fetcher was stopped after 200 s without an answer; this is the fetcher or the email, not the app")
     default: fail("the emailed code did not arrive in time (fetcher exit \(rc)); this is the fetcher or the email, not the app")
     }
@@ -142,11 +157,9 @@ if case .refused(_, let proof) = answer, !proof {
     fail("verify was refused (the server's sentence is on the line above). It is the app's, unless the code itself was old: the fetcher can hand over an earlier code when the new one is late. One more run after a minute tells the two apart")
 }
 
-var secondAsked = false
 if case .second(let kind, let challenge, _) = answer {
-    secondAsked = true
     guard kind == "totp" else { fail("the second step is \(kind), which this check cannot answer (it only has an authenticator); not the app's failure") }
-    guard let text = try? String(contentsOfFile: otpFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) else { fail("no authenticator file") }
+    guard let text = otpText, !text.isEmpty else { fail("no authenticator file") }
     var secretText = text
     if text.hasPrefix("otpauth://") {
         let items = URLComponents(string: text)?.queryItems ?? []
@@ -166,7 +179,7 @@ if case .second(let kind, let challenge, _) = answer {
     answer = SignIn.answer(status: s3, json: j3)
     step("   second answered \(s3): the app reads it as: \(say(answer))")
     if case .refused = answer {
-        fail("the second step was refused (the server's sentence is on the line above). It is the app's, unless the code was already used: a code is good once, so another run in the same 30 s spends it. One more run after a minute tells the two apart")
+        fail("the second step was refused (the server's sentence is on the line above). It is the app's, unless the code was already used (a code is good once, so another run in the same 30 s spends it), the filed authenticator is not the account's, or this Mac's clock is off. One more run after a minute tells the two apart")
     }
 } else if case .signedIn = answer {
     // Every run signs with a new device key, so no device is trusted, and the account has an authenticator (the script
@@ -174,6 +187,7 @@ if case .second(let kind, let challenge, _) = answer {
     fail("signed in without the authenticator being asked for, on an account that has one")
 }
 
+if case .refused(_, let proof) = answer, proof { fail("the server refused the device key's proof, which is the app's own signing (see the line above)") }
 guard case .signedIn(let session) = answer else { fail("the conversation did not end signed in: \(say(answer))") }
 guard !session.token.isEmpty else { fail("signed in with an empty token") }
 
@@ -206,8 +220,21 @@ let wrong = parts.joined(separator: ".")
 guard wrong != session.token, wrong.count == session.token.count else { fail("control: could not make a different token") }
 var bad = URLRequest(url: origin.appendingPathComponent(SignIn.mePath))
 bad.setValue("Bearer " + wrong, forHTTPHeaderField: "Authorization")
-guard let (_, r2) = try? await http.data(for: bad), let badGot = r2 as? HTTPURLResponse else { fail("no answer to the control") }
+let r2: URLResponse
+do { (_, r2) = try await http.data(for: bad) } catch { fail("no answer to the control: \(why(error))") }
+guard let badGot = r2 as? HTTPURLResponse else { fail("no answer to the control: not an http answer") }
 guard SignIn.allowRead(status: badGot.statusCode, json: nil) == .ended else { fail("control: a token one character off was answered \(badGot.statusCode), not the 401 the app reads as signed out") }
 step("   control: a token one character off is refused (\(badGot.statusCode))")
 
-print("PASS  signin-live: start, emailed code, verify, the second step and a working session (\(allowWords)), against \(origin.host ?? "?")")
+// The run's session is ended as the app's Sign out ends one, so runs do not pile up working sessions on the account;
+// the same token must then be refused, which is the control once more with the real token.
+step("6. signing out: the app's own sign-out request")
+do { _ = try await http.data(for: Account.forgetRequest(coordinator: origin, session: session.token)) } catch { fail("no answer to sign-out: \(why(error))") }
+let r3: URLResponse
+do { (_, r3) = try await http.data(for: me) } catch { fail("no answer after sign-out: \(why(error))") }
+guard let after = r3 as? HTTPURLResponse, SignIn.allowRead(status: after.statusCode, json: nil) == .ended else {
+    fail("after sign-out the session still answers (status \((r3 as? HTTPURLResponse)?.statusCode ?? 0)); the app's sign-out did not end it")
+}
+step("   the signed-out session is refused (\(after.statusCode))")
+
+print("PASS  signin-live: start, emailed code, verify, the second step, a working session and sign-out (\(allowWords)), against \(origin.host ?? "?")")
