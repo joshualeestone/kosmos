@@ -33270,7 +33270,7 @@ if (require.main === module) {
        an agent launched before it lands simply starts without a browser. */
     try { require('./engine/agentbrowser').kickInstall(); } catch { /* agents start without a browser */ }
     /* kosmos#9764: session rows for agents that no longer exist go on their own, at start and hourly, judged by the
-       agent's profile or default worker folder, and not removed: win32sessions.boardExists, which keeps every row it
+       agent's profile or its folder under the workers root: win32sessions.boardExists, which keeps every row it
        cannot judge. Never fatal. */
     const pruneSessions = () => {
       try {
@@ -33280,6 +33280,10 @@ if (require.main === module) {
       } catch { /* the next hour tries again */ }
     };
     setTimeout(pruneSessions, 60 * 1000).unref();
+    /* kosmos#9764 review 6: a sandboxed board names its folders beside its own anchor's shim at start, so the tasks it
+       registered before that file existed reach the sandbox at their next logon. The product has no own data folder,
+       so this does nothing for it. */
+    try { require('./engine/win32anchor').refreshSandboxRoots(); } catch { /* the next create writes it */ }
     setInterval(pruneSessions, 60 * 60 * 1000).unref();
   } else {
     /* #3633: the Mac half of the agents' own browser. On a Mac the install also

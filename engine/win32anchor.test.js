@@ -166,6 +166,39 @@ test('#9764 an anchor made for a board with its own data folder names that folde
   assert.equal(fs.existsSync(path.join(runtime, anchor.ROOTS_NAME)), false, 'a folder named data-root stayed');
 });
 
+test('#9764 review 5: the roots file is written BEFORE the shim, so a new shim never runs in a sandbox anchor without it', () => {
+  const dir = tmp();
+  const src = path.join(dir, 'src-node.exe');
+  fs.writeFileSync(src, 'stand-in', 'utf8');
+  const swap = require('./win32swap');
+  const real = swap.writeFileAtomic;
+  const order = [];
+  swap.writeFileAtomic = (at, body) => { order.push(path.basename(at)); return real(at, body); };
+  try {
+    const r = anchor.ensureAnchored({ platform: 'win32', home: 'C:\\Users\\jo', env: { AGENT_WORKFORCE_DATA: dir }, node: src, engineDir: 'C:\\K\\engine' });
+    assert.equal(r.ok, true, r.because || '');
+  } finally { swap.writeFileAtomic = real; }
+  assert.ok(order.includes(anchor.ROOTS_NAME) && order.includes(anchor.BOOT_NAME), 'sanity: both written: ' + order.join(','));
+  assert.ok(order.indexOf(anchor.ROOTS_NAME) < order.indexOf(anchor.BOOT_NAME), 'the shim was written before the roots file: ' + order.join(','));
+});
+
+test('#9764 review 6: a sandboxed board refreshes its own anchor\'s roots file at start; nothing for a fresh sandbox or the product', () => {
+  const dir = tmp();
+  const env = { AGENT_WORKFORCE_DATA: dir, AGENT_WORKFORCE_WORKERS: path.join(dir, 'w') };
+  const runtime = anchor.anchorDir('win32', 'C:\\Users\\jo', env);
+  const at = path.join(runtime, anchor.ROOTS_NAME);
+  // A fresh sandbox (no shim yet): nothing to refresh.
+  assert.equal(anchor.refreshSandboxRoots({ platform: 'win32', home: 'C:\\Users\\jo', env }), false);
+  assert.equal(fs.existsSync(at), false);
+  // A sandbox anchored before the roots file existed: the shim is there, the file is not.
+  fs.mkdirSync(runtime, { recursive: true });
+  fs.writeFileSync(path.join(runtime, anchor.BOOT_NAME), anchor.BOOT_JS);
+  assert.equal(anchor.refreshSandboxRoots({ platform: 'win32', home: 'C:\\Users\\jo', env }), true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(at, 'utf8')), { AGENT_WORKFORCE_DATA: dir, AGENT_WORKFORCE_WORKERS: path.join(dir, 'w') });
+  // The product (no own data folder): never writes.
+  assert.equal(anchor.refreshSandboxRoots({ platform: 'win32', home: 'C:\\Users\\jo', env: { LOCALAPPDATA: tmp() } }), false);
+});
+
 test('#570 IT NEVER COPIES THE INTERPRETER ONTO ITSELF', () => {
   /* ⚠️ The hazard that would destroy a running fleet. A supervisor started by the
      task runs the ANCHORED node, so `process.execPath` is the anchor's own
