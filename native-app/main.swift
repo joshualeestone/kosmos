@@ -2111,8 +2111,8 @@ struct MacNotice: Equatable {
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
     /* The words are the phone's (relay coordinator/src/push.rs notice_text and KIND_VERBS): "<Agent> <verb>", an empty
-       name reads "An agent". A kind the phone has no verb for is refused here rather than given its catch-all: the page
-       sends only `replied` today, and a new kind should be added to both lists on purpose. */
+       name reads "An agent". A kind outside this list is refused here rather than given the phone's catch-all. The page
+       sends only `replied` today; the other three are the phone's words, kept for slice 2 (rooms, needs-you, ready). */
     static let macNoticeVerbs: [String: String] = ["replied": "replied", "needs_you": "needs you", "posted": "posted",
                                                    "ready": "has work ready for you"]
     static func macNoticeSessionOK(_ s: String) -> Bool {
@@ -2218,10 +2218,17 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         guard let session, Self.macNoticeSessionOK(session),
               let data = try? JSONSerialization.data(withJSONObject: [session]),
               let arr = String(data: data, encoding: .utf8) else { return }
-        guard let origin, pageOrigin(of: webView?.url) == origin else {
+        guard let origin else { return }
+        guard pageOrigin(of: webView?.url) == origin, webView?.isLoading != true else {
+            if webView == nil || webView?.url == nil || webView?.isLoading == true {
+                // A click that launched Kosmos, or one during a load: opened by didFinish if that page is the one that asked.
+                pendingNoticeOpen = (session, origin, ProcessInfo.processInfo.systemUptime)
+                return
+            }
             logLine("#9827: a notice was clicked, but the window now shows another page; brought to the front only")
             return
         }
+        pendingNoticeOpen = nil
         webView?.evaluateJavaScript("typeof kosmosOpenFromNotice === 'function' && kosmosOpenFromNotice(\(arr)[0])", completionHandler: nil)
     }
 }
@@ -2637,6 +2644,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var tlsPinDismissedAt: TimeInterval = -1000   // kosmos#7193: when the person last dismissed one (any computer)
     private var tlsPinHeldSaid = false   // kosmos#7193 review 4: the held-back line is written once per alert on screen
     var webView: WKWebView!
+    /// kosmos#9827: a notice clicked while the page was still loading (a click that relaunched Kosmos), for didFinish.
+    var pendingNoticeOpen: (session: String, origin: String, at: TimeInterval)?
     /// #4409: the mic's bridge, so closing or minimising the window can turn the mic off.
     var voice: VoiceBridge?
     private var isActuallyQuitting = false
@@ -6628,6 +6637,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         recoverOnReloadFailure = false
         reloadNavigation = nil
         boardLoadNavigation = nil
+        // kosmos#9827: a notice clicked while this page loaded opens its conversation now, if this is the page that asked.
+        if let p = pendingNoticeOpen {
+            pendingNoticeOpen = nil
+            if ProcessInfo.processInfo.systemUptime - p.at < 60 { openFromNotice(session: p.session, origin: p.origin) }
+        }
         webView.evaluateJavaScript("document.title") { result, _ in
             logLine("PAGE LOADED, document.title=\(result ?? "<nil>")")
         }

@@ -20,9 +20,9 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
   a load only records (no notice for what was already unread). The page posts kosmosNotify {session, agent} to the
   app. Rejected: the app polling /api/status itself (a connect computer has no board of its own; #4356); a board-side
   event (needs a server change and a new route for the same fact the page already has).
-- SUPPRESS: the page sends nothing for the agent whose conversation is open (CURRENT) WHILE the page is visible and
-  focused; the app posts nothing while it is active and its window is key, for that agent only (the page says
-  which). Both, because each side knows one half.
+- SUPPRESS: the page sends every rise with `open`, true when that conversation is on screen (agent page showing,
+  URL_TAB 'detail', Talk section laid out); the app posts nothing when it is the active app and the page said open.
+  Each side knows one half: the page what is on screen, the app whether Kosmos is in front.
 - Rooms and needs-you: NOT in this slice. The poll carries no per-room unread naming the person; that is a second
   slice (it needs a field). Card point 2's "project room" is that slice.
 - Words: none. The poll does not carry them, and the phone's rule is "never the words"; matching it keeps one rule.
@@ -37,6 +37,13 @@ Josh, 12-03 15:18: the ding on his Mac is the PHONE's push mirrored by macOS, so
   pop does, so its very first message is not a notice. Accepted for this slice.
 - Turning the switch off stops notices at once; the hidden window's full-pace polling stops at the next start (said in
   the Settings row).
+
+- A click that relaunches Kosmos is held: the app until the page finishes loading, the page until its first poll lists
+  the agent; each gives up after a minute.
+- Known limit, accepted: in connect mode two computers on one Kosmos+ origin look the same to the click check, so a
+  click with the window now showing the other computer opens that computer's agent of the same name, if it has one.
+  The notice identifier (kosmos-message-<session>) is likewise per name. Carrying the computer needs the computer's
+  id in the page's message; slice 2.
 
 ## Must be measured on an installed app before the card closes
 - A notice arrives with Kosmos behind other apps, minimised, and closed (window hidden), and its click opens the

@@ -82,8 +82,16 @@ test('#9827: the Guide is left out, as in the Messages tally; an agent seen for 
 
 /* macNoticeTell with a stand-in for the app's handler: what the page actually sends. */
 /* A stand-in document whose Talk section is laid out (rects) or not, and a tab. */
-const docWith = (laidOut) => ({ getElementById: (id) => (id === 'd-sec-talk' ? { hidden: false, getClientRects: () => (laidOut ? [{}] : []) } : null) });
-function tellWith(current, seen, agents, { tab = 'agents', laidOut = true } = {}) {
+const docWith = (laidOut) => ({ getElementById: (id) => (id === 'd-sec-talk' ? { hidden: false, getClientRects: () => (laidOut ? [{}] : []) }
+  : id === 'panel-detail' ? { hidden: false } : null) });
+/* The tab openDetail itself writes, read from the page, so the fixture cannot agree with a wrong guess in the code. */
+const OPEN_TAB = (() => {
+  const body = page.liftAll(SCRIPT, ['openDetail']);
+  const m = body.match(/URL_TAB = '([a-z]+)';/);
+  assert.ok(m, 'openDetail no longer sets URL_TAB to a literal');
+  return m[1];
+})();
+function tellWith(current, seen, agents, { tab = OPEN_TAB, laidOut = true } = {}) {
   const sent = [];
   const window = { webkit: { messageHandlers: { kosmosNotify: { postMessage: (m) => sent.push(m) } } } };
   const src = page.liftAll(SCRIPT, ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen']);
@@ -106,16 +114,18 @@ test('#9827: the page tells the app the phone\'s kind, who, and whether that con
 test('#9827: outside the Mac app the page sends nothing and keeps no record', () => {
   const src = page.liftAll(SCRIPT, ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen']);
   const state = { seen: null };
-  new Function('window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', src + '\nreturn macNoticeTell;')({}, null, state, 'agents', docWith(true))(cards(1, 1));
+  new Function('window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', src + '\nreturn macNoticeTell;')({}, null, state, OPEN_TAB, docWith(true))(cards(1, 1));
   assert.equal(state.seen, null);
 });
 
 test('#9827: open means the conversation is ON SCREEN, not merely the last agent opened', () => {
   const seen = () => rises(null, cards(0, 0)).next;
   const openOf = (opts) => tellWith(bo, seen(), cards(0, 1), opts).sent.map((m) => m.open);
-  assert.deepEqual(openOf({ tab: 'agents', laidOut: true }), [true], 'on the agents tab with the Talk section laid out');
+  assert.equal(OPEN_TAB, 'detail');
+  assert.deepEqual(openOf({ tab: OPEN_TAB, laidOut: true }), [true], 'on the agent page openDetail shows, Talk laid out');
+  assert.deepEqual(openOf({ tab: 'agents', laidOut: true }), [false], 'back on the agents list, CURRENT still set: not on screen');
   assert.deepEqual(openOf({ tab: 'projects', laidOut: true }), [false], 'on another tab, CURRENT still set: not on screen');
-  assert.deepEqual(openOf({ tab: 'agents', laidOut: false }), [false], 'the Talk section not laid out: not on screen');
+  assert.deepEqual(openOf({ tab: OPEN_TAB, laidOut: false }), [false], 'the Talk section not laid out: not on screen');
   assert.deepEqual(tellWith(mara, seen(), cards(0, 1)).sent.map((m) => m.open), [false], 'another agent open: not this one');
 });
 
@@ -149,8 +159,8 @@ test('#9827: the poll tells the app BEFORE paintTalk zeroes the open conversatio
 
 test('#9827: a click opens only an agent the board knows', () => {
   const opened = [];
-  const fn = new Function('LAST', 'openDetail', page.lift(SCRIPT, 'kosmosOpenFromNotice') + '\nreturn kosmosOpenFromNotice;');
-  const open = fn(cards(0, 0), (s) => opened.push(s));
+  const fn = new Function('LAST', 'openDetail', 'MAC_NOTICE', page.lift(SCRIPT, 'kosmosOpenFromNotice') + '\nreturn kosmosOpenFromNotice;');
+  const open = fn(cards(0, 0), (s) => opened.push(s), { pendingOpen: null });
   assert.equal(open(mara.sessionName), true);
   assert.equal(open('nobody-here'), false);
   assert.equal(open(''), false);
@@ -183,7 +193,7 @@ test('#9827: permission is asked with .badge, at the first notice, and the click
   assert.match(SWIFT, /extension AppDelegate: UNUserNotificationCenterDelegate/);
   assert.match(SWIFT, /kosmosOpenFromNotice\(/, 'the click calls the page\'s own opener');
   // The click opens a conversation only on the page that asked for the notice.
-  assert.match(SWIFT, /guard let origin, pageOrigin\(of: webView\?\.url\) == origin else/);
+  assert.match(SWIFT, /guard pageOrigin\(of: webView\?\.url\) == origin, webView\?\.isLoading != true else/);
 });
 
 test('#9827: the bundle build runs the notice selftest and needs its verdict line', () => {
@@ -196,4 +206,41 @@ test('#9827: while notices are on, a hidden window keeps polling (WebKit would s
   const make = SWIFT.slice(SWIFT.indexOf('static func makeWebView('), SWIFT.indexOf('let web = WKWebView(frame: frame, configuration: config)'));
   assert.match(make, /if #available\(macOS 14\.0, \*\), delegate\.macNoticesOn \{ config\.preferences\.inactiveSchedulingPolicy = \.none \}/,
     'without it the page that sees a message stops polling exactly when the window is behind other apps');
+});
+
+test('#9827: a click that relaunched Kosmos waits for the first poll to list the agent, for a minute', () => {
+  const src = page.liftAll(SCRIPT, ['kosmosOpenFromNotice', 'macNoticeOpenPending']);
+  let now = 1000;
+  const opened = [];
+  const LAST = [];
+  const state = { seen: null, pendingOpen: null };
+  const fns = new Function('LAST', 'MAC_NOTICE', 'openDetail', 'Date', src + '\nreturn { kosmosOpenFromNotice, macNoticeOpenPending };')(
+    LAST, state, (s) => opened.push(s), { now: () => now });
+  assert.equal(fns.kosmosOpenFromNotice(bo.sessionName), false, 'no agents listed yet');
+  assert.deepEqual(opened, []);
+  fns.macNoticeOpenPending();
+  assert.deepEqual(opened, [], 'still not listed: still held');
+  LAST.push(bo);
+  fns.macNoticeOpenPending();
+  assert.deepEqual(opened, [bo.sessionName], 'the poll that lists it opens it');
+  assert.equal(state.pendingOpen, null);
+  fns.macNoticeOpenPending();
+  assert.deepEqual(opened, [bo.sessionName], 'opened once');
+  // CONTROL: past a minute the held click is dropped, never opened late.
+  LAST.length = 0;
+  fns.kosmosOpenFromNotice(mara.sessionName);
+  now += 60001;
+  LAST.push(mara);
+  fns.macNoticeOpenPending();
+  assert.deepEqual(opened, [bo.sessionName]);
+  assert.equal(state.pendingOpen, null);
+});
+
+test('#9827: the app holds a click made while the page loads and opens it when the page finishes', () => {
+  const open = SWIFT.slice(SWIFT.indexOf('func openFromNotice('), SWIFT.indexOf('final class ModeMessageProxy'));
+  assert.match(open, /pendingNoticeOpen = \(session, origin, ProcessInfo\.processInfo\.systemUptime\)/);
+  const at = SWIFT.indexOf('func webView(_ webView: WKWebView, didFinish navigation');
+  assert.match(SWIFT.slice(at, at + 1500), /if let p = pendingNoticeOpen \{\s*pendingNoticeOpen = nil\s*if ProcessInfo\.processInfo\.systemUptime - p\.at < 60 \{ openFromNotice\(session: p\.session, origin: p\.origin\) \}/);
+  const t = SCRIPT.indexOf('try { macNoticeTell(data.agents); }');
+  assert.match(SCRIPT.slice(t, t + 300), /if \(MAC_NOTICE\.pendingOpen\) setTimeout\(\(\) => \{ try \{ macNoticeOpenPending\(\); \} catch \{\} \}, 0\);/);
 });
