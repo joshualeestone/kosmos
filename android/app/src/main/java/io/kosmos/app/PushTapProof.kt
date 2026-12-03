@@ -12,14 +12,17 @@ object PushTapProof {
     private const val PREFS = "kosmos_push"
     private const val KEY = "tap_proof"
 
-    /** This install's proof, made on first use. */
+    @Volatile private var cached: String? = null
+
+    /** This install's proof, made on first use and then kept in memory. */
     @Synchronized
     fun get(context: Context): String {
+        cached?.let { return it }
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs.getString(KEY, null)?.let { if (HandoffNonce.matches(it, it)) return it }
-        val fresh = HandoffNonce.fresh()
-        prefs.edit().putString(KEY, fresh).commit()
-        return fresh
+        val kept = prefs.getString(KEY, null)?.takeIf { HandoffNonce.matches(it, it) }
+        val proof = kept ?: HandoffNonce.fresh().also { prefs.edit().putString(KEY, it).apply() }
+        cached = proof
+        return proof
     }
 
     /** Whether [given] is this install's proof; constant time. */
