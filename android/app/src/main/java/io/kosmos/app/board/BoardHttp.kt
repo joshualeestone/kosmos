@@ -89,6 +89,11 @@ class UrlBoardNet : BoardNet {
             // A 401 (or a redirect) to a streamed POST is thrown, not returned: it is still the server's answer (a
             // sign-out on a handoff), never "no answer".
             BoardReply(e.responseCode(), null)
+        } catch (e: java.io.IOException) {
+            // A 401 with no WWW-Authenticate is thrown on some Android versions ("No authentication challenges
+            // found"): still a 401 (a sign-out on Kosmos+, an older gate's refusal), never "no answer".
+            if (e.message?.contains("authentication challenge", ignoreCase = true) == true) BoardReply(401, null)
+            else BoardReply(0, null)
         } catch (_: Exception) {
             BoardReply(0, null)
         }
