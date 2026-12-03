@@ -7,7 +7,8 @@ diagnostics stay in the live app for him to watch.
 
 ## What finished looks like
 On a phone that never set the switch the closed-chat note never appears. With the switch on, the closed-chat note appears when a chat
-closes by itself, as a small card under the word "Diagnostic". The value survives quitting and an app update.
+closes by itself, as a small card under the word "Diagnostic". The value survives quitting (tested by a restart) and an app update (not tested:
+it rests on the value living in the phone's defaults, which an update keeps).
 
 ## What is behind the switch
 The closed-chat note on the Agents tab. The chat's "Send what happened" banner is not behind it (the named exception
@@ -16,6 +17,8 @@ below).
 ## Decisions
 - The switch decides only what is SHOWN. The device log line and what "Send what happened" sends are unchanged.
 - Stored in the phone's defaults under its own key (`kosmos.showDiagnostics`); no account or computer change removes it.
+- The switch is enforced in one place, `noteClosed`: off means no note is kept at all (review 7; the drawing has no
+  second condition, so the UI tests exercise that guard).
 - Off means the note is never made visible. Turned on later, earlier events do not appear; turned off, a showing note goes.
 - The section sits after the board's own settings and before About and Delete account (Delete account stays last).
 - Rejected: a hidden gesture or a Debug-only switch (Josh wants it in the live app); a note that shows once and offers to
@@ -35,7 +38,7 @@ that banner is noise to him too, or a build where it shows without a real blank.
 - Logic: the default constant both views start from; the switch's key is none of those an account or computer change removes.
 - UI, three: off shows no note (and the sample close really was reported); on shows it under its word, and Dismiss
   removes it; a phone that never set the switch shows none, reads off in Settings, shows a note once turned on there,
-  and none once turned off again. None has run yet: they need a simulator.
+  keeps that when the app starts again, and none once turned off again. None has run yet: they need a simulator.
 
 ## Files
 - `ios/Kosmos/BoardLogic.swift`: the key, the default, the words.

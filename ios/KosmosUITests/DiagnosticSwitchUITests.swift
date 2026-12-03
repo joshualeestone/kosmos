@@ -62,7 +62,8 @@ final class DiagnosticSwitchUITests: XCTestCase {
     }
 
     // Review 5: a phone that never set the switch (no launch argument, the stored value forgotten at launch) shows no note
-    // and its switch reads off; turned on in Settings, the next close shows; turned off again, the next one does not.
+    // and its switch reads off; turned on in Settings, the next close shows, and still does after the app starts again;
+    // turned off again, the next one does not.
     // KOSMOS_SAMPLE_CLOSED_NOTE=each reports a close every time the Agents tab appears. Leaves the switch off.
     func testNeverSetIsOffAndTheSettingsSwitchTurnsNotesOnAndOff() {
         let app = XCUIApplication()
@@ -75,8 +76,15 @@ final class DiagnosticSwitchUITests: XCTestCase {
         turn(sw, on: true)
         backToAgents(app)
         XCTAssertTrue(note(app).waitForExistence(timeout: 10), "no diagnostic note after the switch was turned on in Settings")
+        // Review 7: kept through quitting. The app starts again WITHOUT forgetting the stored value and with no launch
+        // argument, and the next close still shows.
+        app.terminate()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_CLOSED_NOTE": "each"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Cleo"].waitForExistence(timeout: 20), "the agents list did not show after starting again")
+        XCTAssertTrue(note(app).waitForExistence(timeout: 10), "the switch was not kept when the app started again: no note")
         sw = settingsSwitch(app)
-        XCTAssertEqual(sw.value as? String, "1", "the switch did not keep its value")
+        XCTAssertEqual(sw.value as? String, "1", "the switch does not read on after the app started again")
         turn(sw, on: false)
         backToAgents(app)
         assertNoNote(app, "after the switch was turned off again")

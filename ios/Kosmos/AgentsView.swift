@@ -107,8 +107,10 @@ struct AgentsView: View {
     // The list, with its bar. ListAndOpen (kosmos#9002) shows the open chat over it or beside it.
     private var listPage: some View {
         content
-            .safeAreaInset(edge: .bottom) { if showDiagnostics, let closedNote { closedLine(closedNote) } }
-            // Turned off while this tab is alive (iPad's panes): a showing note goes for good, not only from view.
+            // kosmos#9833 review 7: the switch is enforced in ONE place, noteClosed, which keeps no note while it is off.
+            .safeAreaInset(edge: .bottom) { if let closedNote { closedLine(closedNote) } }
+            // Turned off while a note shows (not reachable in today's tab layout, where leaving this tab clears the note; a
+            // defence for a second window or a later layout): the note goes.
             .onChange(of: showDiagnostics) { if !$0 { closedNote = nil } }
             .overlay(alignment: .topLeading) {
                 if sampleClosedFired {   // set by the Debug sample hook only
