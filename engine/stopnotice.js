@@ -56,12 +56,12 @@ const RETRY_DELAYS_MS = [0, 60 * 1000, 2 * 60 * 1000, 5 * 60 * 1000];
 const CAUSE_WORDS = { restart: 'restart', model: 'model change', provider: 'provider change', account: 'account change', instructions: 'instructions change' };
 
 /* A tracker over successive readings. `observe(reading, now, pids, written, bootMs)` takes a Map (name -> true | false | null) and,
-   optionally, a Map name -> supervisor pid for the names read up. It returns { stopped: [{ name, upAt, pidSince }],
+   optionally, a Map name -> supervisor pid for the names read up. It returns { stopped: [{ name, upAt, pidSince, found, ... }],
    missing, undecided }: the names that stopped at this reading (upAt: when last seen up; pidSince: when the supervisor last
    seen up was first seen, null when no pid was known), and the names started again (`expect`) that have not come back
    by their deadline. A reading that is not a Map is skipped entirely (a failed read must never count toward a stop). */
 function tracker() {
-  const seen = new Map();      // name -> { downs, upAt, pid, pidSince }
+  const seen = new Map();      // name -> { downs, upAt, pid, pidSince, downAt, firstAt, tries, rechecks, notBefore, found }
   const expected = new Map();  // name -> { deadline (ms), nulls }
   /* name -> the last reading that DECIDED it was not up (dead or gone). An up after one is an arrival we saw, and that
      reading is the earliest it can have arrived (round 7: never the reading that first saw it, up to a tick later). */
@@ -144,6 +144,7 @@ function tracker() {
   }
   return {
     observe,
+    looked: () => looked,   // whether a reading has been taken (the record write times are wanted only before it)
     /* `now` is when the start returned; `firstAt` the stop's own time, kept if it has to be judged again. */
     expect: (name, now, firstAt) => { expected.set(name, { deadline: now + COMEBACK_MS, nulls: 0, startedAt: now, firstAt: Number.isFinite(firstAt) ? firstAt : now }); },
     /* A look that failed (the folder unreadable): returns how many in a row; a good look resets it. */
@@ -259,7 +260,7 @@ async function tick(deps, t, b) {
   const done = [];
   let reading;
   const pids = new Map();
-  const written = new Map();   // kosmos#9737 item 8: name -> when its record was written (ms)
+  const written = t.looked() ? null : new Map();   // kosmos#9737 item 8: when each record was written, read at the first reading only
   try { reading = await d.read(pids, written); } catch (e) {
     /* Said once when looks keep failing, never every tick; a good look resets it. */
     if (t.lookFailed() === UNDECIDED_READINGS) {
@@ -341,9 +342,10 @@ async function tick(deps, t, b) {
           + (RECHECKS + 1) + ' looks with a Kosmos change on file each time; not started; ' + toldWords(told)));
         done.push({ name, act: 'changes-gave-up' });
         continue;
-      } else if (!stop.found) {
+      } else if (!stop.found || stop.rechecks > 0) {
         /* One found down at the board's start whose task is off or gone was stopped on purpose (under Fast Startup a pause
-           made before the last shutdown reads as written this boot): nothing to say, it is not an incident. */
+           made before the last shutdown reads as written this boot): nothing to say, it is not an incident. Unless a line
+           already said we would look again (a change was on file): then the answer is said too. */
         await safe(d.log, line(''));
       }
       done.push({ name, act: 'deliberate' });

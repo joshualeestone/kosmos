@@ -21,7 +21,7 @@ function board(readings, opts) {
   let i = 0; let clock = T0;
   const deps = {
     read: async (pids, written) => {
-      if (o.written) for (const [n, at] of Object.entries(o.written)) written.set(n, at);
+      if (o.written && written instanceof Map) for (const [n, at] of Object.entries(o.written)) written.set(n, at);
       const r = readings[Math.min(i, readings.length - 1)]; i += 1;
       return r;
     },
@@ -91,6 +91,29 @@ test('#9737 item 8: a found-down agent that a Kosmos change explains is not star
   assert.deepStrictEqual(out.map((x) => x.act), ['deliberate']);
   assert.deepStrictEqual(f.calls.start, []);
   assert.match(f.calls.log[0], /^agent-stopped: a was found down when the board started \(.*\) because a Kosmos restart was in progress; will look again when it is over$/);
+});
+
+test('#9737 review 4: one found down during a change, whose task stays off, says the answer to its second look', async () => {
+  const boot = T0 - 60 * 60 * 1000;
+  let ch = true;
+  const f = board([m({ a: false })], { bootMs: boot, written: { a: boot + 1000 }, task: () => OFF,
+    disruption: () => (ch ? { cause: 'restart', startedAt: new Date(T0 - 1000).toISOString(), ageMs: 1000 } : null) });
+  await f.run(GRACE_READINGS + 3);
+  assert.match(f.calls.log[0], /will look again when it is over$/);
+  ch = false;
+  const out = await f.run(20);
+  assert.deepStrictEqual(out.map((x) => x.act), ['deliberate']);
+  assert.match(f.calls.log[1], /^agent-stopped: a was found down when the board started \(.*\) because its task is switched off \(it was stopped or paused\); nothing to do$/);
+  assert.strictEqual(f.calls.log.length, 2);
+});
+
+test('#9737 review 4: the record write times are asked for at the first reading only', async () => {
+  const asked = [];
+  const t = sn.tracker(); const b = sn.budget();
+  const deps = { read: async (pids, written) => { asked.push(written instanceof Map); return m({}); }, disruption: async () => null,
+    task: async () => ON, start: async () => ({ ok: true }), log: () => {}, notify: () => true, now: () => T0 };
+  for (let k = 0; k < 3; k += 1) await sn.tick(deps, t, b);
+  assert.deepStrictEqual(asked, [true, false, false]);
 });
 
 test('#9737 item 9: a task switched off during a change says so, keeps the second look, and then has nothing to do', async () => {
