@@ -164,3 +164,13 @@ test('#9745 makeCounter: one count at a time, joined only by notices it covers; 
   builds[before].resolve({ waiting: 7 });
   assert.deepEqual(await waiter, { waiting: 7 });
 });
+
+test('#9745 the notice count asks for a capture begun after it, and /api/status does not', () => {
+  // A pin, not a behaviour test: the fake tmux seam returns before any real capture is shared, so no route test can
+  // see which capture a count joined. Each half fails if its `after` is dropped.
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /async function buildStatusBody\(\{ after = false \} = \{\}\) \{/);
+  assert.match(src, /const snap = await snapshotUnheld\(\{ after \}\);/);
+  assert.match(src, /noticeCounter\.count\([^\n]*buildStatusBody\(\{ after: true \}\)\)/);
+  assert.match(src, /body = \(await buildStatusBody\(\)\)\.body;/, 'the status route keeps the shared capture');
+});

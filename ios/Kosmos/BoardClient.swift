@@ -2643,7 +2643,7 @@ final class BoardClient: ObservableObject {
             agents = sorting ? Board.agentOrder(rows, sort: agentSort, projects: sortProjects, stars: known) : Board.keepingOrder(agents, with: rows, stars: known, sort: agentSort, projects: sortProjects)
             dropPicturesNotListed()   // kosmos#7677 review 1
             waitingCount = Board.waitingCount(data)   // kosmos#7030: the Today tab's badge, the Dock's number
-            showIconBadge(waitingCount)   // kosmos#9745: the same number on the app icon
+            if let n = Board.iconBadge(fromStatus: data) { showIconBadge(n) }   // kosmos#9745: the same number on the app icon
             tasksTab = AppTabs.tasksTab(fromStatus: data)   // kosmos#7032: Tasks earned, with no board page loaded
             projectsUnread = AppTabs.projectsUnread(fromStatus: data)     // kosmos#7032: the Projects tab's badge
             swarmsOn = Board.swarmsOn(fromStatus: data)   // kosmos#7488: New Agent's Swarm choice

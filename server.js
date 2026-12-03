@@ -9167,8 +9167,9 @@ const server = http.createServer(async (req, res) => {
      function, so GET /api/phone/notice can work the number out fresh when the phone asks (a second after the event
      that sent the push) rather than repeat a reading taken before it. Nothing in it reads the request. Declared here,
      at the handler's own level, so the route below and the notice route both reach it; its body keeps the indent it
-     had inside the route so the move changes two lines of it (`body =` became `const body =`, and `after` reaches the
-     capture: the notice route asks for one begun after it was asked, never a capture already running from before the event). Throws as the route's build did; the route still catches. */
+     had inside the route so the move changes two of its lines (`body =` became `const body =`, and `after` reaches the
+     capture: the notice route asks for one begun after it was asked, never a capture already running from before the event)
+     and adds the closing return. Throws as the route's build did; the route still catches. */
   async function buildStatusBody({ after = false } = {}) {
       const snap = await snapshotUnheld({ after });   // #7693: this route's captures do not hold the board; kosmos#9745: `after`, a capture begun after this call
       // Attach what each agent says it is holding. Read here rather than in the
