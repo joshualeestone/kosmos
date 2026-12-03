@@ -53,7 +53,8 @@ function protectedDirs(home, platform) {
   if (platform !== 'darwin') return [];
   // The same places through the data volume (/System/Volumes/Data/Users/...), which reaches them by real folders, not
   // links, so following links never brings a path there round to the home spelling (kosmos#9761 review 7).
-  return ['Desktop', 'Documents', 'Downloads', 'Library'].map((n) => path.join(home, n).toLowerCase() + '/')
+  // path.posix: this list exists only for a Mac, so it is a Mac path on any host (a Windows test host joined it with \).
+  return ['Desktop', 'Documents', 'Downloads', 'Library'].map((n) => path.posix.join(home, n).toLowerCase() + '/')
     .flatMap((h) => [h, '/system/volumes/data' + h])
     .concat(['/volumes/']);
 }
