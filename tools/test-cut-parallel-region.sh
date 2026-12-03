@@ -151,7 +151,7 @@ run "serial: page COULD-NOT-RUN (127) -> ABORTS"                    "YARN_EXIT=0
 run "serial: RED page names every check in its FAILED-LIST"         "YARN_EXIT=0 PAGE_EXIT=1 PAGE_LIST=chk-a|chk-b|chk-c" 1 "3 failed, from the runner's FAILED-LIST"
 run "serial: RED page names a check that printed no FAIL line"      "YARN_EXIT=0 PAGE_EXIT=1 PAGE_LIST=chk-a|chk-b|chk-c" 1 "  FAILED  chk-c"
 run "serial: RED page with no FAILED-LIST says it cannot read it"   "YARN_EXIT=0 PAGE_EXIT=1"             1 "WHICH checks failed cannot be read"
-run "serial: RED suite names its failing files"                     "YARN_EXIT=1 RERUN_RC=1"              1 "  FAILED  stub-red.test.js"
+run "serial: RED suite names its failing files"                     "YARN_EXIT=1 RERUN_RC=1"              1 "  failing in the first pass  stub-red.test.js"
 run "serial: page REFUSED to start: its 🛑 line reaches the cut log" "YARN_EXIT=0 PAGE_EXIT=2 PAGE_REFUSE=1" 1 "🛑 stub refusal: no Playwright"
 run "serial: page REFUSED to start: no guessed cause, the reader's"  "YARN_EXIT=0 PAGE_EXIT=2 PAGE_REFUSE=1" 1 "printed no summary (it refused to start or was cut short"
 run "serial: RED suite with no failing node file says where to look" "YARN_EXIT=1 RERUN_RC=1 REPORT_ZERO=1" 1 "no node test file failed: the red is in a later stage of the suite or a leak guard (leak guards: red stub-leak-guard)"
