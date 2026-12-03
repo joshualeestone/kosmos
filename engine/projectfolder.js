@@ -107,7 +107,7 @@ function configFile(gd, refuse) {
     if (common) {
       const at = path.resolve(gd, common);
       // The file opened is asked about too: the main repository's config can itself be a link into Documents.
-      return refuse(at) || refuse(path.join(at, 'config')) || leadsOffMachine(path.join(at, 'config')) ? null : path.join(at, 'config');
+      return !okTo(refuse, at) || !okTo(refuse, path.join(at, 'config')) ? null : path.join(at, 'config');   // okTo: another computer first (#9771 review 4)
     }
   } catch { /* none */ }
   return own;
@@ -220,7 +220,7 @@ function detect(dir, opts) {
 /* One line for a person or an agent: "git (origin github.com/a/b), npm, has its own agent setup (CLAUDE.md)". */
 function describe(d) {
   const parts = [];
-  if (d && d.git) parts.push(d.git.remote ? `git, remote ${d.git.remote}` : d.git.notRead ? 'git, remote not read' : 'git, no remote');
+  if (d && d.git) parts.push(d.git.remote ? `git, remote ${d.git.remote}` : d.git.offMachine ? 'git, on another computer' : d.git.notRead ? 'git, remote not read' : 'git, no remote');
   if (d && d.packageManagers && d.packageManagers.length) parts.push(d.packageManagers.join(', '));
   if (d && d.agentSetup && d.agentSetup.length) parts.push(`its own agent setup (${d.agentSetup.join(', ')})`);
   return parts.length ? parts.join('; ') : 'no git, package manager or agent setup found';

@@ -8,7 +8,7 @@ Stacked on projcreate-9761 (kosmos#9761 piece 6); rebases onto main once #9761 m
 2. Only the shown candidates are fully read (lockfiles, agent files); the ranking uses the remote gitOf already read.
 3. Line and paragraph separators (U+2028, U+2029) are treated like control characters in the find text and the note.
 4. Claude history is not read through a projects folder linked to another computer, and a relative cwd is not
-   resolved against the board's folder (now tested). The off-machine check runs before the Mac privacy check, which
+   resolved against the board's folder (the base's isAbsolute guard, now tested). The off-machine check runs before the Mac privacy check, which
    walks a link's target with lstat, and per history folder too (review 1).
 5. The Mac CLI answers a name of only tabs or blanks with usage (exit 2), as Windows does.
 
@@ -36,3 +36,8 @@ not the shell any supported agent uses here.
   host, not code run, /net automount is off by default on macOS, and this branch lands right after the base. Both
   mutants red. [NIT] the leak check missed git --> covered. [NIT] the Linux /net test leans on its spy --> kept, the
   darwin tests are the real guard.
+- Round 4 (blind, sonnet): [WARNING] configFile's commondir return still asked refuse before the off-machine check for
+  the main repository's config --> FIXED with okTo on both paths; a darwin test with the real leadsProtected (now
+  exported) goes red on the old line. [NIT] the create path said 'remote not read' for a git folder on another
+  computer --> describe says 'git, on another computer'. [CONVENTION] the relative-cwd guard is the base's, only the
+  test is new --> plan reworded.
