@@ -3734,17 +3734,14 @@ cmd_post() {
     _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] <project-id> <what you want to tell the room>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
-  # kosmos#9734: one word and no message, with a pipe or a file on stdin: the message was most likely piped in without
-  # --stdin, which printed only the usage line and read as a failed post. Only a real pipe or file counts: a script,
-  # launchd or an agent's shell has a stdin that is not a terminal and pipes nothing, and keeps the usage line. The
-  # sentence stays true either way (a pipe here may be a socket: node and some launchers hand one over), and names no word of the caller's (a forgotten project id would put their message,
-  # > and all, into a command to copy).
-  if [ -n "$project" ] && [ -z "$text" ] && [ -z "$_pfile" ] && { [ -p /dev/stdin ] || [ -S /dev/stdin ] || [ -f /dev/stdin ]; }; then
-    say "Nothing was posted: no message came after the project id. A message piped in is read only with --stdin: kosmos post --stdin <project-id> < message.md"
-    exit 2
-  fi
   if [ -z "$project" ] || { [ -z "$text" ] && [ -z "$_pfile" ]; }; then
+    # kosmos#9734: say first that nothing was posted, and after the usage line that a piped message needs --stdin.
+    # No probe of stdin: an agent's shell hands over an open, empty socket that cannot be told from a pipe without
+    # reading it (review 2), so both lines are written to be true whether anything was piped or not, and name no word
+    # of the caller's.
+    say "Nothing was posted: kosmos post needs a project id, then the message."
     say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
+    say "A message piped in is read only with --stdin: kosmos post --stdin <project-id> < message.md"
     exit 2
   fi
   # With --stdin the pipe is read BEFORE this check on purpose: a live pipe (gh ... | kosmos post
@@ -7399,7 +7396,7 @@ cmd_task() {
       fi
       # kosmos#9734: any other word after the project was ignored without a word and EVERY task listed, which reads as the
       # filtered answer asked for (`--held` printed the whole list). Refuse it, naming the filters there are.
-      if [ "${1:-}" != "--all" ] && [ "$#" -ge 2 ]; then
+      if [ "$#" -ge 2 ] && case "${1:-}" in -*) false ;; *) true ;; esac; then   # a flag first (--all, or a project left out) is not this check's
         case "${2}" in
           --state|--stale|--open|--blocked|--built) ;;
           --held|held|--on-hold|on-hold|--hold|hold) say "There is no ${2} filter; nothing was listed. On-hold tasks: kosmos task list ${1} --state held"; exit 2 ;;
