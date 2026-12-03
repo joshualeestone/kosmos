@@ -154,7 +154,7 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
     # The link's target must be absolute (the link lives elsewhere). CDPATH cleared: with it set, cd may pick another
     # folder and print it into the target.
     keyabs="$(CDPATH='' cd -P -- "$(dirname -- "$ASC_KEY_PATH")" >/dev/null && pwd -P)/$(basename -- "$ASC_KEY_PATH")"
-    trap 'rm -rf "${keydir:-}"' EXIT   # this script's only EXIT trap: extend it, never replace it. Set first, so no gap.
+    trap 'rm -rf "${keydir:-}"' EXIT   # this script's only EXIT trap: extend it, never replace it. Set before mktemp.
     keydir=$(mktemp -d "${TMPDIR:-/tmp}/kosmos-asckey.XXXXXX")
     ln -s "$keyabs" "$keydir/AuthKey_$ASC_KEY_ID.p8"
     ASC_KEY_PATH="$keydir/AuthKey_$ASC_KEY_ID.p8"
