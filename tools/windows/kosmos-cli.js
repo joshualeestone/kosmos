@@ -973,6 +973,15 @@ async function verbReply(ctx, args) {
   return 1;
 }
 
+/* kosmos#9734, as install/kosmos: say that nothing was posted, the usage line, then how a piped message is given (in
+   PowerShell piped text never reaches kosmos, so there the here-string). No probe of stdin, and no word of the caller's. */
+function postNothing(ctx) {
+  ctx.err('Nothing was posted: kosmos post needs a project id, then the message.');
+  ctx.err(USAGE.post);
+  ctx.err(ctx.psPipeline ? 'A message piped in PowerShell does not reach kosmos. ' + PS_HERE_STRING : 'A message piped in is read only with --stdin: kosmos post --stdin <project-id>, with the message piped in.');
+  return 2;
+}
+
 async function verbPost(ctx, args) {
   // kosmos#8735 slice 4, as install/kosmos cmd_post: --how prints engine/postguide.js guideText, a local read.
   if (args && args[0] === '--how') {
@@ -1042,7 +1051,7 @@ async function verbPost(ctx, args) {
   if (project && /^--[A-Za-z]/.test(project)) { refuseOption(ctx, 'post', USAGE.post, project, 'target'); return 2; }
   if (!fromStdin) { const t = textArgs(ctx, 'post', USAGE.post, args); if (!t) return 2; args = t; text = t.join(' '); }
   if (fromStdin) {
-    if (!project) { ctx.err(USAGE.post); return 2; }
+    if (!project) return postNothing(ctx);   // kosmos#9734 review 3: the same three lines as install/kosmos
     if (args.length) { ctx.err('Give the message on stdin OR as arguments, not both: kosmos post --stdin <project-id>, with the message piped in.'); return 2; }
     const got = await readPipedMessage(ctx, 'posted', 'kosmos post --stdin <project-id>, with the message piped in.');
     if (got.code !== undefined) return got.code;
@@ -1051,12 +1060,7 @@ async function verbPost(ctx, args) {
   /* kosmos#9734, as install/kosmos: say that nothing was posted, the usage line, then how a piped message is given
      (in PowerShell piped text never reaches kosmos, so there the here-string). No probe of stdin, and no word of the
      caller's in either line. */
-  if (!project || (!text && !file)) {
-    ctx.err('Nothing was posted: kosmos post needs a project id, then the message.');
-    ctx.err(USAGE.post);
-    ctx.err(ctx.psPipeline ? 'A message piped in PowerShell does not reach kosmos. ' + PS_HERE_STRING : 'A message piped in is read only with --stdin: kosmos post --stdin <project-id>, with the message piped in.');
-    return 2;
-  }
+  if (!project || (!text && !file)) return postNothing(ctx);
   const body = { project, text, from_pane: '' };
   if (file) body.file = file;   // kosmos#9242
   if (noReply) body.reply_expected = false;
@@ -1713,7 +1717,7 @@ async function taskList(ctx, args) {
   if (args.includes('--every-project')) { ctx.err(EVERY_PLACE); return 2; }   // kosmos#9477
   if (args.includes('--mine')) { ctx.err(MINE_PLACE); return 2; }   // kosmos#8867: anywhere else, refused, never ignored
   /* kosmos#9734, as install/kosmos: any other word after the project was ignored and every task listed. */
-  if (args.length >= 2 && !/^-/.test(project) && !['--state', '--stale', '--open', '--blocked', '--built'].includes(args[1])) {
+  if (args.length >= 2 && !/^-/.test(project) && !['--state', '--stale', '--open', '--blocked', '--built', '--all'].includes(args[1])) {
     if (/^(--)?(held|on-hold|hold)$/.test(args[1])) ctx.err('There is no ' + args[1] + ' filter; nothing was listed. On-hold tasks: kosmos task list ' + project + ' --state held');
     else if (/^(open|built|done)$/.test(args[1])) ctx.err('"' + args[1] + '" goes after --state; nothing was listed: kosmos task list ' + project + ' --state ' + args[1]);
     else ctx.err('kosmos task list takes no "' + args[1] + '" after the project; nothing was listed. After the project: nothing (every task), --state open|built|held|done, --open, --blocked, --built, or --stale [<days>].');

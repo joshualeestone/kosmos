@@ -7398,7 +7398,7 @@ cmd_task() {
       # filtered answer asked for (`--held` printed the whole list). Refuse it, naming the filters there are.
       if [ "$#" -ge 2 ] && case "${1:-}" in -*) false ;; *) true ;; esac; then   # a flag first (--all, or a project left out) is not this check's
         case "${2}" in
-          --state|--stale|--open|--blocked|--built) ;;
+          --state|--stale|--open|--blocked|--built|--all) ;;   # <project> --all lists every task, as before (kosmos#8301)
           --held|held|--on-hold|on-hold|--hold|hold) say "There is no ${2} filter; nothing was listed. On-hold tasks: kosmos task list ${1} --state held"; exit 2 ;;
           open|built|done) say "\"${2}\" goes after --state; nothing was listed: kosmos task list ${1} --state ${2}"; exit 2 ;;
           *) say "kosmos task list takes no \"${2}\" after the project; nothing was listed. After the project: nothing (every task), --state open|built|held|done, --open, --blocked, --built, or --stale [<days>]."; exit 2 ;;
