@@ -4,17 +4,21 @@ Branch from projfind-9761 (pieces 1 to 5), whose detector this uses. Plan for th
 
 ## What
 - `POST /api/projects` answers with `detected` (the git remote with credentials removed, package managers, agent setup),
-  `detectedNotOpened`, and `detectedNote`: the lines a person or agent should read, written once on the server.
+  and `detectedNote`: the lines a person or agent should read, written once on the server.
 - `kosmos project create` prints those lines after "Created project ...", on Mac (install/kosmos) and Windows
   (tools/windows/kosmos-cli.js). With its own CLAUDE.md, .claude, AGENTS.md or GEMINI.md, the folder is said to
   have its own agent setup, which agents here should work with, not replace.
 - An empty, new folder gets no note. An older board sends no note, and the CLIs print nothing extra.
 
 ## Decisions
-- **The Mac rule (#2125) holds for create too.** A project folder in Documents, Desktop, Downloads, ~/Library or on
-  another drive is not read by the board; the note says it did not look, and that agents working there still can.
-  Rejected: reading it because the person chose it. The board would then raise a macOS prompt of its own, which
-  #2125 removed.
+- **On a Mac the folder's own protected place is read; other protected places are not.** Making the project has
+  already used the folder (resolved, BRIEF.md written), so if it is in Documents, Documents is allowed and reading
+  it raises nothing new. A link from inside it into another protected place (iCloud Drive) is still not followed.
+  Changed in review 3: the first version skipped such a folder and printed "did not look inside", which was false,
+  and withheld the lines for no privacy gain.
+- **A git file never sends the board to another computer.** A gitdir or commondir spelled as a share is not
+  followed (projfind-9761 review 9), so a process cannot make the board contact a host by creating a project on a
+  folder whose .git names one, the contact #7331 refuses for the folder itself.
 - **One string, no quote or backslash, lines joined by \n.** The Mac CLI has no JSON parser (bash 3.2, no jq), and
   reads it with one sed. Rejected: a second request with as=text, which doubles the round trips for every create.
 
