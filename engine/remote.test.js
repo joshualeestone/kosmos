@@ -372,8 +372,13 @@ if (args[0] === 'devices') {
     process.stderr.write((mode.includes('ansi') ? "\\u001b[1m\\u001b[31merror:\\u001b[0m unexpected argument '\\u001b[33m--coordinator\\u001b[0m' found\\n" : "error: unexpected argument '--coordinator' found\\n") + "\\nUsage: kosmos-tunnel devices remove --state-dir <STATE_DIR> --device-id <DEVICE_ID>\\n\\nFor more information, try '--help'.\\n");
     process.exit(2);
   }
+  // kosmos#9731: a tunnel from before Remove everywhere (clap's refusal of the unknown flag, exit 2, nothing done).
+  if (verb === 'remove' && mode.includes('no-everywhere') && args.includes('--everywhere')) {
+    process.stderr.write("error: unexpected argument '--everywhere' found\\n");
+    process.exit(2);
+  }
   if (verb === 'remove' && args.includes('--coordinator')) {
-    console.log(JSON.stringify({ removed: true, device_id: flag('--device-id'), local_cutoff: !mode.includes('remove-no-cutoff'), signed_out: !mode.includes('remove-not-told') }));
+    console.log(JSON.stringify({ removed: true, device_id: flag('--device-id'), local_cutoff: !mode.includes('remove-no-cutoff'), signed_out: !mode.includes('remove-not-told'), everywhere_asked: args.includes('--everywhere') }));
     process.exit(0);
   }
   // kosmos#5786 (b): a deny the tunnel refuses, and an allow that takes a while.
@@ -1331,6 +1336,55 @@ test('#4824: remove tells the coordinator, so the device stops at the sign-in si
   const no = await remote.deviceDeny('dev-1');
   assert.equal(no.ok, false);
   assert.match(no.because, /no such pending device/);
+});
+
+test('kosmos#9731: Remove everywhere passes --everywhere only when the snapshot says Kosmos+ takes it; never a quiet local Remove', async () => {
+  const dir = enrol();
+  const removes = () => recorded().filter((a) => a[0] === 'devices' && a[1] === 'remove');
+  const snap = (extra) => fs.writeFileSync(nodePath.join(dir, 'pending.json'), JSON.stringify({ devices: [], ...extra }));
+  // Not offered (no snapshot, false, or anything but true): refused before the tunnel is asked.
+  for (const extra of [null, {}, { removes_everywhere: false }, { removes_everywhere: 'true' }, { removes_everywhere: 1 }]) {
+    if (extra === null) fs.rmSync(nodePath.join(dir, 'pending.json'), { force: true }); else snap(extra);
+    assert.equal(remote.removesEverywhere(), false, JSON.stringify(extra));
+    const n = removes().length;
+    const r = await remote.deviceRemove('dev-1', { everywhere: true });
+    assert.equal(r.ok, false, 'removed everywhere without the snapshot saying so: ' + JSON.stringify(extra));
+    assert.match(r.because, /cannot remove a device from your other computers yet\. It was not removed/);
+    assert.equal(removes().length, n, 'the tunnel was asked anyway');
+  }
+  // Offered: one call, with --everywhere and the coordinator, and the answer says it was asked.
+  snap({ removes_everywhere: true });
+  assert.equal(remote.removesEverywhere(), true);
+  const n0 = removes().length;
+  const yes = await remote.deviceRemove('dev-1', { everywhere: true });
+  assert.equal(yes.ok, true, yes.because);
+  assert.equal(yes.data.everywhere_asked, true);
+  const call = removes().slice(n0);
+  assert.equal(call.length, 1);
+  assert.ok(call[0].includes('--everywhere') && call[0].includes('--coordinator'), call[0].join(' '));
+  // CONTROL: a plain Remove, with the same snapshot, sends no --everywhere.
+  const plain = await remote.deviceRemove('dev-1');
+  assert.equal(plain.ok, true, plain.because);
+  assert.ok(!removes().slice(-1)[0].includes('--everywhere'), 'a plain Remove asked for everywhere');
+  // A tunnel without the verb under a newer snapshot: refused in words, never retried as a local Remove.
+  process.env.FAKE_TUNNEL_MODE = 'no-everywhere';
+  const n1 = removes().length;
+  const old = await remote.deviceRemove('dev-1', { everywhere: true });
+  assert.equal(old.ok, false);
+  assert.match(old.because, /cannot remove a device from your other computers yet/);
+  assert.equal(removes().length, n1 + 1, 'retried after the tunnel refused --everywhere');
+  // A tunnel from before kosmos#4803 (refuses --coordinator): never the local-only retry for an everywhere Remove.
+  process.env.FAKE_TUNNEL_MODE = 'old-remove';
+  const n2 = removes().length;
+  const older = await remote.deviceRemove('dev-1', { everywhere: true });
+  assert.equal(older.ok, false);
+  assert.match(older.because, /cannot remove a device from your other computers yet/);
+  assert.equal(removes().length, n2 + 1, 'an everywhere Remove fell back to removing it here only');
+  // The list carries the flag for the page.
+  process.env.FAKE_TUNNEL_MODE = '';
+  assert.equal((await remote.devicesList()).data.removes_everywhere, true);
+  snap({});
+  assert.equal((await remote.devicesList()).data.removes_everywhere, false);
 });
 
 test('#4824: a connector from before kosmos#4803 refuses the flag; remove is asked again without it and still removes', async () => {

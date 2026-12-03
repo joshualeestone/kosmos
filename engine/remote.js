@@ -2854,8 +2854,17 @@ async function devicesList() {
          (devices.rs). A key records at most 16 ids, so a browser's own id can drop off its key's list while its session
          lives on by the key; the cloud machine's own-device guard compares these with x-kosmos-session-key. */
       keys: Array.isArray(d.keys) ? d.keys.filter((k) => typeof k === 'string' && k) : [],
-    })) } };
+    })), removes_everywhere: removesEverywhere() } };
 }
+/* kosmos#9731: whether Remove everywhere can be offered: the tunnel's last snapshot says this Kosmos+ takes it
+   (`removes_everywhere: true`, written only by a tunnel that has the verb). No freshness window, unlike `paused`: the
+   ability does not come and go between polls, and a tunnel rolled back under an old snapshot is refused in words. */
+function removesEverywhere() {
+  let raw;
+  try { raw = JSON.parse(fs.readFileSync(pendingFile(), 'utf8')); } catch { return false; }
+  return !!raw && raw.removes_everywhere === true;
+}
+const NO_EVERYWHERE_WORDS = 'This computer cannot remove a device from your other computers yet. It was not removed. Remove it here, then on each of your other computers.';
 /* kosmos#9667: as vouchedFor, for the allow it was noted for only (ten minutes of slack between the two clocks). */
 function allowedFromFor(notes, d) {
   if (!Object.prototype.hasOwnProperty.call(notes, String(d.device_id))) return null;
@@ -2991,14 +3000,21 @@ async function deviceDeny(id) {
     argument '--coordinator'", exit 2, measured on that build), so it is asked again without it: the
     removal here works as it always did, and the answer has neither `signed_out` nor `local_cutoff`, which the
     page (removedWords) says as how an older connector works. */
-async function deviceRemove(id) {
+async function deviceRemove(id, { everywhere = false } = {}) {
   { const b = busy(); if (b) return b; }
   const bad = checkId(id); if (bad) return bad;
   if (!enrolled()) return { ok: false, because: 'finish the Plus sign-up first' };
-  const r = await tracked(setupRun(deviceArgs('remove', id, true), null, retireTimeoutMs()));
+  // kosmos#9731: Remove everywhere only when this Kosmos+ takes it; never quietly a Remove of this computer alone.
+  if (everywhere && !removesEverywhere()) return { ok: false, because: NO_EVERYWHERE_WORDS };
+  const args = deviceArgs('remove', id, true);
+  if (everywhere) args.push('--everywhere');
+  const r = await tracked(setupRun(args, null, retireTimeoutMs()));
   // ANSI colour codes out first: a CLICOLOR_FORCE environment makes clap colour the argument.
   const said = (String(r.stderr || '') + '\n' + String(r.because || '')).replace(/\x1b\[[0-9;]*m/g, '');
+  // A tunnel without the verb (rolled back under a newer snapshot) refuses it before doing anything: nothing removed.
+  if (everywhere && !r.ok && r.code === 2 && /unexpected argument '--everywhere'/.test(said)) return { ok: false, because: NO_EVERYWHERE_WORDS };
   if (!r.ok && r.code === 2 && /unexpected argument '--coordinator'/.test(said)) {
+    if (everywhere) return { ok: false, because: NO_EVERYWHERE_WORDS };   // the retry below would remove it here only
     // A Forget may have started between the two spawns; the same refusal as the first call then.
     { const b = busy(); if (b) return b; }
     return forgetVouched(id, removeAnswer(await tracked(setupRun(deviceArgs('remove', id, false), null, retireTimeoutMs()))));
@@ -4547,6 +4563,7 @@ module.exports = {
   joinRecheck,
   deviceDeny,
   deviceRemove,
+  removesEverywhere,
   /* #988: ONE derivation of each of these, for the same reason the #790 comment
      above gives. engine/updating.js speaks to the coordinator directly and must
      not re-derive either, or the two disagree the moment one of them learns

@@ -15258,7 +15258,8 @@ const server = http.createServer(async (req, res) => {
            need not learn which devices share one browser key. */
         const allowed = (Array.isArray(list.data.devices) ? list.data.devices : []).filter((d) => !d || !selves.includes(d.device_id))
           .map((d) => { if (!d) return d; const { keys, ...shown } = d; return shown; });
-        sendJson(res, 200, { pending: pending.devices, allowed, email: pending.email, on: remote.read().on === true });
+        // kosmos#9731: removes_everywhere, so the page offers Remove everywhere only when this Kosmos+ takes it.
+        sendJson(res, 200, { pending: pending.devices, allowed, email: pending.email, on: remote.read().on === true, removes_everywhere: list.data.removes_everywhere === true });
       })
       .catch(() => sendJson(res, 500, { error: 'we could not read the devices' }));
     return;
@@ -15380,7 +15381,7 @@ const server = http.createServer(async (req, res) => {
         }
         const got = verb === 'allow' ? await remote.deviceAllow(id, body.name, body.code)
           : verb === 'deny' ? await remote.deviceDeny(id)
-            : await remote.deviceRemove(id);
+            : await remote.deviceRemove(id, { everywhere: body.everywhere === true });   // kosmos#9731: Remove everywhere
         if (!got.ok) { sendJson(res, 400, { error: got.because }); return; }
         if (allowedFrom) {
           // kosmos#9667: in this computer's log, and noted for the Devices list ("allowed from").
