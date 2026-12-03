@@ -29,6 +29,8 @@ assembleDebug pass on the result. Opens as its own pull request once #9807 is in
 ## Decided, and recorded rather than fixed
 - A new run can start while the old run's network call to the same computer is still in flight (8 to 15 s). For
   a gate with no proof key, pressing Allow in that window can show a second Allow card: one extra tap, narrow.
+- The computer that allowed is not remembered: Android keeps no last-used computer yet, so the list asks in its
+  default order and the board may open a computer that did not allow this phone, which then asks once more.
 - With one tap on (kosmos#9731), the list still shows the code large. The list is the code-matching screen.
 - The phone does not send the WebView's existing session cookie when it posts a new session, so a computer keeps
   the old one until it ages out (at most 16 per device).
