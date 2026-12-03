@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -119,7 +120,9 @@ fun NativeSignInScreen(
     var email by rememberSaveable { mutableStateOf("") }
     // Set when this app opens a company's page, cleared when a return is taken: a return nobody here asked for (a link
     // carrying someone else's pass) is never spent with this phone's key.
-    var companyPending by rememberSaveable { mutableStateOf(false) }
+    // When this app opened a company's page (ms), 0 for none. A return is spent only within 15 minutes of it, so a
+    // page opened and walked away from does not leave the door open for a later link.
+    var companyOpenedAt by rememberSaveable { mutableLongStateOf(0L) }
     var newHereEmail by rememberSaveable { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
@@ -144,8 +147,8 @@ fun NativeSignInScreen(
     }
 
     fun openCompanyPage(page: String) {
-        companyPending = true
-        openCompany(context, page) { companyPending = false; error = NativeSignIn.companyCannotOpen }
+        companyOpenedAt = System.currentTimeMillis()
+        openCompany(context, page) { companyOpenedAt = 0L; error = NativeSignIn.companyCannotOpen }
     }
 
     fun apply(outcome: NativeSignIn.Outcome) {
@@ -153,7 +156,7 @@ fun NativeSignInScreen(
         error = outcome.error
         // Any answer other than one that opens a company's page means the person went another way: a company return
         // after this is not one they are waiting for.
-        if (outcome.company == null) companyPending = false
+        if (outcome.company == null) companyOpenedAt = 0L
         if (outcome.error != null) notice = null
         var next = outcome.screen
         // A refused code keeps the company's page offered beside it (the answer does not repeat start's sso_url).
@@ -272,9 +275,11 @@ fun NativeSignInScreen(
     LaunchedEffect(companyReturn) {
         val url = companyReturn ?: return@LaunchedEffect
         onCompanyReturnTaken()
-        if (!companyPending) return@LaunchedEffect   // not a page this app opened: never spent here
+        val opened = companyOpenedAt
+        // Not a page this app opened, or opened too long ago: never spent here.
+        if (opened == 0L || System.currentTimeMillis() - opened > 15 * 60 * 1000L) return@LaunchedEffect
         if (busy) return@LaunchedEffect   // one request at a time: a second return while one is out is dropped
-        companyPending = false
+        companyOpenedAt = 0L
         when (val back = NativeSignIn.companyBack(url, origin)) {
             is NativeSignIn.CompanyBack.Stop -> apply(back.outcome)
             is NativeSignIn.CompanyBack.Pass -> {
@@ -373,7 +378,7 @@ fun NativeSignInScreen(
         code = ""
         cooldown = 0
         textMayCome = false
-        companyPending = false
+        companyOpenedAt = 0L
         screen = to
     }
 
@@ -594,7 +599,10 @@ fun NativeSignInScreen(
                                     modifier = Modifier.semantics { contentDescription = match.toList().joinToString(" ") },
                                 )
                             }
-                            Body("Your computer is asking whether to let this phone in. Allow it there if it shows this code.")
+                            Body(
+                                if (s.session.matchCode != null) "Your computer is asking whether to let this phone in. Allow it there if it shows this code."
+                                else "Your computer is asking whether to let this phone in. Allow it there."
+                            )
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Dots()
                                 Text("Waiting for your computer", style = MaterialTheme.typography.bodyMedium, color = p.secondary)
@@ -669,7 +677,7 @@ fun NativeSignInScreen(
                             error = error.takeIf { it != SignIn.textMayBeComing },
                         )
                         Pill("Text me a code", filled = true, enabled = !busy) { sendText(s) }
-                        if (error == SignIn.textMayBeComing) Body(SignIn.textMayBeComing)
+                        if (error == SignIn.textMayBeComing) Body(SignIn.textMayBeComing, announce = true)
                         if (textMayCome) {
                             Pill("I got a code", filled = false, enabled = !busy) {
                                 go(NativeSignIn.Screen.SetupTextConfirm(s.token, "your phone"))
