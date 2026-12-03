@@ -31,10 +31,10 @@ beats `left: 0; right: 0`, so the list shrinks to its content and centres.
    - Runs in Chromium and WebKit (`ENGINES`): the Mac app is a WKWebView, and Josh's 524px window was the Mac app.
    - Registered in docs/browser-checks/gated.txt so tools/browser-checks.sh runs it (tools.browser-checks-wired.test.js).
    - SITE_COUNTS line added in browser-checks-reason-grep.test.js.
-4. **tools.mobile-shots-desktop.test.js:** plan-only tests for the narrow size, plus a sweep over every flagged
+3. **tools.mobile-shots-desktop.test.js:** plan-only tests for the narrow size, plus a sweep over every flagged
    screen (needsAppTabs / needsData screens left out, since they skip for another reason). A mutant restoring the
    first, looser skip rule reds 2 of them.
-3. **docs/browser-checks/mobile-shots.js:**
+4. **docs/browser-checks/mobile-shots.js:**
    - New `narrow` size (520x800, desktop: mouse, no touch), so design shots can show a computer's narrow window.
    - A phone-only screen still skips every desktop size, unless it opts in with `narrowDesktop: true`. Only
      `nav-menu` does, so it is shot at `narrow`. The phone states (on-screen keyboard, the iPhone app header) are not.
