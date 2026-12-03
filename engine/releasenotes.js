@@ -33,23 +33,42 @@ function compareVersions(a, b) {
 // never a tag, so a Linux build keeps only the untagged items.
 const BUILD_PLATFORMS = ['mac', 'windows', 'linux'];
 
-/** The notes a build of `version` for `platform` contains: every pool item not held, shipped at or before it, and
+/** The notes a build of `version` for `platform` contains: every pool item not held, written at or before it, and
  *  for that platform (an untagged item is for all), oldest first (rank within a version). Only the fields a reader
- *  needs; nothing about status, shownIn or rank leaves. */
+ *  needs; nothing about status, shownIn or rank leaves.
+ *  kosmos#9829 item 5: each note's version is the release that shipped it, as filedUnder says. */
 function notesFor(pool, version, platform) {
   if (!parseVersion(version)) throw new Error('not a version: ' + JSON.stringify(version));
   if (!BUILD_PLATFORMS.includes(platform)) throw new Error('not a build platform: ' + JSON.stringify(platform) + ' (' + BUILD_PLATFORMS.join(', ') + ')');
   const items = (pool && Array.isArray(pool.items)) ? pool.items : [];
   const forPlatform = (it) => !(Array.isArray(it.platforms) && it.platforms.length) || it.platforms.includes(platform);
+  const filed = (it) => filedUnder(pool, it, version, platform);
   return items
     .filter((it) => it && SHIPS.includes(it.status) && parseVersion(it.since) && compareVersions(it.since, version) <= 0 && forPlatform(it))
-    .sort((a, b) => compareVersions(a.since, b.since) || ((a.rank || 0) - (b.rank || 0)))
+    .sort((a, b) => compareVersions(filed(a), filed(b)) || ((a.rank || 0) - (b.rank || 0)))
     .map((it) => {
-      const n = { version: it.since, title: it.title, line: it.line || '' };
+      const n = { version: filed(it), title: it.title, line: it.line || '' };
       if (Array.isArray(it.platforms) && it.platforms.length) n.platforms = it.platforms.slice();
       if (RESTART.includes(it.restart)) n.restart = it.restart;
       return n;
     });
+}
+
+/** kosmos#9829 item 5: the release a note belongs to, in a build of `version` for `platform` (Linux reads the Mac's).
+ *  1. Stamped (tools/whats-new-pool.js `build` writes shipped[platform] when it records that platform's prod release):
+ *     that release; or the build itself when the stamp is newer than it (an older build carries it unreleased).
+ *  2. Unstamped, still pending (never shown: a shown item was released), and written at or after the platform's last
+ *     recorded release, in a build newer than it: the build.
+ *     The item is in this build and not yet released; its promote stamps it, so it does not move later. An aborted
+ *     cut leaves it unstamped, so the next build files it under itself, which is right: the aborted one never shipped.
+ *  3. Otherwise `since`, as before the stamps (items older than them). */
+function filedUnder(pool, it, version, platform) {
+  const key = platform === 'windows' ? 'windows' : 'mac';
+  const stamp = it.shipped && typeof it.shipped === 'object' ? it.shipped[key] : null;
+  if (parseVersion(stamp)) return compareVersions(stamp, version) <= 0 ? stamp : version;
+  const lastRaw = pool ? (key === 'windows' ? (pool.lastProdWin || pool.lastProd) : pool.lastProd) : null;
+  if (it.status === 'pending' && parseVersion(lastRaw) && compareVersions(version, lastRaw) > 0 && compareVersions(it.since, lastRaw) >= 0) return version;
+  return it.since;
 }
 
 /** The notes this install holds: app/release-notes.json when built, else derived from a source checkout's pool.

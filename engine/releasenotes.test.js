@@ -41,7 +41,9 @@ test('#7411 notesFor: a build ships nothing held and nothing newer than itself, 
 test('#7411 since keeps only what is newer, and refuses a since that is not a version', () => {
   const notes = rn.notesFor(pool, '0.7.72', 'mac');
   assert.deepEqual(rn.since(notes, '0.7.69').map((n) => n.title), ['Needs a restart', 'Mac only']);
-  assert.equal(rn.since(notes, '0.7.70').length, 0);
+  // kosmos#9829: 'Mac only' is pending and written at the last recorded release (lastProd 0.7.70), so it is this build's.
+  assert.deepEqual(rn.since(notes, '0.7.70').map((n) => n.title), ['Mac only']);
+  assert.equal(rn.since(notes, '0.7.72').length, 0);
   assert.throws(() => rn.since(notes, ''), /--since needs a version/);
   assert.throws(() => rn.since(notes, 'yesterday'), /--since needs a version/);
 });
@@ -159,7 +161,8 @@ test('#7411 a Linux build drops the Mac-only notes, a Windows build too; untagge
 
 test('#7411 the default view is the newest version\'s own notes, whatever came before it (an x.y.0 too)', () => {
   const notes = rn.notesFor(pool, '0.7.80', 'mac');
-  assert.deepEqual(rn.latest(notes).map((n) => n.title), ['Not built yet']);
+  // kosmos#9829: both pending items written since the last recorded release (0.7.70) are this build's, by rank.
+  assert.deepEqual(rn.latest(notes).map((n) => n.title), ['Not built yet', 'Mac only']);
   const zero = [{ version: '0.7.71', title: 'a', line: '' }, { version: '0.8.0', title: 'b', line: '' }];
   assert.deepEqual(rn.latest(zero).map((n) => n.title), ['b']);
   assert.deepEqual(rn.latest([]), []);
