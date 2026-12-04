@@ -57,7 +57,7 @@ ok "tmux found at $TMUX_BIN"
 
 TMPDIR_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-linux-systemd-live-4918.XXXXXXXXXX")"
 
-# #6851/#6852: run this test's tmux on a PRIVATE server, so the two `kill-server` calls below (and
+# #6851/#6852: run this test's tmux on a PRIVATE server, so the three `kill-server` calls below, which also name its socket with -S (kosmos#9898), (and
 # every other bare tmux call) can only ever reset this test's own server, never the default/fleet one.
 # An inherited $TMUX outranks TMUX_TMPDIR (measured; see the #6851 audit), so a private
 # TMUX_TMPDIR alone is not enough from inside an agent pane: unset $TMUX (and TMUX_PANE) too.

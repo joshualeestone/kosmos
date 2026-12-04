@@ -33,6 +33,14 @@ server through `TMUX_TMPDIR`, as the product does.
   in `|| true`), the server would be left for `rm -rf` of its folder, and the test's own result would not change.
   That is the weakest premise: a leftover server on the CI box would not show as a failure.
 
+## What stays as it was (review round 1)
+
+Every other tmux line in the two scripts (the has-session and kill-session lines of the 4918 script, and the engine's
+own calls) still reaches its server through `TMUX_TMPDIR` with `TMUX` unset, which both scripts do near the top. Those
+lines act on one named test session, not on a server, so the worst case if the scratch folder vanished mid-run
+(tmux then falls back to the default socket, #6857) is one session name not found. Only the lines that end a whole
+server name the socket.
+
 ## Tests
 
 `tools.every-test-runs.test.js`, `engine/tmux-kill-helper-6857.test.js`, `engine/tmux-kill-socket-6857.test.js`:
