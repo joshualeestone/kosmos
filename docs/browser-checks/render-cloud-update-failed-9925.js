@@ -72,6 +72,9 @@ async function arm(browser, kind, ctxOpts) {
     out.manualHeld = read(SHAPES.code1, null, { version: '0.8.47', held: 'another computer owns this install' }, null);
     // An abort marker from an EARLIER night does not hide a newer failure; one from the same attempt or later does.
     out.olderAbort = read(SHAPES.code1, OFFER, null, { count: 1, reason: 'board-would-not-pause', same: 1, port: 16180, ts: '2026-12-04T08:20:00Z' });
+    // Review 3: a board press's start has milliseconds, the marker's ts whole seconds; a stop at the pause in the press's
+    // own second is the same attempt and still hides this note.
+    out.sameSecondAbort = read(Object.assign({}, SHAPES.code1, { startedAt: '2026-12-05T08:41:00.300Z' }), OFFER, null, { count: 1, reason: 'board-would-not-pause', same: 1, port: 16180, ts: '2026-12-05T08:41:00Z' });
     out.newerAbort = read(SHAPES.code1, OFFER, null, { count: 1, reason: 'board-would-not-pause', same: 1, port: 16180, ts: '2026-12-05T08:50:00Z' });
     out.success = read(null, OFFER, null, null);
     out.current = read(SHAPES.code1, null, null, null);
@@ -106,6 +109,7 @@ async function arm(browser, kind, ctxOpts) {
     }
     check('cloud: the headline names no version (the record carries none)', /^The last update did not finish\./.test(c.code1.text) && !/0\.8\.47/.test(c.code1.text), c.code1.text);
     check('cloud: an abort marker from an earlier night does not hide a newer failure', c.olderAbort.shown, c.olderAbort.text);
+    check('CONTROL cloud: an abort marker in the same second as a press (ms start, whole-second ts) hides it', !c.sameSecondAbort.shown, c.sameSecondAbort.text);
     check('CONTROL cloud: an abort marker from the same attempt or later hides it', !c.newerAbort.shown, c.newerAbort.text);
     check('cloud: announced politely (role=status)', c.code1.role === 'status', String(c.code1.role));
     // Hard-coded, so the check cannot agree with the product by sharing its code: 08:00 and 10:00 UTC in Kolkata.

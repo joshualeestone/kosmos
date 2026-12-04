@@ -26030,7 +26030,9 @@ function paintCloudUpdateFailed(data) {
   let aborted = ab && typeof ab === 'object' && Number.isFinite(ab.count) && ab.count >= 1;
   if (aborted && failed) {
     const at = Date.parse(ab.ts || ''); const st = Date.parse(a.startedAt || '');
-    if (Number.isFinite(at) && Number.isFinite(st) && at < st) aborted = false;   // an older stop, a newer failure
+    // Review 3: a second's slack, as the engine's refusal check has: the marker's ts is whole seconds, a board press's
+    // start has milliseconds, so a stop at the pause in the press's own second must still count as the same attempt.
+    if (Number.isFinite(at) && Number.isFinite(st) && at < st - 1000) aborted = false;   // an older stop, a newer failure
   }
   const cloud = onLinux() && typeof onCloudMachine === 'function' && onCloudMachine();
   if (!cloud || !failed || !known || aborted) {

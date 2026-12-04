@@ -1442,9 +1442,15 @@ function lastAttemptView() {
     /* kosmos#9925 review 2: a status for a NEWER start replaces the cached record. A Kosmos Cloud nightly that stops
        with exit 96 or 97 does not restart the board (it stops before setup.sh), so without this the board kept the
        previous attempt for its whole life. Only strictly newer starts (ISO stamps sort): the same or an older start,
-       a removed file, and a success (code 0 seeds nothing) leave the record as it was. */
-    const fresh = readStatusRecord();
-    if (fresh && String(fresh.startedAt) > String(lastAttempt.startedAt || '')) lastAttempt = fresh;
+       a removed file, and a success (code 0 seeds nothing) leave the record as it was.
+       Review 3: never while an attempt is under way in this board life (installStarted) or the record has not ended.
+       A press's record must stay the press's: its exit bookkeeping matches it by identity, and the overlay reads its
+       start. A status stamped later than a press (a clock stepped back, the CLI's whole-second stamp sorting after the
+       board's millisecond one) would otherwise replace it. */
+    if (!installStarted && lastAttempt.endedAt) {
+      const fresh = readStatusRecord();
+      if (fresh && String(fresh.startedAt) > String(lastAttempt.startedAt || '')) lastAttempt = fresh;
+    }
   }
   if (!lastAttempt && updatePlatform() === 'win32') { const w = windowsStatusRecord(); if (w) return w; }
   if (!lastAttempt) return null;

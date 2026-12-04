@@ -57,3 +57,24 @@ test('control: a newer SUCCESS (code 0 seeds nothing) leaves the cached record a
   fs.writeFileSync(status(root), `0 ${NIGHT2}\n`);
   assert.equal(updates.lastAttempt().code, 1);
 });
+
+/* Review 3: the re-read must never replace a press still under way in this board life. A status stamped later than
+   the press (a clock stepped back on a fresh VM; the CLI's whole-second stamp sorting after the board's millisecond
+   one in the same second) used to swap the press for the old record: the overlay said "failed" on its first poll and
+   the press's own exit bookkeeping no longer matched. Red on the first version of the re-read. */
+test('a press under way is never replaced by a status file, even one stamped later', (t) => {
+  const { EventEmitter } = require('node:events');
+  const root = freshRoot();
+  updates.setPlatform('darwin');
+  t.after(() => { updates.setInstallRunner(null); updates.setPlatform(null); cleanup(); });
+  const future = new Date(Date.now() + 3600e3).toISOString();
+  fs.writeFileSync(status(root), `1 ${future}\n`);
+  assert.equal(updates.lastAttempt().startedAt, future);   // seeded at boot
+  const child = new EventEmitter(); child.unref = () => {};
+  updates.setInstallRunner(() => child);
+  updates.beginInstall({});
+  const v = updates.lastAttempt();
+  assert.equal(v.endedAt, null, 'the press under way was replaced by a disk record');
+  assert.equal(v.code, null);
+  assert.notEqual(v.startedAt, future);
+});
