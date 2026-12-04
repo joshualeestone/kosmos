@@ -7074,6 +7074,9 @@ do {
     check(Board.squeezedByKeyboard(listHeight: 0.5, keyboardUp: true), "under a point is no height")
     check(!Board.squeezedByKeyboard(listHeight: 0, keyboardUp: false), "CONTROL: a list with no height and no keyboard is still checked (a collapse is a fault)")
     check(!Board.squeezedByKeyboard(listHeight: 1, keyboardUp: true) && !Board.squeezedByKeyboard(listHeight: 270, keyboardUp: false), "CONTROL: a list with any height is checked as before (270: his list with the keyboard down)")
+    check(Board.squeezeEnded(before: true, after: false), "the squeeze ending (list grows, or the keyboard goes down first): look again")
+    check(!Board.squeezeEnded(before: false, after: false) && !Board.squeezeEnded(before: true, after: true) && !Board.squeezeEnded(before: false, after: true),
+          "CONTROL: no look for a squeeze that has not ended, or one starting")
     check(Board.blankRing(blankFor: 0.75) == .none, "the slowest normal open in the 11-05 captures, 0.76 s, rounded to a tick: no ring")
     check(Board.blankRing(blankFor: 1) == .ring && Board.blankRing(blankFor: 9.75) == .ring, "the ring, from a second")
     check(Board.blankRing(blankFor: 10) == .failed, "it does not spin for ever")

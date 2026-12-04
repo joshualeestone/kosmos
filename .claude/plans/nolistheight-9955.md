@@ -19,5 +19,7 @@ the logic tests pin the rule, and the app was compiled with the change.
 ## Steps
 1. BoardLogic.squeezedByKeyboard with logic tests and controls (no keyboard: still checked; any height: checked).
 2. ChatView: both arms return with one trace line when squeezed; their re-checks require not squeezed; the ring skips
-   it; a viewport change that ends a squeeze with no row on screen bumps diagTick so the check runs again.
+   it; a squeeze ending (Board.squeezeEnded: the list growing, or the keyboard going down, which usually comes first)
+   looks again 0.6 s later if no row is on screen. The keyboard value is cleared on will-hide whether or not the chat is
+   on screen, so a stale value never reads as a squeeze.
 3. RoomView: roomKeyboardUp from will-show / will-hide; the ring skips a squeezed list.

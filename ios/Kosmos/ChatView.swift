@@ -795,7 +795,7 @@ struct ChatView: View {
         // its own, so a capture from here never reads "0x0" or "keyboard 0" with the keyboard up.
         .background(GeometryReader { g in
             Color.clear.onAppear { diagViewport = g.size; diagContentWidth = g.size.width }
-                .onChange(of: g.size) { now in let back = squeezed && now.height >= 1; diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); if back, onScreen.isEmpty { diagTick &+= 1 } }
+                .onChange(of: g.size) { now in let before = squeezed; diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() } }
         })
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
             guard visible else { return }
@@ -803,7 +803,10 @@ struct ChatView: View {
             Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            if visible { diagKeyboard = 0; Self.trace("keyboard down") }
+            // kosmos#9955: cleared on screen or not, so a keyboard that went down elsewhere never reads as squeezing this list.
+            let before = squeezed; diagKeyboard = 0
+            if visible { Self.trace("keyboard down") }
+            if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() }
         }
         // While a page loads the line floats over the top and takes no room, as on the lazy list (slice 7).
         .overlay(alignment: .top) { earlierLoadingLine }
@@ -1010,7 +1013,7 @@ struct ChatView: View {
                 // kosmos#7420 diagnostic: the list's size, and a check whenever no message is on screen.
                 .background(GeometryReader { g in
                     Color.clear.onAppear { diagViewport = g.size }
-                        .onChange(of: g.size) { now in let back = squeezed && now.height >= 1; diagViewport = now; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); if back, onScreen.isEmpty { diagTick &+= 1 } }
+                        .onChange(of: g.size) { now in let before = squeezed; diagViewport = now; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() } }
                 })
                 // Review 1: driven by a tick bumped only when the last row leaves (row()), never by reading onScreen here,
                 // which would redraw the whole chat on every row that scrolls in or out. Checked at 0.5 s and again at 1.5 s.
@@ -1227,7 +1230,9 @@ struct ChatView: View {
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                     // kosmos#7817/#7420: a keyboard going down (on screen or not) cancels every settled look still waiting.
                     kbSettleTick &+= 1; boxAskedAt = nil
-                    if visible { diagKeyboard = 0; Self.trace("keyboard down") }
+                    let before = squeezed; diagKeyboard = 0   // kosmos#9955: cleared on screen or not
+                    if visible { Self.trace("keyboard down") }
+                    if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() }
                 }
                 // kosmos#7420 (build 48, Josh 11-05 08:26): the blank came as the keyboard went down, and the will-hide above cancels
                 // the looks, so nothing looked at the list afterwards. Its bottom inset falls by the keyboard's height, which can leave
@@ -1479,6 +1484,13 @@ struct ChatView: View {
             return
         }
         diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
+    }
+
+    // kosmos#9955: a look at the list once a squeeze has ended and the list has laid out, since the checks skipped it meanwhile
+    // (a delayed re-check that met the squeeze returned without one).
+    private func lookAfterSqueeze() {
+        let chatAt = epoch
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if epoch == chatAt, visible, onScreen.isEmpty { diagTick &+= 1 } }
     }
 
     private func diagLookAgain() {
