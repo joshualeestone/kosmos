@@ -23,7 +23,7 @@ enum Board {
     /// In one column the open chat is a link over the page, and swapping the page closes it, so the page is kept in EVERY
     /// phase (Josh 12-03 4:31 pm, dropped again one second after a return; before, only through the brief phases). A
     /// phase that needs the person (Kosmos+ not answering, a wait for Allow, a refusal) waits under the chat, and its
-    /// connection screen shows when the person goes back. Only an account or computer change closes a chat in code.
+    /// connection screen shows when the person goes back. An account or computer change closes a chat in code; so do a Deny, a refusal out of tries, and a reopened chat's check.
     /// In two panes (an unfolded Duo) the list has a pane of its own, so swapping it closes nothing and there is no
     /// going back to it: there the page is kept through the brief phases only, as before, and the connection screen
     /// (with its Allow code or Try again) shows beside the chat. Agents, Today and Tasks all ask this.

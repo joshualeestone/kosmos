@@ -170,8 +170,9 @@ classes="$classes RoomDiagSendUITests:2"
 # off again (3 checks).
 classes="$classes DiagnosticSwitchUITests:3"
 # kosmos#8055 (Angel's read, 12-04): ChatCloseSeenUITests, the note a close soon after a return writes says whether the
-# screen was touched just before it: a press on back names the touch, the screen's own close says no touch (2 checks).
-classes="$classes ChatCloseSeenUITests:2"
+# screen was touched just before it: a press on back names the touch, the screen's own close says no touch, and a refusal
+# out of tries closes the chat with its own line (3 checks).
+classes="$classes ChatCloseSeenUITests:3"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then

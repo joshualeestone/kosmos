@@ -353,7 +353,6 @@ struct AgentsView: View {
             noteClosed(a.name, .poppedAway)
             return
         }
-        // Train 1 review 1: the app's own close after a refusal ran out of tries (the page under the chat was released).
         let sinceReturn = client.cameBackAt.map { Date().timeIntervalSince($0) }
         #if DEBUG
         // KOSMOS_SAMPLE_CLOSE_SOON=1 (ChatCloseSeenUITests): a close after a return counts as soon after it however long a
@@ -1322,7 +1321,7 @@ private struct StarSparks: View {
 }
 
 /// kosmos#8055 (Angel's read, 12-04): when a touch last began on the Agents tab's window, and whether anything was
-/// watching for one, for the line a close writes (Board.chatClosedSeen). Written by the list page's PresenceProbe.
+/// watching for one, for the line a close writes (Board.chatClosedSeen). Written by the Agents tab's PresenceProbe, around the list and the open chat.
 enum ChatTouch {
     static var last: Date?
     static var watching = false
