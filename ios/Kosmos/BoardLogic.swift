@@ -120,6 +120,7 @@ enum Board {
         case reopenGone(why: String)
         /// Train 1 review 1: the app released the page under the chat itself, after a refusal ran out of tries (kosmos#8055's
         /// give-up). Minutes after a return and with no touch, it would otherwise read as a press on back and write nothing.
+        /// `tries`: the client's own count, which runs across every held state, so the words do not call them all refusals.
         case gaveUp(tries: Int)
     }
     /// A close within this many seconds of the app coming back is taken as the screen's, not a press on back.
@@ -133,7 +134,7 @@ enum Board {
             guard let seconds, seconds >= 0, seconds < chatClosedSoonAfterReturn else { return nil }
             // Train 1 review 1: no verdict here. Whether it looks like a press on back is chatClosedSeen's to say, from the
             // touch, so one line never says both "probably not a press on back" and "may be a press on back".
-            return "the chat's screen closed \(seconds < 1 ? "under 1 s" : "\(Int(seconds)) s") after the app came back"
+            return "the chat closed \(seconds < 1 ? "under 1 s" : "\(Int(seconds)) s") after the app came back"
         case .poppedAway:
             return "the screen closed it while the app was not in front"
         case .lostWithTab(let forgottenSince, let why, let byPerson):
@@ -146,7 +147,7 @@ enum Board {
         case .reopenGone(let why):
             return "the app reopened it after starting again, then closed it: " + why
         case .gaveUp(let tries):
-            return "the app closed it after this phone was refused \(tries) times in a row"
+            return "the app closed it after trying \(tries) times; the last answer was a refusal"
         }
     }
 
@@ -164,10 +165,12 @@ enum Board {
     /// same. `touchSecondsBefore`: since the last touch BEGAN anywhere on the window (nil: none this run). Train 1 review 1:
     /// only the beginning of a touch is seen, so the words say "began" and give the number: a held press or a slow swipe
     /// begins earlier than it closes, and a touch that began just before can be a scroll. `assistive`: VoiceOver or Switch
-    /// Control is on, whose presses are not touches.
+    /// Control is on, whose presses may not be touches. `watching`: a TouchNoter is on a window at all; with none, no
+    /// touch seen means nothing, and the words say so.
     static let chatClosedTouchWindow: Double = 3
-    static func chatClosedSeen(touchSecondsBefore: Double?, assistive: Bool = false) -> String {
-        let aid = assistive ? "; VoiceOver or Switch Control is on, and a press made with them is not seen as a touch" : ""
+    static func chatClosedSeen(touchSecondsBefore: Double?, watching: Bool = true, assistive: Bool = false) -> String {
+        let aid = assistive ? "; VoiceOver or Switch Control is on, and a press made with them may not be seen as a touch" : ""
+        guard watching else { return "touches were not being watched" + aid }
         guard let t = touchSecondsBefore, t >= 0 else { return "no touch was seen before it" + aid }
         let ago = t < 1 ? "under 1 s" : "\(Int(t)) s"
         if t <= chatClosedTouchWindow { return "a touch began \(ago) before it, so it may be a press on back" + aid }

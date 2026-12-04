@@ -7303,8 +7303,8 @@ do {
 
 // kosmos#8055: the line that says why an open chat closed, and when one is written.
 do {
-    check(Board.chatClosedLine(name: "Dana", why: "the chat's screen closed under 1 s after the app came back", at: "2:14 PM")
-          == "At 2:14 PM, your chat with Dana closed: the chat's screen closed under 1 s after the app came back.", "the line names the time, the agent and the cause")
+    check(Board.chatClosedLine(name: "Dana", why: "the chat closed under 1 s after the app came back", at: "2:14 PM")
+          == "At 2:14 PM, your chat with Dana closed: the chat closed under 1 s after the app came back.", "the line names the time, the agent and the cause")
     // kosmos#9833: "Show diagnostic messages" is off unless set, and is its own key (an account change clears others).
     // Review 3: the views read the stored value themselves (@AppStorage), so no helper is pinned here; that the note
     // follows the switch is DiagnosticSwitchUITests, through the path a real close takes.
@@ -7319,9 +7319,9 @@ do {
     check(Board.chatClosedCause(.forgotten(why: "the sign-in page ended the sign-in (by you, or by itself)", byPerson: false)) == "the sign-in page ended the sign-in (by you, or by itself)", "an account change is named")
     check(Board.chatClosedCause(.forgotten(why: "", byPerson: false)) == "the app did not record why", "with no cause recorded it says so")
     check(Board.chatClosedCause(.forgotten(why: "you picked another computer", byPerson: true)) == nil, "a computer the person picked writes no line")
-    check(Board.chatClosedCause(.popped(secondsSinceReturn: 1.2)) == "the chat's screen closed 1 s after the app came back"
-          && Board.chatClosedCause(.popped(secondsSinceReturn: 2.9)) == "the chat's screen closed 2 s after the app came back"
-          && Board.chatClosedCause(.popped(secondsSinceReturn: 0.4)) == "the chat's screen closed under 1 s after the app came back",
+    check(Board.chatClosedCause(.popped(secondsSinceReturn: 1.2)) == "the chat closed 1 s after the app came back"
+          && Board.chatClosedCause(.popped(secondsSinceReturn: 2.9)) == "the chat closed 2 s after the app came back"
+          && Board.chatClosedCause(.popped(secondsSinceReturn: 0.4)) == "the chat closed under 1 s after the app came back",
           "the screen's own close right after a return is named, its seconds never shown as 3")
     check(Board.chatClosedCause(.popped(secondsSinceReturn: 40)) == nil && Board.chatClosedCause(.popped(secondsSinceReturn: nil)) == nil
           && Board.chatClosedCause(.popped(secondsSinceReturn: -1)) == nil, "a close long after a return, with no return seen, or a clock gone back: no line")
@@ -7342,9 +7342,12 @@ do {
           && Board.chatClosedSeen(touchSecondsBefore: 400) == "the last touch began 400 s before it, so probably not a press on back"
           && Board.chatClosedSeen(touchSecondsBefore: nil) == "no touch was seen before it"
           && Board.chatClosedSeen(touchSecondsBefore: -1) == "no touch was seen before it", "an older touch gives its number; none this run, or a clock step back, says none was seen")
-    check(Board.chatClosedSeen(touchSecondsBefore: nil, assistive: true) == "no touch was seen before it; VoiceOver or Switch Control is on, and a press made with them is not seen as a touch"
-          && Board.chatClosedSeen(touchSecondsBefore: 0.3, assistive: true).hasSuffix("is not seen as a touch"), "train 1 review 1: with assistive input on, the line says a press may not show")
-    check(Board.chatClosedCause(.gaveUp(tries: 5)) == "the app closed it after this phone was refused 5 times in a row",
+    check(Board.chatClosedSeen(touchSecondsBefore: nil, assistive: true) == "no touch was seen before it; VoiceOver or Switch Control is on, and a press made with them may not be seen as a touch"
+          && Board.chatClosedSeen(touchSecondsBefore: 0.3, assistive: true).hasSuffix("may not be seen as a touch"), "train 1 review 1: with assistive input on, the line says a press may not show")
+    check(Board.chatClosedSeen(touchSecondsBefore: nil, watching: false) == "touches were not being watched"
+          && Board.chatClosedSeen(touchSecondsBefore: 0.3, watching: false) == "touches were not being watched", "train 1 review 2: with no watcher on a window, the line does not claim no touch")
+    check(Board.reopenedGoneWhy(keptHost: "a", hostNow: "a", session: "s", sessions: ["s", "t"]) == "the app did not record why", "train 1 review 2: the fall-through says the app did not record why")
+    check(Board.chatClosedCause(.gaveUp(tries: 5)) == "the app closed it after trying 5 times; the last answer was a refusal",
           "train 1 review 1: the app's own close after the tries ran out writes a line")
     check(!(Board.chatClosedCause(.popped(secondsSinceReturn: 0.4)) ?? "x").contains("press on back"), "train 1 review 1: the cause gives no verdict on a press on back; the touch words do")
     check(Board.reopenedGoneWhy(keptHost: "a", hostNow: nil, session: "s", sessions: ["s"]) == "the first list came in with no computer address"
@@ -7429,8 +7432,8 @@ do {
     check(Board.chatFoundClosed(was: nil, epochNow: 0, forgottenWhy: "", forgottenByPerson: false, keptName: nil) == nil
           && Board.chatFoundClosed(was: nil, epochNow: 0, forgottenWhy: "", forgottenByPerson: false, keptName: "") == nil,
           "CONTROL: nothing open and nothing kept finds nothing")
-    check(Board.chatClosedWhy("the chat's screen closed 1 s after the app came back", lastChange: "the Tasks tab joined the bar", secondsBefore: 0.6)
-          == "the chat's screen closed 1 s after the app came back; just before (under 1 s), the Tasks tab joined the bar",
+    check(Board.chatClosedWhy("the chat closed 1 s after the app came back", lastChange: "the Tasks tab joined the bar", secondsBefore: 0.6)
+          == "the chat closed 1 s after the app came back; just before (under 1 s), the Tasks tab joined the bar",
           "the line names what changed the tabs just before")
     check(Board.chatClosedWhy("x", lastChange: "the Tasks tab joined the bar", secondsBefore: 0.6, connection: "starting") == "x; just before (under 1 s), the Tasks tab joined the bar; the connection was: starting"
           && Board.chatClosedWhy("x", lastChange: nil, secondsBefore: nil, connection: "live") == "x; the connection was: live",

@@ -342,16 +342,20 @@ struct AgentsView: View {
             return
         }
         // Train 1 review 1: the app's own close after a refusal ran out of tries (the page under the chat was released).
-        if client.releasesHeldPage {
+        // Review 2: in one column only. In two panes the give-up releases nothing (the chat stays beside the connection
+        // screen), so a close there is the person's own.
+        if client.releasesHeldPage, !twoPanes {
             NSLog("[Chat] the open chat's link closed: the page under it was released after the tries ran out")
-            noteClosed(a.name, .gaveUp(tries: Board.heldRetryLimit(refusal: true)))
+            noteClosed(a.name, .gaveUp(tries: client.heldRetries))
             return
         }
-        var seconds = client.cameBackAt.map { Date().timeIntervalSince($0) }
+        let sinceReturn = client.cameBackAt.map { Date().timeIntervalSince($0) }
         #if DEBUG
         // KOSMOS_SAMPLE_CLOSE_SOON=1 (ChatCloseSeenUITests): a close after a return counts as soon after it however long a
         // loaded simulator took to get there, so the test reads the touch words and not a race with the 3 s window.
-        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSE_SOON"] == "1", let s = seconds { seconds = min(s, 2) }
+        let seconds = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSE_SOON"] == "1" ? sinceReturn.map { min($0, 2) } : sinceReturn
+        #else
+        let seconds = sinceReturn
         #endif
         // Every link close goes to the device log with its timing, line or not, so the log can rule the screen in or out.
         NSLog("[Chat] the open chat's link closed, %@", seconds.map { String(format: "%.1f s after the app came back", $0) } ?? "with no return seen since the app last left")
@@ -360,7 +364,7 @@ struct AgentsView: View {
         let touch = TouchNoter.lastTouch.map { Date().timeIntervalSince($0) }
         NSLog("[Chat] at the close: last touch %@", touch.map { String(format: "%.1f s before", $0) } ?? "none this run")
         let assistive = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
-        noteClosed(a.name, .popped(secondsSinceReturn: seconds), seen: Board.chatClosedSeen(touchSecondsBefore: touch, assistive: assistive))
+        noteClosed(a.name, .popped(secondsSinceReturn: seconds), seen: Board.chatClosedSeen(touchSecondsBefore: touch, watching: TouchNoter.watching, assistive: assistive))
     }
 
     // kosmos#8055: shows the line, and logs the cause to the device log too, so it survives a dismissed line.
@@ -1319,6 +1323,7 @@ struct TouchNoterProbe: UIViewRepresentable {
             super.didMoveToWindow()
             guard let w = window, !(w.gestureRecognizers ?? []).contains(where: { $0 is TouchNoter }) else { return }
             w.addGestureRecognizer(TouchNoter())
+            TouchNoter.watching = true
         }
     }
     func makeUIView(context: Context) -> Probe {
@@ -1334,6 +1339,8 @@ struct TouchNoterProbe: UIViewRepresentable {
 /// included, and then fails at once, so it never takes, delays or cancels a touch meant for anything else.
 final class TouchNoter: UIGestureRecognizer, UIGestureRecognizerDelegate {
     static var lastTouch: Date?
+    /// Review 2: true once a noter is on a window. Until then "no touch seen" would mean nothing.
+    static var watching = false
     init() {
         super.init(target: nil, action: nil)
         cancelsTouchesInView = false
