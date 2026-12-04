@@ -74,6 +74,7 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
   assert.match(send({ text: 'the lease is ready\n@Marla, can you sign it' }).ambiguousNote, /^@Marla is not the name/, 'a post of lines still speaks before a comma');
   assert.match(send({ text: 'Thanks. @Marla, @Quist, can you both sign it' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run of @-names after a sentence is still addressed');
   assert.match(send({ text: 'ok @Marla, can you sign it' }).ambiguousNote, /^@Marla is not the name/, 'kosmos#9872: after a greeting word');
+  assert.match(send({ text: '@Marla, I need you to sign it' }).ambiguousNote, /^@Marla is not the name/, 'kosmos#9872: one name before a comma keeps the placement rule');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
 });
@@ -92,7 +93,8 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
     '@Published var x\nvar y = 1', 'add this:\n@Transactional', '@MainActor func f()\n{}',
     // kosmos#9872: a comma-separated list of annotations mid-sentence is code, not addresses.
     'added @Transactional, @Cacheable and @Async to the service', 'marked it @MainActor, @Sendable for now',
-    'added @Transactional, @Cacheable and @Async', 'fix:\n@Transactional, @Cacheable\nclass X {}']) {
+    'added @Transactional, @Cacheable and @Async', 'fix:\n@Transactional, @Cacheable\nclass X {}',
+    'add these:\n@Transactional, @Cacheable']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');
@@ -105,4 +107,13 @@ test('an agent off the project gets the outsider sentence only, not this one too
 
 test('a room with no member but the poster says nothing (as for a header name)', () => {
   assert.equal(send({ text: '@Marla x' }, [fleet.agent('leo', { state: 'idle' })], ['leo']).ambiguousNote, undefined, 'only the poster');
+});
+
+test('kosmos#9872: a long run of @-words is read in time linear in the post (a backtracking pattern took seconds)', () => {
+  for (const sep of ['  ', ' ', '\t ']) {
+    const text = '@Ab' .concat(sep).repeat(1) + ('@Ab' + sep).repeat(400) + 'x @Zed, hi';
+    const t0 = Date.now();
+    send({ text });
+    assert.ok(Date.now() - t0 < 1500, 'separator ' + JSON.stringify(sep) + ' took ' + (Date.now() - t0) + ' ms');
+  }
 });

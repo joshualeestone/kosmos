@@ -3,10 +3,13 @@
 Stacked on outsiderperson-9871 (kosmos#9871), which added the @-name sentence. PR after #9871 merges.
 
 ## Decision
-A comma after an @-word, or any @-word in a run of several, counts as an address only when its whole run does
-(atRun): the run starts a clause (the post's opening, a line break, after . ! ? ; :, or after a greeting: hi, hey,
-hello, thanks, dear, ok, so) and is followed, on the same line, by : ? or !, a lower-case word, or the end of the post.
-A single @-word before : ? or !, and the one-line opening and end arms, are unchanged.
+An @-word in a run of two or more (a list: @-words joined only by a comma, spaces, or and / or / &) counts as an
+address only when the whole run does (atRun): it starts a clause (the post's opening, a line break, after . ! ? ; :,
+or after a greeting: hi, hey, hello, thanks, dear, ok, so) and is followed, on the same line, by : ? or !, a lower-case
+word, or, in a one-line post, the end of the post. A single @-word keeps #9871's placement rule unchanged.
+
+Changed behaviour for runs, stated so nobody reads it as unchanged: a run at the end of a sentence that does not start a
+clause ('done, @Marla and @Quist.') is now silent, since placement cannot tell it from 'added @A, @B and @C'.
 
 Rejected: "the next word is another capitalised @-word" (option A on the card). It would silence '@Marla, @Quist:
 please', a real two-person address the #9871 tests pin.
@@ -27,3 +30,9 @@ greeting). Mutants: the rule removed fails the list control; the raw lookup remo
 - Round 1 (fixed): a list that ends the post, and a line of annotations above code in a pasted block, were still told;
   the rule now judges the whole run (its start and what follows it). Two more list controls; mutants on the size test
   and the after-run test each fail their control.
+- Round 2: [BLOCKER] the $-anchored repeated run pattern backtracked exponentially (measured: 1, 14, 119 ms at 8, 12,
+  14 words, about x8 per two words), so one room post could block the engine. Rewritten: one linear pass finds the
+  @-words, then only each short gap (16 characters at most) and a 64-character tail before the run are matched. A test
+  sends a 400-word run with three separators. Also fixed: a single @-name before a comma and a capitalised word
+  ('@Marla, I need') is told again; a line of annotations ending a multi-line post is silent (the end arm counts for a
+  run only in a one-line post).
