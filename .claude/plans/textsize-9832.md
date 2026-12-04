@@ -15,13 +15,15 @@ same size at every step, by construction.
   iOS 17's window traitOverrides would do this in one line, but the floor is iOS 16.
 
 ## Built
-- TextSizeLogic.swift (pure, in the Settings logic suite): 22 rows (70 in the Settings suite); a copy with the cap at 11 instead of 10 fails 2 of them.
+- TextSizeLogic.swift (pure, in the Settings logic suite): 25 rows (73 in the Settings suite); a copy with the cap at 11 instead of 10 fails 2 of them.
 - TextSizeView.swift: AppTextSize, TextSizeSection, TextSizePreview (ChatBubble).
 - ios.textsize-9832.test.js: every preferredFont lookup has traits; the root applies the size; ChatList carries it
   (control: removing the carry-in fails); the preview is ChatBubble with no font of its own.
 - The app compiles for the simulator with no warning in any changed line.
 
 ## What does NOT follow the control (iOS 16 SwiftUI cannot reach UIKit's own views)
+The board pages the app shows in a web view (Today where it is on, the board's remaining Settings sections and other
+deeper pages) do not follow it either: nothing passes the size into the page. The footer says "Kosmos's own screens".
 Alerts and confirmation dialogs, navigation bar titles and the tab bar, UIKit screens the app presents (share sheet,
 QuickLook, camera), and the notification extension (a separate process): these stay at the phone's own size. The
 PR says so. iOS 17's window traitOverrides would reach them; the floor is iOS 16.
@@ -38,6 +40,10 @@ every row on screen on each update, after the new environment is stored, so no e
 ## Still to do (needs a simulator; not booted while Josh is active)
 - Review 4: rows off screen keep their measured heights until scrolled in; after a size change mid-chat, check the
   scroll position and indicator do not jump (invalidate the layout if they do).
+- Review 5: cells UIKit prefetched just off screen were built at the old size and are not rebuilt; scroll after a size
+  change and look (reconfigure every built cell, or no prefetch, if they show the old size).
+- Review 5: the sheets check below is a ship gate, not a close gate: if sheets stay at the phone's size, it is fixed
+  before this merges.
 - Review 3: measure on iOS 16 that sheets (the message-actions sheet and others) follow the root size, and do NOT
   re-apply AppTextSize inside a sheet (it would compound). DotsRefresh's UIKit host holds no text, so it does not matter.
 - Review 3: Voice Control and Switch Control reach the size row only as one adjustable element ("Text size"); check
