@@ -2358,8 +2358,9 @@ final class FakeBoardWorld {
     var statusYields: [Int] = []
     var statusStarted = 0
     // kosmos#9869: an order a test needs is held by what has happened, not by yield counts alone (how many turns one
-    // task gets before another is not fixed on a busy runner). After its yields, the next stars read also waits until
-    // starsUntil is true, and the status read begun as number N waits until statusUntil[N] is; each at most HOLD_TURNS.
+    // task gets before another is not fixed on a busy runner). The first stars read to finish its yields while
+    // starsUntil is set also waits until it is true (whichever read that is), and the status read begun as number N
+    // waits until statusUntil[N] is; each at most HOLD_TURNS, and each hold is used once.
     var starsUntil: (() -> Bool)? = nil
     var statusUntil: [Int: () -> Bool] = [:]
     static let HOLD_TURNS = 200_000
@@ -2911,9 +2912,11 @@ section("native board loop: connecting")
         let inAir = await settle { w.statusStarted > started }
         w.statusQueue = [(500, "{}")]
         w.starsYields = [1100]
-        // kosmos#9869: the yield counts above are only the usual pace. The order itself is held: the pull's stars answer
-        // only once the read in the air has landed and the loop's next read (the third begun from here) has begun, and
-        // that third read answers only once the pull has ended.
+        // kosmos#9869: the yield counts above are only the usual pace. The order itself is held: no stars read answers
+        // before the read in the air has landed and the loop's next read (the third begun from here) has begun, and
+        // that third read answers only once the pull has ended. Either stars read may be the one that waits: the
+        // pull's when it runs ahead (the order that flaked), the third read's own when the pace is the usual one, in
+        // which case the read in the air has landed already and nothing waits.
         var pullEnded = false
         w.starsUntil = { c.agents.first(where: { $0.session == "wes" })?.state == "needs_you" && w.statusStarted >= started + 3 }
         w.statusUntil[started + 3] = { pullEnded }
