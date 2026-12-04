@@ -2765,7 +2765,7 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       if (personInTarget(bare, personKeys)) continue;
       const shown = '@' + bare.replace(/'s$/i, '').slice(0, 60);
       const key = nameKey(shown) || shown.toLowerCase();   // a name in another script has no a-z key of its own
-      if (!unmatched.some((u) => nameKey(u) === key)) unmatched.push(shown);
+      if (!unmatched.some((u) => (nameKey(u) || u.toLowerCase()) === key)) unmatched.push(shown);
     }
     if (!unmatched.length) return '';
     const handle = (m) => (/^[A-Za-z0-9._-]+$/.test(m) ? m : '');

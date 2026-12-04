@@ -10,7 +10,7 @@ const nudge = require('./agentnudge');
 
 test('the idle nudge names --for-you with the task\'s own project and number', () => {
   const text = nudge.nudgeText({ n: 12, projectId: 'fleetbuilders', project: 'Fleet Builders', sentence: 'ship the thing' });
-  assert.ok(text.includes("; when this task cannot go on until they decide or do something only they can, or until someone outside Kosmos answers (no room or message reaches them), park it on them: kosmos task hold fleetbuilders 12 --for-you --because '<what you need from them>'"), text);
+  assert.ok(text.includes("; when this task cannot go on until they decide or do something only they can, or until someone outside Kosmos answers (no room or message reaches that someone), park it on them: kosmos task hold fleetbuilders 12 --for-you --because '<what you need from them>'"), text);
   assert.ok(text.indexOf('--for-you') > text.indexOf('kosmos report needs_you'), 'it follows the person clause it belongs to');
   assert.doesNotMatch(text, /\n/, 'one line');
 });

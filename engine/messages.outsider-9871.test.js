@@ -70,6 +70,7 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
   assert.match(send({ text: "@O'Brien, can you sign it" }).ambiguousNote, /^@O'Brien is not the name/, 'an apostrophe is part of a name');
   assert.match(send({ text: '@José, can you sign it' }).ambiguousNote, /^@José is not the name/, 'a letter outside ASCII is part of a name');
   assert.match(send({ text: '@Иван, @Пётр: sign it' }).ambiguousNote, /^@Иван and @Пётр are not names/, 'two names in another script stay two');
+  assert.match(send({ text: '@Иван, @Иван: sign it' }).ambiguousNote, /^@Иван is not the name/, 'one name in another script said twice is said once');
   assert.match(send({ text: 'the lease is ready\n@Marla, can you sign it' }).ambiguousNote, /^@Marla is not the name/, 'a post of lines still speaks before a comma');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
