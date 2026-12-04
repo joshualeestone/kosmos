@@ -8255,7 +8255,14 @@ function registeredAnyNamed(name) {
     const rem = removal.removedNames();
     if (!known || !known.ok || !Array.isArray(known.names) || !rem || !rem.ok || !Array.isArray(rem.names)) return true;
     const removed = new Set(rem.names);
-    const shownOf = (n) => { const p = store.readProfile(n); const d = p && typeof p.displayName === 'string' ? p.displayName.trim() : ''; return d || register.shownName(n); };
+    // status's override first (claudebot shows as Splinter), then the recorded displayName, then register.shownName,
+    // the order status.readIdentity reads them in.
+    const shownOf = (n) => {
+      const over = require('./engine/status').identityOverride(n);
+      if (over && typeof over.displayName === 'string' && over.displayName.trim()) return over.displayName.trim();
+      const p = store.readProfile(n); const d = p && typeof p.displayName === 'string' ? p.displayName.trim() : '';
+      return d || register.shownName(n);
+    };
     if (known.names.some((n) => !removed.has(n) && (sameAgentName(n, typed, true) || sameAgentName(shownOf(n), typed, true)))) return true;
     const slug = create.slugFor(typed);
     if (!slug || !create.NAME_RE.test(slug) || removed.has(slug)) return false;
