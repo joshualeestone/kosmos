@@ -5962,7 +5962,7 @@ check(SignIn.oneTapAllow(secondKind: "sms", setUpNow: false), "a texted second s
 check(!SignIn.oneTapAllow(secondKind: "sms", setUpNow: true), "texts set up during this sign-in: match the code as before")
 check(!SignIn.oneTapAllow(secondKind: "totp", setUpNow: false), "an authenticator's second step: match the code as before")
 check(!SignIn.oneTapAllow(secondKind: "", setUpNow: false), "no kind: match the code as before")
-check(SignIn.allowCodeAside("482913") == "If your computer shows a code, it is 482913.", "the code, small, for a computer that still shows one")
+check(SignIn.allowCodeAside("K7-3M") == "If your computer shows a code, it is K7-3M.", "the code, small, for a computer that still shows one")
 check(!SignIn.allowOneTap.contains("\u{2014}") && !SignIn.allowCodeAside("1").contains("\u{2014}"), "no em dash")
 let s1 = SignIn.Session(token: "t", deviceStatus: .pending, matchCode: "AB12", hasComputer: true)
 check(SignIn.next(after: .signedIn(s1), email: "e").step == .allow(matchCode: "AB12", hasComputer: true) && SignIn.next(after: .signedIn(s1), email: "e").session == s1, "pending: the session is handed over, and the Allow is waited for")
