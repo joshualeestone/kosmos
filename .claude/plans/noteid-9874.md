@@ -18,3 +18,9 @@ Stacked on residuals-9874 (which is on commalist-9872, on outsiderperson-9871). 
 No BLOCKER or WARNING. NITs:
 - An id starting with `_`, and one between 65 and 128 characters (idFor allows 128), fell back to the placeholder. FIXED: the regex is now `^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$`; a leading `-` still keeps the placeholder, because the command would read it as an option. Tested both ways.
 - A differently-cased id could be printed. DEFERRED, not an issue: `projects.get` matches ids exactly, so such a post finds no room.
+
+### Round 2 (opus, whole branch, no plan file)
+No BLOCKER or WARNING.
+- CONVENTION: the two CLI pass-through fixtures still held `<project-id>`, described as the engine's sentence. FIXED: they now hold `henderson-lease`.
+- NIT: the comment credited the 128 limit to idFor (which caps at 64); it is chat.js's PROJECT_ID. FIXED.
+- NIT: upper case is allowed though stored ids are lower case. DEFERRED: harmless, and it lets no shell character through.
