@@ -155,4 +155,11 @@ test('kosmos#9874: in a post of several lines, a run before a lower-case word is
   assert.match(send({ text: 'Hi all\n@Marla and @Quist please sign' }).ambiguousNote, /^@Marla and @Quist are not names/);
   assert.match(send({ text: '@Marla and @Quist can you sign this?\nThanks' }).ambiguousNote, /^@Marla and @Quist are not names/);
   assert.equal(send({ text: 'see this:\n@Service @Transactional public class Foo {\n}' }).ambiguousNote, undefined, 'CONTROL: a line of code');
+  { const text = 'Hi\n@Marla and @Quist let me know if it works'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = 'Hi\n@Marla and @Quist open the PR when ready'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = 'Hi\n@Marla and @Quist record the call (if you can)'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = 'fix:\n@IBOutlet @Published weak var label: UILabel!'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@Test @Composable fun render() {'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@Volatile @JvmField internal var count = 0'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@Serializable @Immutable data object Empty;'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
 });
