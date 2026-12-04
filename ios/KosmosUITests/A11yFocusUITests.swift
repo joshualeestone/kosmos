@@ -10,13 +10,14 @@ final class A11yFocusUITests: XCTestCase {
 
     private struct Report { let found: Bool; let atEnd: Bool; let onScreen: Bool; let agrees: Bool; let pins: Int; let moved: Int; let kind: String; let label: String }
 
-    private func focus(mode: String, fixOff: Bool = false, ruleOff: String? = nil) throws -> Report {
+    private func focus(mode: String, fixOff: Bool = false, ruleOff: String? = nil, busy: String? = nil) throws -> Report {
         guard UIKitListArm.on else { throw XCTSkip("the lazy list has no pin to the end (UIKit list only)") }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1",
                                  "KOSMOS_SAMPLE_A11YFOCUS": "6", "KOSMOS_SAMPLE_A11YFOCUS_MODE": mode]
         if fixOff { app.launchEnvironment["KOSMOS_SAMPLE_NOFOCUSFOLLOW"] = "1" }
         if let rule = ruleOff { app.launchEnvironment[rule] = "1" }
+        if let busy { app.launchEnvironment["KOSMOS_SAMPLE_A11YFOCUS_BUSY"] = busy }
         UIKitListArm.set(app)
         app.launch()
         UIKitListArm.assertDrawn(app)
@@ -144,6 +145,27 @@ final class A11yFocusUITests: XCTestCase {
         XCTAssertTrue(r.onScreen, "CONTROL: the newest message is not on screen after the scroll to it: \(r.label)")
         XCTAssertTrue(r.atEnd, "back on the newest message, the reader is still counted higher up: \(r.label)")
         XCTAssertTrue(r.agrees, "at the newest or not disagrees with where the list is: \(r.label)")
+    }
+
+    // kosmos#9811: the same on a list that keeps moving for 2.5 s after the scroll (a machine still settling), so every
+    // timed read of the end finds it moving and gives up. The reader is still at the newest again, read by where the list is
+    // at its next layout. Hosted Macs failed the check above on its first try in three jobs of three on 12-04, with "at end
+    // false" while the list sat at its end.
+    func testGoingBackToTheNewestOnAListStillSettlingPutsTheReaderAtTheNewestAgain() throws {
+        let r = try focus(mode: "back", busy: "2.5")
+        XCTAssertTrue(r.found, "CONTROL: the newest message's element was not placed on its row: \(r.label)")
+        XCTAssertTrue(r.onScreen, "CONTROL: the newest message is not on screen after the scroll to it: \(r.label)")
+        XCTAssertTrue(r.atEnd, "back on the newest message on a list still settling, the reader is still counted higher up: \(r.label)")
+        XCTAssertTrue(r.agrees, "at the newest or not disagrees with where the list is: \(r.label)")
+    }
+
+    // Its control: with the timed reads alone, the same list leaves the reader counted higher up while it sits at its end.
+    func testControlWithTimedReadsAloneAListStillSettlingLeavesTheReaderHigherUp() throws {
+        let r = try focus(mode: "back", ruleOff: "KOSMOS_SAMPLE_NOSETTLENEWEST", busy: "2.5")
+        XCTAssertTrue(r.found, "CONTROL: the newest message's element was not placed on its row: \(r.label)")
+        XCTAssertTrue(r.onScreen, "CONTROL: the newest message is not on screen after the scroll to it: \(r.label)")
+        XCTAssertFalse(r.atEnd, "CONTROL: the timed reads alone put the reader at the newest on a list still settling, so the check above proves nothing: \(r.label)")
+        XCTAssertFalse(r.agrees, "CONTROL: the list is not at its end, so this is not the miss the check above is about: \(r.label)")
     }
 
     // The same message focused again after an update redrew the cells (VoiceOver putting its focus back), with the reader

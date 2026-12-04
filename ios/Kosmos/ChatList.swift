@@ -86,11 +86,15 @@ struct ChatList: UIViewRepresentable {
     // the on-screen one. One switch each, so a control cannot pass through the other rule.
     static let sampleFocusNoNewest = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FOCUSNONEWEST"] == "1"
     static let sampleFocusNoOnScreen = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FOCUSNOONSCREEN"] == "1"
+    // kosmos#9811: KOSMOS_SAMPLE_NOSETTLENEWEST=1 leaves a focus back on the newest to its timed reads alone, as before: the
+    // control arm of A11yFocusUITests' stalled "back".
+    static let sampleNoSettleNewest = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOSETTLENEWEST"] == "1"
     #else
     static let sampleNoCellActions = false
     static let sampleNoDropFix = false
     static let sampleFocusNoNewest = false
     static let sampleFocusNoOnScreen = false
+    static let sampleNoSettleNewest = false
     #endif
 
     final class List: UICollectionView {
@@ -150,7 +154,7 @@ struct ChatList: UIViewRepresentable {
         var dropped = 0
         // At the newest message: the list is kept at its end through every change until the person scrolls away.
         var atEnd = true { didSet {
-            if atEnd { place = nil; heldByFocus = false }
+            if atEnd { place = nil; heldByFocus = false; awaitingNewest = false }
             if atEnd != oldValue { let v = atEnd; DispatchQueue.main.async { [weak self] in self?.told?(v) } }
         } }
         var toldTop: ((Bool) -> Void)?
@@ -385,6 +389,15 @@ struct ChatList: UIViewRepresentable {
                     if let ip = source.indexPath(for: newestId), let a = list.layoutAttributesForItem(at: ip) {
                         list.setContentOffset(CGPoint(x: 0, y: min(a.frame.maxY - list.bounds.height + list.adjustedContentInset.bottom, self.maxY(list))), animated: false)
                     }
+                    // kosmos#9811: KOSMOS_SAMPLE_A11YFOCUS_BUSY=<s>: the list kept moving that long after the scroll (a move
+                    // every 0.1 s, none of them the person's), as on a machine still settling: every timed read finds it moving.
+                    if let busy = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_A11YFOCUS_BUSY"].flatMap(Double.init), busy > 0 {
+                        let until = CACurrentMediaTime() + busy
+                        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
+                            guard let self, CACurrentMediaTime() < until else { t.invalidate(); return }
+                            self.movedAt = CACurrentMediaTime()
+                        }
+                    }
                 }
             case "refocus":
                 // The 25th row from the end focused (put on screen), then the reader back at the end with an update between,
@@ -514,6 +527,7 @@ struct ChatList: UIViewRepresentable {
             if sv.isTracking || sv.isDragging || (sv.isDecelerating && dragged) || (fingerlessScrolling() && !own) {
                 heldByFocus = false
                 rereadGen += 1
+                awaitingNewest = false
                 atEnd = endReached(sv)
                 readTop(sv)
                 place = nil
@@ -642,7 +656,7 @@ struct ChatList: UIViewRepresentable {
                 ChatView.trace("uikit list: scroll ended, not the person's, kept at the end after a \(how) (\(geometry(sv)))", ring: false)
                 return
             }
-            if byPerson { heldByFocus = false }
+            if byPerson { heldByFocus = false; awaitingNewest = false }
             atEnd = endReached(sv)
             readTop(sv)
             ChatView.trace("uikit list: scroll ended, at end \(atEnd) (was \(wasAtEnd)), by the person \(byPerson), after a \(how) (\(geometry(sv)))", ring: false)
@@ -704,6 +718,7 @@ struct ChatList: UIViewRepresentable {
                 }
             }
             guard list.contentSize.height > 0, !(list.isTracking || list.isDragging || list.isDecelerating), !fingerlessScrolling() else { return }
+            settleNewest()
             if atEnd { pin() } else if !moving() { if place == nil { place = focusPlace() ?? top() } else { hold() } }
             if !moving() { readTop(list) }
         }
@@ -876,10 +891,12 @@ struct ChatList: UIViewRepresentable {
                 guard heldByFocus || !atEnd else { return }
                 heldByFocus = false
                 atEnd = newestShown() || endReached(list)
+                awaitingNewest = !atEnd
                 rereadGen += 1
                 rereadEnd(tries: 4, gen: rereadGen)
                 return
             }
+            awaitingNewest = false   // a focus on another message: the reader is not on their way to the newest
             // VoiceOver puts its focus on something on screen after a jump to the newest (a send, New messages, search
             // closing) and when a chat opens; that is not the person moving, so a focus within a second of either is left
             // alone.
@@ -948,6 +965,20 @@ struct ChatList: UIViewRepresentable {
         // while the list is still moving, a few times at most. A scroll made with animation is also read at its end
         // (scrolled()). A later focus back on the newest, or a scroll of the person's, starts a new count (rereadGen), and
         // the older reads do nothing.
+        //
+        // kosmos#9811: those timed reads can all miss. On a slow machine the list was still settling at each of them (four
+        // reads, 2.4 s), or the one read that ran came before the layout that put the newest message in view, and the reader
+        // stayed counted higher up while sitting at the newest: the next reply was not followed. So the focus is also
+        // remembered (awaitingNewest) and read again at every layout and before every update, by where the list is and not
+        // by the clock, until it reads at the newest, the person scrolls, or another message is focused.
+        var awaitingNewest = false
+        func settleNewest() {
+            guard awaitingNewest, !atEnd, !heldByFocus, !ChatList.sampleNoSettleNewest, let list,
+                  !(list.isTracking || list.isDragging || list.isDecelerating), !fingerlessScrolling() else { return }
+            guard newestShown() || endReached(list) else { return }
+            atEnd = true
+            ChatView.trace("uikit list: back at the newest after a focus on it, read by where the list is (\(geometry(list)))", ring: false)
+        }
         var rereadGen = 0
         func rereadEnd(tries: Int, gen: Int) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
@@ -1039,6 +1070,7 @@ struct ChatList: UIViewRepresentable {
             // stays, is put back at its distance in this same update, moving or not; and the top is read again, so a reader
             // carried down by a page is no longer at the top until they reach it again (the next page is asked for then).
             let before = ids
+            settleNewest()   // kosmos#9811: before the new rows land, while "at the end" still means the old newest
             let anchor = atEnd ? nil : top(keep: Set(now))
             var s: NSDiffableDataSourceSnapshot<Int, String>
             if now != ids {
