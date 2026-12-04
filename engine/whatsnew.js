@@ -171,4 +171,13 @@ function logOnce(line) {
 }
 function setFileForTests(f) { fileForTests = f || null; lastLogged = null; }
 
-module.exports = { FILE, ICONS, MAX_HIGHLIGHTS, MAX_TITLE, MAX_LINE, VERSION_RE, PLATFORMS, PLATFORM_WORDS, platformsNamed, platformOf, countsByPlatform, problems, read, readFull, key, setFileForTests };
+/* kosmos#9901: which kind of window a "seen" record came from, in fixed words for board.log, so a Mac app held on an old
+   version by an open What's New can be told apart from a browser that opened it. A user agent with "Safari/" is a
+   browser (Safari, Chrome and the test browsers all send it). The app's window sends WKWebView's default, which does not,
+   because main.swift sets no applicationNameForUserAgent or customUserAgent (engine/whatsnew-seenby-9901.test.js checks). */
+function seenBy(loopback, userAgent) {
+  if (!loopback) return 'a page through remote access';
+  return /\bSafari\//.test(String(userAgent || '')) ? 'a browser on this computer' : 'the Kosmos app window on this computer';
+}
+
+module.exports = { FILE, ICONS, MAX_HIGHLIGHTS, MAX_TITLE, MAX_LINE, VERSION_RE, PLATFORMS, PLATFORM_WORDS, platformsNamed, platformOf, countsByPlatform, problems, read, readFull, key, seenBy, setFileForTests };
