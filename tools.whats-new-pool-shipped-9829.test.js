@@ -172,7 +172,7 @@ test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the 
       // kosmos#9841: a short sha is resolved, and still checked (here package.json at it says 0.8.42).
       [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut.slice(0, 10)], /package\.json at [0-9a-f]{10} says 0\.8\.42, not 0\.8\.43/],
       [['stamp', '0.8.43', '--platform=mac', '--ref=' + 'f'.repeat(12)], /f{12} is not a commit this checkout has/],
-      [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut.slice(0, 6)], /--ref must be the commit 0\.8\.43 was built from .*7 to 40 hex characters/],
+      [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut.slice(0, 6)], / is too short: --ref must be the commit 0\.8\.43 was built from .*7 to 40 hex characters/],
     ];
     const before = fs.readFileSync(pf.file, 'utf8');
     for (const [args, said] of refused) {
@@ -530,4 +530,21 @@ test('kosmos#9841 review 4: a note retagged away from a platform since its build
     assert.deepEqual(st.stampedTitles, ['K']);
     assert.equal(now.items[0].shipped, undefined, 'R is Windows-only now: no Mac stamp');
   } finally { cleanup(dir); }
+});
+
+test('kosmos#9841 review 6: an annotated tag object sha is refused by name, with the commit it points at', () => {
+  const h = history(); const pf = poolFile(); const p = prod(h.cut);
+  const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  try {
+    execFileSync('git', ['-C', h.dir, '-c', 'user.email=test@example.invalid', '-c', 'user.name=test', 'tag', '-a', '-m', 'x', 'v-cut', h.cut], { stdio: 'ignore' });
+    const tagSha = execFileSync('git', ['-C', h.dir, 'rev-parse', 'v-cut'], { encoding: 'utf8' }).trim();
+    process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
+    const j = JSON.parse(fs.readFileSync(pf.file, 'utf8')); j.lastProd = '0.8.42'; fs.writeFileSync(pf.file, JSON.stringify(j));
+    const s = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + tagSha, '--after=0.8.41', '--pool=' + pf.file], h.dir));
+    assert.equal(s.code, 2, s.said);
+    assert.match(s.said, new RegExp(tagSha + ' is a tag object, not a commit: give the commit it points at, ' + h.cut));
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, pf.dir, p.dir);
+  }
 });
