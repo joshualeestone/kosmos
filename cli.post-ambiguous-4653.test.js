@@ -104,7 +104,7 @@ test('kosmos#7246 slice 2: install/kosmos says when a post left members quiet, a
 
 test('kosmos#7246 round 5: a post that woke no one says so, and a folded retry of a quiet post never says everyone has it', { skip: SKIP_POSIX_SHELL }, async () => {
   const none = await postAgainst({ state: 'placed', because: null, outcomes: { mara: 'quiet', april: 'quiet' } });
-  assert.match(none.stdout, /Posted to proj\. It woke no one: it addresses no member, so it is only in the room\. To reach someone/);
+  assert.match(none.stdout, /Posted to proj\. It woke no agent: it addresses no member\. The person still sees it in the room\. To reach someone/);
   const dup = await postAgainst({ state: 'placed', because: null, outcomes: { mara: 'placed', april: 'quiet' }, duplicate: true });
   assert.match(dup.stdout, /It reached only the members it addresses/);
   assert.doesNotMatch(dup.stdout, /Everyone on it has it waiting/, 'a folded quiet post claimed everyone has it');
@@ -158,14 +158,14 @@ test('kosmos#7414: a post the room could not record says it is not in the room a
 const UNMATCHED = 'Josh is not the name of any member of this project, so this post woke no one by it (the person still sees every post here). Members you can address: @kano, Sub-Zero (@subzero), @mara. If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because \'<what you need>\'. The person who runs this computer is never a member of a room: to reach them, use kosmos reply.';   // kosmos#8699, kosmos#9871: as the engine sends it with no About-you name saved
 test('kosmos#8566: a post addressed to a name no member has prints the verdict, then which name and the members to address', { skip: SKIP_POSIX_SHELL }, async () => {
   const out = await postAgainst({ state: 'placed', because: null, outcomes: { kano: 'quiet', subzero: 'quiet', mara: 'quiet' }, ambiguousNote: UNMATCHED });
-  assert.match(out.stdout, /It woke no one: it addresses no member, so it is only in the room\. To reach someone[^\n]*\n/);
+  assert.match(out.stdout, /It woke no agent: it addresses no member\. The person still sees it in the room\. To reach someone[^\n]*\n/);
   assert.ok(out.stdout.split('\n').map((l) => l.trim()).includes(UNMATCHED), out.stdout);
 });
 
 test('kosmos#8569: a post that reached nobody (every other member switched off here) never says everyone has it', { skip: SKIP_POSIX_SHELL }, async () => {
   const none = await postAgainst({ state: 'placed', because: null, id: 'm1', outcomes: {} });
   assert.equal(none.code, 0, none.stdout + none.stderr);
-  assert.equal(none.stdout.trim(), 'Posted to proj. It woke no one on this computer: no other member of this project is switched on here (or none is on this computer). To reach a switched-off member anyway, name them: start with \'YourName -> Their Name:\' or @-name them (@all does not reach them).');
+  assert.equal(none.stdout.trim(), 'Posted to proj. It woke no agent on this computer: no other member of this project is switched on here (or none is on this computer). The person still sees it in the room. To reach a switched-off member anyway, name them: start with \'YourName -> Their Name:\' or @-name them (@all does not reach them).');
   const dup = await postAgainst({ state: 'placed', because: null, id: 'm1', outcomes: {}, duplicate: true });
   assert.equal(dup.stdout.trim(), none.stdout.trim(), 'a folded retry of a post that reached nobody says the same, never everyone');
   const paused = await postAgainst({ state: 'placed', because: 'the room is paused', id: 'm1', outcomes: {} });

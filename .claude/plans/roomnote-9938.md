@@ -1,0 +1,26 @@
+# kosmos#9938: the note after a post that woke no agent reads like a failed delivery
+
+## What changes
+Both CLIs (install/kosmos for the Mac, tools/windows/kosmos-cli.js) answer a room post that woke nobody with
+"It woke no one", which an agent reads as "nobody will see this" while the person is reading the room live.
+- "It woke no one: it addresses no member, so it is only in the room." becomes
+  "It woke no agent: it addresses no member. The person still sees it in the room."
+- "It woke no one on this computer: no other member ... is on this computer)." becomes
+  "It woke no agent on this computer: ... is on this computer). The person still sees it in the room."
+The hints after each are unchanged. Tests that pin the exact text are updated in both test files.
+
+## Decisions
+- Say who sees it (the person) and who was not woken (agents), in the card's words. "The person still sees ... in
+  the room" is the phrase the unmatched-name note already uses ("the person still sees every post here").
+- Rejected: dropping the note when the person is reading the room. The CLI cannot know whether they are, and the
+  agent still needs to know it woke no agent.
+- Not here: the paused-room note (engine/roomloop.js, "your post is in the room, but it woke no one"), which already
+  starts with "your post is in the room"; and the unmatched-name note, which already names the person.
+
+## Weakest premise
+That the person sees every room post. True for a project room on this computer; in a room shared with another
+computer the post is sent there as well, and the person here still sees it.
+
+## Tests
+cli.post-ambiguous-4653.test.js and tools.windows-kosmos-cli-ambig-4653.test.js pin the new text exactly.
+Every test that reads either CLI and mentions a post reply or the CLI text: 58 files, 1694 pass, 0 fail.
