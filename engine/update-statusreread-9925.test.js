@@ -1,0 +1,59 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#9925 review 2: a board that cached a finished attempt kept it for its whole life, so a NEWER attempt's status
+ * was never seen without a restart. A Kosmos Cloud nightly that stops with exit 96 or 97 does not restart the board
+ * (it stops before setup.sh), and the board's own nightly check (cloudnightly decide) has cached the older record by
+ * then. So the owner's note (web paintCloudUpdateFailed) read last night's record, and an abort marker from last night
+ * hid tonight's failure. A status whose start is newer than the cached one now replaces it on the next view.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const updates = require('./update');
+
+const NIGHT1 = '2026-12-04T08:41:00Z';
+const NIGHT2 = '2026-12-05T08:41:00Z';
+function freshRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-9925-'));
+  fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
+  updates.setInstalledRoot(() => root);
+  updates.resetCache();
+  return root;
+}
+const status = (root) => path.join(root, 'logs', 'install.status');
+function cleanup() { updates.setInstalledRoot(null); updates.resetCache(); }
+
+test('a cached failure is replaced by a NEWER attempt\'s status on the next view, with no restart', (t) => {
+  t.after(cleanup);
+  const root = freshRoot();
+  fs.writeFileSync(status(root), `1 ${NIGHT1}\n`);
+  assert.equal(updates.lastAttempt().startedAt, NIGHT1);
+  fs.writeFileSync(status(root), `97 ${NIGHT2}\n`);   // the next night: stopped before setup.sh, board not restarted
+  const b = updates.lastAttempt();
+  assert.equal(b.startedAt, NIGHT2, 'the board kept last night\'s record over a newer status');
+  assert.equal(b.code, 97);
+  assert.ok(b.endedAt);
+});
+
+test('control: a status for the SAME or an OLDER start does not replace the cached record', (t) => {
+  t.after(cleanup);
+  const root = freshRoot();
+  fs.writeFileSync(status(root), `96 ${NIGHT2}\n`);
+  assert.equal(updates.lastAttempt().code, 96);
+  fs.writeFileSync(status(root), `1 ${NIGHT1}\n`);
+  assert.equal(updates.lastAttempt().code, 96, 'an older start replaced a newer record');
+  fs.writeFileSync(status(root), `1 ${NIGHT2}\n`);
+  assert.equal(updates.lastAttempt().code, 96, 'the same start was re-read');
+});
+
+test('control: a newer SUCCESS (code 0 seeds nothing) leaves the cached record alone, as before', (t) => {
+  t.after(cleanup);
+  const root = freshRoot();
+  fs.writeFileSync(status(root), `1 ${NIGHT1}\n`);
+  assert.equal(updates.lastAttempt().code, 1);
+  fs.writeFileSync(status(root), `0 ${NIGHT2}\n`);
+  assert.equal(updates.lastAttempt().code, 1);
+});

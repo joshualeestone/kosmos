@@ -54,8 +54,13 @@ async function arm(browser, kind, ctxOpts) {
     if (typeof paintCloudUpdateFailed !== 'function') return { error: 'paintCloudUpdateFailed missing' };
     const slot = () => document.getElementById('ufail-slot');
     if (!slot()) return { error: '#ufail-slot missing' };
+    // Review 2: the slot is NOT reset between calls. Every read first paints a real failure (so the slot holds a note),
+    // then the case under test, so a hide control also proves the note CLEARS, not only that it never painted.
+    const prime = () => paintCloudUpdateFailed({ version: '0.8.46', updateAttempt: SHAPES.code1, update: OFFER, updateManual: null, updateAbort: null });
     const read = (attempt, offer, manual, abort) => {
-      const s = slot(); s.innerHTML = ''; delete s.dataset.n;
+      const s = slot();
+      prime();
+      if (k === 'cloud' && !s.textContent.trim()) return { text: 'PRIME DID NOT PAINT', shown: true, role: null };
       paintCloudUpdateFailed({ version: '0.8.46', updateAttempt: attempt, update: offer, updateManual: manual, updateAbort: abort });
       const shown = getComputedStyle(s).display !== 'none' && s.textContent.trim() !== '';
       return { text: s.textContent.replace(/\s+/g, ' ').trim(), shown, role: (s.querySelector('[role]') || {}).getAttribute ? s.querySelector('[role]').getAttribute('role') : null };
@@ -72,7 +77,6 @@ async function arm(browser, kind, ctxOpts) {
     out.current = read(SHAPES.code1, null, null, null);
     out.withAbort = read(SHAPES.code1, OFFER, null, { count: 1, reason: 'board-would-not-pause', same: 1, port: 16180, ts: '' });
     // Then it clears: the next status after a good night carries no record.
-    read(SHAPES.code1, OFFER, null, null);
     out.cleared = read(null, null, null, null);
     return out;
   }, { k: kind, SHAPES, OFFER });

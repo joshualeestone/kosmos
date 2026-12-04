@@ -25879,53 +25879,6 @@ function paintHeavyJobs(jobs, now = Date.now()) {
  * The engine-changed-on-disk state keeps its own .utoast shape and outranks both (#338). After an update,
  * "Kosmos has been updated" is the window whatsNewCheck opens, not a line here.
  */
-/* kosmos#9925, the owner's half of #9909: a Kosmos Cloud nightly update that fails AFTER the pause used to show the
-   owner nothing. The board serves the failure (updateAttempt, read from logs/install.status at boot, engine/update.js
-   readStatusRecord), but only the press overlay read it, so the morning looked like a skipped night. A Cloud board now
-   says, in its own slot, that the last update did not finish and what happens next, with no terminal.
-   Shown only when ALL hold: a Cloud machine; the last attempt ENDED (endedAt set; endedAt null is an install still
-   finishing, #9884) without success (a non-zero code, or no code, which is an interrupted install); a newer version is
-   still known (update or updateManual, so a board already on the newest version says nothing); and no abort note from
-   the same attempt or later (a stop at the pause has its own note, kosmos#9903; an OLDER abort marker does not hide a
-   newer failure, since an exit 96 or 97 stops before setup.sh could clear it).
-   Review 1: the headline names no version. The record carries none, and the board's own pointer can name another
-   (a Cloud box made on staging reads staging until setup.sh stamps prod; a release published since). "Press Update"
-   is said only when the board offers the button (update); updateManual on Linux means no button (a command or a hold).
-   The installer's reason is not shown: the owner can do nothing different with it, and ops reads it (#9909).
-   A press that failed is also an attempt on record, so after one this note shows too; it is still true. */
-function paintCloudUpdateFailed(data) {
-  const slot = document.getElementById('ufail-slot');
-  if (!slot) return;
-  const d = data && typeof data === 'object' ? data : {};
-  const a = d.updateAttempt;
-  const ab = d.updateAbort;
-  const press = !!(d.update && d.update.version);
-  const known = press || !!(d.updateManual && d.updateManual.version);
-  const failed = a && typeof a === 'object' && a.endedAt && a.code !== 0;
-  let aborted = ab && typeof ab === 'object' && Number.isFinite(ab.count) && ab.count >= 1;
-  if (aborted && failed) {
-    const at = Date.parse(ab.ts || ''); const st = Date.parse(a.startedAt || '');
-    if (Number.isFinite(at) && Number.isFinite(st) && at < st) aborted = false;   // an older stop, a newer failure
-  }
-  const cloud = onLinux() && typeof onCloudMachine === 'function' && onCloudMachine();
-  if (!cloud || !failed || !known || aborted) {
-    if (slot.dataset.n) { slot.dataset.n = ''; slot.innerHTML = ''; }
-    return;
-  }
-  const hr = (h) => { const t = new Date(); t.setUTCHours(h, 0, 0, 0); return t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
-  const on = typeof d.version === 'string' && d.version ? ' is still on ' + d.version + ' and' : '';
-  const words = ThisMachine() + on + ' works as before. Your agents keep working. While Update Kosmos automatically is '
-    + 'on (Settings, Updates), it tries again by itself each night between ' + hr(8) + ' and ' + hr(10) + ' your time, '
-    + 'while no agent is working.' + (press ? ' To try now, press Update in Settings, Updates.' : '');
-  if (slot.dataset.n === words) return;
-  slot.dataset.n = words;
-  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  slot.innerHTML = '<div class="utoast stale" role="status">'
-    + '<span class="udot" aria-hidden="true"></span>'
-    + '<div class="utxt"><b>The last update did not finish.</b>'
-    + '<small>' + esc(words) + '</small>'
-    + '</div></div>';
-}
 /**
  * #2055: the board notice for a silently-aborting update. Angel's engine half
  * records a durable, consecutive-counted marker each time an update stops at its
@@ -26048,6 +26001,54 @@ function paintUpdateAbort(ab) {
     + '<small>This computer has tried to install it ' + times + ' and could not'
     + (winWhy === null ? why : ', because ' + winWhy)
     + '</small>'
+    + '</div></div>';
+}
+/* kosmos#9925, the owner's half of #9909: a Kosmos Cloud nightly update that fails AFTER the pause used to show the
+   owner nothing. The board serves the failure (updateAttempt, read from logs/install.status at boot, engine/update.js
+   readStatusRecord), but only the press overlay read it, so the morning looked like a skipped night. A Cloud board now
+   says, in its own slot, that the last update did not finish and what happens next, with no terminal.
+   Shown only when ALL hold: a Cloud machine; the last attempt ENDED (endedAt set; endedAt null is an install still
+   finishing, #9884) without success (a non-zero code, or no code, which is an interrupted install); a newer version is
+   still known (update or updateManual, so a board already on the newest version says nothing); and no abort note from
+   the same attempt or later (a stop at the pause has its own note, kosmos#9903; an OLDER abort marker does not hide a
+   newer failure, since an exit 96 or 97 stops before setup.sh could clear it; the board sees that newer status
+   without a restart since review 2, engine/update.js lastAttemptView).
+   Review 1: the headline names no version. The record carries none, and the board's own pointer can name another
+   (a Cloud box made on staging reads staging until setup.sh stamps prod; a release published since). "Press Update"
+   is said only when the board offers the button (update); updateManual on Linux means no button (a command or a hold).
+   The installer's reason is not shown: the owner can do nothing different with it, and ops reads it (#9909).
+   A press that failed is also an attempt on record, so after one this note shows too; it is still true. */
+function paintCloudUpdateFailed(data) {
+  const slot = document.getElementById('ufail-slot');
+  if (!slot) return;
+  const d = data && typeof data === 'object' ? data : {};
+  const a = d.updateAttempt;
+  const ab = d.updateAbort;
+  const press = !!(d.update && d.update.version);
+  const known = press || !!(d.updateManual && d.updateManual.version);
+  const failed = a && typeof a === 'object' && a.endedAt && a.code !== 0;
+  let aborted = ab && typeof ab === 'object' && Number.isFinite(ab.count) && ab.count >= 1;
+  if (aborted && failed) {
+    const at = Date.parse(ab.ts || ''); const st = Date.parse(a.startedAt || '');
+    if (Number.isFinite(at) && Number.isFinite(st) && at < st) aborted = false;   // an older stop, a newer failure
+  }
+  const cloud = onLinux() && typeof onCloudMachine === 'function' && onCloudMachine();
+  if (!cloud || !failed || !known || aborted) {
+    if (slot.dataset.n) { slot.dataset.n = ''; slot.innerHTML = ''; }
+    return;
+  }
+  const hr = (h) => { const t = new Date(); t.setUTCHours(h, 0, 0, 0); return t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  const on = typeof d.version === 'string' && d.version ? ' is still on ' + d.version + ' and' : '';
+  const words = ThisMachine() + on + ' works as before. Your agents keep working. While Update Kosmos automatically is '
+    + 'on (Settings, Updates), it tries again by itself each night between ' + hr(8) + ' and ' + hr(10) + ' your time, '
+    + 'while no agent is working.' + (press ? ' To try now, press Update in Settings, Updates.' : '');
+  if (slot.dataset.n === words) return;
+  slot.dataset.n = words;
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  slot.innerHTML = '<div class="utoast stale" role="status">'
+    + '<span class="udot" aria-hidden="true"></span>'
+    + '<div class="utxt"><b>The last update did not finish.</b>'
+    + '<small>' + esc(words) + '</small>'
     + '</div></div>';
 }
 
