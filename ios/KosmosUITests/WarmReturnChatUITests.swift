@@ -38,6 +38,7 @@ final class WarmReturnChatUITests: XCTestCase {
         XCTAssertTrue(composer(app).exists, "the open chat closed after the return\(flip ? " (sample flip \(kind))" : "")")
         if pageKept {
             // The mark is there at all (so its absence below means something): the page under the chat is reported.
+            XCTAssertTrue(mark(app, "sample-page-under-chat").waitForExistence(timeout: 2), "the page under the open chat is not reported")
             XCTAssertEqual(mark(app, "sample-page-under-chat").value as? String, "list", "the page under the open chat is not reported as the list")
             XCTAssertFalse(mark(app, "sample-page-swapped").exists, "the page under the open chat became the connection screen during the return (sample flip \(kind))")
         }
@@ -68,6 +69,7 @@ final class WarmReturnChatUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 4)
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = "opened-while-reaching"; a.lifetime = .keepAlways; add(a)
         XCTAssertTrue(composer(app).exists, "the chat opened during the first connect closed again")
+        XCTAssertTrue(mark(app, "sample-page-under-chat").waitForExistence(timeout: 2), "the page under the open chat is not reported")
         XCTAssertEqual(mark(app, "sample-page-under-chat").value as? String, "list", "the page under a chat opened during the first connect is not the list")
         XCTAssertFalse(mark(app, "sample-page-swapped").exists, "the page under a chat opened during the first connect was the connection screen for a moment")
     }

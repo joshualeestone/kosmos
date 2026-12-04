@@ -4737,12 +4737,14 @@ section("native board loop: connecting")
         check(ok && c.heldStillTrying && c.heldHasStep && !c.releasesHeldPage, "#9863: and a refusal after it has every try again, with the page kept")
         // Live again resets both, with nobody pressing anything: use up the tries and give up first, so the give-up is
         // standing when the board answers.
-        for _ in 0..<limit { c.retryUnderChat(); await Task.yield(); _ = await refused() }
+        var refilled = true
+        for _ in 0..<limit { c.retryUnderChat(); let back = await refused(); refilled = refilled && back }
         c.retryUnderChat()
-        check(c.heldRetries == limit && c.heldGaveUp, "#9863 premise: out of tries and given up before the board answers (\(c.heldRetries), gave up \(c.heldGaveUp))")
+        check(refilled && c.heldRetries == limit && c.heldGaveUp, "#9863 premise: out of tries and given up before the board answers (\(c.heldRetries), gave up \(c.heldGaveUp))")
         w.macsStatus = 200
-        c.start()   // a plain restart (as a return to the front makes): it resets nothing itself, so it is turning live
-        check(c.heldRetries == limit && c.heldGaveUp, "#9863 premise: a restart alone resets nothing")   // that resets them
+        // A plain restart (as a return to the front makes) resets nothing itself; it is the board turning live that does.
+        c.start()
+        check(c.heldRetries == limit && c.heldGaveUp, "#9863 premise: a restart alone resets nothing")
         ok = await settle { isLive(c) }
         check(ok && c.heldRetries == 0 && !c.heldGaveUp, "#9863: the board answering again starts the tries over (live \(ok), count \(c.heldRetries))")
         c.stop()
