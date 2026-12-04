@@ -445,7 +445,7 @@ jobs:
       # non-interactive -- CI-safe.
       - name: provision the pinned Playwright runtime (#1594)
         run: bash tools/provision-pw.sh
-      # live-connect reads a real tmux (#3973), and a diff can route any check here; macos-latest ships none.
+      # macos-latest ships no tmux (#3973).
       - name: 'install tmux (#3973)'
         timeout-minutes: 10
         run: brew install tmux

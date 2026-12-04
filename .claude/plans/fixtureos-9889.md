@@ -6,11 +6,11 @@ On ubuntu-latest (run 47340872074) these were red twice and green on macos-lates
 - (REVERTED, see Result) render-update-toast: its fake release host served only /dist/latest.json. Its install layout's runtime/bin/node is a regular file, so a Linux x64 board counts as the Linux family (manifest-verify ownsLinuxNode) and reads only latest-linux.json (#7281). The host now serves that too, with the sha256 and versioned name readManifest requires.
 
 ## Proof
-ubuntu-latest run of exactly these 8 (probe branch, not for merge), each green twice is the bar. The Mac arm is measured, not assumed: all seven changed checks green on this Mac at 998b02318b (queued-heavy, 13:10) returns Homebrew's tmux on a Mac, as the old default did; the Mac board never asks for the Linux pointer), with run 47307360826 as its control.
+ubuntu-latest run of exactly these 8 (probe branch, not for merge), each green twice is the bar, with run 47307360826 as the Mac control. The Mac arm is measured, not assumed: all seven changed checks green on this Mac at 998b02318b (queued-heavy, 13:10).
 A check that stays red on Linux for a product reason moves class in mac-only.txt (linux-board) rather than off the list.
 
 ## After
-Each check green on ubuntu comes off docs/browser-checks/mac-only.txt (lever 2's list, branch maconly-9889) in whichever PR merges second.
+(SUPERSEDED: #9905 merged first, so this branch takes the six off itself; see "After #9905 merged".) Each check green on ubuntu comes off docs/browser-checks/mac-only.txt (lever 2's list, branch maconly-9889) in whichever PR merges second.
 
 ## Result (probe run 47374203373, ubuntu-latest, the 8 only)
 Green on Linux, so off mac-only.txt: live-connect, render-made-before, render-model-change, render-personal-instr-4446, render-stale-auth-1930, render-switch-claude-5091.
@@ -36,3 +36,7 @@ Still red, stay on the list with a new reason:
 
 ## Challenge loop, iteration 4
 - The Mac arm's job file contents changed in iteration 3 (the tmux argument), so "unchanged by construction" no longer held. Measured instead: live-connect, render-made-before, render-model-change, render-personal-instr-4446, render-stale-auth-1930, render-switch-claude-5091 and render-start-agent-3410 all green on this Mac at 998b02318b. The Linux arm is measured by the PR's own browser-checks run, which selects these changed checks.
+
+## Challenge loop, iteration 5
+- Merge condition: probe run 47374203373 measured Linux before iterations 1 and 3 changed live-connect's tmux and the jobFor tmux argument. So before this PR is handed to Baron, its own browser-checks (ubuntu) job log must show each of the six names ran and passed (a `ran:` line per name, none in FAILED-LIST), not only a green job.
+- The macOS job's tmux install stays: tools/test-browser-checks-workflow.sh pins it (#3973), and whether any listed check still needs a real tmux is not measured. Its comment no longer names live-connect, which is off the list.
