@@ -6659,8 +6659,9 @@ async function remoteAllowCheck(headers, id, body, caps) {
    - the request was forwarded (isRemoteRequest: a forwarding header is there), and this is not a board the person put
      their own reverse proxy in front of (AGENT_WORKFORCE_ALLOWED_HOSTS). There a forwarded request may be the proxy's,
      whose visitor can write the header, and unlike the own-device check above this header does not only refuse: a
-     key named here is KEPT on the other computers, so it is taken only from Kosmos+, which writes it over any
-     visitor's copy (as remoteAllowCheck refuses such a board);
+     key named here is KEPT on the other computers, so it is taken only where Kosmos+ is the forwarder, which writes
+     it over any visitor's copy (as remoteAllowCheck refuses such a board). A process on this computer can still
+     write both headers itself; it could as well run the tunnel's own remove, so that is not what this guards;
    - the header is exactly one k1. id (a comma-joined or odd value names nothing);
    - the tunnel this board runs lists the capability remove-keep-key (an older one refuses the flag).
    Otherwise null: the removal goes on as it did before this flag, it is never refused for lacking it (taking a lost

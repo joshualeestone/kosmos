@@ -43,3 +43,9 @@ pass the flag.
 - `server.cloudowndevice-7285.test.js`: what the route hands the engine for each header shape, a local request, a
   plain Remove, and a tunnel without the capability.
 - `engine/remote.test.js`: the flag in argv for one k1. id only; the one retry; no local-only fallback.
+- `server.remoteallow-proxy-9667.test.js`: a board behind the person's own reverse proxy names no key, and does not
+  read the tunnel's capabilities to decide that.
+- Both log lines (a key left out for lack of the capability, and the retry after a refused flag) are pinned, each
+  with a control and a check that the key is not in the line.
+- Not covered, read as correct in review round 4: an exit that is not clap's refusal is not retried, and the busy
+  check between the two asks.
