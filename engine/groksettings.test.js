@@ -229,11 +229,21 @@ test('kosmos#9880: a turn that ends on an API error is an automatic provider blo
     lastAssistantMessage: 'Turn failed: API error (status 400 Bad Request): invalid-argument: Incorrect API key provided.' };
   const r = bridge.reportFor(measured);
   assert.deepEqual(r, { state: 'blocked', text: WORDS + ': invalid_request', on: 'provider api (api_error)', owner: 'provider' });
-  assert.ok(!/Incorrect|console\.x\.ai|400/.test(r.text), 'the provider\'s sentence is never printed');
+  /* Review 3: the Stop that follows the failure carries the same failure line as its last words. As an idle it
+     printed the provider's sentence and cleared the block; it is the same failed turn, so the same block, no code. */
+  for (const stop of [{ hook_event_name: 'Stop', reason: 'shutdown', lastAssistantMessage: measured.lastAssistantMessage },
+    { hook_event_name: 'Stop', last_assistant_message: measured.lastAssistantMessage }]) {
+    const after = bridge.reportFor(stop);
+    assert.deepEqual(after, { state: 'blocked', text: WORDS, on: 'provider api (api_error)', owner: 'provider' }, 'a Stop with the failure line is the block, not an idle, and prints no reason');
+    assert.ok(!/Incorrect|400|shutdown/.test(JSON.stringify(after)), 'neither the sentence nor the stop reason is printed');
+  }
+  assert.deepEqual(bridge.reportFor({ hook_event_name: 'Stop', reason: 'shutdown', lastAssistantMessage: 'The turn failed: I could not find it.' }),
+    { state: 'idle', text: 'The turn failed: I could not find it.' }, 'an answer that only mentions failing is still an idle with its words');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: 'invalid_request', reason: 'rate_limited' }).text, WORDS + ': invalid_request', 'error is read before reason');
   assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'rate_limited' }).text, WORDS + ': rate_limited', 'the field the doc names, when it is a code');
   assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: 'Bad Request: sk-abc123', reason: 'overloaded' }).text, WORDS + ': overloaded', 'an error that is not a plain code is skipped, not printed');
   for (const bad of [undefined, '', '   ', { code: 400 }, 400, 'Has Spaces', 'UPPER', 'x'.repeat(41), 'a\u001b[31mb', 'code\nline', '9lives']) {
-    assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: bad, errorDetails: 'secret sentence' }).text, WORDS, 'not a plain code, so no colon and nothing printed: ' + JSON.stringify(bad));
+    assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: bad, errorDetails: 'leaked_code' }).text, WORDS, 'not a plain code, so no colon and nothing printed: ' + JSON.stringify(bad));
   }
   // The body the board gets: the block's `on` and owner, and auto:true (a deliberate blocked is never this).
   const body = bridge.buildBody(r.state, r.text, { TMUX_PANE: '%9' }, r.on, r.owner);

@@ -101,7 +101,7 @@ with a failed turn now gets them too. Read by the reviewer in the code, not run:
 
 ## Review
 
-One round, nothing above minor. Taken: two stale comments in the bridge, and this section. Not taken: a test of the
+Round 1: nothing above minor. Taken: two stale comments in the bridge, and this section. Not taken: a test of the
 route's own mapping of `text` to the report's words (read as correct, not pinned for this body), and tests of the two
 residuals above.
 
@@ -111,6 +111,22 @@ still is on disk. And the measured order means the block clears itself where eve
 (Windows): said above, not changed. Also taken: the provider's sentence is no longer printed (call 4), which closes
 the control-character and long-text points with it.
 
+Round 3: one MAJOR, taken. A `Stop` whose last words are grok's own failure line ("Turn failed: " and the provider's
+sentence) was mapped to an idle with those words: the sentence call 4 keeps off the card was printed after all, and
+the block was cleared a moment after it was set. Such a `Stop` is now the same block, with no code (that event's
+`reason` says why the process stopped, not why the turn failed). Whether the `Stop` that follows a failure really
+carries those words is NOT measured: the measured `StopFailure` did, and the record of the `Stop` is gone. If it
+does, the Windows card now stays Blocked after a refused turn instead of flashing; if it does not, nothing changed.
+What this costs: an agent whose real answer begins with exactly "Turn failed: " reads as blocked until its next
+turn. Also taken: a test value shaped like a code in `errorDetails`, the read order when both fields are codes, and
+an assertion that could not fail was replaced by ones on the `Stop` path.
+
+Stated, not changed (round 3): every failed turn is filed as `api_error`, a kind the next completed turn clears.
+The measured case, a wrong key, is one a person must fix, and Claude's own hook keeps that kind blocked. Here a turn
+the person interrupts (`StopCancelled`) or any later good `Stop` clears it, and the next refused turn sets it again.
+And any `StopFailure` is read as the provider's: that grok fires it only for provider errors rests on its doc and
+one sample.
+
 ## Tests
 
 - `engine/groksettings.test.js`: the mapping, the words, the cut reason, the body, and what the hook itself posts.
@@ -119,3 +135,6 @@ the control-character and long-text points with it.
 - `grok-report-bridge.test.js`: the hook run as a process posts the block.
 - Mutations run, each red: the event back to idle; an unknown kind in `on`; the hook not passing `on` and owner;
   the reason read only from `reason` (the first version); the sentence printed again; any string passed as a code.
+  Round 3, run by `mut9880.py` against `engine/groksettings.test.js`, each exit 1 with one failing test: the
+  failure-line arm removed; `errorDetails` read as a third field; `reason` read before `error`; the failure line
+  matched anywhere in the words instead of at their start.
