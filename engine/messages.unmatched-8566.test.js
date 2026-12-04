@@ -61,7 +61,7 @@ const MEMBER_LIST = 'Members you can address: @kano, Sub-Zero (@subzero), @mara.
 const REACH = ' The person who runs this computer is never a member of a room: to reach them, use kosmos reply.';
 const REACH_RE = REACH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // kosmos#9871: before it, the sentence says that no room reaches someone outside Kosmos, and how to park the task instead.
-const OUTSIDE = " No room reaches someone outside Kosmos: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'.";
+const OUTSIDE = " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'.";
 const OUTSIDE_RE = OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 test('a post that woke no one, headed to a name no member has, is told which name and whom it can address', () => {
   assert.equal(note('Leo -> Josh: done'),

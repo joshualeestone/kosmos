@@ -8163,7 +8163,9 @@ function rosterNameFor(name, roster) {
    that is some agent's is never told it is no agent here. */
 function rosterAnyNamed(name, roster) {
   if (typeof name !== 'string' || !name.trim() || !Array.isArray(roster)) return false;
-  return roster.some((a) => a && typeof a.sessionName === 'string' && (a.sessionName === name || sameAgentName(a.sessionName, name.trim(), true)));
+  const typed = name.trim();
+  // By its name or its shown name (Ice Cream for icecreamkitty), so neither is told it is no agent here.
+  return roster.some((a) => a && [a.sessionName, a.name].some((v) => typeof v === 'string' && v && sameAgentName(v, typed, true)));
 }
 /* kosmos#8501: `kosmos task add --who <agent> --add-member` and `kosmos task assign ... --add-member` put an agent that
    is not on the project on it, then give it the task, in one request. Without it the non-member refusal named no way
@@ -8247,7 +8249,8 @@ async function sayJoinedForTask(id, name, roster) {
 /* kosmos#8501: the non-member refusal, with the one step that fixes it when the name is an agent this board runs. Not
    for the page (it has no command to run); the --add-member step is not offered to a caller on an agent token alone (it
    would only meet the 403). kosmos#9871: a name that matches no agent at all, on a complete read of the roster, gets notAnAgentRefusal instead,
-   token or not. */
+   token or not. This computer's roster is all it can check: a member on another computer typed by a shown name this
+   roster does not hold would get it too (its line says 'on this computer', which stays true). */
 const NOT_ON_PROJECT_GIVE_RE = /^that agent is not on this project, so the (?:task|part) cannot be given to it$/;
 function withAddMemberHint(msg, typed, roster, { tokenOnly = false, viaScreen = false, projectId = null, number = null } = {}) {
   if (viaScreen || !NOT_ON_PROJECT_GIVE_RE.test(String(msg))) return msg;
@@ -8267,10 +8270,12 @@ function notAnAgentRefusal(typed, projectId, number) {
   const shown = typeof typed === 'string' ? oneLinePlain(typed.trim()).replace(/["'`$\\]/g, '').slice(0, 40).trim() : '';
   if (!shown || /^(me|nobody)$/i.test(shown)) return null;
   const pid = typeof projectId === 'string' && /^[A-Za-z0-9._-]+$/.test(projectId) ? projectId : '<project-id>';
-  const n = Number.isSafeInteger(number) && number > 0 ? String(number) : '<task-number>';
+  // task assign names a task that exists; a refused task add made none, so it is added first (to the caller).
+  const given = Number.isSafeInteger(number) && number > 0;
   return shown + ' is not an agent on this computer, so this work cannot be given to them: it goes only to an agent on the project.'
-    + ' If it waits on someone outside Kosmos, keep it with an agent on the project and park it on the person who runs this computer:'
-    + ' kosmos task hold ' + pid + ' ' + n + " --for-you --because '<what you need from " + shown + ">'";
+    + ' If it waits on someone outside Kosmos, ' + (given ? 'keep it with an agent on the project' : 'add it with --who me')
+    + ' and park it on the person who runs this computer: kosmos task hold ' + pid + ' ' + (given ? String(number) : '<its number>')
+    + " --for-you --because '<what you need from " + shown + ">'";
 }
 /* #4887, shared with #4914's `task assign`: the agent a CLI's `who` names on project `id`. For an agent caller
    (`card`), `me` is that agent unless a member is named exactly what was typed; the page sends member names, so
