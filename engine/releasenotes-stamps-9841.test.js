@@ -125,8 +125,9 @@ test('kosmos#9841 review 6: stamping a note shown at or before the floor keeps i
     const pool = mk();
     const before = versions(pool, '0.8.45', 'mac');
     assert.deepEqual(before, ['Old@0.8.30', 'New@0.8.43']);
-    tool.stampShipped(pool, 'mac', '0.8.44', dir, git('rev-parse', 'HEAD'), '0.8.43');
+    const st = tool.stampShipped(pool, 'mac', '0.8.44', dir, git('rev-parse', 'HEAD'), '0.8.43');
     assert.deepEqual(pool.items.map((it) => it.shipped), [{ mac: 'before-stamps' }, { mac: '0.8.43' }]);
+    assert.deepEqual(st.earlierTitles, ['New'], 'review 7: the note it stamped is named');
     assert.deepEqual(versions(pool, '0.8.45', 'mac'), before, 'the stamp does not move either note');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

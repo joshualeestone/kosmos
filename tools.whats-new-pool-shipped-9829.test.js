@@ -548,3 +548,21 @@ test('kosmos#9841 review 6: an annotated tag object sha is refused by name, with
     cleanup(h.dir, pf.dir, p.dir);
   }
 });
+
+test('kosmos#9841 review 7: a hex-NAMED annotated tag is refused as a name, never as a tag object pointing elsewhere', () => {
+  const h = history(); const pf = poolFile(); const p = prod(h.cut);
+  const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  try {
+    const name = h.cut.slice(0, 10);
+    execFileSync('git', ['-C', h.dir, '-c', 'user.email=test@example.invalid', '-c', 'user.name=test', 'tag', '-a', '-m', 'x', name, h.nopool], { stdio: 'ignore' });
+    process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
+    const j = JSON.parse(fs.readFileSync(pf.file, 'utf8')); j.lastProd = '0.8.42'; fs.writeFileSync(pf.file, JSON.stringify(j));
+    const s = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + name, '--after=0.8.41', '--pool=' + pf.file], h.dir));
+    assert.equal(s.code, 2, s.said);
+    assert.match(s.said, new RegExp(name + ' is the name of a branch or tag'));
+    assert.doesNotMatch(s.said, /tag object/);
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, pf.dir, p.dir);
+  }
+});

@@ -33,3 +33,7 @@ such a note writes the same value, so it does not move (review 3).
 
 ## Done when
 Each item has a test that fails before its fix; the 9 related test files and the repo's pre-PR selection pass.
+
+Review 7 premise: shownIn does not record which platform's release showed a note, so a note retagged after it was
+shown can file under a release of the other platform that never carried it. Kept: the old rule (since) was earlier
+still, and no note in the real pool has been retagged after it was shown. A fix would record the platform with shownIn.
