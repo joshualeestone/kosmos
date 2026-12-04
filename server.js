@@ -15284,8 +15284,9 @@ const server = http.createServer(async (req, res) => {
     const ak = require('./engine/adminkey');
     const said = (err) => {
       const m = String(err && err.message || '');
-      // adminkey's own sentences are whole; seadmin's are fixed phrases (helperSentence) said inside one of ours.
-      return Object.values(ak.SAY).includes(m) ? m : 'No admin key was made: ' + (m || 'the admin key helper failed') + '.';
+      // Review 1: only adminkey's own sentences reach the screen (its SAY, and helperSaid's, which holds only phrases
+      // seadmin is known to write). Anything else, whose message could carry a path, is the generic sentence.
+      return Object.values(ak.SAY).includes(m) || m.startsWith('No admin key was made: ') ? m : 'No admin key was made: the admin key helper failed.';
     };
     if (req.method === 'GET') {
       if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see this computer\'s admin key, from Settings' }); return; }
@@ -15304,7 +15305,9 @@ const server = http.createServer(async (req, res) => {
         let body = {};
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
         if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can make this computer\'s admin key, from Settings' }); return; }
-        const { org, email } = adminKeyHere();
+        let here;
+        try { here = adminKeyHere(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so no admin key was made.' }); return; }   // review 5
+        const { org, email } = here;
         if (!org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so no admin key was made.' }); return; }
         try { sendJson(res, 200, { ok: true, key: await ak.make({ org, email }) }); }
         catch (err) { sendJson(res, 200, { ok: false, because: said(err) }); }

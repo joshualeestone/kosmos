@@ -84,6 +84,16 @@ function view(r) {
   };
 }
 
+/* Review 1: only a phrase seadmin is known to write reaches the screen; anything else (an fs or type error, whose
+   message can carry a path) becomes the generic sentence. The Enclave's own description after a known start is cut. */
+const HELPER_KNOWN = new Set([...se.HELPER_SAYS, 'the admin key helper failed', 'the admin key helper is not installed',
+  'the admin key helper cannot be run', 'kosmos-se did not finish in time (a presence key waits for the person)']);
+function helperSaid(err) {
+  const m = String(err && err.message || '');
+  const known = HELPER_KNOWN.has(m) ? m : se.HELPER_SAYS_PREFIX.find((p) => m === p || m.startsWith(p + ' (')) || 'the admin key helper failed';
+  return 'No admin key was made: ' + known + '.';
+}
+
 let making = null;
 
 /**
@@ -102,8 +112,9 @@ async function make({ org, email, appDir, dataRoot, presence = true, now = Date.
   const name = 'admin-' + crypto.randomBytes(8).toString('hex') + '.key';
   making = (async () => {
     try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { throw new Error(SAY.notSaved); }
-    // seadmin's errors are already fixed sentences (helperSentence); they pass through as they are.
-    const pub = await se.createKey({ helper, keyFile: path.join(dir, name), presence });
+    let pub;
+    try { pub = await se.createKey({ helper, keyFile: path.join(dir, name), presence }); }
+    catch (err) { throw new Error(helperSaid(err)); }
     const r = { v: 1, org, adminId: email, personId: email, keyType: 'se-p256', key: Buffer.from(pub).toString('hex'), keyFile: name, createdAt: now };
     try { require('./securewrite').writeSecret(recordFile(dataRoot), JSON.stringify(r), 0o600, { atomicOnly: true }); }
     catch { throw new Error(SAY.notSaved); }
@@ -119,4 +130,4 @@ function signingOpts(org, { dataRoot } = {}) {
   return { adminId: r.adminId, expectedKey: Buffer.from(r.key, 'hex'), keyFile: path.join(root(dataRoot), KEY_DIR, r.keyFile) };
 }
 
-module.exports = { SAY, SEED_ID, read, view, make, signingOpts };
+module.exports = { SAY, SEED_ID, helperSaid, read, view, make, signingOpts };

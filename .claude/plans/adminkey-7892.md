@@ -1,0 +1,33 @@
+# adminkey-7892: make this Mac's admin key from Settings (kosmos#7892 slice 1)
+
+## Goal
+A company admin makes this Mac's Secure Enclave admin key from the app, with a person at the screen, and gets the
+seed-roster entry and read-aloud code the console gives a passkey admin, so the operator can seed it (#8194's ceremony).
+
+## Slices (card comment 7425173441)
+1. Make the key (this branch).
+2. Approve waiting enrolments (enrolsign.adminQueue, approveAndSend), with the round-8 WARNINGs in the wording.
+3. Invite a Mac from the app (keepJoinCode, the code shown for the admin to hand over).
+4. The member's side: enter the join code (startAndSign).
+
+## This slice
+- engine/adminkey.js: make (presence key through enrolsign.helperPath, own key file name per attempt, owner-only
+  record), read (refuses a link, bad JSON, wrong shape, a key file name outside its folder), view (the console's
+  firstAdminEntry shape and code), signingOpts (for slice 2).
+- server.js: GET/POST /api/org/adminkey, screen only, company only, this company's key only; POST in
+  REMOTE_STEP_UP_EXACT.
+- web/index.html: the block in #plus-org-in, plusAdminKeyMaybe / Show / Make, Copy entry through copyTextOrdered.
+- engine/enrolsign.js: codesFile read store.root(), which does not exist; now store.ROOT.
+
+## Tests
+- engine/adminkey-7892.test.js (10): the console's first-admin vector codes; presence asked; entry shape; record mode;
+  key file holds the entry's key; refusals before any helper run; one key per computer; concurrent make; no helper;
+  helper failure says no path and does not block a retry; damaged and linked records; key file name outside its folder.
+- server.adminkey-7892.test.js (5): screen vs agent token, family / other company / no company with a control, a damaged
+  record, POST refusals, and the default data root for both adminkey and enrolsign (red on the old enrolsign line).
+- Perturbations: four mutations of adminkey.js each turned the engine suite red (presence default, key-file check,
+  busy guard, entry fingerprint field).
+
+## Not claimed
+- A real presence key made in the app with a person at the screen (gate 6, a person's check).
+- The page block in a browser: design shots are owed before merge (needs the shared browser).
