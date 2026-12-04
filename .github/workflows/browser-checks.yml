@@ -120,7 +120,8 @@
 #   - 🛑 browser-checks-macos IS A GATE OF THE SAME WEIGHT, not an extra. The #2085 keystone pair this workflow exists
 #     for (render-gated-next, click-first-run) is on the Mac-only list (a Linux board drops those first-run panes,
 #     #5877), so on a PR it runs ONLY there. A reader or merge watcher that reads only `browser-checks` would merge
-#     with the keystone red or pending: read both names.
+#     with the keystone red or pending: read both names. And a SKIPPED browser-checks-macos beside a red
+#     browser-checks-select means the keystone did not run at all, not that it passed.
 # The full layer still runs on macOS every night (browser-checks-full.yml) and in every cut on Mortals, so a
 # check that is green on Linux and red on a Mac is caught before anything is served (Baron's ruling on #9889).
 # Where the caveats below say macos-latest, that is now true of browser-checks-macos and the nightly only.
@@ -210,9 +211,8 @@ jobs:
         id: selected
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        # A selector failure must not cost the allowlist its run: it is recorded here and turns the
-        # job red AFTER the checks step, so the DOM-state gate still reports for this PR. (#9889: browser-checks reads
-        # select_failed from this job and goes red after its own checks step.)
+        # A selector failure must not cost the allowlist its run: it is recorded here (select_failed) and
+        # browser-checks goes red AFTER its checks step, so the DOM-state gate still reports for this PR.
         run: |
           set -o pipefail
           if node tools/bc-pr-select.js "$BASE_SHA" HEAD | tee "$RUNNER_TEMP/bc-selected.tsv"; then
