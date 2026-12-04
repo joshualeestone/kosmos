@@ -1442,6 +1442,10 @@ struct ChatView: View {
     // kosmos#7265 debug: KOSMOS_SAMPLE_TRACE=1 appends the chat's scroll state to Documents/trace.txt.
     // kosmos#7420 diagnostic: no message on screen for half a second while the conversation has some (the black list).
     private func diagCheck(_ proxy: ScrollViewProxy, count: Int, newest: [String]) {
+        if onScreen.isEmpty, visible, count > 0, !Board.listHasRoom(height: Double(diagViewport.height)) {   // kosmos#9955
+            if Self.diagRing.last?.contains("diag: list has no height") != true { Self.trace("diag: list has no height, not acting") }
+            return
+        }
         // Review 1: only for the chat on screen with the app in front: under the info page, another tab or Quick Look every
         // row leaves too, and that is not a fault.
         // Review 3 and 4: a list whose end never showed never moved the end marker, so that arm needs the messages to have arrived
@@ -1466,7 +1470,7 @@ struct ChatView: View {
         if neverShown, diagEverDrew {
             let chatAt = epoch, listAt = listEpoch
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
-                guard epoch == chatAt, listEpoch == listAt, visible, onScreen.isEmpty, !endSeen,
+                guard epoch == chatAt, listEpoch == listAt, visible, onScreen.isEmpty, !endSeen, Board.listHasRoom(height: Double(diagViewport.height)),
                       scenePhase == .active, !searchMode, !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false) else { return }
                 if personScrolling || scrollBox.underFinger { diagLookAgain(); return }   // nothing else looks again once a scroll ends
                 diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
@@ -1516,6 +1520,10 @@ struct ChatView: View {
     // messages to have been here over endNeverShownAfter. onScreen counts hosted cells' onAppear, which prefetching can keep
     // set off screen, so this check can miss a blank.
     private func diagCheckUIKit(count: Int, newest: [String]) {
+        if onScreen.isEmpty, visible, count > 0, !Board.listHasRoom(height: Double(diagViewport.height)) {   // kosmos#9955
+            if Self.diagRing.last?.contains("diag: list has no height") != true { Self.trace("diag: list has no height, not acting") }
+            return
+        }
         // Review 1: not endNeverShown, which needs endSeen false; this list's atEnd can set endSeen before any row draws, and a
         // return to the chat keeps it, so a blank would never pass. The messages having been here past the clock is enough.
         let settled = (diagThreadAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
@@ -1533,6 +1541,7 @@ struct ChatView: View {
         let chatAt = epoch
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
             guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(endVisible && !pending.isEmpty),
+                  Board.listHasRoom(height: Double(diagViewport.height)),
                   !(thread?.rows.isEmpty ?? true) else { return }
             guard !(personScrolling || scrollBox.underFinger) else { diagLookAgain(); return }   // a finger that arrived during the wait
             diagDone = true
