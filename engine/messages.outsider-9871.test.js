@@ -80,6 +80,7 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
   assert.match(send({ text: '@Marla AND @Quist: please' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a joining word in capitals');
   assert.match(send({ text: '@Marla and @Quist please sign it' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run before a lower-case word');
   assert.match(send({ text: 'Thanks. @Marla, @Quist can you sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: after a sentence, before a lower-case word');
+  assert.match(send({ text: '@Marla, @Quist, I need you to sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run, a comma and a capitalised word');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
 });
