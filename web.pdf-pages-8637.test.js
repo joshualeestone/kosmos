@@ -15,6 +15,9 @@ const fs = require('node:fs');
 const nodePath = require('node:path');
 const page = require('./test-support/page');
 const SCRIPT = page.scriptOf(fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8'));
+/* kosmos#9855: the page arrows are icon('chevron-left' / 'chevron-right'), so the pager needs the page's own icon() and
+   ICONS. ICONS is lifted whole, to its closing brace (its comments hold semicolons, which liftConst stops at). */
+const ICONS_SRC = (() => { const m = SCRIPT.match(/\nconst ICONS = \{[\s\S]*?\n\};/); assert.ok(m, 'const ICONS vanished from the page'); return m[0].trim(); })();
 
 /* Just enough of an element for these three functions: children, text, attributes, listeners, replaceWith. */
 function el(tag) {
@@ -38,7 +41,7 @@ function lift(fetchImpl) {
   const fetches = [];
   const fetchFn = (url, init) => { fetches.push([url, init && init.method]); return fetchImpl(url, init); };
   // eslint-disable-next-line no-new-func
-  const fns = new Function('fetch', 'document', "'use strict';\n" + page.lift(SCRIPT, 'pvPdfPageCount') + '\n' + page.lift(SCRIPT, 'pvPdfPageUrl') + '\n'
+  const fns = new Function('fetch', 'document', "'use strict';\n" + ICONS_SRC + '\n' + page.lift(SCRIPT, 'icon') + '\n' + page.lift(SCRIPT, 'pvPdfPageCount') + '\n' + page.lift(SCRIPT, 'pvPdfPageUrl') + '\n'
     + page.lift(SCRIPT, 'pvPdfPager') + '\nreturn { pvPdfPageCount, pvPdfPageUrl, pvPdfPager };')(fetchFn, DOC);
   return { ...fns, fetches };
 }
