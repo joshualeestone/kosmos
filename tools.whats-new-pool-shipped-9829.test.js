@@ -167,9 +167,11 @@ test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the 
       // Review 4: once there is a floor, --after would be ignored, so it is refused; nothing at or below the floor.
       [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut, '--after=0.7.1'], /mac has had stamps since 0\.8\.41, so --after is not used/],
       [['stamp', '0.8.41', '--platform=mac', '--ref=' + h.cut], /0\.8\.41 is not newer than mac's stamp floor 0\.8\.41/],
-      // Review 6: a branch name or a short sha cannot be checked as the build; a sha prod does not name is refused.
-      [['stamp', '0.8.43', '--platform=mac', '--ref=main'], /--ref must be the full 40-character commit 0\.8\.43 was built from/],
-      [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut.slice(0, 10)], /--ref must be the full 40-character commit/],
+      // Review 6: a branch name cannot be checked as the build; a sha prod does not name is refused. kosmos#9841: a prefix
+      // this checkout does not have stays a prefix and is refused; one it has is that commit (the next test).
+      [['stamp', '0.8.43', '--platform=mac', '--ref=main'], /--ref must be the commit 0\.8\.43 was built from .* not a branch or a tag/],
+      [['stamp', '0.8.43', '--platform=mac', '--ref=abcdef0123'], /--ref must be the commit 0\.8\.43 was built from/],
+      [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut.slice(0, 10)], /package\.json at [0-9a-f]{40} says 0\.8\.42, not 0\.8\.43/],
     ];
     const before = fs.readFileSync(pf.file, 'utf8');
     for (const [args, said] of refused) {
@@ -422,4 +424,50 @@ test('kosmos#9829 review 5: a note carried by the build but renamed since is nam
       assert.match(mac.note, /carried by 0\.8\.42 but not in the pool now \(renamed or removed\), so not stamped: "Pre"/);
     } finally { cleanup(p.dir); }
   } finally { cleanup(h.dir, pf.dir); }
+});
+
+test('kosmos#9841: a prod manifest naming its commit by a prefix stamps through the printed command, as the full sha would', () => {
+  const h = history(); const pf = poolFile();
+  const short = h.cut.slice(0, 12);
+  const p = prod(short); const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
+  try {
+    const j = JSON.parse(fs.readFileSync(pf.file, 'utf8')); j.lastProd = '0.8.42'; fs.writeFileSync(pf.file, JSON.stringify(j));
+    // What a hint prints is --ref=<the manifest's commit>, here the prefix.
+    const r = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + short, '--after=0.8.41', '--pool=' + pf.file], h.dir));
+    assert.equal(r.code, 0, r.said);
+    assert.deepEqual(byTitle(pf.file).P, { mac: '0.8.42' });
+    // CONTROL: the same prefix with prod naming a different commit is refused, so the prefix is checked, not trusted.
+    const p2 = prod(h.nopool);
+    try {
+      process.env.KOSMOS_PROD_POINTER_URL = p2.env.KOSMOS_PROD_POINTER_URL;
+      const pf2 = poolFile(); const j2 = JSON.parse(fs.readFileSync(pf2.file, 'utf8')); j2.lastProd = '0.8.42'; fs.writeFileSync(pf2.file, JSON.stringify(j2));
+      const x = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + short, '--after=0.8.41', '--pool=' + pf2.file], h.dir));
+      assert.equal(x.code, 2, x.said);
+      assert.match(x.said, new RegExp('mac prod serves 0\\.8\\.42 built from ' + h.nopool + ', not ' + h.cut));
+      cleanup(pf2.dir);
+    } finally { cleanup(p2.dir); }
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, pf.dir, p.dir);
+  }
+});
+
+test('kosmos#9841: a Mac-only note sharing its title with a Windows-only note is not stamped by a Windows release', () => {
+  // carried is a set of TITLES from notesFor(windows); nothing makes titles unique, so the platform check in
+  // stampShipped is what keeps the Mac note's record its own.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-dup-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    const items = [item('Same', 1, 'pending', { platforms: ['mac'] }), item('Same', 2, 'pending', { platforms: ['windows'] })];
+    fs.mkdirSync(path.join(dir, 'release'));
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ lastProdWin: '0.8.41', items }));
+    git('add', '.'); git('commit', '-q', '-m', 'c');
+    const pool = { lastProdWin: '0.8.42', stampsFloor: { windows: '0.8.40' }, items: JSON.parse(JSON.stringify(items)) };
+    const st = tool.stampShipped(pool, 'windows', '0.8.42', dir, git('rev-parse', 'HEAD'), null);
+    assert.equal(st.stamped, 1, JSON.stringify(st));
+    assert.equal(pool.items[0].shipped, undefined, 'the Mac-only note was stamped by a Windows release');
+    assert.deepEqual(pool.items[1].shipped, { windows: '0.8.42' });
+  } finally { cleanup(dir); }
 });

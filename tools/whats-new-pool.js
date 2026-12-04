@@ -236,8 +236,19 @@ function stampWords(st, version, where) {
    (review 6: main keeps reading V until the next bump, and a build is cut from main some commits past its bump). So:
    a full sha; while prod serves V, the commit its manifest names; prod must be readable to say which (review 7: a
    silent skip let a wrong ref through on a network failure); and package.json at it names V. */
+/* kosmos#9841 (#9840 review 8): a manifest may name its app commit by a prefix (the readers take 7 to 40 characters), and
+   the hints print it as --ref. A prefix this checkout resolves to exactly one commit is that commit, in full; anything
+   else (a branch, a tag, an ambiguous or unknown prefix) is returned as given, for buildRefProblem to refuse. */
+function fullRef(ref, root) {
+  if (typeof ref !== 'string' || !/^[0-9a-f]{7,40}$/.test(ref)) return ref;
+  try {
+    const out = require('node:child_process').execFileSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', ref + '^{commit}'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) }).trim();
+    return /^[0-9a-f]{40}$/.test(out) && out.startsWith(ref) ? out : ref;
+  } catch { return ref; }
+}
 function buildRefProblem(platform, version, ref, root) {
-  if (!/^[0-9a-f]{40}$/.test(ref)) return '--ref must be the full 40-character commit ' + version + ' was built from (its manifest\'s app.commit), not a branch or a short sha';
+  if (!/^[0-9a-f]{40}$/.test(ref)) return '--ref must be the commit ' + version + ' was built from (its manifest\'s app.commit), in full or by a prefix that names one commit this checkout has (fetch it if it does not), not a branch or a tag';
   const servedNow = platform === 'windows' ? servedWinProd() : servedProd();
   if (!servedNow || !servedNow.ok) return platform + ' prod could not be read (' + ((servedNow && servedNow.because) || 'no answer') + '), so ' + ref + ' cannot be checked as the build of ' + version + '; run it again when prod answers';
   if (servedNow.version === version && !ref.startsWith(servedNow.commit)) return platform + ' prod serves ' + version + ' built from ' + servedNow.commit + ', not ' + ref + ': give that commit';
@@ -709,9 +720,10 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
       process.stderr.write(platform + ' has no stamp yet, so give --after=<the ' + platform + ' release before ' + positional[1] + '>; nothing stamped\n');
       return 2;
     }
-    const bad = buildRefProblem(platform, positional[1], ref, root);
+    const full = fullRef(ref, root);   // kosmos#9841: a manifest's short commit, in full
+    const bad = buildRefProblem(platform, positional[1], full, root);
     if (bad) { process.stderr.write(bad + '; nothing stamped\n'); return 2; }
-    const st = stampShipped(pool, platform, positional[1], root, ref, after || null);
+    const st = stampShipped(pool, platform, positional[1], root, full, after || null);
     if (st.note) { process.stderr.write(st.note + '\n'); return 3; }
     writePool(pool, poolFile);
     process.stdout.write(stampWords(st, positional[1], ' on ' + platform) + ': commit release/whats-new-pool.json on a branch and merge it to main\n');
@@ -837,8 +849,9 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
   // kosmos#9829 review 1: a promote recorded here stamps as build's does; with --from there is no commit to read.
   /* Review 7: --ref here is the cut's frozen sha, read for its What's New; it is stamped from only when it passes the
      same check as `stamp` (a later main commit still shows V's What's New and would stamp notes written after the cut). */
-  const refBad = fromHist ? buildRefProblem('mac', version, opt(argv, 'ref', ''), root) : null;
-  const st = fromHist && !refBad ? stampShipped(pool, 'mac', version, root, opt(argv, 'ref', ''), prevProd)
+  const histRef = fromHist ? fullRef(opt(argv, 'ref', ''), root) : '';   // kosmos#9841
+  const refBad = fromHist ? buildRefProblem('mac', version, histRef, root) : null;
+  const st = fromHist && !refBad ? stampShipped(pool, 'mac', version, root, histRef, prevProd)
     : fromHist ? { note: 'no note was stamped as shipped in ' + version + ' (' + refBad + '): ' + stampCommand(pool, 'mac', version, '<the commit it was built from>', prevProd && nextPatch(prevProd, version) ? prevProd : null) }
     : { note: 'no note was stamped as shipped in ' + version + ' (--from names no commit): ' + stampCommand(pool, 'mac', version, '<the commit it was built from>', prevProd && nextPatch(prevProd, version) ? prevProd : null) };
   writePool(pool, poolFile);
