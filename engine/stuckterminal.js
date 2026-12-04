@@ -228,6 +228,10 @@ function tellStuck({ rows, told, now, tell }) {
         if (answer !== false) writeTold(row.key, { state: r.state, toldAt: now });
       }
     } else {
+      // kosmos#7446 review 4: this process saw the episode the carried-over record (from before this boot) belongs to
+      // end, so that record has done its job of bridging the restart; drop it, or it would quiet a NEW episode later in
+      // this same process. Only for an agent this process had in told: an 'unknown' read right after a boot keeps it.
+      if (told.has(row.key) && onDisk && bootAt !== null && onDisk.toldAt !== null && onDisk.toldAt < bootAt) writeTold(row.key, null);
       told.delete(row.key);
     }
   }
