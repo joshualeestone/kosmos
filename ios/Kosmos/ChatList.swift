@@ -789,6 +789,9 @@ struct ChatList: UIViewRepresentable {
             // so a focus within a second of a go-to is left alone, as after a jump to the newest (focusFollow). Not tried
             // with VoiceOver on.
             toNewestAt = CACurrentMediaTime()
+            // Train 3 review 1: a go-to is where the reader now is, so an earlier focus on the newest is no longer on its
+            // way there (kosmos#9811's awaitingNewest), and its timed reads do nothing.
+            awaitingNewest = false; rereadGen += 1
             pinning = true
             list.layoutIfNeeded()
             var passes = 0, settled = false, atListEnd = false, measured = false
@@ -901,6 +904,10 @@ struct ChatList: UIViewRepresentable {
                 // keep the list more than its usual slack short of the end), read now and once VoiceOver's own scroll to it
                 // has run (a scroll it makes without animation reports no end).
                 guard heldByFocus || !atEnd else { return }
+                // Train 3 review 1: within a second of a go-to (or a jump to the newest) the focus is VoiceOver's own, as
+                // below for the other rows: left alone, or it would count the reader on their way to the newest and
+                // settleNewest could take them to the end from the message they went to.
+                guard CACurrentMediaTime() - toNewestAt > 1.0 else { return }
                 heldByFocus = false
                 atEnd = newestShown() || endReached(list)
                 awaitingNewest = !atEnd
