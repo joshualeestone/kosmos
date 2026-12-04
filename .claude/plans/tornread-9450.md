@@ -3,7 +3,8 @@
 ## Finished looks like
 A read of an agent's commitments record on Windows that is refused for a moment while a writer renames over it
 reads the record, instead of reporting the agent "unknown" for that poll; engine/commitments.test.js's racing test
-stops counting that moment as a torn record. A refusal that lasts is still reported, as before.
+stops counting that moment as a torn record (to be confirmed by the Windows CI shards over time; it cannot be
+forced locally, and the racing test itself is unchanged). A refusal that lasts is still reported, as before.
 
 ## Evidence
 12-02, PR #9721, run 46956897754: "reader observed 1 torn records out of 73085 reads on win32: unknown: its record

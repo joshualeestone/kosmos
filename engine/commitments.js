@@ -145,7 +145,8 @@ const FUTURE_TOLERANCE_MS = 60 * 1000;
    poll. Other platforms try once. */
 const WIN_REFUSALS = new Set(['EPERM', 'EBUSY', 'EACCES']);
 // The size and file checks again on the file actually opened (a writer can rename a new one in after the lstat), so an
-// oversized replacement, a folder or a pipe is refused before it is read, and a symlink is not followed.
+// oversized replacement, a folder or a pipe is refused before it is read, and a symlink is not followed (not on Windows,
+// where O_NOFOLLOW does not exist).
 const TOO_LARGE = Symbol('too large');
 const NOT_FILE = Symbol('not a file');
 const READ_DEFAULT = (file) => {

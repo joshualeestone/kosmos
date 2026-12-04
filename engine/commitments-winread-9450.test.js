@@ -228,14 +228,23 @@ test('any platform: a folder renamed in after the lstat is "not a file we can re
   assert.match(got.because, /not a file we can read/);
 });
 
-test('a named pipe renamed in after the lstat is refused as not a file, without blocking the read (not on Windows)', { skip: process.platform === 'win32' ? 'Windows has no named pipe at a file path' : false, timeout: 5000 }, (t) => {
+test('a named pipe renamed in after the lstat is refused as not a file, without blocking the read (not on Windows)', { skip: process.platform === 'win32' ? 'Windows has no named pipe at a file path' : false }, () => {
   c.report('swapfifo', ITEMS);
-  const small = fs.lstatSync(c.recordPath('swapfifo'));
   fs.rmSync(c.recordPath('swapfifo'));
   require('node:child_process').execFileSync('mkfifo', [c.recordPath('swapfifo')]);
-  c.setReadForTests({ platform: process.platform, lstat: () => small });
-  t.after(() => c.setReadForTests());
-  const got = c.read('swapfifo');
+  // In a child with a kill timer: a blocking open of a pipe nobody writes waits forever, and no test timeout can
+  // interrupt a synchronous call, so a regression must fail here rather than hang the file.
+  const child = [
+    "const fs = require('node:fs'); const c = require(process.argv[1]);",
+    "const small = fs.lstatSync(process.argv[2]);",
+    "c.setReadForTests({ platform: process.platform, lstat: () => small });",
+    "const got = c.read('swapfifo'); process.stdout.write(JSON.stringify({ state: got.state, because: got.because }));",
+  ].join('\n');
+  const r = require('node:child_process').spawnSync(process.execPath, ['-e', child, require.resolve('./commitments'), __filename],
+    { env: { ...process.env, AGENT_WORKFORCE_DATA: TMP }, timeout: 5000, encoding: 'utf8' });
+  assert.equal(r.signal, null, 'the read blocked on the pipe and was killed after 5 s');
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout);
   assert.equal(got.state, c.STATE.UNKNOWN);
   assert.match(got.because, /not a file we can read/);
 });
