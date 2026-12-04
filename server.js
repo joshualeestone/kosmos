@@ -6665,14 +6665,15 @@ async function remoteAllowCheck(headers, id, body, caps) {
    - the tunnel this board runs lists the capability remove-keep-key (an older one refuses the flag).
    Otherwise null: the removal goes on as it did before this flag, it is never refused for lacking it (taking a lost
    phone off comes first). A well-formed key left out because the tunnel does not list the capability, or has not
-   said yet (just started, or one from an earlier board being ended), is noted in this computer's log. A window on
+   said yet (just started, or one from an earlier board being ended), is noted in this computer's log, before the
+   engine is asked (so the line is there even when the engine then refuses the removal). A window on
    this computer has no key at the gate, so nothing to keep. */
 function removeKeepKey(req, everywhere) {
   if (!everywhere || !isRemoteRequest(req) || ALLOWED_HOSTS.size) return null;
   const v = req.headers['x-kosmos-session-key'];
   if (typeof v !== 'string' || !remote.KEEP_KEY.test(v.trim())) return null;
   if (remote.connectorCapabilities().has('remove-keep-key')) return v.trim();
-  process.stderr.write('remote: a Remove everywhere went out without the asking browser\'s key to keep (kosmos#9767): this computer\'s Kosmos+ does not list remove-keep-key'
+  process.stderr.write('remote: a Remove everywhere is asked without the asking browser\'s key to keep (kosmos#9767): this computer\'s Kosmos+ does not list remove-keep-key'
     + (remote.connectorCapabilitiesPending() ? ' yet' : '') + '\n');
   return null;
 }

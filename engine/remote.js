@@ -3015,7 +3015,8 @@ async function deviceDeny(id) {
     so the account's other computers keep that key and take only the removed device off it. The CALLER decides whether
     this tunnel takes the flag (its capability remove-keep-key); here only the shape is checked, and anything that is
     not one k1. id is left out, which is a Remove everywhere as it was before. A tunnel that refuses the flag all the
-    same (clap, exit 2, nothing done) is asked once more without it: still everywhere, never here only. */
+    same (clap, exit 2, nothing done) is asked once more without it, with a line in this computer's log: still
+    everywhere, never here only. */
 const KEEP_KEY = /^k1\.[A-Za-z0-9_-]{32}$/;
 async function deviceRemove(id, { everywhere = false, keepKey = null } = {}) {
   { const b = busy(); if (b) return b; }
@@ -3036,6 +3037,8 @@ async function deviceRemove(id, { everywhere = false, keepKey = null } = {}) {
   if (keep && !r.ok && r.code === 2 && /unexpected argument '--keep-key'/.test(saidBy(r))) {
     // A Forget may have started between the two spawns; the same refusal as the first call then.
     { const b = busy(); if (b) return b; }
+    // In this computer's log (never the key): the one case where the board meant the key kept and it was not sent.
+    process.stderr.write('remote: Kosmos+ here refused --keep-key, so the Remove everywhere is asked again without the asking browser\'s key to keep (kosmos#9767)\n');
     r = await tracked(setupRun(args, null, retireTimeoutMs()));
   }
   const said = saidBy(r);

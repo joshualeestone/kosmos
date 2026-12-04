@@ -277,7 +277,26 @@ test('kosmos#9767: a remote Remove everywhere names the asking browser key to ke
     assert.deepEqual(await ask(session(K), false), { everywhere: false, keepKey: null }, 'a plain Remove');
     // A tunnel without the capability is never handed the flag.
     remote.connectorCapabilities = () => new Set(['session-headers', 'session-id']);
-    assert.deepEqual(await ask(session(K)), { everywhere: true, keepKey: null }, 'a tunnel without remove-keep-key');
+    const realWrite = process.stderr.write; const realPending = remote.connectorCapabilitiesPending; const logged = [];
+    process.stderr.write = function (chunk, ...rest) { logged.push(String(chunk)); return realWrite.call(process.stderr, chunk, ...rest); };
+    const lines = () => logged.filter((l) => /without the asking browser's key to keep/.test(l));
+    try {
+      // Said in this computer's log each time a well-formed key is left out, without the key; "yet" only while the
+      // tunnel has not said what it does.
+      remote.connectorCapabilitiesPending = () => false;
+      assert.deepEqual(await ask(session(K)), { everywhere: true, keepKey: null }, 'a tunnel without remove-keep-key');
+      assert.equal(lines().length, 1, JSON.stringify(logged));
+      assert.match(lines()[0], /does not list remove-keep-key\n$/);
+      assert.ok(!lines()[0].includes(K), 'the log line carries the key');
+      remote.connectorCapabilitiesPending = () => true;
+      await ask(session(K));
+      assert.match(lines()[1], /does not list remove-keep-key yet\n$/);
+      // CONTROL: no line when there is no well-formed key to leave out, or when it is passed on.
+      await ask(session('k1.mine'));
+      remote.connectorCapabilities = () => new Set(['remove-keep-key']);
+      assert.deepEqual(await ask(session(K)), { everywhere: true, keepKey: K });
+      assert.equal(lines().length, 2, JSON.stringify(lines()));
+    } finally { process.stderr.write = realWrite; remote.connectorCapabilitiesPending = realPending; }
     // (A board behind the person's own reverse proxy takes no key: server.remoteallow-proxy-9667.test.js.)
   } finally {
     remote.removesEverywhere = realEvery; remote.connectorCapabilities = realCaps; cm.isCloudMachine = realCloud;
