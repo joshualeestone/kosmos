@@ -19,6 +19,7 @@ const path = require('node:path');
 const FILE = path.join(__dirname, '..', 'docs', 'browser-checks', 'mac-only.txt');
 const CLASSES = Object.freeze(['linux-board', 'mac-fixture', 'font', 'webkit', 'touch', 'untraced']);
 const CARD = /#\d{3,}/;
+const NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 /** The list's entries, in file order: { name, cls, why, line }. Throws, naming the line, on a bad one. */
 function parse(text) {
@@ -29,7 +30,7 @@ function parse(text) {
     const f = raw.split('\t');
     if (f.length !== 3) throw new Error(`mac-only.txt line ${line}: want <name><TAB><class><TAB><why>, got ${f.length} field(s)`);
     const [name, cls, why] = f;
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error(`mac-only.txt line ${line}: "${name}" is not a check name`);
+    if (!NAME.test(name)) throw new Error(`mac-only.txt line ${line}: "${name}" is not a check name`);
     if (!CLASSES.includes(cls)) throw new Error(`mac-only.txt line ${line}: class "${cls}" is not one of ${CLASSES.join(', ')}`);
     if (!CARD.test(why)) throw new Error(`mac-only.txt line ${line}: ${name} cites no card (#NNNN)`);
     out.push({ name, cls, why, line });
@@ -39,13 +40,15 @@ function parse(text) {
 
 function load(file = FILE) { return parse(fs.readFileSync(file, 'utf8')); }
 
-/** Split names (in order, each once) into the Linux job's and the macOS job's. */
+/** Split names (in order, each once) into the Linux job's and the macOS job's. Throws on a name that is not a
+    check name, so nothing but names can reach $GITHUB_OUTPUT. */
 function split(names, entries = load()) {
   const mac = new Set(entries.map((e) => e.name));
   const seen = new Set();
   const out = { linux: [], mac: [] };
   for (const n of names) {
     if (!n || seen.has(n)) continue;
+    if (!NAME.test(n)) throw new Error(`bc-mac-only split: "${n}" is not a check name`);
     seen.add(n);
     (mac.has(n) ? out.mac : out.linux).push(n);
   }
