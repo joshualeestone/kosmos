@@ -16,6 +16,12 @@ search result). So this step cannot change what anyone sees today.
   row on screen); only the very end counts as the newest until the person scrolls (`heldByFocus`, the rule an assistive
   focus already uses), so a row left a few points above the end is not pulled back.
 - A finger on the list is never moved: the ask is dropped. An id no row has changes nothing.
+- A row that can only be reached by going to the end leaves the reader at the newest, by the usual slack, so new
+  messages are followed again.
+- A list made with the input already set does not go there (as with `newest`: a list made again mid-chat must not
+  replay an old ask), and the counter's first ask is 1 or more. A step 3 caller must bump the counter on a list that
+  exists. A list with no window or no room yet keeps the ask and runs it from its first layout that has room.
+- "What shows" starts under the top bar: the list's own 12 pt above its first row is not a bar.
 - Asked in the same update as a jump to the newest, the go-to runs second and wins.
 
 ## Rejected
@@ -32,21 +38,35 @@ so it rides here and costs no hosted Mac run of its own.
 
 ## Tests
 - Logic (`ios/LogicTests/main.swift`): eight checks of `Board.centredOffset`.
-- UI, `GoToRowUITests` (4, UIKit list): a row above the screen ends within a point of the middle and is not pulled back;
-  the same at Accessibility Large; the 3rd row from the end goes to the end; an id no row has moves nothing (the
-  control for "moved").
-- Debug only: `KOSMOS_SAMPLE_GOTO`, `KOSMOS_SAMPLE_GOTO_MODE`, `KOSMOS_SAMPLE_GOTO_ONEPASS` (one move on estimated
-  places, to measure by hand whether the measure-again loop changes the landing; no test claims it until measured).
+- UI, `GoToRowUITests` (6, UIKit list): two controls (a go-to told to move nothing leaves the row off screen; one
+  allowed a single move on estimated places misses the middle); a row
+  above the screen ends within a point of the middle and is not pulled back; the same at Accessibility Large, where the
+  row must be taller than at the usual size (so the launch argument reached it) and a row taller than what shows must
+  start at its top; from up the chat, the 3rd row from the end brings the list down to its end with the reader at the
+  newest; an id no row has moves nothing.
+- Debug only: `KOSMOS_SAMPLE_GOTO`, `KOSMOS_SAMPLE_GOTO_MODE`, `KOSMOS_SAMPLE_GOTO_PASSES` (0 and 1 are the two
+  control arms).
+
+## Measured on the simulator, 2026-12-04 11:16 to 11:21 CST (iPhone 17e, iOS 27, UIKit list, one simulator)
+- The five tests then written: 5 of 5. A row above the screen: off 0, moved 1062, not pulled back. At Accessibility
+  Large: the row is 142 pt tall against 68 pt at the usual size (so the size reached it), off 0. From up the chat to the
+  3rd row from the end: moved -1250, at the newest. A go-to told to move nothing: the row stays 1165 pt off.
+- One move only, by hand: off 86 at the usual size; off 375 and off screen at Accessibility Large. So measuring again is
+  what puts the row in the middle; that arm is now the sixth test.
+- `A11yFocusUITests` with the repaired hook: 14 of 14; the changed test reported its focus 309 ms after the jump, no jump
+  made again. The retry itself did not fire on this Mac.
 
 ## Not shown
 - A real reply header or search result ending up centred: nothing passes the input yet.
-- Whether the simulator's Accessibility Large reaches the app's rows (the app's own text size, kosmos#9832, is not on
-  main); the test's note prints the row's height so it can be read.
-- VoiceOver's focus after a go-to.
+- A go-to while an animated scroll made without a finger is running (a tap on the status bar): the list is stopped in
+  place first, which toNewest found unreliable for such a scroll; not measured here.
+- VoiceOver's focus after a go-to (left alone for one second, as after a jump to the newest; not tried with it on).
+- The kept ask (a list with no room yet): no test makes a list in that state.
 
 ## Weakest premise
 That four moves are enough for the row's place to settle. Each pass draws only the rows then on screen, so it should
-settle on the second; the trace line records the number of passes, and a UI test that reads "off" above 1 pt would show it.
+settle on the second; the trace line records the number of passes and whether the last measure agreed, and the UI tests
+read "off" (0 at both sizes on 12-04). A chat with much taller rows than the sample's is the case not tried.
 
 ## Files
 `ios/Kosmos/ChatList.swift`, `ios/Kosmos/ChatView.swift` (Debug trigger only), `ios/Kosmos/BoardLogic.swift`,
