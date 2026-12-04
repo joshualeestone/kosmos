@@ -11,13 +11,20 @@ killed by a signal, or its spawn error fired) reads as "could not be started", e
 another version, which shows the install ran.
 
 ## Change
-- `updateVerdict`: an attempt with `code == null` no longer outranks a changed version. A changed version with no
-  exit code is `done`.
-- Kept: a REAL non-zero exit still outranks a changed version, as #553 pins ("failed outranks everything, including
-  a version that looks changed"). Its reason is not recorded; the likely one is an installer that stopped after the
-  files were swapped, which may leave a half-done install, so "failed" stays the honest word there.
-- web.update-verdict.test.js: a #9881 test (no code with a changed version is done, with and without a seen reboot;
-  the controls: no code with the same version is failed, a board not reached keeps the record).
+- `updateVerdict`: an attempt of this press ended with NO exit code, with the board back on another version, is a
+  new verdict `cut-off`. Only the interrupted-install marker can make that pair (review 1 traced every source of
+  `code: null`): the installer started the new board and was then stopped, so setup's last steps (the login job or
+  unit hand-over, the Cloud nightly timer, cleanup) may not have run.
+- `updateSettleText` `cut-off`: "Kosmos is on X now, but the update stopped before it finished. Some of its last
+  steps may not have run." plus the installer's notes. The overlay shows it with its one Reload button, like the
+  other settled sentences.
+- Decided against plain `done` (round 1 WARNING): it reloads into the finished board and nothing else on screen
+  shows the interruption, since `updateAttempt` is read only by this overlay.
+- Kept: a REAL non-zero exit still outranks a changed version, as #553 pins. Its reason is not recorded; the likely
+  one is an installer that stopped after the files were swapped.
+- Tests: the verdict (cut-off with and without a seen reboot; controls: same version still failed, a board not
+  reached keeps the record, another press's record decides nothing) and the sentence (names the version and the
+  notes, says nothing failed to start; the failed arm unchanged). Both arms mutation-checked.
 
 ## Not changed
 - Why the Cloud box recorded an end with no code (probably the user unit's restart signalling the installer). The
@@ -25,6 +32,6 @@ another version, which shows the install ran.
 - Windows' own sentences and the rollback arm.
 
 ## Weakest premise
-That `code == null` with a changed version always means the install ran to its end. A board that came back on the
-new version after the installer was killed mid-way could be a partial install that still serves; that case had the
-same exposure under "done" for an installer that recorded nothing at all, which is the Mac's normal success path.
+That the Cloud box's no-code end really was a cut-off installer, not a finished one whose end was lost. If the box's
+install finished every step, "some of its last steps may not have run" is a needless worry, though still true as a
+"may". Measuring why the shell ended without a code on a Cloud box is follow-up work, named on #9881.

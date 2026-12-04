@@ -27788,11 +27788,12 @@ async function waitForUnansweredPress(rollingBack, gen, hadFocus, pressedOn) {
 function updateVerdict(v) {
   const mine = v.attempt && v.myStart && v.attempt.startedAt === v.myStart;
   const changed = !!(v.reached && v.before && v.now && v.now !== v.before);
-  /* kosmos#9881: an end with NO exit code (the child was killed by a signal, or its spawn error fired) is not the
-     installer's word on the install. A board back on another version shows the install ran, so it is done; a Cloud
-     box said "did not take ... still on 0.8.45" after an update that worked. A real non-zero exit still outranks a
-     changed version (the installer may have stopped after the swap), as #553 pins. */
-  if (mine && v.attempt.endedAt && v.attempt.code !== 0 && !(v.attempt.code == null && changed)) return 'failed';
+  /* kosmos#9881: an end with NO exit code and the board back on another version is 'cut-off': the new version runs,
+     but the installer was stopped after it started the new board (only the interrupted-install marker can make that
+     pair), so its last steps may not have run. It is neither failed ("could not be started", which a Cloud box said
+     after an update that worked) nor plain done (which would hide the interruption). A real non-zero exit still
+     outranks a changed version, as #553 pins. */
+  if (mine && v.attempt.endedAt && v.attempt.code !== 0) return v.attempt.code == null && changed ? 'cut-off' : 'failed';
   if (changed) return 'done';
   /* "Went away and came back" is a CHANGE OF BOOT IDENTITY, never a
      client-side fetch throw: a wifi toggle or a sleep aborts a localhost
@@ -27813,6 +27814,11 @@ function updateVerdict(v) {
 function updateSettleText(verdict, versionNow, attempt, logAt, platform, rollback) {
   const still = versionNow ? ' Kosmos is still on ' + esc(versionNow) + '.' : '';
   const notes = logAt ? ' The installer\'s notes are at <code>' + esc(logAt) + '</code>.' : '';
+  /* kosmos#9881: the new version runs, but the installer was stopped before its last steps. */
+  if (verdict === 'cut-off') {
+    return '<b>Kosmos is on ' + (versionNow ? esc(versionNow) : 'the new version') + ' now, but the update stopped before it finished.</b>'
+      + ' Some of its last steps may not have run.' + notes;
+  }
   if (verdict === 'failed' || verdict === 'did-not-take') {
     /* win32-update-rollback (S5): a failed roll back reads as a failed roll back, not a failed update;
        it too leaves the box exactly where it was. Rollback is win32-only, so this arm is win32-only. */
