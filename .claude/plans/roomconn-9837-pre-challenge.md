@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomconn-9837
-diff_hash: bddc40b21d2ed0d8541e21c7b543aba074688a78c97fdcb6fc3c7b5e90f69fb0
+diff_hash: ac41a1494e4480d9ed02b96d5afd78016f01f663445d4103b1ea49398c2d0a38
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T00:31:47Z
+timestamp: 2026-12-04T00:51:51Z
 iterations: 3
 converged: true
 ---
@@ -16,7 +16,7 @@ converged: true
 **Converged:** Yes. Round 3 found nothing above MINOR.
 **Fixed:** all four MAJOR findings of round 1, the one MAJOR of round 2, and the minors listed as fixed below.
 
-Final validation, through queued-heavy, on c96b7b9a69: green. Page checks (the new one, 68 assertions, and four that read the project page), eight design shots with nothing flagged, and the validation helper (595 test files, 6,004 passed, 0 failed; CI runs the rest).
+Final validation, through queued-heavy, on 820750beac: green. Page checks (the new one, 76 assertions, and four that read the project page), eight design shots with nothing flagged, and the validation helper (596 test files, 6,009 passed, 0 failed; CI runs the rest).
 
 ### Per-Iteration Breakdown
 
@@ -62,3 +62,20 @@ Final validation, through queued-heavy, on c96b7b9a69: green. Page checks (the n
 - NIT: two spellings of one name undercounted "more" by one --> FIXED
 - NIT: the page trusts its own board's filtered answer --> LEFT: it reads only its own board and escapes every name
 - NIT: a project-level .mcp.json is not read --> LEFT: the sentence is about the Claude folder; recorded in the plan
+
+### After the loop: two asks answered, no new review round
+
+Neither changed what the three rounds reviewed in the engine or the server; both are recorded here so the proof
+names everything on the branch.
+
+- **Design review (Mona Lisa, seven rulings, nothing blocking):** the page section was relaid: the app's chevron on
+  the closed line, each finding on its own line, the caveat and the not-listed paragraph as smaller notes, shorter
+  member lines with the answer first, one line when every member has the same answer. The page check caught one miss
+  of mine in that pass (the notes drew at a finding's size, because `.panel p` outranks a bare class); fixed and
+  pinned, and the check was red on it before the fix.
+- **Who can read the names (Splinter, before merge):** measured by `server.room-connections-outside-9837.test.js`.
+  A member on this computer reads them with its own token (control). No credential, or a token this board did not
+  mint, is refused. Everything this board writes to a shared room is a post of from, kind and text; an outside post
+  asking for the list, and events the board does not know, make it write nothing. The member's instruction block
+  holds none of the names. A mutation that adds the list to the outgoing post turns the test red. Not measured: a
+  real second board, and the relay itself (another repository).
