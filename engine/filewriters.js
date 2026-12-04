@@ -109,6 +109,16 @@ function statOfFile(abs) {
     return { exists: true, birth: Number.isFinite(st.birthtimeMs) && st.birthtimeMs > 0 ? st.birthtimeMs : null };
   } catch (e) { return e && e.code === 'ENOENT' ? { exists: false, birth: null } : { exists: true, birth: null }; }
 }
+/* Review 3: the look noteWrite needs, taken by its caller while the edit is still held. The board answers the hook
+   first and records after (the hook must never wait on the record), so a look taken at record time can come after the
+   write has landed, and would then read a file the agent just made as one that was already there. Never throws;
+   null for a path noteWrite would not record. */
+function lookBefore(file) {
+  try {
+    if (typeof file !== 'string' || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) return null;
+    return statOfFile(resolved(file));
+  } catch { return null; }
+}
 /* Does a file born at `birth` follow from the writes record `e` holds? Born at the last recorded write (the write made
    it, or saved it by rename), or still the very file that write found. */
 function follows(e, birth) {
@@ -425,4 +435,4 @@ function about(file, { projects, nameOf = (s) => s, now = Date.now() } = {}) {
   } catch { return { ok: false, because: 'unreadable' }; }
 }
 
-module.exports = { about, owned /* kosmos#9843 */, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX };
+module.exports = { about, owned /* kosmos#9843 */, lookBefore /* kosmos#9843 */, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX };

@@ -13,9 +13,10 @@ wrote the list of documents by hand: `kosmos find` finds a file by name, not by 
 
 ## The call
 
-1. **Who made it.** The record keeps one new fact at a file's first write: whether the file existed yet (the hook
-   tells the board just before the write). Not there yet: MADE by that agent. Already there (the person's file, then
-   edited): "first changed by", never "made by". A record from before this change cannot say, and reads "first
+1. **Who made it.** The record now says whether a file was there when its first agent was about to write it (the
+   hook tells the board just before the write). Not there: MADE by that agent. Already there (the person's file,
+   then edited): "first changed by", never "made by". The record is held to the file on disk at every later write
+   and at every read (see review rounds 1 to 3). A record from before this change cannot say, and reads "first
    changed by".
 2. **The one line** is read from the file itself (`engine/fileline.js`): a Markdown file's first heading (or front
    matter title, or first line), a text file's first line, an HTML file's title. Every other kind has no line. Only
@@ -85,6 +86,19 @@ has since saved by rename drops off the list until an agent writes it again, and
 more than two minutes after its record (a permission prompt answered late). Not seen: a file replaced within two
 minutes of an agent's write to that name. Where a computer reports no birth time, files are listed and none is called
 made. Mac and Windows report one.
+
+## Review round 3: one major, taken; the loop ended there
+
+- **The look at the file could come after the write.** The board answers the hook first and writes its record after,
+  so on a busy board the record's look could find the file the agent had just made, and call it one that was already
+  there, for good. The look is now taken before the hook is answered and handed to the record.
+- Minors taken: when the shared-project record cannot be read, nothing is said about the room (posts do not leave in
+  that state either); an internal error reads "could not read the folder", not "you are not on it"; edits seconds
+  apart are pinned by a test.
+- Left, and said here: a recorded write to a file that was already there, which then never lands, leaves that file
+  listed as "first changed by" the agent (never "made"). The record cannot tell a refused edit from one that changed
+  the file in place. A file's name is printed outside the quotes, as `kosmos find` prints names, so a name can read
+  like part of the sentence; it carries no double quote, and the true maker comes after it.
 
 ## Weakest premise
 

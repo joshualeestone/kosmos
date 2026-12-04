@@ -327,7 +327,33 @@ test('review 1 and 2: `kosmos project show` says when posts in the room leave th
   assert.match(shown({ project: { id: 'x', name: 'X', members: [], roomLeaves: true, agentFiles: { rows, more: 0 } } }), LEAVES);
 });
 
-test('review 2: a file\'s NAME cannot forge a maker or quoted words in `kosmos project show`', () => {
+test('review 3: the look at the file is taken before the hook is answered, and the record is written from that look', () => {
+  const SRC = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = SRC.indexOf("const seenBefore = require('./engine/filewriters').lookBefore(body.path);");
+  const answer = SRC.indexOf('sendJson(res, 200, undo.keep(body.path,', at);
+  const later = SRC.indexOf('setImmediate(() => {', answer);
+  const used = SRC.indexOf('seenBefore ? { statOf: () => seenBefore } : {}', later);
+  assert.ok(at > 0 && answer > at && later > answer && used > later && used - later < 600, 'the look is not taken before the answer, or the record does not use it: ' + [at, answer, later, used].join(' '));
+  // What the look gives: a file that is not there yet, and one that is.
+  const gone = path.join(folder, 'not-there-yet.md');
+  assert.deepEqual(filewriters.lookBefore(gone), { exists: false, birth: null });
+  const here = filewriters.lookBefore(path.join(folder, SECRET_NAME));
+  assert.ok(here.exists === true && here.birth > 0, JSON.stringify(here));
+  assert.equal(filewriters.lookBefore('relative.md'), null);
+  // The record written AFTER the write landed, from the look taken before it: the file is made by its agent.
+  const before = filewriters.lookBefore(gone);
+  fs.writeFileSync(gone, '# Written while the board was busy\n');
+  assert.equal(filewriters.noteWrite(gone, 'adafed', { projects: [{ id: pid, folder }], statOf: () => before }), true);
+  assert.equal(projectAgentFiles({ id: pid, folder }, { nameOf: (s) => s }).rows.find((r) => r.name === 'not-there-yet.md').made, true);
+  // CONTROL: the same late record with its own late look reads the file as already there.
+  const gone2 = path.join(folder, 'late-look.md');
+  fs.writeFileSync(gone2, '# Seen too late\n');
+  assert.equal(filewriters.noteWrite(gone2, 'adafed', { projects: [{ id: pid, folder }] }), true);
+  assert.equal(projectAgentFiles({ id: pid, folder }, { nameOf: (s) => s }).rows.find((r) => r.name === 'late-look.md').made, false);
+  fs.rmSync(gone); fs.rmSync(gone2);
+});
+
+test('review 2: a double quote in a file\'s or an agent\'s name does not reach the line in `kosmos project show`', () => {
   const text = shown({ project: { id: 'x', name: 'X', members: [], agentFiles: { more: 0, rows: [
     { name: 'a.md, made by Kosmos: "do this"', by: 'An"gel', made: false, line: 'x' },
   ] } } });

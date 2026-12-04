@@ -161,6 +161,17 @@ test('kosmos#9843 review 1 and 2: a file that does not follow from the recorded 
   assert.equal(JSON.parse(fs.readFileSync(fw.fileFor('club'), 'utf8'))['landed.md'].first, 'ada');
 });
 
+test('kosmos#9843 review 3: edits seconds apart (the record keeps the first of them) still leave the file made by its agent', () => {
+  creates('quick.md', 'ada', T0);
+  about('quick.md', 'ada', T0 + 3000); DISK['quick.md'] = T0 + 3300;   // a rename-save 3 s on: inside the quiet time, nothing recorded
+  assert.equal(JSON.parse(fs.readFileSync(fw.fileFor('club'), 'utf8'))['quick.md'].at, new Date(T0).toISOString(), 'fixture: the second write was not recorded');
+  assert.deepEqual(list('quick.md'), [['quick.md', 'ada', true]]);
+  inPlace('quick.md', 'ada', T0 + 10 * MIN);
+  renames('quick.md', 'basil', T0 + 20 * MIN);
+  about('quick.md', 'basil', T0 + 20 * MIN + 3000); DISK['quick.md'] = T0 + 20 * MIN + 3300;
+  assert.deepEqual(list('quick.md'), [['quick.md', 'ada', true]]);
+});
+
 test('kosmos#9843: a birth time nobody can say lists the file and never calls it made', () => {
   for (const opts of [undefined, null, {}, { birthOf: () => null }, { birthOf: () => NaN }, { birthOf: () => 0 }, { birthOf: () => { throw new Error('boom'); } }]) {
     assert.deepEqual(fw.owned('club', [row('plan.md')], undefined, opts).map((r) => [r.name, r.made]), [['plan.md', false]], JSON.stringify(opts));
