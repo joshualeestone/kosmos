@@ -18,12 +18,12 @@ const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
 const FP = 'ab'.repeat(32);
 
-const env = new Function(page.liftAll(SCRIPT, ['pjSize', 'fileFingerprint', 'pjDocMeta']) + '\nreturn { pjSize, fileFingerprint, pjDocMeta };')();
+const env = new Function(page.liftAll(SCRIPT, ['pjSize', 'fileDay', 'fileFingerprint', 'pjDocMeta']) + '\nreturn { pjSize, fileDay, fileFingerprint, pjDocMeta };')();
 
 function rowOf(f, compact) {
   const make = () => ({ className: '', dataset: {}, textContent: '', parts: [], title: '', attrs: {}, append(...c) { this.parts.push(...c); }, insertAdjacentHTML() {}, setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } });
   const document = { createElement: make };
-  const fn = new Function('document', 'fileIcon', page.liftAll(SCRIPT, ['pjSize', 'fileFingerprint', 'agentFileRow']) + '\nreturn agentFileRow;')(document, () => '');
+  const fn = new Function('document', 'fileIcon', page.liftAll(SCRIPT, ['pjSize', 'fileDay', 'fileFingerprint', 'agentFileRow']) + '\nreturn agentFileRow;')(document, () => '');
   return fn(f, compact);
 }
 
@@ -35,16 +35,17 @@ test('fileFingerprint answers only a whole lowercase sha256 hex, and nothing for
   assert.equal(env.fileFingerprint(null), '');
 });
 
-test('the Documents view shows the first 12 hex after the size and date; none without one', () => {
-  const day = new Date('2026-10-20T10:00:00Z').toLocaleDateString();
-  assert.equal(env.pjDocMeta({ size: 2048, modified: '2026-10-20T10:00:00Z', sha256: FP }), env.pjSize(2048) + ' · ' + day + ' · fingerprint ' + FP.slice(0, 12));
-  assert.equal(env.pjDocMeta({ size: 2048, modified: '2026-10-20T10:00:00Z' }), env.pjSize(2048) + ' · ' + day, 'CONTROL: no fingerprint, no word about one');
+test('kosmos#9847: the Documents view\u2019s small line has no fingerprint, with one or without (it is on the hover)', () => {
+  const day = env.fileDay('2026-10-20T10:00:00Z');
+  assert.equal(env.pjDocMeta({ size: 2048, modified: '2026-10-20T10:00:00Z', sha256: FP }), env.pjSize(2048) + ' · ' + day);
+  assert.equal(env.pjDocMeta({ size: 2048, modified: '2026-10-20T10:00:00Z' }), env.pjSize(2048) + ' · ' + day, 'CONTROL: the same line without one');
 });
 
-test('the Files screen row shows the short fingerprint and the whole value on hover; the narrow row keeps size only', () => {
+test('the Files screen row keeps the fingerprint on hover and in its spoken description, not in its small line (kosmos#9847)', () => {
   const f = { name: 'report.pdf', size: 10, modified: '2026-10-20T10:00:00Z', sha256: FP };
   const full = rowOf(f, false);
-  assert.match(full.parts[1].textContent, new RegExp(' · fingerprint ' + FP.slice(0, 12) + '$'));
+  assert.doesNotMatch(full.parts[1].textContent, /fingerprint|sha256|[0-9a-f]{12}/, 'kosmos#9847: the small line still shows the fingerprint');
+  assert.equal(full.parts[1].textContent, env.fileDay(f.modified) + ' · ' + env.pjSize(10), 'the small line is the date and the size');
   assert.equal(full.title, 'report.pdf, fingerprint sha256 ' + FP);
   assert.equal(full.getAttribute('aria-description'), 'fingerprint ' + FP.slice(0, 12), 'iteration 7: the spoken description is not the short form');
   const narrow = rowOf(f, true);

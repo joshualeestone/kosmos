@@ -90,7 +90,7 @@ function harness(respond, remote = false) {   // kosmos#7952: `remote`, the page
   };
   const calls = [];
   const env = { CURRENT: BOARD.agents.find((c) => c.sessionName === 'ana') };
-  const FNS = page.liftAll(SCRIPT, ['agentFileRow', 'fileFingerprint', 'rowKey', 'focusedRowKey', 'refocusRow', 'folderIcon', 'agentDirRow', 'agentFilesPath', 'agentFilesGo', 'paintAgentFilesAll', 'agentFileWithDownload', 'filesSortMode', 'filesSorted', 'agentFilesAllRows']);
+  const FNS = page.liftAll(SCRIPT, ['agentFileRow', 'fileDay', 'fileFingerprint', 'rowKey', 'focusedRowKey', 'refocusRow', 'folderIcon', 'agentDirRow', 'agentFilesPath', 'agentFilesGo', 'paintAgentFilesAll', 'agentFileWithDownload', 'filesSortMode', 'filesSorted', 'agentFilesAllRows']);
   let gate = null;
   const api = new Function('document', 'fetch', 'fileIcon', 'pjSize', 'asSentence', 'env', 'kplusRemote', 'onLinux',
     'let AGENT_FILES_ALL_EPOCH = 0; let AGENT_FILES_DIR = ""; let AGENT_FILES_ALL_STAMP = null; let AGENT_FILES_FOCUS = false; let AGENT_FILES_ALL_FAIL = null;\n'
