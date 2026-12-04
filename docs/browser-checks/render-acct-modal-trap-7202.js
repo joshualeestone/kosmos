@@ -77,6 +77,15 @@ const srv = require('../../server.js');
 const ENGINES = ['chromium', 'webkit'];
 
 const fail = [];
+/* kosmos#9875 (the #6725 class): WebKit reports each request a navigation cancels as "Fetch API cannot load <url> due
+   to access control checks." and Playwright 1.62 passes that on as a page error, though no page code raised it: its
+   WebKit page turns every console error from source "javascript" into one, and cuts the text at the first colon (seen
+   on a hosted runner: "/127.0.0.1:50925/api/remote/waiting due to ..."; the board's own read of that route is caught).
+   Ignored only for THIS board's own address and only while a navigation this check started is in flight; a
+   cross-origin failure, or one at any other moment, still counts. Same match as render-leaving-rejection-6725.js. */
+const cutOffByNavigation = (msg, base) => /due to access control checks\.?$/.test(msg)
+  && new RegExp('^(?:Fetch API cannot load )?(?:https?:)?/{0,2}' + base.replace(/^https?:\/\//, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/').test(msg);
+
 const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : '')); if (!ok) fail.push(label); };
 
 /* The Tab stops in page order, worked out here rather than read from the page's helper, so the check runs (and reds)
@@ -178,7 +187,9 @@ async function walk(p) {
       try {
         const p = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
         const errors = [];
-        p.on('pageerror', (e) => errors.push(String(e.message)));
+        let leaving = false;
+        let ignored = 0;   // kosmos#9875: printed, so a CI log shows whether the filter is what kept the arm green
+        p.on('pageerror', (e) => { if (leaving && cutOffByNavigation(String(e.message), URL)) ignored += 1; else errors.push(String(e.message)); });
         await p.addInitScript(INSTALL);
 
         for (const [where, url, ready] of [
@@ -186,7 +197,11 @@ async function walk(p) {
           ['an agent page', '/?tab=detail&agent=mara', '#panel-detail:not([hidden])'],
           ['Settings, AI Models', '/?tab=settings', '#panel-settings:not([hidden])'],
         ]) {
-          await p.goto(URL + url, { waitUntil: 'load' });
+          leaving = true;   // kosmos#9875: only until the next page commits, so a failure while it loads still counts
+          await p.goto(URL + url, { waitUntil: 'commit' });
+          await p.waitForTimeout(250);   // a page error crosses its own channel and may land just after the commit (#4872)
+          leaving = false;
+          await p.waitForLoadState('load');
           const up = await (ready ? p.waitForSelector(ready, { timeout: 15000 }) : p.waitForFunction(() => typeof openAcctAdd === 'function', null, { timeout: 15000 })).then(() => true, () => false);
           say(up, eng + ', ' + where + ': the page is showing');
           if (url.includes('settings')) await p.evaluate(() => { try { settingsGo('accounts'); } catch { const s = document.querySelector('[data-go="accounts"]'); if (s) s.click(); } });
@@ -405,6 +420,7 @@ async function walk(p) {
         await p.keyboard.press('Escape');
 
         say(errors.length === 0, eng + ': no page errors', errors.join(' | '));
+        console.log('INFO  ' + eng + ': ' + ignored + ' page error(s) ignored as a request cut off by this check\'s own navigation (kosmos#9875)');
       } finally {
         await browser.close();
       }
