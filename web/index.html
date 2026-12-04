@@ -8197,6 +8197,9 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .pv-pg:disabled { opacity: .35; cursor: default; }
 .pv-pg:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (pointer: coarse) { .pv-pg { width: 44px; height: 44px; } }
+/* kosmos#9855 (Mona): on touch the X is 44 like the arrows, its centre where it was (34px from the top and right edges)
+   and its icon the same drawn size; with a pointer it stays 40. */
+@media (pointer: coarse) { .pv-x { top: 12px; right: 12px; width: 44px; height: 44px; } }
 .pv-pager .pv-note { min-width: 7.5em; text-align: center; font-variant-numeric: tabular-nums; }
 .pv-text { margin: 0; max-width: min(100%, 48rem); max-height: 100%; overflow: auto; padding: 18px 20px; border-radius: 8px;
   background: rgba(255, 255, 255, .06); color: #f2f2f2; font: .8125rem/1.5 var(--font-mono, ui-monospace, monospace); white-space: pre-wrap; }
