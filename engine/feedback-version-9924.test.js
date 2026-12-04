@@ -41,6 +41,28 @@ test('the version is stamped when the report is written, and the send carries th
   assert.ok(!('version' in p) && !('platform' in p), JSON.stringify(Object.keys(p)));
 });
 
+test('restampVersion: one step, before generated_at, or before the closing --- when there is none', () => {
+  const v = require('../package.json').version;
+  const p = feedback.platformWord();
+  assert.equal(feedback.restampVersion('---\ndate: 2026-12-01\ninstall: i\ngenerated_at: T\n---\n'),
+    '---\ndate: 2026-12-01\ninstall: i\nversion: ' + v + '\nplatform: ' + p + '\ngenerated_at: T\n---\n', 'a header from before #9924 gains the lines');
+  assert.equal(feedback.restampVersion('---\ndate: 2026-12-01\nversion: 0.1.0\nplatform: linux\ngenerated_at: T\n---\n'),
+    '---\ndate: 2026-12-01\nversion: ' + v + '\nplatform: ' + p + '\ngenerated_at: T\n---\n', 'old lines replaced, not doubled');
+  assert.equal(feedback.restampVersion('---\ndate: 2026-12-01\n---\n'),
+    '---\ndate: 2026-12-01\nversion: ' + v + '\nplatform: ' + p + '\n---\n', 'no generated_at: still stamped, inside the header');
+});
+
+test('a note on a report written before #9924 (no version lines) stamps them once', () => {
+  feedback.write('the board froze on the tasks tab', { date: '2026-12-01' });
+  const raw = feedback.read('2026-12-01');
+  fs.writeFileSync(feedback.pathFor('2026-12-01'), raw.replace(/^(?:version|platform): .*\n/gm, ''));
+  assert.deepEqual(feedback.frontmatterVersion(feedback.read('2026-12-01')), { version: null, platform: null }, 'the control: stamp-less');
+  assert.equal(feedback.note(undefined, 'still froze after a restart', '2026-12-01').ok, true);
+  const head = feedback.read('2026-12-01').split('\n---\n')[0];
+  assert.equal((head.match(/^version: /gm) || []).length, 1, head);
+  assert.match(head, /\nplatform: \w+\ngenerated_at: \S+$/);
+});
+
 test('a note added later restamps the version, once, before generated_at', () => {
   feedback.write('the task list did not refresh', { date: '2026-12-03' });
   const raw = feedback.read('2026-12-03');
@@ -61,6 +83,10 @@ test('the pull writes version and platform into the header, and leaves both out 
   assert.match(header, /\ngenerated_at: 2026-12-04T10:00:00Z$/, 'generated_at stays the last header line');
   const old = feedbackpull.toMarkdown({ install: 'inst', date: '2026-12-01', generated_at: '2026-12-01T10:00:00Z', body: 'b' });
   assert.doesNotMatch(old, /version:|platform:/, 'a record from before #9924 gets no blank or guessed lines');
+  const hostile = feedbackpull.toMarkdown({ install: 'i', date: '2026-12-04', generated_at: 'T', version: '0.8.45\n---\ninjected: x', platform: 'mac\nevil: y', body: 'b' });
+  assert.equal(hostile.split('\n').filter((l) => l === '---').length, 2, 'a newline in a stored field cannot end the header early');
+  assert.doesNotMatch(hostile, /^injected:|^evil:/m);
+  assert.deepEqual(feedback.frontmatterVersion(hostile), { version: null, platform: null }, 'and neither malformed value is read back');
   assert.deepEqual(feedback.frontmatterVersion(md), { version: '0.8.45', platform: 'mac' });
   assert.deepEqual(feedback.frontmatterVersion(old), { version: null, platform: null });
 });
