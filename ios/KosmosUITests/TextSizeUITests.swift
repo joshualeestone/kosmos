@@ -19,7 +19,7 @@ final class TextSizeUITests: XCTestCase {
 
     private func launch(scroll: String) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": scroll]
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": scroll, "HOLD9873_OFF": "1"]
         app.launch()
         return app
     }
