@@ -203,7 +203,7 @@ struct TodayView: View {
         // kosmos#7416: not answering, the line says when the Mac was last heard from; "Last checked" stays unless it
         // says the same minute (Shell.saysLastChecked).
         let heard = client.phase.isUnreachable ? client.failingMacLastHeard : nil
-        return Text((client.phase.isUnreachable ? Shell.notUpdatingLine(client.failingMacName, lastHeard: heard) : "Checking for updates.")
+        return Text((client.phase.isUnreachable ? Shell.notUpdatingLine(client.failingMacName, lastHeard: heard) : Board.listNotFreshWords(keepsList: client.phase.keepsList))
              + (Shell.saysLastChecked(client.updatedAt, lastHeard: heard)
                 ? client.updatedAt.map { " Last checked \($0.formatted(date: .omitted, time: .shortened))." } ?? "" : ""))
             .font(.footnote)
