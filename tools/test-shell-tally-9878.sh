@@ -28,7 +28,7 @@ check() {
 check "one shard, all passed" \
   'ℹ tests 5\nshell-shard 1/1: 10 of 10 test:shell commands\nshell-shard 1/1: all 10 passed\n' \
   0 "shell part: all 10 of 10 test:shell commands passed (1 shard)"
-check "four shards at once (a cut's default), their pass lines summed" \
+check "four shards at once (a plain local yarn test), their pass lines summed" \
   'shell-shard 1/4: 3 of 10 test:shell commands\nshell-shard 1/4: all 3 passed\nshell-shard 2/4: all 3 passed\nshell-shard 3/4: all 2 passed\nshell-shard 4/4: all 2 passed\nrun-tests: test:shell ran as 4 shards at once in 9 s; all green (#7100)\n' \
   0 "shell part: all 10 of 10 test:shell commands passed (4 shards)"
 check "a shard missing its pass line is short, never all" \
@@ -43,6 +43,12 @@ check "no pass line: did not run or did not finish" \
 check "a pass line quoted inside a longer line is not counted" \
   '  ok 3 - the guard wants "shell-shard 1/1: all 10 passed"\nshell-shard 1/1: all 10 passed (stub)\n' \
   1 "shell part: no shard printed its pass line, so it did not run or did not finish (10 test:shell commands were due)"
+check "the same shard twice is not two shards" \
+  'shell-shard 1/4: all 3 passed\nshell-shard 1/4: all 3 passed\nshell-shard 3/4: all 2 passed\nshell-shard 4/4: all 2 passed\n' \
+  1 "shell part: 10 of 10 test:shell commands shown passing (4 pass line(s), shards of 4): not the whole part"
+check "a FAILED word quoted flush-left in a test's output is not a shard's red" \
+  'shell-shard 1/1: FAILED is what the stub printed\nshell-shard 1/1: all 10 passed\n' \
+  0 "shell part: all 10 of 10 test:shell commands passed (1 shard)"
 check "more passing than due is not all either" \
   'shell-shard 1/1: all 12 passed\n' \
   1 "shell part: 12 of 10 test:shell commands shown passing (1 pass line(s), shards of 1): not the whole part"

@@ -7,11 +7,13 @@
 # after the cut.
 #
 # What it reads: tools/shell-shard.js prints "shell-shard <i>/<n>: all <M> passed" only after every one of that
-# shard's M commands passed, and "shell-shard <i>/<n>: FAILED (...)" when one did not. A cut runs test:shell as one
-# shard or as several at once (tools/lib/shell-parallel.sh prints each shard's log into the suite's output), so the
-# pass lines are summed. The total they must reach is asked of shell-shard.js itself (`list 1 1`, the same count
-# tools/lib/cut-rerun-guard.sh holds a whole-part rerun to), so a missing shard reads as short, never as all.
-# Lines are matched whole (grep -x), so a test that quotes one inside a longer line is not counted.
+# shard's M commands passed, and "shell-shard <i>/<n>: FAILED (<why>): <command> ..." when one did not. A cut runs
+# test:shell as one shard (release.sh exports KOSMOS_SHELL_PARALLEL=1 and refuses any other value), so a cut's log
+# holds one "1/1" line. A plain local `yarn test` runs it as several shards at once (tools/lib/shell-parallel.sh prints
+# each shard's log into the output), so the pass lines are summed, and this reads that output too. The total they
+# must reach is asked of shell-shard.js itself (`list 1 1`, the same count tools/lib/cut-rerun-guard.sh holds a
+# whole-part rerun to), so a missing shard reads as short, never as all. Lines are matched whole (grep -x), so a test
+# that quotes one inside a longer line is not counted.
 #
 # Usage, sourced (release.sh) or run:
 #   . tools/lib/shell-tally.sh; kosmos_shell_tally <suite output> <repo>
@@ -19,7 +21,7 @@
 # Prints one line, starting "shell part: ". Exit 0 when every due command is shown passing, 1 otherwise (red, short,
 # not run, or the count could not be read). It reports; it never decides: step 3's own exit and isolation rerun do.
 kosmos_shell_tally() {
-  local log="${1:-}" repo="${2:-}" want="" passes="" seen=0 sum=0 shards="" failed="" line m d
+  local log="${1:-}" repo="${2:-}" want="" passes="" seen=0 sum=0 shards="" idx="" failed="" line m d i
   if [ -z "$log" ] || [ ! -r "$log" ]; then
     echo "shell part: cannot be read: no readable suite output was given"
     return 1
@@ -28,13 +30,14 @@ kosmos_shell_tally() {
     want="$(cd "$repo" && node tools/shell-shard.js list 1 1 2>/dev/null | grep -c .)" || want=""
     case "$want" in ''|0|*[!0-9]*) want="" ;; esac
   fi
-  failed="$(grep -E '^shell-shard [0-9]+/[0-9]+: FAILED' "$log" | head -1)" || failed=""
+  failed="$(grep -m1 -Ex 'shell-shard [0-9]+/[0-9]+: FAILED \(.*\): .*' "$log")" || failed=""
   passes="$(grep -Ex 'shell-shard [0-9]+/[0-9]+: all [0-9]+ passed' "$log")" || passes=""
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     m="${line##*: all }"; m="${m% passed}"
-    d="${line#shell-shard }"; d="${d%%:*}"; d="${d#*/}"
+    d="${line#shell-shard }"; d="${d%%:*}"; i="$d"; d="${d#*/}"
     seen=$((seen + 1)); sum=$((sum + m))
+    case " $idx " in *" $i "*) ;; *) idx="${idx:+$idx }$i" ;; esac
     case " $shards " in *" $d "*) ;; *) shards="${shards:+$shards }$d" ;; esac
   done <<< "$passes"
   if [ -n "$failed" ]; then
@@ -49,8 +52,9 @@ kosmos_shell_tally() {
     echo "shell part: $sum test:shell commands shown passing in $seen shard(s); how many were due could not be read (tools/shell-shard.js list 1 1)"
     return 1
   fi
-  # One run's shards share one denominator, and each prints one pass line: n of n lines, adding up to the total.
-  if [ "$shards" = "$seen" ] && [ "$sum" -eq "$want" ]; then
+  # One run's shards share one denominator, and each prints one pass line: n different shards of n, adding up to the
+  # total. A repeated line (the same shard twice) is not a different shard.
+  if [ "$shards" = "$seen" ] && [ "$(printf '%s\n' "$idx" | tr ' ' '\n' | grep -c .)" -eq "$seen" ] && [ "$sum" -eq "$want" ]; then
     echo "shell part: all $sum of $want test:shell commands passed ($seen shard$([ "$seen" -eq 1 ] || echo s))"
     return 0
   fi

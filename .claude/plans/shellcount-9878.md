@@ -19,6 +19,10 @@
 single-shard run it is absent. Making the line a gate: the card asks for a record, and step 3 already refuses a red
 exit; a second refusal on a log-shape question could stop a green cut.
 
-**Weakest premise:** that a cut's test:shell output reaches `$_suite_log` with each pass line whole at the start of a
-line. The parallel runner cats each shard's log in order after they finish, and the serial runner writes them
-directly; a future runner that prefixes lines would read as "did not run", which is the safe direction.
+**Also counted:** when node is red and the isolation rerun dismisses it, the shell part first runs inside the rerun
+guard (#9713), into `$_suite_log.shell-part.log`; step 3 tallies that log's last attempt (the one the verdict rests
+on) before "Continuing the cut". When the first run has no shell line because node was red, step 3 says so.
+
+**Weakest premise:** that each pass line reaches the log whole at the start of a line. A cut runs test:shell as one
+shard (release.sh exports KOSMOS_SHELL_PARALLEL=1), which writes its lines directly; the summing of several shards
+serves a plain local `yarn test`. A future runner that prefixes lines would read as "did not run", the safe direction.
