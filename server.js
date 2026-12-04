@@ -15274,7 +15274,8 @@ const server = http.createServer(async (req, res) => {
      GET answers { offer, key }: offer is true when this computer is in a company (not a family), this app ships
      kosmos-se and no key is kept; key is the kept key for THIS company (its entry and the code to read aloud), else null.
      POST makes the key through this app's kosmos-se, a presence key: signing with it asks for the person. Whether
-     making it shows a prompt is not measured (#7892 gate 6). */
+     making it shows a prompt is not measured (#7892 gate 6). Slice 2: the GET also carries `error` (why no key is
+     offered) and `aside` (the key may be set aside), and a POST of { setAside: true } sets it aside. */
   if (pathname === '/api/org/adminkey' && (req.method === 'GET' || req.method === 'POST')) {
     const adminKeyHere = () => {
       const oe = require('./engine/orgenroll');

@@ -24,7 +24,7 @@ function world() {
   const ctx = {
     document: { getElementById: el },
     fetch: (url, init) => new Promise((resolve) => asked.push({ url, method: (init && init.method) || 'GET',
-      answer: (body) => resolve({ ok: true, json: async () => body }) })),
+      answer: (body, status = 200) => resolve({ ok: status < 400, status, json: async () => body }) })),
     Date, JSON, String, console,
   };
   const src = [page.liftConst(SCRIPT, 'PLUS_ADMINKEY'), ...['plusAdminKeyShow', 'plusAdminKeyMaybe', 'plusAdminKeyMake', 'plusAdminKeyAside'].map((n) => page.lift(SCRIPT, n)),
@@ -179,4 +179,32 @@ test('#7892 slice 2 review 1: a failed set-aside keeps its own line and its butt
   // The next read, when it comes, brings the block back in step.
   await w.read({ offer: false, key: null, error: OTHER, aside: true });
   assert.equal(w.el('plus-org-adminkey-msg').textContent, OTHER);
+});
+
+test('#7892 slice 2 review 2: a 409 (nothing left to set aside) reads again at once rather than keeping a dead button', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  w.asked.pop().answer({ ok: false, because: 'This computer has no admin key that needs setting aside.' }, 409);
+  await pressed;
+  const again = w.asked.pop();
+  assert.ok(again && again.method === 'GET', 'no read after a 409');
+  again.answer({ offer: true, key: null });
+  await w.settle(); await w.settle();
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, true);
+  assert.equal(w.el('plus-org-adminkey-row').hidden, false, 'Make did not come back');
+});
+
+test('#7892 slice 2 review 2: the minute\'s tick during a press does not put the read\'s sentence over the press\'s line', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  const post = w.asked.pop();
+  w.ctx.S.at = 0;
+  w.ctx.maybe(true);   // the tick: busy, so it only paints
+  assert.equal(w.asked.length, 0, 'the tick read while a press was out');
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, 'Setting the admin key aside.');
+  post.answer({ ok: false, because: 'The admin key could not be set aside. Nothing was deleted. Try again.' }, 500);
+  await pressed;
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, 'The admin key could not be set aside. Nothing was deleted. Try again.');
 });

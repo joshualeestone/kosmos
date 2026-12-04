@@ -14,8 +14,8 @@
  *   - It keeps a record of the key, owner-only, so a later approval on this Mac (slice 2) can sign with the right key
  *     file, as the right admin id, and refuse a key file that holds any other key (seadmin.sign's expectedKey).
  *
- * Each attempt writes its own key file name, so a key made when the record could not be written is left unused and
- * never blocks the next attempt (kosmos-se refuses to overwrite a key file).
+ * Each attempt writes its own key file name, so a failed attempt never blocks the next (kosmos-se refuses to overwrite
+ * a key file).
  *
  * Errors are fixed sentences only: a helper error, a write error or a parse error never reaches the screen with a path
  * or argv in it (#7892's last gate).
@@ -146,18 +146,27 @@ async function make({ org, email, appDir, dataRoot, presence = true, now = Date.
   try { return await making; } finally { making = null; }
 }
 
-/* Move each [from, as] that exists into a new folder of its own under ASIDE_DIR. Rename only: a link moves as the link,
-   never what it points to (lstat, then rename, which does not follow). Returns how many moved. */
+/* Move each [from, as] that exists into a new folder of its own under ASIDE_DIR, all or none: a rename that fails puts
+   back the ones before it. Rename only, so a source that is a link moves as the link. Returns how many moved. */
 function moveAside(base, entries, now) {
   const exists = (p) => {
     try { fs.lstatSync(p); return true; } catch (err) { if (err && err.code === 'ENOENT') return false; throw err; }
   };
   const moving = entries.filter(([from]) => exists(from));
   if (!moving.length) return 0;
-  const stamp = new Date(now).toISOString().replace(/[:.]/g, '-');
-  const dest = path.join(base, ASIDE_DIR, stamp + '-' + crypto.randomBytes(4).toString('hex'));
-  fs.mkdirSync(dest, { recursive: true, mode: 0o700 });
-  for (const [from, as] of moving) fs.renameSync(from, path.join(dest, as));
+  const top = path.join(base, ASIDE_DIR);
+  // Review 2: mkdir follows a link, so a link here would send the files wherever it points.
+  if (!exists(top)) fs.mkdirSync(top, { mode: 0o700 });
+  else if (!fs.lstatSync(top).isDirectory()) throw new Error('the set-aside folder is not a folder');
+  const dest = path.join(top, new Date(now).toISOString().replace(/[:.]/g, '-') + '-' + crypto.randomBytes(4).toString('hex'));
+  fs.mkdirSync(dest, { mode: 0o700 });
+  const done = [];
+  try {
+    for (const [from, as] of moving) { fs.renameSync(from, path.join(dest, as)); done.push([from, as]); }
+  } catch (err) {
+    for (const [from, as] of done.reverse()) { try { fs.renameSync(path.join(dest, as), from); } catch { /* left in dest */ } }
+    throw err;
+  }
   return moving.length;
 }
 
