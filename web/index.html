@@ -21332,6 +21332,8 @@ window.kosmosMeasureScrollbarWidth();
               <textarea class="tk-inp" id="plus-org-adminkey-entry" readonly rows="6" spellcheck="false" aria-label="Your admin list entry"></textarea>
               <div class="frow"><button class="btn" type="button" id="plus-org-adminkey-copy">Copy entry</button></div>
             </div>
+            <!-- kosmos#7892 slice 2: only where the key cannot be used here; it is moved aside on this computer, not deleted. -->
+            <div class="frow" id="plus-org-adminkey-asiderow" hidden><button class="btn" type="button" id="plus-org-adminkey-aside">Set this key aside</button></div>
             <p class="fhint" id="plus-org-adminkey-msg" role="status"></p>
           </div>
           <!-- kosmos#6239: a family's words not accepted on this computer wait for a parent; this opens them (plusOrgFamilyReview). -->
@@ -60469,6 +60471,9 @@ function plusAdminKeyShow() {
   document.getElementById('plus-org-adminkey-what').hidden = !!key;
   document.getElementById('plus-org-adminkey-row').hidden = !(s && s.offer === true) || !!key;
   document.getElementById('plus-org-adminkey-make').disabled = PLUS_ADMINKEY.busy;
+  // Slice 2: the server offers this only for a key that cannot be used here (s.aside), never beside a working one.
+  document.getElementById('plus-org-adminkey-asiderow').hidden = !(s && s.aside === true) || !!key;
+  document.getElementById('plus-org-adminkey-aside').disabled = PLUS_ADMINKEY.busy;
   document.getElementById('plus-org-adminkey-made').hidden = !key;
   if (key) {
     document.getElementById('plus-org-adminkey-code').textContent = String(key.code || '');
@@ -60476,7 +60481,8 @@ function plusAdminKeyShow() {
   }
   // Review 3: a read's line follows the reads, so it goes when a later read no longer says it; a press's line stays.
   const msg = document.getElementById('plus-org-adminkey-msg');
-  if (err) { msg.textContent = err; PLUS_ADMINKEY.readSaid = true; }
+  // Slice 2: never while a press is out; the press owns the line until it ends (a set-aside is pressed from an error).
+  if (err && !PLUS_ADMINKEY.busy) { msg.textContent = err; PLUS_ADMINKEY.readSaid = true; }
   else if (PLUS_ADMINKEY.readSaid) { msg.textContent = ''; PLUS_ADMINKEY.readSaid = false; }
 }
 function plusAdminKeyMaybe(company) {
@@ -60523,7 +60529,36 @@ async function plusAdminKeyMake() {
     plusAdminKeyShow();
   }
 }
+// kosmos#7892 slice 2: set a key that cannot be used here aside (moved on this computer, never deleted), then read again
+// so the Make offer can come back. Same bookkeeping as a press of Make: a read from before it is dropped.
+async function plusAdminKeyAside() {
+  if (PLUS_ADMINKEY.busy || !(PLUS_ADMINKEY.state && PLUS_ADMINKEY.state.aside === true)) return;
+  const msg = document.getElementById('plus-org-adminkey-msg');
+  PLUS_ADMINKEY.busy = true;
+  PLUS_ADMINKEY.made += 1;
+  const left = PLUS_ADMINKEY.left;
+  plusAdminKeyShow();
+  PLUS_ADMINKEY.readSaid = false;   // the line is this press's from here on
+  msg.textContent = 'Setting the admin key aside.';
+  let done = false;
+  try {
+    const r = await fetch('/api/org/adminkey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"setAside":true}' });
+    const j = await r.json().catch(() => null);
+    if (left !== PLUS_ADMINKEY.left) { msg.textContent = ''; }
+    else {
+      done = !!(j && j.ok === true);
+      msg.textContent = j && typeof j.because === 'string' ? j.because : 'The admin key could not be set aside. Try again.';
+    }
+  } catch { if (left === PLUS_ADMINKEY.left) msg.textContent = 'Kosmos could not be reached, so the admin key was not set aside. Try again.'; }
+  finally {
+    PLUS_ADMINKEY.busy = false;
+    PLUS_ADMINKEY.at = 0;
+    if (done) PLUS_ADMINKEY.state = null;   // nothing old is shown while the next read is out
+    plusAdminKeyMaybe(PLUS_ADMINKEY.company);
+  }
+}
 document.getElementById('plus-org-adminkey-make').addEventListener('click', plusAdminKeyMake);
+document.getElementById('plus-org-adminkey-aside').addEventListener('click', plusAdminKeyAside);
 document.getElementById('plus-org-adminkey-copy').addEventListener('click', async (e) => {
   const btn = e.currentTarget;
   const el = document.getElementById('plus-org-adminkey-entry');
