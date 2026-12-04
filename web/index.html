@@ -52047,7 +52047,8 @@ function wnCarry() {
   const str = (v) => (typeof v === 'string' ? v : '');
   const highlights = (WN_SHOWING.highlights || []).filter((h) => h && str(h.title) && str(h.line)).slice(0, WN_MAX_TILES)
     .map((h) => (str(h.icon) ? { icon: h.icon, title: h.title, line: h.line } : { title: h.title, line: h.line }));
-  return highlights.length ? JSON.stringify({ version: WN_SHOWING.version, highlights }) : false;
+  // 'nothing', not false: false means "wait", and an open What's New with nothing to show must not hold for ever.
+  return highlights.length ? JSON.stringify({ version: WN_SHOWING.version, highlights }) : 'nothing';
 }
 function wnTakeCarried(current) {
   const rec = window.kosmosWhatsNewCarried;

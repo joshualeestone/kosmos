@@ -43,7 +43,7 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
 
 ## Checks run (local)
 
-- Stale self-test: 95 of 95 (both arms of the bounded hold, the log lines, and the carry's checks).
+- Stale self-test: 106 of 106 (both arms of the bounded hold, the log lines, and the carry's checks).
 - node: native-app.whatsnew-hold-9901 (red first on main: 'hold' where 'hold-whatsnew' was expected), stale-silences,
   applog-5481, quiet-relaunch-6158, reload-toast, whatsnew-3955, whatsnew-phone-7839, download-5167,
   engine/whatsnew-seenby-9901, server.test.js What's New tests, and the repo-wide lints.
