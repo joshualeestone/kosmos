@@ -128,7 +128,9 @@ test('#9901: the app keeps the carry only for this restart, and drops it wheneve
     'what the page handed over is not kept for the new process');
   assert.match(block, /\(result as\? Bool\) == false[\s\S]*?stepRelaunch\(/, 'a page that says no is restarted over anyway');
   const go = SWIFT.slice(SWIFT.lastIndexOf('let go = {', at), at);
-  assert.match(go, /if self\.ownDialogOpen \{\s*\/\/[^\n]*\n\s*UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
+  assert.match(go, /let cameBack = page == \.holdWhatsNew && NSApp\.isActive && Self\.systemIdleSeconds\(\) < Self\.relaunchWhatsNewAttended/,
+    'a person who came back during the hand-over is not asked about again');
+  assert.match(go, /if self\.ownDialogOpen \|\| cameBack \{\s*\/\/[^\n]*\n\s*UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
     'a restart sent back to waiting by a dialog leaves the carry for a later restart');
   const failed = SWIFT.slice(SWIFT.indexOf('logLine("relaunch FAILED:'), SWIFT.indexOf('/* #4347: nobody asked for a silent restart'));
   assert.match(failed, /UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,

@@ -52061,6 +52061,7 @@ function wnClose() {
   const back = document.getElementById('whatsnew');
   if (!back) return;
   back.remove();
+  WN_SHOWING = null;   // kosmos#9901: nothing open is handed to the next window
   const to = WN_OPENER;
   WN_OPENER = null;
   if (to && typeof to.focus === 'function' && document.contains(to)) to.focus();
