@@ -25,17 +25,19 @@ trap puts the old board back), so the new process starts at 0 and installs on it
   `autoFailedAt` = its `startedAt` (or now, with no usable or a future stamp).
 - The boot line removes that record, so the same function also saves the backoff in its own file,
   `logs/install.auto.failed` (`{to, at}`, written with `store.saveFlushed`). A later board life in the same hour with
-  no record reads it; a stamp over an hour old, or naming the version now running, is removed instead.
+  no record (or a record over an hour old, or one that landed) reads it; a stamp over an hour old, naming a version
+  that landed, or unreadable, is removed instead. A hold it applies is written to the board log once per board life.
+- The read waits until the install folder resolves, so a call before that does not use up the board life's one read.
 - Called from `autoGatesBesidesOwner()` just before the backoff check, and at the top of `noteAutoUpdateAtBoot()` before
   it removes the record (the first look is async, so either may come first).
 - `resetCache()` clears the once-flag (a new board life in tests).
 
 ## Tests
 
-`engine/update-autoretry-9915.test.js` (9 tests): the measured case across a simulated restart (red before the
+`engine/update-autoretry-9915.test.js` (11 tests): the measured case across a simulated restart (red before the
 change); both boot orders; a third board life inside the hour after the record is gone (red with the stamp write
 disabled); the stamp at 59 and 61 minutes and naming the running version; a record stamped in the future; a live
-installer still running; controls (no record, a record of the update that landed); a record with no stamp. All 19
+installer still running; controls (no record, a record of the update that landed); a record with no stamp; an expired record with a stale stamp; a first call before the folder resolves. All 19
 `engine/update*.test.js` files run, and `yarn test:pre-pr`.
 
 ## Known limits (deliberate)
@@ -46,8 +48,6 @@ installer still running; controls (no record, a record of the update that landed
   the board, so its in-memory hour holds in that same board life; it is lost only if something else restarts the board.
 - Versions that do not parse (a dev build, a record written with no offer) read as landed, as `sameVersion` reads
   them: no hold, the behaviour before this change.
-- When `install.auto` names a landed version, a stale `install.auto.failed` is left until a later life with no record
-  removes it. It cannot hold anything back, since it names a landed version.
 
 ## Not in this change (said on the card)
 
