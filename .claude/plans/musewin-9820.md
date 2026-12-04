@@ -40,3 +40,7 @@ Related + policy tests: 356, 338 pass, 16 skipped, the same 2 failing as on unto
 - W (fixed): a completed turn forgot the kept refusal only when this run's memory knew of it; after a start-up that could not read the saved conversation (round 2's rule), a stale refusal outlived a working turn. Now forgotten on every completed turn, as the Mac's forget(). Test; fails against round 2.
 - NIT (fixed): a throw between a completed turn's result and its count made .catch count it as a thrown (failed) turn; the turn is now marked counted as soon as its result arrives.
 - NIT (accepted, the Mac main()'s own rule): an unreadable refusal RECORD at start-up reads as none, so it is forgotten and an idle may go over a conversation_refused block; the next turn re-seals at once.
+
+## Review round 4 (blind): converged, nothing above NIT
+- NIT (noted): on Windows the supervisor kills a turn only in stop(), which returns before counting, so the personStopped arm cannot arise here today; its tests pin the Mac rule for when a person-initiated stop reaches a Windows Muse turn.
+- NIT (accepted, the round-1 race): if the next turn's pump() threw synchronously after a counted turn, the catch path could send an idle just after that turn's failing report.
