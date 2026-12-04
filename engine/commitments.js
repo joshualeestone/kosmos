@@ -139,9 +139,10 @@ const FUTURE_TOLERANCE_MS = 60 * 1000;
    sharing violation, or the old file pending delete; a scanner holding the fresh file is the same refusal), though the
    file is whole before and after. Seen on the hosted Windows runner as "its record exists but could not be opened" on a
    file that stat and a later open both found fine (1 in 73085 reads, 12-02). Done once, that made a holding agent read
-   unknown for one poll. Three tries, 5 then 10 ms apart; a call STILL refused after them is thrown, to be reported as
-   before. The pause blocks the request handler, and a record refused on every read (a real access denial) pays it on
-   every poll. Other platforms try once. */
+   unknown for one poll. One record's lstat and read share two retries, 5 then 10 ms apart (15 ms at most per record);
+   a call still refused when they are spent is thrown, to be reported as before. The pause blocks the request handler,
+   and readAll reads every agent, so records refused on every read (a real access denial) pay up to 15 ms each on every
+   poll. Other platforms try once. */
 const WIN_REFUSALS = new Set(['EPERM', 'EBUSY', 'EACCES']);
 const READ_DEFAULT = (file) => fs.readFileSync(file, 'utf8');
 const LSTAT_DEFAULT = (file) => fs.lstatSync(file);
@@ -150,12 +151,13 @@ let platformNow = process.platform;
 let readNow = READ_DEFAULT;
 let lstatNow = LSTAT_DEFAULT;
 let pauseNow = PAUSE_DEFAULT;
-function retrying(call) {
-  const tries = platformNow === 'win32' ? 3 : 1;
-  for (let i = 1; ; i++) {
+function retryBudget() { return { used: 0, left: platformNow === 'win32' ? 2 : 0 }; }
+function retrying(call, budget) {
+  for (;;) {
     try { return call(); } catch (err) {
-      if (i >= tries || !WIN_REFUSALS.has(err && err.code)) throw err;
-      pauseNow(5 * i);
+      if (budget.left <= 0 || !WIN_REFUSALS.has(err && err.code)) throw err;
+      budget.left--; budget.used++;
+      pauseNow(5 * budget.used);
     }
   }
 }
@@ -168,7 +170,6 @@ function setReadForTests({ platform, read: r, lstat, pause } = {}) {
 }
 
 /**
-
  * Read and validate one record, separating "could not read it" from "read it
  * fine, but it is old".
  *
@@ -191,6 +192,7 @@ function parseRecord(agent) {
   }
 
   const file = recordPath(agent);
+  const budget = retryBudget();   // kosmos#9450: shared by the lstat and the read
 
   // Must be a regular file before we open it. `readFileSync` on a FIFO blocks
   // FOREVER, and read() runs synchronously per agent inside the request
@@ -200,7 +202,7 @@ function parseRecord(agent) {
   // so a symlink cannot point the read outside the store.
   let stat;
   try {
-    stat = retrying(() => lstatNow(file));
+    stat = retrying(() => lstatNow(file), budget);
   } catch (err) {
     const absent = err && err.code === 'ENOENT';
     return {
@@ -226,7 +228,7 @@ function parseRecord(agent) {
 
   let raw;
   try {
-    raw = retrying(() => readNow(file));
+    raw = retrying(() => readNow(file), budget);
   } catch (err) {
     // ENOENT is the only read failure that means "there is nothing here". Every
     // other one -- EACCES, EISDIR, EMFILE, ENAMETOOLONG -- means a record may
