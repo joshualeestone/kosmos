@@ -66,16 +66,10 @@ struct TextSizeSection: View {
     var stepped: (CGRect) -> Void = { _ in }
     @AppStorage(TextSize.storeKey) private var stored = TextSize.defaultStep
     @State private var place = RowPlace()   // a reference: reading the row's place never redraws the section
-    final class RowPlace {
-        var frame: CGRect = .null; var before: CGRect = .null
-        /// Runs 14 and 15: the list's scrollTo honours only top, centre and bottom (a row held at 11% down landed in the
-        /// middle), so the hold is done on the list's own scroll view: the row's height on screen before the step, and
-        /// the UIKit view inside the row that finds it again after.
-        weak var hook: UIView?; var beforeY: CGFloat?
-    }
+    final class RowPlace { var frame: CGRect = .null; var before: CGRect = .null }
     /// Every change of size goes through here, so the row's place is taken in the action itself, before the new size is
     /// laid out (SwiftUI does not promise onChange runs before a fresh frame arrives).
-    private func set(_ s: Int) { place.before = place.frame; place.beforeY = RowHold.onScreenY(place.hook); stored = s }
+    private func set(_ s: Int) { place.before = place.frame; stored = s }
     @Environment(\.phoneTypeSize) private var phone
     private var step: Int { TextSize.step(stored: stored) }
     private var smaller: Bool { TextSize.canGoSmaller(phone: phone.place, step: step) }
@@ -121,18 +115,9 @@ struct TextSizeSection: View {
             .background(GeometryReader { g in
                 Color.clear.preference(key: TextSizeRowFrameKey.self, value: g.frame(in: .named(Self.listSpace)))
             })
-            .background(RowHook(place: place))
             .onPreferenceChange(TextSizeRowFrameKey.self) { place.frame = $0 }
             // The place taken in the action (set); a change from elsewhere (another screen, a restore) has none.
-            // Held on the scroll view when the row can be found there after the new size is laid out; otherwise the
-            // list's own scroll (stepped), which can put it at the top, the middle or the bottom.
-            .onChange(of: stored) { _ in
-                let was = place.before, y = place.beforeY
-                place.before = .null; place.beforeY = nil
-                guard !was.isNull else { return }
-                guard let y else { stepped(was); return }
-                DispatchQueue.main.async { if !RowHold.hold(place.hook, at: y) { stepped(was) } }
-            }
+            .onChange(of: stored) { _ in let was = place.before; place.before = .null; stepped(was) }
             TextSizePreview()
                 .accessibilityIdentifier("settings-text-size-preview")
             if TextSize.showsReset(step) {
@@ -173,39 +158,4 @@ struct TextSizePreview: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Preview: Here is how your messages will read. Looks good.")
     }
-}
-
-/// kosmos#9832: keeps the Text size row at the same height on screen across a step, on the list's own UIScrollView.
-enum RowHold {
-    static func scroller(_ v: UIView?) -> UIScrollView? {
-        var s = v?.superview
-        while let x = s, !(x is UIScrollView) { s = x.superview }
-        return s as? UIScrollView
-    }
-    /// The view's top in the scroll view's visible area, or nil when it is not on screen in one.
-    static func onScreenY(_ v: UIView?) -> CGFloat? {
-        guard let v, v.window != nil, let sv = scroller(v) else { return nil }
-        return v.convert(v.bounds, to: sv).minY - sv.contentOffset.y
-    }
-    /// Scrolls so the view is back at `y`, with no animation; false when it cannot (the caller falls back).
-    @discardableResult static func hold(_ v: UIView?, at y: CGFloat) -> Bool {
-        guard let v, let sv = scroller(v) else { return false }
-        sv.layoutIfNeeded()
-        guard let now = onScreenY(v) else { return false }
-        let lo = -sv.adjustedContentInset.top
-        let hi = max(lo, sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom)
-        let target = min(max(sv.contentOffset.y + (now - y), lo), hi)
-        #if DEBUG
-        NSLog("TEXTSIZE-HOLD uikit before=%.1f now=%.1f offset %.1f -> %.1f", y, now, sv.contentOffset.y, target)
-        #endif
-        sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: target), animated: false)
-        return true
-    }
-}
-
-/// A UIKit view inside the row, so RowHold can find the list's scroll view from it.
-private struct RowHook: UIViewRepresentable {
-    let place: TextSizeSection.RowPlace
-    func makeUIView(context: Context) -> UIView { let v = UIView(); v.isUserInteractionEnabled = false; v.isAccessibilityElement = false; place.hook = v; return v }
-    func updateUIView(_ v: UIView, context: Context) { place.hook = v }
 }
