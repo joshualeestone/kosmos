@@ -28,6 +28,9 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
   under them. What's New then opens again in the new window, so they lose their place, not the words. If that proves
   annoying, the lever is relaunchWhatsNewAttended (300 s). The page's own 30 s rule is a second, stricter gate: the
   page says What's New is the only hold only after 30 s without use of the window, and says it again at the hand-over.
+- Not changed: What's New open over words not sent yet still holds for as long as the words are there (a plain 'hold',
+  as on main). Restarting would lose the words, and that is worse than staying on the old version; the system log says
+  "the page says hold", so it can be told apart.
 - Carry: seen-version.json is written when What's New opens, so the board will not offer it again. Just before the
   restart the old page hands { version, highlights } to the app, which keeps it in its own settings (UserDefaults,
   shared with the new process through cfprefsd at once). The new process reads and removes it at launch and puts it in
@@ -43,7 +46,7 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
 
 ## Checks run (local)
 
-- Stale self-test: 106 of 106 (both arms of the bounded hold, the log lines, and the carry's checks).
+- Stale self-test: 107 of 107 (both arms of the bounded hold, the log lines, and the carry's checks).
 - node: native-app.whatsnew-hold-9901 (red first on main: 'hold' where 'hold-whatsnew' was expected), stale-silences,
   applog-5481, quiet-relaunch-6158, reload-toast, whatsnew-3955, whatsnew-phone-7839, download-5167,
   engine/whatsnew-seenby-9901, server.test.js What's New tests, and the repo-wide lints.
