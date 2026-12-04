@@ -5,11 +5,14 @@ Stacked on commalist-9872 (kosmos#9872), itself on outsiderperson-9871 (kosmos#9
 ## Decisions
 - Item 3: registeredAnyNamed reads register.known() (the profiles), register.shownName and the removed list, not
   register.survey, which also reads every agent's startup job synchronously (plutil, schtasks) and was reachable with
-  any made-up --who. Rejected: caching survey (a stale cache could call a just-made agent no agent). survey's other
-  rows are strays: a worker folder with no profile is checked by one stat and counts as named (pinned, with a mutant);
-  a job alone, with no folder and no profile, is not checked. Weakest premise: such a job-only remnant, stopped, is no
-  agent a task can go to (a running one is on the roster, which is read first). Unreadable still counts as named. The
-  lookup still reads each profile's shown name (status.readIdentity), O(agents) small file reads.
+  any made-up --who. Rejected: caching survey (a stale cache could call a just-made agent no agent). A profile's shown
+  name is its recorded displayName (pinned, with a mutant); only a profile without one falls back to
+  register.shownName, which on Windows can still run one schtasks call for an agent whose task is not cached.
+  survey's other rows are leftovers with no profile: a directory of that slug under the workers root counts as named
+  (pinned, with a mutant). That is wider than survey's rule (which also asks the create log) and narrower in two
+  ways: a leftover folder typed by its shown name, and a job alone with no folder, are not found. Weakest premise:
+  such a leftover, stopped, is no agent a task can go to (a running one is on the roster, which is read first).
+  Unreadable still counts as named. Cost: one small profile read per agent, plus one stat.
 - Small: the refusal cuts the typed name at 40 characters first, drops a high surrogate the cut left alone, then makes
   it one plain line (the previous order could show half a character as U+FFFD).
 - Item 2: for a run in a post of several lines, a lower-case word after it counts only after a comma; a line of code
@@ -38,3 +41,8 @@ one-line condition fails); the per-word mutant still fails the timing test at 41
   silence in a longer post is pinned and measured as matching #9871's single-name rule (the reviewer's claim that a
   single @-name was newly silenced was false, measured on all three branches); plan wording fixed for the dedup and
   the timing bound.
+- Round 2: the shown-name lookup went through status.readIdentity, which can read the job (schtasks on Windows); now
+  the profile's displayName first (pinned). The folder check claimed to mirror survey and to be one stat; it is now a
+  directory stat under the workers root, and the plan says how it differs from survey. removal is reused. The accepted
+  quiet-side post moved out of the code-word controls into its own named test, beside the single-name case and a
+  comma control. Header wording: a comma and a letter or a line break.

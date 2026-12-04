@@ -109,10 +109,7 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
     'added @Transactional, @Cacheable and @Async to the service', 'marked it @MainActor, @Sendable for now',
     'added @Transactional, @Cacheable and @Async', 'fix:\n@Transactional, @Cacheable\nclass X {}',
     'add these:\n@Transactional, @Cacheable', 'e.g. @Transactional, @Cacheable or @Async are fine',
-    'see this:\n@Service @Transactional public class Foo {\n}',
-    // Accepted: a run opening a line of a longer post, before a lower-case word with no comma, is silent, as a single
-    // @-name there already was under #9871; a comma or a colon after it still addresses it.
-    'Hi all\n@Marla and @Quist please sign']) {
+    'see this:\n@Service @Transactional public class Foo {\n}']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');
@@ -151,4 +148,10 @@ test('kosmos#9872: the @-names of a post are read in time linear in the post (pa
     assert.ok(big < 1000, 'separator ' + JSON.stringify(sep) + ': ' + n + ' words took ' + big.toFixed(0) + ' ms');
     assert.ok(big / small < 20, 'separator ' + JSON.stringify(sep) + ': ' + (big / small).toFixed(1) + 'x for 10x the words');
   }
+});
+
+test('kosmos#9874: an accepted quiet-side cost, pinned so a change to it is a decision: in a post of several lines, a run opening a line before a lower-case word with no comma is silent, as a single @-name there was under #9871', () => {
+  assert.equal(send({ text: 'Hi all\n@Marla and @Quist please sign' }).ambiguousNote, undefined);
+  assert.equal(send({ text: 'Hi all\n@Marla please sign' }).ambiguousNote, undefined, 'the single @-name, as #9871 left it');
+  assert.match(send({ text: 'Hi all\n@Marla, @Quist, please sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'CONTROL: with a comma it is told');
 });
