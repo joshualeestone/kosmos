@@ -235,11 +235,19 @@ test('kosmos#9880: a turn that ends on an API error is an automatic provider blo
     { hook_event_name: 'Stop', last_assistant_message: measured.lastAssistantMessage }]) {
     const after = bridge.reportFor(stop);
     assert.deepEqual(after, { state: 'blocked', text: WORDS, on: 'provider api (api_error)', owner: 'provider' }, 'a Stop with the failure line is the block, not an idle, and prints no reason');
-    assert.ok(!/Incorrect|400|shutdown/.test(JSON.stringify(after)), 'neither the sentence nor the stop reason is printed');
   }
   assert.deepEqual(bridge.reportFor({ hook_event_name: 'Stop', reason: 'shutdown', lastAssistantMessage: 'The turn failed: I could not find it.' }),
     { state: 'idle', text: 'The turn failed: I could not find it.' }, 'an answer that only mentions failing is still an idle with its words');
   assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: 'invalid_request', reason: 'rate_limited' }).text, WORDS + ': invalid_request', 'error is read before reason');
+  /* Review 4. The line is matched at the START of the words only (an answer that quotes it is an answer), through
+     leading white space and with or without the space after the colon; an empty camelCase field does not hide the
+     snake_case one. */
+  assert.equal(bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: 'Note. Turn failed: x' }).state, 'idle', 'the line quoted inside an answer is not a failed turn');
+  for (const words of ['\nTurn failed: API error', '  Turn failed: API error', '\r\nTurn failed:API error']) {
+    assert.equal(bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: words }).state, 'blocked', 'the failure line after white space: ' + JSON.stringify(words));
+  }
+  assert.equal(bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: '', last_assistant_message: 'Turn failed: API error' }).state, 'blocked', 'an empty camelCase field falls back to the snake_case one');
+  assert.deepEqual(bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: '' }), { state: 'idle', text: '' }, 'no last words at all is still an empty idle');
   assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'rate_limited' }).text, WORDS + ': rate_limited', 'the field the doc names, when it is a code');
   assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: 'Bad Request: sk-abc123', reason: 'overloaded' }).text, WORDS + ': overloaded', 'an error that is not a plain code is skipped, not printed');
   for (const bad of [undefined, '', '   ', { code: 400 }, 400, 'Has Spaces', 'UPPER', 'x'.repeat(41), 'a\u001b[31mb', 'code\nline', '9lives']) {
