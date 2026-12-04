@@ -68,8 +68,8 @@ cat > "$T/bin/gh" <<'STUB'
 [ "$1" = api ] || exit 2
 shift
 if [ "$1" = -X ]; then
-  shift 2; path="$1"; shift
-  printf '%s' "$path" >> "$STUB/posted"; for a in "$@"; do printf ' %s' "$a" >> "$STUB/posted"; done; printf '\n' >> "$STUB/posted"
+  shift 2; where="$1"; shift
+  printf '%s' "$where" >> "$STUB/posted"; for a in "$@"; do printf ' %s' "$a" >> "$STUB/posted"; done; printf '\n' >> "$STUB/posted"
   [ -e "$STUB/post-fails" ] && { echo '{"message":"Resource not accessible by integration"}'; exit 1; }
   exit 0
 fi
