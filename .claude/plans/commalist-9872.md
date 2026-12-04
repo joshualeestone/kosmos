@@ -45,3 +45,9 @@ greeting). Mutants: the rule removed fails the list control; the raw lookup remo
   runs at the length cap against a tenth of it. Measured: this code 1.4x to 2.4x; the code reading runs per word 27x
   to 39x; the limit is 12x. Also fixed: an e-mail domain no longer joins a run; a full stop ends a run; AND / OR in
   capitals join.
+- Round 4: the end-of-post regex grew as the square of the whitespace after a run (reviewer measured about 24 ms at
+  8000 spaces); it is now a trim, compared with '' and '.'. NOT guarded by a test: at the length cap the old cost hides
+  under send()'s fixed cost (a mutant restoring the regex passed), so a timing assertion there could not fail and was
+  removed. A run followed by a lower-case word after a space (no comma) is an address again ('@Marla and @Quist please',
+  'Thanks. @Marla, @Quist can you'); both pinned. Timing samples are the best of three. Comments now say what is
+  bounded and what is not, and that the raw/cleaned count check is a backstop, not proof of alignment.
