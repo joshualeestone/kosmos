@@ -248,7 +248,8 @@ extension Board {
     }
 
     // kosmos#9847: the board's fileDay, the month as a word: "Dec 3" this year, "Dec 3, 2025" in another, so a date
-    // never reads as 3 December in one country and 12 March in another.
+    // never reads as 3 December in one country and 12 March in another. The phone's own calendar is used (an era year where
+    // the phone is set to one), where the board's comparison is always Gregorian: rare, and left as it is.
     static func fileDay(_ d: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
         var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day()
         if calendar.component(.year, from: d) != calendar.component(.year, from: now) { style = style.year() }

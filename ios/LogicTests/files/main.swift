@@ -69,6 +69,8 @@ do {
     check(Board.fileDay(day(2026, 12, 3), now: day(2026, 12, 4), calendar: cal, locale: us) == "Dec 3", "the board's fileDay: this year, the month as a word and no year (kosmos#9847)")
     check(Board.fileDay(day(2025, 12, 3), now: day(2026, 12, 4), calendar: cal, locale: us) == "Dec 3, 2025", "another year names it")
 }
+let filesView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/FilesView.swift"), encoding: .utf8)) ?? ""
+check(filesView.contains("Board.filesMeta(file) { Board.fileDay($0) }") && !filesView.contains(".formatted(date: .abbreviated, time: .omitted)"), "the phone's Files row writes its date with fileDay (kosmos#9847)")
 check(boardPage.contains("return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear()") && boardPage.contains("? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' });"), "the board's fileDay still")
 check(Board.sizeText(0) == "0 bytes" && Board.sizeText(1) == "1 byte" && Board.sizeText(1023) == "1023 bytes" && Board.sizeText(1536) == "2 KB" && Board.sizeText(1_048_576) == "1.0 MB", "the board's pjSize")
 check(Board.filesTooBigToOpen(Board.ListedFile(name: "big.mov", size: 100 * 1024 * 1024 + 1, modified: nil, changedBy: nil))

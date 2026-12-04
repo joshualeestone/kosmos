@@ -8937,7 +8937,7 @@ html.has-speak .asp-speak { display: grid; }
 .pj-doc:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
 .pj-doc-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-doc-w { flex: 0 0 auto; font: var(--text-caption) var(--font-ui); color: var(--k-ink-2); }
-#d-filesall-list .pj-doc-w { font: var(--text-callout) var(--font-ui); }   /* kosmos#9847: 12px, the Documents view's size (#9846) */
+#d-filesall-list .pj-doc-w { font: var(--text-callout) var(--font-ui); }   /* kosmos#9847: 12px, the size #9846 gives the Documents view (not yet on main when written) */
 .pj-doc-w.att-bad { flex: 0 1 auto; white-space: normal; color: var(--warn-ink); }   /* kosmos#9016: long words, so they wrap and the name keeps room */
 .pj-doc-line { display: flex; align-items: center; gap: var(--space-2); }   /* kosmos#7952: a file row and its download button */
 .pj-doc-line .pj-doc { flex: 1; min-width: 0; }
@@ -80563,7 +80563,7 @@ let PJ_DOCS_FILES = [];
 let PJ_DOCS_TOTAL = 0;
 let PJ_DOCS_PAGE = 0;
 const PJ_DOCS_PER = 50;
-/* One Files row's small line: size, date, and (#5812) the agent that changed it last when the board recorded one. */
+/* One Files row's small line: date, size, and (#5812) the agent that changed it last when the board recorded one. */
 /* kosmos#9847: the fingerprint (#6761) is no longer in this line: twelve hex characters a person cannot use, the longest
    thing in it, and it filled in a moment after the list opened, so one row read two ways. It stays on the row's hover
    (the whole value), its spoken description and the file preview's bar (the short form). For agents, the
