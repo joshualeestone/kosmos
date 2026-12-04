@@ -607,7 +607,7 @@ final class SignInModel: ObservableObject {
         case "second": step = .second(email: email, kind: "totp", challenge: "c", sentTo: nil)
         case "sms": step = .second(email: email, kind: "sms", challenge: "c", sentTo: "\u{2022}\u{2022}\u{2022} 0123")
         case "allow": step = .allow(matchCode: "K7Q2", hasComputer: true)
-        case "onetap": oneTap = true; step = .allow(matchCode: "482913", hasComputer: true)   // kosmos#9731
+        case "onetap": oneTap = true; step = .allow(matchCode: "K7-3M", hasComputer: true)   // kosmos#9731
         // kosmos#9670: the list of computers (ContentView gives the sample rows).
         case "allowlist": step = .allow(matchCode: "QR-RX", hasComputer: true)
         case "nomac": step = .allow(matchCode: nil, hasComputer: false)
