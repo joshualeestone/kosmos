@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomfiles-9843
-diff_hash: ee81426bdc165b3e5f90be7d31701a60c9e130bbcf6f35996d874d661e981a9e
+diff_hash: bc5b5d2a8e37fe40add5e14e257e1bec9658fe6331faf61a7c871e72f76d992b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T11:15:17Z
+timestamp: 2026-12-04T23:35:18Z
 iterations: 8
 converged: true
 ---
@@ -144,3 +144,14 @@ The last round (the cap). **New findings:** nothing above MINOR
 - NIT: the invisible-character list stops at U+2069 (variation selectors and a few format characters pass) --> LEFT:
   said in the pull request
 - The reviewer fuzzed 300,000 lines: no invisible or control character, no half character, none over 120.
+
+#### After the last round: one commit, a second rebase, and a join with kosmos#9847
+No review round covers this; it is said in the pull request.
+- The branch's 23 commits are one commit now (a per-commit rebase conflicted again and again); the content before the
+  rebase is kept on the local branch backup-roomfiles-9843-edebcb3eef.
+- Rebased onto main twice. Hand-joins: server.js's test exports (main's and mine), web/index.html's two style blocks,
+  the iPhone files pin, and the row's small line. kosmos#9847 landed on main meanwhile and put the date first with no
+  fingerprint; the row keeps main's line and adds who made the file and who changed it last. The row test follows it.
+- On the rebased tree: page checks 0 red, iPhone files 142 of 142, parity 24, the full validation green (the first
+  run was red only on the surface gate, because the squash dropped the per-check trailers; they are restated on the top
+  commit).
