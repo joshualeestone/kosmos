@@ -17,11 +17,13 @@ Stacked on commalist-9872 (kosmos#9872), itself on outsiderperson-9871 (kosmos#9
 - Small: the refusal cuts the typed name at 40 characters first, drops a high surrogate the cut left alone, then makes
   it one plain line (the previous order could show half a character as U+FFFD). Whitespace the cut kept is collapsed
   after it, so a name padded with spaces shows fewer than 40 characters.
-- Item 2: for a run in a post of several lines, a lower-case word after it counts unless it is a code keyword
-  (public, class, func, var and the like), so '@Service @Transactional public class Foo' is silent and 'Hi all' then
-  '@Marla and @Quist please sign' is told (both pinned; a mutant without the keyword test fails the code control).
-  Rejected: requiring a one-line post (round 1 to 3 of this branch), which silenced the commonest multi-line way to
-  address two people. Weakest premise: the keyword list; an annotation line whose next word is not on it is told.
+- Item 2: for a run in a post of several lines, a lower-case word after it counts unless the line is code: the word
+  is a keyword no sentence starts with (public, class, func, var, weak and the like; English verbs such as let, open,
+  import or record are left out), or the line is shaped like code (a word straight before a bracket, an assignment,
+  an arrow, or a line ending in { or ;). Pinned: three ordinary requests told, four code lines (Swift, Kotlin, Compose,
+  a data object) silent; a mutant without each signal fails a control. Rejected: requiring a one-line post (rounds 1
+  to 3 here), which silenced the commonest multi-line way to address two people. Weakest premise: a line of
+  annotations followed by a modifier on neither list and no code shape is still told.
 - Item 4: the timing bound is 20x for 10x the words (linear measures under 2x, the per-word version about 41x). Why
   looser than 12: the #9872 final review projected about 10.6x for linear code on a slow runner once the small sample
   rises above the 5 ms floor (8 ms and 85 ms), which 12 would fail by a hair; 20 still sits halfway to 41x.
@@ -54,3 +56,8 @@ one-line condition fails); the per-word mutant still fails the timing test at 41
   a code-keyword test instead. The shown-name test gained its control (no displayName: refused). The 20x bound has its
   reason beside it. The survey test's title says what it pins. Not changed (NIT): the displayName read comes before
   status's identity overrides; it only adds a name that counts as known, so it fails safe.
+- Round 5: the keyword list held English verbs (let, open, import, record, data) and missed modifiers (weak, fun,
+  suspend, dynamic); now English-looking words are out and a code-shaped line counts too (both pinned, each with a
+  mutant). Comment wording: a comma before the word skips the code test; one key is judged once by its first spelling.
+  Not changed: a profile with no displayName still costs one shownName read per lookup (stated above); any directory
+  under the workers root with a valid name keeps the old line, which is the safe direction.
