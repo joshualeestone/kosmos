@@ -25,6 +25,6 @@ for id in $(gh run list --repo "$R" --workflow ios.yml --branch main --limit "$N
 done
 echo "main: asked $N, read $asked: $ran with a verdict, $red red; $none with no verdict (cancelled or timed out); the rest had no log yet"
 [ "$skipped" -gt 0 ] && echo "$skipped of $asked runs skipped \"$J\" (not tested in that run: uibuild did not succeed, kosmos#8993)"
-[ "$nojob" -gt 0 ] && echo "$nojob of $asked runs had no job named \"$J\" (a run from before a split, or one whose halves never started and so are not listed by name: uibuild did not run, or main skipped a tree its pull request run had tested, kosmos#9889)"
+[ "$nojob" -gt 0 ] && echo "$nojob of $asked runs had no job named \"$J\" (a run from before a split, or one whose halves never started and so may not be listed by name: uibuild did not succeed or did not run, or main skipped a tree its pull request run had tested, kosmos#9889)"
 [ "$apierr" -gt 0 ] && echo "$apierr of $asked runs: their job list could not be read"
 sort "$T" | uniq -c | sort -rn

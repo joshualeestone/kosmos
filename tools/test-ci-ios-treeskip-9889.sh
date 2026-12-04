@@ -21,9 +21,15 @@ if ! ruby -ryaml -e '
   j = YAML.load_file(ARGV[0])["jobs"]
   r = j["route"] or raise "a route job"
   raise "route outputs skip from the tested step" unless r["outputs"]["skip"] == "${{ steps.tested.outputs.skip }}"
-  raise "route may read statuses and pull requests, and write nothing" unless r["permissions"] == {"contents" => "read", "statuses" => "read", "pull-requests" => "read"}
+  raise "route may read statuses and pull requests, and write nothing" unless r["permissions"] == {"contents" => "read", "statuses" => "read", "actions" => "read", "pull-requests" => "read"}
   t = r["steps"].find { |x| x["id"] == "tested" } or raise "a tested step"
   raise "the tested step never pastes a value into its script" if t["run"].include?("${{")
+  raise "a lookup that hangs or dies gives up in two minutes and fails nothing: the run then tests" unless t["timeout-minutes"] == 2 && t["continue-on-error"] == true
+  # The class, not the names of today (review 3): every job on a Mac is skipped on the word of route or follows one that is, and
+  # the record needs every one of them and is told the result of each. A Mac job added later must join all three.
+  mac = j.select { |n, x| x["runs-on"].to_s !~ /\Aubuntu/ }.keys.sort
+  raise "the Mac jobs are build, ui, uibuild, uikit (a new one must be gated, needed by the record and in RESULTS; then add it here): #{mac}" unless mac == %w[build ui uibuild uikit]
+  mac.each { |n| raise "#{n} is in the record'"'"'s needs and its RESULTS" unless Array(j["tested"]["needs"]).include?(n) && j["tested"]["steps"][0]["env"]["RESULTS"].include?("needs.#{n}.result") }
   raise "the tested step reads the default branch through env" unless t["env"]["DEFAULT_BRANCH"] == "${{ github.event.repository.default_branch }}"
   want = "${{ !cancelled() && needs.route.outputs.skip != '"'"'true'"'"' }}"
   %w[build uibuild].each { |n| raise "#{n} needs route and is skipped only on its word" unless Array(j[n]["needs"]) == ["route"] && j[n]["if"] == want }
@@ -99,12 +105,17 @@ world() { # a fresh stub world where main's commit came from one merged pull req
   stub "repos/owner/kosmos/contents/.github/workflows/ios.yml?ref=$MAIN" "{\"sha\":\"$WFB\",\"path\":\".github/workflows/ios.yml\"}"
   pulls "$HEAD" "$MERGED"
   status "$HEAD" success "$IOS.$WFB"
+  run 77 completed success pull_request "$HEAD"
+}
+run() { # <id> <status> <conclusion or null> <event> <head sha>: what GitHub says of that run now
+  local c="\"$3\""; [ "$3" = null ] && c=null
+  stub "repos/owner/kosmos/actions/runs/$1" "{\"id\":$1,\"status\":\"$2\",\"conclusion\":$c,\"event\":\"$4\",\"head_sha\":\"$5\",\"run_attempt\":1}"
 }
 ATTEMPT=1
 decide() { # <event> <ref name> -> "skip=<x>" as the REAL body wrote it (its key line goes to $T/key), its log in $T/log
   : > "$T/out"; : > "$T/summary"
   (cd "$T/cwd" && STUB="$S" GITHUB_EVENT_NAME="$1" GITHUB_REF_NAME="$2" DEFAULT_BRANCH=main GITHUB_REPOSITORY=owner/kosmos \
-    GITHUB_SHA="$MAIN" GITHUB_RUN_ATTEMPT="$ATTEMPT" GITHUB_OUTPUT="$T/out" GITHUB_STEP_SUMMARY="$T/summary" GH_TOKEN=x PATH="$T/bin:/usr/bin:/bin" \
+    GITHUB_SHA="$MAIN" GITHUB_SERVER_URL=https://github.com GITHUB_RUN_ATTEMPT="$ATTEMPT" GITHUB_OUTPUT="$T/out" GITHUB_STEP_SUMMARY="$T/summary" GH_TOKEN=x PATH="$T/bin:/usr/bin:/bin" \
     bash --noprofile --norc -eo pipefail "$T/tested.sh" > "$T/log" 2>&1) || echo "EXIT $?" >> "$T/out"
   grep '^key=' "$T/out" > "$T/key"; grep -v '^key=' "$T/out" | tr '\n' ' ' | sed 's/ $//'
 }
@@ -163,12 +174,36 @@ world; pulls "$HEAD2" "$MERGED" "$HEAD" "$MERGED"
 status "$HEAD2" success "5555555555555555555555555555555555555555.$WFB"
 expect "two merged pull requests name the commit, the second one's record matches: skip" "skip=true" push main
 world; pulls "$HEAD2" "$MERGED" "$HEAD" "$MERGED"
+status "$HEAD2" success "$IOS.$WFB"; run 77 completed success pull_request "$HEAD"
+expect "two merged pull requests, the first one's record names a run of the OTHER head, the second is right: skip on the second" "skip=true" push main
+grep -q "record on $HEAD;" "$T/log" && pass "and the notice names the head whose own run it relied on" || fail "the notice named the wrong head: $(cat "$T/log")"
+world; pulls "$HEAD2" "$MERGED" "$HEAD" "$MERGED"
 expect "two merged pull requests, the first one's record cannot be read, the second matches: skip (the loop goes on)" "skip=true" push main
 world; pulls "$HEAD2" null "$HEAD" "$MERGED"; status "$HEAD2" success "$IOS.$WFB"; status "$HEAD" failure "x"
 expect "the matching record is on an UNMERGED pull request, the merged one's is red: tests" "skip=false" push main
 world; status "$HEAD" success "$IOS.$WFB" ios-tested-tree null
-expect "a matching record with no run in it: skip" "skip=true" push main
-grep -q "that run: not recorded" "$T/log" && pass "a record with no run in it says the run was not recorded" || fail "a record with no run did not say so: $(cat "$T/log")"
+expect "a matching record that names no run: tests (nothing to ask)" "skip=false" push main
+world; run 77 in_progress null pull_request "$HEAD"
+expect "the record's run is going again (Re-run all jobs on the pull request): tests" "skip=false" push main
+grep -q "not finished and green now (in_progress" "$T/log" && pass "and says the run is not finished and green now" || fail "an in-flight run was not said: $(cat "$T/log")"
+world; run 77 completed failure pull_request "$HEAD"
+expect "the record's run now reads failure (its later attempt went red and wrote nothing): tests" "skip=false" push main
+world; run 77 completed cancelled pull_request "$HEAD"
+expect "the record's run now reads cancelled: tests" "skip=false" push main
+world; run 77 completed success push "$HEAD"
+expect "the record names a green run that was not a pull_request run: tests" "skip=false" push main
+world; run 77 completed success pull_request "$HEAD2"
+expect "the record names a green run of another head: tests" "skip=false" push main
+world; rm -f "$S/repos_owner_kosmos_actions_runs_77"
+expect "the record's run cannot be read: tests" "skip=false" push main
+world; status "$HEAD" success "$IOS.$WFB" ios-tested-tree "https://github.com/other/repo/actions/runs/77"
+expect "the record names a run in another repository: tests" "skip=false" push main
+world; status "$HEAD" success "$IOS.$WFB" ios-tested-tree "https://github.com/owner/kosmos/actions/runs/77/job/5"
+run 5 completed success pull_request "$HEAD"
+expect "the record's address is not a run's own address: tests" "skip=false" push main
+world; status "$HEAD" success "$IOS.$WFB" ios-tested-tree "https://github.com/owner/kosmos/actions/runs/77%0A::stop-commands::x"
+expect "an address carrying anything after the run's number: tests, and it is never printed" "skip=false" push main
+grep -q "stop-commands" "$T/log" && fail "text from a status was printed: $(cat "$T/log")" || pass "no text from a status reaches the log unless it is this repo's own run address"
 world; status "$HEAD" success "$IOS.${WFB}0"
 expect "a record one character longer than the key: tests (whole key only)" "skip=false" push main
 
@@ -194,15 +229,15 @@ for r in "failure success success success" "success success failure success" "su
 done
 for k in "" "$IOS" "$IOS." ".$WFB" "$IOS.${WFB}0" "$IOS.$WFB.x" "not a key"; do
   world
-  [ "$(record "$HEAD" "$GREEN" "$k")" != 0 ] && [ ! -e "$S/posted" ] && grep -q '^::warning::' "$T/log" && pass "all green but the key is [$k]: nothing is recorded, with a warning" \
+  [ "$(record "$HEAD" "$GREEN" "$k")" = 0 ] && [ ! -e "$S/posted" ] && grep -q '^::warning::' "$T/log" && pass "all green but the key is [$k]: nothing is recorded, with a warning, and the job stays green" \
     || fail "key [$k] still recorded: $(cat "$S/posted" 2>/dev/null)"
 done
 world; rm -rf "$S"/repos_*
 [ "$(record "$HEAD" "$GREEN")" = 0 ] && grep -q "description=$IOS.$WFB " "$S/posted" && pass "the record step reads nothing from GitHub: it writes the key route handed it" || fail "the record step needed a lookup: $(cat "$T/log")"
 world
-[ "$(record "not-a-sha" "$GREEN")" != 0 ] && [ ! -e "$S/posted" ] && pass "a head that is not a sha records nothing" || fail "a bad head still recorded"
+[ "$(record "not-a-sha" "$GREEN")" = 0 ] && [ ! -e "$S/posted" ] && grep -q '^::warning::' "$T/log" && pass "a head that is not a sha records nothing, with a warning" || fail "a bad head still recorded"
 world; : > "$S/post-fails"
-[ "$(record "$HEAD" "$GREEN")" != 0 ] && grep -q '^::warning::' "$T/log" && pass "a refused write ends non-zero with a warning; the job's continue-on-error keeps the run's result" \
+[ "$(record "$HEAD" "$GREEN")" = 0 ] && grep -q '^::warning::' "$T/log" && pass "a refused write is a warning, not a red job on a green pull request" \
   || fail "a refused write was not reported: $(cat "$T/log")"
 
 # CONTROL: a body that never skips makes every skip case above wrong, so they can fail.
@@ -218,7 +253,7 @@ world; stub "repos/owner/kosmos/commits/$MAIN/pulls" "[]"; [ "$(decide push main
 [ "$wrong" = 3 ] && pass "CONTROL: with a body that always skips, 3 of the cases that must test come out wrong" \
   || fail "CONTROL: an always-skipping body still passed $((3 - wrong)) of 3 cases that must test"
 # CONTROL: the real body with its key comparison loosened to a prefix match accepts the longer record.
-sed 's/if \[ "\${rec%% \*}" = "\$key" \]; then hit/if case "${rec%% *}" in "$key"*) true ;; *) false ;; esac; then hit/' "$T/tested.real" > "$T/tested.sh"
+sed 's/\[ "\${rec%% \*}" = "\$key" \] || continue/case "${rec%% *}" in "$key"*) ;; *) continue ;; esac/' "$T/tested.real" > "$T/tested.sh"
 if cmp -s "$T/tested.real" "$T/tested.sh"; then fail "CONTROL: the loosened body is the real one (the comparison line moved); this control proves nothing"
 else world; status "$HEAD" success "$IOS.${WFB}0"
   [ "$(decide push main)" = "skip=true" ] && pass "CONTROL: with the comparison loosened to a prefix, the longer record is accepted, so that case can fail" \
@@ -238,6 +273,13 @@ if cmp -s "$T/tested.real" "$T/tested.sh"; then fail "CONTROL: the filter withou
 else world; pulls "$HEAD" null
   [ "$(decide push main)" = "skip=true" ] && pass "CONTROL: with the merged test taken out, an unmerged pull request's record is accepted, so that case can fail" \
     || fail "CONTROL: a filter with no merged test still refused the unmerged pull request"
+fi
+# CONTROL: the real body no longer asking the run itself accepts a record whose run is going again.
+sed 's/if \[ "\$now" = "completed success pull_request \$h" \]; then hit/if true; then hit/' "$T/tested.real" > "$T/tested.sh"
+if cmp -s "$T/tested.real" "$T/tested.sh"; then fail "CONTROL: the body without its run check is the real one; this control proves nothing"
+else world; run 77 in_progress null pull_request "$HEAD"
+  [ "$(decide push main)" = "skip=true" ] && pass "CONTROL: with the run check taken out, a record whose run is going again is accepted, so that case can fail" \
+    || fail "CONTROL: a body with no run check still refused the in-flight run"
 fi
 cp "$T/tested.real" "$T/tested.sh"
 
