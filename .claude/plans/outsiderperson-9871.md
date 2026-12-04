@@ -17,8 +17,8 @@ nothing told the agent. Its task looked like an agent that had not answered.
 
 ## Tests
 engine/messages.outsider-9871.test.js, server.task-person-9871.test.js (each fails against a mutant removing its branch);
-updated expectations in messages.unmatched-8566 and messages.mention-4642 (@notanagent and @cream now get the
-no-member sentence, never the off-project one, as #8566 did for headers); agentnudge-foryou-9810 wording.
+updated expectations in messages.unmatched-8566 (the new sentence) and messages.mention-4642 (a capitalised
+@Notanagent gets the no-member sentence; lower-case @notanagent and @cream stay silent as before); agentnudge-foryou-9810 wording.
 
 ## Review decisions
 - Round 1 W1 (deferred): an @-name of no member beside a member who WAS woken (`@Kano and @Marla`) says nothing,
@@ -27,3 +27,6 @@ no-member sentence, never the off-project one, as #8566 did for headers); agentn
 - Round 1 W2 (fixed): only a capitalised @-word counts, and common code words after @ (annotations, JSDoc tags, CSS
   at-rules) never do, so a lower-case @-name stays silent (a false negative, the quiet side, as #8270 chose).
 - Round 1 W3 (fixed): a name some agent answers to, even ambiguously, keeps the old refusal (rosterAnyNamed).
+- Round 2 (fixed): an @-word counts only placed as an address (line start, or followed by , : ? ! or the end of the
+  post), since no list of code words after @ is complete; the list stays as a second filter. A name not found on an
+  incomplete roster read (kosmos#9217) keeps the old line. The refusal is worded for a task or a part, add or assign.

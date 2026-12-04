@@ -68,7 +68,8 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
     assert.ok(sent.ambiguousNote && sent.ambiguousNote.startsWith(name + ' is not the name of any member of this project, so this post woke no one by it'), text + ': ' + sent.ambiguousNote);
     assert.ok(sent.ambiguousNote.includes('Members you can address: @kano, Sub-Zero (@subzero), @mara.' + OUTSIDE), text);
   }
-  assert.match(send({ text: '@Marla and @Quist please' }).ambiguousNote, /^@Marla and @Quist are not names of any member/, 'two are said together');
+  assert.match(send({ text: '@Marla, @Quist: please' }).ambiguousNote, /^@Marla and @Quist are not names of any member/, 'two are said together');
+  assert.match(send({ text: "@O'Brien, can you sign it" }).ambiguousNote, /^@O'Brien is not the name/, 'an apostrophe is part of a name');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
 });
@@ -77,7 +78,9 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
   for (const text of ['see @types/node for it', 'write to marla@example.com', 'it is in `@Marla` the fixture', '@all heads up', '@everyone look',
     '@Mar can you', '@Kano please', '@kano and @Marla', '@Sub please', '@Marla2 x', 'Marla, a bare first name',
     // A lower-case word and the commonest code words after @ are not taken for a person (review round 1).
-    '@marla can you', 'use @media for it', 'add @Override there', 'the @param line', 'tag it @Deprecated']) {
+    '@marla can you', 'use @media for it', 'add @Override there', 'the @param line', 'tag it @Deprecated',
+    // Round 2: an @-word mid-sentence is not placed as an address; code annotations are endless, a list is not.
+    'fixed the @Transactional handler', 'it runs on @MainActor now', 'I asked @Marla about it yesterday']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');
