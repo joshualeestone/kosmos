@@ -2715,8 +2715,8 @@ const UNMATCHED_SHOWN_MAX = 8;
    placement rule in unmatchedNote. A run is an address when it starts a clause (the post's opening, a line break, after
    . ! ? ; : not after e.g. i.e. or cf., or a greeting such as hi, cc or please, each of which may be followed by a
    short phrase and a comma: 'Hi all, @Marla and @Quist, can you') and is followed, on the same
-   line, by ? or !, by a comma and a letter or a line break, by a lower-case word (in a post of several lines, not on a
-   line of code: '@Service @Transactional public class Foo {', kosmos#9874; a comma before the word skips that test),
+   line, by ? or !, by a comma and a letter or a line break, by a lower-case word (in a post of several lines, only a
+   word that reads as a request, AT_REQUEST_NEXT, so '@Service @Transactional public class Foo {' is code, kosmos#9874),
    or, in a post of one line,
    by the end of the post; or, wherever it stands, by a colon. 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
    @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. One pass over the post
@@ -2727,11 +2727,11 @@ const AT_ADDR = /(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu;
 const AT_GAP = /^[ \t]*(?:,[ \t]*)?(?:(?:and|or|&)[ \t]+)?$/i;
 const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?$/iu;
 const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?$/iu;
-// kosmos#9874: what follows annotations on a line of code, not a request to people: a keyword no sentence starts
-// with (words that are also English verbs, such as let, open or import, are left out), or a line shaped like code
-// (an identifier straight before a bracket, an assignment, an arrow, or a { or ; ending the line).
-const AT_CODE_NEXT = /^[ \t]*(?:public|private|protected|internal|fileprivate|static|abstract|class|struct|enum|interface|protocol|extension|func|fun|fn|pub|impl|def|var|val|async|override|void|sealed|lateinit|typealias|suspend|inline|dynamic|weak|unowned|mutating|nonisolated|synchronized|lazy)\b/;
-const AT_CODE_LINE = /[\w\])][ \t]*(?:=[^=]|->|=>)|\w\(|[{;][ \t]*$/;   // a bracket only straight after a word: 'call (if you can)' is prose
+// kosmos#9874: in a post of several lines, a lower-case word after a run of @-words counts only when it reads as a
+// request to people. Annotations above code are followed by a keyword or a type (public, final, data object, let
+// handler), and every list of those either missed a language or caught English; a list of request words fails only
+// toward silence.
+const AT_REQUEST_NEXT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|do|does|did|are|is|were|have|has|need|needs|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank|any|when|what|how|where|why|who)\b/i;
 const NOT_CLAUSE_END = /\b(?:e\.g|i\.e|cf)\.[ \t]*$/i;   // an abbreviation's full stop ends no sentence
 function atRuns(text, oneLine) {
   const words = [];
@@ -2756,7 +2756,7 @@ function atRuns(text, oneLine) {
     const left = r > l && oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
     // A colon straight after the run addresses it wherever it stands ('Hi team, @Marla and @Quist: sign'); the other
     // signals count only at a clause start.
-    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest) || (/^[ \t]*,?[ \t]*\p{Ll}/u.test(rest) && (oneLine || !(AT_CODE_NEXT.test(rest) || AT_CODE_LINE.test(rest.split('\n')[0]))))
+    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest) || (oneLine ? /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest) : (/^[ \t]*,[ \t]*\p{Ll}/u.test(rest) || AT_REQUEST_NEXT.test(rest)))
       || /^[ \t]*,[ \t]*(?:\p{Lu}|\r?\n)/u.test(rest) || left === '' || left === '.'));
     for (let k = l; k <= r; k += 1) out[k] = { size: r - l + 1, addressed };
     l = r + 1;

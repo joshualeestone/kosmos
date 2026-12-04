@@ -151,15 +151,19 @@ test('kosmos#9872: the @-names of a post are read in time linear in the post (pa
   }
 });
 
-test('kosmos#9874: in a post of several lines, a run before a lower-case word is told unless that word is a code keyword', () => {
-  assert.match(send({ text: 'Hi all\n@Marla and @Quist please sign' }).ambiguousNote, /^@Marla and @Quist are not names/);
-  assert.match(send({ text: '@Marla and @Quist can you sign this?\nThanks' }).ambiguousNote, /^@Marla and @Quist are not names/);
-  assert.equal(send({ text: 'see this:\n@Service @Transactional public class Foo {\n}' }).ambiguousNote, undefined, 'CONTROL: a line of code');
+test('kosmos#9874: in a post of several lines, a run before a lower-case word is told only when the word reads as a request', () => {
+  { const text = 'Hi all\n@Marla and @Quist please sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = '@Marla and @Quist can you sign this?\nThanks'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
   { const text = 'Hi\n@Marla and @Quist let me know if it works'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
-  { const text = 'Hi\n@Marla and @Quist open the PR when ready'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
-  { const text = 'Hi\n@Marla and @Quist record the call (if you can)'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = 'Hi\n@Marla and @Quist can you sign the form(s)?'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = 'Hi\n@Marla, @Quist, can you check that x = 2 in prod'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, text); }
+  { const text = 'see this:\n@Service @Transactional public class Foo {\n}'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
   { const text = 'fix:\n@IBOutlet @Published weak var label: UILabel!'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
   { const text = 'fix:\n@Test @Composable fun render() {'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
-  { const text = 'fix:\n@Volatile @JvmField internal var count = 0'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
-  { const text = 'fix:\n@Serializable @Immutable data object Empty;'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@Serializable @Immutable data object Empty'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@NotNull @Valid final UserDto dto,'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@MainActor @Sendable let handler: Handler'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@Input @Optional readonly foo: string'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  // Accepted, the quiet side: a request that opens with another verb is silent in a post of several lines.
+  assert.equal(send({ text: 'Hi\n@Marla and @Quist open the PR when ready' }).ambiguousNote, undefined);
 });
