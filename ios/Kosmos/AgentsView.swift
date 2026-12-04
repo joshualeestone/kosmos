@@ -612,7 +612,8 @@ struct BoardStates<Empty: View>: View {
                 .navigationBarHidden(true)
         case .signedOut:
             // kosmos#9727 (Josh 12-02): never a "Sign in to Kosmos+" screen here. A signed-out app is on the sign-in
-            // screen (ContentView turns it on as the phase arrives), so this shows only for that moment.
+            // screen (ContentView turns it on as the phase arrives, or up to about 3 s later when no session could be read,
+            // kosmos#8055), so this shows only until then.
             SweepDots(scales: false).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .noMac:
             message("No computer to connect to.", detail: "Turn on remote access in Kosmos on your computer, then try again.", retry: true)

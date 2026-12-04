@@ -40,6 +40,12 @@ them; when the session was readable again the tabs came back on the agents list.
 - Review 2: one chain of re-reads at a time (each new episode makes an older chain stand down); the board is started
   again at most twice per episode, so a session this check reads while the board's own run misses it cannot loop; away
   from the front nothing is decided, a readable session included; "in front" is read from UIKit at that moment.
+- Review 3: the restart cap is per stay in front (zeroed on each return and when the board goes live); the check
+  also runs when the app becomes active, so a wait at launch never ends with nothing pending; Today keeps its page as
+  one column on every phone; a chat held in a state where the computer is not the reason says the state and the way
+  back ("Not updating: Kosmos+ not answering. Go back to Agents to fix it.").
+- Open after review 3: no test toggles the Tasks tab on a return (Josh's 4:31 pm note named the return as the last
+  change, which counts against it for that drop, not for every drop); no retry on a timer under a held chat.
 - Not covered by a test: the scheduling itself (the delays, the episode number). The decision table is; the UI test
   covers the one-second case end to end.
 - Josh's 4:31 pm drop was on build 81, which has none of this (Splinter, by ancestry), so this is not what he saw. In 81

@@ -182,15 +182,22 @@ enum Board {
         return nil
     }
 
-    /// A cause, with the last thing that changed the tabs (the Tasks tab coming or going, the sign-in screen, the lock, the
-    /// app coming back) when it came at most 10 s before, so the screen names what redrew it, not only that it was redrawn.
-    /// `connection` (kosmos#8055, Josh 12-03): the connection's state at the close, in its own short word ("live", "Kosmos+
-    /// not answering"), so the note itself names the state a close happened in. Left out when empty.
     /// The words under a list that is not being refreshed, when the computer itself is not the reason (that has its own
     /// line): "Checking for updates." while the client is working on it by itself, and "Not updating." in a phase that
     /// needs the person, where nothing is being checked (review 1: such a list now shows under an open chat).
     static func listNotFreshWords(keepsList: Bool) -> String { keepsList ? "Checking for updates." : "Not updating." }
 
+    /// kosmos#8055 review 3: the line above an open chat that has stopped reading, in a state where the computer not
+    /// answering is NOT the reason (the chat now stays open through these): the state in its own words, and the way to
+    /// the screen that fixes it, which is the list's page once the chat is closed. nil: the computer's own line stands.
+    static func chatNotUpdatingWords(state: String, computerIsReason: Bool) -> String? {
+        computerIsReason || state.isEmpty ? nil : "Not updating: \(state). Go back to Agents to fix it."
+    }
+
+    /// A cause, with the last thing that changed the tabs (the Tasks tab coming or going, the sign-in screen, the lock, the
+    /// app coming back) when it came at most 10 s before, so the screen names what redrew it, not only that it was redrawn.
+    /// `connection` (kosmos#8055, Josh 12-03): the connection's state at the close, in its own short word ("live", "Kosmos+
+    /// not answering"), so the note itself names the state a close happened in. Left out when empty.
     static func chatClosedWhy(_ why: String, lastChange: String?, secondsBefore: Double?, connection: String = "") -> String {
         let state = connection.isEmpty ? "" : "; the connection was: " + connection
         guard let lastChange, !lastChange.isEmpty, let s = secondsBefore, s >= 0, s <= 10 else { return why + state }
