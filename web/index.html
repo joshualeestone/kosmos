@@ -51325,10 +51325,11 @@ async function readDiagShow() {
   const note = document.getElementById('diagshow-note');
   try {
     const res = await fetch('/api/settings', { cache: 'no-store' });
+    /* Read the reply even when a newer read has replaced this one: a reply left unread keeps its request open, so the
+       page never goes network-idle (#9860's browser-checks timed out loading Settings on exactly that). */
+    const r = await res.json().catch(() => null);
     if (mine !== DS_EPOCH) return;
     if (!res.ok) throw new Error('not ok');
-    const r = await res.json();
-    if (mine !== DS_EPOCH) return;
     if (!r || typeof r.showDiagnostics !== 'boolean') throw new Error('no setting');   // an older board
     DIAG_SHOW = r.showDiagnostics;
     paintSwitch('diagshow-toggle', DIAG_SHOW);
