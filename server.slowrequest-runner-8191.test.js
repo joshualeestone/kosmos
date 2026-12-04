@@ -52,7 +52,11 @@ function boardStdout(limit, delayMs) {
       });
       req.on('error', (e) => { process.stdout.write(JSON.stringify({ code: null, error: String(e.message) })); process.exit(0); });
       req.flushHeaders();
-      setTimeout(() => req.end(body), ${Number(delayMs)});
+      /* kosmos#5727: the body's delay starts when the BOARD has seen the request, not when this client wrote it. Both
+         share this one event loop: when it was busy for longer than the delay, the timer was already due, the board
+         read headers and body together and rightly measured a fast request, and the control went red. The board's
+         own handler was added first, so its clock is running when this fires. */
+      srv.once('request', () => setTimeout(() => req.end(body), ${Number(delayMs)}));
     });
   `;
   try {
