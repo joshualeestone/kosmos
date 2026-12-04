@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: chatdrop-8055
-diff_hash: e4bd46b7972757bb96382905bdb257e058998666823cd6735c8900b91b735169
+diff_hash: 69141707b453dde11a5771e0c02f5058679d5b13a2638beced9c7bcf3fd40f67
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T01:29:22Z
+timestamp: 2026-12-04T11:55:12Z
 iterations: 8
 converged: false
 ---
@@ -14,8 +14,8 @@ converged: false
 
 **Iterations:** 8 blind reviews, one at a time, sonnet and opus alternating, the last (round 8) on sonnet reading the whole branch.
 **Converged:** No. Round 8 raised no BLOCKER and four WARNINGs plus a wrong comment; they were fixed or kept in writing, and no ninth review read those answers. The loop stopped at the standing cap of 8 rounds (Splinter 2026-10-22: past 8 only while a BLOCKER is open).
-**Final validation:** the branch was then rebased onto diagswitch-9833 (kosmos#9833, pull request #9845) with no conflicts, since both touch the same files; this proof and its hash cover the rebased branch against main, so the diff includes that branch too. On the rebased tree 27dbb8bc99: validation helper PASSED (rc 0, 2026-12-03 20:03 CST), and again after a comments-only commit to the UI test file that marks the tests which cannot fail on the simulator (PASSED 20:42 CST, hash e4bd46b79727; build-for-testing passed 20:32), subdir audit rc 0, all 30 iPhone logic suites passed (main suite 3040 of 3040), build-for-testing passed. Before the rebase, on 750008f7e5: validation PASSED 19:28 and the runner's tests 28 of 28.
-**UI tests:** WarmReturnChatUITests, 5 tests with 0 failures on one simulator (iPhone 17e, iOS 27.0), 19:45 CST, on the tree BEFORE the rebase (the build of 19:22). Not yet rerun on the rebased tree; CI runs them on the pull request.
+**Final validation:** on 12-04 the 15 commits were moved to stand on main alone (base 170eda54e5), without diagswitch-9833 (kosmos#9833, pull request #9845), with no conflict; this proof and its hash cover that tree, ce089a241f, against main. On it: validation helper PASSED (rc 0, 2026-12-04 05:54 CST), subdir audit rc 0, all 30 iPhone logic suites passed (main suite 3040 of 3040). No review round read the move; the 15 commits are the reviewed ones and the diff no longer includes the diagnostic switch. Earlier, while stacked on diagswitch-9833 (tree 27dbb8bc99 and after): validation PASSED 12-03 20:03 and 20:42 CST, build-for-testing passed 20:32. Before that, on 750008f7e5: validation PASSED 19:28 and the runner's tests 28 of 28.
+**UI tests:** WarmReturnChatUITests, 5 tests with 0 failures on one simulator (iPhone 17e, iOS 27.0), 19:45 CST, on the tree BEFORE the rebase (the build of 19:22). Not rerun on either later tree; CI runs them on the pull request.
 **CAUSE OF THE 12-03 DROP NOT FOUND.** Control with the fix switched off (same five tests, one simulator, iOS 27.0, 19:12 CST): the return that cannot read the session FAILED as it should (the sign-in screen replaced the app), so that fix is proven both ways. The return through Kosmos+ not answering PASSED with the fix off, so that test is a guard, not proof, and keeping the page in the states that need the person is not shown to be what closed the owner's chat on build 81. It ships as his ruling (12-03: an open chat keeps its page in every state). The card closes on his own use, not on this merge. Two later controls (19:43 with the list emptied, and 20:22 with no page kept under a chat at all) also passed: this simulator cannot reproduce a page swap closing a chat, so the three page-swap return tests cannot fail here and are marked as guards in the test file. Only the no-session test is proven both ways.
 **What the tries under a chat stop on:** 20 tries (15, 30, 60 s, then every 120 s), 5 for a refusal, after which the chat closes; the app leaving the front; the chat leaving the screen; a sign-out; a state the tries do not run in. Try again starts the count over.
 **Splinter's (a), a removed phone:** it can be told apart by asking Kosmos+, which answers 401 after Remove everywhere; each try is Try again's own call and asks Kosmos+ afresh. Read from the code on both sides (the relay by its owner); not run on a device.
