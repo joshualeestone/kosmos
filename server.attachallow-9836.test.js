@@ -236,3 +236,15 @@ test('kosmos#9836: a room post past the allowance is refused with the left, the 
     clearLeo();
   }
 }));
+
+/* Challenge (rebase) iteration 1: when the rounded sizes read the same, the refusal says the file is just over. */
+test('kosmos#9836: a file just over what is left is said to be just over, not the same size', () => {
+  const MB = 1024 * 1024;
+  const now = Date.now();
+  const day = { used: replyfile.DAILY_BYTES - 20 * MB, left: 20 * MB, limit: replyfile.DAILY_BYTES, frees: [{ at: now + 3600000, size: 30 * MB }], now };
+  const said = replyfile.overWordsForTests(day, 20 * MB + 1024, null, '/nowhere/x.bin');
+  assert.match(said, /so 20 MB is left and this file is just over that\. It fits from/);
+  assert.doesNotMatch(said, /this file is 20 MB/, 'DANGEROUS: the refusal reads as if the file fits');
+  const plain = replyfile.overWordsForTests(day, 25 * MB, null, '/nowhere/x.bin');
+  assert.match(plain, /so 20 MB is left and this file is 25 MB\. It fits from/, 'CONTROL: a clearly larger file is named by size');
+});
