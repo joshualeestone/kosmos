@@ -26,5 +26,5 @@ That a rename inside the data root is always on one filesystem. It is (both path
 renameSync cannot fall back to a copy.
 
 ## Tests
-engine/adminkey-7892.test.js (19), server.adminkey-7892.test.js (11), web.adminkey-7892.test.js (12). Mutants: no
+engine/adminkey-7892.test.js (20), server.adminkey-7892.test.js (11), web.adminkey-7892.test.js (13). Mutants: no
 failed-save cleanup, aside always offered, record not moved, no busy guard: each turns the suite red.

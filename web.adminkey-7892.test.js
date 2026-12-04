@@ -208,3 +208,16 @@ test('#7892 slice 2 review 2: the minute\'s tick during a press does not put the
   await pressed;
   assert.equal(w.el('plus-org-adminkey-msg').textContent, 'The admin key could not be set aside. Nothing was deleted. Try again.');
 });
+
+test('#7892 slice 2 review 3: after a set-aside, its success line stays up while the next read is out or has failed', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  w.asked.pop().answer({ ok: true, because: ASIDE_OK });
+  await pressed;
+  assert.equal(w.asked.length, 1, 'control: a read went out after the success');
+  w.ctx.maybe(true);   // the Settings view paints again inside the minute: throttled, so this only repaints
+  assert.equal(w.asked.length, 1, 'control: the repaint sent no second read');
+  assert.equal(w.el('plus-org-adminkey').hidden, false, 'the block hid its success line while the read was out');
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, ASIDE_OK);
+});
