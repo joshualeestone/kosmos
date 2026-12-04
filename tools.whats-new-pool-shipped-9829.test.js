@@ -519,3 +519,70 @@ test('kosmos#9841: a Windows release stamps only Windows-only shown notes; a han
     assert.match(mac.because, /one release late or more, and the ones it marked shown file under the version each was written in until stamped by hand\)$/);
   } finally { cleanup(r.dir, r.p); }
 });
+
+test('kosmos#9841 review 1: through the real paths, an unreadable commit stamps only what that release showed and could carry, and stamp writes it', () => {
+  // build's sync: prod serves 0.8.42 from a commit whose pool cannot be read; the pool has a floor.
+  const h = history(); const p = prod(h.nopool); const pf = poolFile();
+  const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  try {
+    const j = JSON.parse(fs.readFileSync(pf.file, 'utf8')); j.stampsFloor = { mac: '0.8.40' };
+    // Written after 0.8.42 yet marked shown in it by hand: 0.8.42 could not have carried it.
+    j.items.push(item('Future', 9, 'shown', { since: '0.8.43', shownIn: '0.8.42' }));
+    fs.writeFileSync(pf.file, JSON.stringify(j));
+    const mac = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
+    assert.equal(mac.ok, true, mac.because);
+    const by = byTitle(pf.file);
+    assert.deepEqual(by.P, { mac: '0.8.42' }, 'the note the release showed (marked by the sync from its What\u2019s New) is stamped with it');
+    assert.equal(by.Future, null, 'a note written after the release is never stamped with it (early)');
+    assert.equal(by.Later, null, 'CONTROL: a pending note waits for the commit');
+    assert.match(mac.note, /only the 1 note\(s\) 0\.8\.42 showed were stamped as shipped in it \("P"\)/);
+
+    // `stamp` by hand on the same state writes what it stamps, even though it also reports the unreadable pool.
+    const pf2 = poolFile(); const j2 = JSON.parse(fs.readFileSync(pf2.file, 'utf8'));
+    j2.lastProd = '0.8.42'; j2.stampsFloor = { mac: '0.8.40' };
+    for (const it of j2.items) if (it.title === 'P') { it.status = 'shown'; it.shownIn = '0.8.42'; }
+    fs.writeFileSync(pf2.file, JSON.stringify(j2));
+    process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
+    const short = h.nopool.slice(0, 10);
+    const r = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + short, '--pool=' + pf2.file], h.dir));
+    assert.equal(r.code, 3, r.said);
+    assert.match(r.said, /those are written to the pool: commit it \(--ref [0-9a-f]{10} is [0-9a-f]{40}\)/);
+    assert.deepEqual(byTitle(pf2.file).P, { mac: '0.8.42' }, 'stamp said it stamped P and did not write it');
+    cleanup(pf2.dir);
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, p.dir, pf.dir);
+  }
+});
+
+test('kosmos#9841 review 1: shown --promoted --from-history takes a short --ref, and stamps as with the full one', () => {
+  const h = history(); const p = prod(h.cut); const pf = poolFile();
+  const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
+  try {
+    const r = quiet(() => tool.main(['shown', '0.8.42', '--promoted', '--from-history', '--ref=' + h.cut.slice(0, 10), '--pool=' + pf.file], h.dir));
+    assert.equal(r.code, 0, r.said);
+    assert.deepEqual(byTitle(pf.file).P, { mac: '0.8.42' }, 'a short --ref recorded the release but stamped nothing');
+    assert.doesNotMatch(r.said, /no note was stamped/);
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, p.dir, pf.dir);
+  }
+});
+
+test('kosmos#9841 review 1: two promotes before one build still say the stamps are one release late, unreadable commit or not', () => {
+  const r = releaseRepo({ prodVersion: '0.8.43', lastProd: '0.8.41' });
+  try {
+    const j = JSON.parse(fs.readFileSync(r.pool, 'utf8')); j.stampsFloor = { mac: '0.8.40' };
+    j.items = [item('P', 1, 'pending', { since: '0.8.42' })]; fs.writeFileSync(r.pool, JSON.stringify(j));
+    // Point prod's manifest at a commit with no pool to read: the repo's own commit, its pool removed in a second commit.
+    const git = (...a) => execFileSync('git', ['-C', r.dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    fs.rmSync(path.join(r.dir, 'release'), { recursive: true }); git('add', '-A'); git('commit', '-q', '-m', 'no pool');
+    const c = git('rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(r.p, 'm.json'), JSON.stringify({ manifest: 1, version: '0.8.43', app: { commit: c, dirty: false } }));
+    const mac = tool.syncWithProd(tool.readPool(r.pool), r.pool, r.env, r.dir);
+    assert.equal(mac.ok, true, mac.because);
+    assert.match(mac.note, /only the 1 note\(s\) 0\.8\.43 showed/);
+    assert.match(mac.note, /one release late; correct their "shipped" by hand/, 'the late warning was dropped when the commit could not be read');
+  } finally { cleanup(r.dir, r.p); }
+});

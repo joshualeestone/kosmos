@@ -66,7 +66,7 @@
  *       THE CUT records it as frozen_sha=) so a wording changed on main AFTER the freeze is not read as
  *       what prod showed.
  *
- *   node tools/whats-new-pool.js stamp <version> --platform=mac|windows --ref=<full commit> [--after=<version>] [--pool=<file>]
+ *   node tools/whats-new-pool.js stamp <version> --platform=mac|windows --ref=<the commit it was built from> [--after=<version>] [--pool=<file>]
  *       stamps the notes a release recorded by hand carried (the refusals that send you to record one print it with
  *       the real values). --ref is the commit it was built from: a full sha, checked against prod's manifest while
  *       prod serves it. --after (the release before it) is given only before that platform's first stamp.
@@ -305,6 +305,9 @@ function stampShipped(pool, platform, version, root, commit, before) {
     if (had) {
       for (const it of pool.items) {
         if (it.status !== 'shown' || it.shownIn !== version || (platform === 'windows') !== windowsOnly(it)) continue;
+        // Review 1: and written at or before this release, as notesFor requires (a hand mark or a --from file can say
+        // shown in V for a note V could not have carried).
+        if (typeof it.since !== 'string' || !require('../engine/whatsnew').VERSION_RE.test(it.since) || newerFirst(it.since, version) < 0) continue;
         const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
         if ((tags && !tags.includes(platform)) || (it.shipped && it.shipped[platform])) continue;
         it.shipped = Object.assign({}, it.shipped, { [platform]: version }); sure.push(it.title);
@@ -500,7 +503,7 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
     // Review 5: `shown` refuses a version older than lastProd, which the pool now records, so the way is by hand.
     + (before && !nextPatch(before, served.version) ? '. If a version between ' + before + ' and ' + served.version + ' also reached prod and showed a What\'s New,'
       + ' set its lines that are not Windows-only to "status": "shown", "shownIn": "<that version>" in release/whats-new-pool.json by hand (one that showed none needs nothing).'
-      + (st.stamped && !st.note ? ' Notes that version carried were just stamped as shipped in ' + served.version + ', one release late; correct their "shipped" by hand' : '') : '')
+      + (st.stamped ? ' Notes that version carried were just stamped as shipped in ' + served.version + ', one release late; correct their "shipped" by hand' : '') : '')
     + (env.KOSMOS_PROD_POINTER_URL ? ' [prod read from ' + env.KOSMOS_PROD_POINTER_URL + ']' : '') };
 }
 
@@ -610,7 +613,7 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
     : ': ' + r.marked + ' Windows-only highlight(s) marked shown there') + ', and the pool now records it'
     + (st.note ? '. ' + st.note : '; ' + stampWords(st, served.version, ' on Windows'))
     + (before && !nextPatch(before, served.version) ? '. If a Windows version between ' + before + ' and ' + served.version + ' also reached Windows prod, set the Windows-only lines its window showed to "status": "shown", "shownIn": "<that version>" by hand'
-      + (st.stamped && !st.note ? '. Notes that version carried were just stamped as shipped in ' + served.version + ' on Windows, one release late; correct their "shipped" by hand' : '') : '')   // review 5
+      + (st.stamped ? '. Notes that version carried were just stamped as shipped in ' + served.version + ' on Windows, one release late; correct their "shipped" by hand' : '') : '')   // review 5
     + (env.KOSMOS_PROD_WIN_POINTER_URL || env.KOSMOS_PROD_POINTER_URL ? ' [Windows prod read from ' + winPointerUrl(env) + ']' : '') };
 }
 
@@ -708,7 +711,7 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
     process.stdout.write(out + ': ' + notes.length + ' release notes up to ' + positional[1] + '\n');
     return 0;
   }
-  /* kosmos#9829 review 1: `stamp <version> --platform=mac|windows --ref=<that build's commit> [--after=<the release
+  /* kosmos#9829 review 1: `stamp <version> --platform=mac|windows --ref=<the commit it was built from> [--after=<the release
      before it>]` stamps by hand what `build` stamps by itself, for a release recorded by hand or one whose commit build
      could not read. The same rule (stampShipped); it never moves an existing stamp, so running it twice changes nothing.
      --after is needed only before the first stamp on that platform (review 3), and only a version the pool already
@@ -740,16 +743,18 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
     const bad = buildRefProblem(platform, positional[1], full, root);
     if (bad) { process.stderr.write(bad + '; nothing stamped\n'); return 2; }
     const st = stampShipped(pool, platform, positional[1], root, full, after || null);
-    if (st.note) { process.stderr.write(st.note + '\n'); return 3; }
-    writePool(pool, poolFile);
-    process.stdout.write(stampWords(st, positional[1], ' on ' + platform) + ': commit release/whats-new-pool.json on a branch and merge it to main\n');
+    const said = full !== ref ? ' (--ref ' + ref + ' is ' + full + ')' : '';   // kosmos#9841 review 1: a wrong expansion is seen
+    // kosmos#9841 review 1: a note with stamps (the release's shown notes, its commit's pool unreadable) still writes them.
+    if (st.stamped) writePool(pool, poolFile);
+    if (st.note) { process.stderr.write(st.note + (st.stamped ? '; those are written to the pool: commit it' : '') + said + '\n'); return 3; }
+    process.stdout.write(stampWords(st, positional[1], ' on ' + platform) + said + ': commit release/whats-new-pool.json on a branch and merge it to main\n');
     return 0;
   }
   /* #5713 review 1, kosmos#8924, kosmos#9779: `prod-check` is the cut's read-only check (release.sh 1b-ii); see prodCheck. */
   if (positional.length === 1 && positional[0] === 'prod-check') return prodCheck(readPool(opt(argv, 'pool', POOL)));
   const [cmd, version] = positional;
   if (positional.length !== 2 || !['build', 'shown'].includes(cmd) || !version || !whatsnew.VERSION_RE.test(version)) {
-    process.stderr.write('usage: node tools/whats-new-pool.js prod-check | notes <version> --platform=mac|linux|windows --out=<file> | stamp <version> --platform=mac|windows --ref=<full commit> [--after=<version>, only before the first stamp on that platform] | build|shown <version like 0.7.36> [--max=5] [--pool=<file>] [--out=<file>] [--promoted] [--from-history --ref=<frozen sha> | --from=<file>]\n');
+    process.stderr.write('usage: node tools/whats-new-pool.js prod-check | notes <version> --platform=mac|linux|windows --out=<file> | stamp <version> --platform=mac|windows --ref=<the commit it was built from> [--after=<version>, only before the first stamp on that platform] | build|shown <version like 0.7.36> [--max=5] [--pool=<file>] [--out=<file>] [--promoted] [--from-history --ref=<frozen sha> | --from=<file>]\n');
     return 2;
   }
   const poolFile = opt(argv, 'pool', POOL);
