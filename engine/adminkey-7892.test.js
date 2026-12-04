@@ -323,3 +323,15 @@ test('#7892 slice 2 review 2: a set-aside folder that is a link is refused and n
   assert.deepEqual(fs.readdirSync(elsewhere), [], 'files went through the link');
   assert.equal(fs.existsSync(path.join(dataRoot, 'admin-key.json')), true);
 });
+
+test('#7892 slice 2 review 3: a set-aside whose first move fails leaves no empty folder behind', (t) => {
+  const dataRoot = fresh();
+  fs.writeFileSync(path.join(dataRoot, 'admin-key.json'), 'not json');
+  const real = fs.renameSync;
+  fs.renameSync = () => { const e = new Error('busy'); e.code = 'EBUSY'; throw e; };
+  t.after(() => { fs.renameSync = real; });
+  assert.throws(() => ak.setAside({ dataRoot }), { message: ak.SAY.asideFailed });
+  fs.renameSync = real;
+  assert.deepEqual(fs.readdirSync(path.join(dataRoot, ak.ASIDE_DIR)), [], 'an empty stamped folder was left');
+  assert.equal(fs.existsSync(path.join(dataRoot, 'admin-key.json')), true);
+});

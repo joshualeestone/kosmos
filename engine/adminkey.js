@@ -11,7 +11,7 @@
  *     roster-flow.js), with key type se-p256 and no credential id, and the code is seadmin.adminFingerprint in four
  *     groups of 8 hex. adminId and personId are the email the caller passes, trimmed and lowercased.
  *     The operator seeds the list from that entry after reading the code back with the person (#8194's ceremony).
- *   - It keeps a record of the key, owner-only, so a later approval on this Mac (slice 2) can sign with the right key
+ *   - It keeps a record of the key, owner-only, so a later approval on this Mac (a later slice) can sign with the right key
  *     file, as the right admin id, and refuse a key file that holds any other key (seadmin.sign's expectedKey).
  *
  * Each attempt writes its own key file name, so a failed attempt never blocks the next (kosmos-se refuses to overwrite
@@ -77,7 +77,7 @@ function read({ dataRoot } = {}) {
   const ok = r && typeof r === 'object' && r.v === 1 && SEED_ID.test(r.org || '') && SEED_ID.test(r.adminId || '')
     && r.personId === r.adminId && r.keyType === 'se-p256' && /^04[0-9a-f]{128}$/.test(r.key || '')
     && /^admin-[0-9a-f]{16}\.key$/.test(r.keyFile || '') && Number.isFinite(r.createdAt);
-  // Review 4: the same company rule make() applies, so a hand-edited record cannot hand slice 2 an id it would refuse.
+  // Review 4: the same company rule make() applies, so a hand-edited record cannot hand a later approval an id it would refuse.
   if (!ok || r.org.startsWith('-')) throw new Error(SAY.unreadable);
   return r;
 }
@@ -165,6 +165,7 @@ function moveAside(base, entries, now) {
     for (const [from, as] of moving) { fs.renameSync(from, path.join(dest, as)); done.push([from, as]); }
   } catch (err) {
     for (const [from, as] of done.reverse()) { try { fs.renameSync(path.join(dest, as), from); } catch { /* left in dest */ } }
+    try { fs.rmdirSync(dest); } catch { /* not empty: something stayed in it */ }   // review 3: rmdir refuses a folder with anything in it
     throw err;
   }
   return moving.length;
