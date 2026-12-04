@@ -122,6 +122,8 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
         right: Math.round(Math.max(b.getBoundingClientRect().right, l ? l.getBoundingClientRect().right : 0, n.getBoundingClientRect().right)),
         name: n.textContent,
         nameCut: n.scrollWidth > n.clientWidth + 1,
+        metaUnder: b.querySelector('.pj-doc-w').getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 2,
+        metaLeft: Math.round(b.querySelector('.pj-doc-w').getBoundingClientRect().left - n.getBoundingClientRect().left),
         lineWide: l ? Math.round(l.getBoundingClientRect().width) : 0,
       };
     }
@@ -157,6 +159,9 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
           chk(Object.entries(r).every(([k, x]) => x.name === k), `${E} every row still shows its file's name`, JSON.stringify(Object.entries(r).map(([k, x]) => [k, x.name])));
           const p = r['pricing-plan.md'] || {};
           chk(p.lineWide > 20, `${E} the line has room on its row`, String(p.lineWide));
+          chk(size.name === 'phone' ? Object.values(r).every((x) => x.metaUnder && Math.abs(x.metaLeft) <= 2) : Object.values(r).every((x) => !x.metaUnder),
+            `${E} the small line is ${size.name === 'phone' ? 'under the name, level with it' : 'beside the name'}`, JSON.stringify(Object.values(r).map((x) => [x.metaUnder, x.metaLeft])));
+          chk(Object.entries(r).every(([k, x]) => k === 'pricing-plan.md' || x.nameCut === false), `${E} no short name is cut`, JSON.stringify(Object.entries(r).filter(([, x]) => x.nameCut).map(([k]) => k)));
           chk(p.nameCut === false && r['vendor-research.txt'].nameCut === false, `${E} a name is never cut to make room for its line`, JSON.stringify([p.nameCut, r['vendor-research.txt'].nameCut]));
           chk(p.lineSize !== null && p.lineSize < p.nameSize, `${E} the line is smaller than the name`, JSON.stringify({ line: p.lineSize, name: p.nameSize }));
           const ratio = p.ink && p.ground ? contrast(p.ink, p.ground) : 0;
