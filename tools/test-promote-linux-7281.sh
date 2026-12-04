@@ -208,7 +208,7 @@ CSTUB="$T/e2e/linuxcheck.sh"; printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" 
 e2e() {   # <site> [args...]: a promote; prints rc=<n>
   ( export KOSMOS_SETUP_FLOOR_TEST=1 KOSMOS_SETUP_FLOOR_LOWER=0.0.0 KOSMOS_PLUS_VERIFY_DIR="$T/e2e/plus" \
       KOSMOS_PROMOTE_GATE_CMD="bash $GSTUB" KOSMOS_PROMOTE_AGENT_GATE_CMD="bash $GSTUB" \
-      KOSMOS_PROMOTE_PLUS_GATE_CMD="bash $GSTUB" KOSMOS_PROMOTE_TUNNEL_GATE_CMD="bash $GSTUB" \
+      KOSMOS_PROMOTE_PLUS_GATE_CMD="bash $GSTUB" KOSMOS_PROMOTE_RENDER_GATE_CMD="bash $GSTUB" KOSMOS_PROMOTE_TUNNEL_GATE_CMD="bash $GSTUB" \
       KOSMOS_PROMOTE_LINUX_CHECK_CMD="bash $CSTUB"
     bash "$T/e2e/tools/promote-channel.sh" "$@" > "$T/e2e/out.log" 2>&1; echo "rc=$?" )
 }

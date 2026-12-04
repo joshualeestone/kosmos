@@ -128,31 +128,14 @@ node -e '
 [ "$rc" = 0 ] || die "a sign-in run for this build started under 15 minutes ago and has not finished (its progress file is beside the records): refused, so the two do not take over each other's progress"
 if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then die "something already answers on port $PORT: pick another with --port"; fi
 
-# 2. The pointer's own bytes, in a fresh work folder.
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/kplusgate.XXXXXX")" || die "could not make a work folder"
-# Canonical, because the sweep below matches it against command lines, and the board's children name their paths
-# from node's realpath'd __dirname: on a Mac TMPDIR is /var/folders/.../T/ (a symlinked /var and a trailing slash),
-# so the raw mktemp answer matched none of them.
-CANON="$(cd "$WORK" && pwd -P)" || { rm -rf "${WORK:?}"; die "could not resolve the work folder"; }
-WORK="$CANON"
-SOCK="kplusgate-$$"
-TMUX_REAL="$(command -v tmux || echo /usr/bin/false)"
-BOARD_PID="" STARTED=0 START_MS=0
-# A backstop for anything still running from inside $WORK (a fresh mktemp folder) once the board is stopped: stop
-# every process whose command line names $WORK, then check none is left. Matching the unique work folder, never a
-# program name, is what keeps this from reaching any other process on the machine.
-under_work() { ps -axo pid=,command= | while read -r p c; do case "$c" in *"$WORK/"*) [ "$p" != "$$" ] && echo "$p" ;; esac; done; }
+# 2. and 3. The pointer's own bytes in a fresh work folder, booted as the FULLY SANDBOXED throwaway board
+#    (tools/lib/throwaway-board.sh, kosmos#9929: the board-renders gate boots the same one).
+TB_LABEL=kplusgate TB_UP_S="${KOSMOS_PLUS_BOARD_UP_S:-90}"
+. "$HERE/lib/throwaway-board.sh" || die "could not read $HERE/lib/throwaway-board.sh"
+tb_init
+STARTED=0 START_MS=0
 cleanup() {
-  if [ -n "$BOARD_PID" ]; then
-    kill "$BOARD_PID" 2>/dev/null
-    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$BOARD_PID" 2>/dev/null || break; sleep 1; done
-    kill -9 "$BOARD_PID" 2>/dev/null; wait "$BOARD_PID" 2>/dev/null
-  fi
-  for p in $(under_work); do kill "$p" 2>/dev/null; done
-  for _ in 1 2 3 4 5; do [ -z "$(under_work)" ] && break; sleep 1; done
-  for p in $(under_work); do kill -9 "$p" 2>/dev/null; done
-  [ -z "$(under_work)" ] || say "WARNING: processes from $WORK are still running: $(under_work | tr '\n' ' ')"
-  "$TMUX_REAL" -L "$SOCK" kill-server >/dev/null 2>&1 || true
+  tb_stop
   # A run that reached start and ends here can leave start's progress file, which the gate reads as "an attempt is in
   # flight" (cannot tell) until removed. The board it names is gone, so nothing is in flight. It is removed only when
   # it is this run's: a sandboxed start no older than this run's own start, so a run started by hand on an installed
@@ -163,49 +146,12 @@ cleanup() {
     let p; try { p = JSON.parse(fs.readFileSync(f, "utf8")); } catch { process.exit(0); }
     if (p.kind === "sandboxed" && Date.parse(p.startedAt) >= Number(process.argv[3])) fs.rmSync(f, { force: true });
   ' "$HERE/lib/plus-signin-record.js" "$SHA" "$START_MS" 2>/dev/null
-  if [ "$KEEP" = 1 ]; then say "kept the work folder $WORK"; else rm -rf "${WORK:?}"; fi
+  tb_remove
 }
 trap cleanup EXIT
 trap 'exit 2' INT TERM
-
-T="$WORK/k.tar.gz"
-if [ -n "$TARBALL" ]; then cp "$TARBALL" "$T" || die "cannot read $TARBALL"
-else curl -fsSL --max-time 600 "$BASE_URL/$ART" -o "$T" || die "could not download $BASE_URL/$ART"; fi
-GOT="$(shasum -a 256 < "$T" | cut -d' ' -f1)"
-[ "$GOT" = "$SHA" ] || die "the tarball's sha256 is $GOT, not the pointer's $SHA: refused, nothing was booted"
-mkdir -p "$WORK/tree" && tar -xzf "$T" -C "$WORK/tree" || die "could not unpack the tarball"
-[ -x "$WORK/tree/runtime/bin/node" ] && [ -f "$WORK/tree/app/server.js" ] || die "the tarball has no runtime/bin/node and app/server.js"
-
-# 3. The fully sandboxed throwaway board. Auto-update is switched off BEFORE it first starts (no file means on).
-#    The agents' own browser is switched off too: a board fetches it at start (about 100 MB, engine/agentbrowser.js),
-#    and its download outlived a stopped board and wrote into a removed work folder (measured, 0.8.21 run).
-D="$WORK/data"; mkdir -p "$D/Kosmos" "$WORK/tmp" "$WORK/runners" "$WORK/home" "$WORK/awhome" "$WORK/launch" "$WORK/workers" "$WORK/projects"
-printf '{"on":false}\n' > "$D/Kosmos/autoupdate.json"
-printf '#!/bin/sh\nexec "%s" -L "%s" "$@"\n' "$TMUX_REAL" "$SOCK" > "$WORK/tmux"; chmod +x "$WORK/tmux"
-( cd "$WORK/tree/app" && exec env -i HOME="$WORK/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 \
-    AGENT_WORKFORCE_DATA="$D" AGENT_WORKFORCE_HOME="$WORK/awhome" AGENT_WORKFORCE_LAUNCH="$WORK/launch" \
-    AGENT_WORKFORCE_WORKERS="$WORK/workers" AGENT_WORKFORCE_PROJECTS="$WORK/projects" AGENT_WORKFORCE_TMUX_BIN="$WORK/tmux" \
-    AGENT_WORKFORCE_RUNNERS_DIR="$WORK/runners" KOSMOS_AGENT_BROWSER=off TMPDIR="$WORK/tmp/" PORT="$PORT" "$WORK/tree/runtime/bin/node" server.js ) > "$WORK/board.log" 2>&1 &
-BOARD_PID=$!
-UP_S="${KOSMOS_PLUS_BOARD_UP_S:-90}"; up=""; i=0
-while [ "$i" -lt "$UP_S" ]; do
-  i=$((i + 1))
-  kill -0 "$BOARD_PID" 2>/dev/null || break
-  up="$(curl -s -o /dev/null -D - --max-time 2 "http://127.0.0.1:$PORT/" 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Kk]osmos-[Bb]oard: //p' | head -1)"
-  [ -n "$up" ] && break
-  sleep 1
-done
-[ -n "$up" ] || { tail -5 "$WORK/board.log" | sed 's/^/  board: /'; die "the throwaway board did not come up on port $PORT"; }
-# The answer must be from the board this run booted, not another that took the port first.
-LISTENER="$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | tr '\n' ' ')"
-if [ "$LISTENER" != "$BOARD_PID " ]; then
-  # #9018 round 8: the board plus another listener (IPv6 under another pid, say) is not "not the board".
-  case " $LISTENER" in
-    *" $BOARD_PID "*) die "port $PORT is answered by the throwaway board (pid $BOARD_PID) and also by pid(s) $(printf '%s' "$LISTENER" | tr ' ' '\n' | grep -vx "$BOARD_PID" | tr '\n' ' '): refused, since a request might reach the other" ;;
-    *) die "port $PORT is answered by pid(s) ${LISTENER:-none}, not the throwaway board (pid $BOARD_PID): refused" ;;
-  esac
-fi
-say "throwaway board up on :$PORT as $up (from the pointer's $V tarball, sha256 ${SHA:0:12})"
+tb_fetch
+tb_boot
 
 # 4. The sign-in, through the record writer.
 # Given only to the two plus-signin-fresh.js calls (#9018 round 9: exported, they reached every later child).
