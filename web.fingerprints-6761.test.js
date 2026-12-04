@@ -46,7 +46,7 @@ test('the Files screen row keeps the fingerprint on hover and in its spoken desc
   const full = rowOf(f, false);
   assert.doesNotMatch(full.parts[1].textContent, /fingerprint|sha256|[0-9a-f]{12}/, 'kosmos#9847: the small line still shows the fingerprint');
   assert.equal(full.parts[1].textContent, env.fileDay(f.modified) + ' · ' + env.pjSize(10), 'the small line is the date and the size');
-  assert.equal(full.dataset.fp, FP.slice(0, 12), 'kosmos#9847: the row does not hand its short fingerprint to the preview');
+  assert.equal(full.dataset.fp, FP.slice(0, 12), 'kosmos#9847: the row handed the preview no fingerprint');
   assert.equal(full.title, 'report.pdf, fingerprint sha256 ' + FP);
   assert.equal(full.getAttribute('aria-description'), 'fingerprint ' + FP.slice(0, 12), 'iteration 7: the spoken description is not the short form');
   const narrow = rowOf(f, true);
@@ -64,8 +64,15 @@ test('kosmos#9847: the Documents view row keeps the whole value on hover, and th
   assert.match(paint, /if \(fileFingerprint\(f\)\) b\.title = f\.name \+ ', fingerprint sha256 ' \+ fileFingerprint\(f\);/, 'the Documents row lost its hover');
   assert.match(paint, /if \(fileFingerprint\(f\)\) b\.dataset\.fp = fileFingerprint\(f\)\.slice\(0, 12\);/, 'the Documents row hands the preview no fingerprint');
   assert.doesNotMatch(paint, /textContent = [^;]*fingerprint/, 'the Documents row writes the fingerprint into its line again');
-  const open = page.lift(SCRIPT, 'filesPvOpen');
-  assert.match(open, /'fingerprint ' \+ row\.dataset\.fp/, 'the preview no longer names the fingerprint (a phone has no hover)');
+  // The preview's bar names it for EVERY kind of preview (picture, PDF, text, sheet, card): written after the stage is
+  // chosen, beside the name, never only inside fileCard (round 2: the card is the fallback, so a working preview showed none).
+  const pv = page.lift(SCRIPT, 'pvOpen');
+  const at = pv.indexOf("back.querySelector('#pv-name').textContent = a.name;");
+  const fp = pv.indexOf("if (a.fp) {");
+  assert.ok(at > pv.indexOf("} else {\n    stage.appendChild(fileCard());\n  }") && fp > at, 'the fingerprint line is not written after the stage, beside the name');
+  assert.match(pv.slice(fp, fp + 300), /fp\.textContent = 'fingerprint ' \+ a\.fp;\n\s+back\.querySelector\('#pv-name'\)\.after\(fp\);/);
+  assert.doesNotMatch(page.lift(SCRIPT, 'pvOpen').match(/const fileCard = \(\) => \{[\s\S]*?\n  \};/)[0], /a\.fp/, 'the card says it a second time');
+  assert.match(PAGE, /\n\.pv-fp \{[^}]*\}/, 'the preview\u2019s fingerprint line has no style');
 });
 
 test('the project rail carries the whole value on hover', () => {

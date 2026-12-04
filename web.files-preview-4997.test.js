@@ -33,6 +33,22 @@ function lift(win = false) {
 const row = (doc, size) => ({ dataset: { doc }, closest: () => ({ id: 'd-files-list' }), querySelector: (sel) => (sel === '.pj-doc-w' ? { textContent: size || '12 KB' } : null) });
 const plain = { button: 0 };
 
+test('kosmos#9847: a row\u2019s short fingerprint reaches the preview as its own field; none, or a bad one, gives none', () => {
+  const { fn, PV_ATTS } = lift();
+  const withFp = (fp, size) => { const r = row('shot.png', size); r.dataset.fp = fp; return r; };
+  assert.equal(fn(withFp('ab12cd34ef56'), { agent: 'ava' }, plain), true);
+  assert.equal(PV_ATTS.get('files-preview').fp, 'ab12cd34ef56');
+  assert.equal(PV_ATTS.get('files-preview').meta, '12 KB', 'the fingerprint went into meta (the fallback card) as well');
+  fn(withFp('ab12cd34ef56', ''), { agent: 'ava' }, plain);
+  assert.equal(PV_ATTS.get('files-preview').fp, 'ab12cd34ef56', 'an empty size line lost the fingerprint');
+  fn(row('shot.png'), { agent: 'ava' }, plain);
+  assert.equal(PV_ATTS.get('files-preview').fp, '', 'CONTROL: a row without one');
+  for (const bad of ['AB12CD34EF56', 'ab12cd34ef5', 'ab12cd34ef567', '<b>x</b>abcd']) {
+    fn(withFp(bad), { agent: 'ava' }, plain);
+    assert.equal(PV_ATTS.get('files-preview').fp, '', bad);
+  }
+});
+
 test('#4997: FILES_PV_ID is one plain id in the page (no file name can reach pvClose\'s selector)', () => {
   assert.match(SCRIPT, /const FILES_PV_ID = 'files-preview';/);
 });
