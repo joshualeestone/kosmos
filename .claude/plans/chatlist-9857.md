@@ -20,10 +20,12 @@ below: the card's reason, rooms, turned out not to be it). Merge order agreed (m
 
 ## The old list, measured (review round 1)
 
-Project rooms do NOT draw with ChatView's lazy list: RoomView has its own LazyVStack. ChatView's lazy list is now reached
-only while a chat has no thread yet (`if uikitList, let thread { ... } else { conversationLazy }`) and in Debug sample runs.
-So the card's reason for keeping it ("rooms still draw with it") is not right; it stays for those two uses, and the
-#9644 note is corrected. Deleting it is a follow-up once the no-thread state draws on the new list.
+Project rooms do NOT draw with ChatView's lazy list: RoomView has its own LazyVStack. With no thread yet the chat goes
+to `conversationLazy` (`if uikitList, let thread { ... } else { conversationLazy }`), but that view's no-thread branch
+(its `} else {`) draws no list: "Loading the conversation", the refusal, or the computer-unreachable line, plus any send
+on its way. It lasts until the first read answers (a read of an empty chat still sets a thread, so an empty chat is on the
+new list). So in a Release build the lazy list is never drawn; it is drawn only in Debug sample runs. Its removal is a
+separate card: move the sample UI checks to the new list and the no-thread view out of conversationLazy, then delete.
 
 ## Decided
 
