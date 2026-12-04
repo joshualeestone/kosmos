@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: diagboard-9853
-diff_hash: e64b5671b34cf5d8bc5a57a842cf8b3d43e891c8530a1835d8efc4669eda58d9
+diff_hash: 55b58caa58898dc81e6ad1e85e4e47bf98a7b4f585b42af7831130bfc7d90486
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T03:45:57Z
-iterations: 3
+timestamp: 2026-12-04T04:08:21Z
+iterations: 4
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 3
+**Iterations:** 4
 **Converged:** Yes
-**Total findings:** 12 (0 BLOCKERs, 4 WARNINGs, 2 CONVENTIONs, 6 NITs)
-**Fixed:** 7 | **Deferred:** 5 | **Asked (awaiting user):** 0
+**Total findings:** 15 (0 BLOCKERs, 4 WARNINGs, 2 CONVENTIONs, 9 NITs; plus 1 duplicate WARNING)
+**Fixed:** 7 | **Deferred:** 8 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -46,6 +46,18 @@ converged: true
 - [NIT] .claude/plans/diagboard-9853.md - "Changes" still named the remembered gate --> FIXED (4aa901ec5e)
 - [NIT] web/index.html - cards pick up a change on the next poll, not at once --> DEFERRED: the poll is 5 seconds, said in the comment and the plan
 - [NIT] web/index.html - after a failed re-read DIAG_SHOW keeps its last value --> DEFERRED: deliberate, off until the board ever says on
+- [NIT] .claude/plans/diagboard-9853.md - "Changes" still named the remembered gate (listed above)
+
+#### Iteration 4 (after rebasing onto 4dbd7d9716, where #9830's Mac notices joined the Settings open)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+**Duplicates of prior findings (confirmed resolved or deferred):** 1
+- [WARNING] web/index.html - a click does not redraw the cards at once; they change on the next poll --> DUPLICATE of iteration 3's NIT (same concern, same place, deferred: the 5-second poll redraws, said in the comment and plan)
+- [NIT] web/index.html - the DIAG_SHOW lines sit between #5949's comment and STATE_READ_SAY --> DEFERRED: comment placement only
+- [NIT] web/index.html - no aria-describedby on the switch --> DEFERRED: matches its #4025 sibling (wb-toggle)
+- [NIT] web/index.html - the empty note keeps a 4px margin --> DEFERRED: visual detail
+- The reviewer confirmed the switch and #9830's macNoticePaint sit side by side in the Settings open with no id or section clash.
 **Converged** - no new actionable findings.
 
 ### Final validation (6j)
@@ -55,6 +67,9 @@ did not name render-diagshow-9853.js; browser-checks-reason-grep.test.js: no SIT
 df5ae6358e (README row, SITE_COUNTS [3, 2]); the two files pass alone. Then #9828 merged and the README conflicted, so
 the branch was rebased onto dd22bc9250 (both rows kept), and the stale run was withdrawn from the queue. Re-run on the
 rebased head: pre-pr PASSED (538 test files and the gates), build passed, subdir audit passed, hash e64b5671b34c.
+Then main moved again and the PR showed a conflict (web/index.html: #9830's macNoticePaint beside paintDiagShow in the
+Settings open); rebased onto 4dbd7d9716 keeping both lines, re-reviewed (iteration 4), and re-validated: pre-pr PASSED
+(539 test files and the gates), build passed, subdir audit passed, hash 55b58caa5889.
 
 ### Final Ledger
 
@@ -72,3 +87,6 @@ rebased head: pre-pr PASSED (538 test files and the gates), build passed, subdir
 | 10 | 2 | NIT | web/index.html | BRANCH | hint says card only | DEFERRED | moot after #7 |
 | 11 | 3 | NIT | plan | SELF | stale plan line | FIXED | 4aa901ec5e |
 | 12 | 3 | NIT | web/index.html | BRANCH | 5-second pickup; last value kept on failed read | DEFERRED | deliberate, documented |
+| 13 | 4 | NIT | web/index.html | BRANCH | comment placement | DEFERRED | comment only |
+| 14 | 4 | NIT | web/index.html | BRANCH | no aria-describedby | DEFERRED | sibling's pattern |
+| 15 | 4 | NIT | web/index.html | BRANCH | empty note margin | DEFERRED | visual detail |
