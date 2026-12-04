@@ -54,7 +54,7 @@ struct ContentView: View {
     /// kosmos#8055 review 1: how many times the session was read again since the board last said signed out.
     @State private var signedOutRereads = 0
     /// Review 2: the episode the re-reads belong to, and how many times the board was started again because the session
-    /// read here while its own run found none (zeroed when the board goes live).
+    /// read here while its own run found none (zeroed when the board goes live, and on each return to the front).
     @State private var signedOutEpisode = 0
     @State private var signedOutRestarts = 0
     // kosmos#7032: a room the Projects tab should open (a tapped room notification), cleared once it is open. Outside the
@@ -123,7 +123,8 @@ struct ContentView: View {
 
     // kosmos#7042: not signed in, the native sign-in shows instead of the board's sign-in page. Since kosmos#9727 (Josh
     // 12-02) nothing turns it off but a finished sign-in: no web page takes over, and a signed-out app always comes back
-    // here (board.phase below), so the Agents tab's signed-out screen is never reached.
+    // here (board.phase below). kosmos#8055: with no session read, up to about 3 s late (signedOutCheck); the Agents tab
+    // shows its loading dots until then.
     @State private var nativeSignIn = ContentView.startsSignedOut
     @StateObject private var signIn = SignInModel(client: SignInClient())
     /// kosmos#9111: the board's run was started from the sign-in screen's wait for the Mac (knockIfWaiting).
@@ -271,6 +272,10 @@ struct ContentView: View {
     private func signedOutCheck(fresh: Bool, inFront: Bool? = nil, episode: Int? = nil) {
         #if !KOSMOS_STORE_SHOTS
         if fresh { signedOutEpisode += 1; signedOutRereads = 0 }
+        // Review 3: each return to the front may start the board again afresh. The cap is against a loop inside one
+        // stay in front, not a count for the day; kept across returns it raised the sign-in screen over a readable
+        // session on the third brief miss, and then again on every return after.
+        if fresh, inFront == true { signedOutRestarts = 0 }
         if let episode, episode != signedOutEpisode { return }
         guard case .signedOut = board.phase, Self.sampleFailure == nil, !nativeSignIn else { return }
         let front = inFront ?? (UIApplication.shared.applicationState == .active)
@@ -584,6 +589,11 @@ struct ContentView: View {
             // that failed), so the keychain alone cannot say no sign-in just happened.
             if !on, Self.sampleFailure == nil, signIn.step != .done, case .signedOut = board.phase, SessionKeychain.live.load() == nil { signIn.restart(); nativeSignIn = true }
             #endif
+        }
+        // kosmos#8055 review 3: a no-session read decided before the app was in front waits for the return, and the
+        // launch's own first move to the front is not a scenePhase change. This is, so a wait never ends with nothing pending.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            signedOutCheck(fresh: true, inFront: true)
         }
         .onChange(of: isUnlocked) { open in NSLog("[Chat] the lock is %@", open ? "open" : "shut"); board.noteTabsChange(open ? "the lock opened" : "the lock shut") }
         .onChange(of: web.tasksTab) { shown in

@@ -626,6 +626,11 @@ struct ChatView: View {
         guard lost else { return client.starNoteAgent == agent.session ? client.starNote : nil }
         // kosmos#7416: when the Mac was last heard from only while the Mac itself is not answering (a chat can stop
         // reading on its own); the chat's own "Last checked" stays unless it says the same minute (Shell.saysLastChecked).
+        // kosmos#8055 review 3: in a state where the computer is not the reason, say the state, not that it isn't answering.
+        switch client.phase {
+        case .live, .starting, .connecting, .unreachable: break
+        default: if let words = Board.chatNotUpdatingWords(state: client.phase.word, computerIsReason: false) { return words }
+        }
         var heard: Double? = nil
         if case .unreachable = client.phase { heard = client.failingMacLastHeard }   // not phase.isUnreachable: fileprivate to TodayView
         let time = Shell.saysLastChecked(lastRead, lastHeard: heard)
