@@ -6442,7 +6442,7 @@ let PB_PLANS_READ = { at: 0, p: null };
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#9667: letting a device in from a remote session (remoteAllowCheck holds the rest of what makes it safe).
   'POST /api/remote/devices/allow',
-  // kosmos#7892: making this Mac's admin key, which later signs for the company. Its prompt is on the Mac itself.
+  // kosmos#7892: making this Mac's admin key, which later signs for the company and is kept one per computer.
   'POST /api/org/adminkey',
   // kosmos#7248: putting a kept copy back over one of Kosmos's own stores, from a remote session, asks for sign-in again.
   'POST /api/board/damaged-files/restore',
@@ -15273,7 +15273,8 @@ const server = http.createServer(async (req, res) => {
      only: the GET names the company and the person's email, and the POST makes a key that later signs for the company.
      GET answers { offer, key }: offer is true when this computer is in a company (not a family), this app ships
      kosmos-se and no key is kept; key is the kept key for THIS company (its entry and the code to read aloud), else null.
-     POST makes the key: a Touch ID or password prompt on this Mac, so the request waits for the person. */
+     POST makes the key through this app's kosmos-se, a presence key: signing with it asks for the person. Whether
+     making it shows a prompt is not measured (#7892 gate 6). */
   if (pathname === '/api/org/adminkey' && (req.method === 'GET' || req.method === 'POST')) {
     const adminKeyHere = () => {
       const oe = require('./engine/orgenroll');

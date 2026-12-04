@@ -39,7 +39,7 @@ const fs = require('fs'), crypto = require('crypto');
 const [cmd, file, kind] = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');
 if (cmd !== 'create') { process.stderr.write('kosmos-se: usage\\n'); process.exit(2); }
-if (${fail ? 'true' : 'false'}) { process.stderr.write('kosmos-se: cannot create the key file at /Users/someone/secret/path\\n'); process.exit(1); }
+if (${fail ? 'true' : 'false'}) { fs.writeFileSync(file, 'half made'); process.stderr.write('kosmos-se: cannot create the key file at /Users/someone/secret/path\\n'); process.exit(1); }
 if (fs.existsSync(file)) { process.stderr.write('kosmos-se: the key file already exists\\n'); process.exit(1); }
 const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
 fs.writeFileSync(file, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600 });
@@ -150,9 +150,10 @@ test('#7892 slice 1: a helper failure reaches the screen as a fixed sentence wit
     return true;
   });
   assert.equal(ak.read({ dataRoot }), null);
-  // A key file left behind by an attempt whose record was not written must not block a retry: each attempt names its own.
-  const keyDir = path.join(dataRoot, 'admin-key');
-  fs.writeFileSync(path.join(keyDir, 'admin-0000000000000000.key'), 'left over');
+  // The failed attempt left a file at the very name it chose (the stub writes it before failing); a retry must not be
+  // blocked by it, so each attempt names its own. A fixed name would meet "the key file already exists" here.
+  const left = bad.argv()[0][1];
+  assert.equal(fs.readFileSync(left, 'utf8'), 'half made');
   const good = appWithHelper();
   const made = await ak.make({ org: ORG, email: EMAIL, appDir: good.app, dataRoot });
   assert.equal(made.org, ORG);

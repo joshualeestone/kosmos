@@ -6,7 +6,7 @@
  * What it does, and why each part is here:
  *   - make() asks this app's own kosmos-se (enrolsign.helperPath, never a path a page or the coordinator gives) for a
  *     PRESENCE key, so every later signature needs Touch ID or the Mac's password. It runs off the event loop
- *     (seadmin.createKey is async), because the helper waits for the person.
+ *     (seadmin.createKey is async). Whether making the key shows a prompt is not measured (#7892 gate 6).
  *   - It returns a seed-roster entry in the shape of the console's firstAdminEntry (relay console-bundle
  *     roster-flow.js), with key type se-p256 and no credential id, and the code is seadmin.adminFingerprint in four
  *     groups of 8 hex. adminId and personId are the email the caller passes, trimmed and lowercased.
@@ -65,7 +65,8 @@ function read({ dataRoot } = {}) {
   const ok = r && typeof r === 'object' && r.v === 1 && SEED_ID.test(r.org || '') && SEED_ID.test(r.adminId || '')
     && r.personId === r.adminId && r.keyType === 'se-p256' && /^04[0-9a-f]{128}$/.test(r.key || '')
     && /^admin-[0-9a-f]{16}\.key$/.test(r.keyFile || '') && Number.isFinite(r.createdAt);
-  if (!ok) throw new Error(SAY.unreadable);
+  // Review 4: the same company rule make() applies, so a hand-edited record cannot hand slice 2 an id it would refuse.
+  if (!ok || r.org.startsWith('-')) throw new Error(SAY.unreadable);
   return r;
 }
 

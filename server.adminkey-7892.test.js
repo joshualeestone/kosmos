@@ -155,3 +155,21 @@ test('#7892 review 3: a kept key whose file is gone is shown with that said; wit
   const there = (await call('GET', '/api/org/adminkey', SCREEN)).json;
   assert.deepEqual(there, { offer: false, key: ak.view(REC) });
 });
+
+test('#7892 review 4: making the key asks a remote session to sign in again; reading it does not', () => {
+  const { needsRemoteStepUp } = require('./server');
+  assert.equal(needsRemoteStepUp('/api/org/adminkey', 'POST'), true);
+  assert.equal(needsRemoteStepUp('/api/org/adminkey', 'GET'), false);
+  assert.equal(needsRemoteStepUp('/api/org/grants', 'GET'), false);   // control: a neighbouring read is not gated either
+});
+
+test('#7892 review 4: a caller that is not the screen (no browser headers, no agent token) is refused both ways', async (t) => {
+  t.after(clear);
+  enroll();
+  keep(REC);
+  const get = await call('GET', '/api/org/adminkey', {});
+  assert.equal(get.status, 403);
+  assert.equal(JSON.stringify(get.json).includes('ada@example.com'), false);
+  assert.equal((await call('POST', '/api/org/adminkey', {}, {})).status, 403);
+  assert.equal((await call('GET', '/api/org/adminkey', SCREEN)).status, 200);   // control: the screen's own headers pass
+});

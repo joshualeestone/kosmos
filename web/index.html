@@ -21323,7 +21323,7 @@ window.kosmosMeasureScrollbarWidth();
           <!-- kosmos#7892: this Mac's admin key (/api/org/adminkey, plusAdminKeyMaybe). Shown only in a company, when this
                app can make one or one is kept here. -->
           <div id="plus-org-adminkey" hidden>
-            <p class="fhint" id="plus-org-adminkey-what">If you are one of your company's admins, make your admin key here. It stays inside this Mac and cannot be copied off it. Making it asks for Touch ID or this Mac's password.</p>
+            <p class="fhint" id="plus-org-adminkey-what">If you are one of your company's admins, make your admin key here. It stays inside this Mac and cannot be copied off it. Approving anything with it asks for Touch ID or this Mac's password.</p>
             <div class="frow" id="plus-org-adminkey-row"><button class="btn" type="button" id="plus-org-adminkey-make">Make admin key</button></div>
             <div id="plus-org-adminkey-made" hidden>
               <p class="fhint">Your admin key's code. Read it aloud to whoever sets up your company's admin list, and check they read the same code back to you:</p>
@@ -60452,12 +60452,15 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
   }).catch(() => { if (PLUS_ORG.reviewAccepted && askedAt >= PLUS_ORG.reviewAccepted) PLUS_ORG.reviewAccepted = 0; /* the next minute tries again */ });
 }
 /* kosmos#7892 slice 1: this Mac's admin key, in the joined company view. Read from /api/org/adminkey at most once a
-   minute while the view shows a company; a press makes the key (Touch ID or the Mac's password), and the request waits
-   for the person. Everything shown is set as text. */
-const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false };   // readSaid: the line is a read's, not a press's   // made: a count of presses, so a read from before one is dropped
+   minute while the view shows a company; a press makes the key through this app's kosmos-se. Everything shown is set
+   as text. */
+// made: a count of presses, so a read from before one is dropped. readSaid: the line is a read's, not a press's.
+// company: whether the view is a company now, so a press that ends after the view changed shows nothing.
+const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false, company: false };   // made: a count of presses, so a read from before one is dropped
 function plusAdminKeyShow() {
   const box = document.getElementById('plus-org-adminkey');
   if (!box) return;
+  if (!PLUS_ADMINKEY.company) { box.hidden = true; return; }
   const s = PLUS_ADMINKEY.state;
   const key = s && s.key;
   const err = s && typeof s.error === 'string' ? s.error : '';
@@ -60479,6 +60482,7 @@ function plusAdminKeyMaybe(company) {
   const box = document.getElementById('plus-org-adminkey');
   if (!box) return;
   // Review 3: a line about one company's key never waits under the next company's view.
+  PLUS_ADMINKEY.company = !!company;
   if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; document.getElementById('plus-org-adminkey-msg').textContent = ''; return; }
   if (PLUS_ADMINKEY.busy || Date.now() - PLUS_ADMINKEY.at < 60000) { plusAdminKeyShow(); return; }
   PLUS_ADMINKEY.at = Date.now();
@@ -60497,7 +60501,7 @@ async function plusAdminKeyMake() {
   PLUS_ADMINKEY.made += 1;
   PLUS_ADMINKEY.readSaid = false;
   plusAdminKeyShow();
-  msg.textContent = 'Waiting for Touch ID or your password on this Mac.';
+  msg.textContent = 'Making your admin key on this Mac.';
   try {
     const r = await fetch('/api/org/adminkey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const j = await r.json().catch(() => null);
