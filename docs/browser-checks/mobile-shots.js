@@ -3180,6 +3180,24 @@ const SCREENS = [
     await page.click('#d-files-all');
     await page.waitForSelector('#d-filesall-list .pj-doc', { state: 'visible', timeout: 5000 });
   } },
+  /* kosmos#9847: the file preview's bar with the short fingerprint under the name (the row's line no longer shows it).
+     The board hashes files in the background, so the list is opened again until a picture's row carries one. */
+  { name: 'files-preview-fp-9847', owner: 'Ice Cream Kitty', go: async (page, data) => {
+    const row = '#d-filesall-list .pj-doc[data-fp][data-doc$=".png"]';
+    for (let i = 0; ; i++) {
+      await at(page, '?tab=detail&agent=' + data.chatAgent);
+      await page.locator('#d-nav button[data-go="profile"]').first().click({ timeout: 5000 });
+      await page.waitForSelector('#d-files-all', { state: 'visible', timeout: 8000 });
+      await page.click('#d-files-all');
+      await page.waitForSelector('#d-filesall-list .pj-doc', { state: 'visible', timeout: 5000 });
+      if (await page.locator(row).count()) break;
+      if (i >= 14) throw new Error('no picture in the Files list has a fingerprint after 15 tries');
+      await page.waitForTimeout(2000);
+    }
+    await page.locator(row).first().click({ timeout: 5000 });
+    await page.waitForSelector('#pv-preview .pv-fp', { state: 'visible', timeout: 8000 });
+    await page.waitForFunction(() => { const img = document.querySelector('#pv-preview .pv-media'); return img && img.complete && img.naturalWidth > 0; }, null, { timeout: 15000 });
+  } },
   /* kosmos#8637: the file preview of a three-page PDF, flipped to page 2 with the next arrow: the arrows and
      "Page 2 of 3" under the page. */
   { name: 'pdf-pages-8637', owner: 'Sonya Blade', go: async (page, data) => {

@@ -45,6 +45,16 @@ test('a date names its month, and its year only when it is not this year', () =>
 });
 
 // A source check only; what each painter WRITES is pinned in web.agent-files-3614, web.filebrowser-6724 and web.filewho-5812.
+test('Mona\u2019s review: both lists write the date first, then the size; the Files screen line is 12px', () => {
+  const meta = new Function(page.liftAll(SCRIPT, ['pjSize', 'fileDay', 'pjDocMeta']) + '\nreturn pjDocMeta;')();
+  const d = '2026-10-20T10:00:00Z';
+  assert.equal(meta({ size: 353, modified: d }), env.fileDay(d) + ' · 353 bytes');
+  assert.equal(meta({ size: 353 }), '353 bytes', 'CONTROL: no date, no leading dot');
+  assert.match(page.lift(SCRIPT, 'agentFileRow'), /w\.textContent = \(day && !compact \? day \+ ' · ' : ''\) \+ pjSize\(f\.size\);/, 'the Files screen is not date first');
+  const html = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  assert.match(html, /\n#d-filesall-list \.pj-doc-w \{ font: var\(--text-callout\) var\(--font-ui\); \}/, 'the Files screen line is not 12px');
+});
+
 test('the file row painters write their dates with fileDay, not the all-number form', () => {
   for (const name of ['agentFileRow', 'agentDirRow', 'pjDocMeta']) {
     const src = page.lift(SCRIPT, name);

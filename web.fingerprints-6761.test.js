@@ -37,8 +37,8 @@ test('fileFingerprint answers only a whole lowercase sha256 hex, and nothing for
 
 test('kosmos#9847: the Documents view\u2019s small line has no fingerprint, with one or without (it is on the hover)', () => {
   const day = env.fileDay('2026-10-20T10:00:00Z');
-  assert.equal(env.pjDocMeta({ size: 2048, modified: '2026-10-20T10:00:00Z', sha256: FP }), env.pjSize(2048) + ' · ' + day);
-  assert.equal(env.pjDocMeta({ size: 2048, modified: '2026-10-20T10:00:00Z' }), env.pjSize(2048) + ' · ' + day, 'CONTROL: the same line without one');
+  assert.equal(env.pjDocMeta({ size: 2048, modified: '2026-10-20T10:00:00Z', sha256: FP }), day + ' · ' + env.pjSize(2048));
+  assert.equal(env.pjDocMeta({ size: 2048, modified: '2026-10-20T10:00:00Z' }), day + ' · ' + env.pjSize(2048), 'CONTROL: the same line without one');
 });
 
 test('the Files screen row keeps the fingerprint on hover and in its spoken description, not in its small line (kosmos#9847)', () => {

@@ -16,7 +16,7 @@ test('#5812: a row with a writer says "changed by"; one without says nothing abo
   const modified = '2026-10-10T20:00:00Z';
   const day = fileDay(modified);   // kosmos#9847: the month as a word
   const without = meta({ name: 'a.md', size: 2048, modified });
-  assert.ok(day && without.endsWith(' · ' + day), without);
+  assert.ok(day && without.startsWith(day + ' · '), without);   // kosmos#9847: the date first
   assert.doesNotMatch(without, /changed by/);
   assert.equal(meta({ name: 'a.md', size: 2048, modified, changedBy: 'Mona Lisa' }), without + ' · changed by Mona Lisa');
   assert.equal(meta({ name: 'a.md', size: 2048, modified, changedBy: '' }), without, 'an empty writer was shown');
