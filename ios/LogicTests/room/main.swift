@@ -652,7 +652,7 @@ check(listGeometrySource.contains("\"y \\(Int(sv.contentOffset.y)), end \\(Int(m
 // kosmos#9857 (build 84): the Settings "New chat list" switch is gone. An agent's chat always opens on the new list in a
 // Release build, whatever the phone stored; nothing reads or writes the old key, and the Chat section is gone.
 let settingsViewSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/SettingsView.swift"), encoding: .utf8)) ?? ""
-check(!settingsViewSource.contains("newChatList") && !settingsViewSource.contains("settings-new-chat-list") && !settingsViewSource.contains("Text(\"Chat\")"),
+check(settingsViewSource.contains("struct SettingsView: View") && !settingsViewSource.contains("newChatList") && !settingsViewSource.contains("settings-new-chat-list") && !settingsViewSource.contains("Text(\"Chat\")"),
       "kosmos#9857: no New chat list switch and no Chat section in Settings")
 check(!chatSource.contains("kosmos.chat.uikitlist") && !chatSource.contains("uikitListKey"), "kosmos#9857: the chat never reads the old switch's key")
 let chosenAt = chatSource.range(of: "static func uikitListChosen() -> Bool {")
