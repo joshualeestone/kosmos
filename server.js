@@ -28156,6 +28156,7 @@ const server = http.createServer(async (req, res) => {
           return names.get(s);
         };
         listed.files = require('./engine/filewriters').annotate(record.id, listed.files, nameOf);
+        listed.files = withAgentFileFacts(record, listed.files, nameOf);   // kosmos#9843: who made it, and its line
       } catch { /* the list stands without writers */ }
     }
     sendJson(res, 200, listingAnswer(listed));
@@ -31625,19 +31626,38 @@ function projectAgentFiles(project, deps) {
       return names.get(s);
     });
     const owned = require('./engine/filewriters').owned(project.id, listed.files, nameOf);
-    const fileline = require('./engine/fileline');
-    const rows = owned.slice(0, AGENT_FILES_SHOWN).map((r) => {
-      let line = '';
-      try {
-        if (fileline.kindOf(r.name)) {
-          const at = projects.resolveListedFile(project.folder, r.name, 'this project', { listed: true });
-          if (at && at.ok && typeof at.target === 'string') line = fileline.lineOf(at.target);
-        }
-      } catch { line = ''; }
-      return { name: r.name, by: r.by, made: r.made === true, line };
-    });
+    const rows = owned.slice(0, AGENT_FILES_SHOWN).map((r) => ({ name: r.name, by: r.by, made: r.made === true, line: listedFileLine(project.folder, r.name) }));
     return { rows, more: Math.max(0, owned.length - rows.length) };
   } catch { return null; }
+}
+/* One listed file's line (engine/fileline.js), read through resolveListedFile's `listed` rules: a file swapped for a
+   link between the listing and this read is refused, not followed. '' when the kind has no line. Never throws. */
+function listedFileLine(folder, name) {
+  try {
+    const fileline = require('./engine/fileline');
+    if (!fileline.kindOf(name)) return '';
+    const at = projects.resolveListedFile(folder, name, 'this project', { listed: true });
+    return at && at.ok && typeof at.target === 'string' ? fileline.lineOf(at.target) : '';
+  } catch { return ''; }
+}
+/* kosmos#9843: the same facts on the rows of the project's file list (GET /api/project/<id>/documents), so the page's
+   Documents view says who made a file and what it is: `by` and `made` for a row with an owner, and `line` for the first
+   DOC_LINES_MAX such rows (this route is polled, and each line is a read). Rows are copied; a row with no owner is
+   returned as it is. Never throws: the list stands without them. */
+const DOC_LINES_MAX = 60;
+function withAgentFileFacts(project, files, nameOf) {
+  try {
+    const owned = new Map(require('./engine/filewriters').owned(project.id, files, nameOf).map((r) => [r.name, r]));
+    if (!owned.size) return files;
+    let read = 0;
+    return files.map((f) => {
+      const o = f && typeof f.name === 'string' ? owned.get(f.name) : null;
+      if (!o) return f;
+      const out = { ...f, by: o.by, made: o.made === true };
+      if (read < DOC_LINES_MAX) { read += 1; const line = listedFileLine(project.folder, f.name); if (line) out.line = line; }
+      return out;
+    });
+  } catch { return files; }
 }
 
 /* #3311: send a post that landed in a federated project's room out through its
@@ -34320,7 +34340,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { projectAgentFiles /* kosmos#9843 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { projectAgentFiles /* kosmos#9843 */, withAgentFileFacts /* kosmos#9843 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it

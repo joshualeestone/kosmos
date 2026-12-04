@@ -172,6 +172,24 @@ test('`kosmos project show` prints them, the file\'s own words in quotes, and sa
   assert.ok(lines.findIndex((l) => /^Members \(/.test(l)) > at, 'the files part comes before the members');
 });
 
+test('the project\'s file list (the page\'s Documents view) carries the same facts on its rows', async () => {
+  const res = await fetch(`${base}/api/project/${encodeURIComponent(pid)}/documents?limit=500`, { headers: { 'x-kosmos-board-token': BOARD } });
+  assert.equal(res.status, 200);
+  const rows = byName((await res.json()).files);
+  assert.equal(rows[SECRET_NAME].by, 'Ada Lovelace');
+  assert.equal(rows[SECRET_NAME].made, true);
+  assert.equal(rows[SECRET_NAME].line, SECRET_LINE);
+  assert.equal(rows['numbers.csv'].made, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(rows['numbers.csv'], 'line'), false, 'a kind with no line carries none');
+  assert.equal(rows['person-then-agent.md'].made, false);
+  // CONTROL: the person's untouched file is listed (it is in the folder) and names nobody.
+  assert.ok(rows['from-the-person.md'], 'fixture: the file list shows every file');
+  for (const k of ['by', 'made', 'line']) assert.equal(Object.prototype.hasOwnProperty.call(rows['from-the-person.md'], k), false, k);
+  // This route stays the person's: an agent's own token does not open it (the overview is what agents read).
+  const asAgent = await fetch(`${base}/api/project/${encodeURIComponent(pid)}/documents`, { headers: { 'x-kosmos-agent-token': memberToken } });
+  assert.equal(asAgent.status, 403);
+});
+
 test('the newest are shown and the rest are counted; a folder that cannot be read is said, not shown as empty', () => {
   const many = Array.from({ length: 30 }, (_, i) => ({ name: 'f' + i + '.csv', modified: new Date().toISOString() }));
   const rec = {};
