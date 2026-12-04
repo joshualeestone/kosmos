@@ -24,3 +24,8 @@ No BLOCKER or WARNING.
 - CONVENTION: the two CLI pass-through fixtures still held `<project-id>`, described as the engine's sentence. FIXED: they now hold `henderson-lease`.
 - NIT: the comment credited the 128 limit to idFor (which caps at 64); it is chat.js's PROJECT_ID. FIXED.
 - NIT: upper case is allowed though stored ids are lower case. DEFERRED: harmless, and it lets no shell character through.
+
+### Round 3 (sonnet, whole branch, no plan file)
+No BLOCKER or WARNING.
+- NIT, raised for the second time: upper case is allowed, though no room id has it; the test used `Fleet_2`. FIXED: the check is now chat.js's PROJECT_ID shape, lower case only (with no leading -). The test prints `fleet_2` and refuses `Fleet`.
+- NIT: the comment did not say where 128 comes from. FIXED: it names PROJECT_ID.
