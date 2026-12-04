@@ -77,15 +77,16 @@ struct SettingsView: View {
                     account
                     // kosmos#9832: above Chat (Mona's design). A step re-lays every section at the new size, and the list
                     // does not keep the row where it was: on the simulator, after a few taps on plus, the row had left the
-                    // top of the screen. So each step puts the row back at the height it had (Mona Lisa: nothing moves
-                    // under the finger), or the middle when that is unknown, with no animation (a settle under a
-                    // repeating tap reads as wobble).
+                    // top of the screen. So each step puts the row at the nearest of the top, middle and bottom of the list
+                    // (TextSize.holdPlace; the list honours only those three), the middle when its place is unknown, with
+                    // no animation (a settle under a repeating tap reads as wobble). After the first step it holds there.
                     TextSizeSection(stepped: { was in
                         guard !was.isNull else { return }   // not a tap on this row: nothing to hold
-                        let y = TextSize.holdAnchorY(rowTop: Double(was.minY), rowHeight: Double(was.height), viewport: Double(listHeight.value))
+                        let to = TextSize.holdPlace(rowTop: Double(was.minY), rowHeight: Double(was.height), viewport: Double(listHeight.value))
+                        let anchor: UnitPoint = to == .top ? .top : (to == .bottom ? .bottom : .center)
                         DispatchQueue.main.async {
                             var quiet = Transaction(); quiet.disablesAnimations = true
-                            withTransaction(quiet) { scroller.scrollTo(TextSizeSection.rowId, anchor: y.map { UnitPoint(x: 0.5, y: $0) } ?? .center) }
+                            withTransaction(quiet) { scroller.scrollTo(TextSizeSection.rowId, anchor: anchor) }
                         }
                     })
                     chat

@@ -180,6 +180,12 @@ do {
     check(TextSize.holdAnchorY(rowTop: -10, rowHeight: 52, viewport: 752) == nil, "partly above the screen: unknown, the caller uses the middle")
     check(TextSize.holdAnchorY(rowTop: 720, rowHeight: 52, viewport: 752) == nil, "partly below the screen: unknown")
     check(TextSize.holdAnchorY(rowTop: .infinity, rowHeight: 52, viewport: 752) == nil && TextSize.holdAnchorY(rowTop: .nan, rowHeight: 52, viewport: 752) == nil, "a place never read (CGRect.null is infinite): unknown")
+    check(TextSize.holdPlace(rowTop: 77, rowHeight: 52, viewport: 729) == .top, "run 15's near-top row (11% down) goes to the top, not the middle")
+    check(TextSize.holdPlace(rowTop: 0, rowHeight: 52, viewport: 752) == .top && TextSize.holdPlace(rowTop: 700, rowHeight: 52, viewport: 752) == .bottom, "the two ends")
+    check(TextSize.holdPlace(rowTop: 350, rowHeight: 52, viewport: 752) == .middle && TextSize.holdPlace(rowTop: 400.7, rowHeight: 52, viewport: 729) == .middle, "the middle, and run 15's 59% row")
+    check(TextSize.holdPlace(rowTop: 175, rowHeight: 52, viewport: 752) == .middle && TextSize.holdPlace(rowTop: 174, rowHeight: 52, viewport: 752) == .top, "the line between top and middle is a quarter of the way down")
+    check(TextSize.holdPlace(rowTop: 525, rowHeight: 52, viewport: 752) == .middle && TextSize.holdPlace(rowTop: 526, rowHeight: 52, viewport: 752) == .bottom, "and between middle and bottom, three quarters")
+    check(TextSize.holdPlace(rowTop: -10, rowHeight: 52, viewport: 752) == nil, "unknown stays unknown (the caller uses the middle)")
     check(TextSize.holdAnchorY(rowTop: 10, rowHeight: 52, viewport: 0) == nil && TextSize.holdAnchorY(rowTop: 10, rowHeight: 52, viewport: 52) == nil, "no list height yet: unknown, never a division by zero")
 }
 
