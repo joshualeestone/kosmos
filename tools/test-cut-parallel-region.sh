@@ -188,12 +188,18 @@ run "parallel: page COULD-NOT-RUN (127) -> ABORTS"                  "$P YARN_EXI
 run "parallel: RED page names every check in its FAILED-LIST"       "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_LIST=chk-a|chk-b" 1 "2 failed, from the runner's FAILED-LIST"
 run "parallel: RED page with no FAILED-LIST says it cannot read it" "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0" 1 "WHICH checks failed cannot be read"
 run "parallel: the shell part's count is in the cut log"             "$P"                                  0 "shell part: all 3 of 3 test:shell commands passed (1 shard)"
-run "parallel: node red dismissed, the shell part's own run is counted" "$P YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1 SHELL_RERUN=1" 0 "shell part: all 3 of 3 test:shell commands passed (1 shard)"
+run "parallel: node red dismissed, the shell part's own run is counted" "$P YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1 SHELL_RERUN=1" 0 "(isolation rerun) shell part: all 3 of 3 test:shell commands passed (1 shard)"
 run "serial: node red names why the first run has no shell line"      "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1" 0 "(the suite exited 1 before test:shell started: a red node part, or a run that could not start, stops yarn test there; the rerun below decides)"
 run "serial: a red shell shard is named, with no node-red note"       "YARN_EXIT=1 RERUN_RC=1 SHELL_RED=1"  1 "shell part: RED: shell-shard 1/1: FAILED (exit 1): bash tools/y.sh (its own output is between its [2/3] start and time lines)" "stops yarn test there"
 run "serial: a shell part killed after it started gets no node note"  "YARN_EXIT=1 RERUN_RC=1 SHELL_KILLED=1" 1 "shell part: started, but no shard printed its pass line, so it did not finish (3 test:shell commands were due)" "stops yarn test there"
-run "serial: the whole-gate rerun says it keeps no shell count"        "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1 WHOLE_GATE=1" 0 "shell part: no count from the whole-suite rerun (it keeps no output); its exit 0 covers test:shell with the node part"
+run "serial: the whole-gate rerun says it keeps no shell count"        "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1 WHOLE_GATE=1" 0 "(isolation rerun) shell part: no count from the whole-suite rerun (it keeps no output); its exit 0 covers test:shell with the node part"
 
 echo
+# kosmos#9878 CONTROL: step 3 reads two strings that tools/lib/cut-rerun-guard.sh writes, and the stubs above copy
+# them. If the guard's wording changes, this fails rather than the stubs passing on a string nothing writes.
+GUARD="$REPO_ROOT/tools/lib/cut-rerun-guard.sh"
+for want in '=== shell part, attempt ' 'whole suite: PASSED alone'; do
+  if grep -qF -- "$want" "$GUARD"; then ok "control: cut-rerun-guard.sh still writes [$want]"; else bad "control: cut-rerun-guard.sh no longer writes [$want]"; fi
+done
 echo "FAILS: $fails"
 [ "$fails" -eq 0 ]
