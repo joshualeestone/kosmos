@@ -10970,6 +10970,7 @@ html:not([data-fed-ui="show"]) #pj-addmenu-outside,html:not([data-fed-ui="show"]
 html:not([data-fed-ui="show"]) #pj-fed-outside,html:not([data-fed-ui="show"]) #alist-fed-outside,html:not([data-fed-ui="show"]) #pj-fed-own,html:not([data-fed-ui="show"]) #alist-fed-own { display: none !important; }
 .fedout:empty { display: none; }
 /* kosmos#9837: what this room's members reach. A closed line under the members; its words wrap, never clip. */
+.pjreach:empty { display: none; }
 .pjreach > details > summary { cursor: pointer; color: var(--label-2); font-size: .8125rem; padding: 10px 0; min-height: 44px; box-sizing: border-box;
   display: flex; align-items: center; width: fit-content; max-width: 100%; }
 .pjreach > details > summary { list-style: none; }
@@ -18132,7 +18133,7 @@ window.kosmosMeasureScrollbarWidth();
       <div id="pj-one-agents" class="pj-members"></div>
       <!-- kosmos#9837: what this room's members reach, painted by pjReachPaint from GET /api/project/<id>/overview.
            Names of connections only. Closed until the person opens it; empty (and so not shown) until it is read. -->
-      <div id="pj-reach" class="fedout pjreach"></div>
+      <div id="pj-reach" class="pjreach"></div>
       <!-- kosmos#4649 slice B (shot 07): the owner's "From outside" section, painted by
            fedOutsidePaint from GET /api/federation/members. Its own element, not rows inside
            the agents list above: that list's click opens an agent's page, and an outsider has none. -->
@@ -92280,17 +92281,20 @@ function fedOutsideHtml() {
 /* kosmos#9837: what this room's members reach. A person asked a room for work in a tool no member was connected to,
    and nothing said so. From GET /api/project/<id>/overview, which carries NAMES ONLY (engine/roomconnections.js):
    the connections stored on this computer (one list, for every member: nothing records which agent may use which),
-   and per member whether the plugins and connectors added in the person's own Claude or Codex app reach it, and
-   which services that member itself found working. "Connected" means a sign-in or key is stored; nothing here
-   checked that it still works, and the words never say it does. */
-const PJ_REACH_REFRESH_MS = 60000;
+   the ones only the service itself could answer for (named apart, never as absent), and per member whether the
+   plugins and connectors added in the person's own Claude or Codex app reach it, the plugins and MCP servers its
+   own Claude folder loads, and which services that member itself found working. "Connected" means a sign-in or key
+   is stored; nothing here checked that it still works, and the words never say it does. Its own class, not the
+   federation section's: that one moves the keyboard's focus on its own answers. */
+const PJ_REACH_REFRESH_MS = 300000;   // the route reads the whole board, so it is asked when a project opens and then rarely
+const PJ_REACH_WAIT_MS = 15000;       // an answer that never comes must not stop the next ask
 let PJ_REACH = null;        // { project, computer: [names] | null, members: [{ name, plugins, why, found }], at } | null
 let PJ_REACH_ASKING = null; // the project id being asked about now
 const PJ_REACH_WORDS = {
   yes: () => 'the plugins and connectors in your own Claude or Codex app reach it',
   no: (m) => 'the plugins and connectors in your own Claude or Codex app do not reach it'
-    + (m.why === 'codex' ? ' (Codex keeps them out)' : m.why === 'account' ? ' (it runs on its own Claude account)' : ''),
-  same: () => 'it runs on its own Claude account, and nothing your own app has is missing for it',
+    + (m.why === 'codex' ? ' (Codex keeps them out)' : m.why === 'account' ? ' (it runs on a separate account)' : ''),
+  same: () => 'nothing your own Claude or Codex app has is missing for it',
   na: () => 'it runs on another AI, which does not load your Claude or Codex plugins',
   unknown: () => 'Kosmos could not tell whether your own app plugins reach it',
 };
@@ -92299,20 +92303,25 @@ function pjReachHtml(r, current, open) {
   if (!r || !current || r.project !== current) return '';
   const names = (list) => (Array.isArray(list) ? list.filter((n) => typeof n === 'string' && n) : []);
   const computer = r.computer === null ? null : names(r.computer);
+  const unsure = computer === null ? [] : names(r.unsure);
   let h = '<details' + (open ? ' open' : '') + '><summary>What this room can reach</summary>'
     + '<p class="fhint">' + (computer === null ? 'Kosmos could not read the connections on this computer just now.'
       : computer.length ? 'Connected on this computer, for every member: <b>' + esc(computer.join(', ')) + '</b>.'
-        : 'Nothing is connected on this computer yet.')
+        : unsure.length ? 'Kosmos knows of no stored connection on this computer.' : 'Nothing is connected on this computer yet.')
+    + (unsure.length ? ' Kosmos cannot tell without asking the service: <b>' + esc(unsure.join(', ')) + '</b>.' : '')
     + ' Connected means a sign-in or key is stored. Kosmos has not checked that it still works.</p>';
   const members = Array.isArray(r.members) ? r.members : [];
   if (members.length) {
     h += '<ul class="pjreach-list">' + members.map((m) => {
       const found = names(m.found);
-      return '<li><b>' + esc(String(m.name || '')) + ':</b> <span>' + esc((PJ_REACH_WORDS[m.plugins] || PJ_REACH_WORDS.unknown)(m)
+      const loads = Array.isArray(m.loads) ? names(m.loads) : null;
+      const word = Object.prototype.hasOwnProperty.call(PJ_REACH_WORDS, m.plugins) ? PJ_REACH_WORDS[m.plugins] : PJ_REACH_WORDS.unknown;
+      return '<li><b>' + esc(String(m.name || '')) + ':</b> <span>' + esc(word(m)
+        + (loads === null ? '' : loads.length ? '. Its Claude folder loads: ' + loads.join(', ') : '. Its Claude folder loads no plugin or MCP server')
         + (found.length ? '. It has found working: ' + found.join(', ') : '') + '.') + '</span></li>';
     }).join('') + '</ul>';
   }
-  return h + '<p class="fhint">When a request needs a tool nobody here reaches, add it under Settings, Connections.</p></details>';
+  return h + '<p class="fhint">Not listed: a connector you added only in your claude.ai account, which Kosmos cannot read. When a request needs a tool nobody here has, add it under Settings, Connections.</p></details>';
 }
 function pjReachPaint() {
   const el = document.getElementById('pj-reach');
@@ -92330,20 +92339,24 @@ async function pjReachLoad(project) {
   if (!project || PJ_REACH_ASKING === project) return;
   PJ_REACH_ASKING = project;
   let next = null;
+  const stop = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = stop ? setTimeout(() => stop.abort(), PJ_REACH_WAIT_MS) : null;
   try {
-    const res = await fetch('/api/project/' + encodeURIComponent(project) + '/overview', { cache: 'no-store' });
+    const res = await fetch('/api/project/' + encodeURIComponent(project) + '/overview', { cache: 'no-store', ...(stop ? { signal: stop.signal } : {}) });
     const d = res.ok ? await res.json() : null;
     const pr = d && d.project;
     if (pr && pr.connections && typeof pr.connections === 'object') {
       next = {
         project,
         computer: Array.isArray(pr.connections.computer) ? pr.connections.computer : null,
+        unsure: Array.isArray(pr.connections.unsure) ? pr.connections.unsure : [],
         members: (Array.isArray(pr.members) ? pr.members : []).filter((m) => m && m.connections && typeof m.connections === 'object')
-          .map((m) => ({ name: m.name, plugins: m.connections.plugins, why: m.connections.why, found: m.connections.found })),
+          .map((m) => ({ name: m.name, plugins: m.connections.plugins, why: m.connections.why, loads: m.connections.loads, found: m.connections.found })),
         at: Date.now(),
       };
     }
   } catch { next = null; }
+  if (timer) clearTimeout(timer);
   if (PJ_REACH_ASKING === project) PJ_REACH_ASKING = null;
   if (PJ_CURRENT !== project) return;
   // A failed re-read keeps the last answer for this project, stamped so it is not asked again at once.

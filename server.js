@@ -6892,6 +6892,11 @@ function withUnread(list) {
  * the card's own runner, else the one this computer recorded for it, and its account from the same lists. Only a
  * card tied to its agent by name is judged; any other gets null (not known). Never throws: a card that cannot be
  * read gets null. `opts` is attachPluginReach's, for tests, plus `accountOf(name)` and `runnerOf(card)`.
+ *
+ * A Claude agent's answer also carries `loads`: the plugin ids and MCP server names of the Claude folder it runs in
+ * (the person's own when their plugins reach it, its account's folder otherwise), read by the same mtime-cached
+ * pluginreach.folderPluginSet. Left off (not known) for another runner, an unreadable folder, or a reach that does
+ * not say which folder. Names only: the folder itself is never added to what the room list shows.
  */
 function memberPluginReach(cards, opts) {
   const o = opts || {};
@@ -6919,8 +6924,47 @@ function memberPluginReach(cards, opts) {
     rows.push({ sessionName: c.sessionName, session: c.session, runner, account });
   }
   try { attachPluginReach(rows, o); } catch { for (const r of rows) r.reach = null; }
-  for (const r of rows) out.set(r.sessionName, r.reach || null);
+  let personHome = null;
+  try { personHome = (o.personHome !== undefined) ? o.personHome : accounts.homeDir(); } catch { personHome = null; }
+  const deps = o.fs ? { fs: o.fs } : undefined;
+  const loadsOf = (r) => {
+    const reach = r.reach;
+    if (!reach || !personHome || !r.account) return null;
+    if (!(r.runner === null || r.runner === undefined || r.runner === 'claude')) return null;
+    let dir = null; let json = null;
+    if (reach.reaches === true) { dir = path.join(personHome, '.claude'); json = path.join(personHome, '.claude.json'); }
+    else if (reach.reaches === false && reach.reason === 'separate-account-folder' && typeof reach.folder === 'string') dir = reach.folder;
+    else if (reach.reaches === null && reach.reason === 'no-evidence' && typeof r.account.dir === 'string' && r.account.dir && r.account.isDefault !== true) dir = r.account.dir;
+    if (!dir) return null;
+    let folder = null;
+    try {
+      const wd = o.workerDir ? o.workerDir(r.sessionName) : create.workerDir(r.sessionName);
+      folder = wd ? (o.canonicalize || require('./engine/trust').canonicalOnDisk)(wd) : null;
+    } catch { folder = null; }
+    const set = pluginreach.folderPluginSet(path.join(dir, 'settings.json'), json || path.join(dir, '.claude.json'), folder, deps);
+    return set && set.readable === true ? [...set.ids] : null;
+  };
+  for (const r of rows) {
+    let loads = null;
+    try { loads = loadsOf(r); } catch { loads = null; }
+    out.set(r.sessionName, r.reach ? (loads ? { ...r.reach, loads } : r.reach) : null);
+  }
   return out;
+}
+/* kosmos#9837: the three sources GET /api/project/:id/overview hands to projectview.overviewOf for "what the members
+   reach". Disk only: connectionsHeld() never asks a service (the search services bill the person for every check).
+   Each source is read on its own, so one that fails leaves its part unknown, never the whole view. `opts` is
+   memberPluginReach's, for tests. */
+function projectConnectionSources(project, roster, opts) {
+  const src = { held: null, found: [], reachOf: () => null };
+  try { src.held = connectionsHeld(); } catch { src.held = null; }
+  try { src.found = require('./engine/connfound').list(); } catch { src.found = []; }
+  try {
+    const want = new Set(((project && project.agents) || []).map((x) => x && x.sessionName).filter(Boolean));
+    const by = memberPluginReach((roster || []).filter((c) => c && want.has(c.sessionName)), opts);
+    src.reachOf = (name) => (by.has(name) ? by.get(name) : null);
+  } catch { src.reachOf = () => null; }
+  return src;
 }
 /* #5309 slice 2: attach a per-agent plugin-reach signal (`a.reach`) to the status rows. For each agent
    we started (it has an `account` row), does a plugin/connection the person added in their OWN provider
@@ -25678,18 +25722,8 @@ const server = http.createServer(async (req, res) => {
       const found = listed.find((x) => x && x.id === id);
       if (!found) { sendJson(res, 404, { error: 'there is no project by that name' }); return; }
       let view;
-      /* kosmos#9837: what the members reach. Disk only: connectionsHeld() never asks a service (the search services
-         bill the person for every check), and the reach is the same read /api/status makes. Each source is read on its
-         own, so one that fails leaves its part unknown, never the whole view. */
-      const connSources = { held: null, found: [], reachOf: () => null };
-      try { connSources.held = connectionsHeld(); } catch { connSources.held = null; }
-      try { connSources.found = require('./engine/connfound').list(); } catch { connSources.found = []; }
-      try {
-        const want = new Set((found.agents || []).map((x) => x && x.sessionName).filter(Boolean));
-        const by = memberPluginReach((roster || []).filter((c) => c && want.has(c.sessionName)));
-        connSources.reachOf = (name) => (by.has(name) ? by.get(name) : null);
-      } catch { connSources.reachOf = () => null; }
-      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: connSources }); } catch (err) {
+      // kosmos#9837: what the members reach (projectConnectionSources: disk only, each source on its own).
+      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: projectConnectionSources(found, roster) }); } catch (err) {
         sendJson(res, 500, { error: 'we could not put that project together: ' + String((err && err.message) || err) });
         return;
       }
@@ -34334,7 +34368,7 @@ module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyM
   someAgentNeedsClaude,
   withAgentSortFields,
   attachPluginReach,
-  memberPluginReach,   // kosmos#9837
+  memberPluginReach, projectConnectionSources,   // kosmos#9837
   /* #1304: exported so the two-reader precedence can be driven directly. A test
      that needed a real process tree, a tmux server and a signed-in account would
      not run anywhere, and the precedence is the part worth pinning.

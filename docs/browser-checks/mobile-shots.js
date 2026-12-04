@@ -420,10 +420,10 @@ const roomReach9837 = async (page, data, some) => {
       let d = null;
       try { d = await res.json(); } catch { d = null; }
       if (!d || !d.project) { await r.fulfill({ response: res }); return; }
-      d.project.connections = { computer: some ? ['GitHub', 'Vercel'] : [] };
+      d.project.connections = { computer: some ? ['GitHub'] : [], unsure: some ? ['Vercel'] : [] };
       (d.project.members || []).forEach((m, i) => {
         m.connections = !some ? { plugins: 'unknown', found: [] }
-          : i === 0 ? { plugins: 'yes', found: ['Trello'] } : i === 1 ? { plugins: 'no', why: 'account', found: [] } : { plugins: 'na', found: [] };
+          : i === 0 ? { plugins: 'yes', loads: ['notion', 'linear'], found: ['Trello'] } : i === 1 ? { plugins: 'no', why: 'account', loads: [], found: [] } : { plugins: 'na', found: [] };
       });
       await r.fulfill({ response: res, body: JSON.stringify(d) });
     } catch { /* the page closed at teardown (#6022) */ }
@@ -439,7 +439,7 @@ const roomReachSeen9837 = async (page, some) => {
     const b = el ? el.getBoundingClientRect() : null;
     return { open: !!(el && el.open), onScreen: !!b && b.height > 0 && b.top < innerHeight && b.bottom > 0, text: el ? el.textContent : '' }; });
   if (!seen.open || !seen.onScreen) throw new Error('room reach: the section is not open on screen: ' + JSON.stringify(seen).slice(0, 200));
-  if (some ? !/for every member: GitHub, Vercel/.test(seen.text) : !/Nothing is connected on this computer yet/.test(seen.text)) throw new Error('room reach: the wrong state is showing');
+  if (some ? !/for every member: GitHub\. Kosmos cannot tell without asking the service: Vercel/.test(seen.text) : !/Nothing is connected on this computer yet/.test(seen.text)) throw new Error('room reach: the wrong state is showing');
 };
 /* Deep links (web/index.html's ?tab / ?agent / ?project routing) reach a
    screen without depending on phone navigation; the frame shots use the ☰. */

@@ -4198,9 +4198,9 @@ function blockRules(sessionName, cliShown) {
          Three short lines: the boot file is near its size canary. It names the command and never this computer's
          connections (engine/connections.test.js). */
       '',
-      `When a request in a room needs an outside tool, run \`${cliShown} project show <project-id>\`: it lists what each`,
-      'member reaches. Hand the request to a member who reaches it, by name in the room. If nobody does, say so there,',
-      'and that your person can add it under Settings, Connections.',
+      `When a request in a room needs an outside tool, run \`${cliShown} project show <project-id>\`: it names what is`,
+      'connected on this computer and what each member loads. Hand the request to a member listed with the tool, by name',
+      'in the room. If it is listed for nobody, ask the room who has it; if nobody does, say so there.',
     ],
   };
 }

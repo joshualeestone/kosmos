@@ -28,8 +28,8 @@ test.after(() => BOARD.restore());
 const RAW = { id: 'shop', name: 'Shop', folder: '/p/shop', agents: ['mira', 'noor', 'odo'], tasks: [] };
 const SECRET_FOLDER = '/Users/someone/.claude-work-account';
 const REACH = {
-  mira: { reaches: true, reason: 'reaches' },
-  noor: { reaches: false, reason: 'separate-account-folder', folder: SECRET_FOLDER, missing: ['plugin-secret-id'] },
+  mira: { reaches: true, reason: 'reaches', loads: [] },
+  noor: { reaches: false, reason: 'separate-account-folder', folder: SECRET_FOLDER, missing: ['plugin-secret-id'], loads: ['tickets', 'crm@acme'] },
   odo: { reaches: false, reason: 'codex-isolated-runtime' },
 };
 const HELD = [
@@ -39,9 +39,9 @@ const HELD = [
   { name: 'Notion', route: '/api/notion', how: 'token', held: true },
 ];
 const FOUND = [
-  { key: 'trello', name: 'Trello', kind: 'other', actions: [{ action: 'read a board', outcome: 'works', by: 'noor' }], notWorking: 0 },
-  { key: 'jira', name: 'Jira', kind: 'other', actions: [{ action: 'read', outcome: 'failed', by: 'noor' }], notWorking: 1 },
-  { key: 'figma', name: 'Figma', kind: 'other', actions: [{ action: 'read', outcome: 'works', by: 'mira' }], notWorking: 0 },
+  { key: 'trello', name: 'Trello', kind: 'kosmos', actions: [{ action: 'read a board', outcome: 'works', by: 'noor' }], notWorking: 0 },
+  { key: 'jira', name: 'Jira', kind: 'kosmos', actions: [{ action: 'read', outcome: 'failed', by: 'noor' }], notWorking: 1 },
+  { key: 'figma', name: 'Figma', kind: 'kosmos', actions: [{ action: 'read', outcome: 'works', by: 'mira' }], notWorking: 0 },
 ];
 const overview = (connections) => v.overviewOf(projects.describe(RAW, BOARD.agents, [RAW]), BOARD.agents, {
   folderOf: (n) => path.join(DIR, 'none-' + n), readBrief: () => ({ goal: null, done: null, found: false }),
@@ -51,16 +51,70 @@ const SOURCES = { held: HELD, found: FOUND, reachOf: (name) => REACH[name] || nu
 const byName = (o, name) => o.members.find((m) => m.name === name || String(m.name).toLowerCase() === name);
 
 test('kosmos#9837: the computer\'s connections are the stored ones only, by name', () => {
-  assert.deepEqual(rc.computerConnections(HELD), ['GitHub', 'Notion']);
-  // CONTROL: stored and "only a live check could say" are not the same, and neither is listed as connected.
-  assert.deepEqual(rc.computerConnections([{ name: 'Exa', held: null }, { name: 'Vercel', held: false }]), []);
+  assert.deepEqual(rc.computerConnections(HELD), { connected: ['GitHub', 'Notion'], unsure: ['Brave Search'] });
+  // Review 1: a sign-in service whose tool shows no sign-in is NOT known to be absent. It is named apart, and a
+  // row that is known absent (held false) is in neither list.
+  assert.deepEqual(rc.computerConnections([{ name: 'GitHub', held: null }, { name: 'Vercel', held: false }]), { connected: [], unsure: ['GitHub'] });
   assert.equal(rc.computerConnections(null), null, 'a list that could not be read is unknown, not empty');
-  assert.deepEqual(rc.computerConnections([{ name: 'GitHub', held: true }, { name: 'github', held: true }]), ['GitHub'], 'one name once');
+  assert.deepEqual(rc.computerConnections([{ name: 'GitHub', held: true }, { name: 'github', held: true }]).connected, ['GitHub'], 'one name once');
+});
+
+test('kosmos#9837 review 1: "none connected" is never said of a service only a live check could answer for', () => {
+  const lines = v.renderShow({ project: overview({ held: [{ name: 'GitHub', held: null }, { name: 'Vercel', held: null }], found: [], reachOf: () => null }) });
+  assert.equal(lines.includes('  On this computer, for every member: none connected; Kosmos cannot tell without asking the service: GitHub, Vercel'), true, lines.join('\n'));
+  // CONTROL: with nothing unsure, the plain sentence stands alone.
+  const plain = v.renderShow({ project: overview({ held: [{ name: 'Vercel', held: false }], found: [], reachOf: () => null }) });
+  assert.equal(plain.includes('  On this computer, for every member: none connected'), true);
+});
+
+test('kosmos#9837 review 1: no sentence says "its own Claude account"; a Codex or vendor agent is never called one', () => {
+  // What the board really answers for a Codex agent when the person's Codex app has nothing: no-evidence.
+  const codexNothing = { reaches: null, reason: 'no-evidence' };
+  const lines = rc.renderLines({ connections: { computer: [] }, members: [
+    { name: 'Odo', connections: rc.memberConnections('odo', codexNothing, []) },
+    { name: 'Vee', connections: rc.memberConnections('vee', { reaches: false, reason: 'separate-account-folder', folder: '/vendor' }, []) },
+    { name: 'Gem', connections: rc.memberConnections('gem', { reaches: null, reason: 'not-applicable' }, []) },
+  ] });
+  assert.equal(lines.some((l) => /Claude account/.test(l)), false, lines.join('\n'));
+  assert.equal(lines.includes('  Odo: nothing the person\'s own app has is missing for it'), true, lines.join('\n'));
+  assert.equal(lines.includes('  Vee: the person\'s own app plugins and connectors do NOT reach it (it runs on a separate account)'), true);
+  assert.equal(lines.includes('  Gem: it runs on another AI, which does not load the person\'s Claude or Codex plugins'), true);
+});
+
+test('kosmos#9837 review 1 (the card\'s check): the member whose Claude folder loads a connector is named for it, by name', () => {
+  // Exactly one member loads "tickets": the list names that member for it, and nobody else.
+  const lines = v.renderShow({ project: overview(SOURCES) });
+  const withIt = lines.filter((l) => /tickets/.test(l));
+  assert.equal(withIt.length, 1, lines.join('\n'));
+  assert.match(withIt[0], /^ {2}noor: .*; its Claude folder loads: crm@acme, tickets; it has found working: Trello$/i);
+  assert.match(lines.find((l) => /^ {2}mira:/i.test(l)), /; its Claude folder loads no plugin or MCP server; /);
+  // CONTROL: a room where no member loads it names nobody for it, and a member Kosmos cannot read says nothing of it.
+  const none = v.renderShow({ project: overview({ held: [], found: [], reachOf: (n) => (n === 'odo' ? REACH.odo : { reaches: true, reason: 'reaches', loads: [] }) }) });
+  assert.equal(none.some((l) => /tickets/.test(l)), false);
+  assert.equal(/loads/.test(none.find((l) => /^ {2}odo:/i.test(l))), false, 'a Codex member was given a list Kosmos cannot read');
+  assert.match(none[none.length - 2] + none[none.length - 1], /Not listed: a connector added only in the person's claude\.ai account .* ask in the room who has it before saying nobody does/);
+});
+
+test('kosmos#9837 review 1: a word this module does not know reads as not known, and never throws', () => {
+  for (const word of ['__proto__', 'constructor', 'toString', 'brand-new']) {
+    const lines = rc.renderLines({ connections: { computer: [] }, members: [{ name: 'X', connections: { plugins: word, found: [] } }] });
+    assert.equal(lines.includes('  X: whether the person\'s own app plugins reach it is not known'), true, word + ': ' + lines.join(' | '));
+  }
+});
+
+test('kosmos#9837 review 1: found working is every action that member recorded, and an outside service says so', () => {
+  const found = [
+    { key: 'gh', name: 'GitHub', kind: 'kosmos', actions: [{ action: 'list issues', outcome: 'works', by: 'noor' }, { action: 'create release', outcome: 'needs-scope', by: 'noor' }] },
+    { key: 'gh2', name: 'GitHub', kind: 'other', actions: [{ action: 'read', outcome: 'works', by: 'mira' }, { action: 'write', outcome: 'failed', by: 'noor' }] },
+  ];
+  assert.deepEqual(rc.foundBy('noor', found), [], 'one action noor found not working takes the service off its list');
+  assert.deepEqual(rc.foundBy('mira', found), ['GitHub (outside Kosmos)'], 'another member\'s failure does not count against mira, and the plugin is not Kosmos\'s own GitHub');
 });
 
 test('kosmos#9837: a member\'s plugin reach is one of five words, and carries no folder and no plugin id', () => {
   assert.deepEqual(rc.pluginsWord(REACH.mira), { plugins: 'yes' });
   assert.deepEqual(rc.pluginsWord(REACH.noor), { plugins: 'no', why: 'account' });
+  assert.deepEqual(Object.keys(rc.memberConnections('noor', REACH.noor, [])).sort(), ['found', 'loads', 'plugins', 'why'], 'a member carries only these');
   assert.deepEqual(rc.pluginsWord(REACH.odo), { plugins: 'no', why: 'codex' });
   assert.deepEqual(rc.pluginsWord({ reaches: null, reason: 'not-applicable' }), { plugins: 'na' });
   assert.deepEqual(rc.pluginsWord({ reaches: null, reason: 'no-evidence' }), { plugins: 'same' });
@@ -81,9 +135,9 @@ test('kosmos#9837: the overview carries the list only when the sources are hande
   assert.equal('connections' in without, false, 'CONTROL: no sources, no connections');
   assert.equal(without.members.every((m) => !('connections' in m)), true);
   const o = overview(SOURCES);
-  assert.deepEqual(o.connections, { computer: ['GitHub', 'Notion'] });
-  assert.deepEqual(byName(o, 'mira').connections, { plugins: 'yes', found: ['Figma'] });
-  assert.deepEqual(byName(o, 'noor').connections, { plugins: 'no', why: 'account', found: ['Trello'] });
+  assert.deepEqual(o.connections, { computer: ['GitHub', 'Notion'], unsure: ['Brave Search'] });
+  assert.deepEqual(byName(o, 'mira').connections, { plugins: 'yes', loads: [], found: ['Figma'] });
+  assert.deepEqual(byName(o, 'noor').connections, { plugins: 'no', why: 'account', loads: ['crm@acme', 'tickets'], found: ['Trello'] });
   assert.deepEqual(byName(o, 'odo').connections, { plugins: 'no', why: 'codex', found: [] });
 });
 
@@ -92,7 +146,7 @@ test('kosmos#9837: nothing but names leaves: no account folder, no plugin id, no
   const lines = v.renderShow({ project: o }).join('\n');
   for (const text of [JSON.stringify(o), lines]) {
     assert.equal(text.includes(SECRET_FOLDER), false, 'the account folder left');
-    assert.equal(text.includes('plugin-secret-id'), false, 'a plugin id left');
+    assert.equal(text.includes('plugin-secret-id'), false, 'the list of what is missing left');
     assert.equal(text.includes('/api/notion'), false, 'a route left');
   }
   // CONTROL: the sources really held them, so the assertions above could have failed.
@@ -105,11 +159,11 @@ test('kosmos#9837: project show says who reaches what, says "connected" and neve
   assert.notEqual(at, -1, 'no Connections section');
   const section = lines.slice(at);
   assert.match(section[0], /"connected" means a sign-in or key is stored, not that Kosmos checked it still works/);
-  assert.equal(section[1], '  On this computer, for every member: GitHub, Notion');
-  assert.match(section.find((l) => /^ {2}mira:/i.test(l)), /reach it; it has found working: Figma$/);
-  assert.match(section.find((l) => /^ {2}noor:/i.test(l)), /do NOT reach it \(it runs on its own Claude account\); it has found working: Trello$/);
+  assert.equal(section[1], '  On this computer, for every member: GitHub, Notion; Kosmos cannot tell without asking the service: Brave Search');
+  assert.match(section.find((l) => /^ {2}mira:/i.test(l)), /reach it; its Claude folder loads no plugin or MCP server; it has found working: Figma$/);
+  assert.match(section.find((l) => /^ {2}noor:/i.test(l)), /do NOT reach it \(it runs on a separate account\); its Claude folder loads: crm@acme, tickets; it has found working: Trello$/);
   assert.match(section.find((l) => /^ {2}odo:/i.test(l)), /do NOT reach it \(Codex keeps them out\)$/);
-  assert.match(section[section.length - 1], /nobody here reaches: say so in the room, and that it is added under Settings, Connections\.$/);
+  assert.match(section[section.length - 1], /it is added under Settings, Connections\.$/);
   // The only "working" in the section is what a member itself found working.
   assert.equal(section.filter((l) => /working/.test(l)).every((l) => /it has found working: /.test(l)), true);
 });
@@ -142,8 +196,8 @@ test('kosmos#9837: a member\'s project instructions say to use that list, and na
   const P = [{ id: 'shop', name: 'Shop', folder: '/p/shop', agents: ['mira'], tasks: [] }];
   const flat = projects.blockBody(P, 'mira').replace(/\s+/g, ' ');   // pins the words, not where they wrap
   assert.ok(flat.includes('When a request in a room needs an outside tool, run'));
-  assert.ok(/project show <project-id>`: it lists what each member reaches\. Hand the request to a member who reaches it, by name in the room\./.test(flat));
-  assert.ok(flat.includes('If nobody does, say so there, and that your person can add it under Settings, Connections.'));
+  assert.ok(/project show <project-id>`: it names what is connected on this computer and what each member loads\. Hand the request to a member listed with the tool, by name in the room\./.test(flat));
+  assert.ok(flat.includes('If it is listed for nobody, ask the room who has it; if nobody does, say so there.'));
   // The block carries knowledge, never this computer's state: none of the stored connections is named in it.
   for (const c of HELD) assert.equal(flat.includes(c.name), false, c.name + ' is named in the instructions');
   // CONTROL: a block with no member does not carry it, as the other member rules.
