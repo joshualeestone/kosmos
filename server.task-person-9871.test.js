@@ -110,3 +110,16 @@ test('a name with quotes or shell characters is shown without them, and the line
   assert.equal(r.json.error.includes('"'), false);
   assert.match(r.json.error, /^Marla Q xy is not an agent on this computer/);
 });
+
+test('a name two agents answer to is no stranger: it keeps the old line, never told it is no agent here', async () => {
+  zedOff();
+  const twins = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('otto', { state: 'idle' }),
+    fleet.agent('kit', { state: 'idle' }), fleet.agent('Kit', { state: 'idle' })]);   // two agents whose names share one key
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'KIT' });
+    assert.equal(r.code, 400, r.text);
+    assert.doesNotMatch(r.json.error, /is not an agent on this computer/, r.json.error);
+    const c = await post('/tasks', { sentence: 'x', who: 'Kitten' });
+    assert.match(c.json.error, /^Kitten is not an agent on this computer/, 'CONTROL: on the same roster, a name nobody has is');
+  } finally { twins.restore(); }
+});

@@ -2710,6 +2710,10 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
    . ' - and single spaces, one to three words). The caller asks only when the post woke no member, and not in a room
    shared with another computer or for a person's post. Never throws; '' when there is nothing to say. */
 const UNMATCHED_SHOWN_MAX = 8;
+// kosmos#9871: words that follow @ in code (Java and TypeScript annotations, JSDoc tags, CSS at-rules), never a name.
+const AT_CODE_WORDS = new Set(['override', 'deprecated', 'param', 'returns', 'return', 'throws', 'see', 'since', 'author', 'type',
+  'media', 'import', 'keyframes', 'font-face', 'supports', 'test', 'before', 'after', 'component', 'injectable', 'input',
+  'output', 'inject', 'autowired', 'entity', 'bean', 'get', 'post', 'put', 'delete', 'prop', 'watch', 'ignore', 'all', 'everyone']);
 function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reachHint) {
   try {
     const nameKey = require('./agentnames').nameKey;
@@ -2743,7 +2747,9 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
     for (const m of String(cleaned || '').replace(/`[^`]*`/g, ' ').matchAll(/(^|[^A-Za-z0-9._-])@([A-Za-z0-9._-]+)(\/?)/g)) {
       if (m[3]) continue;   // @scope/name: a package, not a name
       const bare = m[2].replace(/[._-]+$/, '');
-      if (!/^[A-Za-z][A-Za-z.'-]*$/.test(bare) || /^(all|everyone)$/i.test(bare) || mayMean(bare)) continue;
+      // A person's name is written capitalised, and the commonest code words after @ are excluded, so prose about
+      // @media, @param or @Override outside backticks is not told it named nobody (round 1 of review).
+      if (!/^[A-Z][A-Za-z.'-]*$/.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase()) || mayMean(bare)) continue;
       if (outsiderNamed(nameKey(bare.replace(/'s$/i, '')), outside, roster)) continue;
       if (personInTarget(bare, personKeys)) continue;
       const shown = '@' + bare.replace(/'s$/i, '').slice(0, 60);

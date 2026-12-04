@@ -58,13 +58,11 @@ test.beforeEach(() => { chat.resetForTests(); messages.resetForTests(); roomloop
 test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 
-test.beforeEach(() => { chat.resetForTests(); messages.resetForTests(); roomloop.resetForTests(); try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ } });
-test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 const OUTSIDE = " No room reaches someone outside Kosmos: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'.";
 
 test('an @-name no member has is told, as a header name is, alone or inside a sentence', () => {
-  for (const [text, name] of [['@Marla can you sign it', '@Marla'], ['Hi @Marla, can you sign it?', '@Marla'], ['done, @marla.', '@marla']]) {
+  for (const [text, name] of [['@Marla can you sign it', '@Marla'], ['Hi @Marla, can you sign it?', '@Marla'], ['done, @Marla.', '@Marla']]) {
     const sent = send({ text });
     assert.ok(!Object.values(sent.outcomes).includes('placed'), text + ': PRE-CONTROL, it woke no one');
     assert.ok(sent.ambiguousNote && sent.ambiguousNote.startsWith(name + ' is not the name of any member of this project, so this post woke no one by it'), text + ': ' + sent.ambiguousNote);
@@ -77,7 +75,9 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
 
 test('CONTROL: an @-name that is not a name, or may mean a member, or woke someone, says nothing', () => {
   for (const text of ['see @types/node for it', 'write to marla@example.com', 'it is in `@Marla` the fixture', '@all heads up', '@everyone look',
-    '@Mar can you', '@Kano please', '@kano and @Marla', '@Sub please', '@Marla2 x', 'Marla, a bare first name']) {
+    '@Mar can you', '@Kano please', '@kano and @Marla', '@Sub please', '@Marla2 x', 'Marla, a bare first name',
+    // A lower-case word and the commonest code words after @ are not taken for a person (review round 1).
+    '@marla can you', 'use @media for it', 'add @Override there', 'the @param line', 'tag it @Deprecated']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');
