@@ -6341,6 +6341,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// kosmos#9901: asked just before a restart that cuts an open What's New short; the page keeps it for the new window.
     static let carryWhatsNewQuestion = "(function(){ return (typeof window.kosmosCarryWhatsNew === 'function') ? window.kosmosCarryWhatsNew() : false; })()"
     static let carryWhatsNewKey = "kosmos9901CarriedWhatsNew"
+    /// kosmos#9901: the page's answer at the hand-over. `false` means it took the hold back (someone came back or typed);
+    /// anything else that is not a What's New the app keeps ('nothing', no answer) restarts without one.
+    enum HandOver: Equatable { case kept(String), tookBack, restartWithout }
+    static func handOver(_ result: Any?) -> HandOver {
+        if let json = carriedWhatsNewJSON(fromPage: result) { return .kept(json) }
+        if let n = result as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID(), n.boolValue == false { return .tookBack }
+        return .restartWithout
+    }
+    /// What happens after the hand-over: the page taking the hold back, a person who came back to What's New, or a dialog
+    /// of the app's own that opened meanwhile each send it back to waiting; otherwise the restart goes ahead.
+    static func afterHandOver(_ answer: HandOver?, cameBack: Bool, dialogOpen: Bool) -> RelaunchStep {
+        if answer == .tookBack || cameBack || dialogOpen { return .wait }
+        return .relaunchNow
+    }
     /// kosmos#9901: what the page handed over, re-checked and re-written so only a version and its highlights are kept.
     static func carriedWhatsNewJSON(fromPage result: Any?) -> String? {
         guard let text = result as? String, text.utf8.count <= 16_384, let data = text.data(using: .utf8),
@@ -6561,7 +6575,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     /* Asked again after the up-to-3 s hand-over (a page that never answered gets here too): a dialog of the
                        app's own, or a person who came back to a What's New hold, sends it back to waiting. */
                     let cameBack = page == .holdWhatsNew && NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchWhatsNewAttended
-                    if self.ownDialogOpen || cameBack {
+                    if Self.afterHandOver(nil, cameBack: cameBack, dialogOpen: self.ownDialogOpen) == .wait {
                         // The restart logged as next is called off: say so, or the log's last word is a restart that never came.
                         self.noteRelaunch(mine: mine, theirs: theirs, step: .wait, page: cameBack ? .holdWhatsNew : nil,
                                           dialogOpen: self.ownDialogOpen, macBusy: false)
@@ -6588,12 +6602,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     web.evaluateJavaScript(Self.carryWhatsNewQuestion) { [weak self] result, _ in
                         DispatchQueue.main.async {
                             guard !went, let self else { return }
-                            if let json = Self.carriedWhatsNewJSON(fromPage: result) {
+                            let answer = Self.handOver(result)
+                            if case .kept(let json) = answer {
                                 UserDefaults.standard.set(["json": json, "at": Date().timeIntervalSince1970, "pid": Int(getpid())],
                                                           forKey: Self.carryWhatsNewKey)
                                 UserDefaults.standard.synchronize()   // on disk before the new process starts and this one exits
                                 kept = true
-                            } else if (result as? Bool) == false {
+                            } else if Self.afterHandOver(answer, cameBack: false, dialogOpen: false) == .wait {
                                 /* The page says What's New is no longer all that holds it (the person came back, or typed): back
                                    to waiting rather than restart over them. Only a page that does not answer is restarted anyway. */
                                 went = true
@@ -9055,6 +9070,19 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: #"{"version":"0.8.46\n","highlights":[{"icon":"spark"}]}"#) == nil ? .wait : .giveUp, .wait,
               "a version of any other shape carries nothing")
     stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: false) == nil ? .wait : .giveUp, .wait, "a page with nothing open carries nothing")
+    // The hand-over's answers and what each leads to.
+    stepCheck(AppDelegate.handOver(carryIn) == .kept(carryJSON ?? "") ? .wait : .giveUp, .wait, "a What's New handed over is kept")
+    stepCheck(AppDelegate.handOver(NSNumber(value: false)) == .tookBack ? .wait : .giveUp, .wait, "the page's false takes the hold back")
+    stepCheck(AppDelegate.handOver(NSNumber(value: 0)) == .restartWithout ? .wait : .giveUp, .wait, "CONTROL: a number 0 is not the page's false")
+    stepCheck(AppDelegate.handOver("nothing") == .restartWithout ? .wait : .giveUp, .wait, "nothing showable restarts without it, never waits for ever")
+    stepCheck(AppDelegate.handOver(nil) == .restartWithout ? .wait : .giveUp, .wait, "no answer restarts without it")
+    stepCheck(AppDelegate.afterHandOver(.tookBack, cameBack: false, dialogOpen: false), .wait, "a page that took the hold back is waited on")
+    stepCheck(AppDelegate.afterHandOver(.kept("x"), cameBack: true, dialogOpen: false), .wait, "a person who came back is waited on")
+    stepCheck(AppDelegate.afterHandOver(.kept("x"), cameBack: false, dialogOpen: true), .wait, "a dialog that opened meanwhile is waited on")
+    stepCheck(AppDelegate.afterHandOver(.kept("x"), cameBack: false, dialogOpen: false), .relaunchNow, "otherwise the restart goes ahead")
+    stepCheck(AppDelegate.afterHandOver(.restartWithout, cameBack: false, dialogOpen: false), .relaunchNow,
+              "with nothing to carry it goes ahead too (an open What's New with nothing showable never holds for ever)")
+    stepCheck(AppDelegate.afterHandOver(nil, cameBack: false, dialogOpen: false), .relaunchNow, "and when the page never answered")
     stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: #"{"version":"0.8.46","highlights":[{"icon":"spark"}]}"#) == nil ? .wait : .giveUp, .wait,
               "a highlight with no title or line is not carried (it would show an empty tile)")
     let rec: [String: Any] = ["json": carryJSON ?? "", "at": 1000.0, "pid": 41]

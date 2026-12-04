@@ -87,7 +87,7 @@ test('#9901: an open What\'s New is handed to the app, and the new page shows it
     'the page hands over what the app would refuse');
   const empty = carryPage({ open: true });
   empty.api.show('0.8.46', [{ icon: 'spark' }]);
-  assert.equal(empty.api.wnCarry(), false, 'nothing showable is handed over as nothing');
+  assert.equal(empty.api.wnCarry(), 'nothing', 'nothing showable is handed over as \'nothing\' (restart without), never false (wait)');
   fresh.api.wnCarriedShown();
   assert.equal(fresh.win.kosmosWhatsNewCarried, null);
   assert.equal(fresh.session.get('kosmos-whatsnew-carried-shown'), '1', 'a reload would show it again');
@@ -137,11 +137,14 @@ test('#9901: the app keeps the carry only for this restart, and drops it wheneve
   assert.match(block, /evaluateJavaScript\(Self\.carryWhatsNewQuestion\)/, 'the page is not asked for the open What\'s New');
   assert.match(block, /UserDefaults\.standard\.set\(\["json": json, "at": [^\]]*"pid": Int\(getpid\(\)\)\],\s*forKey: Self\.carryWhatsNewKey\)/,
     'what the page handed over is not kept for the new process');
-  assert.match(block, /\(result as\? Bool\) == false[\s\S]*?stepRelaunch\(/, 'a page that says no is restarted over anyway');
+  // What each answer leads to is the self-test's (handOver, afterHandOver); here, that the app acts on those answers.
+  assert.match(block, /let answer = Self\.handOver\(result\)/, 'the page\'s answer is not read through handOver');
+  assert.match(block, /else if Self\.afterHandOver\(answer, cameBack: false, dialogOpen: false\) == \.wait \{[\s\S]*?stepRelaunch\(/,
+    'a page that says no is restarted over anyway');
   const go = SWIFT.slice(SWIFT.lastIndexOf('let go = {', at), at);
   assert.match(go, /let cameBack = page == \.holdWhatsNew && NSApp\.isActive && Self\.systemIdleSeconds\(\) < Self\.relaunchWhatsNewAttended/,
     'a person who came back during the hand-over is not asked about again');
-  assert.match(go, /if self\.ownDialogOpen \|\| cameBack \{[^}]*?UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
+  assert.match(go, /if Self\.afterHandOver\(nil, cameBack: cameBack, dialogOpen: self\.ownDialogOpen\) == \.wait \{[^}]*?UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
     'a restart sent back to waiting by a dialog leaves the carry for a later restart');
   const failed = SWIFT.slice(SWIFT.indexOf('logLine("relaunch FAILED:'), SWIFT.indexOf('/* #4347: nobody asked for a silent restart'));
   assert.match(failed, /UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
@@ -165,6 +168,6 @@ test('#9901: the app keeps the carry only for this restart, and drops it wheneve
     'the retry rule moved, so the logged step may no longer match it');
   // A restart called off at the hand-over is logged, so the log's last word is not a restart that never came.
   assert.match(block, /went = true\s*\n\s*self\.noteRelaunch\(mine: mine, theirs: theirs, step: \.wait/, 'a page that says no is not logged');
-  assert.match(go, /if self\.ownDialogOpen \|\| cameBack \{\s*\/\/[^\n]*\n\s*self\.noteRelaunch\(mine: mine, theirs: theirs, step: \.wait/,
+  assert.match(go, /if Self\.afterHandOver\(nil, cameBack: cameBack, dialogOpen: self\.ownDialogOpen\) == \.wait \{\s*\/\/[^\n]*\n\s*self\.noteRelaunch\(mine: mine, theirs: theirs, step: \.wait/,
     'a restart called off by a dialog or a returning person is not logged');
 });
