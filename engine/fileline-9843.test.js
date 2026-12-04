@@ -99,51 +99,109 @@ const folder = path.join(SB, 'projects', 'club');
 fs.mkdirSync(folder, { recursive: true });
 const roots = [{ id: 'club', folder }];
 const T0 = Date.parse('2026-12-03T12:00:00Z');
+const MIN = 60000;
 const row = (name) => ({ name, modified: new Date(T0).toISOString() });
-// When each file on disk was born, as the caller reads it (review 1: `made` is held to it). The agents' files just
-// after their first record; the person's file a day before.
-const born = { 'plan.md': T0 + 300, 'notes/research.md': T0 + 1300, 'brief-from-person.md': T0 - 86400000, 'old.md': T0 + 300 };
-const B = { birthOf: (n) => (Object.prototype.hasOwnProperty.call(born, n) ? born[n] : null) };
+/* The folder as the record sees it, under a clock the test holds: DISK[name] is the birth time (ms) of the file there
+   now; no entry is no file. noteWrite looks just before a write (statOf); owned looks when the list is read (birthOf). */
+const DISK = {};
+const statOf = (abs) => { const n = path.relative(folder, abs).split(path.sep).join('/'); return Object.prototype.hasOwnProperty.call(DISK, n) ? { exists: true, birth: DISK[n] } : { exists: false, birth: null }; };
+const B = { birthOf: (n) => (Object.prototype.hasOwnProperty.call(DISK, n) ? DISK[n] : null) };
+const about = (name, who, at) => assert.equal(fw.noteWrite(path.join(folder, name), who, { now: at, projects: roots, statOf }), true, name);
+const creates = (name, who, at) => { about(name, who, at); DISK[name] = at + 300; };          // the write makes the file
+const renames = (name, who, at) => { about(name, who, at); DISK[name] = at + 300; };          // an edit saved by rename: born again
+const inPlace = (name, who, at) => { about(name, who, at); };                                 // an edit that keeps the file
+const list = (...names) => fw.owned('club', names.map(row), undefined, B).map((r) => [r.name, r.by, r.made]);
 
 test('kosmos#9843: a file that did not exist at its first write is MADE by that agent; one already there is only changed', () => {
-  // ada is about to write a file that is not there yet; basil one of his own; the person's file is edited by ada.
-  assert.equal(fw.noteWrite(path.join(folder, 'plan.md'), 'ada', { now: T0, projects: roots }), true);
-  fs.writeFileSync(path.join(folder, 'plan.md'), '# Plan\n');
-  assert.equal(fw.noteWrite(path.join(folder, 'notes', 'research.md'), 'basil', { now: T0 + 1000, projects: roots }), true);
-  fs.writeFileSync(path.join(folder, 'brief-from-person.md'), '# Mine\n');
-  assert.equal(fw.noteWrite(path.join(folder, 'brief-from-person.md'), 'ada', { now: T0 + 2000, projects: roots }), true);
-  fs.writeFileSync(path.join(folder, 'untouched.md'), '# Nobody\n');
-
-  const got = fw.owned('club', [row('plan.md'), row('notes/research.md'), row('brief-from-person.md'), row('untouched.md')], undefined, B);
-  assert.deepEqual(got.map((r) => [r.name, r.by, r.made]), [
+  creates('plan.md', 'ada', T0);
+  creates('notes/research.md', 'basil', T0 + 1000);
+  DISK['brief-from-person.md'] = T0 - 86400000;   // the person's, a day old
+  inPlace('brief-from-person.md', 'ada', T0 + 2000);
+  DISK['untouched.md'] = T0 - 86400000;
+  assert.deepEqual(list('plan.md', 'notes/research.md', 'brief-from-person.md', 'untouched.md'), [
     ['plan.md', 'ada', true],
     ['notes/research.md', 'basil', true],
-    ['brief-from-person.md', 'ada', false],
+    ['brief-from-person.md', 'ada', false],   // CONTROL (the card's): the person's file is never "made" by an agent
   ]);
-  // CONTROL (the card's): the file the person put there is never "made" by an agent, and one nobody touched names nobody.
-  assert.equal(got.find((r) => r.name === 'brief-from-person.md').made, false);
-  assert.equal(got.some((r) => r.name === 'untouched.md'), false);
 });
 
-test('kosmos#9843: "made" stays with the file when the same or another agent writes it again, and is never gained later', () => {
-  assert.equal(fw.noteWrite(path.join(folder, 'plan.md'), 'basil', { now: T0 + 60000, projects: roots }), true);
-  assert.equal(fw.noteWrite(path.join(folder, 'plan.md'), 'ada', { now: T0 + 120000, projects: roots }), true);
-  assert.equal(fw.noteWrite(path.join(folder, 'brief-from-person.md'), 'basil', { now: T0 + 180000, projects: roots }), true);
-  const got = fw.owned('club', [row('plan.md'), row('brief-from-person.md')], undefined, B);
-  assert.deepEqual(got.map((r) => [r.name, r.by, r.made]), [['plan.md', 'ada', true], ['brief-from-person.md', 'ada', false]]);
+test('kosmos#9843 review 2: "made" survives the agent\'s own later edits, saved by rename or in place, minutes or days on', () => {
+  renames('plan.md', 'ada', T0 + 10 * MIN);        // Claude's Edit: a new file under the name, born now
+  assert.deepEqual(list('plan.md'), [['plan.md', 'ada', true]], 'an edit saved by rename lost "made by"');
+  inPlace('plan.md', 'basil', T0 + 3 * 24 * 60 * MIN);   // another agent, in place, three days on
+  assert.deepEqual(list('plan.md'), [['plan.md', 'ada', true]], 'a later in-place edit lost it');
+  renames('plan.md', 'basil', T0 + 4 * 24 * 60 * MIN);
+  inPlace('plan.md', 'ada', T0 + 5 * 24 * 60 * MIN);
+  assert.deepEqual(list('plan.md'), [['plan.md', 'ada', true]]);
+  // "made" is never gained: the person's file stays changed, whoever edits it and however it is saved.
+  renames('brief-from-person.md', 'basil', T0 + 20 * MIN);
+  inPlace('brief-from-person.md', 'ada', T0 + 40 * MIN);
+  assert.deepEqual(list('brief-from-person.md'), [['brief-from-person.md', 'ada', false]]);
 });
 
-test('kosmos#9843: a record from before this change has an owner and no "made", and reads as changed', () => {
+test('kosmos#9843 review 1 and 2: a file that does not follow from the recorded writes is not listed as an agent\'s', () => {
+  // A write that never landed: ada is recorded about to write ghost.md, nothing appears, and a day later the person puts a file there.
+  about('ghost.md', 'ada', T0);
+  DISK['ghost.md'] = T0 + 24 * 60 * MIN;
+  assert.deepEqual(list('ghost.md'), [], 'the person\'s file is listed as made by the agent whose write never landed');
+  // CONTROL: had the write landed, it is listed and made.
+  about('landed.md', 'ada', T0); DISK['landed.md'] = T0 + 300;
+  assert.deepEqual(list('landed.md'), [['landed.md', 'ada', true]]);
+  // The person deletes an agent's file and puts their own at its name.
+  DISK['landed.md'] = T0 + 24 * 60 * MIN;
+  assert.deepEqual(list('landed.md'), [], 'a replaced file still reads as the agent\'s');
+  // An agent then edits the person's file: it is listed again, under the agent first seen on the file AS IT NOW IS, and not as made.
+  inPlace('landed.md', 'basil', T0 + 25 * 60 * MIN);
+  assert.deepEqual(list('landed.md'), [['landed.md', 'basil', false]], 'the old maker is named for a file it never touched');
+  // The file is gone and an agent writes the name anew: that agent makes it.
+  delete DISK['landed.md'];
+  creates('landed.md', 'basil', T0 + 26 * 60 * MIN);
+  assert.deepEqual(list('landed.md'), [['landed.md', 'basil', true]]);
+  // kosmos#7989's owner (and its notices) is not moved by any of this.
+  assert.equal(JSON.parse(fs.readFileSync(fw.fileFor('club'), 'utf8'))['landed.md'].first, 'ada');
+});
+
+test('kosmos#9843: a birth time nobody can say lists the file and never calls it made', () => {
+  for (const opts of [undefined, null, {}, { birthOf: () => null }, { birthOf: () => NaN }, { birthOf: () => 0 }, { birthOf: () => { throw new Error('boom'); } }]) {
+    assert.deepEqual(fw.owned('club', [row('plan.md')], undefined, opts).map((r) => [r.name, r.made]), [['plan.md', false]], JSON.stringify(opts));
+  }
+  // A computer that cannot say at the write either: the record carries what it had, and the list still never says made.
+  const blind = () => ({ exists: true, birth: null });
+  assert.equal(fw.noteWrite(path.join(folder, 'plan.md'), 'ada', { now: T0 + 6 * 24 * 60 * MIN, projects: roots, statOf: blind }), true);
+  assert.deepEqual(fw.owned('club', [row('plan.md')], undefined, { birthOf: () => null }).map((r) => [r.by, r.made]), [['ada', false]]);
+});
+
+test('kosmos#9843: a record from before this change has an owner and no "made", and reads as changed whatever the file\'s birth', () => {
   const file = fw.fileFor('club');
   const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
   rec['old.md'] = { agent: 'ada', at: new Date(T0).toISOString(), first: 'ada' };
   rec['ownerless.md'] = { agent: 'ada', at: new Date(T0).toISOString() };
   rec['odd.md'] = { agent: 'ada', at: new Date(T0).toISOString(), first: 'Not A Session Name!' };
   fs.writeFileSync(file, JSON.stringify(rec));
-  const got = fw.owned('club', [row('old.md'), row('ownerless.md'), row('odd.md'), { name: 7 }, null]);
+  DISK['old.md'] = T0 - 30 * 24 * 60 * MIN;
+  const got = fw.owned('club', [row('old.md'), row('ownerless.md'), row('odd.md'), { name: 7 }, null], undefined, B);
   assert.deepEqual(got.map((r) => [r.name, r.made]), [['old.md', false]]);
   assert.deepEqual(fw.owned('club', null), []);
   assert.deepEqual(fw.owned('no-such-project', [row('plan.md')]), []);
+});
+
+test('kosmos#9843 review 2: the real file system: a file made, then saved by rename, is still made by its agent', () => {
+  const real = path.join(SB, 'projects', 'real'); fs.mkdirSync(real, { recursive: true });
+  const rr = [{ id: 'real', folder: real }];
+  const f = path.join(real, 'doc.md');
+  const birthOf = (n) => { const st = fs.lstatSync(path.join(real, n)); return st.birthtimeMs > 0 ? st.birthtimeMs : null; };
+  assert.equal(fw.noteWrite(f, 'ada', { now: Date.now() - 6000, projects: rr }), true);   // six seconds ago: past the same-agent quiet time
+  fs.writeFileSync(f, '# Doc\n');
+  const before = fs.lstatSync(f);
+  // An edit as Claude's Edit tool saves it: told first, then a new file renamed over the old one.
+  assert.equal(fw.noteWrite(f, 'ada', { projects: rr }), true);
+  fs.writeFileSync(f + '.tmp', '# Doc, edited\n'); fs.renameSync(f + '.tmp', f);
+  assert.notEqual(fs.lstatSync(f).ino, before.ino, 'fixture: the save was by rename');
+  assert.deepEqual(fw.owned('real', [{ name: 'doc.md' }], undefined, { birthOf }).map((r) => [r.by, r.made]), [['ada', true]]);
+  // CONTROL: a person's own file there, with no record of its own, edited by an agent: changed, never made.
+  const mine = path.join(real, 'mine.md'); fs.writeFileSync(mine, '# Mine\n');
+  assert.equal(fw.noteWrite(mine, 'ada', { projects: rr }), true);
+  assert.deepEqual(fw.owned('real', [{ name: 'mine.md' }], undefined, { birthOf }).map((r) => [r.by, r.made]), [['ada', false]]);
 });
 
 test('kosmos#9843: the name shown is the one nameOf gives, and a nameOf that throws falls back to the session name', () => {
@@ -152,28 +210,6 @@ test('kosmos#9843: the name shown is the one nameOf gives, and a nameOf that thr
 });
 
 /* ---- review 1 ---- */
-test('kosmos#9843 review 1: "made" is held to the file on disk: a write that never landed, or a file replaced, is not an agent\'s', () => {
-  // State 1: ada is recorded about to write ghost.md; the write never lands; a day later the person puts a file there.
-  assert.equal(fw.noteWrite(path.join(folder, 'ghost.md'), 'ada', { now: T0, projects: roots }), true);
-  const later = { birthOf: () => T0 + 86400000 };
-  assert.deepEqual(fw.owned('club', [row('ghost.md')], undefined, later), [], 'a file born a day after the only recorded write is listed as an agent\'s');
-  // State 2: plan.md (made by ada, last written at T0 + 120000) is deleted and the person puts their own there.
-  assert.deepEqual(fw.owned('club', [row('plan.md')], undefined, later), [], 'a replaced file still reads as the agent\'s');
-  // CONTROL: the same records, with the file born at its first record, are listed and made.
-  assert.deepEqual(fw.owned('club', [row('ghost.md'), row('plan.md')], undefined, { birthOf: () => T0 + 300 }).map((r) => [r.name, r.made]), [['ghost.md', true], ['plan.md', true]]);
-  // Re-created by an agent's later write (born within the window of the LAST record, not the first): listed, not made.
-  assert.deepEqual(fw.owned('club', [row('plan.md')], undefined, { birthOf: () => T0 + 120000 + 500 }).map((r) => [r.name, r.made]), [['plan.md', false]]);
-  // Born before the first record (the file was there already, whatever the record says): not made.
-  assert.equal(fw.owned('club', [row('plan.md')], undefined, { birthOf: () => T0 - 60000 })[0].made, false);
-});
-
-test('kosmos#9843 review 1: a birth time nobody can say lists the file and never calls it made', () => {
-  for (const opts of [undefined, null, {}, { birthOf: () => null }, { birthOf: () => NaN }, { birthOf: () => 0 }, { birthOf: () => { throw new Error('boom'); } }]) {
-    const got = fw.owned('club', [row('plan.md')], undefined, opts);
-    assert.deepEqual(got.map((r) => [r.name, r.made]), [['plan.md', false]], JSON.stringify(opts));
-  }
-});
-
 test('kosmos#9843 review 1: no line takes long, whatever the file holds (the board reads on its one thread)', () => {
   const hostile = [
     '# a' + ' \t'.repeat(2045) + 'x',            // measured at 10 s before the fix

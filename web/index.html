@@ -8929,11 +8929,11 @@ html.has-speak .asp-speak { display: grid; }
 .pj-doc-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-doc-w { flex: 0 0 auto; font: var(--text-caption) var(--font-ui); color: var(--k-ink-2); }
 /* kosmos#9843: the file's own first words, quieter than its name. A row with a line lays its name and the line side by
-   side: the line gives way long before the name does, and each shortens inside the row (an inline line ran 2px past a
-   phone's edge in the shots). */
+   side: the name keeps its whole width (up to the row's) and only the line gives way, so a name is never cut to make
+   room for a line (an inline line ran 2px past a phone's edge in the shots; a shared shrink cut "BRIEF.md"). */
 .pj-doc-n.pj-doc-hasl { display: flex; align-items: baseline; gap: 6px; }
-.pj-doc-t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pj-doc-l { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-caption) var(--font-ui); color: var(--k-ink-2); }
+.pj-doc-t { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-doc-l { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-caption) var(--font-ui); color: var(--k-ink-2); }
 .pj-doc-w.att-bad { flex: 0 1 auto; white-space: normal; color: var(--warn-ink); }   /* kosmos#9016: long words, so they wrap and the name keeps room */
 .pj-doc-line { display: flex; align-items: center; gap: var(--space-2); }   /* kosmos#7952: a file row and its download button */
 .pj-doc-line .pj-doc { flex: 1; min-width: 0; }
@@ -80396,8 +80396,8 @@ let PJ_DOCS_FILES = [];
 let PJ_DOCS_TOTAL = 0;
 let PJ_DOCS_PAGE = 0;
 const PJ_DOCS_PER = 50;
-/* One Files row's small line: size, date, (kosmos#9843) the agent that made it, or was first seen changing a file that
-   was already there, and (#5812) the agent that changed it last when the board recorded one. "changed by" is left out
+/* One Files row's small line: size, date, (kosmos#9843) the agent that made it, or was first seen changing a file
+   Kosmos did not see being made (one already there, or one it cannot tie to the write that made it), and (#5812) the agent that changed it last when the board recorded one. "changed by" is left out
    when it would only repeat the maker's name. */
 function pjDocMeta(f) {
   // Inside this function, not beside it: page tests lift pjDocMeta on its own.

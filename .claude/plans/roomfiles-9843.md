@@ -24,10 +24,13 @@ wrote the list of documents by hand: `kosmos find` finds a file by name, not by 
    counted), which `kosmos project show` prints on Mac and Windows through the one renderer. The project page's
    Documents view shows the line beside each file's name and "made by" in its small line (the rows of
    `GET /api/project/<id>/documents` carry `by`, `made`, `line`).
-4. **Who can read it.** The person; and an agent on this computer only for a project it is on (see review round 1:
-   my first version gave it to any agent, and said otherwise). The documents route stays the person's. Nothing of it
-   is sent by the board to another person's Kosmos in a shared room: tested with a control and a failing arm, as
-   kosmos#9837 was. A post does leave, so `project show` tells the agent when the room is shared.
+4. **Who can read it.** The person, and every agent on this computer. I twice wrote something narrower and was
+   wrong both times (see the review rounds): an agent's `kosmos` command sends the board's own token by default, so
+   the overview answers it as it answers the person, for every project. That is the same reach `kosmos find` already
+   has over every project's file names. Only an agent held to its own token is narrowed, to the projects it is on, by
+   the same rule as `find`. The documents route stays the person's. Nothing of the list is sent by the board to
+   another Kosmos through a shared room: tested with a control and a failing arm, as kosmos#9837 was. A post does
+   leave, so `project show` says so under the list when the project's room is shared.
 
 ## Rejected
 
@@ -60,9 +63,28 @@ wrote the list of documents by hand: `kosmos find` finds a file by name, not by 
   the listing walked (the same-file rule the previews use), opened without waiting on a FIFO; rows of a kind with no
   line do not use up the reads; a folder too big to list whole says "at least"; no lone half of a character.
 
-A cost of the birth-time rule, accepted: an editor that saves by writing a new file and renaming it gives the file a
-new birth time, so a file an agent made and the person later saved that way drops off the list (rather than keeping
-a "made by" Kosmos can no longer stand behind). Not seen: a file replaced within two minutes of an agent's write.
+## Review round 2: three majors, all taken
+
+- **The birth-time rule of round 1 was wrong about the agents' own tool.** Claude's Edit saves by writing a new file
+  and renaming it (the reviewer measured it), so an agent's file is born again at each of its edits and lost "made
+  by" two minutes into its life. The record now keeps the file's birth time as each recorded write found it, and a
+  file follows from the record when it was born at the last recorded write or is still the file that write found.
+  "Made" stays through every recorded edit, by rename or in place. A file that does not follow (a write that never
+  landed; the person's own file put at the name) is not listed as an agent's; when an agent next writes it, it is
+  listed under that agent as "first changed by". kosmos#7989's owner and notices are not touched.
+- **The shared-room sentence was aimed at the wrong projects.** It used the page's "shared room" test, which leaves
+  out the owner who invited another person. Posts go out for any shared-project link, so the sentence now follows
+  that, and says "shared beyond this computer" (true for a person's own second computer too).
+- **My claim about who can read it was wrong again.** Corrected in "The call" above and in the code's comment. The
+  code is as the rest of the platform is; the words were not.
+- Minors taken: a double quote in a file's name or an agent's name no longer reaches the line (the quoted words are
+  the file's line and nothing else); more quote look-alikes; every stored record of the project must list the agent.
+
+Costs of holding the record to the file, accepted: a file the person (or a tool nothing records, such as a checkout)
+has since saved by rename drops off the list until an agent writes it again, and so does a file whose write landed
+more than two minutes after its record (a permission prompt answered late). Not seen: a file replaced within two
+minutes of an agent's write to that name. Where a computer reports no birth time, files are listed and none is called
+made. Mac and Windows report one.
 
 ## Weakest premise
 

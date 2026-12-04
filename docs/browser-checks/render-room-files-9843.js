@@ -121,6 +121,7 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
         ground,
         right: Math.round(Math.max(b.getBoundingClientRect().right, l ? l.getBoundingClientRect().right : 0, n.getBoundingClientRect().right)),
         name: n.textContent,
+        nameCut: n.scrollWidth > n.clientWidth + 1,
         lineWide: l ? Math.round(l.getBoundingClientRect().width) : 0,
       };
     }
@@ -156,6 +157,7 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
           chk(Object.entries(r).every(([k, x]) => x.name === k), `${E} every row still shows its file's name`, JSON.stringify(Object.entries(r).map(([k, x]) => [k, x.name])));
           const p = r['pricing-plan.md'] || {};
           chk(p.lineWide > 20, `${E} the line has room on its row`, String(p.lineWide));
+          chk(p.nameCut === false && r['vendor-research.txt'].nameCut === false, `${E} a name is never cut to make room for its line`, JSON.stringify([p.nameCut, r['vendor-research.txt'].nameCut]));
           chk(p.lineSize !== null && p.lineSize < p.nameSize, `${E} the line is smaller than the name`, JSON.stringify({ line: p.lineSize, name: p.nameSize }));
           const ratio = p.ink && p.ground ? contrast(p.ink, p.ground) : 0;
           chk(ratio >= 4.5, `${E} the line reads at 4.5 to 1 or better on its row`, JSON.stringify({ ink: p.ink, ground: p.ground, ratio: Math.round(ratio * 100) / 100 }));

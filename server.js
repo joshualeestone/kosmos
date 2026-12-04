@@ -25723,20 +25723,28 @@ const server = http.createServer(async (req, res) => {
       if (!found) { sendJson(res, 404, { error: 'there is no project by that name' }); return; }
       let view;
       // kosmos#9837: what the members reach (projectConnectionSources: disk only, each source on its own).
-      /* kosmos#9843 review 1: a file's name and first line are a person's work, so an agent held to its own token gets
-         them only for a project it is on, as GET /api/find narrows it (agentTokenOnlyCaller, tokenOnlyOnProject). The
-         rest of the overview is unchanged for it (#4581: membership is not a boundary for a project's shape). A caller
-         Kosmos cannot name is told nothing of the files. */
+      /* kosmos#9843 review 1 and 2: who gets the files' names and lines. The same rule as GET /api/find, by the same
+         two functions: a caller that may read this board's projects (the board token) gets them for every project, and
+         an agent held to its own token gets them only for a project it is on. Said plainly, since review 2 measured
+         it: an agent's CLI sends the board token by default (install/kosmos agent_board_token), so today this narrows
+         only an agent that is held to its own token (KOSMOS_AGENT_TOKEN_ONLY); every other agent on this computer
+         reads every project's list, as it can already search every project. A caller Kosmos cannot name gets none. */
       let files;
       try {
         const tokenOnly = agentTokenOnlyCaller(req);
-        let stored = null;
-        if (tokenOnly) { try { stored = projects.readAll().find((x) => x && x.id === found.id) || null; } catch { stored = null; } }
-        files = tokenOnly === null || (tokenOnly && stored && tokenOnlyOnProject(stored, tokenOnly)) ? projectAgentFiles(found) : { withheld: true };
+        let on = false;
+        if (tokenOnly) {
+          let stored = [];
+          try { stored = projects.readAll().filter((x) => x && x.id === found.id); } catch { stored = []; }
+          on = stored.length > 0 && stored.every((x) => tokenOnlyOnProject(x, tokenOnly));
+        }
+        files = tokenOnly === null || on ? projectAgentFiles(found) : { withheld: true };
       } catch { files = { withheld: true }; }
-      let sharedRoom = false;
-      try { sharedRoom = federation.sharedRoomOf(federation.linkFor(found.id)) === true; } catch { sharedRoom = false; }
-      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: projectConnectionSources(found, roster), files, sharedRoom }); } catch (err) {
+      /* Do posts in this project's room go to another Kosmos? federateOut sends for ANY link (review 2: the owner who
+         invited another person has a plain owner link, which sharedRoomOf does not count). */
+      let roomLeaves = false;
+      try { roomLeaves = !!fedseats.linkFor(found.id); } catch { roomLeaves = true; }   // a record that cannot be read: warned, the careful way
+      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: projectConnectionSources(found, roster), files, roomLeaves }); } catch (err) {
         sendJson(res, 500, { error: 'we could not put that project together: ' + String((err && err.message) || err) });
         return;
       }

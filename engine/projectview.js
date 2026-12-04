@@ -523,7 +523,7 @@ function overviewOf(p, roster, o) {
     records: recordsSummary(p.id),
     activity: activityOf(p, opts),   // kosmos#8996
     ...(opts.files !== undefined ? { agentFiles: agentFilesOf(opts.files) } : {}),   // kosmos#9843
-    ...(opts.sharedRoom === true ? { sharedRoom: true } : {}),   // kosmos#9843: its room is shared with another Kosmos
+    ...(opts.roomLeaves === true ? { roomLeaves: true } : {}),   // kosmos#9843: posts in its room go to another Kosmos
   };
 }
 
@@ -938,7 +938,8 @@ function renderShow(payload) {
   if (Object.prototype.hasOwnProperty.call(p, 'agentFiles')) {
     const af = p.agentFiles;
     // Every double quote in the file's words becomes a single one, straight ones too: nothing ends the quoting early.
-    const say = (t) => '"' + one(t).replace(/["\u201C\u201D\u201E\u201F\u00AB\u00BB\uFF02]/g, "'") + '"';
+    const dq = (t) => String(t).replace(/["\u201C-\u201F\u00AB\u00BB\u02BA\u2033\u2036\u301D-\u301F\uFF02]/g, "'");
+    const say = (t) => '"' + dq(one(t)) + '"';
     if (!af || !Array.isArray(af.rows)) out.push('Files its agents wrote: Kosmos could not read the folder just now');
     else if (af.withheld === true) out.push('Files its agents wrote: listed for the agents on this project (you are not on it)');
     else if (!af.rows.length) out.push('Files its agents wrote: none seen yet (Kosmos sees a file when an agent writes it with its edit tool; one made by a shell command is not seen)');
@@ -947,13 +948,14 @@ function renderShow(payload) {
       out.push('Files its agents wrote or changed (' + (af.partial === true ? 'at least ' : '') + (af.rows.length + more) + ', newest first; the words in quotes are each file' + "'" + 's own first heading or line, not Kosmos' + "'" + 's):');
       for (const r of af.rows) {
         if (!r || typeof r.name !== 'string') continue;
-        out.push('  ' + pathText(r.name) + ', ' + (r.made === true ? 'made by ' : 'first changed by ') + one(r.by)
+        // A name is not in quotes, so it carries no double quote of its own: the quoted words on a line are the file's line.
+        out.push('  ' + dq(pathText(r.name)) + ', ' + (r.made === true ? 'made by ' : 'first changed by ') + dq(one(r.by))
           + (typeof r.line === 'string' && one(r.line) ? ': ' + say(r.line) : ''));
       }
       if (more) out.push('  and ' + (af.partial === true ? 'at least ' : '') + more + ' more. Find one by name: kosmos find <words>');
       /* Review 1: the board sends none of this to another person's Kosmos, but a post does leave, so the agent is told
          the room is shared before it types these into one. */
-      if (p.sharedRoom === true) out.push('  This project' + "'" + 's room is shared with another person' + "'" + 's Kosmos, and a post there leaves this computer: do not post these names or lines there unless your person asks you to.');
+      if (p.roomLeaves === true) out.push('  This project' + "'" + 's room is shared beyond this computer, and a post there leaves it: do not post these names or lines there unless your person asks you to.');
     }
   }
   const members = Array.isArray(p.members) ? p.members : [];

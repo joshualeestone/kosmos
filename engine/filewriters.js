@@ -102,9 +102,25 @@ function rootsOf(projects) {
   return roots;
 }
 
+/* kosmos#9843 review 2: whether a file is there, and when it was born (ms; null when this computer cannot say). */
+function statOfFile(abs) {
+  try {
+    const st = fs.lstatSync(abs);
+    return { exists: true, birth: Number.isFinite(st.birthtimeMs) && st.birthtimeMs > 0 ? st.birthtimeMs : null };
+  } catch (e) { return e && e.code === 'ENOENT' ? { exists: false, birth: null } : { exists: true, birth: null }; }
+}
+/* Does a file born at `birth` follow from the writes record `e` holds? Born at the last recorded write (the write made
+   it, or saved it by rename), or still the very file that write found. */
+function follows(e, birth) {
+  if (!e || !Number.isFinite(birth)) return false;
+  if (typeof e.birth === 'number' && e.birth === birth) return true;
+  const at = Date.parse(e.at);
+  return Number.isFinite(at) && birth - at <= WRITE_WINDOW_MS && at - birth <= SLACK_MS;
+}
+
 /* Record that `who` is about to write `file`. `who` may be a function, called only for a file inside a project (the
    agent lookup is not paid for any other edit). Returns true when recorded. */
-function noteWrite(file, who, { now = Date.now(), projects } = {}) {
+function noteWrite(file, who, { now = Date.now(), projects, statOf } = {}) {
   try {
     if (typeof file !== 'string' || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) return false;
     /* kosmos#8464 review 3: resolved ONCE, and that one result both placed inside the project and passed to the notice; a
@@ -126,17 +142,31 @@ function noteWrite(file, who, { now = Date.now(), projects } = {}) {
     const first = prev ? (typeof prev.first === 'string' && prev.first ? prev.first : null) : who;
     const entry = { agent: who, at: new Date(now).toISOString() };
     if (first) entry.first = first;
-    /* kosmos#9843: whether the owner MADE the file. This runs just before the edit, so a file that is not there yet at
-       its first record is one that agent is about to make; a file already there (one the person put in the folder) is
-       only being changed. Set once with the owner and carried by every later write; a record from before this change
-       has none, and reads as "first changed by". */
-    if (!prev) { let there = true; try { fs.lstatSync(abs); } catch (e) { there = !(e && e.code === 'ENOENT'); } if (!there) entry.made = true; }
-    else if (prev.made === true && first) entry.made = true;
-    /* Review 1: `made` is stamped BEFORE the write, so on its own it is a claim nobody checked (a write that never
-       landed; a file deleted and another put at its name). `firstAt` keeps when the owner was first seen, and `owned`
-       holds `made` to the file's own birth time. */
-    if (!prev) entry.firstAt = entry.at;
-    else if (typeof prev.firstAt === 'string' && first) entry.firstAt = prev.firstAt;
+    /* kosmos#9843: the list of files a project's agents made (`owned`). This runs just before the edit, so a file that
+       is not there yet is one this agent is about to MAKE; a file already there is only being changed.
+
+       Review 2: the record is a claim made before the write, and the file can change with no record (a write that never
+       landed; the person deleting it and putting their own there). It is held to the file by its birth time, which
+       this keeps as it stood at the last recorded write (`birth`). Birth time alone is not "when it was made": Claude's
+       own Edit saves by writing a new file and renaming it, so an agent's file is born again at each of its edits
+       (measured). So the file on disk follows from the recorded writes when it was born at the last recorded write, or
+       is still the file that write found (`follows`). When it does not, or is gone, the file this agent is about to
+       write is not the recorded one: `made` starts again (true only if nothing is there) and `since` names this agent
+       as the first seen on the file as it now is. `first` (kosmos#7989's owner, and its notices) is not touched. */
+    const seen = (typeof statOf === 'function' ? statOf : statOfFile)(abs);
+    if (!prev) { if (!seen.exists) entry.made = true; }
+    else if (seen.exists && seen.birth === null) {   // this computer cannot say: carried, and `owned` never calls it made
+      if (prev.made === true) entry.made = true;
+      if (typeof prev.since === 'string') entry.since = prev.since;
+    } else if (seen.exists && follows(prev, seen.birth)) {
+      if (prev.made === true) entry.made = true;
+      if (typeof prev.since === 'string') entry.since = prev.since;
+    } else if (prev.made === true || typeof prev.birth === 'number' || typeof prev.since === 'string') {
+      // A record this change wrote, and the file is not the one it describes.
+      if (!seen.exists) entry.made = true;
+      entry.since = who;
+    }
+    if (seen.exists && seen.birth !== null) entry.birth = seen.birth;
     /* kosmos#7989: another agent about to change an owned file is said in the project's room, at most once per writer and
        owner per NOTICE_EVERY_MS (NOTICES_KEY keeps when each pair was last said, stamped before the note is written, so a
        note that fails silences that pair for the hour, the quiet direction), and at most NOTICE_ROOM_MAX pairs per project
@@ -265,13 +295,17 @@ function annotate(projectId, files, nameOf = (s) => s) {
    not exist at that first write. A file with no record, or a record with no owner, is left out: nobody is named for a
    file the person put there and no agent has touched. The input order is kept. Never throws.
 
-   Review 1: the record is written before the write, so it is held to the file as it is now. `birthOf(name)` gives the
-   file's birth time in ms (or null when the platform or the read cannot say):
-     - born more than WRITE_WINDOW_MS after any agent was last seen about to write it: the file on disk is not one an
-       agent wrote (the recorded write never landed, or the file was replaced since), and it is left out;
-     - `made` only when it was born within the window of the owner's first record;
-     - birth time unknown: listed, never as made.
-   Not seen: a file replaced within WRITE_WINDOW_MS of an agent's write to that name. */
+   Review 1 and 2: the record is written before the write, so it is held to the file as it is now (see noteWrite).
+   `birthOf(name)` gives the file's birth time in ms, or null when this computer or the read cannot say:
+     - the file does not follow from the recorded writes (`follows`): it is not one Kosmos can tie to an agent (the
+       recorded write never landed, or something unrecorded replaced the file since), and it is left out;
+     - `made` only for a file that follows and was not there when its first agent was about to write it;
+     - birth time unknown: listed, never as made;
+     - a record from before this change (no `made`, no `birth`) cannot be held to anything: listed, never as made.
+   `by` is the first agent seen on the file as it now is (`since`), or else its owner (`first`).
+   Not seen: a file replaced within WRITE_WINDOW_MS of an agent's write to that name. Left out though an agent wrote
+   it: a file whose write landed more than WRITE_WINDOW_MS after its record, and one the person (or a tool nothing
+   records) has since saved by rename, until an agent writes it again. */
 function owned(projectId, files, nameOf = (s) => s, opts = null) {
   const rec = readRecord(projectId);
   const birthOf = opts && typeof opts.birthOf === 'function' ? opts.birthOf : null;
@@ -280,15 +314,15 @@ function owned(projectId, files, nameOf = (s) => s, opts = null) {
     if (!f || typeof f.name !== 'string' || f.name === NOTICES_KEY) continue;
     const e = rec[f.name];
     if (!e || typeof e !== 'object' || typeof e.first !== 'string' || !SESSION_NAME_RE.test(e.first)) continue;
+    const who = typeof e.since === 'string' && SESSION_NAME_RE.test(e.since) ? e.since : e.first;
     let birth = null;
     if (birthOf) { try { const b = birthOf(f.name); birth = Number.isFinite(b) && b > 0 ? b : null; } catch { birth = null; } }
-    const lastAt = Date.parse(e.at);
-    const firstAt = Date.parse(e.firstAt);
-    if (birth !== null && Number.isFinite(lastAt) && birth - lastAt > WRITE_WINDOW_MS) continue;
-    const made = e.made === true && birth !== null && Number.isFinite(firstAt) && birth - firstAt <= WRITE_WINDOW_MS && firstAt - birth <= SLACK_MS;
-    let shown = e.first;
-    try { shown = nameOf(e.first) || e.first; } catch { shown = e.first; }
-    out.push({ name: f.name, modified: f.modified, by: String(shown), made });
+    const legacy = e.made !== true && typeof e.birth !== 'number' && typeof e.since !== 'string';
+    const ok = birth !== null && follows(e, birth);
+    if (birth !== null && !ok && !legacy) continue;
+    let shown = who;
+    try { shown = nameOf(who) || who; } catch { shown = who; }
+    out.push({ name: f.name, modified: f.modified, by: String(shown), made: e.made === true && ok });
   }
   return out;
 }
