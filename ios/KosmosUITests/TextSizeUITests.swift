@@ -69,7 +69,6 @@ final class TextSizeUITests: XCTestCase {
         let preview = element(app, "settings-text-size-preview")
         XCTAssertTrue(preview.exists, "no preview")
         let before = preview.frame.height
-        let top = row.frame.minY
 
         press(row, up: true, in: app)
         if !waitValue(row, "112.5%") {
@@ -81,13 +80,59 @@ final class TextSizeUITests: XCTestCase {
         let after = preview.frame.height
         print("TEXTSIZE preview-height default=\(before) up-one=\(after)")
         XCTAssertGreaterThan(after, before, "the preview's bubble did not grow with a step up")
-        XCTAssertTrue(heldAt(row, top), "the row moved on screen with a step up: \(top) before, \(row.exists ? "\(row.frame.minY)" : "gone") after")
-        print("TEXTSIZE row-top before=\(top) after-up=\(row.frame.minY)")
+        // The first step may move the row once, to the nearest of top, middle and bottom (testTheRowSettles... below).
+        Thread.sleep(forTimeInterval: 0.5)
+        let top = row.frame.minY
 
         press(row, up: false, in: app); press(row, up: false, in: app)
         XCTAssertTrue(waitValue(row, "87.5%"), "two taps on minus did not read 87.5%")
         XCTAssertTrue(heldAt(row, top), "the row moved on screen with steps down: \(top) before, \(row.exists ? "\(row.frame.minY)" : "gone") after")
         XCTAssertLessThan(preview.frame.height, before, "the preview's bubble did not shrink below the default")
+    }
+
+    // Mona Lisa and Splinter 12-04 (option (ii) on the card): the first step puts the row at the nearest of the top, middle
+    // and bottom of the list, and the next steps do not move it again, at each of the three; at the top the whole row is
+    // below the top bar, at the bottom above the tab bar. The row is dragged to each start place, slowly, so it stops there.
+    func testTheRowSettlesAtTheNearestPlaceAndThenHolds() {
+        let app = launch(scroll: "text-size")
+        defer { app.terminate() }
+        let row = element(app, "settings-text-size-row")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "no Text size row in Settings")
+        resetIfNeeded(app)
+        XCTAssertTrue(waitValue(row, "100% (default)"), "the row's value at the default")
+        let win = app.windows.firstMatch.frame
+        for (name, f) in [("top", CGFloat(0.2)), ("middle", CGFloat(0.5)), ("bottom", CGFloat(0.78))] {
+            for _ in 0..<5 {
+                let dy = win.minY + win.height * f - row.frame.midY
+                if abs(dy) < 20 { break }
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.4)
+            }
+            let from = row.frame.minY
+            press(row, up: true, in: app)
+            XCTAssertTrue(waitValue(row, "112.5%"), "\(name): a tap on plus did not read 112.5%")
+            Thread.sleep(forTimeInterval: 0.6)
+            let settled = row.frame.minY
+            print("TEXTSIZE settle \(name) start=\(from) first-step=\(settled)")
+            if name == "top", app.navigationBars.firstMatch.exists {
+                let bar = app.navigationBars.firstMatch.frame.maxY
+                XCTAssertGreaterThanOrEqual(row.frame.minY, bar - 1, "top: the row is under the top bar (row top \(row.frame.minY), bar bottom \(bar))")
+            }
+            if name == "bottom" {
+                let tabs = app.tabBars.firstMatch
+                let limit = tabs.exists && tabs.frame.height > 0 ? tabs.frame.minY : win.maxY
+                XCTAssertLessThanOrEqual(row.frame.maxY, limit + 1, "bottom: the row is under the tab bar or off screen (row bottom \(row.frame.maxY), limit \(limit))")
+            }
+            press(row, up: false, in: app)
+            XCTAssertTrue(waitValue(row, "100% (default)"), "\(name): a tap on minus did not read 100%")
+            XCTAssertTrue(heldAt(row, settled), "\(name): the second step moved the row \(row.exists ? "\(row.frame.minY - settled)" : "off screen") points")
+            press(row, up: true, in: app)
+            XCTAssertTrue(waitValue(row, "112.5%"), "\(name): a third tap did not read 112.5%")
+            XCTAssertTrue(heldAt(row, settled), "\(name): the third step moved the row \(row.exists ? "\(row.frame.minY - settled)" : "off screen") points")
+            print("TEXTSIZE hold \(name) settled=\(settled) after-three=\(row.frame.minY)")
+            press(row, up: false, in: app)
+            XCTAssertTrue(waitValue(row, "100% (default)"), "\(name): back to the default")
+        }
     }
 
     // The sheet's sentence, measured at the default and after taps on plus, in two launches. The size is set in Settings
