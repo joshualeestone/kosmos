@@ -17,6 +17,8 @@ struct ChatView: View {
     // margins, and it changes only once a rotation has happened), for the header title's cap.
     @State private var contentWidth: CGFloat = UIScreen.main.bounds.width
     @TwoPanes private var twoPanes   // kosmos#9002
+    /// kosmos#8055 review 5: how many times this open chat has started the board again (Board.heldRetryWait).
+    @State private var heldRetries = 0
     private var bubbleWidth: CGFloat { twoPanes ? contentWidth : UIScreen.main.bounds.width }
     // kosmos#8246: the failed sends already seen here, so only a send that fails while the chat is open buzzes.
     @State private var failedSeen: Set<String> = []
@@ -302,6 +304,20 @@ struct ChatView: View {
         // Read here so the end of an arm window or an answered lock redraws the buttons (redraw(after:)).
         let _ = tick
         VStack(spacing: 0) {
+            // kosmos#8055 review 5: an open chat covers the screen with Try again, so in a state waiting can cure it
+            // starts the board again by itself (Board.heldRetryWait). The start moves the phase, which ends this task;
+            // if the state comes back, the next one waits longer.
+            let _ = heldRetries
+            Color.clear.frame(height: 0)
+                .task(id: client.phase.retriesUnderChat) {
+                    guard client.phase.retriesUnderChat else { return }
+                    try? await Task.sleep(nanoseconds: UInt64(Board.heldRetryWait(done: heldRetries) * 1_000_000_000))
+                    guard !Task.isCancelled, client.phase.retriesUnderChat, UIApplication.shared.applicationState == .active else { return }
+                    heldRetries += 1
+                    NSLog("[Chat] an open chat starts the board again (%d), it was: %@", heldRetries, client.phase.word)
+                    client.start()
+                }
+                .onChange(of: client.phase) { if case .live = $0 { heldRetries = 0 } }
             if thread != nil, let note = bannerText { banner(note) }
             if let diagReport { diagLine(diagReport) }   // kosmos#7420
             if searchMode { searchBar }
@@ -626,11 +642,8 @@ struct ChatView: View {
         guard lost else { return client.starNoteAgent == agent.session ? client.starNote : nil }
         // kosmos#7416: when the Mac was last heard from only while the Mac itself is not answering (a chat can stop
         // reading on its own); the chat's own "Last checked" stays unless it says the same minute (Shell.saysLastChecked).
-        // kosmos#8055 review 3: in a state where the computer is not the reason, say the state, not that it isn't answering.
-        switch client.phase {
-        case .live, .starting, .connecting, .unreachable: break
-        default: if let words = Board.chatNotUpdatingWords(state: client.phase.word, computerIsReason: false, twoPanes: twoPanes) { return words }
-        }
+        // kosmos#8055 review 5: in a state where the computer is not the reason, the state's own line.
+        if let held = client.phase.heldChatLine(twoPanes: twoPanes) { return held }
         var heard: Double? = nil
         if case .unreachable = client.phase { heard = client.failingMacLastHeard }   // not phase.isUnreachable: fileprivate to TodayView
         let time = Shell.saysLastChecked(lastRead, lastHeard: heard)

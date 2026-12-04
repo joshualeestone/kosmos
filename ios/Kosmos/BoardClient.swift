@@ -50,7 +50,41 @@ final class BoardClient: ObservableObject {
             }
         }
 
-        /// kosmos#8055: the phase in a few plain words, no computer's name, for the device log.
+        /// kosmos#8055 review 5: the computer or Kosmos+ turned this phone away. An open chat closes on these, as before.
+        var revoked: Bool {
+            switch self {
+            case .denied, .macRefused, .kosmosPlusRefused: return true
+            default: return false
+            }
+        }
+        /// Review 5: a state that ends the run and that waiting can cure; an open chat starts the board again in these
+        /// (Board.heldRetryWait). Not `.unreachable`: its run keeps trying by itself.
+        var retriesUnderChat: Bool {
+            switch self {
+            case .kosmosPlusDown, .noMac, .macHeld: return true
+            default: return false
+            }
+        }
+        /// Review 5: the line above an open chat that has stopped reading, in a state where the computer not answering is
+        /// not the reason: what is wrong in the person's words (not `word`, which is for the log and the diagnostic note),
+        /// and "Go back" only where going back shows the screen that fixes it (not in two panes, where it is beside the
+        /// chat). nil: the chat's own line stands.
+        func heldChatLine(twoPanes: Bool) -> String? {
+            let back = twoPanes ? "" : " Go back to "
+            switch self {
+            case .starting, .connecting, .unreachable, .live: return nil
+            case .kosmosPlusDown: return "Not updating. Kosmos+ isn't answering. Kosmos keeps trying."
+            case .noMac: return "Not updating. Kosmos can't find your computer. Kosmos keeps trying."
+            case .macHeld: return "Not updating. Your computer isn't taking sign-ins right now. Kosmos keeps trying."
+            case .waitingForAllow: return "Not updating. Your computer is asking you to allow this phone." + (twoPanes ? "" : back + "see how.")
+            case .signInAgain, .signInHere: return "Not updating. This computer needs you to sign in again." + (twoPanes ? "" : back + "do it.")
+            case .signedOut: return "Not updating. You are signed out."
+            case .denied, .macRefused: return "Not updating. Your computer did not let this phone in."
+            case .kosmosPlusRefused: return "Not updating. Kosmos+ did not let this phone in."
+            }
+        }
+
+        /// kosmos#8055: the phase in a few plain words, no computer's name, for the device log and the diagnostic note.
         var word: String {
             switch self {
             case .starting: return "starting"

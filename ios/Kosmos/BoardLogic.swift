@@ -27,7 +27,15 @@ enum Board {
     /// In two panes (an unfolded Duo) the list has a pane of its own, so swapping it closes nothing and there is no
     /// going back to it: there the page is kept through the brief phases only, as before, and the connection screen
     /// (with its Allow code or Try again) shows beside the chat. Agents, Today and Tasks all ask this.
-    static func keepsPageUnderOpen(open: Bool, passing: Bool, twoPanes: Bool) -> Bool { open && (passing || !twoPanes) }
+    /// Review 5: not when the computer or Kosmos+ has turned this phone away (`revoked`: not allowed, refused). That is a
+    /// real computer or account change, the one thing Josh's ruling says closes a chat, and it closed it before too.
+    static func keepsPageUnderOpen(open: Bool, passing: Bool, twoPanes: Bool, revoked: Bool) -> Bool {
+        open && (passing || (!twoPanes && !revoked))
+    }
+    /// Review 5: a chat held open in a state that ends the board's run and that waiting can cure (Kosmos+ not answering,
+    /// no computer found, the computer not taking sign-ins) starts the board again by itself, since Try again is on the
+    /// screen the chat covers: after 15 s, then 30, 60, and every 120 s.
+    static func heldRetryWait(done: Int) -> Double { min(120, 15 * pow(2, Double(max(0, min(done, 10))))) }
 
     /// kosmos#8055 review 1: what to do when the board says signed out. The sign-in screen replaces the whole app (tabs
     /// and any open chat), so it comes up at once only when that is certain: Kosmos+ refused the session, or the person
@@ -50,9 +58,9 @@ enum Board {
 
     /// What the Agents tab draws: nil is the connection screen, otherwise the list, true when marked not updating.
     /// With a chat open and its page kept (keepsPageUnderOpen) it is a list, marked not updating unless live and fresh.
-    static func agentsPage(chatOpen: Bool, hasAgents: Bool, keepsList: Bool, passing: Bool, twoPanes: Bool, live: Bool, stale: Bool) -> Bool? {
+    static func agentsPage(chatOpen: Bool, hasAgents: Bool, keepsList: Bool, passing: Bool, twoPanes: Bool, revoked: Bool, live: Bool, stale: Bool) -> Bool? {
         if hasAgents && keepsList { return stale }
-        if keepsPageUnderOpen(open: chatOpen, passing: passing, twoPanes: twoPanes) { return live ? stale : true }
+        if keepsPageUnderOpen(open: chatOpen, passing: passing, twoPanes: twoPanes, revoked: revoked) { return live ? stale : true }
         return nil
     }
 
@@ -196,15 +204,6 @@ enum Board {
     /// line): "Checking for updates." while the client is working on it by itself, and "Not updating." in a phase that
     /// needs the person, where nothing is being checked (review 1: such a list now shows under an open chat).
     static func listNotFreshWords(keepsList: Bool) -> String { keepsList ? "Checking for updates." : "Not updating." }
-
-    /// kosmos#8055 review 3: the line above an open chat that has stopped reading, in a state where the computer not
-    /// answering is NOT the reason (the chat now stays open through these): the state in its own words, and the way to
-    /// the screen that fixes it, which is the list's page once the chat is closed. nil: the computer's own line stands.
-    /// Review 4: "Go back", not a tab's name (a chat also opens from Today, Tasks and a project room), and not in two
-    /// panes, where the screen that fixes it is already beside the chat.
-    static func chatNotUpdatingWords(state: String, computerIsReason: Bool, twoPanes: Bool) -> String? {
-        computerIsReason || state.isEmpty ? nil : "Not updating: \(state)." + (twoPanes ? "" : " Go back to fix it.")
-    }
 
     /// A cause, with the last thing that changed the tabs (the Tasks tab coming or going, the sign-in screen, the lock, the
     /// app coming back) when it came at most 10 s before, so the screen names what redrew it, not only that it was redrawn.
