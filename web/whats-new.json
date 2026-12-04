@@ -1,28 +1,23 @@
 {
-  "version": "0.8.43",
+  "version": "0.8.45",
   "highlights": [
     {
-      "icon": "shield",
-      "title": "Allow a device from another computer",
-      "line": "Allow a new device from any of your computers connected through Kosmos+, after comparing the code it shows with the device."
-    },
-    {
-      "icon": "spark",
-      "title": "Delete no longer leaves another computer",
-      "line": "In the Mac app, pressing Delete outside a text box while you look at another computer keeps you there.",
-      "platforms": [
-        "mac"
-      ]
+      "icon": "chat",
+      "title": "Text size preview matches your messages",
+      "line": "In Settings, Text Size now previews a message at exactly the size your conversations draw it."
     },
     {
       "icon": "swarm",
-      "title": "An agent says when part of its brief is missing",
-      "line": "If an agent's instructions point to a file outside its folder that was left out, its card and page now say which file, and how to fix it."
+      "title": "Agents are reminded of a message they missed",
+      "line": "If an agent has not answered your newest message, it is reminded a few times, and stops once it replies."
     },
     {
-      "icon": "list",
-      "title": "Agent page title on one line",
-      "line": "On an agent's page, a long title stays on one line beside the search instead of wrapping."
+      "icon": "phone",
+      "title": "Notifications when an agent messages you",
+      "line": "Kosmos shows a notification for each new agent message, and clicking it opens that conversation.",
+      "platforms": [
+        "mac"
+      ]
     }
   ]
 }
