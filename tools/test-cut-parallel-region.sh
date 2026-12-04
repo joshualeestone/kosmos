@@ -128,8 +128,8 @@ run() {
     kosmos_failures_report_read(){ if [ -n "${REPORT_BAD:-}" ]; then echo "bad stub report unreadable"; elif [ -n "${REPORT_ZERO:-}" ]; then echo "ok 0"; else printf "ok 1\nstub-red.test.js\n"; fi; }
     kosmos_red_gates_read(){ echo "red stub-leak-guard"; }
     step(){ echo "STEP: $1" >&2; }
-    # kosmos#9878: SHELL_RERUN writes what the rerun guard writes when the shell part first runs there (#9713): a failed
-    # attempt, then the passing one the verdict rests on.
+    # kosmos#9878: SHELL_RERUN writes what the rerun guard writes when the shell part first runs there (#9713): two
+    # attempts that each printed a pass line (the first went red after its shard), so only the last one adds up to 3.
     kosmos_isolation_rerun_verdict(){ [ -z "${SHELL_RERUN:-}" ] || printf "=== shell part, attempt 1/2 ===\nshell-shard 1/1: all 3 passed\nrun-tests: the leak guard was red after a green shard\n=== shell part, attempt 2/2 ===\nshell-shard 1/1: all 3 passed\n" > "$1.shell-part.log"; [ -z "${WHOLE_GATE:-}" ] || echo "  whole suite: PASSED alone on attempt 1/1 -> contention, not a defect. Dismissed."; return "${RERUN_RC:-0}"; }
     source "'"$REGION"'"
     echo "REGION-COMPLETED-OK"
