@@ -34,8 +34,9 @@ struct AppTextSize: ViewModifier {
     }
 }
 
-/// Settings, "Text size" (Mona's design on the card): the control row first, at a fixed height so the plus never moves
-/// under the thumb; then a preview drawn by the chat's own bubble; then "Reset to default" only when not 100%.
+/// Settings, "Text size" (Mona's design on the card): the control row first, at a fixed height, so the row itself does
+/// not grow with a tap (the sections above it still do, so it can move down the screen: see the plan); then a preview
+/// drawn by the chat's own bubble; then "Reset to default" only when not 100%.
 struct TextSizeSection: View {
     @AppStorage(TextSize.storeKey) private var stored = TextSize.defaultStep
     @Environment(\.phoneTypeSize) private var phone
@@ -55,7 +56,7 @@ struct TextSizeSection: View {
                 Spacer()
                 Text(valueText)
                     .monospacedDigit()
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the row's own label keeps the row's height fixed
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // as the row's own cap below (kept for the label alone)
                 Spacer()
                 Button { if let s = TextSize.largerStep(phone: phone.place, step: step) { stored = s } } label: {
                     Image(systemName: "textformat.size.larger").frame(width: 44, height: 44)
@@ -89,7 +90,7 @@ struct TextSizeSection: View {
         } header: {
             Text("Text size").id("text-size")
         } footer: {
-            Text("Changes the text in Kosmos on this phone, on top of the text size set for the phone.")
+            Text("Changes the text in Kosmos's own screens on this phone, on top of the text size set for the phone.")
                 .font(.footnote).foregroundColor(Palette.secondary)
         }
     }
