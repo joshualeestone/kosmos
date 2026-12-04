@@ -1,8 +1,8 @@
 # chatlist-9857: the iPhone's "New chat list" switch comes out
 
 Card kosmos#9857 (Josh 12-03 9:44 PM; Splinter's call, reversible): build 84, the App Store candidate, has no "New chat
-list" switch; an agent's chat always opens on the new list. The old list's code stays (project rooms draw with it,
-#9644). Merge order agreed (m9376, m9377, m9378): #9845, then #9832, then this.
+list" switch; an agent's chat always opens on the new list. The old list's code stays (see "The old list, measured"
+below: the card's reason, rooms, turned out not to be it). Merge order agreed (m9376, m9377, m9378): #9845, then #9832, then this.
 
 ## Finished looks like
 
@@ -14,6 +14,16 @@ list" switch; an agent's chat always opens on the new list. The old list's code 
   board's `/api/phone/list-switch` stays, because builds 79 to 83 still send it.
 - The chat-open counts keep their list field; it now always says the new list for an agent's chat.
 - Tests: those that only tested the switch go; source pins that named the switch are rewritten to pin its absence.
+  Went: NewChatListSwitchUITests (2 checks, and its ui-sample.sh entries), the #9697 report and #9698 once-only logic
+  tests, the room pins that the switch defaulted on, and the uikitListChosen storage-read logic test. Moved to the room
+  view: none (they tested the switch, not the old list; rooms draw with RoomView's own LazyVStack, not ChatView's).
+
+## The old list, measured (review round 1)
+
+Project rooms do NOT draw with ChatView's lazy list: RoomView has its own LazyVStack. ChatView's lazy list is now reached
+only while a chat has no thread yet (`if uikitList, let thread { ... } else { conversationLazy }`) and in Debug sample runs.
+So the card's reason for keeping it ("rooms still draw with it") is not right; it stays for those two uses, and the
+#9644 note is corrected. Deleting it is a follow-up once the no-thread state draws on the new list.
 
 ## Decided
 

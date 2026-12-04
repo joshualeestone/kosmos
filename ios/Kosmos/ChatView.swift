@@ -63,12 +63,11 @@ struct ChatView: View {
     static let sampleNoRebuildHide = false
     #endif
     static let rebuildsMax = 3
-    // kosmos#8221: the chat drawn by the UIKit list (ChatList) instead of the lazy SwiftUI one. Settings' "New chat list"
-    // switch chooses it (slice 5). ON by default since build 79 (kosmos#7420, 12-01: five build-78 captures showed the lazy list
-    // blanking on every route into its height estimate, which this list does not use); a person who turns it off keeps the lazy
-    // list (Splinter 12-01: kept at least through build 79; its removal is a decision for after the new list's phone counts).
+    // kosmos#8221: the chat drawn by the UIKit list (ChatList) instead of the lazy SwiftUI one (kosmos#7420, 12-01: five
+    // build-78 captures showed the lazy list blanking on every route into its height estimate, which this list does not use).
     // kosmos#9857 (Josh 12-03, build 84): an agent's chat always opens on the new (UIKit) list; the Settings switch is gone
-    // and the value it stored is no longer read (the key is left in storage). The old (lazy) list stays for project rooms (#9644).
+    // and the value it stored is no longer read (the key is left in storage). The old (lazy) list
+    // still draws a chat that has no thread yet, and Debug sample runs (rooms draw with RoomView's own list).
     // Debug only, for UI checks: KOSMOS_SAMPLE_UIKITLIST picks a list ("1" UIKit, anything else lazy), and a sample run
     // (KOSMOS_SAMPLE_AGENTS=1) without it keeps the lazy list the checks were written against (moving them is its own card).
     static func uikitListChosen() -> Bool {
