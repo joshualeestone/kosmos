@@ -60455,8 +60455,9 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
    minute while the view shows a company; a press makes the key through this app's kosmos-se. Everything shown is set
    as text. */
 // made: a count of presses, so a read from before one is dropped. readSaid: the line is a read's, not a press's.
-// company: whether the view is a company now, so a press that ends after the view changed shows nothing.
-const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false, company: false };   // made: a count of presses, so a read from before one is dropped
+// company: whether the view is a company now. left: a count of the times it stopped being one, so a press that ends
+// after that writes neither its line nor its key into whatever view is there by then.
+const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false, company: false, left: 0 };
 function plusAdminKeyShow() {
   const box = document.getElementById('plus-org-adminkey');
   if (!box) return;
@@ -60482,6 +60483,7 @@ function plusAdminKeyMaybe(company) {
   const box = document.getElementById('plus-org-adminkey');
   if (!box) return;
   // Review 3: a line about one company's key never waits under the next company's view.
+  if (PLUS_ADMINKEY.company && !company) PLUS_ADMINKEY.left += 1;
   PLUS_ADMINKEY.company = !!company;
   if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; document.getElementById('plus-org-adminkey-msg').textContent = ''; return; }
   if (PLUS_ADMINKEY.busy || Date.now() - PLUS_ADMINKEY.at < 60000) { plusAdminKeyShow(); return; }
@@ -60500,18 +60502,20 @@ async function plusAdminKeyMake() {
   PLUS_ADMINKEY.busy = true;
   PLUS_ADMINKEY.made += 1;
   PLUS_ADMINKEY.readSaid = false;
+  const left = PLUS_ADMINKEY.left;
   plusAdminKeyShow();
   msg.textContent = 'Making your admin key on this Mac.';
   try {
     const r = await fetch('/api/org/adminkey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const j = await r.json().catch(() => null);
-    if (j && j.ok === true && j.key) {
+    if (left !== PLUS_ADMINKEY.left) { msg.textContent = ''; }   // review 6: the view left the company meanwhile
+    else if (j && j.ok === true && j.key) {
       PLUS_ADMINKEY.state = { offer: false, key: j.key };
       msg.textContent = 'Your admin key is made. It is not in use until it is on your company\'s admin list.';
     } else {
       msg.textContent = j && typeof j.because === 'string' ? j.because : (j && typeof j.error === 'string' ? j.error : 'No admin key was made. Try again.');
     }
-  } catch { msg.textContent = 'Kosmos could not be reached, so no admin key was made. Try again.'; }
+  } catch { if (left === PLUS_ADMINKEY.left) msg.textContent = 'Kosmos could not be reached, so no admin key was made. Try again.'; }
   finally {
     PLUS_ADMINKEY.busy = false;
     PLUS_ADMINKEY.at = 0;   // the next paint reads what the board now holds

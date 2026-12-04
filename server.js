@@ -15279,6 +15279,7 @@ const server = http.createServer(async (req, res) => {
     const adminKeyHere = () => {
       const oe = require('./engine/orgenroll');
       const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
+      // The record's coordinator role is not consulted: the admin list escrowd keeps is seeded apart from it.
       const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
       // Review 2: the settings email is written at the email step, before its code is checked, so it names the
       // account only once this computer has finished signing in (remote.enrolled).
@@ -15297,13 +15298,15 @@ const server = http.createServer(async (req, res) => {
         const { org, email } = adminKeyHere();
         let kept = null, unreadable = null;
         try { kept = ak.read(); } catch (err) { unreadable = said(err); }
-        const key = kept && org && kept.org === org ? ak.view(kept) : null;
+        // Review 6: a key whose file is gone is not shown, so its code and entry cannot be read out or sent.
+        const gone = !!(kept && org && kept.org === org && !ak.keyFilePresent(kept));
+        const key = kept && org && kept.org === org && !gone ? ak.view(kept) : null;
         const helper = !!require('./engine/enrolsign').helperPath();
         const offer = !!org && !kept && !unreadable && helper && !!email;
         // What stands in the way, said in the company view only: a damaged record, a key kept for another company,
         // or a sign-in not finished (only where a key could otherwise be made).
         const error = !org ? null : unreadable ? unreadable : kept && kept.org !== org ? ak.SAY.otherOrg
-          : key && !ak.keyFilePresent(kept) ? ak.SAY.keyGone : !kept && helper && !email ? ak.SAY.signIn : null;
+          : gone ? ak.SAY.keyGone : !kept && helper && !email ? ak.SAY.signIn : null;
         sendJson(res, 200, { offer, key, ...(error ? { error } : {}) });
       } catch { sendJson(res, 200, { offer: false, key: null }); }
       return;

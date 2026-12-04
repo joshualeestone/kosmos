@@ -52,8 +52,14 @@ const enroll = (kind) => fs.writeFileSync(enrollmentFile(), JSON.stringify({ org
 const REC = { v: 1, org: 'org_1', adminId: 'ada@example.com', personId: 'ada@example.com', keyType: 'se-p256',
   key: '046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5',
   keyFile: 'admin-0123456789abcdef.key', createdAt: 1 };
-const keep = (rec) => fs.writeFileSync(recordFile(), JSON.stringify(rec), { mode: 0o600 });
-const clear = () => { fs.rmSync(enrollmentFile(), { force: true }); fs.rmSync(recordFile(), { force: true }); };
+const keyDir = () => path.join(store.ROOT, 'admin-key');
+// A kept record and the key file it names (a stand-in blob), as make() leaves them.
+const keep = (rec) => {
+  fs.writeFileSync(recordFile(), JSON.stringify(rec), { mode: 0o600 });
+  fs.mkdirSync(keyDir(), { recursive: true });
+  if (typeof rec.keyFile === 'string' && /^admin-[0-9a-f]{16}\.key$/.test(rec.keyFile)) fs.writeFileSync(path.join(keyDir(), rec.keyFile), 'a key blob', { mode: 0o600 });
+};
+const clear = () => { fs.rmSync(enrollmentFile(), { force: true }); fs.rmSync(recordFile(), { force: true }); fs.rmSync(keyDir(), { recursive: true, force: true }); };
 
 test('#7892: the screen sees the key kept for its company; an agent is refused both ways', async (t) => {
   const b = fleet.install([fleet.agent('leo', { state: 'idle' })]);
@@ -142,16 +148,13 @@ test('#7892 review 2: the email names the admin only once sign-in has finished o
   assert.deepEqual((await call('POST', '/api/org/adminkey', SCREEN, {})).json, { ok: false, because: ak.SAY.already });
 });
 
-test('#7892 review 3: a kept key whose file is gone is shown with that said; with its file there, nothing is said', async (t) => {
-  const keyDir = path.join(store.ROOT, 'admin-key');
-  t.after(() => { clear(); fs.rmSync(keyDir, { recursive: true, force: true }); });
+test('#7892 review 3 and 6: a kept key whose file is gone is not shown, only said; with its file there, it is shown', async (t) => {
+  t.after(clear);
   enroll();
   keep(REC);
-  const gone = (await call('GET', '/api/org/adminkey', SCREEN)).json;
-  assert.deepEqual(gone.key, ak.view(REC));
-  assert.equal(gone.error, ak.SAY.keyGone);
-  fs.mkdirSync(keyDir, { recursive: true });
-  fs.writeFileSync(path.join(keyDir, REC.keyFile), 'a key blob', { mode: 0o600 });
+  fs.rmSync(path.join(keyDir(), REC.keyFile));
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.keyGone });
+  keep(REC);   // its file back
   const there = (await call('GET', '/api/org/adminkey', SCREEN)).json;
   assert.deepEqual(there, { offer: false, key: ak.view(REC) });
 });
