@@ -411,7 +411,8 @@ struct AgentsView: View {
         var live = false
         if case .live = client.phase { live = true }
         return Board.agentsPage(chatOpen: openAgent != nil, hasAgents: !client.agents.isEmpty, keepsList: client.phase.keepsList,
-                                passing: client.phase.passing, twoPanes: twoPanes, live: live, stale: client.agentsListStale)
+                                passing: client.phase.passing, twoPanes: twoPanes, revoked: client.phase.revoked, live: live,
+                                stale: client.agentsListStale)
     }
 
     // kosmos#7120, a Debug build only: KOSMOS_SAMPLE_STALE=1 shows the list as not updating, for its screenshots.
