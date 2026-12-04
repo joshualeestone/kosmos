@@ -221,3 +221,14 @@ test('#7892 slice 2 review 3: after a set-aside, its success line stays up while
   assert.equal(w.el('plus-org-adminkey').hidden, false, 'the block hid its success line while the read was out');
   assert.equal(w.el('plus-org-adminkey-msg').textContent, ASIDE_OK);
 });
+
+test('#7892 slice 2 review 4: a Make line does not hold the block up over a later read that offers nothing (slice 1 behaviour)', async () => {
+  const w = world();
+  await w.read({ offer: true, key: null });
+  const pressed = w.ctx.make();
+  w.asked.pop().answer({ ok: true, key: KEY });
+  await pressed;
+  assert.equal(w.el('plus-org-adminkey').hidden, false, 'control: the made key shows');
+  await w.read({ offer: false, key: null });
+  assert.equal(w.el('plus-org-adminkey').hidden, true, 'the block stayed up holding only the old line');
+});
