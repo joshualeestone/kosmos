@@ -39,6 +39,17 @@ Each card has its own plan and its own converged proof under .claude/plans/; thi
   settled review are defended by pointing at that card's proof, not rebuilt.
 - **No old pull requests to close:** none of the four cards had one open.
 
+## Measured on the combined branch (12-04)
+
+- iPhone logic tests: all 30 runners pass (main 2992/2992, room 1253/1253, taskpage 1233/1233, settings 87/87 and
+  the rest), after the iteration 1 fixes.
+- The repo's ios.*.test.js and the server tests the cards touch: pass (the validation helper's full run, and the four
+  card-touched tests 12/12).
+- TextSizeUITests on the combined build: the one test where two cards meet with no textual conflict. Its "top" case
+  drags the row to 20% of the screen, which needs list below the row, and #9857 removed the Chat section that sat
+  there in #9832's own branch. Result recorded here when the run finishes.
+- The full iPhone suites run on the simulator queue after the rebase onto train 1, before the pull request opens.
+
 ## Weakest premise
 
 That the cards meet only where git reported a conflict. Two cards can change the same behaviour in different files
