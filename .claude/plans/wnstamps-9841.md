@@ -6,8 +6,9 @@ Stacked on wnshipped-9829 (#9840).
 1. A note a release showed but nobody stamped (build commit unreadable, or recorded with --from) filed under since after
    the floor, which can be older than any release that carried it. Fix in engine/releasenotes.js filedUnder: once the
    platform has a stampsFloor, a shown unstamped note with shownIn newer than the floor files under shownIn (clamped to
-   the build). A release only shows what it carries, so never early; shownIn is fixed, so it does not move; the next
-   readable stamp writes shownIn anyway (#9840 review 7). Chosen over a provisional stamp at record time: no new pool
+   the build). A release only shows what it carries, so never early. shownIn is the LATEST release it can have
+   shipped in (a window holds 5 of the notes a release carries): a hand stamp of an earlier release that carried it
+   moves it earlier, never later (review 5); a later readable stamp writes the same value (#9840 review 7). Chosen over a provisional stamp at record time: no new pool
    field and no write path.
 2. A manifest naming a short app.commit printed a `stamp --ref` the full-sha check refused. `stamp` (and the history
    path) now take a 7 to 40 character sha, resolve it with git rev-parse --verify, and compare the resolved sha with

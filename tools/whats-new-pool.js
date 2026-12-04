@@ -61,7 +61,8 @@
  *       Prefer --from-history --ref: --from reads any file you name (by default main's working-tree web/whats-new.json,
  *       which can differ from what was cut).
  *       --from-history reads that version's What's New from git, EXACTLY at --ref (required), refusing a file there
- *       for another version; there are no per-version tags to read it from. Give --ref=<the cut's frozen sha>
+ *       for another version; there are no per-version tags to read it from. Give --ref=<the cut's frozen sha> (7 to 40
+ *       hex characters; a branch or tag name is refused and nothing is marked, kosmos#9841)
  *       (the cut prints it at step 2b, "frozen at <sha>", and ~/.claude/logs/cut-suite-runs.log on THE BOX THAT RAN
  *       THE CUT records it as frozen_sha=) so a wording changed on main AFTER the freeze is not read as
  *       what prod showed.
@@ -232,12 +233,6 @@ function stampWords(st, version, where) {
     + (st.legacyTitles && st.legacyTitles.length ? '; marked older and never shown (check these): ' + names(st.legacyTitles) : '')
     + (st.missing && st.missing.length ? '; carried by ' + version + ' but not in the pool now (renamed or removed), so not stamped: ' + names(st.missing) : '');
 }
-/* Why `ref` cannot be taken as the commit `version` was built from on `platform`, or null when it can. A later main
-   commit would stamp notes written after the cut, which files them early (review 5), and git alone cannot tell
-   (review 6: main keeps reading V until the next bump, and a build is cut from main some commits past its bump). So:
-   a sha (7 to 40 hex characters, as short as a manifest may name it, kosmos#9841) that resolves to a commit, which is
-   then used resolved everywhere; while prod serves V, the commit its manifest names; prod must be readable to say which
-   (review 7: a silent skip let a wrong ref through on a network failure); and package.json at it names V. */
 /* kosmos#9841: a commit sha or a unique prefix of one (7 to 40 hex characters, as a manifest may name it), never a name,
    resolved to the full sha. `need` says what it must be, for the refusal. -> { full } or { problem } */
 function resolveSha(ref, root, need) {
@@ -257,6 +252,12 @@ function resolveSha(ref, root, need) {
   if (type) return { problem: ref + ' is a ' + type + ', not a commit: give ' + need };   // review 4: not "fetch it"
   return { problem: ref + ' is not a commit this checkout has (fetch it, or give more of the sha if it is ambiguous)' };
 }
+/* Why `ref` cannot be taken as the commit `version` was built from on `platform`, or { full } (the resolved sha) when it can. A later main
+   commit would stamp notes written after the cut, which files them early (review 5), and git alone cannot tell
+   (review 6: main keeps reading V until the next bump, and a build is cut from main some commits past its bump). So:
+   a sha (7 to 40 hex characters, as short as a manifest may name it, kosmos#9841) that resolves to a commit, which is
+   then used resolved everywhere; while prod serves V, the commit its manifest names; prod must be readable to say which
+   (review 7: a silent skip let a wrong ref through on a network failure); and package.json at it names V. */
 function buildRefProblem(platform, version, ref, root) {   // -> { problem } or { full }, the resolved sha (kosmos#9841)
   const r = resolveSha(ref, root, 'the commit ' + version + ' was built from (its manifest\'s app.commit)');
   if (r.problem) return r;
