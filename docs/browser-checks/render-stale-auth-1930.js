@@ -77,7 +77,7 @@ const SCREEN = 'Working on the report\n' + OLD_401 + '\n\nWorked for 1m 02s\n> \
   /* The account check is asked only for an agent whose launch job Kosmos can read (it names the
      agent's account); with no job the engine leaves a scraped auth_failed standing. A real agent
      always has one, so write it, as render-chip-filters-3423 does. */
-  fs.writeFileSync(jobfixture.jobPath('testy'), jobfixture.jobFor('testy', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
+  fs.writeFileSync(jobfixture.jobPath('testy'), jobfixture.jobFor('testy', '/bin/echo', process.env.AGENT_WORKFORCE_TMUX_BIN, 'claude-sonnet-5'), 'utf8');
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
