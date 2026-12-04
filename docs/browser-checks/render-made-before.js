@@ -40,6 +40,7 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
 const { chromium } = require('playwright');
 const fleet = require('../../test-support/fleet');
 const create = require('../../engine/create');
+const jobfixture = require('../../test-support/jobfixture'); // kosmos#9889: the job file this platform reads (a plist on a Mac, a systemd unit on Linux)
 const srv = require('../../server.js');
 
 const OUT = process.env.SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'mb-shots-'));
@@ -55,8 +56,8 @@ function chk(ok, label, extra) {
     fleet.agent('bob', { state: 'idle', displayName: 'Bob', role: 'a bookkeeper' }),
   ]);
   /* The control: Bob has a launch file in the SANDBOXED launch dir. */
-  fs.writeFileSync(create.plistPath('bob'),
-    create.plistFor('bob', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-opus-5'), 'utf8');
+  fs.writeFileSync(jobfixture.jobPath('bob'),
+    jobfixture.jobFor('bob', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-opus-5'), 'utf8');
   /* And the STOPPED half: a profile with no pane and no plist makes a
      stopped known row, the state the review found dead behind a pctOf
      throw. Everything it writes is under the sandboxed data root. */
