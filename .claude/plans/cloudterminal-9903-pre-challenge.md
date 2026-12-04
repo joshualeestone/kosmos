@@ -1,7 +1,11 @@
-method: challenge-loop (blind general-purpose reviewer, 1 round, then fixes verified by mutant)
+---
+method: challenge-loop
 branch: cloudterminal-9903
 diff_hash: 29aca754cade95e87710003785ed6223b834b3a32d7103a2049b6727e4e69983
 date: 2026-12-04 10:20 CST
+---
+
+Method detail: blind general-purpose reviewer, 1 round, then each fix verified by a mutant.
 
 Round 1 (blind, given the diff and card only):
 - [WARNING] "Nothing for you to do" unproven: a board that will not stop can stop every night's try. FIXED: said only on a first stop; after that, where to look (login.kosmosplus.com).
