@@ -149,3 +149,22 @@ test('win32: an lstat still refused after three tries is unknown, "could not be 
   assert.equal(seen.stats, 3);
   assert.throws(() => c.add('statlocked', 'one more'), /cannot add to a record we cannot read/);
 });
+
+test('win32: the lstat and the read share one record\'s two retries (15 ms at most per record, not per call)', (t) => {
+  c.report('bothrace', ITEMS);
+  const seen = { stats: 0, reads: 0, pauses: [] };
+  const refuse = (code) => { const e = new Error(code + ': refused'); e.code = code; throw e; };
+  c.setReadForTests({
+    platform: 'win32',
+    lstat: (file) => { seen.stats++; if (seen.stats === 1) refuse('EPERM'); return fs.lstatSync(file); },
+    read: () => { seen.reads++; refuse('EBUSY'); },
+    pause: (ms) => seen.pauses.push(ms),
+  });
+  t.after(() => c.setReadForTests());
+  const got = c.read('bothrace');
+  assert.equal(got.state, c.STATE.UNKNOWN);
+  assert.match(got.because, /could not be opened/);
+  assert.equal(seen.stats, 2);
+  assert.equal(seen.reads, 2);
+  assert.deepEqual(seen.pauses, [5, 10]);
+});
