@@ -33,11 +33,18 @@
  *       INSTEAD of Stop when a turn is interrupted / a permission declined /
  *       --max-turns / a no-progress bail. It MUST map, or an interrupted agent shows
  *       "working" forever -- the #249 "looks fine but is stuck" failure)
- *   StopFailure {reason}                          -> blocked on "provider api (api_error)",
- *       owner provider, with grok's reason in the words (kosmos#9880; it was idle, so a
- *       provider refusing every turn read as an agent at rest). The next turn that
- *       completes clears it. Mapped from grok's user-guide hooks doc; not induced live,
- *       so the event and its `reason` field are REASONED, not measured.
+ *   StopFailure {error,errorDetails}              -> blocked on "provider api (api_error)",
+ *       owner provider, with grok's own words for the failure (kosmos#9880; it was idle,
+ *       so a provider refusing every turn read as an agent at rest). The next turn that
+ *       completes clears it. MEASURED on grok 1.0.77, 2026-12-04, one headless turn
+ *       (`grok -p`) in a scratch GROK_HOME with a made-up API key: the event fired with
+ *       error "invalid_request" and errorDetails "API error (status 400 Bad Request):
+ *       invalid-argument: Incorrect API key provided. ...", and NO `reason` field (the
+ *       user-guide hooks doc names one; the first version of this mapping read only
+ *       that and would have printed no reason). NOT measured: an interactive pane, a
+ *       signed-in account that is refused, and whether a `Stop` follows the failure
+ *       there (headless, a Stop with reason "shutdown" came after SessionEnd as the
+ *       process exited; a Stop after a failed turn in a live pane would clear the block).
  *   SessionEnd {reason}                           -> stopped
  * An unknown hook_event_name is ignored, not guessed at -- the same "observe, don't
  * invent" rule as the sibling bridges.
@@ -103,9 +110,14 @@ const STATE_FOR_EVENT = Object.freeze({
    reason cannot make a block nothing clears. */
 const FAILED_TURN_ON = 'provider api (api_error)';
 const FAILED_TURN_OWNER = 'provider';
-/* The provider's reason for the card: one line, at most 300 characters. */
+/* The provider's words for the card: one line, at most 300 characters. `errorDetails` is the sentence grok 1.0.77
+   sends (measured), `error` its short code beside it, `reason` what the hooks doc names; the first that is text wins. */
 function failedReason(event) {
-  const v = event && typeof event.reason === 'string' ? event.reason : '';
+  let v = '';
+  for (const k of ['errorDetails', 'error', 'reason']) {
+    const x = event && event[k];
+    if (typeof x === 'string' && x.trim()) { v = x; break; }
+  }
   return Array.from(v.replace(/\s+/g, ' ').trim()).slice(0, 300).join('');
 }
 
