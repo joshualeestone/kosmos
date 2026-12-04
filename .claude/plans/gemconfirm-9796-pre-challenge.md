@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: gemconfirm-9796
-diff_hash: a15292bb5b31ea70000d82602858b58e03b2e3c8aa2b19ed15507048e06130a7
+diff_hash: 0f8354f61e25d01f78553c559ebde860d144e41d52d4cb4022abbcb55f33928c
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-03T15:41:29Z
+timestamp: 2026-12-04T11:07:27Z
 iterations: 8
 converged: false
 ---
@@ -25,6 +25,8 @@ that pinned code this branch changed (server.runners.test.js, web.qwen-local-597
 web.teammodel-4935.test.js); they were updated in the last commit and the second run passed: validation_rc=0,
 audit_rc=0. The branch was then rebased over main commits that touch only release tooling; the diff hash was the
 same before and after. Reviewer models rotated: Fable 5.2, Opus, Sonnet.
+
+**After the rebase onto main with 0.8.45 (2026-12-04):** the branch was rebased onto 3c6149d3f1 with no conflict and no change to its content. Rerun through queued-heavy on a6bf6c2643 (the head adds only this note): its page checks (render-account-codex-6176, render-settings-agy-3874, and render-acct-modal-trap-7202, which went red once on CI on the old merge, kosmos#9875) all green; the iPhone models suite PASS 113/113; the parity test 24 pass; the validation helper, 548 test files, 4519 passed, 0 failed. No review round read the rebased tree.
 
 ### Per-Iteration Breakdown
 
