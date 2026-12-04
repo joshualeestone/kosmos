@@ -11,8 +11,9 @@ updates, #9539's line and the others like it behind it, wording from Mona Lisa's
   sentence when the setting cannot be read (never a confident Off for an unread value, #4025's rule).
 - The value lives in the board's own settings (`/api/settings`, `showDiagnostics`, the store's merge keeps other keys),
   so an update keeps it. Only true or false is accepted.
-- With it off, #9539's lost-reports sentence and #5949's `remembered` mark/hover do not show; with it on they show as
-  before. `unreadable` keeps its sentence (it is the only reason for a Can't tell).
+- With it off, #9539's lost-reports sentence does not show; with it on it shows as before. #5949's `remembered` mark and
+  `unreadable` sentence always show (review round 2: `remembered` says a reading is old, so hiding it would draw an old
+  reading as current; that is the card's state, not a diagnostic).
 - Display only: nothing recorded changes (the engine's lostReports, stateRead, counts and the diagnostics file are
   untouched).
 - The card lists every line put behind the switch and every near one left out, with a reason each (done:
@@ -25,11 +26,11 @@ updates, #9539's line and the others like it behind it, wording from Mona Lisa's
   that reveals the switch; a click that saves and draws what the board stored; the two gates (stateReason's #9539
   branch and stateReadOf's `remembered`). Both gates are typeof-guarded so page tests that lift one function read
   the switch as off.
-- Tests: `server.diagshow-9853.test.js` (new); `server.lostreports-roster-9539.test.js` and `web.stateread-5949.test.js`
-  gain an off arm and lift with the switch on for their existing arms. Each off arm fails with its gate removed
-  (measured).
-- `docs/browser-checks/render-diagshow-9853.js` (new, hermetic, file://).
+- Tests: `server.diagshow-9853.test.js` (new); `server.lostreports-roster-9539.test.js` gains an off arm and lifts with
+  the switch on for its existing arms. The off arm fails with the gate removed (measured).
+- `docs/browser-checks/render-diagshow-9853.js` (new, hermetic, file://), listed in `docs/browser-checks/gated.txt`.
 
 ## Weakest premise
 
-That `remembered` is a diagnostic rather than part of the card's state. Named on the card as the first to move back.
+That #9539's line is the only card line that is purely Kosmos's bookkeeping. The card lists every near line left showing
+with its reason, so a missed one can be added in a line.
