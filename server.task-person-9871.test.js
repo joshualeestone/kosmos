@@ -235,3 +235,25 @@ test('a name two agents answer to, or an agent\'s shown name, is no stranger: it
     assert.match(c.json.error, /^Kitten is not an agent on this computer/, 'CONTROL: on the same roster, a name nobody has is');
   } finally { twins.restore(); }
 });
+
+/* kosmos#9874: a project whose id starts with - (a name like "- draft" makes one) is not printed into the hold step,
+   which the command would read as an option: the placeholder is, as in the room note (messages.holdStepId). */
+test('kosmos#9874: a project id starting with - is never printed into the hold step', async () => {
+  const own = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('otto', { state: 'idle' })]);
+  try {
+    const dash = projects.create({ name: '-draft' }).id;
+    assert.ok(dash.startsWith('-'), 'the fixture made no leading-dash id: ' + dash);
+    projects.mutate(dash, (p) => ({ ...p, agents: ['mara'] }));
+    const at = async (id) => {
+      const res = await fetch(`${base}/api/project/${encodeURIComponent(id)}/tasks`, {
+        method: 'POST', headers: { 'content-type': 'application/json', ...asAgent('mara') }, body: JSON.stringify({ sentence: 'x', who: 'Marla' }),
+      });
+      return { code: res.status, json: await res.json() };
+    };
+    const r = await at(dash);
+    assert.equal(r.code, 400, JSON.stringify(r.json));
+    assert.equal(r.json.error, PERSON('<project-id>', null, 'Marla'));
+    const c = await at(projectId);
+    assert.equal(c.json.error, PERSON(projectId, null, 'Marla'), 'CONTROL: a plain id is printed, on the same roster');
+  } finally { own.restore(); }
+});
