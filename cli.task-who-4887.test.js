@@ -39,6 +39,9 @@ const projects = require('./engine/projects');
 const cli = require('./tools/windows/kosmos-cli');
 const sendertoken = require('./engine/sendertoken');
 const fleet = require('./test-support/fleet');
+// kosmos#9871: zed is no agent on this board, so it is told so; where the board cannot read its whole roster (the
+// Windows runner) a name it did not find keeps the old line, since it may be an agent it could not read.
+const ZED_NOT_AGENT = process.platform === 'win32' ? /that agent is not on this project/ : /zed is not an agent on this computer/;
 
 let base;
 let projectId;
@@ -93,7 +96,7 @@ test('Windows `task add` refuses a bad --who before the board; a non-member and 
   assert.equal((await win(['task', 'add', projectId, '--who', 'otto'])).code, 2);
   const zed = await win(['task', 'add', projectId, 'x', '--who', 'zed']);
   assert.equal(zed.code, 1);
-  assert.match(zed.err, /zed is not an agent on this computer/);   // kosmos#9871: zed is no agent on this board
+  assert.match(zed.err, ZED_NOT_AGENT);   // kosmos#9871: zed is no agent on this board
   const me = await win(['task', 'add', projectId, 'x', '--who', 'me']);
   assert.equal(me.code, 1);
   assert.match(me.err, /could not tell which agent you are/);
@@ -152,10 +155,10 @@ test('Mac `task add` refuses a bad --who before the board; a non-member and an u
   assert.equal((await mac(['task', 'add', projectId, '--who', 'otto'])).code, 2);
   const ctl = await mac(['task', 'add', projectId, 'x', '--who', 'zed\u0001']);
   assert.equal(ctl.code, 1, ctl.out);
-  assert.match(ctl.out, /zed is not an agent on this computer/, 'a control byte in the name broke the request instead of reaching the board: ' + ctl.out);
+  assert.match(ctl.out, ZED_NOT_AGENT, 'a control byte in the name broke the request instead of reaching the board: ' + ctl.out);
   const zed = await mac(['task', 'add', projectId, 'x', '--who', 'zed']);
   assert.equal(zed.code, 1);
-  assert.match(zed.out, /zed is not an agent on this computer/);   // kosmos#9871: zed is no agent on this board
+  assert.match(zed.out, ZED_NOT_AGENT);   // kosmos#9871: zed is no agent on this board
   const me = await mac(['task', 'add', projectId, 'x', '--who', 'me']);
   assert.equal(me.code, 1);
   assert.match(me.out, /could not tell which agent you are/);
