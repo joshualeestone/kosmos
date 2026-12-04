@@ -5,6 +5,8 @@ import XCTest
 // reconnects with no agents yet on the way back (KOSMOS_SAMPLE_RETURN_FLIP). That flip is SYNTHETIC: no real warm-return
 // path is known to empty the list this way, and on the simulator swapping the page does not close the chat (measured
 // 12-03 20:22). So (kosmos#9856) the tests read the page under the chat from two Debug marks, not only the chat staying.
+// The marks say what the Agents tab decided to draw in one column, not what is on the glass; the Today and Tasks tabs ask
+// the same rule and are not marked.
 final class WarmReturnChatUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 

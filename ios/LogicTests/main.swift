@@ -4726,17 +4726,21 @@ section("native board loop: connecting")
         check(stillRefused && c.heldGaveUp && c.releasesHeldPage && c.heldRetries == limit && !c.heldHasStep && w.count("/v1/account/macs") == asked,
               "#9863: the next step gives up: the page is released, nothing more is asked, nothing is left to do (asked \(w.count("/v1/account/macs")) vs \(asked))")
         c.retryUnderChat()
-        check(c.heldRetries == limit && c.heldGaveUp, "#9863: a further step after giving up changes nothing")
+        let stillRefusedAfter = c.phase == .kosmosPlusRefused   // read at once, as above
+        for _ in 0..<200 { await Task.yield() }
+        check(stillRefusedAfter && c.heldRetries == limit && c.heldGaveUp && w.count("/v1/account/macs") == asked, "#9863: a further step after giving up changes nothing and asks nothing")
         // The person's own Try again starts the count over and the give-up no longer stands.
         c.retry()
-        check(c.heldRetries == 0 && !c.heldGaveUp && !c.releasesHeldPage, "#9863: Try again resets the count and the give-up")
+        check(c.heldRetries == 0 && !c.heldGaveUp, "#9863: Try again resets the count and the give-up")
         ok = await refused()
-        check(ok && c.heldStillTrying && c.heldHasStep, "#9863: and a refusal after it has every try again")
-        // Live again resets it too, with nobody pressing anything.
-        c.retryUnderChat(); _ = await refused(); c.retryUnderChat(); _ = await refused()
-        check(c.heldRetries == 2, "#9863 premise: two tries counted before the board answers (\(c.heldRetries))")
-        w.macsStatus = 200
+        check(ok && c.heldStillTrying && c.heldHasStep && !c.releasesHeldPage, "#9863: and a refusal after it has every try again, with the page kept")
+        // Live again resets both, with nobody pressing anything: use up the tries and give up first, so the give-up is
+        // standing when the board answers.
+        for _ in 0..<limit { c.retryUnderChat(); _ = await settle { c.phase != .kosmosPlusRefused }; _ = await refused() }
         c.retryUnderChat()
+        check(c.heldRetries == limit && c.heldGaveUp, "#9863 premise: out of tries and given up before the board answers (\(c.heldRetries), gave up \(c.heldGaveUp))")
+        w.macsStatus = 200
+        c.start()   // a plain restart (as a return to the front makes): it resets nothing itself, so turning live must
         ok = await settle { isLive(c) }
         check(ok && c.heldRetries == 0 && !c.heldGaveUp, "#9863: the board answering again starts the tries over (live \(ok), count \(c.heldRetries))")
         c.stop()
@@ -4748,10 +4752,18 @@ section("native board loop: connecting")
         c.start()
         let down = { await settle { c.phase == .kosmosPlusDown } }
         var ok = await down()
+        check(ok && c.heldRetries == 0 && c.heldStillTrying, "#9863: not answering under a chat starts with every try left")
         let limit = Board.heldRetryLimit(refusal: false)
-        for _ in 0..<limit { c.retryUnderChat(); _ = await settle { c.phase != .kosmosPlusDown }; _ = await down() }
+        var askedDown = w.count("/v1/account/macs"); var eachAskedDown = true
+        for n in 1...limit {
+            c.retryUnderChat()
+            ok = await settle { w.count("/v1/account/macs") > askedDown }
+            eachAskedDown = eachAskedDown && ok && c.heldRetries == n
+            askedDown = w.count("/v1/account/macs")
+            _ = await down()
+        }
         ok = await down()
-        check(ok && c.heldRetries == limit && !c.heldStillTrying && !c.heldHasStep && !c.heldGaveUp, "#9863: not answering stops at \(limit) tries with nothing left to do (\(c.heldRetries))")
+        check(ok && eachAskedDown && c.heldRetries == limit && !c.heldStillTrying && !c.heldHasStep && !c.heldGaveUp, "#9863: not answering stops at \(limit) tries with nothing left to do (\(c.heldRetries))")
         let asked = w.count("/v1/account/macs")
         c.retryUnderChat()
         let stillDown = c.phase == .kosmosPlusDown   // read at once: a try would have set the phase to starting
