@@ -52,7 +52,20 @@ Each card has its own plan and its own converged proof under .claude/plans/; thi
 
 ## Still to run
 
-- The full iPhone suites on the simulator queue, after the rebase onto train 1, before the pull request opens.
+Everything under "Measured" above was run on today's main, without train 1. Train 1 changes six files this branch
+also changes (ChatView.swift, ContentView.swift, TasksView.swift, BoardLogic.swift, LogicTests/main.swift and
+ios/tools/ui-sample.sh); the Swift ones merge with no conflict, so nothing textual would warn of a clash there.
+After the rebase onto train 1, before the pull request opens, all of it runs again:
+
+- the iPhone logic runners, the repo's ios.*.test.js and the server tests the cards touch;
+- the full iPhone suites on the simulator queue.
+
+## Expected at the rebase
+
+- ios/tools/ui-sample.sh: a trial merge against #8055's branch conflicts in the header comment and the `classes=`
+  line. Train 1 raises WarmReturnChatUITests from 3 to 5 and rewrites its comment; this branch drops
+  NewChatListSwitchUITests:2 and its comment. Keep both: WarmReturnChatUITests:5 with its new comment, and no
+  NewChatListSwitch entry. Taking this branch's side would put the count back to 3.
 
 ## Weakest premise
 
