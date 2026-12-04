@@ -126,9 +126,9 @@ struct ChatView: View {
     #if DEBUG
     static let sampleScrollUp = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLLUP"].flatMap(Int.init) ?? 0
     // kosmos#9644 step 2: the row KOSMOS_SAMPLE_GOTO asks the list for, by KOSMOS_SAMPLE_GOTO_MODE.
-    static func sampleGoToId(_ ids: [String]) -> String {
+    static func sampleGoToId(_ ids: [String], ask: Int) -> String {
         switch ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO_MODE"] ?? "above" {
-        case "near": return ids.count > 3 ? ids[ids.count - 3] : "no-such-row"
+        case "near" where ask >= 2: return ids.count > 3 ? ids[ids.count - 3] : "no-such-row"
         case "missing": return "no-such-row"
         default: return ids.count > 25 ? ids[ids.count - 25] : "no-such-row"
         }
@@ -748,8 +748,9 @@ struct ChatView: View {
         let sampleUp: String? = up > 0 && items.count > up ? items[items.count - up].id : nil
         // kosmos#9644 step 2: KOSMOS_SAMPLE_GOTO=<seconds>: that long after the chat opens, the list is asked to go to a row
         // through its own input. KOSMOS_SAMPLE_GOTO_MODE: "above" (the default, the 25th message from the end), "near" (the
-        // 3rd from the end, too near the end to reach the middle), "missing" (an id no row has).
-        let sampleGo: (id: String, n: Int)? = sampleGoN > 0 ? (Self.sampleGoToId(items.map(\.id)), sampleGoN) : nil
+        // same ask first, so the reader is up the chat, then 1.5 s later the 3rd from the end, too near the end to reach the
+        // middle: only that second ask is reported), "missing" (an id no row has).
+        let sampleGo: (id: String, n: Int)? = sampleGoN > 0 ? (Self.sampleGoToId(items.map(\.id), ask: sampleGoN), sampleGoN) : nil
         #else
         let sampleUp: String? = nil
         let sampleGo: (id: String, n: Int)? = nil
@@ -825,6 +826,9 @@ struct ChatView: View {
             guard let after = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO"].flatMap(Double.init), sampleGoN == 0 else { return }
             try? await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000))
             if !Task.isCancelled { sampleGoN = 1 }
+            guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO_MODE"] == "near" else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if !Task.isCancelled { sampleGoN = 2 }
         }
         .overlay(alignment: .bottomTrailing) {
             if sampleScrollRested {

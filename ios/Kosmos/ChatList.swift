@@ -19,6 +19,9 @@ struct ChatList: UIViewRepresentable {
     var dropped: Int = 0
     // kosmos#9644 step 2: go to this row and put it in the middle of what shows (a reply's header, a search result). Followed
     // when n changes, as newest is; an id that is not in ids changes nothing. Nothing a person can reach passes it yet.
+    // Two things a caller must know: a list MADE with goTo already set does not go there (as a list made with newest set
+    // does not jump: a list made again mid-chat must not replay an old ask), so the ask is a change of n on a list that
+    // exists; and n starts at 0 with no ask, so the first ask is n = 1 or more.
     var goTo: (id: String, n: Int)? = nil
     // kosmos#8221 slice 16: ChatView.earlierLandings (bumped by each landing, chat reset and rebuild); topRead echoes the one
     // its reading came after, so a reading queued before a landing cannot let go of that landing's hold (review 3).
@@ -47,8 +50,10 @@ struct ChatList: UIViewRepresentable {
     static let endSlack: CGFloat = 40
     // kosmos#9644 step 2: how many times a go-to measures the row and moves (the first on estimated places).
     #if DEBUG
-    // KOSMOS_SAMPLE_GOTO_ONEPASS=1: one move on the places as first laid out, the control arm of GoToRowUITests.
-    static let goToPasses = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO_ONEPASS"] == "1" ? 1 : 4
+    // KOSMOS_SAMPLE_GOTO_PASSES=<n>, the two control arms of GoToRowUITests: 0 is a go-to that moves nothing (its checks
+    // can read a row left where it was); 1 is one move on the places as first laid out (measured 12-04: 86 pt off the
+    // middle at the usual text size, 375 pt and off screen at Accessibility Large, so measuring again is needed).
+    static let goToPasses = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO_PASSES"].flatMap(Int.init) ?? 4
     #else
     static let goToPasses = 4
     #endif
@@ -678,6 +683,11 @@ struct ChatList: UIViewRepresentable {
         }
         func laidOut() {
             guard let list, !pinning else { return }
+            // kosmos#9644 step 2: a go-to asked for before the list had room, once it has (not inside this layout pass).
+            if let id = goToPending, list.window != nil, list.bounds.height - list.adjustedContentInset.top - list.adjustedContentInset.bottom > 1 {
+                goToPending = nil
+                DispatchQueue.main.async { [weak self] in self?.go(to: id) }
+            }
             if list.bounds.height != tracedH {
                 tracedH = list.bounds.height
                 let busy = list.isTracking ? "tracking" : list.isDragging ? "dragging" : list.isDecelerating ? "decelerating" : "still"
@@ -717,34 +727,63 @@ struct ChatList: UIViewRepresentable {
         // moved, and the row is measured again once it is drawn, because a row not drawn yet has only an estimated place (at a
         // large text size the estimate is far off). Never scrollToItem(.centeredVertically) on a row not drawn. A finger on
         // the list is never moved. The reader is then at the newest or not by where the list is, held by the row itself, and
-        // only the very end counts as the newest until they scroll (as after an assistive focus).
+        // only the very end counts as the newest until they scroll (as after an assistive focus), unless the row could only
+        // be reached by going to the end.
         var goToN = 0
+        var goToPending: String?   // asked for while the list had no room to show anything; run from the first layout that has
         @discardableResult func go(to id: String) -> Bool {
-            guard let list, let source, let ip = source.indexPath(for: id) else {
+            guard let list, let source, !Self.afterNewest.contains(id), let ip = source.indexPath(for: id) else {
                 ChatView.trace("uikit list: go to a row that is not here", ring: false); return false
             }
             guard !(list.isTracking || list.isDragging) else { ChatView.trace("uikit list: go to a row left alone, a finger is on the list", ring: false); return false }
-            if list.isDecelerating { list.setContentOffset(list.contentOffset, animated: false) }
+            // Review 1: a list with no window or no room between its bars (made in this same update, a hidden pane) cannot
+            // put anything in the middle; the ask is kept and run from the first layout that has room (laidOut).
+            let room = list.bounds.height - list.adjustedContentInset.top - list.adjustedContentInset.bottom
+            guard list.window != nil, room > 1 else { goToPending = id; ChatView.trace("uikit list: go to a row kept for the first layout", ring: false); return false }
+            goToPending = nil
+            // A fling or an animated scroll still running would carry on past the move; stopped in place first. For a scroll
+            // made without a finger this did not reliably stop it when toNewest tried (measured 11-09), so its window is
+            // closed too and its later moves are not read as the person's. NOT measured for a go-to: an animated scroll
+            // already running (a tap on the status bar) may still carry the list on to its own target.
+            list.setContentOffset(list.contentOffset, animated: false)
             personUntil = 0; personAskedAt = 0; dragged = false
+            // VoiceOver puts its focus on something on screen after the list moves under it; that is not the person moving,
+            // so a focus within a second of a go-to is left alone, as after a jump to the newest (focusFollow). Not tried
+            // with VoiceOver on.
+            toNewestAt = CACurrentMediaTime()
             pinning = true
             list.layoutIfNeeded()
-            var passes = 0
-            // Each pass draws the rows now on screen at their real heights, which can move the row; three more at most.
-            while passes < ChatList.goToPasses, let f = list.layoutAttributesForItem(at: ip)?.frame {
+            var passes = 0, settled = false, atListEnd = false
+            // Each pass draws the rows now on screen at their real heights, which can move the row. The place is measured
+            // again after every move, the last one too: settled says whether the final measure agreed with where the list is.
+            while let f = list.layoutAttributesForItem(at: ip)?.frame {
                 let inset = list.adjustedContentInset
+                let end = maxY(list)
                 let y = CGFloat(Board.centredOffset(rowTop: Double(f.minY), rowHeight: Double(f.height), height: Double(list.bounds.height),
-                                                    insetTop: Double(inset.top), insetBottom: Double(inset.bottom), end: Double(maxY(list))))
-                if passes > 0, abs(list.contentOffset.y - y) <= 0.5 { break }
+                                                    insetTop: Double(inset.top), insetBottom: Double(inset.bottom), end: Double(end),
+                                                    padTop: Double(list.contentInset.top)))
+                atListEnd = y >= end - 0.5
+                if passes > 0, abs(list.contentOffset.y - y) <= 0.5 { settled = true; break }
+                if passes >= ChatList.goToPasses { break }
                 list.contentOffset = CGPoint(x: 0, y: y)
                 list.layoutIfNeeded()
                 passes += 1
             }
             pinning = false
-            heldByFocus = true
-            atEnd = endReached(list)
-            if !atEnd { place = list.layoutAttributesForItem(at: ip).map { (id, $0.frame.minY - list.contentOffset.y) } ?? top() }
+            // A row that could only be reached by going to the end leaves the reader at the newest, by the usual slack: with
+            // only the very end counting (heldByFocus), a last layout a few points taller would leave them short of the end,
+            // looking at the newest and no longer following it (review 1).
+            if atListEnd, passes > 0 {
+                atEnd = true
+            } else {
+                heldByFocus = true
+                atEnd = endReached(list)
+                // Held by the row itself, and focusPlace() names it if the place is worked out again while held.
+                lastFocusRow = id; lastFocusPart = nil; appliedSinceFocus = false
+                if !atEnd { place = list.layoutAttributesForItem(at: ip).map { (id, $0.frame.minY - list.contentOffset.y) } ?? top() }
+            }
             readTop(list)
-            ChatView.trace("uikit list: to a row, \(passes) passes, at end \(atEnd) (\(geometry(list)))", ring: false)
+            ChatView.trace("uikit list: to a row, \(passes) passes, settled \(settled), at end \(atEnd) (\(geometry(list)))", ring: false)
             #if DEBUG
             sampleGoToReport(id, y0: sampleGoToFrom ?? list.contentOffset.y)
             #endif
@@ -755,8 +794,10 @@ struct ChatList: UIViewRepresentable {
         // (a list that would put the reader back at the end does it there), through sampleA11y, starting "goto".
         var sampleGoToTold: ((String) -> Void)?
         var sampleGoToFrom: CGFloat?
+        var sampleGoToSkip = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO_MODE"] == "near" ? 1 : 0
         func sampleGoToReport(_ id: String, y0: CGFloat) {
             guard let report = sampleGoToTold else { return }
+            if sampleGoToSkip > 0 { sampleGoToSkip -= 1; return }   // "near": its first ask (up the chat) is not the one reported
             debugPins = 0
             debugPinsUntil = CACurrentMediaTime() + 3.0
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak list] in list?.setNeedsLayout(); list?.layoutIfNeeded() }
@@ -765,7 +806,8 @@ struct ChatList: UIViewRepresentable {
                 var off = "none", fits = false, rowWords = ""
                 if let ip = source.indexPath(for: id), let a = list.layoutAttributesForItem(at: ip) {
                     let inset = list.adjustedContentInset
-                    let s0 = list.contentOffset.y + inset.top, s1 = list.contentOffset.y + list.bounds.height - inset.bottom
+                    // What shows: under the top bar (the list's own padding is not a bar) to above the bottom one.
+                    let s0 = list.contentOffset.y + inset.top - list.contentInset.top, s1 = list.contentOffset.y + list.bounds.height - inset.bottom
                     off = String(Int((a.frame.midY - (s0 + s1) / 2).rounded()))
                     fits = a.frame.minY >= s0 - 0.5 && a.frame.maxY <= s1 + 0.5
                     rowWords = ", row \(Int(a.frame.minY)) to \(Int(a.frame.maxY)), shows \(Int(s0)) to \(Int(s1))"
