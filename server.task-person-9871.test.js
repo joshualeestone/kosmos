@@ -73,15 +73,16 @@ function zedOff() { projects.mutate(projectId, (p) => ({ ...p, agents: (p.agents
 const HINT = /run the same command again with --add-member$/;
 
 const PERSON = (pid, n, name) => name + ' is not an agent on this computer, so this work cannot be given to them: it goes only to an agent on the project.'
-  + ' If it waits on someone outside Kosmos, keep it with an agent on the project and park it on the person who runs this computer:'
-  + ' kosmos task hold ' + pid + ' ' + n + " --for-you --because '<what you need from " + name + ">'";
+  + ' If it waits on someone outside Kosmos, ' + (n === null ? 'add it with --who me' : 'keep it with an agent on the project')
+  + ' and park it on the person who runs this computer: kosmos task hold ' + pid + ' ' + (n === null ? '<its number>' : n)
+  + " --for-you --because '<what you need from " + name + ">'";
 
 test('task add to a name no agent has: told it is no agent here, and how to park the task; nothing is added', async () => {
   zedOff();
   const before = taskCount();
   const r = await post('/tasks', { sentence: 'Get the lease signed', who: 'Marla' });
   assert.equal(r.code, 400, r.text);
-  assert.equal(r.json.error, PERSON(projectId, '<task-number>', 'Marla'));
+  assert.equal(r.json.error, PERSON(projectId, null, 'Marla'));
   assert.equal(r.json.error.includes('"'), false, 'the Mac CLI reads error with sed: no double quote');
   assert.equal(taskCount(), before);
 });
@@ -119,7 +120,7 @@ test('an agent let in on its agent token alone gets the same line (it names no s
   try {
     const r = await post('/tasks', { sentence: 'x', who: 'Marla' });
     assert.equal(r.code, 400, r.text);
-    assert.equal(r.json.error, PERSON(projectId, '<task-number>', 'Marla'));
+    assert.equal(r.json.error, PERSON(projectId, null, 'Marla'));
     const z = await post('/tasks', { sentence: 'x', who: 'zed' });
     assert.doesNotMatch(z.json.error, /--add-member|outside Kosmos/, 'CONTROL: an agent the board runs gets neither on a token alone: ' + z.json.error);
   } finally { boardAuthState.on = false; boardAuthState.token = null; }
@@ -129,20 +130,23 @@ test('on an incomplete read of the roster, a name it did not find is not called 
   const hint = require('./server')._withAddMemberHintForTest;
   const MSG = 'that agent is not on this project, so the task cannot be given to it';
   const roster = [{ sessionName: 'mara' }];
-  assert.equal(hint(MSG, 'Marla', roster, { projectId: 'p1' }), PERSON('p1', '<task-number>', 'Marla'), 'CONTROL: a complete read says it');
+  assert.equal(hint(MSG, 'Marla', roster, { projectId: 'p1' }), PERSON('p1', null, 'Marla'), 'CONTROL: a complete read says it');
   const partial = [{ sessionName: 'mara' }]; partial.complete = false;
   assert.equal(hint(MSG, 'Marla', partial, { projectId: 'p1' }), MSG);
 });
 
 // Last: it installs a fleet of its own, and the token test above failed (no agent matched its token) when it ran before it.
-test('a name two agents answer to is no stranger: it keeps the old line, never told it is no agent here', async () => {
+test('a name two agents answer to, or an agent\'s shown name, is no stranger: it keeps the old line', async () => {
   zedOff();
   const twins = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('otto', { state: 'idle' }),
-    fleet.agent('kit', { state: 'idle' }), fleet.agent('Kit', { state: 'idle' })]);   // two agents whose names share one key
+    fleet.agent('kit', { state: 'idle' }), fleet.agent('Kit', { state: 'idle' }),   // two agents whose names share one key
+    fleet.agent('icecreamkitty', { state: 'idle', displayName: 'Ice Cream' })]);
   try {
     const r = await post('/tasks', { sentence: 'x', who: 'KIT' });
     assert.equal(r.code, 400, r.text);
     assert.doesNotMatch(r.json.error, /is not an agent on this computer/, r.json.error);
+    const shown = await post('/tasks', { sentence: 'x', who: 'Ice Cream' });
+    assert.doesNotMatch(shown.json.error, /is not an agent on this computer/, 'an agent typed by its shown name is no stranger: ' + shown.json.error);
     const c = await post('/tasks', { sentence: 'x', who: 'Kitten' });
     assert.match(c.json.error, /^Kitten is not an agent on this computer/, 'CONTROL: on the same roster, a name nobody has is');
   } finally { twins.restore(); }

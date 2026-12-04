@@ -30,3 +30,7 @@ updated expectations in messages.unmatched-8566 (the new sentence) and messages.
 - Round 2 (fixed): an @-word counts only placed as an address (line start, or followed by , : ? ! or the end of the
   post), since no list of code words after @ is complete; the list stays as a second filter. A name not found on an
   incomplete roster read (kosmos#9217) keeps the old line. The refusal is worded for a task or a part, add or assign.
+- Round 3 (fixed): the room line's outsider advice is conditional ("If it is someone outside Kosmos"), since the name
+  may be a typo; a refused task add says to add it with --who me first (no task number exists yet); an agent's shown
+  name (Ice Cream for icecreamkitty) is matched too. Residual, written at the code: a member on another computer typed
+  by a shown name this roster does not hold also gets the line (it says "on this computer", which stays true).

@@ -59,7 +59,7 @@ test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(S
 
 
 
-const OUTSIDE = " No room reaches someone outside Kosmos: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'.";
+const OUTSIDE = " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'.";
 
 test('an @-name no member has is told, as a header name is, alone or inside a sentence', () => {
   for (const [text, name] of [['@Marla can you sign it', '@Marla'], ['Hi @Marla, can you sign it?', '@Marla'], ['done, @Marla.', '@Marla']]) {

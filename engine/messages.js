@@ -2782,7 +2782,7 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '')
       /* kosmos#9871: someone outside Kosmos is never reached by a room, however often it is said; the wait is made visible
          by parking the task on the person who runs this computer, which the idle nudge then leaves alone. */
-      + " No room reaches someone outside Kosmos: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'."
+      + " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'."
       /* kosmos#8699: the name may be the person's, unsaved in About you, and a room never reaches them. Review 1: only when
          About you has no name (with one saved, a name that is not it is someone else) and the post did not name the
          person (personNote then says it), so the pointer is given once. */
