@@ -23,7 +23,7 @@ seed-roster entry and read-aloud code the console gives a passkey admin, so the 
 - engine/adminkey-7892.test.js (12): the console's first-admin vector codes; presence asked; entry shape; record mode;
   key file holds the entry's key; refusals before any helper run; one key per computer; concurrent make; no helper;
   helper failure says no path and does not block a retry; damaged and linked records; key file name outside its folder.
-- server.adminkey-7892.test.js (7): screen vs agent token, family / other company / no company with a control, a damaged
+- server.adminkey-7892.test.js (9): screen vs agent token, family / other company / no company with a control, a damaged
   record, POST refusals, and the default data root for both adminkey and enrolsign (red on the old enrolsign line).
 - Perturbations: four mutations of adminkey.js each turned the engine suite red (presence default, key-file check,
   busy guard, entry fingerprint field).
@@ -32,6 +32,8 @@ seed-roster entry and read-aloud code the console gives a passkey admin, so the 
 - Admin email: only once remote.enrolled() (the email step writes it before its code is checked), trimmed and ASCII
   lowercased as the coordinator's normalize_email does.
 - GET says why no key is offered: damaged record, another company's key, a missing key file, or sign-in not finished.
+- No copy or comment says making the key shows a prompt: kosmos-se create passes no LAContext, so .userPresence
+  governs USE of the key, and a prompt at creation is unmeasured (gate 6). The copy says approving asks for Touch ID.
 - Deferred to slice 2: setting aside a key (another company's, a damaged record, a missing file) with its own confirm;
   cleaning up a key file left when its record could not be saved.
 
