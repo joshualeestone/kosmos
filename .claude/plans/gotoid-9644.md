@@ -37,7 +37,7 @@ follow (hosted Mac 12-04: moved 811, both tries). The Debug hook now reads the c
 so it rides here and costs no hosted Mac run of its own.
 
 ## Tests
-- Logic (`ios/LogicTests/main.swift`): eight checks of `Board.centredOffset`.
+- Logic (`ios/LogicTests/main.swift`): nine checks of `Board.centredOffset`.
 - UI, `GoToRowUITests` (6, UIKit list): two controls (a go-to told to move nothing leaves the row off screen; one
   allowed a single move on estimated places misses the middle); a row
   above the screen ends within a point of the middle and is not pulled back; the same at Accessibility Large, where the
