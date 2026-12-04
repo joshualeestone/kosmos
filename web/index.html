@@ -8165,7 +8165,12 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .pv-box { position: absolute; inset: 0; display: flex; flex-direction: column; outline: none; }
 .pv-x { position: absolute; top: 14px; right: 14px; z-index: 1; width: 40px; height: 40px; border: 0; border-radius: 50%;
-  background: rgba(255, 255, 255, .12); color: #fff; font: 400 26px/1 var(--font-ui); cursor: pointer; }
+  background: rgba(255, 255, 255, .12); color: #fff; cursor: pointer; }
+/* kosmos#9855: the viewer's round buttons hold an icon from the board's set, centred by the grid, never a typed
+   character (a typed multiplication sign sat 2.5pt low on the Mac, and where a glyph sits changes with the font). */
+.pv-x, .pv-pg { display: grid; place-items: center; padding: 0; }
+.pv-x .icon { width: 20px; height: 20px; pointer-events: none; }   /* icon(): the board's Lucide set, its stroke and caps */
+.pv-pg .icon { width: 22px; height: 22px; pointer-events: none; }
 .pv-x:hover { background: rgba(255, 255, 255, .2); }
 .pv-box { justify-content: center; }   /* #8122: the file and its action together, in the middle, not the action in a corner */
 .pv-stage { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -8187,7 +8192,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .pv-note { margin: 0; color: rgba(255, 255, 255, .62); font: var(--text-caption) var(--font-ui); }
 .pv-pager { display: flex; align-items: center; gap: 12px; }   /* kosmos#8637: a PDF's pages, flipped by arrow buttons, the keys, or a swipe */
 .pv-pg { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .12); color: #fff;
-  font: 400 22px/1 var(--font-ui); cursor: pointer; }
+  cursor: pointer; }
 .pv-pg:hover:not(:disabled) { background: rgba(255, 255, 255, .22); }
 .pv-pg:disabled { opacity: .35; cursor: default; }
 .pv-pg:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -25123,6 +25128,10 @@ const ICONS = {
   // (the pencil glyph left with the card's edit control; the detail-page
   // rebuild re-adds it from the pack when that view lands)
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  // kosmos#9855: the file viewer's close X and page arrows (Lucide x, chevron-left, chevron-right).
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+  'chevron-right': '<path d="m9 18 6-6-6-6"/>',
 };
 
 function icon(name, extraClass) {
@@ -81824,7 +81833,7 @@ let PV_OPENER = null;
 let PV_OPENER_ID = null;   // the card's attachment, so focus can find it again if a poll redrew the row
 const PV_HTML = '<div class="rm-back pv-back" id="pv-preview">'
   + '<div class="pv-box" role="dialog" aria-modal="true" aria-labelledby="pv-name" tabindex="-1">'
-  + '<button type="button" class="pv-x" id="pv-x" aria-label="Close">&times;</button>'
+  + '<button type="button" class="pv-x" id="pv-x" aria-label="Close">' + icon('x') + '</button>'
   + '<div class="pv-zoomlvl" id="pv-zoomlvl" aria-hidden="true"></div><span class="vh" id="pv-zoomsaid" role="status"></span>'
   + '<div class="pv-stage" id="pv-stage"></div>'
   + '<div class="pv-bar"><span class="pv-name" id="pv-name"></span><span class="pv-acts"><span id="pv-act"></span></span><span class="pv-msg" id="pv-msg" role="status"></span></div>'
@@ -81965,9 +81974,9 @@ function pvPdfPager(back, stage, img, note, a) {
     const bar = document.createElement('div');
     bar.className = 'pv-pager';
     const prev = document.createElement('button');
-    prev.type = 'button'; prev.className = 'pv-pg'; prev.setAttribute('aria-label', 'Previous page'); prev.textContent = '\u2039';
+    prev.type = 'button'; prev.className = 'pv-pg'; prev.setAttribute('aria-label', 'Previous page'); prev.innerHTML = icon('chevron-left');   // kosmos#9855: drawn, not a typed character
     const next = document.createElement('button');
-    next.type = 'button'; next.className = 'pv-pg'; next.setAttribute('aria-label', 'Next page'); next.textContent = '\u203a';
+    next.type = 'button'; next.className = 'pv-pg'; next.setAttribute('aria-label', 'Next page'); next.innerHTML = icon('chevron-right');
     note.setAttribute('aria-live', 'polite');
     note.replaceWith(bar);
     bar.append(prev, note, next);
