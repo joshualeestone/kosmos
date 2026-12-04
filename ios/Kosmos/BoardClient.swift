@@ -579,13 +579,11 @@ final class BoardClient: ObservableObject {
             // kosmos#8055 (Josh 12-03): KOSMOS_SAMPLE_RETURN_FLIP=down is the same return, but through a phase that needs the
             // person (Kosmos+ not answering) with the list still read, the kind of phase that still closed an open chat.
             let flipKind = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_RETURN_FLIP"]
-            // kosmos#9856: "down:4" holds that phase for 4 s instead of 1, long enough for a UI test to read the chat's line.
-            if let kind = flipKind, kind == "down" || kind.hasPrefix("down:"), gen > 1, cameBackAt != nil, !sampleFlipDone {
+            if flipKind == "down", gen > 1, cameBackAt != nil, !sampleFlipDone {
                 sampleFlipDone = true
                 sampleFlipped = true
                 phase = .kosmosPlusDown
-                let hold = kind.split(separator: ":").dropFirst().first.flatMap { Double($0) } ?? 1
-                DispatchQueue.main.asyncAfter(deadline: .now() + hold) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                     guard let self, self.generation == gen else { return }
                     self.start()
                 }
