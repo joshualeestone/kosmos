@@ -26,7 +26,8 @@ function lookupsWithoutAppSize(files) {
   return bad;
 }
 
-test('#9832: every direct UIKit font lookup asks at the app\'s size, not the phone\'s', () => {
+test('#9832: every direct UIKit font lookup passes traits (compatibleWith:), and none uses the size-reading APIs', () => {
+  // Checks the traits are passed, not that they are built from the environment's size; read each new lookup for that.
   const files = swiftFiles.map((f) => [f, read(f)]);
   const all = files.reduce((n, [, s]) => n + (s.match(/preferredFont\(forTextStyle:/g) || []).length, 0);
   assert.ok(all >= 2, 'the lookups this guards are there (ChatChoices and ChatView)');
