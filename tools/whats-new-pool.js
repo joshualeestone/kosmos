@@ -233,9 +233,12 @@ function stampWords(st, version, where) {
     + (st.legacyTitles && st.legacyTitles.length ? '; marked older and never shown (check these): ' + names(st.legacyTitles) : '')
     + (st.missing && st.missing.length ? '; carried by ' + version + ' but not in the pool now (renamed or removed), so not stamped: ' + names(st.missing) : '')
     // kosmos#9859: named, since each needs a hand stamp.
-    + (st.ambiguous && st.ambiguous.length ? '; carried under a title that is not one note\'s alone (duplicated, or reused after a rename), so'
-      + ' which note shipped cannot be told and the ones with no stamp were left: set "shipped" on the right one in'
-      + ' release/whats-new-pool.json by hand: ' + names(st.ambiguous) : '');
+    + (st.ambiguous && st.ambiguous.length ? '; carried under a title that is not one note\'s alone, or by a note edited since (duplicated,'
+      + ' reused after a rename, or its since or line changed), so which note shipped cannot be told and the ones with no stamp'
+      + ' were left; until "shipped" is set on the right one in release/whats-new-pool.json by hand, they file under a later'
+      + ' release: ' + names(st.ambiguous) : '')
+    + (st.held && st.held.length ? '; carried by ' + version + ' but held now, so not stamped (the release that carries it once'
+      + ' it is released will be named, late): ' + names(st.held) : '');
 }
 /* kosmos#9841: a commit sha or a unique prefix of one (7 to 40 hex characters, as a manifest may name it), never a name,
    resolved to the full sha. `need` says what it must be, for the refusal. -> { full } or { problem } */
@@ -298,7 +301,7 @@ function buildRefProblem(platform, version, ref, root) {   // -> { problem } or 
    before-stamps), so a stamp never moves a note later. Never a held note, one written after this release, or one whose
    title another of this platform's notes has (kosmos#9859: which shipped cannot be told; named instead). With no floor and no
    earlier release, nothing is stamped. The titles marked, stamped and carried-but-missing are listed in the note
-   (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing, ambiguous } or { stamped: 0, note } */
+   (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing, ambiguous, held } or { stamped: 0, note } */
 function stampShipped(pool, platform, version, root, commit, before) {
   const had = pool.stampsFloor && pool.stampsFloor[platform];
   const floor = had || before;
@@ -331,13 +334,15 @@ function stampShipped(pool, platform, version, root, commit, before) {
   const stampedTitles = [], legacyTitles = [], earlierTitles = [], ambiguous = [];
   const now = new Set(pool.items.map((it) => it.title));
   /* kosmos#9859: carried is a set of TITLES. A title is only proof of which note shipped when one note of this platform
-     has it, in the pool now AND at the build's commit, and it is the same note: same since (a note's since is never
-     reworded; its line can be). Otherwise (a duplicate, or a title reused by a new note after a rename) which shipped
-     cannot be told, so it is not stamped here and is named for a hand edit: late is tolerated, early is not. readPool
+     has it, in the pool now AND at the build's commit, and it is the same note as far as the pool can show: the same
+     since and the same line (review 2: nothing enforces either, so this is a heuristic, not proof; a reworded note is
+     left for a hand stamp, which is late, never early). Otherwise (a duplicate, a title reused by a new note after a
+     rename, or a note edited since) which shipped cannot be told, so it is not stamped here and is named for a hand
+     edit: late is tolerated, early is not. readPool
      already refuses a title twice in today's pool (the "appears twice" check); the pool at the commit was never read
      through it, and stampShipped is called with pools built in memory too, so both are counted here, per platform. */
   const onPlatform = (it) => it && (!Array.isArray(it.platforms) || !it.platforms.length || it.platforms.includes(platform));
-  const dupTitles = new Set(), thenSince = new Map();
+  const dupTitles = new Set(), thenNote = new Map();
   for (const list of [pool.items, then.items]) {
     const seen = new Set();
     for (const it of list) {
@@ -346,7 +351,9 @@ function stampShipped(pool, platform, version, root, commit, before) {
       seen.add(it.title);
     }
   }
-  for (const it of then.items) if (onPlatform(it) && carried.has(it.title)) thenSince.set(it.title, it.since);
+  for (const it of then.items) if (onPlatform(it) && carried.has(it.title)) thenNote.set(it.title, it);
+  const same = (it) => { const t = thenNote.get(it.title); return !!t && t.since === it.since && t.line === it.line; };
+  const held = [];
   const missing = [...carried].filter((t) => !now.has(t));   // review 5: renamed or removed since that commit
   for (const it of pool.items) {
     /* kosmos#9841 review 4: carried is this platform's notes at the build's commit; this skips a note retagged away from
@@ -354,11 +361,11 @@ function stampShipped(pool, platform, version, root, commit, before) {
     const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
     if (tags && !tags.includes(platform)) continue;
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
-    if (dupTitles.has(it.title) || thenSince.get(it.title) !== it.since) { if (!ambiguous.includes(it.title)) ambiguous.push(it.title); continue; }
-    /* kosmos#9859: and only a note notesFor's own rule could have carried: shown or pending (never held), with a since
-       that is not newer than this release. */
-    if ((it.status !== 'shown' && it.status !== 'pending') || typeof it.since !== 'string' || !/^\d+\.\d+\.\d+$/.test(it.since)
-      || newerFirst(it.since, version) < 0) continue;
+    if (dupTitles.has(it.title) || !same(it)) { if (!ambiguous.includes(it.title)) ambiguous.push(it.title); continue; }
+    /* kosmos#9859: carried then, held now: it is left for whichever release carries it once it is released (late,
+       tolerated), and named. Its since and line equal the carried note's, which notesFor only carried with a since not
+       newer than this release, so no since check is needed here. */
+    if (it.status !== 'shown' && it.status !== 'pending') { held.push(it.title); continue; }
     /* Review 4: only the FIRST stamp needs the floor. A carried note written before it shipped in a release that
        predates the stamps: it is marked so, once, and files under since. After that every carried note with no stamp
        is this release's, whatever its since (a note merged after a cut can carry any since). */
@@ -385,7 +392,7 @@ function stampShipped(pool, platform, version, root, commit, before) {
     stamped++; stampedTitles.push(it.title);
   }
   if (!had) pool.stampsFloor = Object.assign({}, pool.stampsFloor, { [platform]: floor });
-  return { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing, ambiguous };
+  return { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing, ambiguous, held };
 }
 
 function writePool(pool, poolFile) {
