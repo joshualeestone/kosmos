@@ -13,7 +13,7 @@ minutes a run, and most of each is swiping up through about 200 rows of the long
 
 ## How
 - `EarlierStart` (in `ios/KosmosUITests/UIKitListArm.swift`, so no new file in the project): sets the app's own start
-  place, `KOSMOS_SAMPLE_SCROLLUP=200` (the 200th row from the end at the top, 3 s after the chat opens: in the
+  place, `KOSMOS_SAMPLE_SCROLLUP=200` (the 200th row from the end at the top, 3 s after the list is made: in the
   sixties, where the swipes used to stop). No app code changes.
 - Each check waits for the chat to open (its newest message, or the sixties if the start place was already taken),
   then asserts the app's own marker that the start place was taken and has come to rest (`sample-scroll-rested`), and
@@ -40,6 +40,12 @@ That the start place leaves the list in the state a person's scroll would. The s
 a person's, so the person's branch (atEnd and the top decided from the scroll) and every scroll end are skipped. The checks then drag by hand for about twenty rows, which is a person's
 scroll, before anything is asserted. What would change my mind: any of the nine reading differently from its by-hand
 run on the same simulator.
+
+## Not shown until the first simulator run (review 2)
+Where a jump of 200 rows really lands. Every other check that uses this switch passes 40, into rows the list has
+already measured; 200 goes into rows it has only estimated. If it lands outside the sixties, all nine checks fail at
+once on "the start place is not in the sixties", which is one cause and says so. The first run reads the
+`debug scroll-up` trace lines and which message is at the top before anything else is concluded.
 
 ## Tests
 One simulator, both builds: the ten checks on train 1's final build (before) and on this branch (after), times side by
