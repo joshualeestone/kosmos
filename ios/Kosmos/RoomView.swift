@@ -932,6 +932,7 @@ struct RoomView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
             guard at == roomListEpoch else { return }
             if !roomDrawn.isEmpty { roomRebuilds = 0; return }
+            if Board.squeezedByKeyboard(listHeight: Double(threadHeight), keyboardUp: roomKeyboardUp) { ChatView.trace("room: keyboard leaves the list no height, not rebuilt"); return }   // kosmos#9955
             guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }
             roomRebuilds += 1
             openCount.rebuilt()   // kosmos#9644
@@ -1156,9 +1157,9 @@ struct RoomView: View {
             // kosmos#7654 (iOS 27, measured 10-31): a reader at the newest post stays there when the keyboard comes up,
             // as the DM's keepNewestInView: read before the keyboard shrinks the room (holdAtEnd, which iOS 26's ~20 ms end-marker
             // flash does not set), acted on once it is up. Not animated under the anchor, as the DM.
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
                 keepNewestOnKeyboard = visible && holdAtEnd && !searchMode
-                roomKeyboardUp = true   // kosmos#9955
+                roomKeyboardUp = ((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0) > 0   // kosmos#9955, as the chat reads it
                 #if DEBUG
                 // kosmos#7645 review 4: what decided it, so a lost newest post can be read from the trace (the Debug file only:
                 // ring false keeps it out of the shareable diagnostic, where it would push a scroll event out, review 5).

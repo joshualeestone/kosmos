@@ -798,8 +798,9 @@ struct ChatView: View {
                 .onChange(of: g.size) { now in let before = squeezed; diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); if Board.squeezeEnded(before: before, after: squeezed) { lookAfterSqueeze() } }
         })
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
-            guard visible else { return }
+            // kosmos#9955: kept on screen or not, so a keyboard already up as the chat appears counts as squeezing its list.
             diagKeyboard = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
+            guard visible else { return }
             Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
@@ -1226,7 +1227,7 @@ struct ChatView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if !trayOpen, visible { settleAtNewest(proxy, boxMoved: false) } }
                     }
                 }
-                // Only the chat on screen: another tab can keep a chat alive under it.
+                // Only the chat on screen traces it (another tab can keep a chat alive under it); the keyboard value is cleared either way.
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                     // kosmos#7817/#7420: a keyboard going down (on screen or not) cancels every settled look still waiting.
                     kbSettleTick &+= 1; boxAskedAt = nil
@@ -1694,6 +1695,7 @@ struct ChatView: View {
                 if atBottom || (onScreen.isEmpty && !Self.sampleNoRebuild), !personScrolling, !scrollBox.underFinger {
                     // Review 6: a list just rebuilt is laying out and goes to its newest itself; neither arm acts in its grace.
                     if let at = rebuilds.last, Date().timeIntervalSince(at) < Board.rebuildGrace { return }
+                    if onScreen.isEmpty, squeezed { Self.trace("keyboard settled: within, nothing drawn, keyboard leaves the list no height"); return }   // kosmos#9955: no rebuild spent; the look after the squeeze checks it
                     if onScreen.isEmpty {
                         // kosmos#7420 (build 34, Josh 21:33): going to the newest by id against the inflated estimate landed in
                         // the same undrawn stretch; the rebuild (recoverEmpty) measures the list again and drew rows each time.

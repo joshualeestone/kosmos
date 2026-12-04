@@ -1024,12 +1024,12 @@ enum Board {
         d.set(true, forKey: newListOnceKey)
         return true
     }
-    // A showing end counts only with a send on its way, whose bubble can fill the list and is not counted as a row; otherwise the end
-    // flag can read as showing with nothing drawn.
     // kosmos#9955 (Josh 12-04, landscape: "list 814x0, keyboard 309"): a list the keyboard leaves under 1 pt can show no row.
     static func squeezedByKeyboard(listHeight: Double, keyboardUp: Bool) -> Bool { listHeight < 1 && keyboardUp }
     // The squeeze ending, by the list growing or the keyboard going down: the chat then looks at the list again.
     static func squeezeEnded(before: Bool, after: Bool) -> Bool { before && !after }
+    // A showing end counts only with a send on its way, whose bubble can fill the list and is not counted as a row; otherwise the end
+    // flag can read as showing with nothing drawn.
     static func listBlank(rows: Int, drawn: Int, endShowing: Bool, sending: Bool, visible: Bool, searching: Bool) -> Bool {
         rows > 0 && drawn == 0 && !(endShowing && sending) && visible && !searching
     }

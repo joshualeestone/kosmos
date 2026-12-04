@@ -22,4 +22,8 @@ the logic tests pin the rule, and the app was compiled with the change.
    it; a squeeze ending (Board.squeezeEnded: the list growing, or the keyboard going down, which usually comes first)
    looks again 0.6 s later if no row is on screen. The keyboard value is cleared on will-hide whether or not the chat is
    on screen, so a stale value never reads as a squeeze.
-3. RoomView: roomKeyboardUp from will-show / will-hide; the ring skips a squeezed list.
+3. RoomView: roomKeyboardUp from will-show (end frame height above 0, as the chat) / will-hide; the ring skips a
+   squeezed list, and so does the keyboard hold's blank look (roomBlankLook: no rebuild, no #9644 report).
+4. ChatView's keyboard-settled look spends no rebuild on a squeezed list; the look after the squeeze checks it.
+   The keyboard value is recorded on will-show whether or not the chat is on screen, so a keyboard already up as the
+   chat appears counts.
