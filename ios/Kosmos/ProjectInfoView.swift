@@ -22,8 +22,8 @@ struct ProjectInfoView: View {
     // board returns to its list (PJ_CURRENT = null).
     var onArchived: () -> Void = {}
 
-    // kosmos#8956: the name and purpose sheet is open; and it closed because its save landed (review 1: then its boxes
-    // already hold what was sent, and are not put back to a store a missed re-read left behind).
+    // kosmos#8956: the name and purpose sheet is open; and it closed because its save landed (review 1: then closing does
+    // not put its boxes back to a store a missed re-read left behind; the next open refills from the store, as the page does).
     @State private var editingText = false
     @State private var closedBySave = false
     @State private var openTask: TaskPageRef?
@@ -239,7 +239,7 @@ struct ProjectInfoView: View {
             .navigationTitle(Board.projectEditTextTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingText = false }.disabled(saving) }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingText = false }.disabled(savingKind == "text") }
                 ToolbarItem(placement: .confirmationAction) {
                     if savingKind == "text" { SweepDots(label: "Loading", scales: false) } else {
                         Button("Save") {
@@ -254,7 +254,7 @@ struct ProjectInfoView: View {
                 }
             }
         }
-        .interactiveDismissDisabled(saving)
+        .interactiveDismissDisabled(savingKind == "text")
     }
 
     // Cancel, or a swipe down, leaves nothing half-typed behind: the boxes go back to what is stored (a change made on the

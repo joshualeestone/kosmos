@@ -112,8 +112,13 @@ final class ProjectInfoUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Add a member"].waitForNonExistence(timeout: 5), "Cancel did not close Add a member")
         let remove = app.buttons["project-remove-member"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5), "no member to remove")
+        // kosmos#8956: Remove shares its row with the button that opens the member's chat; its tap must open only the question.
+        let who = remove.label.components(separatedBy: ": ").dropFirst().joined(separator: ": ")
+        XCTAssertFalse(who.isEmpty, "the Remove button does not name its member")
         remove.tap()
         XCTAssertTrue(app.buttons["Remove from this project"].waitForExistence(timeout: 5), "Remove did not ask first")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Message " + who)).firstMatch.waitForExistence(timeout: 2),
+                       "the tap on Remove also opened \(who)'s chat")
         shot(app, "project-remove-member-ask")
         dismissDialog(app)
         XCTAssertTrue(app.buttons["Remove from this project"].waitForNonExistence(timeout: 5), "the Remove question stayed after Cancel")
