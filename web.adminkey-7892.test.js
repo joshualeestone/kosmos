@@ -164,3 +164,19 @@ test('#7892 slice 2: a press with no aside offered sends nothing', async () => {
   await w.ctx.aside();
   assert.equal(w.asked.length, 0);
 });
+
+test('#7892 slice 2 review 1: a failed set-aside keeps its own line and its button, with no read to replace it (CONTROL: a success reads again)', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  w.asked.pop().answer({ ok: false, because: 'The admin key could not be set aside. Nothing was deleted. Try again.' });
+  await pressed;
+  await w.settle();
+  assert.equal(w.asked.length, 0, 'a read went out after the failure and would replace its line');
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, 'The admin key could not be set aside. Nothing was deleted. Try again.');
+  assert.equal(w.el('plus-org-adminkey').hidden, false, 'the block hid with its line in it');
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, false, 'no button for another try');
+  // The next read, when it comes, brings the block back in step.
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, OTHER);
+});
