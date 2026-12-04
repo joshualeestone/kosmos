@@ -87,7 +87,9 @@ function kosmosReport(updateModule) {
         startedAt: clip(a.startedAt, 40),
         endedAt: clip(a.endedAt, 40),
         code: Number.isInteger(a.code) ? a.code : null,
-        because: clip(a.because, 200),
+        /* Review 1: a spawn error names the installer's full path (update.js 'the installer could not be started: '
+           + err.message), so every absolute path in the reason is replaced before it leaves the machine. */
+        because: clip(typeof a.because === 'string' ? a.because.replace(/(^|[\s'"(=:])\/[^\s'")]+/g, '$1<path>') : null, 200),
       };
     }
   } catch { update = null; }
