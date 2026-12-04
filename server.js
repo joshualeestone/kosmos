@@ -15279,7 +15279,9 @@ const server = http.createServer(async (req, res) => {
       const oe = require('./engine/orgenroll');
       const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
       const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
-      return { org, email: (remote.read() || {}).email || '' };
+      // Review 2: the settings email is written at the email step, before its code is checked, so it names the
+      // account only once this computer has finished signing in (remote.enrolled).
+      return { org, email: remote.enrolled() === true ? ((remote.read() || {}).email || '') : '' };
     };
     const ak = require('./engine/adminkey');
     const said = (err) => {
@@ -15291,12 +15293,17 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET') {
       if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see this computer\'s admin key, from Settings' }); return; }
       try {
-        const { org } = adminKeyHere();
+        const { org, email } = adminKeyHere();
         let kept = null, unreadable = null;
         try { kept = ak.read(); } catch (err) { unreadable = said(err); }
         const key = kept && org && kept.org === org ? ak.view(kept) : null;
-        const offer = !!org && !kept && !unreadable && !!require('./engine/enrolsign').helperPath();
-        sendJson(res, 200, { offer, key, ...(org && unreadable ? { error: unreadable } : {}) });
+        const helper = !!require('./engine/enrolsign').helperPath();
+        const offer = !!org && !kept && !unreadable && helper && !!email;
+        // What stands in the way, said in the company view only: a damaged record, a key kept for another company,
+        // or a sign-in not finished (only where a key could otherwise be made).
+        const error = !org ? null : unreadable ? unreadable : kept && kept.org !== org ? ak.SAY.otherOrg
+          : !kept && helper && !email ? ak.SAY.signIn : null;
+        sendJson(res, 200, { offer, key, ...(error ? { error } : {}) });
       } catch { sendJson(res, 200, { offer: false, key: null }); }
       return;
     }
