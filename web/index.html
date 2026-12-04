@@ -25937,10 +25937,14 @@ function paintUpdateAbort(ab) {
      (engine/cloudnightly.js), which tries again each night between 08:00 and 10:00 UTC (engine/linuxboard.js:
      OnCalendar 08:00 UTC, RandomizedDelaySec 2h), shown in the viewer's own time. So the words end in "nothing to do". */
   if (linux && typeof onCloudMachine === 'function' && onCloudMachine()) {
-    const hr = (h) => { const d = new Date(); d.setUTCHours(h, 0, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric' }); };
+    const hr = (h) => { const d = new Date(); d.setUTCHours(h, 0, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
     const cloudWhy = ' and could not. While Update Kosmos automatically is on (Settings, Updates), your cloud machine '
       + 'tries again by itself each night between ' + hr(8) + ' and ' + hr(10) + ' your time, while no agent is working. '
-      + 'Nothing for you to do. Your agents keep working.';
+      /* Review 1: a board that will not stop (setup.sh's board-would-not-pause, not an agent) can stop every night's try,
+         so "nothing to do" is promised only for a first stop; after that, where to see the machine. */
+      + (count === 1 ? 'Nothing for you to do. '
+        : 'If this note is still here after the next night, sign in at login.kosmosplus.com to see how your cloud machine is. ')
+      + 'Your agents keep working.';
     const ckey = 'cloud ' + count + cloudWhy;
     if (slot.dataset.n === ckey) return;
     slot.dataset.n = ckey;

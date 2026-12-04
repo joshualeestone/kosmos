@@ -22,8 +22,8 @@ function check(name, pass, detail) {
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`);
 }
 
-async function arm(browser, kind) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+async function arm(browser, kind, ctxOpts) {
+  const page = await browser.newPage(Object.assign({ viewport: { width: 1280, height: 1000 } }, ctxOpts || {}));
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => { window.setInterval = () => 0; });
@@ -51,6 +51,7 @@ async function arm(browser, kind) {
       busy: read({ count: 2, reason: 'board-would-not-pause', same: 2, port: 16180, ts: '' }),
       held: read({ count: 1, reason: 'port-still-held', same: 1, port: 16180, ts: '' }),
       odd: read({ count: 3, reason: 'a-reason-from-the-future', same: 3, port: 16180, ts: '' }),
+      busy1: read({ count: 1, reason: 'board-would-not-pause', same: 1, port: 16180, ts: '' }),
       clean: read(null),
     };
   }, kind);
@@ -63,6 +64,8 @@ async function arm(browser, kind) {
   const c = await arm(browser, 'cloud');
   const l = await arm(browser, 'linux');
   const m = await arm(browser, 'mac');
+  const cin = await arm(browser, 'cloud', { timezoneId: 'Asia/Kolkata', locale: 'en-US' });
+  const cgb = await arm(browser, 'cloud', { timezoneId: 'Asia/Kolkata', locale: 'en-GB' });
   if (c.error || l.error || m.error) {
     check('the page has the functions this check drives', false, c.error || l.error || m.error);
   } else {
@@ -71,19 +74,24 @@ async function arm(browser, kind) {
     check('cloud: Opening Kosmos says it starts again by itself and where to look', /starts again by itself/.test(c.open || '') && /login\.kosmosplus\.com/.test(c.open || ''), c.open);
     for (const [n, t] of [['busy', c.busy], ['held', c.held], ['unknown reason', c.odd]]) {
       check(`cloud abort (${n}): no terminal, no SSH, no kosmos restart`, !!t && !TERMINAL.test(t), t);
-      check(`cloud abort (${n}): ends in nothing to do, with when it tries again`, /Nothing for you to do\./.test(t) && /tries again by itself each night between \S+.* and \S+.* your time/.test(t), t);
+      check(`cloud abort (${n}): says when it tries again by itself`, /tries again by itself each night between .+ and .+ your time/.test(t), t);
+      const first = /tried to install it once/.test(t);
+      check(`cloud abort (${n}): "nothing to do" only on a first stop, after that where to look`,
+        first ? /Nothing for you to do\./.test(t) && !/login\.kosmosplus\.com/.test(t)
+          : !/Nothing for you to do/.test(t) && /after the next night, sign in at login\.kosmosplus\.com/.test(t), t);
       check(`cloud abort (${n}): keeps the count and the title, said of your cloud machine`, /A new version of Kosmos is ready\./.test(t) && /Your cloud machine has tried to install it (once|\d+ times)/.test(t), t);
     }
-    check('cloud abort: the times are 08:00 and 10:00 UTC in the viewer\'s clock', (() => {
-      const hr = (h) => { const d = new Date(); d.setUTCHours(h, 0, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric' }); };
-      return c.busy.includes('between ' + hr(8) + ' and ' + hr(10) + ' your time');
-    })(), c.busy);
+    check('cloud abort: a first busy stop says nothing to do', /once and could not/.test(c.busy1) && /Nothing for you to do\./.test(c.busy1), c.busy1);
+    // Review 1: hard-coded expectations in a half-hour zone with no DST, so the check cannot agree with the product by
+    // sharing its code. 08:00 and 10:00 UTC are 13:30 and 15:30 in Kolkata.
+    check('cloud abort, en-US in Kolkata: "between 1:30 PM and 3:30 PM your time" (minutes kept)', /between 1:30 PM and 3:30 PM your time/.test(cin.busy), cin.busy);
+    check('cloud abort, en-GB in Kolkata: "between 13:30 and 15:30 your time"', /between 13:30 and 15:30 your time/.test(cgb.busy), cgb.busy);
     check('CONTROL linux: Opening Kosmos keeps kosmos restart in a terminal', /run kosmos restart in a terminal on the computer it is installed on/.test(l.open || ''), l.open);
     check('CONTROL linux: the abort note keeps kosmos restart in a terminal', /This computer has tried/.test(l.busy) && /run kosmos restart in a terminal on the computer running Kosmos/.test(l.busy) && !/Nothing for you to do/.test(l.busy), l.busy);
     check('CONTROL mac: Opening Kosmos keeps the Dock line', /already in your Dock/.test(m.open || ''), m.open);
     check('CONTROL mac: the abort note keeps Quit and reopen', /Quit and reopen Kosmos/.test(m.busy) && !/Nothing for you to do|terminal/.test(m.busy), m.busy);
     check('CONTROL clean: no abort shows nothing on all three', c.clean === '' && l.clean === '' && m.clean === '', JSON.stringify([c.clean, l.clean, m.clean]));
-    check('no page errors', c.errors.length + l.errors.length + m.errors.length === 0, c.errors.concat(l.errors, m.errors).join(' | '));
+    check('no page errors', c.errors.length + l.errors.length + m.errors.length + cin.errors.length + cgb.errors.length === 0, c.errors.concat(l.errors, m.errors, cin.errors, cgb.errors).join(' | '));
   }
   await browser.close();
   const failed = results.filter((r) => !r.pass);
