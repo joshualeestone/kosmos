@@ -250,10 +250,11 @@ extension Board {
     // A row's small line, as the board's pjDocMeta: size, date, and the agent that changed it last when recorded. (The
     // board's fingerprint is left off: twelve hex characters mean nothing on a phone's row.)
     static func filesMeta(_ f: ListedFile, date: (Date) -> String) -> String {
+        // kosmos#9847: the board's pjDocMeta order, the date first, then the size.
         var parts: [String] = []
+        if let m = f.modified { parts.append(date(m)) }
         let size = sizeText(f.size)   // review 2: the one pjSize the app already has
         if !size.isEmpty { parts.append(size) }
-        if let m = f.modified { parts.append(date(m)) }
         var line = parts.joined(separator: " \u{00B7} ")
         if let by = f.changedBy { line += (line.isEmpty ? "" : " \u{00B7} ") + "changed by " + by }
         return line

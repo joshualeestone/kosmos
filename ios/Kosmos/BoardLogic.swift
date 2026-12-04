@@ -2395,7 +2395,7 @@ enum Board {
     // pjSize.
     static func sizeText(_ bytes: Int?) -> String {
         guard let n = bytes, n >= 0 else { return "" }
-        if n < 1024 { return "\(n) B" }
+        if n < 1024 { return "\(n) " + (n == 1 ? "byte" : "bytes") }   // kosmos#9847: the board's pjSize, as a person says it
         if n < 1024 * 1024 { return "\(Int((Double(n) / 1024).rounded())) KB" }
         return String(format: "%.1f MB", Double(n) / (1024 * 1024))
     }
