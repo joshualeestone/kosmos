@@ -19,7 +19,10 @@ one. That need is an agent's or a careful person's, comparing two files; the CLI
 line it was twelve hex characters nobody running a business can use, the longest thing in the line, and it filled in a
 moment after the Documents view opened, so one row read two ways. Rejected: keeping it visible but shorter (still hex);
 moving it to a file-details panel (there is no such panel for a row today; the hover is the row's details).
-Known limits: a preview opened in the seconds before the Documents view's fill lands shows no fingerprint (the row
+Known limits: a file the preview does not open (.docx, .pptx, .zip, .heic, a PDF on a Windows board) downloads on a
+tap, so on a phone its fingerprint is not shown anywhere on the page; an agent, `kosmos fingerprint`, or the hover on a
+computer is the way to it. Weighed against keeping hex in every row for everyone, decided for the row; a details view
+for such files would close it and is not this card's. A preview opened in the seconds before the Documents view's fill lands shows no fingerprint (the row
 showed none either); a screen reader hears it through aria-description alone, whose support is uneven in older Safari.
 Weakest premise: that nobody compares fingerprints by eye in the list. What would change it: a person or agent asking
 for it back in the row.

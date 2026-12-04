@@ -1,9 +1,9 @@
 'use strict';
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* #6761: a Files row's sha256 on the page. The functions are the REAL ones lifted from web/index.html.
- *   - the Files screen (agentFileRow, full row) and the Documents view (pjDocMeta) show "sha256 <first 12 hex>";
- *   - the narrow lists (agentFileRow compact, the project rail) keep their size-only rows and carry the whole value as
- *     hover text, as every row does;
+ *   - kosmos#9847: no row shows it in its small line any more. Every row carries the whole value as hover text, the
+ *     first 12 hex as its spoken description, and the same 12 as data-fp, which the file preview shows under the name
+ *     in its bar (pvOpen), so a phone, with no hover, sees it for a file the preview opens;
  *   - a row with no fingerprint yet, or a value that is not a whole sha256 hex, shows none.
  *
  *   node --test web.fingerprints-6761.test.js
@@ -73,10 +73,13 @@ test('kosmos#9847: the Documents view row keeps the whole value on hover, and th
   assert.match(pv.slice(fp, fp + 300), /fp\.textContent = 'fingerprint ' \+ a\.fp;\n\s+back\.querySelector\('#pv-name'\)\.after\(fp\);/);
   assert.doesNotMatch(page.lift(SCRIPT, 'pvOpen').match(/const fileCard = \(\) => \{[\s\S]*?\n  \};/)[0], /a\.fp/, 'the card says it a second time');
   assert.match(PAGE, /\n\.pv-fp \{[^}]*\}/, 'the preview\u2019s fingerprint line has no style');
+  // Round 3: a tap on it (to copy it, on a phone) must not close the preview, as a tap on the name does not.
+  assert.match(pv, /const onFile = [^\n]*'[^'\n]*\.pv-name, \.pv-fp,[^'\n]*'/, 'a tap on the fingerprint closes the preview');
 });
 
 test('the project rail carries the whole value on hover', () => {
   assert.match(SCRIPT, /w\.textContent = pjSize\(f\.size\);\n\s+if \(fileFingerprint\(f\)\) b\.title = f\.name \+ ', fingerprint sha256 ' \+ fileFingerprint\(f\);/);
+  assert.match(page.lift(SCRIPT, 'pjLoadDocs'), /if \(fileFingerprint\(f\)\) b\.dataset\.fp = fileFingerprint\(f\)\.slice\(0, 12\);/, 'kosmos#9847: the rail hands the preview no fingerprint');
   // Iterations 7-8: every fingerprinted row speaks the short form, through the ATTRIBUTE (a reflection property may be an expando nothing reads).
   assert.equal((SCRIPT.match(/setAttribute\('aria-description', /g) || []).length, 3);
   assert.doesNotMatch(SCRIPT, /\.ariaDescription\b/);

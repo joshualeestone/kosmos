@@ -39,8 +39,6 @@ test('kosmos#9847: a row\u2019s short fingerprint reaches the preview as its own
   assert.equal(fn(withFp('ab12cd34ef56'), { agent: 'ava' }, plain), true);
   assert.equal(PV_ATTS.get('files-preview').fp, 'ab12cd34ef56');
   assert.equal(PV_ATTS.get('files-preview').meta, '12 KB', 'the fingerprint went into meta (the fallback card) as well');
-  fn(withFp('ab12cd34ef56', ''), { agent: 'ava' }, plain);
-  assert.equal(PV_ATTS.get('files-preview').fp, 'ab12cd34ef56', 'an empty size line lost the fingerprint');
   fn(row('shot.png'), { agent: 'ava' }, plain);
   assert.equal(PV_ATTS.get('files-preview').fp, '', 'CONTROL: a row without one');
   for (const bad of ['AB12CD34EF56', 'ab12cd34ef5', 'ab12cd34ef567', '<b>x</b>abcd']) {

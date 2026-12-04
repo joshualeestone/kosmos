@@ -8246,6 +8246,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
   font: var(--text-caption) var(--font-ui); }
 .pv-msg { max-width: 100%; overflow-wrap: anywhere; color: #ffb4a8; font: var(--text-caption) var(--font-ui); }
 .pv-fp { margin-top: -6px; color: rgba(255, 255, 255, .55); font: var(--text-caption) var(--font-ui); font-variant-numeric: tabular-nums; }   /* kosmos#9847 */
+.pv-name.pv-dup + .pv-fp { margin-top: 0; }   /* the card carries the name, so the line is the bar's first */
 .pv-name.pv-dup { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pv-msg.dl-said { color: rgba(255, 255, 255, .78); }   /* kosmos#8120: "<name> is in your Downloads folder" is news, not an error */
 .att.haspic[data-att] { cursor: zoom-in; }
@@ -82228,7 +82229,7 @@ function pvOpen(id, from) {
   // A click on the dark closes it: anything but the file, the X, the action (its row, with #8120's Show in Finder), and the words a person may want to
   // select or copy (the name, a note, an error). Only when the press began on the dark too, so selecting a text
   // file's words and letting go past them does not close it.
-  const onFile = (t) => !!(t && t.closest && t.closest('.pv-media, .pv-text, .pv-file, .pv-grid-wrap, .pv-tabs, .pv-pager, #pv-x, .pv-acts, .pv-name, .pv-msg, .pv-note'));
+  const onFile = (t) => !!(t && t.closest && t.closest('.pv-media, .pv-text, .pv-file, .pv-grid-wrap, .pv-tabs, .pv-pager, #pv-x, .pv-acts, .pv-name, .pv-fp, .pv-msg, .pv-note'));
   let pressedOnFile = false;
   back.addEventListener('pointerdown', (e) => { pressedOnFile = onFile(e.target); });
   back.addEventListener('click', (e) => { if (!pressedOnFile && !onFile(e.target)) pvBack(); pressedOnFile = false; });
