@@ -48,3 +48,5 @@ updated expectations in messages.unmatched-8566 (the new sentence) and messages.
   ("add it for an agent on the project (--who me, when you are one)"). Comments now say what the loop reads.
   Not taken: dropping the apostrophe from O'Brien in the refusal is kept, since the name sits inside a single-quoted
   --because; the test-order note in server.task-person-9871 stays, as a comment beside the test it governs.
+- Round 7: nothing new (two restated deferrals). The static set before queueing then failed fixture-discipline (a
+  roster built by hand in the incomplete-read test); it now copies the installed fleet's real rows. Round 8 reviews that.
