@@ -5294,6 +5294,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         config.userContentController.add(DownloadMessageProxy(delegate), name: "kosmosDownload")
         // kosmos#9827: the page says an agent's message arrived; the app posts its own notification.
         config.userContentController.add(NoticeMessageProxy(delegate), name: "kosmosNotify")
+        // kosmos#9901: What's New cut short by the restart that started this process, shown again (carriedWhatsNewScript).
+        if let source = delegate.carriedWhatsNew() {
+            config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         // #4409: the mic button's bridge. Its presence is how the page knows it may draw the button.
         let voice = VoiceBridge(delegate)
         config.userContentController.add(voice, name: "kosmosVoice")
@@ -6335,6 +6339,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         + " var v = window.kosmosSafeToRestart(); return v === true ? true : v === false ? false : v === 'hold' ? ((typeof window.kosmosRestartHoldWhy === 'function' && window.kosmosRestartHoldWhy() === 'whatsnew') ? 'hold-whatsnew' : 'hold') : 'unknown'; })()"
     /// kosmos#9901: asked just before a restart that cuts an open What's New short; the page keeps it for the new window.
     static let carryWhatsNewQuestion = "(function(){ return (typeof window.kosmosCarryWhatsNew === 'function') ? window.kosmosCarryWhatsNew() : false; })()"
+    static let carryWhatsNewKey = "kosmos9901CarriedWhatsNew"
+    /// kosmos#9901: what the page handed over, re-checked and re-written so only a version and its highlights are kept.
+    static func carriedWhatsNewJSON(fromPage result: Any?) -> String? {
+        guard let text = result as? String, text.utf8.count <= 16_384, let data = text.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let version = obj["version"] as? String, version.range(of: #"\A[0-9]+\.[0-9]+\.[0-9]+\z"#, options: .regularExpression) != nil,
+              let list = obj["highlights"] as? [[String: Any]], !list.isEmpty, list.count <= 5 else { return nil }
+        let kept: [[String: String]] = list.map { h in
+            var out: [String: String] = [:]
+            for k in ["icon", "title", "line"] { if let v = h[k] as? String { out[k] = v } }
+            return out
+        }
+        guard let back = try? JSONSerialization.data(withJSONObject: ["version": version, "highlights": kept], options: [.sortedKeys]) else { return nil }
+        return String(data: back, encoding: .utf8)
+    }
+    /// kosmos#9901: the script the new process puts in front of the page, from what an earlier process kept: only when
+    /// another process wrote it (a failed restart leaves this one running), and only within two hours.
+    static func carriedWhatsNewScript(record: Any?, now: TimeInterval, myPid: Int) -> String? {
+        guard let rec = record as? [String: Any], let json = rec["json"] as? String, let at = rec["at"] as? Double,
+              let pid = rec["pid"] as? Int, pid != myPid, now - at >= 0, now - at < 2 * 60 * 60,
+              carriedWhatsNewJSON(fromPage: json) == json else { return nil }
+        return "try { if (sessionStorage.getItem('kosmos-whatsnew-carried-shown') !== '1') window.kosmosWhatsNewCarried = \(json); } catch (e) {}"
+    }
     static let relaunchWaitLimit: TimeInterval = 180
     /// With another app in front: how long the whole Mac must have had no input before a silent restart.
     static let relaunchQuietSeconds: TimeInterval = 30
@@ -6388,6 +6415,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         let told = relaunchGaveUpAt == "\(mine)|\(theirs)"
         if told { logLine("relaunch: already told the person about \(mine) -> \(theirs); looking for the new app quietly") }
+        lastRelaunchLog = nil   // kosmos#9901: a new loop logs its first answer even if an earlier loop ended on the same one
         stepRelaunch(mine: mine, theirs: theirs, since: ProcessInfo.processInfo.systemUptime, freshSince: nil, toldGaveUp: told, askedBefore: told)
     }
 
@@ -6404,7 +6432,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         else if macBusy { why = "waiting: another app is in front and the Mac is in use" }
         else {
             switch page {
-            case .none: why = "waiting: no app on disk carries the new version yet"
+            case .none: why = step == .giveUp ? "no app on disk carries the new version" : "waiting: no app on disk carries the new version yet"
             case .some(.safe): why = "the page says nothing would be lost"
             case .some(.wouldLose): why = "the page says something would be lost"
             case .some(.cannotTell): why = "the page cannot tell"
@@ -6425,7 +6453,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     /// The last line written, so a loop that asks every few seconds writes only when its answer changes.
     private var lastRelaunchLog: String?
-    private func noteRelaunch(_ line: String?) {
+    /// kosmos#9901: read once per process and removed, so a later start does not show it again.
+    private var carriedWhatsNewRead = false
+    private var carriedWhatsNewSource: String?
+    func carriedWhatsNew() -> String? {
+        if !carriedWhatsNewRead {
+            carriedWhatsNewRead = true
+            let rec = UserDefaults.standard.object(forKey: Self.carryWhatsNewKey)
+            carriedWhatsNewSource = Self.carriedWhatsNewScript(record: rec, now: Date().timeIntervalSince1970, myPid: Int(getpid()))
+            if rec != nil { UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey) }
+        }
+        return carriedWhatsNewSource
+    }
+    /// The one way a restart decision reaches the unified log: the line is always built by relaunchLogLine (fixed words and
+    /// two a.b.c versions, #5481), never passed in, so no caller can put other text there.
+    private func noteRelaunch(mine: String, theirs: String, step: RelaunchStep, page: PageSays?, dialogOpen: Bool, macBusy: Bool) {
+        let line = Self.relaunchLogLine(mine: mine, theirs: theirs, step: step, page: page, dialogOpen: dialogOpen, macBusy: macBusy)
         guard let line, line != lastRelaunchLog else { return }
         lastRelaunchLog = line
         logToSystem(line)
@@ -6457,7 +6500,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         /* A dialog, sheet or file picker of the app's own is open: do nothing now and look again later,
            without deciding anything, so no second dialog lands on top of it and no restart closes it. */
         if ownDialogOpen {
-            noteRelaunch(Self.relaunchLogLine(mine: mine, theirs: theirs, step: .wait, page: nil, dialogOpen: true, macBusy: false))
+            noteRelaunch(mine: mine, theirs: theirs, step: .wait, page: nil, dialogOpen: true, macBusy: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
                 self?.stepRelaunch(mine: mine, theirs: theirs, since: since, freshSince: freshSince,
                                    toldGaveUp: toldGaveUp, askedBefore: askedBefore)
@@ -6484,8 +6527,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                window in front of what the person is typing there, so it also waits for the whole Mac to be idle. */
             let macBusy = step == .relaunchNow && !NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchQuietSeconds
             if macBusy { step = .wait }
-            self.noteRelaunch(Self.relaunchLogLine(mine: mine, theirs: theirs, step: step, page: target == nil ? nil : page,
-                                                   dialogOpen: underDialog, macBusy: macBusy))
+            self.noteRelaunch(mine: mine, theirs: theirs, step: step, page: target == nil ? nil : page,
+                              dialogOpen: underDialog, macBusy: macBusy)
             switch step {
             case .wait:
                 let again = target != nil ? Self.relaunchPollForPage
@@ -6495,17 +6538,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                        askedBefore: askedBefore)
                 }
             case .relaunchNow:
-                let go = { [weak self] in
-                    self?.relaunch(mine: mine, theirs: theirs, target: target!, waited: waited, asked: false,
-                                   askedBefore: askedBefore)
-                }
                 /* kosmos#9901: What's New was open and was recorded as seen when it opened, so the new window would not show
-                   it. The page keeps it for the new window first; a page that does not answer in 3 s does not hold the restart. */
+                   it. The app keeps it for the new process first (carryWhatsNewKey); a page that does not answer in 3 s does
+                   not hold the restart, and a dialog of the app's own that opened meanwhile sends it back to waiting. */
+                let go = { [weak self] in
+                    guard let self else { return }
+                    if self.ownDialogOpen {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
+                            self?.stepRelaunch(mine: mine, theirs: theirs, since: since, freshSince: freshAt, toldGaveUp: toldGaveUp,
+                                               askedBefore: askedBefore)
+                        }
+                        return
+                    }
+                    self.relaunch(mine: mine, theirs: theirs, target: target!, waited: waited, asked: false,
+                                  askedBefore: askedBefore)
+                }
                 if page == .holdWhatsNew, let web = self.webView {
                     var went = false
                     let once = { if !went { went = true; go() } }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { once() }
-                    web.evaluateJavaScript(Self.carryWhatsNewQuestion) { _, _ in DispatchQueue.main.async { once() } }
+                    web.evaluateJavaScript(Self.carryWhatsNewQuestion) { result, _ in
+                        DispatchQueue.main.async {
+                            if !went, let json = Self.carriedWhatsNewJSON(fromPage: result) {
+                                UserDefaults.standard.set(["json": json, "at": Date().timeIntervalSince1970, "pid": Int(getpid())],
+                                                          forKey: Self.carryWhatsNewKey)
+                            }
+                            once()
+                        }
+                    }
                 } else { go() }
             case .askPerson:
                 let restarted = self.askToRestart(mine: mine, theirs: theirs, target: target!, waited: waited,
@@ -6653,6 +6713,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 if let handoffURL = relaunchHandoffURL() {
                     try? FileManager.default.removeItem(at: handoffURL)
                 }
+                // kosmos#9901: no new process will show the carried What's New, and this window still has it open.
+                UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey)
                 /* #4347: nobody asked for a silent restart, so a failure is tried again quietly. Nothing reopened,
                    so the #1182 marker is cleared; after silentRelaunchFailureLimit the person is told, below. */
                 if !asked {
@@ -8937,6 +8999,26 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
               "no new app on disk yet: wait, whatever What's New is doing")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .hold, attended: false), .wait,
               "CONTROL: any other hold (the person just used the window, What's New still deciding) is not cut short")
+
+    /* kosmos#9901: What's New carried across the restart: only a version and its highlights, only from another process,
+       only within two hours. */
+    let carryIn = #"{"version":"0.8.46","highlights":[{"icon":"spark","title":"A thing","line":"It does a thing.","x":1}],"extra":"no"}"#
+    let carryJSON = AppDelegate.carriedWhatsNewJSON(fromPage: carryIn)
+    stepCheck(carryJSON == #"{"highlights":[{"icon":"spark","line":"It does a thing.","title":"A thing"}],"version":"0.8.46"}"# ? .wait : .giveUp, .wait,
+              "the carry keeps only the version and each highlight's icon, title and line")
+    stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: #"{"version":"0.8.46\n","highlights":[{"icon":"spark"}]}"#) == nil ? .wait : .giveUp, .wait,
+              "a version of any other shape carries nothing")
+    stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: false) == nil ? .wait : .giveUp, .wait, "a page with nothing open carries nothing")
+    let rec: [String: Any] = ["json": carryJSON ?? "", "at": 1000.0, "pid": 41]
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 42)?.contains("window.kosmosWhatsNewCarried = {") == true ? .wait : .giveUp, .wait,
+              "the new process puts it in front of the page")
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 41) == nil ? .wait : .giveUp, .wait,
+              "the process that wrote it (a restart that failed) does not show it again")
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1000 + 2 * 60 * 60, myPid: 42) == nil ? .wait : .giveUp, .wait,
+              "two hours later it is not shown")
+    var tampered = rec; tampered["json"] = #"{"version":"0.8.46","highlights":[]};alert(1)//"#
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: tampered, now: 1060, myPid: 42) == nil ? .wait : .giveUp, .wait,
+              "settings that are not exactly what the app wrote put nothing in front of the page")
 
     /* kosmos#9901: the line a person's Mac keeps for each change in the restart loop's answer. */
     func lineCheck(_ got: String?, _ want: String?, _ why: String) {

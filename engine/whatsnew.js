@@ -172,12 +172,15 @@ function logOnce(line) {
 function setFileForTests(f) { fileForTests = f || null; lastLogged = null; }
 
 /* kosmos#9901: which kind of window a "seen" record came from, in fixed words for board.log, so a Mac app held on an old
-   version by an open What's New can be told apart from a browser that opened it. A user agent with "Safari/" is a
-   browser (Safari, Chrome and the test browsers all send it). The app's window sends WKWebView's default, which does not,
-   because main.swift sets no applicationNameForUserAgent or customUserAgent (engine/whatsnew-seenby-9901.test.js checks). */
-function seenBy(loopback, userAgent) {
-  if (!loopback) return 'a page through remote access';
-  return /\bSafari\//.test(String(userAgent || '')) ? 'a browser on this computer' : 'the Kosmos app window on this computer';
+   version by an open What's New can be told apart from a browser that opened it. onThisComputer: a loopback peer that came
+   through no forwarder (Kosmos+ remote access reaches the board over loopback too). The app window is matched positively:
+   WKWebView's own user agent names AppleWebKit and no browser, and main.swift sets no other
+   (engine/whatsnew-seenby-9901.test.js checks). Anything else here (a browser, curl, a test) is 'a browser or other program'. */
+function seenBy(onThisComputer, userAgent) {
+  if (!onThisComputer) return 'a page through remote access';
+  const ua = String(userAgent || '');
+  const app = /\bAppleWebKit\//.test(ua) && !/\b(?:Safari|Chrome|Chromium|CriOS|Firefox|FxiOS|Edg|EdgiOS|OPR)\//.test(ua);
+  return app ? 'the Kosmos app window on this computer' : 'a browser or other program on this computer';
 }
 
 module.exports = { FILE, ICONS, MAX_HIGHLIGHTS, MAX_TITLE, MAX_LINE, VERSION_RE, PLATFORMS, PLATFORM_WORDS, platformsNamed, platformOf, countsByPlatform, problems, read, readFull, key, seenBy, setFileForTests };

@@ -53,37 +53,41 @@ test('#9901: the controls: closed What\'s New restarts at once, a person using t
   assert.equal(ask({ loading: true }), 'loading', 'a page still loading says so');
 });
 
-/* The carry: the old window keeps an open What's New, and the new window shows it once, for the same version only. */
-function carryPair() {
-  const store = new Map();
-  const localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
-  const src = page.liftConst(SCRIPT, 'WN_CARRY_KEY') + '\nlet WN_SHOWING = null;\n' + page.liftAll(SCRIPT, ['wnCarry', 'wnTakeCarried']);
-  const make = (open) => new Function('localStorage', 'document', src + '\nreturn { wnCarry, wnTakeCarried, show(v, h) { WN_SHOWING = { version: v, highlights: h }; } };')(
-    localStorage, { getElementById: (id) => (id === 'whatsnew' && open ? {} : null) });
-  return { store, make };
+/* The carry: the old page hands the open What's New to the app as JSON; the new process puts it in
+   window.kosmosWhatsNewCarried before the page loads, and the page records it as shown in sessionStorage. */
+function carryPage({ open = false, carried, session = new Map() } = {}) {
+  const win = { kosmosWhatsNewCarried: carried };
+  const sessionStorage = { getItem: (k) => (session.has(k) ? session.get(k) : null), setItem: (k, v) => session.set(k, String(v)) };
+  const src = page.liftConst(SCRIPT, 'WN_CARRIED_SHOWN') + '\nlet WN_SHOWING = null;\n' + page.liftAll(SCRIPT, ['wnCarry', 'wnTakeCarried', 'wnCarriedShown']);
+  const api = new Function('window', 'sessionStorage', 'document', src
+    + '\nreturn { wnCarry, wnTakeCarried, wnCarriedShown, show(v, h) { WN_SHOWING = { version: v, highlights: h }; } };')(
+    win, sessionStorage, { getElementById: (id) => (id === 'whatsnew' && open ? {} : null) });
+  return { api, win, session };
 }
 const H = [{ icon: 'spark', title: 'A thing', line: 'It does a thing.' }];
 
-test('#9901: an open What\'s New is kept for the new window, and shown there once', () => {
-  const { make } = carryPair();
-  const old = make(true);
-  old.show('0.8.46', H);
-  assert.equal(old.wnCarry(), true, 'the open What\'s New was not kept');
-  const fresh = make(false);
-  assert.deepEqual(fresh.wnTakeCarried('0.8.46'), H, 'the new window did not get it back');
-  assert.equal(fresh.wnTakeCarried('0.8.46'), null, 'it is shown a second time');
+test('#9901: an open What\'s New is handed to the app, and the new page shows it once', () => {
+  const old = carryPage({ open: true });
+  old.api.show('0.8.46', H);
+  const handed = old.api.wnCarry();
+  assert.deepEqual(JSON.parse(handed), { version: '0.8.46', highlights: H }, 'the open What\'s New was not handed over');
+  const fresh = carryPage({ carried: JSON.parse(handed) });
+  assert.deepEqual(fresh.api.wnTakeCarried('0.8.46'), H, 'the new page did not get it back');
+  fresh.api.wnCarriedShown();
+  assert.equal(fresh.win.kosmosWhatsNewCarried, null);
+  assert.equal(fresh.session.get('kosmos-whatsnew-carried-shown'), '1', 'a reload would show it again');
 });
 
-test('#9901: the carry\'s controls: nothing open keeps nothing, and another version is not shown', () => {
-  const { make } = carryPair();
-  const closed = make(false);
-  closed.show('0.8.46', H);
-  assert.equal(closed.wnCarry(), false, 'a closed What\'s New was kept');
-  assert.equal(make(false).wnTakeCarried('0.8.46'), null);
-  const old = make(true);
-  old.show('0.8.46', H);
-  old.wnCarry();
-  assert.equal(make(false).wnTakeCarried('0.8.47'), null, 'last version\'s words shown under a newer number');
+test('#9901: the carry\'s controls: nothing open hands nothing, another version is not shown, and an old page keeps it', () => {
+  const closed = carryPage({ open: false });
+  closed.api.show('0.8.46', H);
+  assert.equal(closed.api.wnCarry(), false, 'a closed What\'s New was handed over');
+  assert.equal(carryPage({ carried: { version: '0.8.46', highlights: H } }).api.wnTakeCarried('0.8.47'), null,
+    'last version\'s words shown under a newer number');
+  const fresh = carryPage({ carried: { version: '0.8.46', highlights: H } });
+  fresh.api.wnTakeCarried('0.8.46');
+  assert.deepEqual(fresh.win.kosmosWhatsNewCarried, { version: '0.8.46', highlights: H },
+    'only reading it (a page that then returns early, such as an old page) must not use it up');
 });
 
 test('#9901: whatsNewCheck opens the carried words even though the board says they were seen', async () => {
@@ -93,11 +97,14 @@ test('#9901: whatsNewCheck opens the carried words even though the board says th
     if (opts && opts.method === 'POST') { posts.push(url); return { ok: true, text: async () => '' }; }
     return { ok: true, json: async () => ({ current: '0.8.46', seen: '0.8.46', highlights: null }) };
   };
-  const run = (carried) => new Function('fetch', 'window', 'document', 'wnTakeCarried', 'wnOpen', 'wnNewer', 'bakedVersion',
+  let shown = 0;
+  const run = (carried) => new Function('fetch', 'window', 'document', 'wnTakeCarried', 'wnCarriedShown', 'wnOpen', 'wnNewer', 'bakedVersion',
     page.liftAll(SCRIPT, ['whatsNewCheck']) + '\nreturn whatsNewCheck();')(
-    fetch, {}, { querySelector: () => null }, () => carried, (v, h) => { opened = { v, h }; }, () => true, () => null);
+    fetch, {}, { querySelector: () => null }, () => carried, () => { shown += 1; }, (v, h) => { opened = { v, h }; }, () => true, () => null);
   await run(null);
   assert.equal(opened, null, 'CONTROL: seen already and nothing carried: nothing opens');
+  assert.equal(shown, 0);
   await run(H);
   assert.deepEqual(opened, { v: '0.8.46', h: H }, 'the carried What\'s New did not open in the new window');
+  assert.equal(shown, 1, 'opened but not recorded as shown, so a reload opens it again');
 });

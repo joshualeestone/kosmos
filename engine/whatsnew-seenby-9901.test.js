@@ -16,9 +16,12 @@ test('#9901: the three kinds of window, in fixed words', () => {
   const safari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
   const chrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
   assert.equal(seenBy(true, app), 'the Kosmos app window on this computer');
-  assert.equal(seenBy(true, safari), 'a browser on this computer');
-  assert.equal(seenBy(true, chrome), 'a browser on this computer');
-  assert.equal(seenBy(true, undefined), 'the Kosmos app window on this computer', 'no user agent at all reads as the app, never as a crash');
+  const firefox = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0';
+  assert.equal(seenBy(true, safari), 'a browser or other program on this computer');
+  assert.equal(seenBy(true, chrome), 'a browser or other program on this computer');
+  assert.equal(seenBy(true, firefox), 'a browser or other program on this computer', 'Firefox sends no Safari/ and is not the app');
+  assert.equal(seenBy(true, 'curl/8.7.1'), 'a browser or other program on this computer');
+  assert.equal(seenBy(true, undefined), 'a browser or other program on this computer', 'no user agent is not the app, and not a crash');
   assert.equal(seenBy(false, app), 'a page through remote access', 'off this computer, the user agent is not trusted to say which');
   assert.equal(seenBy(false, chrome), 'a page through remote access');
 });
@@ -37,9 +40,11 @@ test('#9901: the board writes the line where a seen record is saved, with nothin
   const route = src.slice(at, src.indexOf('return;\n  }', at));
   const line = route.split('\n').find((l) => l.includes("'whats-new: '"));
   assert.ok(line, 'the seen route writes no board.log line');
-  assert.match(line, /seenBy\(isLoopbackPeer\(req\), req\.headers\['user-agent'\]\)/, 'the line does not name the kind of window');
+  // Kosmos+ remote access reaches the board over loopback, so loopback alone would call a phone "this computer".
+  assert.match(line, /seenBy\(isLoopbackPeer\(req\) && !isRemoteRequest\(req\), req\.headers\['user-agent'\]\)/,
+    'the line does not tell this computer from remote access by the forwarder headers');
   assert.ok(route.indexOf('saveFlushed') < route.indexOf(line), 'the line comes before the record is saved');
   // v is the version the route has already checked against a.b.c; nothing else a page sent is written.
-  assert.doesNotMatch(line.replace("require('./engine/whatsnew').seenBy(isLoopbackPeer(req), req.headers['user-agent'])", ''), /req\.|body\./,
+  assert.doesNotMatch(line.replace("require('./engine/whatsnew').seenBy(isLoopbackPeer(req) && !isRemoteRequest(req), req.headers['user-agent'])", ''), /req\.|body\./,
     'the line writes something from the request besides the checked version');
 });
