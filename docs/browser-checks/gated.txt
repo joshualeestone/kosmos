@@ -57,6 +57,7 @@ render-checkresults-8464
 render-chip-filters-3423
 render-claude-connect-choice-2433
 render-claude-login-green-3997
+render-cloud-restart-9903
 render-cloud-signin-4903
 render-cluster-reorder-2929
 render-codex-account-picker-2811
