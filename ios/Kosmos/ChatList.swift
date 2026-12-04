@@ -424,7 +424,7 @@ struct ChatList: UIViewRepresentable {
                         if late > 0.9, triesLeft > 0 { jumpThenFocus(triesLeft - 1); return }
                         lateWords = ", focus \(Int((late * 1000).rounded())) ms after the jump, \(3 - triesLeft) jumps again"
                         y0 = list.contentOffset.y; element = listElement(); focus()
-                        thenReport(layoutIn: 1.7, reportIn: 2.9)   // 2.0 s and 3.2 s after the jump, as before, whichever jump it was
+                        thenReport(layoutIn: 1.7, reportIn: 2.9)   // timed from the focus: 2.0 s and 3.2 s after the jump when it lands on time, as before
                     }
                 }
                 jumpThenFocus(3)
@@ -728,6 +728,7 @@ struct ChatList: UIViewRepresentable {
             guard let list else { return }
             toNewestAt = CACurrentMediaTime()
             atEnd = true
+            goToPending = nil   // a go-to still kept for a list with no room loses to the jump (review 2)
             ChatView.trace("uikit list: to the newest")
             // A fling still running would carry on past the move; stopping it in place first. A finger on the list is never
             // moved; where it lets go decides again, as any scroll of theirs does.
@@ -753,6 +754,9 @@ struct ChatList: UIViewRepresentable {
         var goToN = 0
         var goToPending: String?   // asked for while the list had no room to show anything; run from the first layout that has
         @discardableResult func go(to id: String) -> Bool {
+            // Review 2: any ask replaces one still kept, whatever becomes of this one (a row that is not here, a finger on
+            // the list), or the older ask would run later over the newer one.
+            goToPending = nil
             guard let list, let source, !Self.afterNewest.contains(id), let ip = source.indexPath(for: id) else {
                 ChatView.trace("uikit list: go to a row that is not here", ring: false); return false
             }
@@ -761,7 +765,6 @@ struct ChatList: UIViewRepresentable {
             // put anything in the middle; the ask is kept and run from the first layout that has room (laidOut).
             let room = list.bounds.height - list.adjustedContentInset.top - list.adjustedContentInset.bottom
             guard list.window != nil, room > 1 else { goToPending = id; ChatView.trace("uikit list: go to a row kept for the first layout", ring: false); return false }
-            goToPending = nil
             // A fling or an animated scroll still running would carry on past the move; stopped in place first. For a scroll
             // made without a finger this did not reliably stop it when toNewest tried (measured 11-09), so its window is
             // closed too and its later moves are not read as the person's. NOT measured for a go-to: an animated scroll
@@ -774,10 +777,11 @@ struct ChatList: UIViewRepresentable {
             toNewestAt = CACurrentMediaTime()
             pinning = true
             list.layoutIfNeeded()
-            var passes = 0, settled = false, atListEnd = false
+            var passes = 0, settled = false, atListEnd = false, measured = false
             // Each pass draws the rows now on screen at their real heights, which can move the row. The place is measured
             // again after every move, the last one too: settled says whether the final measure agreed with where the list is.
             while let f = list.layoutAttributesForItem(at: ip)?.frame {
+                measured = true
                 let inset = list.adjustedContentInset
                 let end = maxY(list)
                 let y = CGFloat(Board.centredOffset(rowTop: Double(f.minY), rowHeight: Double(f.height), height: Double(list.bounds.height),
@@ -791,10 +795,14 @@ struct ChatList: UIViewRepresentable {
                 passes += 1
             }
             pinning = false
+            // Review 2: a layout that cannot place the row yet (not seen happen for a row the list has) moved nothing; the
+            // ask is kept for the next layout, not counted as done.
+            guard measured else { goToPending = id; ChatView.trace("uikit list: go to a row kept, its place is not known yet", ring: false); return false }
             // A row that could only be reached by going to the end leaves the reader at the newest, by the usual slack: with
             // only the very end counting (heldByFocus), a last layout a few points taller would leave them short of the end,
-            // looking at the newest and no longer following it (review 1).
-            if atListEnd, passes > 0 {
+            // looking at the newest and no longer following it (review 1). Only when the last measure agreed with where the
+            // list is (review 2): out of passes, the list was not moved to the end and is held where it is.
+            if atListEnd, settled {
                 atEnd = true
             } else {
                 heldByFocus = true
@@ -1256,7 +1264,7 @@ struct ChatList: UIViewRepresentable {
             #if DEBUG
             co.sampleGoToFrom = list.contentOffset.y
             let moved = co.go(to: g.id)
-            if !moved { co.sampleGoToReport(g.id, y0: list.contentOffset.y) }
+            if !moved, co.goToPending == nil { co.sampleGoToReport(g.id, y0: list.contentOffset.y) }   // a kept ask reports when it runs
             #else
             co.go(to: g.id)
             #endif
