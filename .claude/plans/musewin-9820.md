@@ -29,3 +29,9 @@ Related + policy tests on this box: 278 tests, 261 pass, 15 skipped, 2 fail, bot
 - NIT (fixed): a throw after a turn's count in .then made .catch count it again; guarded with museCounted.
 - NIT (tests added): a thrown turn, a stop during a failing run, a queued message holding the report back, the held DM answer riding on the failing report, "new conversation" through the restarted supervisor itself.
 - NIT (accepted, as on the Mac): the failing report is a separate process and the next idle in-process, so a very late failing report could land after a quick recovery's idle. The Mac has the same race between two spawned reports.
+
+## Review round 2 (blind)
+- W (fixed): a completed turn whose idle was held back by a queued message, then one failure or a stop with nothing queued, left a Muse block standing (the Mac's idle after a sub-failing turn ends it), still offering a button the board then refuses. Now a Muse turn ending short of a failing run, with nothing queued and no held answer, sends the idle when a Muse-front block stands (idleOverMuseBlock, also used at start-up). Test with control (no block standing -> nothing); fails against round 1.
+- NIT (fixed): a start-up read error other than ENOENT (a passing lock) was read as "set aside"; now it leaves the card and the record alone (as musefront.refusedNow). Test via an EISDIR read; fails against round 1.
+- NIT (fixed): the quota/stop guard test now sits between two failures, so it proves neither is counted nor resets the count.
+Related + policy tests: 356, 338 pass, 16 skipped, the same 2 failing as on untouched main.

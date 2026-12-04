@@ -266,3 +266,47 @@ test('kosmos#9820 review 1: the report process is started hidden (Windows runs i
   assert.deepEqual(seen[0].args, ['B', bridge.TURNS_FAILING_EVENT]);
   assert.equal(seen[0].o.windowsHide, true, 'the report would open a console window');
 });
+
+test('kosmos#9820 review 2: a completed turn held back by a queued message, then one failure, still ends the block (as the Mac\'s idle does)', async () => {
+  const BLOCK = { found: true, state: 'blocked', by: 'auto', on: 'provider api (turns_failing)' };
+  for (const [standing, want, label] of [[BLOCK, [['idle']], 'the card stayed blocked over a conversation that had worked'],
+    [{ found: true, state: 'idle', by: 'auto' }, [], 'control: an idle went out with no Muse block standing']]) {
+    const cwd = workspace();
+    let open;
+    const gate = new Promise((r) => { open = r; });
+    const { h, reports } = sup(cwd, [async () => { await gate; return OK(); }, BAD('one failure')], { lastReport: () => standing });
+    h.send('a', () => {}); await settle();
+    h.send('b', () => {}); await settle();   // waits behind the completing turn, so that turn sends no idle
+    open(); await settle(); await settle();
+    assert.deepEqual(reports, want, label + ': ' + JSON.stringify(reports));
+  }
+});
+
+test('kosmos#9820 review 2: a usage limit or a stop BETWEEN two failures is neither a failure nor a recovery', async () => {
+  {
+    const { h, reports } = sup(workspace(), [BAD('f1'), BAD('limit', null, { refused: 'quota' }), BAD('f2')]);
+    for (const m of ['a', 'b']) { await send(h, m); await settle(); }
+    assert.deepEqual(reports, [], 'a usage limit was counted as a failure');
+    await send(h, 'c'); await settle();
+    assert.deepEqual(reports, [['failing', 'f2']], 'a usage limit reset the count (or was counted)');
+  }
+  {
+    const { h, reports } = sup(workspace(), [BAD('f1'), BAD(muserun.STOPPED, null, { personStopped: true }), BAD('f2')]);
+    for (const m of ['a', 'b']) { await send(h, m); await settle(); }
+    assert.deepEqual(reports, [], 'a stop was counted as a failure');
+    await send(h, 'c'); await settle();
+    assert.deepEqual(reports, [['failing', 'f2']], 'a stop reset the count (or was counted)');
+  }
+});
+
+test('kosmos#9820 review 2: a saved conversation that cannot be read just now (not missing) leaves the card and the record alone', async () => {
+  const cwd = workspace();
+  const sid = crypto.randomUUID();
+  fs.mkdirSync(path.join(cwd, '.kosmos'), { recursive: true });
+  assert.equal(front.keepRefused(cwd, sid, SEALED), true);
+  fs.mkdirSync(front.sessionFile(cwd));   // reading it fails, but not as "no such file" (EISDIR)
+  const { start } = sup(cwd, [], { lastReport: () => ({ found: true, state: 'blocked', by: 'auto', on: 'provider api (conversation_refused)' }) });
+  await settle();
+  assert.deepEqual(start, [], 'an unreadable (not missing) conversation was read as set aside');
+  assert.ok(fs.existsSync(front.refusedFile(cwd)), 'the refusal record was forgotten on an unreadable read');
+});

@@ -277,10 +277,29 @@ function superviseCodexStreaming(spec, opts) {
      the refusal kept for the SAVED conversation (read without making one: a conversation set aside by "Start a new
      conversation" leaves no session file, and a new one is made by the first turn) is reported at once; one kept for
      another conversation, or for none, is old and forgotten. Never throws: a start-up report is not worth the agent. */
+  /* kosmos#9820: say Idle when, and only when, the agent's standing report is one of the Muse front's two automatic
+     blocks (selfreport.isMuseFrontBlock): the idle that ends it, as the Mac front's idle after any turn short of a
+     failing run does. Returns true when it sent one. Never throws. */
+  function idleOverMuseBlock() {
+    try {
+      let said = null;
+      try { said = lastReport(); } catch { said = null; }
+      if (!require('./selfreport').isMuseFrontBlock(said)) return false;
+      Promise.resolve(reportIdle(turnEnv)).catch(() => {});
+      return true;
+    } catch { return false; }
+  }
+
   function museStartup() {
     try {
       let id = '';
-      try { id = fs.readFileSync(front.sessionFile(s.cwd), 'utf8').trim(); } catch { id = ''; }
+      try { id = fs.readFileSync(front.sessionFile(s.cwd), 'utf8').trim(); }
+      catch (e) {
+        // Review 2: only "no such file" is a conversation set aside; a passing lock (an antivirus scan) leaves the card and
+        // the record alone, and the first turn's own report says what holds (musefront.refusedNow reads it the same way).
+        if (!e || e.code !== 'ENOENT') return;
+        id = '';
+      }
       const refused = id ? front.readRefused(s.cwd, id) : null;
       if (!refused) {
         /* Review 1: and say Idle, as main() does (`report('idle')`): that idle is what ends a failing or refused block a
@@ -291,9 +310,7 @@ function superviseCodexStreaming(spec, opts) {
         /* Only when there is such a block to end (the agent's standing report is one of the Muse front's two automatic
            kinds): every other start stays exactly as it was (no report until the first turn), and an idle is never sent
            over anything else. */
-        let said = null;
-        try { said = lastReport(); } catch { said = null; }
-        if (require('./selfreport').isMuseFrontBlock(said)) Promise.resolve(reportIdle(turnEnv)).catch(() => {});
+        idleOverMuseBlock();
         return;
       }
       museFail.sealed = true;
@@ -429,7 +446,12 @@ function superviseCodexStreaming(spec, opts) {
           const final = dmAnswer; dmAnswer = null;
           if (!saidIdle || final) Promise.resolve(final ? reportIdle(turnEnv, final) : reportIdle(turnEnv)).catch(() => {});
         } catch { /* a report is never worth a turn */ }
-      } else sendHeld();   // review 1 of 4b: a failed last turn still lets a held answer out
+      }
+      /* kosmos#9820 review 2: a Muse turn that ended short of a failing run, with nothing queued and no answer held (a
+         held one goes out on sendHeld's idle, which ends the block too), ends a Muse block left standing: a completed turn
+         whose own idle was held back by a queued message, then one failure or a stop, would otherwise leave the card
+         blocked, still offering a button the board then refuses. */
+      else if (!(front && queue.length === 0 && !dmAnswer && idleOverMuseBlock())) sendHeld();   // review 1 of 4b: a failed last turn still lets a held answer out
       pump();
     }).catch((e) => {
       turnChild = null;
@@ -440,7 +462,8 @@ function superviseCodexStreaming(spec, opts) {
       if (running) {
         // kosmos#9820: a Muse turn that threw is a failed turn too (counted once: not again when the throw came after
         // this turn's end had already been counted above).
-        if (!(front && !museCounted && museTurnEnded(null, queue.length === 0))) sendHeld();
+        const reported = front && !museCounted && museTurnEnded(null, queue.length === 0);
+        if (!reported && !(front && queue.length === 0 && !dmAnswer && idleOverMuseBlock())) sendHeld();
         pump();
       }
     });
