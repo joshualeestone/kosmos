@@ -74,3 +74,5 @@ one-line condition fails); the per-word mutant still fails the timing test at 41
   a profile with no displayName still costs a shownName read per lookup; a stray folder is found by its lower-case
   slug only, and a job-only remnant not at all; both fail toward the new line, so the comment's 'never' holds for
   every agent with a profile or on the roster, not for those remnants.
+- Round 8 (whole branch, no plan file): no BLOCKER or WARNING; two comment wordings made exact (a folder named in
+  capitals on disk; a folder sharing a person's name keeps the old line). Converged.
