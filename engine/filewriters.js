@@ -126,6 +126,12 @@ function noteWrite(file, who, { now = Date.now(), projects } = {}) {
     const first = prev ? (typeof prev.first === 'string' && prev.first ? prev.first : null) : who;
     const entry = { agent: who, at: new Date(now).toISOString() };
     if (first) entry.first = first;
+    /* kosmos#9843: whether the owner MADE the file. This runs just before the edit, so a file that is not there yet at
+       its first record is one that agent is about to make; a file already there (one the person put in the folder) is
+       only being changed. Set once with the owner and carried by every later write; a record from before this change
+       has none, and reads as "first changed by". */
+    if (!prev) { let there = true; try { fs.lstatSync(abs); } catch (e) { there = !(e && e.code === 'ENOENT'); } if (!there) entry.made = true; }
+    else if (prev.made === true && first) entry.made = true;
     /* kosmos#7989: another agent about to change an owned file is said in the project's room, at most once per writer and
        owner per NOTICE_EVERY_MS (NOTICES_KEY keeps when each pair was last said, stamped before the note is written, so a
        note that fails silences that pair for the hour, the quiet direction), and at most NOTICE_ROOM_MAX pairs per project
@@ -248,6 +254,25 @@ function annotate(projectId, files, nameOf = (s) => s) {
   });
 }
 
+/* kosmos#9843: the files of one project that an agent was first seen writing, for the project's list of what its agents
+   made. `files` are listFiles rows (so a file that is gone, hidden or outside the listing is not here). Each answer
+   row is { name, modified, by, made }: `by` is the owner as `nameOf` shows it, `made` is true only when the file did
+   not exist at that first write. A file with no record, or a record with no owner, is left out: nobody is named for a
+   file the person put there and no agent has touched. The input order is kept. Never throws. */
+function owned(projectId, files, nameOf = (s) => s) {
+  const rec = readRecord(projectId);
+  const out = [];
+  for (const f of (Array.isArray(files) ? files : [])) {
+    if (!f || typeof f.name !== 'string' || f.name === NOTICES_KEY) continue;
+    const e = rec[f.name];
+    if (!e || typeof e !== 'object' || typeof e.first !== 'string' || !SESSION_NAME_RE.test(e.first)) continue;
+    let shown = e.first;
+    try { shown = nameOf(e.first) || e.first; } catch { shown = e.first; }
+    out.push({ name: f.name, modified: f.modified, by: String(shown), made: e.made === true });
+  }
+  return out;
+}
+
 /* kosmos#7989 slice 2: what the record says about one file, for `kosmos project who <file>` (filewhoview.renderWho prints
    it). `file` is an absolute path; it is read against the projects' folders as they are now (not the edit-time cache,
    since a project made a moment ago must answer). `lastChange` compares the file's modification time with the last
@@ -346,4 +371,4 @@ function about(file, { projects, nameOf = (s) => s, now = Date.now() } = {}) {
   } catch { return { ok: false, because: 'unreadable' }; }
 }
 
-module.exports = { about, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX };
+module.exports = { about, owned /* kosmos#9843 */, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX };
