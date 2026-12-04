@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
  * kosmos#7892 slice 1 (engine/adminkey.js): this Mac's admin key, made with a stand-in kosmos-se (a P-256 PEM key in a

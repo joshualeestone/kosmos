@@ -26,6 +26,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const se = require('./seadmin');
 
+/* Undefined on win32 (#1732 fs-const-platform-flag): captured here and ORed in undefined-safe. Where it is missing,
+   read() asks lstat about a link before opening instead. */
+const NOFOLLOW = fs.constants.O_NOFOLLOW;
 const RECORD = 'admin-key.json';
 const KEY_DIR = 'admin-key';
 // seed-roster's ids: 1 to 128 printable ASCII characters, no spaces (the console's SEED_ID, app.js), and no leading
@@ -55,7 +58,8 @@ function read({ dataRoot } = {}) {
   try {
     // Review 5: one open that refuses a link (O_NOFOLLOW), then the checks on what was opened, so nothing can be swapped
     // in between a check and the read.
-    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    if (!NOFOLLOW && fs.lstatSync(file).isSymbolicLink()) throw new Error('a link');   // no kernel flag here: ask first
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (NOFOLLOW || 0));
     if (!fs.fstatSync(fd).isFile()) throw new Error('damaged');
     raw = fs.readFileSync(fd, 'utf8');
   } catch (err) {
