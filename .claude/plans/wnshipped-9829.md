@@ -43,7 +43,11 @@ and filing pending items by lastProd alone (moved between builds after each prom
   commit prod's manifest names (review 6: a build is cut from main some commits past its bump, and main keeps reading V
   until the next bump, so git alone cannot tell a build from a later main commit). Once prod has moved on, a later
   main commit still reading V would pass; the note names every title it stamped. It trusts `--after` (only before a
-  platform's first stamp).
+  platform's first stamp). Review 7: the same check guards `shown --promoted --from-history` (which records the
+  promote but stamps nothing when it fails), and an unreadable prod refuses instead of skipping the check.
+- A note shown in an earlier release is stamped with the release that showed it (review 7): a release only shows what
+  it carries, so this is never early; since alone could be, when a release in between was recorded without a stamp.
+- The note names every stamped title, and every marked one never shown; marked notes already shown are only counted.
 - A first stamp whose build commit cannot be read stamps nothing and leaves no floor; if nobody runs the printed
   command, the next release's stamp takes the floor from it, and that release's own notes written in it are stamped
   one release late (review 6). Late, never early. Measured on today's pool: the first real stamp (0.8.43 over 0.8.42,
