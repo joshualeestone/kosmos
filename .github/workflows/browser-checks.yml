@@ -109,9 +109,10 @@
 # 🔑 kosmos#9889: THE PAGE CHECKS RUN ON LINUX, AND ONLY THE MAC-ONLY ONES ON A MAC. On 12-04 the five hosted
 # Macs held every merge for 80 minutes, and this job held one for 39 min at the median (84 at p90). The same
 # 445 checks were run on both (runs 47340872074 ubuntu-latest, 47307360826 macos-latest): 38 red on Linux,
-# none on the Mac, and on the 407 green on both Linux took 0.79x the time. Each of the 38 is in
-# docs/browser-checks/mac-only.txt with its class and cause (16 the board correctly being a Linux board, 8 the
-# check's own Mac setup, 11 fonts, 2 WebKit on Linux, 1 synthetic touch). So:
+# none on the Mac, and on the 407 green on both Linux took 0.79x the time. Each of the 38 went into
+# docs/browser-checks/mac-only.txt with its class and cause (17 the board correctly being a Linux board, 7 the
+# check's own Mac setup, 11 fonts, 2 WebKit on Linux, 1 synthetic touch). Six of the 7 Mac-setup checks were then
+# fixed to write the platform's job file and find tmux without Homebrew, and came off it (fixtureos-9889). So:
 #   - `select` (ubuntu) works out the names this PR runs (the fixed allowlist plus the checks its diff selects)
 #     and splits them with tools/bc-mac-only.js;
 #   - `browser-checks` (ubuntu) runs every name not on the list;
@@ -415,7 +416,7 @@ jobs:
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.mac != '') }}
     # macos-latest, matching the nightly full run (browser-checks-full.yml) these checks were measured on.
     runs-on: macos-latest
-    # The 38 listed checks took 1,414 s on macos-latest in the full run (#9889); 60 is that with room for setup
+    # The 38 first listed took 1,414 s on macos-latest in the full run (#9889); 60 is that with room for setup
     # and a slow runner, well under the Linux job's limit.
     timeout-minutes: 60
     steps:

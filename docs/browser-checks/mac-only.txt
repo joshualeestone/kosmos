@@ -21,7 +21,6 @@
 # macos-latest (run 47307360826, 0 red). Each of these is red twice on Linux and green
 # on the Mac.
 click-first-run	linux-board	waits for the Success pane, which a Linux board's first run drops (#5877)
-live-connect	mac-fixture	looks for tmux at /opt/homebrew/bin/tmux ("no runnable tmux"), #9889
 render-agent-files-3614	linux-board	a Linux board offers a download for a file, not Open in Finder (#5881)
 render-agent-lines	font	name-to-title gap 5px against 3.5: an inline box measures the font's own height (#5052)
 render-board-signin-403-2023	linux-board	the Linux sign-in panel leads with its own sentence (#6358)
@@ -33,13 +32,10 @@ render-files-preview-4997	linux-board	a Linux board downloads a file from its ro
 render-firstrun-access-onebox	font	the access box wraps at its width (inferred from its sizes, #9889)
 render-firstrun-wizard-flow	linux-board	a Linux board's first run has no panes 2, 3, 4 and 7 (#5877)
 render-gated-next	linux-board	asserts the Mac first-run gate panes a Linux board drops (#5877)
-render-made-before	mac-fixture	writes its agent's job as a launchd plist; a Linux board looks for a systemd unit and reads the agent as never recorded (#9889)
-render-model-change	mac-fixture	writes its agent's job as a launchd plist, so the agent reads as never recorded and the model picker never fills (#9889)
 render-newlook-4470	font	the Off control's measured boxes and the 320 Projects head differ by a few px (inferred from its sizes, #9889)
 render-offline-note	linux-board	the offline note gives the Linux remedy, kosmos restart over SSH (#5862)
 render-orgchart-phone-718	touch	a synthetic touch swipe does not scroll the chart (66 to 66); the same gesture as a mouse does (#5052)
 render-permission-slider-2620	linux-board	the permission step is one of the first-run panes a Linux board drops (#5877)
-render-personal-instr-4446	mac-fixture	writes its agent's job as a launchd plist, so the board never reads it as Kosmos's and the tool read answers null (#9889)
 render-phone-offline-718	linux-board	the phone note names "The computer running Kosmos", not the Mac (#5865)
 render-picture-fit-4885	webkit	WebKit on Linux does not apply the picture's eXIf orientation (F10), #9889
 render-pjsettings	linux-board	#pjs-reveal is data-linux-hide (Finder reveal), #9889
@@ -47,9 +43,7 @@ render-plus-panel-3829	font	the Kosmos+ sentence wraps to 2 lines at 600 and 640
 render-room-msgbox-2806	font	at 16px the repeat field measures past its column on a tablet (inferred from its sizes, #9889)
 render-settings-agy-3874	font	at 320px the Gemini row's mark and name do not fit one line (inferred from its sizes, #9889)
 render-settings-nav	linux-board	the auto-update row is data-linux-hide-unless-cloud (#7935)
-render-stale-auth-1930	mac-fixture	writes its agent's job as a launchd plist, so the agent reads as never recorded and the stale sign-in is not set aside (#9889)
 render-start-agent-3410	mac-fixture	the real offline start runs systemctl on Linux ("systemd did not start its service"); the sandbox makes only launchctl a dry run (#9889)
-render-switch-claude-5091	mac-fixture	writes its agent's job as a launchd plist, so the provider picker never fills (#9889)
 render-switch-states	linux-board	the auto-update row is data-linux-hide-unless-cloud (#7935)
 render-task-taps-5200	linux-board	#tk-chats-reveal is data-linux-hide (Finder reveal), #9889
 render-tasks	linux-board	#tk-chats-reveal is data-linux-hide (Finder reveal), #9889
