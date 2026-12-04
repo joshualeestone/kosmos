@@ -8,8 +8,8 @@ import XCTest
 enum UIKitListArm {
     static var on: Bool { ProcessInfo.processInfo.environment["KOSMOS_UIKITLIST"] == "1" }
     static func set(_ app: XCUIApplication) {
-        // Both arms set it, so a check that calls this ignores Settings' "New chat list" switch (a check that does not call it
-        // reads the switch; NewChatListSwitchUITests puts it back on, the default since build 79, in its teardown).
+        // Both arms set it, so a check that calls this picks its list. A sample run that does not call it opens the lazy list
+        // (ChatView.uikitListChosen); since kosmos#9857 a phone always opens an agent's chat on the UIKit list.
         app.launchEnvironment["KOSMOS_SAMPLE_UIKITLIST"] = on ? "1" : "0"
     }
     // kosmos#8221 slice 8: on the UIKit arm, that the chat really is drawn by the UIKit list (ChatList's identifier), so a
