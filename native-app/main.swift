@@ -6466,6 +6466,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             if rec != nil { UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey) }
         }
         defer { carriedWhatsNewSource = nil }
+        // Diagnostic file only: a carry handed to a web view that then never loads the board is lost, and this says it was handed.
+        if carriedWhatsNewSource != nil { logLine("#9901: a What's New kept by the restart that started this app was put in front of the first page") }
         return carriedWhatsNewSource
     }
     /// The one way a restart decision reaches the unified log: the line is always built by relaunchLogLine (fixed words and
@@ -6546,7 +6548,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                    not hold the restart, and a dialog of the app's own that opened meanwhile sends it back to waiting. */
                 let go = { [weak self] in
                     guard let self else { return }
-                    if self.ownDialogOpen {
+                    /* Asked again after the up-to-3 s hand-over (a page that never answered gets here too): a dialog of the
+                       app's own, or a person who came back to a What's New hold, sends it back to waiting. */
+                    let cameBack = page == .holdWhatsNew && NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchWhatsNewAttended
+                    if self.ownDialogOpen || cameBack {
                         // The kept What's New is for this restart only: a later restart may come after it was closed.
                         UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey)
                         DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
