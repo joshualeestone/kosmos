@@ -37,6 +37,11 @@ them; when the session was readable again the tabs came back on the agents list.
 - `Board.signedOutStep`: refused, or signed out by the person: the sign-in screen at once, as before. No session read:
   read again after 1 s and 2 s; readable again, the board starts again and nothing on screen moved; still gone, the
   sign-in screen (about 3 s late). Away from the front it waits for the return.
+- Review 2: one chain of re-reads at a time (each new episode makes an older chain stand down); the board is started
+  again at most twice per episode, so a session this check reads while the board's own run misses it cannot loop; away
+  from the front nothing is decided, a readable session included; "in front" is read from UIKit at that moment.
+- Not covered by a test: the scheduling itself (the delays, the episode number). The decision table is; the UI test
+  covers the one-second case end to end.
 - Josh's 4:31 pm drop was on build 81, which has none of this (Splinter, by ancestry), so this is not what he saw. In 81
   the same unreadable read ended in the Agents page being swapped, which the page keeping above now covers.
 - Not measured: how often a session is unreadable on a return. It is stored readable after the first unlock, so it

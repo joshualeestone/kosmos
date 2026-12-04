@@ -35,12 +35,16 @@ enum Board {
     /// a phone not yet unlocked), so the session is read again first: back, the board starts again and nothing on
     /// screen moved; still gone after the re-reads, the sign-in screen comes up. Away from the front it waits for the
     /// return, so the app is never swapped behind the person's back.
+    /// Review 2: away from the front NOTHING is decided, a readable session included (no board restart in the
+    /// background). And a session this check can read while the board's own run keeps finding none is not restarted
+    /// without end: after `signedOutRestarts` starts in one episode the sign-in screen comes up.
     enum SignedOutStep: Equatable { case raise, readAgain(after: Double), startAgain, wait }
     static let signedOutRereads: [Double] = [1, 2]
-    static func signedOutStep(noSession: Bool, sessionRead: Bool, deliberate: Bool, inFront: Bool, rereadsDone: Int) -> SignedOutStep {
+    static let signedOutRestarts = 2
+    static func signedOutStep(noSession: Bool, sessionRead: Bool, deliberate: Bool, inFront: Bool, rereadsDone: Int, restartsDone: Int) -> SignedOutStep {
         if !noSession || deliberate { return .raise }
-        if sessionRead { return .startAgain }
         if !inFront { return .wait }
+        if sessionRead { return restartsDone < signedOutRestarts ? .startAgain : .raise }
         return rereadsDone < signedOutRereads.count ? .readAgain(after: signedOutRereads[rereadsDone]) : .raise
     }
 

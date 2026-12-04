@@ -7177,20 +7177,19 @@ do {
     check(Board.listNotFreshWords(keepsList: true) == "Checking for updates." && Board.listNotFreshWords(keepsList: false) == "Not updating.",
           "8055: a list held in a phase that needs the person does not say it is checking")
     // Review 1: signed out. The sign-in screen replaces the whole app, so it waits while "no session read" may pass.
-    check(Board.signedOutStep(noSession: false, sessionRead: true, deliberate: false, inFront: true, rereadsDone: 0) == .raise
-          && Board.signedOutStep(noSession: true, sessionRead: false, deliberate: true, inFront: true, rereadsDone: 0) == .raise,
+    func so(_ noSession: Bool, _ read: Bool, deliberate: Bool = false, front: Bool = true, rereads: Int = 0, restarts: Int = 0) -> Board.SignedOutStep {
+        Board.signedOutStep(noSession: noSession, sessionRead: read, deliberate: deliberate, inFront: front, rereadsDone: rereads, restartsDone: restarts)
+    }
+    check(so(false, true) == .raise && so(true, false, deliberate: true) == .raise && so(false, true, front: false) == .raise,
           "8055 CONTROL: a session Kosmos+ refused, or a sign-out the person made, raises the sign-in screen at once")
-    check(Board.signedOutStep(noSession: true, sessionRead: false, deliberate: false, inFront: true, rereadsDone: 0) == .readAgain(after: 1)
-          && Board.signedOutStep(noSession: true, sessionRead: false, deliberate: false, inFront: true, rereadsDone: 1) == .readAgain(after: 2),
+    check(so(true, false) == .readAgain(after: 1) && so(true, false, rereads: 1) == .readAgain(after: 2),
           "8055: no session read in front: read again after 1 s, then 2 s, before the sign-in screen replaces the tabs")
-    check(Board.signedOutStep(noSession: true, sessionRead: false, deliberate: false, inFront: true, rereadsDone: 2) == .raise,
-          "8055: still no session after the re-reads: the sign-in screen comes up (about 3 s late, never never)")
-    check(Board.signedOutStep(noSession: true, sessionRead: true, deliberate: false, inFront: true, rereadsDone: 1) == .startAgain
-          && Board.signedOutStep(noSession: true, sessionRead: true, deliberate: false, inFront: false, rereadsDone: 0) == .startAgain,
+    check(so(true, false, rereads: 2) == .raise, "8055: still no session after the re-reads: the sign-in screen comes up (about 3 s late, not never)")
+    check(so(true, true, rereads: 1) == .startAgain && so(true, true, restarts: 1) == .startAgain,
           "8055: the session readable again: the board starts again and the sign-in screen never came up")
-    check(Board.signedOutStep(noSession: true, sessionRead: false, deliberate: false, inFront: false, rereadsDone: 0) == .wait
-          && Board.signedOutStep(noSession: true, sessionRead: false, deliberate: false, inFront: false, rereadsDone: 2) == .wait,
-          "8055: away from the front the app is not swapped: it waits for the return")
+    check(so(true, true, restarts: 2) == .raise, "8055: a session read here that the board's own run keeps missing is not restarted without end")
+    check(so(true, false, front: false) == .wait && so(true, false, front: false, rereads: 2) == .wait && so(true, true, front: false) == .wait,
+          "8055: away from the front nothing is decided, a readable session included: it waits for the return")
     check(all.allSatisfy { !$0.word.isEmpty && !$0.word.contains("Studio") && !$0.word.contains("7K3Q") && !$0.word.contains("\u{2014}") },
           "each phase has words for the device log, with no computer's name, no Allow code and no em dash")
 }
