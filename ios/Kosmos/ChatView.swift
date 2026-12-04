@@ -95,6 +95,7 @@ struct ChatView: View {
     #if DEBUG
     // kosmos#7609: set only by the DEBUG sample scroll-up once it has told the chat where the reader is; checks wait on it.
     @State private var sampleScrollRested = false
+    @State private var sampleGoN = 0   // kosmos#9644 step 2: bumped once by KOSMOS_SAMPLE_GOTO (Debug only)
     @State private var sampleA11yResult: String?   // kosmos#8221 slice 11: KOSMOS_SAMPLE_A11YSCROLL's result, for its check
     @State private var sampleRebuilds: Int?   // kosmos#7420: KOSMOS_SAMPLE_REBUILD's marker: the rebuilds counted once they have settled
     static var sampleRebuildDone = false       // once a launch, so the hook never runs twice whatever the list's appear does
@@ -123,6 +124,14 @@ struct ChatView: View {
     // kosmos#8221: KOSMOS_SAMPLE_SCROLLUP for the UIKit list (conversationUIKit), read once. Release reads 0.
     #if DEBUG
     static let sampleScrollUp = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLLUP"].flatMap(Int.init) ?? 0
+    // kosmos#9644 step 2: the row KOSMOS_SAMPLE_GOTO asks the list for, by KOSMOS_SAMPLE_GOTO_MODE.
+    static func sampleGoToId(_ ids: [String]) -> String {
+        switch ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO_MODE"] ?? "above" {
+        case "near": return ids.count > 3 ? ids[ids.count - 3] : "no-such-row"
+        case "missing": return "no-such-row"
+        default: return ids.count > 25 ? ids[ids.count - 25] : "no-such-row"
+        }
+    }
     #else
     static let sampleScrollUp = 0
     #endif
@@ -738,8 +747,13 @@ struct ChatView: View {
         #if DEBUG
         let up = Self.sampleScrollUp
         let sampleUp: String? = up > 0 && items.count > up ? items[items.count - up].id : nil
+        // kosmos#9644 step 2: KOSMOS_SAMPLE_GOTO=<seconds>: that long after the chat opens, the list is asked to go to a row
+        // through its own input. KOSMOS_SAMPLE_GOTO_MODE: "above" (the default, the 25th message from the end), "near" (the
+        // 3rd from the end, too near the end to reach the middle), "missing" (an id no row has).
+        let sampleGo: (id: String, n: Int)? = sampleGoN > 0 ? (Self.sampleGoToId(items.map(\.id)), sampleGoN) : nil
         #else
         let sampleUp: String? = nil
+        let sampleGo: (id: String, n: Int)? = nil
         #endif
         // row() also records each row's place for the keyboard hold (RowTop), read in the lazy list's content space; a hosted
         // cell has no such space, so those positions are not to be used here. Its heights are the row's own size, which the
@@ -754,7 +768,7 @@ struct ChatView: View {
             case "end": return AnyView(Color.clear.frame(height: endRoom).accessibilityHidden(true))
             default: return AnyView(EmptyView())   // an id with no cell draws nothing, never a gap
             }
-        }, newest: uikitNewest, dropped: earlierDropped, landing: earlierLandings, atEnd: { now in
+        }, newest: uikitNewest, dropped: earlierDropped, goTo: sampleGo, landing: earlierLandings, atEnd: { now in
             atBottom = now; endVisible = now
             Self.trace("uikit list: atBottom \(atBottom)")
             if now { unseenNew = false; endSeen = true; settledAtEnd = true }
@@ -808,6 +822,11 @@ struct ChatView: View {
         // While a page loads the line floats over the top and takes no room, as on the lazy list (slice 7).
         .overlay(alignment: .top) { earlierLoadingLine }
         #if DEBUG
+        .task {
+            guard let after = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO"].flatMap(Double.init), sampleGoN == 0 else { return }
+            try? await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000))
+            if !Task.isCancelled { sampleGoN = 1 }
+        }
         .overlay(alignment: .bottomTrailing) {
             if sampleScrollRested {
                 Color.clear.frame(width: 1, height: 1)

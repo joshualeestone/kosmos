@@ -4515,3 +4515,16 @@ extension Board {
             .map { h, v in h.isEmpty ? v : "\(h): \(v)" }.joined(separator: ", ")
     }
 }
+
+extension Board {
+    /// kosmos#9644 step 2: where a message list scrolls to so one row sits in the middle of what shows (ChatList.go(to:)).
+    /// What shows is the list's height less the bars at the top and bottom (the insets). A row taller than that shows from
+    /// its top. Near either end the list goes as far as it can: never above its start (minus the top inset) nor past its
+    /// end (`end`, the offset at which the last row rests at the bottom). A list shorter than what shows stays at its start.
+    static func centredOffset(rowTop: Double, rowHeight: Double, height: Double, insetTop: Double, insetBottom: Double, end: Double) -> Double {
+        let shows = max(0, height - insetTop - insetBottom)
+        let want = rowHeight >= shows ? rowTop - insetTop : rowTop + rowHeight / 2 - insetTop - shows / 2
+        let start = -insetTop
+        return max(start, min(want, max(start, end)))
+    }
+}
