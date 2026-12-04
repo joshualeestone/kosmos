@@ -94,6 +94,10 @@ test('kosmos#9829: a commit whose pool cannot be read stamps nothing and says so
     assert.equal(mac.ok, true, mac.because);
     assert.match(mac.note, /the pool at [0-9a-f]{40} could not be read, so no note was stamped as shipped in 0\.8\.42/);
     assert.match(mac.note, /\(if that commit can never be fetched, they stay filed under the version each was written in\)/, 'review 5: says what happens if it never can be');
+    // Review 7: once the platform has stamps, an unstamped release's notes are filed under later builds instead.
+    const floored = { stampsFloor: { mac: '0.8.40' }, items: [item('P', 1, 'pending')] };
+    const st = tool.stampShipped(floored, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
+    assert.match(st.note, /\(if that commit can never be fetched, they are filed under each later build, and the next release recorded here stamps them, one release late or more\)$/);
     assert.match(mac.note, /node tools\/whats-new-pool\.js stamp 0\.8\.42 --platform=mac --ref=[0-9a-f]{40} --after=0\.8\.41/, 'review 1: says how to stamp it later');
     assert.equal(byTitle(pf.file).P, null);
     assert.equal(tool.readPool(pf.file).lastProd, '0.8.42', 'the release itself is recorded as before');
@@ -142,7 +146,7 @@ test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the 
     assert.match(noAfter.said, /mac has no stamp yet, so give --after=<the mac release before 0\.8\.42>/);
     const r = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut, '--after=0.8.41', '--pool=' + pf.file], h.dir));
     assert.equal(r.code, 0, r.said);
-    assert.match(r.said, /^1 note\(s\) stamped as shipped in 0\.8\.42 on mac \(and 2 older note\(s\) marked as shipped before the stamps began\); stamped: "P"; marked older: "Old", "OldP": commit release\/whats-new-pool\.json on a branch and merge it to main$/m,
+    assert.match(r.said, /^1 note\(s\) stamped as shipped in 0\.8\.42 on mac \(and 2 older note\(s\) marked as shipped before the stamps began\); stamped: "P"; marked older and never shown \(check these\): "OldP": commit release\/whats-new-pool\.json on a branch and merge it to main$/m,
       'review 5: the titles are named, so a wrong guess can be seen');
     assert.deepEqual(byTitle(pf.file).P, { mac: '0.8.42' }, 'written to the pool file');
     const again = fs.readFileSync(pf.file, 'utf8');
@@ -176,9 +180,16 @@ test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the 
     const other = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.nopool, '--pool=' + pf.file], h.dir));
     assert.equal(other.code, 2, other.said);
     assert.match(other.said, new RegExp('mac prod serves 0\\.8\\.42 built from ' + h.cut + ', not ' + h.nopool + ': give that commit'), 'review 6');
-    process.env.KOSMOS_PROD_POINTER_URL = pathToFileURL(path.join(p.dir, 'missing.json')).href;   // prod unreadable: package.json only
-    const unread = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.nopool, '--pool=' + pf.file], h.dir));
-    assert.equal(unread.code, 3, 'an unreadable pool is a failure, not a silent 0: ' + unread.said);
+    process.env.KOSMOS_PROD_POINTER_URL = pathToFileURL(path.join(p.dir, 'missing.json')).href;
+    const noProd = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.nopool, '--pool=' + pf.file], h.dir));
+    assert.equal(noProd.code, 2, noProd.said);
+    assert.match(noProd.said, /mac prod could not be read .*cannot be checked as the build of 0\.8\.42; run it again when prod answers; nothing stamped/, 'review 7: never a silent skip');
+    const p2 = prod(h.nopool);   // prod names the commit whose pool cannot be read
+    try {
+      process.env.KOSMOS_PROD_POINTER_URL = p2.env.KOSMOS_PROD_POINTER_URL;
+      const unread = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.nopool, '--pool=' + pf.file], h.dir));
+      assert.equal(unread.code, 3, 'an unreadable pool is a failure, not a silent 0: ' + unread.said);
+    } finally { cleanup(p2.dir); }
   } finally {
     if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
     cleanup(h.dir, pf.dir, p.dir);
@@ -186,7 +197,10 @@ test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the 
 });
 
 test('kosmos#9829 review 2: `shown --promoted --from-history` stamps the release it records, from the version before it', () => {
-  const h = history(); const pf = poolFile();
+  const h = history(); const pf = poolFile(); const pf2 = poolFile();
+  // Review 7: it checks --ref as `stamp` does, against a prod we control (never the real one over the network).
+  const p = prod(h.cut); const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
   try {
     const r = quiet(() => tool.main(['shown', '0.8.42', '--promoted', '--from-history', '--ref=' + h.cut, '--pool=' + pf.file], h.dir));
     assert.equal(r.code, 0, r.said);
@@ -196,10 +210,20 @@ test('kosmos#9829 review 2: `shown --promoted --from-history` stamps the release
     const none = quiet(() => tool.main(['shown', '0.8.43', '--promoted', '--none', '--pool=' + pf.file], h.dir));
     assert.equal(none.code, 0, none.said);
     assert.match(none.said, /stamp 0\.8\.43 --platform=mac --ref=<the commit it was built from>$/m, 'review 3: the floor is set, so no --after');
-  } finally { cleanup(h.dir, pf.dir); }
+    // Review 7: a --ref that is not the build prod names records the promote but stamps nothing (a later main commit
+    // still shows V's What's New, and would stamp notes written after the cut).
+    const later = quiet(() => tool.main(['shown', '0.8.42', '--promoted', '--from-history', '--ref=' + h.nopool, '--pool=' + pf2.file], h.dir));
+    assert.equal(later.code, 0, later.said);
+    assert.match(later.said, new RegExp('no note was stamped as shipped in 0\\.8\\.42 \\(mac prod serves 0\\.8\\.42 built from ' + h.cut + ', not ' + h.nopool));
+    assert.ok(!byTitle(pf2.file).P, 'nothing stamped');
+    assert.equal(tool.readPool(pf2.file).lastProd, '0.8.42', 'the promote is still recorded');
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, pf.dir, pf2.dir, p.dir);
+  }
 });
 
-test('kosmos#9829 review 2: a note already shown on that platform in an earlier release is not stamped late', () => {
+test('kosmos#9829 review 2 and 7: a note already shown on that platform in an earlier release is stamped with that release, never late', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-floor-'));
   const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   try {
@@ -214,12 +238,23 @@ test('kosmos#9829 review 2: a note already shown on that platform in an earlier 
     git('add', '.'); git('commit', '-q', '-m', 'cut');
     const c = git('rev-parse', 'HEAD');
     const mac = { items: items() };
-    assert.equal(tool.stampShipped(mac, 'mac', '0.8.42', dir, c, '0.8.41').stamped, 1);
-    assert.deepEqual(mac.items.map((it) => it.shipped || null), [null, { mac: '0.8.42' }, null]);
+    const st = tool.stampShipped(mac, 'mac', '0.8.42', dir, c, '0.8.41');
+    assert.equal(st.stamped, 1);
+    assert.deepEqual(st.earlierTitles, ['Was']);
+    // Review 7: stamped with the release that showed it, not left to since (which can be older than any release that
+    // carried it, when a release in between was recorded without a stamp).
+    assert.deepEqual(mac.items.map((it) => it.shipped || null), [{ mac: '0.8.41' }, { mac: '0.8.42' }, null]);
     const win = { items: items() };
     tool.stampShipped(win, 'windows', '0.8.42', dir, c, '0.8.41');
-    assert.deepEqual(win.items.map((it) => it.shipped || null), [{ windows: '0.8.42' }, { windows: '0.8.42' }, null],
+    assert.deepEqual(win.items.map((it) => it.shipped || null), [{ windows: '0.8.42' }, { windows: '0.8.42' }, { windows: '0.8.41' }],
       'shown is the Mac\'s record: Windows had not shown Was; it had shown WinWas');
+    // Review 7's case: written as 0.8.43 and shown in 0.8.44, which was recorded without a stamp; recorded at 0.8.45.
+    const late = { stampsFloor: { mac: '0.8.42' }, items: [item('X', 1, 'shown', { since: '0.8.43', shownIn: '0.8.44' })] };
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify(late));
+    git('add', '.'); git('commit', '-q', '-m', 'later');
+    tool.stampShipped(late, 'mac', '0.8.45', dir, git('rev-parse', 'HEAD'), '0.8.44');
+    assert.deepEqual(late.items[0].shipped, { mac: '0.8.44' });
+    assert.deepEqual(require('./engine/releasenotes').notesFor(late, '0.8.46', 'mac').map((n) => n.version), ['0.8.44'], 'never filed under 0.8.43');
   } finally { cleanup(dir); }
 });
 
@@ -333,7 +368,7 @@ test('kosmos#9829 review 5: a refusal that sends a person to record by hand says
 });
 
 test('kosmos#9829 review 5: the sync says what it stamped on Windows, and a release recorded two past says its stamps are late', () => {
-  const r = releaseRepo({ lastProd: '0.8.40', winVersion: '0.8.42', lastProdWin: '0.8.41' });
+  const r = releaseRepo({ lastProd: '0.8.40', winVersion: '0.8.42', lastProdWin: '0.8.40' });
   try {
     const mac = tool.syncWithProd(tool.readPool(r.pool), r.pool, r.env, r.dir);
     assert.equal(mac.ok, true, mac.because);
@@ -341,6 +376,7 @@ test('kosmos#9829 review 5: the sync says what it stamped on Windows, and a rele
     const win = tool.syncWithWinProd(tool.readPool(r.pool), r.pool, r.env, r.dir);
     assert.equal(win.ok, true, win.because);
     assert.match(win.note, /1 note\(s\) stamped as shipped in 0\.8\.42 on Windows; stamped: "P"/);
+    assert.match(win.note, /Notes that version carried were just stamped as shipped in 0\.8\.42 on Windows, one release late; correct their "shipped" by hand/, 'review 7: the Windows twin');
   } finally { cleanup(r.dir, r.p); }
   const next = releaseRepo({ lastProd: '0.8.41' });
   try {

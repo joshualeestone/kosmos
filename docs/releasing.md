@@ -47,7 +47,7 @@ improvement it gained would have died with the session that wrote it.
    Since kosmos#9829 the same record stamps each note that build carried with the release that shipped it
    (`shipped.mac` / `shipped.windows`), which is what every build's release notes file it under. The first stamp on
    a platform records `stampsFloor` and marks the older notes it carried `"before-stamps"`; the note `build` prints names
-   every note it stamped and marked. A release recorded by hand is stamped with
+   every note it stamped, and every marked note that was never shown. A release recorded by hand is stamped with
    `node tools/whats-new-pool.js stamp <V> --platform=mac|windows --ref=<the commit V was built from>` (plus
    `--after=<the release before it>` before that platform's first stamp); the refusals that send you to record by
    hand print it with the real values. A stamp is never moved by the tool: correct a wrong one by hand.
