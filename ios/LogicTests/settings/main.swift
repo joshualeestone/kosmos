@@ -172,6 +172,17 @@ do {
     check(!TextSize.showsReset(1) && TextSize.showsReset(0) && TextSize.showsReset(4), "Reset to default shows only when not 100%")
 }
 
+section("kosmos#9832: after a step the size row is put back at the height it had (Mona Lisa 12-03)")
+do {
+    check(TextSize.holdAnchorY(rowTop: 0, rowHeight: 52, viewport: 752) == 0, "a row at the top stays at the top")
+    check(TextSize.holdAnchorY(rowTop: 700, rowHeight: 52, viewport: 752) == 1, "a row at the bottom stays at the bottom")
+    check(TextSize.holdAnchorY(rowTop: 350, rowHeight: 52, viewport: 752) == 0.5, "a row in the middle stays in the middle")
+    check(TextSize.holdAnchorY(rowTop: -10, rowHeight: 52, viewport: 752) == nil, "partly above the screen: unknown, the caller uses the middle")
+    check(TextSize.holdAnchorY(rowTop: 720, rowHeight: 52, viewport: 752) == nil, "partly below the screen: unknown")
+    check(TextSize.holdAnchorY(rowTop: .infinity, rowHeight: 52, viewport: 752) == nil && TextSize.holdAnchorY(rowTop: .nan, rowHeight: 52, viewport: 752) == nil, "a place never read (CGRect.null is infinite): unknown")
+    check(TextSize.holdAnchorY(rowTop: 10, rowHeight: 52, viewport: 0) == nil && TextSize.holdAnchorY(rowTop: 10, rowHeight: 52, viewport: 52) == nil, "no list height yet: unknown, never a division by zero")
+}
+
 print("")
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
