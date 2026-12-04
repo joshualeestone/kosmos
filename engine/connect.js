@@ -1498,16 +1498,26 @@ async function tmux(args, opts) {
  * optional and the tmux host never sets it, so the Mac's failure sentence is the
  * one it always was.
  */
+/* The pieces of every code typed into this sign-in's pane, longest first, so capture() can clean them out of what it
+   answers. In memory only; emptied when a sign-in window is opened. */
+let tmuxSentPieces = [];
 const tmuxSigninHost = {
   async open(launch) {
+    tmuxSentPieces = [];
     return tmux(['new-session', '-d', '-s', SESSION, '-x', '220', '-y', '50', ...tmuxLaunchCommand(launch)]);
   },
   async capture() {
-    return tmux(['capture-pane', '-p', '-J', '-t', PANE_TARGET]);
+    const cap = await tmux(['capture-pane', '-p', '-J', '-t', PANE_TARGET]);
+    // The screen's text is cleaned the way the Windows host cleans its own, by the same function.
+    if (cap && typeof cap.stdout === 'string') return { ...cap, stdout: require('./win32signin').cleanCaptured(cap.stdout, tmuxSentPieces) };
+    return cap;
   },
   async sendCode(code) {
     // ⚠️ `--` ends option parsing: the allowed charset includes `-`, and a
     // code starting with one would otherwise be read by tmux as flags.
+    // Remembered BEFORE it is typed, so a screen read racing the keys is cleaned too.
+    for (const piece of require('./win32signin').sentFragmentsOf(code)) if (!tmuxSentPieces.includes(piece)) tmuxSentPieces.push(piece);
+    tmuxSentPieces.sort((a, b) => b.length - a.length);
     const typed = await tmux(['send-keys', '-t', PANE_TARGET, '-l', '--', code]);
     const entered = typed.ok ? await tmux(['send-keys', '-t', PANE_TARGET, 'Enter']) : typed;
     return { ok: Boolean(typed.ok && entered.ok), stderr: `${typed.stderr || ''}\n${entered.stderr || ''}` };
@@ -3731,6 +3741,7 @@ module.exports = {
   PHASE, SESSION, ACTIVE_PHASES,
   state, publicView, start, submitCode, cancel,
   classifyPane, extractOauthUrl, tailOf, validCode, redirectDowngrades,
+  tmuxSigninHost /* for its test: what the Mac and Linux host answers */,
   download, platformKey, installEnvFor, installClaudeCode,
   setRunner, setDryRun, setTickInterval, setUnknownGrace, setAbandonedSigninMs, setFreshnessForTests, resetForTests,
   STATE_FILE,
