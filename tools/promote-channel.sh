@@ -808,6 +808,29 @@ if [ "$FAMILY" = mac ]; then
     *) echo "promote-channel: first Kosmos+ sign-in gate returned an unexpected code ($PLUS_RC) - refusing to promote on an ambiguous result" >&2; exit 1 ;;
   esac
 
+  # THE BOARD RENDERS GATE (#9929, the page-renders half of #2036). Every gate above talks HTTP, so a build whose page
+  # loads but whose script dies on first paint (a syntax error in web/index.html, a module that 404s) passed them all.
+  # tools/board-render-auto.sh opens the pointer's own tarball, booted as the same sandboxed throwaway board the
+  # sign-in run uses, in a real headless browser, with a JavaScript-off control, and leaves a record for this sha
+  # beside the sign-in record; this reads it from the SNAPSHOT. The same contract as the sign-in gate: 0 pass;
+  # 1 a record says the page did not run, or is ambiguous -> refuse, never forceable; 2 no record -> WARN, promote,
+  # and one line goes to promote-render-unverified.log once prod has moved. Override via KOSMOS_PROMOTE_RENDER_GATE_CMD.
+  RENDER_GATE_CMD="${KOSMOS_PROMOTE_RENDER_GATE_CMD:-bash $(cd "$(dirname "$0")" && pwd)/board-render-verified.sh}"
+  echo "promote-channel: running the board-renders gate: $RENDER_GATE_CMD"
+  RENDER_OUT="$($RENDER_GATE_CMD "$SNAP")"; RENDER_RC=$?
+  [ -n "$RENDER_OUT" ] && printf '%s\n' "$RENDER_OUT"
+  RENDER_UNVERIFIED=0; RENDER_REASON=
+  case "$RENDER_RC" in
+    0) echo "promote-channel: board-renders gate PASSED for $V." ;;
+    1) echo "promote-channel: board-renders gate FAILED (exit 1) - in a real browser the board page of $V did not run (or its record is ambiguous). REFUSING to promote; --force does not override it." >&2; exit 1 ;;
+    2)
+      echo "promote-channel: WARNING board-renders gate could not confirm $V (exit 2) - this does not hold the promote; it goes ahead if the remaining checks pass. No real browser was shown to run this build's page." >&2
+      RENDER_UNVERIFIED=1
+      RENDER_REASON="$(printf '%s\n' "$RENDER_OUT" | awk 'NF{l=$0} END{print l}' | tr '\t\r' '  ')"
+      [ -n "$RENDER_REASON" ] || RENDER_REASON="(the gate printed nothing)" ;;
+    *) echo "promote-channel: board-renders gate returned an unexpected code ($RENDER_RC) - refusing to promote on an ambiguous result" >&2; exit 1 ;;
+  esac
+
   # THE TUNNEL HANDSHAKE GATE (#4270). None of the gates above touch remote access: a build whose
   # connector cannot fetch a ticket, authenticate at the relay or serve would pass them all and
   # reach every Kosmos+ Mac. This runs the connector FROM THE STAGED TARBALL (the exact bytes being
@@ -1005,6 +1028,20 @@ if [ "$FAMILY" != win ] && [ "${PLUS_UNVERIFIED:-0}" = 1 ]; then
     echo "promote-channel: WARNING could not append to ${PLUS_LOG:-the unverified-promote log (no HOME and no KOSMOS_PLUS_VERIFY_DIR)}; the promote happened and this output is the only record." >&2
   fi
 fi
+# kosmos#9929: likewise a build no real browser was shown to run, one line in the same folder, once prod has moved.
+if [ "$FAMILY" != win ] && [ "${RENDER_UNVERIFIED:-0}" = 1 ]; then
+  RENDER_HOME="${HOME:-}"
+  RENDER_LOG_DIR="${KOSMOS_PLUS_VERIFY_DIR:-${RENDER_HOME:+$RENDER_HOME/.local/state/kosmos/release-verify}}"
+  RENDER_LOG="${RENDER_LOG_DIR:+$RENDER_LOG_DIR/promote-render-unverified.log}"
+  RENDER_HOST="$(hostname -s 2>/dev/null)"; [ -n "$RENDER_HOST" ] || RENDER_HOST=unknown
+  if [ -n "$RENDER_LOG" ] && mkdir -p "$RENDER_LOG_DIR" 2>/dev/null \
+     && { printf '%s\thost=%s\tversion=%s\tsha256=%s\tforce=%s\tboard page NOT shown to run in a real browser (#9929)\treason=%s\n' \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$RENDER_HOST" "$(printf '%s' "$V" | tr '\t\n' '  ')" "$(printf '%s' "$SHA" | tr '\t\n' '  ')" "$FORCE" "$RENDER_REASON" >> "$RENDER_LOG"; } 2>/dev/null; then
+    echo "promote-channel: recorded in $RENDER_LOG (on this machine, $RENDER_HOST)" >&2
+  else
+    echo "promote-channel: WARNING could not append to ${RENDER_LOG:-the unverified-render log (no HOME and no KOSMOS_PLUS_VERIFY_DIR)}; the promote happened and this output is the only record." >&2
+  fi
+fi
 # kosmos#8960: a FORCED promote always leaves a line naming the hand check it rested on, whatever the Kosmos+ gate
 # answered, in the same folder as the Kosmos+ record (on this machine). Written once prod has moved, like that line.
 if [ "$FAMILY" != win ] && [ "$FORCE" = 1 ]; then
@@ -1102,6 +1139,7 @@ if [ "$FAMILY" = win ]; then
 else
   echo "promote-channel: PROMOTED $V to prod - $PROD_NAME now points at the exact bytes staging verified ($ARTIFACT)."
   [ "${PLUS_UNVERIFIED:-0}" = 1 ] && echo "promote-channel: NOTE a first Kosmos+ sign-in was NOT verified on $V (#3940); see ${PLUS_LOG:-the output above}."
+  [ "${RENDER_UNVERIFIED:-0}" = 1 ] && echo "promote-channel: NOTE no real browser was shown to run $V's board page (#9929); see ${RENDER_LOG:-the output above}."
   # kosmos#7349: the What's New pool records what prod SERVES (#5713), so it falls behind the moment this promote is
   # deployed, and the next cut stops on it before it claims the machine. Said here, where the promoter can act on it.
   # Not on a rollback (--allow-older): prod then serves older than the pool records, which prod-check passes, and a build
