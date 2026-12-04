@@ -2,15 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: gemconfirm-9796
-diff_hash: 0f8354f61e25d01f78553c559ebde860d144e41d52d4cb4022abbcb55f33928c
+diff_hash: 0aff69f5534a32877338646b2d87d2a457a645b3afbed3d827fc173b96814bc0
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T11:07:27Z
+timestamp: 2026-12-04T22:07:11Z
 iterations: 8
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+**Restamped 2026-12-04 after a second rebase**, onto main 93938c3b8e (my own #9799 had changed a file this branch changes, so it no longer merged). One conflict, in web/index.html at two places: main had added a Kimi line to the sentence this branch changes; both kept. The added and removed lines of the change are the same as before the rebase (their hash is equal). Rerun on the rebased tree through the queue: page checks rc 0, iPhone models 113 of 113, parity 24 of 24, validation 4526 pass 0 fail. No review round was run on the rebase.
 
 **Iterations:** 8
 **Converged:** No. Stopped at the fleet's standing eight-round limit (Splinter's usage rule of 10-22 and 10-26:
