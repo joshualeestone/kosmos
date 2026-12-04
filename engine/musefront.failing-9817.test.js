@@ -178,7 +178,9 @@ test('kosmos#9817: the refusal is kept for its session only, read back bounded, 
   const other = '99999999-2222-4333-8444-555555555555';
   assert.equal(front.readRefused(dir, SID), null, 'CONTROL: nothing kept yet');
   assert.equal(front.keepRefused(dir, SID, SEALED + '\n\x1b[31msecond line'), true);
-  assert.equal(fs.statSync(front.refusedFile(dir)).mode & 0o777, 0o600);
+  // kosmos#9941: Windows has no Unix mode bits (a file reads 0o666 or 0o444 there whatever was asked for), so the
+  // owner-only mode is asserted where it exists.
+  if (process.platform !== 'win32') assert.equal(fs.statSync(front.refusedFile(dir)).mode & 0o777, 0o600);
   const got = front.readRefused(dir, SID);
   assert.equal(got, SEALED, 'Kosmos\'s sentence with Meta\'s words, and nothing else that was in the file');
   // Review 1: the agent can write this file. Whatever it holds, only Meta's sentence and request id are ever quoted.
