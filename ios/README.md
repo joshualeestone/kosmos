@@ -122,7 +122,7 @@ builds it on GitHub's macOS runner, which has one.
 ## Running it in the simulator (#6262)
 
 Measured on Agent1s, 2026-10-15: the Debug simulator build installs and launches on an iPhone 16
-simulator running iOS 26.5 (the app targets iOS 26, kosmos#9932), loads the live Kosmos+ sign-in page from
+simulator running iOS 26.5 (the app now targets iOS 26, kosmos#9932), loads the live Kosmos+ sign-in page from
 `login.kosmosplus.com`, and asks for notification permission.
 
 - **Xcode 27's `xcrun simctl` hangs on this box.** It is a script that first runs `xcodebuild
