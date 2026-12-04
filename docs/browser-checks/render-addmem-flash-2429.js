@@ -59,7 +59,10 @@ const bad = (n, why) => { ran++; failures++; console.log('FAIL  ' + n + '  --  '
     const p = await browser.newPage({ viewport: { width: 1100, height: 900 } });
     const errs = [];
     p.on('pageerror', (e) => errs.push(String(e)));
-    p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FILE_NOT_FOUND|favicon|status 404/.test(m.text())) errs.push(m.text()); });
+    // kosmos#9837: Chromium words it "a status of 404", so the 404 this line means to pass never matched. It began to
+    // matter when the project page started asking the board what the room can reach: this check's project is seeded
+    // in the page only, so the board answers 404 for it.
+    p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FILE_NOT_FOUND|favicon|status (of )?404/.test(m.text())) errs.push(m.text()); });
 
     await p.goto('http://127.0.0.1:' + PORT + '/?first-run=1', { waitUntil: 'domcontentloaded' });
     await p.waitForFunction(() => typeof window.paintFreeAgentPicker === 'function' && typeof window.addMemberToProject === 'function', { timeout: 8000 }).catch(() => {});
