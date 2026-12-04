@@ -127,6 +127,8 @@ async function drive(pw, url, { timeoutMs = 30000 } = {}) {
     const res = await page.goto(url, { waitUntil: 'load', timeout: timeoutMs }).catch((e) => { obs.errors.push('navigation: ' + String(e.message || e).split('\n')[0]); return null; });
     obs.pageStatus = res ? res.status() : null;
     if (res) {
+      /* A measured fail, not a slow machine (review 2): the page's own boot calls revealBoot() on a 3 s fallback timer
+         whatever its fetches do, so a cover still up after timeoutMs (30 s) means the script never got that far. */
       obs.coverHidden = await page.waitForSelector(COVER, { state: 'hidden', timeout: timeoutMs }).then(() => true, () => false);
       /* The first-run's markup is this checker's, not the build's (review 1): a page that ran and shows no Next, or no
          first pane, is a checker that may not know this build, so it is NOT MEASURED (no record), never a fail. */
