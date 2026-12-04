@@ -79,7 +79,8 @@ function harness(respond, current = card('ana'), linux = false) {
     const out = respond(url);
     const status = (out && out.__status) || 200;
     return { ok: status < 400, status, json: async () => out };
-  }, () => '', (n) => n + ' B', (t) => t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.'), env);
+  }, () => '', (n) => n + ' B',   // a stand-in pjSize, so these rows show the raw count; the real one is web.filerows-9847.test.js
+   (t) => t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.'), env);
   return { el, api, calls, env };
 }
 

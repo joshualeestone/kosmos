@@ -33,7 +33,8 @@ test('a date names its month, and its year only when it is not this year', () =>
   const now = new Date();
   const thisYear = new Date(now.getFullYear(), 2, 12, 12);   // 12 March, this year
   const lastYear = new Date(now.getFullYear() - 1, 2, 12, 12);
-  const month = thisYear.toLocaleDateString(undefined, { month: 'short' });
+  // The month as this locale writes it INSIDE a date (some languages write a month differently on its own).
+  const month = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).formatToParts(thisYear).find((p) => p.type === 'month').value;
   assert.equal(env.fileDay(thisYear), thisYear.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
   assert.ok(env.fileDay(thisYear).includes(month), 'the month is not a word');
   assert.ok(!env.fileDay(thisYear).includes(String(now.getFullYear())), 'this year was written out');
