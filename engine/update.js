@@ -859,6 +859,7 @@ function autoGatesBesidesOwner() {
   // kosmos#8786: canSelfInstall, NOT canPressUpdate: swapping them would install automatically on every Linux board.
   if (!platformGate.canSelfInstall(updatePlatform())) return false;
   if (!(autoPref() || {}).on) return false;
+  seedAutoFailure();   // kosmos#9915: a failure the LAST board life recorded holds this one back too
   if (autoFailedAt && Date.now() - autoFailedAt < AUTO_RETRY_AFTER) return false;
   /* #6173: not while an account move restarts agents; the install restarts the board, and a board restarted between
      an agent's bootout and bootstrap leaves it unloaded. The next look installs. */
@@ -925,9 +926,33 @@ function liveInstallerPause() {
     try { process.kill(Number(m[1]), 0); return true; } catch (e) { return Boolean(e && e.code === 'EPERM'); }
   });
 }
+/* kosmos#9915: the hour's backoff after a failed automatic install lived only in memory (autoFailedAt), and on a Mac a
+   failed install ends the board's life: setup.sh puts the OLD board back, which starts with autoFailedAt 0 and installs
+   again on its first look (measured: 9 installer runs in about 2 minutes). The record noteAutoStart leaves carries it
+   across: a record naming a version this board is NOT running (neither the one it was installing nor older than this
+   board) is an automatic update that did not land, so the backoff runs from the attempt's start. Once per board life,
+   on the first of the gate or the boot line (server.js reads the record at boot and removes it; the first look is
+   asynchronous and may come before or after), so the order between them cannot lose it. An installer still running
+   is held back too, which is what it should be: a second automatic install must not start over a live one. */
+let autoFailureSeeded = false;
+function seedAutoFailure() {
+  if (autoFailureSeeded) return;
+  autoFailureSeeded = true;
+  const file = autoRecordFile();
+  if (!file) return;
+  let rec;
+  try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return; }
+  if (!rec || typeof rec !== 'object' || typeof rec.to !== 'string') return;
+  if (sameVersion(rec.to, RUNNING) || newer(RUNNING, rec.to)) return;   // it landed, or this board is newer still
+  const now = Date.now();
+  const t = Date.parse(rec.startedAt);
+  const at = Number.isFinite(t) && t <= now ? t : now;   // no usable stamp, or one from the future: from now
+  if (at > autoFailedAt) autoFailedAt = at;
+}
 /** kosmos#8421: once, at boot (server.js, after the update-check line): if the last board started an automatic
     update, say whether this board is the version it was installing, and remove the record. */
 function noteAutoUpdateAtBoot() {
+  seedAutoFailure();   // kosmos#9915: before the record below is removed
   const file = autoRecordFile();
   if (!file) return null;
   let rec;
@@ -1900,7 +1925,7 @@ function installPointer() {
   return cache && cache.channel === sub && (cache.pointer === 'prod' || cache.pointer === 'staging') ? cache.pointer : sub;
 }
 function setRecordedChannel(f) { recordedChannelFn = f; }   // #2969: null restores the real stamp
-function resetCache() { cache = emptyCache(); inFlight = null; installStarted = false; inFlightKindVar = null; autoFailedAt = 0; lastAttempt = null; linuxPressMemo = null; }
+function resetCache() { cache = emptyCache(); inFlight = null; installStarted = false; inFlightKindVar = null; autoFailedAt = 0; autoFailureSeeded = false; lastAttempt = null; linuxPressMemo = null; }
 
 /**
  * #2934: has the build this box is RUNNING been published on prod?
