@@ -166,7 +166,15 @@ struct ChatList: UIViewRepresentable {
         // after such a move, the list is moving: no place is taken and none is held, because a hold sets the offset and
         // would stop an animated scroll there (each frame of one is such a move).
         var movedAt: CFTimeInterval = 0
-        func moving() -> Bool { CACurrentMediaTime() - movedAt < 0.25 }
+        func moving() -> Bool {
+            #if DEBUG
+            if CACurrentMediaTime() < debugBusyUntil { return true }   // kosmos#9811: KOSMOS_SAMPLE_A11YFOCUS_BUSY
+            #endif
+            return CACurrentMediaTime() - movedAt < 0.25
+        }
+        #if DEBUG
+        var debugBusyUntil: CFTimeInterval = 0
+        #endif
 
         var hasShownTwoPanes = false   // kosmos#9002: whether this list has ever been drawn beside another pane
         func redrawAtNewWidth() {
@@ -372,15 +380,15 @@ struct ChatList: UIViewRepresentable {
                     if let ip = source.indexPath(for: newestId), let a = list.layoutAttributesForItem(at: ip) {
                         list.setContentOffset(CGPoint(x: 0, y: min(a.frame.maxY - list.bounds.height + list.adjustedContentInset.bottom, self.maxY(list))), animated: false)
                     }
-                    // kosmos#9811: KOSMOS_SAMPLE_A11YFOCUS_BUSY=<s>: the list kept moving that long after the scroll (a move
-                    // every 0.1 s, none of them the person's), as on a machine still settling: every timed read finds it moving.
+                    // kosmos#9811: KOSMOS_SAMPLE_A11YFOCUS_BUSY=<s>: the list reads as still moving for that long after the
+                    // scroll (moving(), by a deadline and not by a timer that a stall could starve), as on a machine still
+                    // settling: every timed read in that time finds it moving. The control's switch.
                     if let busy = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_A11YFOCUS_BUSY"].flatMap(Double.init), busy > 0 {
-                        let until = CACurrentMediaTime() + busy
-                        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
-                            guard let self, CACurrentMediaTime() < until else { t.invalidate(); return }
-                            self.movedAt = CACurrentMediaTime()
-                        }
+                        self.debugBusyUntil = CACurrentMediaTime() + busy
                     }
+                    // The layout pass and the report counted from this scroll, not from the first focus: a block run late
+                    // by a stalled main thread moves both with it (as "afterjump", kosmos#9811).
+                    thenReport(layoutIn: 0.8, reportIn: 2.0)
                 }
             case "refocus":
                 // The 25th row from the end focused (put on screen), then the reader back at the end with an update between,
@@ -426,7 +434,7 @@ struct ChatList: UIViewRepresentable {
                 element = listElement(); focus()
             }
             ChatView.trace("uikit list: debug assistive focus, from the end \(wasAtEnd)", ring: false)
-            if mode != "afterjump" { thenReport(layoutIn: 2.0, reportIn: 3.2) }
+            if mode != "afterjump", mode != "back" { thenReport(layoutIn: 2.0, reportIn: 3.2) }
         }
 
         // kosmos#8221 slice 2: KOSMOS_SAMPLE_SCROLLUP on this list, a fixed place to start a check from. It sets atEnd itself
@@ -838,12 +846,15 @@ struct ChatList: UIViewRepresentable {
         // reads, 2.4 s), or the one read that ran came before the layout that put the newest message in view, and the reader
         // stayed counted higher up while sitting at the newest: the next reply was not followed. So the focus is also
         // remembered (awaitingNewest) and read again at every layout and before every update, by where the list is and not
-        // by the clock, until it reads at the newest, the person scrolls, or another message is focused.
+        // by the clock, until it reads at the newest, the person scrolls, or assistive focus moves to another message in the
+        // list (a focus outside the list, on the box or the header, leaves it).
         var awaitingNewest = false
         func settleNewest() {
             guard awaitingNewest, !atEnd, !heldByFocus, !ChatList.sampleNoSettleNewest, let list,
                   !(list.isTracking || list.isDragging || list.isDecelerating), !fingerlessScrolling() else { return }
-            guard newestShown() || endReached(list) else { return }
+            // The newest message wholly shown counts at once. The end reached within its slack counts only at rest: a scroll
+            // still on its way there (VoiceOver's own, animated) is left to finish, not pinned to the end mid-move.
+            guard newestShown() || (endReached(list) && !moving()) else { return }
             atEnd = true
             ChatView.trace("uikit list: back at the newest after a focus on it, read by where the list is (\(geometry(list)))", ring: false)
         }
