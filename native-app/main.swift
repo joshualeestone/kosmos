@@ -6424,7 +6424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// app left on an old version can be explained afterwards. nil unless both versions have the board's a.b.c shape:
     /// only fixed words and those two versions reach the log (#5481).
     static func relaunchLogLine(mine: String, theirs: String, step: RelaunchStep, page: PageSays?, dialogOpen: Bool,
-                                macBusy: Bool) -> String? {
+                                macBusy: Bool, carried: Bool? = nil) -> String? {
         let shape = #"\A[0-9]+\.[0-9]+\.[0-9]+\z"#
         guard mine.range(of: shape, options: .regularExpression) != nil,
               theirs.range(of: shape, options: .regularExpression) != nil else { return nil }
@@ -6440,6 +6440,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             case .some(.noReply): why = "the page did not answer"
             case .some(.hold): why = "the page says hold (What's New pending or open, or the person just used the window)"
             case .some(.holdWhatsNew): why = step == .wait ? "What's New is open and the person is at the Mac"
+                : carried == true ? "What's New was kept for the new window; restarting"
+                : carried == false ? "the page did not hand What's New over in time; restarting without it"
                 : "What's New is open and nobody is at the Mac; restarting, and keeping it for the new window if the page hands it over"
             }
         }
@@ -6472,8 +6474,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     /// The one way a restart decision reaches the unified log: the line is always built by relaunchLogLine (fixed words and
     /// two a.b.c versions, #5481), never passed in, so no caller can put other text there.
-    private func noteRelaunch(mine: String, theirs: String, step: RelaunchStep, page: PageSays?, dialogOpen: Bool, macBusy: Bool) {
-        let line = Self.relaunchLogLine(mine: mine, theirs: theirs, step: step, page: page, dialogOpen: dialogOpen, macBusy: macBusy)
+    private func noteRelaunch(mine: String, theirs: String, step: RelaunchStep, page: PageSays?, dialogOpen: Bool, macBusy: Bool,
+                              carried: Bool? = nil) {
+        let line = Self.relaunchLogLine(mine: mine, theirs: theirs, step: step, page: page, dialogOpen: dialogOpen, macBusy: macBusy,
+                                        carried: carried)
         guard let line, line != lastRelaunchLog else { return }
         lastRelaunchLog = line
         logToSystem(line)
@@ -6546,6 +6550,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 /* kosmos#9901: What's New was open and was recorded as seen when it opened, so the new window would not show
                    it. The app keeps it for the new process first (carryWhatsNewKey); a page that does not answer in 3 s does
                    not hold the restart, and a dialog of the app's own that opened meanwhile sends it back to waiting. */
+                var kept = false   // set by the hand-over below, read when the restart goes ahead
                 let go = { [weak self] in
                     guard let self else { return }
                     /* Asked again after the up-to-3 s hand-over (a page that never answered gets here too): a dialog of the
@@ -6563,6 +6568,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                         }
                         return
                     }
+                    // Whether What's New went with it, which the decide-time line could not know yet.
+                    if page == .holdWhatsNew {
+                        self.noteRelaunch(mine: mine, theirs: theirs, step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false,
+                                          macBusy: false, carried: kept)
+                    }
                     self.relaunch(mine: mine, theirs: theirs, target: target!, waited: waited, asked: false,
                                   askedBefore: askedBefore)
                 }
@@ -6576,6 +6586,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                             if let json = Self.carriedWhatsNewJSON(fromPage: result) {
                                 UserDefaults.standard.set(["json": json, "at": Date().timeIntervalSince1970, "pid": Int(getpid())],
                                                           forKey: Self.carryWhatsNewKey)
+                                kept = true
                             } else if (result as? Bool) == false {
                                 /* The page says What's New is no longer all that holds it (the person came back, or typed): back
                                    to waiting rather than restart over them. Only a page that does not answer is restarted anyway. */
@@ -9069,6 +9080,14 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false, macBusy: false),
               "#9901: app 0.8.44, board 0.8.45: What's New is open and nobody is at the Mac; restarting, and keeping it for the new window if the page hands it over; next: restart now",
               "the bounded What's New hold says why it restarted")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false, macBusy: false,
+                                          carried: true),
+              "#9901: app 0.8.44, board 0.8.45: What's New was kept for the new window; restarting; next: restart now",
+              "after the hand-over, the line says What's New went with the restart")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false, macBusy: false,
+                                          carried: false),
+              "#9901: app 0.8.44, board 0.8.45: the page did not hand What's New over in time; restarting without it; next: restart now",
+              "or that it did not")
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .holdWhatsNew, dialogOpen: false, macBusy: false),
               "#9901: app 0.8.44, board 0.8.45: What's New is open and the person is at the Mac; next: wait",
               "and why it waits")
