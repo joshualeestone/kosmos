@@ -1,0 +1,37 @@
+# restartlog-9901: why a Mac app stays on an old version, and the bound on What's New's hold
+
+Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
+
+## Finished looks like
+
+- A real Mac's system log says, one line per change, why the app's restart onto a new version is waiting or going
+  ahead (`log show --predicate 'process == "Kosmos"'`), in fixed words and two a.b.c versions only (#5481).
+- board.log says which kind of window recorded What's New as seen: the app window, a browser here, or remote access.
+- An open What's New holds the restart only while someone is at the Mac (Kosmos in front, input in the last 5 minutes).
+  Otherwise the app restarts with no question, and the new window shows What's New again.
+- A test, red on main, shows the unattended case; its controls show every other hold is unchanged.
+
+## Decided
+
+- The bound lives in the app, not the page: only the app can see whether Kosmos is in front and how long the whole Mac
+  has been idle. The page adds one name (kosmosRestartHoldWhy) to say What's New is the only thing holding it, and the
+  question maps that to a new answer, 'hold-whatsnew'. An old page has no such name, so it answers 'hold' as before.
+- Rejected: no hold at all (Splinter: a person reading What's New must not be cut off). Rejected: a time limit on the
+  hold alone (an attended Mac would then be interrupted mid-read).
+- Carry: seen-version.json is written when What's New opens, so the board will not offer it again. The old page keeps
+  { version, highlights } in localStorage (the app window's data store is persistent), and the new page shows it once,
+  same version only, within two hours. Weakest premise: that localStorage survives the restart in the app window; it
+  is the default persistent store, and the theme setting already relies on it.
+- What would change this: a design review that wants What's New to resume where it was, or Josh preferring a time cap.
+
+## Checks run (local)
+
+- Stale self-test: 82 of 82 (new rows for both arms of the bounded hold and the log lines).
+- node: native-app.whatsnew-hold-9901 (red first on main: 'hold' where 'hold-whatsnew' was expected), stale-silences,
+  applog-5481, quiet-relaunch-6158, reload-toast, whatsnew-3955, whatsnew-phone-7839, download-5167,
+  engine/whatsnew-seenby-9901, server.test.js What's New tests, and the repo-wide lints.
+
+## Still to run
+
+- Full validation before the PR; the PR waits for room on the hosted Macs, and merges are held for the 0.8.46 cut.
+- On a real Mac after it ships: the log lines, and What's New reappearing after an unattended restart.
