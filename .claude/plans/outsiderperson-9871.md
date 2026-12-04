@@ -50,3 +50,8 @@ updated expectations in messages.unmatched-8566 (the new sentence) and messages.
   --because; the test-order note in server.task-person-9871 stays, as a comment beside the test it governs.
 - Round 7: nothing new (two restated deferrals). The static set before queueing then failed fixture-discipline (a
   roster built by hand in the incomplete-read test); it now copies the installed fleet's real rows. Round 8 reviews that.
+- Round 8 (fixed): one name in another script said twice is said once; the nudge says "reaches that someone" so the
+  pronoun cannot point at the outsider. The comma-list WARNING (`added @Transactional, @Cacheable`) went to its own
+  card, kosmos#9872, per the 8-round rule. Final whole-branch round (no plan file): no BLOCKER; its WARNINGs restate
+  rounds 1 and 3, and no CLI matches the old refusal text. Review-round notes were removed from code comments (they
+  live here).
