@@ -35,3 +35,8 @@ Related + policy tests on this box: 278 tests, 261 pass, 15 skipped, 2 fail, bot
 - NIT (fixed): a start-up read error other than ENOENT (a passing lock) was read as "set aside"; now it leaves the card and the record alone (as musefront.refusedNow). Test via an EISDIR read; fails against round 1.
 - NIT (fixed): the quota/stop guard test now sits between two failures, so it proves neither is counted nor resets the count.
 Related + policy tests: 356, 338 pass, 16 skipped, the same 2 failing as on untouched main.
+
+## Review round 3 (blind)
+- W (fixed): a completed turn forgot the kept refusal only when this run's memory knew of it; after a start-up that could not read the saved conversation (round 2's rule), a stale refusal outlived a working turn. Now forgotten on every completed turn, as the Mac's forget(). Test; fails against round 2.
+- NIT (fixed): a throw between a completed turn's result and its count made .catch count it as a thrown (failed) turn; the turn is now marked counted as soon as its result arrives.
+- NIT (accepted, the Mac main()'s own rule): an unreadable refusal RECORD at start-up reads as none, so it is forgotten and an idle may go over a conversation_refused block; the next turn re-seals at once.

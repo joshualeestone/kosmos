@@ -310,3 +310,16 @@ test('kosmos#9820 review 2: a saved conversation that cannot be read just now (n
   assert.deepEqual(start, [], 'an unreadable (not missing) conversation was read as set aside');
   assert.ok(fs.existsSync(front.refusedFile(cwd)), 'the refusal record was forgotten on an unreadable read');
 });
+
+test('kosmos#9820 review 3: a completed turn forgets a kept refusal even when this run never read it (start-up could not)', async () => {
+  const cwd = workspace();
+  const sid = crypto.randomUUID();
+  fs.mkdirSync(path.join(cwd, '.kosmos'), { recursive: true });
+  assert.equal(front.keepRefused(cwd, sid, SEALED), true);
+  fs.mkdirSync(front.sessionFile(cwd));   // start-up cannot read the saved conversation (not missing), so it reads nothing
+  const { h } = sup(cwd, [OK(sid)]);
+  await settle();
+  assert.ok(fs.existsSync(front.refusedFile(cwd)), 'precondition: start-up left the record alone');
+  await send(h, 'hello'); await settle();
+  assert.equal(fs.existsSync(front.refusedFile(cwd)), false, 'a stale refusal outlived a turn that worked');
+});

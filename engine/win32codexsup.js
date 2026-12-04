@@ -332,7 +332,9 @@ function superviseCodexStreaming(spec, opts) {
       /* Only a completed turn ends a failing run (review 1 of #9817): it forgets the kept refusal, whatever came between,
          so a later restart cannot offer to set a working conversation aside. Its idle clears the block (selfreport). */
       museFail.inARow = 0;
-      if (museFail.sealed || museFail.lastWhy) front.forgetRefused(s.cwd);
+      // Review 3: always, as the Mac front's forget(): a record this run never read (a start-up that could not read the
+      // saved conversation) must not outlive a turn that worked either.
+      front.forgetRefused(s.cwd);
       museFail.sealed = false; museFail.lastWhy = null; museFail.sealedWhy = null;
       return false;
     }
@@ -406,6 +408,7 @@ function superviseCodexStreaming(spec, opts) {
       onSpawn: (c) => { turnChild = c; },
     }))).then((r) => {
       turnChild = null;
+      museCounted = true;   // review 3: this turn has a result, so a throw below is never counted as a thrown turn
       if (!running) { turning = false; return; }
       /* resetSession: a gemini/grok turn whose conversation cannot be resumed (a failed first
          turn, or one the CLI says is gone) starts the next turn fresh. codex never sets it. */
@@ -433,7 +436,6 @@ function superviseCodexStreaming(spec, opts) {
          standing blocked or needs_you, exactly as Claude's is), and not when the agent's own hook already said idle
          during this turn, so its last words stay on its card. */
       /* kosmos#9820: a Muse agent's failing run is reported as failing (blocked), not idle; it then carries the held answer. */
-      museCounted = true;
       const museFailing = front ? museTurnEnded(r, queue.length === 0) : false;
       if (museFailing) { /* reported above */ }
       else if (r && r.ok && queue.length === 0) {
