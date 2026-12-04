@@ -86,6 +86,13 @@ function filedUnder(pool, it, version, platform) {
   /* Review 4: once the platform has stamps, every note the first stamp found older is marked, so a note with no stamp
      and not released here is in no release yet: the build's, whatever its since. Before any stamp, the last release. */
   if (!releasedHere && parseVersion(floor)) return version;
+  /* kosmos#9841: after the stamps began, a note a release showed but nobody stamped (its build commit could not be read,
+     or it was recorded with --from) files under the release that showed it: a release only shows what it carries, so
+     never early, and fixed, so it does not move. since could be older than any release that carried it. A note shown
+     at or before the floor keeps since (shownIn trails shipping by up to 80 versions in the old history). */
+  if (releasedHere && parseVersion(floor) && parseVersion(it.shownIn) && compareVersions(it.shownIn, floor) > 0) {
+    return compareVersions(it.shownIn, version) <= 0 ? it.shownIn : version;
+  }
   if (!releasedHere && parseVersion(lastRaw) && compareVersions(it.since, lastRaw) >= 0) return version;
   return it.since;
 }

@@ -66,9 +66,9 @@
  *       THE CUT records it as frozen_sha=) so a wording changed on main AFTER the freeze is not read as
  *       what prod showed.
  *
- *   node tools/whats-new-pool.js stamp <version> --platform=mac|windows --ref=<full commit> [--after=<version>] [--pool=<file>]
+ *   node tools/whats-new-pool.js stamp <version> --platform=mac|windows --ref=<commit sha> [--after=<version>] [--pool=<file>]
  *       stamps the notes a release recorded by hand carried (the refusals that send you to record one print it with
- *       the real values). --ref is the commit it was built from: a full sha, checked against prod's manifest while
+ *       the real values). --ref is the commit it was built from: a sha (7 to 40 characters), checked against prod's manifest while
  *       prod serves it. --after (the release before it) is given only before that platform's first stamp.
  *
  * Exit 0 on success, 3 when the pool cannot make a showable list (no eligible highlight, or one the window rejects),
@@ -203,12 +203,12 @@ function stampCommand(pool, platform, version, commit, before) {
     + (floor ? '' : before && newerFirst(version, before) < 0 ? ' --after=' + before : ' --after=<the ' + platform + ' release before it>');
 }
 /* Review 7: what happens to a release's notes if they are never stamped, which depends on whether the platform has
-   stamps yet (engine/releasenotes.js filedUnder). Review 8: recording the release marks its window's notes shown, and a
-   shown note with no stamp files under since even after the floor (kosmos follow-up: a provisional stamp). */
+   stamps yet (engine/releasenotes.js filedUnder). Recording the release marks its window's notes shown, and since
+   kosmos#9841 a shown note with no stamp files under the release that showed it once the platform has stamps. */
 function neverStamped(pool, platform) {
   return pool.stampsFloor && pool.stampsFloor[platform]
     ? 'the ones still pending are filed under each later build and stamped by the next release recorded here, one release'
-      + ' late or more, and the ones it marked shown file under the version each was written in until stamped by hand'
+      + ' late or more, and the ones it marked shown file under the release that showed them'
     : 'they stay filed under the version each was written in';
 }
 /* Review 4: what a refusal that sends a person to record a release by hand adds, with the real version and commit; the
@@ -234,13 +234,20 @@ function stampWords(st, version, where) {
 /* Why `ref` cannot be taken as the commit `version` was built from on `platform`, or null when it can. A later main
    commit would stamp notes written after the cut, which files them early (review 5), and git alone cannot tell
    (review 6: main keeps reading V until the next bump, and a build is cut from main some commits past its bump). So:
-   a full sha; while prod serves V, the commit its manifest names; prod must be readable to say which (review 7: a
+   a sha that resolves to one commit, never a name (kosmos#9841: as short as a manifest may name it); while prod serves V, the commit its manifest names; prod must be readable to say which (review 7: a
    silent skip let a wrong ref through on a network failure); and package.json at it names V. */
 function buildRefProblem(platform, version, ref, root) {
-  if (!/^[0-9a-f]{40}$/.test(ref)) return '--ref must be the full 40-character commit ' + version + ' was built from (its manifest\'s app.commit), not a branch or a short sha';
+  /* kosmos#9841: a sha or a unique prefix of one (7 to 40 characters, as a manifest may name it), never a name. */
+  if (!/^[0-9a-f]{7,40}$/.test(ref)) return '--ref must be the commit ' + version + ' was built from (its manifest\'s app.commit, 7 to 40 hex characters), not a branch or a name';
+  let full = null;
+  try {
+    full = require('node:child_process').execFileSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', ref + '^{commit}'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) }).trim();
+  } catch { full = null; }
+  if (!full) return ref + ' is not a commit this checkout has (fetch it, or give more of the sha if it is ambiguous)';
   const servedNow = platform === 'windows' ? servedWinProd() : servedProd();
   if (!servedNow || !servedNow.ok) return platform + ' prod could not be read (' + ((servedNow && servedNow.because) || 'no answer') + '), so ' + ref + ' cannot be checked as the build of ' + version + '; run it again when prod answers';
-  if (servedNow.version === version && !ref.startsWith(servedNow.commit)) return platform + ' prod serves ' + version + ' built from ' + servedNow.commit + ', not ' + ref + ': give that commit';
+  if (servedNow.version === version && !full.startsWith(servedNow.commit)) return platform + ' prod serves ' + version + ' built from ' + servedNow.commit + ', not ' + ref + ': give that commit';
   let refVersion = null;
   try {
     refVersion = JSON.parse(require('node:child_process').execFileSync('git', ['-C', root, 'show', ref + ':package.json'],
@@ -294,8 +301,7 @@ function stampShipped(pool, platform, version, root, commit, before) {
   const now = new Set(pool.items.map((it) => it.title));
   const missing = [...carried].filter((t) => !now.has(t));   // review 5: renamed or removed since that commit
   for (const it of pool.items) {
-    const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
-    if (tags && !tags.includes(platform)) continue;
+    // carried is this platform's notes already (notesFor), so no platform filter is needed here (kosmos#9841).
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
     /* Review 4: only the FIRST stamp needs the floor. A carried note written before it shipped in a release that
        predates the stamps: it is marked so, once, and files under since. After that every carried note with no stamp
@@ -721,7 +727,7 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
   if (positional.length === 1 && positional[0] === 'prod-check') return prodCheck(readPool(opt(argv, 'pool', POOL)));
   const [cmd, version] = positional;
   if (positional.length !== 2 || !['build', 'shown'].includes(cmd) || !version || !whatsnew.VERSION_RE.test(version)) {
-    process.stderr.write('usage: node tools/whats-new-pool.js prod-check | notes <version> --platform=mac|linux|windows --out=<file> | stamp <version> --platform=mac|windows --ref=<full commit> [--after=<version>, only before the first stamp on that platform] | build|shown <version like 0.7.36> [--max=5] [--pool=<file>] [--out=<file>] [--promoted] [--from-history --ref=<frozen sha> | --from=<file>]\n');
+    process.stderr.write('usage: node tools/whats-new-pool.js prod-check | notes <version> --platform=mac|linux|windows --out=<file> | stamp <version> --platform=mac|windows --ref=<commit sha> [--after=<version>, only before the first stamp on that platform] | build|shown <version like 0.7.36> [--max=5] [--pool=<file>] [--out=<file>] [--promoted] [--from-history --ref=<frozen sha> | --from=<file>]\n');
     return 2;
   }
   const poolFile = opt(argv, 'pool', POOL);

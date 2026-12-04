@@ -97,7 +97,7 @@ test('kosmos#9829: a commit whose pool cannot be read stamps nothing and says so
     // Review 7: once the platform has stamps, an unstamped release's notes are filed under later builds instead.
     const floored = { stampsFloor: { mac: '0.8.40' }, items: [item('P', 1, 'pending')] };
     const st = tool.stampShipped(floored, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
-    assert.match(st.note, /\(if that commit can never be fetched, the ones still pending are filed under each later build and stamped by the next release recorded here, one release late or more, and the ones it marked shown file under the version each was written in until stamped by hand\)$/);
+    assert.match(st.note, /\(if that commit can never be fetched, the ones still pending are filed under each later build and stamped by the next release recorded here, one release late or more, and the ones it marked shown file under the release that showed them\)$/);
     assert.match(mac.note, /node tools\/whats-new-pool\.js stamp 0\.8\.42 --platform=mac --ref=[0-9a-f]{40} --after=0\.8\.41/, 'review 1: says how to stamp it later');
     assert.equal(byTitle(pf.file).P, null);
     assert.equal(tool.readPool(pf.file).lastProd, '0.8.42', 'the release itself is recorded as before');
@@ -168,8 +168,10 @@ test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the 
       [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut, '--after=0.7.1'], /mac has had stamps since 0\.8\.41, so --after is not used/],
       [['stamp', '0.8.41', '--platform=mac', '--ref=' + h.cut], /0\.8\.41 is not newer than mac's stamp floor 0\.8\.41/],
       // Review 6: a branch name or a short sha cannot be checked as the build; a sha prod does not name is refused.
-      [['stamp', '0.8.43', '--platform=mac', '--ref=main'], /--ref must be the full 40-character commit 0\.8\.43 was built from/],
-      [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut.slice(0, 10)], /--ref must be the full 40-character commit/],
+      [['stamp', '0.8.43', '--platform=mac', '--ref=main'], /--ref must be the commit 0\.8\.43 was built from .*not a branch or a name/],
+      // kosmos#9841: a short sha is resolved, and still checked (here package.json at it says 0.8.42).
+      [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut.slice(0, 10)], /package\.json at [0-9a-f]{10} says 0\.8\.42, not 0\.8\.43/],
+      [['stamp', '0.8.43', '--platform=mac', '--ref=' + 'f'.repeat(12)], /f{12} is not a commit this checkout has/],
     ];
     const before = fs.readFileSync(pf.file, 'utf8');
     for (const [args, said] of refused) {
@@ -422,4 +424,32 @@ test('kosmos#9829 review 5: a note carried by the build but renamed since is nam
       assert.match(mac.note, /carried by 0\.8\.42 but not in the pool now \(renamed or removed\), so not stamped: "Pre"/);
     } finally { cleanup(p.dir); }
   } finally { cleanup(h.dir, pf.dir); }
+});
+
+test('kosmos#9841 item 2: a prod manifest naming a short commit gives a stamp command that works', () => {
+  const h = history(); const pf = poolFile();
+  const p = prod(h.cut.slice(0, 12)); const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
+  try {
+    const j = JSON.parse(fs.readFileSync(pf.file, 'utf8')); j.lastProd = '0.8.42'; fs.writeFileSync(pf.file, JSON.stringify(j));
+    const short = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut.slice(0, 12), '--after=0.8.41', '--pool=' + pf.file], h.dir));
+    assert.equal(short.code, 0, short.said);
+    assert.match(short.said, /stamped as shipped in 0\.8\.42 on mac/);
+    const other = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.nopool.slice(0, 12), '--pool=' + pf.file], h.dir));
+    assert.equal(other.code, 2, 'CONTROL: a prefix of another commit is still not the build');
+    assert.match(other.said, /mac prod serves 0\.8\.42 built from/);
+    const branch = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=HEAD', '--pool=' + pf.file], h.dir));
+    assert.equal(branch.code, 2, 'CONTROL: a name is still refused');
+    // A short --ref against a manifest naming the full sha: resolved before it is compared.
+    const pf2 = poolFile(); const p2 = prod(h.cut);
+    try {
+      const j2 = JSON.parse(fs.readFileSync(pf2.file, 'utf8')); j2.lastProd = '0.8.42'; fs.writeFileSync(pf2.file, JSON.stringify(j2));
+      process.env.KOSMOS_PROD_POINTER_URL = p2.env.KOSMOS_PROD_POINTER_URL;
+      const shortRef = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut.slice(0, 10), '--after=0.8.41', '--pool=' + pf2.file], h.dir));
+      assert.equal(shortRef.code, 0, shortRef.said);
+    } finally { cleanup(pf2.dir, p2.dir); }
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, pf.dir, p.dir);
+  }
 });

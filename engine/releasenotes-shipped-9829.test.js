@@ -71,11 +71,11 @@ test('kosmos#9829 review 3: after the first stamp, a note merged after a cut wit
   assert.deepEqual(versions({ lastProd: '0.8.42', items: [item({ title: 'W', since: '0.8.41', status: 'pending' })] }, '0.8.44', 'windows'), ['W@0.8.41'], 'CONTROL');
 });
 
-test('kosmos#9829 review 8: after the floor, a shown note with no stamp keeps since (it does not move with each build)', () => {
+test('kosmos#9829 review 8 and #9841: after the floor, a shown note with no stamp files under the release that showed it, and does not move', () => {
   const pool = { lastProd: '0.8.43', stampsFloor: { mac: '0.8.42' }, items: [
     item({ title: 'Shown', since: '0.8.42', status: 'shown', shownIn: '0.8.43' }),
     item({ title: 'Pending', since: '0.8.42', rank: 2 }),   // CONTROL: a pending one is the build's
   ] };
-  assert.deepEqual(versions(pool, '0.8.44', 'mac'), ['Shown@0.8.42', 'Pending@0.8.44']);
-  assert.deepEqual(versions(pool, '0.8.45', 'mac'), ['Shown@0.8.42', 'Pending@0.8.45'], 'the shown one stays put from build to build');
+  assert.deepEqual(versions(pool, '0.8.44', 'mac'), ['Shown@0.8.43', 'Pending@0.8.44']);
+  assert.deepEqual(versions(pool, '0.8.45', 'mac'), ['Shown@0.8.43', 'Pending@0.8.45'], 'the shown one stays put from build to build');
 });
