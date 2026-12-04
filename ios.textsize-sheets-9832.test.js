@@ -36,44 +36,62 @@ function matching(s, i, open, close) {
   }
   throw new Error('unmatched ' + open);
 }
-// Every presentation in one source: its line and its content closure's text.
+// Every presentation in one source: its line and its content closure's text, or content: null when its content is not
+// a trailing closure (a labelled content: argument, say), which the test counts as missing so it is never skipped.
 function presentations(src) {
   const found = [];
-  const re = /\.(sheet|fullScreenCover)\(/g;
+  const re = /\.(sheet|fullScreenCover|popover)\(/g;
   let m;
   while ((m = re.exec(src))) {
-    const close = matching(src, m.index + m[0].length - 1, '(', ')');
+    const open = m.index + m[0].length - 1;
+    const close = matching(src, open, '(', ')');
+    const line = src.slice(0, m.index).split('\n').length;
     let k = close + 1;
     while (src[k] === ' ' || src[k] === '\t') k += 1;
-    if (src[k] !== '{') continue;   // not a presentation (an enum case such as .sheet(file, folder:))
-    const end = matching(src, k, '{', '}');
-    found.push({ line: src.slice(0, m.index).split('\n').length, body: src.slice(k + 1, end) });
+    if (src[k] === '{') { found.push({ line, body: src.slice(k + 1, matching(src, k, '{', '}')) }); continue; }
+    if (/\bcontent:/.test(src.slice(open, close))) found.push({ line, body: null });
+    // otherwise not a presentation (an enum case such as .sheet(file, folder:))
   }
   return found;
 }
+// Wrapped means the content itself ends in .appTextSize(), comments aside: a mention elsewhere in it does not count.
+function wrapped(body) {
+  if (body === null) return false;
+  const code = body.split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '')).join('\n').trim();
+  return /\.appTextSize\(\)$/.test(code);
+}
+function swiftUnder(d) {
+  return fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? swiftUnder(path.join(d, e.name)) : e.name.endsWith('.swift') ? [path.join(d, e.name)] : []);
+}
 
 test('#9832: every sheet and full-screen cover in the app carries the app text size', () => {
-  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.swift'));
+  const files = swiftUnder(dir);
   assert.ok(files.length > 20, 'the app sources were read');
   let seen = 0;
   const missing = [];
   for (const f of files) {
-    for (const p of presentations(fs.readFileSync(path.join(dir, f), 'utf8'))) {
+    for (const p of presentations(fs.readFileSync(f, 'utf8'))) {
       seen += 1;
-      if (!p.body.includes('.appTextSize()')) missing.push(`${f}:${p.line}`);
+      if (!wrapped(p.body)) missing.push(`${path.relative(dir, f)}:${p.line}`);
     }
   }
   assert.ok(seen >= 20, `found the app's presentations (${seen})`);
   assert.deepEqual(missing, [], 'presentations without .appTextSize()');
 });
 
-test('#9832 CONTROL: a presentation without the size is found, and an enum case named sheet is not a presentation', () => {
+test('#9832 CONTROL: each shape a bare presentation can take is found, and an enum case named sheet is not one', () => {
   const src = [
     'x.sheet(isPresented: $a) { Group { One() }.appTextSize() }',
     'y.fullScreenCover(item: $b) { b in Two(label: "a } brace \\(b.name)") }',
+    'z.sheet(isPresented: $c) { Group { Three() } // .appTextSize() later\n }',
+    'w.sheet(isPresented: $d) { Outer().sheet(isPresented: $e) { Group { Inner() }.appTextSize() } }',
+    'v.sheet(isPresented: $f, content: { Five() })',
+    'u.popover(isPresented: $g) { Six() }',
     'waiting.append(.sheet(file, folder: folder))',
   ].join('\n');
   const found = presentations(src);
-  assert.equal(found.length, 2, 'two presentations, the enum case skipped');
-  assert.equal(found.filter((p) => !p.body.includes('.appTextSize()')).length, 1, 'the bare cover is the one missing it');
+  assert.equal(found.length, 7, 'seven presentations (an outer and an inner on one line), the enum case skipped');
+  assert.deepEqual(found.filter((p) => !wrapped(p.body)).map((p) => p.line), [2, 3, 5, 6, 7],   // the comment case spans lines 3 and 4
+    'the bare cover, a mention in a comment, an outer whose inner is wrapped, a content: argument, a popover');
 });
