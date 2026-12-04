@@ -70,18 +70,16 @@ struct TextSizeSection: View {
             // Review 7: given to accessibility as the system's own Stepper, so Voice Control and Switch Control get the
             // standard stepper commands, not only VoiceOver's swipe.
             .accessibilityRepresentation {
-                Stepper {
-                    Text("Text size")
-                } onIncrement: {
-                    if let s = TextSize.largerStep(phone: phone.place, step: step) { stored = s }
-                } onDecrement: {
-                    if let s = TextSize.smallerStep(phone: phone.place, step: step) { stored = s }
-                }
+                // Review 8: nil at an end, so the stepper says that way is unavailable, as the buttons are disabled.
+                Stepper(
+                    label: { Text("Text size") },
+                    onIncrement: larger ? { if let s = TextSize.largerStep(phone: phone.place, step: step) { stored = s } } : nil,
+                    onDecrement: smaller ? { if let s = TextSize.smallerStep(phone: phone.place, step: step) { stored = s } } : nil
+                )
                 .accessibilityValue(valueText)
+                // Review 8: on the stepper itself, the element accessibility and UI tests see. TextSizeUITests drives it.
+                .accessibilityIdentifier("settings-text-size-row")
             }
-            // Review 2: the inner buttons are hidden from accessibility here, so a UI test drives this one element with
-            // increment() and decrement() and reads its value.
-            .accessibilityIdentifier("settings-text-size-row")
             TextSizePreview()
                 .accessibilityIdentifier("settings-text-size-preview")
             if TextSize.showsReset(step) {
