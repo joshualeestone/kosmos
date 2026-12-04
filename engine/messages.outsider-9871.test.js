@@ -164,6 +164,7 @@ test('kosmos#9874: in a post of several lines, a run before a lower-case word is
   { const text = 'fix:\n@NotNull @Valid final UserDto dto,'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
   { const text = 'fix:\n@MainActor @Sendable let handler: Handler'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
   { const text = 'fix:\n@Input @Optional readonly foo: string'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
+  { const text = 'fix:\n@Sendable @MainActor any Foo'; assert.equal(send({ text }).ambiguousNote, undefined, 'CONTROL: ' + text); }
   // Accepted, the quiet side: a request that opens with another verb is silent in a post of several lines.
   assert.equal(send({ text: 'Hi\n@Marla and @Quist open the PR when ready' }).ambiguousNote, undefined);
 });
