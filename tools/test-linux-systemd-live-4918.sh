@@ -68,6 +68,10 @@ TMPDIR_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-linux-systemd-live-4918.XXXXXXXXX
 export TMUX_TMPDIR="$TMPDIR_ROOT/tmux"
 mkdir -p "$TMUX_TMPDIR"
 unset TMUX TMUX_PANE
+# kosmos#9898: the lines that END the server also name its socket. A set TMUX outranks TMUX_TMPDIR, and tmux falls
+# back to /tmp when the TMUX_TMPDIR folder is gone (#6857), so a bare kill-server is only as safe as the two lines
+# above; with -S it reaches this server or nothing. This is where tmux puts the default socket under TMUX_TMPDIR.
+TMUX_SOCK="$TMUX_TMPDIR/tmux-$(id -u)/default"
 
 cleanup() {
   echo "Cleaning up test units and directories..."
@@ -103,7 +107,7 @@ cleanup() {
   # #6851: a final reset of this test's PRIVATE server, covering an early-exit or signal path that
   # did not reach the kill-server calls below. Safe because the server is private (TMUX_TMPDIR set,
   # $TMUX unset at the top), so it can never be the default/fleet server.
-  "$TMUX_BIN" kill-server >/dev/null 2>&1 || true
+  "$TMUX_BIN" -S "$TMUX_SOCK" kill-server >/dev/null 2>&1 || true
   rm -rf "$TMPDIR_ROOT"
 }
 trap cleanup EXIT
@@ -244,7 +248,7 @@ else
   bad "the named world's escaped unit was not removed ($WORLD_UNIT)"
 fi
 # Safe (#6851): TMUX_TMPDIR is private and $TMUX is unset at the top, so this resets only this test's server.
-"$TMUX_BIN" kill-server 2>/dev/null || true
+"$TMUX_BIN" -S "$TMUX_SOCK" kill-server 2>/dev/null || true
 
 # #4918 review 13: the real WIRING against real systemd, not only the linuxjob primitives. create.createAgent runs every
 # systemctl through create's own run() (which THROWS on a non-zero exit; is-active answers 3 for "inactive"), then
@@ -290,7 +294,7 @@ else
   bad "the create/restart/remove wiring failed against real systemd (exit $LIVE_RC)"
 fi
 # Safe (#6851): private TMUX_TMPDIR + unset $TMUX at the top; resets only this test's server.
-"$TMUX_BIN" kill-server 2>/dev/null || true
+"$TMUX_BIN" -S "$TMUX_SOCK" kill-server 2>/dev/null || true
 
 sleep 1
 if [ ! -f "$HOME/.config/systemd/user/kosmos-agent-$AGENT_NAME.service" ]; then
