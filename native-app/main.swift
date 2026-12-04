@@ -6378,7 +6378,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
               let pid = rec["pid"] as? Int, pid != myPid, now - at >= 0, now - at < 2 * 60 * 60,
               carriedWhatsNewJSON(fromPage: json) == json else { return nil }
         let until = Int64((at + 2 * 60 * 60) * 1000)   // the two hours hold on every load of this web view, not only at launch
-        return "try { if (Date.now() < \(until) && sessionStorage.getItem('kosmos-whatsnew-carried-shown') !== '1') window.kosmosWhatsNewCarried = \(json); } catch (e) {}"
+        // Only on this computer's board (the window loads http://127.0.0.1:<port>), never a page it navigates to.
+        return "try { if (location.hostname === '127.0.0.1' && Date.now() < \(until) && sessionStorage.getItem('kosmos-whatsnew-carried-shown') !== '1') window.kosmosWhatsNewCarried = \(json); } catch (e) {}"
     }
     static let relaunchWaitLimit: TimeInterval = 180
     /// With another app in front: how long the whole Mac must have had no input before a silent restart.
@@ -6544,6 +6545,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let decide = { [weak self] (page: PageSays) in
             guard !decided, let self else { return }
             decided = true
+            // The same test as `cameBack` after the hand-over below; change both together, or the two disagree and it flaps.
             let attended = NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchWhatsNewAttended
             var step = Self.relaunchStep(freshFound: target != nil, waited: waited, freshFor: freshFor, page: page,
                                          toldGaveUp: toldGaveUp, askedBefore: askedBefore, seenFresh: freshAt != nil,
@@ -9088,6 +9090,8 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     let rec: [String: Any] = ["json": carryJSON ?? "", "at": 1000.0, "pid": 41]
     stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 42)?.contains("window.kosmosWhatsNewCarried = {") == true ? .wait : .giveUp, .wait,
               "the new process puts it in front of the page")
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 42)?.contains("if (location.hostname === '127.0.0.1' && ") == true ? .wait : .giveUp,
+              .wait, "and only on this computer's board, not a page the window navigates to")
     stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 42)?.contains("Date.now() < 8200000 &&") == true ? .wait : .giveUp, .wait,
               "and only until two hours after it was kept, on every load (a reload days later shows nothing)")
     stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 41) == nil ? .wait : .giveUp, .wait,
