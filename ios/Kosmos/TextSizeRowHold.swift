@@ -40,6 +40,7 @@ enum TextSizeRowHold {
     /// when there is nothing to hold with (no probe, or it is not in a scroll view), so the caller can fall back.
     @discardableResult
     static func start() -> Bool {
+        if ProcessInfo.processInfo.environment["HOLD9873_OFF"] == "1" { marked = nil; return false }   // DIAGNOSTIC, remove
         guard let top = marked, top.isFinite, let p = probe, scrollView(of: p) != nil else { marked = nil; return false }
         marked = nil
         target = top
