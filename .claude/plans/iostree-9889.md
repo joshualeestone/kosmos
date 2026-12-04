@@ -61,6 +61,8 @@ change merged in between, main's run repeats the pull request's run file for fil
   matrices, and the status write with this token. This pull request's own run exercises the pull request half (route
   says "tests", the record job writes after the UI jobs). Main's run after its merge is the first real skip: it must
   show the notice and no Mac job. I read both and put the result on the card.
+- How GitHub lists the two halves of a skipped matrix job (by half, or once under its unexpanded name):
+  `ui-flaky-count.sh` words both; the first real skip shows which, and I correct the words then.
 - `commits/<sha>/pulls` for a rebase-merged commit: the relay relies on the same call daily; not re-measured here.
 
 ## Weakest premise

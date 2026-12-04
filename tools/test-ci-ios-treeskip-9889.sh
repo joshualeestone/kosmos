@@ -3,7 +3,7 @@
 # pull request whose green pull_request run recorded exactly main's key (the tree of ios/ plus the blob of ios.yml), and
 # a green pull_request run records that key on the pull request's head. Everything else tests, as before. This runs the
 # REAL bodies of both steps, taken from the parsed workflow, under the shell flags GitHub uses for `shell: bash` (pinned below), against a stub `gh` that
-# answers with JSON shaped as GitHub's and runs the step's OWN --jq filter on it (review 1: a stub that handed back the
+# answers with JSON shaped as GitHub's and runs the step's OWN --jq filter on it (a stub that handed back the
 # reduced value never ran a filter); and pins the wiring: which jobs the skip reaches, and what the record needs.
 # Modelled on tools/test-ci-ios-route-8993.sh and the relay's deploy/test-ci-treeskip-8827.sh.
 set -u
@@ -18,14 +18,16 @@ if ! command -v ruby >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
   echo "skip test-ci-ios-treeskip-9889: NOT CHECKED HERE, no ruby to parse YAML or no jq to run the filters (test-ci-ios-route-8993 skips the same way)"; exit 0
 fi
 if ! ruby -ryaml -e '
-  j = YAML.load_file(ARGV[0])["jobs"]
+  wf = YAML.load_file(ARGV[0])
+  raise "the workflow itself grants contents: read and nothing more (a job that sets no permissions, as the Mac jobs that run the pull request code do, inherits this)" unless wf["permissions"] == {"contents" => "read"}
+  j = wf["jobs"]
   r = j["route"] or raise "a route job"
   raise "route outputs skip from the tested step" unless r["outputs"]["skip"] == "${{ steps.tested.outputs.skip }}"
   raise "route may read statuses and pull requests, and write nothing" unless r["permissions"] == {"contents" => "read", "statuses" => "read", "actions" => "read", "pull-requests" => "read"}
   t = r["steps"].find { |x| x["id"] == "tested" } or raise "a tested step"
   raise "the tested step never pastes a value into its script" if t["run"].include?("${{")
   raise "a lookup that hangs or dies gives up in two minutes and fails nothing: the run then tests" unless t["timeout-minutes"] == 2 && t["continue-on-error"] == true
-  # The class, not the names of today (review 3): every job on a Mac is skipped on the word of route or follows one that is, and
+  # The class, not the names of today: every job on a Mac is skipped on the word of route or follows one that is, and
   # the record needs every one of them and is told the result of each. A Mac job added later must join all three.
   mac = j.select { |n, x| x["runs-on"].to_s !~ /\Aubuntu/ }.keys.sort
   raise "the Mac jobs are build, ui, uibuild, uikit (a new one must be gated, needed by the record and in RESULTS; then add it here): #{mac}" unless mac == %w[build ui uibuild uikit]
@@ -96,7 +98,7 @@ pulls() { # <head> <merged_at or null> [<head> <merged_at or null>]
   stub "repos/owner/kosmos/commits/$MAIN/pulls" "[$a]"
 }
 tree() { # <type of the ios entry> <its sha>
-  stub "repos/owner/kosmos/git/trees/$MAIN" "{\"sha\":\"$MAIN\",\"tree\":[{\"path\":\".github\",\"type\":\"tree\",\"sha\":\"9999999999999999999999999999999999999999\"},{\"path\":\"ios\",\"type\":\"$1\",\"sha\":\"$2\"},{\"path\":\"ios.board-parity-7084.test.js\",\"type\":\"blob\",\"sha\":\"8888888888888888888888888888888888888888\"}]}"
+  stub "repos/owner/kosmos/git/trees/$MAIN" "{\"sha\":\"$MAIN\",\"tree\":[{\"path\":\".github\",\"type\":\"tree\",\"sha\":\"9999999999999999999999999999999999999999\"},{\"path\":\"ios.board-parity-7084.test.js\",\"type\":\"blob\",\"sha\":\"8888888888888888888888888888888888888888\"},{\"path\":\"ios\",\"type\":\"$1\",\"sha\":\"$2\"},{\"path\":\"iosx\",\"type\":\"tree\",\"sha\":\"6666666666666666666666666666666666666666\"}]}"
 }
 MERGED='"2026-12-04T10:00:00Z"'
 world() { # a fresh stub world where main's commit came from one merged pull request whose record matches
@@ -223,7 +225,7 @@ status "$HEAD" success "$desc" ios-tested-tree "$url"
 expect "what the record step wrote is what main's step accepts" "skip=true" push main
 for r in "failure success success success" "success success failure success" "success success success failure" "success failure skipped skipped" "success success cancelled success" "success success success" ""; do
   world
-  if [ "$(record "$HEAD" "$r")" = 0 ] && grep -q "^repos/owner/kosmos/statuses/$HEAD -f state=failure -f context=ios-tested-tree " "$S/posted" && ! grep -q "state=success" "$S/posted" && ! grep -q "$IOS" "$S/posted"; then
+  if [ "$(record "$HEAD" "$r")" = 0 ] && grep -q "^repos/owner/kosmos/statuses/$HEAD -f state=failure -f context=ios-tested-tree .* -f target_url=$RUN_URL " "$S/posted" && ! grep -q "state=success" "$S/posted" && ! grep -q "$IOS" "$S/posted"; then
     pass "results [$r]: a failure is recorded over any earlier green, with no key in it"
   else fail "results [$r]: not recorded as a failure: $(cat "$S/posted" 2>/dev/null) log: $(cat "$T/log")"; fi
 done
