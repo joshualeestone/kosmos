@@ -94,7 +94,12 @@ struct ProjectInfoView: View {
     }
 
     // The agent page's section label (AgentInfoView.label), so the two pages read the same side by side (final review).
-    private func label(_ s: String) -> some View { Text(s).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary).textCase(nil) }
+    // kosmos#8956 (Mona Lisa's look): a heading under a section's grey note sits about 8 points closer than one under a
+    // card, so `afterNote` adds that back and every heading has the space "Members" has.
+    private func label(_ s: String, afterNote: Bool = false) -> some View {
+        Text(s).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary).textCase(nil)
+            .padding(.top, afterNote ? 8 : 0)
+    }
 
     private var textChanged: Bool {
         Board.projectChangeBody(.text(name: nameText, description: descText), shownName: filledName, shownDescription: filledDesc) != nil
@@ -165,7 +170,7 @@ struct ProjectInfoView: View {
                 }
                 .disabled(saving)
                 if let pauseLine { Text(pauseLine.text).font(.footnote).foregroundColor(pauseLine.ok ? Palette.secondary : Palette.dangerWord) }
-            } header: { label(shownPaused ? "This project is paused" : "Pause this project") } footer: {
+            } header: { label(shownPaused ? "This project is paused" : "Pause this project", afterNote: true) } footer: {
                 Text(shownPaused ? Board.projectPausedWhat(byPerson: pendingPaused == true || project.pausedByPerson) : Board.projectPauseWhat)
             }
 
@@ -448,7 +453,7 @@ struct ProjectInfoView: View {
                 Text(client.tasksListFailed || tasksTried ? "We cannot read the tasks right now. Pull down to try again." : "Reading the tasks\u{2026}")
                     .foregroundColor(Palette.secondary)
             }
-        } header: { label("Open tasks") } footer: {
+        } header: { label("Open tasks", afterNote: true) } footer: {
             if let open, let f = Board.projectTasksFooter(total: open.total, shown: open.rows.count) { Text(f) }
         }
     }
