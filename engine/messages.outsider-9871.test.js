@@ -72,6 +72,8 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
   assert.match(send({ text: '@Иван, @Пётр: sign it' }).ambiguousNote, /^@Иван and @Пётр are not names/, 'two names in another script stay two');
   assert.match(send({ text: '@Иван, @Иван: sign it' }).ambiguousNote, /^@Иван is not the name/, 'one name in another script said twice is said once');
   assert.match(send({ text: 'the lease is ready\n@Marla, can you sign it' }).ambiguousNote, /^@Marla is not the name/, 'a post of lines still speaks before a comma');
+  assert.match(send({ text: 'Thanks. @Marla, @Quist, can you both sign it' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run of @-names after a sentence is still addressed');
+  assert.match(send({ text: 'ok @Marla, can you sign it' }).ambiguousNote, /^@Marla is not the name/, 'kosmos#9872: after a greeting word');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
 });
@@ -87,7 +89,9 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
     // before a lower-case word reads as '@Marla can you' does and is told: a known residual, written in the plan.)
     'the fix:\n@Transactional\npublic void x() {}', '@GetMapping("/x")\nhandler', '@RestController Foo', 'fixed it\n@State private var x',
     // Round 6: either end of a pasted block of lines.
-    '@Published var x\nvar y = 1', 'add this:\n@Transactional', '@MainActor func f()\n{}']) {
+    '@Published var x\nvar y = 1', 'add this:\n@Transactional', '@MainActor func f()\n{}',
+    // kosmos#9872: a comma-separated list of annotations mid-sentence is code, not addresses.
+    'added @Transactional, @Cacheable and @Async to the service', 'marked it @MainActor, @Sendable for now']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');

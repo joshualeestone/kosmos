@@ -2710,6 +2710,19 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
    . ' - and single spaces, one to three words). The caller asks only when the post woke no member, and not in a room
    shared with another computer or for a person's post. Never throws; '' when there is nothing to say. */
 const UNMATCHED_SHOWN_MAX = 8;
+/* kosmos#9872: whether the @-word at `at` in `said` (the cleaned post, whose line breaks are collapsed) begins a clause,
+   read in `raw` (which keeps them) at the same occurrence of the same word, and measured from the start of the run of
+   @-words it belongs to. Falls back to `said` when the word cannot be found in `raw`. */
+const AT_RUN_TAIL = /(?:@[\p{L}\p{N}._'-]+[ \t]*,?[ \t]*(?:(?:and|or|&)[ \t]+)?)+$/u;
+const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so)[,!]?[ \t]+)?$/i;
+function atClauseStart(said, raw, at, word) {
+  let before = said.slice(0, at);
+  const nth = (said.slice(0, at).split('@' + word).length - 1);
+  let from = -1;
+  for (let i = 0; i <= nth; i += 1) { from = raw.indexOf('@' + word, from + 1); if (from < 0) break; }
+  if (from >= 0) before = raw.slice(0, from);
+  return CLAUSE_START.test(before.replace(AT_RUN_TAIL, ''));
+}
 // kosmos#9871: words that follow @ in code (Java and TypeScript annotations, JSDoc tags, CSS at-rules), never a name.
 const AT_CODE_WORDS = new Set(['override', 'deprecated', 'param', 'returns', 'return', 'throws', 'see', 'since', 'author', 'type',
   'media', 'import', 'keyframes', 'font-face', 'supports', 'test', 'before', 'after', 'component', 'injectable', 'input',
@@ -2745,6 +2758,7 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
        outsidersNote reads an @-word, and over a wider alphabet: not in a code span, not an e-mail address, not a package
        path (@scope/name), one word, capitalised, not a code word, and placed as an address. */
     const said = String(cleaned || '').replace(/`[^`]*`/g, ' ');
+    const rawText = String(raw || '').replace(/`[^`]*`/g, ' ');
     for (const m of said.matchAll(/(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu)) {
       if (m[3]) continue;   // @scope/name: a package, not a name
       // Only an @-word placed as an address counts: followed by a comma, a colon, a ? or !; or, in a post of one line,
@@ -2757,6 +2771,10 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       const opens = oneLine && /^[ \t>*-]*$/.test(said.slice(0, at)) && /^[ \t]+\p{Ll}/u.test(after);
       const ends = oneLine && /^[.]?\s*$/.test(after);
       if (!opens && !ends && !/^[ \t]*[,:?!]/.test(after)) continue;
+      // kosmos#9872: a comma alone is an address only where a clause starts (the post's opening, a line break, after
+      // . ! ? ; : or a greeting), measured at the start of the run of @-words it sits in: 'Hi @Marla, can you' and
+      // '@Marla, @Quist: please' are addresses, 'added @Transactional, @Cacheable and @Async' is a list of code.
+      if (!opens && !ends && !/^[ \t]*[:?!]/.test(after) && !atClauseStart(said, rawText, at, m[2])) continue;
       const bare = m[2].replace(/[._'-]+$/, '');
       // A person's name is written capitalised, which keeps @media or @param silent; the commonest capitalised code
       // words after @ (@Override, @Deprecated) are excluded by name.
