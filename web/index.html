@@ -2582,7 +2582,7 @@ a.worldsw-row:focus-visible { outline: 2px solid var(--k-ink); outline-offset: -
    a scroller, so overflow-y stays visible and the callouts above the top ring
    still show. render-orgchart-phone-718 puts a long callout on the rightmost node
    and fails if the page widens. clip needs iOS 16 / Safari 16 (the iOS app's own
-   floor is 16.0); an older Safari ignores it and a long name can widen the page
+   floor is 26.0, kosmos#9932); an older Safari ignores it and a long name can widen the page
    there, as it did before this change. */
 .orgwrap { margin-top: 8px; overflow-x: clip; }
 /* #718: a fleet too big to fit a phone even with its rings brought in (orgFit)
