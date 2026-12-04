@@ -341,14 +341,26 @@ struct AgentsView: View {
             noteClosed(a.name, .poppedAway)
             return
         }
-        let seconds = client.cameBackAt.map { Date().timeIntervalSince($0) }
+        // Train 1 review 1: the app's own close after a refusal ran out of tries (the page under the chat was released).
+        if client.releasesHeldPage {
+            NSLog("[Chat] the open chat's link closed: the page under it was released after the tries ran out")
+            noteClosed(a.name, .gaveUp(tries: Board.heldRetryLimit(refusal: true)))
+            return
+        }
+        var seconds = client.cameBackAt.map { Date().timeIntervalSince($0) }
+        #if DEBUG
+        // KOSMOS_SAMPLE_CLOSE_SOON=1 (ChatCloseSeenUITests): a close after a return counts as soon after it however long a
+        // loaded simulator took to get there, so the test reads the touch words and not a race with the 3 s window.
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSE_SOON"] == "1", let s = seconds { seconds = min(s, 2) }
+        #endif
         // Every link close goes to the device log with its timing, line or not, so the log can rule the screen in or out.
         NSLog("[Chat] the open chat's link closed, %@", seconds.map { String(format: "%.1f s after the app came back", $0) } ?? "with no return seen since the app last left")
         // kosmos#8055 (Angel's read, 12-04): a press on back or the edge swipe always touches the screen, and the screen's own
         // close does not, so the line says which it saw.
         let touch = TouchNoter.lastTouch.map { Date().timeIntervalSince($0) }
         NSLog("[Chat] at the close: last touch %@", touch.map { String(format: "%.1f s before", $0) } ?? "none this run")
-        noteClosed(a.name, .popped(secondsSinceReturn: seconds), seen: Board.chatClosedSeen(touchSecondsBefore: touch))
+        let assistive = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+        noteClosed(a.name, .popped(secondsSinceReturn: seconds), seen: Board.chatClosedSeen(touchSecondsBefore: touch, assistive: assistive))
     }
 
     // kosmos#8055: shows the line, and logs the cause to the device log too, so it survives a dismissed line.
@@ -1330,6 +1342,7 @@ final class TouchNoter: UIGestureRecognizer, UIGestureRecognizerDelegate {
         delegate = self
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
         Self.lastTouch = Date()
         state = .failed
     }
