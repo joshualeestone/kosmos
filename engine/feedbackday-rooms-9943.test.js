@@ -54,6 +54,18 @@ test('#9943: a message kept on a usage limit counts as sent, unless the log says
   assert.ok(two.includes('  Messages with other agents: 2 sent, 0 received'), 'CONTROL: two ids are two messages');
 });
 
+test('#9943: a message kept for this agent is received on the day it was typed into its pane, not before', () => {
+  const kept = { kind: 'message', id: 'k7', from: 'Zed', to: 'Dana', text: 'x', at: at(12, 0), state: 'held' };
+  const none = run([kept]);
+  assert.ok(none.includes('Rooms and other agents today: no room posts and no messages with other agents.'), 'not typed yet:\n' + none.join('\n'));
+  const typed = run([kept, { kind: 'held-delivered', of: 'k7', from: 'Zed', to: 'Dana', at: at(15, 0), state: 'placed' }]);
+  assert.ok(typed.includes('  Messages with other agents: 0 sent, 1 received'), typed.join('\n'));
+  const nextDay = run([kept, { kind: 'held-delivered', of: 'k7', from: 'Zed', to: 'Dana', at: at(9, 0, 4), state: 'placed' }]);
+  assert.ok(nextDay.includes('Rooms and other agents today: no room posts and no messages with other agents.'), 'typed the next day is that day\'s');
+  const placed = run([{ ...kept, state: 'placed' }]);
+  assert.ok(placed.includes('  Messages with other agents: 0 sent, 1 received'), 'CONTROL: a message placed at once is received that day');
+});
+
 test('#9943: the agent\'s other spellings count as it (a session name and its card name)', () => {
   const out = run([{ kind: 'post', id: 'a', project: 'fleet', from: 'dana-discord', to: [], text: 't', at: at(9, 0) }], { also: ['dana-discord'] });
   assert.ok(out.includes('  Room posts: 1 (fleet 1)'), out.join('\n'));
@@ -69,8 +81,10 @@ test('#9943: the person\'s own posts never count, even for an agent whose name i
 });
 
 test('#9943: hadDay and the digest agree: a dropped kept message alone is not a day', () => {
-  const held = { kind: 'message', id: 'k9', from: 'Dana', to: 'Zed', text: 'x', at: new Date().toISOString(), state: 'held' };
-  const base = { names: ['Dana'], ...quiet, readNotesFile: () => '' };
+  const today = require('./feedback').today();
+  const [y, mo, d] = today.split('-').map(Number);
+  const held = { kind: 'message', id: 'k9', from: 'Dana', to: 'Zed', text: 'x', at: new Date(y, mo - 1, d, 12, 0).toISOString(), state: 'held' };
+  const base = { names: ['Dana'], date: today, ...quiet, readNotesFile: () => '' };
   assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: true, rows: [held, { kind: 'held-dropped', of: 'k9', at: held.at }] }) }), false);
   assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: true, rows: [held] }) }), true, 'CONTROL: kept and not dropped is a day');
   assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: false, rows: [] }) }), true, 'unreadable fails open');

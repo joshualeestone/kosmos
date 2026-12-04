@@ -66,23 +66,30 @@ function byAgent(r, name) {
 /*
  * kosmos#9943: this agent's room posts and its messages with other agents on `date`, from the message log
  * (engine/messages.js record()), as counts only: { posts: [{ project, count }] by project, sent, received }. No text and
- * no other agent's name. A message is sent when this agent wrote it, and received when another wrote it to this agent;
- * one kept on a usage limit counts on the day it was written, unless a `held-dropped` row says it never arrived. A post
+ * no other agent's name. A message is sent when this agent wrote it, and received when another wrote it to this agent.
+ * One kept on a usage limit counts as sent on the day it was written, unless a `held-dropped` row says it never arrived;
+ * its recipient receives it on the day it was typed into its pane (its `held-delivered` row), and not before. A post
  * the person deleted is not counted, since record() leaves it out of `rows` (kosmos#7614). A row is counted once by its
  * kind and id; the person's own posts (operator) never count. null when the log cannot be read.
  * Known cost, shared with the thread (recordWho): rows are matched on the names given. A paneless token agent's posts are
  * written under its session name, which may not be among them, so its day can read as none here.
  */
-function roomActivity(log, names, date, dateKey) {
+function roomActivity(log, givenNames, date, dateKey) {
   if (!log || log.ok !== true || !Array.isArray(log.rows)) return null;
+  const names = (Array.isArray(givenNames) ? givenNames : []).filter((n) => typeof n === 'string' && n);
   const seen = new Set();
   const dropped = new Set(log.rows.filter((r) => r && r.kind === 'held-dropped' && r.of != null).map((r) => String(r.of)));
+  /* A kept message reaches its recipient only when typed (its held-delivered row), so that is the day it is received. */
+  const typedAt = new Map(log.rows.filter((r) => r && r.kind === 'held-delivered' && r.of != null).map((r) => [String(r.of), r.at]));
   const posts = new Map();
   let sent = 0;
   let received = 0;
   const toIt = (to) => (Array.isArray(to) ? to : [to]).some((t) => names.includes(t));
   for (const r of log.rows) {
-    if (!r || (r.kind !== 'post' && r.kind !== 'message') || !onDay(r.at, date, dateKey)) continue;
+    if (!r || (r.kind !== 'post' && r.kind !== 'message')) continue;
+    const kept = r.kind === 'message' && r.state === 'held' && !names.includes(r.from);
+    const when = kept ? typedAt.get(String(r.id)) : r.at;   // a kept message not typed yet has not been received
+    if (when == null || !onDay(when, date, dateKey)) continue;
     if (r.operator === true) continue;   // the person's own posts are not this agent's
     const key = r.kind + ':' + (r.id == null ? r.at + ':' + r.from : r.id);   // record() always gives an id; hadDay's callers may not
     if (seen.has(key)) continue;
