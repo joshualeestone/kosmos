@@ -218,7 +218,8 @@ struct ChatList: UIViewRepresentable {
             // animated modes' page up would go, the list's size, whether it is on screen), then in the report how many moves
             // were seen while watched, the highest point reached ("up" = y0 - lowest offset), the content height again, and whether
             // this list is still on screen (a list made again after the ask leaves this one off screen, reporting).
-            // Int(exactly:) of a rounded value, so an odd number reads -1 instead of trapping in the very run it measures.
+            // Int(exactly:) of a rounded value, so an odd number in the fields below reads -1 instead of trapping in the very
+            // run it measures. `moved` and `short` keep their plain Int(...), which the test already parses as before.
             func n(_ v: CGFloat) -> Int { Int(exactly: v.rounded()) ?? -1 }
             let target = max(-list.adjustedContentInset.top, y0 - list.bounds.height * 0.8)
             let shape = "y0 \(n(y0)), target \(n(target)), height \(n(list.bounds.height)), content \(n(list.contentSize.height)), onscreen \(list.window != nil)"
