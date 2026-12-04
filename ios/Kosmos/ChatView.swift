@@ -69,13 +69,11 @@ struct ChatView: View {
     // and the value it stored is no longer read (the key is left in storage). Before the first read a chat shows
     // conversationLazy's no-thread branch (Loading, or why it cannot load), which draws no list; the lazy list itself is
     // drawn only in Debug sample runs (rooms draw with RoomView's own list).
-    // Debug only, for UI checks: KOSMOS_SAMPLE_UIKITLIST picks a list ("1" UIKit, anything else lazy), and a sample run
-    // (KOSMOS_SAMPLE_AGENTS=1) without it keeps the lazy list the checks were written against (moving them is its own card).
+    // Debug only, for UI checks: KOSMOS_SAMPLE_UIKITLIST=0 asks for the old (lazy) list. kosmos#9864: a sample run without
+    // it opens the new list, like every phone, so the Debug UI checks run on the list people see.
     static func uikitListChosen() -> Bool {
         #if DEBUG
-        let env = ProcessInfo.processInfo.environment
-        if let v = env["KOSMOS_SAMPLE_UIKITLIST"] { return v == "1" }
-        if env["KOSMOS_SAMPLE_AGENTS"] == "1" { return false }
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_UIKITLIST"] == "0" { return false }
         #endif
         return true
     }
@@ -680,7 +678,7 @@ struct ChatView: View {
     private var lazyListShowing: Bool { !(uikitList && thread != nil) }
 
     @ViewBuilder private var conversation: some View {
-        if uikitList, let thread { conversationUIKit(thread) } else { conversationLazy }
+        if let thread { if uikitList { conversationUIKit(thread) } else { conversationLazy } } else { noThreadView }
     }
 
     // kosmos#8221 slice 1: the UIKit list. The same rows as the lazy list, in the same order, then the sends on their way and
@@ -1229,27 +1227,33 @@ struct ChatView: View {
                 #endif
             }
         } else {
-            VStack(spacing: 12) {
-                Spacer()
-                if let refusal {
-                    Text(refusal).font(.subheadline).foregroundColor(Palette.primary).multilineTextAlignment(.center)
-                    WayThroughRow(text: Text("Open this chat on your computer's board") + Text(" ") + Text(Image(systemName: Board.boardIcon)), action: openOnBoard,
-                                  spoken: "Open this chat on your computer's board")
-                } else if lost {
-                    Text(Shell.macUnreachableTitle(client.failingMacName)).font(.headline).foregroundColor(Palette.primary)
-                    WayThroughRow(text: Text("Open this chat on your computer's board") + Text(" ") + Text(Image(systemName: Board.boardIcon)), action: openOnBoard,
-                                  spoken: "Open this chat on your computer's board")
-                } else {
-                    SweepDots(scales: false)
-                    Text("Loading the conversation\u{2026}").font(.footnote).foregroundColor(Palette.secondary)
-                }
-                Spacer()
-                // A message sent before any conversation was read is still shown, with its not-sent line if it fails.
-                VStack(spacing: 0) { pendingBubbles([:]) }
-            }
-            .padding(.horizontal, 32)
-            .frame(maxWidth: .infinity)
+            noThreadView
         }
+    }
+
+    // kosmos#9864 part 3: what a chat shows before its first read (Loading, a refusal, the computer not answering) and the
+    // sends already on their way, with no list. Its own view, so removing the old (lazy) list does not take it.
+    @ViewBuilder private var noThreadView: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            if let refusal {
+                Text(refusal).font(.subheadline).foregroundColor(Palette.primary).multilineTextAlignment(.center)
+                WayThroughRow(text: Text("Open this chat on your computer's board") + Text(" ") + Text(Image(systemName: Board.boardIcon)), action: openOnBoard,
+                              spoken: "Open this chat on your computer's board")
+            } else if lost {
+                Text(Shell.macUnreachableTitle(client.failingMacName)).font(.headline).foregroundColor(Palette.primary)
+                WayThroughRow(text: Text("Open this chat on your computer's board") + Text(" ") + Text(Image(systemName: Board.boardIcon)), action: openOnBoard,
+                              spoken: "Open this chat on your computer's board")
+            } else {
+                SweepDots(scales: false)
+                Text("Loading the conversation\u{2026}").font(.footnote).foregroundColor(Palette.secondary)
+            }
+            Spacer()
+            // A message sent before any conversation was read is still shown, with its not-sent line if it fails.
+            VStack(spacing: 0) { pendingBubbles([:]) }
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity)
     }
 
     private func dayHeader(_ label: String) -> some View {

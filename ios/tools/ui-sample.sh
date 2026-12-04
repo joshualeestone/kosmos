@@ -42,7 +42,7 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 keep=0
-uikit=0
+uikit=0   # kosmos#9864: both arms now run the new (UIKit) list (TEST_RUNNER_KOSMOS_UIKITLIST=1); --uikit picks only its class list
 shard=""
 build_only=""
 products=""
@@ -364,10 +364,10 @@ follower=$!
 # shellcheck disable=SC2086  # $only, $skip and $allow are lists of separate arguments
 run_xcodebuild() {
   if [ -n "$run_file" ]; then
-    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikit" xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
+    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST=1 xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
         -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   else
-    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikit" xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
+    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST=1 xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
         -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   fi
 }
