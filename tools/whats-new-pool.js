@@ -234,10 +234,12 @@ function stampWords(st, version, where) {
 /* Why `ref` cannot be taken as the commit `version` was built from on `platform`, or null when it can. A later main
    commit would stamp notes written after the cut, which files them early (review 5), and git alone cannot tell
    (review 6: main keeps reading V until the next bump, and a build is cut from main some commits past its bump). So:
-   a sha that resolves to one commit, never a name (kosmos#9841: as short as a manifest may name it); while prod serves V, the commit its manifest names; prod must be readable to say which (review 7: a
-   silent skip let a wrong ref through on a network failure); and package.json at it names V. */
+   a sha (7 to 40 hex characters, as short as a manifest may name it, kosmos#9841) that resolves to a commit, which is
+   then used resolved everywhere; while prod serves V, the commit its manifest names; prod must be readable to say which
+   (review 7: a silent skip let a wrong ref through on a network failure); and package.json at it names V. */
 function buildRefProblem(platform, version, ref, root) {   // -> { problem } or { full }, the resolved sha (kosmos#9841)
   /* kosmos#9841: a sha or a unique prefix of one (7 to 40 characters, as a manifest may name it), never a name. */
+  ref = String(ref).toLowerCase();   // review 2: a pasted sha may be upper case
   if (!/^[0-9a-f]{7,40}$/.test(ref)) return { problem: '--ref must be the commit ' + version + ' was built from (its manifest\'s app.commit, 7 to 40 hex characters), not a branch or a name' };
   let full = null;
   try {

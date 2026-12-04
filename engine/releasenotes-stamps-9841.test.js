@@ -39,3 +39,9 @@ test('kosmos#9841: Windows reads its own floor and its own shown record', () => 
   assert.deepEqual(versions(pool, '0.8.44', 'windows'), ['W@0.8.43']);
   assert.deepEqual(versions({ ...pool, stampsFloor: { mac: '0.8.42' } }, '0.8.44', 'windows'), ['W@0.8.41'], 'CONTROL: only the Mac has stamps');
 });
+
+test('kosmos#9841 review 2: a note shown in a release older than it was written files under since, never before it existed', () => {
+  // package.json bumped to 0.8.44 before web/whats-new.json left 0.8.43: since 0.8.44, shownIn 0.8.43.
+  const pool = { lastProd: '0.8.43', stampsFloor: { mac: '0.8.42' }, items: [item({ title: 'N', since: '0.8.44', status: 'shown', shownIn: '0.8.43' })] };
+  assert.deepEqual(versions(pool, '0.8.44', 'mac'), ['N@0.8.44']);
+});

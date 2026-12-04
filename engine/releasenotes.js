@@ -67,7 +67,7 @@ function notesFor(pool, version, platform) {
  *     The item is in this build and not yet released; its promote stamps it, so it does not move later. An aborted
  *     cut leaves it unstamped, so the next build files it under itself, which is right: the aborted one never shipped.
  *  2b. Unstamped and shown on this platform in a release after the floor (kosmos#9841: the release was recorded without a
- *     stamp): the release that showed it (shownIn), or the build when that is newer.
+ *     stamp): the release that showed it (shownIn, or since when that is newer), or the build when that is newer.
  *  3. Otherwise `since`, as before the stamps (items older than them). */
 function filedUnder(pool, it, version, platform) {
   const key = platform === 'windows' ? 'windows' : 'mac';
@@ -93,9 +93,11 @@ function filedUnder(pool, it, version, platform) {
      so never early, and shownIn is fixed, so it does not move. since could be older than any release that carried it.
      A promote recorded with `shown --from` reads a file, which can list a note merged after the cut; such a note files
      under shownIn here, as early as since would have filed it (review 1; not a regression). A note shown at or before
-     the floor keeps since (shownIn trails shipping by up to 80 versions in the old history). */
+     the floor keeps since (in the old history shownIn trails shipping by up to 80 versions, measured on #9829). */
   if (releasedHere && parseVersion(floor) && parseVersion(it.shownIn) && compareVersions(it.shownIn, floor) > 0) {
-    return compareVersions(it.shownIn, version) <= 0 ? it.shownIn : version;
+    // Review 2: never before it was written (a window can trail a version bump, so shownIn can be older than since).
+    const shown = compareVersions(it.shownIn, it.since) >= 0 ? it.shownIn : it.since;
+    return compareVersions(shown, version) <= 0 ? shown : version;
   }
   if (!releasedHere && parseVersion(lastRaw) && compareVersions(it.since, lastRaw) >= 0) return version;
   return it.since;

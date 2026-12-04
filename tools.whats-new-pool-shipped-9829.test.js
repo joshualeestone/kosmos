@@ -456,3 +456,37 @@ test('kosmos#9841 item 2: a prod manifest naming a short commit gives a stamp co
     cleanup(h.dir, pf.dir, p.dir);
   }
 });
+
+/* kosmos#9841 review 2: the resolved sha, not the short one given, is what the reads use (a short sha can be ambiguous
+   as <sha>:<path> even when <sha>^{commit} is not). A git on PATH that records its arguments, then runs the real one. */
+test('kosmos#9841 review 2: a short --ref is read resolved, by `stamp` and by `shown --from-history`; a tree sha is refused', () => {
+  const h = history(); const pf = poolFile(); const pf2 = poolFile();
+  const realGit = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  const spy = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-gitspy-'));
+  const log = path.join(spy, 'calls.log');
+  fs.writeFileSync(path.join(spy, 'git'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "' + log + '"\nexec "' + realGit + '" "$@"\n', { mode: 0o755 });
+  const p = prod(h.cut); const env0 = process.env.KOSMOS_PROD_POINTER_URL; const path0 = process.env.PATH;
+  const short = h.cut.slice(0, 10);
+  for (const f of [pf.file, pf2.file]) { const j = JSON.parse(fs.readFileSync(f, 'utf8')); j.lastProd = '0.8.41'; fs.writeFileSync(f, JSON.stringify(j)); }
+  try {
+    process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
+    process.env.PATH = spy + path.delimiter + path0;
+    const a = quiet(() => tool.main(['shown', '0.8.42', '--promoted', '--from-history', '--ref=' + short, '--pool=' + pf.file], h.dir));
+    const j = JSON.parse(fs.readFileSync(pf2.file, 'utf8')); j.lastProd = '0.8.42'; fs.writeFileSync(pf2.file, JSON.stringify(j));
+    const b = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + short.toUpperCase(), '--after=0.8.41', '--pool=' + pf2.file], h.dir));
+    const tree = execFileSync('git', ['-C', h.dir, 'rev-parse', h.cut + '^{tree}'], { encoding: 'utf8' }).trim();
+    const t = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + tree, '--pool=' + pf2.file], h.dir));
+    process.env.PATH = path0;
+    assert.equal(a.code, 0, a.said); assert.match(a.said, /stamped as shipped in 0\.8\.42/);
+    assert.equal(b.code, 0, 'an upper-case pasted sha works: ' + b.said);
+    assert.equal(t.code, 2, t.said); assert.match(t.said, /is not a commit this checkout has/);
+    const calls = fs.readFileSync(log, 'utf8').split('\n');
+    const shows = (file) => calls.filter((c) => c.startsWith('-C ' + h.dir + ' show ') && c.endsWith(':' + file));
+    assert.ok(shows('package.json').length >= 2 && shows('package.json').every((c) => c.includes(' show ' + h.cut + ':')), shows('package.json').join(' | '));
+    assert.ok(shows('release/whats-new-pool.json').length >= 2 && shows('release/whats-new-pool.json').every((c) => c.includes(' show ' + h.cut + ':')), shows('release/whats-new-pool.json').join(' | '));
+  } finally {
+    process.env.PATH = path0;
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, pf.dir, pf2.dir, p.dir, spy);
+  }
+});
