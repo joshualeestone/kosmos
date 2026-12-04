@@ -204,11 +204,12 @@ function stampCommand(pool, platform, version, commit, before) {
 }
 /* Review 7: what happens to a release's notes if they are never stamped, which depends on whether the platform has
    stamps yet (engine/releasenotes.js filedUnder). Review 8: recording the release marks its window's notes shown, and a
-   shown note with no stamp files under since even after the floor (kosmos follow-up: a provisional stamp). */
-function neverStamped(pool, platform) {
+   shown note with no stamp files under since even after the floor; since kosmos#9841 an unreadable commit still stamps
+   the notes that release showed (stampShipped), so only its other notes wait. */
+function neverStamped(pool, platform, shownStamped) {
   return pool.stampsFloor && pool.stampsFloor[platform]
     ? 'the ones still pending are filed under each later build and stamped by the next release recorded here, one release'
-      + ' late or more, and the ones it marked shown file under the version each was written in until stamped by hand'
+      + ' late or more' + (shownStamped ? '' : ', and the ones it marked shown file under the version each was written in until stamped by hand')
     : 'they stay filed under the version each was written in';
 }
 /* Review 4: what a refusal that sends a person to record a release by hand adds, with the real version and commit; the
@@ -296,9 +297,24 @@ function stampShipped(pool, platform, version, root, commit, before) {
   let carried = null;
   try { if (then && Array.isArray(then.items)) carried = new Set(require('../engine/releasenotes').notesFor(then, version, platform).map((n) => n.title)); } catch { carried = null; }
   if (!carried) {
-    return { stamped: 0, note: 'the pool at ' + commit + ' could not be read, so no note was stamped as shipped in ' + version
-      + '. Its notes read as older than they are until it is: fetch that commit, then ' + stampCommand(pool, platform, version, commit, before)
-      + ' (if that commit can never be fetched, ' + neverStamped(pool, platform) + ')' };
+    /* kosmos#9841 (#9840 review 8): the release has just marked its window's notes shown in this version, and a release
+       only shows what it carries (review 7), so those are stamped with it now; otherwise, once the platform has a floor,
+       a shown note with no stamp files under since, which can be early. The rest wait for the commit. Only with a
+       floor: before the first stamp a shown note files under since by design. */
+    const sure = [];
+    if (had) {
+      for (const it of pool.items) {
+        if (it.status !== 'shown' || it.shownIn !== version || (platform === 'windows') !== windowsOnly(it)) continue;
+        const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
+        if ((tags && !tags.includes(platform)) || (it.shipped && it.shipped[platform])) continue;
+        it.shipped = Object.assign({}, it.shipped, { [platform]: version }); sure.push(it.title);
+      }
+    }
+    return { stamped: sure.length, note: 'the pool at ' + commit + ' could not be read, so '
+      + (sure.length ? 'only the ' + sure.length + ' note(s) ' + version + ' showed were stamped as shipped in it (' + sure.map((t) => JSON.stringify(t)).join(', ') + ')'
+        : 'no note was stamped as shipped in ' + version)
+      + '. Its other notes read as older than they are until it is: fetch that commit, then ' + stampCommand(pool, platform, version, commit, before)
+      + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, had) + ')' };   // the shown ones were stamped above
   }
   let stamped = 0, legacy = 0;
   const stampedTitles = [], legacyTitles = [], earlierTitles = [];
@@ -484,7 +500,7 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
     // Review 5: `shown` refuses a version older than lastProd, which the pool now records, so the way is by hand.
     + (before && !nextPatch(before, served.version) ? '. If a version between ' + before + ' and ' + served.version + ' also reached prod and showed a What\'s New,'
       + ' set its lines that are not Windows-only to "status": "shown", "shownIn": "<that version>" in release/whats-new-pool.json by hand (one that showed none needs nothing).'
-      + (st.stamped ? ' Notes that version carried were just stamped as shipped in ' + served.version + ', one release late; correct their "shipped" by hand' : '') : '')
+      + (st.stamped && !st.note ? ' Notes that version carried were just stamped as shipped in ' + served.version + ', one release late; correct their "shipped" by hand' : '') : '')
     + (env.KOSMOS_PROD_POINTER_URL ? ' [prod read from ' + env.KOSMOS_PROD_POINTER_URL + ']' : '') };
 }
 
@@ -594,7 +610,7 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
     : ': ' + r.marked + ' Windows-only highlight(s) marked shown there') + ', and the pool now records it'
     + (st.note ? '. ' + st.note : '; ' + stampWords(st, served.version, ' on Windows'))
     + (before && !nextPatch(before, served.version) ? '. If a Windows version between ' + before + ' and ' + served.version + ' also reached Windows prod, set the Windows-only lines its window showed to "status": "shown", "shownIn": "<that version>" by hand'
-      + (st.stamped ? '. Notes that version carried were just stamped as shipped in ' + served.version + ' on Windows, one release late; correct their "shipped" by hand' : '') : '')   // review 5
+      + (st.stamped && !st.note ? '. Notes that version carried were just stamped as shipped in ' + served.version + ' on Windows, one release late; correct their "shipped" by hand' : '') : '')   // review 5
     + (env.KOSMOS_PROD_WIN_POINTER_URL || env.KOSMOS_PROD_POINTER_URL ? ' [Windows prod read from ' + winPointerUrl(env) + ']' : '') };
 }
 

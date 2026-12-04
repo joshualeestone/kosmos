@@ -97,7 +97,7 @@ test('kosmos#9829: a commit whose pool cannot be read stamps nothing and says so
     // Review 7: once the platform has stamps, an unstamped release's notes are filed under later builds instead.
     const floored = { stampsFloor: { mac: '0.8.40' }, items: [item('P', 1, 'pending')] };
     const st = tool.stampShipped(floored, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
-    assert.match(st.note, /\(if that commit can never be fetched, the ones still pending are filed under each later build and stamped by the next release recorded here, one release late or more, and the ones it marked shown file under the version each was written in until stamped by hand\)$/);
+    assert.match(st.note, /\(if that commit can never be fetched, the ones still pending are filed under each later build and stamped by the next release recorded here, one release late or more\)$/);
     assert.match(mac.note, /node tools\/whats-new-pool\.js stamp 0\.8\.42 --platform=mac --ref=[0-9a-f]{40} --after=0\.8\.41/, 'review 1: says how to stamp it later');
     assert.equal(byTitle(pf.file).P, null);
     assert.equal(tool.readPool(pf.file).lastProd, '0.8.42', 'the release itself is recorded as before');
@@ -470,4 +470,52 @@ test('kosmos#9841: a Mac-only note sharing its title with a Windows-only note is
     assert.equal(pool.items[0].shipped, undefined, 'the Mac-only note was stamped by a Windows release');
     assert.deepEqual(pool.items[1].shipped, { windows: '0.8.42' });
   } finally { cleanup(dir); }
+});
+
+test('kosmos#9841: an unreadable commit after the floor still stamps the notes that release showed, never another release\u2019s', () => {
+  const h = history(); const p = prod(h.nopool); const pf = poolFile();
+  try {
+    // A pool with stamps (floor 0.8.40), recording 0.8.42 whose commit has no pool to read; P is what 0.8.42 showed.
+    const j = JSON.parse(fs.readFileSync(pf.file, 'utf8')); j.stampsFloor = { mac: '0.8.40' };
+    j.items.push(item('ShownEarlier', 8, 'shown', { shownIn: '0.8.41' }), item('Wshown', 9, 'shown', { shownIn: '0.8.42', platforms: ['windows'] }));
+    fs.writeFileSync(pf.file, JSON.stringify(j));
+    // What 0.8.42 showed is read from the cut, so mark P shown there first, as build does.
+    const pool = tool.readPool(pf.file);
+    for (const it of pool.items) if (it.title === 'P') { it.status = 'shown'; it.shownIn = '0.8.42'; }
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
+    assert.equal(st.stamped, 1, JSON.stringify(st));
+    const by = Object.fromEntries(pool.items.map((it) => [it.title, it.shipped || null]));
+    assert.deepEqual(by.P, { mac: '0.8.42' }, 'the note 0.8.42 showed is stamped with it');
+    assert.equal(by.ShownEarlier, null, 'CONTROL: a note shown in another release is not stamped with this one');
+    assert.equal(by.Wshown, null, 'CONTROL: a Windows-only note is not stamped by a Mac release');
+    assert.equal(by.Later, null, 'CONTROL: a pending note waits for the commit');
+    assert.deepEqual(by.Pre, { mac: '0.8.40' }, 'CONTROL: an earlier stamp is never moved');
+    assert.match(st.note, /could not be read, so only the 1 note\(s\) 0\.8\.42 showed were stamped as shipped in it \("P"\)\. Its other notes/);
+    // CONTROL: before the first stamp nothing is stamped from shown (a shown note files under since by design).
+    const p2 = tool.readPool(pf.file); delete p2.stampsFloor;
+    for (const it of p2.items) if (it.title === 'P') { it.status = 'shown'; it.shownIn = '0.8.42'; }
+    const st2 = tool.stampShipped(p2, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
+    assert.equal(st2.stamped, 0); assert.match(st2.note, /so no note was stamped as shipped in 0\.8\.42/);
+  } finally { cleanup(h.dir, p.dir, pf.dir); }
+});
+
+test('kosmos#9841: a Windows release stamps only Windows-only shown notes; a hand-recorded release still says its shown notes wait', () => {
+  const h = history();
+  try {
+    // An untagged note marked shown in 0.8.42 is the Mac's record: a Windows 0.8.42 with an unreadable commit leaves it.
+    const pool = { lastProdWin: '0.8.42', stampsFloor: { windows: '0.8.40' }, items: [
+      item('Both', 1, 'shown', { shownIn: '0.8.42' }), item('Wonly', 2, 'shown', { shownIn: '0.8.42', platforms: ['windows'] }) ] };
+    const st = tool.stampShipped(pool, 'windows', '0.8.42', h.dir, h.nopool, '0.8.41');
+    assert.equal(pool.items[0].shipped, undefined, 'the Mac\u2019s shown note was stamped by a Windows release');
+    assert.deepEqual(pool.items[1].shipped, { windows: '0.8.42' });
+    assert.equal(st.stamped, 1);
+  } finally { cleanup(h.dir); }
+  // A release a person records by hand marks nothing itself, so its hint keeps saying the shown ones wait.
+  const r = releaseRepo({ commit: 'b'.repeat(40) });
+  try {
+    const j = JSON.parse(fs.readFileSync(r.pool, 'utf8')); j.stampsFloor = { mac: '0.8.40' }; fs.writeFileSync(r.pool, JSON.stringify(j));
+    const mac = tool.syncWithProd(tool.readPool(r.pool), r.pool, r.env, r.dir);
+    assert.equal(mac.ok, false);
+    assert.match(mac.because, /one release late or more, and the ones it marked shown file under the version each was written in until stamped by hand\)$/);
+  } finally { cleanup(r.dir, r.p); }
 });
