@@ -217,7 +217,6 @@ jobs:
             echo "KOSMOS_BC_PR_SELECTED=$names" >> "$GITHUB_ENV"
           else
             echo "::error::tools/bc-pr-select.js failed; running the allowlist only, and this job will fail after it"
-            echo "KOSMOS_BC_PR_SELECT_FAILED=1" >> "$GITHUB_ENV"
             echo "select_failed=1" >> "$GITHUB_OUTPUT"
           fi
       # kosmos#9889: the fixed allowlist PLUS the checks the selection step named, split by
@@ -304,7 +303,7 @@ jobs:
   browser-checks:
     needs: select
     # kosmos#9889: runs even when select failed (not when the run was cancelled), so this name goes red rather
-    # than showing a skip; its first step stops before an empty list could make browser-checks.sh run everything.
+    # than showing a skip.
     if: ${{ !cancelled() }}
     # kosmos#9889: ubuntu-latest. The Mac-only checks (docs/browser-checks/mac-only.txt) run in
     # browser-checks-macos below; every other check this PR runs is green on Linux (measured on #9889).
@@ -314,12 +313,18 @@ jobs:
     # layer can still run past 150; the nightly full step (browser-checks-full.yml) runs all of it.
     timeout-minutes: 150
     steps:
-      - name: 'the select job succeeded (#9889)'
+      # An empty list is refused too: browser-checks.sh reads an empty KOSMOS_BC_CI_ALLOWLIST as "run every check".
+      - name: 'the select job succeeded and named Linux checks (#9889)'
         env:
           SELECT_RESULT: ${{ needs.select.result }}
+          LINUX_CHECKS: ${{ needs.select.outputs.linux }}
         run: |
           if [ "$SELECT_RESULT" != success ]; then
             echo "::error::browser-checks-select did not succeed ($SELECT_RESULT), so no check list exists for this PR"
+            exit 1
+          fi
+          if [ -z "$LINUX_CHECKS" ]; then
+            echo "::error::browser-checks-select named no Linux checks, and an empty list would run every check"
             exit 1
           fi
       - uses: actions/checkout@v4

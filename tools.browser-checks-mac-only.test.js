@@ -54,6 +54,7 @@ test('#9889: split keeps order, drops repeats and blanks, and sends only listed 
   assert.deepEqual(mo.split(['render-a', 'render-m', '', 'render-b', 'render-a', 'render-m'], entries),
     { linux: ['render-a', 'render-b'], mac: ['render-m'] });
   assert.deepEqual(mo.split(['render-a'], entries), { linux: ['render-a'], mac: [] });
+  assert.throws(() => mo.split(['render-a', 'x\nmac=evil'], entries), /"x\nmac=evil" is not a check name/);
 });
 
 test('#9889: the CLI prints linux= and mac= lines for $GITHUB_OUTPUT, splitting space-joined arguments', () => {

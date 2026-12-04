@@ -158,6 +158,7 @@ if command -v ruby >/dev/null 2>&1; then
     # A skipped browser-checks reads as a pass; when select fails it must run and go red instead.
     abort "browser-checks must run unless cancelled (if: !cancelled()), got #{g["if"].inspect}" unless g["if"].to_s.gsub(/\s+/, "") == "${{!cancelled()}}"
     abort "browser-checks first step must fail unless needs.select.result is success" unless (gs[0]["env"] || {})["SELECT_RESULT"].to_s.gsub(/\s+/, "") == "${{needs.select.result}}" && gs[0]["run"].to_s =~ /"\$SELECT_RESULT" != success.*exit 1/m
+    abort "browser-checks first step must fail on an empty Linux list (an empty allowlist runs every check)" unless (gs[0]["env"] || {})["LINUX_CHECKS"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.linux}}" && gs[0]["run"].to_s =~ /-z "\$LINUX_CHECKS".*exit 1/m
     # #4119: a failed selection still lets the allowlist run, then turns this job red after it.
     abort "the browser-checks job must read select_failed from the select job" unless (gs[gi]["env"] || {})["KOSMOS_BC_PR_SELECT_FAILED"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.select_failed}}"
     abort "the checks step must go red after the run when the selection failed" unless gs[gi]["run"].to_s =~ /KOSMOS_BC_PR_SELECT_FAILED:-0\}" = 1 \]; then.*exit 1/m
@@ -181,6 +182,7 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the split step must split the allowlist PLUS the selection with tools/bc-mac-only.js" unless ss[pi]["run"].to_s.include?(%q(node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" ${KOSMOS_BC_PR_SELECTED:-}))
     abort "the split step pipes into tee, so it must set -o pipefail (a throwing split would read green)" unless ss[pi]["run"].to_s.include?("set -o pipefail")
     abort "the split step passes names unquoted, so it must set -f (no name may expand as a glob)" unless ss[pi]["run"].to_s =~ /^set -f$/
+    abort "the split step must write its linux= and mac= lines to GITHUB_OUTPUT" unless ss[pi]["run"].to_s.include?(%q(| tee -a "$GITHUB_OUTPUT"))
     so = sj["outputs"] || {}
     { "linux" => "${{steps.split.outputs.linux}}", "mac" => "${{steps.split.outputs.mac}}", "select_failed" => "${{steps.selected.outputs.select_failed}}" }.each do |k, v|
       abort "the select job must export #{k} as #{v}, got #{so[k].inspect}" unless so[k].to_s.gsub(/\s+/, "") == v
