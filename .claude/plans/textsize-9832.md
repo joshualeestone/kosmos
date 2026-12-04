@@ -15,7 +15,7 @@ same size at every step, by construction.
   iOS 17's window traitOverrides would do this in one line, but the floor is iOS 16.
 
 ## Built
-- TextSizeLogic.swift (pure, in the Settings logic suite): 25 rows (73 in the Settings suite); a copy with the cap at 11 instead of 10 fails 2 of them.
+- TextSizeLogic.swift (pure, in the Settings logic suite, 80 rows with holdAnchorY's); a copy with the cap at 11 instead of 10 fails 2 of them.
 - TextSizeView.swift: AppTextSize, TextSizeSection, TextSizePreview (ChatBubble).
 - ios.textsize-9832.test.js: every preferredFont lookup has traits; the root applies the size; ChatList carries it
   (control: removing the carry-in fails); the preview is ChatBubble with no font of its own.
@@ -37,35 +37,35 @@ A button is on whenever some step in its direction shows a different size, and a
 (logic, 3 rows; the old one-step rule fails them). (Review 3 also said a size change left drawn bubbles at the old size; review 4 showed apply() already reconfigures
 every row on screen on each update, after the new environment is stored, so no extra redraw: that is guarded instead.)
 
-## Still to do (needs a simulator; not booted while Josh is active)
-- Review 4: rows off screen keep their measured heights until scrolled in; after a size change mid-chat, check the
-  scroll position and indicator do not jump (invalidate the layout if they do).
-- Review 5: cells UIKit prefetched just off screen were built at the old size and are not rebuilt; scroll after a size
-  change and look (reconfigure every built cell, or no prefetch, if they show the old size).
-- Review 5: the sheets check below is a ship gate, not a close gate: if sheets stay at the phone's size, it is fixed
-  before this merges.
-- Review 3: measure on iOS 16 that sheets follow the root size. MEASURED (run 7): they do not (the Retire sheet's
-  sentence was 94.3 points at 100% and at 137.5%). Built: PresentedTextSize (`.appTextSize()`), which works the size out
-  from the phone's own setting read from UIKit, so it does not compound with anything a sheet inherits, on all 20
-  presentations; ios.textsize-sheets-9832.test.js requires it on every .sheet, .fullScreenCover and .popover. Run 8:
-  94.3 at 100%, 115.7 at 137.5%. On the camera covers and the web file sheet it changes nothing visible (UIKit and web
-  content) and is kept so the rule has no exceptions. DotsRefresh's UIKit host holds no text, so it does not matter.
-- Ship gate (review 6), with the sheets check: Voice Control and Switch Control reach the size row only as one adjustable element ("Text size"); check
-  with Voice Control that it can be changed, else give the row an accessibilityRepresentation (a Stepper).
-- Review 3, accepted: when the phone's own size sits at or past the cap, the percentage label can overstate what is
-  shown; and the preview's bubble measures against the screen width, not the narrower Settings row, so its line breaks
-  can differ at accessibility sizes. Both noted for the design shots.
+## Simulator checks: RUN (TextSizeUITests, 3 tests, run 13 at 12-04 00:44 CST, all pass; CI's sample run has them)
+- Sheets follow the size. MEASURED (run 7): they did not (the Retire sheet's sentence 94.3 points at 100% and at 137.5%).
+  Built: PresentedTextSize (`.appTextSize()`), which works the size out from the phone's own setting read from UIKit, so it
+  does not compound with anything a sheet inherits, on all 20 presentations; ios.textsize-sheets-9832.test.js requires
+  it on every .sheet, .fullScreenCover and .popover. Run 13: 94.3 at 100%, 115.7 at 137.5%. On the camera covers and the
+  web file sheet it changes nothing visible (UIKit and web content), kept so the rule has no exceptions.
+- The row stays under the finger. MEASURED (run 5): after a few taps it left the top of the screen. Built (Mona Lisa
+  12-03): every change goes through set(), which takes the row's place in the action itself, and the list scrolls it
+  back to the same height (TextSize.holdAnchorY, logic-tested), the middle when the place cannot be held, nothing when
+  the change did not come from this row; no animation. Run 13: top 385.3 before and after a step.
+- A real chat after a change (reviews 3 to 5: drawn, prefetched just off screen, further up). On a phone an open chat
+  hides the tab bar, so the size changes with the chat closed; the test opens it again and compares with a fresh launch
+  at that size. Run 13: newest 40.3 -> 45.3 (fresh 45.3), just off screen 45.3 (45.3), further up 45.3 (45.3). A change
+  with a chat still open happens only in two panes, which the one-column simulator does not show.
 - The UI test taps the real minus and plus at the row's ends (the row is one stepper to accessibility, with no child
   buttons a test can reach) and reads the value from the stepper.
-- Review 1: sections above Text size grow with each tap. MEASURED (run 5): after a few taps the row left the top of the
-  screen. Built (Mona Lisa 12-03): every change goes through set(), which takes the row's place in the action itself,
-  and the list scrolls the row back to the same height (TextSize.holdAnchorY, logic-tested), the middle when the place
-  cannot be held, nothing when the change did not come from this row; no animation. The UI test asserts the row's top
-  stays within 2 points after a step up and two steps down. "text-size" is in the KOSMOS_SAMPLE_SCROLL allowlist.
-- A UI test: change the step, then read a REAL message's text height in a chat (not the preview).
-- Tables (#9619, #9639) and the composer at the smallest and largest step.
-- Design shots for Mona: smallest, default, largest, light and dark.
-- Seen on a real phone before the card closes.
+
+## Decided (12-04, Angel): Voice Control and Switch Control are a device check before the card closes, not a PR gate
+Review 7 made them a PR gate. They cannot run in XCUITest (increment() and decrement() are macOS only, and Voice
+Control is not scriptable on the simulator). The row's accessibility is an accessibilityRepresentation holding a
+standard Stepper, which is the control both drive. Rejected: holding a finished change for a check no tool here can
+run. Weakest premise: that the representation exposes the stepper's adjustable actions to Voice Control as it does to
+VoiceOver. Would change my mind: the first device try failing, which reopens this before the card closes.
+
+## Still to do
+- Voice Control and Switch Control on a device (above). Tables (#9619, #9639) and the composer at the smallest and
+  largest step. Design shots for Mona: smallest, default, largest, light and dark. Seen on a real phone before the card
+  closes.
+- The PR body says what does not follow the size (the list above under "What does NOT follow").
 
 ## Weakest premise
 The steps are iOS's sizes, not exact percentages: the label says 112.5% where the body text grows 17 to 19 pt (112%),
@@ -73,4 +73,4 @@ and the jumps grow at the accessibility sizes.
 
 ## Review 7: the simulator checks come BEFORE the PR opens
 
-Finished PRs merge without waiting (the beta rule), so a ship gate written only here would not hold. The PR is not opened until the simulator checks above are run: sheets follow the size, Voice Control and Switch Control drive the row (now a Stepper representation), prefetched and off-screen rows after a change, a real chat message's height.
+They have run (above). Voice Control and Switch Control moved to the device check, as decided above.
