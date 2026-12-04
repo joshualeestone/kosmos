@@ -1,5 +1,7 @@
 package io.kosmos.app.signin
 
+import io.kosmos.app.board.Board
+
 /**
  * kosmos#8046 native sign-in (Android): the screen-step reducer, pure and framework-free so the JVM suite proves it.
  * It mirrors ios/Kosmos/SignInView.swift's step machine (kosmos#9727): the email step, the six-digit code, the second
@@ -343,6 +345,42 @@ object NativeSignIn {
         SignIn.webForCompany -> companyCannotOpen
         else -> unknownAnswer
     }
+
+    /**
+     * kosmos#8046 screen 10: the Allow list's answers as one saveable string (address, name, state per line), so a
+     * recreated activity shows the rows at once and asks only what is left. [keepOnly]: Ask again, where only those
+     * addresses keep their answer and the rest are waiting.
+     */
+    fun saveAllowAnswers(rows: List<Board.AllowRow>, keepOnly: Set<String>? = null): String = rows.joinToString("\n") { r ->
+        val state = if (keepOnly != null && r.address !in keepOnly) Board.AllowState.WAITING else r.state
+        listOf(r.address, r.name, state.name).joinToString("\t") { it.replace('\t', ' ').replace('\n', ' ') }
+    }
+
+    /** The answers a resumed list keeps (the iPhone's resumeAllowing): never asked again without the person. */
+    private val resumeKeeps = setOf(Board.AllowState.ALLOWED, Board.AllowState.SAID_NO, Board.AllowState.SKIPPED, Board.AllowState.SIGN_IN_AGAIN)
+
+    /** The rows to show, and the answers to keep, from [saveAllowAnswers]. Anything unreadable is dropped. */
+    fun restoreAllowAnswers(saved: String): Pair<List<Board.AllowRow>, Map<String, Board.AllowState>> {
+        val rows = saved.split("\n").mapNotNull { line ->
+            val f = line.split("\t")
+            if (f.size != 3 || f[0].isEmpty()) return@mapNotNull null
+            val state = Board.AllowState.values().firstOrNull { it.name == f[2] } ?: return@mapNotNull null
+            Board.AllowRow(f[1], f[0], state)
+        }
+        return rows to rows.filter { it.state in resumeKeeps }.associate { it.address to it.state }
+    }
+
+    /**
+     * Screen 10: whether the Allow list holds the account watch, so a computer's answer heard there does not end the step
+     * (the iPhone's askingEach). From the moment the list runs, until it is found to have no computer to ask, or Kosmos+
+     * refuses it, or two reads have failed with nothing on screen (so an answer the watch has is never stranded).
+     */
+    fun listHoldsWatch(running: Boolean, rowsShown: Boolean, noList: Boolean, refused: Boolean, readFailures: Int): Boolean =
+        running && !noList && !refused && (rowsShown || readFailures < 2)
+
+    /** The watch's [outcome] while the list holds it: an allow or a no is the list's to show; anything else applies. */
+    fun watchApplies(outcome: Outcome, held: Boolean): Boolean =
+        !(held && (outcome.screen is Screen.Done || outcome.screen is Screen.Denied))
 
     /** One poll of the Allow (GET /v1/account/me), applied to the waiting [session]; a wait that goes on keeps [oneTap]. */
     fun afterAllow(read: SignIn.AllowRead, session: SignIn.Session, oneTap: Boolean): Outcome = when (read) {

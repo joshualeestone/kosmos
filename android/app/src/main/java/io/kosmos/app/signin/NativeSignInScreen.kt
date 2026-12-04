@@ -1,6 +1,11 @@
 package io.kosmos.app.signin
 
 import android.content.Context
+import io.kosmos.app.board.AllowList
+import io.kosmos.app.board.Board
+import io.kosmos.app.board.UrlBoardNet
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberUpdatedState
 import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -18,6 +23,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -96,8 +102,12 @@ import kotlinx.coroutines.withContext
  * opened only when [companyReturns] says the activity has that App Link: without it the page would end in the browser
  * with the pass, and the person would be left with nothing, so the step says it cannot open yet instead.
  *
- * Not built yet (recorded on kosmos#8046): 10 (two or more computers, which needs the board's own connection to each
- * computer) and passkeys (Credential Manager, which needs a dependency and the relay's get_login_creds link).
+ * Screen 10 (kosmos#8046, the iPhone's kosmos#9670): while the Allow step waits, every computer on the account is asked
+ * in turn (board/AllowList), and the list replaces the one-computer screen once it is read. A computer that lets the
+ * phone in hands its session to the board WebView's cookie jar, so the board page opens it already let in.
+ *
+ * Not built yet (recorded on kosmos#8046): passkeys (Credential Manager, which needs a dependency and the relay's
+ * get_login_creds link).
  */
 @Composable
 fun NativeSignInScreen(
@@ -419,6 +429,79 @@ fun NativeSignInScreen(
         }
     }
 
+    // kosmos#8046 screen 10: while the Allow step waits with a computer on the account, each computer is asked in turn,
+    // with the session just issued (iOS ContentView.knockIfWaiting). A new session, or leaving the step, ends the run.
+    // Each Ask again is a new run (askRound); the answers so far are saved (allowAnswers) so a recreated activity asks
+    // only the computers left unasked or not answering (the iPhone's resumeAllowing), never one that allowed, said no
+    // or was skipped.
+    val allowToken = (screen as? NativeSignIn.Screen.Allow)?.session?.takeIf { it.hasComputer }?.token
+    // Keyed on the session: another sign-in starts with no answers and round 0.
+    var askRound by rememberSaveable(allowToken) { mutableIntStateOf(0) }
+    var allowAnswers by rememberSaveable(allowToken) { mutableStateOf("") }
+    // A list that ended by itself is only shown again after a recreation, never asked again without the person.
+    var allowFinished by rememberSaveable(allowToken) { mutableStateOf(false) }
+    val allowList = remember(allowToken, origin, askRound) {
+        allowToken?.let { token ->
+            val rows = NativeSignIn.restoreAllowAnswers(allowAnswers).first
+            AllowList(
+                net = UrlBoardNet(), coordinator = origin, session = token,
+                key = { KeystoreDeviceKey.kept() }, remembered = null, onLetIn = ::letBoardIn,
+                start = rows,
+            )
+        }
+    }
+    LaunchedEffect(allowList) {
+        val list = allowList ?: return@LaunchedEffect
+        if (allowFinished) return@LaunchedEffect
+        // Read before the run's own rows start overwriting the saved answers.
+        val keep = NativeSignIn.restoreAllowAnswers(allowAnswers).second
+        launch { list.state.collect { st -> if (st.rows.isNotEmpty() && !list.retired) allowAnswers = NativeSignIn.saveAllowAnswers(st.rows) } }
+        try {
+            withContext(Dispatchers.IO) { list.run(keep) }
+            if (list.state.value.rows.isNotEmpty() && Board.allowDone(list.state.value.rows)) allowFinished = true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The list failing is never the sign-in failing: the one-computer screen and its Continue stay.
+        }
+    }
+    // The app back from the background (a locked phone, another app): the calls made while it was away failed, so a list
+    // with rows left not answering is asked again, keeping every answer it had (the iPhone's resumeAllowing).
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    val listNow by rememberUpdatedState(allowList)
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        var atStop: List<Board.AllowRow>? = null
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> atStop = listNow?.state?.value?.rows
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    val list = listNow
+                    val before = atStop
+                    if (before != null && list != null && AllowList.resumeAfterAway(before, list.state.value.rows)) {
+                        list.retired = true
+                        allowAnswers = NativeSignIn.saveAllowAnswers(list.state.value.rows)
+                        allowFinished = false
+                        askRound++
+                    }
+                    atStop = null
+                }
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(watch)
+        onDispose { lifecycle.removeObserver(watch) }
+    }
+    val listState = allowList?.state?.collectAsState()?.value
+    val listing = listState != null && listState.rows.isNotEmpty()
+    // The account watch is held from the moment the list starts, not only once it is read (the iPhone's askingEach):
+    // a slow or failing read never lets an earlier answer end the step before the other computers are asked.
+    // Released after two failed reads, so Kosmos+ not listing the computers never strands an answer the watch has.
+    val holdWatch = listState != null && NativeSignIn.listHoldsWatch(
+        running = true, rowsShown = listState.rows.isNotEmpty(), noList = listState.noList,
+        refused = listState.refused, readFailures = listState.readFailures,
+    )
+    val holdWatchNow by rememberUpdatedState(holdWatch)
+
     // While the computer's Allow is pending, poll it every few seconds (as the iOS watch and the web page do).
     LaunchedEffect(screen) {
         val allow = screen as? NativeSignIn.Screen.Allow ?: return@LaunchedEffect
@@ -428,6 +511,9 @@ fun NativeSignInScreen(
             val reply = withContext(Dispatchers.IO) { http.me(waiting.token) }
             val read = SignIn.allowRead(reply.status.takeIf { it >= 0 }, reply.body)
             val outcome = NativeSignIn.afterAllow(read, waiting, allow.oneTap)
+            // Screen 10: while the list is up, a computer's answer is the list's to show; only its Continue or Done moves
+            // on (the iPhone keeps the list over its .allow and .denied steps). A sign-out still ends it.
+            if (!NativeSignIn.watchApplies(outcome, holdWatchNow)) continue
             apply(outcome)
             if (outcome.screen !is NativeSignIn.Screen.Allow) break
         }
@@ -590,7 +676,23 @@ fun NativeSignInScreen(
                     }
 
                     is NativeSignIn.Screen.Allow -> {
-                        if (s.session.hasComputer) {
+                        if (s.session.hasComputer && listing) {
+                            AllowListSteps(
+                                state = listState!!,
+                                code = listState.code ?: s.session.matchCode,
+                                skip = { allowList!!.skip(it) },
+                                again = {
+                                    // Ask again keeps only the allowed and the sign-in-again rows; the rest ask afresh.
+                                    // One read of the rows for both, so a late allow is never saved as anything else.
+                                    val now = allowList!!.state.value.rows
+                                    allowList.retired = true
+                                    allowAnswers = NativeSignIn.saveAllowAnswers(now, keepOnly = allowList.againKeeps(now).keys)
+                                    allowFinished = false
+                                    askRound++
+                                },
+                                finish = { onSignedIn(s.session.token) },
+                            )
+                        } else if (s.session.hasComputer) {
                             Title("Allow this phone on your computer")
                             // kosmos#9731: what to say is NativeSignIn.allowWords' (tested there); this only draws it.
                             val words = NativeSignIn.allowWords(s)
@@ -1017,6 +1119,111 @@ private fun TermsRow(agreed: Boolean, enabled: Boolean, onAgreed: (Boolean) -> U
             )
         }
         Text(words, style = TextStyle(fontSize = 15.sp, lineHeight = 22.sp), color = p.ink, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+/**
+ * Hands a computer's gate session to the board WebView (kosmos#8046 screen 10): the gate page there keeps its own key,
+ * so without this the computer would ask again for the same phone. The line is the gate's own Set-Cookie (HttpOnly,
+ * Secure, Path=/), set for that computer's origin only.
+ */
+private fun letBoardIn(macUrl: String, cookie: String) {
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
+        val jar = android.webkit.CookieManager.getInstance()
+        jar.setCookie(macUrl, cookie)
+        jar.flush()
+    }
+}
+
+/** Screen 10, as the iPhone's allowListSteps (SignInView.swift): the code, the computers one per row, and the way on. */
+@Composable
+private fun AllowListSteps(
+    state: AllowList.State,
+    code: String?,
+    skip: (String) -> Unit,
+    again: () -> Unit,
+    finish: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val rows = state.rows
+    Title(Board.allowTitle)
+    code?.let { c ->
+        Text(
+            text = c,
+            style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
+            color = p.ink,
+            // Announced as it arrives, and as each computer asked shows its own.
+            modifier = Modifier.semantics {
+                contentDescription = "Code " + c.toList().joinToString(" ")
+                liveRegion = LiveRegionMode.Polite
+            },
+        )
+    }
+    Body(Board.allowLine)
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(p.surface, RoundedCornerShape(12.dp))
+            .border(1.dp, p.line, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp),
+    ) {
+        rows.forEachIndexed { i, row ->
+            AllowRowLine(row, skip = { skip(row.address) })
+            if (i < rows.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+        }
+    }
+    val done = Board.allowDone(rows)
+    val none = done && Board.allowOpens(rows, null) == null
+    if (none) {
+        Body(Board.allowNoneLine, announce = true)
+        Pill("Ask again", filled = true, onClick = again)
+        Pill("Continue to the app", filled = false, onClick = finish)
+    } else if (done || rows.any { it.state == Board.AllowState.ALLOWED }) {
+        Pill(if (done) "Done" else "Continue", filled = true, onClick = finish)
+    } else {
+        Pill("Continue to the app", filled = false, onClick = finish)
+    }
+}
+
+@Composable
+private fun AllowRowLine(row: Board.AllowRow, skip: () -> Unit) {
+    val p = LocalPalette.current
+    val words = if (row.state == Board.AllowState.ASKING) Board.allowAskingLine(row.name) else Board.allowWord(row.state)
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            // One element for TalkBack, announced when its words change (Asking now, Allowed).
+            modifier = Modifier.weight(1f).clearAndSetSemantics {
+                contentDescription = "${row.name}, $words"
+                liveRegion = LiveRegionMode.Polite
+            },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                when (row.state) {
+                    Board.AllowState.ASKING -> Dots()
+                    Board.AllowState.ALLOWED -> Text("\u2713", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold), color = p.gold)
+                    Board.AllowState.SAID_NO -> Text("\u2715", style = TextStyle(fontSize = 18.sp), color = p.secondary)
+                    else -> Box(Modifier.size(10.dp).background(p.fieldLine, CircleShape))
+                }
+            }
+            Column {
+                Text(row.name, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = p.ink)
+                Text(words, style = TextStyle(fontSize = 13.sp), color = p.secondary)
+            }
+        }
+        if (row.state == Board.AllowState.ASKING) {
+            // The 48 dp target is the clickable's own size: padding outside it would not be tappable.
+            Box(
+                modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+                    .clickable(onClickLabel = "Skip ${row.name}", role = Role.Button, onClick = skip)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Skip", style = TextStyle(fontSize = 15.sp), color = p.ink) }
+        }
     }
 }
 
