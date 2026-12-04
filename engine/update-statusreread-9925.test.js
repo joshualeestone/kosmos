@@ -38,15 +38,23 @@ test('a cached failure is replaced by a NEWER attempt\'s status on the next view
   assert.ok(b.endedAt);
 });
 
-test('control: a status for the SAME or an OLDER start does not replace the cached record', (t) => {
+test('control: a status for the SAME start does not replace the cached record', (t) => {
   t.after(cleanup);
   const root = freshRoot();
   fs.writeFileSync(status(root), `96 ${NIGHT2}\n`);
   assert.equal(updates.lastAttempt().code, 96);
-  fs.writeFileSync(status(root), `1 ${NIGHT1}\n`);
-  assert.equal(updates.lastAttempt().code, 96, 'an older start replaced a newer record');
   fs.writeFileSync(status(root), `1 ${NIGHT2}\n`);
   assert.equal(updates.lastAttempt().code, 96, 'the same start was re-read');
+});
+
+test('a rewrite with a different start replaces it even when that start sorts EARLIER (a clock stepped back)', (t) => {
+  t.after(cleanup);
+  const root = freshRoot();
+  fs.writeFileSync(status(root), `96 ${NIGHT2}\n`);
+  assert.equal(updates.lastAttempt().code, 96);
+  fs.writeFileSync(status(root), `97 ${NIGHT1}\n`);
+  assert.equal(updates.lastAttempt().code, 97);
+  assert.equal('fromStatus' in updates.lastAttempt(), false, 'the internal tag was served');
 });
 
 test('control: a newer SUCCESS (code 0 seeds nothing) leaves the cached record alone, as before', (t) => {
@@ -77,4 +85,24 @@ test('a press under way is never replaced by a status file, even one stamped lat
   assert.equal(v.endedAt, null, 'the press under way was replaced by a disk record');
   assert.equal(v.code, null);
   assert.notEqual(v.startedAt, future);
+});
+
+/* Review 4: a press that ENDED without writing a status of its own (a spawn error, a refusal) is not replaced by an
+   older attempt's status either. Red on the start-stamp version of the re-read. */
+test('an ended press with no status of its own keeps its record over an older attempt stamped later', (t) => {
+  const { EventEmitter } = require('node:events');
+  const root = freshRoot();
+  updates.setPlatform('darwin');
+  t.after(() => { updates.setInstallRunner(null); updates.setPlatform(null); cleanup(); });
+  const future = new Date(Date.now() + 3600e3).toISOString();
+  fs.writeFileSync(status(root), `1 ${future}\n`);
+  assert.equal(updates.lastAttempt().startedAt, future);
+  const child = new EventEmitter(); child.unref = () => {};
+  updates.setInstallRunner(() => child);
+  updates.beginInstall({});
+  const pressStart = updates.lastAttempt().startedAt;
+  child.emit('error', new Error('EAGAIN'));
+  const v = updates.lastAttempt();
+  assert.equal(v.startedAt, pressStart, 'the ended press was replaced by the older record');
+  assert.ok(v.endedAt);
 });

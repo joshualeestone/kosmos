@@ -1364,7 +1364,9 @@ function seedFromDisk() {
   const pick = !fromStatus ? fromMarker
              : !fromMarker ? fromStatus
              : (String(fromMarker.startedAt) > String(fromStatus.startedAt) ? fromMarker : fromStatus);
-  if (pick) lastAttempt = pick;
+  // kosmos#9925 review 4: a record read from install.status is tagged, so lastAttemptView re-reads only those, never a
+  // press's own record (which may have written no status of its own: a spawn error, a refusal). Never served.
+  if (pick) lastAttempt = pick === fromStatus ? { ...pick, fromStatus: true } : pick;
 }
 /* kosmos#9884: a record built from the marker is a guess, not an outcome. The board the installer starts reads the
    marker while setup.sh is still on its last steps (the shell removes it only after its status write), so the guess
@@ -1438,24 +1440,22 @@ function windowsStatusRecord() {
 function lastAttemptView() {
   if (!lastAttempt) seedFromDisk();
   else if (lastAttempt.fromMarker) reseedFromMarker();
-  else {
-    /* kosmos#9925 review 2: a status for a NEWER start replaces the cached record. A Kosmos Cloud nightly that stops
-       with exit 96 or 97 does not restart the board (it stops before setup.sh), so without this the board kept the
-       previous attempt for its whole life. Only strictly newer starts (ISO stamps sort): the same or an older start,
-       a removed file, and a success (code 0 seeds nothing) leave the record as it was.
-       Review 3: never while an attempt is under way in this board life (installStarted) or the record has not ended.
-       A press's record must stay the press's: its exit bookkeeping matches it by identity, and the overlay reads its
-       start. A status stamped later than a press (a clock stepped back, the CLI's whole-second stamp sorting after the
-       board's millisecond one) would otherwise replace it. */
-    if (!installStarted && lastAttempt.endedAt) {
-      const fresh = readStatusRecord();
-      if (fresh && String(fresh.startedAt) > String(lastAttempt.startedAt || '')) lastAttempt = fresh;
-    }
+  else if (lastAttempt.fromStatus) {
+    /* kosmos#9925: a record read from install.status is replaced when the file now holds a DIFFERENT start. A Kosmos
+       Cloud nightly that stops with exit 96 or 97 does not restart the board (it stops before setup.sh), so without
+       this the board kept the previous attempt for its whole life. The cached record came from this same file, so a
+       different start can only be a later write, whatever the two stamps say: no comparison of start stamps, which a
+       clock stepped back or the CLI's whole-second stamp against the board's millisecond one would get wrong (reviews
+       3 and 4). Only records tagged fromStatus: a press's own record is never replaced, under way or ended. The same
+       start, a removed file, and a success (code 0 seeds nothing) leave the record as it was. */
+    const fresh = readStatusRecord();
+    if (fresh && fresh.startedAt !== lastAttempt.startedAt) lastAttempt = { ...fresh, fromStatus: true };
   }
   if (!lastAttempt && updatePlatform() === 'win32') { const w = windowsStatusRecord(); if (w) return w; }
   if (!lastAttempt) return null;
   const view = { ...lastAttempt };
   delete view.fromMarker;
+  delete view.fromStatus;
   /* #6149 point 8: a FAILED attempt is told why when the installer refused it before removing anything, so the
      board can name what to unlock. Only a refusal stamped at or after this attempt's start (a second's slack: the
      installer's stamp has no fraction) explains it; an older record never explains a newer failure. */
