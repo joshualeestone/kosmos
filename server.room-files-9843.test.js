@@ -7,9 +7,10 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   - The card's check: two agents each made one file; the list shows both, each with its line and who made it.
  *     CONTROL: a file the person put in the folder is not shown as made by an agent (untouched: not listed at all;
  *     edited by an agent: "first changed by", never "made by").
- *   - Who can read it. A file's name and first line can be private, as a tool's name can (kosmos#9837). An agent on
- *     this computer reads the list with its own token (it can already read the folder). No credential, or a token
- *     this board did not mint, is refused. Nothing of it is written to a shared room: what goes out is posts of
+ *   - Who can read it. A file's name and first line can be private, as a tool's name can (kosmos#9837). The person
+ *     reads the list, and so does any agent on this computer whose command holds the board's token (the default). An
+ *     agent held to its own token reads it only for a project it is on. No credential, or a token this board did not
+ *     mint, is refused. Nothing of it is written to a shared room: what goes out is posts of
  *     { from, kind, text }, and an outside post asking for the list makes the board write nothing.
  *
  * NOT measured here: the relay and coordinator themselves (another repository), and a real second board.
@@ -340,6 +341,10 @@ test('review 3: the look at the file is taken before the hook is answered, and t
   const here = filewriters.lookBefore(path.join(folder, SECRET_NAME));
   assert.ok(here.exists === true && here.birth > 0, JSON.stringify(here));
   assert.equal(filewriters.lookBefore('relative.md'), null);
+  // Review 4: a path too long to be a file's is not walked (it would hold the hook's answer).
+  const t = process.hrtime.bigint();
+  assert.equal(filewriters.lookBefore('/a'.repeat(100000)), null);
+  assert.ok(Number(process.hrtime.bigint() - t) / 1e6 < 100, 'a very long path was walked');
   // The record written AFTER the write landed, from the look taken before it: the file is made by its agent.
   const before = filewriters.lookBefore(gone);
   fs.writeFileSync(gone, '# Written while the board was busy\n');

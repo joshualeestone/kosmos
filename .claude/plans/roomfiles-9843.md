@@ -100,6 +100,16 @@ made. Mac and Windows report one.
   the file in place. A file's name is printed outside the quotes, as `kosmos find` prints names, so a name can read
   like part of the sentence; it carries no double quote, and the true maker comes after it.
 
+## Review round 4: nothing above minor; the loop ended there
+
+Taken: the look before the answer refuses a path too long to be a file's (walking 100,000 folders took 4 s and would
+have held the hook); an unreadable shared-project record is logged as its siblings log it; a stale test header.
+
+Left, and said here: the hook waits about 3 s for the board, so on a board slower than that the look still comes
+late and the file reads "first changed by" (the quiet direction, at a far narrower window than before). When a record
+is pruned (30 days, 2,000 files), the next agent to edit that file is listed as "first changed by", though another
+agent made it. A path that is a dangling link is looked at as the link, so a file made through it is never "made".
+
 ## Weakest premise
 
 That a file's first heading or line says what it is. It holds for the documents agents write for a person. It fails

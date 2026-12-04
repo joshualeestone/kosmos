@@ -13741,7 +13741,7 @@ const server = http.createServer(async (req, res) => {
         if (only === '') { sendJson(res, 403, { kept: false, because: 'that agent token names nobody' }); return; }
         const undo = require('./engine/undo');
         /* kosmos#9843 review 3: whether the file is there (and when it was born) is read NOW, while the hook still
-           holds the edit. The record below is written after the answer, by when the write may have landed. */
+           holds the edit (it waits about 3 s; a board slower than that looks late, and the file reads as changed). The record below is written after the answer, by when the write may have landed. */
         const seenBefore = require('./engine/filewriters').lookBefore(body.path);
         sendJson(res, 200, undo.keep(body.path, { cwd: body.cwd, session: body.session, onlyFor: only || null }));
         /* #5812: the same call, switch on or off, records which agent is about to write a project file (the agent is
@@ -25746,7 +25746,7 @@ const server = http.createServer(async (req, res) => {
       /* Do posts in this project's room go to another Kosmos? federateOut sends for ANY link (review 2: the owner who
          invited another person has a plain owner link, which sharedRoomOf does not count). */
       let roomLeaves = false;
-      try { roomLeaves = !!fedseats.linkFor(found.id); } catch { roomLeaves = false; }   // a record that cannot be read sends nothing either (federateOut)
+      try { roomLeaves = !!fedseats.linkFor(found.id); } catch (err) { fedseats.logUnreadable(err); roomLeaves = false; }   // a record that cannot be read sends nothing either (federateOut)
       try { view = require('./engine/projectview').overviewOf(found, roster, { connections: projectConnectionSources(found, roster), files, roomLeaves }); } catch (err) {
         sendJson(res, 500, { error: 'we could not put that project together: ' + String((err && err.message) || err) });
         return;

@@ -112,10 +112,12 @@ function statOfFile(abs) {
 /* Review 3: the look noteWrite needs, taken by its caller while the edit is still held. The board answers the hook
    first and records after (the hook must never wait on the record), so a look taken at record time can come after the
    write has landed, and would then read a file the agent just made as one that was already there. Never throws;
-   null for a path noteWrite would not record. */
+   null for a path noteWrite would not record, and for one too long to be a real file's (review 4: this runs before
+   the hook is answered, and walking up a path of 100,000 folders took 4 s). */
+const LOOK_MAX_PATH = 4096;
 function lookBefore(file) {
   try {
-    if (typeof file !== 'string' || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) return null;
+    if (typeof file !== 'string' || file.length > LOOK_MAX_PATH || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) return null;
     return statOfFile(resolved(file));
   } catch { return null; }
 }
