@@ -122,6 +122,9 @@ classes="$classes AllowListUITests:2"
 # kosmos#9670 slice 3: SettingsComputersUITests, Settings' Kosmos+ list of each computer and whether it allowed this
 #   iPhone, Ask on one not allowed, one at a time, light and dark (1 check; lazy arm only). Its own line, as above.
 classes="$classes SettingsComputersUITests:1"
+# kosmos#9832: TextSizeUITests, Settings' Text size row as one stepper with its value, a step growing and shrinking
+#   the preview's bubble, and the Retire sheet following the app's size (2 checks; lazy arm only). Its own line, as above.
+classes="$classes TextSizeUITests:2"
 # kosmos#8959 slice D1c2a: UsageUITests, Settings' Token usage row opening the native figures, the hero, the model
 #   table, By agent and the history (1 check; lazy arm only). Its own line, as above.
 classes="$classes UsageUITests:1"
