@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: diagboard-9853
-diff_hash: 55b58caa58898dc81e6ad1e85e4e47bf98a7b4f585b42af7831130bfc7d90486
+diff_hash: 01d1102db14600af4fe842321ae09662063d9cd13c364b67f8adfd30c23ada31
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T04:08:21Z
-iterations: 4
+timestamp: 2026-12-04T09:03:35Z
+iterations: 5
 converged: true
 ---
 
@@ -90,3 +90,14 @@ Settings open); rebased onto 4dbd7d9716 keeping both lines, re-reviewed (iterati
 | 13 | 4 | NIT | web/index.html | BRANCH | comment placement | DEFERRED | comment only |
 | 14 | 4 | NIT | web/index.html | BRANCH | no aria-describedby | DEFERRED | sibling's pattern |
 | 15 | 4 | NIT | web/index.html | BRANCH | empty note margin | DEFERRED | visual detail |
+
+## [CHALLENGE-LOOP] Iteration 5 (after 3ed7a083c0, the unread-reply fix), sonnet, blind
+Why a new iteration: #9860's browser-checks failed (render-openai-key-callout-2164, render-newlook-4470 timed out loading
+?tab=settings). Reproduced on this Mac (main passes both, the branch failed both); a request log showed 15 GETs of
+/api/settings and 12 finished: readDiagShow returned on a superseded epoch before reading the reply, and an unread reply keeps
+its request open. Fixed by reading the reply before the epoch check. After the fix, all three checks pass locally
+(render-openai-key-callout-2164 on its retry, as it also needs on main).
+Findings: none at BLOCKER, WARNING or CONVENTION. Two NITs, recorded as follow-ups, not fixed here:
+- NIT web/index.html: the switch's explaining .dhint is not tied to it with aria-describedby.
+- NIT render-diagshow-9853.js: no arm for a failed POST (the save-failure note and its re-read).
+Converged: no new BLOCKER, WARNING or CONVENTION. Final validation PASSED (hash 01d1102db146); subdir audit passed.
