@@ -6,10 +6,11 @@ import XCTest
 // all about what it does have. A launch that opens a project room is unaffected by the list choice.
 // ios/tools/ui-sample.sh --uikit runs this arm (CI's "uikit list (sample board)" job); its header names the classes.
 enum UIKitListArm {
-    static var on: Bool { ProcessInfo.processInfo.environment["KOSMOS_UIKITLIST"] == "1" }
+    // kosmos#9864: the UIKit list unless TEST_RUNNER_KOSMOS_UIKITLIST=0 asks for the old one.
+    static var on: Bool { ProcessInfo.processInfo.environment["KOSMOS_UIKITLIST"] != "0" }
     static func set(_ app: XCUIApplication) {
-        // Both arms set it, so a check that calls this picks its list. A sample run that does not call it opens the lazy list
-        // (ChatView.uikitListChosen); since kosmos#9857 a phone always opens an agent's chat on the UIKit list.
+        // Both arms set it, so a check that calls this picks its list. A sample run that does not call it opens the UIKit
+        // list too (ChatView.uikitListChosen, kosmos#9864), as every phone has since kosmos#9857.
         app.launchEnvironment["KOSMOS_SAMPLE_UIKITLIST"] = on ? "1" : "0"
     }
     // kosmos#8221 slice 8: on the UIKit arm, that the chat really is drawn by the UIKit list (ChatList's identifier), so a
