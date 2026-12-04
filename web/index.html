@@ -26727,8 +26727,8 @@ if (typeof window !== 'undefined') window.kosmosSafeToRestart = () => {
 };
 /* kosmos#9901: why the page holds, for the Mac window. 'whatsnew' only when the What's New window is open and the person
    has not used the window lately: the app may then restart anyway on a Mac nobody is at, and What's New is shown again in
-   the new window (kosmosCarryWhatsNew). Anything else that holds (the person just active, What's New still deciding)
-   is 'other', which the app treats as before, and so is What's New over words not sent yet: restartHold answers before
+   the new window (kosmosCarryWhatsNew). Anything else that holds (the person just active, or What's New still deciding,
+   when it is not open yet) is 'other', which the app treats as before, and so is What's New over words not sent yet: restartHold answers before
    updateNothingToLose is asked, so that is checked here, or an unattended restart would lose a draft nobody was asked about. */
 function restartHoldWhy() {
   if (Date.now() - (window.kosmosLastActivity || 0) < RESTART_QUIET_MS) return 'other';
