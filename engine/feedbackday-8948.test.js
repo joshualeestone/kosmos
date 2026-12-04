@@ -12,7 +12,7 @@ const path = require('node:path');
 const day = require('./feedbackday');
 const fb = require('./feedback');
 
-const seams = { readNotesFile: () => '', listTaskFiles: () => [], readTask: () => [], isGuide: () => false, replyChannel: () => null };
+const seams = { readLog: () => ({ ok: true, rows: [] }), readNotesFile: () => '', listTaskFiles: () => [], readTask: () => [], isGuide: () => false, replyChannel: () => null };
 
 test('kosmos#8948: dayArg takes nothing (today) or --date with a real day not after today', () => {
   const now = new Date(2026, 10, 23, 12, 0).getTime();

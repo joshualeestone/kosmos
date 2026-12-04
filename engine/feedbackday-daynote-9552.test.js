@@ -20,7 +20,7 @@ const NOON = new Date(2026, 10, 30, 12, 0, 0).getTime();
 const TODAY = fb.dateKey(new Date(NOON));
 const notesDir = () => path.join(require('./store').ROOT, 'day-notes');
 const clear = () => { try { fs.rmSync(notesDir(), { recursive: true, force: true }); } catch { /* none */ } };
-const quiet = { readThread: () => [], listTaskFiles: () => [], readTask: () => [], replyChannel: () => null, isGuide: () => false };
+const quiet = { readLog: () => ({ ok: true, rows: [] }), readThread: () => [], listTaskFiles: () => [], readTask: () => [], replyChannel: () => null, isGuide: () => false };
 const digest = (name, o) => day.digest({ name, date: TODAY, ...quiet, ...(o || {}) }).join('\n');
 
 test('kosmos#9552: a note is kept on this computer and shows in the day, with its time', () => {
