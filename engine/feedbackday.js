@@ -69,7 +69,9 @@ function byAgent(r, name) {
  * no other agent's name. A message is sent when this agent wrote it, and received when another wrote it to this agent;
  * one kept on a usage limit counts on the day it was written, unless a `held-dropped` row says it never arrived. A post
  * the person deleted is not counted, since record() leaves it out of `rows` (kosmos#7614). A row is counted once by its
- * kind and id. null when the log cannot be read.
+ * kind and id; the person's own posts (operator) never count. null when the log cannot be read.
+ * Known cost, shared with the thread (recordWho): rows are matched on the names given. A paneless token agent's posts are
+ * written under its session name, which may not be among them, so its day can read as none here.
  */
 function roomActivity(log, names, date, dateKey) {
   if (!log || log.ok !== true || !Array.isArray(log.rows)) return null;
@@ -81,7 +83,8 @@ function roomActivity(log, names, date, dateKey) {
   const toIt = (to) => (Array.isArray(to) ? to : [to]).some((t) => names.includes(t));
   for (const r of log.rows) {
     if (!r || (r.kind !== 'post' && r.kind !== 'message') || !onDay(r.at, date, dateKey)) continue;
-    const key = r.kind + ':' + (r.id == null ? r.at + ':' + r.from : r.id);
+    if (r.operator === true) continue;   // the person's own posts are not this agent's
+    const key = r.kind + ':' + (r.id == null ? r.at + ':' + r.from : r.id);   // record() always gives an id; hadDay's callers may not
     if (seen.has(key)) continue;
     const mine = names.includes(r.from);
     if (r.kind === 'post') {
@@ -383,13 +386,12 @@ function hadDay(o) {
   try { if (conversation(readThread(names[0]), names, date, dateKey).length) return true; } catch { return true; }
   try { if (taskChanges(listTaskFiles(), readTask, names, date, dateKey).length) return true; } catch { return true; }
   try { if (notesBy(names, date, dateKey, o).length) return true; } catch { return true; }   // kosmos#9552
-  let log;
-  try { log = readLog(); } catch { return true; }
-  if (!log || log.ok !== true || !Array.isArray(log.rows)) return true;
-  /* Its own room post or message, or a message another agent sent it (`kosmos msg`, review round 1: work handed to it). */
-  const toIt = (to) => (Array.isArray(to) ? to : [to]).some((t) => names.includes(t));
-  return log.rows.some((r) => r && Boolean(onDay(r.at, date, dateKey))
-    && (((r.kind === 'post' || r.kind === 'message') && names.includes(r.from)) || (r.kind === 'message' && toIt(r.to))));
+  /* Its own room post or message, or a message another agent sent it (`kosmos msg`, review round 1: work handed to it).
+     Counted by roomActivity (kosmos#9943), so this answer and the digest's room section never disagree about a day. */
+  let rooms;
+  try { rooms = roomActivity(readLog(), names, date, dateKey); } catch { return true; }
+  if (rooms == null) return true;
+  return rooms.posts.length > 0 || rooms.sent > 0 || rooms.received > 0;
 }
 
 module.exports = { addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };

@@ -61,6 +61,21 @@ test('#9943: the agent\'s other spellings count as it (a session name and its ca
   assert.ok(not.includes('Rooms and other agents today: no room posts and no messages with other agents.'), 'CONTROL: without the spelling it is another agent');
 });
 
+test('#9943: the person\'s own posts never count, even for an agent whose name is the person\'s label', () => {
+  const out = day.digest({ name: 'you', date: DATE, ...quiet, readLog: () => ({ ok: true, rows: [
+    { kind: 'post', id: 'p1', project: 'fleet', from: 'you', operator: true, to: [], text: 't', at: at(9, 0) },
+    { kind: 'post', id: 'p2', project: 'fleet', from: 'you', to: [], text: 't', at: at(9, 1) }] }) });
+  assert.ok(out.includes('  Room posts: 1 (fleet 1)'), out.join('\n'));   // CONTROL: the agent's own post counts
+});
+
+test('#9943: hadDay and the digest agree: a dropped kept message alone is not a day', () => {
+  const held = { kind: 'message', id: 'k9', from: 'Dana', to: 'Zed', text: 'x', at: new Date().toISOString(), state: 'held' };
+  const base = { names: ['Dana'], ...quiet, readNotesFile: () => '' };
+  assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: true, rows: [held, { kind: 'held-dropped', of: 'k9', at: held.at }] }) }), false);
+  assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: true, rows: [held] }) }), true, 'CONTROL: kept and not dropped is a day');
+  assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: false, rows: [] }) }), true, 'unreadable fails open');
+});
+
 test('#9943: messages only shows no room posts as none', () => {
   const out = run([ROWS[6]]);
   assert.ok(out.includes('  Room posts: none'), out.join('\n'));
