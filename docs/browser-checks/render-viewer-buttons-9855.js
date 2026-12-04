@@ -21,9 +21,14 @@
  *   B3  the buttons hold no typed character: their text is empty, the label is the aria-label;
  *   B4  the X is 44px on touch and 40px with a pointer (Mona), its centre 34px from the top and right edges in both, its
  *       icon 20px in both; the phone context must report (pointer: coarse), so the 44 size is really the one measured;
- *   CONTROL: in the same page the X is put back as it was (the typed character at 26px/1, the browser's own display
- *       and padding, 40px) and B1's own
- *       measurement must then FAIL, so a pass is not a measurement that cannot see the fault.
+ *   CONTROL: in the same page the X's icon is pushed 2px down (padding-top: 4px under the grid), and B1's own
+ *       measurement must then FAIL, so a pass is not a measurement that cannot see the fault. The stand-in does not
+ *       depend on any font, so the control cannot go red on a runner whose fonts differ.
+ *   OLD (printed, not asserted): the X as it was on main (the typed character at 26px/1, the browser's own display and
+ *       padding, 40px). Measured 2026-12-03 on this Mac: dy 2.50 in Chromium, 2.00 in WebKit, every size and scheme;
+ *       Josh saw 2.5pt. It depends on the fonts present, so it is shown for the record only.
+ * The scheme is not expected to matter (the stage and buttons are the same in both); both are shot because the board's
+ * scheme rules are many and a future one could reach the viewer.
  * At desktop and phone sizes, light and dark. ENGINES=chromium,webkit (default both: the Mac app is a WKWebView,
  * the Windows app's engine is Chromium).
  *
@@ -141,11 +146,16 @@ async function runOn(engine) {
           const text = await pg.evaluate(() => [...document.querySelectorAll('#pv-x, #pv-preview .pv-pg')].map((b) => b.textContent.trim() + '|' + b.getAttribute('aria-label')));
           say(text.length === 3 && text.every((t) => t.startsWith('|') && t.length > 1), tag + ' B3: no typed character; each says its job by aria-label', JSON.stringify(text));
 
-          // CONTROL: the X as it was before #9855. The same measurement must see it as off-centre.
+          // CONTROL: the same icon, 2px low. The same measurement must see it as off-centre.
+          await pg.evaluate(() => { document.getElementById('pv-x').style.paddingTop = '4px'; });
+          await pg.waitForTimeout(100);
+          const low = await inkOffset(pg, '#pv-x');
+          say(!!low && Math.abs(low.dy) > TOL_PX, tag + ' CONTROL: the icon 2px low measures off-centre (so B1 can fail)', fmt(low));
+          // OLD: the X as it was before #9855, for the record (font-dependent, so not asserted).
           await pg.evaluate(() => { const b = document.getElementById('pv-x'); b.innerHTML = '\u00d7'; Object.assign(b.style, { display: 'revert', padding: 'revert', font: '400 26px/1 var(--font-ui)', width: '40px', height: '40px', top: '14px', right: '14px' }); });   // as on main: the browser's own display and padding, 40px at 14px
           await pg.waitForTimeout(100);
           const old = await inkOffset(pg, '#pv-x');
-          say(!!old && (Math.abs(old.dx) > TOL_PX || Math.abs(old.dy) > TOL_PX), tag + ' CONTROL: the old typed X measures off-centre (so B1 can fail)', fmt(old));
+          console.log('INFO  ' + tag + ' OLD: the typed X as on main  ' + fmt(old));
           say(errors.length === 0, tag + ': no page errors', errors.join(' | '));
         } catch (e) {
           say(false, tag + ': the run threw', String(e && e.message));

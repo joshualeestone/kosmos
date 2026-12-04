@@ -1115,6 +1115,8 @@ run_one "render-files-preview-4997" node docs/browser-checks/render-files-previe
 
 # --- #9470: the preview's click-to-zoom (no board: the page with its API stubbed) ---
 run_one "render-preview-zoom-9470" env ENGINES=chromium,webkit node docs/browser-checks/render-preview-zoom-9470.js
+# --- #9855: the viewer's X and page arrows are drawn icons centred in their circles (no board: the page with its API stubbed) ---
+run_one "render-viewer-buttons-9855" env ENGINES=chromium,webkit node docs/browser-checks/render-viewer-buttons-9855.js
 
 # --- #9499: the agent page's icon rail at narrow widths (no board: the page with its API stubbed) ---
 run_one "render-agent-rail-9499" env ENGINES=chromium,webkit node docs/browser-checks/render-agent-rail-9499.js
