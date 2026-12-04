@@ -6,7 +6,7 @@ On ubuntu-latest (run 47340872074) these were red twice and green on macos-lates
 - render-update-toast: its fake release host served only /dist/latest.json. Its install layout's runtime/bin/node is a regular file, so a Linux x64 board counts as the Linux family (manifest-verify ownsLinuxNode) and reads only latest-linux.json (#7281). The host now serves that too, with the sha256 and versioned name readManifest requires.
 
 ## Proof
-ubuntu-latest run of exactly these 8 (probe branch, not for merge), each green twice is the bar. The Mac arm is unchanged by construction (jobfixture is identity on darwin; the tmux list starts with Homebrew's; the Mac board never asks for the Linux pointer), with run 47307360826 as its control.
+ubuntu-latest run of exactly these 8 (probe branch, not for merge), each green twice is the bar. The Mac arm is unchanged by construction (jobfixture is identity on darwin; connect.tmuxBinPath() returns Homebrew's tmux on a Mac, as the old default did; the Mac board never asks for the Linux pointer), with run 47307360826 as its control.
 A check that stays red on Linux for a product reason moves class in mac-only.txt (linux-board) rather than off the list.
 
 ## After
@@ -26,3 +26,6 @@ Still red, stay on the list with a new reason:
 ## Challenge loop, iteration 1
 - live-connect now takes tmux from `connect.tmuxBinPath()`, the driver's own pick, instead of a hand list, so the runnable check and the exit-time kill use the binary the driver runs. The exit handler kills nothing when the check ended before stage 3 picked one (no server was started then).
 - Dropped the now-unused `create` requires in render-personal-instr-4446 and render-stale-auth-1930.
+
+## Challenge loop, iteration 2
+- Deferred: on a Mac, tmuxBinPath() gives Homebrew's path only, so a Mac with tmux elsewhere fails this check. That is the product driver's own pick, so the check fails exactly where sign-in would; it is no worse than the old default.
