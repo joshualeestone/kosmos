@@ -74,7 +74,7 @@ done
 #   reconnect with no agents; through Kosmos+ not answering; through a moment with no session to read; and one opened during
 #   the first connect stays open (5 checks). The no-session one fails with the fix off by the chat closing (control
 #   12-03). kosmos#9856: the Kosmos+, brief-wait and first-connect ones read Debug marks for the page under the chat, and
-#   the Kosmos+ one the chat's "Not updating" line, since the chat staying open does not depend on the fix here.
+#   not only the chat staying open, since that does not depend on the fix here.
 # kosmos#8221 slice 5: NewChatListSwitchUITests, Settings' "New chat list" switch choosing the list for the next chat,
 #   and (kosmos#7420) a never-touched switch on by default (2 checks;
 #   it sets no list by environment, so it runs in this lazy-arm run only).

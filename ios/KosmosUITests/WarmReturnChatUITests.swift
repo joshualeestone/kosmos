@@ -13,14 +13,9 @@ final class WarmReturnChatUITests: XCTestCase {
     }
 
     private func mark(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
-    private func heldLine(_ app: XCUIApplication) -> XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Not updating. Kosmos+ isn't answering.")).firstMatch
-    }
-
     /// kosmos#9856: `pageKept` checks what the fix DOES (the page under the chat never became the connection screen), read
     /// from the Debug mark sample-page-swapped, since the chat staying open does not depend on the fix on the simulator.
-    /// `heldLineFor` > 0 holds the flip that long and checks the chat says so while it lasts, and stops saying so after.
-    private func returnKeepsTheChat(flip: Bool, kind: String = "1", pageKept: Bool = false, heldLineFor: Int = 0) {
+    private func returnKeepsTheChat(flip: Bool, kind: String = "1", pageKept: Bool = false) {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo"]
         if flip { app.launchEnvironment["KOSMOS_SAMPLE_RETURN_FLIP"] = kind }
@@ -30,12 +25,6 @@ final class WarmReturnChatUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         app.activate()
         XCTAssertTrue(composer(app).waitForExistence(timeout: 10), "the chat was not there on the return")
-        if heldLineFor > 0 {
-            XCTAssertTrue(heldLine(app).waitForExistence(timeout: 3), "the chat did not say it is not updating while Kosmos+ was not answering")
-            let gone = NSPredicate(format: "exists == false")
-            XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: heldLine(app))], timeout: TimeInterval(heldLineFor) + 8), .completed,
-                           "the chat still says it is not updating after the board answered again")
-        }
         // Josh's chat closed 2 s after the return; the flip ends at 1 s. Watched for 6 s.
         Thread.sleep(forTimeInterval: 6)
         // Review 3: the flip really happened, so the flip test cannot pass by not testing. For the plain return this is only a
@@ -54,10 +43,11 @@ final class WarmReturnChatUITests: XCTestCase {
     // kosmos#8055 (Josh 12-03 4:31 pm: dropped again, one second after the return). The return passes through a phase that
     // needs the person (Kosmos+ not answering) with the list still read, and the chat stays.
     // kosmos#9856: the chat staying open cannot fail on the simulator (measured 12-03 20:22: it stays with no page kept at
-    // all), so this checks what the fix does: the page under the chat never became the connection screen, and the chat
-    // said "Not updating. Kosmos+ isn't answering." while it lasted (held 4 s here) and stopped saying it afterwards.
-    // It does not show that the swap closed his chat on a real phone; nothing on the simulator can.
-    func testAReturnThroughKosmosPlusNotAnsweringKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "down:4", pageKept: true, heldLineFor: 4) }
+    // all), so this checks what the fix does: the page under the chat never became the connection screen.
+    // NOT CHECKED HERE: the chat's "Not updating. Kosmos+ isn't answering." line. It shows only after the chat's own reads
+    // have failed three times (ChatView.lost), and the sample chat's reads never fail (measured 12-04 00:07: a 4 s hold
+    // showed no line). It does not show that the swap closed his chat on a real phone; nothing on the simulator can.
+    func testAReturnThroughKosmosPlusNotAnsweringKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "down", pageKept: true) }
 
     // Review 1: the return finds no session to read for a second (the Keychain not readable yet). The app used to put the
     // sign-in screen up at once, in place of the tabs and the chat on them; it now reads again first.
