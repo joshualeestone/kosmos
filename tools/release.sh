@@ -1383,11 +1383,13 @@ if [ "$_suite_exit" -ne 0 ]; then
   # attempt, the one the verdict above rests on.
   if [ -s "$_suite_log.shell-part.log" ]; then
     awk '/^=== shell part, attempt /{n=0} {l[++n]=$0} END{for(i=1;i<=n;i++) print l[i]}' "$_suite_log.shell-part.log" > "$_suite_log.shell-last.log" 2>/dev/null || true
-    kosmos_shell_tally "$_suite_log.shell-last.log" "$REPO" || true
+    # Labelled: this is the rerun's run of the shell part, which can differ from the first run's line above.
+    _shell_line="$(kosmos_shell_tally "$_suite_log.shell-last.log" "$REPO")" || true
+    printf '(isolation rerun) %s\n' "$_shell_line"
     rm -f "$_suite_log.shell-last.log"
   else
     # The whole-gate route (cut-rerun-guard.sh) keeps no output, so there is no count to read; say what it does show.
-    case "$_rr_out" in *"whole suite: PASSED alone"*) echo "shell part: no count from the whole-suite rerun (it keeps no output); its exit 0 covers test:shell with the node part" ;; esac
+    case "$_rr_out" in *"whole suite: PASSED alone"*) echo "(isolation rerun) shell part: no count from the whole-suite rerun (it keeps no output); its exit 0 covers test:shell with the node part" ;; esac
   fi
   echo "the suite red was CONTENTION, not the change: every failing file passed alone and the shell part was then green (#9713), or the whole gate passed alone. Continuing the cut (#2006)."
 fi
