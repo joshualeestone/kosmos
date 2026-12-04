@@ -4715,8 +4715,9 @@ section("native board loop: connecting")
             c.retryUnderChat()
             ok = await settle { w.count("/v1/account/macs") > asked }
             eachAsked = eachAsked && ok && c.heldRetries == n
-            asked = w.count("/v1/account/macs")
             _ = await refused()
+            eachAsked = eachAsked && w.count("/v1/account/macs") == asked + 1   // one ask a try, so no try rides on the last one's
+            asked = w.count("/v1/account/macs")
         }
         check(eachAsked && c.heldRetries == limit, "#9863: each try under the chat is counted and really asks Kosmos+ again (\(c.heldRetries) of \(limit))")
         check(!c.heldStillTrying && c.heldHasStep && !c.heldGaveUp && !c.releasesHeldPage, "#9863: out of tries, one step is left (giving up) and the page is still kept")
@@ -4736,11 +4737,12 @@ section("native board loop: connecting")
         check(ok && c.heldStillTrying && c.heldHasStep && !c.releasesHeldPage, "#9863: and a refusal after it has every try again, with the page kept")
         // Live again resets both, with nobody pressing anything: use up the tries and give up first, so the give-up is
         // standing when the board answers.
-        for _ in 0..<limit { c.retryUnderChat(); _ = await settle { c.phase != .kosmosPlusRefused }; _ = await refused() }
+        for _ in 0..<limit { c.retryUnderChat(); await Task.yield(); _ = await refused() }
         c.retryUnderChat()
         check(c.heldRetries == limit && c.heldGaveUp, "#9863 premise: out of tries and given up before the board answers (\(c.heldRetries), gave up \(c.heldGaveUp))")
         w.macsStatus = 200
-        c.start()   // a plain restart (as a return to the front makes): it resets nothing itself, so turning live must
+        c.start()   // a plain restart (as a return to the front makes): it resets nothing itself, so it is turning live
+        check(c.heldRetries == limit && c.heldGaveUp, "#9863 premise: a restart alone resets nothing")   // that resets them
         ok = await settle { isLive(c) }
         check(ok && c.heldRetries == 0 && !c.heldGaveUp, "#9863: the board answering again starts the tries over (live \(ok), count \(c.heldRetries))")
         c.stop()
@@ -4759,10 +4761,10 @@ section("native board loop: connecting")
             c.retryUnderChat()
             ok = await settle { w.count("/v1/account/macs") > askedDown }
             eachAskedDown = eachAskedDown && ok && c.heldRetries == n
+            ok = await down()
+            eachAskedDown = eachAskedDown && ok && w.count("/v1/account/macs") == askedDown + 1
             askedDown = w.count("/v1/account/macs")
-            _ = await down()
         }
-        ok = await down()
         check(ok && eachAskedDown && c.heldRetries == limit && !c.heldStillTrying && !c.heldHasStep && !c.heldGaveUp, "#9863: not answering stops at \(limit) tries with nothing left to do (\(c.heldRetries))")
         let asked = w.count("/v1/account/macs")
         c.retryUnderChat()
