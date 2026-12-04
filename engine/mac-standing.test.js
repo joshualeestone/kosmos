@@ -688,6 +688,9 @@ test('#9909 kosmosReport: the last attempt and the abort marker, typed and clipp
     assert.equal(k.update.code, 3);
     assert.equal(k.update.because.length, 200, 'a long reason is clipped');
     assert.deepEqual(k.abort, { count: 2, reason: 'board-would-not-pause' }, 'no port and no stamp');
+    // Review 1: a path in the reason never leaves the machine; the words around it do.
+    const spawn = macStanding.kosmosReport({ ...u, lastAttempt: () => ({ startedAt: 's', code: null, because: "the installer could not be started: spawn /home/kosmos/.local/share/kosmos/app/install/setup.sh ENOENT ('/tmp/x')" }) });
+    assert.equal(spawn.update.because, "the installer could not be started: spawn <path> ENOENT ('<path>')");
     // A code that is not a whole number reads as null, never as the raw value.
     assert.equal(macStanding.kosmosReport({ ...u, lastAttempt: () => ({ startedAt: 's', code: '3' }) }).update.code, null);
     // Nothing recorded: null, not an empty object.
