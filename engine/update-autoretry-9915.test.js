@@ -134,6 +134,10 @@ test('kosmos#9915: a further restart inside the hour still holds, after the boot
     assert.equal(fs.existsSync(third.record), false, 'control: the record is gone, so only the kept stamp can hold');
     await update.refresh();
     assert.equal(third.children.length, 0, 'a third board life inside the hour installed again');
+    const held = third.said.filter((l) => l.startsWith('[update] automatic install of 99.0.0 held until '));
+    assert.equal(held.length, 1, 'the hold is not written to the board log once in this board life: ' + JSON.stringify(third.said));
+    await update.checkNow();
+    assert.equal(third.said.filter((l) => l.includes(' held until ')).length, 1, 'a second look in the same life wrote the hold again');
   } finally { clear(); }
 });
 
@@ -150,12 +154,23 @@ test('kosmos#9915: the kept stamp stops holding after the hour, and once the upd
     fs.writeFileSync(failed, JSON.stringify({ to: '99.0.0', at: new Date(Date.now() - 61 * 60 * 1000).toISOString() }) + '\n');
     await update.refresh();
     assert.equal(old.children.length, 1, 'a stamp 61 minutes old still held the install back');
+    assert.equal(fs.existsSync(failed), false, 'a stamp 61 minutes old was left on disk');
 
     const landed = boardLife(b.root);
     fs.rmSync(landed.record, { force: true });
     fs.writeFileSync(failed, JSON.stringify({ to: RUNNING, at: new Date().toISOString() }) + '\n');
     await update.refresh();
     assert.equal(landed.children.length, 1, 'a stamp naming the version this board runs held the install back');
+    assert.equal(fs.existsSync(failed), false, 'a stamp naming the running version was left on disk');
+
+    for (const [what, body] of [['a stamp naming an older version', JSON.stringify({ to: '0.0.1', at: new Date().toISOString() })], ['an unreadable stamp', '{not json']]) {
+      const life = boardLife(b.root);
+      fs.rmSync(life.record, { force: true });   // the install the previous life started left a record of its own
+      fs.writeFileSync(failed, body + '\n');
+      await update.refresh();
+      assert.equal(life.children.length, 1, `${what} held the install back`);
+      assert.equal(fs.existsSync(failed), false, `${what} was left on disk`);
+    }
   } finally { clear(); }
 });
 

@@ -931,7 +931,9 @@ function liveInstallerPause() {
    first look. The record noteAutoStart leaves names the version it was installing; one naming a version this board
    is neither running nor newer than did not land, so the backoff runs from that attempt's start. The boot line
    removes the record, so the backoff is also kept in its own file (install.auto.failed) for later board lives in the
-   same hour. Read once per board life, by the first of the gate and the boot line, whichever runs first.
+   same hour. The stamp means an automatic attempt that had not landed (it is also written while an installer is
+   still running, and removed once the new version boots). Read once per board life, by the first of the gate and
+   the boot line, whichever runs first; a hold it applies is written to the board log once, as noteOwnerHold does.
    Versions that do not parse (a dev build, a record written with no offer) read as landed here, as sameVersion reads
    them: no backoff, which is the behaviour before this change. */
 let autoFailureSeeded = false;
@@ -947,14 +949,19 @@ function seedAutoFailure() {
   if (rec && typeof rec === 'object' && notLanded(rec.to)) {
     const t = Date.parse(rec.startedAt);
     const at = Number.isFinite(t) && t <= now ? t : now;   // no usable stamp, or one from the future: from now
+    if (now - at >= AUTO_RETRY_AFTER) return;
     if (at > autoFailedAt) autoFailedAt = at;
+    noteKeptHold(rec.to, at);
     if (stampFile) {
       try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(at).toISOString() }) + '\n'); } catch { /* this life still holds */ }
     }
     return;
   }
   let st = null;
-  try { st = JSON.parse(fs.readFileSync(stampFile, 'utf8')); } catch { return; }
+  try { st = JSON.parse(fs.readFileSync(stampFile, 'utf8')); } catch (e) {
+    if (!(e && e.code === 'ENOENT')) { try { fs.unlinkSync(stampFile); } catch { /* gone */ } }
+    return;
+  }
   const t = st && typeof st === 'object' ? Date.parse(st.at) : NaN;
   if (!notLanded(st && st.to) || !Number.isFinite(t) || now - t >= AUTO_RETRY_AFTER) {
     try { fs.unlinkSync(stampFile); } catch { /* gone */ }
@@ -962,6 +969,10 @@ function seedAutoFailure() {
   }
   const at = t <= now ? t : now;
   if (at > autoFailedAt) autoFailedAt = at;
+  noteKeptHold(st.to, at);
+}
+function noteKeptHold(to, at) {
+  autoLog(`[update] automatic install of ${to} held until ${new Date(at + AUTO_RETRY_AFTER).toISOString()}: an automatic attempt at ${new Date(at).toISOString()} did not land.`);
 }
 /** kosmos#8421: once, at boot (server.js, after the update-check line): if the last board started an automatic
     update, say whether this board is the version it was installing, and remove the record. */
@@ -991,7 +1002,7 @@ function noteAutoUpdateAtBoot() {
      installer pauses it hears "did not finish", and the board the installer later starts says nothing. */
   const stillRunning = Boolean(rec.startedAt) && marker === String(rec.startedAt) && markerAge > -60000 && markerAge < AUTO_STILL_RUNNING_MS
     && !(st && String(st.startedAt) === String(rec.startedAt)) && liveInstallerPause();
-  if (stillRunning && !sameVersion(rec.to, RUNNING) && !newer(RUNNING, rec.to)) {
+  if (stillRunning && notLanded(rec.to)) {
     const line = `Kosmos started on ${RUNNING} while its automatic update to ${rec.to} (${channel} channel) is still installing; the installer stops this board again when it is ready.`;
     autoLog(line);
     return line;
