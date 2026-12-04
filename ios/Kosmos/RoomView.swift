@@ -1153,7 +1153,12 @@ struct RoomView: View {
                 guard done && olderShowing else { return }
                 if archiveShown != nil { loadArchiveOlder(proxy) } else { loadOlder(proxy) }   // review 2: the part on screen
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in roomKeyboardUp = false }   // kosmos#9955
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                // kosmos#9955: the blank look skipped a squeezed list, so it looks again once the keyboard has gone and the list laid out.
+                let wasSqueezed = Board.squeezedByKeyboard(listHeight: Double(threadHeight), keyboardUp: roomKeyboardUp)
+                roomKeyboardUp = false
+                if wasSqueezed, roomDrawn.isEmpty { roomBlankLook(proxy, after: 0.6) }
+            }
             // kosmos#7654 (iOS 27, measured 10-31): a reader at the newest post stays there when the keyboard comes up,
             // as the DM's keepNewestInView: read before the keyboard shrinks the room (holdAtEnd, which iOS 26's ~20 ms end-marker
             // flash does not set), acted on once it is up. Not animated under the anchor, as the DM.

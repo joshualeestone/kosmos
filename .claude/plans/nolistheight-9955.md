@@ -25,5 +25,12 @@ the logic tests pin the rule, and the app was compiled with the change.
 3. RoomView: roomKeyboardUp from will-show (end frame height above 0, as the chat) / will-hide; the ring skips a
    squeezed list, and so does the keyboard hold's blank look (roomBlankLook: no rebuild, no #9644 report).
 4. ChatView's keyboard-settled look spends no rebuild on a squeezed list; the look after the squeeze checks it.
-   The keyboard value is recorded on will-show whether or not the chat is on screen, so a keyboard already up as the
-   chat appears counts.
+   The keyboard value is recorded on will-show whether or not the chat is on screen, so a keyboard that rises while the
+   chat exists but is not yet on screen counts. A chat created with the keyboard already up never hears will-show and
+   reads 0 (checked as before: the false alarm, not a missed blank).
+5. The room looks again (roomBlankLook, 0.6 s) when the keyboard goes down off a squeezed, empty list. The room has no
+   look for a list that regains height with the keyboard still up; its ring still covers that, as it re-reads the
+   squeeze four times a second.
+
+The two chat readers of diagViewport belong to the uikit and the lazy list, and only one is mounted (ChatView: the
+conversation body picks one).
