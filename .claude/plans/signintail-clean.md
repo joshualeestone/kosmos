@@ -8,33 +8,43 @@ When a Claude sign-in gets stuck, the driver keeps the last lines of the sign-in
 The Windows host cleaned what its `capture()` answers (Anthropic credentials, and every piece of a code that was
 typed). The tmux host, used on Mac and Linux, did not.
 
-Both hosts now clean with one function, `cleanCaptured` in `engine/win32signin.js`:
+The kept lines are now cleaned on every platform with one function, `cleanCaptured` in `engine/win32signin.js`:
 
 - the Windows host calls it where it called `redactSentPieces` (it adds the credential pass a second time, which
   changes nothing);
-- the tmux host calls it on what `capture-pane` answers, and remembers the pieces of each code before typing it.
+- `connect.js` calls it through `stuckTail` in the two places the kept lines pass: where a stuck record is stored,
+  and where it is answered (so a record stored before this change is cleaned on the way out too). The tmux host
+  remembers the pieces of each code before typing it, and forgets them when a new sign-in window opens.
 
 One function and not a second copy, so the two cannot drift again. A test pins that `connect.js` holds no
-replacement text of its own and cleans in exactly one place.
+replacement text of its own and that no kept `tail` is written or answered without `stuckTail`.
 
 ## Calls
 
-- Cleaned at `capture()`, not where the last lines are stored: it is where the Windows host cleans, and every later
-  reader (the screen classifier, the kept lines) then sees the same text on both platforms.
-- The pieces are forgotten when a new sign-in window opens, as the Windows session's are.
+- **Cleaned where the lines are kept, not at the tmux `capture()`.** My first version cleaned at capture, as the
+  Windows host does. Review 1 showed why that is wrong on a Mac: the sign-in link is wrapped over several pane
+  lines, the pasted code's second half is the link's own state value, and a replacement on a continuation line cut
+  the link the driver reads short. The Windows link is one line and is dropped whole by an existing check. So the
+  tmux capture is answered as it is, and what the driver decides on a Mac is unchanged by this pull request.
 - A code shorter than eight characters is not looked for, on either platform (the existing rule; real codes are far
   longer).
 
-## Rejected
+## Known limits
 
-- Cleaning in `becomeStuck` only: one place less to pass through, but the Mac classifier would keep reading text the
-  Windows one never sees.
+- Whole pieces only on the tmux side: a typed code that the screen itself breaks across two lines is not matched.
+  At the pane's 220 columns a code fits on one line.
+- Storing the record is pinned by reading the source; answering it is tested by behaviour.
 
 ## Weakest premise
 
-That replacing a typed code in the screen text does not change what the Mac driver decides next. The Windows driver
-has always read cleaned text through the same classifier, and the 174 existing sign-in tests pass unchanged; no real
-sign-in was run (by instruction: none is to be spent on this).
+That the last lines are the only screen text that leaves the driver. Read: the only other field taken from the
+screen is the sign-in link, which holds no code. No real sign-in was run (by instruction: none is to be spent on
+this).
+
+## Review round 1
+
+One major, above (the cut link), fixed by moving the cleaning. Minors left as known limits. Each new test was run
+against a mutation and went red: answered raw, stored raw, cleaned at capture, pieces never forgotten.
 
 ## Not measured
 
