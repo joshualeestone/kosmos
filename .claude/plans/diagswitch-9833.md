@@ -54,3 +54,34 @@ that banner is noise to him too, or a build where it shows without a real blank.
 ## Not done here
 - The connection state in the note and sent to the computer (Splinter 12-03 16:35): with the fix for the drop, on #8055.
 - Update survival measured on a simulator (install over itself, read the value back): needs a quiet window.
+
+## Train 1 for build 84: what this branch carries now (2026-12-04)
+Splinter's ruling of 12-04 07:13, on Baron's measured cost of hosted Mac runs: build 84 goes as two trains, and this
+pull request (#9845) is train 1. On top of the switch above it carries, in this order:
+- #9883's fifteen commits for kosmos#8055: an open chat keeps its page in every connection state. Plan and its own
+  review: `chatdrop-8055.md`, `chatdrop-8055-pre-challenge.md`. #9883 is closed pointing here.
+- Angel's two commits from chatdroprec-8055 (kosmos#8055): the closed-chat note records whether a touch began before
+  the close. Kept: her Debug switch KOSMOS_SAMPLE_SCREENCLOSE and its UI class, ChatCloseSeenUITests.
+- The tests for kosmos#9856 and kosmos#9863 item 2: the page-under-chat marks that let three UI tests fail, and
+  logic checks of the retry counts. Plan: `chattests-9856.md`.
+
+### What the combined review changed (six blind rounds on the whole branch, ledger in the proof)
+- The note gives one verdict per close: the cause no longer says "probably not a press on back" beside touch words
+  that say it looks like one.
+- The touch words claim only what is seen: a touch began, or none did, or touches were not being watched, and that
+  assistive input may make none. The watcher is the existing PresenceProbe, set around the list and the open chat.
+- When the tries run out on a refusal, the Agents tab closes the chat in code (one column) and writes its own line.
+  It is no longer inferred later from a close that could be the person's.
+- Refusals and outages are counted apart; neither resets the other; a give-up and both counts start over on Try
+  again, when the chats are forgotten, and when a chat comes on screen.
+
+### Kept, with the reason
+- Settings footer: "when the app closes a chat by itself". A note also shows for any close within 3 s of a return.
+  Settled in #9845's own review; the touch words now say when the reading is doubtful. Weakest point: the footer is
+  slightly stronger than the code. What would change it: Josh reading the note on a phone and finding it wrong.
+- A give-up closes the chat in code on Agents only; Today and Tasks get the page swap alone (#8055's behaviour).
+- Two panes: the give-up closes nothing there, and no test covers two panes.
+
+### Not found
+- The cause of the drop on 12-03 16:31 (build 81). The simulator could not reproduce a page swap closing a chat.
+  This branch goes on its merits; kosmos#8055 closes on use of build 84 or later, not on the merge.
