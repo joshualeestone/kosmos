@@ -58,13 +58,14 @@ test('#9901: the controls: closed What\'s New restarts at once, a person using t
 
 /* The carry: the old page hands the open What's New to the app as JSON; the new process puts it in
    window.kosmosWhatsNewCarried before the page loads, and the page records it as shown in sessionStorage. */
-function carryPage({ open = false, carried, session = new Map() } = {}) {
-  const win = { kosmosWhatsNewCarried: carried };
+function carryPage({ open = false, carried, session = new Map(), activeAgo = 10 * 60 * 1000, nothingToLose = true } = {}) {
+  const win = { kosmosWhatsNewCarried: carried, kosmosLastActivity: Date.now() - activeAgo };
   const sessionStorage = { getItem: (k) => (session.has(k) ? session.get(k) : null), setItem: (k, v) => session.set(k, String(v)) };
-  const src = page.liftConst(SCRIPT, 'WN_CARRIED_SHOWN') + '\nlet WN_SHOWING = null;\n' + page.liftAll(SCRIPT, ['wnCarry', 'wnTakeCarried', 'wnCarriedShown']);
-  const api = new Function('window', 'sessionStorage', 'document', src
+  const src = page.liftConst(SCRIPT, 'WN_CARRIED_SHOWN') + '\nconst RESTART_QUIET_MS = 30000;\nlet WN_SHOWING = null;\n'
+    + page.liftAll(SCRIPT, ['restartHoldWhy', 'wnCarry', 'wnTakeCarried', 'wnCarriedShown']);
+  const api = new Function('window', 'sessionStorage', 'document', 'updateNothingToLose', src
     + '\nreturn { wnCarry, wnTakeCarried, wnCarriedShown, show(v, h) { WN_SHOWING = { version: v, highlights: h }; } };')(
-    win, sessionStorage, { getElementById: (id) => (id === 'whatsnew' && open ? {} : null) });
+    win, sessionStorage, { getElementById: (id) => (id === 'whatsnew' && open ? {} : null) }, () => nothingToLose);
   return { api, win, session };
 }
 const H = [{ icon: 'spark', title: 'A thing', line: 'It does a thing.' }];
@@ -85,6 +86,11 @@ test('#9901: the carry\'s controls: nothing open hands nothing, another version 
   const closed = carryPage({ open: false });
   closed.api.show('0.8.46', H);
   assert.equal(closed.api.wnCarry(), false, 'a closed What\'s New was handed over');
+  for (const [why, opts] of [['the person came back to the window', { activeAgo: 1000 }], ['words were typed', { nothingToLose: false }]]) {
+    const late = carryPage({ open: true, ...opts });
+    late.api.show('0.8.46', H);
+    assert.equal(late.api.wnCarry(), false, why + ' during the hand-over, and the restart went ahead over them');
+  }
   assert.equal(carryPage({ carried: { version: '0.8.46', highlights: H } }).api.wnTakeCarried('0.8.47'), null,
     'last version\'s words shown under a newer number');
   const fresh = carryPage({ carried: { version: '0.8.46', highlights: H } });
@@ -110,4 +116,23 @@ test('#9901: whatsNewCheck opens the carried words even though the board says th
   await run(H);
   assert.deepEqual(opened, { v: '0.8.46', h: H }, 'the carried What\'s New did not open in the new window');
   assert.equal(shown, 1, 'opened but not recorded as shown, so a reload opens it again');
+});
+
+/* The app's side of the carry is AppKit and process wiring the self-test cannot run, so its four steps are pinned here. */
+test('#9901: the app keeps the carry only for this restart, and drops it whenever the restart does not happen', () => {
+  const at = SWIFT.indexOf('if page == .holdWhatsNew, let web = self.webView {');
+  assert.ok(at > 0, 'the carry is no longer asked for before an unattended restart');
+  const block = SWIFT.slice(at, SWIFT.indexOf('} else { go() }', at));
+  assert.match(block, /evaluateJavaScript\(Self\.carryWhatsNewQuestion\)/, 'the page is not asked for the open What\'s New');
+  assert.match(block, /UserDefaults\.standard\.set\(\["json": json, "at": [^\]]*"pid": Int\(getpid\(\)\)\],\s*forKey: Self\.carryWhatsNewKey\)/,
+    'what the page handed over is not kept for the new process');
+  assert.match(block, /\(result as\? Bool\) == false[\s\S]*?stepRelaunch\(/, 'a page that says no is restarted over anyway');
+  const go = SWIFT.slice(SWIFT.lastIndexOf('let go = {', at), at);
+  assert.match(go, /if self\.ownDialogOpen \{\s*\/\/[^\n]*\n\s*UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
+    'a restart sent back to waiting by a dialog leaves the carry for a later restart');
+  const failed = SWIFT.slice(SWIFT.indexOf('logLine("relaunch FAILED:'), SWIFT.indexOf('/* #4347: nobody asked for a silent restart'));
+  assert.match(failed, /UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
+    'a failed restart leaves the carry, so a reopen within two hours shows What\'s New again');
+  assert.match(SWIFT, /if let source = delegate\.carriedWhatsNew\(\) \{\s*config\.userContentController\.addUserScript\(WKUserScript\(source: source, injectionTime: \.atDocumentStart/,
+    'the new process does not put the carry in front of the page');
 });

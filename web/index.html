@@ -52054,7 +52054,8 @@ function wnOpen(version, highlights) {
 const WN_CARRIED_SHOWN = 'kosmos-whatsnew-carried-shown';
 let WN_SHOWING = null;   // { version, highlights } while What's New is open
 function wnCarry() {
-  if (!WN_SHOWING || !document.getElementById('whatsnew')) return false;
+  // Asked again at the last moment: someone who came back and started typing since the app decided keeps the window.
+  if (!WN_SHOWING || restartHoldWhy() !== 'whatsnew') return false;
   return JSON.stringify({ version: WN_SHOWING.version, highlights: WN_SHOWING.highlights });
 }
 function wnTakeCarried(current) {
