@@ -1,0 +1,93 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#9871 (feedback 12-04): an agent @-named a person outside Kosmos in a project room for two weeks. Nobody could
+ * receive it, and nothing told the agent: #8566's sentence covered a name in the post's own header, not an @-name. Now
+ * an @-name that names no member gets the same sentence, and the sentence says that no room reaches someone outside
+ * Kosmos, naming the command that parks the waiting task on the person who runs this computer instead.
+ *
+ * The harness is messages.unmatched-8566.test.js's: every root sandboxed, a room of four, a fleet that knows them.
+ *
+ *   node --test engine/messages.outsider-9871.test.js
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-outsider-9871-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const chat = require('./chat');
+const messages = require('./messages');
+const fleet = require('../test-support/fleet');
+const roomloop = require('./roomloop');
+
+const PROJECT = 'henderson-lease';
+const MEMBERS = ['leo', 'kano', 'subzero', 'mara'];
+const FLEET = () => [
+  fleet.agent('leo', { state: 'idle' }),
+  fleet.agent('kano', { state: 'idle' }),
+  fleet.agent('subzero', { state: 'idle', displayName: 'Sub-Zero' }),
+  fleet.agent('mara', { state: 'idle' }),
+];
+
+function arm() {
+  chat.setRunner((args) => (args[0] === 'display-message'
+    ? { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t\t0\n', err: '' }
+    : { ran: true, spawnFailed: false, status: 0, out: '', err: '' }));
+  chat.setDryRun(false);
+}
+function send(input, agents = FLEET(), members = MEMBERS) {
+  const board = fleet.install(agents);
+  try {
+    messages.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+    arm();
+    const sent = messages.sendPost({ fromPane: '%7', project: PROJECT, ...input }, board.agents, members);
+    assert.equal(sent.state, chat.DELIVERY.PLACED, sent.because || '');
+    return sent;
+  } finally { board.restore(); }
+}
+const note = (text, agents, members) => send({ text }, agents, members).ambiguousNote;
+
+test.beforeEach(() => { chat.resetForTests(); messages.resetForTests(); roomloop.resetForTests(); try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ } });
+test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+
+test.beforeEach(() => { chat.resetForTests(); messages.resetForTests(); roomloop.resetForTests(); try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ } });
+test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+const OUTSIDE = " No room reaches someone outside Kosmos: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'.";
+
+test('an @-name no member has is told, as a header name is, alone or inside a sentence', () => {
+  for (const [text, name] of [['@Marla can you sign it', '@Marla'], ['Hi @Marla, can you sign it?', '@Marla'], ['done, @marla.', '@marla']]) {
+    const sent = send({ text });
+    assert.ok(!Object.values(sent.outcomes).includes('placed'), text + ': PRE-CONTROL, it woke no one');
+    assert.ok(sent.ambiguousNote && sent.ambiguousNote.startsWith(name + ' is not the name of any member of this project, so this post woke no one by it'), text + ': ' + sent.ambiguousNote);
+    assert.ok(sent.ambiguousNote.includes('Members you can address: @kano, Sub-Zero (@subzero), @mara.' + OUTSIDE), text);
+  }
+  assert.match(send({ text: '@Marla and @Quist please' }).ambiguousNote, /^@Marla and @Quist are not names of any member/, 'two are said together');
+  assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
+  assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
+});
+
+test('CONTROL: an @-name that is not a name, or may mean a member, or woke someone, says nothing', () => {
+  for (const text of ['see @types/node for it', 'write to marla@example.com', 'it is in `@Marla` the fixture', '@all heads up', '@everyone look',
+    '@Mar can you', '@Kano please', '@kano and @Marla', '@Sub please', '@Marla2 x', 'Marla, a bare first name']) {
+    assert.equal(send({ text }).ambiguousNote, undefined, text);
+  }
+  assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');
+});
+
+test('an agent off the project gets the outsider sentence only, not this one too', () => {
+  const n = send({ text: '@homer please' }, [...FLEET(), fleet.agent('homer', { state: 'idle' })]).ambiguousNote;
+  assert.equal(n, 'homer is not on this project, so this post did not reach them. To reach them: kosmos msg homer.');
+});
+
+test('a room with no member but the poster says nothing (as for a header name)', () => {
+  assert.equal(send({ text: '@Marla x' }, [fleet.agent('leo', { state: 'idle' })], ['leo']).ambiguousNote, undefined, 'only the poster');
+});

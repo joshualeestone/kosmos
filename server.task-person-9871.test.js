@@ -1,0 +1,112 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#9871 (feedback 12-04): a task given to a name that is no agent at all (usually a person outside Kosmos) was
+ * refused as 'that agent is not on this project', which called a person an agent and said nothing to do. The refusal now
+ * says the name is not an agent here and names the step that makes the wait visible: keep the task with an agent and
+ * park it on the person who runs this computer (task hold --for-you). An agent this board runs keeps #8501's
+ * --add-member step. Harness as server.task-addmember-8501.test.js: real engine and store, mara and otto on the project,
+ * zed only on the board.
+ *
+ *   node --test server.task-person-9871.test.js
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-taskperson-9871-'));
+const HOME = path.join(SANDBOX, 'home');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_FAKE_PANES = path.join(SANDBOX, 'panes.txt');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { start, server, boardAuthState } = require('./server');
+const projects = require('./engine/projects');
+const tasks = require('./engine/tasks');
+const sendertoken = require('./engine/sendertoken');
+const fleet = require('./test-support/fleet');
+
+let base;
+let projectId;
+let board;
+test.before(async () => {
+  board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('otto', { state: 'idle' }), fleet.agent('zed', { state: 'idle' })]);
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  projectId = projects.create({ name: 'Moves' }).id;
+  projects.mutate(projectId, (p) => ({ ...p, agents: ['mara', 'otto'] }));
+});
+test.after(() => {
+  try { server.close(); } catch { /* already down */ }
+  try { board.restore(); } catch { /* ignore */ }
+  fs.rmSync(SANDBOX, { recursive: true, force: true });
+});
+
+const asAgent = (name) => ({ 'x-kosmos-agent-token': sendertoken.mint(name).token });
+async function post(route, body, headers = asAgent('mara')) {
+  const res = await fetch(`${base}/api/project/${encodeURIComponent(projectId)}${route}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json = null; try { json = JSON.parse(text); } catch { /* not json */ }
+  return { code: res.status, json, text };
+}
+const project = () => projects.readAll().find((p) => p.id === projectId);
+const members = () => (project().agents || []).slice();
+const ownerOf = (n) => tasks.whoOf(tasks.byNumber(project(), n));
+const taskCount = () => (project().tasks || []).length;
+const fresh = (sentence, who = 'mara') => tasks.create(projectId, { sentence, who }).number;
+// Each test starts with zed off the project, whatever the last one did.
+function zedOff() { projects.mutate(projectId, (p) => ({ ...p, agents: (p.agents || []).filter((a) => a !== 'zed') })); }
+const HINT = /run the same command again with --add-member$/;
+
+const PERSON = (pid, n, name) => name + ' is not an agent on this computer, so the task cannot be given to them: a task goes only to an agent on the project.'
+  + ' If it waits on someone outside Kosmos, keep it with an agent (--who me) and park it on the person who runs this computer:'
+  + ' kosmos task hold ' + pid + ' ' + n + " --for-you --because '<what you need from " + name + ">'";
+
+test('task add to a name no agent has: told it is no agent here, and how to park the task; nothing is added', async () => {
+  zedOff();
+  const before = taskCount();
+  const r = await post('/tasks', { sentence: 'Get the lease signed', who: 'Marla' });
+  assert.equal(r.code, 400, r.text);
+  assert.equal(r.json.error, PERSON(projectId, '<task-number>', 'Marla'));
+  assert.equal(r.json.error.includes('"'), false, 'the Mac CLI reads error with sed: no double quote');
+  assert.equal(taskCount(), before);
+});
+
+test('task assign to a name no agent has: the same, with the task\'s own number; the owner is unchanged', async () => {
+  zedOff();
+  const n = fresh('Get the lease signed');
+  const r = await post(`/task/${n}/assign`, { who: 'Marla' });
+  assert.equal(r.code, 400, r.text);
+  assert.equal(r.json.error, PERSON(projectId, String(n), 'Marla'));
+  assert.deepEqual(ownerOf(n), ['mara']);
+});
+
+test('CONTROL: an agent this board runs, off the project, still gets #8501\'s --add-member step and not this', async () => {
+  zedOff();
+  const r = await post('/tasks', { sentence: 'x', who: 'zed' });
+  assert.equal(r.code, 400, r.text);
+  assert.match(r.json.error, HINT);
+  assert.doesNotMatch(r.json.error, /outside Kosmos/);
+});
+
+test('a name with quotes or shell characters is shown without them, and the line still has no double quote', async () => {
+  zedOff();
+  const r = await post('/tasks', { sentence: 'x', who: 'Ma\'rla "Q" $x`y`' });
+  assert.equal(r.code, 400, r.text);
+  assert.equal(r.json.error.includes('"'), false);
+  assert.match(r.json.error, /^Marla Q xy is not an agent on this computer/);
+});
