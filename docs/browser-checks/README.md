@@ -106,9 +106,11 @@ or a `web/` file other than `index.html` still runs the allowlist only:
 
 **Which OS runs a check in a pull request (kosmos#9889).** The browser-checks job runs on ubuntu-latest. A check
 measured red on Linux and green on a Mac is listed in `mac-only.txt` with its class and cause, and runs in the
-separate browser-checks-macos job instead, which is skipped when a pull request runs none of them. The nightly
+separate browser-checks-macos job instead, which is skipped when a pull request runs none of them (today it runs
+whenever this workflow does, because 4 checks in the fixed allowlist are on the list). The nightly
 full run still runs every check on macOS. If your check is red only on Linux, find out why before listing it;
-a red nobody has read goes in as `untraced` with a card that will read it. To see the split for a branch:
+a red nobody has read goes in as `untraced` with a card that will read it. To see how the checks a branch's
+diff selects would split (the job also adds the fixed allowlist in browser-checks.yml):
 
     node tools/bc-mac-only.js split "$(node tools/bc-pr-select.js origin/main HEAD | cut -f1)"
 

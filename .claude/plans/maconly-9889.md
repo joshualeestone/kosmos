@@ -12,7 +12,7 @@ Baron picked the shape on #9889 (issuecomment-7416745462), from April's proposal
 
 ## Baron's conditions
 1. reasons, a stale-name test, untraced needs a card: done (0 untraced: update-toast traced to the Linux update pointer #7281, orgchart-phone-718 to #5052's touch finding).
-2. Linux job keeps `browser-checks`, Mac job `browser-checks-macos`: done; say it in Fleet Builders at merge.
+2. Linux job keeps `browser-checks`, Mac job `browser-checks-macos`, plus `browser-checks-select`: done. Say all three in Fleet Builders when the PR opens (it runs the Mac job on every page PR from then on) and again at merge. A select failure turns `browser-checks` red, never a skip.
 3. Before/after Mac minutes on the PR; after merge, read the first 20 PR runs on Linux for reds that pass on a rerun.
 
 ## Validation
