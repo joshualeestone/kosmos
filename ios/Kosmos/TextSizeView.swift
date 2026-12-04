@@ -66,7 +66,10 @@ struct TextSizeSection: View {
     var stepped: (CGRect) -> Void = { _ in }
     @AppStorage(TextSize.storeKey) private var stored = TextSize.defaultStep
     @State private var place = RowPlace()   // a reference: reading the row's place never redraws the section
-    final class RowPlace { var frame: CGRect = .null }
+    final class RowPlace { var frame: CGRect = .null; var before: CGRect = .null }
+    /// Every change of size goes through here, so the row's place is taken in the action itself, before the new size is
+    /// laid out (SwiftUI does not promise onChange runs before a fresh frame arrives).
+    private func set(_ s: Int) { place.before = place.frame; stored = s }
     @Environment(\.phoneTypeSize) private var phone
     private var step: Int { TextSize.step(stored: stored) }
     private var smaller: Bool { TextSize.canGoSmaller(phone: phone.place, step: step) }
@@ -76,7 +79,7 @@ struct TextSizeSection: View {
     var body: some View {
         Section {
             HStack(spacing: 16) {
-                Button { if let s = TextSize.smallerStep(phone: phone.place, step: step) { stored = s } } label: {
+                Button { if let s = TextSize.smallerStep(phone: phone.place, step: step) { set(s) } } label: {
                     Image(systemName: "textformat.size.smaller").frame(width: 44, height: 44)
                 }
                 .disabled(!smaller)
@@ -85,7 +88,7 @@ struct TextSizeSection: View {
                 Text(valueText)
                     .monospacedDigit()
                 Spacer()
-                Button { if let s = TextSize.largerStep(phone: phone.place, step: step) { stored = s } } label: {
+                Button { if let s = TextSize.largerStep(phone: phone.place, step: step) { set(s) } } label: {
                     Image(systemName: "textformat.size.larger").frame(width: 44, height: 44)
                 }
                 .disabled(!larger)
@@ -101,8 +104,8 @@ struct TextSizeSection: View {
                 // Review 8: nil at an end, so the stepper says that way is unavailable, as the buttons are disabled.
                 Stepper(
                     label: { Text("Text size") },
-                    onIncrement: larger ? { if let s = TextSize.largerStep(phone: phone.place, step: step) { stored = s } } : nil,
-                    onDecrement: smaller ? { if let s = TextSize.smallerStep(phone: phone.place, step: step) { stored = s } } : nil
+                    onIncrement: larger ? { if let s = TextSize.largerStep(phone: phone.place, step: step) { set(s) } } : nil,
+                    onDecrement: smaller ? { if let s = TextSize.smallerStep(phone: phone.place, step: step) { set(s) } } : nil
                 )
                 .accessibilityValue(valueText)
                 // Review 8: on the stepper itself, the element accessibility and UI tests see. TextSizeUITests drives it.
@@ -113,12 +116,12 @@ struct TextSizeSection: View {
                 Color.clear.preference(key: TextSizeRowFrameKey.self, value: g.frame(in: .named(Self.listSpace)))
             })
             .onPreferenceChange(TextSizeRowFrameKey.self) { place.frame = $0 }
-            // Read before the new size is laid out: the frame still says where the finger is.
-            .onChange(of: stored) { _ in stepped(place.frame) }
+            // The place taken in the action (set); a change from elsewhere (another screen, a restore) has none.
+            .onChange(of: stored) { _ in let was = place.before; place.before = .null; stepped(was) }
             TextSizePreview()
                 .accessibilityIdentifier("settings-text-size-preview")
             if TextSize.showsReset(step) {
-                Button("Reset to default") { stored = TextSize.defaultStep }
+                Button("Reset to default") { set(TextSize.defaultStep) }
                     .accessibilityIdentifier("settings-text-size-reset")
             }
         } header: {

@@ -81,6 +81,7 @@ struct SettingsView: View {
                     // under the finger), or the middle when that is unknown, with no animation (a settle under a
                     // repeating tap reads as wobble).
                     TextSizeSection(stepped: { was in
+                        guard !was.isNull else { return }   // not a tap on this row: nothing to hold
                         let y = TextSize.holdAnchorY(rowTop: Double(was.minY), rowHeight: Double(was.height), viewport: Double(listHeight.value))
                         DispatchQueue.main.async {
                             var quiet = Transaction(); quiet.disablesAnimations = true

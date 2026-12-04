@@ -34,6 +34,16 @@ final class TextSizeUITests: XCTestCase {
         if reset.waitForExistence(timeout: 3) { reset.tap() }
     }
 
+    // The row is held at the height it had (Mona Lisa 12-03): after a step settles, its top is within 2 points of before.
+    private func heldAt(_ row: XCUIElement, _ top: CGFloat) -> Bool {
+        let deadline = Date().addingTimeInterval(3)
+        repeat {
+            if row.exists, abs(row.frame.minY - top) <= 2 { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        } while Date() < deadline
+        return false
+    }
+
     private func waitValue(_ row: XCUIElement, _ value: String) -> Bool {
         XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: row)], timeout: 5) == .completed
     }
@@ -49,6 +59,7 @@ final class TextSizeUITests: XCTestCase {
         let preview = element(app, "settings-text-size-preview")
         XCTAssertTrue(preview.exists, "no preview")
         let before = preview.frame.height
+        let top = row.frame.minY
 
         press(row, up: true, in: app)
         if !waitValue(row, "112.5%") {
@@ -60,9 +71,12 @@ final class TextSizeUITests: XCTestCase {
         let after = preview.frame.height
         print("TEXTSIZE preview-height default=\(before) up-one=\(after)")
         XCTAssertGreaterThan(after, before, "the preview's bubble did not grow with a step up")
+        XCTAssertTrue(heldAt(row, top), "the row moved on screen with a step up: \(top) before, \(row.exists ? "\(row.frame.minY)" : "gone") after")
+        print("TEXTSIZE row-top before=\(top) after-up=\(row.frame.minY)")
 
         press(row, up: false, in: app); press(row, up: false, in: app)
         XCTAssertTrue(waitValue(row, "87.5%"), "two taps on minus did not read 87.5%")
+        XCTAssertTrue(heldAt(row, top), "the row moved on screen with steps down: \(top) before, \(row.exists ? "\(row.frame.minY)" : "gone") after")
         XCTAssertLessThan(preview.frame.height, before, "the preview's bubble did not shrink below the default")
     }
 

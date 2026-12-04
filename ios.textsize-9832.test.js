@@ -18,6 +18,9 @@ function lookupsWithoutAppSize(files) {
     const lines = src.split('\n');
     lines.forEach((l, i) => {
       if (/^\s*\/\//.test(l)) return;
+      // The one read of the phone's own size that is meant to be one: a sheet's size is worked out from it, as the root's
+      // is from SwiftUI's (PresentedTextSize). Only that line, only in that file.
+      if (f === 'TextSizeView.swift' && /^\s*static func phoneNow\(\) -> DynamicTypeSize \{ DynamicTypeSize\(UIApplication\.shared\.preferredContentSizeCategory\) \?\? \.large \}$/.test(l)) return;
       // Review 7: only traits built from a size category the app chose pass; a view's or window's traitCollection, .current
       // or nil all read the phone's own size on iOS 16, since nothing pushes the app's size into UIKit traits.
       if (/preferredFont\(forTextStyle:/.test(l) && !/compatibleWith:\s*UITraitCollection\(preferredContentSizeCategory:\s*UIContentSizeCategory\(/.test(l)) bad.push(`${f}:${i + 1}`);
@@ -39,6 +42,11 @@ test('#9832: every direct UIKit font lookup asks at a size category built from S
   assert.deepEqual(lookupsWithoutAppSize([['Y.swift', 'let f = UIFontMetrics(forTextStyle: .body).scaledFont(for: x)']]), ['Y.swift:1']);
   assert.deepEqual(lookupsWithoutAppSize([['Z.swift', 'let f = UIFont.preferredFont(forTextStyle: .body, compatibleWith: .current)']]), ['Z.swift:1']);
   assert.deepEqual(lookupsWithoutAppSize([['V.swift', 'let f = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)']]), ['V.swift:1']);
+  // CONTROL: the allowed phone-size read is allowed only in TextSizeView.swift, and only as PresentedTextSize's line.
+  const phoneNow = '    static func phoneNow() -> DynamicTypeSize { DynamicTypeSize(UIApplication.shared.preferredContentSizeCategory) ?? .large }';
+  assert.deepEqual(lookupsWithoutAppSize([['TextSizeView.swift', phoneNow]]), []);
+  assert.deepEqual(lookupsWithoutAppSize([['ChatView.swift', phoneNow]]), ['ChatView.swift:1']);
+  assert.deepEqual(lookupsWithoutAppSize([['TextSizeView.swift', 'let c = UIApplication.shared.preferredContentSizeCategory']]), ['TextSizeView.swift:1']);
 });
 
 test('#9832: the app\'s root applies the size, and the chat\'s hosted cells carry it in', () => {
@@ -66,7 +74,8 @@ test('#9832: the Settings preview is the chat\'s own bubble, with no font of its
   const preview = v.slice(at);
   assert.match(preview, /ChatBubble\(row:/, 'the preview draws ChatBubble');
   assert.doesNotMatch(preview, /\.font\(|dynamicTypeSize\(/, 'no preview-only size (the #9831 lesson)');
-  assert.match(read('SettingsView.swift'), /TextSizeSection\(\)[^\n]*\n\s*chat\n/, 'the section sits right above Chat');
+  // Its call spans lines since the row hold (it passes `stepped`); the call's own close is the line before Chat.
+  assert.match(read('SettingsView.swift'), /\n\s*TextSizeSection\(stepped: \{[\s\S]*?\n {20}\}\)\n\s*chat\n/, 'the section sits right above Chat');
 });
 
 module.exports = { lookupsWithoutAppSize };
