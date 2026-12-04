@@ -26,8 +26,9 @@ as it was is red 2 of 2 with exactly the CI message.
 ## The change
 
 A missed window is the harness failing to set up its race, not the engine failing. So the test now tries again with
-the pool held four times longer (800,000, then 3,200,000, then 12,800,000 iterations), putting everything back as it
-was before `start()` between tries. Only a window that cannot be opened in three tries is a failure, with the old
+the pool held four times longer (800,000, then 3,200,000, then 12,800,000 iterations). Between tries it cancels,
+waits for that try's pool work, and starts the engine's state afresh (the stored record of the cancelled try and the
+Claude config are not put back; the reviewer found no effect from either). Only a window that cannot be opened in three tries is a failure, with the old
 message plus how many holds were tried.
 
 Nothing after the precondition changes: the cancel, the wait for the pool, and the check that nothing is left.
@@ -51,13 +52,25 @@ exists for, on the first try and after a retry.
 1. **Retry with a longer hold, not one long hold for every run.** A hold long enough for the slowest runner would
    cost every run seconds of four busy threads. The retry costs nothing unless the window was missed.
    *Weakest premise:* three holds are enough. The longest is sixteen times the first, about five seconds of pool
-   time here; a runner whose loop is held longer than that would still go red, with a message that says so.
+   time here; a runner whose loop is held longer than that would still go red, with a message that says so (a try whose
+   first bytes take over ten seconds fails on the wait's own bare message instead).
 2. **Not a pool blocker that is released on demand.** That would remove the guess entirely, but the pool hands out
    work in order, so jobs added later cannot hold an open already queued, and I found no portable job that blocks a
    pool thread until told to stop.
 3. **Not a seam in the engine** to delay the open. The test's value is that the real open is what is late.
 
+## Review
+
+One round, nothing above minor. The reviewer read the engine for what a first try can leave behind and found the
+second try safe: a stale flow's sweep and progress are gated on the driver, a missed try's file is unlinked by the
+cancel, and each try's pool work is awaited before the next. Taken: the teardown now waits for the pool work, so a
+failure mid-loop does not leave the pool busy into the next test; a missed hold says so in the test's output; two
+sentences here that claimed more than the code does. Left: the wait after a missed try is mostly empty on a Mac (it
+does real work only on Windows, where a removed open file's name can linger).
+
 ## Not measured
+
+- The third hold opening a window (the arms cover the second hold, and every hold missing).
 
 - What the CI runner was doing when it went red. The control reproduces the message; it does not show the runner.
 - Windows. The test runs there too; the change uses nothing the old test did not.

@@ -864,8 +864,11 @@ test('cancel while the part-file open is still queued leaves nothing behind (#45
   process.env.AGENT_WORKFORCE_CLAUDE_BIN = nodePath.join(SANDBOX, 'no-such-claude-3');
   connect.setRunner(() => ({ ok: true, stdout: '' }));
   connect.setDryRun(false);
+  let saturation = null;
   t.after(async () => {
     await connect.cancel().catch(() => {});
+    // Review 1: a failure mid-loop must not leave the pool busy into the next test (the longest hold is seconds).
+    if (saturation) await saturation;
     connect.resetForTests();
     connect.setRunner(null);
     delete process.env.AGENT_WORKFORCE_CLAUDE_DOWNLOAD_BASE;
@@ -887,7 +890,6 @@ test('cancel while the part-file open is still queued leaves nothing behind (#45
      its window, not the engine: so a missed window is tried again with the pool held four times longer, and only a
      window that cannot be opened at all is a failure. */
   const HOLDS = [800_000, 3_200_000, 12_800_000];
-  let saturation = null;
   let missed = [];
   for (const iterations of HOLDS) {
     saturation = Promise.all(Array.from({ length: 8 }, () =>
@@ -901,7 +903,9 @@ test('cancel while the part-file open is still queued leaves nothing behind (#45
     // arrived but the file does not exist yet, because its open is queued.
     missed = listing();
     if (missed.length === 0) break;
-    // The open had already run: put everything back as it was before start(), and hold the pool longer.
+    // The open had already run: cancel, let this try's pool work finish, start the engine's state afresh, and hold
+    // the pool longer. Said so in the output, so a runner that needs the longer holds is seen before all three miss.
+    t.diagnostic('kosmos#5727: the ' + iterations + '-iteration hold missed its window; trying a longer one');
     await connect.cancel();
     await saturation;
     await until(() => listing().length === 0 && connect.state().phase === connect.PHASE.IDLE, 5000);
