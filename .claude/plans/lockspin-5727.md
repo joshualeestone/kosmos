@@ -1,4 +1,4 @@
-# lockspin-5727: the leftover-lock test counts the spin instead of timing it
+# lockspin-5727: the leftover-lock test asserts the answer, and the clock only as a ceiling
 
 Card: kosmos#5727 (wall-clock tests). One test, test file only:
 `a leftover lock that cannot be REMOVED does not spin forever` in `engine/chat.test.js`.
@@ -24,33 +24,51 @@ computer. This is the reading that fits the code.
 
 ## The change
 
-The test now counts what a spin is. Every turn of the lock loop begins with a `mkdir` of the lock, so the test counts
-those. With the steal by rename it is two turns (refused once, then taken). The assertions, in order:
+The test now asserts the answer first, and the clock only as a ceiling:
 
-1. the counter saw at least one attempt (or it could count no spin either);
-2. at most 5 turns;
-3. under 15 seconds, as a ceiling for a real hang;
-4. the message was recorded, as before.
+1. the message was recorded. This is what tells a working steal from a broken one: with a steal that fails on a
+   non-empty folder the loop turns until its 2-second wait runs out and answers "busy", so nothing is recorded;
+2. under 15 seconds, as a ceiling for a real hang (the 15 seconds measured before the fix).
+
+It also counts the turns at the lock (every turn of the loop begins with a `mkdir` of the lock) and puts the count
+and the time in both messages, so the next red says which it was. The count is not a bound.
 
 ## Measured
 
 | arm | result |
 |---|---|
 | as changed, three runs | green; a probe printed 2 turns, 23 ms |
-| the engine's steal turned back into a removal that fails on a non-empty folder (the old bug) | red: `it took 15 turns at the lock (2154ms) rather than stealing it` |
+| the engine's steal turned back into a removal that fails on a non-empty folder (the old bug) | red: `a lock with a file in it wedged the conversation for good (14 turns at the lock, 2053ms): this conversation is locked by another window...` |
 | the whole file | 149 pass, 0 fail |
 
 ## Calls I made
 
-1. **Count turns, keep a loose clock.** Rejected: scaling the 5000 ms by the suite's time scale. The scale is
-   measured once for a run, and a burst of slow file calls inside one test is not what it measures.
-2. **At most 5 turns.** The fixed engine takes 2; the broken one took 15 here in its 2-second wait.
-   *Weakest premise:* on a runner slow enough that the broken engine fits 5 or fewer turns into its 2 seconds, the
-   count would pass. The fourth assertion still catches that case: the broken engine gives up as busy, and the
-   message is not recorded.
-3. **The ceiling is 15 seconds, the hang that was measured,** not 5. It no longer carries the test.
+1. **The answer carries the test, not the clock.** The old test had the same `recorded` check, but after the clock,
+   so the Windows red never showed whether the write had in fact worked.
+   Rejected: scaling the 5000 ms by the suite's time scale (the scale is measured once for a run; a burst of slow
+   file calls inside one test is not what it measures).
+2. **The turn count is a diagnostic, not a bound (review 1).** My first version asserted at most 5 turns. The
+   reviewer read `filelock.js` and found two honest ways past 5 on Windows: a rename refused for a moment (a
+   scanner holding the file inside the folder) is one turn every 20 ms, and a refused mkdir after the steal allows
+   up to 25 turns inside its own 500 ms limit. A bound loose enough for that no longer separates the broken engine
+   (14 or 15 turns here), and the recorded answer already does.
+   *Weakest premise:* an engine broken so that it spins and still records in the end would pass, up to 15 seconds.
+   I know of no such path; the loop either takes the lock or gives up as busy.
+3. **The ceiling is 15 seconds, the hang that was measured,** not 5.
+
+## Review
+
+One round, nothing above minor on the counter; one finding leaning major, taken: the 5-turn bound could go red on
+a correct engine on Windows (call 2). Also taken: the test comment said a spin is "about a hundred" turns while I
+measured 15; the comment now says what was measured. Read by the reviewer and found fine: the counted path is
+exactly the lock's path on every platform, `filelock.js` calls `mkdir` through the module object the test wraps,
+`appendMessage` takes one lock, no wait override is set for this file, and the wrap is undone before any assertion.
+The reviewer also notes two removals outside the lock's deadline that retry with sleeps on Windows by design: slow,
+not a spin.
 
 ## Not measured
 
-- Windows, at all. The count is of calls the code makes on every platform; I have not run it there.
+- Windows, at all. I have not run it there.
+- What took 7663 ms in the one red run. The old clock assertion fired first, so that run never showed whether the
+  message was recorded. If the next red says "wedged ... N turns", it is the engine; if it says "hung", it is time.
 - Whether 15 seconds is loose enough for the slowest Windows runner. The one sighting was 7.7 seconds.

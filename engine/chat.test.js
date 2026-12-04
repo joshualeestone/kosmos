@@ -2162,12 +2162,14 @@ test('a leftover lock that cannot be REMOVED does not spin forever', () => {
   const old = Date.now() - (60 * 1000);
   fs.utimesSync(file + '.lock', new Date(old), new Date(old));
 
-  /* kosmos#5727: what "spinning" is, counted, not timed. The loop's every turn begins with a mkdir of the lock, so the
-     number of those mkdirs is the number of turns. With the steal by rename it is two (refused once, then taken); the
-     spin this test exists for is one every 20 ms until the wait runs out, about a hundred. The old check was the
-     clock alone (under 5000 ms) and went red on a Windows runner at 7663 ms, on a pull request that changes no
-     JavaScript: slow file calls and a spin read the same on a clock. The clock stays as a ceiling for a real hang
-     (15 s was measured before the fix), and the message now says how many turns it took. */
+  /* kosmos#5727: this asserted the clock first (under 5000 ms) and went red on a Windows runner at 7663 ms, on a pull
+     request that changes no JavaScript. A clock cannot tell a spin from slow file calls, and the message could not
+     either. What tells a working steal from a broken one is the answer: with the steal by rename the message is
+     recorded; with a steal that fails on a non-empty folder the loop turns until its 2-second wait runs out and
+     answers "busy", so nothing is recorded. So that is asserted first. The clock stays only as a ceiling for a real
+     hang (15 s was measured before the fix). The turns at the lock are counted for the messages alone: every turn
+     of the loop begins with a mkdir of the lock (2 here on the fixed engine, 15 with the old bug), but a Windows
+     runner may honestly take more (a refused rename or mkdir is a turn), so the count is not a bound. */
   const lockDir = file + '.lock';
   const realMkdir = fs.mkdirSync;
   let turns = 0;
@@ -2183,11 +2185,10 @@ test('a leftover lock that cannot be REMOVED does not spin forever', () => {
     });
   } finally { fs.mkdirSync = realMkdir; }
   const took = Date.now() - started;
+  const how = `${turns} turns at the lock, ${took}ms`;
 
-  assert.ok(turns >= 1, 'the counter saw no attempt on the lock, so it would count no spin either');
-  assert.ok(turns <= 5, `it took ${turns} turns at the lock (${took}ms) rather than stealing it`);
-  assert.ok(took < 15000, `it hung for ${took}ms (${turns} turns at the lock) rather than answering`);
-  assert.equal(kept.recorded, true, 'a lock with a file in it wedged the conversation for good');
+  assert.equal(kept.recorded, true, `a lock with a file in it wedged the conversation for good (${how}): ${kept.because || ''}`);
+  assert.ok(took < 15000, `it hung rather than answering (${how})`);
   assert.equal(chat.readThread('wedged', 'casey').messages.length, 1);
 });
 
