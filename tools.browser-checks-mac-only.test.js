@@ -47,6 +47,7 @@ test('#9889: parse refuses a line with no class, an unknown class, no card, or a
   assert.throws(() => mo.parse('Render A\tfont\twhy (#9889)\n'), /line 1: "Render A" is not a check name/);
   // control: a good line and comments parse
   assert.deepEqual(mo.parse('# a comment\n\nrender-a\twebkit\twhy (#9889)\n').map((e) => [e.name, e.cls, e.line]), [['render-a', 'webkit', 3]]);
+  assert.equal(mo.parse('render-a\twebkit\twhy (#9889)\r\n')[0].why, 'why (#9889)', 'a CRLF line keeps no \\r in its reason');
 });
 
 test('#9889: split keeps order, drops repeats and blanks, and sends only listed names to the Mac', () => {
