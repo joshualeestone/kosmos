@@ -106,9 +106,16 @@ them; when the session was readable again the tabs came back on the agents list.
 - What stops the tries under a held chat, all of it: the chat closing or leaving the screen (the loop is the chat's
   own task); the state clearing; the app not being in front (locked, backgrounded, behind a system sheet: nothing is
   started, it looks again every 2 s); and a limit, 20 tries (about 37 minutes) in the states plainly outside this
-  phone and 5 for a refusal. After the limit the line says "Go back to try again." instead of "Kosmos keeps trying."
+  phone and 5 for a refusal (15, 30, 60, 120, 120 s, about 6 minutes, then the chat closes). After the limit the line says "Go back to try again." instead of "Kosmos keeps trying."
   The count starts over only when the board is live again. So a phone left unlocked on a dead chat overnight stops
   asking after about 37 minutes.
+- Review 8: a refusal's give-up releases the page only while the phase is a refusal, and the person's own Try again
+  starts the count over. While one of the chat's own tries is in flight the line reads "Not updating. Trying again."
+- Accepted, review 8: each try is Try again's own call, which signs in to the computer afresh. On a computer that has
+  not allowed this phone that can raise an Allow prompt on it, as the button would; the tries stop there, because a
+  wait for Allow is not a state they run in. Not measured on a device.
+- Not covered by a test: the client's own counters (the count, the give-up, the reset on live and on Try again). The
+  step they follow is a pure function with checks (Board.heldStep).
 - A computer that says why it is not taking sign-ins is not tried again: its reason is shown in the chat, as its own
   screen shows it.
 - The retry's pace is one counter on the board client, so two chats alive at once do not double it.

@@ -7174,6 +7174,13 @@ do {
           "8055 review 7: the two refusals are held and tried again, with their own shorter limit")
     check([0, 1, 2, 3, 4, 50].map { Board.heldRetryWait(done: $0) } == [15, 30, 60, 120, 120, 120], "8055 review 5: the retry under a chat waits 15, 30, 60 then 120 s")
     check(Board.heldRetryLimit(refusal: true) == 5 && Board.heldRetryLimit(refusal: false) == 20, "8055 review 7: the tries stop, sooner for a refusal")
+    check((0..<5).allSatisfy { Board.heldStep(done: $0, refusal: true, gaveUp: false) == .tryAgain } && Board.heldStep(done: 5, refusal: true, gaveUp: false) == .giveUp
+          && Board.heldStep(done: 5, refusal: true, gaveUp: true) == .rest,
+          "8055 review 8: a refusal is tried 5 times, then gives up once (the chat closes), then rests")
+    check(Board.heldStep(done: 19, refusal: false, gaveUp: false) == .tryAgain && Board.heldStep(done: 20, refusal: false, gaveUp: false) == .rest
+          && Board.heldStep(done: 6, refusal: false, gaveUp: true) == .tryAgain,
+          "8055 review 8: another held state is tried 20 times and never gives the chat up, whatever a refusal did before")
+    check(Board.heldTryingWords == "Not updating. Trying again.", "8055 review 8: the line while a held chat's own try is in flight")
     check(all.allSatisfy { ($0.heldChatLine(twoPanes: false) == nil) == $0.passing } && all.allSatisfy { !($0.heldChatLine(twoPanes: true) ?? "").contains("Go back") }
           && all.allSatisfy { !($0.heldChatLine(twoPanes: true, trying: false) ?? "").contains("Go back") }
           && all.allSatisfy { ($0.heldChatLine(twoPanes: false) ?? "Not updating.").hasPrefix("Not updating.") }

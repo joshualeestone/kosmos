@@ -717,6 +717,13 @@ final class BoardClient: ObservableObject {
     // have slept); after a refusal the Macs are asked for afresh, so a Mac that went away or came online counts.
     // A second Try again in a row asks Kosmos+ afresh even then, so a Mac that was retired or replaced is never stuck.
     func retry() {
+        // kosmos#8055 review 8: the person's own Try again starts the tries under a chat over (a chat opened after it gets
+        // its full count, and a refusal's give-up no longer stands).
+        heldRetries = 0
+        if heldGaveUp { heldGaveUp = false }
+        tryAgain()
+    }
+    private func tryAgain() {
         if case .unreachable = phase, !retriedUnreachable {
             retriedUnreachable = true
         } else {
@@ -776,23 +783,26 @@ final class BoardClient: ObservableObject {
     /// (Board.heldRetryWait). Here, not in a chat, so two chats alive at once share one pace.
     var heldRetries = 0
     /// Review 7 (Splinter's ruling 12-03 18:59): a refusal outlasted its tries under an open chat. The page under the
-    /// chat is no longer kept (the list tabs read this beside `Phase.revoked`), which closes the chat and takes the
-    /// conversation off the screen, as a Deny does. Cleared when the board is live again.
+    /// chat is no longer kept (`releasesHeldPage`, read by the list tabs beside `Phase.revoked`), which closes the chat and
+    /// takes the conversation off the screen, as a Deny does. Cleared when the board is live again, or by Try again.
     @Published private(set) var heldGaveUp = false
-    /// An open chat's next try: what Try again does (`retry()`, so Kosmos+ is asked afresh for the computer, which is
-    /// where a phone that was removed meets its 401 and is signed out), or, for a refusal out of tries, giving up.
-    /// false: out of tries, nothing started.
-    @discardableResult func retryUnderChat() -> Bool {
-        guard heldRetries < Board.heldRetryLimit(refusal: phase.refusal) else {
-            if phase.refusal, !heldGaveUp { heldGaveUp = true }
-            return false
+    /// Review 8: only while the phase IS a refusal. In another held state a refusal's give-up releases nothing.
+    var releasesHeldPage: Bool { heldGaveUp && phase.refusal }
+    /// An open chat's next step (Board.heldStep): what Try again does (so Kosmos+ is asked afresh for the computer, which is
+    /// where a phone that was removed meets its 401 and is signed out), giving up on a refusal, or nothing.
+    func retryUnderChat() {
+        switch Board.heldStep(done: heldRetries, refusal: phase.refusal, gaveUp: heldGaveUp) {
+        case .tryAgain:
+            heldRetries += 1
+            NSLog("[Chat] an open chat tries again (%ld), it was: %@", heldRetries, phase.word)
+            tryAgain()
+        case .giveUp: heldGaveUp = true
+        case .rest: break
         }
-        heldRetries += 1
-        NSLog("[Chat] an open chat tries again (%ld), it was: %@", heldRetries, phase.word)
-        retry()
-        return true
     }
-    var heldStillTrying: Bool { heldRetries < Board.heldRetryLimit(refusal: phase.refusal) }
+    var heldStillTrying: Bool { Board.heldStep(done: heldRetries, refusal: phase.refusal, gaveUp: heldGaveUp) == .tryAgain }
+    /// Whether the chat's loop has a step left to take in this phase (a try, or a refusal's give-up).
+    var heldHasStep: Bool { phase.retriesUnderChat && Board.heldStep(done: heldRetries, refusal: phase.refusal, gaveUp: heldGaveUp) != .rest }
 
     func stop() {
         loop?.cancel()
