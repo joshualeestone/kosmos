@@ -45,10 +45,13 @@ test('#9832: the app\'s root applies the size, and the chat\'s hosted cells carr
   assert.ok(end > at, 'the hosted block ends in .margins( where this test looks');
   assert.match(list.slice(at, end), /\.environment\(\\\.dynamicTypeSize, env\.dynamicTypeSize\)/,
     'a hosted cell does not inherit the app\'s size, so it must be carried in');
-  // Review 3: carried in at configure time only, so a size change must redraw the drawn cells.
-  const upd = list.slice(list.indexOf('func updateUIView('), list.indexOf('co.apply(ids', list.indexOf('func updateUIView(')));
-  assert.match(upd, /wasSize != co\.environment\.dynamicTypeSize[^\n]*\n\s*co\.redrawAtNewWidth\(\)/,
-    'a text size change does not redraw the chat\'s drawn cells');
+  // Review 4: a size change needs no redraw of its own: updateUIView stores the new environment before apply(), and
+  // apply() reconfigures every row on screen on every update (`again`), so the drawn cells take the new size there.
+  const upd = list.slice(list.indexOf('func updateUIView('), list.indexOf('co.apply(ids', list.indexOf('func updateUIView(')) + 12);
+  assert.ok(upd.indexOf('co.environment = context.environment') >= 0 && upd.indexOf('co.environment = context.environment') < upd.indexOf('co.apply(ids'),
+    'the new environment is stored before apply, so the reconfigured rows get the new size');
+  assert.match(list, /let again = shown\.filter[^\n]*\n\s*if !again\.isEmpty \{ s\.reconfigureItems\(again\) \}/,
+    'apply() no longer reconfigures the rows on screen; a text size change would leave them at the old size');
 });
 
 test('#9832: the Settings preview is the chat\'s own bubble, with no font of its own', () => {

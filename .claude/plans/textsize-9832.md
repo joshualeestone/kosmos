@@ -32,10 +32,12 @@ as one label; the preview's bubble width from the chat's own function (ChatView.
 
 ## Review 3, fixed
 A button is on whenever some step in its direction shows a different size, and a tap jumps to the nearest such step
-(logic, 3 rows; the old one-step rule fails them). A size change now redraws the chat's drawn cells (they get the size
-when configured; before, a Control Center change mid-chat left old bubbles at the old size). Guarded in the node test.
+(logic, 3 rows; the old one-step rule fails them). (Review 3 also said a size change left drawn bubbles at the old size; review 4 showed apply() already reconfigures
+every row on screen on each update, after the new environment is stored, so no extra redraw: that is guarded instead.)
 
 ## Still to do (needs a simulator; not booted while Josh is active)
+- Review 4: rows off screen keep their measured heights until scrolled in; after a size change mid-chat, check the
+  scroll position and indicator do not jump (invalidate the layout if they do).
 - Review 3: measure on iOS 16 that sheets (the message-actions sheet and others) follow the root size, and do NOT
   re-apply AppTextSize inside a sheet (it would compound). DotsRefresh's UIKit host holds no text, so it does not matter.
 - Review 3: Voice Control and Switch Control reach the size row only as one adjustable element ("Text size"); check
