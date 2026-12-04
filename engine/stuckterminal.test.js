@@ -244,8 +244,8 @@ test('#7446: a board restart does NOT tell a still-stuck agent again', () => {
   let told = new Set();
   sweepOnce(told, rows, t0);
   assert.equal(sweepOnce(told, rows, t0 + RATE).length, 1, 'control: told once before the restart');
-  st.clearAll(); told = new Set();   // the restart
   const t1 = t0 + RATE + 600_000;
+  st.clearAll(t1); told = new Set();   // the restart
   assert.deepEqual(sweepOnce(told, rows, t1), [], 're-anchored: no tell');
   assert.deepEqual(sweepOnce(told, rows, t1 + RATE), [], 'past the threshold again after the restart: still not told');
   assert.equal(st.readTold('rs1').state, 'rate_limited', 'the told record survived clearAll');
@@ -257,7 +257,7 @@ test('#7446: after a restart, an agent that recovered and fails again IS told (a
   let told = new Set();
   sweepOnce(told, stuck, t0);
   assert.equal(sweepOnce(told, stuck, t0 + AUTH).length, 1);
-  st.clearAll(); told = new Set();
+  st.clearAll(t0 + AUTH + 1); told = new Set();
   sweepOnce(told, [{ key: 'rs2', state: 'working', shown: 'Theo' }], t0 + AUTH + 1);   // recovered
   assert.equal(st.readTold('rs2'), null, 'recovery clears the told record');
   const t1 = t0 + AUTH + 2;
@@ -270,7 +270,7 @@ test('#7446: a DIFFERENT terminal error after a restart is a new episode and is 
   let told = new Set();
   sweepOnce(told, [{ key: 'rs3', state: 'rate_limited', shown: 'Ada' }], t0);
   assert.equal(sweepOnce(told, [{ key: 'rs3', state: 'rate_limited', shown: 'Ada' }], t0 + RATE).length, 1);
-  st.clearAll(); told = new Set();
+  st.clearAll(t0 + RATE + 1); told = new Set();
   const auth = [{ key: 'rs3', state: 'auth_failed', shown: 'Ada' }];
   const t1 = t0 + RATE + 1;
   sweepOnce(told, auth, t1);
@@ -305,8 +305,8 @@ test('#7446 review 1: a told record older than TOLD_HOLD_MS does not quiet a res
   let told = new Set();
   sweepOnce(told, rows, t0);
   assert.equal(sweepOnce(told, rows, t0 + RATE).length, 1);
-  st.clearAll(); told = new Set();
-  const t1 = t0 + RATE + st.TOLD_HOLD_MS;   // down for a day
+  const t1 = t0 + RATE + st.TOLD_HOLD_MS;
+  st.clearAll(t1); told = new Set();   // down for a day
   sweepOnce(told, rows, t1);
   assert.equal(sweepOnce(told, rows, t1 + RATE).length, 1, 'a day later: told again');
 });
@@ -317,8 +317,8 @@ test('#7446 review 1: an unreadable screen (unknown) right after a boot keeps th
   let told = new Set();
   sweepOnce(told, rows, t0);
   assert.equal(sweepOnce(told, rows, t0 + RATE).length, 1);
-  st.clearAll(); told = new Set();
   const t1 = t0 + RATE + 1;
+  st.clearAll(t1); told = new Set();
   sweepOnce(told, [{ key: 'rs8', state: 'unknown', shown: 'Max' }], t1);
   assert.notEqual(st.readTold('rs8'), null, 'unknown kept the record');
   sweepOnce(told, rows, t1 + 1);
@@ -334,9 +334,23 @@ test('#7446 review 2: a push the tell refused (false) is not recorded, so a rest
   sweep(told, t0, false); sweep(told, t0 + AUTH, false);
   assert.equal(calls.length, 1, 'tried once');
   assert.equal(st.readTold('rs9'), null, 'refused: no record');
-  st.clearAll(); told = new Set();
   const t1 = t0 + AUTH + 1;
+  st.clearAll(t1); told = new Set();
   sweep(told, t1, true); sweep(told, t1 + AUTH, true);
   assert.equal(calls.length, 2, 'after the restart it is tried again');
   assert.equal(st.readTold('rs9').state, 'auth_failed', 'and recorded once it went');
+});
+
+test('#7446 review 3: inside ONE board process, an unknown stretch then a new episode IS told (the disk record bridges only a restart)', () => {
+  const t0 = 28_000_000;
+  st.clearAll(t0 - 1);   // this process booted before everything below
+  const rl = [{ key: 'rs10', state: 'rate_limited', shown: 'Uma' }];
+  const told = new Set();
+  sweepOnce(told, rl, t0);
+  assert.equal(sweepOnce(told, rl, t0 + RATE).length, 1, 'first episode told');
+  sweepOnce(told, [{ key: 'rs10', state: 'unknown', shown: 'Uma' }], t0 + RATE + 1);
+  assert.notEqual(st.readTold('rs10'), null, 'unknown kept the record');
+  const t1 = t0 + RATE + 5 * 3600_000;
+  sweepOnce(told, rl, t1);
+  assert.equal(sweepOnce(told, rl, t1 + RATE).length, 1, 'second episode in the same process: told');
 });
