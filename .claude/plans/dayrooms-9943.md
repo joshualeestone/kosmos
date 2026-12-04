@@ -25,6 +25,12 @@ Rows are matched on the names `recordWho` gives. A paneless token agent's posts 
 ## Tests
 `engine/feedbackday-rooms-9943.test.js` (10 tests): counts by room, today only, this agent only; no text or other agent's name in the output (with a control that the rows were read); a kept message counts as sent unless dropped (controls: another message's drop does not hide it; two ids count twice); other spellings of the agent count; messages-only day; unreadable log three ways, never an empty day; a room-only day is not empty (control: an empty day still points back); an asked-for earlier day; the person's posts never count; hadDay agrees with the digest on a dropped message. One mutant (counting other agents' posts) fails 3 of them.
 
+`engine/feedbackday-rooms-record-9943.test.js` (1 test): the digest with no injected reader, on a log in a sandboxed data folder, so record() itself decides which rows arrive: a malformed post and a deleted one are not counted.
+
+Who writes `message` rows: only send() (engine/messages.js, three appendLog sites), with `from` the sender. So "received" is a message some sender addressed to this agent; Kosmos's own notices are `note` rows and never count. A kept message counts on the day it was written whether or not it was typed yet; only a `held-dropped` row removes it. hadDay now follows the same rule, so a day whose only activity is dropped kept messages is no longer asked for a report: the digest would show it as empty, and asking for a report about it is the empty ask #9033 exists to avoid. Anything unreadable still fails open.
+
+`tools/windows-tests.js` now also lists feedbackday-rooms-9943.test.js, so the Windows run covers the digest's new section.
+
 ## Cost
 `kosmos feedback day` now reads the message log in its own short-lived process, with no warm cache. Measured on this Mac's real log (8 MB, 9,956 rows after filtering): 53 ms for `messages.record()`.
 
