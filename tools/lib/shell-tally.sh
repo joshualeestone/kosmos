@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# kosmos#9878: the shell part's own count, for a cut's log, beside the node tally.
+#
+# Why: step 3 runs `yarn test` (the node part, then test:shell) into a temp file and printed only node's tally
+# (`ℹ tests`, `ℹ pass`, `ℹ fail`). Before the 0.8.45 prod GO the release manager asked whether the cut's suite
+# includes the shell suite; it does, but the only way to answer was to read the source, and the temp file is gone
+# after the cut.
+#
+# What it reads: tools/shell-shard.js prints "shell-shard <i>/<n>: all <M> passed" only after every one of that
+# shard's M commands passed, and "shell-shard <i>/<n>: FAILED (...)" when one did not. A cut runs test:shell as one
+# shard or as several at once (tools/lib/shell-parallel.sh prints each shard's log into the suite's output), so the
+# pass lines are summed. The total they must reach is asked of shell-shard.js itself (`list 1 1`, the same count
+# tools/lib/cut-rerun-guard.sh holds a whole-part rerun to), so a missing shard reads as short, never as all.
+# Lines are matched whole (grep -x), so a test that quotes one inside a longer line is not counted.
+#
+# Usage, sourced (release.sh) or run:
+#   . tools/lib/shell-tally.sh; kosmos_shell_tally <suite output> <repo>
+#   bash tools/lib/shell-tally.sh <suite output> <repo>
+# Prints one line, starting "shell part: ". Exit 0 when every due command is shown passing, 1 otherwise (red, short,
+# not run, or the count could not be read). It reports; it never decides: step 3's own exit and isolation rerun do.
+kosmos_shell_tally() {
+  local log="${1:-}" repo="${2:-}" want="" passes="" seen=0 sum=0 shards="" failed="" line m d
+  if [ -z "$log" ] || [ ! -r "$log" ]; then
+    echo "shell part: cannot be read: no readable suite output was given"
+    return 1
+  fi
+  if [ -n "$repo" ] && [ -f "$repo/tools/shell-shard.js" ]; then
+    want="$(cd "$repo" && node tools/shell-shard.js list 1 1 2>/dev/null | grep -c .)" || want=""
+    case "$want" in ''|0|*[!0-9]*) want="" ;; esac
+  fi
+  failed="$(grep -E '^shell-shard [0-9]+/[0-9]+: FAILED' "$log" | head -1)" || failed=""
+  passes="$(grep -Ex 'shell-shard [0-9]+/[0-9]+: all [0-9]+ passed' "$log")" || passes=""
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    m="${line##*: all }"; m="${m% passed}"
+    d="${line#shell-shard }"; d="${d%%:*}"; d="${d#*/}"
+    seen=$((seen + 1)); sum=$((sum + m))
+    case " $shards " in *" $d "*) ;; *) shards="${shards:+$shards }$d" ;; esac
+  done <<< "$passes"
+  if [ -n "$failed" ]; then
+    echo "shell part: RED: $failed"
+    return 1
+  fi
+  if [ "$seen" -eq 0 ]; then
+    echo "shell part: no shard printed its pass line, so it did not run or did not finish${want:+ ($want test:shell commands were due)}"
+    return 1
+  fi
+  if [ -z "$want" ]; then
+    echo "shell part: $sum test:shell commands shown passing in $seen shard(s); how many were due could not be read (tools/shell-shard.js list 1 1)"
+    return 1
+  fi
+  # One run's shards share one denominator, and each prints one pass line: n of n lines, adding up to the total.
+  if [ "$shards" = "$seen" ] && [ "$sum" -eq "$want" ]; then
+    echo "shell part: all $sum of $want test:shell commands passed ($seen shard$([ "$seen" -eq 1 ] || echo s))"
+    return 0
+  fi
+  echo "shell part: $sum of $want test:shell commands shown passing ($seen pass line(s), shards of $shards): not the whole part"
+  return 1
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  kosmos_shell_tally "$@"
+fi
