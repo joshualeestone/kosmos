@@ -1436,7 +1436,12 @@ do {
         check(Board.dmSendBlocked(said: sms, files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: a pasted SMS attachment address is held")
         check(Board.dmSendBlocked(said: "here it is " + sms + " thanks", files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: held among other words too")
         check(Board.dmSendBlocked(said: "FILE:///private/var/mobile/Library/Mobile%20Documents/x.pdf", files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: the /private form and any case are held")
-        check(Board.dmSendBlocked(said: "file:///private/var/containers/Shared/AppGroup/X/File%20Provider%20Storage/a.pdf", files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: an app container's file is held")
+        check(Board.dmSendBlocked(said: "file:///private/var/mobile/Containers/Shared/AppGroup/X/File%20Provider%20Storage/a.pdf", files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: a Files app (File Provider) address is held")
+        let crash = "The file couldn't be opened: file:///private/var/mobile/Containers/Data/Application/X/Documents/a.json"
+        check(Board.dmSendBlocked(said: crash, files: 0, uploading: 0, dictating: false, finishing: false, warned: true) == nil, "kosmos#9923: Send again on the same words sends them (a quoted error, say)")
+        check(Board.roomPostBlocked(words: sms, mentionOnly: false, read: true, files: 0, uploading: 0, dictating: false, finishing: false, warned: true) == nil, "kosmos#9923: a room post goes on the second Send")
+        check(Board.dmSendBlocked(said: sms, files: 0, uploading: 0, dictating: true, finishing: false, warned: true) == Board.sendStopDictating, "kosmos#9923: being warned lifts only this hold, not dictation's")
+        check(!Board.holdsPhoneFileAddress("FILE:///VAR/MOBILE/x"), "kosmos#9923: only the scheme's case varies; iPhone folders are case-sensitive")
         check(Board.roomPostBlocked(words: sms, mentionOnly: false, read: true, files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: a room post is held the same way")
         check(Board.dmSendBlocked(said: "open file:///Users/me/notes.md please", files: 0, uploading: 0, dictating: false, finishing: false) == nil, "CONTROL kosmos#9923: a Mac path goes; the agent can open it")
         check(Board.dmSendBlocked(said: "the folder /var/mobile/ on a phone", files: 0, uploading: 0, dictating: false, finishing: false) == nil, "CONTROL kosmos#9923: words about the folder, with no address, go")
