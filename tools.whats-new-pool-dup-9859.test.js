@@ -36,7 +36,7 @@ test('kosmos#9859: a same-titled note merged after the cut, its since equal to t
       assert.deepEqual(pool.items[1].shipped, { [platform]: '0.8.42' }, platform + ': CONTROL: a title one note has is stamped');
       assert.equal(st.stamped, 1);
       assert.deepEqual(st.ambiguous, ['X']);
-      assert.match(tool.stampWords(st, '0.8.42'), /the ones with no stamp were left \(the note that shipped may now have another title\)\. Set "shipped" on the right one in release\/whats-new-pool\.json by hand; until then each files under every later build, and may be stamped a release late: "X"$/);
+      assert.match(tool.stampWords(st, '0.8.42'), /the ones with no stamp were left \(the note that shipped may now have another title\)\. Set "shipped" on the right one in release\/whats-new-pool\.json by hand; until then a pending one files under every later build and may be stamped a release late: "X"$/);
     }
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
@@ -147,7 +147,7 @@ test('kosmos#9859 review 3: on the first stamp, an old note reworded since is na
     assert.equal(pool.items[0].shipped, undefined);
     assert.deepEqual(st.olderReworded, ['Old']);
     assert.deepEqual(st.ambiguous, []);
-    assert.match(tool.stampWords(st, '0.8.42'), /reworded since, so not marked older: if each is the same note reworded, set its "shipped" to "before-stamps" by hand, or it files under every later build: "Old"$/);
+    assert.match(tool.stampWords(st, '0.8.42'), /reworded since, so not marked older: if each is the same note reworded, set its "shipped" to "before-stamps" by hand, or a pending one files under every later build: "Old"$/);
     // CONTROL: unreworded, it is marked before-stamps.
     const same = { lastProd: '0.8.42', items: [item('Old', 1, 'pending', { since: '0.8.20' })] };
     tool.stampShipped(same, 'mac', '0.8.42', r.dir, r.commit, '0.8.41');
@@ -174,6 +174,30 @@ test('kosmos#9859 review 4: on Windows, a note the Mac showed and reworded since
     const st = tool.stampShipped(pool, 'windows', '0.8.42', r.dir, r.commit, null);
     assert.equal(pool.items[0].shipped, undefined, 'the Mac\u2019s shown record was used to stamp a Windows release');
     assert.deepEqual(st.ambiguous, ['S']);
-    assert.match(tool.stampWords(st, '0.8.42', ' on Windows'), /until then each files under every later build on Windows, and may be stamped a release late: "S"$/);
+    assert.match(tool.stampWords(st, '0.8.42', ' on Windows'), /until then a pending one files under every later build on Windows and may be stamped a release late: "S"$/);
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859 review 5: a reused title shown in this release or a later one is not stamped with this release', () => {
+  const r = buildRepo([item('X', 1, 'pending', { since: '0.8.40' })]);
+  try {
+    for (const shownIn of ['0.8.42', '0.8.43']) {
+      // X renamed after the cut; a new X written in 0.8.43 took the title and was shown in shownIn.
+      const pool = { lastProd: '0.8.43', stampsFloor: { mac: '0.8.39' }, items: [
+        item('X old', 1, 'shown', { since: '0.8.40', shownIn: '0.8.42' }), item('X', 5, 'shown', { since: '0.8.43', shownIn, line: 'The new X, in one sentence.' })] };
+      const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
+      assert.equal(pool.items[1].shipped, undefined, 'shown in ' + shownIn + ': the new X was stamped as shipped in 0.8.42');
+      assert.deepEqual(st.ambiguous, ['X']);
+    }
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859 review 5: a carried note held now is named held, even when reworded or on the first stamp', () => {
+  const r = buildRepo([item('H', 1, 'pending', { since: '0.8.20' })]);
+  try {
+    const pool = { lastProd: '0.8.42', items: [item('H', 1, 'held', { since: '0.8.20', line: 'Reworded and held, in one sentence.' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, '0.8.41');
+    assert.deepEqual([st.held, st.ambiguous, st.olderReworded], [['H'], [], []]);
+    assert.equal(pool.items[0].shipped, undefined);
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
