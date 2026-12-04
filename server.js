@@ -25723,7 +25723,8 @@ const server = http.createServer(async (req, res) => {
       if (!found) { sendJson(res, 404, { error: 'there is no project by that name' }); return; }
       let view;
       // kosmos#9837: what the members reach (projectConnectionSources: disk only, each source on its own).
-      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: projectConnectionSources(found, roster) }); } catch (err) {
+      // kosmos#9843: the files its agents wrote (projectAgentFiles).
+      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: projectConnectionSources(found, roster), files: projectAgentFiles(found) }); } catch (err) {
         sendJson(res, 500, { error: 'we could not put that project together: ' + String((err && err.message) || err) });
         return;
       }
@@ -31603,6 +31604,42 @@ function joinedProjectName(ownerName) {
   return 'Shared project ' + Date.now();
 }
 
+
+/* kosmos#9843: the files a project's agents wrote, for its overview (`kosmos project show`, the project page): the
+   folder's listing (projects.listFiles: no link, no hidden or skipped folder, newest first), kept to the files the
+   who-changed-it record has an owner for (filewriters.owned), each with one line read from the file's own head
+   (engine/fileline.js). The line is read only for the rows shown, through resolveListedFile's `listed` rules, so a
+   file swapped for a link between the listing and the read is refused, not followed. null when the folder cannot be
+   read. Never throws. `deps` is for tests. */
+const AGENT_FILES_SHOWN = 12;
+const AGENT_FILES_SCAN = 500;
+function projectAgentFiles(project, deps) {
+  const d = deps || {};
+  try {
+    if (!project || !project.id || typeof project.folder !== 'string' || !project.folder) return null;
+    const listed = (d.listFiles || projects.listFiles)(project.folder, AGENT_FILES_SCAN);
+    if (!listed || !listed.ok || !Array.isArray(listed.files)) return null;
+    const names = new Map();
+    const nameOf = d.nameOf || ((s) => {
+      if (!names.has(s)) names.set(s, require('./engine/status').readIdentity(s).displayName || s);
+      return names.get(s);
+    });
+    const owned = require('./engine/filewriters').owned(project.id, listed.files, nameOf);
+    const fileline = require('./engine/fileline');
+    const rows = owned.slice(0, AGENT_FILES_SHOWN).map((r) => {
+      let line = '';
+      try {
+        if (fileline.kindOf(r.name)) {
+          const at = projects.resolveListedFile(project.folder, r.name, 'this project', { listed: true });
+          if (at && at.ok && typeof at.target === 'string') line = fileline.lineOf(at.target);
+        }
+      } catch { line = ''; }
+      return { name: r.name, by: r.by, made: r.made === true, line };
+    });
+    return { rows, more: Math.max(0, owned.length - rows.length) };
+  } catch { return null; }
+}
+
 /* #3311: send a post that landed in a federated project's room out through its
    seat. Only the words and who said them leave this Mac; a post that did not
    land (no id) is never sent, and what is sent is the text the room STORED, so
@@ -34283,7 +34320,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { projectAgentFiles /* kosmos#9843 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it

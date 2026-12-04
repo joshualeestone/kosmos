@@ -522,7 +522,28 @@ function overviewOf(p, roster, o) {
     tasks: openTasks(p.tasks, p.paused === true),
     records: recordsSummary(p.id),
     activity: activityOf(p, opts),   // kosmos#8996
+    ...(opts.files !== undefined ? { agentFiles: agentFilesOf(opts.files) } : {}),   // kosmos#9843
   };
+}
+
+/* kosmos#9843: the files this project's agents wrote, for `project show` and the project page: who was first seen
+   writing each (and whether that agent MADE it), and one line read from the file itself. The caller supplies them
+   (`opts.files`): { rows: [{ name, by, made, line }], more } with the newest first, or null when the folder could not
+   be read. Only those four fields pass, as text, each bounded; nothing else a caller put on a row leaves here. A
+   caller that supplies nothing gets no `agentFiles` at all (an older board), so a reader can tell "none" from
+   "not asked". */
+const AGENT_FILES_MAX = 20;
+function agentFilesOf(files) {
+  if (!files || typeof files !== 'object' || !Array.isArray(files.rows)) return null;
+  const rows = [];
+  for (const r of files.rows) {
+    if (rows.length >= AGENT_FILES_MAX) break;
+    if (!r || typeof r !== 'object' || typeof r.name !== 'string' || !r.name || typeof r.by !== 'string' || !r.by) continue;
+    rows.push({ name: r.name.slice(0, 300), by: r.by.slice(0, 80), made: r.made === true, line: typeof r.line === 'string' ? r.line.slice(0, 200) : '' });
+  }
+  const dropped = files.rows.length - rows.length;
+  const more = (Number.isSafeInteger(files.more) && files.more > 0 ? files.more : 0) + (dropped > 0 ? dropped : 0);
+  return { rows, more };
 }
 
 /* kosmos#8996: when anything last happened on the project, and whether it has been quiet long enough to tell the person.
@@ -906,6 +927,25 @@ function renderShow(payload) {
       ? 'Records' + (rec.label && rec.label !== 'records' ? ' (' + one(rec.label) + ')' : '') + ': ' + rec.total + (rec.stale ? ', ' + rec.stale + ' stale (evidence more than ' + rec.staleDays + ' days old)' : '')
         + '. Read them: kosmos records ' + one(p.id)
       : 'Records: none yet. A list this project keeps (accounts, leads) goes there: kosmos records set ' + one(p.id) + ' "<name>" --status "<status>"');
+  }
+  /* kosmos#9843: the files its agents wrote, so an agent asked "what should I read" answers from a list and not from
+     memory. The line is the file's own words, so it is quoted: it must never pass for Kosmos's voice. An older board
+     sends no `agentFiles`, and says nothing here. */
+  if (Object.prototype.hasOwnProperty.call(p, 'agentFiles')) {
+    const af = p.agentFiles;
+    const say = (t) => '"' + one(t).replace(/[\u201C\u201D]/g, "'") + '"';
+    if (!af || !Array.isArray(af.rows)) out.push('Files its agents wrote: Kosmos could not read the folder just now');
+    else if (!af.rows.length) out.push('Files its agents wrote: none seen yet (Kosmos sees a file when an agent writes it with its edit tool; one made by a shell command is not seen)');
+    else {
+      const more = Number.isSafeInteger(af.more) && af.more > 0 ? af.more : 0;
+      out.push('Files its agents wrote (' + (af.rows.length + more) + ', newest first; the words in quotes are each file' + "'" + 's own first heading or line):');
+      for (const r of af.rows) {
+        if (!r || typeof r.name !== 'string') continue;
+        out.push('  ' + pathText(r.name) + ', ' + (r.made === true ? 'made by ' : 'first changed by ') + one(r.by)
+          + (typeof r.line === 'string' && one(r.line) ? ': ' + say(r.line) : ''));
+      }
+      if (more) out.push('  and ' + more + ' more. Find one by name: kosmos find <words>');
+    }
   }
   const members = Array.isArray(p.members) ? p.members : [];
   out.push('Members (' + members.length + '):' + (payload.agentsUnreadable ? '  (we could not read the agents on this computer just now, so their state is unknown)' : ''));
