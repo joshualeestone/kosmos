@@ -3,7 +3,7 @@
 Baron picked the shape on #9889 (issuecomment-7416745462), from April's proposal (7416729285).
 
 ## Build
-- docs/browser-checks/mac-only.txt: the 38 checks red on ubuntu-latest and green on macos-latest (runs 47340872074 and 47307360826), each `<name><TAB><class><TAB><why, with a card>`. Classes: linux-board 16, mac-fixture 8, font 11, webkit 2, touch 1, untraced 0.
+- docs/browser-checks/mac-only.txt: the 38 checks red on ubuntu-latest and green on macos-latest (runs 47340872074 and 47307360826), each `<name><TAB><class><TAB><why, with a card>`. Classes: linux-board 17, mac-fixture 7, font 11, webkit 2, touch 1, untraced 0.
 - tools/bc-mac-only.js: parse (throws naming the line) and split; CLI `split <names>` prints `linux=` / `mac=` for $GITHUB_OUTPUT.
 - tools.browser-checks-mac-only.test.js: sorted, unique, every name runnable (bc-pr-select runnable()), an untraced line names a card other than #9889; controls for each rule; the CLI.
 - .github/workflows/browser-checks.yml: select (ubuntu, the #4119 selection plus the split), browser-checks (ubuntu, same check name), browser-checks-macos (macos-latest, skipped when mac= is empty). tools/bc-mac-only.js joins the path filter.
@@ -23,3 +23,6 @@ Focused (Splinter 11-30): the new test 5/5 and a stale-name mutant red; test-bro
 
 ## Weakest premise
 One Linux run: the flake rate is unknown until the first 20 PR runs are read (condition 3).
+
+## Fixture probe (branch fixtureos-9889, run 47374203373)
+Six mac-fixture checks are green on ubuntu once they write the platform's job file; they come off this list in whichever of the two PRs merges second. render-update-toast was re-sorted to linux-board (a Linux offer is manual, #7938) and render-start-agent-3410's cause rewritten (the sandbox has no systemd dry run).

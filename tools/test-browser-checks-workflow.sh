@@ -67,7 +67,7 @@ pass "the workflow triggers on pull_request"
 #    false pass survived a perturbation). A quoted YAML list item is the filter entry
 #    and prose is not, so this asserts the entry, not a mention of it.
 grep -qE "^[[:space:]]*paths:" "$WF" || fail "the workflow has no paths filter"
-# All eight entries, not just the rendered surface: provision-pw.sh pins the runtime
+# These eight entries (bc-surface-map.sh and its lib are listed too but not pinned here), not just the rendered surface: provision-pw.sh pins the runtime
 # (a change there can alter what the checks see), test-support/ builds the board the
 # checks assert against, and the self-path re-runs the job when the workflow itself
 # changes (also how THIS PR triggers it). Pinning every entry means a dropped path
@@ -76,7 +76,7 @@ for p in 'web/index\.html' 'docs/browser-checks/' 'tools/browser-checks\.sh' 'to
   grep -qE "^[[:space:]]*-[[:space:]]*'${p}" "$WF" \
     || fail "the paths filter has no list entry for '${p}'; a change there would not trigger the gate (the #2445 defect)"
 done
-pass "the paths filter LISTS every trigger surface (rendered page, checks, driver, runtime pin, test-support deps, self)"
+pass "the paths filter LISTS the pinned trigger surfaces (rendered page, checks, driver, runtime pin, test-support deps, self, selectors)"
 
 # 5. kosmos#9889: the page checks run on ubuntu-latest, and the Mac-only ones (docs/browser-checks/mac-only.txt)
 #    on macos-latest; the per-job invariants below pin which job is which.

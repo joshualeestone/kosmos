@@ -26,7 +26,7 @@
 # There are TWO independent narrowings, and conflating them is the trap:
 #   - The PATHS filter below scopes WHICH PRs pay the cost (only a rendered-surface
 #     change fires this job). It does NOT change what a green covers.
-#   - KOSMOS_BC_CI_ALLOWLIST (set on the run step) scopes WHAT RUNS, and therefore
+#   - KOSMOS_BC_CI_ALLOWLIST (set on the select job's split step; each check job gets its share) scopes WHAT RUNS, and therefore
 #     WHAT A GREEN COVERS: the timing-insensitive, headless-ROBUST DOM-state subset
 #     (the #2085 gate class -- element present / hidden / clickable / labeled). The
 #     first real full-suite run on the runner (2026-09-07) FALSE-RED on the timing/
@@ -36,9 +36,12 @@
 #     own note for the measured allowlist.
 # So a green here is the DOM-STATE gate, NOT full 3b coverage -- see caveat 2 (which
 # checks are and are not headless-viable) and caveat 3 (the trigger leak).
-# #4119: the checks step ALSO runs the checks this PR's page diff selects
+# #4119: the select job ALSO adds the checks this PR's page diff selects
 # (tools/bc-pr-select.js), and those can be timing or paint checks. So a green covers the
 # DOM-state gate plus the selected checks, still not full 3b coverage.
+# #9889: and since the checks run on ubuntu-latest, a green covers the LINUX board for every check not on
+# docs/browser-checks/mac-only.txt; only the listed ones assert the Mac board in the PR. A page change that breaks
+# only the Mac board, in a check green on both, is caught by the nightly full run on macOS or at the cut, not here.
 #
 # ADVISORY, like test.yml: kosmos has no required branch protection (a deliberate
 # beta "merge fast" call, #835), so this cannot block a merge. It is the second
@@ -355,7 +358,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq tmux
           "${KOSMOS_PW_RUNTIME_DIR:-$HOME/work/pw-runtime}/node_modules/.bin/playwright" install-deps chromium webkit
-      # The page gate itself, exactly as the cut runs it at 3b: strict version so a
+      # The page gate itself, the same driver the cut runs at 3b (here on Linux, with this job's list): strict version so a
       # drifted runtime is a hard stop, not a silent lie. Its exit code gates this
       # job -- non-zero fails the PR check, which is the whole point. 126/127 means
       # bash/node/a program is missing (the runner is broken, not the page), and it

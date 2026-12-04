@@ -48,7 +48,7 @@ render-room-msgbox-2806	font	at 16px the repeat field measures past its column o
 render-settings-agy-3874	font	at 320px the Gemini row's mark and name do not fit one line (inferred from its sizes, #9889)
 render-settings-nav	linux-board	the auto-update row is data-linux-hide-unless-cloud (#7935)
 render-stale-auth-1930	mac-fixture	writes its agent's job as a launchd plist, so the agent reads as never recorded and the stale sign-in is not set aside (#9889)
-render-start-agent-3410	mac-fixture	writes its agent's job as a launchd plist, so the board says it did not start the agent (#9889)
+render-start-agent-3410	mac-fixture	the real offline start runs systemctl on Linux ("systemd did not start its service"); the sandbox makes only launchctl a dry run (#9889)
 render-switch-claude-5091	mac-fixture	writes its agent's job as a launchd plist, so the provider picker never fills (#9889)
 render-switch-states	linux-board	the auto-update row is data-linux-hide-unless-cloud (#7935)
 render-task-taps-5200	linux-board	#tk-chats-reveal is data-linux-hide (Finder reveal), #9889
@@ -57,4 +57,4 @@ render-teamcreate-4557	font	the name box keeps 131px beside Another against the 
 render-titletrunc-9608	font	a medium name measures wider than the row allows at 730px (inferred from its sizes, #9889)
 render-token-usage-2617	font	the usage row's text measures wider than the Mac's (inferred from its sizes, #9889)
 render-update-abort-2055	linux-board	the update-abort note has its own Linux words (onLinux(), the #4918 remedy)
-render-update-toast	mac-fixture	its fake release host serves only /dist/latest.json; a Linux board asks for latest-linux.json, gets no offer, and the chip never shows (#7281)
+render-update-toast	linux-board	drives the chip's Update button; a Linux board's offer is manual, a chip with no button (#7938), and its fake host serves only the Mac pointer (#7281)

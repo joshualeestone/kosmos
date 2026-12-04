@@ -115,7 +115,8 @@ diff selects would split (the job also adds the fixed allowlist in browser-check
     node tools/bc-mac-only.js split "$(node tools/bc-pr-select.js origin/main HEAD | cut -f1)"
 
 `tools.browser-checks-mac-only.test.js` fails on a line with no class or card, or one naming a check the
-runner cannot run. A check fixed to pass on Linux comes off the list in the same pull request.
+runner cannot run. A check fixed to pass on Linux should come off the list in the same pull request: nothing
+flags a listed check that has become green on Linux, it just keeps costing a Mac.
 
 ## The composition check
 
