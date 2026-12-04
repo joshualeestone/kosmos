@@ -218,12 +218,12 @@ struct ProjectInfoView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .sheet(isPresented: $addingMember) {
+        .sheet(isPresented: $addingMember) { Group {
             AddMemberSheet(agents: Board.projectAddable(client.agents, members: project.members), anyAgents: client.agents.contains { !$0.isGuide }) { a in
                 addingMember = false
                 Task { await changeMember(session: a.session, name: a.name, add: true) }
             }
-        }
+        }.appTextSize() }
         // Review 1: on every appearance, not only the first (a rename on the computer while About was open), each box apart.
         .onAppear { refillIfUntouched(project) }
         .onChange(of: project.name) { _ in refillIfUntouched(project) }

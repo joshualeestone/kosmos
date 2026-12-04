@@ -899,7 +899,7 @@ struct MessageActionsHost: ViewModifier {
                 detent = small(t)
                 target = t
             }
-            .sheet(item: $target, onDismiss: { let run = afterClose; afterClose = nil; run?() }) { t in
+            .sheet(item: $target, onDismiss: { let run = afterClose; afterClose = nil; run?() }) { t in Group {
                 MessageActionsSheet(target: t, detent: $detent, small: small(t), after: { afterClose = $0 })
                     // Review 1: both heights always offered, the current one chosen, so More resizes on iOS 16 too.
                     .presentationDetents([small(t), .large], selection: $detent)
@@ -909,7 +909,7 @@ struct MessageActionsHost: ViewModifier {
                     #endif
                     .background(Palette.ground.ignoresSafeArea())
                     .modifier(SheetGround(small: small(t)))
-            }
+            }.appTextSize() }
     }
 }
 

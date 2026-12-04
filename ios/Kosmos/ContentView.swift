@@ -500,12 +500,12 @@ struct ContentView: View {
         // kosmos#6255: "Help Kosmos grow", asked once per connection. Held back while locked or under another sheet, and it
         // comes up when those end. Only the person's own press answers it (the view's buttons), never the sheet going away.
         .task(id: board.macURL) { await board.checkInviteStep() }
-        .sheet(item: Binding(get: { isUnlocked && !newAgentOpen && !newProjectOpen ? board.inviteStep : nil }, set: { _ in })) { step in
+        .sheet(item: Binding(get: { isUnlocked && !newAgentOpen && !newProjectOpen ? board.inviteStep : nil }, set: { _ in })) { step in Group {
             InviteStepView(step: step, shared: { Task { await board.inviteStepAnswered() } }, notNow: {
                 board.inviteStep = nil
                 Task { await board.inviteStepAnswered() }
             })
-        }
+        }.appTextSize() }
         // A sheet shown from a tab goes with it; a tab change must not leave it set to come back by itself.
         .onChange(of: tab) { _ in newProjectOpen = false }
         // kosmos#7488: another computer: the sheet's roles, managers and projects were the last one's.
@@ -579,14 +579,14 @@ struct ContentView: View {
             #endif
         })
         // Review 4: the setter ends only a fresh sign-in still showing, never one finish() has already closed.
-        .fullScreenCover(isPresented: Binding(get: { fresh.model != nil && fresh.place == .root }, set: { if !$0, fresh.model != nil { fresh.end() } })) {
+        .fullScreenCover(isPresented: Binding(get: { fresh.model != nil && fresh.place == .root }, set: { if !$0, fresh.model != nil { fresh.end() } })) { Group {
             if let m = fresh.model {
                 SignInView(model: m, notNow: { fresh.end() }).tint(Palette.primary)
             }
-        }
+        }.appTextSize() }
         // kosmos#7488: New Agent is shown from here, above the tabs, so a tab change (a notification's room, say) never
         // takes it away in the middle of making a team.
-        .sheet(isPresented: $newAgentOpen) {
+        .sheet(isPresented: $newAgentOpen) { Group {
             NewAgentView(client: board, opened: { session, shown in
                 // Say hello: the new agent's chat, natively, as a notification's agent opens (kosmos#7418).
                 // On Agents, as a notification's agent opens, since the tab under the sheet may have changed meanwhile.
@@ -601,7 +601,7 @@ struct ContentView: View {
                 sendTells(board.agents)
             }, teamBusy: $newTeamBusy)
             .environmentObject(fresh)
-        }
+        }.appTextSize() }
         .onChange(of: board.agents) { rows in sendTells(rows) }
         // kosmos#8055: the other things that can draw the tabs again, in the device log beside the chat's own close lines.
         .onChange(of: nativeSignIn) { on in
@@ -955,14 +955,14 @@ struct ContentView: View {
             // Design shots only: KOSMOS_SAMPLE_NEWPROJECT=1 opens the New project form, since a simulator run cannot tap +.
             .onAppear { if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NEWPROJECT"] == "1" { newProjectOpen = true } }
             #endif
-            .sheet(isPresented: $newProjectOpen) {
+            .sheet(isPresented: $newProjectOpen) { Group {
                 NewProjectView(client: board) { id in
                     // The new project's room, on the computer the list shows.
                     // Review 2: the computer the request went to (macURL), not the switcher's, which can differ.
                     if let host = board.macURL?.host { roomRequest = PushBridge.RoomTarget(host: host, project: id) }
                 }
                 .environmentObject(fresh)
-            }
+            }.appTextSize() }
         } else if which == .tasks {
             // kosmos#7031: native Tasks. A task's page is native too (kosmos#7074, TaskPageView), with no way out to the board
             // (kosmos#8958).

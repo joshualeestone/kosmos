@@ -2682,7 +2682,7 @@ struct ChatView: View {
             Task { await addPhotos(picks) }
         }
         // kosmos#7596: a photo taken with the camera goes up as a picked one does, named the same way.
-        .background(Color.clear.fullScreenCover(isPresented: $showCamera) {
+        .background(Color.clear.fullScreenCover(isPresented: $showCamera) { Group {
             CameraCapture { image in
                 showCamera = false
                 guard let image else { return }
@@ -2690,7 +2690,7 @@ struct ChatView: View {
                 Task { await addTaken(image, epoch: epoch) }
             }
             .ignoresSafeArea()
-        })
+        }.appTextSize() })
         .background(Color.clear.fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls): Task { await addFiles(urls) }
@@ -2721,14 +2721,14 @@ struct ChatView: View {
         .padding(.bottom, 2)
         // kosmos#7944: a waiting picture, tapped. Presented from the + (always there), not from the chips, which go
         // when the last file does (review 3): the sheet and its closing rule must outlive the row.
-        .sheet(item: $previewing) { open in
+        .sheet(item: $previewing) { open in Group {
             // The picture as it was when tapped (review 5): Remove takes the file off at once, and the sheet keeps
             // showing it while it slides away rather than going blank.
             AttachedPreview(name: open.name, preview: open.picture.large, remove: {
                 client.unattach(open.id, for: agent.session)
                 RoomView.say("Removed \(open.name)")
             })
-        }
+        }.appTextSize() }
         // It closes if its file leaves the composer while it is open (sent, or another account or computer).
         .onChange(of: previewing.map { client.attachedPreviews[$0.id] != nil } ?? true) { still in
             if !still { previewing = nil }
