@@ -6380,6 +6380,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         stepRelaunch(mine: mine, theirs: theirs, since: ProcessInfo.processInfo.systemUptime, freshSince: nil, toldGaveUp: told, askedBefore: told)
     }
 
+    /// kosmos#9901: why the restart onto a new version is waiting, in words a person's Mac keeps (the unified log), so an
+    /// app left on an old version can be explained afterwards. nil unless both versions have the board's a.b.c shape:
+    /// only fixed words and those two versions reach the log (#5481).
+    static func relaunchLogLine(mine: String, theirs: String, step: RelaunchStep, page: PageSays?, dialogOpen: Bool,
+                                macBusy: Bool) -> String? {
+        let shape = #"\A[0-9]+\.[0-9]+\.[0-9]+\z"#
+        guard mine.range(of: shape, options: .regularExpression) != nil,
+              theirs.range(of: shape, options: .regularExpression) != nil else { return nil }
+        let why: String
+        if dialogOpen { why = "waiting: a dialog of this app's own is open" }
+        else if macBusy { why = "waiting: another app is in front and the Mac is in use" }
+        else {
+            switch page {
+            case .none: why = "waiting: no app on disk carries the new version yet"
+            case .some(.safe): why = "the page says nothing would be lost"
+            case .some(.wouldLose): why = "the page says something would be lost"
+            case .some(.cannotTell): why = "the page cannot tell"
+            case .some(.noReply): why = "the page did not answer"
+            case .some(.hold): why = "the page says hold (What's New pending or open, or the person just used the window)"
+            }
+        }
+        let next: String
+        switch step {
+        case .wait: next = "wait"
+        case .relaunchNow: next = "restart now"
+        case .askPerson: next = "ask the person"
+        case .giveUp: next = "give up and tell the person"
+        }
+        return "#9901: app \(mine), board \(theirs): \(why); next: \(next)"
+    }
+    /// The last line written, so a loop that asks every few seconds writes only when its answer changes.
+    private var lastRelaunchLog: String?
+    private func noteRelaunch(_ line: String?) {
+        guard let line, line != lastRelaunchLog else { return }
+        lastRelaunchLog = line
+        logToSystem(line)
+    }
+
     private var loggedRelaunchPageError = false
     private static let relaunchGaveUpKey = "kosmos.relaunchGaveUpAt"
     /// #4347: the "mine|theirs" pair for which the wait for a new app timed out and the person was told once.
@@ -6406,6 +6444,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         /* A dialog, sheet or file picker of the app's own is open: do nothing now and look again later,
            without deciding anything, so no second dialog lands on top of it and no restart closes it. */
         if ownDialogOpen {
+            noteRelaunch(Self.relaunchLogLine(mine: mine, theirs: theirs, step: .wait, page: nil, dialogOpen: true, macBusy: false))
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
                 self?.stepRelaunch(mine: mine, theirs: theirs, since: since, freshSince: freshSince,
                                    toldGaveUp: toldGaveUp, askedBefore: askedBefore)
@@ -6424,10 +6463,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             var step = Self.relaunchStep(freshFound: target != nil, waited: waited, freshFor: freshFor, page: page,
                                          toldGaveUp: toldGaveUp, askedBefore: askedBefore, seenFresh: freshAt != nil)
             // A dialog may have opened while the page was answering: never act under it.
-            if (step == .relaunchNow || step == .askPerson) && self.ownDialogOpen { step = .wait }
+            let underDialog = (step == .relaunchNow || step == .askPerson) && self.ownDialogOpen
+            if underDialog { step = .wait }
             /* The page only sees activity inside Kosmos. With another app in front, a restart would pull the new
                window in front of what the person is typing there, so it also waits for the whole Mac to be idle. */
-            if step == .relaunchNow && !NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchQuietSeconds { step = .wait }
+            let macBusy = step == .relaunchNow && !NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchQuietSeconds
+            if macBusy { step = .wait }
+            self.noteRelaunch(Self.relaunchLogLine(mine: mine, theirs: theirs, step: step, page: target == nil ? nil : page,
+                                                   dialogOpen: underDialog, macBusy: macBusy))
             switch step {
             case .wait:
                 let again = target != nil ? Self.relaunchPollForPage
@@ -8855,6 +8898,33 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
               "an app that lands after the notice, on a page that cannot tell: no second question for the same update")
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 0, page: .safe, toldGaveUp: true), .relaunchNow,
               "an app that lands after the notice still gets the silent restart")
+
+    /* kosmos#9901: the line a person's Mac keeps for each change in the restart loop's answer. */
+    func lineCheck(_ got: String?, _ want: String?, _ why: String) {
+        let ok = got == want
+        if !ok { stepBad += 1 }
+        print((ok ? "PASS  " : "FAIL  ") + "relaunch log line: \(why) -> \(got ?? "nil")")
+        ran += 1
+    }
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .hold, dialogOpen: false, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: the page says hold (What's New pending or open, or the person just used the window); next: wait",
+              "a page that holds names the hold and the wait")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: nil, dialogOpen: true, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: waiting: a dialog of this app's own is open; next: wait",
+              "a dialog of the app's own comes before anything the page says")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .safe, dialogOpen: false, macBusy: true),
+              "#9901: app 0.8.44, board 0.8.45: waiting: another app is in front and the Mac is in use; next: wait",
+              "a safe page held back by a Mac in use says so, not 'safe'")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .safe, dialogOpen: false, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: the page says nothing would be lost; next: restart now",
+              "the restart itself is recorded")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: nil, dialogOpen: false, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: waiting: no app on disk carries the new version yet; next: wait",
+              "no new app on disk yet")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "http://127.0.0.1/?t=x", step: .wait, page: .hold, dialogOpen: false, macBusy: false),
+              nil, "a version of any other shape writes nothing (only fixed words and a.b.c reach the unified log)")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44\n", theirs: "0.8.45", step: .wait, page: .hold, dialogOpen: false, macBusy: false),
+              nil, "a version with a trailing line break writes nothing")
 
     /* #4347: a newer app than the board version we started waiting for is accepted: the board can
        move on again during the wait, and an exact match would then wait out the limit and wrongly
