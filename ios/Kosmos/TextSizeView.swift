@@ -67,15 +67,17 @@ struct TextSizeSection: View {
             .frame(height: 52)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             // Review 1: one adjustable control for VoiceOver (swipe up or down), which reads the new value each time.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Text size")
-            .accessibilityValue(valueText)
-            .accessibilityAdjustableAction { dir in
-                switch dir {
-                case .increment: if let s = TextSize.largerStep(phone: phone.place, step: step) { stored = s }
-                case .decrement: if let s = TextSize.smallerStep(phone: phone.place, step: step) { stored = s }
-                @unknown default: break
+            // Review 7: given to accessibility as the system's own Stepper, so Voice Control and Switch Control get the
+            // standard stepper commands, not only VoiceOver's swipe.
+            .accessibilityRepresentation {
+                Stepper {
+                    Text("Text size")
+                } onIncrement: {
+                    if let s = TextSize.largerStep(phone: phone.place, step: step) { stored = s }
+                } onDecrement: {
+                    if let s = TextSize.smallerStep(phone: phone.place, step: step) { stored = s }
                 }
+                .accessibilityValue(valueText)
             }
             // Review 2: the inner buttons are hidden from accessibility here, so a UI test drives this one element with
             // increment() and decrement() and reads its value.
