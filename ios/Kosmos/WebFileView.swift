@@ -192,8 +192,8 @@ extension View {
         return self
             .quickLookPreview(Binding(get: { web(url.wrappedValue) ? nil : url.wrappedValue }, set: { url.wrappedValue = $0 }))
             .sheet(item: Binding(get: { web(url.wrappedValue) ? url.wrappedValue.map(WebFileSheetItem.init) : nil },
-                                 set: { if $0 == nil { url.wrappedValue = nil } })) { item in
+                                 set: { if $0 == nil { url.wrappedValue = nil } })) { item in Group {
                 WebFileView(file: item.url, close: { url.wrappedValue = nil })
-            }
+            }.appTextSize() }
     }
 }

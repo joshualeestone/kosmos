@@ -67,11 +67,11 @@ struct NewProjectView: View {
         }
         .navigationViewStyle(.stack)
         .interactiveDismissDisabled(sending)   // never closed mid-send, so an answer always has a sheet to land on
-        .fullScreenCover(isPresented: Binding(get: { fresh.model != nil && fresh.place == .newProject }, set: { if !$0, fresh.model != nil { fresh.end() } })) {
+        .fullScreenCover(isPresented: Binding(get: { fresh.model != nil && fresh.place == .newProject }, set: { if !$0, fresh.model != nil { fresh.end() } })) { Group {
             if let m = fresh.model {
                 SignInView(model: m, notNow: { fresh.end() }).tint(Palette.primary)
             }
-        }
+        }.appTextSize() }
         .onChange(of: fresh.taken) { _ in retryAfterFresh() }
         .onChange(of: client.admissions) { _ in retryAfterFresh() }
         .onChange(of: fresh.model == nil) { closed in if closed && fresh.taken == freshTakenAtStart { freshWaiting = false } }
