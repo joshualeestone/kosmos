@@ -21,4 +21,4 @@ unknown (honest, and no data lost: add() treats it as not absent).
    on EPERM/EBUSY/EACCES; setReadForTests seam.
 2. engine/commitments-winread-9450.test.js: ridden-out refusal per code, last try, still refused, other code not
    retried, not win32 read once, add() keeps a refused record.
-3. Control: tries forced to 1 fails the five win32 tests.
+3. Controls: with no retries the win32 refusal tests fail; a fresh budget for the read fails the shared-budget test; the lstat without the retry fails the two lstat tests.

@@ -168,3 +168,33 @@ test('win32: the lstat and the read share one record\'s two retries (15 ms at mo
   assert.equal(seen.reads, 2);
   assert.deepEqual(seen.pauses, [5, 10]);
 });
+
+test('win32: the real pause runs (nothing swapped in but the refusal) and the read still succeeds', (t) => {
+  c.report('realpause', ITEMS);
+  let reads = 0;
+  c.setReadForTests({
+    platform: 'win32',
+    read: (file) => { reads++; if (reads === 1) { const e = new Error('EPERM: refused'); e.code = 'EPERM'; throw e; } return fs.readFileSync(file, 'utf8'); },
+  });
+  t.after(() => c.setReadForTests());
+  const t0 = process.hrtime.bigint();
+  const got = c.read('realpause');
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  assert.equal(got.commitments.length, 2, got.because);
+  assert.equal(reads, 2);
+  assert.ok(ms >= 4, 'the 5 ms pause ran (took ' + ms.toFixed(1) + ' ms)');
+});
+
+test('win32: a retried read that lands on an oversized file (renamed in after the lstat) is refused by size', (t) => {
+  c.report('swapped', ITEMS);
+  let reads = 0;
+  c.setReadForTests({
+    platform: 'win32',
+    read: () => { reads++; if (reads === 1) { const e = new Error('EPERM: refused'); e.code = 'EPERM'; throw e; } return 'x'.repeat(c.MAX_RECORD_BYTES + 1); },
+    pause: () => {},
+  });
+  t.after(() => c.setReadForTests());
+  const got = c.read('swapped');
+  assert.equal(got.state, c.STATE.UNKNOWN);
+  assert.match(got.because, /far larger than we can read/);
+});
