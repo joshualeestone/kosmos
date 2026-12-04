@@ -298,3 +298,29 @@ test('#7446: clearAll leaves the told folder alone (it wipes anchors only)', () 
   assert.equal(st.readAnchor('rs6'), null, 'control: the anchor is gone');
   assert.equal(st.readTold('rs6').state, 'auth_failed');
 });
+
+test('#7446 review 1: a told record older than TOLD_HOLD_MS does not quiet a restart (a new episode may hide in the downtime)', () => {
+  const t0 = 25_000_000;
+  const rows = [{ key: 'rs7', state: 'rate_limited', shown: 'Lea' }];
+  let told = new Set();
+  sweepOnce(told, rows, t0);
+  assert.equal(sweepOnce(told, rows, t0 + RATE).length, 1);
+  st.clearAll(); told = new Set();
+  const t1 = t0 + RATE + st.TOLD_HOLD_MS;   // down for a day
+  sweepOnce(told, rows, t1);
+  assert.equal(sweepOnce(told, rows, t1 + RATE).length, 1, 'a day later: told again');
+});
+
+test('#7446 review 1: an unreadable screen (unknown) right after a boot keeps the told record', () => {
+  const t0 = 26_000_000;
+  const rows = [{ key: 'rs8', state: 'rate_limited', shown: 'Max' }];
+  let told = new Set();
+  sweepOnce(told, rows, t0);
+  assert.equal(sweepOnce(told, rows, t0 + RATE).length, 1);
+  st.clearAll(); told = new Set();
+  const t1 = t0 + RATE + 1;
+  sweepOnce(told, [{ key: 'rs8', state: 'unknown', shown: 'Max' }], t1);
+  assert.notEqual(st.readTold('rs8'), null, 'unknown kept the record');
+  sweepOnce(told, rows, t1 + 1);
+  assert.deepEqual(sweepOnce(told, rows, t1 + 1 + RATE), [], 'not told again');
+});
