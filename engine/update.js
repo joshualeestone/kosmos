@@ -1438,6 +1438,14 @@ function windowsStatusRecord() {
 function lastAttemptView() {
   if (!lastAttempt) seedFromDisk();
   else if (lastAttempt.fromMarker) reseedFromMarker();
+  else {
+    /* kosmos#9925 review 2: a status for a NEWER start replaces the cached record. A Kosmos Cloud nightly that stops
+       with exit 96 or 97 does not restart the board (it stops before setup.sh), so without this the board kept the
+       previous attempt for its whole life. Only strictly newer starts (ISO stamps sort): the same or an older start,
+       a removed file, and a success (code 0 seeds nothing) leave the record as it was. */
+    const fresh = readStatusRecord();
+    if (fresh && String(fresh.startedAt) > String(lastAttempt.startedAt || '')) lastAttempt = fresh;
+  }
   if (!lastAttempt && updatePlatform() === 'win32') { const w = windowsStatusRecord(); if (w) return w; }
   if (!lastAttempt) return null;
   const view = { ...lastAttempt };
