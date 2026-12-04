@@ -629,7 +629,7 @@ struct ChatView: View {
         // kosmos#8055 review 3: in a state where the computer is not the reason, say the state, not that it isn't answering.
         switch client.phase {
         case .live, .starting, .connecting, .unreachable: break
-        default: if let words = Board.chatNotUpdatingWords(state: client.phase.word, computerIsReason: false) { return words }
+        default: if let words = Board.chatNotUpdatingWords(state: client.phase.word, computerIsReason: false, twoPanes: twoPanes) { return words }
         }
         var heard: Double? = nil
         if case .unreachable = client.phase { heard = client.failingMacLastHeard }   // not phase.isUnreachable: fileprivate to TodayView

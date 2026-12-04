@@ -190,8 +190,10 @@ enum Board {
     /// kosmos#8055 review 3: the line above an open chat that has stopped reading, in a state where the computer not
     /// answering is NOT the reason (the chat now stays open through these): the state in its own words, and the way to
     /// the screen that fixes it, which is the list's page once the chat is closed. nil: the computer's own line stands.
-    static func chatNotUpdatingWords(state: String, computerIsReason: Bool) -> String? {
-        computerIsReason || state.isEmpty ? nil : "Not updating: \(state). Go back to Agents to fix it."
+    /// Review 4: "Go back", not a tab's name (a chat also opens from Today, Tasks and a project room), and not in two
+    /// panes, where the screen that fixes it is already beside the chat.
+    static func chatNotUpdatingWords(state: String, computerIsReason: Bool, twoPanes: Bool) -> String? {
+        computerIsReason || state.isEmpty ? nil : "Not updating: \(state)." + (twoPanes ? "" : " Go back to fix it.")
     }
 
     /// A cause, with the last thing that changed the tabs (the Tasks tab coming or going, the sign-in screen, the lock, the
