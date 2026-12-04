@@ -10,10 +10,10 @@ const page = require('./test-support/page');
 
 const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
-const env = new Function(page.liftAll(SCRIPT, ['pjSize', 'fileFingerprint', 'pjDocMeta']) + '\nreturn { pjSize, pjDocMeta };')();
-const day = new Date('2026-10-20T10:00:00Z').toLocaleDateString();
+const env = new Function(page.liftAll(SCRIPT, ['pjSize', 'fileDay', 'pjDocMeta']) + '\nreturn { pjSize, fileDay, pjDocMeta };')();
 const base = { size: 2048, modified: '2026-10-20T10:00:00Z' };
-const head = env.pjSize(2048) + ' \u00b7 ' + day;
+// kosmos#9847 (on main since this was written): the date comes first, in fileDay's words, and the fingerprint has left the line.
+const head = env.fileDay(base.modified) + ' \u00b7 ' + env.pjSize(2048);
 
 test('kosmos#9843: a row says "made by" for a file an agent made, and only "changed by" for one already there', () => {
   assert.equal(env.pjDocMeta({ ...base, by: 'Ada', made: true }), head + ' \u00b7 made by Ada');
