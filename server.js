@@ -6625,7 +6625,9 @@ async function remoteAllowCheck(headers, id, body, caps) {
   // No device named: only a window from another computer (the gate's session id, no sign-in of its own) that typed the
   // second step on this page may go on. Asked here too, not only in the step-up gate, so no later gate change opens it.
   if (!device && (signedIn || !stepup.sessionOf(headers))) return { refuse: REMOTE_ALLOW_WORDS.unnamed, status: 403 };
-  if (!device && !stepup.passes(headers)) return { refuse: REMOTE_STEP_UP_HERE, status: 403 };
+  // kosmos#9852: the one ask that holds for a window's session is not enough to let ANOTHER device in: that outlives the
+  // window. Here the code must be from the last ten minutes, as it always was.
+  if (!device && !stepup.passes(headers, Date.now(), stepup.FRESH_MS)) return { refuse: REMOTE_STEP_UP_HERE, status: 403 };
   if (device && device === id) return { refuse: REMOTE_ALLOW_WORDS.self, status: 403 };
   // Who is asking, before anything is said about the request.
   let row = null;
@@ -6659,7 +6661,8 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
   if (second && iat !== null && iat - nowSecs > 60) return REMOTE_STEP_UP_CLOCK;
   // A full sign-in that is only too OLD for one of the time-bounded routes: its own sentence, which says the time.
   if (recentOnly !== undefined && second && iat !== null) return said.has('fresh-signin') ? REMOTE_STEP_UP_RECENT_SIGNIN : REMOTE_STEP_UP_RECENT;
-  /* kosmos#8728: the second step typed on this board in the last ten minutes, for this session. Below the time-bounded
+  /* kosmos#8728, #9852: the second step typed on this board by this session, held for the session (engine/stepup.js
+     says how it ends). Below the time-bounded
      answer and only where no such bound applies, so it never opens one of those routes. */
   if (recentOnly === undefined && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers)) {
     if (stepup.passes(req.headers)) return null;

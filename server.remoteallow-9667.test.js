@@ -56,7 +56,9 @@ remote.pendingDevices = () => ({ devices: pending });
 remote.devicesList = async () => listed;
 remote.noteAllowedFrom = (id, from) => { notes.push(id + ' from ' + from); return { ok: true }; };
 remote.connectorCapabilities = () => new Set(['session-headers', 'session-id']);
-stepup.passes = () => raised;
+/* `raised` true: a code just typed. 'old': typed in this session more than ten minutes ago, so only a caller that asks
+   for no recent code is answered yes (kosmos#9852). */
+stepup.passes = (h, now, within) => (raised === 'old' ? within === undefined : raised);
 test.before(async () => { await start(0); base = `http://127.0.0.1:${server.address().port}`; });
 test.after(() => {
   Object.assign(remote, { deviceAllow: real.deviceAllow, devicesList: real.devicesList, pendingDevices: real.pendingDevices,
@@ -108,6 +110,14 @@ test("#9667: a window opened from another computer (no sign-in of its own) is as
   assert.equal(got.status, 200, JSON.stringify(got.body));
   assert.deepEqual(calls, ['allow ' + NEW]);
   assert.deepEqual(notes, [NEW + ' from another of your computers']);
+  /* kosmos#9852: the hold for a window's session is a day at most, and it opens the other gated routes; letting in
+     ANOTHER device asks for a code from the last ten minutes. */
+  calls.length = 0; notes.length = 0;
+  raised = 'old';
+  const later = await allow(ticket, BODY);
+  assert.equal(later.status, 403, 'a code typed earlier in the session let another device in: ' + JSON.stringify(later.body));
+  assert.equal(later.body.stepUpHere, true, 'the page is not told to ask for the code again here');
+  assert.deepEqual(calls, []);
 });
 
 test('#9667: each lock refuses on its own, and reaches neither the allow nor the note', async () => {

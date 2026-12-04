@@ -5,7 +5,19 @@
  * sign-in to vouch for and every gated route refused it with nothing the person could do there. Here the person types the
  * second step on the page that was refused: this computer asks Kosmos+, under its own key, whether the code is right
  * (remote.macRequest; nothing is minted, kosmos-relay coordinator/src/stepup.rs), and a right one is remembered for that
- * one session for TEN MINUTES from the code, not sliding.
+ * one session.
+ *
+ * kosmos#9852 (Josh 2026-12-03): one ask holds for the WINDOW'S SESSION, not ten minutes. The board never hears a session
+ * end; it does not need to. Read from kosmos-relay crates/tunnel at fe5f45d6d9 (Ice Cream Kitty): the gate's id is a hash
+ * of a cookie minted fresh for every session, so it is never used again, and a session that has ended (Log out, Remove,
+ * Sign out everywhere, an unpairing, a new pairing, its expiry) is shown the gate's own page and nothing of it is
+ * forwarded here. So an entry whose id stops arriving is simply never asked for again, and a new window is a new id that
+ * was never raised. The ceiling, HELD_MS, is the longest a window from another computer can live (24 hours from its
+ * opening, PEER_SESSION_TTL_SECS there); it bounds any other kind of session whose id is ever raised. Not sliding.
+ * One case no ceiling fixes: a sign-out done elsewhere while this computer cannot reach Kosmos+ is not heard, and the
+ * gate itself keeps letting that session in until it is.
+ *
+ * FRESH_MS, ten minutes, is still asked by a caller for which one ask a day is too little (letting in another device).
  *
  * Remembered beside two things, and both must match: the gate's own id for the session (SESSION_HEADER, which the gate
  * writes over any visitor's copy) and a random value only this browser holds (an HttpOnly cookie). In memory only: a
@@ -16,13 +28,14 @@ const crypto = require('node:crypto');
 const SESSION_HEADER = 'x-kosmos-session-id';
 const CAPABILITY = 'session-id';
 const COOKIE = '__Host-kosmos_stepup';
-const RAISED_MS = 10 * 60 * 1000;
+const HELD_MS = 24 * 60 * 60 * 1000;   // the ceiling; see above
+const FRESH_MS = 10 * 60 * 1000;
 const PENDING_SLACK_MS = 30 * 1000;   // a challenge this close to its end is not offered again
 const MAX_KEPT = 200;
 const START = '/v1/mac/step-up/start';
 const VERIFY = '/v1/mac/step-up/verify';
 
-const raised = new Map();    // session id -> { hash, until }
+const raised = new Map();    // session id -> { hash, at, until }
 const pending = new Map();   // session id -> { challenge, second, sentTo, until }
 const busy = new Set();      // session ids with a start or a verify out
 
@@ -44,18 +57,20 @@ function prune(map, now) {
   for (const [k, v] of map) if (!(v.until > now)) map.delete(k);
   while (map.size >= MAX_KEPT) map.delete(map.keys().next().value);   // the oldest
 }
-/* Whether this request's session typed a right code here in the last ten minutes. */
-function passes(headers, now = Date.now()) {
+/* Whether this request's session typed a right code here and is still held. `within` asks for a code no older than
+   that many milliseconds (FRESH_MS), for a caller that wants it recent. */
+function passes(headers, now = Date.now(), within = HELD_MS) {
   const sid = sessionOf(headers);
   const cookie = cookieOf(headers);
   const kept = sid && cookie ? raised.get(sid) : null;
   if (!kept) return false;
   // A clock set back must not stretch it: no entry may claim more than its whole life.
-  if (!(kept.until > now) || kept.until - now > RAISED_MS) { raised.delete(sid); return false; }
+  if (!(kept.until > now) || kept.until - now > HELD_MS) { raised.delete(sid); return false; }
+  if (!(now - kept.at < within)) return false;   // too old for this caller only: the entry stays
   return crypto.timingSafeEqual(kept.hash, hashOf(cookie));
 }
 function setCookie(value) {
-  return COOKIE + '=' + value + '; Path=/; Max-Age=' + (RAISED_MS / 1000) + '; HttpOnly; Secure; SameSite=Strict';
+  return COOKIE + '=' + value + '; Path=/; Max-Age=' + (HELD_MS / 1000) + '; HttpOnly; Secure; SameSite=Strict';
 }
 
 const UNREACHED = 'Kosmos+ could not be reached to check a code. Try again in a minute.';
@@ -119,10 +134,10 @@ async function verify(headers, code, { macRequest, now = Date.now } = {}) {
     pending.delete(sid);
     const value = crypto.randomBytes(32).toString('base64url');
     prune(raised, now());
-    raised.set(sid, { hash: hashOf(value), until: now() + RAISED_MS });
+    raised.set(sid, { hash: hashOf(value), at: now(), until: now() + HELD_MS });
     return { ok: true, cookie: setCookie(value) };
   } catch { return { ok: false, because: UNREACHED, over: false }; } finally { busy.delete(sid); }
 }
 function resetForTests() { raised.clear(); pending.clear(); busy.clear(); }
 
-module.exports = { SESSION_HEADER, CAPABILITY, UPDATE, COOKIE, RAISED_MS, sessionOf, passes, start, verify, resetForTests };
+module.exports = { SESSION_HEADER, CAPABILITY, UPDATE, COOKIE, HELD_MS, FRESH_MS, sessionOf, passes, start, verify, resetForTests };
