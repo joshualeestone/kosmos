@@ -434,7 +434,8 @@ function triage(reports, opts) {
     const record = {
       text: rep.text,
       dates,
-      versions: [...new Set(members.map((m) => m.on))].sort(),   // kosmos#9924: the versions it was reported on
+      // kosmos#9924: the versions it was reported on, numerically (0.8.9 before 0.8.10)
+      versions: [...new Set(members.map((m) => m.on))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })),
       count: members.length,
       score: Math.max(...members.map((m) => m.score)),
       reasons,
@@ -488,7 +489,7 @@ function renderDigest(result, meta) {
     const seen = c.count > 1 ? ' (raised ' + c.count + ' times: ' + c.dates.join(', ') + ')' : (c.dates[0] ? ' (' + c.dates[0] + ')' : '');
     out.push((i + 1) + '. ' + c.text + seen);
     out.push('   - why: ' + c.reasons.join('; '));
-    out.push('   - reported on: ' + (c.versions || []).join(', '));
+    out.push('   - reported on: ' + ((c.versions && c.versions.length) ? c.versions.join(', ') : 'version not recorded'));
   });
   out.push('');
 
@@ -497,7 +498,7 @@ function renderDigest(result, meta) {
   result.duplicatesOfOpenCards.forEach((c) => {
     out.push('- ' + c.text);
     out.push('   - resembles open card: "' + c.matchesCard.title + '" (overlap ' + c.matchesCard.score + ')');
-    out.push('   - reported on: ' + (c.versions || []).join(', '));
+    out.push('   - reported on: ' + ((c.versions && c.versions.length) ? c.versions.join(', ') : 'version not recorded'));
   });
   out.push('');
 

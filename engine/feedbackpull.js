@@ -265,8 +265,9 @@ async function defaultGet(url, tok) {
   return res.text();
 }
 
-/** Reconstruct feedback.js's exact on-disk shape from a stored record, so triage
- *  reads a pulled report byte-compatibly with a locally-authored one. Header
+/** Reconstruct feedback.js's on-disk shape from a stored record, so triage
+ *  reads a pulled report as it reads a locally-authored one (kosmos#9924: with the version and platform lines
+ *  when the record has them, as a report written since #9924 does). Header
  *  VALUES are single-lined: a newline in a stored field (generated_at is only
  *  length-capped server-side, not charset-filtered) must not shift the
  *  `---`...`---` boundary stripFrontmatter/frontmatterDate later find. The body

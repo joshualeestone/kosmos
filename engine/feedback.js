@@ -177,6 +177,23 @@ function withLock(dest, fn) {
  * Write-then-rename (the store.js pattern): an interrupted write cannot leave
  * a half-file that a later read treats as a real, truncated report.
  */
+/** kosmos#9924: this install's Kosmos version, as package.json says; 'unknown' if unreadable (createdbeacon's rule). */
+function appVersion() {
+  try { return String(require('../package.json').version || 'unknown'); } catch { return 'unknown'; }
+}
+
+/** kosmos#9924: one word for where this install runs. A Kosmos Cloud machine says cloud (it is Linux underneath). */
+function platformWord(platform = process.platform, cloud) {
+  let isCloud = cloud;
+  if (isCloud === undefined) { try { isCloud = require('./cloudmachine').isCloudMachine({ platform }); } catch { isCloud = false; } }
+  if (isCloud) return 'cloud';
+  return platform === 'darwin' ? 'mac' : platform === 'win32' ? 'windows' : platform === 'linux' ? 'linux' : 'unknown';
+}
+
+/** kosmos#9924: the header's version and platform lines, stamped when the report is WRITTEN (and on every later
+ *  write), so a report written on 0.8.46 and sent after an overnight update still says 0.8.46. */
+function versionLines() { return ['version: ' + appVersion(), 'platform: ' + platformWord()]; }
+
 function write(body, opts) {
   const o = opts || {};
   const date = o.date ? assertDate(o.date) : today();
@@ -189,6 +206,7 @@ function write(body, opts) {
     '---',
     'date: ' + date,
     'install: ' + (install || 'unknown'),
+    ...versionLines(),   // kosmos#9924
     'generated_at: ' + new Date().toISOString(),
     '---',
     '',
@@ -249,7 +267,8 @@ function render(secs) {
 /**
  * kosmos#8896: add a short note to a report already written, without rewriting it. The note goes at the end of THIS
  * writer's section of that day (the same key match write() uses), after a line saying it was added later and when, in
- * UTC so it reads the same on every install. The day's frontmatter is kept as it was; another writer's section is
+ * UTC so it reads the same on every install. The day's frontmatter is kept as it was (but generated_at, and since
+ * kosmos#9924 the version and platform, which are restamped); another writer's section is
  * untouched. A later whole `write` still replaces the section, notes included, and since kosmos#8919 says so.
  * Returns { ok: true, path, date } or { ok: false, why }: 'none' (no report of this writer's that day), 'empty' (no
  * text), 'date' (not a real day, or after today). Nothing is saved on a refusal.
@@ -278,6 +297,8 @@ function note(from, text, date, now) {
        reports by it (feedback-triage freshSince), so a stale stamp would hide the corrected report from the digest. */
     let head = fm ? (fm[0].endsWith('\n') ? fm[0] : fm[0] + '\n') : '';
     if (head) head = head.replace(/^generated_at: .*$/m, 'generated_at: ' + new Date(t).toISOString());
+    /* kosmos#9924: this write is the version that last touched the report, as write() stamps it; generated_at stays last. */
+    if (head) head = head.replace(/^(?:version|platform): .*\n/gm, '').replace(/^generated_at: /m, versionLines().join('\n') + '\ngenerated_at: ');
     const content = head + render(secs);
     require('./store').saveFlushed(dest, content);   // flushed before the rename, as write()
     return { ok: true, path: dest, date: day };
@@ -429,7 +450,7 @@ function hasReports(folder) {
 function readOwn(since, reports) {
   for (const date of list()) {
     if (since && date < since) continue;
-    reports.push({ date, body: readBody(date) });
+    reports.push({ date, ...frontmatterVersion(read(date)), body: readBody(date) });   // kosmos#9924
   }
 }
 /* #6265: a path as a pasteable command argument for the shell that will read it: PowerShell on Windows (an inner '
@@ -609,4 +630,4 @@ function mineLines(from) {
   return mine.length ? mine : [noneOfYoursWords()];
 }
 module.exports = {
-  frontmatterVersion, showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, has, list, reportsForTriage, samePath, shellArg };
+  showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, frontmatterVersion, appVersion, platformWord, has, list, reportsForTriage, samePath, shellArg };

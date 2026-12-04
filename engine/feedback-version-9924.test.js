@@ -19,12 +19,38 @@ const triage = require('./feedback-triage');
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
 
 test('platformWord: one word per platform, cloud over linux, unknown for anything else', () => {
-  assert.equal(feedbacksend.platformWord('darwin', false), 'mac');
-  assert.equal(feedbacksend.platformWord('win32', false), 'windows');
-  assert.equal(feedbacksend.platformWord('linux', false), 'linux');
-  assert.equal(feedbacksend.platformWord('linux', true), 'cloud');
-  assert.equal(feedbacksend.platformWord('freebsd', false), 'unknown');
-  assert.equal(feedbacksend.appVersion(), require('../package.json').version);
+  assert.equal(feedback.platformWord('darwin', false), 'mac');
+  assert.equal(feedback.platformWord('win32', false), 'windows');
+  assert.equal(feedback.platformWord('linux', false), 'linux');
+  assert.equal(feedback.platformWord('linux', true), 'cloud');
+  assert.equal(feedback.platformWord('freebsd', false), 'unknown');
+  assert.equal(feedback.appVersion(), require('../package.json').version);
+});
+
+test('the version is stamped when the report is written, and the send carries the stamp, not the running version', () => {
+  feedback.write('the composer lost my draft', { date: '2026-12-02' });
+  const raw = feedback.read('2026-12-02');
+  assert.deepEqual(feedback.frontmatterVersion(raw), { version: require('../package.json').version, platform: feedback.platformWord() });
+  assert.match(raw.split('\n---\n')[0], /\ngenerated_at: \S+$/, 'generated_at stays the last header line');
+  // Written on an older version, sent after an update: the send says the older one.
+  fs.writeFileSync(feedback.pathFor('2026-12-02'), raw.replace(/^version: .*$/m, 'version: 0.8.40'));
+  assert.equal(feedbacksend.payload('2026-12-02').version, '0.8.40');
+  // Written before #9924 (no lines at all): the send carries neither, never a guess.
+  fs.writeFileSync(feedback.pathFor('2026-12-02'), raw.replace(/^(?:version|platform): .*\n/gm, ''));
+  const p = feedbacksend.payload('2026-12-02');
+  assert.ok(!('version' in p) && !('platform' in p), JSON.stringify(Object.keys(p)));
+});
+
+test('a note added later restamps the version, once, before generated_at', () => {
+  feedback.write('the task list did not refresh', { date: '2026-12-03' });
+  const raw = feedback.read('2026-12-03');
+  fs.writeFileSync(feedback.pathFor('2026-12-03'), raw.replace(/^version: .*$/m, 'version: 0.8.40'));
+  const r = feedback.note(undefined, 'it did after a reload', '2026-12-03');
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const head = feedback.read('2026-12-03').split('\n---\n')[0];
+  assert.equal((head.match(/^version: /gm) || []).length, 1, head);
+  assert.equal((head.match(/^platform: /gm) || []).length, 1, head);
+  assert.match(head, new RegExp('\\nversion: ' + require('../package.json').version.replace(/\./g, '\\.') + '\\nplatform: \\w+\\ngenerated_at: \\S+$'));
 });
 
 test('the pull writes version and platform into the header, and leaves both out of a record from before', () => {
@@ -67,4 +93,10 @@ test('versionLabel never guesses', () => {
   assert.equal(triage.versionLabel({ version: '0.8.46', platform: null }), '0.8.46');
   assert.equal(triage.versionLabel({ platform: 'mac' }), 'version not recorded');
   assert.equal(triage.versionLabel(null), 'version not recorded');
+  const res = triage.triage([
+    { date: '2026-12-04', version: '0.8.10', platform: 'mac', body: '- The task list never refreshes after I add a task, I have to reload.\n' },
+    { date: '2026-12-03', version: '0.8.9', platform: 'mac', body: '- The task list never refreshes after I add a task, I have to reload.\n' },
+  ]);
+  const all = res.candidates.concat(res.duplicatesOfOpenCards);
+  assert.deepEqual(all[0].versions, ['0.8.9 mac', '0.8.10 mac'], 'numeric order');
 });
