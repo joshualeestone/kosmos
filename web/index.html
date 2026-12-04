@@ -25917,7 +25917,7 @@ function paintHeavyJobs(jobs, now = Date.now()) {
    Shown only when ALL hold: a Cloud machine; the last attempt ENDED (endedAt set; endedAt null is an install still
    finishing, #9884) without success (a non-zero code, or no code, which is an interrupted install); a newer version is
    still on offer (update or updateManual, so a board already on the newest version says nothing); and no abort note
-   (a stop at the pause has its own note, paintUpdateAbort, kosmos#9903).
+   (a stop at the pause has its own note, kosmos#9903).
    The installer's reason is not shown: the owner can do nothing different with it, and ops reads it (#9909).
    A press that failed is also an attempt on record, so after one this note shows too; it is still true. */
 function paintCloudUpdateFailed(data) {
