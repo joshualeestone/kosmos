@@ -27,7 +27,7 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = nodePath.join(__dirname, 'test-support', 
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
-const { memberPluginReach } = require('./server');
+const { memberPluginReach, projectConnectionSources } = require('./server');
 const fleet = require('./test-support/fleet');
 const { _resetCache } = require('./engine/pluginreach');
 const rc = require('./engine/roomconnections');
@@ -76,6 +76,37 @@ test('kosmos#9837: each member\'s plugin reach is read from the roster\'s cards,
   } finally { board.restore(); }
 });
 
+test('kosmos#9837 review 1: a Claude member carries the names its own Claude folder loads; another runner carries none', () => {
+  _resetCache();
+  const files = { ...FILES, '/agent-sep/.claude.json': JSON.stringify({ mcpServers: { notion: {} } }) };
+  const board = fleet.install([fleet.agent('mira'), fleet.agent('noor'), fleet.agent('odo')], { strict: false });
+  try {
+    const by = memberPluginReach(board.agents, opts({ fs: fakeFs(files) }));
+    // The person's folder for the member their plugins reach; the account's own folder for the separate one.
+    assert.deepEqual(rc.loadsOf(by.get('mira')), ['crm@acme', 'tickets']);
+    assert.deepEqual(rc.loadsOf(by.get('noor')), ['notion']);
+    assert.equal(rc.loadsOf(by.get('odo')), null, 'a Gemini member was given a Claude folder');
+    // The card's check on the real read: exactly one member is named for "notion".
+    const named = ['mira', 'noor', 'odo'].filter((n) => (rc.loadsOf(by.get(n)) || []).includes('notion'));
+    assert.deepEqual(named, ['noor']);
+    // CONTROL: with the connector gone from that folder, nobody is named for it.
+    _resetCache();
+    const none = memberPluginReach(board.agents, opts());
+    assert.deepEqual(['mira', 'noor', 'odo'].filter((n) => (rc.loadsOf(none.get(n)) || []).includes('notion')), []);
+    assert.deepEqual(rc.loadsOf(none.get('noor')), [], 'a readable folder with nothing in it is an empty list, not unknown');
+  } finally { board.restore(); }
+});
+
+test('kosmos#9837 review 1: a folder that cannot be read gives no list (not known), never an empty one', () => {
+  _resetCache();
+  const broken = { ...FILES, '/agent-sep/.claude.json': '{ not json' };
+  const board = fleet.install([fleet.agent('noor')], { strict: false });
+  try {
+    const by = memberPluginReach(board.agents, opts({ fs: fakeFs(broken) }));
+    assert.equal(rc.loadsOf(by.get('noor')), null);
+  } finally { board.restore(); }
+});
+
 test('kosmos#9837: a pane not tied to an agent by name is never judged, and a failed read is unknown, not a guess', () => {
   _resetCache();
   const board = fleet.install([fleet.agent('mira'), fleet.agent('noor')], { strict: false });
@@ -91,4 +122,32 @@ test('kosmos#9837: a pane not tied to an agent by name is never judged, and a fa
     assert.equal(memberPluginReach(null, opts()).size, 0);
     assert.equal(memberPluginReach([null, {}, 7], opts()).size, 0);
   } finally { board.restore(); }
+});
+
+test('kosmos#9837 review 1: the route\'s sources are read with the board\'s own defaults, and only for the project\'s members', () => {
+  _resetCache();
+  const connfound = require('./engine/connfound');
+  const board = fleet.install([fleet.agent('mira'), fleet.agent('noor'), fleet.agent('zed')], { strict: false });
+  try {
+    const rec = connfound.record({ service: 'Trello', action: 'read a board', outcome: 'works', by: 'noor', how: 'agent' });
+    assert.equal(rec.ok, true, JSON.stringify(rec));
+    const project = { id: 'shop', agents: board.agents.filter((c) => c.sessionName !== 'zed').map((c) => ({ ...c })) };
+    // No opts: the real account and runner reads (this sandbox holds no job, so each member is "not known").
+    const src = projectConnectionSources(project, board.agents);
+    assert.ok(Array.isArray(src.held) && src.held.some((r) => r.name === 'GitHub'), 'the held list is the board\'s own');
+    assert.equal(src.held.every((r) => r.held === true || r.held === false || r.held === null), true);
+    assert.equal(src.held.some((r) => 'who' in r || 'login' in r), false, 'the held list carries who is signed in');
+    assert.deepEqual(rc.foundBy('noor', src.found), ['Trello (outside Kosmos)']);
+    assert.deepEqual(rc.pluginsWord(src.reachOf('noor')), { plugins: 'unknown' });
+    assert.equal(src.reachOf('zed'), null, 'an agent that is not a member was read');
+    // With the reads handed in, a member's answer comes through the same function the route calls.
+    const withReads = projectConnectionSources(project, board.agents, opts());
+    assert.deepEqual(rc.pluginsWord(withReads.reachOf('noor')), { plugins: 'no', why: 'account' });
+  } finally { board.restore(); }
+});
+
+test('kosmos#9837 review 1: GET /api/project/:id/overview hands those sources to the overview', () => {
+  const src = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /overviewOf\(found, roster, \{ connections: projectConnectionSources\(found, roster\) \}\)/);
+  assert.equal((src.match(/projectview'\)\.overviewOf\(found, roster/g) || []).length, 1, 'a second overviewOf(found, roster ...) call could be the one the route uses');
 });

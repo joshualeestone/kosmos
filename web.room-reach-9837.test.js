@@ -1,8 +1,8 @@
 'use strict';
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
-/* kosmos#9837: the project page's "What this room can reach". The page's builder is lifted and run on the payload the
-   board really sends (engine/projectview.js overviewOf, through the same mapping the page's loader does), so the page
-   and `kosmos project show` are tested on one shape. Names only; "connected", never "working", of a stored key. */
+/* kosmos#9837: the project page's "What this room can reach". The page's builder is lifted and run on rows in the shape
+   the page's loader makes from the board's answer; one test below pins that the reach words the board can send are the
+   ones the page knows. Names only; "connected", never "working", of a stored key. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,9 +20,9 @@ vm.runInNewContext(WORDS[0] + '\n' + lift(SCRIPT, 'pjReachHtml') + '\nthis.pjRea
 const html = (r, current, open) => ctx.pjReachHtml(r, current, open);
 const text = (h) => h.replace(/<\/?b>/g, '').replace(/<span>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
-const ONE = { project: 'shop', computer: ['GitHub', 'Notion'], members: [
-  { name: 'Mira', plugins: 'yes', found: ['Figma'] },
-  { name: 'Noor', plugins: 'no', why: 'account', found: [] },
+const ONE = { project: 'shop', computer: ['GitHub', 'Notion'], unsure: ['Vercel'], members: [
+  { name: 'Mira', plugins: 'yes', loads: [], found: ['Figma'] },
+  { name: 'Noor', plugins: 'no', why: 'account', loads: ['crm@acme', 'tickets'], found: [] },
   { name: 'Odo', plugins: 'no', why: 'codex', found: [] },
   { name: 'Pia', plugins: 'na', found: [] },
   { name: 'Quin', plugins: 'same', found: [] },
@@ -31,20 +31,26 @@ const ONE = { project: 'shop', computer: ['GitHub', 'Notion'], members: [
 
 test('kosmos#9837: the page names what is connected on this computer and what each member reaches', () => {
   const t = text(html(ONE, 'shop', true));
-  assert.match(t, /^What this room can reach Connected on this computer, for every member: GitHub, Notion\. Connected means a sign-in or key is stored\. Kosmos has not checked that it still works\./);
-  assert.match(t, /Mira: the plugins and connectors in your own Claude or Codex app reach it\. It has found working: Figma\./);
-  assert.match(t, /Noor: the plugins and connectors in your own Claude or Codex app do not reach it \(it runs on its own Claude account\)\./);
+  assert.match(t, /^What this room can reach Connected on this computer, for every member: GitHub, Notion\. Kosmos cannot tell without asking the service: Vercel\. Connected means a sign-in or key is stored\. Kosmos has not checked that it still works\./);
+  assert.match(t, /Mira: the plugins and connectors in your own Claude or Codex app reach it\. Its Claude folder loads no plugin or MCP server\. It has found working: Figma\./);
+  assert.match(t, /Noor: the plugins and connectors in your own Claude or Codex app do not reach it \(it runs on a separate account\)\. Its Claude folder loads: crm@acme, tickets\./);
+  assert.equal(/Claude account/.test(t.replace(/claude\.ai account/g, '')), false, 'review 1: no member is called a Claude account');
+  assert.equal((t.match(/tickets/g) || []).length, 1, 'the card\'s check: one member is named for the connector only it loads');
   assert.match(t, /Odo: .* do not reach it \(Codex keeps them out\)\./);
   assert.match(t, /Pia: it runs on another AI, which does not load your Claude or Codex plugins\./);
-  assert.match(t, /Quin: it runs on its own Claude account, and nothing your own app has is missing for it\./);
+  assert.match(t, /Quin: nothing your own Claude or Codex app has is missing for it\./);
   assert.match(t, /Rui: Kosmos could not tell whether your own app plugins reach it\./);
-  assert.match(t, /When a request needs a tool nobody here reaches, add it under Settings, Connections\.$/);
+  assert.match(t, /Not listed: a connector you added only in your claude\.ai account, which Kosmos cannot read\. When a request needs a tool nobody here has, add it under Settings, Connections\.$/);
 });
 
 test('kosmos#9837 control: a room where nothing is connected says so, and an unread list says that instead', () => {
   const none = text(html({ project: 'shop', computer: [], members: [{ name: 'Mira', plugins: 'unknown', found: [] }] }, 'shop', true));
   assert.match(none, /Nothing is connected on this computer yet\./);
   assert.equal(/for every member:/.test(none), false);
+  // Review 1: a service only a live check could answer for is never "nothing connected".
+  const unsure = text(html({ project: 'shop', computer: [], unsure: ['GitHub', 'Vercel'], members: [] }, 'shop', true));
+  assert.match(unsure, /Kosmos knows of no stored connection on this computer\. Kosmos cannot tell without asking the service: GitHub, Vercel\./);
+  assert.equal(/Nothing is connected/.test(unsure), false);
   const unread = text(html({ project: 'shop', computer: null, members: [] }, 'shop', true));
   assert.match(unread, /Kosmos could not read the connections on this computer just now\./);
   assert.equal(/Nothing is connected/.test(unread), false, 'an unread list was shown as an empty one');
@@ -62,6 +68,9 @@ test('kosmos#9837: the section is closed until opened, and stays as the person l
 });
 
 test('kosmos#9837: a name is text, never markup, and a word the page does not know reads as not known', () => {
+  for (const word of ['__proto__', 'constructor', 'toString']) {
+    assert.match(text(html({ project: 'shop', computer: [], members: [{ name: 'X', plugins: word, found: [] }] }, 'shop', true)), /X: Kosmos could not tell whether your own app plugins reach it\./, word);
+  }
   const h = html({ project: 'shop', computer: ['<img src=x onerror=1>'], members: [{ name: '<b>x</b>', plugins: 'brand-new', found: ['<i>y</i>', 7, ''] }] }, 'shop', true);
   assert.equal(/<img|<i>|<b>x/.test(h), false, 'a name reached the page as markup');
   assert.match(text(h), /Kosmos could not tell whether your own app plugins reach it\. It has found working: &lt;i&gt;y&lt;\/i&gt;\./);
@@ -82,7 +91,7 @@ test('kosmos#9837: the page says "connected" of a stored key and never that it w
 });
 
 test('kosmos#9837: the section is in the page, under the members, and painted with the project', () => {
-  assert.match(PAGE, /<div id="pj-one-agents" class="pj-members"><\/div>\s*<!--[^>]*kosmos#9837[\s\S]*?-->\s*<div id="pj-reach" class="fedout pjreach"><\/div>/);
+  assert.match(PAGE, /<div id="pj-one-agents" class="pj-members"><\/div>\s*<!--[^>]*kosmos#9837[\s\S]*?-->\s*<div id="pj-reach" class="pjreach"><\/div>/);
   assert.match(lift(SCRIPT, 'paintOneProject'), /typeof pjReachPaint === 'function'\) \{ pjReachPaint\(\); pjReachDue\(\); \}/);
   assert.match(lift(SCRIPT, 'pjReachLoad'), /fetch\('\/api\/project\/' \+ encodeURIComponent\(project\) \+ '\/overview'/);
 });

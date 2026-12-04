@@ -20,15 +20,52 @@ reach that agent (`engine/pluginreach.js`), and which services that agent has it
 1. `kosmos project show <id>` (both command lines print through `projectview.renderShow`) gains a Connections part:
    the connections stored on this computer, said once for the room, then one line per member.
 2. The project page gains "What this room can reach" under the members, closed until opened.
-3. Each member's project instructions gain three short lines: look at project show; hand the request to a member who
-   reaches the tool, by name in the room; if nobody does, say so there.
+3. Each member's project instructions gain three short lines: look at project show; hand the request to a member
+   listed with the tool, by name in the room; if it is listed for nobody, ask the room who has it, and say so there if
+   nobody does.
 
-Names of connections only. A reach answer's account folder and plugin ids, and a connection's route or signed-in
-account, never leave the board.
+Names of connections only. A reach answer's account folder and its list of what is missing, and a connection's
+route or signed-in account, never leave the board.
 
 "Connected" means a sign-in or a key is stored. Nothing here makes a live check (the search services bill the person
 for each one), so the words never say a connection works. "Found working" is used only for what a member itself
 recorded as working.
+
+## Changed after review round 1 (four majors, all taken)
+
+1. **A Codex or vendor agent was called "its own Claude account".** The reach answer "nothing is missing" is also
+   what a Codex agent gets when the person's Codex app is empty, and "separate account folder" is also a vendor
+   agent's. The words now say only what the answer says: "nothing the person's own app has is missing for it", and
+   "it runs on a separate account".
+2. **"None connected" was said of GitHub and Vercel when only their own tool showed no sign-in.** That is not
+   proof of absence (`engine/signedin.js`). They are now named apart: "Kosmos cannot tell without asking the service".
+3. **The member lines named no connector, so the card's own check was not met.** A Claude member now carries
+   `loads`: the plugin ids and MCP server names of the Claude folder it runs in, read by the same cached reader the
+   board's plugin notice uses. The card's check is tested on that read: one member's folder holds a connector, the
+   list names that member for it and nobody else; with it gone, nobody is named. The standing instruction no
+   longer says to announce "nobody reaches it" from the list alone: it says to ask the room first.
+4. **Nothing tested the route's own glue.** It is now one function (`projectConnectionSources`), tested with the
+   board's own account and runner reads, and a test pins that the route passes it to the overview.
+
+Also: a member's "found working" now needs every action that member recorded on the service to work, and a service
+outside Kosmos says so; the page asks the route when a project opens and then every five minutes, with a
+fifteen-second limit on the wait; the section has its own class (the federation one moves focus on its own answers);
+an unknown word in the answer reads as not known and cannot throw.
+
+### A call made here: plugin and MCP server names are shown to the room
+
+I first wrote that plugin ids never leave the board. The card asks for exactly the names of connections, and
+without them the list cannot answer its own question, so the names of what a member's Claude folder loads are now
+in the answer, and any agent's token can read that route. They are names only (a plugin id such as `crm@acme`, an
+MCP server's name such as `tickets`): no folder, no account, no key. What still never leaves: the account folder
+and the list of what is missing.
+
+Weakest premise of this call: that an MCP server's name is never itself private. A person can name one anything.
+
+### Known limit, said in the words themselves
+
+A connector added only in the person's claude.ai account is in none of the files Kosmos reads. The list says it
+is not listed, and the instruction says to ask the room before saying nobody has a tool.
 
 ## Rejected
 

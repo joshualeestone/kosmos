@@ -488,8 +488,8 @@ function overviewOf(p, roster, o) {
       present: Boolean(m.present),
       family: m.tied ? familyOf(m.runner, m.sessionName) : null,
       model: (card && (card.modelName || card.model)) || null,
-      // kosmos#9837. A stranger's pane holding the name is not this member, so nothing is said of its reach.
-      ...(conn ? { connections: roomconn.memberConnections(m.sessionName, (m.present && !m.tied) ? null : (() => { try { return reachOf(m.sessionName); } catch { return null; } })(), conn.found) } : {}),
+      // kosmos#9837. The board hands no reach for a pane it cannot tie to this member (server.js memberPluginReach).
+      ...(conn ? { connections: roomconn.memberConnections(m.sessionName, (() => { try { return reachOf(m.sessionName); } catch { return null; } })(), conn.found) } : {}),
       /* Only for a member tied to its pane (round 1): a stranger's pane holding the name must not have a folder
          derived from that name reported as this member's summary. */
       /* Round 2: only a live pane that is NOT this member (a stranger holding the name) is kept off its folder. A
@@ -500,7 +500,7 @@ function overviewOf(p, roster, o) {
   return {
     id: p.id,
     name: p.name,
-    ...(conn ? { connections: { computer: roomconn.computerConnections(conn.held) } } : {}),   // kosmos#9837
+    ...(conn ? { connections: (() => { const c = roomconn.computerConnections(conn.held); return { computer: c ? c.connected : null, unsure: c ? c.unsure : [] }; })() } : {}),   // kosmos#9837
     folder: p.folder || null,
     /* #4927 review 1: whether that folder is there on this computer, so `project show` does not hand back a path the
        join line has just said is gone. */

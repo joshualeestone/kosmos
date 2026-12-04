@@ -11,12 +11,16 @@
  *     records which agent may use which, so they are listed ONCE for the room, not per member.
  *   - "Connected" means a sign-in or a key is stored. Whether the service still accepts it takes a live check, and
  *     the search services bill the person for each one, so nothing here makes one. The words never say "working".
- *   - Two things differ by member: whether the plugins and connectors the person added in their own Claude or Codex
- *     app reach that agent (engine/pluginreach.js), and which services that agent has itself found working
- *     (engine/connfound.js).
+ *   - A sign-in service whose own tool shows no sign-in is NOT known to be unconnected (the tool can keep its sign-in
+ *     somewhere else, engine/signedin.js). Those are named apart, as "cannot tell", never as absent.
+ *   - Three things differ by member: whether the plugins and connectors the person added in their own Claude or Codex
+ *     app reach that agent (engine/pluginreach.js); the plugins and MCP servers that agent's own Claude folder
+ *     loads, by name, where Kosmos can read them (`loads`); and which services that agent has itself found working
+ *     (engine/connfound.js). A connector added only in the person's claude.ai account is in none of the files
+ *     Kosmos reads, so it is not listed, and the words say so.
  *
- * NAMES ONLY. A reach answer carries an account folder and plugin ids, a live connection answer carries who is
- * signed in: none of that is read here, and none of it can leave through what this returns.
+ * NAMES ONLY. A reach answer carries an account folder, a live connection answer carries who is signed in: none of
+ * that is read here, and none of it can leave through what this returns.
  *
  * Pure: every input is handed in. Never throws.
  */
@@ -42,18 +46,23 @@ function uniq(list) {
   return out;
 }
 
-/* The connections stored on this computer: the names of the rows whose `held` is exactly true. A row that only a
-   live check could answer (held null) is not listed: it is not known to be connected. */
+/* The connections of this computer, in two lists of names: `connected` (the rows whose `held` is exactly true) and
+   `unsure` (held null: only asking the service could say, so it is neither connected nor absent). null when the
+   list could not be read. */
 function computerConnections(heldRows) {
   if (!Array.isArray(heldRows)) return null;
-  return uniq(heldRows.filter((r) => r && r.held === true).map((r) => nameOf(r.name)));
+  return {
+    connected: uniq(heldRows.filter((r) => r && r.held === true).map((r) => nameOf(r.name))),
+    unsure: uniq(heldRows.filter((r) => r && r.held === null).map((r) => nameOf(r.name))),
+  };
 }
 
 /*
  * Whether the person's own app plugins and connectors reach an agent, as one of five words:
  *   'yes'      they reach it
- *   'no'       they do not; `why` is 'account' (its own Claude account) or 'codex' (Codex keeps them out)
- *   'same'     it is on its own account, and nothing the person's app has is missing for it
+ *   'no'       they do not; `why` is 'account' (it runs on a separate account) or 'codex' (Codex keeps them out)
+ *   'same'     nothing the person's app has is missing for it (a separate account that has them all, or a Codex
+ *              agent when the person's Codex app has none: the reach does not say which, so the words do not either)
  *   'na'       another AI, which never loads them
  *   'unknown'  not known (the reach could not be read, or none was handed in)
  * Only the answer and the fixed reason are read from `reach`; its folder and its list of plugin ids are not.
@@ -71,25 +80,38 @@ function pluginsWord(reach) {
   return { plugins: 'unknown' };
 }
 
-/* The services one member has itself recorded as working (its newest finding for at least one action is 'works',
-   and it was this member that found it). `found` is engine/connfound.js list(). */
+/* The services one member has itself recorded as working: it recorded at least one action on the service, and every
+   action it recorded there works (one that it found not working since takes the service off its list). What other
+   members found does not count for it. A service outside Kosmos says so, so Kosmos's own GitHub and a GitHub plugin
+   stay two names. `found` is engine/connfound.js list(). */
 function foundBy(sessionName, found) {
   if (typeof sessionName !== 'string' || !sessionName || !Array.isArray(found)) return [];
   return uniq(found
-    .filter((s) => s && Array.isArray(s.actions) && s.actions.some((a) => a && a.outcome === 'works' && a.by === sessionName))
-    .map((s) => nameOf(s.name)));
+    .filter((s) => {
+      const mine = s && Array.isArray(s.actions) ? s.actions.filter((a) => a && a.by === sessionName) : [];
+      return mine.length > 0 && mine.every((a) => a.outcome === 'works');
+    })
+    .map((s) => { const n = nameOf(s.name); return n && s.kind !== 'kosmos' ? n + ' (outside Kosmos)' : n; }));
+}
+
+/* The names a member's own Claude folder loads (reach.loads, set by the board's memberPluginReach), or null when
+   Kosmos cannot read them (another AI, Codex, an unreadable folder). */
+function loadsOf(reach) {
+  if (!reach || typeof reach !== 'object' || !Array.isArray(reach.loads)) return null;
+  return uniq(reach.loads.map(nameOf)).sort((a, b) => a.localeCompare(b));
 }
 
 /* One member's part of the list. */
 function memberConnections(sessionName, reach, found) {
-  return { ...pluginsWord(reach), found: foundBy(sessionName, found) };
+  const loads = loadsOf(reach);
+  return { ...pluginsWord(reach), ...(loads ? { loads } : {}), found: foundBy(sessionName, found) };
 }
 
 const PLUGIN_WORDS = {
   yes: () => 'the plugins and connectors the person added in their own Claude or Codex app reach it',
   no: (m) => 'the person\'s own app plugins and connectors do NOT reach it'
-    + (m.why === 'codex' ? ' (Codex keeps them out)' : m.why === 'account' ? ' (it runs on its own Claude account)' : ''),
-  same: () => 'it runs on its own Claude account, and nothing the person\'s own app has is missing for it',
+    + (m.why === 'codex' ? ' (Codex keeps them out)' : m.why === 'account' ? ' (it runs on a separate account)' : ''),
+  same: () => 'nothing the person\'s own app has is missing for it',
   na: () => 'it runs on another AI, which does not load the person\'s Claude or Codex plugins',
   unknown: () => 'whether the person\'s own app plugins reach it is not known',
 };
@@ -104,19 +126,25 @@ function renderLines(project) {
   if (!c) return [];
   const out = [];
   const computer = Array.isArray(c.computer) ? uniq(c.computer.map(nameOf)) : null;
+  const unsure = Array.isArray(c.unsure) ? uniq(c.unsure.map(nameOf)) : [];
   out.push('Connections (names only; "connected" means a sign-in or key is stored, not that Kosmos checked it still works):');
   out.push('  On this computer, for every member: '
-    + (computer === null ? 'Kosmos could not read them just now' : computer.length ? computer.join(', ') : 'none connected'));
+    + (computer === null ? 'Kosmos could not read them just now' : computer.length ? computer.join(', ') : 'none connected')
+    + (computer !== null && unsure.length ? '; Kosmos cannot tell without asking the service: ' + unsure.join(', ') : ''));
   const members = Array.isArray(p.members) ? p.members : [];
   for (const m of members) {
     const mc = m && m.connections && typeof m.connections === 'object' ? m.connections : null;
     if (!mc) continue;
-    const word = (PLUGIN_WORDS[mc.plugins] || PLUGIN_WORDS.unknown)(mc);
+    const word = (Object.prototype.hasOwnProperty.call(PLUGIN_WORDS, mc.plugins) ? PLUGIN_WORDS[mc.plugins] : PLUGIN_WORDS.unknown)(mc);
+    const loads = Array.isArray(mc.loads) ? uniq(mc.loads.map(nameOf)) : null;
     const found = Array.isArray(mc.found) ? uniq(mc.found.map(nameOf)) : [];
-    out.push('  ' + nameOf(String(m.name || '')) + ': ' + word + (found.length ? '; it has found working: ' + found.join(', ') : ''));
+    out.push('  ' + nameOf(String(m.name || '')) + ': ' + word
+      + (loads === null ? '' : loads.length ? '; its Claude folder loads: ' + loads.join(', ') : '; its Claude folder loads no plugin or MCP server')
+      + (found.length ? '; it has found working: ' + found.join(', ') : ''));
   }
-  out.push('  A request that needs a tool nobody here reaches: say so in the room, and that it is added under Settings, Connections.');
+  out.push('  Not listed: a connector added only in the person\'s claude.ai account (Kosmos cannot read those). If the tool a');
+  out.push('  request needs is named for no member, ask in the room who has it before saying nobody does; it is added under Settings, Connections.');
   return out;
 }
 
-module.exports = { computerConnections, pluginsWord, foundBy, memberConnections, renderLines, nameOf, MAX_NAME, MAX_NAMES };
+module.exports = { computerConnections, pluginsWord, foundBy, loadsOf, memberConnections, renderLines, nameOf, MAX_NAME, MAX_NAMES };
