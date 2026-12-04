@@ -30,6 +30,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const securewrite = require('./securewrite');
 
 /* A plugin is recorded as "name@marketplace"; Grok's list holds the bare name. */
 function bareName(key) {
@@ -164,7 +165,7 @@ function mergeDisabled(text, names) {
  */
 function ensureDisabled(configPath, names) {
   let text = '';
-  let mode = 0o600;
+  let mode = null;   // a new file takes the umask default, as a person's own config file does
   try {
     const st = fs.statSync(configPath);
     if (!st.isFile()) return { written: false, because: 'the config path is not a file' };
@@ -178,10 +179,9 @@ function ensureDisabled(configPath, names) {
   if (!r.changed) return { written: true, changed: false, count: names.length };
   try {
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
-    const tmp = configPath + '.kosmos-' + process.pid + '.tmp';
-    fs.writeFileSync(tmp, r.text, { mode });
-    fs.chmodSync(tmp, mode);
-    fs.renameSync(tmp, configPath);
+    /* Through securewrite, as engine/groksettings.js writes its file: a temp name no other writer has, flushed before
+       the rename, never an in-place write (the raw-write guard, kosmos#8718), and an existing file keeps its mode. */
+    securewrite.writeSecret(configPath, r.text, mode, { atomicOnly: true, ownTempsOnly: true, umaskDefault: true });
   } catch {
     return { written: false, because: 'the config file could not be written' };
   }
