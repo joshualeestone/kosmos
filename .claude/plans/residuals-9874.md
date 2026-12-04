@@ -17,10 +17,11 @@ Stacked on commalist-9872 (kosmos#9872), itself on outsiderperson-9871 (kosmos#9
 - Small: the refusal cuts the typed name at 40 characters first, drops a high surrogate the cut left alone, then makes
   it one plain line (the previous order could show half a character as U+FFFD). Whitespace the cut kept is collapsed
   after it, so a name padded with spaces shows fewer than 40 characters.
-- Item 2: for a run in a post of several lines, a lower-case word after it counts only after a comma; a line of code
-  ('@Service @Transactional public class Foo') is silent. Quiet-side cost, pinned as accepted: 'Hi all' then a line
-  '@Marla and @Quist please sign' with no comma is silent, the same as a single @-name there under #9871 (measured on
-  all three branches: '@Marla please sign' on that line was already silent).
+- Item 2: for a run in a post of several lines, a lower-case word after it counts unless it is a code keyword
+  (public, class, func, var and the like), so '@Service @Transactional public class Foo' is silent and 'Hi all' then
+  '@Marla and @Quist please sign' is told (both pinned; a mutant without the keyword test fails the code control).
+  Rejected: requiring a one-line post (round 1 to 3 of this branch), which silenced the commonest multi-line way to
+  address two people. Weakest premise: the keyword list; an annotation line whose next word is not on it is told.
 - Item 4: the timing bound is 20x for 10x the words (linear measures under 2x, the per-word version about 41x). Why
   looser than 12: the #9872 final review projected about 10.6x for linear code on a slow runner once the small sample
   rises above the 5 ms floor (8 ms and 85 ms), which 12 would fail by a hair; 20 still sits halfway to 41x.
@@ -49,3 +50,7 @@ one-line condition fails); the per-word mutant still fails the timing test at 41
   quiet-side post moved out of the code-word controls into its own named test, beside the single-name case and a
   comma control. Header wording: a comma and a letter or a line break.
 - Round 3: NITs only; the cost and cut wording above were made complete.
+- Final read (round 4): the one-line condition silenced ordinary multi-line posts to two people, not only code; now
+  a code-keyword test instead. The shown-name test gained its control (no displayName: refused). The 20x bound has its
+  reason beside it. The survey test's title says what it pins. Not changed (NIT): the displayName read comes before
+  status's identity overrides; it only adds a name that counts as known, so it fails safe.
