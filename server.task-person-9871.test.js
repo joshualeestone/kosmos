@@ -177,6 +177,19 @@ test('kosmos#9874: a long name is cut before it is made well formed, so no half 
   assert.doesNotMatch(r.json.error, /\uFFFD/u, 'no replacement character either: ' + r.json.error);
 });
 
+test('kosmos#9874: a worker folder with no profile (a stray Kosmos still shows) is not called no agent here', async () => {
+  zedOff();
+  const dir = require('./engine/create').workerDir('bart');
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'bart' });
+    assert.equal(r.code, 400, r.text);
+    assert.match(r.json.error, /^that agent is not on this project/, r.json.error);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const c = await post('/tasks', { sentence: 'x', who: 'bart' });
+  assert.match(c.json.error, /^bart is not an agent on this computer/, 'CONTROL: with the folder gone it is: ' + c.json.error);
+});
+
 // Last: it installs a fleet of its own, and the token test above failed (no agent matched its token) when it ran before it.
 test('a name two agents answer to, or an agent\'s shown name, is no stranger: it keeps the old line', async () => {
   zedOff();

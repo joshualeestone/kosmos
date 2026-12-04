@@ -8242,8 +8242,9 @@ function rosterNameFor(name, roster) {
 /* kosmos#9871: the roster holds only running agents, so a stopped agent Kosmos still knows is looked
    up among the registered ones too. Unreadable counts as named: a refusal must never call a real agent no agent.
    kosmos#9874: from the profiles and the removed list only, not register.survey, which also reads every agent's
-   startup job (plutil, schtasks) synchronously; any agent could repeat that with a made-up name. survey's other rows,
-   a folder or job with no profile, can take no work, and a running one is on the roster, which is read first. */
+   startup job (plutil, schtasks) synchronously; any agent could repeat that with a made-up name. survey's other rows
+   are a folder or a job with no profile: a folder is checked here by one stat; a job alone (no folder, no profile) is
+   not, and a running one is on the roster, which is read first. */
 function registeredAnyNamed(name) {
   if (typeof name !== 'string' || !name.trim()) return true;
   const typed = name.trim();
@@ -8252,7 +8253,10 @@ function registeredAnyNamed(name) {
     const rem = require('./engine/remove').removedNames();
     if (!known || !known.ok || !Array.isArray(known.names) || !rem || !rem.ok || !Array.isArray(rem.names)) return true;
     const removed = new Set(rem.names);
-    return known.names.some((n) => !removed.has(n) && [n, register.shownName(n)].some((v) => typeof v === 'string' && v && sameAgentName(v, typed, true)));
+    if (known.names.some((n) => !removed.has(n) && [n, register.shownName(n)].some((v) => typeof v === 'string' && v && sameAgentName(v, typed, true)))) return true;
+    // A worker folder with no profile (one of survey's stray rows) is read without its startup job: one stat.
+    const slug = create.slugFor(typed);
+    return Boolean(slug) && !removed.has(slug) && fs.existsSync(create.workerDir(slug));
   } catch { return true; }
 }
 /* kosmos#9871: whether any agent on the roster answers to the name, even ambiguously (two agents share it), so a name
