@@ -11,9 +11,9 @@
 
 ## Change (decided)
 - The mode is asserted where it exists (`process.platform !== 'win32'`); every other arm of the test runs on Windows unchanged.
-- No list line in tools/windows-tests.js: since #9286 a file whose text speaks about Windows is selected by that text, and this change's `win32` check is such a signal. Measured with the selector's own selectFiles: this branch's text is selected, origin/main's is not.
-Rejected: skipping the whole test on Windows (it would drop the record, read-back and link arms that do run there); an ALSO line (redundant with the text signal, and the list's own note marks such lines as kept only for their notes).
-Weakest part: selection rides on the `win32` text in the file; a later edit that removed it would silently drop the file from Windows CI. A named ALSO line would survive that.
+- Selected by its own text: since #9286 a file whose text speaks about Windows is selected by that text, and this change's `win32` check is such a signal. Measured with the selector's own selectFiles: this branch's text is selected, origin/main's is not.
+Rejected: skipping the whole test on Windows (it would drop the record, read-back and link arms that do run there). An ALSO line was first rejected as redundant, then taken in review round 1 (below) so the file stays selected if its Windows text is ever removed.
+Weakest part: the junction arms are measured only on this box, which has Developer Mode on; no Windows machine without it was available.
 
 ## Tests
 On the Windows box (no-schtasks preload): the file 19/19 (on origin/main: 18 pass, 1 fail); engine/windows-tests-1777, engine.reachable, separator guard, coupling audit, fixture-discipline, no-name-refs: all green, 94/94 together.
