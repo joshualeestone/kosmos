@@ -6,8 +6,8 @@ Stacked on outsiderperson-9871 (kosmos#9871), which added the @-name sentence. P
 A single @-word keeps #9871's placement rule unchanged. An @-word in a run of two or more (a list: @-words joined only
 by a comma, spaces, or and / or / &; an @scope/pkg joins no run) is judged by its run alone (atRuns). The run is an
 address when a colon follows it, wherever it stands; or when it starts a clause (the post's opening, a line break,
-after . ! ? ; : but not after an abbreviation such as e.g., or after a greeting: hi, hey, hello, thanks, dear, ok, so,
-cc, fyi, please, good morning / afternoon / evening) and is followed, on the same line, by ? or !, a lower-case word, a
+after . ! ? ; : but not after e.g. i.e. or cf., or after a greeting: hi, hey, hello, thanks, dear, ok, so, cc, fyi,
+please, good morning / afternoon / evening; each may be followed by a short phrase and a comma, 'Hi all, ') and is followed, on the same line, by ? or !, a lower-case word, a
 comma and any word or a line break, or, in a one-line post, the end of the post.
 
 Changed behaviour for runs, stated so nobody reads it as unchanged: a run that neither starts a clause nor meets a colon
@@ -29,8 +29,16 @@ missing'). Placement cannot tell those from people; only a list of code words co
 being complete.
 
 ## Tests
-engine/messages.outsider-9871.test.js: two list controls (silent), two addressed runs (after a sentence, after a
-greeting). Mutants: the rule removed fails the list control; the raw lookup removed fails the line-break case.
+engine/messages.outsider-9871.test.js: list controls that must stay silent (code lists mid-sentence, at the end of a
+post, above code in a pasted block, ending a multi-line post, after e.g.); addressed runs (after a sentence, a
+greeting, a short comma-ended opener, before a colon anywhere, before a comma and a line break, before a lower-case or
+capitalised word); a package joining no run; a timing test at the length cap. Mutants: the run rule removed, the
+after-run test removed, and the runs read once per word each fail a test.
+
+Known quiet-side shapes, not pinned: a run that ends its line with no comma in a multi-line post ('Hi @Marla and
+@Quist' then a line break) is silent, since a lower-case next line is also how a line of annotations above code reads.
+The fallback to the cleaned text (unreachable while cleanMessage only collapses whitespace) would read line breaks as
+spaces, on the loud side.
 
 ## Review
 - Round 1 (fixed): a list that ends the post, and a line of annotations above code in a pasted block, were still told;
@@ -65,3 +73,6 @@ greeting). Mutants: the rule removed fails the list control; the raw lookup remo
   four pinned. An abbreviation's full stop (e.g., i.e.) starts no clause (list control). An @scope/pkg joins no run
   (pinned). The plan's false claim ('Please @Marla, sign it' is silent: a single @-word keeps #9871's rule, so it is
   told) is removed, and the Decision now lists every arm.
+- Round 7: a short comma-ended opener ('Hi all, ', 'Team, ') before a run now counts as a clause start (pinned); etc.
+  and vs. end sentences again (pinned); the timing floor is 5 ms so the ratio measures growth, not send's noise (the
+  per-word mutant still fails); the Tests paragraph lists what is pinned and names the unpinned quiet-side shapes.
