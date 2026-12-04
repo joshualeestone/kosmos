@@ -115,20 +115,23 @@ test('kosmos#9837 review 2: a separate account that misses nothing lists ITS OWN
   } finally { board.restore(); }
 });
 
+// A session pinned to another folder is read from tmux, which Windows does not have: there the product never asks
+// (server.js attachPluginReach, onWindows), so the pin is read as a tmux host would. As web.pluginreach-5309.test.js.
+const TMUX_HOST = process.platform === 'win32' ? 'linux' : process.platform;
 test('kosmos#9837 review 2: a default account pinned to another folder is never given the person\'s list', () => {
   _resetCache();
   const files = { ...FILES, '/pinned/settings.json': '{}', '/pinned/.claude.json': JSON.stringify({ mcpServers: { pinonly: {} } }) };
   const board = fleet.install([fleet.agent('mira')], { strict: false });
   try {
     // Something of the person's is missing in the pinned folder: its own list, from that folder.
-    const pinned = memberPluginReach(board.agents, opts({ fs: fakeFs(files), sessionDirs: (names) => new Map(names.map((n) => [n, '/pinned'])) }));
+    const pinned = memberPluginReach(board.agents, opts({ fs: fakeFs(files), platform: TMUX_HOST, sessionDirs: (names) => new Map(names.map((n) => [n, '/pinned'])) }));
     assert.deepEqual(rc.pluginsWord(pinned.get('mira')), { plugins: 'no', why: 'account' });
     assert.deepEqual(rc.loadsOf(pinned.get('mira')), ['pinonly']);
     // Nothing missing there (it holds all the person has): the reach does not say which folder, so no list at all,
     // rather than the person's own (the account row says "default", and the session is not in that folder).
     _resetCache();
     const full = { ...files, '/pinned/settings.json': JSON.stringify({ enabledPlugins: { 'crm@acme': true } }), '/pinned/.claude.json': JSON.stringify({ mcpServers: { tickets: {}, pinonly: {} } }) };
-    const same = memberPluginReach(board.agents, opts({ fs: fakeFs(full), sessionDirs: (names) => new Map(names.map((n) => [n, '/pinned'])) }));
+    const same = memberPluginReach(board.agents, opts({ fs: fakeFs(full), platform: TMUX_HOST, sessionDirs: (names) => new Map(names.map((n) => [n, '/pinned'])) }));
     assert.deepEqual(rc.pluginsWord(same.get('mira')), { plugins: 'same' });
     assert.equal(rc.loadsOf(same.get('mira')), null);
   } finally { board.restore(); }
