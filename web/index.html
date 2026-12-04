@@ -21557,6 +21557,14 @@ window.kosmosMeasureScrollbarWidth();
          engine/diagnostics.js), redacted there, and saved here; nothing is sent anywhere. -->
     <section class="dbox">
       <h3 class="dlab">Diagnostics</h3>
+      <!-- kosmos#9853 (Josh's ruling, #9833, 12-03 4:34 PM): the iPhone's switch and words (Mona Lisa's design), off unless
+           turned on, kept on this computer through updates. It changes only what the cards show; nothing recorded changes. -->
+      <div class="setrow" id="diagshow-row">
+        <div><b>Show diagnostic messages</b>
+          <p class="dhint" style="margin:2px 0 0;">Shows a short note on an agent's card when Kosmos missed some of its reports or could not check on it just now. It is for finding problems, and you can leave it off.</p></div>
+        <button class="toggle" id="diagshow-toggle" role="switch" aria-label="Show diagnostic messages" aria-checked="false"><i></i></button>
+      </div>
+      <p class="dhint" id="diagshow-note" role="status" style="margin:4px 0 0;"></p>
       <div class="setrow" id="diag-row">
         <div><b>Save a diagnostics file</b>
           <p class="dhint" style="margin:2px 0 0;">For the people who build Kosmos: each agent's state, recent problems and the board's last log lines. Keys, email addresses, user folders and this computer's names are taken out first. Your messages are not collected, though a log line can quote a few words of one. It is saved on this computer; nothing is sent anywhere.</p></div>
@@ -23717,12 +23725,19 @@ const STATE_COPY = {
  * the page's own and fixed, so no engine text can reach a card (#3729). Asked with `in`: most
  * cards never carry the field.
  */
+/* kosmos#9853: whether the board shows its diagnostic lines (Settings, Diagnostics, "Show diagnostic messages"). Off until
+   /api/settings says on, so a board that cannot read the setting shows none (Josh: off by default). */
+let DIAG_SHOW = false;
+function diagShown() { return DIAG_SHOW === true; }
 const STATE_READ_SAY = {
   remembered: 'Kosmos could not check on this agent just now, so this is what it was doing when last seen. It will try again in a few seconds.',
   unreadable: 'Kosmos could not check on this agent. It keeps trying every few seconds.',
 };
 function stateReadOf(a) {
   const r = a && typeof a === 'object' && 'stateRead' in a ? a.stateRead : '';
+  /* kosmos#9853: "remembered" (an older reading shown while a check failed) is a diagnostic; "unreadable" explains the
+     card's Can't tell and stays. typeof-guarded: page tests lift this function alone. */
+  if (r === 'remembered' && !(typeof diagShown === 'function' && diagShown())) return '';
   return Object.prototype.hasOwnProperty.call(STATE_READ_SAY, r) ? r : '';
 }
 /* The attributes for a state pill: a title to hover and the mark the CSS draws. Empty for a fresh look. */
@@ -24286,7 +24301,8 @@ function stateReason(a, opts) {
      state on this card may have been behind it. It can stand for a day, so it comes after every idle-or-working sentence
      above, and on an idle card it also gives way to pillSay's rules-far-behind note. Fixed words and the board's own
      numbers only. */
-  if (a && (a.state === 'idle' || a.state === 'working') && a.lostReports && Number.isInteger(a.lostReports.count) && a.lostReports.count >= 2 && typeof a.lostReports.last === 'string' && !(a.state === 'idle' && rulesBehindLine(a))) {
+  /* kosmos#9853: shown only with Settings, Diagnostics, Show diagnostic messages on. */
+  if (typeof diagShown === 'function' && diagShown() && a && (a.state === 'idle' || a.state === 'working') && a.lostReports && Number.isInteger(a.lostReports.count) && a.lostReports.count >= 2 && typeof a.lostReports.last === 'string' && !(a.state === 'idle' && rulesBehindLine(a))) {
     const at = new Date(a.lostReports.last);
     if (Number.isFinite(at.getTime())) {
       const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -51294,6 +51310,29 @@ document.getElementById('tsz-reset').addEventListener('click', () => { TSZ_PICK 
 document.getElementById('tsz-save').addEventListener('click', saveTextSize);
 const bootTextSize = TSZ_EPOCH;   // the section opened or saved meanwhile: its answer is the newer one
 readTextSize().then((size) => { if (bootTextSize === TSZ_EPOCH) applyTextSize(size === null ? 100 : size); }).catch(() => { /* this browser's copy stays */ });
+
+/* kosmos#9853: Show diagnostic messages. Read once at load and painted into Settings; the cards read DIAG_SHOW on their
+   next paint (the poll repaints every few seconds). A failed read leaves it off. */
+function paintDiagShow() { paintSwitch('diagshow-toggle', DIAG_SHOW === true); }
+fetch('/api/settings', { cache: 'no-store' }).then((r) => r.json()).then((s) => { DIAG_SHOW = !!(s && s.showDiagnostics === true); paintDiagShow(); }).catch(() => { /* stays off */ });
+(function () {
+  const b = document.getElementById('diagshow-toggle');
+  if (!b) return;
+  b.addEventListener('click', async () => {
+    const want = !DIAG_SHOW;
+    const note = document.getElementById('diagshow-note');
+    if (note) note.textContent = '';
+    try {
+      const r = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ showDiagnostics: want }) });
+      const out = await r.json().catch(() => null);
+      if (!r.ok || !out || typeof out.showDiagnostics !== 'boolean') throw new Error('not saved');
+      DIAG_SHOW = out.showDiagnostics;   // what the board stored, not what was pressed
+    } catch {
+      if (note) note.textContent = 'Kosmos could not save that just now. Try again in a moment.';
+    }
+    paintDiagShow();
+  });
+})();
 /* One door for opening a Settings section by name: the nav click and the
    boot-time address (#725) both come through here, so a section's painter
    runs the same way whichever way it was reached. */

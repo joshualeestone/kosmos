@@ -19274,7 +19274,7 @@ const server = http.createServer(async (req, res) => {
     /* timezone is null until the operator sets one; the UI then defaults its
        dropdown to the browser's own machine timezone (detected client-side,
        the authoritative source for the operator's machine). */
-    sendJson(res, 200, { timezone: (s && s.timezone) || null, autohandoff: autohandoff.settingFrom(s), setupAssistant: setupAssistant.settingFrom(s), waitingBadge: waitingBadgeOn(s), textSize: textsize.settingFrom(s) });
+    sendJson(res, 200, { timezone: (s && s.timezone) || null, autohandoff: autohandoff.settingFrom(s), setupAssistant: setupAssistant.settingFrom(s), waitingBadge: waitingBadgeOn(s), textSize: textsize.settingFrom(s), showDiagnostics: !!(s && s.showDiagnostics === true) });
     return;
   }
   if (pathname === '/api/settings' && req.method === 'POST') {
@@ -19319,12 +19319,18 @@ const server = http.createServer(async (req, res) => {
           if (!textsize.valid(body.textSize)) { sendJson(res, 400, { ok: false, because: 'that is not a text size we offer' }); return; }
           patch.textSize = body.textSize;
         }
+        /* kosmos#9853 (Josh's ruling on #9833, 12-03 4:34 PM): show the board's diagnostic lines, off unless set. Kept in
+           the board's own settings on this computer, so an update keeps it. */
+        if ('showDiagnostics' in body) {
+          if (typeof body.showDiagnostics !== 'boolean') { sendJson(res, 400, { ok: false, because: 'that is not a valid diagnostics setting' }); return; }
+          patch.showDiagnostics = body.showDiagnostics;
+        }
         if (Object.keys(patch).length === 0) {
           sendJson(res, 400, { ok: false, because: 'no known setting to save' });
           return;
         }
         const saved = store.writeSettings(patch);
-        const reply = { ok: true, timezone: saved.timezone || null, autohandoff: autohandoff.settingFrom(saved), setupAssistant: setupAssistant.settingFrom(saved), waitingBadge: waitingBadgeOn(saved), textSize: textsize.settingFrom(saved) };
+        const reply = { ok: true, timezone: saved.timezone || null, autohandoff: autohandoff.settingFrom(saved), setupAssistant: setupAssistant.settingFrom(saved), waitingBadge: waitingBadgeOn(saved), textSize: textsize.settingFrom(saved), showDiagnostics: saved.showDiagnostics === true };
         /* #4405: switching the setup assistant ON in Settings > Help is how a person GETS one when
            none is on this computer (never made, or the guide agent was removed). Create it
            now, and say what happened so the page can say it plainly (e.g. no model connected yet). */
