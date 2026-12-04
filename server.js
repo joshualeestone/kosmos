@@ -6442,6 +6442,8 @@ let PB_PLANS_READ = { at: 0, p: null };
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#9667: letting a device in from a remote session (remoteAllowCheck holds the rest of what makes it safe).
   'POST /api/remote/devices/allow',
+  // kosmos#7892: making this Mac's admin key, which later signs for the company. Its prompt is on the Mac itself.
+  'POST /api/org/adminkey',
   // kosmos#7248: putting a kept copy back over one of Kosmos's own stores, from a remote session, asks for sign-in again.
   'POST /api/board/damaged-files/restore',
   // Updating, and anything that downloads and runs software here. PUT /api/autoupdate is gated whole, off as well as
@@ -15265,6 +15267,49 @@ const server = http.createServer(async (req, res) => {
          ...(rec.recoveriesMore === true ? { recoveriesMore: true } : {}) } : {}),
        stoppedFor: stopped, ...(stopped ? { stoppedKind } : {}), leaveRefused: refused, leaveRefusedUndo: refusedUndo, org: rec && rec.org ? { name: rec.org.name, slug: rec.org.slug, kind: rec.org.kind === 'family' ? 'family' : 'company' } : null, role: rec ? rec.role : null, enrolledAt: rec ? rec.enrolledAt : null });
     } catch { sendJson(res, 200, { enrolled: false, org: null, role: null, enrolledAt: null }); }
+    return;
+  }
+  /* kosmos#7892 slice 1: this Mac's Secure Enclave admin key for the company it is in (engine/adminkey.js). The screen
+     only: the GET names the company and the person's email, and the POST makes a key that later signs for the company.
+     GET answers { offer, key }: offer is true when this computer is in a company (not a family), this app ships
+     kosmos-se and no key is kept; key is the kept key for THIS company (its entry and the code to read aloud), else null.
+     POST makes the key: a Touch ID or password prompt on this Mac, so the request waits for the person. */
+  if (pathname === '/api/org/adminkey' && (req.method === 'GET' || req.method === 'POST')) {
+    const adminKeyHere = () => {
+      const oe = require('./engine/orgenroll');
+      const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
+      const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
+      return { org, email: (remote.read() || {}).email || '' };
+    };
+    const ak = require('./engine/adminkey');
+    const said = (err) => {
+      const m = String(err && err.message || '');
+      // adminkey's own sentences are whole; seadmin's are fixed phrases (helperSentence) said inside one of ours.
+      return Object.values(ak.SAY).includes(m) ? m : 'No admin key was made: ' + (m || 'the admin key helper failed') + '.';
+    };
+    if (req.method === 'GET') {
+      if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see this computer\'s admin key, from Settings' }); return; }
+      try {
+        const { org } = adminKeyHere();
+        let kept = null, unreadable = null;
+        try { kept = ak.read(); } catch (err) { unreadable = said(err); }
+        const key = kept && org && kept.org === org ? ak.view(kept) : null;
+        const offer = !!org && !kept && !unreadable && !!require('./engine/enrolsign').helperPath();
+        sendJson(res, 200, { offer, key, ...(org && unreadable ? { error: unreadable } : {}) });
+      } catch { sendJson(res, 200, { offer: false, key: null }); }
+      return;
+    }
+    readBody(req, 1024)
+      .then(async (buf) => {
+        let body = {};
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
+        if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can make this computer\'s admin key, from Settings' }); return; }
+        const { org, email } = adminKeyHere();
+        if (!org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so no admin key was made.' }); return; }
+        try { sendJson(res, 200, { ok: true, key: await ak.make({ org, email }) }); }
+        catch (err) { sendJson(res, 200, { ok: false, because: said(err) }); }
+      })
+      .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;
   }
   /* kosmos#6817 item 1: the board's reviewer notice reads the recent grants here, not from /api/org, because a GET there

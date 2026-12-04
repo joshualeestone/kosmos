@@ -38,7 +38,8 @@ function helperPath(appDir = path.join(__dirname, '..')) {
   } catch { return null; }
 }
 
-function codesFile(dataRoot) { return path.join(dataRoot || require('./store').root(), CODES_FILE); }
+// #7892: store exposes ROOT, a string; the root() this called does not exist, so every call with no dataRoot threw.
+function codesFile(dataRoot) { return path.join(dataRoot || require('./store').ROOT, CODES_FILE); }
 const keyOf = (org, member) => JSON.stringify([org, member]);   // no separator a name can contain can collide
 const DAMAGED = 'the saved invite codes are not readable';   // the one state a new code may set aside (review 2)
 function readCodes(dataRoot) {

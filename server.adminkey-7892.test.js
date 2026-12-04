@@ -1,0 +1,127 @@
+'use strict';
+/**
+ * kosmos#7892 slice 1: /api/org/adminkey, real requests against the board. The screen only; a company only; the key
+ * shown is the one kept for THIS company. Making a key needs this app's own kosmos-se, which a source checkout does not
+ * ship, so the make path is covered in engine/adminkey-7892.test.js; here the route's refusals are.
+ *   node --test server.adminkey-7892.test.js
+ */
+require('./test-support/tmpscope');   // first, so every temp dir this file makes is contained and removed
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-adminkey-7892-'));
+process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-adminkey-7892-home-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-adminkey-7892-work-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-adminkey-7892-proj-'));
+process.env.AGENT_WORKFORCE_LAUNCH = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-adminkey-7892-launch-'));
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const { start, server } = require('./server');
+const fleet = require('./test-support/fleet');
+const sendertoken = require('./engine/sendertoken');
+const store = require('./engine/store');
+const oe = require('./engine/orgenroll');
+const ak = require('./engine/adminkey');
+
+test.before(async () => { await start(0); });
+test.after(() => {
+  server.closeAllConnections(); server.close();
+  for (const d of [SANDBOX, process.env.HOME, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGENT_WORKFORCE_PROJECTS, process.env.AGENT_WORKFORCE_LAUNCH]) {
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* gone */ }
+  }
+});
+
+async function call(method, p, headers, body) {
+  const res = await fetch(`http://127.0.0.1:${server.address().port}${p}`, { method, headers: { 'content-type': 'application/json', ...(headers || {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  let json = null; try { json = await res.json(); } catch { /* no body */ }
+  return { status: res.status, json };
+}
+const SCREEN = { 'sec-fetch-site': 'same-origin' };
+const enrollmentFile = () => path.join(store.ROOT, oe.ENROLLMENT_FILE);
+const recordFile = () => path.join(store.ROOT, 'admin-key.json');
+const enroll = (kind) => fs.writeFileSync(enrollmentFile(), JSON.stringify({ org: { id: 'org_1', name: 'Acme', slug: 'acme', ...(kind ? { kind } : {}) },
+  role: 'admin', world: oe.worldId(), enrolledAt: '2026-10-07T00:00:00.000Z' }));
+const REC = { v: 1, org: 'org_1', adminId: 'ada@example.com', personId: 'ada@example.com', keyType: 'se-p256',
+  key: '046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5',
+  keyFile: 'admin-0123456789abcdef.key', createdAt: 1 };
+const keep = (rec) => fs.writeFileSync(recordFile(), JSON.stringify(rec), { mode: 0o600 });
+const clear = () => { fs.rmSync(enrollmentFile(), { force: true }); fs.rmSync(recordFile(), { force: true }); };
+
+test('#7892: the screen sees the key kept for its company; an agent is refused both ways', async (t) => {
+  const b = fleet.install([fleet.agent('leo', { state: 'idle' })]);
+  t.after(() => { b.restore(); clear(); });
+  enroll();
+  keep(REC);
+  const screen = await call('GET', '/api/org/adminkey', SCREEN);
+  assert.equal(screen.status, 200);
+  assert.deepEqual(screen.json.key, ak.view(REC));
+  assert.equal(screen.json.offer, false, 'a second key was offered beside a kept one');
+  const token = { 'x-kosmos-agent-token': sendertoken.mint('leo').token };
+  const asLeo = await call('GET', '/api/org/adminkey', { ...SCREEN, ...token });
+  assert.equal(asLeo.status, 403);
+  assert.equal(JSON.stringify(asLeo.json).includes('ada@example.com'), false);
+  const make = await call('POST', '/api/org/adminkey', { ...SCREEN, ...token }, {});
+  assert.equal(make.status, 403);
+});
+
+test('#7892: a family, another company\'s key, and no company each show no key (CONTROL: the same record for org_1 shows it)', async (t) => {
+  t.after(clear);
+  keep(REC);
+  enroll();
+  assert.ok((await call('GET', '/api/org/adminkey', SCREEN)).json.key, 'control: the kept key shows for its company');
+  enroll('family');
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
+  enroll();
+  keep({ ...REC, org: 'org_2' });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
+  fs.rmSync(enrollmentFile(), { force: true });
+  keep(REC);
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
+});
+
+test('#7892: a damaged record is said, in the company only, and offers no new key over it', async (t) => {
+  t.after(clear);
+  enroll();
+  fs.writeFileSync(recordFile(), 'not json');
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.unreadable });
+  enroll('family');
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
+});
+
+test('#7892: POST outside a company is refused, and in one it reaches the engine\'s own refusal', async (t) => {
+  t.after(clear);
+  const none = await call('POST', '/api/org/adminkey', SCREEN, {});
+  assert.equal(none.status, 409);
+  assert.equal(none.json.ok, false);
+  enroll('family');
+  assert.equal((await call('POST', '/api/org/adminkey', SCREEN, {})).status, 409);
+  enroll();
+  keep(REC);
+  // This board is signed in to no account, so the email is empty: the engine refuses it before any key is made.
+  const r = await call('POST', '/api/org/adminkey', SCREEN, {});
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { ok: false, because: ak.SAY.badEmail });
+  assert.deepEqual(JSON.parse(fs.readFileSync(recordFile(), 'utf8')), REC, 'the kept record changed');
+});
+
+test('#7892: the admin key record and the kept invite codes live in this board\'s data root when no root is named (both called a store.root() that does not exist)', async (t) => {
+  const es = require('./engine/enrolsign');
+  const dk = require('./engine/devkeyenrol');
+  const codes = path.join(store.ROOT, 'devkey-join-codes.json');
+  t.after(() => { clear(); fs.rmSync(codes, { force: true }); });
+  keep(REC);
+  assert.deepEqual(ak.read(), REC);
+  assert.equal(ak.signingOpts('org_1').keyFile, path.join(store.ROOT, 'admin-key', REC.keyFile));
+  const code = dk.newJoinCode();
+  es.keepJoinCode('org_1', 'member-1', code);
+  assert.ok(fs.existsSync(codes), 'the code was not kept in the data root');
+  assert.ok(es.joinCodeFor('org_1', 'member-1'), 'the kept code was not found again');
+});
