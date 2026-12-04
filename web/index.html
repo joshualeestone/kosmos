@@ -8245,6 +8245,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .pv-name { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, .72);
   font: var(--text-caption) var(--font-ui); }
 .pv-msg { max-width: 100%; overflow-wrap: anywhere; color: #ffb4a8; font: var(--text-caption) var(--font-ui); }
+.pv-fp { margin-top: -6px; color: rgba(255, 255, 255, .55); font: var(--text-caption) var(--font-ui); font-variant-numeric: tabular-nums; }   /* kosmos#9847 */
 .pv-name.pv-dup { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pv-msg.dl-said { color: rgba(255, 255, 255, .78); }   /* kosmos#8120: "<name> is in your Downloads folder" is news, not an error */
 .att.haspic[data-att] { cursor: zoom-in; }
@@ -48654,7 +48655,7 @@ function agentFileRow(f, compact = false, label = null) {   // #6724: `label` (t
   w.textContent = (day && !compact ? day + ' · ' : '') + pjSize(f.size);
   if (day && compact) b.title = f.name + ', changed ' + day;
   if (fp) b.title = (b.title || f.name) + ', fingerprint sha256 ' + fp;   // the whole value
-  if (fp) b.dataset.fp = fp.slice(0, 12);   // kosmos#9847: the preview's meta line names it (a phone has no hover)
+  if (fp) b.dataset.fp = fp.slice(0, 12);   // kosmos#9847: the preview's bar names it (a phone has no hover)
   /* Iteration 7: a title is also a button's spoken description, and 64 hex read aloud on every row is noise. The
      spoken one carries the short form (and the date the narrow row keeps only on hover). */
   if (fp) b.setAttribute('aria-description', (day && compact ? 'changed ' + day + ', ' : '') + 'fingerprint ' + fp.slice(0, 12));   // iteration 8: the attribute, not the reflection property
@@ -80484,7 +80485,7 @@ const PJ_DOCS_PER = 50;
 /* One Files row's small line: size, date, and (#5812) the agent that changed it last when the board recorded one. */
 /* kosmos#9847: the fingerprint (#6761) is no longer in this line: twelve hex characters a person cannot use, the longest
    thing in it, and it filled in a moment after the list opened, so one row read two ways. It stays on the row's hover
-   (the whole value), its spoken description and the file preview's meta line (the short form). For agents, the
+   (the whole value), its spoken description and the file preview's bar (the short form). For agents, the
    /documents and /files answers still carry it, and `kosmos fingerprint` prints any file's. */
 function pjDocMeta(f) {
   const day = fileDay(f.modified);
@@ -80494,7 +80495,8 @@ function pjDocMeta(f) {
 /* #6761 iteration 1: the Documents view reads its list once, when it opens, and the board hashes files in the background,
    so a row is often sent before its fingerprint exists. While the same open is showing and a listed row has none, read
    the list again (every 2 s, at most 15 times) and put the fingerprints that have arrived onto the rows by name (since
-   kosmos#9847 that changes the hover, the spoken description and the preview, not the visible line), never
+   kosmos#9847 that changes the hover, the spoken description and a preview opened after it lands, not the visible
+   line; a preview opened before it shows none, as the row did), never
    reordering or replacing the list the person is reading; the page they are on repaints in place. A file the board
    will not hash (too big) simply runs out the tries. */
 const DOCS_FP_TRIES = 15;
@@ -80532,8 +80534,8 @@ function fileDay(at) {
 }
 /* #6761 (a feedback report: a revised file handed over can be mistaken for an earlier version): a Files row's sha256,
    as the board sent it (hashed in the background, so a row may have none yet), or ''. Only a whole hex digest is shown:
-   since kosmos#9847 the whole value is the row's hover text, the first 12 digits its spoken description and the file
-   preview's meta line, and the row's own small line shows none. Kept spoken on purpose: without it a screen reader
+   since kosmos#9847 the whole value is the row's hover text, the first 12 digits its spoken description and a line
+   under the name in the file preview's bar, and the row's own small line shows none. Kept spoken on purpose: without it a screen reader
    would read the 64-digit title instead. */
 function fileFingerprint(f) { return f && typeof f.sha256 === 'string' && /^[0-9a-f]{64}$/.test(f.sha256) ? f.sha256 : ''; }
 function pjDocsPaintPage() {
@@ -80553,7 +80555,7 @@ function pjDocsPaintPage() {
     w.textContent = pjDocMeta(f);
     if (fileFingerprint(f)) b.title = f.name + ', fingerprint sha256 ' + fileFingerprint(f);   // #6761: the whole value
     if (fileFingerprint(f)) b.setAttribute('aria-description', 'fingerprint ' + fileFingerprint(f).slice(0, 12));   // iteration 7: spoken short (an empty one would fall back to the title)
-    if (fileFingerprint(f)) b.dataset.fp = fileFingerprint(f).slice(0, 12);   // kosmos#9847: the preview's meta line names it
+    if (fileFingerprint(f)) b.dataset.fp = fileFingerprint(f).slice(0, 12);   // kosmos#9847: the preview's bar names it
     b.append(n, w); box.append(b);
   }
   const floor = PJ_DOCS_TOTAL > PJ_DOCS_FILES.length
@@ -80976,7 +80978,7 @@ async function pjLoadDocs(id) {
     w.textContent = pjSize(f.size);
     if (fileFingerprint(f)) b.title = f.name + ', fingerprint sha256 ' + fileFingerprint(f);   // #6761: the narrow rail shows it on hover
     if (fileFingerprint(f)) b.setAttribute('aria-description', 'fingerprint ' + fileFingerprint(f).slice(0, 12));   // iteration 7: spoken short
-    if (fileFingerprint(f)) b.dataset.fp = fileFingerprint(f).slice(0, 12);   // kosmos#9847: the preview's meta line names it
+    if (fileFingerprint(f)) b.dataset.fp = fileFingerprint(f).slice(0, 12);   // kosmos#9847: the preview's bar names it
     b.append(n, w);
     box.append(b);
   }
@@ -82105,6 +82107,12 @@ function pvOpen(id, from) {
     stage.appendChild(fileCard());
   }
   back.querySelector('#pv-name').textContent = a.name;
+  if (a.fp) {   // kosmos#9847: a Files row's short fingerprint, under the name, for every kind of preview
+    const fp = document.createElement('span');
+    fp.className = 'pv-fp';
+    fp.textContent = 'fingerprint ' + a.fp;
+    back.querySelector('#pv-name').after(fp);
+  }
   const act = back.querySelector('#pv-act');
   if (kplusRemote() && typeof a.download === 'function') {
     /* #4997: a Files-list file downloads through kplusDownload, so a refusal (renamed, moved, a gate) is said in the
@@ -82459,10 +82467,10 @@ function filesPvOpen(row, where, e) {
   const shown = name.split('/').pop();
   const sizeEl = row.querySelector('.pj-doc-w');
   PV_ATTS.set(FILES_PV_ID, {
-    /* kosmos#9847: the preview is the file's details, so it names the fingerprint the row's line no longer shows; on a
-       phone, with no hover, it is the one place a person sees it. */
-    id: FILES_PV_ID, name: shown, kind,
-    meta: (sizeEl ? sizeEl.textContent : '') + (/^[0-9a-f]{12}$/.test(row.dataset.fp || '') ? (sizeEl && sizeEl.textContent ? ' · ' : '') + 'fingerprint ' + row.dataset.fp : ''),
+    id: FILES_PV_ID, name: shown, kind, meta: sizeEl ? sizeEl.textContent : '',
+    /* kosmos#9847: the preview is the file's details, so its bar names the short fingerprint the row's line no longer
+       shows (pvOpen); on a phone, with no hover, it is where a person sees it. Read at the click, like meta. */
+    fp: /^[0-9a-f]{12}$/.test(row.dataset.fp || '') ? row.dataset.fp : '',
     url: base.download + q, preview: base.preview + q,
     // #6724: the only way a text preview is fetched (pvStageKind): which list, whose, and the listed name. Never an address.
     textOf: kind === 'text' ? { kind: where.agent ? 'agent' : 'project', owner: where.agent || where.project, name } : undefined,

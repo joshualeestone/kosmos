@@ -8,7 +8,10 @@ From Mona Lisa's design review of kosmos#9843 (fleetbuilders m9323). Renet hande
 - `fileDay` (new): a file row's date with the month as a word ("Dec 3"), and the year only when it is not this year
   ("Dec 3, 2025"), the form the rest of the board uses. Used by `agentFileRow`, `agentDirRow` and `pjDocMeta`.
 - The fingerprint (#6761) leaves the visible small line of the Files screen row and the Documents view row. It stays on
-  the row's hover text (the whole value) and its spoken description (the short form), and the CLI prints it.
+  the row's hover text (the whole value) and its spoken description (the short form), and a new line under the file's
+  name in the preview's bar shows the short form for every kind of preview, so a phone, with no hover, still sees it
+  (review 1 found the phone had none; review 2 found a first attempt, in the fallback card's meta, showed only when the
+  preview failed). `kosmos fingerprint` prints any file's, and /documents and /files carry it for agents.
 
 ## Decision on the fingerprint
 #6761 put a short sha256 "beside every file in Files lists" so a revised file handed over is not mistaken for an earlier
@@ -16,6 +19,8 @@ one. That need is an agent's or a careful person's, comparing two files; the CLI
 line it was twelve hex characters nobody running a business can use, the longest thing in the line, and it filled in a
 moment after the Documents view opened, so one row read two ways. Rejected: keeping it visible but shorter (still hex);
 moving it to a file-details panel (there is no such panel for a row today; the hover is the row's details).
+Known limits: a preview opened in the seconds before the Documents view's fill lands shows no fingerprint (the row
+showed none either); a screen reader hears it through aria-description alone, whose support is uneven in older Safari.
 Weakest premise: that nobody compares fingerprints by eye in the list. What would change it: a person or agent asking
 for it back in the row.
 
