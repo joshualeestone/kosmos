@@ -8284,7 +8284,7 @@ function notAnAgentRefusal(typed, projectId, number) {
   // task assign names a task that exists; a refused task add made none, so it is added first (to the caller).
   const given = Number.isSafeInteger(number) && number > 0;
   return shown + ' is not an agent on this computer, so this work cannot be given to them: it goes only to an agent on the project.'
-    + ' If it waits on someone outside Kosmos, ' + (given ? 'keep it with an agent on the project' : 'add it with --who me')
+    + ' If it waits on someone outside Kosmos, ' + (given ? 'keep it with an agent on the project' : 'add it for an agent on the project (--who me, when you are one)')
     + ' and park it on the person who runs this computer: kosmos task hold ' + pid + ' ' + (given ? String(number) : '<its number>')
     + " --for-you --because '<what you need from " + shown + ">'";
 }

@@ -73,7 +73,7 @@ function zedOff() { projects.mutate(projectId, (p) => ({ ...p, agents: (p.agents
 const HINT = /run the same command again with --add-member$/;
 
 const PERSON = (pid, n, name) => name + ' is not an agent on this computer, so this work cannot be given to them: it goes only to an agent on the project.'
-  + ' If it waits on someone outside Kosmos, ' + (n === null ? 'add it with --who me' : 'keep it with an agent on the project')
+  + ' If it waits on someone outside Kosmos, ' + (n === null ? 'add it for an agent on the project (--who me, when you are one)' : 'keep it with an agent on the project')
   + ' and park it on the person who runs this computer: kosmos task hold ' + pid + ' ' + (n === null ? '<its number>' : n)
   + " --for-you --because '<what you need from " + name + ">'";
 

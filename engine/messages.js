@@ -2741,27 +2741,30 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       if (shown && !unmatched.some((u) => nameKey(u) === key)) unmatched.push(shown);
     }
     /* kosmos#9871: an @-name is the other way to address someone, and an @-name that named nobody here said nothing at
-       all (feedback 12-04: an agent @-named a person outside Kosmos in a room for two weeks). The same filters as a header
-       name, on the word as outsidersNote reads it: not in a code span, not an e-mail address, not a package path
-       (@scope/name), and one word only, since an @-name is. */
+       all (feedback 12-04: an agent @-named a person outside Kosmos in a room for two weeks). Read more strictly than
+       outsidersNote reads an @-word, and over a wider alphabet: not in a code span, not an e-mail address, not a package
+       path (@scope/name), one word, capitalised, not a code word, and placed as an address. */
     const said = String(cleaned || '').replace(/`[^`]*`/g, ' ');
     for (const m of said.matchAll(/(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu)) {
       if (m[3]) continue;   // @scope/name: a package, not a name
-      // Only an @-word placed as an address counts: followed by a comma, a colon, a ? or !, or the end of the post, or
-      // opening the post before a lower-case word ('@Marla can you sign it'). Anywhere else it is as often code
-      // (@Transactional, @GetMapping("/x")) as a person, and no list of code words is complete (review rounds 2 and 4).
+      // Only an @-word placed as an address counts: followed by a comma, a colon, a ? or !; or, in a post of one line,
+      // at its end or opening it before a lower-case word ('@Marla can you sign it'). Anywhere else, and at either end
+      // of a pasted block of lines, it is as often code (@Transactional, @Published var x) as a person, and no list of
+      // code words is complete (review rounds 2, 4 and 6).
       const at = m.index + m[1].length;
       const after = said.slice(at + 1 + m[2].length);
-      const opens = /^[ \t>*-]*$/.test(said.slice(0, at)) && /^[ \t]+\p{Ll}/u.test(after);
-      if (!opens && !/^[ \t]*([,:?!]|[.]?\s*$)/.test(after)) continue;
+      const oneLine = !/\n/.test(String(raw || ''));
+      const opens = oneLine && /^[ \t>*-]*$/.test(said.slice(0, at)) && /^[ \t]+\p{Ll}/u.test(after);
+      const ends = oneLine && /^[.]?\s*$/.test(after);
+      if (!opens && !ends && !/^[ \t]*[,:?!]/.test(after)) continue;
       const bare = m[2].replace(/[._'-]+$/, '');
-      // A person's name is written capitalised, and the commonest code words after @ are excluded, so prose about
-      // @media, @param or @Override outside backticks is not told it named nobody (round 1 of review).
+      // A person's name is written capitalised, which keeps @media or @param silent; the commonest capitalised code
+      // words after @ (@Override, @Deprecated) are excluded by name (round 1 of review).
       if (!/^\p{Lu}[\p{L}.'-]*$/u.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase()) || mayMean(bare)) continue;
       if (outsiderNamed(nameKey(bare.replace(/'s$/i, '')), outside, roster)) continue;
       if (personInTarget(bare, personKeys)) continue;
       const shown = '@' + bare.replace(/'s$/i, '').slice(0, 60);
-      const key = nameKey(shown);
+      const key = nameKey(shown) || shown.toLowerCase();   // a name in another script has no a-z key of its own
       if (!unmatched.some((u) => nameKey(u) === key)) unmatched.push(shown);
     }
     if (!unmatched.length) return '';
