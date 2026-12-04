@@ -81,6 +81,11 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
   assert.match(send({ text: '@Marla and @Quist please sign it' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run before a lower-case word');
   assert.match(send({ text: 'Thanks. @Marla, @Quist can you sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: after a sentence, before a lower-case word');
   assert.match(send({ text: '@Marla, @Quist, I need you to sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run, a comma and a capitalised word');
+  assert.match(send({ text: 'Hi @Marla, @Quist,\nCan you both sign the lease?' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + 'Hi @Marla, @Quist,\nCan you both sign the lease?');
+  assert.match(send({ text: 'cc @Marla, @Quist' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + 'cc @Marla, @Quist');
+  assert.match(send({ text: 'Hi team, @Marla and @Quist: sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + 'Hi team, @Marla and @Quist: sign');
+  assert.match(send({ text: 'Good morning @Marla and @Quist, can you sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + 'Good morning @Marla and @Quist, can you sign');
+  assert.match(send({ text: '@Marla, @scope/pkg: please' }).ambiguousNote, /^@Marla is not the name/, 'kosmos#9872: a package joins no run');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
 });
@@ -100,7 +105,7 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
     // kosmos#9872: a comma-separated list of annotations mid-sentence is code, not addresses.
     'added @Transactional, @Cacheable and @Async to the service', 'marked it @MainActor, @Sendable for now',
     'added @Transactional, @Cacheable and @Async', 'fix:\n@Transactional, @Cacheable\nclass X {}',
-    'add these:\n@Transactional, @Cacheable']) {
+    'add these:\n@Transactional, @Cacheable', 'e.g. @Transactional, @Cacheable or @Async are fine']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');

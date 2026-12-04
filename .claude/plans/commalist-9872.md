@@ -3,28 +3,30 @@
 Stacked on outsiderperson-9871 (kosmos#9871), which added the @-name sentence. PR after #9871 merges.
 
 ## Decision
-An @-word in a run of two or more (a list: @-words joined only by a comma, spaces, or and / or / &) counts as an
-address only when the whole run does (atRun): it starts a clause (the post's opening, a line break, after . ! ? ; :,
-or after a greeting: hi, hey, hello, thanks, dear, ok, so) and is followed, on the same line, by : ? or !, a lower-case
-word, or, in a one-line post, the end of the post. A single @-word keeps #9871's placement rule unchanged; an @-word in a run of two or more is judged by its run alone
-(so '@Marla and @Quist: please' tells both).
+A single @-word keeps #9871's placement rule unchanged. An @-word in a run of two or more (a list: @-words joined only
+by a comma, spaces, or and / or / &; an @scope/pkg joins no run) is judged by its run alone (atRuns). The run is an
+address when a colon follows it, wherever it stands; or when it starts a clause (the post's opening, a line break,
+after . ! ? ; : but not after an abbreviation such as e.g., or after a greeting: hi, hey, hello, thanks, dear, ok, so,
+cc, fyi, please, good morning / afternoon / evening) and is followed, on the same line, by ? or !, a lower-case word, a
+comma and any word or a line break, or, in a one-line post, the end of the post.
 
-Changed behaviour for runs, stated so nobody reads it as unchanged: a run at the end of a sentence that does not start a
-clause ('done, @Marla and @Quist.') is now silent, since placement cannot tell it from 'added @A, @B and @C'.
+Changed behaviour for runs, stated so nobody reads it as unchanged: a run that neither starts a clause nor meets a colon
+is silent, though #9871 told it ('done, @Marla and @Quist.', 'I asked @Marla and @Quist, they agreed'), since placement
+cannot tell it from 'added @A, @B and @C'.
 
 Rejected: "the next word is another capitalised @-word" (option A on the card). It would silence '@Marla, @Quist:
 please', a real two-person address the #9871 tests pin.
 
-Line breaks: the cleaned post collapses them, so the clause start is read in the raw text at the same occurrence of the
-same @-word; when it cannot be found there, the cleaned text is used.
+Line breaks: the cleaned post collapses them, so runs are read in the raw text, which holds the same @-words in the
+same order (the cleaned text only collapses whitespace); a count check falls back to the cleaned text.
 
 ## Weakest premise
-That people address with a greeting from a short fixed list or at a clause start. 'Please @Marla, sign it' is now silent
-(quiet side, as #8270 chose). On the loud side, a dotted token before a colon or full stop counts as a clause start, so
-'see foo.js: @Transactional, @Cacheable' is still told, and so is any one-line list of code words that starts a
-clause and ends the post or meets a lower-case word ('Annotations: @Transactional, @Cacheable', 'fix: @Transactional,
-@Cacheable and @Async public class X'). Placement cannot tell those from people; only a list of code words could, and
-#9871 already chose not to rely on one being complete.
+That people address a group at a clause start, after a short fixed list of greetings, or before a colon. A greeting
+missing from the list leaves a run silent (quiet side, as #8270 chose). On the loud side, a colon or a sentence's full
+stop before a list counts as a clause start, so a one-line list of code words is still told when it ends the post or
+meets a lower-case word ('Annotations: @Transactional, @Cacheable', 'Two annotations: @Transactional and @Cacheable are
+missing'). Placement cannot tell those from people; only a list of code words could, and #9871 chose not to rely on one
+being complete.
 
 ## Tests
 engine/messages.outsider-9871.test.js: two list controls (silent), two addressed runs (after a sentence, after a
@@ -57,3 +59,9 @@ greeting). Mutants: the rule removed fails the list control; the raw lookup remo
 - Round 5: a run, a comma and a capitalised word ('@Marla, @Quist, I need') is an address again (pinned). atRuns takes
   oneLine from the raw post, so a multi-line code span no longer makes it read the post as one line. The one-line code
   list residual is named in the weakest premise. A comment says why @scope/pkg is counted in atRuns.
+- Round 6: runs that #9871 told and this branch silenced: a greeting line ending in a comma and a line break, 'cc'
+  and 'good morning' greetings, a colon after a run that does not start a clause. A colon now addresses a run anywhere;
+  a comma before a line break counts; the greeting list grew (cc, fyi, please, good morning / afternoon / evening); all
+  four pinned. An abbreviation's full stop (e.g., i.e.) starts no clause (list control). An @scope/pkg joins no run
+  (pinned). The plan's false claim ('Please @Marla, sign it' is silent: a single @-word keeps #9871's rule, so it is
+  told) is removed, and the Decision now lists every arm.
