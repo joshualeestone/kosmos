@@ -26728,6 +26728,7 @@ if (typeof window !== 'undefined') window.kosmosSafeToRestart = () => {
 /* kosmos#9901: why the page holds, for the Mac window's relaunch question ('whatsnew' or 'other').
    Tested in native-app.whatsnew-hold-9901.test.js. */
 function restartHoldWhy() {
+  if (window.kosmosWhatsNewPending === true && Date.now() - (window.kosmosWhatsNewSince || 0) < RESTART_WN_HOLD_MS) return 'other';
   if (Date.now() - (window.kosmosLastActivity || 0) < RESTART_QUIET_MS) return 'other';
   if (!document.getElementById('whatsnew')) return 'other';
   return updateNothingToLose() === true ? 'whatsnew' : 'other';

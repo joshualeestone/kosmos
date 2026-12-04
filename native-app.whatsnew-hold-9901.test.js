@@ -50,6 +50,7 @@ test('#9901: the controls: closed What\'s New restarts at once, a person using t
   assert.equal(ask(), true, 'CONTROL: nothing open and nothing to lose: the restart goes ahead');
   assert.equal(ask({ whatsNewOpen: true, lastActivityAgo: 5 * 1000 }), 'hold', 'the person just used the window: a plain hold, never cut short');
   assert.equal(ask({ pending: true }), 'hold', 'What\'s New still deciding (not yet open): a plain hold, as before');
+  assert.equal(ask({ pending: true, whatsNewOpen: true }), 'hold', 'open while a check still decides: that check holds too, so a plain hold');
   assert.equal(ask({ whatsNewOpen: true, nothingToLose: false }), 'hold',
     'words not sent yet under What\'s New: a plain hold, never the unattended restart that would lose them');
   assert.equal(ask({ nothingToLose: false }), false, 'CONTROL: the same words with What\'s New closed are reported as would-lose');
@@ -135,11 +136,14 @@ test('#9901: the app keeps the carry only for this restart, and drops it wheneve
   const failed = SWIFT.slice(SWIFT.indexOf('logLine("relaunch FAILED:'), SWIFT.indexOf('/* #4347: nobody asked for a silent restart'));
   assert.match(failed, /UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
     'a failed restart leaves the carry, so a reopen within two hours shows What\'s New again');
-  assert.match(SWIFT, /if let source = delegate\.carriedWhatsNew\(\) \{\s*config\.userContentController\.addUserScript\(WKUserScript\(source: source, injectionTime: \.atDocumentStart/,
+  assert.match(SWIFT, /if isMainWindow, let source = delegate\.carriedWhatsNew\(\) \{\s*config\.userContentController\.addUserScript\(WKUserScript\(source: source, injectionTime: \.atDocumentStart/,
     'the new process does not put the carry in front of the page');
   // The page records the carry as shown under one name; the app's script must read the same one, or every reload shows it.
   const key = page.liftConst(SCRIPT, 'WN_CARRIED_SHOWN').match(/'([^']+)'/)[1];
   assert.ok(SWIFT.includes("sessionStorage.getItem('" + key + "') !== '1'"), 'the app checks a different shown-name from the page\'s ' + key);
+  // Only the person's window takes the carry: a self-test's web view built first would use it up.
+  assert.ok(SWIFT.includes('if isMainWindow, let source = delegate.carriedWhatsNew() {'), 'any web view can take the carry');
+  assert.equal(SWIFT.split('isMainWindow: true)').length - 1, 1, 'exactly one web view (the main window) may take the carry');
   // The app keeps at most as many highlights as the board serves, or a full What's New would be dropped without a sign.
   assert.ok(SWIFT.includes('list.count <= ' + require('./engine/whatsnew').MAX_HIGHLIGHTS + ' else'), 'the carry\'s cap differs from MAX_HIGHLIGHTS');
   assert.match(block, /self\.noteRelaunch\([^)]*carried: false\)/, 'a page that takes the hold back is logged under the wrong reason');
