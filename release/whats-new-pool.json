@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.42",
+  "lastProd": "0.8.44",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -3347,7 +3347,8 @@
       "icon": "shield",
       "rank": 10.6,
       "since": "0.8.42",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.43"
     },
     {
       "title": "Delete no longer leaves another computer",
@@ -3358,7 +3359,8 @@
       ],
       "rank": 10.7,
       "since": "0.8.42",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.43"
     },
     {
       "title": "An agent says when part of its brief is missing",
@@ -3366,7 +3368,8 @@
       "icon": "swarm",
       "rank": 10.95,
       "since": "0.8.42",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.43"
     },
     {
       "title": "Agent page title on one line",
@@ -3374,7 +3377,8 @@
       "icon": "list",
       "rank": 11,
       "since": "0.8.42",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.43"
     },
     {
       "title": "A held message says when",
@@ -3449,5 +3453,5 @@
       "notesOnly": true
     }
   ],
-  "lastProdWin": "0.8.42"
+  "lastProdWin": "0.8.43"
 }
