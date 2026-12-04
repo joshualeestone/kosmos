@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: maconly-9889
-diff_hash: 4a24908cb086efc428092d4c2eb696abc71baffde4f61c5d60ce8c2fd4ea325b
+diff_hash: b511e32760bd8ca747c0d3b6e554a1d28113e4600db4effa590b56e07a6b8b01
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-04T16:27:58Z
@@ -105,6 +105,13 @@ Also in a36b1b82b8, from the fixture probe (run 47374203373): render-update-toas
 **Self-generated:** 0 of the above
 **Duplicates of prior findings (confirmed resolved or deferred):** 3 (keystone aggregate job, stale macos tone, unpinned surface-map paths)
 - [WARNING] browser-checks.yml:359 `apt-get update && apt-get install` under bash -e does not stop on a failed update --> FIXED (2fadfed30f; proved: `bash -e -c 'false && true'` continues, separate lines exit 1)
+
+### After the loop: one change asked for by the PM (Splinter m9667, 10:29)
+Not reviewed by a blind round (the 8-round cap had been reached; no BLOCKER open). Commit 03721eaedf: browser-checks-macos
+now also runs when select did not succeed and fails at its first step, so its only skip is a select that succeeded and
+chose no Mac-only check. Focused validation: the workflow invariants hold; two mutants are red (the old `if`, a guard
+that does not exit 1); the guard script run with SELECT_RESULT success/failure/skipped exits 0/1/1. The diff_hash
+above covers this commit.
 
 ### Final Ledger
 
