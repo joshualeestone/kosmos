@@ -45,6 +45,10 @@ test('#9832: the app\'s root applies the size, and the chat\'s hosted cells carr
   assert.ok(end > at, 'the hosted block ends in .margins( where this test looks');
   assert.match(list.slice(at, end), /\.environment\(\\\.dynamicTypeSize, env\.dynamicTypeSize\)/,
     'a hosted cell does not inherit the app\'s size, so it must be carried in');
+  // Review 3: carried in at configure time only, so a size change must redraw the drawn cells.
+  const upd = list.slice(list.indexOf('func updateUIView('), list.indexOf('co.apply(ids', list.indexOf('func updateUIView(')));
+  assert.match(upd, /wasSize != co\.environment\.dynamicTypeSize[^\n]*\n\s*co\.redrawAtNewWidth\(\)/,
+    'a text size change does not redraw the chat\'s drawn cells');
 });
 
 test('#9832: the Settings preview is the chat\'s own bubble, with no font of its own', () => {
