@@ -119,7 +119,8 @@ final class GoToRowUITests: XCTestCase {
         XCTAssertTrue(r.agrees, "at the newest or not disagrees with where the list is: \(r.label)")
     }
 
-    // An id no row has: nothing moves and the reader stays at the newest.
+    // An id no row has: nothing moves and the reader stays at the newest. Not a control: it would also pass with no go-to
+    // at all, and leans on the tests above to show that a go-to moves the list.
     func testGoingToARowThatIsNotThereMovesNothing() throws {
         let r = try go(mode: "missing")
         XCTAssertFalse(r.found, "CONTROL: a row was found for an id that no row has: \(r.label)")
