@@ -16,7 +16,7 @@ So this is three changes, not a pull change only: the send, the collector (a cha
 Triage matches items to OPEN card titles only. A shipped fix's card is closed, and nothing in the triage input maps a card to the version its fix shipped in. Showing the version beside each item is the part that can be known; the person reading the digest compares it with the card's release. Weakest premise: that no such card-to-version map exists anywhere. If one turns up, this becomes a follow-up.
 
 ## Order of landing
-**The chaoskosmos-site PR merges first**, then this one. The fields alone would be safe in either order (the collector ignores fields it does not know), but `CONSENT_VERSION` 2026-12-04 names the privacy wording that only the site PR publishes, so no released app may send that tag before the page says it. Reports carry a version from the first app release after both are live.
+Either order is safe (the collector ignores fields it does not know). **Prefer the chaoskosmos-site PR first**, so the privacy page names the two fields before any released app sends them. Reports carry a version from the first app release after both are live.
 
 ## Validation (focused, per 11-30)
 New engine/feedback-version-9924.test.js (11 tests by the end of review). Every test that reads the changed feedback files: 48 node files plus the 3 meta tests, 1081 pass, 0 fail; test-feedback-triage.sh and test-cli-epipe-8599.sh rc 0 (queued-heavy). Collector: its whole suite 490/490.
@@ -33,7 +33,7 @@ New engine/feedback-version-9924.test.js (11 tests by the end of review). Every 
 - How the focused set was chosen: every `*.test.js` and `tools/test-*.sh` that names feedback.js, feedbackpull, feedbacksend, feedback-triage, renderDigest, reportsForTriage or `feedback triage` (50 files), plus the three repo-wide meta tests.
 
 ## Review iteration 3 (fixed)
-- `CONSENT_VERSION` bumped to 2026-12-04: the privacy page now names what travels with the report, and the tag says which wording a report went out under. The tag only travels; nothing asks the person again when it changes.
+- `CONSENT_VERSION` was bumped here, then reverted in iteration 5 (see there).
 - The below-the-bar line is tested for both branches; `freshSince` (the #admin digest) keeps each report's version; a result without `on` prints "version not recorded".
 - The helpers moved above write()'s doc comment.
 
@@ -41,3 +41,8 @@ New engine/feedback-version-9924.test.js (11 tests by the end of review). Every 
 - The digest says "last written on", not "reported on": the stamp is the version that last wrote to the report (the named premise), and the label now says so.
 - Landing order: the site PR first, because of the consent tag (above).
 - The two platform lists name each other.
+
+## Review iteration 5
+- **`CONSENT_VERSION` stays 2026-09-05 (the iteration 3 bump is reverted).** It tags the in-app opt-in copy the person agreed to ("Allow an agent to send a daily note with any system issues or improvement suggestions"), which this change does not touch. Bumping it would make every existing install's records claim agreement to wording it never saw. The privacy page is a separate disclosure; it is updated, and its own history says when. Weakest premise: that the opt-in copy, not the privacy page, is what the tag names; its code comment says "the opt-in copy the user agreed to", which is what this reads.
+- The plan no longer implies the #admin post shows versions: `freshSince` carries them through, `adminSummary` does not print them (a short post), and only `kosmos feedback triage` shows them. docs/feedback-triage.md says so.
+- **Named limit, second case:** a note added after an update to an EARLIER day's report relabels that whole day with the newer version. The label says "last written on", which is true; a reader should read it that way. Per-section stamps would be exact and are the follow-up if this misleads in practice.
