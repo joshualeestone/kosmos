@@ -137,6 +137,26 @@ test('#2456 / #6209: an automatic idle (a turn that ended normally) DOES clear a
   assert.equal(selfreport.read(who).state, 'idle');
 });
 
+test('kosmos#9880: the Grok bridge\'s failed turn lands as a provider block, and its next completed turn clears it', () => {
+  const bridge = require('../bin/grok-report-bridge.js');
+  const who = 'grok-failed-turn-9880';
+  const send = (event) => { const r = bridge.reportFor(event); const b = bridge.buildBody(r.state, r.text, {}, r.on, r.owner); return selfreport.record(who, { state: b.state, because: b.text, on: b.on, owner: b.owner, auto: b.auto }); };
+  assert.equal(send({ hook_event_name: 'StopFailure', reason: '400 Bad Request' }).recorded, true);
+  const blocked = selfreport.read(who);
+  assert.equal(blocked.state, 'blocked', 'a failed turn read as an agent at rest');
+  assert.equal(blocked.by, 'auto');
+  assert.equal(blocked.on, 'provider api (api_error)');
+  // The next message's start does not clear it (the turn could fail again)...
+  assert.equal(send({ hook_event_name: 'UserPromptSubmit', prompt: 'hi' }).recorded, false);
+  assert.equal(selfreport.read(who).state, 'blocked');
+  // ...a second failed turn keeps it...
+  assert.equal(send({ hook_event_name: 'StopFailure', reason: '400 Bad Request' }).recorded, true);
+  assert.equal(selfreport.read(who).state, 'blocked');
+  // ...and a turn that completes ends it. Were the kind not one the board clears, this agent would read blocked for good (#6209).
+  assert.equal(send({ hook_event_name: 'Stop', lastAssistantMessage: 'done' }).recorded, true, 'a completed turn did not clear the failed-turn block');
+  assert.equal(selfreport.read(who).state, 'idle');
+});
+
 test('#6209: an automatic idle still does NOT clear a DELIBERATE blocked, nor an auto block not about the provider', () => {
   const mine = 'deliberate-blocked-6209';
   // Review 11: a passing kind, so only the writer check (by auto) can refuse it.

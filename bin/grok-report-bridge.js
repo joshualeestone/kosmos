@@ -33,10 +33,11 @@
  *       INSTEAD of Stop when a turn is interrupted / a permission declined /
  *       --max-turns / a no-progress bail. It MUST map, or an interrupted agent shows
  *       "working" forever -- the #249 "looks fine but is stuck" failure)
- *   StopFailure {reason}                          -> idle      (a turn ends on an API
- *       error; the agent is alive and back at the prompt. Mapped from grok's
- *       user-guide hooks doc; not induced live this session, so it is REASONED, not
- *       measured -- but leaving it unmapped is the same stuck-on-working failure)
+ *   StopFailure {reason}                          -> blocked on "provider api (api_error)",
+ *       owner provider, with grok's reason in the words (kosmos#9880; it was idle, so a
+ *       provider refusing every turn read as an agent at rest). The next turn that
+ *       completes clears it. Mapped from grok's user-guide hooks doc; not induced live,
+ *       so the event and its `reason` field are REASONED, not measured.
  *   SessionEnd {reason}                           -> stopped
  * An unknown hook_event_name is ignored, not guessed at -- the same "observe, don't
  * invent" rule as the sibling bridges.
@@ -85,7 +86,10 @@ const STATE_FOR_EVENT = Object.freeze({
      mapping them to idle is what keeps an interrupted agent from showing "working"
      forever. auto:true means neither can erase a deliberate blocked the agent filed. */
   StopCancelled: 'idle',
-  StopFailure: 'idle',
+  /* kosmos#9880: a turn that ended on an API error is not a turn that finished. It read Idle, so an agent whose
+     provider refused every turn looked at rest and nobody was told. It is now the same automatic provider block
+     Claude Code's StopFailure hook writes (reportFor): the next turn that completes clears it (selfreport #6209). */
+  StopFailure: 'blocked',
   /* SessionEnd -> stopped. The board's #900/#1949/#2456 auto-guard shields a
      deliberate blocked/needs_you from an auto idle/working, but NOT from an auto
      stopped -- so this can overwrite a blocked the agent filed. That is intended:
@@ -93,6 +97,17 @@ const STATE_FOR_EVENT = Object.freeze({
      on a gone agent is stale. */
   SessionEnd: 'stopped',
 });
+
+/* kosmos#9880: what a failed turn is blocked on. `api_error` is one of the kinds a later completed turn clears
+   (selfreport TRANSIENT_PROVIDER_BLOCK); grok's own reason goes in the words, never in this field, so an unknown
+   reason cannot make a block nothing clears. */
+const FAILED_TURN_ON = 'provider api (api_error)';
+const FAILED_TURN_OWNER = 'provider';
+/* The provider's reason for the card: one line, at most 300 characters. */
+function failedReason(event) {
+  const v = event && typeof event.reason === 'string' ? event.reason : '';
+  return Array.from(v.replace(/\s+/g, ' ').trim()).slice(0, 300).join('');
+}
 
 /* Set by the Windows per-turn supervisor (win32keyed.turnEnv); see reportFor. */
 const PER_TURN_ENV = 'KOSMOS_PER_TURN';
@@ -164,6 +179,11 @@ function reportFor(event, env) {
       ? event.message
       : 'the agent is waiting for a person';
   }
+  /* kosmos#9880: StopFailure. The words say what happened; `on` and `owner` make it the automatic provider block. */
+  if (state === 'blocked') {
+    const why = failedReason(event);
+    return { state, text: 'Its last turn failed, so it is not answering' + (why ? ': ' + why : ''), on: FAILED_TURN_ON, owner: FAILED_TURN_OWNER };
+  }
   return { state, text };
 }
 
@@ -173,14 +193,14 @@ function reportFor(event, env) {
    deliberate blocked), and dropping it here would pass green with no coverage, so it
    is asserted directly. `env` is injectable for the test; production passes
    process.env. */
-function buildBody(state, text, env) {
+function buildBody(state, text, env, on, owner) {
   const e = env || process.env;
   return {
     state,
     // The engine caps this; the words stay on this Mac (selfreport.js's note).
     text,
-    on: '',
-    owner: '',
+    on: typeof on === 'string' ? on : '',         // kosmos#9880: set for a failed turn only
+    owner: typeof owner === 'string' ? owner : '',
     until: '',
     auto: true,
     from_pane: e.TMUX_PANE || '',
@@ -313,7 +333,7 @@ async function main(io) {
   const mapped = reportFor(event, env);
   if (!mapped) return;
   const { state, text } = mapped;
-  const body = JSON.stringify(buildBody(state, text, env));
+  const body = JSON.stringify(buildBody(state, text, env, mapped.on, mapped.owner));
   await post(port, '/api/report', headersFor(env, o.readBoardToken), body, TIMEOUT_MS, o.fetchImpl);
 }
 
@@ -323,4 +343,4 @@ if (require.main === module) {
   main().catch(() => { /* same rule as the top: never break the agent */ });
 }
 
-module.exports = { STATE_FOR_EVENT, PER_TURN_ENV, reportFor, buildBody, engineDir, keepRequestFor, headersFor, main, KEEP_TIMEOUT_MS };
+module.exports = { STATE_FOR_EVENT, PER_TURN_ENV, FAILED_TURN_ON, reportFor, buildBody, engineDir, keepRequestFor, headersFor, main, KEEP_TIMEOUT_MS };

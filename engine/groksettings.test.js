@@ -201,7 +201,7 @@ test('the bridge maps each grok lifecycle event to the right state', () => {
   assert.equal(bridge.reportFor({ hook_event_name: 'UserPromptSubmit', prompt: 'hi' }).state, 'working');
   assert.equal(bridge.reportFor({ hook_event_name: 'Stop', reason: 'end_turn', lastAssistantMessage: 'done' }).state, 'idle');
   assert.equal(bridge.reportFor({ hook_event_name: 'StopCancelled', reason: 'user_interrupt' }).state, 'idle');
-  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'api_error' }).state, 'idle');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'api_error' }).state, 'blocked');   // kosmos#9880
   assert.equal(bridge.reportFor({ hook_event_name: 'SessionEnd', reason: 'quit' }).state, 'stopped');
 });
 
@@ -218,6 +218,32 @@ test('idle carries the last words (lastAssistantMessage)', () => {
   assert.equal(bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: 'the answer' }).text, 'the answer');
   assert.equal(bridge.reportFor({ hook_event_name: 'Stop' }).text, '', 'an interrupted/failed turn carries no last words, which is correct');
   assert.equal(bridge.reportFor({ hook_event_name: 'StopCancelled' }).text, '');
+});
+
+test('kosmos#9880: a turn that ends on an API error is an automatic provider block with the reason, never an idle', () => {
+  const r = bridge.reportFor({ hook_event_name: 'StopFailure', reason: '400 Bad Request:\n  invalid   request' });
+  assert.deepEqual(r, { state: 'blocked', text: 'Its last turn failed, so it is not answering: 400 Bad Request: invalid request', on: 'provider api (api_error)', owner: 'provider' });
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure' }).text, 'Its last turn failed, so it is not answering', 'no reason: no dangling colon');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: { code: 400 } }).text, 'Its last turn failed, so it is not answering', 'a reason that is not text is not printed');
+  assert.equal(Array.from(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'x'.repeat(5000) }).text).length, 'Its last turn failed, so it is not answering: '.length + 300, 'a long reason is cut');
+  // The body the board gets: the block's `on` and owner, and auto:true (a deliberate blocked is never this).
+  const body = bridge.buildBody(r.state, r.text, { TMUX_PANE: '%9' }, r.on, r.owner);
+  assert.equal(body.on, 'provider api (api_error)');
+  assert.equal(body.owner, 'provider');
+  assert.equal(body.auto, true);
+  // Every other state still sends no `on` and no owner.
+  const idle = bridge.reportFor({ hook_event_name: 'Stop', lastAssistantMessage: 'done' });
+  assert.deepEqual(bridge.buildBody(idle.state, idle.text, {}, idle.on, idle.owner), { state: 'idle', text: 'done', on: '', owner: '', until: '', auto: true, from_pane: '' });
+  // That the next completed turn clears this block is held in selfreport.autoclear-2456.test.js, on the board's own record.
+});
+
+test('kosmos#9880: what the hook itself POSTS for a failed turn carries the block (main, not only the pure mapping)', async () => {
+  const sent = [];
+  const fetchImpl = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return { text: async () => '' }; };
+  await bridge.main({ input: JSON.stringify({ hook_event_name: 'StopFailure', reason: 'overloaded' }), env: { KOSMOS_PORT: '1', TMUX_PANE: '%4' }, fetchImpl, readBoardToken: () => null });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].url, /\/api\/report$/);
+  assert.deepEqual(sent[0].body, { state: 'blocked', text: 'Its last turn failed, so it is not answering: overloaded', on: 'provider api (api_error)', owner: 'provider', until: '', auto: true, from_pane: '%4' });
 });
 
 test('buildBody carries auto:true for every state and reads from_pane from env (#1456)', () => {
