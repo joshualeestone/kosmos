@@ -30,6 +30,11 @@ for it back in the row.
 ## Not changed
 - Other dates on the page (task dates, chat times) already name their month or are out of this card's rows.
 - The 12px small-line size in the Documents view is #9846's (Renet), which joins this line by hand if it lands second.
+- Two phone rows that already differed from the board before this card, left for their own card: the board's narrow agent
+  Files panel shows the size only (the date on hover, #6497) where the phone's agent page shows both, and the board's
+  folder rows show a date where the phone's show none.
+- The phone follows the board's size, order and fileDay; only the calendar differs, where a phone is set to a non-Gregorian
+  calendar (an era year).
 
 ## Done when
 A Documents row and a Files screen row show no hex in their small line, with the whole value still on hover; a size
