@@ -1831,7 +1831,9 @@ function carriedModel(name) {
   try { raw = runningModelReader(name); } catch { raw = null; }
   if (typeof raw !== 'string' || !raw) return null;
   const m = modelFor('anthropic', raw);
-  return m ? m.arg : null;
+  if (!m) return null;
+  // A model the company policy in force refuses is not written: the job keeps naming none, as before.
+  return policyAllows('anthropic', m.arg).ok === false ? null : m.arg;
 }
 function setRunningModelReaderForTests(fn) {
   runningModelReader = typeof fn === 'function' ? fn : defaultRunningModelReader;

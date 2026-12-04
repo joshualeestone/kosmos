@@ -39,8 +39,7 @@ The CLI create naming no model (kosmos agent create): a separate question, noted
 - WARNING, tests never ran the real reader: added a seeded-transcript test with three arms (own session, borrowed,
   namesake). Red when the session argument is dropped, and when the earlierSession check is dropped.
 - NIT, duplicated default reader: one named function now.
-- NIT, policy: the carried model is not checked against the destination's policyAllows. Weakest premise, kept: the
-  agent was running that model a moment earlier, and the account default it replaces is not policy-checked either.
+- NIT, policy: superseded in round 6, where a policy check was added.
 
 ## Review round 2 (Sonnet), decisions
 - WARNING, the new block split setAccount from its JSDoc: moved above it.
@@ -75,3 +74,12 @@ The CLI create naming no model (kosmos agent create): a separate question, noted
   session running in the SAME folder could be read: the comments now claim only what the code asks for. Two live
   sessions in one folder is the launcher-plus-job collision the #9535 switch steps end by booting the launcher out first.
 - NITs, the Proof section and the I/O wording above: corrected.
+
+## Review round 6 (Sonnet), decisions
+- WARNING, the carried model is pinned and the move says nothing: by design (Splinter's shape: written into the job
+  so the next move has it). The agent's card shows the job's model, which is where a person sees it.
+- WARNING, a session whose last reply was on the PREVIOUS account (an agent moved by an older build, not replied
+  since) carries the model it ran before that move: accepted, it is the model this card exists to restore.
+- WARNING, a carried model was not checked against company policy: now it is. A model the policy in force refuses is
+  not carried (the job keeps naming none). Test with an allowed-model control; red when the check is removed.
+- NITs (dry run still reads; test arms share one root): no change.

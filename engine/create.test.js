@@ -4561,6 +4561,26 @@ test('#9916: a reading Kosmos does not offer, a placeholder, no reading, or a fa
   }
 });
 
+test('#9916: a running model the company policy refuses is not carried, and one it allows is (the control)', WIN_TASK_STUB, (t) => {
+  const { home } = seedAccounts();
+  recorder();
+  create.setDryRun(false);
+  const orgpolicy = require('./orgpolicy');
+  t.after(() => { create.setRunningModelReaderForTests(null); try { fs.rmSync(orgpolicy.APPLIED(), { force: true }); } catch { /* best effort */ } });
+  // Made before the policy is in force: a policy with a model list refuses creating an agent that names none.
+  assert.equal(create.createAgent({ ...BINS, name: 'mvpolicyno', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  assert.equal(create.createAgent({ ...BINS, name: 'mvpolicyok', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  fs.writeFileSync(orgpolicy.APPLIED(), JSON.stringify({ org: 'org-1', version: 1, applied_at: 1,
+    policy: { providers_allowed: ['anthropic'], models_allowed: { anthropic: ['claude-sonnet-5-5'] } } }));
+  const target = nodePath.join(home, '.claude-work');
+  create.setRunningModelReaderForTests(() => 'claude-haiku-5-5');
+  assert.equal(create.setAccount('mvpolicyno', target).outcome, create.OUTCOME.CREATED, 'the move was refused over a model reading');
+  assert.equal(create.readJob('mvpolicyno').model, null, 'a model the policy refuses was written into the job');
+  create.setRunningModelReaderForTests(() => 'claude-sonnet-5-5');
+  assert.equal(create.setAccount('mvpolicyok', target).outcome, create.OUTCOME.CREATED);
+  assert.equal(create.readJob('mvpolicyok').model, 'claude-sonnet-5-5', 'CONTROL: a model the policy allows was not carried');
+});
+
 /* kosmos#9916: the same carry through the REAL reader (status.readModel), seeded in a sandboxed config root. Arm 1: the
    agent's own registered session replied on Opus and a registered `-discord` namesake on Haiku; Opus is carried. Arm 2:
    its own session has not replied, so the only model is borrowed from an earlier session; nothing is carried. Arm 3:
