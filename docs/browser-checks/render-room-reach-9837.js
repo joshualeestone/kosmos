@@ -112,7 +112,7 @@ const ANSWERS = {
       ok(t + ' exactly one member is named for the connector only its Claude folder loads', withNotion.length === 1 && /^Noor: /.test(withNotion[0]), JSON.stringify(one.rows));
       ok(t + ' a member whose folder loads nothing says so, and one Kosmos cannot read says nothing of it', /Its Claude folder loads no plugin or MCP server\./.test(one.rows[0]) && !/loads/.test(one.rows[2].replace('does not load your', '')), JSON.stringify(one.rows));
       ok(t + ' the computer\'s connections are named once, for every member', /^Connected on this computer, for every member: GitHub\. Kosmos cannot tell without asking the service: Vercel\. Connected means a sign-in or key is stored\. Kosmos has not checked that it still works\.$/.test(one.hints[0] || ''), JSON.stringify(one.hints));
-      ok(t + ' it says where a missing tool is added', /add it under Settings, Connections\.$/.test(one.hints[one.hints.length - 1] || ''), JSON.stringify(one.hints));
+      ok(t + ' it says where each kind is added', /Kosmos connections are added under Settings, Connections; a plugin or connector, in your own Claude or Codex app\.$/.test(one.hints[one.hints.length - 1] || ''), JSON.stringify(one.hints));
       ok(t + ' nothing overflows the page', one.over <= 0 && one.wider === 0, JSON.stringify({ over: one.over, wider: one.wider }));
 
       // 2) A repaint keeps it open, and asks the board no second time inside the minute.

@@ -67,6 +67,27 @@ Weakest premise of this call: that an MCP server's name is never itself private.
 A connector added only in the person's claude.ai account is in none of the files Kosmos reads. The list says it
 is not listed, and the instruction says to ask the room before saying nobody has a tool.
 
+## Changed after review round 2 (one major, taken; minors taken except one)
+
+- **Major: a "name" could be a path, a URL with a password, or a token**, because a plugin or MCP server is keyed by
+  whatever a person typed. This was the weakest premise named above, and the reviewer showed it. Only a plain name
+  is shown now (letters, digits, space, dot, underscore, hyphen, plus, @; at most 60 characters). Anything else is
+  counted ("and 2 more Kosmos does not name here"), so a member is not read as lacking a tool only because its name
+  could not be shown. The filter runs where the list is made and again where it is printed.
+- More names than the cap of 40 are counted, not dropped in silence.
+- A long outside service keeps its whole "(outside Kosmos)" mark.
+- Two folder branches had no test (a separate account that misses nothing; a default account pinned to another
+  folder). Both are tested now, and removing either branch or its guard turns a test red.
+- "Added under Settings, Connections" was wrong for a plugin: the words now say Kosmos's own connections are added
+  there, and a plugin or connector in the person's own Claude or Codex app.
+- The instruction says to ask the room only if nobody has asked yet, so a room does not get one question per member.
+- Five mutations (the name filter, both folder guards, the cannot-tell list, the route passing its sources) each
+  turned a test red.
+
+**Not taken:** a Codex agent on the default Codex home has no account row on the board, so its line reads "not
+known" where "Codex keeps them out" would be true. The board's own plugin notice has the same gap (it says nothing
+there). Fixing the account read is outside this card; the sentence printed is true.
+
 ## Rejected
 
 - A new command: it would need a Windows twin, and `project show` already lists the members.

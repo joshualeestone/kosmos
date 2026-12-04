@@ -26,6 +26,7 @@
  */
 
 const MAX_NAME = 60;
+const MAX_FOUND_NAME = 100;   // connfound keeps a service name up to 80; the " (outside Kosmos)" mark must fit after it
 const MAX_NAMES = 40;
 
 /* One connection's name as a single safe line: no control characters, no newline, capped. */
@@ -33,6 +34,28 @@ function nameOf(v) {
   if (typeof v !== 'string') return '';
   // eslint-disable-next-line no-control-regex
   return v.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+}
+
+/*
+ * Review 2: what a Claude folder calls a plugin or an MCP server is a key a person typed, and a key can be a path, a
+ * URL with a password in it, or a token. Only a plain name is shown: it starts with a letter or a digit and holds
+ * nothing but letters, digits, space, dot, underscore, hyphen, plus and @ (a plugin id is name@marketplace), up to
+ * MAX_NAME. Anything else is counted, never shown. `{ names, more }`: the names in order, at most MAX_NAMES, and how
+ * many entries are not shown (not a plain name, or past the cap).
+ */
+const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._@+-]*$/;
+function plainNames(list) {
+  const seen = new Set(); const names = []; let more = 0;
+  for (const v of (Array.isArray(list) ? list : [])) {
+    const n = typeof v === 'string' ? v.trim() : '';
+    if (!n || n.length > MAX_NAME || !PLAIN_NAME.test(n)) { more += 1; continue; }
+    const k = n.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k); names.push(n);
+  }
+  names.sort((a, b) => a.localeCompare(b));
+  if (names.length > MAX_NAMES) { more += names.length - MAX_NAMES; names.length = MAX_NAMES; }
+  return { names, more };
 }
 
 function uniq(list) {
@@ -91,20 +114,28 @@ function foundBy(sessionName, found) {
       const mine = s && Array.isArray(s.actions) ? s.actions.filter((a) => a && a.by === sessionName) : [];
       return mine.length > 0 && mine.every((a) => a.outcome === 'works');
     })
-    .map((s) => { const n = nameOf(s.name); return n && s.kind !== 'kosmos' ? n + ' (outside Kosmos)' : n; }));
+    .map((s) => { const n = foundName(s.name); return n && s.kind !== 'kosmos' ? n + ' (outside Kosmos)' : n; }));
+}
+/* A found service's name: one safe line, with room left for the " (outside Kosmos)" mark after the longest name
+   connfound keeps (review 2: the 60-character cap cut the mark, and a cut mark read as Kosmos's own service). */
+function foundName(v) {
+  if (typeof v !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  return v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_FOUND_NAME);
 }
 
 /* The names a member's own Claude folder loads (reach.loads, set by the board's memberPluginReach), or null when
-   Kosmos cannot read them (another AI, Codex, an unreadable folder). */
+   Kosmos cannot read them (another AI, Codex, an unreadable folder). Plain names only (plainNames). */
 function loadsOf(reach) {
   if (!reach || typeof reach !== 'object' || !Array.isArray(reach.loads)) return null;
-  return uniq(reach.loads.map(nameOf)).sort((a, b) => a.localeCompare(b));
+  return plainNames(reach.loads).names;
 }
 
-/* One member's part of the list. */
+/* One member's part of the list. `loadsMore` counts what its folder loads that is not shown (not a plain name, or
+   past the cap), so a member is never read as lacking a tool only because its name could not be shown. */
 function memberConnections(sessionName, reach, found) {
-  const loads = loadsOf(reach);
-  return { ...pluginsWord(reach), ...(loads ? { loads } : {}), found: foundBy(sessionName, found) };
+  const loads = reach && typeof reach === 'object' && Array.isArray(reach.loads) ? plainNames(reach.loads) : null;
+  return { ...pluginsWord(reach), ...(loads ? { loads: loads.names, ...(loads.more ? { loadsMore: loads.more } : {}) } : {}), found: foundBy(sessionName, found) };
 }
 
 const PLUGIN_WORDS = {
@@ -136,15 +167,18 @@ function renderLines(project) {
     const mc = m && m.connections && typeof m.connections === 'object' ? m.connections : null;
     if (!mc) continue;
     const word = (Object.prototype.hasOwnProperty.call(PLUGIN_WORDS, mc.plugins) ? PLUGIN_WORDS[mc.plugins] : PLUGIN_WORDS.unknown)(mc);
-    const loads = Array.isArray(mc.loads) ? uniq(mc.loads.map(nameOf)) : null;
-    const found = Array.isArray(mc.found) ? uniq(mc.found.map(nameOf)) : [];
+    const loads = Array.isArray(mc.loads) ? plainNames(mc.loads).names : null;
+    const more = loads !== null && Number.isSafeInteger(mc.loadsMore) && mc.loadsMore > 0 ? mc.loadsMore : 0;
+    const found = Array.isArray(mc.found) ? uniq(mc.found.map(foundName)) : [];
     out.push('  ' + nameOf(String(m.name || '')) + ': ' + word
-      + (loads === null ? '' : loads.length ? '; its Claude folder loads: ' + loads.join(', ') : '; its Claude folder loads no plugin or MCP server')
+      + (loads === null ? '' : (loads.length ? '; its Claude folder loads: ' + loads.join(', ') + (more ? ', and ' + more + ' more Kosmos does not name here' : '')
+        : more ? '; its Claude folder loads ' + more + ' that Kosmos does not name here' : '; its Claude folder loads no plugin or MCP server'))
       + (found.length ? '; it has found working: ' + found.join(', ') : ''));
   }
   out.push('  Not listed: a connector added only in the person\'s claude.ai account (Kosmos cannot read those). If the tool a');
-  out.push('  request needs is named for no member, ask in the room who has it before saying nobody does; it is added under Settings, Connections.');
+  out.push('  request needs is named for no member, ask in the room who has it before saying nobody does. Kosmos\'s own');
+  out.push('  connections are added under Settings, Connections; a plugin or connector, in the person\'s own Claude or Codex app.');
   return out;
 }
 
-module.exports = { computerConnections, pluginsWord, foundBy, loadsOf, memberConnections, renderLines, nameOf, MAX_NAME, MAX_NAMES };
+module.exports = { computerConnections, pluginsWord, foundBy, loadsOf, plainNames, memberConnections, renderLines, nameOf, MAX_NAME, MAX_NAMES };
