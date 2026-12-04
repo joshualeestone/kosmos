@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: wnstamps-9841
-diff_hash: 08b4ed43ac0bea043d5f1b283c6b8f0c27546fb149eef429fbc37c525fc7b308
+diff_hash: aab69a75bb8645af0bd3a32867d87b6473c0c21646e87cae085d8bd8d70f4377
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-04T01:17:42Z
@@ -84,3 +84,6 @@ converged: false
 - shownIn does not say which platform's release showed a note, so a retag after showing defeats "never early".
 - No test builds a commit and a tree sharing a 7-character prefix; the recorded git arguments show the short form never reaches a <sha>:<path>.
 - The build sync's reads at the manifest's commit are not resolved (deferred).
+
+### Rebase onto main 980b2d5e4e after #9840 merged (2026-12-03 21:55 CST)
+#9840 went in as a rebase merge, so this branch was moved with `git rebase --onto origin/main caa467002d` (the old #9840 tip): its own 11 commits, no conflicts. Its added and removed lines are byte-for-byte the same as before (compared against the old base's diff). Only index lines and the base changed, so diff_hash was recomputed. The reviewed content is unchanged; no new review round.
