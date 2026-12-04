@@ -145,3 +145,12 @@ test('freshSince (the daily #admin digest) keeps each pulled report\'s version',
   assert.deepEqual([r.version, r.platform], ['0.8.46', 'mac']);
   assert.doesNotMatch(r.body, /version:|platform:/, 'the header is stripped from the body as before');
 });
+
+test('this computer\'s own reports (no pull) carry their stamped version into triage', () => {
+  feedback.write('the composer lost my draft again', { date: '2026-12-02' });
+  const r = feedback.reportsForTriage({ dir: feedback.dir() });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const mine = r.reports.find((x) => x.date === '2026-12-02');
+  assert.ok(mine, 'the own report is read: ' + JSON.stringify(r.reports.map((x) => x.date)));
+  assert.deepEqual([mine.version, mine.platform], [require('../package.json').version, feedback.platformWord()]);
+});

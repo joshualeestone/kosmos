@@ -376,21 +376,6 @@ function matchOpenCard(text, cardTitles, threshold) {
   return best ? { title: best, score: Number(bestScore.toFixed(2)) } : null;
 }
 
-/**
- * The whole triage pass over a set of reports.
- *
- * reports: [{ date, body }] (body already frontmatter-stripped by the caller).
- * opts: { openCards?: [title...], signalThreshold?, dupThreshold?, cardThreshold? }
- *
- * Returns a DRAFT digest object:
- *   candidates: worth review -- deduped clusters that clear the bar and do not
- *     match an open card. Each { text, dates:[...], count, score, reasons }.
- *   duplicatesOfOpenCards: cleared-the-bar items that resemble an open card,
- *     each { text, dates, matchesCard:{title,score} } -- flagged, not re-filed.
- *   noise: items below the bar, each { text, date, reasons }.
- *   summary: { reports, items, candidates, duplicatesOfOpenCards, noise }.
- * No card is created; this is input to a human review step.
- */
 /** kosmos#9924: what one report says about the install that sent it: "0.8.45 mac", or "version not recorded" for a
  *  report from before the send carried it (never a guess). */
 function versionLabel(r) {
@@ -398,6 +383,23 @@ function versionLabel(r) {
   return r.version + (r.platform ? ' ' + r.platform : '');
 }
 
+/**
+ * The whole triage pass over a set of reports.
+ *
+ * reports: [{ date, version?, platform?, body }] (body already frontmatter-stripped by the caller; kosmos#9924:
+ *   version and platform from the report's header, absent on a report from before them).
+ * opts: { openCards?: [title...], signalThreshold?, dupThreshold?, cardThreshold? }
+ *
+ * Returns a DRAFT digest object:
+ *   candidates: worth review -- deduped clusters that clear the bar and do not
+ *     match an open card. Each { text, dates:[...], versions:[...], count, score, reasons } (versions: the
+ *     versionLabel of each report it came from, numerically ordered; not paired with dates).
+ *   duplicatesOfOpenCards: cleared-the-bar items that resemble an open card,
+ *     each { text, dates, versions, matchesCard:{title,score} } -- flagged, not re-filed.
+ *   noise: items below the bar, each { text, date, on, reasons } (on: its report's versionLabel).
+ *   summary: { reports, items, candidates, duplicatesOfOpenCards, noise }.
+ * No card is created; this is input to a human review step.
+ */
 function triage(reports, opts) {
   const o = opts || {};
   const signalThreshold = typeof o.signalThreshold === 'number' ? o.signalThreshold : 1;

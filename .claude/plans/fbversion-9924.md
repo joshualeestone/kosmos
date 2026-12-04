@@ -19,7 +19,7 @@ Triage matches items to OPEN card titles only. A shipped fix's card is closed, a
 Either order is safe (the collector ignores fields it does not know). **Prefer the chaoskosmos-site PR first**, so the privacy page names the two fields before any released app sends them. Reports carry a version from the first app release after both are live.
 
 ## Validation (focused, per 11-30)
-New engine/feedback-version-9924.test.js (11 tests by the end of review). Every test that reads the changed feedback files: 48 node files plus the 3 meta tests, 1081 pass, 0 fail; test-feedback-triage.sh and test-cli-epipe-8599.sh rc 0 (queued-heavy). Collector: its whole suite 490/490.
+New engine/feedback-version-9924.test.js (11 tests by the end of review). Every test that reads the changed feedback files: 48 node files plus the 3 meta tests, 1081 pass, 0 fail; test-feedback-triage.sh and test-cli-epipe-8599.sh rc 0 (queued-heavy). Collector: its whole suite 491/491 (three new tests).
 
 ## Review iteration 1 (fixed)
 - Stamp at write, not at send (above), which also gives this computer's own reports a version.
@@ -39,7 +39,7 @@ New engine/feedback-version-9924.test.js (11 tests by the end of review). Every 
 
 ## Review iteration 4 (fixed)
 - The digest says "last written on", not "reported on": the stamp is the version that last wrote to the report (the named premise), and the label now says so.
-- Landing order: the site PR first, because of the consent tag (above).
+- Landing order: the site PR first (see Order of landing; the consent-tag reason was dropped with the iteration 5 revert).
 - The two platform lists name each other.
 
 ## Review iteration 5
@@ -50,3 +50,9 @@ New engine/feedback-version-9924.test.js (11 tests by the end of review). Every 
 ## Review iteration 6 (fixed, in the site PR)
 - privacy.html: the two fields are their own sentence after the scrub sentence (they are not scrubbed, and read as if they were), and "Last changed" is 4 December 2026.
 - The collector's 40-character version cap has a boundary test; the triage doc says parentheses.
+
+## Review iteration 7 (fixed)
+- `readOwn` (this computer's own reports through `reportsForTriage`) has its own test.
+- `versionLabel` moved above triage()'s doc block, which now lists `version`/`platform` in, `versions` on clusters (not paired with dates) and `on` on noise.
+- The doc says "a report whose send carried no version" (a note after an update stamps an old report).
+- Not done: a test of the real Cloud latch through `platformWord` (it reuses `cloudmachine.isCloudMachine`, tested in its own file).
