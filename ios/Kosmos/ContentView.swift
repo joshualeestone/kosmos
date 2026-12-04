@@ -359,13 +359,13 @@ struct ContentView: View {
                 .overlay(alignment: .topTrailing) {
                     if let page = board.samplePageUnderChat {
                         Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("page under chat")
-                            .accessibilityValue(page).accessibilityIdentifier("sample-page-under-chat")
+                            .accessibilityValue(page).accessibilityIdentifier("sample-page-under-chat").allowsHitTesting(false)
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
                     if board.samplePageSwapped {
                         Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("page swapped")
-                            .accessibilityIdentifier("sample-page-swapped")
+                            .accessibilityIdentifier("sample-page-swapped").allowsHitTesting(false)
                     }
                 }
                 #endif
