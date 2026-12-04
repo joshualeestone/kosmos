@@ -40,11 +40,14 @@ function kindOf(name) {
 
 /* Text for one line: control characters, bidi marks, zero-width and tag characters removed (a line is shown in a list
    that speaks in Kosmos's voice), runs of space made one, cut to MAX_LINE on a whole word where one is near. */
+const INVISIBLE = /[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]|\udb40[\udc00-\udc7f]/g;
 function tidy(raw) {
-  const s = String(raw == null ? '' : raw)
-    .replace(/[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]|\udb40[\udc00-\udc7f]/g, '')   // invisible: gone, so a key with one inside it stays one run (review 6)
-    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
-    .replace(/\s+/g, ' ').trim();
+  /* Invisible characters are removed, so a key with one inside it stays one run for the rules (review 6). Removing
+     one can JOIN what it stood between: two halves of a character on either side of it would become a whole,
+     invisible one (review 7 rebuilt tag characters that way from an HTML title). So half characters are replaced
+     FIRST; after that nothing left can pair up. */
+  let s = wellFormed(String(raw == null ? '' : raw)).replace(INVISIBLE, '');
+  s = s.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
   if (s.length <= MAX_LINE) return wellFormed(s);
   let cut = s.slice(0, MAX_LINE - 1);
   if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1);   // never half of a character
@@ -196,7 +199,7 @@ const LINE_SECRET = [
 ];
 /* A key written in groups ("3f9a 1c7b ...", "aa:bb:cc", a card number): four or more hex groups holding a digit and
    16 or more hex characters in all. A date and time has fewer. */
-const GROUPED = /[0-9a-f]{2,}(?:[-:. ][0-9a-f]{2,}){3,}/ig;
+const GROUPED = /\b[0-9a-f]{2,}(?:[-:. ][0-9a-f]{2,}){3,}\b/ig;   // whole groups: "Updated 2026-12-03 20:15:42" does not lend its "ed"
 function groupedKey(line) {
   for (const m of line.match(GROUPED) || []) {
     const hex = m.replace(/[^0-9a-f]/ig, '');

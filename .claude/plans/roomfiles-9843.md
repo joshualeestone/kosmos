@@ -145,6 +145,14 @@ shown. Measured by the reviewer: about 17 percent of a list of 121 lines chosen 
 line (a URL with a digit, a snake_case name with a digit, "Total: $1,250.00"); plain headings essentially never.
 Worst reachable cost 0.4 ms a line.
 
+**Review 7 (on the review 6 fix): one major, mine from that fix.** Removing invisible characters in one pass let
+an HTML title rebuild an invisible tag character from two halves standing either side of one. Half characters are
+now replaced first, so nothing left can pair up. Also taken: a grouped key is whole groups, so
+"Updated 2026-12-03 20:15:42" keeps its line. Left, and why: the guard is a filter on shapes and each round finds
+more shapes (a seed phrase in quotes or joined by dashes, "password / x", "the pin is 4471", a key split by a
+character outside the strip list). What it does not catch is in the pull request. The honest claim is that a key or
+phrase in a common written form is not shown; it is not that no secret can be.
+
 ## Weakest premise
 
 That a file's first heading or line says what it is. It holds for the documents agents write for a person. It fails

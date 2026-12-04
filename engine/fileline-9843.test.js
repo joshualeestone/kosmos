@@ -338,10 +338,17 @@ test('kosmos#9843 review 5: what the diagnostics redactor lets through is not sh
   assert.equal(split.includes(' '), false, 'the invisible character became a space, which splits a key in two harmless halves');
   assert.equal(fl.shownLine('n.txt', split), '');
   assert.equal(fl.shownLine('n.txt', 'x'.repeat(200)), '', 'an uncut line is never shown');
+  // Review 7: removing an invisible character must not join two halves into a new invisible one (a tag character).
+  const TAG = /[\u{e0000}-\u{e007f}]/u;
+  const rebuilt = fl.lineOfText('t.html', '<title>Plan&#xdb40;&#x200b;&#xdc41;&#xdb40;&#x200b;&#x200b;&#xdc42;</title>');
+  assert.equal(TAG.test(rebuilt), false, 'a tag character was rebuilt: ' + [...rebuilt].map((c) => c.codePointAt(0).toString(16)).join(' '));
+  assert.ok(rebuilt.startsWith('Plan'), 'CONTROL: the title was read: ' + JSON.stringify(rebuilt));
+  assert.equal(TAG.test(fl.lineOfText('t.html', '<title>Plan&#xE0041;</title>')), false);
+  assert.equal(fl.lineOfText('t.txt', 'Pl' + '\u200b' + 'an' + '\u200b\n'), 'Plan', 'CONTROL: an ordinary invisible character is simply removed');
   // CONTROL: ordinary lines, digits and colons included, are shown whole.
   for (const x of ['Spring catalogue: the plan, the dates and who does what', 'Key findings from the vendor review', 'Password policy', 'API key rotation runbook',
     'Commit 3f9a1c7 broke the build', 'Meeting notes 2026-12-03', 'Release 0.8.44: what changed', 'Q3 budget: 12,000 for print', 'Step 2: review the quotes',
-    'Date: 2026-12-03', 'Architecture 2026', 'Key/value store design', 'Pass/fail criteria', 'Standup at 10:30', 'Session 2026-12-03 20:15', 'Password policy for the team',
+    'Date: 2026-12-03', 'Updated 2026-12-03 20:15:42', 'Architecture 2026', 'Key/value store design', 'Pass/fail criteria', 'Standup at 10:30', 'Session 2026-12-03 20:15', 'Password policy for the team',
     'notes from the call with the printer about the spring catalogue and the launch dates']) {
     assert.equal(fl.shownLine('notes.txt', x), x, 'an ordinary line lost: ' + x);
   }
