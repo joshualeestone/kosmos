@@ -15,7 +15,7 @@ same size at every step, by construction.
   iOS 17's window traitOverrides would do this in one line, but the floor is iOS 16.
 
 ## Built
-- TextSizeLogic.swift (pure, in the Settings logic suite): 18 rows; a copy with no cap fails 2 of them.
+- TextSizeLogic.swift (pure, in the Settings logic suite): 22 rows (70 in the Settings suite); a copy with the cap at 11 instead of 10 fails 2 of them.
 - TextSizeView.swift: AppTextSize, TextSizeSection, TextSizePreview (ChatBubble).
 - ios.textsize-9832.test.js: every preferredFont lookup has traits; the root applies the size; ChatList carries it
   (control: removing the carry-in fails); the preview is ChatBubble with no font of its own.
@@ -31,6 +31,7 @@ Dead plus/minus taps at the ends and at the cap (logic, 4 rows); one adjustable 
 as one label; the preview's bubble width from the chat's own function (ChatView.bubbleWidthShare); the guard widened.
 
 ## Still to do (needs a simulator; not booted while Josh is active)
+- The UI test drives the size row (settings-text-size-row) with increment()/decrement(), one adjustable element.
 - Review 1: sections above Text size grow with each tap, so the row moves under the thumb. Fix to try: scroll the
   "text-size" anchor back after each change (or the section at the top), and add "text-size" to the Debug
   KOSMOS_SAMPLE_SCROLL allowlist for the shots. Confirm on the simulator.
