@@ -61,7 +61,7 @@ decides.
 
    Each item also names the Kosmos version and platform its report was **last
    written on** (kosmos#9924): "last written on: 0.8.45 mac" under a candidate or
-   likely-carded item, in brackets on a below-the-bar line. A report written
+   likely-carded item, and in parentheses after the date on a below-the-bar line. A report written
    before #9924 says "version not recorded"; it is never guessed. The version is
    the one that last wrote to that day's report, so a note added after an update
    carries the newer version for the whole day. The short daily #admin post does
