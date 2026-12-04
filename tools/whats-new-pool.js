@@ -68,10 +68,11 @@
  *
  *   node tools/whats-new-pool.js stamp <version> --platform=mac|windows --ref=<the commit it was built from> [--after=<version>] [--pool=<file>]
  *       stamps the notes a release recorded by hand carried (the refusals that send you to record one print it with
- *       the real values). --ref is the commit it was built from: a full sha, checked against prod's manifest while
- *       prod serves it. --after (the release before it) is given only before that platform's first stamp.
+ *       the real values). --ref is the commit it was built from, in full or by a prefix naming one commit this checkout has,
+ *       checked against prod's manifest while prod serves it. --after (the release before it) is given only before that platform's first stamp.
  *
  * Exit 0 on success, 3 when the pool cannot make a showable list (no eligible highlight, or one the window rejects),
+ * or when `stamp` could not read that commit's pool (any notes it could still stamp are written; the message says so),
  * 2 on a usage error.
  */
 const fs = require('node:fs');
@@ -202,15 +203,16 @@ function stampCommand(pool, platform, version, commit, before) {
   return 'node tools/whats-new-pool.js stamp ' + version + ' --platform=' + platform + ' --ref=' + commit
     + (floor ? '' : before && newerFirst(version, before) < 0 ? ' --after=' + before : ' --after=<the ' + platform + ' release before it>');
 }
+/* kosmos#9841 reviews 2 and 3: is any note this platform marked shown in `version` still without a stamp here? (Then the
+   clause about the ones it marked shown filing under since is still true.) */
+function shownLeft(pool, platform, version) {
+  return pool.items.some((it) => it.status === 'shown' && it.shownIn === version && (platform === 'windows') === windowsOnly(it)
+    && !(it.shipped && it.shipped[platform]));
+}
 /* Review 7: what happens to a release's notes if they are never stamped, which depends on whether the platform has
    stamps yet (engine/releasenotes.js filedUnder). Review 8: recording the release marks its window's notes shown, and a
    shown note with no stamp files under since even after the floor; since kosmos#9841 an unreadable commit still stamps
    the notes that release showed (stampShipped), so only its other notes wait. */
-/* kosmos#9841 review 2: is any note this platform marked shown still without a stamp here? (Then the clause about shown
-   notes filing under since is still true.) */
-function shownLeft(pool, platform) {
-  return pool.items.some((it) => it.status === 'shown' && (platform === 'windows') === windowsOnly(it) && !(it.shipped && it.shipped[platform]));
-}
 function neverStamped(pool, platform, shownStamped) {
   return pool.stampsFloor && pool.stampsFloor[platform]
     ? 'the ones still pending are filed under each later build and stamped by the next release recorded here, one release'
@@ -297,6 +299,11 @@ function stampShipped(pool, platform, version, root, commit, before) {
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20, timeout: 60000,
         env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) }));
   } catch { then = null; }
+  // kosmos#9841 review 3: a commit this checkout has whose pool file is missing needs no fetch, so say which it is.
+  let have = false;
+  if (!then) {
+    try { require('node:child_process').execFileSync('git', ['-C', root, 'cat-file', '-e', commit + '^{commit}'], { stdio: 'ignore', timeout: 60000 }); have = true; } catch { have = false; }
+  }
   /* Review 1: exactly what that build's notes held (engine/releasenotes.notesFor at that commit: nothing held, nothing
      newer than it, this platform's only), not every title in the file. */
   let carried = null;
@@ -321,8 +328,10 @@ function stampShipped(pool, platform, version, root, commit, before) {
     return { stamped: sure.length, note: 'the pool at ' + commit + ' could not be read, so '
       + (sure.length ? 'only the ' + sure.length + ' note(s) ' + version + ' showed were stamped as shipped in it (' + sure.map((t) => JSON.stringify(t)).join(', ') + ')'
         : 'no note was stamped as shipped in ' + version)
-      + '. Its other notes read as older than they are until it is: fetch that commit, then ' + stampCommand(pool, platform, version, commit, before)
-      + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, !shownLeft(pool, platform)) + ')' };   // review 2: the clause while any shown one is unstamped
+      + (have ? '. That commit has no release/whats-new-pool.json, so its other notes cannot be told from it: '
+          + neverStamped(pool, platform, !shownLeft(pool, platform, version))
+        : '. Its other notes read as older than they are until it is: fetch that commit, then ' + stampCommand(pool, platform, version, commit, before)
+          + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, !shownLeft(pool, platform, version)) + ')') };   // review 2: the clause while any shown one is unstamped
   }
   let stamped = 0, legacy = 0;
   const stampedTitles = [], legacyTitles = [], earlierTitles = [];
@@ -343,7 +352,9 @@ function stampShipped(pool, platform, version, root, commit, before) {
        item), so it shipped no later than that: a stamp of this version would be late. Review 7: it is stamped with the
        release that showed it, not left to since, which can be older than any release that carried it (a release
        recorded without a stamp in between). A release only shows what it carries, so that is never early. */
-    if (it.status === 'shown' && (platform === 'windows') === windowsOnly(it) && it.shownIn && newerFirst(it.shownIn, version) > 0) {
+    // kosmos#9841 review 3: never a shownIn older than the note's since (a hand mark): that would file it early; it takes this one.
+    if (it.status === 'shown' && (platform === 'windows') === windowsOnly(it) && it.shownIn && newerFirst(it.shownIn, version) > 0
+      && !(typeof it.since === 'string' && /^\d+\.\d+\.\d+$/.test(it.since) && newerFirst(it.since, it.shownIn) < 0)) {
       it.shipped = Object.assign({}, it.shipped, { [platform]: it.shownIn }); earlierTitles.push(it.title); continue;
     }
     it.shipped = Object.assign({}, it.shipped, { [platform]: version });
@@ -753,7 +764,7 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
     const bad = buildRefProblem(platform, positional[1], full, root);
     if (bad) { process.stderr.write(bad + '; nothing stamped\n'); return 2; }
     const st = stampShipped(pool, platform, positional[1], root, full, after || null);
-    const said = full !== ref ? '--ref ' + ref + ' is ' + full + '. ' : '';   // kosmos#9841 review 1: a wrong expansion is seen
+    const said = full !== ref ? '--ref ' + ref + ' is ' + full + ': ' : '';   // kosmos#9841 review 1: a wrong expansion is seen
     // kosmos#9841 review 1: a note with stamps (the release's shown notes, its commit's pool unreadable) still writes them.
     if (st.stamped) writePool(pool, poolFile);
     if (st.note) { process.stderr.write(said + st.note + (st.stamped ? '. The stamps above are written to the pool: commit it' : '') + '\n'); return 3; }

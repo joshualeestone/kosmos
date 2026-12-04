@@ -93,12 +93,15 @@ test('kosmos#9829: a commit whose pool cannot be read stamps nothing and says so
     const mac = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
     assert.equal(mac.ok, true, mac.because);
     assert.match(mac.note, /the pool at [0-9a-f]{40} could not be read, so no note was stamped as shipped in 0\.8\.42/);
-    assert.match(mac.note, /\(if that commit can never be fetched, they stay filed under the version each was written in\)/, 'review 5: says what happens if it never can be');
+    assert.match(mac.note, /That commit has no release\/whats-new-pool\.json, so its other notes cannot be told from it: they stay filed under the version each was written in/, 'review 5: says what happens to them');
+    assert.doesNotMatch(mac.note, /fetch that commit/, '#9841 review 3: a commit this checkout has needs no fetch');
     // Review 7: once the platform has stamps, an unstamped release's notes are filed under later builds instead.
     const floored = { stampsFloor: { mac: '0.8.40' }, items: [item('P', 1, 'pending')] };
     const st = tool.stampShipped(floored, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
-    assert.match(st.note, /\(if that commit can never be fetched, the ones still pending are filed under each later build and stamped by the next release recorded here, one release late or more\)$/);
-    assert.match(mac.note, /node tools\/whats-new-pool\.js stamp 0\.8\.42 --platform=mac --ref=[0-9a-f]{40} --after=0\.8\.41/, 'review 1: says how to stamp it later');
+    assert.match(st.note, /cannot be told from it: the ones still pending are filed under each later build and stamped by the next release recorded here, one release late or more$/);
+    // #9841 review 3: the commit is here and has no pool file, so a stamp command would only repeat this; the command for
+    // a commit not fetched yet is pinned in "a commit this checkout does not have says fetch it".
+    assert.doesNotMatch(mac.note, /whats-new-pool\.js stamp /);
     assert.equal(byTitle(pf.file).P, null);
     assert.equal(tool.readPool(pf.file).lastProd, '0.8.42', 'the release itself is recorded as before');
   } finally { cleanup(h.dir, p.dir, pf.dir); }
@@ -490,7 +493,7 @@ test('kosmos#9841: an unreadable commit after the floor still stamps the notes t
     assert.equal(by.Wshown, null, 'CONTROL: a Windows-only note is not stamped by a Mac release');
     assert.equal(by.Later, null, 'CONTROL: a pending note waits for the commit');
     assert.deepEqual(by.Pre, { mac: '0.8.40' }, 'CONTROL: an earlier stamp is never moved');
-    assert.match(st.note, /could not be read, so only the 1 note\(s\) 0\.8\.42 showed were stamped as shipped in it \("P"\)\. Its other notes/);
+    assert.match(st.note, /could not be read, so only the 1 note\(s\) 0\.8\.42 showed were stamped as shipped in it \("P"\)\. That commit has no release/);
     // CONTROL: before the first stamp nothing is stamped from shown (a shown note files under since by design).
     const p2 = tool.readPool(pf.file); delete p2.stampsFloor;
     for (const it of p2.items) if (it.title === 'P') { it.status = 'shown'; it.shownIn = '0.8.42'; }
@@ -546,7 +549,7 @@ test('kosmos#9841 review 1: through the real paths, an unreadable commit stamps 
     const short = h.nopool.slice(0, 10);
     const r = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + short, '--pool=' + pf2.file], h.dir));
     assert.equal(r.code, 3, r.said);
-    assert.match(r.said, /^--ref [0-9a-f]{10} is [0-9a-f]{40}\. the pool at /);
+    assert.match(r.said, /^--ref [0-9a-f]{10} is [0-9a-f]{40}: the pool at /);
     assert.match(r.said, /\. The stamps above are written to the pool: commit it$/m);
     assert.deepEqual(byTitle(pf2.file).P, { mac: '0.8.42' }, 'stamp said it stamped P and did not write it');
     cleanup(pf2.dir);
@@ -596,12 +599,12 @@ test('kosmos#9841 review 2: an unreadable commit that stamps none of the shown n
     const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [item('Late', 1, 'shown', { since: '0.8.43', shownIn: '0.8.42' })] };
     const st = tool.stampShipped(pool, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
     assert.equal(st.stamped, 0);
-    assert.match(st.note, /, and the ones it marked shown file under the version each was written in until stamped by hand\)$/);
+    assert.match(st.note, /, and the ones it marked shown file under the version each was written in until stamped by hand$/);
     // CONTROL: once every shown note is stamped, the clause goes.
     const ok = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [item('P', 1, 'shown', { since: '0.8.41', shownIn: '0.8.42' })] };
     const st2 = tool.stampShipped(ok, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
     assert.equal(st2.stamped, 1);
-    assert.match(st2.note, /one release late or more\)$/);
+    assert.match(st2.note, /one release late or more$/);
   } finally { cleanup(h.dir); }
 });
 
@@ -619,4 +622,45 @@ test('kosmos#9841 review 2: a readable commit never stamps a note written after 
     assert.equal(pool.items[1].shipped, undefined, 'a note written after 0.8.42 was stamped as shipped in it');
     assert.equal(st.stamped, 1);
   } finally { cleanup(dir); }
+});
+
+test('kosmos#9841 review 3: a commit this checkout does not have says fetch it; one it has never does', () => {
+  const h = history();
+  try {
+    const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [item('P', 1, 'shown', { since: '0.8.41', shownIn: '0.8.42' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', h.dir, 'e'.repeat(40), '0.8.41');
+    assert.equal(st.stamped, 1);
+    assert.match(st.note, /: fetch that commit, then node tools\/whats-new-pool\.js stamp 0\.8\.42 --platform=mac --ref=e{40} \(if that commit can never be fetched, /);
+    const st2 = tool.stampShipped({ lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [] }, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
+    assert.doesNotMatch(st2.note, /fetch/, 'CONTROL: the commit is here, only its pool file is missing');
+  } finally { cleanup(h.dir); }
+});
+
+test('kosmos#9841 review 3: a readable release never stamps a note with a shownIn older than its since (a hand mark)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-early3-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    fs.mkdirSync(path.join(dir, 'release'));
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ items: [
+      item('Hand', 1, 'pending', { since: '0.8.43' }), item('Real', 2, 'pending', { since: '0.8.41' })] }));
+    git('add', '.'); git('commit', '-q', '-m', 'c');
+    const pool = { lastProd: '0.8.43', stampsFloor: { mac: '0.8.39' }, items: [
+      item('Hand', 1, 'shown', { since: '0.8.43', shownIn: '0.8.42' }), item('Real', 2, 'shown', { since: '0.8.41', shownIn: '0.8.42' })] };
+    tool.stampShipped(pool, 'mac', '0.8.43', dir, git('rev-parse', 'HEAD'), null);
+    assert.deepEqual(pool.items[0].shipped, { mac: '0.8.43' }, 'a note written in 0.8.43 was stamped as shipped in 0.8.42');
+    assert.deepEqual(pool.items[1].shipped, { mac: '0.8.42' }, 'CONTROL: a note 0.8.42 could carry keeps the release that showed it');
+  } finally { cleanup(dir); }
+});
+
+test('kosmos#9841 review 3: the shown clause is about the notes THIS release marked shown', () => {
+  const h = history();
+  try {
+    // 0.8.43 showed "Old" (recorded with no stamp); 0.8.44 showed "Mine", which this stamps: nothing 0.8.44 marked is left.
+    const pool = { lastProd: '0.8.44', stampsFloor: { mac: '0.8.40' }, items: [
+      item('Old', 1, 'shown', { since: '0.8.42', shownIn: '0.8.43' }), item('Mine', 2, 'shown', { since: '0.8.43', shownIn: '0.8.44' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.44', h.dir, h.nopool, '0.8.43');
+    assert.equal(st.stamped, 1);
+    assert.doesNotMatch(st.note, /the ones it marked shown/, 'it says 0.8.44\u2019s shown notes wait, and none do');
+  } finally { cleanup(h.dir); }
 });
