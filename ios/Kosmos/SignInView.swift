@@ -191,7 +191,7 @@ final class SignInModel: ObservableObject {
                 if case .refused(let message, false) = answer { error = message ?? "That code is not right."; return }
                 take(answer, email: email)
                 // After take: landing a new session resets it, and only this path sets it.
-                if case .signedIn = answer { oneTap = SignIn.oneTapAllow(secondKind: kind) }
+                if case .signedIn = answer { oneTap = SignIn.oneTapAllow(secondKind: kind, setUpNow: false) }
             } catch { if mine == attempt { fail(error) } }
         }
     }
@@ -290,6 +290,8 @@ final class SignInModel: ObservableObject {
                     return
                 }
                 take(answer, email: email)
+                // kosmos#9731: set up during this sign-in, so the computer still shows a code to match.
+                if case .signedIn = answer { oneTap = SignIn.oneTapAllow(secondKind: texted ? "sms" : "totp", setUpNow: true) }
             } catch { if mine == attempt { fail(error) } }
         }
     }
@@ -498,7 +500,7 @@ final class SignInModel: ObservableObject {
         // The address goes too: the next sign-in here may be another person's (the web page clears it the same way).
         attempt += 1; busy = false; watch?.cancel(); email = ""; code = ""; error = nil; issued = nil; step = .email
         agreement = SignUp.Agreement(); companyURL = nil   // nothing of a sign-up carries into the next person's
-        setupSms = false
+        setupSms = false; oneTap = false
         passkeysAsked = false; passkeys = false; passkeysGen += 1   // asked again when the email step shows: it may have changed
         reviewAsked = false; reviewDoor = false; password = ""
         endWait(); sentAgain = false
@@ -605,6 +607,7 @@ final class SignInModel: ObservableObject {
         case "second": step = .second(email: email, kind: "totp", challenge: "c", sentTo: nil)
         case "sms": step = .second(email: email, kind: "sms", challenge: "c", sentTo: "\u{2022}\u{2022}\u{2022} 0123")
         case "allow": step = .allow(matchCode: "K7Q2", hasComputer: true)
+        case "onetap": oneTap = true; step = .allow(matchCode: "482913", hasComputer: true)   // kosmos#9731
         // kosmos#9670: the list of computers (ContentView gives the sample rows).
         case "allowlist": step = .allow(matchCode: "QR-RX", hasComputer: true)
         case "nomac": step = .allow(matchCode: nil, hasComputer: false)
@@ -761,7 +764,8 @@ struct SignInView: View {
             errorLine
             primary("Sign in", action: model.verifySecond)
         case .allow(let matchCode, true) where !(allowList?.rows.isEmpty ?? true):
-            // kosmos#9670 (Josh 12-01 20:06): every computer, asked one by one, a check mark as each allows.
+            // kosmos#9670 (Josh 12-01 20:06): every computer, asked one by one, a check mark as each allows. Kept as is
+            // under kosmos#9731's one tap (its plan): the list's words do not change.
             allowListSteps(allowList!, code: allowList!.code ?? matchCode)
         case .allow(let matchCode, let hasComputer):
             title(hasComputer ? "Allow this iPhone on your computer" : SignUp.setupTitle)
@@ -774,7 +778,7 @@ struct SignInView: View {
                     if let mac = model.gateMac { Text("On \(mac)").font(.footnote).foregroundColor(Palette.secondary) }
                     if let matchCode {
                         Text(SignIn.allowCodeAside(matchCode)).font(.footnote).foregroundColor(Palette.secondary)
-                            .accessibilityLabel("If your computer shows a code, it is \(matchCode.map { String($0) }.joined(separator: " ")).")
+                            .accessibilityLabel(SignIn.allowCodeAside(matchCode.map { String($0) }.joined(separator: " ")))
                     }
                 } else {
                     if let matchCode {
