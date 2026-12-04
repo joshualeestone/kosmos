@@ -2715,22 +2715,24 @@ const UNMATCHED_SHOWN_MAX = 8;
 /* kosmos#9872: the @-words of a post, in order, each with its run (@-words joined only by a comma, spaces, or and / or
    / &) and whether that run reads as an address. Only a run of two or more is judged; a single @-word keeps the
    placement rule in unmatchedNote. A run is an address when it starts a clause (the post's opening, a line break, after
-   . ! ? ; : or a greeting) and is followed, on the same line, by : ? or !, by a lower-case word, by a comma and any
-   word, or, in a post of one line, by the end of the post. 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
+   . ! ? ; : not after an abbreviation such as e.g., or a greeting such as hi, cc or please) and is followed, on the same
+   line, by ? or !, by a lower-case word, by a comma and any word or a line break, or, in a post of one line, by the end
+   of the post; or, wherever it stands, by a colon. 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
    @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. One pass over the post
    finds the @-words; each regex then reads a bounded slice (a gap of 16 characters at most, 64 characters either side
    of a run), and the end-of-post test trims the rest of a one-line post once per run. AT_ADDR must be the pattern
    unmatchedNote's loop uses, so the n-th entry here is the n-th @-word there. */
 const AT_ADDR = /(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu;
 const AT_GAP = /^[ \t]*(?:,[ \t]*)?(?:(?:and|or|&)[ \t]+)?$/i;
-const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so)[,!]?[ \t]+)?$/i;
-const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so)[,!]?[ \t]+)?$/i;
+const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?$/i;
+const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?$/i;
+const NOT_CLAUSE_END = /\b(?:e\.g|i\.e|etc|cf|vs)\.[ \t]*$/i;   // an abbreviation's full stop ends no sentence
 function atRuns(text, oneLine) {
   const words = [];
   for (const m of text.matchAll(AT_ADDR)) {
     const start = m.index + m[1].length;
-    // An @scope/pkg is counted too, so the n-th entry stays the n-th match of the loop (which skips it); its / stops a run.
-    words.push({ start, end: start + 1 + m[2].replace(/[._'-]+$/, '').length });
+    // An @scope/pkg is counted too, so the n-th entry stays the n-th match of the loop (which skips it); it joins no run.
+    words.push({ start, end: start + 1 + m[2].replace(/[._'-]+$/, '').length, pkg: Boolean(m[3]) });
   }
   const out = new Array(words.length);
   let l = 0;
@@ -2738,16 +2740,18 @@ function atRuns(text, oneLine) {
     let r = l;
     while (r < words.length - 1) {
       const gap = text.slice(words[r].end, words[r + 1].start);
-      if (gap.length > 16 || !AT_GAP.test(gap)) break;
+      if (words[r].pkg || words[r + 1].pkg || gap.length > 16 || !AT_GAP.test(gap)) break;
       r += 1;
     }
     const at = words[l].start;
     const before = text.slice(Math.max(0, at - 64), at);
-    const startsClause = at <= 64 ? CLAUSE_START.test(before) : CLAUSE_START_MID.test(before);
+    const startsClause = (at <= 64 ? CLAUSE_START.test(before) : CLAUSE_START_MID.test(before)) && !NOT_CLAUSE_END.test(before);
     const rest = text.slice(words[r].end, words[r].end + 64);
-    const left = oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
-    const addressed = startsClause && (/^[ \t]*[:?!]/.test(rest) || /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest) || /^[ \t]*,[ \t]*\p{Lu}/u.test(rest)
-      || left === '' || left === '.');
+    const left = r > l && oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
+    // A colon straight after the run addresses it wherever it stands ('Hi team, @Marla and @Quist: sign'); the other
+    // signals count only at a clause start.
+    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest) || /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest)
+      || /^[ \t]*,[ \t]*(?:\p{Lu}|\r?\n)/u.test(rest) || left === '' || left === '.'));
     for (let k = l; k <= r; k += 1) out[k] = { size: r - l + 1, addressed };
     l = r + 1;
   }
