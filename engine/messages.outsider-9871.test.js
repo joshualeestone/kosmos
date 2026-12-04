@@ -109,7 +109,10 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
     'added @Transactional, @Cacheable and @Async to the service', 'marked it @MainActor, @Sendable for now',
     'added @Transactional, @Cacheable and @Async', 'fix:\n@Transactional, @Cacheable\nclass X {}',
     'add these:\n@Transactional, @Cacheable', 'e.g. @Transactional, @Cacheable or @Async are fine',
-    'see this:\n@Service @Transactional public class Foo {\n}']) {
+    'see this:\n@Service @Transactional public class Foo {\n}',
+    // Accepted: a run opening a line of a longer post, before a lower-case word with no comma, is silent, as a single
+    // @-name there already was under #9871; a comma or a colon after it still addresses it.
+    'Hi all\n@Marla and @Quist please sign']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');
