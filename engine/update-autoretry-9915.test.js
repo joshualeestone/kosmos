@@ -201,6 +201,7 @@ test('kosmos#9915: while the installer that started it is still running, the nex
     assert.equal(fs.existsSync(next.record), true, 'control: the record was removed while the installer runs');
     await update.refresh();
     assert.equal(next.children.length, 0, 'a second automatic install started over a live one');
+    assert.equal(next.said.filter((l) => l.includes(' held until ')).length, 0, 'the board log says the attempt did not land while it is still installing: ' + JSON.stringify(next.said));
   } finally { clear(); }
 });
 
@@ -229,5 +230,17 @@ test('kosmos#9915: a first call before the install folder resolves does not use 
     root = first.root;
     await update.refresh();
     assert.equal(next.children.length, 0, 'the read was spent while no folder resolved, so the failure was never seen');
+  } finally { clear(); }
+});
+
+test('kosmos#9915: a kept stamp from the future (the clock went back) is removed, not held from', async () => {
+  try {
+    const b = boardLife();
+    const failed = path.join(b.root, 'logs', 'install.auto.failed');
+    fs.mkdirSync(path.dirname(failed), { recursive: true });
+    fs.writeFileSync(failed, JSON.stringify({ to: '99.0.0', at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString() }) + '\n');
+    await update.refresh();
+    assert.equal(b.children.length, 1, 'a stamp from the future held the automatic install back');
+    assert.equal(fs.existsSync(failed), false, 'a stamp from the future was left on disk, to hold again after every restart');
   } finally { clear(); }
 });
