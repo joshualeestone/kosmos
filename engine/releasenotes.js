@@ -92,9 +92,10 @@ function filedUnder(pool, it, version, platform) {
      files under the release that showed it: read from that build's own window, a release only shows what it carries,
      so never early, and shownIn is fixed, so it does not move. since could be older than any release that carried it.
      A promote recorded with `shown --from` reads a file, which can list a note merged after the cut; such a note files
-     under shownIn here, as early as since would have filed it (review 1; not a regression). A note shown at or before
+     under shownIn here, never earlier than since would have filed it (review 1; not a regression). A note shown at or before
      the floor keeps since (in the old history shownIn trails shipping by up to 80 versions, measured on #9829). */
-  if (releasedHere && parseVersion(floor) && parseVersion(it.shownIn) && compareVersions(it.shownIn, floor) > 0) {
+  // Only a note released here reaches this line once a floor exists (the line above returns for the rest).
+  if (parseVersion(floor) && parseVersion(it.shownIn) && compareVersions(it.shownIn, floor) > 0) {
     // Review 2: never before it was written (a window can trail a version bump, so shownIn can be older than since).
     const shown = compareVersions(it.shownIn, it.since) >= 0 ? it.shownIn : it.since;
     return compareVersions(shown, version) <= 0 ? shown : version;

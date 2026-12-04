@@ -12,8 +12,8 @@ Stacked on wnshipped-9829 (#9840).
 2. A manifest naming a short app.commit printed a `stamp --ref` the full-sha check refused. `stamp` (and the history
    path) now take a 7 to 40 character sha, resolve it with git rev-parse --verify, and compare the resolved sha with
    the manifest's commit. A name (a branch, HEAD) is still refused.
-3. stampShipped's platform filter was redundant for filing (carried is per platform already): removed. A note retagged
-   since its build can now get a stamp for a platform that no longer reads it: extra data, never read.
+3. stampShipped's platform filter: the card called it redundant. Review 4 showed it is not: without it a note retagged
+   away from a platform since its build is stamped and counted there. Kept, and pinned by a retag test.
 
 ## Weakest premise
 Item 1 trusts shownIn to be a release that carried the note. That holds when the promote is recorded from the build's
@@ -22,8 +22,9 @@ after the cut (main keeps reading V and rebuilds its list), which then files und
 it under since, which is no later, so this is not a regression (review 1). Refusing --from after the floor would close
 it; left for now because --from is the documented fallback when history cannot be read.
 Item 2 uses the resolved sha for the reads `stamp` and `shown --from-history` make to check and stamp (package.json,
-the pool at the build): pinned by a git on PATH that records its arguments (review 2). Not resolved (review 3): the
-What's New read at a --from-history ref, and the build sync's reads at the manifest's commit. An ambiguous short sha
+the pool at the build): pinned by a git on PATH that records its arguments (review 2). The --from-history ref is
+resolved once, before anything is read or marked (review 4), and a hex-named branch or tag is refused, since rev-parse
+prefers a name to a prefix. Not resolved: the build sync's reads at the manifest's commit. An ambiguous short sha
 there gives a refusal that blames fetching, never a wrong filing, and prod's manifests carry 40 characters today. No test builds a commit and a tree sharing a
 7-character prefix (the reason it matters); the recorded arguments show the short form never reaches a <sha>:<path>.
 Item 1 never files a shown note before it was written: the newer of shownIn and since (review 2), and a later stamp of

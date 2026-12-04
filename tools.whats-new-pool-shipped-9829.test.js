@@ -479,14 +479,55 @@ test('kosmos#9841 review 2: a short --ref is read resolved, by `stamp` and by `s
     process.env.PATH = path0;
     assert.equal(a.code, 0, a.said); assert.match(a.said, /stamped as shipped in 0\.8\.42/);
     assert.equal(b.code, 0, 'an upper-case pasted sha works: ' + b.said);
-    assert.equal(t.code, 2, t.said); assert.match(t.said, /is not a commit this checkout has/);
+    assert.equal(t.code, 2, t.said); assert.match(t.said, /is a tree, not a commit: give the commit 0\.8\.42 was built from/, 'review 4: not "fetch it"');
     const calls = fs.readFileSync(log, 'utf8').split('\n');
     const shows = (file) => calls.filter((c) => c.startsWith('-C ' + h.dir + ' show ') && c.endsWith(':' + file));
     assert.ok(shows('package.json').length >= 2 && shows('package.json').every((c) => c.includes(' show ' + h.cut + ':')), shows('package.json').join(' | '));
     assert.ok(shows('release/whats-new-pool.json').length >= 2 && shows('release/whats-new-pool.json').every((c) => c.includes(' show ' + h.cut + ':')), shows('release/whats-new-pool.json').join(' | '));
+    // Review 4: the What's New read on --from-history too.
+    assert.ok(shows('web/whats-new.json').length >= 1 && shows('web/whats-new.json').every((c) => c.includes(' show ' + h.cut + ':')), shows('web/whats-new.json').join(' | '));
   } finally {
     process.env.PATH = path0;
     if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
     cleanup(h.dir, pf.dir, pf2.dir, p.dir, spy);
   }
+});
+
+test('kosmos#9841 review 4: a branch or tag with a hex name never stands in for a commit sha', () => {
+  const h = history(); const pf = poolFile(); const p = prod(h.cut);
+  const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  const shortNopool = h.nopool.slice(0, 10);
+  // A tag named like the cut's prefix, pointing at another commit: rev-parse prefers the name.
+  execFileSync('git', ['-C', h.dir, 'tag', h.cut.slice(0, 10), h.nopool], { stdio: 'ignore' });
+  try {
+    process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
+    const j = JSON.parse(fs.readFileSync(pf.file, 'utf8')); j.lastProd = '0.8.42'; fs.writeFileSync(pf.file, JSON.stringify(j));
+    const s = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut.slice(0, 10), '--after=0.8.41', '--pool=' + pf.file], h.dir));
+    assert.equal(s.code, 2, s.said);
+    assert.match(s.said, new RegExp(h.cut.slice(0, 10) + ' is the name of a branch or tag \\(it points at ' + shortNopool.slice(0, 10)));
+    const fh = quiet(() => tool.main(['shown', '0.8.42', '--promoted', '--from-history', '--ref=' + h.cut.slice(0, 10), '--pool=' + pf.file], h.dir));
+    assert.equal(fh.code, 2, fh.said);
+    assert.match(fh.said, /is the name of a branch or tag .*; nothing marked/);
+    assert.equal(tool.readPool(pf.file).items.find((it) => it.title === 'P').status, 'pending', 'nothing was marked before the refusal');
+    const ok = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut, '--after=0.8.41', '--pool=' + pf.file], h.dir));
+    assert.equal(ok.code, 0, 'CONTROL: the full sha is a sha, whatever tags exist: ' + ok.said);
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, pf.dir, p.dir);
+  }
+});
+
+test('kosmos#9841 review 4: a note retagged away from a platform since its build is neither stamped nor counted there', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-retag-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    fs.mkdirSync(path.join(dir, 'release'));
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ items: [item('R', 1, 'pending'), item('K', 2, 'pending')] }));
+    git('add', '.'); git('commit', '-q', '-m', 'cut');
+    const now = { stampsFloor: { mac: '0.8.41' }, items: [item('R', 1, 'pending', { platforms: ['windows'] }), item('K', 2, 'pending')] };
+    const st = tool.stampShipped(now, 'mac', '0.8.42', dir, git('rev-parse', 'HEAD'), '0.8.41');
+    assert.deepEqual(st.stampedTitles, ['K']);
+    assert.equal(now.items[0].shipped, undefined, 'R is Windows-only now: no Mac stamp');
+  } finally { cleanup(dir); }
 });
