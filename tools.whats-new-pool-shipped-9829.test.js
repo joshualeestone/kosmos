@@ -93,7 +93,7 @@ test('kosmos#9829: a commit whose pool cannot be read stamps nothing and says so
     const mac = tool.syncWithProd(tool.readPool(pf.file), pf.file, p.env, h.dir);
     assert.equal(mac.ok, true, mac.because);
     assert.match(mac.note, /the pool at [0-9a-f]{40} could not be read, so no note was stamped as shipped in 0\.8\.42/);
-    assert.match(mac.note, /That commit has no release\/whats-new-pool\.json, so its other notes cannot be told from it: they stay filed under the version each was written in/, 'review 5: says what happens to them');
+    assert.match(mac.note, /That commit has no release\/whats-new-pool\.json, so its notes cannot be told from it: they stay filed under the version each was written in/, 'review 5: says what happens to them');
     assert.doesNotMatch(mac.note, /fetch that commit/, '#9841 review 3: a commit this checkout has needs no fetch');
     // Review 7: once the platform has stamps, an unstamped release's notes are filed under later builds instead.
     const floored = { stampsFloor: { mac: '0.8.40' }, items: [item('P', 1, 'pending')] };
@@ -592,14 +592,16 @@ test('kosmos#9841 review 1: two promotes before one build still say the stamps a
   } finally { cleanup(r.dir, r.p); }
 });
 
-test('kosmos#9841 review 2: an unreadable commit that stamps none of the shown notes still says they wait', () => {
+test('kosmos#9841 reviews 2 and 7: an unreadable commit never says a shown note waits on a release that could not stamp it', () => {
   const h = history();
   try {
-    // Floor set; a note shown in 0.8.42 but written after it, so it is not stamped: the clause about shown notes stays.
+    // Floor set; a note marked shown in 0.8.42 but written after it: 0.8.42 never stamps it, so it is not waiting on 0.8.42.
     const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [item('Late', 1, 'shown', { since: '0.8.43', shownIn: '0.8.42' })] };
     const st = tool.stampShipped(pool, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
     assert.equal(st.stamped, 0);
-    assert.match(st.note, /, and the ones it marked shown file under the version each was written in until stamped by hand$/);
+    assert.equal(pool.items[0].shipped, undefined);
+    assert.doesNotMatch(st.note, /the ones it marked shown/);
+    assert.match(st.note, /so no note was stamped as shipped in 0\.8\.42\. That commit has no release\/whats-new-pool\.json, so its notes cannot/, 'review 7: no "other" when none was stamped');
     // CONTROL: once every shown note is stamped, the clause goes.
     const ok = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [item('P', 1, 'shown', { since: '0.8.41', shownIn: '0.8.42' })] };
     const st2 = tool.stampShipped(ok, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
@@ -704,7 +706,7 @@ test('kosmos#9841 review 4: a pool file that is here but does not parse is named
     fs.mkdirSync(path.join(dir, 'release')); fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), '{ not json');
     git('add', '.'); git('commit', '-q', '-m', 'c');
     const st = tool.stampShipped({ lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [] }, 'mac', '0.8.42', dir, git('rev-parse', 'HEAD'), '0.8.41');
-    assert.match(st.note, /That commit's release\/whats-new-pool\.json could not be read or parsed, so its other notes cannot be told from it: /);
+    assert.match(st.note, /That commit's release\/whats-new-pool\.json could not be read or parsed, so its notes cannot be told from it: /);
     assert.doesNotMatch(st.note, /fetch|has no release/);
   } finally { cleanup(dir); }
 });
@@ -765,5 +767,27 @@ test('kosmos#9841 review 6: a readable release never stamps a held or since-less
     assert.equal(pool.items[1].shipped, undefined, 'a held note was stamped with a release that never carried it');
     assert.equal(pool.items[2].shipped, undefined, 'a note with no version since was stamped');
     assert.equal(st.stamped, 1);
+  } finally { cleanup(dir); }
+});
+
+test('kosmos#9841 review 7: a same-titled note merged after the cut, with since equal to the release, is never stamped with it (both platforms)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-slot7-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    fs.mkdirSync(path.join(dir, 'release'));
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ items: [
+      item('X', 1, 'pending', { since: '0.8.40' }), item('Y', 2, 'pending', { since: '0.8.40' }), item('Y', 3, 'pending', { since: '0.8.41' })] }));
+    git('add', '.'); git('commit', '-q', '-m', 'c'); const c = git('rev-parse', 'HEAD');
+    for (const platform of ['mac', 'windows']) {
+      const pool = { lastProd: '0.8.42', stampsFloor: { [platform]: '0.8.39' }, items: [
+        item('X', 1, 'pending', { since: '0.8.40' }), item('Y', 2, 'pending', { since: '0.8.40' }), item('Y', 3, 'pending', { since: '0.8.41' }),
+        item('X', 4, 'pending', { since: '0.8.42' })] };
+      const st = tool.stampShipped(pool, platform, '0.8.42', dir, c, null);
+      assert.deepEqual(pool.items[0].shipped, { [platform]: '0.8.42' }, platform + ': CONTROL: the carried X is stamped');
+      assert.deepEqual([pool.items[1].shipped, pool.items[2].shipped], [{ [platform]: '0.8.42' }, { [platform]: '0.8.42' }], platform + ': CONTROL: both carried Y notes are stamped');
+      assert.equal(pool.items[3].shipped, undefined, platform + ': the X merged after the cut was stamped as shipped in 0.8.42');
+      assert.equal(st.stamped, 3);
+    }
   } finally { cleanup(dir); }
 });

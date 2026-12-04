@@ -203,16 +203,12 @@ function stampCommand(pool, platform, version, commit, before) {
   return 'node tools/whats-new-pool.js stamp ' + version + ' --platform=' + platform + ' --ref=' + commit
     + (floor ? '' : before && newerFirst(version, before) < 0 ? ' --after=' + before : ' --after=<the ' + platform + ' release before it>');
 }
-/* kosmos#9841 reviews 2 and 3: is any note this platform marked shown in `version` still without a stamp here? (Then the
-   clause about the ones it marked shown filing under since is still true.) */
-function shownLeft(pool, platform, version) {
-  return pool.items.some((it) => it.status === 'shown' && it.shownIn === version && (platform === 'windows') === windowsOnly(it)
-    && !(it.shipped && it.shipped[platform]));
-}
 /* Review 7: what happens to a release's notes if they are never stamped, which depends on whether the platform has
    stamps yet (engine/releasenotes.js filedUnder). Review 8: recording the release marks its window's notes shown, and a
    shown note with no stamp files under since even after the floor; since kosmos#9841 an unreadable commit still stamps
-   the notes that release showed (stampShipped), so only its other notes wait. */
+   the notes that release showed (stampShipped), so only its other notes wait. kosmos#9841 review 7: stampShipped passes
+   shownStamped, since every shown note it could stamp it has; one it could not (written after the release, or another
+   platform's) is not waiting on this release. */
 function neverStamped(pool, platform, shownStamped) {
   return pool.stampsFloor && pool.stampsFloor[platform]
     ? 'the ones still pending are filed under each later build and stamped by the next release recorded here, one release'
@@ -278,8 +274,8 @@ function buildRefProblem(platform, version, ref, root) {
    The first stamp (reviews 3 and 4): pool.stampsFloor[platform] is set ONCE, at the first stamp on that platform, to
    `before` (that platform's last recorded release before this one), and each carried note written before it is marked
    "before-stamps" (it shipped in a release that predates the stamps; it files under since). After that the floor
-   decides nothing: every carried note with no stamp is this release's, whatever its since (but never one written after
-   this release that shares a carried note's title, kosmos#9841 review 2). With no floor and no
+   decides nothing: every carried note with no stamp is this release's, whatever its since (but never more of a title
+   than the commit carried, the earliest added first, kosmos#9841 review 7). With no floor and no
    earlier release, nothing is stamped. The titles marked, stamped and carried-but-missing are listed in the note
    (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing } or { stamped, note } */
 function stampShipped(pool, platform, version, root, commit, before) {
@@ -304,12 +300,19 @@ function stampShipped(pool, platform, version, root, commit, before) {
   /* Review 1: exactly what that build's notes held (engine/releasenotes.notesFor at that commit: nothing held, nothing
      newer than it, this platform's only), not every title in the file. */
   let carried = null;
-  try { if (then && Array.isArray(then.items)) carried = new Set(require('../engine/releasenotes').notesFor(then, version, platform).map((n) => n.title)); } catch { carried = null; }
+  let slots = null;   // kosmos#9841 review 7: how many notes of each title that commit carried
+  try {
+    if (then && Array.isArray(then.items)) {
+      const held = require('../engine/releasenotes').notesFor(then, version, platform).map((n) => n.title);
+      carried = new Set(held); slots = new Map();
+      for (const t of held) slots.set(t, (slots.get(t) || 0) + 1);
+    }
+  } catch { carried = null; }
   if (!carried) {
     /* kosmos#9841 reviews 3 and 4: say why it could not be read. Only a commit this checkout lacks (or one whose pool
        file it lacks, a partial clone) is helped by a fetch; a commit here with no pool file, or one that does not parse,
        is not. */
-    // Review 5: never prompts and never fetches (a partial clone would fetch the blob lazily): a probe only looks.
+    // Review 5: never prompts, and asks git not to fetch lazily (GIT_NO_LAZY_FETCH, git 2.44 and later): a probe only looks.
     const git = (...a) => { try { return require('node:child_process').execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000,
       env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' }) }); } catch { return null; } };
     const listed = git('ls-tree', commit, '--', 'release/whats-new-pool.json');   // the tree entry, no blob needed
@@ -337,11 +340,11 @@ function stampShipped(pool, platform, version, root, commit, before) {
       + (sure.length ? 'only the ' + sure.length + ' note(s) ' + version + ' showed were stamped as shipped in it (' + sure.map((t) => JSON.stringify(t)).join(', ') + ')'
         : 'no note was stamped as shipped in ' + version)
       + (why !== 'fetch' ? (why === 'none' ? '. That commit has no release/whats-new-pool.json' : '. That commit\'s release/whats-new-pool.json could not be read or parsed')
-          + ', so its other notes cannot be told from it: '
-          + neverStamped(pool, platform, !shownLeft(pool, platform, version))
-        : (had ? '. Its other notes file under later builds than the one they shipped in until it is: fetch that commit, then '
-          : '. Its other notes read as older than they are until it is: fetch that commit, then ') + stampCommand(pool, platform, version, commit, before)
-          + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, !shownLeft(pool, platform, version)) + ')') };   // review 2: the clause while any shown one is unstamped
+          + ', so its ' + (sure.length ? 'other ' : '') + 'notes cannot be told from it: '
+          + neverStamped(pool, platform, true)
+        : (had ? '. Its ' + (sure.length ? 'other ' : '') + 'notes file under later builds than the one they shipped in until it is: fetch that commit, then '
+          : '. Its ' + (sure.length ? 'other ' : '') + 'notes read as older than they are until it is: fetch that commit, then ') + stampCommand(pool, platform, version, commit, before)
+          + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, true) + ')') };   // review 2: the clause while any shown one is unstamped
   }
   let stamped = 0, legacy = 0;
   const stampedTitles = [], legacyTitles = [], earlierTitles = [];
@@ -350,12 +353,18 @@ function stampShipped(pool, platform, version, root, commit, before) {
   for (const it of pool.items) {
     const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
     if (tags && !tags.includes(platform)) continue;
-    if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
-    /* kosmos#9841 review 2: carried is a set of TITLES and titles are not unique, so a note written after this release
-       that shares a carried note's title is not this release's (notesFor never carries a since newer than it). */
-    // Review 6: the same rule as notesFor, item by item: shown or pending, with a since that parses and is not newer.
+    if (!carried.has(it.title)) continue;
+    /* kosmos#9841 reviews 2, 6 and 7: titles are not unique, so a note that shares a carried note's title is not
+       necessarily this release's. Only an item notesFor's own rule would carry (shown or pending, a since that parses
+       and is not newer) is a candidate, and no more of a title than that commit carried: the pool is in the order notes
+       were added, so a same-titled note merged after the cut (whose since can equal the release) comes after, and is
+       left. A slot is taken by a candidate already stamped too (it was carried as well). */
     if ((it.status !== 'shown' && it.status !== 'pending') || typeof it.since !== 'string' || !/^\d+\.\d+\.\d+$/.test(it.since)
       || newerFirst(it.since, version) < 0) continue;
+    const left = slots.get(it.title) || 0;
+    if (left <= 0) continue;
+    slots.set(it.title, left - 1);
+    if (it.shipped && it.shipped[platform]) continue;
     /* Review 4: only the FIRST stamp needs the floor. A carried note written before it shipped in a release that
        predates the stamps: it is marked so, once, and files under since. After that every carried note with no stamp
        is this release's, whatever its since (a note merged after a cut can carry any since). */
