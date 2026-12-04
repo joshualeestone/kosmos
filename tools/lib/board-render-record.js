@@ -14,6 +14,7 @@
  * SHAPE: { version, sha256, board, at, browser, steps: [{ id, result, detail? }], result }
  *   board:   the answering board's identity header (x-kosmos-board), whose version must be the pointer's;
  *   browser: the engine and its version, as Playwright reports it ("chromium 131.0.6778.33");
+ *   checker: the git commit of the checker that ran (its selectors are its own, not the build's), or null;
  *   steps:   every id in STEPS once, each 'pass' or 'fail';
  *   result:  'pass' only when every step passed.
  */
@@ -71,6 +72,8 @@ module.exports = { STEPS, recordPath, validate, write };
 /* CLI for the gate: `node board-render-record.js check <version> <sha256>` prints one line and exits 0 (pass) / 1
    (fail, ambiguous, or a record that exists but cannot be read) / 2 (cannot tell: no record, or bad arguments). */
 if (require.main === module) {
+  // An unexpected crash here measured nothing: cannot tell (2), never a refusal that reads as a measured break.
+  process.on('uncaughtException', (e) => { console.log('board-render-verified: the record reader crashed (' + (e && e.message || e) + ') - cannot tell'); process.exit(2); });
   const [cmd, version, sha256] = process.argv.slice(2);
   if (cmd !== 'check' || !version || !SHA.test(String(sha256))) { console.log('board-render-verified: bad arguments - cannot tell'); process.exit(2); }
   const f = recordPath(sha256);
@@ -88,9 +91,9 @@ if (require.main === module) {
   if (!v.ok) { console.log('board-render-verified: ambiguous record (' + v.why + ') at ' + f + ' - refusing'); process.exit(1); }
   if (rec.result !== 'pass') {
     const failed = rec.steps.filter((s) => s.result !== 'pass').map((s) => s.id + (s.detail ? ' (' + s.detail + ')' : ''));
-    console.log('board-render-verified: the board did NOT render and run in a real browser on ' + version + ': ' + failed.join('; ') + ' - refusing');
+    console.log('board-render-verified: the board did NOT render and run in a real browser on ' + version + ': ' + failed.join('; ') + ' (checker ' + (rec.checker || 'unknown') + ', ' + rec.at + ') - refusing');
     process.exit(1);
   }
-  console.log('board-render-verified: a real browser opened ' + version + "'s board and its page ran (" + (rec.browser || 'browser not named') + ', ' + rec.at + ')');
+  console.log('board-render-verified: a real browser opened ' + version + "'s board and its page ran (" + (rec.browser || 'browser not named') + ', checker ' + (rec.checker || 'unknown') + ', ' + rec.at + ')');
   process.exit(0);
 }

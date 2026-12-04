@@ -16,7 +16,7 @@ const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 
 const record = require('./tools/lib/board-render-record');
-const { judge, IGNORED_FAILURES } = require('./tools/board-render-check');
+const { judge, unmeasured, IGNORED_FAILURES } = require('./tools/board-render-check');
 
 const AUTO = path.join(__dirname, 'tools', 'board-render-auto.sh');
 const GATE = path.join(__dirname, 'tools', 'board-render-verified.sh');
@@ -103,6 +103,8 @@ test('the judgement: each thing going wrong fails its own step, with a reason', 
     [(o) => { o.action.routeStatus = 403; }, 'action', /\/api\/accounts and got HTTP 403/],
     [(o) => { o.action.routeStatus = null; }, 'action', /no request after the click/],
     [(o) => { o.action.movedOn = false; }, 'action', /stayed on its first pane/],
+    [(o) => { o.action.errors = ['boom']; }, 'action', /page errors after the click: boom/],
+    [(o) => { o.action.badRequests = ['GET /api/accounts HTTP 500']; }, 'action', /failed same-origin requests after the click/],
     [(o) => { o.control.coverShown = false; }, 'control', /cannot tell a running page from a static one/],
     [(o) => { o.control = { why: 'the page did not load with JavaScript off' }; }, 'control', /did not load with JavaScript off/],
   ];
@@ -115,6 +117,23 @@ test('the judgement: each thing going wrong fails its own step, with a reason', 
     const others = steps.filter((x) => x.id !== id && !(id === 'fresh' && x.id === 'rendered'));
     assert.ok(others.every((x) => x.result === 'pass'), 'another step failed too: ' + JSON.stringify(steps));
   }
+});
+
+test('not measured is not a fail: no answer, a stale checker on a page that ran, or a control that never loaded', () => {
+  assert.strictEqual(unmeasured(goodObs()), null);
+  let o = goodObs(); o.pageStatus = null; o.errors = ['navigation: timeout'];
+  assert.match(unmeasured(o), /never answered \(navigation: timeout\)/);
+  o = goodObs(); o.action = { unmeasured: 'the first-run showed no #fr-next' };
+  assert.match(unmeasured(o), /showed no #fr-next; this checker may not know/);
+  o = goodObs(); o.control = { unmeasured: 'the page did not load with JavaScript off' };
+  assert.match(unmeasured(o), /did not load with JavaScript off/);
+  // A page that did NOT run is a measured failure even though there was then no Next to click: the #9929 class.
+  o = goodObs(); o.coverHidden = false; o.errors = ["Unexpected token '('"]; o.action = { unmeasured: 'the first-run showed no #fr-next' };
+  assert.strictEqual(unmeasured(o), null);
+  assert.strictEqual(stepOf(judge(o), 'rendered').result, 'fail');
+  // A 2xx page whose requests failed is measured too.
+  o = goodObs(); o.badRequests = ['GET /app.js HTTP 404']; o.action = { unmeasured: 'the first-run showed no #fr-next' };
+  assert.strictEqual(unmeasured(o), null);
 });
 
 test('an abandoned request is not a failure; a refused connection is', () => {
