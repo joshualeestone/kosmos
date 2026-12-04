@@ -106,3 +106,22 @@ test('an ended press with no status of its own keeps its record over an older at
   assert.equal(v.startedAt, pressStart, 'the ended press was replaced by the older record');
   assert.ok(v.endedAt);
 });
+
+/* Review 5: a press that failed with a status of its own (96 or 97, the board kept running) becomes a status record,
+   so the next night's newer status replaces it too. Red before the exit listener tagged it. */
+test('a press that ended with its own status is replaced by the next attempt\'s status, with no restart', (t) => {
+  const { EventEmitter } = require('node:events');
+  const root = freshRoot();
+  updates.setPlatform('darwin');
+  t.after(() => { updates.setInstallRunner(null); updates.setPlatform(null); cleanup(); });
+  const child = new EventEmitter(); child.unref = () => {};
+  updates.setInstallRunner(() => child);
+  updates.beginInstall({});
+  const start = updates.lastAttempt().startedAt;
+  fs.writeFileSync(status(root), `97 ${start}\n`);
+  child.emit('exit', 0);
+  assert.equal(updates.lastAttempt().code, 97);
+  assert.equal('fromStatus' in updates.lastAttempt(), false, 'the internal tag was served');
+  fs.writeFileSync(status(root), `96 ${NIGHT2}\n`);
+  assert.equal(updates.lastAttempt().code, 96, 'the press record was kept over the next attempt\'s status');
+});

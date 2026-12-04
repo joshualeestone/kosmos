@@ -1446,7 +1446,8 @@ function lastAttemptView() {
        this the board kept the previous attempt for its whole life. The cached record came from this same file, so a
        different start can only be a later write, whatever the two stamps say: no comparison of start stamps, which a
        clock stepped back or the CLI's whole-second stamp against the board's millisecond one would get wrong (reviews
-       3 and 4). Only records tagged fromStatus: a press's own record is never replaced, under way or ended. The same
+       3 and 4). Only records tagged fromStatus: a press under way, or one that ended with no status of its own (a spawn
+       error, a refusal), is never replaced; one that ended with its own status is tagged by the exit listener (review 5). The same
        start, a removed file, and a success (code 0 seeds nothing) leave the record as it was. */
     const fresh = readStatusRecord();
     if (fresh && fresh.startedAt !== lastAttempt.startedAt) lastAttempt = { ...fresh, fromStatus: true };
@@ -1634,6 +1635,11 @@ function wireChild(child, opts) {
     if (realCode !== 0) {
       installStarted = false;
       noteAttemptEnd(owner, realCode, 'the installer stopped before it could restart the board');
+      /* kosmos#9925 review 5: a code read from install.status for this press's own start makes the ended record a
+         status record, so lastAttemptView replaces it once the file holds a later attempt (a nightly 96 or 97 does not
+         restart the board either). A press with no status of its own (a spawn error, a refusal) stays untagged. */
+      if (status && status.startedAt === (owner && owner.startedAt) && lastAttempt && lastAttempt.endedAt
+          && lastAttempt.startedAt === status.startedAt) lastAttempt = { ...lastAttempt, fromStatus: true };
       if (opts && opts.auto) autoFailedAt = Date.now();
       process.stderr.write(`Kosmos update failed before it could restart the board (exit ${realCode}); Install can be tried again\n`);
     }

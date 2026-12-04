@@ -26012,7 +26012,7 @@ function paintUpdateAbort(ab) {
    still known (update or updateManual, so a board already on the newest version says nothing); and no abort note from
    the same attempt or later (a stop at the pause has its own note, kosmos#9903; an OLDER abort marker does not hide a
    newer failure, since an exit 96 or 97 stops before setup.sh could clear it; the board sees that newer status
-   without a restart since review 2, engine/update.js lastAttemptView).
+   without a restart, engine/update.js lastAttemptView, when the record it holds came from that file).
    Review 1: the headline names no version. The record carries none, and the board's own pointer can name another
    (a Cloud box made on staging reads staging until setup.sh stamps prod; a release published since). "Press Update"
    is said only when the board offers the button (update); updateManual on Linux means no button (a command or a hold).
