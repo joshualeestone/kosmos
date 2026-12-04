@@ -139,7 +139,11 @@ final class TextSizeUITests: XCTestCase {
         for _ in 0..<12 where !(row.exists && row.isHittable) { app.swipeUp(); _ = row.waitForExistence(timeout: 1) }
         XCTAssertTrue(row.exists && row.isHittable, "the Text size row could not be reached in Settings")
         act(row)
-        app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Agents'")).firstMatch.tap()
+        // Run 12: after scrolling Settings down the tab bar was gone from the tree; scrolling back up brings it.
+        let agents = app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Agents'")).firstMatch
+        for _ in 0..<8 where !(agents.exists && agents.isHittable) { app.swipeDown(); _ = agents.waitForExistence(timeout: 1) }
+        XCTAssertTrue(agents.exists && agents.isHittable, "no Agents tab after Settings")
+        agents.tap()
     }
 
     private func openDana(_ app: XCUIApplication) {
