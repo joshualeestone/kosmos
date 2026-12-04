@@ -173,9 +173,12 @@ test('#7892 slice 1: a damaged record is refused, never read as "no key" and nev
 
 test('#7892 slice 1: a record that is a link is refused, not followed', { skip: NO_SYMLINK }, () => {
   const dataRoot = fresh();
-  const real = path.join(fresh(), 'elsewhere.json');
-  fs.writeFileSync(real, '{}');
-  fs.symlinkSync(real, path.join(dataRoot, 'admin-key.json'));
+  // The link points at a WELL-FORMED record, so only the refusal to follow it can make this read fail.
+  const good = { v: 1, org: ORG, adminId: EMAIL, personId: EMAIL, keyType: 'se-p256', key: '04' + 'ab'.repeat(64), keyFile: 'admin-0123456789abcdef.key', createdAt: 1 };
+  const elsewhere = fresh();
+  fs.writeFileSync(path.join(elsewhere, 'admin-key.json'), JSON.stringify(good));
+  assert.equal(ak.read({ dataRoot: elsewhere }).org, ORG);   // control: the target itself reads
+  fs.symlinkSync(path.join(elsewhere, 'admin-key.json'), path.join(dataRoot, 'admin-key.json'));
   assert.throws(() => ak.read({ dataRoot }), { message: ak.SAY.unreadable });
 });
 

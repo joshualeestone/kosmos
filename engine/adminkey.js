@@ -51,15 +51,17 @@ function recordFile(dataRoot) { return path.join(root(dataRoot), RECORD); }
 /** The record, or null when there is none. A record that is a link, not JSON, or the wrong shape is damage: refused. */
 function read({ dataRoot } = {}) {
   const file = recordFile(dataRoot);
-  let raw;
+  let raw, fd = null;
   try {
-    const st = fs.lstatSync(file);
-    if (!st.isFile()) throw new Error('damaged');
-    raw = fs.readFileSync(file, 'utf8');
+    // Review 5: one open that refuses a link (O_NOFOLLOW), then the checks on what was opened, so nothing can be swapped
+    // in between a check and the read.
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    if (!fs.fstatSync(fd).isFile()) throw new Error('damaged');
+    raw = fs.readFileSync(fd, 'utf8');
   } catch (err) {
     if (err && err.code === 'ENOENT') return null;
     throw new Error(SAY.unreadable);
-  }
+  } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* closed */ } }
   let r;
   try { r = JSON.parse(raw); } catch { throw new Error(SAY.unreadable); }
   const ok = r && typeof r === 'object' && r.v === 1 && SEED_ID.test(r.org || '') && SEED_ID.test(r.adminId || '')
