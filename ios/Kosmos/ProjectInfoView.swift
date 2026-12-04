@@ -1,10 +1,11 @@
 import SwiftUI
 
 // kosmos#7838 (Josh, 11-03 04:15: "We need to do the project info screens"): a project's own page, opened by its
-// room's info button, in place of the web board in a sheet. The agent page's shape (AgentInfoView): a header, then a
-// segmented control. About shows what the project is for, its members with what they do here, and its open tasks;
-// Files is the room's Files (FilesView, kosmos#7679). Settings (rename, notifications, pause) comes next (#7838 slice B);
-// until then one row opens the board for them. Words and choices are in BoardRoom.swift (tested).
+// room's info button, in place of the web board in a sheet. kosmos#8956 (Mona Lisa 12-03, after Josh looked for the
+// member controls on About while they sat on Settings): ONE scrolling screen, no segments, nothing said twice. Top to
+// bottom: what it is for (with "Edit name and purpose", a sheet), Files (a row to the room's FilesView, kosmos#7679),
+// Members (each with Remove, then Add a member and the outside members), open tasks, notifications, pause, archive.
+// Words and choices are in BoardRoom.swift (tested).
 struct ProjectInfoView: View {
     @ObservedObject var client: BoardClient
     let project: Board.ProjectRow
@@ -21,7 +22,8 @@ struct ProjectInfoView: View {
     // board returns to its list (PJ_CURRENT = null).
     var onArchived: () -> Void = {}
 
-    @State private var part: Board.ProjectPart = .about
+    // kosmos#8956: the name and purpose sheet is open.
+    @State private var editingText = false
     @State private var openTask: TaskPageRef?
     @State private var chatWith: Board.Agent?
     // Slice B, Settings: the boxes as typed, what they were filled with (Save compares against these, so a rename made
@@ -61,113 +63,82 @@ struct ProjectInfoView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            switch part {
-            case .about: about
-            case .settings: settings
-            case .files: FilesView(client: client, owner: .project(project.id), titled: false)
-            }
-        }
-        .background(Palette.ground)
-        .navigationBarTitleDisplayMode(.inline)
-        .kosmosSolidTopBar()
-        .onAppear { onScreen = true }   // review 3: see onScreen
-        .onDisappear { onScreen = false }
-        .navigationTitle(project.name)
-        .hidesTabBarInOneColumn()
-        .background(
-            NavigationLink(isActive: Binding(get: { openTask != nil }, set: { if !$0 { openTask = nil } })) {
-                if let ref = openTask { TaskPageView(client: client, ref: ref) }
-            } label: { EmptyView() }.hidden()
-        )
-        .background(
-            NavigationLink(isActive: Binding(get: { chatWith != nil }, set: { if !$0 { chatWith = nil } })) {
-                if let a = chatWith { chat(a) }
-            } label: { EmptyView() }.hidden()
-        )
-    }
-
-    // Paused when it is, and the segments. The name is the top bar's (said once, not twice).
-    private var header: some View {
-        VStack(spacing: 8) {
-            if shownPaused {   // final review: as Settings shows it, at once
-                Text("Paused").font(.subheadline).foregroundColor(Palette.secondary)
-            }
-            Picker("Section", selection: $part) {
-                ForEach(Board.ProjectPart.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 4)
-        .background(Palette.ground)   // the list scrolls under this pinned bar: it must not show through it
-        .zIndex(1)
-    }
-
-    private var about: some View {
-        List {
-            Section {
-                Text(Board.projectAbout(project))
-                    .foregroundColor(project.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Palette.secondary : Palette.primary)
-            } header: { label("What it is for") }
-
-            Section {
-                if project.members.isEmpty {
-                    Text("No agents on this project yet.").foregroundColor(Palette.secondary)
-                }
-                ForEach(project.members, id: \.session) { m in memberRow(m) }
-            } header: { label("Members") }
-
-            tasksSection
-
-            outsideMembersSection
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .dotsRefresh { await readTasks() }
-        // Review 1: read again on every appearance, so a list from hours ago is never shown as this project's tasks.
-        .task { await readTasks() }
+        page
+            .background(Palette.ground)
+            .navigationBarTitleDisplayMode(.inline)
+            .kosmosSolidTopBar()
+            .onAppear { onScreen = true }   // review 3: see onScreen
+            .onDisappear { onScreen = false }
+            .navigationTitle(project.name)
+            .hidesTabBarInOneColumn()
+            .background(
+                NavigationLink(isActive: Binding(get: { openTask != nil }, set: { if !$0 { openTask = nil } })) {
+                    if let ref = openTask { TaskPageView(client: client, ref: ref) }
+                } label: { EmptyView() }.hidden()
+            )
+            .background(
+                NavigationLink(isActive: Binding(get: { chatWith != nil }, set: { if !$0 { chatWith = nil } })) {
+                    if let a = chatWith { chat(a) }
+                } label: { EmptyView() }.hidden()
+            )
     }
 
     // The agent page's section label (AgentInfoView.label), so the two pages read the same side by side (final review).
     private func label(_ s: String) -> some View { Text(s).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary).textCase(nil) }
 
-    // MARK: Settings (slice B)
-
     private var textChanged: Bool {
         Board.projectChangeBody(.text(name: nameText, description: descText), shownName: filledName, shownDescription: filledDesc) != nil
     }
 
-    private var settings: some View {
+    // kosmos#8956: the whole page, in Mona Lisa's order. The name is the top bar's (said once, not twice).
+    private var page: some View {
         List {
-            Section {
-                TextField("Name", text: $nameText).foregroundColor(Palette.primary)
-                    .accessibilityLabel("Name")
-            } header: { label("Name") } footer: {
-                Text(nameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Board.projectNameNeeded : Board.projectRenameSafe)
-            }
-            Section {
-                TextEditor(text: $descText).frame(minHeight: 96).foregroundColor(Palette.primary)
-                    .scrollContentBackground(.hidden)
-                    .padding(.horizontal, -5)   // the editor's own inset, so its words line up with the name's
-                    .accessibilityLabel("Description")
-            } header: { label("Description") } footer: {
-                Text(Board.projectDescriptionLimit + " " + Board.projectDescriptionWho)
-            }
-            if textChanged || textLine != nil {
-                Section {
-                    if textChanged {
-                        Button { Task { await save(.text(name: nameText, description: descText)) } } label: {
-                            HStack { Text("Save changes"); if savingKind == "text" { Spacer(); SweepDots(label: "Loading", scales: false) } }
-                                .frame(minHeight: 44).contentShape(Rectangle())
-                        }
-                        .disabled(saving)
-                    }
-                    if let textLine { Text(textLine.text).font(.footnote).foregroundColor(textLine.ok ? Palette.secondary : Palette.dangerWord) }
+            if shownPaused {   // as the pause row shows it, at once
+                Section { EmptyView() } header: {
+                    Text("Paused").font(.subheadline).foregroundColor(Palette.secondary).textCase(nil)
+                        .frame(maxWidth: .infinity, alignment: .center)
                 }
             }
+
+            Section {
+                Text(Board.projectAbout(project))
+                    .foregroundColor(project.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Palette.secondary : Palette.primary)
+                Button { refillIfUntouched(project); editingText = true } label: {
+                    Text(Board.projectEditTextTitle).foregroundColor(Palette.primary)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("project-edit-text")
+            } header: { label("What it is for") }
+
+            // Files: a row, near the top (opened far more often than what is below), to the room's own Files page.
+            Section {
+                NavigationLink { FilesView(client: client, owner: .project(project.id)) } label: {
+                    Text(Board.filesTitle).foregroundColor(Palette.primary).frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("project-files")
+            }
+
+            // Members: each row opens the chat and has its own Remove; then Add a member, the result line, and the
+            // outside members, all in this one card so the list is not split.
+            Section {
+                if project.members.isEmpty {
+                    Text("No agents on this project yet.").foregroundColor(Palette.secondary)
+                }
+                ForEach(project.members, id: \.session) { m in memberRow(m) }
+                Button { addingMember = true } label: {
+                    HStack { Text(Board.projectAddMemberTitle).foregroundColor(Palette.primary); if memberBusy == .adding { Spacer(); SweepDots(label: "Loading", scales: false) } }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(memberBusy != nil)
+                .accessibilityIdentifier("project-add-member")
+                if let memberLine { Text(memberLine.text).font(.footnote).foregroundColor(memberLine.ok ? Palette.secondary : Palette.dangerWord) }
+                outsideMembersRow
+            } header: { label("Members") } footer: { Text(Board.projectStillOnBoard) }
+
+            tasksSection
+
             Section {
                 Picker("Notifications from this project", selection: Binding(get: { shownNotify }, set: { level in
                     guard level != shownNotify else { return }
@@ -180,6 +151,7 @@ struct ProjectInfoView: View {
                 .disabled(saving)
                 if let notifyLine { Text(notifyLine.text).font(.footnote).foregroundColor(notifyLine.ok ? Palette.secondary : Palette.dangerWord) }
             } header: { label("Notifications from this project") } footer: { Text(Board.projectNotifyHint(shownNotify)) }
+
             Section {
                 Button { let to = !shownPaused; pendingPaused = to; Task { await save(.paused(to)) } } label: {
                     HStack {
@@ -193,22 +165,9 @@ struct ProjectInfoView: View {
             } header: { label(shownPaused ? "This project is paused" : "Pause this project") } footer: {
                 Text(shownPaused ? Board.projectPausedWhat(byPerson: pendingPaused == true || project.pausedByPerson) : Board.projectPauseWhat)
             }
-            // kosmos#8956: members, added and removed here; each Remove asks first, on its own button (Renet, #8955).
-            Section {
-                ForEach(project.members, id: \.session) { m in
-                    RemoveMemberRow(member: m, busy: memberBusy != nil, removing: memberBusy == .removing(m.session)) { Task { await changeMember(session: m.session, name: m.name, add: false) } }
-                }
-                Button { addingMember = true } label: {
-                    HStack { Text(Board.projectAddMemberTitle).foregroundColor(Palette.primary); if memberBusy == .adding { Spacer(); SweepDots(label: "Loading", scales: false) } }
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .disabled(memberBusy != nil)
-                .accessibilityIdentifier("project-add-member")
-                if let memberLine { Text(memberLine.text).font(.footnote).foregroundColor(memberLine.ok ? Palette.secondary : Palette.dangerWord) }
-            } header: { label("Members") }
-            outsideMembersSection
-            // kosmos#8956: archiving, asked first (the board's pj-one-archive). Review 2: not on an archived project (the phone
-            // opens none today, and restoring is the board's, as the question says).
+
+            // kosmos#8956: archiving, last and alone, asked first (the board's pj-one-archive). Review 2: not on an archived
+            // project (the phone opens none today, and restoring is the board's, as the question says).
             if !project.archived {
                 Section {
                     ArchiveProjectRow(name: project.name, busy: archiving) { Task { await archive() } }
@@ -218,13 +177,17 @@ struct ProjectInfoView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .dotsRefresh { await readTasks() }
+        // Review 1: read again on every appearance, so a list from hours ago is never shown as this project's tasks.
+        .task { await readTasks() }
         .sheet(isPresented: $addingMember) {
             AddMemberSheet(agents: Board.projectAddable(client.agents, members: project.members), anyAgents: client.agents.contains { !$0.isGuide }) { a in
                 addingMember = false
                 Task { await changeMember(session: a.session, name: a.name, add: true) }
             }
         }
-        // Review 1: on every appearance, not only the first (a rename on the computer while About was open), each box apart.
+        .sheet(isPresented: $editingText, onDismiss: dropUnsavedText) { editSheet }
+        // Review 1: on every appearance, not only the first (a rename on the computer while the page was open), each box apart.
         .onAppear { refillIfUntouched(project) }
         .onChange(of: project.name) { _ in refillIfUntouched(project) }
         .onChange(of: project.description) { _ in refillIfUntouched(project) }
@@ -241,6 +204,61 @@ struct ProjectInfoView: View {
         }
     }
 
+    // kosmos#8956: the name and purpose, as Settings had them (the two boxes and their footers), in a sheet with Cancel and
+    // Save. A save that lands closes it; one that does not stays open with its line, so nothing typed is lost.
+    private var editSheet: some View {
+        NavigationView {
+            List {
+                Section {
+                    TextField("Name", text: $nameText).foregroundColor(Palette.primary)
+                        .accessibilityLabel("Name")
+                } header: { label("Name") } footer: {
+                    Text(nameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Board.projectNameNeeded : Board.projectRenameSafe)
+                }
+                Section {
+                    TextEditor(text: $descText).frame(minHeight: 96).foregroundColor(Palette.primary)
+                        .scrollContentBackground(.hidden)
+                        .padding(.horizontal, -5)   // the editor's own inset, so its words line up with the name's
+                        .accessibilityLabel("Description")
+                } header: { label("Description") } footer: {
+                    Text(Board.projectDescriptionLimit + " " + Board.projectDescriptionWho)
+                }
+                if let textLine, !textLine.ok {
+                    Section { Text(textLine.text).font(.footnote).foregroundColor(Palette.dangerWord) }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Palette.ground)
+            .navigationTitle(Board.projectEditTextTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingText = false } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if savingKind == "text" { SweepDots(label: "Saving", scales: false) } else {
+                        Button("Save") {
+                            Task {
+                                await save(.text(name: nameText, description: descText))
+                                if textLine?.ok == true { textLine = nil; editingText = false }
+                            }
+                        }
+                        .disabled(!textChanged || saving)
+                    }
+                }
+            }
+        }
+        .interactiveDismissDisabled(saving)
+    }
+
+    // Cancel, or a swipe down, leaves nothing half-typed behind: the boxes go back to what is stored (a change made on the
+    // computer meanwhile included) and the next open starts clean.
+    private func dropUnsavedText() {
+        textLine = nil
+        guard savingKind != "text" else { return }
+        nameText = project.name; filledName = project.name
+        descText = project.description; filledDesc = project.description
+    }
+
     // A change made on the computer shows in a box unless the person has typed something of their own in that box; each
     // box on its own (review 1), so typing a description never pins an old name.
     private func refillIfUntouched(_ row: Board.ProjectRow) {
@@ -249,9 +267,9 @@ struct ProjectInfoView: View {
         if descText == filledDesc { descText = row.description; filledDesc = row.description }
     }
 
-    // kosmos#8956: the one hand-off left, labelled for what it is (Mona Lisa's #8957 words and icon).
-    private var outsideMembersSection: some View {
-        Section {
+    // kosmos#8956: the one hand-off left, labelled for what it is (Mona Lisa's #8957 words and icon); the last row of the
+    // Members card, whose footer says what else stays on the board.
+    private var outsideMembersRow: some View {
             Button(action: openOnBoard) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -265,7 +283,6 @@ struct ProjectInfoView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("project-outside-members")
-        } footer: { Text(Board.projectStillOnBoard) }
     }
 
     // kosmos#8956 review 2: a result line is set and spoken, as save() speaks its own (the tapped row may have just gone).
@@ -373,26 +390,30 @@ struct ProjectInfoView: View {
         if !Task.isCancelled { tasksTried = true }
     }
 
+    // kosmos#8956: the name side opens the chat, as before; Remove is its own button at the right (Mona Lisa: quiet ink,
+    // the question carries the red). "Needs you" sits under the role line, the only red in the list.
     @ViewBuilder private func memberRow(_ m: Board.ProjectMember) -> some View {
         let line = Board.projectMemberLine(m, agentRole: roles[m.session])
         let agent = client.agents.first { $0.session == m.session }
-        // Review 1: a member the agents list does not have yet opens the board, as the room's own member button does.
-        Button { if let agent { chatWith = agent } else { openOnBoard() } } label: {
-            HStack(spacing: 12) {
+        HStack(spacing: 8) {
+            // Review 1: a member the agents list does not have yet opens the board, as the room's own member button does.
+            Button { if let agent { chatWith = agent } else { openOnBoard() } } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.name).foregroundColor(Palette.primary)
                     if let line { Text(line).font(.footnote).foregroundColor(Palette.secondary) }
+                    if m.needsYouHere != nil {
+                        Text("Needs you").font(.footnote.weight(.semibold)).foregroundColor(Palette.dangerWord)
+                    }
                     if agent == nil && client.macURL != nil { OpensOnBoardNote() }   // kosmos#8957; review 7: only when it can open
                 }
-                Spacer(minLength: 8)
-                if m.needsYouHere != nil {
-                    Text("Needs you").font(.footnote.weight(.semibold)).foregroundColor(Palette.dangerWord)
-                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
-            .frame(minHeight: 44).contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityHint(agent == nil ? "" : "Opens the conversation")   // kosmos#8957: the note in the label says it
+            RemoveMemberButton(member: m, busy: memberBusy != nil, removing: memberBusy == .removing(m.session)) {
+                Task { await changeMember(session: m.session, name: m.name, add: false) }
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(agent == nil ? "" : "Opens the conversation")   // kosmos#8957: the note in the label says it
     }
 
     @ViewBuilder private var tasksSection: some View {
@@ -424,9 +445,9 @@ struct ProjectInfoView: View {
     }
 }
 
-// kosmos#8956: one member's Remove, which asks first. The dialog sits on its own button (Renet, #8955: on iOS 26 a
-// confirmationDialog draws as a popover anchored to the button that opened it).
-private struct RemoveMemberRow: View {
+// kosmos#8956: one member's Remove, at the right of their row, which asks first. The dialog sits on its own button (Renet,
+// #8955: on iOS 26 a confirmationDialog draws as a popover anchored to the button that opened it). Quiet ink (Mona Lisa).
+private struct RemoveMemberButton: View {
     let member: Board.ProjectMember
     let busy: Bool
     var removing = false   // review 2: this row's own change is running
@@ -435,14 +456,13 @@ private struct RemoveMemberRow: View {
 
     var body: some View {
         Button { asking = true } label: {
-            HStack {
-                Text(member.name).foregroundColor(Palette.primary)
-                Spacer()
-                if removing { SweepDots(label: "Loading", scales: false) } else { Text("Remove").foregroundColor(Palette.dangerWord) }
+            Group {
+                if removing { SweepDots(label: "Loading", scales: false) } else { Text("Remove").foregroundColor(Palette.secondary) }
             }
-            .frame(minHeight: 44).contentShape(Rectangle())
+            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .fixedSize()
         .disabled(busy)
         .accessibilityLabel(Board.projectRemoveMemberTitle + ": " + member.name)
         .accessibilityValue(removing ? "Removing" : "")   // review 3: the dots alone are not heard
