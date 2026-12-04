@@ -776,5 +776,51 @@ test('kosmos#9947: a record that cannot be written never fails the delivery', ()
     const v = chat.deliver('al', NOTICE, roster);
     assert.equal(v.state, chat.DELIVERY.PLACED, v.because);
     assert.deepEqual(p.state.sent, [NOTICE]);
+    assert.equal(fs.statSync(TYPED_FILE()).isDirectory(), true, 'PRECONDITION: the save had nowhere to go');
+    // The save was tried and failed, and this run still holds the hash in memory.
+    const panes = new Set(p.calls.filter((c) => c[0] === 'paste-buffer').map((c) => c[c.indexOf('-t') + 1]));
+    assert.ok([...panes].some((t) => chat.typedForTests.whole(t, NOTICE)), 'the line was recorded');
   } finally { fs.rmSync(TYPED_FILE(), { recursive: true, force: true }); }
 }));
+
+test('kosmos#9947: a pane keeps its last five lines, and past 200 panes the one typed into longest ago is dropped', () => {
+  chat.resetForTests();
+  const T = chat.typedForTests;
+  const line = (i) => 'Kosmos here, line ' + i + ': ' + 'abcdefghij'.repeat(45);
+  for (let i = 0; i < 6; i++) T.remember('s:0.0', line(i));
+  assert.equal(T.whole('s:0.0', line(0)), false, 'the oldest of six is dropped');
+  for (let i = 1; i < 6; i++) assert.equal(T.whole('s:0.0', line(i)), true, 'line ' + i + ' kept');
+  assert.equal(T.whole('other:0.0', line(5)), false, 'kept for its own pane only');
+  for (let i = 0; i < 200; i++) T.remember('p' + i + ':0.0', line(i));
+  assert.equal(T.whole('s:0.0', line(5)), false, 'the pane typed into longest ago is dropped');
+  assert.equal(T.whole('p0:0.0', line(0)), true);
+  T.remember('p0:0.0', line(1));   // p0 typed into again: now newest
+  T.remember('q:0.0', line(2));
+  assert.equal(T.whole('p0:0.0', line(0)), true, 'a pane typed into again is not the one dropped');
+  assert.equal(T.whole('p1:0.0', line(1)), false);
+  const kept = JSON.parse(fs.readFileSync(TYPED_FILE(), 'utf8'));
+  assert.equal(Object.keys(kept).length, 200, 'the same on disk');
+});
+
+test('kosmos#9947: a person\'s words after our whole line, in a box over seven rows, are left', () => withAgent(async (roster, card) => {
+  const p = typedBack(roster, 0);
+  p.state.text = NOTICE + ' and please also check the invoice';
+  saveInto(p);
+  const r = await chat.recoverStuckInput(card, SINCE);
+  assert.equal(r.outcome, 'left');
+  assert.equal(p.clears() + p.enters(), 0);
+  assert.equal(saved.length, 0);
+}));
+
+test('kosmos#9947: a running board drops a hash past its days from disk at its next save', () => {
+  chat.resetForTests();
+  const T = chat.typedForTests;
+  const line = (i) => 'Kosmos here, line ' + i + ': ' + 'abcdefghij'.repeat(45);
+  T.remember('a:0.0', line(1));
+  const realNow = Date.now;
+  const later = realNow() + 15 * 24 * 60 * 60 * 1000;
+  Date.now = () => later;
+  try { T.remember('b:0.0', line(2)); } finally { Date.now = realNow; }
+  const kept = JSON.parse(fs.readFileSync(TYPED_FILE(), 'utf8'));
+  assert.deepEqual(Object.keys(kept), ['b:0.0']);
+});
