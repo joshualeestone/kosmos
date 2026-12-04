@@ -93,7 +93,7 @@ test('kosmos#9507: a window with no sign-in of its own is told, on a time-bounde
   // A sign-in is not a ticket: one kept from before the headers (a year's cookie), and one with no second step.
   for (const own of [{ 'x-kosmos-session-device': 'd1' }, { 'x-kosmos-session-iat': String(now() - 30), 'x-kosmos-session-second': '0' }, { 'x-kosmos-session-second': '1' }]) {
     const got = remoteStepUpRefusal(req({ ...ticket, ...own }), '/api/remote/forget', now(), CAPS);
-    assert.equal(got, own['x-kosmos-session-second'] === '0' ? S.REMOTE_STEP_UP : own['x-kosmos-session-second'] ? got : REMOTE_STEP_UP, JSON.stringify(own));
+    assert.equal(got, own['x-kosmos-session-second'] === '0' ? S.REMOTE_STEP_UP : own['x-kosmos-session-second'] ? S.REMOTE_STEP_UP_LOGOUT : REMOTE_STEP_UP, JSON.stringify(own));   // review 1: each named, none compared with itself
     assert.ok(got && got !== REMOTE_STEP_UP_ELSEWHERE, JSON.stringify(own));
   }
   assert.equal(remoteStepUpRefusal(req(ticket), '/api/project/x/webhooks', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE);
