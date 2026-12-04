@@ -13,7 +13,7 @@
   both arms meet. It reports only (`|| true`): the suite's exit and the isolation rerun still decide.
 - `tools/test-shell-tally-9878.sh` (in test:shell): each outcome, including the ones that must not read as all.
 - `tools/test-cut-parallel-region.sh`: the region (run verbatim) prints the count on the serial and parallel arms;
-  a control with no shard line in the output prints "did not run". With the call removed, the count arms go red (measured).
+  a control with no shard line in the output prints "did not start". With the call removed, the count arms go red (measured).
 
 **Rejected:** printing the parallel runner's own "ran as n shards ... all green" line: it carries no count, and on a
 single-shard run it is absent. Making the line a gate: the card asks for a record, and step 3 already refuses a red

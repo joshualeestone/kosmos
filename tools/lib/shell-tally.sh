@@ -10,7 +10,8 @@
 # shard's M commands passed, and "shell-shard <i>/<n>: FAILED (<why>): <command> ..." when one did not. A cut runs
 # test:shell as one shard (release.sh exports KOSMOS_SHELL_PARALLEL=1 and refuses any other value), so a cut's log
 # holds one "1/1" line. A plain local `yarn test` runs it as several shards at once (tools/lib/shell-parallel.sh prints
-# each shard's log into the output), so the pass lines are summed, and this reads that output too. The total they
+# each shard's log into the output), so several pass lines are summed; nothing calls this on that output today, and
+# only test-shell-tally-9878.sh's fixtures exercise it. The total they
 # must reach is asked of shell-shard.js itself (`list 1 1`, the same count tools/lib/cut-rerun-guard.sh holds a
 # whole-part rerun to), so a missing shard reads as short, never as all. Lines are matched whole (grep -x), so a test
 # that quotes one inside a longer line is not counted.
