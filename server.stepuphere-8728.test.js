@@ -25,7 +25,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./server');
 const stepup = require('./engine/stepup');
-const { remoteStepUpRefusal, REMOTE_STEP_UP, REMOTE_STEP_UP_HERE } = S;
+const { remoteStepUpRefusal, REMOTE_STEP_UP, REMOTE_STEP_UP_HERE, REMOTE_STEP_UP_ELSEWHERE } = S;
 
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
 test.beforeEach(() => stepup.resetForTests());
@@ -86,6 +86,25 @@ test('a raised session never passes a time-bounded route', async () => {
     const got = remoteStepUpRefusal(req({ ...ticket, cookie }), p, now(), CAPS);
     assert.ok(got && got !== REMOTE_STEP_UP_HERE, p + ' passed, or offered the code, for a raised session');
   }
+});
+
+test('kosmos#9507: a window with no sign-in of its own is told, on a time-bounded route, what does help', () => {
+  for (const p of S.REMOTE_RECENT_ONLY) for (const caps of [CAPS, new Set([...CAPS, 'fresh-signin'])]) assert.equal(remoteStepUpRefusal(req(ticket), p, now(), caps), REMOTE_STEP_UP_ELSEWHERE, p);
+  // A sign-in is not a ticket: one kept from before the headers (a year's cookie), and one with no second step.
+  for (const own of [{ 'x-kosmos-session-device': 'd1' }, { 'x-kosmos-session-iat': String(now() - 30), 'x-kosmos-session-second': '0' }, { 'x-kosmos-session-second': '1' }]) {
+    const got = remoteStepUpRefusal(req({ ...ticket, ...own }), '/api/remote/forget', now(), CAPS);
+    assert.equal(got, own['x-kosmos-session-second'] === '0' ? S.REMOTE_STEP_UP : own['x-kosmos-session-second'] ? got : REMOTE_STEP_UP, JSON.stringify(own));
+    assert.ok(got && got !== REMOTE_STEP_UP_ELSEWHERE, JSON.stringify(own));
+  }
+  assert.equal(remoteStepUpRefusal(req(ticket), '/api/project/x/webhooks', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE);
+  assert.doesNotMatch(REMOTE_STEP_UP_ELSEWHERE.error, /sign out|log out|press /i, 'it names a way that does not help this window');
+  assert.match(REMOTE_STEP_UP_ELSEWHERE.error, /at the computer this window shows.*web browser that computer already lets in.*within 10 minutes/);
+  assert.equal(REMOTE_STEP_UP_ELSEWHERE.code, 'remote_step_up');
+  assert.equal(REMOTE_STEP_UP_ELSEWHERE.signInAgain, undefined, 'a button that cannot help this window');
+  // A sign-in of its own with the second step, only too old, keeps its own button; a connector that names no session, the old words.
+  const own = { ...ticket, 'x-kosmos-session-iat': String(now() - 3600), 'x-kosmos-session-second': '1' };
+  assert.equal(remoteStepUpRefusal(req(own), '/api/remote/forget', now(), CAPS), S.REMOTE_STEP_UP_RECENT);
+  assert.equal(remoteStepUpRefusal(req(ticket), '/api/remote/forget', now(), new Set(['session-headers'])), REMOTE_STEP_UP);
 });
 
 test('a connector that does not name the session (or only the header, unvouched) is as before: nothing is raised', async () => {

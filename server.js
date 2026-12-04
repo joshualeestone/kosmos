@@ -6567,6 +6567,14 @@ const REMOTE_STEP_UP_HERE = Object.freeze({
   error: 'You are using Kosmos from another computer, so this needs the code from your authenticator app, or a text. Press it again and enter the code. If nothing asks for one, reload the page.',
   stepUpHere: true,
 });
+/* kosmos#9507: a window opened by a ticket (from another of the person's computers) on a time-bounded route, which the code
+   above never opens. Signing out of anything does not help it: it has no sign-in of its own, and a new window from the same
+   place has none either. So it says what does. No button: nothing on the page does either of the two. A browser this
+   computer has never let in waits for an Allow at the computer (#4462), hence "already lets in". */
+const REMOTE_STEP_UP_ELSEWHERE = Object.freeze({
+  code: 'remote_step_up',
+  error: 'You are using Kosmos from another computer, and this needs a sign-in from the last few minutes, which this window does not have. Do it at the computer this window shows. Or use a web browser that computer already lets in: sign in to Kosmos+ there with your email code and authenticator code, open that computer, and do it within 10 minutes.',
+});
 /* A sign-in that the gate says happened more than a minute AHEAD of this clock: signing in again cannot help, the
    clocks disagree, so it is told apart (review iteration 8). */
 const REMOTE_STEP_UP_CLOCK = Object.freeze({
@@ -6703,6 +6711,11 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
     // Not on a cloud machine, which Kosmos+ refuses to check a code for (its sessions are sign-ins): as before there.
     if (!second && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_HERE;
   }
+  // kosmos#9507: the gate names a sign-in's browser (x-kosmos-session-device) and never a ticket's, and a ticket has no time
+  // (a sign-in with none of the three, an odd device id on an old one, reads as a ticket: the advice works for it too).
+  const ticketWindow = iat === null && !second && req.headers['x-kosmos-session-device'] === undefined
+    && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers);
+  if (recentOnly !== undefined && ticketWindow && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_ELSEWHERE;
   /* A UI hint, not a trust decision (anyone can write these headers; they only choose which sentence a refusal
      carries). The button only for a request the Kosmos+ gate forwarded (it wrote a session header), not one through a proxy the
      person put in front of the board, which never serves /_kosmos/signin (review iteration 3). A gate session from
@@ -34359,7 +34372,7 @@ module.exports = { _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 *
   remoteAllowCheck, REMOTE_ALLOW_WORDS, // kosmos#9667
   removeKeepKey, // kosmos#9767
   cameThroughForwarder, isRemoteRequest, REMOTE_NOT_ALLOWED, // kosmos#6595: a request through a forwarder, and the refusals
-  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
+  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_ELSEWHERE /* kosmos#9507 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
   nameCheckFleet, // #5957: the name check's fleet, so its Windows arm is tested on any computer
   claudeObservationsFor, overlayStuckCards, // #7212 slice 3 reviews 6-7: the badge's evidence and the route's step, for their test
   safeRoster, // #5811: its rows carry no geminiSeen, for its test
