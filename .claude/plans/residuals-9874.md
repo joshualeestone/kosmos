@@ -69,3 +69,8 @@ one-line condition fails); the per-word mutant still fails the timing test at 41
   lines from Swift, Kotlin, Java, TypeScript and Compose silent, the Kotlin one without a semicolon; a mutant fails).
   The shown-name order now honours status's override (pinned). Not changed: a profile with no displayName still costs
   a shownName read per lookup (stated); a one-line paste of annotations is #9872's one-line rule, unchanged here.
+- Round 7: identityOverride checks its own property (a profile named constructor got Object's function); do, is
+  and any left the request words (they start code after an annotation; Swift 'any Foo' pinned). Stated, not changed:
+  a profile with no displayName still costs a shownName read per lookup; a stray folder is found by its lower-case
+  slug only, and a job-only remnant not at all; both fail toward the new line, so the comment's 'never' holds for
+  every agent with a profile or on the roster, not for those remnants.

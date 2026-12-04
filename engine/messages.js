@@ -2732,8 +2732,8 @@ const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank
 // kosmos#9874: in a post of several lines, a lower-case word after a run of @-words counts only when it reads as a
 // request to people. Annotations above code are followed by a keyword or a type (public, final, data object, let
 // handler), and every list of those either missed a language or caught English; a list of request words fails only
-// toward silence.
-const AT_REQUEST_NEXT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|do|does|did|are|is|were|have|has|need|needs|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank|any|when|what|how|where|why|who)\b/i;
+// toward silence. Words that also start code after an annotation (do, is, any) are left out.
+const AT_REQUEST_NEXT = /^[ \t]*(?:please|pls|kindly|can|could|would|will|should|does|did|are|were|have|has|need|needs|you|both|let(?:'s|[ \t]+(?:me|us))|thanks|thank|when|what|how|where|why|who)\b/i;
 const NOT_CLAUSE_END = /\b(?:e\.g|i\.e|cf)\.[ \t]*$/i;   // an abbreviation's full stop ends no sentence
 function atRuns(text, oneLine) {
   const words = [];
