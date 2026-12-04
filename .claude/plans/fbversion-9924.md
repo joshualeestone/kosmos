@@ -46,3 +46,7 @@ New engine/feedback-version-9924.test.js (11 tests by the end of review). Every 
 - **`CONSENT_VERSION` stays 2026-09-05 (the iteration 3 bump is reverted).** It tags the in-app opt-in copy the person agreed to ("Allow an agent to send a daily note with any system issues or improvement suggestions"), which this change does not touch. Bumping it would make every existing install's records claim agreement to wording it never saw. The privacy page is a separate disclosure; it is updated, and its own history says when. Weakest premise: that the opt-in copy, not the privacy page, is what the tag names; its code comment says "the opt-in copy the user agreed to", which is what this reads.
 - The plan no longer implies the #admin post shows versions: `freshSince` carries them through, `adminSummary` does not print them (a short post), and only `kosmos feedback triage` shows them. docs/feedback-triage.md says so.
 - **Named limit, second case:** a note added after an update to an EARLIER day's report relabels that whole day with the newer version. The label says "last written on", which is true; a reader should read it that way. Per-section stamps would be exact and are the follow-up if this misleads in practice.
+
+## Review iteration 6 (fixed, in the site PR)
+- privacy.html: the two fields are their own sentence after the scrub sentence (they are not scrubbed, and read as if they were), and "Last changed" is 4 December 2026.
+- The collector's 40-character version cap has a boundary test; the triage doc says parentheses.
