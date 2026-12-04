@@ -1507,7 +1507,7 @@ struct RoomView: View {
         Board.roomPostBlocked(words: postWords, mentionOnly: Board.isOnlyMention(postWords, mention: replyMention),
                               read: store.rows[project.id] != nil, files: attachedHere.count, uploading: uploadingHere,
                               dictating: dictation.busy, finishing: dictation.finishing,
-                              warned: blocked?.text == draft && blocked?.note == Board.phoneFileLine)
+                              warned: Board.phoneFileWarned(held: blocked, text: draft))
     }
 
     // MARK: Adding files (kosmos#7093: the board's + on the room's composer, through the chat's upload, #7071)
