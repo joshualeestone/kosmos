@@ -92,7 +92,7 @@ test('kosmos#9837 review 1 (the card\'s check): the member whose Claude folder l
   const none = v.renderShow({ project: overview({ held: [], found: [], reachOf: (n) => (n === 'odo' ? REACH.odo : { reaches: true, reason: 'reaches', loads: [] }) }) });
   assert.equal(none.some((l) => /tickets/.test(l)), false);
   assert.equal(/loads/.test(none.find((l) => /^ {2}odo:/i.test(l))), false, 'a Codex member was given a list Kosmos cannot read');
-  assert.match(none[none.length - 2] + none[none.length - 1], /Not listed: a connector added only in the person's claude\.ai account .* ask in the room who has it before saying nobody does/);
+  assert.match(none.slice(-3).join(' '), /Not listed: a connector added only in the person's claude\.ai account .* ask in the room who has it before saying nobody does\./);
 });
 
 test('kosmos#9837 review 1: a word this module does not know reads as not known, and never throws', () => {
@@ -163,7 +163,7 @@ test('kosmos#9837: project show says who reaches what, says "connected" and neve
   assert.match(section.find((l) => /^ {2}mira:/i.test(l)), /reach it; its Claude folder loads no plugin or MCP server; it has found working: Figma$/);
   assert.match(section.find((l) => /^ {2}noor:/i.test(l)), /do NOT reach it \(it runs on a separate account\); its Claude folder loads: crm@acme, tickets; it has found working: Trello$/);
   assert.match(section.find((l) => /^ {2}odo:/i.test(l)), /do NOT reach it \(Codex keeps them out\)$/);
-  assert.match(section[section.length - 1], /it is added under Settings, Connections\.$/);
+  assert.match(section[section.length - 1], /connections are added under Settings, Connections; a plugin or connector, in the person's own Claude or Codex app\.$/);
   // The only "working" in the section is what a member itself found working.
   assert.equal(section.filter((l) => /working/.test(l)).every((l) => /it has found working: /.test(l)), true);
 });
@@ -197,9 +197,44 @@ test('kosmos#9837: a member\'s project instructions say to use that list, and na
   const flat = projects.blockBody(P, 'mira').replace(/\s+/g, ' ');   // pins the words, not where they wrap
   assert.ok(flat.includes('When a request in a room needs an outside tool, run'));
   assert.ok(/project show <project-id>`: it names what is connected on this computer and what each member loads\. Hand the request to a member listed with the tool, by name in the room\./.test(flat));
-  assert.ok(flat.includes('If it is listed for nobody, ask the room who has it; if nobody does, say so there.'));
+  assert.ok(flat.includes('If it is listed for nobody and nobody has asked yet, ask the room who has it; if nobody does, say so.'));
   // The block carries knowledge, never this computer's state: none of the stored connections is named in it.
   for (const c of HELD) assert.equal(flat.includes(c.name), false, c.name + ' is named in the instructions');
   // CONTROL: a block with no member does not carry it, as the other member rules.
   assert.equal(projects.blockBody(P, '').includes('needs an outside tool'), false);
+});
+
+test('kosmos#9837 review 2: only a plain name is shown; a path, a URL with a password or a token is counted, never shown', () => {
+  const SECRETS = ['/Users/someone/secret/plugin', 'https://user:pw@host/mcp?key=sk-abc', 'sk-live_abc=', 'a' + '\\' + 'b', '..', '-x', '[object Object]', 'a'.repeat(61)];
+  const reach = { reaches: true, reason: 'reaches', loads: [...SECRETS, { id: 'x' }, 7, 'ok@market', 'tickets', 'Tickets', 'my server.v2+x'] };
+  const mc = rc.memberConnections('mira', reach, []);
+  assert.deepEqual(mc.loads, ['my server.v2+x', 'ok@market', 'tickets']);
+  assert.equal(mc.loadsMore, SECRETS.length + 2, 'each entry that is not a plain name is counted');
+  const o = overview({ held: [], found: [], reachOf: (n) => (n === 'mira' ? reach : null) });
+  const lines = v.renderShow({ project: o });
+  const all = JSON.stringify(o) + lines.join('\n');
+  for (const sct of ['/Users/someone', 'user:pw', 'sk-abc', 'sk-live', 'object Object']) assert.equal(all.includes(sct), false, sct + ' left');
+  assert.match(lines.find((l) => /^ {2}mira:/i.test(l)), /; its Claude folder loads: my server\.v2\+x, ok@market, tickets, and 10 more Kosmos does not name here$/);
+  // A payload from another board is filtered again on the way to the lines.
+  const foreign = rc.renderLines({ connections: { computer: [] }, members: [{ name: 'X', connections: { plugins: 'yes', loads: ['/etc/passwd', 'fine'], found: [] } }] });
+  assert.equal(foreign.join('\n').includes('/etc/passwd'), false);
+  // CONTROL: a folder whose only entries cannot be named is not "loads no plugin".
+  const only = rc.renderLines({ connections: { computer: [] }, members: [{ name: 'X', connections: rc.memberConnections('x', { reaches: true, loads: ['/a/b'] }, []) }] });
+  assert.equal(only.includes('  X: the plugins and connectors the person added in their own Claude or Codex app reach it; its Claude folder loads 1 that Kosmos does not name here'), true, only.join(' | '));
+});
+
+test('kosmos#9837 review 2: more names than the cap are counted, not dropped in silence', () => {
+  const many = Array.from({ length: 45 }, (_, i) => 'srv' + String(i).padStart(2, '0')).concat('zzneeded');
+  const p = rc.plainNames(many);
+  assert.equal(p.names.length, rc.MAX_NAMES);
+  assert.equal(p.more, 6);
+  assert.equal(p.names.includes('zzneeded'), false, 'CONTROL: the cap really cut it, so the count is what tells the reader');
+});
+
+test('kosmos#9837 review 2: a long outside service keeps its whole "(outside Kosmos)" mark on the line', () => {
+  const long = 'A'.repeat(80);
+  const found = [{ key: 'l', name: long, kind: 'other', actions: [{ action: 'read', outcome: 'works', by: 'mira' }] }];
+  assert.deepEqual(rc.foundBy('mira', found), [long + ' (outside Kosmos)']);
+  const lines = rc.renderLines({ connections: { computer: [] }, members: [{ name: 'Mira', connections: rc.memberConnections('mira', null, found) }] });
+  assert.match(lines.find((l) => /^ {2}Mira:/.test(l)), /it has found working: A{80} \(outside Kosmos\)$/);
 });

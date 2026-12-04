@@ -4200,7 +4200,7 @@ function blockRules(sessionName, cliShown) {
       '',
       `When a request in a room needs an outside tool, run \`${cliShown} project show <project-id>\`: it names what is`,
       'connected on this computer and what each member loads. Hand the request to a member listed with the tool, by name',
-      'in the room. If it is listed for nobody, ask the room who has it; if nobody does, say so there.',
+      'in the room. If it is listed for nobody and nobody has asked yet, ask the room who has it; if nobody does, say so.',
     ],
   };
 }

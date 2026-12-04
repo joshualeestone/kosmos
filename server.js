@@ -6942,7 +6942,7 @@ function memberPluginReach(cards, opts) {
       folder = wd ? (o.canonicalize || require('./engine/trust').canonicalOnDisk)(wd) : null;
     } catch { folder = null; }
     const set = pluginreach.folderPluginSet(path.join(dir, 'settings.json'), json || path.join(dir, '.claude.json'), folder, deps);
-    return set && set.readable === true ? [...set.ids] : null;
+    return set && set.readable === true ? [...set.ids].filter((x) => typeof x === 'string') : null;   // shown as plain names only (roomconnections.plainNames)
   };
   for (const r of rows) {
     let loads = null;

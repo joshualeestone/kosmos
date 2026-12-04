@@ -80304,7 +80304,7 @@ function paintOneProject() {
   paintFreeAgentPicker(p, document.getElementById('pj-one-add'), document.getElementById('pj-one-add-go'));
   // kosmos#4649 slice B: the "From outside" section, from the last members answer (typeof: tests lift this alone).
   if (typeof fedOutsidePaint === 'function') fedOutsidePaint(true);
-  // kosmos#9837: what the members reach; asked at most once a minute (typeof: tests lift this alone).
+  // kosmos#9837: what the members reach; asked when the project opens and then every five minutes (typeof: tests lift this alone).
   if (typeof pjReachPaint === 'function') { pjReachPaint(); pjReachDue(); }
 }
 
@@ -92288,7 +92288,7 @@ function fedOutsideHtml() {
    federation section's: that one moves the keyboard's focus on its own answers. */
 const PJ_REACH_REFRESH_MS = 300000;   // the route reads the whole board, so it is asked when a project opens and then rarely
 const PJ_REACH_WAIT_MS = 15000;       // an answer that never comes must not stop the next ask
-let PJ_REACH = null;        // { project, computer: [names] | null, members: [{ name, plugins, why, found }], at } | null
+let PJ_REACH = null;        // { project, computer: [names] | null, unsure: [names], members: [{ name, plugins, why, loads, loadsMore, found }], at } | null
 let PJ_REACH_ASKING = null; // the project id being asked about now
 const PJ_REACH_WORDS = {
   yes: () => 'the plugins and connectors in your own Claude or Codex app reach it',
@@ -92315,13 +92315,15 @@ function pjReachHtml(r, current, open) {
     h += '<ul class="pjreach-list">' + members.map((m) => {
       const found = names(m.found);
       const loads = Array.isArray(m.loads) ? names(m.loads) : null;
+      const more = loads !== null && Number.isSafeInteger(m.loadsMore) && m.loadsMore > 0 ? m.loadsMore : 0;
       const word = Object.prototype.hasOwnProperty.call(PJ_REACH_WORDS, m.plugins) ? PJ_REACH_WORDS[m.plugins] : PJ_REACH_WORDS.unknown;
       return '<li><b>' + esc(String(m.name || '')) + ':</b> <span>' + esc(word(m)
-        + (loads === null ? '' : loads.length ? '. Its Claude folder loads: ' + loads.join(', ') : '. Its Claude folder loads no plugin or MCP server')
+        + (loads === null ? '' : loads.length ? '. Its Claude folder loads: ' + loads.join(', ') + (more ? ', and ' + more + ' more that Kosmos does not name here' : '')
+          : more ? '. Its Claude folder loads ' + more + ' that Kosmos does not name here' : '. Its Claude folder loads no plugin or MCP server')
         + (found.length ? '. It has found working: ' + found.join(', ') : '') + '.') + '</span></li>';
     }).join('') + '</ul>';
   }
-  return h + '<p class="fhint">Not listed: a connector you added only in your claude.ai account, which Kosmos cannot read. When a request needs a tool nobody here has, add it under Settings, Connections.</p></details>';
+  return h + '<p class="fhint">Not listed: a connector you added only in your claude.ai account, which Kosmos cannot read. Kosmos connections are added under Settings, Connections; a plugin or connector, in your own Claude or Codex app.</p></details>';
 }
 function pjReachPaint() {
   const el = document.getElementById('pj-reach');
@@ -92333,7 +92335,7 @@ function pjReachPaint() {
   el.__reachHtml = html; el.innerHTML = html;
   if (focused) { const s = el.querySelector('summary'); if (s) s.focus(); }   // a repaint keeps the keyboard's place
 }
-/* Asked when a project opens and again once a minute while it stays open. An answer for a project the person has
+/* Asked when a project opens and again every five minutes while it stays open. An answer for a project the person has
    left is dropped. A board that sends no connections (an older one), or a read that fails, shows nothing. */
 async function pjReachLoad(project) {
   if (!project || PJ_REACH_ASKING === project) return;
@@ -92351,7 +92353,7 @@ async function pjReachLoad(project) {
         computer: Array.isArray(pr.connections.computer) ? pr.connections.computer : null,
         unsure: Array.isArray(pr.connections.unsure) ? pr.connections.unsure : [],
         members: (Array.isArray(pr.members) ? pr.members : []).filter((m) => m && m.connections && typeof m.connections === 'object')
-          .map((m) => ({ name: m.name, plugins: m.connections.plugins, why: m.connections.why, loads: m.connections.loads, found: m.connections.found })),
+          .map((m) => ({ name: m.name, plugins: m.connections.plugins, why: m.connections.why, loads: m.connections.loads, loadsMore: m.connections.loadsMore, found: m.connections.found })),
         at: Date.now(),
       };
     }

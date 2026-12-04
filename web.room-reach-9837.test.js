@@ -40,7 +40,12 @@ test('kosmos#9837: the page names what is connected on this computer and what ea
   assert.match(t, /Pia: it runs on another AI, which does not load your Claude or Codex plugins\./);
   assert.match(t, /Quin: nothing your own Claude or Codex app has is missing for it\./);
   assert.match(t, /Rui: Kosmos could not tell whether your own app plugins reach it\./);
-  assert.match(t, /Not listed: a connector you added only in your claude\.ai account, which Kosmos cannot read\. When a request needs a tool nobody here has, add it under Settings, Connections\.$/);
+  assert.match(t, /Not listed: a connector you added only in your claude\.ai account, which Kosmos cannot read\. Kosmos connections are added under Settings, Connections; a plugin or connector, in your own Claude or Codex app\.$/);
+  // Review 2: what a folder loads that Kosmos does not name is counted, so the member is not read as lacking it.
+  const more = text(html({ project: 'shop', computer: [], members: [{ name: 'A', plugins: 'yes', loads: ['tickets'], loadsMore: 2, found: [] }, { name: 'B', plugins: 'yes', loads: [], loadsMore: 1, found: [] }] }, 'shop', true));
+  assert.match(more, /A: [^.]*\. Its Claude folder loads: tickets, and 2 more that Kosmos does not name here\./);
+  assert.match(more, /B: [^.]*\. Its Claude folder loads 1 that Kosmos does not name here\./);
+  assert.equal(/B: [^.]*\. Its Claude folder loads no plugin/.test(more), false);
 });
 
 test('kosmos#9837 control: a room where nothing is connected says so, and an unread list says that instead', () => {

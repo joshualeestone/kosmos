@@ -97,6 +97,53 @@ test('kosmos#9837 review 1: a Claude member carries the names its own Claude fol
   } finally { board.restore(); }
 });
 
+test('kosmos#9837 review 2: a separate account that misses nothing lists ITS OWN folder, never the person\'s', () => {
+  _resetCache();
+  // The account has everything the person has, plus one of its own: the reach is "nothing missing" (no-evidence).
+  const files = { ...FILES,
+    '/agent-sep/settings.json': JSON.stringify({ enabledPlugins: { 'crm@acme': true } }),
+    '/agent-sep/.claude.json': JSON.stringify({ mcpServers: { tickets: {}, ownonly: {} } }) };
+  const board = fleet.install([fleet.agent('noor')], { strict: false });
+  try {
+    const by = memberPluginReach(board.agents, opts({ fs: fakeFs(files) }));
+    assert.deepEqual(rc.pluginsWord(by.get('noor')), { plugins: 'same' }, 'CONTROL: the fixture is not the nothing-missing case');
+    assert.deepEqual(rc.loadsOf(by.get('noor')), ['crm@acme', 'ownonly', 'tickets']);
+  } finally { board.restore(); }
+});
+
+test('kosmos#9837 review 2: a default account pinned to another folder is never given the person\'s list', () => {
+  _resetCache();
+  const files = { ...FILES, '/pinned/settings.json': '{}', '/pinned/.claude.json': JSON.stringify({ mcpServers: { pinonly: {} } }) };
+  const board = fleet.install([fleet.agent('mira')], { strict: false });
+  try {
+    // Something of the person's is missing in the pinned folder: its own list, from that folder.
+    const pinned = memberPluginReach(board.agents, opts({ fs: fakeFs(files), sessionDirs: (names) => new Map(names.map((n) => [n, '/pinned'])) }));
+    assert.deepEqual(rc.pluginsWord(pinned.get('mira')), { plugins: 'no', why: 'account' });
+    assert.deepEqual(rc.loadsOf(pinned.get('mira')), ['pinonly']);
+    // Nothing missing there (it holds all the person has): the reach does not say which folder, so no list at all,
+    // rather than the person's own (the account row says "default", and the session is not in that folder).
+    _resetCache();
+    const full = { ...files, '/pinned/settings.json': JSON.stringify({ enabledPlugins: { 'crm@acme': true } }), '/pinned/.claude.json': JSON.stringify({ mcpServers: { tickets: {}, pinonly: {} } }) };
+    const same = memberPluginReach(board.agents, opts({ fs: fakeFs(full), sessionDirs: (names) => new Map(names.map((n) => [n, '/pinned'])) }));
+    assert.deepEqual(rc.pluginsWord(same.get('mira')), { plugins: 'same' });
+    assert.equal(rc.loadsOf(same.get('mira')), null);
+  } finally { board.restore(); }
+});
+
+test('kosmos#9837 review 2: an entry of a folder that is not a string never reaches the room list', () => {
+  _resetCache();
+  const files = { ...FILES, '/person/.claude/settings.json': JSON.stringify({ enabledPlugins: [{ id: 'x' }, '/Users/someone/secret/plugin', 'ok@m'] }) };
+  const board = fleet.install([fleet.agent('mira')], { strict: false });
+  try {
+    const by = memberPluginReach(board.agents, opts({ fs: fakeFs(files) }));
+    const mc = rc.memberConnections('mira', by.get('mira'), []);
+    assert.deepEqual(mc.loads, ['ok@m', 'tickets']);
+    assert.equal(JSON.stringify(mc).includes('secret'), false);
+    assert.equal(JSON.stringify(mc).includes('object Object'), false);
+    assert.ok(mc.loadsMore >= 1, 'the path-shaped entry is counted');
+  } finally { board.restore(); }
+});
+
 test('kosmos#9837 review 1: a folder that cannot be read gives no list (not known), never an empty one', () => {
   _resetCache();
   const broken = { ...FILES, '/agent-sep/.claude.json': '{ not json' };
