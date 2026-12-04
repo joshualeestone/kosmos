@@ -1,7 +1,8 @@
 'use strict';
-/* kosmos#9859: stampShipped matches the build's notes by TITLE, and titles are not unique. A same-titled note merged
-   after the cut, or a held one, must never be stamped with the release; of two notes with one title on a platform,
-   neither is, and both are named for a hand stamp. A Mac-only and a Windows-only note may share a title. */
+/* kosmos#9859: stampShipped matches the build's notes by TITLE. readPool already refuses a title twice in today's pool,
+   but a title can be reused by a new note after a rename, the pool at the build's commit can hold one twice, and
+   stampShipped also takes pools built in memory. In each case which note shipped cannot be told, so none is stamped and
+   the title is named for a hand edit; a held note, or one written after the release, is never stamped. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -35,7 +36,7 @@ test('kosmos#9859: a same-titled note merged after the cut, its since equal to t
       assert.deepEqual(pool.items[1].shipped, { [platform]: '0.8.42' }, platform + ': CONTROL: a title one note has is stamped');
       assert.equal(st.stamped, 1);
       assert.deepEqual(st.ambiguous, ['X']);
-      assert.match(tool.stampWords(st, '0.8.42'), /; more than one note has the title, so which shipped cannot be told and none was stamped \(stamp by hand\): "X"$/);
+      assert.match(tool.stampWords(st, '0.8.42'), /which note shipped cannot be told and the ones with no stamp were left: set "shipped" on the right one in release\/whats-new-pool\.json by hand: "X"$/);
     }
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
@@ -77,4 +78,39 @@ test('kosmos#9859: a Mac-only and a Windows-only note may share a title; each pl
       assert.deepEqual(own.shipped, { [platform]: '0.8.42' });
     }
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859 review 1: a title reused by a new note after a rename, its since equal to the release, is never stamped', () => {
+  const r = buildRepo([item('X', 1, 'pending', { since: '0.8.40' })]);
+  try {
+    // The carried X was renamed after the cut; a new note took the title X, written in 0.8.42. Only one X now.
+    const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [
+      item('X renamed', 1, 'pending', { since: '0.8.40' }), item('X', 5, 'pending', { since: '0.8.42' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
+    assert.equal(pool.items[1].shipped, undefined, 'the new X was stamped as shipped in the release that carried the old one');
+    assert.deepEqual(st.ambiguous, ['X']);
+    // CONTROL: the same note (same since) is stamped.
+    const same = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [item('X', 1, 'pending', { since: '0.8.40' })] };
+    assert.equal(tool.stampShipped(same, 'mac', '0.8.42', r.dir, r.commit, null).stamped, 1);
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859 review 1: a title held twice at the build\u2019s commit is not stamped, even if one note has it now', () => {
+  const r = buildRepo([item('X', 1, 'pending', { since: '0.8.40' }), item('X', 2, 'held', { since: '0.8.40' })]);
+  try {
+    // At the commit X was pending once and held once; since then the pending one was removed and the held one released.
+    const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [item('X', 2, 'pending', { since: '0.8.40' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
+    assert.equal(pool.items[0].shipped, undefined, 'a note that was held when the build was cut was stamped with it');
+    assert.deepEqual(st.ambiguous, ['X']);
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859: CONTROL: readPool already refuses a title twice, so markShown never marks two notes with one title', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-dup-9859-read-'));
+  try {
+    const f = path.join(dir, 'pool.json');
+    fs.writeFileSync(f, JSON.stringify({ items: [item('X', 1, 'pending', { platforms: ['mac'] }), item('X', 2, 'pending', { platforms: ['windows'] })] }));
+    assert.throws(() => tool.readPool(f), /the title "X" appears twice/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
