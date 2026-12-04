@@ -165,7 +165,7 @@ final class A11yFocusUITests: XCTestCase {
         XCTAssertTrue(r.found, "CONTROL: the newest message's element was not placed on its row: \(r.label)")
         XCTAssertTrue(r.onScreen, "CONTROL: the newest message is not on screen after the scroll to it: \(r.label)")
         XCTAssertFalse(r.atEnd, "CONTROL: the timed reads alone put the reader at the newest on a list still settling, so the check above proves nothing: \(r.label)")
-        XCTAssertFalse(r.agrees, "CONTROL: the list is not at its end, so this is not the miss the check above is about: \(r.label)")
+        XCTAssertFalse(r.agrees, "CONTROL: the list is more than its 40 pt of slack short of its end (larger text, or a working line under the newest?), so this is not the miss the check above is about: \(r.label)")
     }
 
     // The same message focused again after an update redrew the cells (VoiceOver putting its focus back), with the reader
