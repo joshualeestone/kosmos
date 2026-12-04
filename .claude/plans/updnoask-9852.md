@@ -41,3 +41,12 @@ A body field on `/api/update` or `/api/update/check` that picks the build, the c
 
 Nothing was pressed in a real window from another computer. The gate function is tested; the served check on the
 card is Splinter's.
+
+## Review round 1
+
+One major: four iPhone logic suites (updates, aipolicies, automation, globalskills) cut the step-up list out of
+`server.js` and used `'POST /api/update'` as their control that the list was found. With the route gone they would
+fail in `ios.board-parity-7084.test.js` and in the next iOS pull request. Their control is now a route that stays
+(`POST /api/update/rollback`), and the updates suite asserts the two freed routes are absent. Two stale comments
+fixed. The reviewer traced both handlers: no body, query or header is read, no route writes the channel or the
+release base, and an update installs only a strictly newer version, so going back cannot be reached through them.
