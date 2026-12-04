@@ -112,7 +112,7 @@
 # none on the Mac, and on the 407 green on both Linux took 0.79x the time. Each of the 38 went into
 # docs/browser-checks/mac-only.txt with its class and cause (17 the board correctly being a Linux board, 7 the
 # check's own Mac setup, 11 fonts, 2 WebKit on Linux, 1 synthetic touch). Six of the 7 Mac-setup checks were then
-# fixed to write the platform's job file and find tmux without Homebrew, and came off it (fixtureos-9889). So:
+# fixed to write the platform's job file and find tmux the way the driver does, and came off it (fixtureos-9889). So:
 #   - `select` (ubuntu) works out the names this PR runs (the fixed allowlist plus the checks its diff selects)
 #     and splits them with tools/bc-mac-only.js;
 #   - `browser-checks` (ubuntu) runs every name not on the list;
@@ -445,7 +445,7 @@ jobs:
       # non-interactive -- CI-safe.
       - name: provision the pinned Playwright runtime (#1594)
         run: bash tools/provision-pw.sh
-      # macos-latest ships no tmux (#3973).
+      # macos-latest ships no tmux (#3973). Pinned by tools/test-browser-checks-workflow.sh.
       - name: 'install tmux (#3973)'
         timeout-minutes: 10
         run: brew install tmux
