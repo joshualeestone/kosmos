@@ -15,50 +15,81 @@ const SCRIPT = scriptOf(PAGE);
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const WORDS = SCRIPT.match(/const PJ_REACH_WORDS = \{[\s\S]*?\n\};/);
 assert.ok(WORDS, 'the page no longer has PJ_REACH_WORDS');
+const CHEV = SCRIPT.match(/const PJ_REACH_CHEV = [^\n]+/);
+assert.ok(CHEV, 'the page no longer has PJ_REACH_CHEV');
 const ctx = { esc };
-vm.runInNewContext(WORDS[0] + '\n' + lift(SCRIPT, 'pjReachHtml') + '\nthis.pjReachHtml = pjReachHtml; this.WORDS = PJ_REACH_WORDS;', ctx);
+vm.runInNewContext(WORDS[0] + '\n' + CHEV[0] + '\n' + lift(SCRIPT, 'pjReachSentence') + '\n' + lift(SCRIPT, 'pjReachHtml')
+  + '\nthis.pjReachHtml = pjReachHtml; this.WORDS = PJ_REACH_WORDS;', ctx);
 const html = (r, current, open) => ctx.pjReachHtml(r, current, open);
-const text = (h) => h.replace(/<\/?b>/g, '').replace(/<span>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+// Each line of the section as text: the summary, each finding, each member, each note.
+const lines = (h) => (h.match(/<(summary|p|li)[^>]*>[\s\S]*?<\/\1>/g) || []).map((x) => x.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
+const classOf = (h, textStart) => { const m = h.match(new RegExp('<p class="([a-z-]+)">' + textStart)); return m ? m[1] : null; };
 
 const ONE = { project: 'shop', computer: ['GitHub', 'Notion'], unsure: ['Vercel'], members: [
-  { name: 'Mira', plugins: 'yes', loads: [], found: ['Figma'] },
-  { name: 'Noor', plugins: 'no', why: 'account', loads: ['crm@acme', 'tickets'], found: [] },
+  { name: 'Mira', plugins: 'yes', loads: ['notion', 'linear'], found: ['Figma'] },
+  { name: 'Noor', plugins: 'no', why: 'account', loads: [], found: [] },
   { name: 'Odo', plugins: 'no', why: 'codex', found: [] },
   { name: 'Pia', plugins: 'na', found: [] },
-  { name: 'Quin', plugins: 'same', found: [] },
+  { name: 'Quin', plugins: 'same', loads: ['tickets'], loadsMore: 2, found: [] },
   { name: 'Rui', plugins: 'unknown', found: [] },
+  { name: 'Sol', plugins: 'yes', loads: [], loadsMore: 1, found: [] },
 ] };
 
-test('kosmos#9837: the page names what is connected on this computer and what each member reaches', () => {
-  const t = text(html(ONE, 'shop', true));
-  assert.match(t, /^What this room can reach Connected on this computer, for every member: GitHub, Notion\. Kosmos cannot tell without asking the service: Vercel\. Connected means a sign-in or key is stored\. Kosmos has not checked that it still works\./);
-  assert.match(t, /Mira: the plugins and connectors in your own Claude or Codex app reach it\. Its Claude folder loads no plugin or MCP server\. It has found working: Figma\./);
-  assert.match(t, /Noor: the plugins and connectors in your own Claude or Codex app do not reach it \(it runs on a separate account\)\. Its Claude folder loads: crm@acme, tickets\./);
-  assert.equal(/Claude account/.test(t.replace(/claude\.ai account/g, '')), false, 'review 1: no member is called a Claude account');
-  assert.equal((t.match(/tickets/g) || []).length, 1, 'the card\'s check: one member is named for the connector only it loads');
-  assert.match(t, /Odo: .* do not reach it \(Codex keeps them out\)\./);
-  assert.match(t, /Pia: it runs on another AI, which does not load your Claude or Codex plugins\./);
-  assert.match(t, /Quin: nothing your own Claude or Codex app has is missing for it\./);
-  assert.match(t, /Rui: Kosmos could not tell whether your own app plugins reach it\./);
-  assert.match(t, /Not listed: a connector you added only in your claude\.ai account, which Kosmos cannot read\. Kosmos connections are added under Settings, Connections; a plugin or connector, in your own Claude or Codex app\.$/);
-  // Review 2: what a folder loads that Kosmos does not name is counted, so the member is not read as lacking it.
-  const more = text(html({ project: 'shop', computer: [], members: [{ name: 'A', plugins: 'yes', loads: ['tickets'], loadsMore: 2, found: [] }, { name: 'B', plugins: 'yes', loads: [], loadsMore: 1, found: [] }] }, 'shop', true));
-  assert.match(more, /A: [^.]*\. Its Claude folder loads: tickets, and 2 more that Kosmos does not name here\./);
-  assert.match(more, /B: [^.]*\. Its Claude folder loads 1 that Kosmos does not name here\./);
-  assert.equal(/B: [^.]*\. Its Claude folder loads no plugin/.test(more), false);
+test('kosmos#9837: each finding is on its own line, answer first, and the notes come after', () => {
+  const h = html(ONE, 'shop', true);
+  assert.deepEqual(lines(h), [
+    'What this room can reach',
+    'Connected for every member: GitHub, Notion',
+    'Kosmos could not tell: Vercel',
+    'Connected means a sign-in or key is stored. Kosmos has not checked that it still works.',
+    'Mira: your Claude and Codex plugins reach it. Loads notion, linear. Found working: Figma.',
+    'Noor: your Claude and Codex plugins do not reach it (separate account). Loads no plugin or connector.',
+    'Odo: your Claude and Codex plugins do not reach it (Codex keeps them out).',
+    'Pia: another AI, which does not load your Claude or Codex plugins.',
+    'Quin: nothing in your Claude or Codex app is missing for it. Loads tickets, and 2 more that Kosmos does not name.',
+    'Rui: Kosmos could not tell whether the plugins and connectors in your own Claude or Codex app reach it.',
+    'Sol: your Claude and Codex plugins reach it. Loads 1 that Kosmos does not name.',
+    'Not listed: a connector you added only in your claude.ai account, which Kosmos cannot read. Kosmos connections are added under Settings, Connections; a plugin or connector, in your own Claude or Codex app.',
+  ]);
+  // Design review: the findings are lines, the caveat and the "Not listed" paragraph are muted notes.
+  assert.equal(classOf(h, 'Connected for every member'), 'pjreach-line');
+  assert.equal(classOf(h, 'Kosmos could not tell: '), 'pjreach-line');
+  assert.equal(classOf(h, 'Connected means'), 'pjreach-note');
+  assert.equal(classOf(h, 'Not listed'), 'pjreach-note');
+  // The card's check: one member is named for the connector only it loads.
+  assert.equal(lines(h).filter((l) => /linear/.test(l)).length, 1);
+  // Words: the reader is not told about an "MCP server", and no member is called a Claude account.
+  assert.equal(/MCP server/.test(h), false);
+  assert.equal(/Claude account/.test(h.replace(/claude\.ai account/g, '')), false);
 });
 
-test('kosmos#9837 control: a room where nothing is connected says so, and an unread list says that instead', () => {
-  const none = text(html({ project: 'shop', computer: [], members: [{ name: 'Mira', plugins: 'unknown', found: [] }] }, 'shop', true));
-  assert.match(none, /Nothing is connected on this computer yet\./);
-  assert.equal(/for every member:/.test(none), false);
-  // Review 1: a service only a live check could answer for is never "nothing connected".
-  const unsure = text(html({ project: 'shop', computer: [], unsure: ['GitHub', 'Vercel'], members: [] }, 'shop', true));
-  assert.match(unsure, /Kosmos knows of no stored connection on this computer\. Kosmos cannot tell without asking the service: GitHub, Vercel\./);
-  assert.equal(/Nothing is connected/.test(unsure), false);
-  const unread = text(html({ project: 'shop', computer: null, members: [] }, 'shop', true));
-  assert.match(unread, /Kosmos could not read the connections on this computer just now\./);
-  assert.equal(/Nothing is connected/.test(unread), false, 'an unread list was shown as an empty one');
+test('kosmos#9837 control: nothing connected says so and carries no caveat; an unsure service is never "nothing"', () => {
+  const none = lines(html({ project: 'shop', computer: [], unsure: [], members: [{ name: 'Mira', plugins: 'yes', loads: [], found: [] }] }, 'shop', true));
+  assert.equal(none[1], 'Nothing is connected on this computer yet.');
+  assert.equal(none.some((l) => /Connected means/.test(l)), false, 'the caveat explains a word about a thing that is not there');
+  assert.equal(none.some((l) => /Connected for every member/.test(l)), false);
+  // CONTROL: with something connected the caveat is there (so its absence above means something).
+  assert.equal(lines(html(ONE, 'shop', true)).some((l) => /^Connected means/.test(l)), true);
+  const unsure = lines(html({ project: 'shop', computer: [], unsure: ['GitHub', 'Vercel'], members: [] }, 'shop', true));
+  assert.equal(unsure[1], 'Kosmos could not tell: GitHub, Vercel');
+  assert.equal(unsure.some((l) => /Nothing is connected/.test(l)), false);
+  const unread = lines(html({ project: 'shop', computer: null, unsure: ['GitHub'], members: [] }, 'shop', true));
+  assert.equal(unread[1], 'Kosmos could not read the connections on this computer just now.');
+  assert.equal(unread.some((l) => /Nothing is connected|could not tell:/.test(l)), false, 'an unread list was shown as an empty or a partial one');
+});
+
+test('kosmos#9837: when every member has the same answer it is said once, for all of them', () => {
+  const m = (name) => ({ name, plugins: 'unknown', found: [] });
+  const three = lines(html({ project: 'shop', computer: [], members: [m('Ada'), m('Basil'), m('Cleo')] }, 'shop', true));
+  assert.equal(three.filter((l) => /could not tell whether/.test(l)).length, 1);
+  assert.equal(three[2], 'Ada, Basil and Cleo: Kosmos could not tell whether the plugins and connectors in your own Claude or Codex app reach them.');
+  const two = lines(html({ project: 'shop', computer: [], members: [m('Ada'), m('Basil')] }, 'shop', true));
+  assert.equal(two[2], 'Ada and Basil: Kosmos could not tell whether the plugins and connectors in your own Claude or Codex app reach them.');
+  // CONTROL: one member that differs, and each has its own line again; a single member is never "them".
+  const mixed = lines(html({ project: 'shop', computer: [], members: [m('Ada'), { name: 'Basil', plugins: 'yes', loads: [], found: [] }] }, 'shop', true));
+  assert.equal(mixed.filter((l) => /^(Ada|Basil): /.test(l)).length, 2);
+  const one = lines(html({ project: 'shop', computer: [], members: [m('Ada')] }, 'shop', true));
+  assert.equal(one[2], 'Ada: Kosmos could not tell whether the plugins and connectors in your own Claude or Codex app reach it.');
 });
 
 test('kosmos#9837: nothing is drawn for another project\'s answer, or with no answer', () => {
@@ -67,21 +98,27 @@ test('kosmos#9837: nothing is drawn for another project\'s answer, or with no an
   assert.equal(html(ONE, null, false), '');
 });
 
-test('kosmos#9837: the section is closed until opened, and stays as the person left it', () => {
-  assert.match(html(ONE, 'shop', false), /^<details><summary>/);
+test('kosmos#9837: the section is closed until opened, stays as the person left it, and its line carries the app\'s chevron', () => {
+  assert.match(html(ONE, 'shop', false), /^<details><summary><svg class="pjreach-chev" [^>]*aria-hidden="true">/);
   assert.match(html(ONE, 'shop', true), /^<details open><summary>/);
+  // The same mark the Settings connection folds draw.
+  const theirs = PAGE.match(/<svg class="con-chev"[^>]*>(<path [^>]*\/>)<\/svg>/);
+  assert.ok(theirs && html(ONE, 'shop', false).includes(theirs[1]), 'the chevron is not the one the app\'s other closed lines use');
+  assert.match(PAGE, /\.pjreach > details > summary \{[^}]*min-height: 44px;[^}]*display: flex;/);
+  assert.match(PAGE, /\.pjreach > details\[open\] \.pjreach-chev \{ transform: rotate\(90deg\); \}/);
 });
 
 test('kosmos#9837: a name is text, never markup, and a word the page does not know reads as not known', () => {
-  for (const word of ['__proto__', 'constructor', 'toString']) {
-    assert.match(text(html({ project: 'shop', computer: [], members: [{ name: 'X', plugins: word, found: [] }] }, 'shop', true)), /X: Kosmos could not tell whether your own app plugins reach it\./, word);
+  for (const word of ['__proto__', 'constructor', 'toString', 'brand-new']) {
+    assert.equal(lines(html({ project: 'shop', computer: [], members: [{ name: 'X', plugins: word, found: [] }] }, 'shop', true))[2],
+      'X: Kosmos could not tell whether the plugins and connectors in your own Claude or Codex app reach it.', word);
   }
-  const h = html({ project: 'shop', computer: ['<img src=x onerror=1>'], members: [{ name: '<b>x</b>', plugins: 'brand-new', found: ['<i>y</i>', 7, ''] }] }, 'shop', true);
-  assert.equal(/<img|<i>|<b>x/.test(h), false, 'a name reached the page as markup');
-  assert.match(text(h), /Kosmos could not tell whether your own app plugins reach it\. It has found working: &lt;i&gt;y&lt;\/i&gt;\./);
+  const h = html({ project: 'shop', computer: ['<img src=x onerror=1>'], members: [{ name: '<b>x</b>', plugins: 'yes', loads: ['<u>z</u>'], found: ['<i>y</i>', 7, ''] }] }, 'shop', true);
+  assert.equal(/<img|<i>|<b>x|<u>/.test(h), false, 'a name reached the page as markup');
+  assert.match(h, /Loads &lt;u&gt;z&lt;\/u&gt;\. Found working: &lt;i&gt;y&lt;\/i&gt;\./);
 });
 
-test('kosmos#9837: the page reads the board\'s own words for a member\'s reach: every word the board can send is known here', () => {
+test('kosmos#9837: every reach word the board can send is one the page knows', () => {
   const rc = require('./engine/roomconnections');
   const sent = [{ reaches: true }, { reaches: false, reason: 'separate-account-folder' }, { reaches: false, reason: 'codex-isolated-runtime' },
     { reaches: null, reason: 'not-applicable' }, { reaches: null, reason: 'no-evidence' }, null].map((r) => rc.pluginsWord(r).plugins);
@@ -89,10 +126,9 @@ test('kosmos#9837: the page reads the board\'s own words for a member\'s reach: 
 });
 
 test('kosmos#9837: the page says "connected" of a stored key and never that it works', () => {
-  const t = text(html(ONE, 'shop', true));
-  assert.equal(/still works\./.test(t), true);
-  const working = t.match(/[^.]*working[^.]*\./g) || [];
-  assert.equal(working.every((s) => /It has found working: /.test(s)), true, 'the page calls something working that no member found working: ' + working.join(' | '));
+  const all = lines(html(ONE, 'shop', true));
+  const working = all.filter((l) => /working|works/.test(l));
+  assert.equal(working.every((l) => /Found working: |has not checked that it still works/.test(l)), true, working.join(' | '));
 });
 
 test('kosmos#9837: the section is in the page, under the members, and painted with the project', () => {

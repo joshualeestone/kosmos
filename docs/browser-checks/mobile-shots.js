@@ -439,7 +439,7 @@ const roomReachSeen9837 = async (page, some) => {
     const b = el ? el.getBoundingClientRect() : null;
     return { open: !!(el && el.open), onScreen: !!b && b.height > 0 && b.top < innerHeight && b.bottom > 0, text: el ? el.textContent : '' }; });
   if (!seen.open || !seen.onScreen) throw new Error('room reach: the section is not open on screen: ' + JSON.stringify(seen).slice(0, 200));
-  if (some ? !/for every member: GitHub\. Kosmos cannot tell without asking the service: Vercel/.test(seen.text) : !/Nothing is connected on this computer yet/.test(seen.text)) throw new Error('room reach: the wrong state is showing');
+  if (some ? !/Connected for every member: GitHubKosmos could not tell: Vercel/.test(seen.text) : !/Nothing is connected on this computer yet/.test(seen.text)) throw new Error('room reach: the wrong state is showing');
 };
 /* Deep links (web/index.html's ?tab / ?agent / ?project routing) reach a
    screen without depending on phone navigation; the frame shots use the ☰. */

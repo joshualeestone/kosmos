@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-surface: pj-reach pjreach pjreach-list pjReachHtml pjReachPaint pjReachLoad pjReachDue PJ_REACH
+// Browser-check-surface: pj-reach pjreach pjreach-list pjreach-line pjreach-note pjreach-chev pjReachHtml pjReachSentence pjReachPaint pjReachLoad pjReachDue PJ_REACH
 /* kosmos#9837 (a user's feedback): a person asked a room for work in a tool no member was connected to, and nothing
  * in the room said so. The project page now carries "What this room can reach" under the members, from
  * GET /api/project/<id>/overview. This drives the shipped loader and painter in the real page, with that route
@@ -83,9 +83,13 @@ const ANSWERS = {
             shown: getComputedStyle(el).display !== 'none' && box.height > 0,
             open: !!(d && d.open),
             summary: d ? d.querySelector('summary').textContent : null,
-            hints: [...el.querySelectorAll('.fhint')].map((x) => x.textContent),
+            hints: [...el.querySelectorAll('.pjreach-line')].map((x) => x.textContent),
+            notes: [...el.querySelectorAll('.pjreach-note')].map((x) => x.textContent),
+            noteSize: (() => { const n = el.querySelector('.pjreach-note'); const l = el.querySelector('.pjreach-line'); return n && l ? [parseFloat(getComputedStyle(n).fontSize), parseFloat(getComputedStyle(l).fontSize)] : null; })(),
+            summaryW: d ? Math.round(d.querySelector('summary').getBoundingClientRect().width) : 0,
+            boxW: Math.round(box.width),
             rows: [...el.querySelectorAll('.pjreach-list li')].map((x) => x.textContent),
-            mark: d ? (getComputedStyle(d.querySelector('summary'), '::before').content.match(/[\u25B8\u25BE]/) || [null])[0] : null,
+            mark: (() => { const c = d && d.querySelector('summary .pjreach-chev'); if (!c) return null; const b = c.getBoundingClientRect(); const t = getComputedStyle(c).transform; return { size: Math.round(b.width), text: Math.round(parseFloat(getComputedStyle(d.querySelector('summary')).fontSize)), turned: t !== 'none' && !/^matrix\(1, 0, 0, 1,/.test(t) }; })(),
             summaryH: d ? Math.round(d.querySelector('summary').getBoundingClientRect().height) : 0,
             over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             wider: [...el.querySelectorAll('*')].filter((x) => x.scrollWidth > x.clientWidth + 1).length,
@@ -102,22 +106,24 @@ const ANSWERS = {
       ok(t + ' the section sits straight under the members', closed.after === 'pj-one-agents', String(closed.after));
       ok(t + ' it is shown, and closed until the person opens it', closed.shown && closed.open === false && closed.summary === 'What this room can reach', JSON.stringify({ shown: closed.shown, open: closed.open, summary: closed.summary }));
       ok(t + ' its line is tall enough to press (44px)', closed.summaryH >= 44, String(closed.summaryH));
-      ok(t + ' its line carries a disclosure mark, pointing right while closed', closed.mark === '\u25B8', JSON.stringify(closed.mark));
+      ok(t + ' its line carries the chevron, at the text size, not turned while closed', !!closed.mark && closed.mark.turned === false && Math.abs(closed.mark.size - closed.mark.text) <= 1, JSON.stringify(closed.mark));
+      ok(t + ' the whole line is the press target, as wide as the section', closed.summaryW >= closed.boxW - 1, JSON.stringify({ line: closed.summaryW, box: closed.boxW }));
       await page.click('#pj-reach summary');
       const one = await page.evaluate(() => window.__read9837());
       const withTrello = one.rows.filter((r) => /Trello/.test(r));
-      ok(t + ' exactly one member is named for the service only it found working', withTrello.length === 1 && /^Mira: /.test(withTrello[0]) && /It has found working: Trello\.$/.test(withTrello[0]), JSON.stringify(one.rows));
-      ok(t + ' every member has a line', one.rows.length === 3 && /^Noor: .*do not reach it \(it runs on a separate account\)\. Its Claude folder loads: notion\.$/.test(one.rows[1]) && /^Odo: it runs on another AI/.test(one.rows[2]), JSON.stringify(one.rows));
+      ok(t + ' exactly one member is named for the service only it found working', withTrello.length === 1 && /^Mira: /.test(withTrello[0]) && /Found working: Trello\.$/.test(withTrello[0]), JSON.stringify(one.rows));
+      ok(t + ' every member has a line', one.rows.length === 3 && /^Noor: your Claude and Codex plugins do not reach it \(separate account\)\. Loads notion\.$/.test(one.rows[1]) && /^Odo: another AI, which does not load/.test(one.rows[2]), JSON.stringify(one.rows));
       const withNotion = one.rows.filter((r) => /notion/.test(r));
       ok(t + ' exactly one member is named for the connector only its Claude folder loads', withNotion.length === 1 && /^Noor: /.test(withNotion[0]), JSON.stringify(one.rows));
-      ok(t + ' a member whose folder loads nothing says so, and one Kosmos cannot read says nothing of it', /Its Claude folder loads no plugin or MCP server\./.test(one.rows[0]) && !/loads/.test(one.rows[2].replace('does not load your', '')), JSON.stringify(one.rows));
-      ok(t + ' the computer\'s connections are named once, for every member', /^Connected on this computer, for every member: GitHub\. Kosmos cannot tell without asking the service: Vercel\. Connected means a sign-in or key is stored\. Kosmos has not checked that it still works\.$/.test(one.hints[0] || ''), JSON.stringify(one.hints));
-      ok(t + ' it says where each kind is added', /Kosmos connections are added under Settings, Connections; a plugin or connector, in your own Claude or Codex app\.$/.test(one.hints[one.hints.length - 1] || ''), JSON.stringify(one.hints));
+      ok(t + ' a member whose folder loads nothing says so, and one Kosmos cannot read says nothing of it', /Loads no plugin or connector\./.test(one.rows[0]) && !/Loads/.test(one.rows[2]), JSON.stringify(one.rows));
+      ok(t + ' each finding has its own line: what is connected, then what Kosmos could not tell', one.hints.length === 2 && one.hints[0] === 'Connected for every member: GitHub' && one.hints[1] === 'Kosmos could not tell: Vercel', JSON.stringify(one.hints));
+      ok(t + ' the caveat and the not-listed paragraph are notes, smaller than a finding', one.notes.length === 2 && /^Connected means a sign-in or key is stored\. Kosmos has not checked that it still works\.$/.test(one.notes[0]) && /^Not listed: /.test(one.notes[1]) && !!one.noteSize && one.noteSize[0] < one.noteSize[1], JSON.stringify({ notes: one.notes, size: one.noteSize }));
+      ok(t + ' it says where each kind is added', /Kosmos connections are added under Settings, Connections; a plugin or connector, in your own Claude or Codex app\.$/.test(one.notes[1] || ''), JSON.stringify(one.notes));
       ok(t + ' nothing overflows the page', one.over <= 0 && one.wider === 0, JSON.stringify({ over: one.over, wider: one.wider }));
 
       // 2) A repaint keeps it open, and asks the board no second time inside the minute.
       const again = await page.evaluate(() => { paintOneProject(); paintOneProject(); return { r: window.__read9837(), asked: window.__asked9837.slice() }; });
-      ok(t + ' a repaint leaves it open, its mark pointing down', again.r.open === true && again.r.mark === '\u25BE', JSON.stringify(again.r.mark));
+      ok(t + ' a repaint leaves it open, its chevron turned', again.r.open === true && !!again.r.mark && again.r.mark.turned === true, JSON.stringify(again.r.mark));
       ok(t + ' the board was asked once, for this project', again.asked.length === 1 && again.asked[0] === 'k', JSON.stringify(again.asked));
 
       // 3) CONTROL: a room where nothing is connected says so, and names nobody for anything.
@@ -126,8 +132,8 @@ const ANSWERS = {
       await page.waitForFunction(() => !!document.querySelector('#pj-reach details'));
       await page.click('#pj-reach summary');
       const none = await page.evaluate(() => window.__read9837());
-      ok(t + ' CONTROL: nothing connected is said plainly', /^Nothing is connected on this computer yet\./.test(none.hints[0] || '') && !/for every member:/.test(none.hints[0] || ''), JSON.stringify(none.hints));
-      ok(t + ' CONTROL: no member is named for a service or a connector', none.rows.length === 2 && none.rows.every((r) => !/found working|loads|notion/.test(r) && /could not tell/.test(r)), JSON.stringify(none.rows));
+      ok(t + ' CONTROL: nothing connected is said plainly, with no caveat about a word that is not there', none.hints.length === 1 && none.hints[0] === 'Nothing is connected on this computer yet.' && none.notes.length === 1 && /^Not listed: /.test(none.notes[0]), JSON.stringify({ hints: none.hints, notes: none.notes }));
+      ok(t + ' CONTROL: no member is named for a service or a connector, and the one answer both share is said once', none.rows.length === 1 && /^Mira and Noor: Kosmos could not tell whether the plugins and connectors in your own Claude or Codex app reach them\.$/.test(none.rows[0]), JSON.stringify(none.rows));
 
       // 4) An older board sends no connections: no section at all.
       await page.goto(PAGE);
