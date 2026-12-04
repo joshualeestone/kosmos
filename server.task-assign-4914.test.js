@@ -113,7 +113,7 @@ test('refusals: a part that is not there, a task that is not there, no who, a no
   const noWho = await assign(n, {}, asAgent('mara'));
   assert.equal(noWho.code, 400); assert.match(noWho.json.error, /say who the task goes to/);
   const zed = await assign(n, { who: 'zed' }, asAgent('mara'));
-  assert.equal(zed.code, 400); assert.match(zed.json.error, /not on this project/);
+  assert.equal(zed.code, 400); assert.match(zed.json.error, /zed is not an agent on this computer/);   // kosmos#9871: zed is no agent on this board
   const unnamed = await assign(n, { who: 'me' });
   assert.equal(unnamed.code, 400); assert.match(unnamed.json.error, /could not tell which agent you are/);
   const blank = await assign(n, { who: ' ' }, asAgent('mara'));

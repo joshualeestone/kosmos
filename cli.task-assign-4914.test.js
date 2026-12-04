@@ -131,7 +131,7 @@ test('both CLIs refuse bad forms before the board (exit 2), and pass the board\'
     }
     const zed = await run(['task', 'assign', projectId, String(n), 'zed'], mara);
     assert.equal(zed.code, 1, label + ': ' + zed.text);
-    assert.match(zed.text, /not on this project/, label);
+    assert.match(zed.text, /zed is not an agent on this computer/, label + ': kosmos#9871, zed is no agent on this board');
     const unnamed = await run(['task', 'assign', projectId, String(n), 'me']);
     assert.equal(unnamed.code, 1, label + ': ' + unnamed.text);
     assert.match(unnamed.text, /could not tell which agent you are/, label);
