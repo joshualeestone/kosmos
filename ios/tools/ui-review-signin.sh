@@ -1,0 +1,62 @@
+#!/bin/bash
+# kosmos#7352: App Review's way in, walked as the reviewer on a fresh simulator and timed: "Sign in with password" with
+# the review account (secrets map target kosmos-review-door), then the wait for the Review Mac's approver, then the
+# Agents list. Prints the TIMING line and PASS, or FAIL with the reason. The same shape as ui-signin.sh.
+#
+#   ios/tools/ui-review-signin.sh [--keep]
+#
+# The password goes to the test as a 0600 file in the run's own folder (never the environment, the repo, a log or the
+# command line). The simulator is new for each run and deleted at the end, with the build and the test results.
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+keep=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --keep) keep=1; shift ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    *) echo "ui-review-signin: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
+
+email="$(secrets-map.sh value kosmos-review-door KOSMOS_REVIEW_ACCOUNT)" || email=""
+[ -n "$email" ] || { echo "FAIL  ui-review-signin: no review account in the secrets map (kosmos-review-door)" >&2; exit 1; }
+
+work="$(mktemp -d)"; chmod 700 "$work"
+udid=""
+cleanup() {
+  [ -n "$udid" ] && { xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; }
+  if [ "$keep" = 1 ]; then echo "kept: $work (it holds the review password: delete it when done)"; else rm -rf "${work:?}"; fi
+}
+trap cleanup EXIT
+trap 'exit 143' TERM; trap 'exit 130' INT HUP
+
+passfile="$work/password"
+( umask 077; secrets-map.sh value kosmos-review-door KOSMOS_REVIEW_DOOR_PASSWORD > "$passfile" ) || { echo "FAIL  ui-review-signin: no review password in the secrets map" >&2; exit 1; }
+[ -s "$passfile" ] || { echo "FAIL  ui-review-signin: the review password read empty" >&2; exit 1; }
+
+runtime="$(xcrun simctl list runtimes | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' | tail -1)"
+[ -n "$runtime" ] || { echo "FAIL  ui-review-signin: no iOS simulator runtime installed" >&2; exit 1; }
+udid="$(xcrun simctl create "kosmos-ui-review-$$" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime")" || { echo "FAIL  ui-review-signin: no simulator could be made" >&2; exit 1; }
+xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || { echo "FAIL  ui-review-signin: the simulator did not boot" >&2; exit 1; }
+
+( cd "$here/.." && xcodebuild build-for-testing -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
+    -derivedDataPath "$work/dd" > "$work/build.log" 2>&1 ) || { echo "FAIL  ui-review-signin: the app and its UI tests did not build ($(grep -m1 ' error:' "$work/build.log" | cut -c1-160))"; exit 1; }
+
+log="$work/xcodebuild.log"
+( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_REVIEW_EMAIL="$email" TEST_RUNNER_KOSMOS_UI_REVIEW_PASSWORD_FILE="$passfile" \
+  xcodebuild test-without-building -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
+    -only-testing:KosmosUITests/ReviewSignInUITests/testReviewPasswordSignInReachesTheAgentsList \
+    -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" > "$log" 2>&1 )
+rc=$?
+grep -m1 -o 'TIMING .*' "$log" || echo "TIMING none printed"
+if [ "$rc" -eq 0 ] && grep -q "Test Case .*testReviewPasswordSignInReachesTheAgentsList.* passed" "$log"; then
+  echo "PASS  ui-review-signin: the review account signed in with its password on a fresh simulator and the Agents list loaded"
+  exit 0
+fi
+if grep -q "Test Case .*testReviewPasswordSignInReachesTheAgentsList.* skipped" "$log"; then
+  echo "FAIL  ui-review-signin: the test skipped (it did not get the account)"; exit 1
+fi
+why="$(sed -n 's/.*error: -\[KosmosUITests\.[A-Za-z]* [A-Za-z]*\] : //p' "$log" | head -1)"
+echo "FAIL  ui-review-signin: ${why:-xcodebuild test exited $rc}"
+[ "$keep" = 1 ] || echo "  (run again with --keep to keep the log and result)"
+exit 1
