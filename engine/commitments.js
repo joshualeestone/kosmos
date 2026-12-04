@@ -145,11 +145,13 @@ const FUTURE_TOLERANCE_MS = 60 * 1000;
    poll. Other platforms try once. */
 const WIN_REFUSALS = new Set(['EPERM', 'EBUSY', 'EACCES']);
 // The size and file checks again on the file actually opened (a writer can rename a new one in after the lstat), so an
-// oversized replacement is refused before it is read.
+// oversized replacement, a folder or a pipe is refused before it is read, and a symlink is not followed.
 const TOO_LARGE = Symbol('too large');
 const NOT_FILE = Symbol('not a file');
 const READ_DEFAULT = (file) => {
-  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));   // a FIFO renamed in cannot block the open
+  // A FIFO renamed in cannot block the open, nor a symlink renamed in point it outside the store (ELOOP: could not be opened).
+  // Both flags are undefined on Windows, so 0 there.
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0) | (fs.constants.O_NOFOLLOW || 0));
   try {
     const st = fs.fstatSync(fd);
     if (!st.isFile()) return NOT_FILE;

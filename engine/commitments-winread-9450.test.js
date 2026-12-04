@@ -239,3 +239,17 @@ test('a named pipe renamed in after the lstat is refused as not a file, without 
   assert.equal(got.state, c.STATE.UNKNOWN);
   assert.match(got.because, /not a file we can read/);
 });
+
+test('a symlink renamed in after the lstat is not followed: unknown, "could not be opened" (not on Windows)', { skip: process.platform === 'win32' ? 'O_NOFOLLOW is POSIX' : false }, (t) => {
+  c.report('swaplink', ITEMS);
+  const small = fs.lstatSync(c.recordPath('swaplink'));
+  const outside = path.join(TMP, 'outside.json');
+  fs.copyFileSync(c.recordPath('swaplink'), outside);
+  fs.rmSync(c.recordPath('swaplink'));
+  fs.symlinkSync(outside, c.recordPath('swaplink'));
+  c.setReadForTests({ platform: process.platform, lstat: () => small });
+  t.after(() => c.setReadForTests());
+  const got = c.read('swaplink');
+  assert.equal(got.state, c.STATE.UNKNOWN);
+  assert.match(got.because, /could not be opened/);
+});
