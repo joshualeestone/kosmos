@@ -23,6 +23,17 @@ const problems = [];
 let pass = 0;
 function ok(name, cond, detail) { if (cond) pass += 1; else problems.push(name + (detail ? ' -- ' + detail : '')); }
 
+// WCAG contrast of an ink (which may be translucent) on an opaque ground, from two computed rgb()/rgba() strings.
+function contrast(ink, ground) {
+  const nums = (c) => (String(c).match(/[\d.]+/g) || []).map(Number);
+  const i = nums(ink); const g = nums(ground);
+  if (i.length < 3 || g.length < 3) return 0;
+  const al = i.length > 3 ? i[3] : 1;
+  const mix = [0, 1, 2].map((k) => i[k] * al + g[k] * (1 - al));
+  const lum = (c) => { const f = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const a = lum(mix); const b = lum(g.slice(0, 3));
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
 const member = (name, plugins, found, why, loads) => ({ name, sessionName: name.toLowerCase(), connections: { plugins, found, ...(why ? { why } : {}), ...(loads ? { loads } : {}) } });
 const ANSWERS = {
   one: { project: { id: 'k', connections: { computer: ['GitHub'], unsure: ['Vercel'] }, members: [
@@ -86,6 +97,7 @@ const ANSWERS = {
             hints: [...el.querySelectorAll('.pjreach-line')].map((x) => x.textContent),
             notes: [...el.querySelectorAll('.pjreach-note')].map((x) => x.textContent),
             noteSize: (() => { const n = el.querySelector('.pjreach-note'); const l = el.querySelector('.pjreach-line'); return n && l ? [parseFloat(getComputedStyle(n).fontSize), parseFloat(getComputedStyle(l).fontSize)] : null; })(),
+            noteInk: (() => { const n = el.querySelector('.pjreach-note'); if (!n) return null; let g = n; let bg = null; while (g && !bg) { const c = getComputedStyle(g).backgroundColor; const m = c.match(/[\d.]+/g) || []; if (m.length >= 3 && (m.length === 3 || Number(m[3]) === 1)) bg = c; g = g.parentElement; } return { ink: getComputedStyle(n).color, ground: bg }; })(),
             summaryW: d ? Math.round(d.querySelector('summary').getBoundingClientRect().width) : 0,
             boxW: Math.round(box.width),
             rows: [...el.querySelectorAll('.pjreach-list li')].map((x) => x.textContent),
@@ -118,6 +130,10 @@ const ANSWERS = {
       ok(t + ' a member whose folder loads nothing says so, and one Kosmos cannot read says nothing of it', /Loads no plugin or connector\./.test(one.rows[0]) && !/Loads/.test(one.rows[2]), JSON.stringify(one.rows));
       ok(t + ' each finding has its own line: what is connected, then what Kosmos could not tell', one.hints.length === 2 && one.hints[0] === 'Connected for every member: GitHub' && one.hints[1] === 'Kosmos could not tell: Vercel', JSON.stringify(one.hints));
       ok(t + ' the caveat and the not-listed paragraph are notes, smaller than a finding', one.notes.length === 2 && /^Connected means a sign-in or key is stored\. Kosmos has not checked that it still works\.$/.test(one.notes[0]) && /^Not listed: /.test(one.notes[1]) && !!one.noteSize && one.noteSize[0] < one.noteSize[1], JSON.stringify({ notes: one.notes, size: one.noteSize }));
+      // Design review: the notes are 12px, so their colour is measured, not judged: 4.5 to 1 or better on the card.
+      const noteContrast = one.noteInk ? contrast(one.noteInk.ink, one.noteInk.ground) : 0;
+      ok(t + ' the note colour reads at 4.5 to 1 or better on its card', noteContrast >= 4.5, JSON.stringify({ ...one.noteInk, ratio: Math.round(noteContrast * 100) / 100 }));
+      ok(t + ' CONTROL: the same measure calls a faint ink too faint', contrast('rgba(255, 255, 255, 0.3)', 'rgb(23, 25, 28)') < 4.5 && contrast('rgb(160, 160, 160)', 'rgb(255, 255, 255)') < 4.5, 'the contrast measure cannot fail');
       ok(t + ' it says where each kind is added', /Kosmos connections are added under Settings, Connections; a plugin or connector, in your own Claude or Codex app\.$/.test(one.notes[1] || ''), JSON.stringify(one.notes));
       ok(t + ' nothing overflows the page', one.over <= 0 && one.wider === 0, JSON.stringify({ over: one.over, wider: one.wider }));
 
