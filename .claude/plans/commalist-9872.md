@@ -6,7 +6,8 @@ Stacked on outsiderperson-9871 (kosmos#9871), which added the @-name sentence. P
 An @-word in a run of two or more (a list: @-words joined only by a comma, spaces, or and / or / &) counts as an
 address only when the whole run does (atRun): it starts a clause (the post's opening, a line break, after . ! ? ; :,
 or after a greeting: hi, hey, hello, thanks, dear, ok, so) and is followed, on the same line, by : ? or !, a lower-case
-word, or, in a one-line post, the end of the post. A single @-word keeps #9871's placement rule unchanged.
+word, or, in a one-line post, the end of the post. A single @-word keeps #9871's placement rule unchanged; an @-word in a run of two or more is judged by its run alone
+(so '@Marla and @Quist: please' tells both).
 
 Changed behaviour for runs, stated so nobody reads it as unchanged: a run at the end of a sentence that does not start a
 clause ('done, @Marla and @Quist.') is now silent, since placement cannot tell it from 'added @A, @B and @C'.
@@ -36,3 +37,11 @@ greeting). Mutants: the rule removed fails the list control; the raw lookup remo
   sends a 400-word run with three separators. Also fixed: a single @-name before a comma and a capitalised word
   ('@Marla, I need') is told again; a line of annotations ending a multi-line post is silent (the end arm counts for a
   run only in a one-line post).
+- Round 3: [BLOCKER] the loop was still quadratic in the number of @-words (one run reading per word; about 0.9 s at
+  the 10000-character cap), and [BLOCKER] the timing test could not see it (no commas, so only one word reached the run
+  reading). Now atRuns reads every run of a post once, from the same pattern as the loop, so the n-th entry is the n-th
+  @-word; it reads the raw text when the raw and cleaned texts hold the same number of @-words, else the cleaned text
+  (the mapping is checked, not assumed). Dedup uses a Set. The timing test sends comma, double-space, space and 'and'
+  runs at the length cap against a tenth of it. Measured: this code 1.4x to 2.4x; the code reading runs per word 27x
+  to 39x; the limit is 12x. Also fixed: an e-mail domain no longer joins a run; a full stop ends a run; AND / OR in
+  capitals join.
