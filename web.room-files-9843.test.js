@@ -15,10 +15,14 @@ const day = new Date('2026-10-20T10:00:00Z').toLocaleDateString();
 const base = { size: 2048, modified: '2026-10-20T10:00:00Z' };
 const head = env.pjSize(2048) + ' \u00b7 ' + day;
 
-test('kosmos#9843: a row says "made by" for a file an agent made, and "first changed by" for one already there', () => {
+test('kosmos#9843: a row says "made by" for a file an agent made, and only "changed by" for one already there', () => {
   assert.equal(env.pjDocMeta({ ...base, by: 'Ada', made: true }), head + ' \u00b7 made by Ada');
-  assert.equal(env.pjDocMeta({ ...base, by: 'Ada', made: false }), head + ' \u00b7 first changed by Ada');
-  assert.equal(env.pjDocMeta({ ...base, by: 'Ada' }), head + ' \u00b7 first changed by Ada', 'no "made" from the board is never read as made');
+  assert.equal(env.pjDocMeta({ ...base, by: 'Ada', made: false }), head + ' \u00b7 changed by Ada');
+  assert.equal(env.pjDocMeta({ ...base, by: 'Ada' }), head + ' \u00b7 changed by Ada', 'no "made" from the board is never read as made');
+  // Design review: a later changer is said in order for a file nobody made, and beside the maker for one that was.
+  assert.match(env.pjDocMeta({ ...base, by: 'Ada', made: false, changedBy: 'Basil' }), / changed by Ada, then Basil$/);
+  assert.match(env.pjDocMeta({ ...base, by: 'Ada', made: true, changedBy: 'Basil' }), / made by Ada . changed by Basil$/);
+  assert.doesNotMatch(env.pjDocMeta({ ...base, by: 'Ada', made: false, changedBy: 'Ada' }), /then/);
   // CONTROL: a file with no owner (the person\'s own) names nobody.
   assert.equal(env.pjDocMeta({ ...base }), head);
   assert.equal(env.pjDocMeta({ ...base, by: '', made: true }), head);
@@ -36,5 +40,5 @@ test('kosmos#9843: the Documents view puts the file\'s line beside its name as t
   assert.match(painter, /if \(typeof f\.line === 'string' && f\.line\.trim\(\)\) \{\s*const t = document\.createElement\('span'\); t\.className = 'pj-doc-t'; t\.textContent = f\.name;\s*const l = document\.createElement\('span'\); l\.className = 'pj-doc-l'; l\.textContent = f\.line\.trim\(\);/);
   assert.equal(/innerHTML[^;]*f\.line|insertAdjacentHTML\([^)]*f\.line/.test(painter), false, 'the line reaches the page as markup');
   assert.match(PAGE, /\n\.pj-doc-l \{[^}]*font: var\(--text-callout\) var\(--font-ui\); color: var\(--k-ink-2\);/);
-  assert.match(PAGE, /\n#docs-list \.pj-doc-w \{ font: var\(--text-callout\) var\(--font-ui\); \}/, 'the small line is not the same size as the first words');
+  assert.match(PAGE, /\n#docs-list \.pj-doc-w \{ font: var\(--text-callout\) var\(--font-ui\); color: var\(--label-3\); \}/, 'the small line is not the same size as the first words');
 });

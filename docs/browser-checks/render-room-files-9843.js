@@ -9,7 +9,7 @@
  *   - the card's check: two agents each made one file; each row shows its line (the file's own first heading or line)
  *     beside its name and "made by <agent>";
  *   - CONTROL: a file the person put in the folder shows no line and names nobody; one an agent then edited reads
- *     "first changed by", never "made by";
+ *     "changed by", never "made by";
  *   - a kind Kosmos reads no line from (a .csv) is listed with its maker and no line;
  *   - the line is text (a heading holding markup draws no element), it is quieter than the name (smaller, and it reads
  *     at 4.5 to 1 or better on its row), and at phone width a long line shortens: the page never scrolls sideways.
@@ -117,6 +117,7 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
         elements: l ? l.querySelectorAll('*').length : 0,
         lineSize: l ? parseFloat(getComputedStyle(l).fontSize) : null,
         metaSize: parseFloat(getComputedStyle(b.querySelector('.pj-doc-w')).fontSize),
+        iconTop: Math.round(b.firstElementChild.getBoundingClientRect().top - n.getBoundingClientRect().top),
         metaInk: getComputedStyle(b.querySelector('.pj-doc-w')).color,
         nameInk: getComputedStyle(n).color,
         lineUnder: l ? l.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 2 : null,
@@ -160,8 +161,8 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
             `${E} a kind Kosmos reads no line from is listed with its maker and no line`, JSON.stringify(r['numbers.csv']));
           chk(!!r['from-the-person.md'] && r['from-the-person.md'].line === null && !/made by|changed by/.test(r['from-the-person.md'].meta),
             `${E} CONTROL: a file the person put there shows no line and names nobody`, JSON.stringify(r['from-the-person.md']));
-          chk(!!r['person-then-agent.md'] && / \u00b7 first changed by Ada( |$)/.test(r['person-then-agent.md'].meta) && !/made by/.test(r['person-then-agent.md'].meta),
-            `${E} CONTROL: the person's file an agent then edited reads "first changed by", never "made by"`, JSON.stringify(r['person-then-agent.md']));
+          chk(!!r['person-then-agent.md'] && / \u00b7 changed by Ada( |,|$)/.test(r['person-then-agent.md'].meta) && !/made by/.test(r['person-then-agent.md'].meta),
+            `${E} CONTROL: the person's file an agent then edited reads "changed by", never "made by"`, JSON.stringify(r['person-then-agent.md']));
           chk(!!r['markup.md'] && r['markup.md'].elements === 0 && got.imgs === 0 && /Not markup$/.test(r['markup.md'].line || ''),
             `${E} a heading holding markup is drawn as words, never as an element`, JSON.stringify({ row: r['markup.md'], imgs: got.imgs }));
           chk(Object.entries(r).every(([k, x]) => x.name === k), `${E} every row still shows its file's name`, JSON.stringify(Object.entries(r).map(([k, x]) => [k, x.name])));
@@ -171,11 +172,12 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
             `${E} the small line is ${size.name === 'phone' ? 'under the name, level with it' : 'beside the name'}`, JSON.stringify(Object.values(r).map((x) => [x.metaUnder, x.metaLeft])));
           chk(Object.entries(r).every(([k, x]) => k === 'pricing-plan.md' || x.nameCut === false), `${E} no short name is cut`, JSON.stringify(Object.entries(r).filter(([, x]) => x.nameCut).map(([k]) => k)));
           chk(p.nameCut === false && r['vendor-research.txt'].nameCut === false, `${E} a name is never cut to make room for its line`, JSON.stringify([p.nameCut, r['vendor-research.txt'].nameCut]));
-          chk(p.lineSize >= 12 && p.metaSize === p.lineSize && p.ink === p.metaInk && p.ink !== p.nameInk, `${E} two kinds of text: the name in ink, the line and the small line muted at one size, 12px or more`, JSON.stringify({ line: p.lineSize, meta: p.metaSize, name: p.nameSize, ink: p.ink, metaInk: p.metaInk, nameInk: p.nameInk }));
+          chk(p.lineSize >= 12 && p.metaSize === p.lineSize && p.ink !== p.metaInk && p.ink !== p.nameInk && contrast(p.metaInk, p.ground) >= 4.5 && contrast(p.ink, p.ground) > contrast(p.metaInk, p.ground) && contrast(p.nameInk, p.ground) > contrast(p.ink, p.ground), `${E} one size, 12px or more, and three inks in order: the name, the line, then the small line (still 4.5 to 1)`, JSON.stringify({ line: p.lineSize, meta: p.metaSize, name: p.nameSize, ink: p.ink, metaInk: p.metaInk, nameInk: p.nameInk }));
           const v = r['vendor-research.txt'] || {};
           chk(size.name === 'phone' ? (p.lineUnder && v.lineUnder && Math.abs(p.lineLeft) <= 2 && p.lineRows === 2 && p.lineCut && v.lineRows === 1 && !v.lineCut && !v.nameCut && !p.nameCut)
             : (!p.lineUnder && !v.lineUnder && p.lineRows === 1),
             `${E} ${size.name === 'phone' ? 'the line has its own row under the name: a short one whole, a long one cut at two rows' : 'the line is beside the name, on one row'}`, JSON.stringify({ long: [p.lineUnder, p.lineLeft, p.lineRows, p.lineCut], short: [v.lineUnder, v.lineRows, v.lineCut] }));
+          if (size.name === 'phone') chk(Object.values(r).every((x) => Math.abs(x.iconTop) <= 6), `${E} the icon is level with the name on every row, stacked or not`, JSON.stringify(Object.values(r).map((x) => x.iconTop)));
           const ratio = p.ink && p.ground ? contrast(p.ink, p.ground) : 0;
           chk(ratio >= 4.5, `${E} the line reads at 4.5 to 1 or better on its row`, JSON.stringify({ ink: p.ink, ground: p.ground, ratio: Math.round(ratio * 100) / 100 }));
           chk(got.sw <= got.vw && Object.values(r).every((x) => x.right <= got.vw), `${E} a long line shortens: no row runs past the page and it does not scroll sideways`, JSON.stringify({ sw: got.sw, vw: got.vw }));

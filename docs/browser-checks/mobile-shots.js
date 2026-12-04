@@ -477,7 +477,7 @@ const roomFilesSeen9843 = async (page) => {
   const seen = await page.evaluate(() => ({ rows: document.querySelectorAll('#docs-list .pj-doc').length, lines: [...document.querySelectorAll('#docs-list .pj-doc-l')].map((l) => l.textContent),
     meta: [...document.querySelectorAll('#docs-list .pj-doc-w')].map((w) => w.textContent).join(' | ') }));
   if (!seen.rows) throw new Error('room files: the Documents view shows no rows');
-  if (seen.rows !== 6 || seen.lines.length !== 4 || !/made by Ada/.test(seen.meta) || !/made by Basil/.test(seen.meta) || !/first changed by Ada/.test(seen.meta) || /fingerprint/.test(seen.meta)) throw new Error('room files: no row says who made it or what it is: ' + JSON.stringify(seen).slice(0, 300));
+  if (seen.rows !== 6 || seen.lines.length !== 4 || !/made by Ada/.test(seen.meta) || !/made by Basil/.test(seen.meta) || !/changed by Ada, then Basil/.test(seen.meta) || /fingerprint/.test(seen.meta)) throw new Error('room files: no row says who made it or what it is: ' + JSON.stringify(seen).slice(0, 300));
 };
 /* Deep links (web/index.html's ?tab / ?agent / ?project routing) reach a
    screen without depending on phone navigation; the frame shots use the ☰. */

@@ -8936,12 +8936,12 @@ html.has-speak .asp-speak { display: grid; }
 .pj-doc-l { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-callout) var(--font-ui); color: var(--k-ink-2); }
 /* Design review (Mona Lisa, kosmos#9843): in the Documents view a row has two kinds of text, the name in ink and
    everything else muted at one size, 12px (the caption size, 10px, read as a third and too small). */
-#docs-list .pj-doc-w { font: var(--text-callout) var(--font-ui); }
+#docs-list .pj-doc-w { font: var(--text-callout) var(--font-ui); color: var(--label-3); }   /* her second pass: the facts are quieter than the description, or a stacked row reads as one grey paragraph */
 /* On a phone the row stacks: the name, then what the file is on its own line (full width, two lines at most), then
    the small line, all starting level with the name. Beside the name the first words were the part that got cut, and
    the small line left the name one letter wide. */
 @media (max-width: 600px) {
-  #docs-list .pj-doc { flex-wrap: wrap; row-gap: 2px; }
+  #docs-list .pj-doc { flex-wrap: wrap; row-gap: 2px; align-items: flex-start; }   /* the icon sits level with the name, not beside the middle of a stacked row */
   #docs-list .pj-doc-n { flex: 1 1 60%; }
   #docs-list .pj-doc-n.pj-doc-hasl { flex-wrap: wrap; row-gap: 2px; white-space: normal; }
   #docs-list .pj-doc-hasl .pj-doc-t { flex: 0 0 100%; }
@@ -80415,10 +80415,14 @@ const PJ_DOCS_PER = 50;
    when it would only repeat the maker's name. */
 function pjDocMeta(f) {
   // Inside this function, not beside it: page tests lift pjDocMeta on its own.
-  const who = typeof f.by === 'string' && f.by ? (f.made === true ? 'made by ' : 'first changed by ') + f.by : '';
+  /* Design review: "first changed by Ada · changed by Basil" read as two ideas. A file Kosmos did not see being made
+     says only who changed it, in order: "changed by Ada, then Basil". */
+  const made = f.made === true;
+  const who = typeof f.by === 'string' && f.by ? (made ? 'made by ' : 'changed by ') + f.by : '';
+  const last = typeof f.changedBy === 'string' && f.changedBy && !(who && f.changedBy === f.by) ? f.changedBy : '';
   return pjSize(f.size) + (f.modified ? ' · ' + new Date(f.modified).toLocaleDateString() : '')
     + (who ? ' · ' + who : '')
-    + (typeof f.changedBy === 'string' && f.changedBy && !(who && f.changedBy === f.by) ? ' · changed by ' + f.changedBy : '')
+    + (last ? (who && !made ? ', then ' + last : ' · changed by ' + last) : '')
     + (fileFingerprint(f) ? ' · fingerprint ' + fileFingerprint(f).slice(0, 12) : '');   // #6761 (plain words; the hover says sha256)
 }
 /* #6761 iteration 1: the Documents view reads its list once, when it opens, and the board hashes files in the background,
