@@ -190,6 +190,19 @@ test('kosmos#9874: a worker folder with no profile (a stray Kosmos still shows) 
   assert.match(c.json.error, /^bart is not an agent on this computer/, 'CONTROL: with the folder gone it is: ' + c.json.error);
 });
 
+test('kosmos#9874: a stopped agent typed by the shown name its profile records is no stranger', async () => {
+  zedOff();
+  const dir = require('./engine/store').PROFILES;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'lisa.json');
+  fs.writeFileSync(file, JSON.stringify({ displayName: 'Lisa Marie' }));
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'Lisa Marie' });
+    assert.equal(r.code, 400, r.text);
+    assert.match(r.json.error, /^that agent is not on this project/, r.json.error);
+  } finally { fs.rmSync(file, { force: true }); }
+});
+
 // Last: it installs a fleet of its own, and the token test above failed (no agent matched its token) when it ran before it.
 test('a name two agents answer to, or an agent\'s shown name, is no stranger: it keeps the old line', async () => {
   zedOff();

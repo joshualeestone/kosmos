@@ -8158,22 +8158,25 @@ function rosterNameFor(name, roster) {
 }
 /* kosmos#9871: the roster holds only running agents, so a stopped agent Kosmos still knows is looked
    up among the registered ones too. Unreadable counts as named: a refusal must never call a real agent no agent.
-   kosmos#9874: from the profiles and the removed list only, not register.survey, which also reads every agent's
-   startup job (plutil, schtasks) synchronously; any agent could repeat that with a made-up name. survey's other rows
-   are a folder or a job with no profile: a folder is checked here by one stat; a job alone (no folder, no profile) is
-   not, and a running one is on the roster, which is read first. */
+   kosmos#9874: from the profiles and the removed list, not register.survey, which also reads every agent's startup job
+   synchronously; any agent could repeat that with a made-up name. A profile's shown name is its displayName; only a
+   profile without one falls back to register.shownName, which may read the agent's job (a schtasks call on Windows
+   when its task is not cached). survey's other rows are leftovers with no profile: a folder of that name under the
+   workers root keeps the old line too (one stat, wider than survey's rule, which also asks the create log); a folder
+   typed by its shown name, or a job alone, is not checked, and a running one is on the roster, which is read first. */
 function registeredAnyNamed(name) {
   if (typeof name !== 'string' || !name.trim()) return true;
   const typed = name.trim();
   try {
     const known = register.known();
-    const rem = require('./engine/remove').removedNames();
+    const rem = removal.removedNames();
     if (!known || !known.ok || !Array.isArray(known.names) || !rem || !rem.ok || !Array.isArray(rem.names)) return true;
     const removed = new Set(rem.names);
-    if (known.names.some((n) => !removed.has(n) && [n, register.shownName(n)].some((v) => typeof v === 'string' && v && sameAgentName(v, typed, true)))) return true;
-    // A worker folder with no profile (one of survey's stray rows) is read without its startup job: one stat.
+    const shownOf = (n) => { const p = store.readProfile(n); const d = p && typeof p.displayName === 'string' ? p.displayName.trim() : ''; return d || register.shownName(n); };
+    if (known.names.some((n) => !removed.has(n) && (sameAgentName(n, typed, true) || sameAgentName(shownOf(n), typed, true)))) return true;
     const slug = create.slugFor(typed);
-    return Boolean(slug) && !removed.has(slug) && fs.existsSync(create.workerDir(slug));
+    if (!slug || !create.NAME_RE.test(slug) || removed.has(slug)) return false;
+    try { return fs.statSync(path.join(create.WORKERS_DIR, slug)).isDirectory(); } catch { return false; }
   } catch { return true; }
 }
 /* kosmos#9871: whether any agent on the roster answers to the name, even ambiguously (two agents share it), so a name
