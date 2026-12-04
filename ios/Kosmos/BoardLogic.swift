@@ -2010,8 +2010,8 @@ enum Board {
     // kosmos#9923: a file's address on this phone, pasted as words. Paste puts the address in the box whenever the
     // clipboard holds it (measured on iOS 27: a PDF with its file URL pastes as file:///var/mobile/...), and the file
     // itself is dropped. The agent's Mac cannot open that address, so it never goes as if it were the file. Only phone
-    // folders: a file:///Users/... path names a file on a Mac, which the agent can open.
-    static let phoneFileLine = "This is where a file sits on your phone, not the file, so your agent cannot open it. Take it out, and send the file from a computer for now."
+    // folders: a file:///Users/... path names a file on a Mac, which the agent can open. The + menu's Files is the way in.
+    static let phoneFileLine = "This is where a file sits on your phone, not the file, so your agent cannot open it. Take it out, then add the file with + and Files (from Messages, save it to Files first)."
     static func holdsPhoneFileAddress(_ s: String) -> Bool {
         s.range(of: #"file://(/private)?/var/(mobile|containers)/"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
