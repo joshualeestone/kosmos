@@ -20,8 +20,7 @@ text and drops the file. Both iPhone composers use that field.
   was shown for (`phoneWarned`), apart from its other held reasons; an edit or a send clears it, so
   the next Send of changed or new words is held again. Words that come back into the box after a
   failed send count as an edit and are held once more: one extra press, in the safe direction, kept on
-  purpose rather than carrying the warning across a send. Adding or removing a file can change the
-  checked words without an edit to the box; they no longer match, so the next Send is held again.
+  purpose rather than carrying the warning across a send.
   In a room, adding a file to a box that has words takes the line off screen (as the room does for
   every new file) without clearing the warning: the person did what the line asked, so the next Post
   goes.
