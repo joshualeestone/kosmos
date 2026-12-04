@@ -39,6 +39,10 @@ function startedPath(root) { return path.join(root, 'logs', 'install.started'); 
 function statusPath(root) { return path.join(root, 'logs', 'install.status'); }
 function childStub() { return { on() {}, unref() {} }; } // shape wireChild requires
 
+/* kosmos#9884: a marker younger than the 30-minute install bound is served as an install still finishing (not ended);
+   these tests are about an interrupted one, so they age it past the bound. */
+function agedPastInstall(file) { const t = new Date(Date.now() - 31 * 60 * 1000); fs.utimesSync(file, t, t); }
+
 test('#1728: a live child writes the durable in-flight marker with the start stamp', () => {
   const root = freshRoot();
   update.setInstallRunner(() => childStub());
@@ -66,6 +70,7 @@ test('#1728: a surviving marker with no status file surfaces as an interrupted a
   fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
   const startedAt = '2026-09-01T05:00:00.000Z';
   fs.writeFileSync(startedPath(root), startedAt + '\n'); // spawned, never finished -> shell never removed it
+  agedPastInstall(startedPath(root)); // #9884: a FRESH marker is an install still finishing; interrupted is an old one
 
   const view = update.lastAttempt();
   assert.ok(view, 'an interrupted install is observable, not silent');
@@ -183,6 +188,7 @@ test('#1728 CONTROL: a marker from a LATER attempt than an older SUCCESS is a ge
   fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
   fs.writeFileSync(statusPath(root), '0 2026-09-01T04:00:00.000Z\n'); // older successful attempt
   fs.writeFileSync(startedPath(root), '2026-09-01T05:00:00.000Z\n');   // newer attempt, interrupted
+  agedPastInstall(startedPath(root)); // #9884: interrupted means older than any install takes
   const view = update.lastAttempt();
   assert.ok(view, 'a newer interrupted attempt after an older success is reported');
   assert.equal(view.startedAt, '2026-09-01T05:00:00.000Z');
