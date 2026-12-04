@@ -6625,8 +6625,9 @@ async function remoteAllowCheck(headers, id, body, caps) {
   // No device named: only a window from another computer (the gate's session id, no sign-in of its own) that typed the
   // second step on this page may go on. Asked here too, not only in the step-up gate, so no later gate change opens it.
   if (!device && (signedIn || !stepup.sessionOf(headers))) return { refuse: REMOTE_ALLOW_WORDS.unnamed, status: 403 };
-  // kosmos#9852: the one ask that holds for a window's session is not enough to let ANOTHER device in: that outlives the
-  // window. Here the code must be from the last ten minutes, as it always was.
+  // kosmos#9852: letting ANOTHER device in outlives the window, so here the code must be from the last ten minutes, as
+  // it always was. This slows a held window, it does not stop one: a held window can still make an agent, and an
+  // agent's own shell reaches the board from this computer (the limit already written beside REMOTE_STEP_UP_EXACT).
   if (!device && !stepup.passes(headers, Date.now(), stepup.FRESH_MS)) return { refuse: REMOTE_STEP_UP_HERE, status: 403 };
   if (device && device === id) return { refuse: REMOTE_ALLOW_WORDS.self, status: 403 };
   // Who is asking, before anything is said about the request.

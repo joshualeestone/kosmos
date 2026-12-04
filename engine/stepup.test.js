@@ -57,7 +57,7 @@ test('kosmos#9852: a caller may ask for a recent code, and an old one is refused
   assert.equal(stepup.passes(H(SID, mine), t + stepup.FRESH_MS - 1, stepup.FRESH_MS), true, 'CONTROL: inside ten minutes');
   assert.equal(stepup.passes(H(SID, mine), t + stepup.FRESH_MS, stepup.FRESH_MS), false, 'a code ten minutes old counted as recent');
   assert.equal(stepup.passes(H(SID, mine), t + stepup.FRESH_MS), true, 'the too-old answer spent the hold for everything else');
-  assert.equal(stepup.passes(H(SID, mine), t - 1, stepup.FRESH_MS), false, 'a clock set back made an old code recent');
+  assert.equal(stepup.passes(H(SID, mine), t - 1, stepup.FRESH_MS), false, 'a clock set back kept the hold (last: it ends the entry)');
 });
 
 test('the cookie is read by its own exact name', async () => {

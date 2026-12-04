@@ -58,7 +58,7 @@ remote.noteAllowedFrom = (id, from) => { notes.push(id + ' from ' + from); retur
 remote.connectorCapabilities = () => new Set(['session-headers', 'session-id']);
 /* `raised` true: a code just typed. 'old': typed in this session more than ten minutes ago, so only a caller that asks
    for no recent code is answered yes (kosmos#9852). */
-stepup.passes = (h, now, within) => (raised === 'old' ? within === undefined : raised);
+stepup.passes = (h, now, within) => (raised === 'old' ? within !== stepup.FRESH_MS : raised);
 test.before(async () => { await start(0); base = `http://127.0.0.1:${server.address().port}`; });
 test.after(() => {
   Object.assign(remote, { deviceAllow: real.deviceAllow, devicesList: real.devicesList, pendingDevices: real.pendingDevices,

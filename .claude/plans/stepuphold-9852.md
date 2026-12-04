@@ -53,3 +53,11 @@ request for a session it has ended.
 ## Not measured
 
 No real window from another computer; no real gate. A served check waits for a release.
+
+## Review round 1
+
+Nothing above minor; the loop ends here. Taken: the comment at the device-allow check claimed more than the code
+does (ten minutes slows a held window, it does not stop one that makes an agent first; that limit was already
+written for a full sign-in); a second code in one session is now the newest kept entry, not the first pruned; the
+allow test pins ten minutes by value. Left, and said to Splinter: turning personal backup on answers its recovery
+code once to the window, and that route is now open for the held day like every other gated route.
