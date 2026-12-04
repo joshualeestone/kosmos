@@ -28,15 +28,18 @@
   board restart. Both noted on the card.
 
 ## Weakest premise
-That a pasted line scrolls at 7 rows on every Claude Code version (measured on 2.1.302 and 2.1.304 at four pane
-heights). A version that scrolled later would make a longer box ambiguous in the same way. Mortals' 2.1.331 boxes drew
-13 rows of about 1,000 characters, which a paste that long would have folded into a chip, so those lines most likely
-came back by restore (Claude Code putting the line back after Enter), which grows the box as typing does. The hash
-still matches that route: the restored text is the line pasted. Third: that a person's own long message,
-sent through Kosmos and later recalled from the box's history, is only touched once it sits 10 minutes detached and
-unchanged (recalling it needs a terminal attached, and an attached box is left); it is then saved as a draft first. Second: that the box text
-squashes to exactly what was pasted. It does for a line pasted whole (composerIsAll relies on the
-same thing); if Claude Code ever drew a long paste differently (a fold), the box is left as before.
+1. That no Claude Code version scrolls a pasted line inside its box at more than 7 rows. Measured: 2.1.302 and 2.1.304
+   scroll at 7 (pane heights 15, 24, 40, 60), which the 7-row gate covers. 2.1.337 (this Mac, 12-04, 256-byte chunks
+   as Kosmos pastes, panes 80x24 and 80x50) does not scroll at all: 600, 1,200 and 2,400 characters drew 9, 17 and
+   34 rows with the line's first word on the prompt row. A version that scrolled at, say, 13 rows could show only the
+   end of a person's text followed by our line; that needs a person to have typed in front of our line (Kosmos never
+   pastes into a box that holds text) and then left the box detached for 10 minutes.
+2. That the box squashes to exactly what was pasted. It does for a line pasted whole (composerIsAll relies on the
+   same); Mortals' 13-row boxes of about 1,000 characters most likely came back by restore (Claude Code putting the
+   line back after Enter), and the restored text is the line pasted.
+3. That a person's own long message, sent through Kosmos and later recalled from the box's history, is touched only
+   once it sits 10 minutes detached and unchanged (recalling needs a terminal attached, and an attached box is
+   left). It is then saved as a draft first.
 
 ## Review ledger
 | round | model | finding | outcome |
@@ -65,7 +68,12 @@ same thing); if Claude Code ever drew a long paste differently (a fold), the box
 | 4 | Opus | NIT: a synchronous save between paste and Enter | REJECTED: the unsent store saves the same way at the same point, and the Enter delay is applied after it |
 | 4 | Opus | NIT: an unsalted hash could confirm which notice went to which pane | REJECTED: owner-only file; templated notices are not secret |
 | 4 | Opus | NIT: rendering differences turn a match into a miss | REJECTED: fails safe (left as before) |
+| 5 | Sonnet | WARNING: a version that scrolls above 7 rows could show only our line after a person's text | MEASURED 2.1.337 instead: it does not scroll in the box at all (premise 1); no code |
+| 5 | Sonnet | WARNING: store the row count with the hash | REJECTED: a box scrolled to show only our line draws exactly our line's rows, so a row count cannot tell the two apart |
+| 5 | Sonnet | CONVENTION: the premise section was garbled | FIXED: one premise per item |
+| 5 | Sonnet | NIT: TYPED_MIN boundary untested | FIXED: 399 and 400 test |
+| 5 | Sonnet | NIT: two tests leave the record file behind | REJECTED: beforeEach resets it for every test |
 
 ## Tests
-engine/chat.stuckinput-6717.test.js alone: 44 (12 new); with rawwrites-8718: 46. Mutants: no check in the sweep, nothing recorded, every long box ours,
-short lines recorded, no expiry, a 7-row box trusted, a save failure thrown, no per-pane cap, the wrong pane evicted, no prune on save, recorded on a failed paste: each turns it red. Every chat test and every test that reads chat.js: 1529 pass.
+engine/chat.stuckinput-6717.test.js alone: 45 (13 new); with rawwrites-8718: 47. Mutants: no check in the sweep, nothing recorded, every long box ours,
+short lines recorded, no expiry, a 7-row box trusted, a save failure thrown, no per-pane cap, the wrong pane evicted, no prune on save, recorded on a failed paste, off by one at TYPED_MIN: each turns it red. Every chat test and every test that reads chat.js: 1529 pass.
