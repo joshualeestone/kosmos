@@ -3196,7 +3196,9 @@ const SCREENS = [
     }
     await page.locator(row).first().click({ timeout: 5000 });
     await page.waitForSelector('#pv-preview .pv-fp', { state: 'visible', timeout: 8000 });
-    await page.waitForFunction(() => { const img = document.querySelector('#pv-preview .pv-media'); return img && img.complete && img.naturalWidth > 0; }, null, { timeout: 15000 });
+    // The stage settles on the picture, or on the file's card when the fixture is not a picture the board can draw;
+    // the bar's line is the subject either way.
+    await page.waitForFunction(() => { const img = document.querySelector('#pv-preview .pv-media'); return (img && img.complete && img.naturalWidth > 0) || document.querySelector('#pv-preview .pv-file'); }, null, { timeout: 15000 });
   } },
   /* kosmos#8637: the file preview of a three-page PDF, flipped to page 2 with the next arrow: the arrows and
      "Page 2 of 3" under the page. */
