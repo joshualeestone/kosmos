@@ -106,6 +106,9 @@ test('kosmos#9837: the section is closed until opened, stays as the person left 
   assert.ok(theirs && html(ONE, 'shop', false).includes(theirs[1]), 'the chevron is not the one the app\'s other closed lines use');
   assert.match(PAGE, /\.pjreach > details > summary \{[^}]*min-height: 44px;[^}]*display: flex;/);
   assert.match(PAGE, /\.pjreach > details\[open\] \.pjreach-chev \{ transform: rotate\(90deg\); \}/);
+  // `.panel p` outranks a bare class: the two paragraph styles must be written to win over it.
+  assert.match(PAGE, /\n\.panel p\.pjreach-line \{[^}]*font-size: \.8125rem;/);
+  assert.match(PAGE, /\n\.panel p\.pjreach-note \{[^}]*font-size: \.75rem;[^}]*color: var\(--label-2\);/);
 });
 
 test('kosmos#9837: a name is text, never markup, and a word the page does not know reads as not known', () => {

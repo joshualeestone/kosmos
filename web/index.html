@@ -10982,9 +10982,11 @@ html:not([data-fed-ui="show"]) #pj-fed-outside,html:not([data-fed-ui="show"]) #a
 @media (prefers-reduced-motion: reduce) { .pjreach .pjreach-chev { transition: none; } }
 .pjreach > details > summary:hover { color: var(--label); }
 .pjreach > details > summary:focus-visible { outline: 2px solid #7ea0f0; outline-offset: 2px; border-radius: 4px; }
-.pjreach-line { margin: 0 0 4px; font-size: .8125rem; line-height: 1.4; color: var(--label); overflow-wrap: anywhere; }
-.pjreach-line b { font-weight: 600; }
-.pjreach-note { margin: 6px 0 8px; font-size: .75rem; line-height: 1.4; color: var(--label-2); overflow-wrap: anywhere; }
+/* `.panel p.<class>`, not the class alone: `.panel p` sets the font, colour and margin of every paragraph in a
+   panel and outranks a bare class (measured by this section's page check: the notes drew at a finding's size). */
+.panel p.pjreach-line { margin: 0 0 4px; font-size: .8125rem; line-height: 1.4; color: var(--label); overflow-wrap: anywhere; }
+.panel p.pjreach-line b { font-weight: 600; }
+.panel p.pjreach-note { margin: 6px 0 8px; font-size: .75rem; line-height: 1.4; color: var(--label-2); overflow-wrap: anywhere; }
 .pjreach-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .pjreach-list li { font-size: .8125rem; line-height: 1.4; padding: 4px 0; overflow-wrap: anywhere; }
 .pjreach-list b { font-weight: 600; }
