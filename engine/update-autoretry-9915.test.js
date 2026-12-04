@@ -81,6 +81,7 @@ test('kosmos#9915: the hour holds whichever comes first at boot, the boot line o
     assert.equal(fs.existsSync(next.record), false, 'control: the boot line keeps the record');
     await update.refresh();
     assert.equal(next.children.length, 0, 'the record was removed by the boot line before the backoff was taken from it');
+    assert.equal(next.said.filter((l) => l.includes(' held until ')).length, 1, 'the hold from the record is not in the board log once: ' + JSON.stringify(next.said));
     // ...and that same board life keeps it: a later look is still inside the hour.
     await update.checkNow();
     assert.equal(next.children.length, 0, 'a second look in the same board life installed');
@@ -134,7 +135,7 @@ test('kosmos#9915: a further restart inside the hour still holds, after the boot
     assert.equal(fs.existsSync(third.record), false, 'control: the record is gone, so only the kept stamp can hold');
     await update.refresh();
     assert.equal(third.children.length, 0, 'a third board life inside the hour installed again');
-    const held = third.said.filter((l) => l.startsWith('[update] automatic install of 99.0.0 held until '));
+    const held = third.said.filter((l) => l.startsWith('[update] automatic installs held until ') && l.includes('the automatic attempt to install 99.0.0 at '));
     assert.equal(held.length, 1, 'the hold is not written to the board log once in this board life: ' + JSON.stringify(third.said));
     await update.checkNow();
     assert.equal(third.said.filter((l) => l.includes(' held until ')).length, 1, 'a second look in the same life wrote the hold again');
@@ -259,5 +260,18 @@ test('kosmos#9915: after the install lands, the new board removes the stamp its 
     await update.refresh();
     assert.equal(b.children.length, 1, 'a board on the version it installed did not take the next automatic update');
     assert.equal(b.said.filter((l) => l.includes(' held until ')).length, 0, 'a hold was written after an install that landed');
+  } finally { clear(); }
+});
+
+test('kosmos#9915: with automatic updates turned off, a kept failure writes no hold line', async () => {
+  try {
+    const first = boardLife();
+    await failedAutomaticInstall(first);
+    const next = boardLife(first.root);
+    update.setAutoPref(() => ({ on: false, ok: true }));
+    update.noteAutoUpdateAtBoot();
+    await update.refresh();
+    assert.equal(next.children.length, 0, 'control: automatic updates are off, yet an install started');
+    assert.equal(next.said.filter((l) => l.includes(' held until ')).length, 0, 'a hold line was written while automatic updates are off: ' + JSON.stringify(next.said));
   } finally { clear(); }
 });

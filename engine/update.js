@@ -969,7 +969,8 @@ function seedAutoFailure() {
   noteKeptHold(st.to, t);
 }
 function noteKeptHold(to, at) {
-  autoLog(`[update] automatic install of ${to} held until ${new Date(at + AUTO_RETRY_AFTER).toISOString()}: an automatic attempt at ${new Date(at).toISOString()} did not land.`);
+  if (!(autoPref() || {}).on) return;   // automatic updates are off: there is no automatic install to hold
+  autoLog(`[update] automatic installs held until ${new Date(at + AUTO_RETRY_AFTER).toISOString()}: the automatic attempt to install ${to} at ${new Date(at).toISOString()} did not land.`);
 }
 /** kosmos#8421: once, at boot (server.js, after the update-check line): if the last board started an automatic
     update, say whether this board is the version it was installing, and remove the record. */
