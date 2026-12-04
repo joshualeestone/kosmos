@@ -24,7 +24,7 @@ const NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** The list's entries, in file order: { name, cls, why, line }. Throws, naming the line, on a bad one. */
 function parse(text) {
   const out = [];
-  text.split('\n').forEach((raw, i) => {
+  text.split(/\r?\n/).forEach((raw, i) => {
     const line = i + 1;
     if (!raw.trim() || raw.startsWith('#')) return;
     const f = raw.split('\t');

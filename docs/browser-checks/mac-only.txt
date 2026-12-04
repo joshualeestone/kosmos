@@ -7,7 +7,9 @@
 #   mac-fixture  the check's own setup assumes a Mac (a launchd plist, Homebrew tmux, the Mac update pointer);
 #                fixing the check takes the name off this list
 #   font         a width, wrap or height that follows the runner's fonts; the board is drawn by the viewer's
-#                browser, never the server's, so it is a runner difference, not what a Linux or Cloud user sees
+#                browser, never the server's, so it is a runner difference, not what a Linux or Cloud user sees.
+#                "inferred from its sizes" means the red is a measured px assertion with no other cause in its log;
+#                the run that reads it is the after-merge read of 20 Linux PR runs on #9889
 #   webkit       Playwright's WebKit on Linux differs from the Mac's
 #   touch        Linux headless does not deliver a synthetic touch gesture
 #   untraced     red on Linux for a reason nobody has read yet; it must name a card that will read it

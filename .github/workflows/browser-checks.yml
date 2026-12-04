@@ -220,7 +220,7 @@ jobs:
             echo "selected: $(wc -l < "$RUNNER_TEMP/bc-selected.tsv" | tr -d ' ') checks this diff touches"
             echo "KOSMOS_BC_PR_SELECTED=$names" >> "$GITHUB_ENV"
           else
-            echo "::error::tools/bc-pr-select.js failed; running the allowlist only, and this job will fail after it"
+            echo "::error::tools/bc-pr-select.js failed; running the allowlist only, and browser-checks will fail after its checks"
             echo "select_failed=1" >> "$GITHUB_OUTPUT"
           fi
       # kosmos#9889: the fixed allowlist PLUS the checks the selection step named, split by
@@ -354,7 +354,7 @@ jobs:
         timeout-minutes: 10
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq tmux
-          "$HOME/work/pw-runtime/node_modules/.bin/playwright" install-deps chromium webkit
+          "${KOSMOS_PW_RUNTIME_DIR:-$HOME/work/pw-runtime}/node_modules/.bin/playwright" install-deps chromium webkit
       # The page gate itself, exactly as the cut runs it at 3b: strict version so a
       # drifted runtime is a hard stop, not a silent lie. Its exit code gates this
       # job -- non-zero fails the PR check, which is the whole point. 126/127 means
@@ -429,7 +429,7 @@ jobs:
       # non-interactive -- CI-safe.
       - name: provision the pinned Playwright runtime (#1594)
         run: bash tools/provision-pw.sh
-      # live-connect and render-talk read a real tmux (#3973); macos-latest ships none.
+      # live-connect reads a real tmux (#3973), and a diff can route any check here; macos-latest ships none.
       - name: 'install tmux (#3973)'
         timeout-minutes: 10
         run: brew install tmux
