@@ -36,7 +36,7 @@ test('kosmos#9859: a same-titled note merged after the cut, its since equal to t
       assert.deepEqual(pool.items[1].shipped, { [platform]: '0.8.42' }, platform + ': CONTROL: a title one note has is stamped');
       assert.equal(st.stamped, 1);
       assert.deepEqual(st.ambiguous, ['X']);
-      assert.match(tool.stampWords(st, '0.8.42'), /which note shipped cannot be told and the ones with no stamp were left; until "shipped" is set on the right one in release\/whats-new-pool\.json by hand, they file under a later release: "X"$/);
+      assert.match(tool.stampWords(st, '0.8.42'), /the ones with no stamp were left \(the note that shipped may now have another title\)\. Set "shipped" on the right one in release\/whats-new-pool\.json by hand; until then a shown one stays under the release that showed it and a pending one files under each later build, and may be stamped a release late: "X"$/);
     }
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
@@ -136,5 +136,21 @@ test('kosmos#9859 review 2: a note carried then and held now is not stamped, and
     assert.equal(pool.items[0].shipped, undefined);
     assert.deepEqual(st.held, ['H']);
     assert.match(tool.stampWords(st, '0.8.42'), /; carried by 0\.8\.42 but held now, so not stamped .*: "H"$/);
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859 review 3: on the first stamp, an old note reworded since is named apart with the value to set', () => {
+  const r = buildRepo([item('Old', 1, 'pending', { since: '0.8.20' })]);
+  try {
+    const pool = { lastProd: '0.8.42', items: [item('Old', 1, 'pending', { since: '0.8.20', line: 'Reworded after the cut, in one sentence.' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, '0.8.41');
+    assert.equal(pool.items[0].shipped, undefined);
+    assert.deepEqual(st.olderReworded, ['Old']);
+    assert.deepEqual(st.ambiguous, []);
+    assert.match(tool.stampWords(st, '0.8.42'), /reworded since, so not marked older: if each is the same note reworded, set its "shipped" to "before-stamps" by hand, or it files under each later build: "Old"$/);
+    // CONTROL: unreworded, it is marked before-stamps.
+    const same = { lastProd: '0.8.42', items: [item('Old', 1, 'pending', { since: '0.8.20' })] };
+    tool.stampShipped(same, 'mac', '0.8.42', r.dir, r.commit, '0.8.41');
+    assert.deepEqual(same.items[0].shipped, { mac: 'before-stamps' });
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });

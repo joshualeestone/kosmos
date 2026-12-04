@@ -9,10 +9,11 @@ The card's first case cannot reach the real paths: `readPool` already refuses a 
 ## The call
 
 `stampShipped` matches the build's notes by title. Titles are not unique, so:
-- a note is stamped only when its title is one note's alone on this platform, in the pool now and at the build's commit, and it is the same note (same `since`; a since is never reworded, a line can be). Otherwise it is named in the output for a hand edit;
+- a note is stamped only when its title is one note's alone on this platform, in the pool now and at the build's commit, and it is the same note as far as the pool can show: the same `since` and the same `line`. A line-only change looks the same as a split, so it is left for a hand stamp (late, never early) and named. Replaying the releases since 2026-10-01 (review 3): 0 to 3 carried notes per release had a reworded line, none a changed since. On the first stamp of a platform, an old note reworded since is named apart, with `before-stamps` as the value to set;
+- a carried note now held is not stamped, and is named;
 - only a note `notesFor` itself could have carried is stamped: shown or pending (never held), with a `since` not newer than the release.
 
-Rejected: keeping the first note of a title in pool order and leaving the later ones. That depends on the pool's order, which is a convention only (#9858's round 8 found that). Rejected: matching by title and line. A note's line can be reworded after a release, and then the note that really shipped would go unstamped.
+Rejected: keeping the first note of a title in pool order and leaving the later ones. That depends on the pool's order, which is a convention only (#9858's round 8 found that). Rejected: matching by since alone (review 2): a note split after the cut can copy its since.
 
 Duplicates are counted among this platform's notes only, because a Mac-only and a Windows-only note may share a title.
 
