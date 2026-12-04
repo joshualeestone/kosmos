@@ -132,9 +132,40 @@ function clearAll() {
   catch { /* no dir yet: nothing to clear */ }
 }
 
+/* kosmos#7446: which terminal state each agent was already TOLD about, on disk in its own folder (store.ROOT/
+   stuck-told/<key>.json holding {state, toldAt}). clearAll wipes the anchors at boot on purpose, and the told set the
+   sweep is given lives only in memory, so before this every board start re-anchored a still-stuck agent and, one
+   threshold later, pushed it again under a NEW event id (the id carries sinceAt), which the coordinator cannot
+   recognise as a repeat. Measured on a real board: eight rate_limited agents pushed together 30 minutes after each of
+   nine board starts in one week. clearAll does NOT touch this folder; it clears when the agent leaves that state
+   (recovers or switches), leaves the roster, or is forgotten, so a later episode is told. Never throws. */
+function toldDir() { return path.join(store.ROOT, 'stuck-told'); }
+function toldFileFor(key) { return path.join(toldDir(), store.safeKey(key) + '.json'); }
+function readTold(key) {
+  let text;
+  try { text = fs.readFileSync(toldFileFor(key), 'utf8'); } catch { return null; }
+  try {
+    const t = JSON.parse(text);
+    if (t && isTerminal(t.state)) return { state: t.state, toldAt: Number.isFinite(t.toldAt) ? t.toldAt : null };
+  } catch { /* a malformed file reads as not told */ }
+  return null;
+}
+function writeTold(key, rec) {
+  try {
+    if (!rec) { try { fs.unlinkSync(toldFileFor(key)); } catch { /* already gone */ } return; }
+    fs.mkdirSync(toldDir(), { recursive: true });
+    store.saveFlushed(toldFileFor(key), JSON.stringify({ state: rec.state, toldAt: rec.toldAt }));
+  } catch { /* unwritable: the next boot may tell once more, as before this card; never fatal */ }
+}
+function toldKeys() {
+  try { return fs.readdirSync(toldDir()).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)); }
+  catch { return []; }
+}
+
 /* Drop an agent's anchor (a removed/recreated agent never inherits an old episode -- as crashloop.forget).
-   Wired into engine/create.js, remove.js and delete-leftover.js beside the crashloop.forget calls. */
-function forget(key) { writeAnchor(key, null); }
+   Wired into engine/create.js, remove.js and delete-leftover.js beside the crashloop.forget calls.
+   kosmos#7446: and its told record, so a recreated agent of the same name is told about its own first episode. */
+function forget(key) { writeAnchor(key, null); writeTold(key, null); }
 
 /* The safeKey'd names of agents with a stored anchor (the files in dir()), like crashloop.keys(). Used by
    tellStuck to prune anchors for agents that have LEFT the roster. Never throws. */
@@ -166,9 +197,16 @@ function tellStuck({ rows, told, now, tell }) {
     if (!row || !row.key) continue;
     liveSafe.add(store.safeKey(row.key));
     const r = read(row.key, row.state, now);
+    // kosmos#7446: the told record on disk outlives a board restart. Cleared only once the agent is no longer in the
+    // state it was told about (recovered, or a different error, which is a new episode); NOT while a fresh anchor
+    // after a restart is still under its threshold, which is exactly when the old record must hold.
+    const onDisk = readTold(row.key);
+    if (onDisk && onDisk.state !== row.state) writeTold(row.key, null);
     if (r.stuck) {
       if (!told.has(row.key)) {
         told.add(row.key);
+        if (onDisk && onDisk.state === r.state) continue;   // told before this board started; not again this episode
+        writeTold(row.key, { state: r.state, toldAt: now });
         // tell writes stdout + fires a phone push; wrap it exactly as crashloop.tellLoops does, so a throw
         // (EPIPE on stdout, a phonenotify error) for one agent neither aborts this tick's remaining rows and
         // the two prune loops below, nor is retried this episode (told is already set -- the sibling's choice).
@@ -185,6 +223,8 @@ function tellStuck({ rows, told, now, tell }) {
   // clock (the chief risk). forget-on-remove covers an explicit removal; this covers the rest. Safe
   // because it runs only on a good roster; a transient enumerate failure never reaches here to wipe a clock.
   for (const dk of keys()) if (!liveSafe.has(dk)) { try { fs.unlinkSync(path.join(dir(), dk + '.json')); } catch { /* already gone */ } }
+  // kosmos#7446: the told record of a departed agent goes with its anchor, so a return is told again (as the told-mark).
+  for (const dk of toldKeys()) if (!liveSafe.has(dk)) { try { fs.unlinkSync(path.join(toldDir(), dk + '.json')); } catch { /* already gone */ } }
   // Prune the told-mark too, or a departed-then-returned agent's new episode never re-pushes (its key
   // stays in told) and the Set grows without bound. told is keyed by sessionName; compare via safeKey.
   for (const tk of Array.from(told)) if (!liveSafe.has(store.safeKey(tk))) told.delete(tk);
@@ -212,4 +252,4 @@ function sweepRoster({ roster, told, now, tell }) {
   return true;
 }
 
-module.exports = { TERMINAL_STATES, STUCK_MS, isTerminal, dir, fileFor, readAnchor, writeAnchor, nextAnchor, sameAnchor, assess, read, peek, forget, keys, clearAll, tellStuck, sweepRoster };
+module.exports = { TERMINAL_STATES, STUCK_MS, isTerminal, dir, fileFor, toldDir, readTold, readAnchor, writeAnchor, nextAnchor, sameAnchor, assess, read, peek, forget, keys, clearAll, tellStuck, sweepRoster };
