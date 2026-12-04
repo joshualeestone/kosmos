@@ -16,8 +16,9 @@ prevent).
 
 ## Weakest premise
 status.readModel reads the agent's OWN session (its launch key), and a reading borrowed from an earlier session is not
-carried. A move happens after the handoff turn on the OLD account, so the reading is the model it is running. A move
-before the agent's first reply carries nothing, which is the behaviour before this card.
+carried. setAccount runs BEFORE the move's handoff turn and restart (accountmove.js calls it first; the single-agent
+route has no handoff at all), so the reading is the current session's last reply, which is the model it is running. A
+session with no reply yet (restarted moments earlier) reads as borrowed, so nothing is carried: the old behaviour.
 
 ## Out of scope
 codex / gemini / grok / vendor / qwen account moves (their own setters; the card is the Claude default).
@@ -47,3 +48,14 @@ The CLI create naming no model (kosmos agent create): a separate question, noted
 - WARNING, the clean-install path (no agent registry, transcript found by worker folder) was untested: third arm added.
 - NIT, a context-variant id (a `[1m]` suffix) is not in the catalogue, so it is not carried: safe, left as is.
 - NIT, the weakest premise above was stale after round 1: rewritten.
+
+## Review round 3 (Opus), decisions
+- WARNING, an agent an earlier move already put on a wrong default gets that model pinned by its next move: measured
+  the fleet instead of changing code. On this Mac only three Kosmos Claude jobs name no model (career-coach, echo,
+  josh), and all three last ran claude-opus-5-5, so none is on a wrong default today. The code cannot know an agent's
+  "original" model, so the check is the card's, not the move's. Said on #9916.
+- WARNING, the timing premise was false (setAccount runs before the handoff turn): rewritten above.
+- WARNING, a put-back after a stopped bulk move keeps the carried model: accepted. It is the model the agent was
+  running, so its behaviour on the old account does not change; only the job now names it.
+- NIT, the transcript reading now decides a launch argument: left as is, the catalogue filter is what bounds it.
+- NIT, a test comment claimed an ordering the arm does not depend on: removed.

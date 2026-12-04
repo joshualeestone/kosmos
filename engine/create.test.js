@@ -4590,7 +4590,7 @@ test('#9916: the real reader carries the agent\'s own session\'s model, never a 
   };
   const keyOf = (name) => launchidentity.launchKey(name, launchidentity.currentWorldId());
 
-  // Arm 1: its own session replied on Opus, and a namesake -discord session replied on Haiku more recently.
+  // Arm 1: its own session replied on Opus, and a namesake -discord session replied on Haiku.
   assert.equal(create.createAgent({ ...BINS, name: 'mvreal', role: 'pm' }).outcome, create.OUTCOME.CREATED);
   const cwd1 = fs.realpathSync.native(create.workerDir('mvreal'));
   seed(keyOf('mvreal'), 'own-9916', [row(cwd1, 'user'), row(cwd1, 'assistant', 'claude-opus-5-5')]);
