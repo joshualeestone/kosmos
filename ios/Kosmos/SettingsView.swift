@@ -76,9 +76,10 @@ struct SettingsView: View {
                     account
                     // kosmos#9832: below the account section (Mona's design put it above Chat, which #9857 took out). A
                     // step re-lays every section at the new size, and the list does not keep the row where it was: on the
-                    // simulator, after a few taps on plus, the row had left the top of the screen. So each step puts the row at the nearest of the top, middle and bottom of the list
-                    // (TextSize.holdPlace; the list honours only those three), the middle when its place is unknown, with
-                    // no animation (a settle under a repeating tap reads as wobble). After the first step it holds there.
+                    // simulator, after a few taps on plus, the row had left the top of the screen. So each step puts the
+                    // row at the nearest of the top, middle and bottom of the list (TextSize.holdPlace; the list honours
+                    // only those three), the middle when its place is unknown, with no animation (a settle under a
+                    // repeating tap reads as wobble). After the first step it holds there.
                     TextSizeSection(stepped: { was in
                         guard !was.isNull else { return }   // not a tap on this row: nothing to hold
                         let to = TextSize.holdPlace(rowTop: Double(was.minY), rowHeight: Double(was.height), viewport: Double(listHeight.value))
