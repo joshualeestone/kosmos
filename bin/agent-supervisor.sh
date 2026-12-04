@@ -1600,6 +1600,16 @@ if [ -z "$adopt" ]; then
     else
       say "$SESSION: #7976: grok report hooks not checked (the engine, node or the report bridge was not found)"
     fi
+    # kosmos#9897: a Grok agent never gets the person's Claude Code plugins (Splinter, 2026-12-04). The switches below do
+    # not cover plugins and Grok has no switch that refuses them all, only a list of names, so the names Claude Code
+    # knows NOW are written into this agent's own work folder before every launch (engine/grokplugins.js says what a
+    # list of names cannot do). Best-effort, never blocks launch; the reason it failed goes to the agent log.
+    if [ -n "$_eng" ] && [ -n "$NODE_BIN" ] && [ -f "$_eng/grokplugins.js" ]; then
+      "$NODE_BIN" "$_eng/grokplugins.js" "$WORKDIR" "$HOME/.claude" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR"} \
+        || say "$SESSION: kosmos#9897: the Claude plugins were NOT named as off for this Grok agent (see the line above)"
+    else
+      say "$SESSION: kosmos#9897: the Claude plugins were NOT named as off for this Grok agent (the engine or node was not found)"
+    fi
     unset _GROK_BRIDGE
     _GROK_KIND=""
     if [ -n "$_eng" ] && [ -n "$NODE_BIN" ] && [ -f "$_eng/grokaccounts.js" ]; then
