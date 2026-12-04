@@ -23,15 +23,31 @@ trap puts the old board back), so the new process starts at 0 and installs on it
 - `seedAutoFailure()` in engine/update.js: once per board life, read `logs/install.auto` (kosmos#8421's record). A
   record naming a version that is neither the one running nor older than it is an automatic update that did not land:
   `autoFailedAt` = its `startedAt` (or now, with no usable or a future stamp).
+- The boot line removes that record, so the same function also saves the backoff in its own file,
+  `logs/install.auto.failed` (`{to, at}`, written with `store.saveFlushed`). A later board life in the same hour with
+  no record reads it; a stamp over an hour old, or naming the version now running, is removed instead.
 - Called from `autoGatesBesidesOwner()` just before the backoff check, and at the top of `noteAutoUpdateAtBoot()` before
   it removes the record (the first look is async, so either may come first).
 - `resetCache()` clears the once-flag (a new board life in tests).
 
 ## Tests
 
-`engine/update-autoretry-9915.test.js`: the measured case across a simulated restart (red before the change); both
-boot orders; a failure over an hour old installs; controls (no record, a record of the update that landed); a record
-with no stamp backs off from now. All 19 `engine/update*.test.js` files run.
+`engine/update-autoretry-9915.test.js` (9 tests): the measured case across a simulated restart (red before the
+change); both boot orders; a third board life inside the hour after the record is gone (red with the stamp write
+disabled); the stamp at 59 and 61 minutes and naming the running version; a record stamped in the future; a live
+installer still running; controls (no record, a record of the update that landed); a record with no stamp. All 19
+`engine/update*.test.js` files run, and `yarn test:pre-pr`.
+
+## Known limits (deliberate)
+
+- The hold is not keyed to a version: a failed 0.8.46 followed within the hour by a 0.8.47 offer still waits, as the
+  in-memory `autoFailedAt` always did.
+- Only failures that reached `noteAutoStart` (the installer launched) are carried. A refusal before launch does not stop
+  the board, so its in-memory hour holds in that same board life; it is lost only if something else restarts the board.
+- Versions that do not parse (a dev build, a record written with no offer) read as landed, as `sameVersion` reads
+  them: no hold, the behaviour before this change.
+- When `install.auto` names a landed version, a stale `install.auto.failed` is left until a later life with no record
+  removes it. It cannot hold anything back, since it names a landed version.
 
 ## Not in this change (said on the card)
 
