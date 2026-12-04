@@ -18,9 +18,9 @@ final class WarmReturnChatUITests: XCTestCase {
     private func mark(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
     /// kosmos#9856: `pageKept` checks what the fix DOES (the page under the chat never became the connection screen), read
     /// from the Debug mark sample-page-swapped, since the chat staying open does not depend on the fix on the simulator.
-    private func returnKeepsTheChat(flip: Bool, kind: String = "1", pageKept: Bool = false) {
+    private func returnKeepsTheChat(flip: Bool, kind: String = "1", pageKept: Bool = false, open: String = "cleo") {
         let app = XCUIApplication()
-        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo"]
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": open]
         if flip { app.launchEnvironment["KOSMOS_SAMPLE_RETURN_FLIP"] = kind }
         app.launch()
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "the chat did not open")
@@ -76,6 +76,12 @@ final class WarmReturnChatUITests: XCTestCase {
 
     // A plain return: no page swap at all. It guards that a return does not close a chat by some other route, and
     // (kosmos#9856) that the page under the chat is never the connection screen on the way.
+    // kosmos#8055 (Josh 12-04 5:06 pm, his second drop: the agent's row read Issue with 4 unread in his screenshot, and
+    // the board classed that agent as needing him at about that minute). One second after the return the open agent
+    // turns from working to needing the person with more unread, so the list re-sorts her row under the open chat.
+    // NOT KNOWN: whether this is what closed his chat. If this fails, it is.
+    func testAReturnWhereTheOpenAgentTurnsToIssueKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "issue", open: "dana") }
+
     func testAReturnKeepsTheOpenChat() throws { returnKeepsTheChat(flip: false, pageKept: true) }
     // kosmos#9856: a brief reconnect with the list emptied. Checks the page was kept (the mark), not only that the chat
     // stayed. The rule before kosmos#8055 (open and passing) already kept the brief phases, so this guards that behaviour.
