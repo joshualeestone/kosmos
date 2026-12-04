@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#9889: docs/browser-checks/mac-only.txt routes a page check to the macOS pull request job. It must not
    grow or rot silently (Baron's condition 1 on #9889): every line carries a class and a cause citing a card, a
    line naming a check the runner no longer has fails here, and an `untraced` line names a card that will read it,
