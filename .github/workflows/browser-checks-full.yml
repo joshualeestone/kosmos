@@ -152,7 +152,11 @@ jobs:
           echo "kosmos#9899: AGENT_WORKFORCE_TUNNEL_STATE=$AGENT_WORKFORCE_TUNNEL_STATE ($(ls "$AGENT_WORKFORCE_TUNNEL_STATE"))"
           # SKIP forced OFF: with it on, a missing Playwright or an engine that cannot launch exits
           # 0, and a green scheduled run would close the card.
-          KOSMOS_SKIP_BROWSER_CHECKS=0 KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh 2>&1 | tee "$RUNNER_TEMP/browser-checks.log"
+          # kosmos#9899 ARM B: every check's page is a Kosmos+ remote view (tools/bc-remote-shim-9899.js). Its
+          # "[remote-shim 9899] goto ..." lines in the log are the evidence it engaged, check by check.
+          echo "kosmos#9899 arm B: NODE_OPTIONS=--require $GITHUB_WORKSPACE/tools/bc-remote-shim-9899.js"
+          NODE_OPTIONS="--require $GITHUB_WORKSPACE/tools/bc-remote-shim-9899.js" KOSMOS_BC_REMOTE_SHIM_LOG=1 \
+            KOSMOS_SKIP_BROWSER_CHECKS=0 KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh 2>&1 | tee "$RUNNER_TEMP/browser-checks.log"
       # The labels of the checks that went red, for the card. Read from the driver's own
       # summary (`FAILED-LIST:  a|b (why)|c`, one entry per "|", since entries can contain
       # spaces), not from FAIL lines, which the individual checks also print.
