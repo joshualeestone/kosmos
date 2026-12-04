@@ -1848,6 +1848,9 @@ function setRunningModelReaderForTests(fn) {
  * cannot keep the promise is not an account we will move anybody to.
  *
  * `accounts.share()` is the fix a caller offers instead of the move.
+ *
+ * opts.carryModel === false (kosmos#9916): leave a job that names no model naming none, rather than writing in the
+ * model the agent last ran. setProvider passes it; create.switch-claude-5091.test.js goes red without it.
  */
 function setAccount(name, dir, opts) {
   const platform = opts && opts.platform;

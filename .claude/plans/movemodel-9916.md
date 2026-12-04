@@ -59,3 +59,9 @@ The CLI create naming no model (kosmos agent create): a separate question, noted
   running, so its behaviour on the old account does not change; only the job now names it.
 - NIT, the transcript reading now decides a launch argument: left as is, the catalogue filter is what bounds it.
 - NIT, a test comment claimed an ordering the arm does not depend on: removed.
+
+## Review round 4 (Sonnet), decisions
+- WARNING, carryModel is opt-out and undocumented at setAccount: one JSDoc line added beside the function.
+- WARNING, a 64 KB transcript tail read per move of a job naming no model: accepted, bounded, and a throw is caught.
+- NIT, other test files calling setAccount might read real data: measured. Every file calling the real setAccount sets
+  AGENT_WORKFORCE_HOME to a sandbox; accountmove-6173 only stubs it.
