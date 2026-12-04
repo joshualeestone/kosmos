@@ -1,0 +1,114 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#7892 slice 1: the admin key block's bookkeeping in the page (plusAdminKeyShow, plusAdminKeyMaybe,
+ * plusAdminKeyMake), lifted from web/index.html and run against a stand-in document and a fetch this file answers by
+ * hand, so the order of answers is chosen here.
+ *   node --test web.adminkey-7892.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const page = require('./test-support/page');
+const SCRIPT = page.scriptOf(fs.readFileSync('web/index.html', 'utf8'));
+
+const KEY = { org: 'org_1', adminId: 'ada@example.com', code: '3f9a21c0 7d4e88b1 c25a0f6e 91b3d7a4', createdAt: 1,
+  entry: { adminId: 'ada@example.com', personId: 'ada@example.com', keyType: 'se-p256', key: 'BA', credentialId: '', fingerprint: '' } };
+const SIGN_IN = 'Finish signing in to Kosmos+ on this computer first, then make your admin key.';
+
+function world() {
+  const els = {};
+  const el = (id) => (els[id] ||= { id, textContent: '', value: '', hidden: false, disabled: false });
+  const asked = [];   // each fetch waits here until the test answers it
+  const ctx = {
+    document: { getElementById: el },
+    fetch: (url, init) => new Promise((resolve) => asked.push({ url, method: (init && init.method) || 'GET',
+      answer: (body) => resolve({ ok: true, json: async () => body }) })),
+    Date, JSON, String, console,
+  };
+  const src = [page.liftConst(SCRIPT, 'PLUS_ADMINKEY'), ...['plusAdminKeyShow', 'plusAdminKeyMaybe', 'plusAdminKeyMake'].map((n) => page.lift(SCRIPT, n)),
+    'this.S = PLUS_ADMINKEY; this.show = plusAdminKeyShow; this.maybe = plusAdminKeyMaybe; this.make = plusAdminKeyMake;'].join('\n');
+  vm.runInNewContext(src, ctx);
+  const settle = () => new Promise((r) => setImmediate(r));
+  const read = async (body) => {   // a fresh read (the minute's throttle lifted), answered with body
+    ctx.S.at = 0;
+    ctx.maybe(true);
+    const q = asked.pop();
+    assert.equal(q.method, 'GET');
+    q.answer(body);
+    await settle(); await settle();
+  };
+  return { ctx, el, asked, settle, read };
+}
+
+test('#7892: a read\'s line goes when a later read no longer says it (CONTROL: while it does, it stays)', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: SIGN_IN });
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, SIGN_IN);
+  assert.equal(w.el('plus-org-adminkey').hidden, false);
+  await w.read({ offer: false, key: null, error: SIGN_IN });
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, SIGN_IN);
+  await w.read({ offer: true, key: null });
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, '');
+  assert.equal(w.el('plus-org-adminkey-row').hidden, false);
+});
+
+test('#7892: a press\'s line stays through a later read, and the made block shows the code and the entry', async () => {
+  const w = world();
+  await w.read({ offer: true, key: null });
+  const pressed = w.ctx.make();
+  const post = w.asked.pop();
+  assert.equal(post.method, 'POST');
+  post.answer({ ok: true, key: KEY });
+  await pressed;
+  const line = w.el('plus-org-adminkey-msg').textContent;
+  assert.match(line, /admin key is made/);
+  assert.equal(w.el('plus-org-adminkey-made').hidden, false);
+  assert.equal(w.el('plus-org-adminkey-code').textContent, KEY.code);
+  assert.deepEqual(JSON.parse(w.el('plus-org-adminkey-entry').value), KEY.entry);
+  await w.read({ offer: false, key: KEY });
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, line);
+});
+
+test('#7892: a read that started before a press cannot bring back Make admin key over the key it made', async () => {
+  const w = world();
+  await w.read({ offer: true, key: null });
+  w.ctx.S.at = 0;
+  w.ctx.maybe(true);
+  const stale = w.asked.pop();   // a read in flight
+  const pressed = w.ctx.make();
+  w.asked.pop().answer({ ok: true, key: KEY });
+  await pressed;
+  stale.answer({ offer: true, key: null });   // it answers after the press, with the state from before it
+  await w.settle(); await w.settle();
+  assert.equal(w.el('plus-org-adminkey-made').hidden, false, 'the stale read hid the key just made');
+  assert.equal(w.el('plus-org-adminkey-row').hidden, true, 'the stale read offered a second key');
+});
+
+test('#7892: a press that ends after the view left the company writes neither its line nor its key', async () => {
+  const w = world();
+  await w.read({ offer: true, key: null });
+  const pressed = w.ctx.make();
+  const post = w.asked.pop();
+  w.ctx.maybe(false);   // the view stops being a company while the press waits
+  post.answer({ ok: true, key: KEY });
+  await pressed;
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, '');
+  assert.equal(w.ctx.S.state, null);
+  assert.equal(w.el('plus-org-adminkey').hidden, true);
+});
+
+test('#7892: a press with no offer up (a read said why not) sends nothing and leaves the read\'s line', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: SIGN_IN });
+  const refused = w.ctx.make();
+  assert.equal(w.asked.length, 0, 'a press without an offer reached the server');   // checked before awaiting, so a wrong press fails rather than waits
+  await refused;
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, SIGN_IN);
+  await w.read({ offer: true, key: null });   // control: with the offer up, a press does ask
+  const pressed = w.ctx.make();
+  assert.equal(w.asked.length, 1);
+  w.asked.pop().answer({ ok: true, key: KEY });
+  await pressed;
+});
