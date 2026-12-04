@@ -22403,8 +22403,13 @@ function linuxCopyTable() {
     terminalBoxTitle: 'Start-up and restart',   // its Terminal button is hidden on Linux, as on Windows
     trustRestartHint: 'Approves this agent&rsquo;s folder so it can start without asking each time.',
     // Settings can be read from a phone through Kosmos+, so "the computer it is installed on", not "this computer".
-    settingsOpenKosmos: 'If Kosmos stops, run <b>kosmos restart</b> in a terminal on the computer it is installed on '
-      + '(over SSH on a headless server).',
+    // kosmos#9903 (seam H): a Cloud owner has no terminal on the machine. Its board unit restarts itself on a failure
+    // (engine/linuxboard.js Restart=on-failure), and the account page is where they see the machine, so: nothing to do.
+    settingsOpenKosmos: (typeof onCloudMachine === 'function' && onCloudMachine())
+      ? 'If Kosmos stops, it starts again by itself. If your board does not come back within a few minutes, sign in at '
+        + 'login.kosmosplus.com to see how your cloud machine is.'
+      : 'If Kosmos stops, run <b>kosmos restart</b> in a terminal on the computer it is installed on '
+        + '(over SSH on a headless server).',
     // #6358: a Linux board has no app and no Applications folder. Since #6361, kosmos open on Linux opens the tab with
     // xdg-open, or prints a one-time sign-in address to a person at a terminal, so the tab's own sign-in is the step, and
     // Kosmos+, whose connector presents the token itself, is the alternative. No Linux signinSentence: the default
@@ -25926,6 +25931,25 @@ function paintUpdateAbort(ab) {
   // The tables stay inside the function so a test can lift the function whole.
   const reason = typeof ab.reason === 'string' ? ab.reason : '';
   const linux = onLinux();
+  /* kosmos#9903 (seam H): a Cloud owner has no terminal, and no restart reaches the machine from the board (a remote
+     view offers none) or from their account page. What clears it is the machine's own nightly update
+     (engine/cloudnightly.js), which tries again each night between 08:00 and 10:00 UTC (engine/linuxboard.js:
+     OnCalendar 08:00 UTC, RandomizedDelaySec 2h), shown in the viewer's own time. So the words end in "nothing to do". */
+  if (linux && typeof onCloudMachine === 'function' && onCloudMachine()) {
+    const hr = (h) => { const d = new Date(); d.setUTCHours(h, 0, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric' }); };
+    const cloudWhy = ' and could not. While Update Kosmos automatically is on (Settings, Updates), your cloud machine '
+      + 'tries again by itself each night between ' + hr(8) + ' and ' + hr(10) + ' your time, while no agent is working. '
+      + 'Nothing for you to do. Your agents keep working.';
+    const ckey = 'cloud ' + count + cloudWhy;
+    if (slot.dataset.n === ckey) return;
+    slot.dataset.n = ckey;
+    slot.innerHTML = '<div class="utoast stale" role="status">'
+      + '<span class="udot" aria-hidden="true"></span>'
+      + '<div class="utxt"><b>A new version of Kosmos is ready.</b>'
+      + '<small>' + ThisMachine() + ' has tried to install it ' + times + cloudWhy + '</small>'
+      + '</div></div>';
+    return;
+  }
   const RESTART_CMD = 'run <b>kosmos restart</b> in a terminal on the computer running Kosmos (over SSH on a headless '
     + 'server)';
   const AGENTS_FINE = linux ? 'Your agents keep working.' : 'Your agents keep working, they do not live in this window.';
