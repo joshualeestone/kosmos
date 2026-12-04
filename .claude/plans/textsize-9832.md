@@ -44,17 +44,24 @@ every row on screen on each update, after the new environment is stored, so no e
   change and look (reconfigure every built cell, or no prefetch, if they show the old size).
 - Review 5: the sheets check below is a ship gate, not a close gate: if sheets stay at the phone's size, it is fixed
   before this merges.
-- Review 3: measure on iOS 16 that sheets (the message-actions sheet and others) follow the root size, and do NOT
-  re-apply AppTextSize inside a sheet (it would compound). DotsRefresh's UIKit host holds no text, so it does not matter.
+- Review 3: measure on iOS 16 that sheets follow the root size. MEASURED (run 7): they do not (the Retire sheet's
+  sentence was 94.3 points at 100% and at 137.5%). Built: PresentedTextSize (`.appTextSize()`), which works the size out
+  from the phone's own setting read from UIKit, so it does not compound with anything a sheet inherits, on all 20
+  presentations; ios.textsize-sheets-9832.test.js requires it on every .sheet, .fullScreenCover and .popover. Run 8:
+  94.3 at 100%, 115.7 at 137.5%. On the camera covers and the web file sheet it changes nothing visible (UIKit and web
+  content) and is kept so the rule has no exceptions. DotsRefresh's UIKit host holds no text, so it does not matter.
 - Ship gate (review 6), with the sheets check: Voice Control and Switch Control reach the size row only as one adjustable element ("Text size"); check
   with Voice Control that it can be changed, else give the row an accessibilityRepresentation (a Stepper).
 - Review 3, accepted: when the phone's own size sits at or past the cap, the percentage label can overstate what is
   shown; and the preview's bubble measures against the screen width, not the narrower Settings row, so its line breaks
   can differ at accessibility sizes. Both noted for the design shots.
-- The UI test drives the size row (settings-text-size-row) with increment()/decrement(), one adjustable element.
-- Review 1: sections above Text size grow with each tap, so the row moves under the thumb. Fix to try: scroll the
-  "text-size" anchor back after each change (or the section at the top), and add "text-size" to the Debug
-  KOSMOS_SAMPLE_SCROLL allowlist for the shots. Confirm on the simulator.
+- The UI test taps the real minus and plus at the row's ends (the row is one stepper to accessibility, with no child
+  buttons a test can reach) and reads the value from the stepper.
+- Review 1: sections above Text size grow with each tap. MEASURED (run 5): after a few taps the row left the top of the
+  screen. Built (Mona Lisa 12-03): every change goes through set(), which takes the row's place in the action itself,
+  and the list scrolls the row back to the same height (TextSize.holdAnchorY, logic-tested), the middle when the place
+  cannot be held, nothing when the change did not come from this row; no animation. The UI test asserts the row's top
+  stays within 2 points after a step up and two steps down. "text-size" is in the KOSMOS_SAMPLE_SCROLL allowlist.
 - A UI test: change the step, then read a REAL message's text height in a chat (not the preview).
 - Tables (#9619, #9639) and the composer at the smallest and largest step.
 - Design shots for Mona: smallest, default, largest, light and dark.
