@@ -2717,7 +2717,7 @@ const UNMATCHED_SHOWN_MAX = 8;
    placement rule in unmatchedNote. A run is an address when it starts a clause (the post's opening, a line break, after
    . ! ? ; : not after e.g. i.e. or cf., or a greeting such as hi, cc or please, each of which may be followed by a
    short phrase and a comma: 'Hi all, @Marla and @Quist, can you') and is followed, on the same
-   line, by ? or !, by a comma and any word or a line break, or, in a post of one line, by a lower-case word or the end
+   line, by ? or !, by a comma and a letter or a line break, or, in a post of one line, by a lower-case word or the end
    of the post; or, wherever it stands, by a colon. (In a pasted block, '@Service @Transactional public class Foo' is a
    line of code before a lower-case keyword, kosmos#9874.) 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
    @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. One pass over the post
