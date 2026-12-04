@@ -35,3 +35,26 @@ enum UIKitListArm {
         }
     }
 }
+
+// kosmos#9889 (lever 4, B): the earlier-pages checks start near the top of the long chat's latest messages. They used to
+// get there by swiping up through about 200 rows, which was most of each check's 156 to 200 s on a hosted Mac (ten checks,
+// 28.7 Mac minutes a run, measured 12-04). KOSMOS_SAMPLE_SCROLLUP, the app's own fixed start place (kosmos#7265, #8221
+// slice 2), puts the 200th row from the end at the top 3 s after the chat opens: in the sixties, where the swipes used
+// to stop. What each check is about starts there: the slow drags into the top, the page asked for, the place kept. One
+// check keeps the whole climb by hand (EarlierPagesUITests.testReachingTheTopLoadsEarlierMessagesAndKeepsThePlace), so
+// a long real scroll up to the top is still made once a run.
+enum EarlierStart {
+    static func set(_ app: XCUIApplication) { app.launchEnvironment["KOSMOS_SAMPLE_SCROLLUP"] = "200" }
+    private static func label(_ app: XCUIApplication, _ prefix: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    }
+    // The long chat is open: its newest message shows, or (the start place already taken, on a slow machine) the sixties do.
+    static func opened(_ app: XCUIApplication) -> Bool {
+        let newest = label(app, "Message 260 of 260"), near = label(app, "Message 6")
+        let until = Date().addingTimeInterval(20)
+        while Date() < until { if newest.exists || near.exists { return true }; Thread.sleep(forTimeInterval: 0.25) }
+        return false
+    }
+    // Near the top: the start place lands 3 s after the chat opens. False leaves the swipes that follow to climb as before.
+    @discardableResult static func arrived(_ app: XCUIApplication) -> Bool { label(app, "Message 6").waitForExistence(timeout: 10) }
+}

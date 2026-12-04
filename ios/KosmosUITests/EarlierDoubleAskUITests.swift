@@ -25,6 +25,7 @@ final class EarlierDoubleAskUITests: XCTestCase {
         app.launchEnvironment["KOSMOS_SAMPLE_READ_ON_LAND"] = "1"
         app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "1"
         if control { app.launchEnvironment["KOSMOS_SAMPLE_NOTOPFIX"] = "1" }
+        EarlierStart.set(app)   // kosmos#9889: near the top to begin with
         UIKitListArm.set(app)
         app.launch()
         return app
@@ -37,10 +38,11 @@ final class EarlierDoubleAskUITests: XCTestCase {
     // Up to the top of the latest messages, until the first page is asked for. Returns when the line was first seen, which is
     // at or after the ask, so the page lands at most `delay` after it.
     private func toTheTop(_ app: XCUIApplication) -> Date {
-        XCTAssertTrue(Self.label(app, "Message 260 of 260").waitForExistence(timeout: 20), "the long chat did not open at its newest message")
+        XCTAssertTrue(EarlierStart.opened(app), "the long chat did not open")
         UIKitListArm.assertDrawn(app)
         let loading = Self.label(app, "Loading earlier messages")
         let near = Self.label(app, "Message 6")   // Message 60 to 69: near the top of the latest messages
+        EarlierStart.arrived(app)   // kosmos#9889: the start place; without it the swipes below climb as before
         var swipes = 0
         while !near.exists && swipes < 60 { app.swipeDown(); swipes += 1 }
         XCTAssertTrue(near.exists, "never came near the top (\(swipes) swipes)")
