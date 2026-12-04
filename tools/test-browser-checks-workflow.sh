@@ -179,9 +179,8 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the selection step must diff against the PR base sha" unless (ss[si]["env"] || {})["BASE_SHA"].to_s.gsub(/\s+/, "") == "${{github.event.pull_request.base.sha}}"
     abort "the selection step must have id: selected and write select_failed on a failure" unless ss[si]["id"] == "selected" && ss[si]["run"].to_s.include?("select_failed=1") && ss[si]["run"].to_s.include?("GITHUB_OUTPUT")
     abort "the split step must hold the fixed allowlist (KOSMOS_BC_CI_ALLOWLIST)" unless (ss[pi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].to_s.split.include?("render-gated-next")
-    abort "the split step must split the allowlist PLUS the selection with tools/bc-mac-only.js" unless ss[pi]["run"].to_s.include?(%q(node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" ${KOSMOS_BC_PR_SELECTED:-}))
+    abort "the split step must split the allowlist PLUS the selection with tools/bc-mac-only.js (both quoted; it splits on whitespace itself)" unless ss[pi]["run"].to_s.include?(%q(node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" "${KOSMOS_BC_PR_SELECTED:-}"))
     abort "the split step pipes into tee, so it must set -o pipefail (a throwing split would read green)" unless ss[pi]["run"].to_s.include?("set -o pipefail")
-    abort "the split step passes names unquoted, so it must set -f (no name may expand as a glob)" unless ss[pi]["run"].to_s =~ /^set -f$/
     abort "the split step must write its linux= and mac= lines to GITHUB_OUTPUT" unless ss[pi]["run"].to_s.include?(%q(| tee -a "$GITHUB_OUTPUT"))
     so = sj["outputs"] || {}
     { "linux" => "${{steps.split.outputs.linux}}", "mac" => "${{steps.split.outputs.mac}}", "select_failed" => "${{steps.selected.outputs.select_failed}}" }.each do |k, v|

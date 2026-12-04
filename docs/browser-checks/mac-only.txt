@@ -26,7 +26,7 @@ render-board-signin-403-2023	linux-board	the Linux sign-in panel leads with its 
 render-create-made	linux-board	a Linux agent's create has a sixth step, systemd linger (#4918)
 render-detail-header-1841	font	the agent page header measures taller than the Mac's (inferred from its sizes, #9889)
 render-dm-chatfirst-718	font	the phone chat-first layout wraps where the Mac's does not (inferred from its sizes, #9889)
-render-file-preview-4930	webkit	its WebKit arm P8122; the chromium P8120 reds were timing (#9889)
+render-file-preview-4930	webkit	its WebKit arm P8122; its chromium arm was also red on Linux, P8120, a different arm each attempt (timing), #9889
 render-files-preview-4997	linux-board	a Linux board downloads a file from its row, no Finder preview (#5881)
 render-firstrun-access-onebox	font	the access box wraps at its width (inferred from its sizes, #9889)
 render-firstrun-wizard-flow	linux-board	a Linux board's first run has no panes 2, 3, 4 and 7 (#5877)
