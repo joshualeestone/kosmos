@@ -15,9 +15,9 @@ Rejected: refusing the move when no model is named (a refused automatic move is 
 prevent).
 
 ## Weakest premise
-status.readModel reads the agent's newest transcript. A move happens after the handoff turn on the OLD account,
-so the reading is the model it is running. A session that has never replied borrows an earlier session's model
-(earlierSession), within two days. That is still the model it last ran, not a default.
+status.readModel reads the agent's OWN session (its launch key), and a reading borrowed from an earlier session is not
+carried. A move happens after the handoff turn on the OLD account, so the reading is the model it is running. A move
+before the agent's first reply carries nothing, which is the behaviour before this card.
 
 ## Out of scope
 codex / gemini / grok / vendor / qwen account moves (their own setters; the card is the Claude default).
@@ -39,3 +39,11 @@ The CLI create naming no model (kosmos agent create): a separate question, noted
 - NIT, duplicated default reader: one named function now.
 - NIT, policy: the carried model is not checked against the destination's policyAllows. Weakest premise, kept: the
   agent was running that model a moment earlier, and the account default it replaces is not policy-checked either.
+
+## Review round 2 (Sonnet), decisions
+- WARNING, the new block split setAccount from its JSDoc: moved above it.
+- WARNING, a "move" onto the account the agent is already on also writes the model it ran: accepted. It writes what
+  the agent was running, and makes its next move keep it, which is the point of the card.
+- WARNING, the clean-install path (no agent registry, transcript found by worker folder) was untested: third arm added.
+- NIT, a context-variant id (a `[1m]` suffix) is not in the catalogue, so it is not carried: safe, left as is.
+- NIT, the weakest premise above was stale after round 1: rewritten.
