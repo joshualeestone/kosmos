@@ -137,7 +137,7 @@ jobs:
       - id: tested
         name: has a green pull request run already tested this ios tree (kosmos#9889)
         shell: bash
-        # Review 3: these lookups are the only network calls in route. One that hangs or dies must not hold the Mac
+        # These lookups are the only network calls in route. One that hangs or dies must not hold the Mac
         # jobs for route's whole limit or fail route: the step gives up, skip and key stay empty, and the run tests.
         timeout-minutes: 2
         continue-on-error: true
@@ -164,7 +164,7 @@ jobs:
                 rec=$(gh api "repos/$GITHUB_REPOSITORY/commits/$h/status" \
                         --jq '[.statuses[] | select(.context == "ios-tested-tree" and .state == "success") | (.description + " " + (.target_url // ""))][0] // ""' 2>/dev/null) || continue
                 [ "${rec%% *}" = "$key" ] || continue
-                # The record names its run. It counts only while that run is finished and green NOW (review 3): a
+                # The record names its run. It counts only while that run is finished and green NOW: a
                 # "Re-run all jobs" still going, or one that went red and could not write its failure, makes main
                 # test. The address is taken only in this repo's own shape, so nothing else in a status is printed.
                 case "$rec" in *" "*) url=${rec#* } ;; *) url='' ;; esac
@@ -187,7 +187,7 @@ jobs:
               echo "::warning::main's ios tree or workflow file could not be read (ios '$ios', workflow '$wf'); testing (kosmos#9889)"
             fi
           elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            # The key of the merge this run tests, read NOW for the `tested` job at the end (review 2): hours later,
+            # The key of the merge this run tests, read NOW for the `tested` job at the end: hours later,
             # after main or the head has moved, GitHub may no longer serve this merge commit. No key, no record.
             ios=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$GITHUB_SHA" --jq '[.tree[] | select(.path == "ios" and .type == "tree") | .sha][0] // ""' 2>/dev/null) || ios=''
             wf=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/ios.yml?ref=$GITHUB_SHA" --jq '.sha // ""' 2>/dev/null) || wf=''
@@ -560,7 +560,7 @@ jobs:
     name: ui build (sample board)
     # kosmos#9889: waits for route only to learn whether this ios tree was already tested green; route runs for seconds
     # on ubuntu (plus whatever that queue costs). Skipped then, and the UI jobs with it. Runs if route failed, as build
-    # does; the UI jobs say for themselves that they follow THIS job's result, not route's (review 1: without that, a
+    # does; the UI jobs say for themselves that they follow THIS job's result, not route's (without that, a
     # failed route would have skipped them through GitHub's default condition, which looks at every job upstream).
     needs: route
     if: ${{ !cancelled() && needs.route.outputs.skip != 'true' }}
@@ -742,13 +742,13 @@ jobs:
   # kosmos#9889 (lever 4, C): the record main's run looks for (route's tested step). Written at the end of every
   # pull_request run of this repo's own code, whatever its result: success with the key when build, uibuild, ui and
   # uikit all passed, failure otherwise. GitHub keeps the latest status per context, so a later red on the same head
-  # (a "Re-run all jobs" that fails) replaces an earlier green, and main then tests (review 1). A green reached by
+  # (a "Re-run all jobs" that fails) replaces an earlier green, and main then tests. A green reached by
   # "Re-run failed jobs" IS recorded: the merge is decided on that same green, and main's run is not a second sample
   # of a flaky test. A fork's run is not this repo's own code and Dependabot's token cannot write a status, so neither
   # records and their merges are tested on main. The key is the one route read from GitHub at the start, for the merge
   # commit this run checked out: never from a checkout the pull request's own code ran in, and not read again here,
-  # hours later, when GitHub may no longer serve that commit (review 2). When nothing can be recorded the step
-  # warns and ends green (review 3: a red job here would read as a failed check on a pull request whose tests all
+  # hours later, when GitHub may no longer serve that commit. When nothing can be recorded the step
+  # warns and ends green (a red job here would read as a failed check on a pull request whose tests all
   # passed); main then tests that merge, as it did before.
   tested:
     name: record the tested ios tree
