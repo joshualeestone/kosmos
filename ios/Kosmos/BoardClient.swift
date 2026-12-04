@@ -466,6 +466,18 @@ final class BoardClient: ObservableObject {
     private var sampleFlipDone = false   // kosmos#8055: KOSMOS_SAMPLE_RETURN_FLIP flips once, on the first return
     /// kosmos#8055 review 3: set when that flip has happened, so WarmReturnChatUITests can see it did (ContentView marks it).
     @Published private(set) var sampleFlipped = false
+    /// kosmos#9856: what the Agents tab draws under an open chat, for WarmReturnChatUITests (ContentView marks it): "list"
+    /// or "screen" while a chat is open, nil with none. A page under a pushed chat is not in what a UI test can read.
+    @Published private(set) var samplePageUnderChat: String?
+    /// kosmos#9856: the page under an open chat has been the connection screen at some point in this launch. Sticky, so a
+    /// one-second swap between two looks of the test cannot be missed.
+    @Published private(set) var samplePageSwapped = false
+    func samplePage(open: Bool, list: Bool) {
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_AGENTS"] == "1" else { return }
+        let now: String? = open ? (list ? "list" : "screen") : nil
+        if samplePageUnderChat != now { samplePageUnderChat = now }
+        if open, !list, !samplePageSwapped { samplePageSwapped = true }
+    }
     #endif
     /// kosmos#8055: why the phase is signed out. true when the run found NO session to read (really signed out, or the
     /// Keychain could not be read for a moment); false when Kosmos+ refused the session it was given (a 401).
@@ -567,11 +579,13 @@ final class BoardClient: ObservableObject {
             // kosmos#8055 (Josh 12-03): KOSMOS_SAMPLE_RETURN_FLIP=down is the same return, but through a phase that needs the
             // person (Kosmos+ not answering) with the list still read, the kind of phase that still closed an open chat.
             let flipKind = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_RETURN_FLIP"]
-            if flipKind == "down", gen > 1, cameBackAt != nil, !sampleFlipDone {
+            // kosmos#9856: "down:4" holds that phase for 4 s instead of 1, long enough for a UI test to read the chat's line.
+            if let kind = flipKind, kind == "down" || kind.hasPrefix("down:"), gen > 1, cameBackAt != nil, !sampleFlipDone {
                 sampleFlipDone = true
                 sampleFlipped = true
                 phase = .kosmosPlusDown
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                let hold = kind.split(separator: ":").dropFirst().first.flatMap { Double($0) } ?? 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + hold) { [weak self] in
                     guard let self, self.generation == gen else { return }
                     self.start()
                 }
