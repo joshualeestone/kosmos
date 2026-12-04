@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: stepuphold-9852
-diff_hash: 9007daf90a000b7e3ffe7a56dfc396c7305c97bfa43e32c37e27f10a501f99b1
+diff_hash: 5dffd06fbe9e86476f19a2b5f1f67c18a5107b12ccee223965a683013fa8efe6
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T03:56:19Z
+timestamp: 2026-12-04T04:05:13Z
 iterations: 1
 converged: true
 ---
@@ -16,8 +16,13 @@ converged: true
 **Converged:** Yes: round 1 found nothing above MINOR.
 **Fixed:** the minors and nits named below, except one left and said.
 
-Final validation, through queued-heavy, on 06da4d308c (the head adds only this proof): the validation helper, 67 test
-files, 518 passed, 0 failed.
+Final validation, through queued-heavy, on c9f0cd74c1 (this proof restamped on top): the validation helper, 67 test
+files, 519 passed, 0 failed.
+
+After the loop: Splinter's ruling (2026-12-03 21:57) moved the one MINOR left in iteration 1 from LEFT to FIXED:
+the two personal-backup routes that answer the recovery code ask for a code from the last ten minutes, like letting
+in a device. Every other held route was read against that rule (the list is in the plan). No review round read
+that commit; its test has a control on each side.
 
 **Not measured:** no real window from another computer and no real gate. The claims about the gate are Ice Cream
 Kitty's reading of kosmos-relay at fe5f45d6d9; the board's tests prove the board's half only.
