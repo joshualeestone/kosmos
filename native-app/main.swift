@@ -3166,7 +3166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.delegate = self
         window.isReleasedWhenClosed = false // we hide, never dealloc, on close
 
-        webView = AppDelegate.makeWebView(frame: contentRect, delegate: self)
+        webView = AppDelegate.makeWebView(frame: contentRect, delegate: self, isMainWindow: true)
         window.contentView = webView
 
         window.makeKeyAndOrderFront(nil)
@@ -5275,7 +5275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// navigation one wired and the UI one forgotten. That is not a
     /// hypothetical tidiness: it is exactly the bug this constructor was
     /// extracted to close.
-    static func makeWebView(frame: NSRect, delegate: AppDelegate) -> WKWebView {
+    static func makeWebView(frame: NSRect, delegate: AppDelegate, isMainWindow: Bool = false) -> WKWebView {
         let config = WKWebViewConfiguration()
         /* kosmos#9827: the page's poll is what sees a message arrive, and WebKit slows the timers of a page nobody can
            see (a window behind other apps, minimised, or closed, which here only hides it), so the notice would come
@@ -5295,7 +5295,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // kosmos#9827: the page says an agent's message arrived; the app posts its own notification.
         config.userContentController.add(NoticeMessageProxy(delegate), name: "kosmosNotify")
         // kosmos#9901: What's New cut short by the restart that started this process, shown again (carriedWhatsNewScript).
-        if let source = delegate.carriedWhatsNew() {
+        // The main window only: a self-test's web view would otherwise take it and the person would never see it.
+        if isMainWindow, let source = delegate.carriedWhatsNew() {
             config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         // #4409: the mic button's bridge. Its presence is how the page knows it may draw the button.
@@ -6351,6 +6352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             for k in ["icon", "title", "line"] { if let v = h[k] as? String { out[k] = v } }
             return out
         }
+        guard kept.allSatisfy({ !($0["title"] ?? "").isEmpty && !($0["line"] ?? "").isEmpty }) else { return nil }   // no empty tiles
         guard let back = try? JSONSerialization.data(withJSONObject: ["version": version, "highlights": kept], options: [.sortedKeys]) else { return nil }
         return String(data: back, encoding: .utf8)
     }
@@ -9053,6 +9055,8 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: #"{"version":"0.8.46\n","highlights":[{"icon":"spark"}]}"#) == nil ? .wait : .giveUp, .wait,
               "a version of any other shape carries nothing")
     stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: false) == nil ? .wait : .giveUp, .wait, "a page with nothing open carries nothing")
+    stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: #"{"version":"0.8.46","highlights":[{"icon":"spark"}]}"#) == nil ? .wait : .giveUp, .wait,
+              "a highlight with no title or line is not carried (it would show an empty tile)")
     let rec: [String: Any] = ["json": carryJSON ?? "", "at": 1000.0, "pid": 41]
     stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 42)?.contains("window.kosmosWhatsNewCarried = {") == true ? .wait : .giveUp, .wait,
               "the new process puts it in front of the page")
