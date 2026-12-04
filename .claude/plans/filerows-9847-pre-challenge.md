@@ -2,22 +2,26 @@
 pre_challenge: true
 method: challenge-loop
 branch: filerows-9847
-diff_hash: fac4c35c6b13318cf5b6a2587be63b69d60ab8591935a5b6c237940b93e7bf2c
+diff_hash: 35bcd4cf214ed2c2899e6f835773136980f17b06823eb9a7ec741203e16a624b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T02:50:02Z
-iterations: 4
+timestamp: 2026-12-04T03:03:32Z
+iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4, reviewer models alternating (Opus rounds 1 and 3, Sonnet rounds 2 and 4), each blind and whole-branch, nothing pre-cleared.
-**Converged:** Yes. Round 4 found 0 BLOCKER, 0 WARNING, 0 CONVENTION, 2 NIT.
-**Total findings:** 26 (1 BLOCKER, 8 WARNINGs, 4 CONVENTIONs, 13 NITs)
-**Fixed:** 18 | **Deferred:** 2 | **Kept as decided (reason recorded):** 6 | **Asked (awaiting user):** 0
+**Iterations:** 6, reviewer models alternating (Opus rounds 1, 3, 5; Sonnet rounds 2, 4, 6), each blind and whole-branch, nothing pre-cleared. Rounds 5 and 6 reviewed the branch again after Mona Lisa's design review changed code past round 4's convergence.
+**Converged:** Yes. Round 6 found 0 BLOCKER, 0 WARNING, 0 CONVENTION, 1 NIT.
+**Total findings:** 30 (1 BLOCKER, 9 WARNINGs, 4 CONVENTIONs, 16 NITs)
+**Fixed:** 20 | **Deferred:** 2 | **Kept as decided (reason recorded):** 8 | **Asked (awaiting user):** 0
 
 ### Validation
+- After Mona's review: the pre-PR selection on f4e6a7fcef: 539 files, 4406 tests, 4405 pass, 0 fail, 1 skipped; every
+  shell guard passes. The last commit after it (0fcdb1669f) changes only a shot screen and a header comment; the two test
+  files that read engine/filehash.js pass on it (18 of 18). Design shots: 16, 0 overflow, 0 errors. Design PASS from Mona.
+- Mutation checks for the review changes: the size-first order and a missing 12px rule each turn a test red.
 - The repo's own pre-PR selection (tools/pre-pr-tests.js) on b18b6281a5, the final code: 534 test files, 4336 tests,
   4335 pass, 0 fail, 0 cancelled, 1 skipped. Every shell guard it names exits 0.
 - The nine file-row and preview test files: 0 fail. web.filerows-9847.test.js also passes under LC_ALL=ru_RU.UTF-8.
@@ -61,6 +65,17 @@ converged: true
 - [NIT] Kept as decided. pvOpen pinned by source, not rendered: the file's existing form; the design shots show it.
 - [NIT] Fixed. A source-only test now says where the painters' output is pinned.
 
+#### Design review (Mona Lisa, 20:52), between rounds 4 and 5
+- Both lists write the date first; the Files screen small line is 12px; a shot of the preview bar (screen files-preview-fp-9847). Another year's date already shows its year. PASS at 20:56, confirmed at 21:03 on the final shot.
+
+#### Iteration 5 (Opus, whole branch): 1 WARNING, 2 NIT
+- [WARNING] Fixed. The preview-bar shot opened a .png the seed cannot draw, so it only ever showed the fallback card with the name hidden: it opens a Markdown file, previewed as text with the name visible.
+- [NIT] Kept as decided. pdf-pages-8637 (Sonya Blade's screen) may now show the fingerprint line depending on hash timing: not this branch's screen.
+- [NIT] Fixed. engine/filehash.js's header said the fingerprint is shown beside a file.
+
+#### Iteration 6 (Sonnet, final, whole branch): 1 NIT
+- [NIT] Kept as decided. The dialog is not described by the fingerprint line (aria-describedby): the line is real text in the bar, and the spoken limit is stated in the plan.
+
 ### Final Ledger
 | # | Round | Severity | Finding | Outcome |
 |---|---|---|---|---|
@@ -73,6 +88,8 @@ converged: true
 | 7 | 2 | NIT | aria-description support | Kept (stated) |
 | 8 | 2 | NIT | fileDay duplication | Kept (stated) |
 | 9 | 4 | NIT | pvOpen source pins | Kept (file's form) |
+| 10 | 5 | NIT | pdf-pages shot may show the line | Kept (not this branch's screen) |
+| 11 | 6 | NIT | aria-describedby for the line | Kept (stated limit) |
 | - | all | - | every other finding listed above | Fixed |
 
 ### Weakest premise (from the plan)
