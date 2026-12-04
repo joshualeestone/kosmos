@@ -235,8 +235,8 @@ const UNSENT_LIGHT_MS = 60 * 1000;   // the light record: just past its one retr
    Only a box of more than STUCK_SCROLL_ROWS rows: a pasted line scrolls at that many rows, so a box drawing exactly
    that many may be a longer text showing only its end, and that end could be all of one of ours.
    A hash, never the words, and only of a line at least TYPED_MIN characters long, counted without spaces: a shorter
-   one fills 8 rows only on a pane narrower than about 60 columns (Kosmos opens them at 80), so its hash would be kept
-   for nothing. */
+   one fills 8 rows only on a pane narrower than about 60 columns (agent panes are 80 wide, as #6436 above measured),
+   so its hash would be kept for nothing. On a narrower pane such a line is not kept, and its box is left as before. */
 const TYPED_FILE = () => path.join(store.ROOT, 'typed-lines.json');
 const TYPED_MIN = 400;
 const STUCK_SCROLL_ROWS = 7;   // measured, see STUCK_ROWS_MAX
