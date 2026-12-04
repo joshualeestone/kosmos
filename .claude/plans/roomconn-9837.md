@@ -88,6 +88,21 @@ is not listed, and the instruction says to ask the room before saying nobody has
 known" where "Codex keeps them out" would be true. The board's own plugin notice has the same gap (it says nothing
 there). Fixing the account read is outside this card; the sentence printed is true.
 
+## Review round 3: nothing above minor; the loop ended there
+
+One minor taken: a token can be made of plain characters alone (`ghp_...`, an email address). The bar this codebase
+already sets for a name shown to every agent is `engine/connfound.js`'s: a name the diagnostics redactor would change
+is refused. The same test now runs on the names a Claude folder loads; a plugin id (`crm@acme`) and a host name pass it.
+
+Left as they are, each a state that predates this branch or is true as worded:
+
+- A found service's name is an agent's free text. `connfound` already refuses paths, emails and long names, and every
+  agent already sees these names through `kosmos connections --found`. A sentence shaped like an instruction can be
+  recorded as a name; that is a `connfound` gap, not made by this branch, and the page shows it as text.
+- "Its Claude folder loads no plugin or MCP server" is read from the account folder's two files. A server in a
+  project-level `.mcp.json` is not read. The sentence is about the Claude folder, and the closing lines say to ask
+  the room.
+
 ## Rejected
 
 - A new command: it would need a Windows twin, and `project show` already lists the members.

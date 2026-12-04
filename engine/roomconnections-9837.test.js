@@ -209,12 +209,12 @@ test('kosmos#9837 review 2: only a plain name is shown; a path, a URL with a pas
   const reach = { reaches: true, reason: 'reaches', loads: [...SECRETS, { id: 'x' }, 7, 'ok@market', 'tickets', 'Tickets', 'my server.v2+x'] };
   const mc = rc.memberConnections('mira', reach, []);
   assert.deepEqual(mc.loads, ['my server.v2+x', 'ok@market', 'tickets']);
-  assert.equal(mc.loadsMore, SECRETS.length + 2, 'each entry that is not a plain name is counted');
+  assert.equal(mc.loadsMore, SECRETS.length + 3, 'each entry that is not a plain name is counted, and the second spelling of tickets once');
   const o = overview({ held: [], found: [], reachOf: (n) => (n === 'mira' ? reach : null) });
   const lines = v.renderShow({ project: o });
   const all = JSON.stringify(o) + lines.join('\n');
   for (const sct of ['/Users/someone', 'user:pw', 'sk-abc', 'sk-live', 'object Object']) assert.equal(all.includes(sct), false, sct + ' left');
-  assert.match(lines.find((l) => /^ {2}mira:/i.test(l)), /; its Claude folder loads: my server\.v2\+x, ok@market, tickets, and 10 more Kosmos does not name here$/);
+  assert.match(lines.find((l) => /^ {2}mira:/i.test(l)), /; its Claude folder loads: my server\.v2\+x, ok@market, tickets, and 11 more Kosmos does not name here$/);
   // A payload from another board is filtered again on the way to the lines.
   const foreign = rc.renderLines({ connections: { computer: [] }, members: [{ name: 'X', connections: { plugins: 'yes', loads: ['/etc/passwd', 'fine'], found: [] } }] });
   assert.equal(foreign.join('\n').includes('/etc/passwd'), false);
@@ -237,4 +237,22 @@ test('kosmos#9837 review 2: a long outside service keeps its whole "(outside Kos
   assert.deepEqual(rc.foundBy('mira', found), [long + ' (outside Kosmos)']);
   const lines = rc.renderLines({ connections: { computer: [] }, members: [{ name: 'Mira', connections: rc.memberConnections('mira', null, found) }] });
   assert.match(lines.find((l) => /^ {2}Mira:/.test(l)), /it has found working: A{80} \(outside Kosmos\)$/);
+});
+
+test('kosmos#9837 review 3: a name the diagnostics redactor would change is counted, never shown', () => {
+  const TOKENS = ['ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8', 'bob.smith@acme.com'];
+  const p = rc.plainNames([...TOKENS, 'crm@acme', 'db.internal.acme.com', 'tickets']);
+  for (const t of TOKENS) assert.equal(p.names.includes(t), false, t + ' was shown');
+  assert.deepEqual(p.names, ['crm@acme', 'db.internal.acme.com', 'tickets'], 'CONTROL: a plugin id and a host name are still shown');
+  assert.equal(p.more, TOKENS.length);
+  // CONTROL: the redactor is what refused them: with one that changes nothing, the same tokens pass the character test.
+  const open = rc.plainNames(TOKENS, { redactText: (x) => x });
+  assert.equal(open.names.length, TOKENS.length);
+  // A redactor that cannot be used shows no name at all.
+  assert.deepEqual(rc.plainNames(['tickets'], null), { names: [], more: 1 });
+  assert.deepEqual(rc.plainNames(['tickets'], { redactText: () => { throw new Error('boom'); } }), { names: [], more: 1 });
+});
+
+test('kosmos#9837 review 3: a second spelling of one name is counted once more; an exact repeat is not', () => {
+  assert.deepEqual(rc.plainNames(['tickets', 'Tickets', 'tickets', ' tickets ']), { names: ['tickets'], more: 1 });
 });
