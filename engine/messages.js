@@ -2712,18 +2712,29 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
    . ' - and single spaces, one to three words). The caller asks only when the post woke no member, and not in a room
    shared with another computer or for a person's post. Never throws; '' when there is nothing to say. */
 const UNMATCHED_SHOWN_MAX = 8;
-/* kosmos#9872: whether the @-word at `at` in `said` (the cleaned post, whose line breaks are collapsed) begins a clause,
-   read in `raw` (which keeps them) at the same occurrence of the same word, and measured from the start of the run of
-   @-words it belongs to. Falls back to `said` when the word cannot be found in `raw`. */
+/* kosmos#9872: whether the run of @-words that the @-word at `at` belongs to reads as an address. The run must start a
+   clause (the post's opening, a line break, after . ! ? ; : or a greeting) and be followed, on the same line, by : ? or !,
+   by a lower-case word, or by the end of the post. 'Hi @Marla, can you' and '@Marla, @Quist: please' are addresses;
+   'added @Transactional, @Cacheable and @Async' and a line of annotations above code are not. Line breaks are read in
+   `raw`, at the same occurrence of the same word (the cleaned text, `said`, only collapses whitespace and trims, and code
+   spans are blanked in both, so the occurrence lines up); `said` is used when the word is not found in `raw`. */
 const AT_RUN_TAIL = /(?:@[\p{L}\p{N}._'-]+[ \t]*,?[ \t]*(?:(?:and|or|&)[ \t]+)?)+$/u;
+const AT_RUN_HEAD = /^(?:@[\p{L}\p{N}._'-]+[ \t]*,?[ \t]*(?:(?:and|or|&)[ \t]+)?)+/u;
 const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so)[,!]?[ \t]+)?$/i;
-function atClauseStart(said, raw, at, word) {
-  let before = said.slice(0, at);
-  const nth = (said.slice(0, at).split('@' + word).length - 1);
+function atRun(said, raw, at, word) {
+  const nth = said.slice(0, at).split('@' + word).length - 1;
   let from = -1;
   for (let i = 0; i <= nth; i += 1) { from = raw.indexOf('@' + word, from + 1); if (from < 0) break; }
-  if (from >= 0) before = raw.slice(0, from);
-  return CLAUSE_START.test(before.replace(AT_RUN_TAIL, ''));
+  const text = from >= 0 ? raw : said;
+  const pos = from >= 0 ? from : at;
+  const before = text.slice(0, pos);
+  const tail = (before.match(AT_RUN_TAIL) || [''])[0];
+  const head = (text.slice(pos).match(AT_RUN_HEAD) || [''])[0];
+  const rest = text.slice(pos + head.length);
+  const size = (tail + head).split('@').length - 1;
+  const addressed = CLAUSE_START.test(before.slice(0, before.length - tail.length))
+    && (/^[ \t]*[:?!]/.test(rest) || /^\p{Ll}/u.test(rest) || /^\s*$/.test(rest));
+  return { size, addressed };
 }
 // kosmos#9871: words that follow @ in code (Java and TypeScript annotations, JSDoc tags, CSS at-rules), never a name.
 const AT_CODE_WORDS = new Set(['override', 'deprecated', 'param', 'returns', 'return', 'throws', 'see', 'since', 'author', 'type',
@@ -2773,10 +2784,9 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       const opens = oneLine && /^[ \t>*-]*$/.test(said.slice(0, at)) && /^[ \t]+\p{Ll}/u.test(after);
       const ends = oneLine && /^[.]?\s*$/.test(after);
       if (!opens && !ends && !/^[ \t]*[,:?!]/.test(after)) continue;
-      // kosmos#9872: a comma alone is an address only where a clause starts (the post's opening, a line break, after
-      // . ! ? ; : or a greeting), measured at the start of the run of @-words it sits in: 'Hi @Marla, can you' and
-      // '@Marla, @Quist: please' are addresses, 'added @Transactional, @Cacheable and @Async' is a list of code.
-      if (!opens && !ends && !/^[ \t]*[:?!]/.test(after) && !atClauseStart(said, rawText, at, m[2])) continue;
+      // kosmos#9872: a comma alone, or a run of several @-words, is an address only as atRun reads it.
+      const run = atRun(said, rawText, at, m[2]);
+      if ((run.size > 1 || (!opens && !ends && !/^[ \t]*[:?!]/.test(after))) && !run.addressed) continue;
       const bare = m[2].replace(/[._'-]+$/, '');
       // A person's name is written capitalised, which keeps @media or @param silent; the commonest capitalised code
       // words after @ (@Override, @Deprecated) are excluded by name.
