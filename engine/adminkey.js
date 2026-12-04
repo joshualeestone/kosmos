@@ -146,8 +146,8 @@ async function make({ org, email, appDir, dataRoot, presence = true, now = Date.
   try { return await making; } finally { making = null; }
 }
 
-/* Move each [from, as] that exists into a new folder of its own under ASIDE_DIR, all or none: a rename that fails puts
-   back the ones before it. Rename only, so a source that is a link moves as the link. Returns how many moved. */
+/* Move each [from, as] that exists into a new folder of its own under ASIDE_DIR. When a rename fails, it tries to put
+   back the ones before it, then throws. Rename only, so a source that is a link moves as the link. Returns how many moved. */
 function moveAside(base, entries, now) {
   const exists = (p) => {
     try { fs.lstatSync(p); return true; } catch (err) { if (err && err.code === 'ENOENT') return false; throw err; }
@@ -173,8 +173,8 @@ function moveAside(base, entries, now) {
 
 /**
  * kosmos#7892 slice 2: set this computer's admin key aside, so a new one can be made: the record (readable or not) and
- * every key file, moved into a folder of their own under admin-key-set-aside, all or none (moveAside). Refused while a
- * key is being made. Returns { moved }, 0 when there was nothing to move.
+ * every key file, moved into a folder of their own under admin-key-set-aside (moveAside). Refused while a key is being
+ * made. Returns { moved }, 0 when there was nothing to move.
  */
 function setAside({ dataRoot, now = Date.now() } = {}) {
   if (making) throw new Error(SAY.busy);
