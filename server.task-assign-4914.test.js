@@ -35,6 +35,9 @@ const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
 const sendertoken = require('./engine/sendertoken');
 const fleet = require('./test-support/fleet');
+// kosmos#9871: zed is no agent on this board, so it is told so; where the board cannot read its whole roster (the
+// Windows runner) a name it did not find keeps the old line, since it may be an agent it could not read.
+const ZED_NOT_AGENT = process.platform === 'win32' ? /that agent is not on this project/ : /zed is not an agent on this computer/;
 
 let base;
 let projectId;
@@ -113,7 +116,7 @@ test('refusals: a part that is not there, a task that is not there, no who, a no
   const noWho = await assign(n, {}, asAgent('mara'));
   assert.equal(noWho.code, 400); assert.match(noWho.json.error, /say who the task goes to/);
   const zed = await assign(n, { who: 'zed' }, asAgent('mara'));
-  assert.equal(zed.code, 400); assert.match(zed.json.error, /zed is not an agent on this computer/);   // kosmos#9871: zed is no agent on this board
+  assert.equal(zed.code, 400); assert.match(zed.json.error, ZED_NOT_AGENT);   // kosmos#9871: zed is no agent on this board
   const unnamed = await assign(n, { who: 'me' });
   assert.equal(unnamed.code, 400); assert.match(unnamed.json.error, /could not tell which agent you are/);
   const blank = await assign(n, { who: ' ' }, asAgent('mara'));
