@@ -60454,7 +60454,7 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
 /* kosmos#7892 slice 1: this Mac's admin key, in the joined company view. Read from /api/org/adminkey at most once a
    minute while the view shows a company; a press makes the key (Touch ID or the Mac's password), and the request waits
    for the person. Everything shown is set as text. */
-const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0 };   // made: a count of presses, so a read from before one is dropped
+const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false };   // readSaid: the line is a read's, not a press's   // made: a count of presses, so a read from before one is dropped
 function plusAdminKeyShow() {
   const box = document.getElementById('plus-org-adminkey');
   if (!box) return;
@@ -60470,7 +60470,10 @@ function plusAdminKeyShow() {
     document.getElementById('plus-org-adminkey-code').textContent = String(key.code || '');
     document.getElementById('plus-org-adminkey-entry').value = JSON.stringify(key.entry);   // one line: it wraps as text on a phone
   }
-  if (err) document.getElementById('plus-org-adminkey-msg').textContent = err;
+  // Review 3: a read's line follows the reads, so it goes when a later read no longer says it; a press's line stays.
+  const msg = document.getElementById('plus-org-adminkey-msg');
+  if (err) { msg.textContent = err; PLUS_ADMINKEY.readSaid = true; }
+  else if (PLUS_ADMINKEY.readSaid) { msg.textContent = ''; PLUS_ADMINKEY.readSaid = false; }
 }
 function plusAdminKeyMaybe(company) {
   const box = document.getElementById('plus-org-adminkey');
@@ -60492,6 +60495,7 @@ async function plusAdminKeyMake() {
   const msg = document.getElementById('plus-org-adminkey-msg');
   PLUS_ADMINKEY.busy = true;
   PLUS_ADMINKEY.made += 1;
+  PLUS_ADMINKEY.readSaid = false;
   plusAdminKeyShow();
   msg.textContent = 'Waiting for Touch ID or your password on this Mac.';
   try {

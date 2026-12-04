@@ -42,6 +42,7 @@ const SAY = {
   busy: 'An admin key is already being made on this computer. Finish that one first.',
   unreadable: 'The admin key saved on this computer could not be read.',
   notSaved: 'A key was made, but it could not be saved on this computer, so it will not be used. Try again.',
+  keyGone: 'The file of this admin key is no longer on this computer, so it cannot approve anything.',
 };
 
 function root(dataRoot) { return dataRoot || require('./store').ROOT; }   // store exposes ROOT, a string; there is no root()
@@ -127,6 +128,12 @@ async function make({ org, email, appDir, dataRoot, presence = true, now = Date.
   try { return await making; } finally { making = null; }
 }
 
+/** Whether the key file a record names is still there as a plain file (review 3). It says nothing about which key it
+    holds: seadmin.sign checks that against expectedKey when it signs. */
+function keyFilePresent(r, { dataRoot } = {}) {
+  try { return fs.lstatSync(path.join(root(dataRoot), KEY_DIR, r.keyFile)).isFile(); } catch { return false; }
+}
+
 /** What seadmin.sign / enrolsign.approve take, for `org` only; null when this Mac holds no admin key for it. */
 function signingOpts(org, { dataRoot } = {}) {
   const r = read({ dataRoot });
@@ -134,4 +141,4 @@ function signingOpts(org, { dataRoot } = {}) {
   return { adminId: r.adminId, expectedKey: Buffer.from(r.key, 'hex'), keyFile: path.join(root(dataRoot), KEY_DIR, r.keyFile) };
 }
 
-module.exports = { SAY, SEED_ID, helperSaid, read, view, make, signingOpts };
+module.exports = { SAY, SEED_ID, helperSaid, read, view, make, signingOpts, keyFilePresent };

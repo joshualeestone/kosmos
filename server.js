@@ -15302,7 +15302,7 @@ const server = http.createServer(async (req, res) => {
         // What stands in the way, said in the company view only: a damaged record, a key kept for another company,
         // or a sign-in not finished (only where a key could otherwise be made).
         const error = !org ? null : unreadable ? unreadable : kept && kept.org !== org ? ak.SAY.otherOrg
-          : !kept && helper && !email ? ak.SAY.signIn : null;
+          : key && !ak.keyFilePresent(kept) ? ak.SAY.keyGone : !kept && helper && !email ? ak.SAY.signIn : null;
         sendJson(res, 200, { offer, key, ...(error ? { error } : {}) });
       } catch { sendJson(res, 200, { offer: false, key: null }); }
       return;
