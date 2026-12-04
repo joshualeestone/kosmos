@@ -245,7 +245,8 @@ struct ProjectInfoView: View {
                         Button("Save") {
                             Task {
                                 await save(.text(name: nameText, description: descText))
-                                if textLine?.ok == true && !textChanged { textLine = nil; closedBySave = true; editingText = false }
+                                // The boxes were still while it ran, so what landed is all there was.
+                                if textLine?.ok == true { textLine = nil; closedBySave = true; editingText = false }
                             }
                         }
                         .disabled(!textChanged || saving)
@@ -262,8 +263,9 @@ struct ProjectInfoView: View {
         textLine = nil
         if closedBySave { closedBySave = false; return }
         guard savingKind != "text" else { return }
-        nameText = project.name; filledName = project.name
-        descText = project.description; filledDesc = project.description
+        let row = live() ?? project   // review 3: the store's row now, not this view's copy from before a re-read
+        nameText = row.name; filledName = row.name
+        descText = row.description; filledDesc = row.description
     }
 
     // A change made on the computer shows in a box unless the person has typed something of their own in that box; each
@@ -277,19 +279,19 @@ struct ProjectInfoView: View {
     // kosmos#8956: the one hand-off left, labelled for what it is (Mona Lisa's #8957 words and icon); the last row of the
     // Members card, whose footer says what else stays on the board.
     private var outsideMembersRow: some View {
-            Button(action: openOnBoard) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Board.projectOutsideMembers).foregroundColor(Palette.primary)
-                        Text(Board.opensOnBoard).font(.footnote).foregroundColor(Palette.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: Board.boardIcon).foregroundColor(Palette.secondary).accessibilityHidden(true)
+        Button(action: openOnBoard) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Board.projectOutsideMembers).foregroundColor(Palette.primary)
+                    Text(Board.opensOnBoard).font(.footnote).foregroundColor(Palette.secondary)
                 }
-                .frame(minHeight: 44).contentShape(Rectangle())
+                Spacer()
+                Image(systemName: Board.boardIcon).foregroundColor(Palette.secondary).accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("project-outside-members")
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("project-outside-members")
     }
 
     // kosmos#8956 review 2: a result line is set and spoken, as save() speaks its own (the tapped row may have just gone).
