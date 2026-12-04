@@ -22,7 +22,8 @@
  * NAMES ONLY. A reach answer carries an account folder, a live connection answer carries who is signed in: none of
  * that is read here, and none of it can leave through what this returns.
  *
- * Pure: every input is handed in. Never throws.
+ * Every input is handed in, and nothing is written. The one thing read from this computer is what the diagnostics
+ * redactor knows (the home folder, the user and computer names), to refuse a name that holds them. Never throws.
  */
 
 const MAX_NAME = 60;
@@ -42,15 +43,29 @@ function nameOf(v) {
  * nothing but letters, digits, space, dot, underscore, hyphen, plus and @ (a plugin id is name@marketplace), up to
  * MAX_NAME. Anything else is counted, never shown. `{ names, more }`: the names in order, at most MAX_NAMES, and how
  * many entries are not shown (not a plain name, or past the cap).
+ *
+ * Review 3: a token can be made of those characters alone (`ghp_...`, `AKIA...`), and so can an email address. The bar
+ * this codebase already sets for a name shown to every agent is engine/connfound.js's: a name the diagnostics redactor
+ * would change is refused. The same test runs here, and a redactor that cannot be built shows no name at all.
  */
 const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._@+-]*$/;
-function plainNames(list) {
+let REDACTOR;   // undefined: not built yet; null: it could not be built
+function looksPrivate(name, redactor) {
+  let r = redactor;
+  if (r === undefined) {
+    if (REDACTOR === undefined) { try { REDACTOR = require('./diagredact').makeRedactor(); } catch { REDACTOR = null; } }
+    r = REDACTOR;
+  }
+  if (!r || typeof r.redactText !== 'function') return true;
+  try { return r.redactText(name) !== name; } catch { return true; }
+}
+function plainNames(list, redactor) {
   const seen = new Set(); const names = []; let more = 0;
   for (const v of (Array.isArray(list) ? list : [])) {
     const n = typeof v === 'string' ? v.trim() : '';
-    if (!n || n.length > MAX_NAME || !PLAIN_NAME.test(n)) { more += 1; continue; }
+    if (!n || n.length > MAX_NAME || !PLAIN_NAME.test(n) || looksPrivate(n, redactor)) { more += 1; continue; }
     const k = n.toLowerCase();
-    if (seen.has(k)) continue;
+    if (seen.has(k)) { if (!names.includes(n)) more += 1; continue; }   // a second spelling of one name is one more, an exact repeat is not
     seen.add(k); names.push(n);
   }
   names.sort((a, b) => a.localeCompare(b));
