@@ -62,6 +62,10 @@ test('#9943: a message kept for this agent is received on the day it was typed i
   assert.ok(typed.includes('  Messages with other agents: 0 sent, 1 received'), typed.join('\n'));
   const nextDay = run([kept, { kind: 'held-delivered', of: 'k7', from: 'Zed', to: 'Dana', at: at(9, 0, 4), state: 'placed' }]);
   assert.ok(nextDay.includes('Rooms and other agents today: no room posts and no messages with other agents.'), 'typed the next day is that day\'s');
+  const failed = run([kept, { kind: 'held-delivered', of: 'k7', from: 'Zed', to: 'Dana', at: at(15, 0), state: 'failed' }]);
+  assert.ok(failed.includes('Rooms and other agents today: no room posts and no messages with other agents.'), 'a sweep that did not type it is not received');
+  const unconfirmed = run([kept, { kind: 'held-delivered', of: 'k7', from: 'Zed', to: 'Dana', at: at(15, 0), state: 'unconfirmed' }]);
+  assert.ok(unconfirmed.includes('  Messages with other agents: 0 sent, 1 received'), 'typed, not confirmed, is typed (as messages.js reads it)');
   const placed = run([{ ...kept, state: 'placed' }]);
   assert.ok(placed.includes('  Messages with other agents: 0 sent, 1 received'), 'CONTROL: a message placed at once is received that day');
 });
@@ -88,6 +92,9 @@ test('#9943: hadDay and the digest agree: a dropped kept message alone is not a 
   assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: true, rows: [held, { kind: 'held-dropped', of: 'k9', at: held.at }] }) }), false);
   assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: true, rows: [held] }) }), true, 'CONTROL: kept and not dropped is a day');
   assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: false, rows: [] }) }), true, 'unreadable fails open');
+  const keptForIt = { ...held, from: 'Zed', to: 'Dana' };
+  assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: true, rows: [keptForIt] }) }), false, 'kept for it and not typed yet is not its day');
+  assert.equal(day.hadDay({ ...base, readLog: () => ({ ok: true, rows: [keptForIt, { kind: 'held-delivered', of: 'k9', at: held.at, state: 'placed' }] }) }), true, 'CONTROL: once typed, it is');
 });
 
 test('#9943: messages only shows no room posts as none', () => {

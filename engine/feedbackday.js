@@ -79,8 +79,11 @@ function roomActivity(log, givenNames, date, dateKey) {
   const names = (Array.isArray(givenNames) ? givenNames : []).filter((n) => typeof n === 'string' && n);
   const seen = new Set();
   const dropped = new Set(log.rows.filter((r) => r && r.kind === 'held-dropped' && r.of != null).map((r) => String(r.of)));
-  /* A kept message reaches its recipient only when typed (its held-delivered row), so that is the day it is received. */
-  const typedAt = new Map(log.rows.filter((r) => r && r.kind === 'held-delivered' && r.of != null).map((r) => [String(r.of), r.at]));
+  /* A kept message reaches its recipient only when typed: a held-delivered row whose state is placed or unconfirmed, the
+     same test as engine/messages.js uses for "reached". That row's day is the day it is received. */
+  const { PLACED, UNCONFIRMED } = require('./chat').DELIVERY;
+  const typedAt = new Map(log.rows.filter((r) => r && r.kind === 'held-delivered' && r.of != null && (r.state === PLACED || r.state === UNCONFIRMED))
+    .map((r) => [String(r.of), r.at]));
   const posts = new Map();
   let sent = 0;
   let received = 0;
@@ -90,7 +93,7 @@ function roomActivity(log, givenNames, date, dateKey) {
     const kept = r.kind === 'message' && r.state === 'held' && !names.includes(r.from);
     const when = kept ? typedAt.get(String(r.id)) : r.at;   // a kept message not typed yet has not been received
     if (when == null || !onDay(when, date, dateKey)) continue;
-    if (r.operator === true) continue;   // the person's own posts are not this agent's
+    if (r.operator === true) continue;   // the person's own posts are not this agent's (a message row never carries it)
     const key = r.kind + ':' + (r.id == null ? r.at + ':' + r.from : r.id);   // record() always gives an id; hadDay's callers may not
     if (seen.has(key)) continue;
     const mine = names.includes(r.from);
