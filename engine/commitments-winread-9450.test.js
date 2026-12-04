@@ -113,7 +113,39 @@ test('add() on a record refused past the retries keeps what it holds (it is not 
   const r = refusing(99, 'EBUSY');
   c.setReadForTests({ platform: 'win32', read: r.read, pause: r.pause });
   t.after(() => c.setReadForTests());
-  assert.throws(() => c.add('keeper', 'one more thing'));
+  assert.throws(() => c.add('keeper', 'one more thing'), /cannot add to a record we cannot read: its record exists but could not be opened/);
   c.setReadForTests();
   assert.equal(c.read('keeper').commitments.length, 2);
+});
+
+test('win32: a refused lstat at the rename (the old file pending delete) is ridden out too', (t) => {
+  c.report('statrace', ITEMS);
+  const seen = { stats: 0, pauses: [] };
+  c.setReadForTests({
+    platform: 'win32',
+    lstat: (file) => { seen.stats++; if (seen.stats === 1) { const e = new Error('EPERM: refused'); e.code = 'EPERM'; throw e; } return fs.lstatSync(file); },
+    pause: (ms) => seen.pauses.push(ms),
+  });
+  t.after(() => c.setReadForTests());
+  const got = c.read('statrace');
+  assert.notEqual(got.state, c.STATE.UNKNOWN, 'read unknown: ' + got.because);
+  assert.equal(got.commitments.length, 2);
+  assert.equal(seen.stats, 2);
+  assert.deepEqual(seen.pauses, [5]);
+});
+
+test('win32: an lstat still refused after three tries is unknown, "could not be examined", not absent', (t) => {
+  c.report('statlocked', ITEMS);
+  const seen = { stats: 0 };
+  c.setReadForTests({
+    platform: 'win32',
+    lstat: () => { seen.stats++; const e = new Error('EBUSY: refused'); e.code = 'EBUSY'; throw e; },
+    pause: () => {},
+  });
+  t.after(() => c.setReadForTests());
+  const got = c.read('statlocked');
+  assert.equal(got.state, c.STATE.UNKNOWN);
+  assert.match(got.because, /could not be examined/);
+  assert.equal(seen.stats, 3);
+  assert.throws(() => c.add('statlocked', 'one more'), /cannot add to a record we cannot read/);
 });

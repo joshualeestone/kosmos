@@ -17,7 +17,7 @@ Weakest premise: that the refusal is always shorter than 15 ms; if a scanner hol
 unknown (honest, and no data lost: add() treats it as not absent).
 
 ## Steps
-1. engine/commitments.js: readRetrying, win32 only, 3 tries 5 then 10 ms (Atomics.wait, sync like the reader), only
+1. engine/commitments.js: the lstat and the read each go through retrying(), win32 only, 3 tries 5 then 10 ms (Atomics.wait, sync like the reader), only
    on EPERM/EBUSY/EACCES; setReadForTests seam.
 2. engine/commitments-winread-9450.test.js: ridden-out refusal per code, last try, still refused, other code not
    retried, not win32 read once, add() keeps a refused record.

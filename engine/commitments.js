@@ -134,31 +134,37 @@ function unknown(because) {
  */
 const FUTURE_TOLERANCE_MS = 60 * 1000;
 
-/* kosmos#9450: the read, retried briefly on win32 only. A writer replaces the record by rename (writeRecord), and on
-   Windows a read that opens the file at that instant is refused (EPERM, EBUSY or EACCES: a sharing violation; a scanner
-   holding the fresh file is the same refusal), though the file is whole before and after. Seen on the hosted Windows
-   runner as "its record exists but could not be opened" on a file that stat and a later open both found fine (1 in
-   73085 reads, 12-02). Read once, that made a holding agent read unknown for one poll. Three tries, 5 then 10 ms apart
-   (15 ms at most, inside the request handler, and only while refused); a read STILL refused after them is a real
-   refusal and is thrown, to be reported as before. Other platforms read once: a refusal there is not transient. */
+/* kosmos#9450: the record's lstat and read, each retried briefly on win32 only. A writer replaces the record by rename
+   (writeRecord), and on Windows a stat or an open that lands at that instant is refused (EPERM, EBUSY or EACCES: a
+   sharing violation, or the old file pending delete; a scanner holding the fresh file is the same refusal), though the
+   file is whole before and after. Seen on the hosted Windows runner as "its record exists but could not be opened" on a
+   file that stat and a later open both found fine (1 in 73085 reads, 12-02). Done once, that made a holding agent read
+   unknown for one poll. Three tries, 5 then 10 ms apart; a call STILL refused after them is thrown, to be reported as
+   before. The pause blocks the request handler, and a record refused on every read (a real access denial) pays it on
+   every poll. Other platforms try once. */
 const WIN_REFUSALS = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const READ_DEFAULT = (file) => fs.readFileSync(file, 'utf8');
+const LSTAT_DEFAULT = (file) => fs.lstatSync(file);
+const PAUSE_DEFAULT = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 let platformNow = process.platform;
-let readNow = (file) => fs.readFileSync(file, 'utf8');
-let pauseNow = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-function readRetrying(file) {
+let readNow = READ_DEFAULT;
+let lstatNow = LSTAT_DEFAULT;
+let pauseNow = PAUSE_DEFAULT;
+function retrying(call) {
   const tries = platformNow === 'win32' ? 3 : 1;
   for (let i = 1; ; i++) {
-    try { return readNow(file); } catch (err) {
+    try { return call(); } catch (err) {
       if (i >= tries || !WIN_REFUSALS.has(err && err.code)) throw err;
       pauseNow(5 * i);
     }
   }
 }
-/* Tests only: the platform, the read and the pause readRetrying uses; no argument restores each. */
-function setReadForTests({ platform, read: r, pause } = {}) {
+/* Tests only: the platform, read, lstat and pause the record read uses; one left out is restored. */
+function setReadForTests({ platform, read: r, lstat, pause } = {}) {
   platformNow = platform || process.platform;
-  readNow = r || ((file) => fs.readFileSync(file, 'utf8'));
-  pauseNow = pause || ((ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms));
+  readNow = r || READ_DEFAULT;
+  lstatNow = lstat || LSTAT_DEFAULT;
+  pauseNow = pause || PAUSE_DEFAULT;
 }
 
 /**
@@ -194,7 +200,7 @@ function parseRecord(agent) {
   // so a symlink cannot point the read outside the store.
   let stat;
   try {
-    stat = fs.lstatSync(file);
+    stat = retrying(() => lstatNow(file));
   } catch (err) {
     const absent = err && err.code === 'ENOENT';
     return {
@@ -220,7 +226,7 @@ function parseRecord(agent) {
 
   let raw;
   try {
-    raw = readRetrying(file);
+    raw = retrying(() => readNow(file));
   } catch (err) {
     // ENOENT is the only read failure that means "there is nothing here". Every
     // other one -- EACCES, EISDIR, EMFILE, ENAMETOOLONG -- means a record may
