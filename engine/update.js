@@ -927,26 +927,40 @@ function liveInstallerPause() {
   });
 }
 /* kosmos#9915: the hour's backoff after a failed automatic install lived only in memory (autoFailedAt), and on a Mac a
-   failed install ends the board's life: setup.sh puts the OLD board back, which starts with autoFailedAt 0 and installs
-   again on its first look (measured: 9 installer runs in about 2 minutes). The record noteAutoStart leaves carries it
-   across: a record naming a version this board is NOT running (neither the one it was installing nor older than this
-   board) is an automatic update that did not land, so the backoff runs from the attempt's start. Once per board life,
-   on the first of the gate or the boot line (server.js reads the record at boot and removes it; the first look is
-   asynchronous and may come before or after), so the order between them cannot lose it. An installer still running
-   is held back too, which is what it should be: a second automatic install must not start over a live one. */
+   failed install ends the board's life (setup.sh puts the OLD board back), so the next board installed again on its
+   first look. The record noteAutoStart leaves names the version it was installing; one naming a version this board
+   is neither running nor newer than did not land, so the backoff runs from that attempt's start. The boot line
+   removes the record, so the backoff is also kept in its own file (install.auto.failed) for later board lives in the
+   same hour. Read once per board life, by the first of the gate and the boot line, whichever runs first.
+   Versions that do not parse (a dev build, a record written with no offer) read as landed here, as sameVersion reads
+   them: no backoff, which is the behaviour before this change. */
 let autoFailureSeeded = false;
+function autoFailedFile() { const r = absoluteRoot(); return r ? path.join(r, 'logs', 'install.auto.failed') : null; }
+function notLanded(to) { return typeof to === 'string' && !sameVersion(to, RUNNING) && !newer(RUNNING, to); }
 function seedAutoFailure() {
   if (autoFailureSeeded) return;
   autoFailureSeeded = true;
-  const file = autoRecordFile();
-  if (!file) return;
-  let rec;
-  try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return; }
-  if (!rec || typeof rec !== 'object' || typeof rec.to !== 'string') return;
-  if (sameVersion(rec.to, RUNNING) || newer(RUNNING, rec.to)) return;   // it landed, or this board is newer still
   const now = Date.now();
-  const t = Date.parse(rec.startedAt);
-  const at = Number.isFinite(t) && t <= now ? t : now;   // no usable stamp, or one from the future: from now
+  const stampFile = autoFailedFile();
+  let rec = null;
+  try { rec = JSON.parse(fs.readFileSync(autoRecordFile(), 'utf8')); } catch { /* none */ }
+  if (rec && typeof rec === 'object' && notLanded(rec.to)) {
+    const t = Date.parse(rec.startedAt);
+    const at = Number.isFinite(t) && t <= now ? t : now;   // no usable stamp, or one from the future: from now
+    if (at > autoFailedAt) autoFailedAt = at;
+    if (stampFile) {
+      try { fs.writeFileSync(stampFile, JSON.stringify({ to: rec.to, at: new Date(at).toISOString() }) + '\n'); } catch { /* this life still holds */ }
+    }
+    return;
+  }
+  let st = null;
+  try { st = JSON.parse(fs.readFileSync(stampFile, 'utf8')); } catch { return; }
+  const t = st && typeof st === 'object' ? Date.parse(st.at) : NaN;
+  if (!notLanded(st && st.to) || !Number.isFinite(t) || now - t >= AUTO_RETRY_AFTER) {
+    try { fs.unlinkSync(stampFile); } catch { /* gone */ }
+    return;
+  }
+  const at = t <= now ? t : now;
   if (at > autoFailedAt) autoFailedAt = at;
 }
 /** kosmos#8421: once, at boot (server.js, after the update-check line): if the last board started an automatic
