@@ -17,3 +17,8 @@ Green on Linux, so off mac-only.txt: live-connect, render-made-before, render-mo
 Still red, stay on the list with a new reason:
 - render-update-toast: with the Linux pointer served it got an offer, but a Linux board's offer is manual (#7938, #7935): the chip reads "An update is available in Settings, Updates" with no Update button, and the check drives that button. linux-board, not a fixture. The pointer change was reverted (it does not make the check green).
 - render-start-agent-3410: the REAL FOUND.NONE start runs systemctl on Linux and gets "systemd did not start its service"; on a Mac the sandbox makes launchctl a dry run, so the readiness wait shows "has not come back". The sandbox has no systemd dry run; stays mac-fixture with that cause.
+
+## After #9905 merged (2026-12-04 13:01, f3bcefefa0)
+- Rebased onto main. Took the 6 now-green names off `docs/browser-checks/mac-only.txt` (38 to 32 lines). `render-start-agent-3410` stays: its cause is a real systemctl start, which this branch does not touch.
+- Fixed the workflow header's class counts, which read 16/8 on main where the list says 17/7 (update-toast moved to linux-board, #7938), and said the six came off.
+- Focused: tools.browser-checks-mac-only.test.js plus the three meta tests 30/30; workflow invariants hold.
