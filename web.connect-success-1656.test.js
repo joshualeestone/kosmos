@@ -48,7 +48,9 @@ const IDS = ['acct-add-modal', 'acct-add-dialog', 'acct-add-t', 'acct-add-in', '
   // id it does not carry, so the real function's new refs must be declared here.
   'acct-success-box', 'acct-success-check', 'acct-success-t',
   // kosmos#8938: the company's provider line is hidden on the success view too.
-  'acct-policy-note'];
+  'acct-policy-note',
+  // kosmos#9796: the next-step button (Make a Gemini agent), hidden unless a success names one.
+  'acct-success-make'];
 
 /** acctShowSuccess, the REAL one, run against a stub in a known start state. */
 function makeShow(modalHidden) {
@@ -76,6 +78,27 @@ test('kosmos#1656: on an OPEN modal, success shows, names the account, and hides
   }
   assert.equal(els.get('acct-add-dialog').attrs['aria-labelledby'], 'acct-success-t', 'the dialog is renamed to its success heading, not the hidden form title');
   assert.equal(els.get('acct-success-close').focused, true, 'focus lands on the way out');
+  // kosmos#9796: a success with no next step keeps the one Close button, and the next-step button stays hidden.
+  assert.equal(els.get('acct-success-make').hidden, true, 'no next step, no second button');
+  assert.equal(els.get('acct-success-close').textContent, 'Close');
+});
+
+test('kosmos#9796: a success that names a next step shows it as the button focus lands on, beside Done; the next success clears it', () => {
+  const { show, els } = makeShow(false);
+  let went = 0;
+  show('your Google subscription', '<div>box</div>', { label: 'Make a Gemini agent', go: () => { went += 1; } });
+  const make = els.get('acct-success-make');
+  assert.equal(make.hidden, false, 'the next step is offered');
+  assert.equal(make.textContent, 'Make a Gemini agent');
+  assert.equal(make.focused, true, 'focus lands on the next step, not on the way out');
+  assert.equal(els.get('acct-success-close').textContent, 'Done', 'the way out reads Done beside a next step');
+  make.onclick();
+  assert.equal(went, 1, 'pressing it takes the step it was given');
+  // The same card then shows another provider's success, with no next step: nothing of Gemini's stays on it.
+  show('your Claude account');
+  assert.equal(make.hidden, true, 'the button is hidden again');
+  assert.equal(make.onclick, null, 'and no longer does the Gemini step');
+  assert.equal(els.get('acct-success-close').textContent, 'Close');
 });
 
 test('kosmos#1656: a background sign-in that finishes on a DISMISSED modal paints nothing', () => {

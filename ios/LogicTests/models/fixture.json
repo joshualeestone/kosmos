@@ -323,6 +323,30 @@
    }
   },
   {
+   "name": "agy working ago",
+   "account": {
+    "dir": "",
+    "provider": "antigravity",
+    "authMode": "antigravity",
+    "connection": {
+     "badge": "working",
+     "observedAgeMs": 180000
+    }
+   }
+  },
+  {
+   "name": "agy since",
+   "account": {
+    "dir": "",
+    "provider": "antigravity",
+    "authMode": "antigravity",
+    "connection": {
+     "badge": "signed_in_unverified",
+     "checkedAt": "2026-11-24T18:00:00.000Z"
+    }
+   }
+  },
+  {
    "name": "muse working",
    "account": {
     "dir": "",

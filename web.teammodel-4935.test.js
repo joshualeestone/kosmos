@@ -106,7 +106,7 @@ function paintWorld({ models = [], openai = null, rolesBody = null, waitMs = 0, 
   let paints = 0;
   const ctx = {
     document: { getElementById: (id) => els[id] || null, querySelectorAll: (q) => (q === '#tc-list .tc-retry' ? [retry] : []) },
-    CREATE_MODELS: models, TC: {}, TC_FILLING: 0, FR_AGY_READY: false, tcChoiceFixed: () => false, tcPaint: () => { paints += 1; },
+    CREATE_MODELS: models, TC: {}, TC_FILLING: 0, FR_AGY_READY: false, agySignedInNow() { return ctx.FR_AGY_READY; } /* #9796: the page's one answer; pinned in web.agy-row-3998 */, tcChoiceFixed: () => false, tcPaint: () => { paints += 1; },
     esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
     vendorPicksModel: (p) => ['google', 'xai', 'antigravity', 'meta'].includes(p),
     switchKeyedWord: (p) => ({ google: 'Gemini', xai: 'Grok' })[p] || p,
