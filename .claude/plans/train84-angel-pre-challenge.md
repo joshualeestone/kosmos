@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: train84-angel
-diff_hash: 6da00a0031253141ee4cdc372a06fc39618ff7887b154ca73762877d5e7cda69
-validation: passed
+diff_hash: 64b07f91b22a51946d86de15e298ff9be0215822f5125287e6c2090982efe5a6
+validation: pending (rebased onto main 0d2551d31d after train 1 merged; the reviewed content is unchanged, patch ids equal; CI on the PR reruns every suite)
 subdir_audit: passed
-timestamp: 2026-12-04T15:24:13Z
+timestamp: 2026-12-04T21:41:10Z
 iterations: 9
 converged: true
 ---
@@ -117,3 +117,7 @@ indent; the plan records what was measured on the combined branch).
 ### Note for the rebase
 This proof is for the branch on main 170eda54e5, without train 1. The rebase onto merged train 1 changes the hash,
 so the loop runs again there, together with every check under the plan's "Still to run".
+
+## Restamp after train 1 merged (2026-12-04T21:41:10Z)
+
+Train 1 (#9845) merged as 0d2551d31d. This branch was rebased onto it with plain `git rebase origin/main`: 78 commits already on main by patch id were skipped (train 1 and the branches merged on their own: wnstamps-9841, findleft-9771, updnoask-9852, slowctl-5727), 64 replayed with no conflict. Checked: for the four files that conflict in a naive merge (KosmosApp.swift, SettingsView.swift, ui-sample.sh, whats-new-pool.js), this branch's added and removed lines are identical before and after; whats-new-pool.js now carries none, because wnstamps-9841 already landed it. Every file that dropped out of the diff is byte-identical between the old and new trees except server.js and whats-new-pool.js, which differ only by main's own newer work. So the reviewed change is unchanged and only its base moved. Every run recorded above ran on the old base and is orphaned by the rebase; the PR's CI is the rerun.
