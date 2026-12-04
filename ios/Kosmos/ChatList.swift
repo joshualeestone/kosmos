@@ -273,7 +273,8 @@ struct ChatList: UIViewRepresentable {
         // scroll; "newest" focuses the newest message with an element taller than the screen (a long reply); "below" puts the
         // reader higher up first, the 25th row from the end below the screen, then focuses it; "clipped" focuses an element
         // cut off by 20 pt at the top while at the newest; "back" is "above", then the newest focused and scrolled to without
-        // animation; "refocus" focuses the same row again after an update; "afterjump" focuses 0.3 s after a jump to the
+        // animation (reported 2.0 s after that scroll; KOSMOS_SAMPLE_A11YFOCUS_BUSY=<s> makes the list read as still moving
+        // that long after it, kosmos#9811); "refocus" focuses the same row again after an update; "afterjump" focuses 0.3 s after a jump to the
         // newest. Reported through sampleA11y, starting "focus".
         func sampleA11yFocus(_ report: ((String) -> Void)?) {
             guard !ChatList.sampleA11yDone, let list, let source else { return }
@@ -500,7 +501,8 @@ struct ChatList: UIViewRepresentable {
         }
 
         // Whether the reader is at the newest is read during the person's own scroll, when any scroll ends (scrolled()), when
-        // a hold reaches the end (hold()), and on assistive focus (focusFollow, and rereadEnd after a focus back on the newest).
+        // a hold reaches the end (hold()), and on assistive focus (focusFollow, and after a focus back on the newest rereadEnd
+        // by timer and settleNewest at each layout and before each update, kosmos#9811).
         // For a reader higher up, any move that is not this list's own (pin, hold, a layout pass, an update) drops the place,
         // so a scroll with no finger on the list is followed (NewMessagesUITests' SCROLLBY check).
         // kosmos#8221 slice 4 (CI run 42535962501): the scroll nobody made at a chat's open on a slow device is a deceleration
@@ -744,6 +746,8 @@ struct ChatList: UIViewRepresentable {
             // KOSMOS_SAMPLE_NOFOCUSFOLLOW=1: the list as before this slice, the control arm of A11yFocusUITests.
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOFOCUSFOLLOW"] == "1" { return }
             #endif
+            // kosmos#9811: a focus that left the list (the box, the header, a button) is not on the way to the newest any more.
+            if let list, (element as AnyObject) !== list, focusedRow(element) == nil { awaitingNewest = false }
             guard let list, (element as AnyObject) !== list, let source, let ip = focusedRow(element) else { return }
             // The newest message and the rows after it are left alone however tall it is: a reader there is at the newest.
             guard let newestId = ids.last(where: { !Self.afterNewest.contains($0) }), let newestAt = source.indexPath(for: newestId),
@@ -768,6 +772,7 @@ struct ChatList: UIViewRepresentable {
                 heldByFocus = false
                 atEnd = newestShown() || endReached(list)
                 awaitingNewest = !atEnd
+                awaitingSince = CACurrentMediaTime()
                 rereadGen += 1
                 rereadEnd(tries: 4, gen: rereadGen)
                 return
@@ -846,10 +851,14 @@ struct ChatList: UIViewRepresentable {
         // reads, 2.4 s), or the one read that ran came before the layout that put the newest message in view, and the reader
         // stayed counted higher up while sitting at the newest: the next reply was not followed. So the focus is also
         // remembered (awaitingNewest) and read again at every layout and before every update, by where the list is and not
-        // by the clock, until it reads at the newest, the person scrolls, or assistive focus moves to another message in the
-        // list (a focus outside the list, on the box or the header, leaves it).
+        // by the clock, until it reads at the newest, the person scrolls, or assistive focus moves anywhere else. It is also
+        // dropped once it is awaitingStale old: VoiceOver's scroll to the message it focused comes within a moment or not at
+        // all, and a list brought near its end much later by something else (a search result, the keyboard) is not that.
         var awaitingNewest = false
+        var awaitingSince: CFTimeInterval = 0
+        static let awaitingStale: CFTimeInterval = 10
         func settleNewest() {
+            if awaitingNewest, CACurrentMediaTime() - awaitingSince > Coordinator.awaitingStale { awaitingNewest = false }
             guard awaitingNewest, !atEnd, !heldByFocus, !ChatList.sampleNoSettleNewest, let list,
                   !(list.isTracking || list.isDragging || list.isDecelerating), !fingerlessScrolling() else { return }
             // The newest message wholly shown counts at once. The end reached within its slack counts only at rest: a scroll
