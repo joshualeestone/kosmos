@@ -67,7 +67,7 @@ pass "the workflow triggers on pull_request"
 #    false pass survived a perturbation). A quoted YAML list item is the filter entry
 #    and prose is not, so this asserts the entry, not a mention of it.
 grep -qE "^[[:space:]]*paths:" "$WF" || fail "the workflow has no paths filter"
-# All six entries, not just the rendered surface: provision-pw.sh pins the runtime
+# All eight entries, not just the rendered surface: provision-pw.sh pins the runtime
 # (a change there can alter what the checks see), test-support/ builds the board the
 # checks assert against, and the self-path re-runs the job when the workflow itself
 # changes (also how THIS PR triggers it). Pinning every entry means a dropped path
@@ -84,7 +84,7 @@ grep -qE 'runs-on:[[:space:]]*ubuntu-latest' "$WF" \
   || fail "the workflow runs nothing on ubuntu-latest (#9889: the page checks run on Linux)"
 grep -qE 'runs-on:[[:space:]]*macos-latest' "$WF" \
   || fail "the workflow runs nothing on macos-latest (#9889: the Mac-only checks need a Mac)"
-pass "the workflow runs on ubuntu-latest, with a macos-latest job for the Mac-only checks (#9889)"
+pass "the workflow names both ubuntu-latest and macos-latest (which job runs where is pinned by the job invariants below)"
 
 # 6. Sanity: the gate the workflow calls actually exists and parses, so a green
 #    workflow is not calling a missing/broken script.
