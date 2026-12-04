@@ -35,3 +35,11 @@ for it back in the row.
 A Documents row and a Files screen row show no hex in their small line, with the whole value still on hover; a size
 under 1 KB reads "N bytes"; a date names its month. Tests: web.filerows-9847.test.js, web.fingerprints-6761.test.js,
 each mutation-checked.
+
+## Mona's design review (12-03 20:52)
+- Kept: no fingerprint on a phone for a file the preview does not open; a details sheet is the place if it is asked for.
+- Both lists write the date first, then the size (the lists sort by date): the Documents view was size first.
+- A file from another year already shows its year (fileDay), pinned in web.filerows-9847.test.js.
+- The agent's Files screen small line is 12px (--text-callout) in the same muted ink, the size #9846 gives the
+  Documents view; the narrow panel and the project rail keep the caption size (size only, narrow columns).
+- A shot of the preview's bar with the fingerprint line: the files-preview-fp-9847 screen in mobile-shots.js.
