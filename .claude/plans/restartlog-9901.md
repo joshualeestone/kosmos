@@ -18,6 +18,10 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
   question maps that to a new answer, 'hold-whatsnew'. An old page has no such name, so it answers 'hold' as before.
 - Rejected: no hold at all (Splinter: a person reading What's New must not be cut off). Rejected: a time limit on the
   hold alone (an attended Mac would then be interrupted mid-read).
+- Accepted cost of "at the Mac" = Kosmos in front plus input in the last 5 minutes (Splinter's m9642 shape): someone
+  reading What's New for over 5 minutes without touching the mouse or keys counts as away, and the window restarts
+  under them. What's New then opens again in the new window, so they lose their place, not the words. If that proves
+  annoying, the lever is relaunchWhatsNewAttended (300 s).
 - Carry: seen-version.json is written when What's New opens, so the board will not offer it again. Just before the
   restart the old page hands { version, highlights } to the app, which keeps it in its own settings (UserDefaults,
   shared with the new process through cfprefsd at once). The new process reads and removes it at launch and puts it in
@@ -33,7 +37,7 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
 
 ## Checks run (local)
 
-- Stale self-test: 89 of 89 (both arms of the bounded hold, the log lines, and the carry's checks).
+- Stale self-test: 91 of 91 (both arms of the bounded hold, the log lines, and the carry's checks).
 - node: native-app.whatsnew-hold-9901 (red first on main: 'hold' where 'hold-whatsnew' was expected), stale-silences,
   applog-5481, quiet-relaunch-6158, reload-toast, whatsnew-3955, whatsnew-phone-7839, download-5167,
   engine/whatsnew-seenby-9901, server.test.js What's New tests, and the repo-wide lints.
