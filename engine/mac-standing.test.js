@@ -646,6 +646,69 @@ test('the SUITE GUARD: under the test runner with NO test tunnel binary, macRequ
   } finally { remote.macRequest = real; restoreSeam(seam); }
 });
 
+/* kosmos#9909: a Kosmos Cloud machine adds its version and last update to this call, so a box whose nightly update
+   keeps failing is something we can see. Only a Cloud machine: the arm above is the control (a computer that is not one
+   sends exactly the remote report, nothing more). */
+const RUNNING = require('../package.json').version;
+test('#9909 fetchStanding on a Cloud machine: the body adds kosmos {version, update, abort} beside the remote report', async () => {
+  enroll();
+  macStanding.setCloudCheck(() => true);
+  try {
+    const r = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
+    assert.equal(r.value, 'good', 'the standing is still read');
+    assert.equal(r.calls.length, 1);
+    const body = JSON.parse(r.calls[0].stdin);
+    assert.deepEqual(Object.keys(body).sort(), ['kosmos', 'remote']);
+    assert.equal(body.remote.on, true, 'the remote report still goes');
+    assert.deepEqual(Object.keys(body.kosmos).sort(), ['abort', 'update', 'version']);
+    assert.equal(body.kosmos.version, RUNNING, 'the version this board runs');
+  } finally { macStanding.setCloudCheck(null); }
+});
+
+test('#9909 fetchStanding on a computer that is not a Cloud machine: no kosmos key (the same body as before)', async () => {
+  enroll();
+  macStanding.setCloudCheck(() => false);
+  try {
+    const r = await run('ok:{"standing":"good"}', () => macStanding.fetchStanding());
+    assert.deepEqual(Object.keys(JSON.parse(r.calls[0].stdin)), ['remote']);
+  } finally { macStanding.setCloudCheck(null); }
+});
+
+test('#9909 kosmosReport: the last attempt and the abort marker, typed and clipped', () => {
+  macStanding.setCloudCheck(() => true);
+  try {
+    const u = {
+      RUNNING: '0.8.46',
+      lastAttempt: () => ({ startedAt: '2026-12-05T08:41:00Z', endedAt: '2026-12-05T08:43:10Z', code: 3, because: 'x'.repeat(500), log: '/home/kosmos/secret/path' }),
+      updateAbort: () => ({ count: 2, reason: 'board-would-not-pause', same: 2, port: '16180', ts: 't' }),
+    };
+    const k = macStanding.kosmosReport(u);
+    assert.equal(k.version, '0.8.46');
+    assert.deepEqual(Object.keys(k.update).sort(), ['because', 'code', 'endedAt', 'startedAt'], 'never the log path');
+    assert.equal(k.update.code, 3);
+    assert.equal(k.update.because.length, 200, 'a long reason is clipped');
+    assert.deepEqual(k.abort, { count: 2, reason: 'board-would-not-pause' }, 'no port and no stamp');
+    // Review 1: a path in the reason never leaves the machine; the words around it do.
+    const spawn = macStanding.kosmosReport({ ...u, lastAttempt: () => ({ startedAt: 's', code: null, because: "the installer could not be started: spawn /home/kosmos/.local/share/kosmos/app/install/setup.sh ENOENT ('/tmp/x')" }) });
+    assert.equal(spawn.update.because, "the installer could not be started: spawn <path> ENOENT ('<path>')");
+    // A code that is not a whole number reads as null, never as the raw value.
+    assert.equal(macStanding.kosmosReport({ ...u, lastAttempt: () => ({ startedAt: 's', code: '3' }) }).update.code, null);
+    // Nothing recorded: null, not an empty object.
+    const none = macStanding.kosmosReport({ RUNNING: '0.8.46', lastAttempt: () => null, updateAbort: () => null });
+    assert.deepEqual(none, { version: '0.8.46', update: null, abort: null });
+  } finally { macStanding.setCloudCheck(null); }
+});
+
+test('#9909 kosmosReport: a read that throws leaves only its own field null, and a Cloud check that throws sends nothing', () => {
+  macStanding.setCloudCheck(() => true);
+  try {
+    const k = macStanding.kosmosReport({ RUNNING: '0.8.46', lastAttempt: () => { throw new Error('disk'); }, updateAbort: () => { throw new Error('disk'); } });
+    assert.deepEqual(k, { version: '0.8.46', update: null, abort: null });
+  } finally { macStanding.setCloudCheck(null); }
+  macStanding.setCloudCheck(() => { throw new Error('no latch dir'); });
+  try { assert.equal(macStanding.kosmosReport({ RUNNING: '0.8.46' }), null); } finally { macStanding.setCloudCheck(null); }
+});
+
 test.after(() => {
   for (const d of [SANDBOX, STATE]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ } }
   fake.cleanup();
