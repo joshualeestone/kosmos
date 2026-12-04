@@ -139,6 +139,10 @@ function clearAll() {
    recognise as a repeat. Measured on a real board: eight rate_limited agents pushed together 30 minutes after each of
    nine board starts in one week. clearAll does NOT touch this folder; it clears when the agent leaves that state
    (recovers or switches), leaves the roster, or is forgotten, so a later episode is told. Never throws. */
+// kosmos#7446 review 1: a told record older than this no longer quiets a restart. The board cannot see a recovery while
+// it is down, so a long downtime may hide a new episode of the same error; after a day it is told again, at most once a
+// day for an agent that stays stuck across restarts.
+const TOLD_HOLD_MS = 24 * 60 * 60 * 1000;
 function toldDir() { return path.join(store.ROOT, 'stuck-told'); }
 function toldFileFor(key) { return path.join(toldDir(), store.safeKey(key) + '.json'); }
 function readTold(key) {
@@ -201,11 +205,14 @@ function tellStuck({ rows, told, now, tell }) {
     // state it was told about (recovered, or a different error, which is a new episode); NOT while a fresh anchor
     // after a restart is still under its threshold, which is exactly when the old record must hold.
     const onDisk = readTold(row.key);
-    if (onDisk && onDisk.state !== row.state) writeTold(row.key, null);
+    // Review 1: a screen not read yet ('unknown') says nothing about recovery, so it keeps the record (the first reads
+    // after a boot are the likeliest to be unknown).
+    if (onDisk && onDisk.state !== row.state && row.state !== 'unknown') writeTold(row.key, null);
     if (r.stuck) {
       if (!told.has(row.key)) {
         told.add(row.key);
-        if (onDisk && onDisk.state === r.state) continue;   // told before this board started; not again this episode
+        // told before this board started, within the day: not again this episode
+        if (onDisk && onDisk.state === r.state && onDisk.toldAt !== null && onDisk.toldAt <= now && now - onDisk.toldAt < TOLD_HOLD_MS) continue;
         writeTold(row.key, { state: r.state, toldAt: now });
         // tell writes stdout + fires a phone push; wrap it exactly as crashloop.tellLoops does, so a throw
         // (EPIPE on stdout, a phonenotify error) for one agent neither aborts this tick's remaining rows and
@@ -252,4 +259,4 @@ function sweepRoster({ roster, told, now, tell }) {
   return true;
 }
 
-module.exports = { TERMINAL_STATES, STUCK_MS, isTerminal, dir, fileFor, toldDir, readTold, readAnchor, writeAnchor, nextAnchor, sameAnchor, assess, read, peek, forget, keys, clearAll, tellStuck, sweepRoster };
+module.exports = { TERMINAL_STATES, STUCK_MS, TOLD_HOLD_MS, isTerminal, dir, fileFor, toldDir, readTold, readAnchor, writeAnchor, nextAnchor, sameAnchor, assess, read, peek, forget, keys, clearAll, tellStuck, sweepRoster };
