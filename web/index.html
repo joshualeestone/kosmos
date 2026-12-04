@@ -8942,6 +8942,7 @@ html.has-speak .asp-speak { display: grid; }
    the small line left the name one letter wide. */
 @media (max-width: 600px) {
   #docs-list .pj-doc { flex-wrap: wrap; row-gap: 2px; align-items: flex-start; }   /* the icon sits level with the name, not beside the middle of a stacked row */
+  #docs-list .pj-doc .ficon { align-self: flex-start; }   /* .ficon centres itself; in a stacked row that is beside the second line */
   #docs-list .pj-doc-n { flex: 1 1 60%; }
   #docs-list .pj-doc-n.pj-doc-hasl { flex-wrap: wrap; row-gap: 2px; white-space: normal; }
   #docs-list .pj-doc-hasl .pj-doc-t { flex: 0 0 100%; }

@@ -177,7 +177,7 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
           chk(size.name === 'phone' ? (p.lineUnder && v.lineUnder && Math.abs(p.lineLeft) <= 2 && p.lineRows === 2 && p.lineCut && v.lineRows === 1 && !v.lineCut && !v.nameCut && !p.nameCut)
             : (!p.lineUnder && !v.lineUnder && p.lineRows === 1),
             `${E} ${size.name === 'phone' ? 'the line has its own row under the name: a short one whole, a long one cut at two rows' : 'the line is beside the name, on one row'}`, JSON.stringify({ long: [p.lineUnder, p.lineLeft, p.lineRows, p.lineCut], short: [v.lineUnder, v.lineRows, v.lineCut] }));
-          if (size.name === 'phone') chk(Object.values(r).every((x) => Math.abs(x.iconTop) <= 6), `${E} the icon is level with the name on every row, stacked or not`, JSON.stringify(Object.values(r).map((x) => x.iconTop)));
+          if (size.name === 'phone') chk(Object.values(r).every((x) => Math.abs(x.iconTop) <= 3), `${E} the icon is level with the name on every row, stacked or not`, JSON.stringify(Object.values(r).map((x) => x.iconTop)));
           const ratio = p.ink && p.ground ? contrast(p.ink, p.ground) : 0;
           chk(ratio >= 4.5, `${E} the line reads at 4.5 to 1 or better on its row`, JSON.stringify({ ink: p.ink, ground: p.ground, ratio: Math.round(ratio * 100) / 100 }));
           chk(got.sw <= got.vw && Object.values(r).every((x) => x.right <= got.vw), `${E} a long line shortens: no row runs past the page and it does not scroll sideways`, JSON.stringify({ sw: got.sw, vw: got.vw }));
