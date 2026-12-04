@@ -21,8 +21,8 @@
 # those products (test-without-building) instead of building; products from another Xcode, or none, are built here as
 # before, said in one line, so a runner with another Xcode is slower, never red for it.
 #
-# --uikit (kosmos#8221): the same run on the UIKit chat list (TEST_RUNNER_KOSMOS_UIKITLIST=1), the list every phone draws
-# for an agent's chat since kosmos#9857 (build 84; it was Settings' "New chat list" switch). Only classes that switch lists; the full list and each slice's reason
+# --uikit (kosmos#8221): the same run on the UIKit chat list (TEST_RUNNER_KOSMOS_UIKITLIST=1), the list every
+# phone draws for an agent's chat since kosmos#9857 (build 84). Only classes that switch lists; the full list and each slice's reason
 # are at "classes=" below (KeyboardSlideUITests runs less its three rebuild checks: the UIKit list never rebuilds).
 # ChatOpensAtNewest and NewMessages stay by hand on a Mac, for the reason ChatOpensAtNewest does below; ChatSearch and
 # ChatDrag, also 260-message classes, run on this arm since slice 10 (the UIKit list draws that chat without the blank).
