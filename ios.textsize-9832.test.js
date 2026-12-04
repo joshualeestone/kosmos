@@ -76,7 +76,7 @@ test('#9832: the Settings preview is the chat\'s own bubble, with no font of its
   assert.match(preview, /ChatBubble\(row:/, 'the preview draws ChatBubble');
   assert.doesNotMatch(preview, /\.font\(|dynamicTypeSize\(/, 'no preview-only size (the #9831 lesson)');
   // Its call spans lines since the row hold (it passes `stepped`); the call's own close is the line before Blocked.
-  // Mona's place was above Chat; #9857 took the Chat section out, so it now sits between the account section and Blocked.
+  // Between the account section and Blocked, since #9857 took out the Chat section it sat above.
   assert.match(read('SettingsView.swift'), /\n\s*account\n\s*(?:\/\/[^\n]*\n\s*)*TextSizeSection\(stepped: \{[\s\S]*?\n {20}\}\)\n\s*blocked\n/,
     'the section sits between the account section and Blocked');
 });
