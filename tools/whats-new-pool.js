@@ -249,7 +249,9 @@ function resolveSha(ref, root, need) {
   // Review 4: a branch or tag with a hex name wins over a sha prefix in rev-parse; what it names must start with ref.
   if (full && !full.startsWith(ref)) {
     // Review 6: an annotated tag's own sha peels to its commit; say so rather than "give more of the sha".
-    if (git(['cat-file', '-t', ref]) === 'tag') return { problem: ref + ' is a tag object, not a commit: give the commit it points at, ' + full };
+    // Review 7: only when ref is the tag object's own sha; a hex-NAMED annotated tag is a name (the refusal below).
+    const tagObj = git(['rev-parse', '--verify', '--quiet', ref + '^{tag}']);
+    if (tagObj && tagObj.startsWith(ref)) return { problem: ref + ' is a tag object, not a commit: give the commit it points at, ' + full };
     return { problem: ref + ' is the name of a branch or tag (it points at ' + full.slice(0, 12) + '), not a commit sha: give more of the sha' };
   }
   if (full) return { full };
@@ -286,8 +288,10 @@ function buildRefProblem(platform, version, ref, root) {   // -> { problem } or 
    commit stamps nothing and says so; those items then read as unstamped (engine/releasenotes.js).
    The first stamp (reviews 3 and 4): pool.stampsFloor[platform] is set ONCE, at the first stamp on that platform, to
    `before` (that platform's last recorded release before this one), and each carried note written before it is marked
-   "before-stamps" (it shipped in a release that predates the stamps; it files under since). After that the floor
-   decides nothing: every carried note with no stamp is this release's, whatever its since. With no floor and no
+   "before-stamps" (it shipped in a release that predates the stamps; it files under since). After that every carried
+   note with no stamp is this release's, whatever its since, except a note shown in an earlier release: it is stamped
+   as filedUnder files it (kosmos#9841: the newer of shownIn and since, or, shown at or before the floor, since or
+   before-stamps), so a stamp never moves a note later. With no floor and no
    earlier release, nothing is stamped. The titles marked, stamped and carried-but-missing are listed in the note
    (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing } or { stamped: 0, note } */
 function stampShipped(pool, platform, version, root, commit, before) {
@@ -336,14 +340,15 @@ function stampShipped(pool, platform, version, root, commit, before) {
        item), so it shipped no later than that: a stamp of this version would be late. Review 7: it is stamped with the
        release that showed it, not left to since, which can be older than any release that carried it (a release
        recorded without a stamp in between). A release only shows what it carries, so that is never early (and never
-       before since: kosmos#9841 review 3). */
+       before since: kosmos#9841 review 3), unless the note's platform tags changed after it was shown (review 7). */
     if (it.status === 'shown' && (platform === 'windows') === windowsOnly(it) && it.shownIn && newerFirst(it.shownIn, version) > 0) {
       // kosmos#9841 review 3: never before it was written (a window can trail a version bump), as filedUnder files it.
       const shipped = newerFirst(it.shownIn, it.since) > 0 ? it.since : it.shownIn;   // since newer than shownIn: since
       /* Review 6: shown at or before the floor, filedUnder keeps since (shownIn trails shipping in the old history), so
          the stamp must too, or it would move the note later: since itself, or before-stamps when since is not newer. */
-      if (had && newerFirst(floor, it.shownIn) <= 0) {   // the first stamp's shown notes: stamped with shownIn (#9840 review 7)
-        if (newerFirst(floor, it.since) > 0) it.shipped = Object.assign({}, it.shipped, { [platform]: it.since });
+      if (had && newerFirst(floor, it.shownIn) <= 0) {   // only once a floor exists; the first stamp takes the line below
+        // Review 7: named with the others stamped earlier, so the message lists every note it stamped.
+        if (newerFirst(floor, it.since) > 0) { it.shipped = Object.assign({}, it.shipped, { [platform]: it.since }); earlierTitles.push(it.title); }
         else { it.shipped = Object.assign({}, it.shipped, { [platform]: BEFORE_STAMPS }); legacy++; }
         continue;
       }

@@ -90,7 +90,8 @@ function filedUnder(pool, it, version, platform) {
   if (!releasedHere && parseVersion(floor)) return version;
   /* kosmos#9841: after the stamps began, a note a release showed but nobody stamped (its build commit could not be read)
      files under the release that showed it: read from that build's own window, a release only shows what it carries,
-     so never early. It is the LATEST release the note can have shipped in (the window holds 5 of the notes a release
+     so never early (unless its platform tags changed after it was shown: shownIn does not say which platform's
+     release showed it, review 7; the old rule, since, was earlier still). It is the LATEST release the note can have shipped in (the window holds 5 of the notes a release
      carries, so an earlier release may have carried it unshown): a later stamp of that earlier release moves it
      earlier, never later (review 5). since could be older than any release that carried it.
      A promote recorded with `shown --from` reads a file, which can list a note merged after the cut; such a note files
