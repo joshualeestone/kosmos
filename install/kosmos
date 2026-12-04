@@ -7253,8 +7253,9 @@ cmd_feedback() {
         ' "$KOSMOS_HOME/app" "$@"
         exit $?
       fi
-      # kosmos#7875: the asking agent's own day on this computer (its conversation with the person and the tasks it
-      # changed today), so a report written from a fresh session is not thin. Printed here only; nothing is sent.
+      # kosmos#7875: the asking agent's own day on this computer (its conversation with the person, the tasks it
+      # changed, its notes, and its room posts and messages with other agents as counts, kosmos#9943), so a report
+      # written from a fresh session is not thin. Printed here only; nothing is sent.
       # The agent is the one asking (its token's key, or its window); none identified prints nobody's day.
       # kosmos#8948: --date YYYY-MM-DD reads an earlier day (a session resumed across days), checked in feedbackday.dayArg.
       "$NODE" -e '

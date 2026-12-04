@@ -132,7 +132,7 @@ const DATE = '2026-11-03';
 const at = (h, m) => new Date(2026, 10, 3, h, m).toISOString();
 function digest(o) {
   return day.digest({ name: 'Dana', date: DATE, listTaskFiles: () => [], readTask: () => [], isGuide: () => false,
-    replyChannel: () => null, ...o }).join('\n');
+    replyChannel: () => null, readLog: () => ({ ok: true, rows: [] }), readNotesFile: () => '', ...o }).join('\n');
 }
 const fromPerson = [{ at: at(9, 30), text: 'Can you check the catalogue?', from: null }, { at: at(14, 5), text: 'Any news?', from: null }];
 
