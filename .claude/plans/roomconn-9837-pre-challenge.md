@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomconn-9837
-diff_hash: deda17cf791c1437cdc408e7b967c726acf3f6f4eea88a4fdb54257994e3c898
+diff_hash: f178a40e631f1d16d197b543ab128fd7d4b067d7ff01261a58b02f0d39868a48
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T01:00:07Z
+timestamp: 2026-12-04T03:17:46Z
 iterations: 3
 converged: true
 ---
@@ -17,6 +17,12 @@ converged: true
 **Fixed:** all four MAJOR findings of round 1, the one MAJOR of round 2, and the minors listed as fixed below.
 
 Final validation, through queued-heavy, on 6dba0199e0: green. Page checks (the new one, 84 assertions, and four that read the project page), eight design shots with nothing flagged, and the validation helper (596 test files, 6,009 passed, 0 failed; CI runs the rest).
+
+After CI: the first full CI run on this branch was red on a page check I had not run locally, `render-addmem-flash-2429`:
+it reported the 404 the project page now gets when it asks what a room can reach for a project that exists in the
+page only. Its 404 filter had never matched Chromium's wording; fixed in the check, no product change. Validated
+again on 748ffd32d9 (the head adds only this proof): six page checks with that one among them, the validation helper,
+596 test files, 6,009 passed, 0 failed. No review round read that one-line change to a check.
 
 ### Per-Iteration Breakdown
 
