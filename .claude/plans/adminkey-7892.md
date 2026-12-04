@@ -25,6 +25,9 @@ seed-roster entry and read-aloud code the console gives a passkey admin, so the 
   helper failure says no path and does not block a retry; damaged and linked records; key file name outside its folder.
 - server.adminkey-7892.test.js (9): screen vs agent token, family / other company / no company with a control, a damaged
   record, POST refusals, and the default data root for both adminkey and enrolsign (red on the old enrolsign line).
+- web.adminkey-7892.test.js (5): the page's bookkeeping, lifted and run with a fetch answered by hand: a read's line
+  cleared by a later read, a press's line kept, a read from before a press dropped, a press that ends after the view
+  left writes nothing, a press with no offer sends nothing. Mutating each guard turns it red.
 - Perturbations: four mutations of adminkey.js each turned the engine suite red (presence default, key-file check,
   busy guard, entry fingerprint field).
 
@@ -34,12 +37,12 @@ seed-roster entry and read-aloud code the console gives a passkey admin, so the 
 - GET says why no key is offered: damaged record, another company's key, a missing key file, or sign-in not finished.
 - No copy or comment says making the key shows a prompt: kosmos-se create passes no LAContext, so .userPresence
   governs USE of the key, and a prompt at creation is unmeasured (gate 6). The copy says approving asks for Touch ID.
+- A GET whose enrolment cannot be read answers no key and no line: the block lives inside the company view, which reads
+  the same enrolment record, so there is no company view for a line to appear in.
 - Deferred to slice 2: setting aside a key (another company's, a damaged record, a missing file) with its own confirm;
   cleaning up a key file left when its record could not be saved.
 
 ## Not claimed
-- The page's message bookkeeping (a read's line cleared by a later read, a press's line kept) has no automated test;
-  it is reasoned from source.
 - A real presence key made in the app with a person at the screen (gate 6, a person's check).
 - Design shots of the block (offer, made) were taken with docs/browser-checks/mobile-shots.js; they show it, they do not
   test its behaviour.

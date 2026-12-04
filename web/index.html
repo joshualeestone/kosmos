@@ -60497,11 +60497,11 @@ function plusAdminKeyMaybe(company) {
   }).catch(() => { /* the next minute tries again */ });
 }
 async function plusAdminKeyMake() {
-  if (PLUS_ADMINKEY.busy) return;
+  // Only from an offer; the server never sends an offer with an error, so no read's line is up when a press starts.
+  if (PLUS_ADMINKEY.busy || !(PLUS_ADMINKEY.state && PLUS_ADMINKEY.state.offer === true)) return;
   const msg = document.getElementById('plus-org-adminkey-msg');
   PLUS_ADMINKEY.busy = true;
   PLUS_ADMINKEY.made += 1;
-  PLUS_ADMINKEY.readSaid = false;
   const left = PLUS_ADMINKEY.left;
   plusAdminKeyShow();
   msg.textContent = 'Making your admin key on this Mac.';
