@@ -10,10 +10,13 @@ system Paste into a SwiftUI `TextField(axis: .vertical)` or a `UITextView` inser
 text and drops the file. Both iPhone composers use that field.
 
 ## Change (this branch)
-- `Board.holdsPhoneFileAddress`: true for `file://` + optional `/private` + `/var/mobile/` or
-  `/var/containers/`, any case. Mac paths (`file:///Users/...`, `/private/var/folders/`) are not held.
-- `dmSendBlocked` and `roomPostBlocked` return `Board.phoneFileLine` for such text, so Send shows the
-  reason in the composer note (existing `sendOrSayWhy` path) and nothing is sent.
+- `Board.holdsPhoneFileAddress`: true for `file://` (scheme in any case, path exact) + optional
+  `/private` + `/var/mobile/` or `/var/containers/`. Mac paths (`file:///Users/...`,
+  `/private/var/folders/`) are not held.
+- `dmSendBlocked` and `roomPostBlocked` return `Board.phoneFileLine` for such text on the first Send,
+  so the composer note says why (existing `sendOrSayWhy` path) and nothing is sent.
+- Send again on the same words sends them (`warned`, from `Board.phoneFileWarned`): words that only
+  quote such an address, such as a crash report, can still go. Any edit clears the hold.
 - The line points at the + menu's Files, which both composers already offer.
 
 ## Not in this branch (later pieces on the card)
@@ -21,4 +24,4 @@ text and drops the file. Both iPhone composers use that field.
 - The board page in a phone browser (`web/index.html`), and a share target.
 
 ## Tests
-`ios/LogicTests/main.swift`: five held cases, three controls. Mutant (regex broken) fails five.
+`ios/LogicTests/main.swift`: held cases, the second-Send cases, `phoneFileWarned`, and controls.
