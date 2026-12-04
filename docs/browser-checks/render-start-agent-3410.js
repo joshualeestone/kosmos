@@ -56,12 +56,12 @@ function chk(ok, label, extra) {
     fleet.agent('nyx', { state: 'stopped', displayName: 'Nyx', role: 'Research Analyst' }),
     fleet.agent('bea', { state: 'idle', displayName: 'Bea', role: 'Collections Coordinator' }),
   ]);
-  // Plists so both agents have a recorded model and the panel renders fully.
+  // Job files so both agents have a recorded model and the panel renders fully.
   for (const n of ['nyx', 'bea']) {
     fs.writeFileSync(jobfixture.jobPath(n),
-      jobfixture.jobFor(n, '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
+      jobfixture.jobFor(n, '/bin/echo', process.env.AGENT_WORKFORCE_TMUX_BIN, 'claude-sonnet-5'), 'utf8');
   }
-  // A genuinely-OFFLINE agent for Part 7: a profile + worker folder + a plist (job)
+  // A genuinely-OFFLINE agent for Part 7: a profile + worker folder + a job file
   // but NO pane, which the server builds as state:'stopped' with session:null, i.e.
   // FOUND.NONE. Unlike 'nyx' (a login-shell pane = FOUND.OURS, which is why Parts
   // 3-6 must MOCK /restart), 'ghost' lets Part 7 exercise the REAL /restart route.
@@ -72,7 +72,7 @@ function chk(ok, label, extra) {
   store.writeProfile('ghost', { displayName: 'Ghost' });
   fs.mkdirSync(create.workerDir('ghost'), { recursive: true });
   fs.writeFileSync(jobfixture.jobPath('ghost'),
-    jobfixture.jobFor('ghost', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
+    jobfixture.jobFor('ghost', '/bin/echo', process.env.AGENT_WORKFORCE_TMUX_BIN, 'claude-sonnet-5'), 'utf8');
 
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;
@@ -279,7 +279,7 @@ function chk(ok, label, extra) {
     // ── Part 7: the REAL /restart route against a genuinely-offline agent
     // (FOUND.NONE). Parts 3-6 mock /restart because 'nyx' has a login-shell pane
     // (FOUND.OURS); this arm removes the mock and opens 'ghost' (profile + folder +
-    // plist, no pane -> session:null -> FOUND.NONE), so restartInner runs for real.
+    // job file, no pane -> session:null -> FOUND.NONE), so restartInner runs for real.
     // #3418 (#3429) LANDED: FOUND.NONE now bootstraps the launchd job instead of
     // refusing, so the real route no longer writes "could not start". In this
     // sandbox live-execution is dry-run (launchctl does nothing), so the job never

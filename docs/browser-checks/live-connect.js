@@ -30,7 +30,7 @@ const SIGNIN_SOCKET = require(path.join(__dirname, '..', '..', 'engine', 'tmuxsi
 process.on('exit', () => {
   // KOSMOS_KEEP_SANDBOX=1 keeps the session too, so a red run can still be looked at.
   if (KEEP) { console.log('tmux kept: attach with TMUX_TMPDIR=' + TMUX_DIR + ' tmux -L ' + SIGNIN_SOCKET + ' attach'); return; }
-  for (const name of TMUX ? [SIGNIN_SOCKET, 'default'] : []) {
+  for (const name of TMUX ? [SIGNIN_SOCKET, 'default'] : []) {   // no tmux picked yet: no server was started
     try {
       /* kosmos#6857: by the socket's path, through the one helper. With TMUX_TMPDIR alone, a folder that is gone by now
          (a /tmp sweep) makes tmux fall back to /tmp/tmux-<uid>/default, the machine's own server, and kill-server ends

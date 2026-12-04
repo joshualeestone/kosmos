@@ -43,7 +43,7 @@ render-plus-panel-3829	font	the Kosmos+ sentence wraps to 2 lines at 600 and 640
 render-room-msgbox-2806	font	at 16px the repeat field measures past its column on a tablet (inferred from its sizes, #9889)
 render-settings-agy-3874	font	at 320px the Gemini row's mark and name do not fit one line (inferred from its sizes, #9889)
 render-settings-nav	linux-board	the auto-update row is data-linux-hide-unless-cloud (#7935)
-render-start-agent-3410	mac-fixture	the real offline start runs systemctl on Linux ("systemd did not start its service"); the sandbox makes only launchctl a dry run (#9889)
+render-start-agent-3410	mac-fixture	a sandboxed Linux board refuses the offline start's systemd step (linuxjob SANDBOX_REFUSED, "systemd did not start its service"); jobfixture.systemdStub may take it off (#9889)
 render-switch-states	linux-board	the auto-update row is data-linux-hide-unless-cloud (#7935)
 render-task-taps-5200	linux-board	#tk-chats-reveal is data-linux-hide (Finder reveal), #9889
 render-tasks	linux-board	#tk-chats-reveal is data-linux-hide (Finder reveal), #9889
