@@ -154,7 +154,7 @@ test('a stopped agent Kosmos still knows (a profile, no pane) is not called no a
   } finally { fs.rmSync(file, { force: true }); }
 });
 
-test('kosmos#9874: the lookup does not read every agent\'s startup job (register.survey), so a made-up name is cheap', async () => {
+test('kosmos#9874: the lookup does not call register.survey (every agent\'s startup job, and its hidden-list write)', async () => {
   zedOff();
   const register = require('./engine/register');
   const real = register.survey;
@@ -200,6 +200,9 @@ test('kosmos#9874: a stopped agent typed by the shown name its profile records i
     const r = await post('/tasks', { sentence: 'x', who: 'Lisa Marie' });
     assert.equal(r.code, 400, r.text);
     assert.match(r.json.error, /^that agent is not on this project/, r.json.error);
+    fs.writeFileSync(file, '{}');
+    const c = await post('/tasks', { sentence: 'x', who: 'Lisa Marie' });
+    assert.match(c.json.error, /^Lisa Marie is not an agent on this computer/, 'CONTROL: without the shown name it is: ' + c.json.error);
   } finally { fs.rmSync(file, { force: true }); }
 });
 

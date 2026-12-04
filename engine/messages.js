@@ -2717,9 +2717,9 @@ const UNMATCHED_SHOWN_MAX = 8;
    placement rule in unmatchedNote. A run is an address when it starts a clause (the post's opening, a line break, after
    . ! ? ; : not after e.g. i.e. or cf., or a greeting such as hi, cc or please, each of which may be followed by a
    short phrase and a comma: 'Hi all, @Marla and @Quist, can you') and is followed, on the same
-   line, by ? or !, by a comma and a letter or a line break, or, in a post of one line, by a lower-case word or the end
-   of the post; or, wherever it stands, by a colon. (In a pasted block, '@Service @Transactional public class Foo' is a
-   line of code before a lower-case keyword, kosmos#9874.) 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
+   line, by ? or !, by a comma and a letter or a line break, by a lower-case word (in a post of several lines, not a
+   code keyword: '@Service @Transactional public class Foo' is a line of code, kosmos#9874), or, in a post of one line,
+   by the end of the post; or, wherever it stands, by a colon. 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
    @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. One pass over the post
    finds the @-words; each regex then reads a bounded slice (a gap of 16 characters at most, 64 characters either side
    of a run), and the end-of-post test trims the rest of a one-line post once per run. AT_ADDR must be the pattern
@@ -2728,6 +2728,8 @@ const AT_ADDR = /(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu;
 const AT_GAP = /^[ \t]*(?:,[ \t]*)?(?:(?:and|or|&)[ \t]+)?$/i;
 const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?$/iu;
 const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?$/iu;
+// kosmos#9874: a lower-case word that follows annotations on a line of code, not a request to people.
+const AT_CODE_NEXT = /^[ \t]*(?:public|private|protected|internal|open|final|static|abstract|class|struct|enum|interface|func|fun|function|def|var|let|val|const|async|override|export|import|void|record|data|sealed|lateinit|init)\b/;
 const NOT_CLAUSE_END = /\b(?:e\.g|i\.e|cf)\.[ \t]*$/i;   // an abbreviation's full stop ends no sentence
 function atRuns(text, oneLine) {
   const words = [];
@@ -2752,7 +2754,7 @@ function atRuns(text, oneLine) {
     const left = r > l && oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
     // A colon straight after the run addresses it wherever it stands ('Hi team, @Marla and @Quist: sign'); the other
     // signals count only at a clause start.
-    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest) || (oneLine ? /^[ \t]*,?[ \t]*\p{Ll}/u : /^[ \t]*,[ \t]*\p{Ll}/u).test(rest)
+    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest) || (/^[ \t]*,?[ \t]*\p{Ll}/u.test(rest) && (oneLine || !AT_CODE_NEXT.test(rest)))
       || /^[ \t]*,[ \t]*(?:\p{Lu}|\r?\n)/u.test(rest) || left === '' || left === '.'));
     for (let k = l; k <= r; k += 1) out[k] = { size: r - l + 1, addressed };
     l = r + 1;
