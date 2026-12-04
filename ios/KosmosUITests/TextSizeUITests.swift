@@ -133,10 +133,11 @@ final class TextSizeUITests: XCTestCase {
     }
     private func inSettings(_ app: XCUIApplication, _ act: (XCUIElement) -> Void) {
         app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Settings'")).firstMatch.tap()
+        // The list builds rows near the screen only, so the row exists once it is scrolled to (it sits below the account).
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10) || app.collectionViews.firstMatch.waitForExistence(timeout: 10), "Settings did not open")
         let row = element(app, "settings-text-size-row")
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "no Text size row in Settings")
-        for _ in 0..<12 where !row.isHittable { app.swipeUp() }
-        XCTAssertTrue(row.isHittable, "the Text size row could not be reached in Settings")
+        for _ in 0..<12 where !(row.exists && row.isHittable) { app.swipeUp(); _ = row.waitForExistence(timeout: 1) }
+        XCTAssertTrue(row.exists && row.isHittable, "the Text size row could not be reached in Settings")
         act(row)
         app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Agents'")).firstMatch.tap()
     }
