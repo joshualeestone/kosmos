@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#9832: the iPhone app's own text size control. ONE rule for every screen: the app's root sets the size, the
    chat's UIKit list carries it into its hosted cells (which do not inherit SwiftUI's environment), every direct UIKit
    font lookup asks at that size, and the Settings preview is the chat's own bubble. These read the Swift source, so
