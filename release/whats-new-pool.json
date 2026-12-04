@@ -3451,7 +3451,34 @@
       "since": "0.8.42",
       "status": "pending",
       "notesOnly": true
+    },
+    {
+      "title": "Text size preview matches your messages",
+      "line": "In Settings, Text Size now previews a message at exactly the size your conversations draw it.",
+      "icon": "chat",
+      "rank": 184,
+      "since": "0.8.45",
+      "status": "pending"
+    },
+    {
+      "title": "Agents are reminded of a message they missed",
+      "line": "If an agent has not answered your newest message, it is reminded a few times, and stops once it replies.",
+      "icon": "swarm",
+      "rank": 185,
+      "since": "0.8.45",
+      "status": "pending"
+    },
+    {
+      "title": "Notifications when an agent messages you",
+      "line": "Kosmos shows a notification for each new agent message, and clicking it opens that conversation.",
+      "icon": "phone",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 186,
+      "since": "0.8.45",
+      "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.43"
+  "lastProdWin": "0.8.44"
 }
