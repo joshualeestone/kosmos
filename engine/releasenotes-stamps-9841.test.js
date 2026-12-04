@@ -64,3 +64,41 @@ test('kosmos#9841 review 3: stamping later never moves a shown note before it wa
     assert.deepEqual(versions(pool, '0.8.45', 'mac'), ['N@0.8.44'], 'stamped: the same, it does not move');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('kosmos#9841 review 5: stamped by a release after its since, a note shown before it was written keeps since', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
+  const tool = require('../tools/whats-new-pool');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnstamps-5a-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    const mk = () => ({ lastProd: '0.8.44', stampsFloor: { mac: '0.8.42' }, items: [item({ title: 'N', since: '0.8.44', status: 'shown', shownIn: '0.8.43' })] });
+    fs.mkdirSync(path.join(dir, 'release'));
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify(mk()));
+    git('add', '.'); git('commit', '-q', '-m', 'cut 0.8.45');
+    const pool = mk();
+    assert.deepEqual(versions(pool, '0.8.46', 'mac'), ['N@0.8.44']);
+    tool.stampShipped(pool, 'mac', '0.8.45', dir, git('rev-parse', 'HEAD'), '0.8.44');
+    assert.deepEqual(pool.items[0].shipped, { mac: '0.8.44' }, 'since, not the release stamping it');
+    assert.deepEqual(versions(pool, '0.8.46', 'mac'), ['N@0.8.44']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9841 review 5: shownIn is the latest a note can have shipped in; a hand stamp of an earlier carrying release moves it earlier only', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
+  const tool = require('../tools/whats-new-pool');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnstamps-5b-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    // 0.8.43 carried N in its notes but not its window; 0.8.44 showed it, recorded with --from (no stamp).
+    fs.mkdirSync(path.join(dir, 'release'));
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ items: [item({ title: 'N', since: '0.8.43' })] }));
+    git('add', '.'); git('commit', '-q', '-m', 'cut 0.8.43');
+    const pool = { lastProd: '0.8.44', stampsFloor: { mac: '0.8.42' }, items: [item({ title: 'N', since: '0.8.43', status: 'shown', shownIn: '0.8.44' })] };
+    assert.deepEqual(versions(pool, '0.8.45', 'mac'), ['N@0.8.44'], 'unstamped: the latest it can have shipped in');
+    tool.stampShipped(pool, 'mac', '0.8.43', dir, git('rev-parse', 'HEAD'), '0.8.42');   // the documented hand step
+    assert.deepEqual(pool.items[0].shipped, { mac: '0.8.43' });
+    assert.deepEqual(versions(pool, '0.8.45', 'mac'), ['N@0.8.43'], 'moved earlier, to the release that carried it');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
