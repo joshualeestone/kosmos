@@ -18,7 +18,9 @@ function lookupsWithoutAppSize(files) {
     const lines = src.split('\n');
     lines.forEach((l, i) => {
       if (/^\s*\/\//.test(l)) return;
-      if (/preferredFont\(forTextStyle:/.test(l) && (!/compatibleWith:/.test(l) || /compatibleWith:\s*(nil|\.current|UITraitCollection\.current)\b/.test(l))) bad.push(`${f}:${i + 1}`);   // review 6: traits that read the phone's own size count as none
+      // Review 7: only traits built from a size category the app chose pass; a view's or window's traitCollection, .current
+      // or nil all read the phone's own size on iOS 16, since nothing pushes the app's size into UIKit traits.
+      if (/preferredFont\(forTextStyle:/.test(l) && !/compatibleWith:\s*UITraitCollection\(preferredContentSizeCategory:\s*UIContentSizeCategory\(/.test(l)) bad.push(`${f}:${i + 1}`);
       // Review 1: the other ways UIKit reads the phone's size, none in use today.
       else if (/UIFontMetrics\(|preferredContentSizeCategory(?!:)|adjustsFontForContentSizeCategory/.test(l)) bad.push(`${f}:${i + 1}`);
     });
@@ -26,8 +28,8 @@ function lookupsWithoutAppSize(files) {
   return bad;
 }
 
-test('#9832: every direct UIKit font lookup passes traits (compatibleWith:), and none uses the size-reading APIs', () => {
-  // Checks the traits are passed, not that they are built from the environment's size; read each new lookup for that.
+test('#9832: every direct UIKit font lookup asks at a size category built from SwiftUI\'s size, and none uses the size-reading APIs', () => {
+  // Checks the traits are built from a UIContentSizeCategory(<a SwiftUI size>), not which size; read each new lookup for that.
   const files = swiftFiles.map((f) => [f, read(f)]);
   const all = files.reduce((n, [, s]) => n + (s.match(/preferredFont\(forTextStyle:/g) || []).length, 0);
   assert.ok(all >= 2, 'the lookups this guards are there (ChatChoices and ChatView)');
@@ -36,6 +38,7 @@ test('#9832: every direct UIKit font lookup passes traits (compatibleWith:), and
   assert.deepEqual(lookupsWithoutAppSize([['X.swift', 'let h = UIFont.preferredFont(forTextStyle: .body).lineHeight']]), ['X.swift:1']);
   assert.deepEqual(lookupsWithoutAppSize([['Y.swift', 'let f = UIFontMetrics(forTextStyle: .body).scaledFont(for: x)']]), ['Y.swift:1']);
   assert.deepEqual(lookupsWithoutAppSize([['Z.swift', 'let f = UIFont.preferredFont(forTextStyle: .body, compatibleWith: .current)']]), ['Z.swift:1']);
+  assert.deepEqual(lookupsWithoutAppSize([['V.swift', 'let f = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)']]), ['V.swift:1']);
 });
 
 test('#9832: the app\'s root applies the size, and the chat\'s hosted cells carry it in', () => {
@@ -49,7 +52,7 @@ test('#9832: the app\'s root applies the size, and the chat\'s hosted cells carr
     'a hosted cell does not inherit the app\'s size, so it must be carried in');
   // Review 4: a size change needs no redraw of its own: updateUIView stores the new environment before apply(), and
   // apply() reconfigures every row on screen on every update (`again`), so the drawn cells take the new size there.
-  const upd = list.slice(list.indexOf('func updateUIView('), list.indexOf('co.apply(ids', list.indexOf('func updateUIView(')) + 12);
+  const upd = list.slice(list.indexOf('func updateUIView('), list.indexOf('co.apply(ids', list.indexOf('func updateUIView(')) + 'co.apply(ids'.length);
   assert.ok(upd.indexOf('co.environment = context.environment') >= 0 && upd.indexOf('co.environment = context.environment') < upd.indexOf('co.apply(ids'),
     'the new environment is stored before apply, so the reconfigured rows get the new size');
   assert.match(list, /let again = shown\.filter[^\n]*\n\s*if !again\.isEmpty \{ s\.reconfigureItems\(again\) \}/,
