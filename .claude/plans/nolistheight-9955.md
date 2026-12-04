@@ -30,9 +30,8 @@ the logic tests pin the rule, and the app was compiled with the change.
    The keyboard value is recorded on will-show whether or not the chat is on screen, so a keyboard that rises while the
    chat exists but is not yet on screen counts. A chat created with the keyboard already up never hears will-show and
    reads 0 (checked as before: the false alarm, not a missed blank).
-5. The room looks again (roomBlankLook, 0.6 s) when the keyboard goes down off a squeezed, empty list. The room has no
-   look for a list that regains height with the keyboard still up; its ring still covers that, as it re-reads the
-   squeeze four times a second.
+5. The room looks again (roomBlankLook, 0.6 s, a room with no post drawn) when a squeeze ends, by the keyboard going
+   down or the list growing back (roomSqueezeEnded, from will-hide and the list's GeometryReader), as the chat does.
 
 The two chat readers of diagViewport belong to the uikit and the lazy list, and only one is mounted (ChatView: the
 conversation body picks one).

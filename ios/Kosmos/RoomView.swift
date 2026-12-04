@@ -176,7 +176,10 @@ struct RoomView: View {
             thread
                 .messagesVisibleArea()   // kosmos#7419 review 4: the lit message's hole stays in the posts' own area
                 .background(GeometryReader { g in Color.clear.onAppear { threadHeight = g.size.height }
-                    .onChange(of: g.size.height) { threadHeight = $0 } })
+                    .onChange(of: g.size.height) { now in
+                        let before = roomSqueezed; threadHeight = now
+                        if Board.squeezeEnded(before: before, after: roomSqueezed) { roomSqueezeEnded &+= 1 }   // kosmos#9955
+                    } })
             // The board has one line here and the newest write wins: a jump to a hidden post is the newest when it
             // happens (a post clears it), so it shows over the last post's line, as the board's would.
             if hiddenBySearch {
@@ -932,7 +935,10 @@ struct RoomView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
             guard at == roomListEpoch else { return }
             if !roomDrawn.isEmpty { roomRebuilds = 0; return }
-            if Board.squeezedByKeyboard(listHeight: Double(threadHeight), keyboardUp: roomKeyboardUp) { ChatView.trace("room: keyboard leaves the list no height, not rebuilt"); return }   // kosmos#9955
+            if roomSqueezed {   // kosmos#9955: the look after the squeeze checks it
+                if ChatView.diagRing.last?.contains("room: keyboard leaves the list no height") != true { ChatView.trace("room: keyboard leaves the list no height, not rebuilt") }
+                return
+            }
             guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }
             roomRebuilds += 1
             openCount.rebuilt()   // kosmos#9644
@@ -1087,7 +1093,7 @@ struct RoomView: View {
             #endif
             // kosmos#8053: the dots read the state and write none of it; Try again, on a tap, is the one write.
             .modifier(BlankListRing(isBlank: {
-                roomDrawn.isEmpty && !roomScrolling && !Board.squeezedByKeyboard(listHeight: Double(threadHeight), keyboardUp: roomKeyboardUp) && Board.listBlank(rows: items.count, drawn: roomDrawn.count, endShowing: endShown,
+                roomDrawn.isEmpty && !roomScrolling && !roomSqueezed && Board.listBlank(rows: items.count, drawn: roomDrawn.count, endShowing: endShown,
                                                                        sending: !(store.pending[project.id] ?? []).isEmpty, visible: visible, searching: searchMode)
             }, tryAgain: {
                 roomRebuilds = 0
@@ -1154,11 +1160,12 @@ struct RoomView: View {
                 if archiveShown != nil { loadArchiveOlder(proxy) } else { loadOlder(proxy) }   // review 2: the part on screen
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                // kosmos#9955: the blank look skipped a squeezed list, so it looks again once the keyboard has gone and the list laid out.
-                let wasSqueezed = Board.squeezedByKeyboard(listHeight: Double(threadHeight), keyboardUp: roomKeyboardUp)
-                roomKeyboardUp = false
-                if wasSqueezed, roomDrawn.isEmpty { roomBlankLook(proxy, after: 0.6) }
+                // kosmos#9955: the blank look skipped a squeezed list, so it looks again once the squeeze has ended and the list laid out.
+                let before = roomSqueezed; roomKeyboardUp = false
+                if Board.squeezeEnded(before: before, after: roomSqueezed) { roomSqueezeEnded &+= 1 }
             }
+            // kosmos#9955: a squeeze ended (the keyboard went down, or the list grew back): one look at a room with no post drawn.
+            .onChange(of: roomSqueezeEnded) { _ in if roomDrawn.isEmpty { roomBlankLook(proxy, after: 0.6) } }
             // kosmos#7654 (iOS 27, measured 10-31): a reader at the newest post stays there when the keyboard comes up,
             // as the DM's keepNewestInView: read before the keyboard shrinks the room (holdAtEnd, which iOS 26's ~20 ms end-marker
             // flash does not set), acted on once it is up. Not animated under the anchor, as the DM.
@@ -1822,6 +1829,8 @@ struct RoomView: View {
     // only while the box has focus. Everyone who matches, as on the board, in a list that scrolls once it would cover
     // more than about half of the thread, so at any text size the first rows stay on screen (review 1).
     @State private var threadHeight: CGFloat = 0
+    @State private var roomSqueezeEnded = 0   // kosmos#9955: bumped when a squeeze ends, by the keyboard or the list's height
+    private var roomSqueezed: Bool { Board.squeezedByKeyboard(listHeight: Double(threadHeight), keyboardUp: roomKeyboardUp) }
     @State private var roomKeyboardUp = false   // kosmos#9955: the ring and the keyboard hold's blank look skip a list it leaves no height; will-hide looks again
     // The rows' own height, measured, so the list is exactly as tall as its rows up to the cap (review 2: a maximum
     // under fixedSize is never offered more than the content, so it capped nothing).
