@@ -6380,7 +6380,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     static let relaunchAskAfter: TimeInterval = 600
     /// kosmos#9901: an open What's New holds the restart only while the person is at the Mac: Kosmos in front and some
     /// input on the Mac within this long. Otherwise the restart goes ahead and What's New is shown again in the new window.
-    static let relaunchWhatsNewAttended: TimeInterval = 300
+    static let relaunchWhatsNewAttended: TimeInterval = 300   // the page's 30 s rule only decides whether it says What's New
     static func relaunchStep(freshFound: Bool, waited: TimeInterval, freshFor: TimeInterval,
                              page: PageSays, toldGaveUp: Bool = false, askedBefore: Bool = false,
                              seenFresh: Bool = false, attended: Bool = true) -> RelaunchStep {
@@ -6442,7 +6442,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             case .some(.hold): why = "the page says hold (What's New pending or open, or the person just used the window)"
             case .some(.holdWhatsNew): why = step == .wait ? "What's New is open and the person is at the Mac"
                 : carried == true ? "What's New was kept for the new window; restarting"
-                : carried == false ? "the page did not hand What's New over in time; restarting without it"
+                : carried == false ? "the page did not hand What's New over; restarting without it"
                 : "What's New is open and nobody is at the Mac; restarting, and keeping it for the new window if the page hands it over"
             }
         }
@@ -9090,7 +9090,7 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
               "after the hand-over, the line says What's New went with the restart")
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false, macBusy: false,
                                           carried: false),
-              "#9901: app 0.8.44, board 0.8.45: the page did not hand What's New over in time; restarting without it; next: restart now",
+              "#9901: app 0.8.44, board 0.8.45: the page did not hand What's New over; restarting without it; next: restart now",
               "or that it did not")
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: nil, dialogOpen: false, macBusy: false,
                                           relaunchFailed: true),
