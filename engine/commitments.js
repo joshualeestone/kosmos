@@ -249,9 +249,8 @@ function parseRecord(agent) {
     };
   }
 
-  // kosmos#9450: a read retried after a refusal can have opened the file renamed in after the lstat above, so the
-  // size cap is checked again on what was read.
-  if (budget.used > 0 && Buffer.byteLength(raw, 'utf8') > MAX_RECORD_BYTES) {
+  // kosmos#9450: the cap again, on what was read (a writer can rename a new file in after the lstat above).
+  if (Buffer.byteLength(raw, 'utf8') > MAX_RECORD_BYTES) {
     return { ok: false, absent: false, because: 'its record is far larger than we can read' };
   }
 

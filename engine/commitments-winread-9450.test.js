@@ -198,3 +198,12 @@ test('win32: a retried read that lands on an oversized file (renamed in after th
   assert.equal(got.state, c.STATE.UNKNOWN);
   assert.match(got.because, /far larger than we can read/);
 });
+
+test('any platform: a read with no refusal that returns an oversized file (renamed in after the lstat) is refused by size', (t) => {
+  c.report('swapquiet', ITEMS);
+  c.setReadForTests({ platform: 'darwin', read: () => 'x'.repeat(c.MAX_RECORD_BYTES + 1) });
+  t.after(() => c.setReadForTests());
+  const got = c.read('swapquiet');
+  assert.equal(got.state, c.STATE.UNKNOWN);
+  assert.match(got.because, /far larger than we can read/);
+});
