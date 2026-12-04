@@ -2,7 +2,7 @@
 
 Finished looks like: after a sign-in whose second step was finished by a text, on an account whose second step was
 already texts, the iPhone's waiting screen says "Press Allow on your computer." with the code small beneath it ("If
-your computer shows a code, it is 482913."). Every other sign-in (texts set up during this sign-in, an authenticator,
+your computer shows a code, it is K7-3M."). Every other sign-in (texts set up during this sign-in, an authenticator,
 no second step) keeps today's match-the-code words. The several-computers list is unchanged. The Android half is #9807
 (merged); the board half #9812 (merged); the relay half is relay #905.
 
