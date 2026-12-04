@@ -1078,16 +1078,13 @@ struct ChatList: UIViewRepresentable {
         co.readTopTold = topRead
         co.landing = landing
         let wasWide = co.environment.paneWidth
-        let wasSize = co.environment.dynamicTypeSize
         co.environment = context.environment
         // kosmos#9002: once this list has shown in two panes, every width change redraws the drawn cells. A phone never shows two
         // panes, so its rotation keeps its drawn cells as it always did.
         if TwoPanes.shows(context.environment.horizontalSizeClass, context.environment.verticalSizeClass) {
             co.hasShownTwoPanes = true
         }
-        // kosmos#9832 review 3: a hosted cell is given the text size when it is configured, so a size change (Settings, or
-        // the phone's own slider while a chat is open) redraws the drawn cells too; otherwise they keep the old size.
-        if co.hasShownTwoPanes && abs(wasWide - co.environment.paneWidth) > 0.5 || wasSize != co.environment.dynamicTypeSize {
+        if co.hasShownTwoPanes, abs(wasWide - co.environment.paneWidth) > 0.5 {
             co.redrawAtNewWidth()
         }
         co.apply(ids, dropped: dropped)
