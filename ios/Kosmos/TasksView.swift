@@ -45,13 +45,13 @@ struct TasksTab: View {
             }
         } open: { opened }
         // On the tab, not its list: a fold moves the list (kosmos#9002), and would close a sheet on it.
-        .sheet(item: $newTaskFor) { start in
+        .sheet(item: $newTaskFor) { start in Group {
             NewTaskView(client: client, tasks: client.tasksList, picked: start.picked, draft: $newTaskDraft,
                         held: $newTaskHeld, heldFound: heldFound(in:)) { line in
                 notice = line
                 Task { await client.refreshTasks() }
             }
-        }
+        }.appTextSize() }
         // A Tasks read that shows the held task: it was made. Said as any create is (the sheet closes, the added line
         // shows), and the hold and its words go.
         .onChange(of: client.tasksList) { read in

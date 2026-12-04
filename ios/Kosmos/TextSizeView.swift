@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// kosmos#9832: the app's text size control on screen. The rules (the five positions, the #8200 cap, what is saved)
 /// are TextSize in TextSizeLogic.swift; this file only maps them to SwiftUI.
@@ -32,6 +33,26 @@ struct AppTextSize: ViewModifier {
             .dynamicTypeSize(.atPlace(TextSize.place(phone: phone.place, step: TextSize.step(stored: step))))
             .environment(\.phoneTypeSize, phone)
     }
+}
+
+/// The same size for a sheet or a full-screen cover. A presented screen does not get the root's size (measured on the
+/// simulator: the Retire sheet's sentence stayed the same height at 137.5%), so each presentation's content carries this.
+/// It reads the phone's own size from UIKit, not from its environment, so it gives the same answer whether or not a
+/// presentation inherited anything, and applying it twice changes nothing. ios.textsize-sheets-9832.test.js checks that
+/// every .sheet and .fullScreenCover in the app carries it.
+struct PresentedTextSize: ViewModifier {
+    @AppStorage(TextSize.storeKey) private var step = TextSize.defaultStep
+    @State private var phone = Self.phoneNow()
+    static func phoneNow() -> DynamicTypeSize { DynamicTypeSize(UIApplication.shared.preferredContentSizeCategory) ?? .large }
+    func body(content: Content) -> some View {
+        content
+            .dynamicTypeSize(.atPlace(TextSize.place(phone: phone.place, step: TextSize.step(stored: step))))
+            .environment(\.phoneTypeSize, phone)
+            .onReceive(NotificationCenter.default.publisher(for: UIContentSizeCategory.didChangeNotification)) { _ in phone = Self.phoneNow() }
+    }
+}
+extension View {
+    func appTextSize() -> some View { modifier(PresentedTextSize()) }
 }
 
 /// Settings, "Text size" (Mona's design on the card): the control row first, at a fixed height, so the row itself does
