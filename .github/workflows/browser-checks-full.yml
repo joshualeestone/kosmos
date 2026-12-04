@@ -130,11 +130,16 @@ jobs:
           echo "AGENT_WORKFORCE_TUNNEL_STATE=$st" >> "$GITHUB_ENV"
           stamp() {   # $1 = tunnel state dir or empty; prints the served kosmos-cloud-machine content
             local d; d="$(mktemp -d)"; local port=$((20000 + RANDOM % 20000))
-            if [ -n "$1" ]; then AGENT_WORKFORCE_TUNNEL_STATE="$1" AGENT_WORKFORCE_DATA="$d" PORT=$port node server.js > "$d.log" 2>&1 &
-            else AGENT_WORKFORCE_DATA="$d" PORT=$port node server.js > "$d.log" 2>&1 & fi
+            # Fully sandboxed, as tools/browser-checks.sh boot_board starts one: a board refuses to start half-sandboxed (#634).
+            local tun="${1:-$d/tun}"
+            AGENT_WORKFORCE_HOME="$d/home" AGENT_WORKFORCE_SKILLS_DIR="$d/skills" AGENT_WORKFORCE_DATA="$d/data" \
+              AGENT_WORKFORCE_WORKERS="$d/workers" AGENT_WORKFORCE_LAUNCH="$d/launch" AGENT_WORKFORCE_PROJECTS="$d/projects" \
+              AGENT_WORKFORCE_TMUX_BIN=/bin/false AGENT_WORKFORCE_DRY_RUN=1 AGENT_WORKFORCE_RELEASE_BASE="http://127.0.0.1:9/dist" \
+              AGENT_WORKFORCE_CONFIG_ROOT="$d/config" AGENT_WORKFORCE_CLAUDE_CONFIG="$d/config/.claude.json" \
+              AGENT_WORKFORCE_TUNNEL_STATE="$tun" PORT=$port node server.js > "$d.log" 2>&1 &
             local pid=$!; local i; for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/" -o "$d.html" 2>/dev/null && break; sleep 0.5; done
             kill "$pid" 2>/dev/null || true
-            grep -o 'name="kosmos-cloud-machine" content="[^"]*"' "$d.html" || echo 'NO PAGE'
+            grep -o 'name="kosmos-cloud-machine" content="[^"]*"' "$d.html" 2>/dev/null || { echo 'NO PAGE'; tail -5 "$d.log" >&2; }
           }
           on="$(stamp "$st")"; off="$(stamp '')"
           echo "with the latch: $on"; echo "control, no latch: $off"
