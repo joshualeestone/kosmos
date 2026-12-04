@@ -14,7 +14,8 @@
  * page. A person may force-quit a blank chat more than a fine one, so blankOpens / opens can err either way. Compare builds
  * with enough showings, do not quote it.
  *
- * #8221 slice 6: a chat drawn by the iPhone's new UIKit list (every agent's chat since #9857, build 84; before that, Settings, New chat list) is counted apart, under its build's
+ * #8221 slice 6: a chat drawn by the iPhone's new UIKit list (every agent's chat since #9857, build 84; before that,
+ * Settings, New chat list) is counted apart, under its build's
  * `uikit` block with the same four numbers, so the two lists can be compared on one build. A build's own four numbers are
  * the lazy list's, as every record before the switch was. The phone names the list by the path it posts to
  * (POST /api/phone/chat-open-uikit), never by a field: a board older than this one answers that path 404, so a showing is
