@@ -2514,6 +2514,25 @@ const SCREENS = [
     await page.waitForSelector('#plus-org-reviewers', { state: 'visible', timeout: 10000 });
     await page.evaluate(() => document.getElementById('plus-org').scrollIntoView({ block: 'start' }));
   } },
+  /* kosmos#7892: this Mac's admin key in the joined company view: offered (this app ships kosmos-se and none is kept),
+     and made (the code to read aloud and the entry to send). The key and code are samples, not a real key's. */
+  { name: 'plus-org-adminkey-offer', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
+    await orgConnected(page, true);
+    await page.route('**/api/org/adminkey', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ offer: true, key: null }) }));
+    await at(page, '?tab=settings&sec=plus');
+    await page.waitForSelector('#plus-org-adminkey-make', { state: 'visible', timeout: 10000 });
+    await page.evaluate(() => document.getElementById('plus-org').scrollIntoView({ block: 'start' }));
+  } },
+  { name: 'plus-org-adminkey-made', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
+    await orgConnected(page, true);
+    const entry = { adminId: 'owner@example.com', personId: 'owner@example.com', keyType: 'se-p256',
+      key: 'BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU', credentialId: '', fingerprint: '' };
+    await page.route('**/api/org/adminkey', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ offer: false,
+      key: { org: 'org_sample', adminId: 'owner@example.com', code: '3f9a21c0 7d4e88b1 c25a0f6e 91b3d7a4', createdAt: Date.now(), entry } }) }));
+    await at(page, '?tab=settings&sec=plus');
+    await page.waitForSelector('#plus-org-adminkey-made', { state: 'visible', timeout: 10000 });
+    await page.evaluate(() => document.getElementById('plus-org-adminkey').scrollIntoView({ block: 'start' }));
+  } },
   /* kosmos#6817 (Mona Lisa): the board's notice that someone in the company was made a reviewer, in the floating stack
      on the agents tab, with See who and its x. Two unseen grants (one notice); the name is a sample. The page reads the
      grants once a minute, so the shot asks for that read itself rather than wait for it. */
