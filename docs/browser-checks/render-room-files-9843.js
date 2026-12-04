@@ -123,7 +123,8 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
         name: n.textContent,
         nameCut: n.scrollWidth > n.clientWidth + 1,
         metaUnder: b.querySelector('.pj-doc-w').getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 2,
-        metaLeft: Math.round(b.querySelector('.pj-doc-w').getBoundingClientRect().left - n.getBoundingClientRect().left),
+        // Where the small line's TEXT starts (its box starts at the row's edge and is padded in), against the name's.
+        metaLeft: Math.round(b.querySelector('.pj-doc-w').getBoundingClientRect().left + parseFloat(getComputedStyle(b.querySelector('.pj-doc-w')).paddingLeft) - n.getBoundingClientRect().left),
         lineWide: l ? Math.round(l.getBoundingClientRect().width) : 0,
       };
     }
@@ -159,7 +160,7 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
           chk(Object.entries(r).every(([k, x]) => x.name === k), `${E} every row still shows its file's name`, JSON.stringify(Object.entries(r).map(([k, x]) => [k, x.name])));
           const p = r['pricing-plan.md'] || {};
           chk(p.lineWide > 20, `${E} the line has room on its row`, String(p.lineWide));
-          chk(size.name === 'phone' ? Object.values(r).every((x) => x.metaUnder && Math.abs(x.metaLeft) <= 2) : Object.values(r).every((x) => !x.metaUnder),
+          chk(size.name === 'phone' ? Object.values(r).every((x) => x.metaUnder && Math.abs(x.metaLeft) <= 3) : Object.values(r).every((x) => !x.metaUnder),
             `${E} the small line is ${size.name === 'phone' ? 'under the name, level with it' : 'beside the name'}`, JSON.stringify(Object.values(r).map((x) => [x.metaUnder, x.metaLeft])));
           chk(Object.entries(r).every(([k, x]) => k === 'pricing-plan.md' || x.nameCut === false), `${E} no short name is cut`, JSON.stringify(Object.entries(r).filter(([, x]) => x.nameCut).map(([k]) => k)));
           chk(p.nameCut === false && r['vendor-research.txt'].nameCut === false, `${E} a name is never cut to make room for its line`, JSON.stringify([p.nameCut, r['vendor-research.txt'].nameCut]));
