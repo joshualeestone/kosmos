@@ -26,7 +26,9 @@ Item 2 uses the resolved sha for the reads `stamp` and `shown --from-history` ma
 the pool at the build): pinned by a git on PATH that records its arguments (review 2). The --from-history ref is
 resolved once, before anything is read or marked (review 4), and a hex-named branch or tag is refused, since rev-parse
 prefers a name to a prefix. Not resolved: the build sync's reads at the manifest's commit. An ambiguous short sha
-there gives a refusal that blames fetching, never a wrong filing, and prod's manifests carry 40 characters today. No test builds a commit and a tree sharing a
+there gives a refusal that blames fetching; a branch or tag NAMED like the manifest's commit would be read instead of
+it (review 8), the hole closed for `stamp` and --from-history. Deferred to a follow-up card: prod's manifests carry 40
+characters today and the repo has no hex-named refs (checked in review 5). No test builds a commit and a tree sharing a
 7-character prefix (the reason it matters); the recorded arguments show the short form never reaches a <sha>:<path>.
 Item 1 never files a shown note before it was written: the newer of shownIn and since (review 2), and a later stamp of
 such a note writes the same value, so it does not move (review 3).

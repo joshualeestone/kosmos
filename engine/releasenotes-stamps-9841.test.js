@@ -128,6 +128,26 @@ test('kosmos#9841 review 6: stamping a note shown at or before the floor keeps i
     const st = tool.stampShipped(pool, 'mac', '0.8.44', dir, git('rev-parse', 'HEAD'), '0.8.43');
     assert.deepEqual(pool.items.map((it) => it.shipped), [{ mac: 'before-stamps' }, { mac: '0.8.43' }]);
     assert.deepEqual(st.earlierTitles, ['New'], 'review 7: the note it stamped is named');
+    assert.equal(st.legacy, 1, 'review 8: Old is counted with the notes marked before the stamps');
     assert.deepEqual(versions(pool, '0.8.45', 'mac'), before, 'the stamp does not move either note');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9841 review 8: shown at or before the floor with since AT the floor is marked before-stamps (since is not newer)', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
+  const tool = require('../tools/whats-new-pool');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnstamps-8-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    const mk = () => ({ lastProd: '0.8.43', stampsFloor: { mac: '0.8.42' }, items: [item({ title: 'Eq', since: '0.8.42', status: 'shown', shownIn: '0.8.42' })] });
+    fs.mkdirSync(path.join(dir, 'release'));
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify(mk()));
+    git('add', '.'); git('commit', '-q', '-m', 'cut 0.8.44');
+    const pool = mk();
+    const st = tool.stampShipped(pool, 'mac', '0.8.44', dir, git('rev-parse', 'HEAD'), '0.8.43');
+    assert.deepEqual(pool.items[0].shipped, { mac: 'before-stamps' });
+    assert.equal(st.legacy, 1);
+    assert.deepEqual(versions(pool, '0.8.45', 'mac'), ['Eq@0.8.42']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
