@@ -1819,11 +1819,12 @@ function readPlistJob(name, worldId) {
 /* kosmos#9916: the model a Claude agent whose job names none last ran, as a full id the catalogue offers, or null
    (the job is then left as it was). Asked for by the agent's launch key (status.js kosmos#8605; with no registry entry
    for it, status.js finds the transcript by worker folder), and a reading borrowed from an earlier session is not
-   used (status.js splitModelReading keeps those out of anything that acts). Guarded by the #9916 tests in
-   create.test.js. */
+   used (status.js splitModelReading, called here, keeps those out of anything that acts). Once written, a carried model
+   is the job's model like one a person chose: later moves keep it and an account default no longer applies. Guarded by
+   the #9916 tests in create.test.js. */
 function defaultRunningModelReader(name) {
   const r = status.readModel(name, launchidentity.launchKey(name, launchidentity.currentWorldId()));
-  return r && !r.earlierSession ? r.model : null;
+  return status.splitModelReading(r).model;
 }
 let runningModelReader = defaultRunningModelReader;
 function carriedModel(name) {

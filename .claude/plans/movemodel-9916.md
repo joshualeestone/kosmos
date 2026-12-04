@@ -97,3 +97,14 @@ The CLI create naming no model (kosmos agent create): a separate question, noted
   transcripts carry a suffix, and no account's settings.json names a model, so no account defaults to one. Premise
   kept: if an account ever defaults to a suffixed model, a carry pins the base id.
 - CONVENTION, Proof count: corrected. NITs (unused ageMs, missing reader reset): fixed.
+
+## Review round 8 (Sonnet, whole branch, no plan file), decisions
+- WARNING, destination account may not serve the carried model: decided in round 7 on measurement (all six accounts
+  run the full range today). Kept as the named weakest premise.
+- WARNING, the pin is permanent and looks like a person's choice: by design; the reader's comment now says so.
+- WARNING, a synchronous transcript read per move in the bulk loop: decided in round 4/5 (bounded tail plus a
+  first-reply scan, only for jobs naming no model, which are three on this fleet). Not measured on Windows: no
+  Windows machine here.
+- NIT, re-implemented earlierSession rule: now calls status.splitModelReading. Red (arm 2) when replaced by r.model.
+- NIT, arm 3 folder encoding: a PRECONDITION now asserts the reader finds the folder transcript.
+- NIT, the switch test comment: kept; the test uses the seam.
