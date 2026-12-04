@@ -15405,7 +15405,12 @@ const server = http.createServer(async (req, res) => {
           // Slice 2: only from a stuck state, read again here, never from what the page last saw.
           const why = stuck(org);
           if (!asideable(why)) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
-          try { ak.setAside(); sendJson(res, 200, { ok: true, because: ak.SAY.aside }); }
+          try {
+            // Review 7: gone between the read and the move, so nothing was set aside: said as the refusal above, and the
+            // page reads again.
+            if (ak.setAside().moved === 0) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
+            sendJson(res, 200, { ok: true, because: ak.SAY.aside });
+          }
           catch (err) {
             const busy = String(err && err.message) === ak.SAY.busy;
             sendJson(res, busy ? 409 : 500, { ok: false, because: busy ? ak.SAY.busy : ak.SAY.asideFailed });
