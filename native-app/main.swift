@@ -6355,7 +6355,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return String(data: back, encoding: .utf8)
     }
     /// kosmos#9901: the script the new process puts in front of the page, from what an earlier process kept: only when
-    /// another process wrote it (a failed restart leaves this one running), and only within two hours.
+    /// another process wrote it (a failed restart leaves this one running), and only when read within two hours of being
+    /// written. The page then shows it only for that same version.
     static func carriedWhatsNewScript(record: Any?, now: TimeInterval, myPid: Int) -> String? {
         guard let rec = record as? [String: Any], let json = rec["json"] as? String, let at = rec["at"] as? Double,
               let pid = rec["pid"] as? Int, pid != myPid, now - at >= 0, now - at < 2 * 60 * 60,
@@ -6563,9 +6564,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { once() }
                     web.evaluateJavaScript(Self.carryWhatsNewQuestion) { result, _ in
                         DispatchQueue.main.async {
-                            if !went, let json = Self.carriedWhatsNewJSON(fromPage: result) {
+                            guard !went else { return }
+                            if let json = Self.carriedWhatsNewJSON(fromPage: result) {
                                 UserDefaults.standard.set(["json": json, "at": Date().timeIntervalSince1970, "pid": Int(getpid())],
                                                           forKey: Self.carryWhatsNewKey)
+                            } else if (result as? Bool) == false {
+                                /* The page says What's New is no longer all that holds it (the person came back, or typed): back
+                                   to waiting rather than restart over them. Only a page that does not answer is restarted anyway. */
+                                went = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
+                                    self?.stepRelaunch(mine: mine, theirs: theirs, since: since, freshSince: freshAt,
+                                                       toldGaveUp: toldGaveUp, askedBefore: askedBefore)
+                                }
+                                return
                             }
                             once()
                         }
