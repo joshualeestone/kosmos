@@ -8,9 +8,10 @@
 - Why Claude took no turn is not answered here (the four Claude processes started in one second on 11-24).
 
 ## What this changes
-- `deliver` keeps a sha256 of each pasted line at least TYPED_MIN (200) characters long, for its pane: five per pane,
+- `deliver` keeps a sha256 of each pasted line at least TYPED_MIN (400, spaces not counted) characters long, for its pane: five per pane,
   200 panes, 14 days, in `typed-lines.json` under the data root (owner-only, through securewrite). Hashes only.
-- `recoverStuckInput`: a box over STUCK_ROWS_MAX that reads exactly as one of those lines goes the existing draft
+- `recoverStuckInput`: a box over STUCK_SCROLL_ROWS (7: a pasted line scrolls at 7, so a 7-row box may be the end of
+  a longer text) that reads exactly as one of those lines goes the existing draft
   path (save as a draft in the conversation, then clear a row at a time). It is never pressed: the line is stale.
 
 ## Decisions
@@ -25,9 +26,20 @@
   board restart. Both noted on the card.
 
 ## Weakest premise
-That the box text squashes to exactly what was pasted. It does for a line pasted whole (composerIsAll relies on the
+That a pasted line scrolls at 7 rows on every Claude Code version (measured on 2.1.302 and 2.1.304 at four pane
+heights). A version that scrolled later would make a longer box ambiguous in the same way. Second: that the box text
+squashes to exactly what was pasted. It does for a line pasted whole (composerIsAll relies on the
 same thing); if Claude Code ever drew a long paste differently (a fold), the box is left as before.
 
+## Review ledger
+| round | model | finding | outcome |
+|---|---|---|---|
+| 1 | Sonnet | WARNING: a 7-row box may be scrolled, its end all of one of ours, a person's words above | FIXED: rows > STUCK_SCROLL_ROWS; test with an 8-row control |
+| 1 | Sonnet | WARNING: TYPED_MIN 200 keeps hashes that can never be used | FIXED: 400 |
+| 1 | Sonnet | NIT: expired hashes stay on disk until evicted | FIXED: dropped on load, so the next save leaves them off |
+| 1 | Sonnet | NIT: wrap the record call in its own try | REJECTED: saveTyped already swallows the only throw; a second guard is unreachable. Test: a record that cannot be written leaves the delivery placed |
+| 1 | Sonnet | NIT: the comment overclaims for hidden text | FIXED with the first |
+
 ## Tests
-engine/chat.stuckinput-6717.test.js: 36 (4 new). Mutants: no check in the sweep, nothing recorded, every long box ours,
-short lines recorded, no expiry: each turns it red. Every chat test and every test that reads chat.js: 1529 pass.
+engine/chat.stuckinput-6717.test.js: 40 (8 new). Mutants: no check in the sweep, nothing recorded, every long box ours,
+short lines recorded, no expiry, a 7-row box trusted, no prune on load, a save failure thrown: each turns it red. Every chat test and every test that reads chat.js: 1529 pass.

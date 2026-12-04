@@ -708,3 +708,73 @@ test('kosmos#9947: the kept record holds hashes, never words, nothing for a shor
   const r = await chat.recoverStuckInput(card, SINCE);
   assert.equal(r.outcome, 'left', 'a record past its days still cleared the box');
 }));
+
+/* Round 1: a pasted line scrolls at 7 rows, so a box drawing exactly 7 may be a longer text showing only its end. If that
+   end is all of one of ours, the words above it are a person's and out of sight: left, never cleared. */
+test('kosmos#9947: a box of exactly seven rows that reads as a line of ours is left (it may be the end of a longer text)', () => withAgent(async (roster, card) => {
+  let SEVEN = 'Kosmos here: a reminder about the release plan.';
+  for (let i = 0; wrap(SEVEN + ' implementation-checkpoint-' + i + '.').length <= 7; i++) SEVEN += ' implementation-checkpoint-' + i + '.';
+  assert.equal(wrap(SEVEN).length, 7, 'PRECONDITION: seven rows');
+  assert.ok(squashed(SEVEN).length >= 400, 'PRECONDITION: long enough to be kept');
+  const p = pane('');
+  chat.deliver('al', SEVEN, roster);
+  chat.restartUnsentForTests();
+  p.calls.length = 0;
+  p.state.text = SEVEN;   // on screen the same as a person's longer text scrolled to show only this end
+  saveInto(p);
+  const r = await chat.recoverStuckInput(card, SINCE);
+  assert.equal(r.outcome, 'left', JSON.stringify(r));
+  assert.equal(p.clears() + p.enters(), 0);
+  assert.equal(saved.length, 0);
+  // CONTROL: one sentence more, eight rows, and the same line of ours is saved and cleared.
+  chat.resetForTests();
+  chat.setRosterSource(() => roster);
+  const EIGHT = SEVEN + ' And one more sentence to make it reach an eighth row of the box.';
+  assert.equal(wrap(EIGHT).length, 8, 'PRECONDITION: eight rows');
+  const q = pane('');
+  chat.deliver('al', EIGHT, roster);
+  chat.restartUnsentForTests();
+  q.state.text = EIGHT;
+  saveInto(q);
+  assert.equal((await chat.recoverStuckInput(card, SINCE)).outcome, 'drafted');
+}));
+
+test('kosmos#9947: a line of ours kept in memory past its days, with no restart, is left', () => withAgent(async (roster, card) => {
+  const p = typedBack(roster, 0);
+  chat.deliver('al', NOTICE.replace('Kosmos here', 'Kosmos again'), roster);   // loads the record into memory before the clock moves
+  const realNow = Date.now;
+  const later = realNow() + 15 * 24 * 60 * 60 * 1000;
+  Date.now = () => later;
+  try {
+    p.state.text = NOTICE;
+    saveInto(p);
+    const r = await chat.recoverStuckInput(card, SINCE);
+    assert.equal(r.outcome, 'left');
+  } finally { Date.now = realNow; }
+}));
+
+test('kosmos#9947: a hash past its days is dropped from the record the next time it is saved', () => withAgent(async (roster) => {
+  typedBack(roster, 0);
+  const kept = JSON.parse(fs.readFileSync(TYPED_FILE(), 'utf8'));
+  for (const list of Object.values(kept)) for (const e of list) e.at = Date.now() - 15 * 24 * 60 * 60 * 1000;
+  fs.writeFileSync(TYPED_FILE(), JSON.stringify(kept));
+  chat.restartUnsentForTests();
+  const OTHER = NOTICE.replace('Kosmos here', 'Kosmos again');
+  pane('');
+  chat.deliver('al', OTHER, roster);
+  const now = Object.values(JSON.parse(fs.readFileSync(TYPED_FILE(), 'utf8'))).flat();
+  assert.equal(now.length, 1, 'only the new line: the old hash is gone from disk');
+}));
+
+test('kosmos#9947: a record that cannot be written never fails the delivery', () => withAgent(async (roster) => {
+  const dir = path.dirname(TYPED_FILE());
+  fs.mkdirSync(dir, { recursive: true });
+  fs.rmSync(TYPED_FILE(), { force: true });
+  fs.mkdirSync(TYPED_FILE());   // a folder where the file goes: every write fails
+  try {
+    const p = pane('');
+    const v = chat.deliver('al', NOTICE, roster);
+    assert.equal(v.state, chat.DELIVERY.PLACED, v.because);
+    assert.deepEqual(p.state.sent, [NOTICE]);
+  } finally { fs.rmSync(TYPED_FILE(), { recursive: true, force: true }); }
+}));
