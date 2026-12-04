@@ -76,3 +76,8 @@ spaces, on the loud side.
 - Round 7: a short comma-ended opener ('Hi all, ', 'Team, ') before a run now counts as a clause start (pinned); etc.
   and vs. end sentences again (pinned); the timing floor is 5 ms so the ratio measures growth, not send's noise (the
   per-word mutant still fails); the Tests paragraph lists what is pinned and names the unpinned quiet-side shapes.
+- Round 7, found while checking the mutant: since round 4's best-of-three, the timing test sent the same text more than
+  once, and the room answers a repeated post as a duplicate without reading its @-names. So every sample after the
+  first timed nothing, and the per-word mutant passed (2 ms through send, 200 ms when read directly). Each sample now has
+  its own text and must return the note; the mutant fails again (39.8x). My round 4 note that this test guarded the
+  quadratic path was true only of the round 3 version.

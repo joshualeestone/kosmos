@@ -127,7 +127,17 @@ test('kosmos#9872: the @-names of a post are read in time linear in the post (pa
   // Every word followed by a comma reaches the run reading, the case a quadratic loop pays for. The time at the post's
   // length cap is checked against the time at a tenth of it, floored at 5 ms. Measured 12-04: this code about 9 ms at the
   // cap, under 2x; the same code reading the runs once per word about 200 ms, about 40x.
-  const once = (n, sep, end) => { const text = ('@Ab' + sep).repeat(n) + end; const t0 = process.hrtime.bigint(); send({ text }); return Number(process.hrtime.bigint() - t0) / 1e6; };
+  // Each sample is a different text and must come back with the note: the room answers a repeated post as a duplicate
+  // without reading its @-names, so repeating one text timed a path that never reached them (measured 12-04: the slow
+  // version took 2 ms through send that way, and 200 ms when it was actually read).
+  let sample = 0;
+  const once = (n, sep, end) => {
+    sample += 1;
+    const text = ('@Ab' + sep).repeat(n) + end + ' ' + sample; const t0 = process.hrtime.bigint(); const sent = send({ text });
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    assert.match(sent.ambiguousNote || '', /@Zed/, 'the @-names were read');
+    return ms;
+  };
   const time = (n, sep, end = 'x @Zed, hi') => Math.min(once(n, sep, end), once(n, sep, end), once(n, sep, end));   // the best of three, so a pause on a busy machine is not read as growth
   for (const sep of [', ', ',  ', '  ', ' and ']) {
     const n = Math.floor(9000 / (3 + sep.length));
