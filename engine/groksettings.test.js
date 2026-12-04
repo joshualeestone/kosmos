@@ -226,6 +226,17 @@ test('kosmos#9880: a turn that ends on an API error is an automatic provider blo
   assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure' }).text, 'Its last turn failed, so it is not answering', 'no reason: no dangling colon');
   assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: { code: 400 } }).text, 'Its last turn failed, so it is not answering', 'a reason that is not text is not printed');
   assert.equal(Array.from(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'x'.repeat(5000) }).text).length, 'Its last turn failed, so it is not answering: '.length + 300, 'a long reason is cut');
+  /* The shape grok 1.0.77 really sends (measured 2026-12-04, a headless turn with a made-up API key): `error` is a
+     short code, `errorDetails` the sentence, and there is no `reason`. The sentence is what the card says. */
+  const measured = { hookEventName: 'stop_failure', hook_event_name: 'StopFailure', error: 'invalid_request',
+    errorDetails: 'API error (status 400 Bad Request): invalid-argument: Incorrect API key provided. You can obtain an API key from https://console.x.ai.',
+    lastAssistantMessage: 'Turn failed: API error (status 400 Bad Request): invalid-argument: Incorrect API key provided.' };
+  assert.equal(bridge.reportFor(measured).text,
+    'Its last turn failed, so it is not answering: API error (status 400 Bad Request): invalid-argument: Incorrect API key provided. You can obtain an API key from https://console.x.ai.');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: 'invalid_request' }).text,
+    'Its last turn failed, so it is not answering: invalid_request', 'only the short code: the code is printed');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', errorDetails: '   ', error: 'rate_limited', reason: 'ignored' }).text,
+    'Its last turn failed, so it is not answering: rate_limited', 'blank details fall through to the code, before the doc field');
   // The body the board gets: the block's `on` and owner, and auto:true (a deliberate blocked is never this).
   const body = bridge.buildBody(r.state, r.text, { TMUX_PANE: '%9' }, r.on, r.owner);
   assert.equal(body.on, 'provider api (api_error)');

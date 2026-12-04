@@ -28,18 +28,36 @@ failure keeps it, and the next turn that completes (grok's `Stop`, an automatic 
    completes. On Claude that same rule once left an agent blocked for six days (#6209) before the clearing rule
    existed; the clearing rule is what makes it safe here, and the test holds it on the board's own record.
    *What would change my mind:* reports of Grok agents flapping to blocked on errors that mean nothing.
-2. **The kind is `api_error`, and grok's reason goes in the words only.** `api_error` is on the list of kinds the next
+2. **The kind is `api_error`, and grok's own words go in the words only.** `api_error` is on the list of kinds the next
    completed turn clears. Putting grok's own reason in the `on` field would make a block that nothing clears whenever
    grok names a reason the list does not have.
 3. **No "Start a new conversation" for Grok here.** Telling a refused conversation from a bad minute needs grok's real
    error text, which nobody has captured. The card keeps that part.
 
+## Measured (2026-12-04, grok 1.0.77, after review 1)
+
+One headless turn (`grok -p`) in a scratch `GROK_HOME` holding only a spy hook file, with a made-up API key, so the
+provider refuses the turn. No signed-in account was used or touched. The spy recorded, in order: `SessionStart`,
+`UserPromptSubmit`, `Notification` (type `agent_error`), **`StopFailure`**, `SessionEnd`, `Stop` (reason `shutdown`).
+
+- **`StopFailure` fires on a refused turn.** So the mapping does something.
+- **It carries no `reason`.** Its fields are `error` (a short code, here `invalid_request`), `errorDetails` (the
+  sentence, here `API error (status 400 Bad Request): invalid-argument: Incorrect API key provided. ...`) and
+  `lastAssistantMessage`. The hooks doc names `reason`; my first version read only that and would have shown the
+  card with no reason at all. The bridge now reads `errorDetails`, then `error`, then `reason`; a test pins the
+  measured shape, and goes red against the first version.
+
 ## Not measured
 
-- **The event itself.** `StopFailure` and its `reason` field are from grok's hooks documentation. No Grok account is
-  signed in on the computer this was built on, so no failed turn was induced. If grok sends no `StopFailure` on a
-  refused turn, this change does nothing and the card is no worse than before.
-- **What `reason` holds** on a real refusal (a word like `api_error`, or the provider's sentence).
+- **An interactive pane**, which is how Kosmos runs a Grok agent. In the headless run a `Stop` (reason `shutdown`)
+  came after `SessionEnd` as the process exited. If a live pane also sends a `Stop` after a failed turn, that idle
+  would clear the block at once and the card would flash Blocked and read Idle again. This is the thing to watch.
+- **A signed-in account that is refused** (a model the account cannot use, a conversation the provider refuses).
+  Kosmos's record lists a Grok subscription sign-in on the computer this was built on; I did not use it. (An earlier
+  version of this file said no Grok account is signed in here. That was wrong: I had not looked.)
+- I tried the interactive case once with the same made-up key in a scratch tmux session: grok 1.0.77 ignored the key
+  and showed its browser sign-in screen instead of a prompt. I closed it at once; nothing was approved and no
+  credential was written. So the interactive case needs a real signed-in pane, which I do not start.
 
 ## Residuals, stated
 
@@ -74,4 +92,5 @@ residuals above.
 - `engine/selfreport.autoclear-2456.test.js`: on the board's own record, the failed turn blocks, the next message's
   start does not clear it, a second failure keeps it, a completed turn clears it.
 - `grok-report-bridge.test.js`: the hook run as a process posts the block.
-- Mutations run, each red: the event back to idle; an unknown kind in `on`; the hook not passing `on` and owner.
+- Mutations run, each red: the event back to idle; an unknown kind in `on`; the hook not passing `on` and owner;
+  the reason read only from `reason` (the first version).
