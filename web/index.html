@@ -72928,7 +72928,7 @@ function playBubblePop() {
   try { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); } catch { /* ignore */ }
   const now = ctx.currentTime;
   const dur = 0.13;
-  const peak = 0.08;                          // low in-app level (page auditioned at 0.5); Mona pairs
+  const peak = 0.12;                          // in-app level, raised from 0.08 (Josh 12-03, kosmos#9855); page auditioned at 0.5; Mona pairs
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = 'sine';

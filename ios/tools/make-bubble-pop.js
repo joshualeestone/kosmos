@@ -5,8 +5,8 @@
  * gliding 400 to 900 Hz over 0.9 of a 0.13 s life (holding the top the last tenth), a 4 ms linear attack from 0.0001 to
  * the peak, then an exponential fall to 0.0001 at 0.13 s, stopped at 0.15 s.
  *
- * Peak: 0.5, the level the page auditioned the voice at. The board plays it at 0.08 inside the page; as a notification
- * the phone's own volume governs it, and 0.08 would be close to silent.
+ * Peak: 0.5, the level the page auditioned the voice at. The board plays it at 0.12 inside the page; as a notification
+ * the phone's own volume governs it, and the in-page level would be close to silent.
  *
  *   node ios/tools/make-bubble-pop.js <out.wav>
  *   afconvert -f caff -d LEI16 <out.wav> ios/Kosmos/bubble-pop.caf
