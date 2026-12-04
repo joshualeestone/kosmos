@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomfiles-9843
-diff_hash: 2ea62925618c2d30a6f4e6fe3a28c45713a19ad06045adbf7e96ff32d16d3435
+diff_hash: ee81426bdc165b3e5f90be7d31701a60c9e130bbcf6f35996d874d661e981a9e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T04:01:00Z
+timestamp: 2026-12-04T11:15:17Z
 iterations: 8
 converged: true
 ---
@@ -39,6 +39,8 @@ is listed in the pull request.
 
 One red the helper could not see, found by a sweep of the tests that name the touched code: the guard counting the
 reads narrowed for a token-only agent (six, now seven with the overview's files).
+
+**After a second rebase, onto main with 0.8.45 and #9837 (2026-12-04):** #9837 merged and changed the same overview call and the screenshot tool. Joined by hand: the route hands the overview `{ connections, files, roomLeaves }`; this card's two blocks sit on main's version of mobile-shots.js. One test followed: #9837's pin on that call now pins its connections option (it goes red when the option is dropped; run). Rerun through queued-heavy on 4905660377 (the head adds only this note): eight page checks green (this card's six, render-room-reach-9837 and render-addmem-flash-2429); the parity test with the iPhone suites, 24 pass; the validation helper, 579 test files, 4,925 passed, 0 failed. No review round read the joined lines, and the design shots were not retaken (the page's content is unchanged by the join).
 
 ### Per-Iteration Breakdown
 
