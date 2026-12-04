@@ -461,7 +461,8 @@ test('kosmos#9841 item 2: a prod manifest naming a short commit gives a stamp co
    as <sha>:<path> even when <sha>^{commit} is not). Every git the tool starts is recorded with its arguments, then run:
    in this process (the tool reads execFileSync off child_process at each call), not by a '#!/bin/sh' git on PATH, which
    Windows can neither find (/bin/sh) nor start (kosmos#9689). A tool that kept its own copy would record nothing, and
-   the counts below would then fail. */
+   the counts below would then fail. Review 1: unlike a git on PATH this sees only execFileSync, the one way the tool
+   starts a process today; a git started through spawnSync or execSync would go unrecorded here. */
 test('kosmos#9841 review 2: a short --ref is read resolved, by `stamp` and by `shown --from-history`; a tree sha is refused', () => {
   const h = history(); const pf = poolFile(); const pf2 = poolFile();
   const cp = require('node:child_process'); const realExec = cp.execFileSync; const calls = [];
