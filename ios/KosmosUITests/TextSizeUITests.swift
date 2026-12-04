@@ -7,6 +7,16 @@ import XCTest
 final class TextSizeUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
+    // Review 12: every test leaves the default behind, passing or not, so a class run after this one on the same simulator
+    // (ui-sample.sh runs them all in one go) never launches at a size it did not choose.
+    override func tearDown() {
+        let app = launch(scroll: "text-size")
+        let reset = element(app, "settings-text-size-reset")
+        if reset.waitForExistence(timeout: 10) { reset.tap(); _ = reset.waitForNonExistence(timeout: 3) }
+        app.terminate()
+        super.tearDown()
+    }
+
     private func launch(scroll: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": scroll]
