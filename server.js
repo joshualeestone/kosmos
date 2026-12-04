@@ -8364,7 +8364,8 @@ function rosterNameFor(name, roster) {
    profile without one falls back to register.shownName, which may read the agent's job (a schtasks call on Windows
    when its task is not cached). survey's other rows are leftovers with no profile: a folder of that name under the
    workers root keeps the old line too (one stat, wider than survey's rule, which also asks the create log); a folder
-   typed by its shown name, or a job alone, is not checked, and a running one is on the roster, which is read first. */
+   typed by its shown name or in capitals, or a job alone, is not checked, and a running one is on the roster, which
+   is read first. Those leftovers are the known exception to never calling a real agent no agent. */
 function registeredAnyNamed(name) {
   if (typeof name !== 'string' || !name.trim()) return true;
   const typed = name.trim();
