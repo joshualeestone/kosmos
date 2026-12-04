@@ -107,6 +107,9 @@ test('pvPdfPager: three pages get arrows and "Page 1 of 3"; the arrows and pvFli
   assert.equal(note.textContent, 'Page 1 of 3');
   assert.equal(note.getAttribute('aria-live'), 'polite');
   assert.equal(prev.getAttribute('aria-label'), 'Previous page');
+  /* kosmos#9855: each arrow holds the board's drawn icon (an empty icon() after a renamed ICONS key would leave none). */
+  assert.match(String(prev.innerHTML), /<svg class="icon [^"]*" viewBox="0 0 24 24"[^>]*><path d="m15 18-6-6 6-6"\/>/);
+  assert.match(String(next.innerHTML), /<path d="m9 18 6-6-6-6"\/>/);
   assert.equal(next.getAttribute('aria-label'), 'Next page');
   assert.equal(prev.disabled, true);
   assert.equal(next.disabled, false);

@@ -1,4 +1,5 @@
 // Browser-check-surface: pv-x pv-pg pv-pager
+// Browser-check-functions: pvPdfPager icon
 'use strict';
 
 /**
@@ -18,7 +19,10 @@
  *   B2  each page arrow's ink is centred in its circle within TOL_PX vertically, and within ARROW_TOL_PX across (a
  *       chevron's path is centred on the viewBox; the allowance is for anti-aliasing at the stroke's point);
  *   B3  the buttons hold no typed character: their text is empty, the label is the aria-label;
- *   CONTROL: in the same page the X is put back as it was (the typed character at 26px/1, no grid) and B1's own
+ *   B4  the X is 44px on touch and 40px with a pointer (Mona), its centre 34px from the top and right edges in both, its
+ *       icon 20px in both; the phone context must report (pointer: coarse), so the 44 size is really the one measured;
+ *   CONTROL: in the same page the X is put back as it was (the typed character at 26px/1, the browser's own display
+ *       and padding, 40px) and B1's own
  *       measurement must then FAIL, so a pass is not a measurement that cannot see the fault.
  * At desktop and phone sizes, light and dark. ENGINES=chromium,webkit (default both: the Mac app is a WKWebView,
  * the Windows app's engine is Chromium).
@@ -68,9 +72,14 @@ function decode(buf) {
 async function inkOffset(pg, selector) {
   const el = await pg.$(selector);
   const r = await el.boundingBox();
-  const png = await pg.screenshot({ clip: { x: r.x, y: r.y, width: r.width, height: r.height }, scale: 'device' });
+  /* A clip on whole CSS pixels, two wider each side, so nothing rounds it; the button's centre is placed in the image
+     from its own rect, which may sit on a fraction (the pager is centred on text). */
+  const c = { x: Math.floor(r.x) - 2, y: Math.floor(r.y) - 2 };
+  c.width = Math.ceil(r.x + r.width) + 2 - c.x; c.height = Math.ceil(r.y + r.height) + 2 - c.y;
+  const png = await pg.screenshot({ clip: c, scale: 'device' });
   const img = decode(png);
-  const cx = img.w / 2; const cy = img.h / 2; const rad = Math.min(img.w, img.h) * 0.35;
+  const k0 = img.w / c.width;
+  const cx = (r.x - c.x + r.width / 2) * k0; const cy = (r.y - c.y + r.height / 2) * k0; const rad = Math.min(r.width, r.height) * k0 * 0.35;
   let bg = 255;
   for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) { if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > rad) continue; const [R, G, B] = img.at(x, y); bg = Math.min(bg, (R + G + B) / 3); }
   const cut = bg + (255 - bg) * 0.5;
@@ -82,7 +91,7 @@ async function inkOffset(pg, selector) {
     n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1);
   }
   if (!n) return null;
-  const k = img.w / r.width;
+  const k = k0;
   return { dx: ((x0 + x1) / 2 - cx) / k, dy: ((y0 + y1) / 2 - cy) / k, w: (x1 - x0) / k, h: (y1 - y0) / k };
 }
 const fmt = (o) => o ? `dx ${o.dx.toFixed(2)} dy ${o.dy.toFixed(2)} ink ${o.w.toFixed(1)}x${o.h.toFixed(1)}` : 'no ink found';
@@ -118,16 +127,22 @@ async function runOn(engine) {
 
           const x = await inkOffset(pg, '#pv-x');
           say(!!x && Math.abs(x.dx) <= TOL_PX && Math.abs(x.dy) <= TOL_PX, tag + ' B1: the X is centred in its circle', fmt(x));
+          await pg.evaluate(() => { for (const b of document.querySelectorAll('#pv-preview .pv-pg')) b.disabled = false; });   // the first page's Previous is dimmed; measure both at full strength
           for (const which of ['Previous page', 'Next page']) {
-            await pg.evaluate(() => { for (const b of document.querySelectorAll('#pv-preview .pv-pg')) b.disabled = false; });   // the first page's Previous is dimmed; measure both at full strength
             const a = await inkOffset(pg, `#pv-preview .pv-pg[aria-label="${which}"]`);
             say(!!a && Math.abs(a.dy) <= TOL_PX && Math.abs(a.dx) <= ARROW_TOL_PX, tag + ` B2: the ${which} arrow is centred in its circle`, fmt(a));
           }
+          /* B4 (Mona): 44 on touch, 40 with a pointer; the centre 34px from the top and right edges either way; the icon
+             the same drawn size. The phone context must really be coarse, or the 44 arm went unmeasured. */
+          const box = await pg.evaluate(() => { const b = document.getElementById('pv-x'); const r = b.getBoundingClientRect(); const i = b.querySelector('svg').getBoundingClientRect(); return { coarse: matchMedia('(pointer: coarse)').matches, w: r.width, h: r.height, top: r.top + r.height / 2, right: innerWidth - (r.left + r.width / 2), icon: i.width }; });
+          const want = box.coarse ? 44 : 40;
+          say(box.coarse === touch && box.w === want && box.h === want && Math.abs(box.top - 34) <= 0.01 && Math.abs(box.right - 34) <= 0.01 && box.icon === 20,
+            tag + ` B4: the X is ${want}px, centred 34px from the top and right, icon 20px`, JSON.stringify(box));
           const text = await pg.evaluate(() => [...document.querySelectorAll('#pv-x, #pv-preview .pv-pg')].map((b) => b.textContent.trim() + '|' + b.getAttribute('aria-label')));
           say(text.length === 3 && text.every((t) => t.startsWith('|') && t.length > 1), tag + ' B3: no typed character; each says its job by aria-label', JSON.stringify(text));
 
           // CONTROL: the X as it was before #9855. The same measurement must see it as off-centre.
-          await pg.evaluate(() => { const b = document.getElementById('pv-x'); b.innerHTML = '×'; b.style.display = 'block'; b.style.font = '400 26px/1 var(--font-ui)'; });
+          await pg.evaluate(() => { const b = document.getElementById('pv-x'); b.innerHTML = '\u00d7'; Object.assign(b.style, { display: 'revert', padding: 'revert', font: '400 26px/1 var(--font-ui)', width: '40px', height: '40px', top: '14px', right: '14px' }); });   // as on main: the browser's own display and padding, 40px at 14px
           await pg.waitForTimeout(100);
           const old = await inkOffset(pg, '#pv-x');
           say(!!old && (Math.abs(old.dx) > TOL_PX || Math.abs(old.dy) > TOL_PX), tag + ' CONTROL: the old typed X measures off-centre (so B1 can fail)', fmt(old));
