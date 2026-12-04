@@ -127,6 +127,14 @@ line (two lines at most), then the small line. In the Documents view the line an
 muted (both were the 10px caption size; I had told her 12px wrongly). A fuller shot: six rows. Her other three (the
 fingerprint in the row, "353 B", the date's form) are how every Files row is written today and are a separate card.
 
+**Review 5 (on that commit): two majors, both that the redactor alone is too weak here.** It is tuned for
+diagnostics and lets through a bare hex key, a short key with no prefix, "pw: x", "user:pass", a netrc or htpasswd
+line and a wallet's seed words; and names like wallet.txt, creds.txt and logins.md kept their line. Fixed in
+`engine/fileline.js` itself, where a false alarm costs one description: ten line rules and a much wider name rule
+(with "key-findings.md" kept, as the adjective). Also taken: a key split by an invisible character (neighbouring
+words are read joined), a seed phrase cut at 120, "no description shown". Known and left: a card number, a UUID or
+a 16-character TOTP seed with no digit may show; a signed URL's `sig=` under 16 characters may show.
+
 ## Weakest premise
 
 That a file's first heading or line says what it is. It holds for the documents agents write for a person. It fails

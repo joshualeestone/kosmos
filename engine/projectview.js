@@ -950,7 +950,7 @@ function renderShow(payload) {
         if (!r || typeof r.name !== 'string') continue;
         // A name is not in quotes, so it carries no double quote of its own: the quoted words on a line are the file's line.
         out.push('  ' + dq(pathText(r.name)) + ', ' + (r.made === true ? 'made by ' : 'first changed by ') + dq(one(r.by))
-          + (typeof r.line === 'string' && one(r.line) ? ': ' + say(r.line) : ', no description'));   // Splinter's ruling: said, so a missing line is not read as an empty file
+          + (typeof r.line === 'string' && one(r.line) ? ': ' + say(r.line) : ', no description shown'));   // Splinter's ruling: said, so a missing line is not read as an empty file
       }
       if (more) out.push('  and ' + (af.partial === true ? 'at least ' : '') + more + ' more. Find one by name: kosmos find <words>');
       /* Review 1: the board sends none of this to another person's Kosmos, but a post does leave, so the agent is told

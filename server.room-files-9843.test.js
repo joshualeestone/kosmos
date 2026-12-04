@@ -168,7 +168,7 @@ test('`kosmos project show` prints them, the file\'s own words in quotes, and sa
   const part = lines.slice(at + 1, at + 5);
   assert.ok(part.includes('  ' + SECRET_NAME + ', made by Ada Lovelace: "' + SECRET_LINE + '"'), part.join('\n'));
   assert.ok(part.includes('  notes/research.txt, made by Basil: "What the three vendors charge"'), part.join('\n'));
-  assert.ok(part.includes('  numbers.csv, made by Basil, no description'), part.join('\n'));
+  assert.ok(part.includes('  numbers.csv, made by Basil, no description shown'), part.join('\n'));
   assert.ok(part.includes('  person-then-agent.md, first changed by Ada Lovelace: "Mine, then edited"'), part.join('\n'));
   assert.equal(/from-the-person/.test(text), false);
   assert.ok(lines.findIndex((l) => /^Members \(/.test(l)) > at, 'the files part comes before the members');
@@ -418,8 +418,8 @@ test('Splinter\'s ruling: a file an agent wrote whose first line is a key is lis
     assert.ok(body.includes('How the deploy goes'), 'CONTROL: its neighbour shows its heading in ' + what);
     assert.equal(body.includes('An innocent heading'), false, 'a file named for a token showed a line in ' + what);
   }
-  assert.match(text, /^ {2}deploy-notes\.txt, made by Ada Lovelace, no description$/m);
-  assert.match(text, /^ {2}service-token\.md, made by Ada Lovelace, no description$/m);
+  assert.match(text, /^ {2}deploy-notes\.txt, made by Ada Lovelace, no description shown$/m);
+  assert.match(text, /^ {2}service-token\.md, made by Ada Lovelace, no description shown$/m);
   assert.match(text, /^ {2}deploy-plan\.md, made by Ada Lovelace: "How the deploy goes"$/m);
   const rows = byName(JSON.parse(docsText).files);
   assert.equal(Object.prototype.hasOwnProperty.call(rows['deploy-notes.txt'], 'line'), false);

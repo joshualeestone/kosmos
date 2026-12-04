@@ -273,7 +273,7 @@ test('kosmos#9843: a file whose first line is key-shaped has NO line; a file wit
     'OPENAI_API_KEY=sk-' + 'proj-' + 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f',
     'AKIA' + 'IOSFODNN7EXAMPLE',
     'Authorization: Bearer ' + 'eyJhbGciOiJIUzI1NiJ9.' + 'eyJzdWIiOiIxMjM0NTY3ODkwIn0.' + 'dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U',
-    'bob.smith@acme.com',
+    'bob.smith@example.com',
   ];
   KEYS.forEach((k, i) => {
     for (const name of ['notes-' + i + '.txt', 'notes-' + i + '.md']) {
@@ -285,7 +285,9 @@ test('kosmos#9843: a file whose first line is key-shaped has NO line; a file wit
   assert.equal(fl.lineOf(put('plan.md', '# The spring plan\n')), 'The spring plan');
   assert.equal(fl.lineOf(put('plan.txt', 'What the three vendors charge\n')), 'What the three vendors charge');
   assert.equal(fl.lineOfText('notes-0.txt', KEYS[0] + '\n'), KEYS[0], 'CONTROL: the line was there to be shown; the redactor is what refused it');
-  assert.equal(fl.lineOf(put('open.txt', KEYS[0] + '\n'), { redactor: { redactText: (x) => x } }), KEYS[0], 'CONTROL: with a redactor that changes nothing, it is shown');
+  // The email is a shape only the redactor knows (the line's own rules catch the keys before it is asked).
+  assert.equal(fl.lineOf(put('open.txt', KEYS[5] + '\n'), { redactor: { redactText: (x) => x } }), KEYS[5], 'CONTROL: with a redactor that changes nothing, it is shown');
+  assert.equal(fl.lineOf(put('open2.txt', KEYS[5] + '\n')), '', 'and with the real one it is not');
   // A redactor that cannot be used shows no line at all.
   assert.equal(fl.lineOf(put('plan2.md', '# The spring plan\n'), { redactor: null }), '');
   assert.equal(fl.lineOf(put('plan3.md', '# The spring plan\n'), { redactor: { redactText: () => { throw new Error('boom'); } } }), '');
@@ -293,12 +295,44 @@ test('kosmos#9843: a file whose first line is key-shaped has NO line; a file wit
 
 test('kosmos#9843: a file whose NAME says it holds a secret has no line, whatever its first line; ordinary names do', () => {
   const d = path.join(SB, 'secretnames'); fs.mkdirSync(d, { recursive: true });
-  for (const name of ['secrets.txt', 'api-token.md', 'API_KEYS.txt', 'passwords.md', 'my-credentials.txt', 'prod.env.txt', 'keys.md', 'private-key.txt', 'id_rsa.txt', 'Client Secret.md']) {
+  for (const name of ['creds.txt', 'auth.txt', 'logins.md', 'pw.txt', 'wallet.txt', 'seed-phrase.md', 'mnemonic.txt', 'recovery-codes.txt', '2fa.md', 'sshkey.txt', 'accesskey.txt', 'keychain.txt', 'netrc.txt', 'cookies.txt', 'api-key-findings.md', 'secrets.txt', 'api-token.md', 'API_KEYS.txt', 'passwords.md', 'my-credentials.txt', 'prod.env.txt', 'keys.md', 'private-key.txt', 'id_rsa.txt', 'Client Secret.md']) {
     const f = path.join(d, name); fs.writeFileSync(f, 'An innocent heading\n');
     assert.equal(fl.lineOf(f), '', name + ' showed a line');
   }
-  for (const name of ['keynote-outline.md', 'monkey-business.txt', 'environment-report.md', 'tokenomics-is-not-here.md'.replace('token', 'tok3n'), 'plan.md']) {
+  for (const name of ['keynote-outline.md', 'monkey-business.txt', 'environment-report.md', 'key-findings.md', 'key decisions.md', 'author-notes.md', 'seedling-care.md', 'plan.md']) {
     const f = path.join(d, name); fs.writeFileSync(f, 'An innocent heading\n');
     assert.equal(fl.lineOf(f), 'An innocent heading', 'CONTROL: ' + name + ' lost its line');
+  }
+});
+
+test('kosmos#9843 review 5: what the diagnostics redactor lets through is not shown either; ordinary first lines are', () => {
+  const crypto = require('node:crypto');
+  const HIDDEN = [
+    crypto.randomBytes(16).toString('hex'), crypto.randomBytes(32).toString('hex').toUpperCase(), 'private key ' + crypto.randomBytes(32).toString('hex'),
+    'Wallet signing key ' + crypto.randomBytes(32).toString('hex'), crypto.randomBytes(12).toString('base64').replace(/[0-9]/, 'x') + '7', 'JBSWY3DPEHPK3PXP',
+    'pw: hunter', 'pass: abc', 'pwd=abc', 'password hunter22', 'token ab12cd34ef', 'API key ab12cd34ef56gh78ij90klmn', 'login: admin / hunter',
+    'admin:hunter2', 'gmail: hunter2!', 'curl -u admin:pa55word https://x.example', 'machine github.com login me password abcdefghijklmnopqrst', 'admin:$apr1$abc$def',
+    'abandon ability able about above absent absorb abstract absurd abuse access accident',
+    'see ' + 'eyJhbGciOiJIUzI1NiJ9.' + 'eyJzdWIiOiIxMjM0NTY3ODkwIn0',
+  ];
+  for (const x of HIDDEN) {
+    assert.equal(fl.shownLine('notes.txt', x), '', 'shown: ' + x.slice(0, 24));
+    assert.equal(fl.shownLine('notes.md', fl.lineOfText('notes.md', '# ' + x + '\n')), '', 'shown as a heading: ' + x.slice(0, 24));
+  }
+  // A seed phrase cut at 120 characters, and a key with an invisible character inside it (tidied to a space).
+  const seed24 = 'abandon ability able about above absent absorb abstract absurd abuse access accident acid acoustic acquire across act action actor actress actual adapt add addict';
+  const cut = fl.lineOfText('w.txt', seed24 + '\n');
+  assert.ok(cut.endsWith('\u2026') && cut.length <= 120, 'fixture: the phrase was not cut');
+  assert.equal(fl.shownLine('w.txt', cut), '');
+  // Each half is too short for any rule by itself; only reading them joined catches it.
+  const split = fl.lineOfText('n.txt', 'Qx7' + 'A1b2C3d4' + '\u200b' + 'E5f6G7h8I9j0' + '\n');
+  for (const half of split.split(' ')) assert.equal(fl.shownLine('n.txt', half), half, 'fixture: a half is caught by itself');
+  assert.ok(split.includes(' '), 'fixture: the invisible character did not become a space');
+  assert.equal(fl.shownLine('n.txt', split), '');
+  // CONTROL: ordinary lines, digits and colons included, are shown whole.
+  for (const x of ['Spring catalogue: the plan, the dates and who does what', 'Key findings from the vendor review', 'Password policy', 'API key rotation runbook',
+    'Commit 3f9a1c7 broke the build', 'Meeting notes 2026-12-03', 'Release 0.8.44: what changed', 'Q3 budget: 12,000 for print', 'Step 2: review the quotes',
+    'notes from the call with the printer about the spring catalogue and the launch dates']) {
+    assert.equal(fl.shownLine('notes.txt', x), x, 'an ordinary line lost: ' + x);
   }
 });
