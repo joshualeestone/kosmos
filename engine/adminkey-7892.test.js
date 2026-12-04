@@ -213,3 +213,85 @@ test('#7892 review 2: the email is trimmed and ASCII-lowercased, as the coordina
   const again = { adminId: 'ada@example.com', personId: 'ada@example.com', keyType: 'se-p256', key: Buffer.from(made.entry.key, 'base64url'), credentialId: Buffer.alloc(0) };
   assert.equal(made.code, se.fingerprintDisplay(se.adminFingerprint(ORG, again)));
 });
+
+/* kosmos#7892 slice 2: setAside() and a key whose record could not be saved. */
+const asideFiles = (dataRoot) => {
+  const base = path.join(dataRoot, ak.ASIDE_DIR);
+  if (!fs.existsSync(base)) return [];
+  const out = [];
+  for (const d of fs.readdirSync(base)) {
+    const walk = (p, rel) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const r = rel ? rel + '/' + e.name : e.name; if (e.isDirectory()) walk(path.join(p, e.name), r); else out.push(r); } };
+    walk(path.join(base, d), '');
+  }
+  return out.sort();
+};
+
+test('#7892 slice 2: setAside moves the record and every key file, deletes nothing, and a new key can then be made', { skip: NO_SE_STUB }, async () => {
+  const { app, argv } = appWithHelper();
+  const dataRoot = fresh();
+  await ak.make({ org: 'org-other', email: EMAIL, appDir: app, dataRoot });
+  const kept = ak.read({ dataRoot });
+  fs.writeFileSync(path.join(dataRoot, 'admin-key', 'admin-00000000000000aa.key'), 'an orphan from a failed save');
+  const keyBytes = fs.readFileSync(path.join(dataRoot, 'admin-key', kept.keyFile));
+  assert.deepEqual(ak.setAside({ dataRoot, now: Date.UTC(2026, 11, 4) }), { moved: 2 });
+  assert.equal(ak.read({ dataRoot }), null);
+  assert.equal(fs.existsSync(path.join(dataRoot, 'admin-key')), false);
+  assert.deepEqual(asideFiles(dataRoot), ['admin-key.json', 'admin-key/admin-00000000000000aa.key', 'admin-key/' + kept.keyFile].sort());
+  const dir = fs.readdirSync(path.join(dataRoot, ak.ASIDE_DIR))[0];
+  assert.match(dir, /^2026-12-04T00-00-00-000Z-[0-9a-f]{8}$/);
+  assert.deepEqual(fs.readFileSync(path.join(dataRoot, ak.ASIDE_DIR, dir, 'admin-key', kept.keyFile)), keyBytes, 'the key file changed');
+  // What it unblocks: the company's own key, which before this was refused as another company's.
+  const made = await ak.make({ org: ORG, email: EMAIL, appDir: app, dataRoot });
+  assert.equal(made.org, ORG);
+  assert.equal(argv().length, 2);
+  // A second set-aside goes to a folder of its own; the first is untouched.
+  ak.setAside({ dataRoot });
+  assert.equal(fs.readdirSync(path.join(dataRoot, ak.ASIDE_DIR)).length, 2);
+});
+
+test('#7892 slice 2: setAside with nothing kept moves nothing and makes no folder; a damaged record moves as it is', () => {
+  const dataRoot = fresh();
+  assert.deepEqual(ak.setAside({ dataRoot }), { moved: 0 });
+  assert.equal(fs.existsSync(path.join(dataRoot, ak.ASIDE_DIR)), false);
+  fs.writeFileSync(path.join(dataRoot, 'admin-key.json'), 'not json');
+  assert.deepEqual(ak.setAside({ dataRoot }), { moved: 1 });
+  assert.deepEqual(asideFiles(dataRoot), ['admin-key.json']);
+});
+
+test('#7892 slice 2: a record that is a link is moved as the link; what it points to stays where it is', { skip: NO_SYMLINK }, () => {
+  const dataRoot = fresh();
+  const target = path.join(fresh(), 'elsewhere.json');
+  fs.writeFileSync(target, 'someone else\'s file');
+  fs.symlinkSync(target, path.join(dataRoot, 'admin-key.json'));
+  assert.deepEqual(ak.setAside({ dataRoot }), { moved: 1 });
+  assert.equal(fs.readFileSync(target, 'utf8'), 'someone else\'s file');
+  const dir = fs.readdirSync(path.join(dataRoot, ak.ASIDE_DIR))[0];
+  assert.equal(fs.lstatSync(path.join(dataRoot, ak.ASIDE_DIR, dir, 'admin-key.json')).isSymbolicLink(), true);
+});
+
+test('#7892 slice 2: setAside is refused while a key is being made, and the key being made is untouched', { skip: NO_SE_STUB }, async () => {
+  const { app } = appWithHelper();
+  const dataRoot = fresh();
+  const first = ak.make({ org: ORG, email: EMAIL, appDir: app, dataRoot });
+  assert.throws(() => ak.setAside({ dataRoot }), { message: ak.SAY.busy });
+  await first;
+  assert.equal(ak.read({ dataRoot }).org, ORG);
+  assert.equal(fs.existsSync(path.join(dataRoot, ak.ASIDE_DIR)), false);
+});
+
+test('#7892 slice 2: a key whose record could not be saved is set aside at once, and the sentence says it is not used', { skip: NO_SE_STUB }, async (t) => {
+  const { app, argv } = appWithHelper();
+  const dataRoot = fresh();
+  const sw = require('./securewrite');
+  const real = sw.writeSecret;
+  sw.writeSecret = () => { throw new Error('disk full at /Users/someone/path'); };
+  t.after(() => { sw.writeSecret = real; });
+  await assert.rejects(ak.make({ org: ORG, email: EMAIL, appDir: app, dataRoot }), { message: ak.SAY.notSaved });
+  sw.writeSecret = real;
+  const made = argv()[0][1];
+  assert.equal(fs.existsSync(made), false, 'the unused key file was left beside the next attempt');
+  assert.deepEqual(asideFiles(dataRoot), [path.basename(made)]);
+  assert.deepEqual(fs.readdirSync(path.join(dataRoot, 'admin-key')), [], 'control: the folder is there, only emptied');
+  // And the next attempt is not blocked.
+  assert.equal((await ak.make({ org: ORG, email: EMAIL, appDir: app, dataRoot })).org, ORG);
+});

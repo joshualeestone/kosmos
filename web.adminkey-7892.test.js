@@ -27,8 +27,8 @@ function world() {
       answer: (body) => resolve({ ok: true, json: async () => body }) })),
     Date, JSON, String, console,
   };
-  const src = [page.liftConst(SCRIPT, 'PLUS_ADMINKEY'), ...['plusAdminKeyShow', 'plusAdminKeyMaybe', 'plusAdminKeyMake'].map((n) => page.lift(SCRIPT, n)),
-    'this.S = PLUS_ADMINKEY; this.show = plusAdminKeyShow; this.maybe = plusAdminKeyMaybe; this.make = plusAdminKeyMake;'].join('\n');
+  const src = [page.liftConst(SCRIPT, 'PLUS_ADMINKEY'), ...['plusAdminKeyShow', 'plusAdminKeyMaybe', 'plusAdminKeyMake', 'plusAdminKeyAside'].map((n) => page.lift(SCRIPT, n)),
+    'this.S = PLUS_ADMINKEY; this.show = plusAdminKeyShow; this.maybe = plusAdminKeyMaybe; this.make = plusAdminKeyMake; this.aside = plusAdminKeyAside;'].join('\n');
   vm.runInNewContext(src, ctx);
   const settle = () => new Promise((r) => setImmediate(r));
   const read = async (body) => {   // a fresh read (the minute's throttle lifted), answered with body
@@ -123,4 +123,44 @@ test('#7892 review 8: a read that started before the view left the company is dr
   await w.settle(); await w.settle();
   assert.equal(w.el('plus-org-adminkey-made').hidden, true, 'the first company\'s key was shown in the next view');
   assert.equal(w.el('plus-org-adminkey-row').hidden, false);
+});
+
+/* kosmos#7892 slice 2: Set this key aside, offered only where the server says (aside), then a fresh read. */
+const OTHER = 'This computer already has an admin key for another company. Set it aside to make one for your company.';
+const ASIDE_OK = 'The admin key is set aside. You can make a new one.';
+
+test('#7892 slice 2: Set this key aside shows only when the read offers it, never beside a key (CONTROL: offered, it shows)', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER });
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, true, 'shown with no aside in the read');
+  await w.read({ offer: false, key: KEY, aside: true });
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, true, 'shown beside a working key');
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, false);
+});
+
+test('#7892 slice 2: a press sends setAside, keeps its own line, and reads again so Make comes back', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: OTHER, aside: true });
+  const pressed = w.ctx.aside();
+  const post = w.asked.pop();
+  assert.equal(post.method, 'POST');
+  assert.equal(w.el('plus-org-adminkey-aside').disabled, true, 'pressable twice');
+  post.answer({ ok: true, because: ASIDE_OK });
+  await pressed;
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, ASIDE_OK);
+  const again = w.asked.pop();
+  assert.ok(again && again.method === 'GET', 'no fresh read after the set-aside');
+  again.answer({ offer: true, key: null });
+  await w.settle(); await w.settle();
+  assert.equal(w.el('plus-org-adminkey-row').hidden, false, 'Make did not come back');
+  assert.equal(w.el('plus-org-adminkey-asiderow').hidden, true);
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, ASIDE_OK, 'the press\'s line was dropped by the read');
+});
+
+test('#7892 slice 2: a press with no aside offered sends nothing', async () => {
+  const w = world();
+  await w.read({ offer: true, key: null });
+  await w.ctx.aside();
+  assert.equal(w.asked.length, 0);
 });

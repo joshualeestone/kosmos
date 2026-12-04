@@ -31,6 +31,9 @@ const se = require('./seadmin');
 const NOFOLLOW = fs.constants.O_NOFOLLOW;
 const RECORD = 'admin-key.json';
 const KEY_DIR = 'admin-key';
+// kosmos#7892 slice 2: where setAside() moves a record and its key files. Moved, never deleted: a Secure Enclave key
+// file cannot be made again, so removing one is not something this screen does; support can restore it from here.
+const ASIDE_DIR = 'admin-key-set-aside';
 // seed-roster's ids: 1 to 128 printable ASCII characters, no spaces (the console's SEED_ID, app.js), and no leading
 // hyphen for the company, which seed-roster would read as an option.
 const SEED_ID = /^[\x21-\x7e]{1,128}$/;
@@ -41,11 +44,14 @@ const SAY = {
   badEmail: 'This computer\'s sign-in email cannot be used for an admin, so no key was made. Contact Kosmos support.',
   signIn: 'Finish signing in to Kosmos+ on this computer first, then make your admin key.',
   already: 'This computer already has an admin key for your company.',
-  otherOrg: 'This computer already has an admin key for another company. Contact Kosmos support to set it aside.',
+  otherOrg: 'This computer already has an admin key for another company. Set it aside to make one for your company.',
   busy: 'An admin key is already being made on this computer. Finish that one first.',
-  unreadable: 'The admin key saved on this computer could not be read. Contact Kosmos support to set it aside.',
+  unreadable: 'The admin key saved on this computer could not be read. Set it aside to make a new one.',
   notSaved: 'A key was made, but it could not be saved on this computer, so it will not be used. Try again.',
-  keyGone: 'The file of this computer\'s admin key is gone, so it cannot approve anything. Do not send its entry. Contact Kosmos support to set it aside.',
+  keyGone: 'The file of this computer\'s admin key is gone, so it cannot approve anything. Do not send its entry. Set it aside to make a new one.',
+  // Slice 2: setAside() moves, never deletes, so a failure leaves whatever did not move where it was.
+  asideFailed: 'The admin key could not be set aside. Nothing was deleted. Try again.',
+  aside: 'The admin key is set aside. You can make a new one.',
 };
 
 function root(dataRoot) { return dataRoot || require('./store').ROOT; }   // store exposes ROOT, a string; there is no root()
@@ -129,10 +135,43 @@ async function make({ org, email, appDir, dataRoot, presence = true, now = Date.
     catch (err) { throw new Error(helperSaid(err)); }
     const r = { v: 1, org, adminId: email, personId: email, keyType: 'se-p256', key: Buffer.from(pub).toString('hex'), keyFile: name, createdAt: now };
     try { require('./securewrite').writeSecret(recordFile(dataRoot), JSON.stringify(r), 0o600, { atomicOnly: true }); }
-    catch { throw new Error(SAY.notSaved); }
+    catch {
+      // Slice 2: the key just made will never be used (no record names it), so it goes aside at once, best effort:
+      // left in place it would only sit beside the next attempt's file.
+      try { moveAside(root(dataRoot), [[path.join(dir, name), name]], now); } catch { /* the sentence below still holds */ }
+      throw new Error(SAY.notSaved);
+    }
     return view(r);
   })();
   try { return await making; } finally { making = null; }
+}
+
+/* Move each [from, as] that exists into a new folder of its own under ASIDE_DIR. Rename only: a link moves as the link,
+   never what it points to (lstat, then rename, which does not follow). Returns how many moved. */
+function moveAside(base, entries, now) {
+  const exists = (p) => {
+    try { fs.lstatSync(p); return true; } catch (err) { if (err && err.code === 'ENOENT') return false; throw err; }
+  };
+  const moving = entries.filter(([from]) => exists(from));
+  if (!moving.length) return 0;
+  const stamp = new Date(now).toISOString().replace(/[:.]/g, '-');
+  const dest = path.join(base, ASIDE_DIR, stamp + '-' + crypto.randomBytes(4).toString('hex'));
+  fs.mkdirSync(dest, { recursive: true, mode: 0o700 });
+  for (const [from, as] of moving) fs.renameSync(from, path.join(dest, as));
+  return moving.length;
+}
+
+/**
+ * kosmos#7892 slice 2: set this computer's admin key aside, so a new one can be made: the record (readable or not) and
+ * every key file, moved together into a folder of their own under admin-key-set-aside. The record moves first, since
+ * it is what blocks a new key; key files left behind by a failure after that block nothing (each attempt names its own
+ * file). Refused while a key is being made. Returns { moved }, 0 when there was nothing to move.
+ */
+function setAside({ dataRoot, now = Date.now() } = {}) {
+  if (making) throw new Error(SAY.busy);
+  const base = root(dataRoot);
+  try { return { moved: moveAside(base, [[recordFile(dataRoot), RECORD], [path.join(base, KEY_DIR), KEY_DIR]], now) }; }
+  catch { throw new Error(SAY.asideFailed); }
 }
 
 /** Whether the key file a record names is still there as a plain file (review 3). It says nothing about which key it
@@ -148,4 +187,4 @@ function signingOpts(org, { dataRoot } = {}) {
   return { adminId: r.adminId, expectedKey: Buffer.from(r.key, 'hex'), keyFile: path.join(root(dataRoot), KEY_DIR, r.keyFile) };
 }
 
-module.exports = { SAY, SEED_ID, helperSaid, read, view, make, signingOpts, keyFilePresent };
+module.exports = { SAY, SEED_ID, ASIDE_DIR, helperSaid, read, view, make, setAside, signingOpts, keyFilePresent };
