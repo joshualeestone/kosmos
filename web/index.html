@@ -48649,12 +48649,12 @@ function agentFileRow(f, compact = false, label = null) {   // #6724: `label` (t
   n.textContent = label || f.name;
   const w = document.createElement('span');
   w.className = 'pj-doc-w';
-  const when = f.modified ? new Date(f.modified) : null;
-  const day = fileDay(when);   // kosmos#9847: the month as a word
-  const fp = fileFingerprint(f);   // #6761: on the hover and the spoken description only (kosmos#9847)
+  const day = fileDay(f.modified);   // kosmos#9847: the month as a word
+  const fp = fileFingerprint(f);   // #6761: on the hover, the spoken description and the preview, not the line (kosmos#9847)
   w.textContent = (day && !compact ? day + ' · ' : '') + pjSize(f.size);
   if (day && compact) b.title = f.name + ', changed ' + day;
-  if (fp) b.title = (b.title || f.name) + ', fingerprint sha256 ' + fp;   // the whole value (the narrow panel shows it only here)
+  if (fp) b.title = (b.title || f.name) + ', fingerprint sha256 ' + fp;   // the whole value
+  if (fp) b.dataset.fp = fp.slice(0, 12);   // kosmos#9847: the preview's meta line names it (a phone has no hover)
   /* Iteration 7: a title is also a button's spoken description, and 64 hex read aloud on every row is noise. The
      spoken one carries the short form (and the date the narrow row keeps only on hover). */
   if (fp) b.setAttribute('aria-description', (day && compact ? 'changed ' + day + ', ' : '') + 'fingerprint ' + fp.slice(0, 12));   // iteration 8: the attribute, not the reflection property
@@ -80484,7 +80484,8 @@ const PJ_DOCS_PER = 50;
 /* One Files row's small line: size, date, and (#5812) the agent that changed it last when the board recorded one. */
 /* kosmos#9847: the fingerprint (#6761) is no longer in this line: twelve hex characters a person cannot use, the longest
    thing in it, and it filled in a moment after the list opened, so one row read two ways. It stays on the row's hover
-   (the whole value) and its spoken description (the short form), and the CLI prints it, where #6761 needs it found. */
+   (the whole value), its spoken description and the file preview's meta line (the short form). For agents, the
+   /documents and /files answers still carry it, and `kosmos fingerprint` prints any file's. */
 function pjDocMeta(f) {
   const day = fileDay(f.modified);
   return pjSize(f.size) + (day ? ' · ' + day : '')
@@ -80492,7 +80493,8 @@ function pjDocMeta(f) {
 }
 /* #6761 iteration 1: the Documents view reads its list once, when it opens, and the board hashes files in the background,
    so a row is often sent before its fingerprint exists. While the same open is showing and a listed row has none, read
-   the list again (every 2 s, at most 15 times) and put the fingerprints that have arrived onto the rows by name, never
+   the list again (every 2 s, at most 15 times) and put the fingerprints that have arrived onto the rows by name (since
+   kosmos#9847 that changes the hover, the spoken description and the preview, not the visible line), never
    reordering or replacing the list the person is reading; the page they are on repaints in place. A file the board
    will not hash (too big) simply runs out the tries. */
 const DOCS_FP_TRIES = 15;
@@ -80520,7 +80522,8 @@ function docsFingerprintFill(forProject, openGen, tries) {
   }, 2000);
 }
 /* kosmos#9847 (Mona's review of #9843): a file row's date names its month ("Dec 3"; "Dec 3, 2025" in another year), the
-   form the rest of the board uses. "12/3/2026" is 3 December here and 12 March elsewhere. '' for no date. */
+   form the rest of the board uses (communityMineDate and pjRecordConfirmed write the same form inline; one helper for
+   all of them is a later tidy-up). "12/3/2026" is 3 December here and 12 March elsewhere. '' for no date. */
 function fileDay(at) {
   const d = at instanceof Date ? at : at ? new Date(at) : null;
   if (!d || isNaN(d)) return '';
@@ -80528,8 +80531,10 @@ function fileDay(at) {
     ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' });
 }
 /* #6761 (a feedback report: a revised file handed over can be mistaken for an earlier version): a Files row's sha256,
-   as the board sent it (hashed in the background, so a row may have none yet), or ''. Only a whole hex digest is shown;
-   the row shows its first 12 digits and the whole value is the row's hover text. */
+   as the board sent it (hashed in the background, so a row may have none yet), or ''. Only a whole hex digest is shown:
+   since kosmos#9847 the whole value is the row's hover text, the first 12 digits its spoken description and the file
+   preview's meta line, and the row's own small line shows none. Kept spoken on purpose: without it a screen reader
+   would read the 64-digit title instead. */
 function fileFingerprint(f) { return f && typeof f.sha256 === 'string' && /^[0-9a-f]{64}$/.test(f.sha256) ? f.sha256 : ''; }
 function pjDocsPaintPage() {
   const box = document.getElementById('docs-list');
@@ -80548,6 +80553,7 @@ function pjDocsPaintPage() {
     w.textContent = pjDocMeta(f);
     if (fileFingerprint(f)) b.title = f.name + ', fingerprint sha256 ' + fileFingerprint(f);   // #6761: the whole value
     if (fileFingerprint(f)) b.setAttribute('aria-description', 'fingerprint ' + fileFingerprint(f).slice(0, 12));   // iteration 7: spoken short (an empty one would fall back to the title)
+    if (fileFingerprint(f)) b.dataset.fp = fileFingerprint(f).slice(0, 12);   // kosmos#9847: the preview's meta line names it
     b.append(n, w); box.append(b);
   }
   const floor = PJ_DOCS_TOTAL > PJ_DOCS_FILES.length
@@ -80970,6 +80976,7 @@ async function pjLoadDocs(id) {
     w.textContent = pjSize(f.size);
     if (fileFingerprint(f)) b.title = f.name + ', fingerprint sha256 ' + fileFingerprint(f);   // #6761: the narrow rail shows it on hover
     if (fileFingerprint(f)) b.setAttribute('aria-description', 'fingerprint ' + fileFingerprint(f).slice(0, 12));   // iteration 7: spoken short
+    if (fileFingerprint(f)) b.dataset.fp = fileFingerprint(f).slice(0, 12);   // kosmos#9847: the preview's meta line names it
     b.append(n, w);
     box.append(b);
   }
@@ -82452,7 +82459,10 @@ function filesPvOpen(row, where, e) {
   const shown = name.split('/').pop();
   const sizeEl = row.querySelector('.pj-doc-w');
   PV_ATTS.set(FILES_PV_ID, {
-    id: FILES_PV_ID, name: shown, kind, meta: sizeEl ? sizeEl.textContent : '',
+    /* kosmos#9847: the preview is the file's details, so it names the fingerprint the row's line no longer shows; on a
+       phone, with no hover, it is the one place a person sees it. */
+    id: FILES_PV_ID, name: shown, kind,
+    meta: (sizeEl ? sizeEl.textContent : '') + (/^[0-9a-f]{12}$/.test(row.dataset.fp || '') ? (sizeEl && sizeEl.textContent ? ' · ' : '') + 'fingerprint ' + row.dataset.fp : ''),
     url: base.download + q, preview: base.preview + q,
     // #6724: the only way a text preview is fetched (pvStageKind): which list, whose, and the listed name. Never an address.
     textOf: kind === 'text' ? { kind: where.agent ? 'agent' : 'project', owner: where.agent || where.project, name } : undefined,

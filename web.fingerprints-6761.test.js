@@ -46,6 +46,7 @@ test('the Files screen row keeps the fingerprint on hover and in its spoken desc
   const full = rowOf(f, false);
   assert.doesNotMatch(full.parts[1].textContent, /fingerprint|sha256|[0-9a-f]{12}/, 'kosmos#9847: the small line still shows the fingerprint');
   assert.equal(full.parts[1].textContent, env.fileDay(f.modified) + ' · ' + env.pjSize(10), 'the small line is the date and the size');
+  assert.equal(full.dataset.fp, FP.slice(0, 12), 'kosmos#9847: the row does not hand its short fingerprint to the preview');
   assert.equal(full.title, 'report.pdf, fingerprint sha256 ' + FP);
   assert.equal(full.getAttribute('aria-description'), 'fingerprint ' + FP.slice(0, 12), 'iteration 7: the spoken description is not the short form');
   const narrow = rowOf(f, true);
@@ -55,6 +56,16 @@ test('the Files screen row keeps the fingerprint on hover and in its spoken desc
   const none = rowOf({ name: 'x.txt', size: 1 }, false);
   assert.doesNotMatch(none.parts[1].textContent + none.title, /fingerprint|sha256/, 'CONTROL: a row without one says nothing about it');
   assert.equal(none.getAttribute('aria-description'), null, 'CONTROL: a row without a fingerprint gets no spoken one');
+  assert.equal(none.dataset.fp, undefined, 'CONTROL: a row without one hands the preview none');
+});
+
+test('kosmos#9847: the Documents view row keeps the whole value on hover, and the preview names the short one', () => {
+  const paint = page.lift(SCRIPT, 'pjDocsPaintPage');
+  assert.match(paint, /if \(fileFingerprint\(f\)\) b\.title = f\.name \+ ', fingerprint sha256 ' \+ fileFingerprint\(f\);/, 'the Documents row lost its hover');
+  assert.match(paint, /if \(fileFingerprint\(f\)\) b\.dataset\.fp = fileFingerprint\(f\)\.slice\(0, 12\);/, 'the Documents row hands the preview no fingerprint');
+  assert.doesNotMatch(paint, /textContent = [^;]*fingerprint/, 'the Documents row writes the fingerprint into its line again');
+  const open = page.lift(SCRIPT, 'filesPvOpen');
+  assert.match(open, /'fingerprint ' \+ row\.dataset\.fp/, 'the preview no longer names the fingerprint (a phone has no hover)');
 });
 
 test('the project rail carries the whole value on hover', () => {

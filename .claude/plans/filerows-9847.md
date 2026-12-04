@@ -1,0 +1,29 @@
+# filerows-9847: how a file row writes its size, its date and its fingerprint (kosmos#9847)
+
+From Mona Lisa's design review of kosmos#9843 (fleetbuilders m9323). Renet handed the card over (m9333).
+
+## Change
+- `pjSize`: under 1 KB, "N bytes" ("1 byte" for one), not "N B". KB and MB unchanged. One function, so every size on the
+  page changes with it (attachments, the Files card, previews).
+- `fileDay` (new): a file row's date with the month as a word ("Dec 3"), and the year only when it is not this year
+  ("Dec 3, 2025"), the form the rest of the board uses. Used by `agentFileRow`, `agentDirRow` and `pjDocMeta`.
+- The fingerprint (#6761) leaves the visible small line of the Files screen row and the Documents view row. It stays on
+  the row's hover text (the whole value) and its spoken description (the short form), and the CLI prints it.
+
+## Decision on the fingerprint
+#6761 put a short sha256 "beside every file in Files lists" so a revised file handed over is not mistaken for an earlier
+one. That need is an agent's or a careful person's, comparing two files; the CLI and the hover meet it. In the visible
+line it was twelve hex characters nobody running a business can use, the longest thing in the line, and it filled in a
+moment after the Documents view opened, so one row read two ways. Rejected: keeping it visible but shorter (still hex);
+moving it to a file-details panel (there is no such panel for a row today; the hover is the row's details).
+Weakest premise: that nobody compares fingerprints by eye in the list. What would change it: a person or agent asking
+for it back in the row.
+
+## Not changed
+- Other dates on the page (task dates, chat times) already name their month or are out of this card's rows.
+- The 12px small-line size in the Documents view is #9846's (Renet), which joins this line by hand if it lands second.
+
+## Done when
+A Documents row and a Files screen row show no hex in their small line, with the whole value still on hover; a size
+under 1 KB reads "N bytes"; a date names its month. Tests: web.filerows-9847.test.js, web.fingerprints-6761.test.js,
+each mutation-checked.

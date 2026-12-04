@@ -101,7 +101,8 @@ function harness(respond, remote = false) {   // kosmos#7952: `remote`, the page
     if (gate) await gate;
     const out = respond(url);
     return { ok: !out.__status, status: out.__status || 200, json: async () => out };
-  }, () => '', (n) => n + ' B', (t) => t.charAt(0).toUpperCase() + t.slice(1) + '.', env, () => remote, () => false);
+  }, () => '', (n) => n + ' B',   // a stand-in pjSize; the real one is web.filerows-9847.test.js
+   (t) => t.charAt(0).toUpperCase() + t.slice(1) + '.', env, () => remote, () => false);
   return { el, api, calls, focused, hold: (p) => { gate = p; } };
 }
 const answer = (dir) => ({ ok: true, dir, stamp: 's-' + dir, dirs: dir ? [] : [{ name: 'reports', modified: '2026-09-20T10:00:00Z' }],
