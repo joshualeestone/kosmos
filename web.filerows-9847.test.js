@@ -44,6 +44,7 @@ test('a date names its month, and its year only when it is not this year', () =>
   for (const none of [null, undefined, '', 'not a date', new Date('x')]) assert.equal(env.fileDay(none), '', String(none));
 });
 
+// A source check only; what each painter WRITES is pinned in web.agent-files-3614, web.filebrowser-6724 and web.filewho-5812.
 test('the file row painters write their dates with fileDay, not the all-number form', () => {
   for (const name of ['agentFileRow', 'agentDirRow', 'pjDocMeta']) {
     const src = page.lift(SCRIPT, name);
