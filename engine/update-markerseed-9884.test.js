@@ -25,17 +25,21 @@ const marker = (root) => path.join(root, 'logs', 'install.started');
 const status = (root) => path.join(root, 'logs', 'install.status');
 function cleanup() { updates.setInstalledRoot(null); updates.resetCache(); }
 
-test('a marker alone reads as interrupted, on every view, and the served record carries no internal tag', (t) => {
+test('a marker alone reads as interrupted and is re-read on the next view; the served record carries no internal tag', (t) => {
   t.after(cleanup);
   const root = freshRoot();
   fs.writeFileSync(marker(root), START + '\n');
-  for (let i = 0; i < 2; i += 1) {
-    const a = updates.lastAttempt();
-    assert.equal(a.startedAt, START);
-    assert.equal(a.code, null);
-    assert.match(a.because, /interrupted/);
-    assert.equal('fromMarker' in a, false);
-  }
+  const a = updates.lastAttempt();
+  assert.equal(a.startedAt, START);
+  assert.equal(a.code, null);
+  assert.match(a.because, /interrupted/);
+  assert.equal('fromMarker' in a, false);
+  // A later start's marker (a second install, e.g. kosmos update in a terminal) is seen on the next view, not frozen.
+  const LATER = '2026-12-04T11:30:00Z';
+  fs.writeFileSync(marker(root), LATER + '\n');
+  const b = updates.lastAttempt();
+  assert.equal(b.startedAt, LATER);
+  assert.match(b.because, /interrupted/);
 });
 
 test('the installer finishing with a failure after the board read the marker shows the failure', (t) => {

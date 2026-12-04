@@ -1310,7 +1310,8 @@ function seedFromDisk() {
    marker while setup.sh is still on its last steps (the shell removes it only after its status write), so the guess
    is usually "interrupted" about an install that is about to finish. Re-read the disk on every view while the record
    is that guess: once the status for that start lands, the outcome replaces it (a failure shows, a success clears
-   it), and a marker that stays with no status keeps reading as interrupted. */
+   it), a marker that stays with no status keeps reading as interrupted, and a marker removed with no status for its start
+   falls back to whatever older record the disk holds (another start stamp, which the overlay does not count). */
 function reseedFromMarker() {
   lastAttempt = null;
   seedFromDisk();
