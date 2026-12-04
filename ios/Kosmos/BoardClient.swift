@@ -580,6 +580,20 @@ final class BoardClient: ObservableObject {
             // kosmos#8055 (Josh 12-03): KOSMOS_SAMPLE_RETURN_FLIP=down is the same return, but through a phase that needs the
             // person (Kosmos+ not answering) with the list still read, the kind of phase that still closed an open chat.
             let flipKind = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_RETURN_FLIP"]
+            // Train 1 review 5: KOSMOS_SAMPLE_RETURN_FLIP=refused is that return into a refusal that stays, and one second
+            // later the state a fifth failed try leaves (the tries used, given up), so ChatCloseSeenUITests can see the Agents
+            // tab close the chat and say why. The counting itself is the logic suite's.
+            if flipKind == "refused", gen > 1, cameBackAt != nil, !sampleFlipDone {
+                sampleFlipDone = true
+                sampleFlipped = true
+                phase = .kosmosPlusRefused
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    self.heldRefusalTries = Board.heldRetryLimit(refusal: true)
+                    self.heldGaveUp = true
+                }
+                return
+            }
             if flipKind == "down", gen > 1, cameBackAt != nil, !sampleFlipDone {
                 sampleFlipDone = true
                 sampleFlipped = true
@@ -732,8 +746,7 @@ final class BoardClient: ObservableObject {
     func retry() {
         // kosmos#8055 review 8: the person's own Try again starts the tries under a chat over (a chat opened after it gets
         // its full count, and a refusal's give-up no longer stands).
-        heldRefusalTries = 0; heldOutageTries = 0
-        if heldGaveUp { heldGaveUp = false }
+        heldStartOver()
         tryAgain()
     }
     private func tryAgain() {
@@ -793,7 +806,7 @@ final class BoardClient: ObservableObject {
     }
 
     /// kosmos#8055 review 6: how many times an open chat has started the board again since it was last live
-    /// (Board.heldRetryWait). Here, not in a chat, so two chats alive at once share one pace.
+    /// (Board.heldRetryWait). Here, not in a chat, so two chats alive at once share one count.
     /// Train 1 review 4: two counts, one for refusals and one for every other held state (Kosmos+ not answering and the
     /// like), so tries spent in an outage are not a refusal's (a first refusal after an outage gets its own five), and a
     /// connection that alternates between the two still reaches each limit. Both start over when the board is live again
@@ -802,13 +815,20 @@ final class BoardClient: ObservableObject {
     private(set) var heldOutageTries = 0
     /// The count for the state the phase is in now: what the next step, the wait and the chat's line go by.
     var heldRetries: Int { phase.refusal ? heldRefusalTries : heldOutageTries }
+    /// Train 1 review 5: the counts and a give-up start over, with nothing asked. Called by Try again, when the chats are
+    /// forgotten (another computer or account: the last one's refusals are not this one's), and when a chat comes on
+    /// screen, so a chat the person has just opened gets its own tries and is never closed for an earlier chat's give-up.
+    func heldStartOver() {
+        heldRefusalTries = 0; heldOutageTries = 0
+        if heldGaveUp { heldGaveUp = false }
+    }
     /// Any try made under a chat since the board was last live (the phase between tries is not a held one).
     var heldAnyTries: Bool { heldRefusalTries != 0 || heldOutageTries != 0 }
     /// Review 7 (Splinter's ruling 12-03 18:59): a refusal outlasted its tries under an open chat. The page under the
     /// chat is no longer kept (`releasesHeldPage`, read by the list tabs beside `Phase.revoked`), and the Agents tab closes
     /// the chat in code when this turns true (train 1 review 3: the page swap alone does not reliably pop it). Agents only:
     /// a chat open from the Today or Tasks tab gets the page swap alone, as before. A give-up stands until the board is
-    /// live again or Try again, so a refusal that comes back after an outage is still given up. Cleared when the board is live again, or by Try again.
+    /// live again, Try again, the chats being forgotten, or a chat coming on screen (heldStartOver). Cleared when the board is live again, or by Try again.
     @Published private(set) var heldGaveUp = false
     /// Review 8: only while the phase IS a refusal. In another held state a refusal's give-up releases nothing.
     var releasesHeldPage: Bool { heldGaveUp && phase.refusal }
@@ -1718,6 +1738,7 @@ final class BoardClient: ObservableObject {
     private func forgetChats(why: String, byPerson: Bool = false) {
         chatsForgottenWhy = why
         chatsForgottenByPerson = byPerson
+        heldStartOver()
         starNote = nil   // kosmos#7034: a star note was about the other computer's list
         starBurst = nil   // kosmos#8706: and so was a burst
         starring = []   // kosmos#7034 review 3: a save still out was for the other computer; its answer is dropped

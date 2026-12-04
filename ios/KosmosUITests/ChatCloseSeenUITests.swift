@@ -9,7 +9,7 @@ final class ChatCloseSeenUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: "chat-closed-note").firstMatch
     }
 
-    private func openAndReturn(_ env: [String: String] = [:]) -> XCUIApplication {
+    private func openAndReturn(_ env: [String: String] = [:], lookForChat: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         // KOSMOS_SAMPLE_CLOSE_SOON: the close counts as soon after the return however slow the simulator is (train 1 review 1).
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_CLOSE_SOON": "1"].merging(env) { $1 }
@@ -22,7 +22,7 @@ final class ChatCloseSeenUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         app.activate()
         // With the screen's own close switched on the chat goes 1 s after the return, so it is not looked for here.
-        if env["KOSMOS_SAMPLE_SCREENCLOSE"] != "1" {
+        if lookForChat, env["KOSMOS_SAMPLE_SCREENCLOSE"] != "1" {
             XCTAssertTrue(composer.waitForExistence(timeout: 10), "the chat was not there on the return")
         }
         return app
@@ -45,6 +45,20 @@ final class ChatCloseSeenUITests: XCTestCase {
         // Not the number: on a slow simulator the close can land a second after the touch began.
         XCTAssertTrue(text.contains("a touch began") && text.contains("so it may be a press on back"), "the line: \(text)")
         XCTAssertFalse(text.contains("probably not a press on back"), "the line says both: \(text)")
+    }
+
+    // Train 1 review 5: a refusal out of tries (KOSMOS_SAMPLE_RETURN_FLIP=refused: the return meets a refusal, and a second
+    // later the tries are used and given up). The Agents tab closes the chat in code and the note says why. Not covered
+    // here: two panes, where the chat stays.
+    func testARefusalOutOfTriesClosesTheChatAndSaysSo() {
+        let app = openAndReturn(["KOSMOS_SAMPLE_RETURN_FLIP": "refused", "KOSMOS_SAMPLE_SCREENCLOSE": "0"], lookForChat: false)
+        defer { app.terminate() }
+        let composer = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Message Cleo")).firstMatch
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: composer)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 15), .completed, "the chat stayed open after the refusal ran out of tries")
+        let text = read(app, "seen-gave-up")
+        XCTAssertTrue(text.contains("the app closed it after trying 5 times; the last answer was a refusal"), "the line: \(text)")
+        XCTAssertFalse(text.contains("press on back"), "a give-up is not a link close: \(text)")
     }
 
     // The screen's own close (KOSMOS_SAMPLE_SCREENCLOSE: what the link's setter does, one second after the return): no touch.

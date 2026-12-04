@@ -4744,7 +4744,7 @@ section("native board loop: connecting")
         w.macsStatus = 200
         // A plain restart (as a return to the front makes) resets nothing itself; it is the board turning live that does.
         c.start()
-        check(c.heldRefusalTries == limit && c.heldGaveUp, "#9863 premise: a restart alone resets nothing")
+        check(c.heldRefusalTries == limit && c.heldGaveUp && !c.releasesHeldPage, "#9863 premise: a restart alone resets nothing, and outside a refusal a give-up releases no page")
         ok = await settle { isLive(c) }
         check(ok && c.heldRefusalTries == 0 && !c.heldGaveUp, "#9863: the board answering again starts the tries over (live \(ok), count \(c.heldRefusalTries))")
         c.stop()
@@ -4790,6 +4790,22 @@ section("native board loop: connecting")
         c.start()
         ok = await settle { c.phase == .kosmosPlusDown }
         check(ok && !c.heldStillTrying && c.heldRetries == limit && c.heldRefusalTries == 1, "train 1 review 4: back in the outage its count still stands at the limit, so a connection that alternates cannot ask for ever")
+        // Train 1 review 5: both counts start over on Try again, when a chat comes on screen, and when the board answers.
+        c.retry()
+        check(c.heldOutageTries == 0 && c.heldRefusalTries == 0, "train 1 review 5: Try again starts both counts over")
+        ok = await settle { c.phase == .kosmosPlusDown }
+        c.retryUnderChat(); _ = await settle { c.heldOutageTries == 1 && c.phase == .kosmosPlusDown }
+        w.macsStatus = 403; c.start(); _ = await settle { c.phase == .kosmosPlusRefused }
+        c.retryUnderChat(); _ = await settle { c.heldRefusalTries == 1 && c.phase == .kosmosPlusRefused }
+        check(c.heldOutageTries == 1 && c.heldRefusalTries == 1, "train 1 review 5 premise: one try counted of each kind")
+        c.heldStartOver()
+        check(c.heldOutageTries == 0 && c.heldRefusalTries == 0 && !c.heldGaveUp && c.phase == .kosmosPlusRefused, "train 1 review 5: a chat coming on screen starts both counts over and asks nothing")
+        c.retryUnderChat(); _ = await settle { c.heldRefusalTries == 1 && c.phase == .kosmosPlusRefused }
+        w.macsStatus = 503; c.start(); _ = await settle { c.phase == .kosmosPlusDown }
+        c.retryUnderChat(); _ = await settle { c.heldOutageTries == 1 && c.phase == .kosmosPlusDown }
+        w.macsStatus = 200; c.start()
+        ok = await settle { isLive(c) }
+        check(ok && c.heldOutageTries == 0 && c.heldRefusalTries == 0, "train 1 review 5: the board answering starts both counts over (live \(ok), outage \(c.heldOutageTries), refusal \(c.heldRefusalTries))")
         c.stop()
     }
     do {

@@ -308,6 +308,8 @@ struct ChatView: View {
             // come back. It starts nothing away from the front, and stops when the tries run out (Board.heldRetryLimit).
             Color.clear.frame(height: 0)
                 .task {
+                    // Train 1 review 5: a chat coming on screen starts the counts over (BoardClient.heldStartOver).
+                    client.heldStartOver()
                     while !Task.isCancelled {
                         guard client.heldHasStep, UIApplication.shared.applicationState == .active else {
                             try? await Task.sleep(nanoseconds: 2_000_000_000); continue
