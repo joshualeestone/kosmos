@@ -14,12 +14,13 @@ not an order: how many turns one task gets before another is not fixed, least of
 
 ## The change
 
-`FakeBoardWorld` gains two holds, used after the yield counts: `starsUntil` (the next stars read also waits until a
-condition is true) and `statusUntil[N]` (the status read begun as number N waits until its condition is true). Each
-gives up after `HOLD_TURNS` so a broken client fails the check and does not hang the suite.
+`FakeBoardWorld` gains two holds, used after the yield counts: `starsUntil` (the first stars read to finish its
+yields also waits until a condition is true, whichever read that is) and `statusUntil[N]` (the status read begun as
+number N waits until its condition is true). Each gives up after `HOLD_TURNS`, so a broken client ends in a red
+check; that give-up path was not run, and it would take 200,000 turns before the red.
 
-The test then states its order: the stars answer only once the read in the air has landed and the loop's next read
-has begun; that next read answers only once the pull has ended. The yield counts stay as the usual pace.
+The test then states its order: no stars read answers before the read in the air has landed and the loop's next
+read has begun; that next read answers only once the pull has ended. The yield counts stay as the usual pace.
 
 Only the test file changes. Nothing in the app.
 
@@ -31,6 +32,18 @@ Only the test file changes. Nothing in the app.
   card's exact check. With the holds: that check passes. (Both copies also fail six checks that read `web/index.html`
   by a path relative to the test file; they are the same six in both and come from running a copy outside the
   repository.)
+
+Which path each run took: the control (stars early) is the path where the pull's stars read takes the hold. At the
+usual pace the loop read's own stars read reaches the hold first, finds its condition already true and passes, and
+the pull's stars are not held; the three green runs cover that path but cannot tell a hold that worked from one that
+was never needed.
+
+## Review round 1
+
+Nothing above minor; the loop ends. Read by the reviewer, not run: the loop is not paused during a pull, so the read
+numbering holds; no cycle between the holds; the later checks can still fail; no other test is touched. Taken: the
+comments and this plan said the pull's stars read is the one held, which is true only in the order that flaked.
+Left: two long single lines in the fake's request closure, as the lines around them are.
 
 ## Calls
 
