@@ -72,14 +72,18 @@ them; when the session was readable again the tabs came back on the agents list.
   "live" for such a close, which is how we would know.
 - What the chat shows while a state that needs the person waits under it (review 5): once its own reads fail, a line
   in that state's own words (BoardClient.Phase.heldChatLine), with "Go back to see how" or "do it" where going back
-  shows the screen that fixes it, and "Kosmos keeps trying." in the three states waiting can cure (Kosmos+ not
-  answering, no computer found, the computer not taking sign-ins). In those three the open chat starts the board again
+  shows the screen that fixes it, and "Kosmos keeps trying." in the five states waiting can cure (Kosmos+ not
+  answering, no computer found, the computer not taking sign-ins, and the two refusals). In those the open chat starts the board again
   by itself after 15, 30, 60 and then every 120 s, in front only, because Try again is on the screen the chat covers.
   These words have had no copy pass from Josh.
-- A chat still closes when the computer or Kosmos+ turns this phone away (not allowed, the computer refused, Kosmos+
-  refused). Josh's ruling keeps the page in every state but "a real account or computer change"; I read a turning-away
-  as that change, and main closed the chat there too. Weakest premise: that none of the three is ever a passing blip
-  on a return. If the note ever shows one of them at a drop, this is the line to move.
+- A chat still closes on Deny (the computer's owner turned this phone away). Josh's ruling keeps the page in every
+  state but "a real account or computer change", and Deny is that change; main closed the chat there too. Review 6:
+  "the computer refused" and "Kosmos+ refused" are NOT in that set: the app's own screens say they can pass ("Try again
+  in a moment"; a computer just restarted refuses until it knows its account again), so a chat is held through them and
+  retries. Cost, accepted: after a real removal that arrives as a refusal, the conversation already on this phone stays
+  readable until the person goes back; sends fail and say so. Weakest premise: that a refusal is more often a blip than
+  a removal.
+- The retry's pace is one counter on the board client, so two chats alive at once do not double it.
 - Not covered by a UI test: the board starting again once the session reads (the simulator has no stored session, so
   the sample recovers by its own start), and the sign-in screen coming up when the session never returns. Both are in
   the logic table only.

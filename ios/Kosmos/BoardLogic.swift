@@ -27,13 +27,13 @@ enum Board {
     /// In two panes (an unfolded Duo) the list has a pane of its own, so swapping it closes nothing and there is no
     /// going back to it: there the page is kept through the brief phases only, as before, and the connection screen
     /// (with its Allow code or Try again) shows beside the chat. Agents, Today and Tasks all ask this.
-    /// Review 5: not when the computer or Kosmos+ has turned this phone away (`revoked`: not allowed, refused). That is a
-    /// real computer or account change, the one thing Josh's ruling says closes a chat, and it closed it before too.
+    /// Review 5: not when the computer's owner has turned this phone away (`revoked`: Deny). That is a real computer
+    /// change, the one thing Josh's ruling says closes a chat, and it closed it before too.
     static func keepsPageUnderOpen(open: Bool, passing: Bool, twoPanes: Bool, revoked: Bool) -> Bool {
         open && (passing || (!twoPanes && !revoked))
     }
     /// Review 5: a chat held open in a state that ends the board's run and that waiting can cure (Kosmos+ not answering,
-    /// no computer found, the computer not taking sign-ins) starts the board again by itself, since Try again is on the
+    /// no computer found, the computer not taking sign-ins, a refusal that can pass) starts the board again by itself, since Try again is on the
     /// screen the chat covers: after 15 s, then 30, 60, and every 120 s.
     static func heldRetryWait(done: Int) -> Double { min(120, 15 * pow(2, Double(max(0, min(done, 10))))) }
 

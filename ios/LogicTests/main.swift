@@ -7157,16 +7157,16 @@ do {
         return Board.agentsPage(chatOpen: open, hasAgents: hasAgents, keepsList: p.keepsList, passing: p.passing, twoPanes: twoPanes, revoked: p.revoked, live: live, stale: stale)
     }
     let turnedAway = all.filter { $0.revoked }
-    check(turnedAway.count == 3 && turnedAway.allSatisfy { !$0.passing && !$0.retriesUnderChat },
-          "8055 review 5: not allowed, the computer refused and Kosmos+ refused are the three states that turn this phone away")
+    check(turnedAway == [.denied(mac: "Studio")] && turnedAway.allSatisfy { !$0.passing && !$0.retriesUnderChat },
+          "8055 review 6: Deny is the one state that turns this phone away; a refusal that can pass is not")
     check(all.filter { !$0.revoked }.allSatisfy { page($0, open: true, hasAgents: true) != nil && page($0, open: true, hasAgents: false) != nil },
           "8055: in one column with a chat open, every phase but a turning-away keeps a list under it (none swaps the page and closes the chat)")
     check(turnedAway.allSatisfy { page($0, open: true, hasAgents: true) == nil },
           "8055 review 5 CONTROL: the computer or Kosmos+ turning this phone away still closes an open chat, as before")
     check(closing.filter { !$0.revoked }.allSatisfy { page($0, open: true, hasAgents: true) == true },
           "8055: under an open chat, a phase that needs the person draws the list marked not updating")
-    check(all.filter { $0.retriesUnderChat }.count == 3 && !BoardClient.Phase.unreachable(mac: "Studio").retriesUnderChat && !BoardClient.Phase.signedOut.retriesUnderChat,
-          "8055 review 5: an open chat starts the board again in the three states waiting can cure, not where the run retries itself or the person must act")
+    check(all.filter { $0.retriesUnderChat }.count == 5 && !BoardClient.Phase.unreachable(mac: "Studio").retriesUnderChat && !BoardClient.Phase.signedOut.retriesUnderChat,
+          "8055 review 5: an open chat starts the board again in the five states waiting can cure, not where the run retries itself or the person must act")
     check([0, 1, 2, 3, 4, 50].map { Board.heldRetryWait(done: $0) } == [15, 30, 60, 120, 120, 120], "8055 review 5: the retry under a chat waits 15, 30, 60 then 120 s")
     check(all.allSatisfy { ($0.heldChatLine(twoPanes: false) == nil) == $0.passing } && all.allSatisfy { !($0.heldChatLine(twoPanes: true) ?? "").contains("Go back") }
           && all.allSatisfy { ($0.heldChatLine(twoPanes: false) ?? "Not updating.").hasPrefix("Not updating.") }
