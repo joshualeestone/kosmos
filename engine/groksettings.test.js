@@ -221,22 +221,20 @@ test('idle carries the last words (lastAssistantMessage)', () => {
 });
 
 test('kosmos#9880: a turn that ends on an API error is an automatic provider block with the reason, never an idle', () => {
-  const r = bridge.reportFor({ hook_event_name: 'StopFailure', reason: '400 Bad Request:\n  invalid   request' });
-  assert.deepEqual(r, { state: 'blocked', text: 'Its last turn failed, so it is not answering: 400 Bad Request: invalid request', on: 'provider api (api_error)', owner: 'provider' });
-  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure' }).text, 'Its last turn failed, so it is not answering', 'no reason: no dangling colon');
-  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: { code: 400 } }).text, 'Its last turn failed, so it is not answering', 'a reason that is not text is not printed');
-  assert.equal(Array.from(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'x'.repeat(5000) }).text).length, 'Its last turn failed, so it is not answering: '.length + 300, 'a long reason is cut');
+  const WORDS = 'Its last turn failed, so it is not answering';
   /* The shape grok 1.0.77 really sends (measured 2026-12-04, a headless turn with a made-up API key): `error` is a
-     short code, `errorDetails` the sentence, and there is no `reason`. The sentence is what the card says. */
+     short code, `errorDetails` the provider's sentence, and there is no `reason`. The card gets the code only. */
   const measured = { hookEventName: 'stop_failure', hook_event_name: 'StopFailure', error: 'invalid_request',
     errorDetails: 'API error (status 400 Bad Request): invalid-argument: Incorrect API key provided. You can obtain an API key from https://console.x.ai.',
     lastAssistantMessage: 'Turn failed: API error (status 400 Bad Request): invalid-argument: Incorrect API key provided.' };
-  assert.equal(bridge.reportFor(measured).text,
-    'Its last turn failed, so it is not answering: API error (status 400 Bad Request): invalid-argument: Incorrect API key provided. You can obtain an API key from https://console.x.ai.');
-  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: 'invalid_request' }).text,
-    'Its last turn failed, so it is not answering: invalid_request', 'only the short code: the code is printed');
-  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', errorDetails: '   ', error: 'rate_limited', reason: 'ignored' }).text,
-    'Its last turn failed, so it is not answering: rate_limited', 'blank details fall through to the code, before the doc field');
+  const r = bridge.reportFor(measured);
+  assert.deepEqual(r, { state: 'blocked', text: WORDS + ': invalid_request', on: 'provider api (api_error)', owner: 'provider' });
+  assert.ok(!/Incorrect|console\.x\.ai|400/.test(r.text), 'the provider\'s sentence is never printed');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', reason: 'rate_limited' }).text, WORDS + ': rate_limited', 'the field the doc names, when it is a code');
+  assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: 'Bad Request: sk-abc123', reason: 'overloaded' }).text, WORDS + ': overloaded', 'an error that is not a plain code is skipped, not printed');
+  for (const bad of [undefined, '', '   ', { code: 400 }, 400, 'Has Spaces', 'UPPER', 'x'.repeat(41), 'a\u001b[31mb', 'code\nline', '9lives']) {
+    assert.equal(bridge.reportFor({ hook_event_name: 'StopFailure', error: bad, errorDetails: 'secret sentence' }).text, WORDS, 'not a plain code, so no colon and nothing printed: ' + JSON.stringify(bad));
+  }
   // The body the board gets: the block's `on` and owner, and auto:true (a deliberate blocked is never this).
   const body = bridge.buildBody(r.state, r.text, { TMUX_PANE: '%9' }, r.on, r.owner);
   assert.equal(body.on, 'provider api (api_error)');

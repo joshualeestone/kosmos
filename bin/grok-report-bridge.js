@@ -34,7 +34,7 @@
  *       --max-turns / a no-progress bail. It MUST map, or an interrupted agent shows
  *       "working" forever -- the #249 "looks fine but is stuck" failure)
  *   StopFailure {error,errorDetails}              -> blocked on "provider api (api_error)",
- *       owner provider, with grok's own words for the failure (kosmos#9880; it was idle,
+ *       owner provider, with grok's short code for the failure (kosmos#9880; it was idle,
  *       so a provider refusing every turn read as an agent at rest). The next turn that
  *       completes clears it. MEASURED on grok 1.0.77, 2026-12-04, one headless turn
  *       (`grok -p`) in a scratch GROK_HOME with a made-up API key: the event fired with
@@ -43,8 +43,11 @@
  *       user-guide hooks doc names one; the first version of this mapping read only
  *       that and would have printed no reason). NOT measured: an interactive pane, a
  *       signed-in account that is refused, and whether a `Stop` follows the failure
- *       there (headless, a Stop with reason "shutdown" came after SessionEnd as the
- *       process exited; a Stop after a failed turn in a live pane would clear the block).
+ *       there. Headless, a Stop with reason "shutdown" came after SessionEnd as the
+ *       process exited, and that idle CLEARS this block: so where every turn is its own
+ *       headless process (Windows, win32keyed), the card most likely ends Idle as it did
+ *       before this mapping. Not changed here: whether a good headless turn sends any
+ *       other Stop is unmeasured, and dropping the only one would leave "working" up.
  *   SessionEnd {reason}                           -> stopped
  * An unknown hook_event_name is ignored, not guessed at -- the same "observe, don't
  * invent" rule as the sibling bridges.
@@ -110,15 +113,18 @@ const STATE_FOR_EVENT = Object.freeze({
    reason cannot make a block nothing clears. */
 const FAILED_TURN_ON = 'provider api (api_error)';
 const FAILED_TURN_OWNER = 'provider';
-/* The provider's words for the card: one line, at most 300 characters. `errorDetails` is the sentence grok 1.0.77
-   sends (measured), `error` its short code beside it, `reason` what the hooks doc names; the first that is text wins. */
+/* What the card says the failure was: grok's SHORT CODE only (`error`, measured on 1.0.77 as "invalid_request"; `reason`
+   is what the hooks doc names, kept as a second place to look). Never `errorDetails`, the provider's sentence: nothing
+   on the board masks a report's words, and a provider's sentence can carry an account id, a URL or part of a key
+   (review 2). Claude's own failed-turn hook prints only a kind of this shape too (engine/kosmos-report-hook.js). A
+   value that is not a plain lower-case code is not printed at all. */
+const FAILED_CODE = /^[a-z][a-z0-9_]{0,39}$/;
 function failedReason(event) {
-  let v = '';
-  for (const k of ['errorDetails', 'error', 'reason']) {
+  for (const k of ['error', 'reason']) {
     const x = event && event[k];
-    if (typeof x === 'string' && x.trim()) { v = x; break; }
+    if (typeof x === 'string' && FAILED_CODE.test(x)) return x;
   }
-  return Array.from(v.replace(/\s+/g, ' ').trim()).slice(0, 300).join('');
+  return '';
 }
 
 /* Set by the Windows per-turn supervisor (win32keyed.turnEnv); see reportFor. */

@@ -12,8 +12,7 @@ report on the card.
 
 `StopFailure` now reports the automatic provider block Claude Code's StopFailure hook already writes:
 `blocked`, on `provider api (api_error)`, owner `provider`, `auto: true`, with the words
-"Its last turn failed, so it is not answering" and grok's own reason after a colon when it gives one
-(one line, at most 300 characters).
+"Its last turn failed, so it is not answering" and grok's short code after a colon when it gives one.
 
 No board code changes. The board already knows this report: an automatic working does not clear it, a second
 failure keeps it, and the next turn that completes (grok's `Stop`, an automatic idle) clears it (selfreport, #6209).
@@ -33,6 +32,15 @@ failure keeps it, and the next turn that completes (grok's `Stop`, an automatic 
    grok names a reason the list does not have.
 3. **No "Start a new conversation" for Grok here.** Telling a refused conversation from a bad minute needs grok's real
    error text, which nobody has captured. The card keeps that part.
+4. **The card gets grok's short code, never the provider's sentence (review 2).** I first printed `errorDetails`.
+   The reviewer found nothing on the board masks a report's words, that Claude's own failed-turn hook prints only a
+   short kind, and that the status code deliberately keeps a provider's raw error off the card. A provider's
+   sentence can carry an account id, a URL or part of a key. So only `error` (or `reason`) is printed, and only when
+   it matches a plain lower-case code; anything else prints nothing.
+   Rejected: the sentence passed through a mask (a mask finds the shapes it knows).
+   *Weakest premise:* the code alone is enough to act on. `invalid_request` says less than "Incorrect API key".
+   *What would change my mind:* the person wanting the provider's own words on the card; then mask and strip
+   control characters, as one change for every runner (the Muse front already prints raw words, noted on the card).
 
 ## Measured (2026-12-04, grok 1.0.77, after review 1)
 
@@ -44,12 +52,23 @@ provider refuses the turn. No signed-in account was used or touched. The spy rec
 - **It carries no `reason`.** Its fields are `error` (a short code, here `invalid_request`), `errorDetails` (the
   sentence, here `API error (status 400 Bad Request): invalid-argument: Incorrect API key provided. ...`) and
   `lastAssistantMessage`. The hooks doc names `reason`; my first version read only that and would have shown the
-  card with no reason at all. The bridge now reads `errorDetails`, then `error`, then `reason`; a test pins the
-  measured shape, and goes red against the first version.
+  card with no reason at all. The bridge now reads `error`, then `reason`, and prints it only when it is a plain
+  lower-case code (call 4); a test pins the measured shape, and goes red against the first version.
+- **The record of it.** My spy file was emptied by my own later attempt, so the payloads are not on disk. What I
+  read from it before that, field by field: `hook_event_name: "StopFailure"`, `hookEventName: "stop_failure"`,
+  `error: "invalid_request"`, `errorDetails: "API error (status 400 Bad Request): invalid-argument: Incorrect API
+  key provided. You can obtain an API key from https://console.x.ai."`, `lastAssistantMessage: "Turn failed: API
+  error ..."`, `promptId`, `permissionMode`, `transcriptPath`, and no `reason`. The event order and that hooks ran
+  are still in grok's own session files; the field names rest on what I read.
 
 ## Not measured
 
-- **An interactive pane**, which is how Kosmos runs a Grok agent. In the headless run a `Stop` (reason `shutdown`)
+- **Windows (review 2).** There every message is its own headless grok process (`engine/win32keyed.js`), which is
+  the shape I measured: the `Stop` (reason `shutdown`) that follows as the process exits reports idle, and an
+  automatic idle clears this block. So on Windows the card most likely flashes Blocked and ends Idle, as before this
+  change. Not changed: whether a good headless turn sends any other `Stop` is unmeasured, and dropping the only one
+  would leave an agent reading Working for good. No worse than today; no better there either.
+- **An interactive pane**, which is how Kosmos runs a Grok agent on a Mac or Linux. In the headless run a `Stop` (reason `shutdown`)
   came after `SessionEnd` as the process exited. If a live pane also sends a `Stop` after a failed turn, that idle
   would clear the block at once and the card would flash Blocked and read Idle again. This is the thing to watch.
 - **A signed-in account that is refused** (a model the account cannot use, a conversation the provider refuses).
@@ -86,6 +105,12 @@ One round, nothing above minor. Taken: two stale comments in the bridge, and thi
 route's own mapping of `text` to the report's words (read as correct, not pinned for this body), and tests of the two
 residuals above.
 
+Round 2 (after the measurement): two MAJOR, both taken. The recorded payloads were gone from disk (my own later
+attempt emptied the file), so the measured shape was not checkable by anyone else: written out above, with what
+still is on disk. And the measured order means the block clears itself where every turn is a headless process
+(Windows): said above, not changed. Also taken: the provider's sentence is no longer printed (call 4), which closes
+the control-character and long-text points with it.
+
 ## Tests
 
 - `engine/groksettings.test.js`: the mapping, the words, the cut reason, the body, and what the hook itself posts.
@@ -93,4 +118,4 @@ residuals above.
   start does not clear it, a second failure keeps it, a completed turn clears it.
 - `grok-report-bridge.test.js`: the hook run as a process posts the block.
 - Mutations run, each red: the event back to idle; an unknown kind in `on`; the hook not passing `on` and owner;
-  the reason read only from `reason` (the first version).
+  the reason read only from `reason` (the first version); the sentence printed again; any string passed as a code.
