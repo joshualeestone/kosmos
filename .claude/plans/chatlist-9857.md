@@ -12,7 +12,9 @@ below: the card's reason, rooms, turned out not to be it). Merge order agreed (m
   left alone, no migration.
 - The phone no longer works out or sends the #9697 switch report (it described a switch that no longer exists). The
   board's `/api/phone/list-switch` stays, because builds 79 to 83 still send it.
-- The chat-open counts keep their list field; it now always says the new list for an agent's chat.
+- The chat-open counts keep their list field; it now always says the new list for an agent's chat. Its only reader is
+  GET /api/phone/chat-open (engine/chatopens.js), the reading people and agents use to compare builds; nothing on the
+  board acts on the lazy value. A Debug sample run can still post to the lazy path, which counts under its own build.
 - Tests: those that only tested the switch go; source pins that named the switch are rewritten to pin its absence.
   Went: NewChatListSwitchUITests (2 checks, and its ui-sample.sh entries), the #9697 report and #9698 once-only logic
   tests, the room pins that the switch defaulted on, and the uikitListChosen storage-read logic test. Moved to the room
