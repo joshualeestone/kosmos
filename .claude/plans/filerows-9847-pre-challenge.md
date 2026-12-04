@@ -2,22 +2,25 @@
 pre_challenge: true
 method: challenge-loop
 branch: filerows-9847
-diff_hash: 35bcd4cf214ed2c2899e6f835773136980f17b06823eb9a7ec741203e16a624b
+diff_hash: 1ae60668e5319595c335f5f58240c7c968c9fc2674b6156a818e290249b0c255
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T03:03:32Z
-iterations: 6
-converged: true
+timestamp: 2026-12-04T05:08:10Z
+iterations: 8
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6, reviewer models alternating (Opus rounds 1, 3, 5; Sonnet rounds 2, 4, 6), each blind and whole-branch, nothing pre-cleared. Rounds 5 and 6 reviewed the branch again after Mona Lisa's design review changed code past round 4's convergence.
-**Converged:** Yes. Round 6 found 0 BLOCKER, 0 WARNING, 0 CONVENTION, 1 NIT.
-**Total findings:** 30 (1 BLOCKER, 9 WARNINGs, 4 CONVENTIONs, 16 NITs)
-**Fixed:** 20 | **Deferred:** 2 | **Kept as decided (reason recorded):** 8 | **Asked (awaiting user):** 0
+**Iterations:** 8, reviewer models alternating (Opus rounds 1, 3, 5, 8; Sonnet rounds 2, 4, 6, 7), each blind and whole-branch, nothing pre-cleared. Rounds 5 and 6 reviewed the branch again after Mona Lisa's design review changed code past round 4's convergence. Rounds 7 and 8 reviewed it after CI found the iPhone app's parity suite red (the phone pins the board's size and row wording), which the PR's first push did not run.
+**Converged:** No: round 8, the fleet's cap, found 2 WARNINGs, both fixed after it (a source pin, and two pre-existing phone differences listed in the plan) with no review round of their own.
+**Total findings:** 39 (1 BLOCKER, 13 WARNINGs, 4 CONVENTIONs, 21 NITs)
+**Fixed:** 26 | **Deferred:** 3 | **Kept as decided (reason recorded):** 10 | **Asked (awaiting user):** 0
 
 ### Validation
+- After rounds 7 and 8: the pre-PR selection on cfb01b8af5, the final code: 547 files, 4481 tests, 4471 pass, 0 fail,
+  10 skipped. The iPhone suites: files 142/142, main 3011/3011; ios.board-parity-7084.test.js 24/24. Mutation: the
+  phone row's old date form turns the files suite red.
 - After Mona's review: the pre-PR selection on f4e6a7fcef: 539 files, 4406 tests, 4405 pass, 0 fail, 1 skipped; every
   shell guard passes. The last commit after it (0fcdb1669f) changes only a shot screen and a header comment; the two test
   files that read engine/filehash.js pass on it (18 of 18). Design shots: 16, 0 overflow, 0 errors. Design PASS from Mona.
@@ -94,3 +97,16 @@ converged: true
 
 ### Weakest premise (from the plan)
 - That nobody compares fingerprints by eye in the list. What would change it: a person or agent asking for it back in the row.
+
+#### Iteration 7 (Sonnet, whole branch, after the iOS parity red): 2 WARNING, 2 NIT
+- [WARNING] The phone's Files row wrote the year every time where the board's fileDay leaves this year's out. Fixed: Board.fileDay mirrors it, used by the row.
+- [WARNING] The date wording could not fail in the iOS checks (a stand-in date closure). Fixed: fileDay tested for this year and another, and the board's fileDay pinned by source.
+- [NIT] filesMeta's comment said size, date. Fixed.
+- [NIT] The "fingerprint is left off" comment implied a difference that no longer exists. Fixed.
+
+#### Iteration 8 (Opus, final, whole branch): 2 WARNING, 3 NIT
+- [WARNING] Nothing checked that the phone's row uses fileDay. Fixed: a source pin on FilesView.swift, mutation-checked.
+- [WARNING] Two phone rows already differed from the board before this card (the narrow agent panel shows size only on the board; folder rows have a date on the board, none on the phone). Kept: out of this card's scope, listed in the plan's Not changed for their own card.
+- [NIT] pjDocMeta's comment said size, date. Fixed.
+- [NIT] The 12px comment named #9846 as if on main. Fixed.
+- [NIT] The phone's calendar can write an era year where the board writes Gregorian. Deferred: rare and cosmetic; stated in the code's comment.
