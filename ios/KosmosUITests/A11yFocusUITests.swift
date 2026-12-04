@@ -147,10 +147,10 @@ final class A11yFocusUITests: XCTestCase {
         XCTAssertTrue(r.agrees, "at the newest or not disagrees with where the list is: \(r.label)")
     }
 
-    // kosmos#9811: the same on a list that keeps moving for 2.5 s after the scroll (a machine still settling), so every
-    // timed read of the end finds it moving and gives up. The reader is still at the newest again, read by where the list is
-    // at its next layout. Hosted Macs failed the check above on its first try in three jobs of three on 12-04, with "at end
-    // false" while the list sat at its end.
+    // kosmos#9811: the same on a list that reads as still moving for 2.5 s after the scroll (a machine still settling), so
+    // every timed read of the end finds it moving. With the fix this passes as the check above does, by the read at the
+    // next layout; it is here for its control, which shows the timed reads alone miss. Hosted Macs failed the check above
+    // on its first try in three jobs of three on 12-04, with "at end false" while the list sat at its end.
     func testGoingBackToTheNewestOnAListStillSettlingPutsTheReaderAtTheNewestAgain() throws {
         let r = try focus(mode: "back", busy: "2.5")
         XCTAssertTrue(r.found, "CONTROL: the newest message's element was not placed on its row: \(r.label)")
