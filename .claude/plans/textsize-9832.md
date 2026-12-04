@@ -37,16 +37,19 @@ A button is on whenever some step in its direction shows a different size, and a
 (logic, 3 rows; the old one-step rule fails them). (Review 3 also said a size change left drawn bubbles at the old size; review 4 showed apply() already reconfigures
 every row on screen on each update, after the new environment is stored, so no extra redraw: that is guarded instead.)
 
-## Simulator checks: RUN (TextSizeUITests, 3 tests, run 13 at 12-04 00:44 CST, all pass; CI's sample run has them)
+## Simulator checks: RUN (TextSizeUITests, 4 tests, run 19 at 12-04 03:52 CST, all pass; CI's sample run has them)
 - Sheets follow the size. MEASURED (run 7): they did not (the Retire sheet's sentence 94.3 points at 100% and at 137.5%).
   Built: PresentedTextSize (`.appTextSize()`), which works the size out from the phone's own setting read from UIKit, so it
   does not compound with anything a sheet inherits, on all 20 presentations; ios.textsize-sheets-9832.test.js requires
   it on every .sheet, .fullScreenCover and .popover. Run 13: 94.3 at 100%, 115.7 at 137.5%. On the camera covers and the
   web file sheet it changes nothing visible (UIKit and web content), kept so the rule has no exceptions.
-- The row stays under the finger. MEASURED (run 5): after a few taps it left the top of the screen. Built (Mona Lisa
-  12-03): every change goes through set(), which takes the row's place in the action itself, and the list scrolls it
-  back to the same height (TextSize.holdAnchorY, logic-tested), the middle when the place cannot be held, nothing when
-  the change did not come from this row; no animation. Run 13: top 385.3 before and after a step.
+- The row stays under the finger. MEASURED (run 5): after a few taps it left the top of the screen. Runs 14 and 15:
+  the list's scrollTo honours only top, centre and bottom, so a row near the top jumped 320 points to the middle; run 16
+  tried shifting the scroll view itself and was worse (reverted). Decided 12-04 (Mona Lisa and Splinter, option ii on the
+  card): the first step puts the row at the nearest of top, middle and bottom (TextSize.holdPlace; a row partly past an
+  edge counts as that end, run 17), then it holds. Run 19: top 62 points once then 0 and 0, middle 0, bottom 78 once then
+  0 and 0; the row clear of the status bar at the top and of the tab bar at the bottom (shots in
+  ~/work/design-shots/kosmos-9832-sim). The exact hold, with no first move, is #9873.
 - A real chat after a change (reviews 3 to 5: drawn, prefetched just off screen, further up). On a phone an open chat
   hides the tab bar, so the size changes with the chat closed; the test opens it again and compares with a fresh launch
   at that size. Run 13: newest 40.3 -> 45.3 (fresh 45.3), just off screen 45.3 (45.3), further up 45.3 (45.3). A change
