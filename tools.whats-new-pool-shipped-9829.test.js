@@ -620,9 +620,10 @@ test('kosmos#9841 review 2: a readable commit never stamps a note written after 
     git('add', '.'); git('commit', '-q', '-m', 'c');
     const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [item('X', 1, 'pending', { since: '0.8.40' }), item('X', 2, 'pending', { since: '0.8.44' })] };
     const st = tool.stampShipped(pool, 'mac', '0.8.42', dir, git('rev-parse', 'HEAD'), null);
-    assert.deepEqual(pool.items[0].shipped, { mac: '0.8.42' }, 'CONTROL: the carried note is stamped');
     assert.equal(pool.items[1].shipped, undefined, 'a note written after 0.8.42 was stamped as shipped in it');
-    assert.equal(st.stamped, 1);
+    assert.equal(pool.items[0].shipped, undefined, 'review 8: which X shipped cannot be told, so neither is stamped');
+    assert.deepEqual(st.ambiguous, ['X']);
+    assert.equal(st.stamped, 0);
   } finally { cleanup(dir); }
 });
 
@@ -763,10 +764,11 @@ test('kosmos#9841 review 6: a readable release never stamps a held or since-less
     const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [
       item('X', 1, 'pending', { since: '0.8.40' }), item('X', 2, 'held', { since: '0.8.41' }), item('X', 3, 'pending', { since: 'soon' })] };
     const st = tool.stampShipped(pool, 'mac', '0.8.42', dir, git('rev-parse', 'HEAD'), null);
-    assert.deepEqual(pool.items[0].shipped, { mac: '0.8.42' }, 'CONTROL: the carried note is stamped');
     assert.equal(pool.items[1].shipped, undefined, 'a held note was stamped with a release that never carried it');
     assert.equal(pool.items[2].shipped, undefined, 'a note with no version since was stamped');
-    assert.equal(st.stamped, 1);
+    assert.equal(pool.items[0].shipped, undefined, 'review 8: a held twin frees nothing: no X is stamped');
+    assert.deepEqual(st.ambiguous, ['X']);
+    assert.equal(st.stamped, 0);
   } finally { cleanup(dir); }
 });
 
@@ -784,10 +786,32 @@ test('kosmos#9841 review 7: a same-titled note merged after the cut, with since 
         item('X', 1, 'pending', { since: '0.8.40' }), item('Y', 2, 'pending', { since: '0.8.40' }), item('Y', 3, 'pending', { since: '0.8.41' }),
         item('X', 4, 'pending', { since: '0.8.42' })] };
       const st = tool.stampShipped(pool, platform, '0.8.42', dir, c, null);
-      assert.deepEqual(pool.items[0].shipped, { [platform]: '0.8.42' }, platform + ': CONTROL: the carried X is stamped');
-      assert.deepEqual([pool.items[1].shipped, pool.items[2].shipped], [{ [platform]: '0.8.42' }, { [platform]: '0.8.42' }], platform + ': CONTROL: both carried Y notes are stamped');
       assert.equal(pool.items[3].shipped, undefined, platform + ': the X merged after the cut was stamped as shipped in 0.8.42');
-      assert.equal(st.stamped, 3);
+      assert.deepEqual(pool.items.map((it) => it.shipped), [undefined, undefined, undefined, undefined], platform + ': review 8: no X and no Y is stamped');
+      assert.deepEqual(st.ambiguous, ['X', 'Y']);
+      assert.match(tool.stampWords(st, '0.8.42'), /none was stamped \(stamp by hand\): "X", "Y"$/);
+      // CONTROL: a title only one note has is stamped as before.
+      const one = { lastProd: '0.8.42', stampsFloor: { [platform]: '0.8.39' }, items: [item('X', 1, 'pending', { since: '0.8.40' }), item('Z', 9, 'pending', { since: '0.8.40' })] };
+      assert.equal(tool.stampShipped(one, platform, '0.8.42', dir, c, null).stamped, 1);
+      assert.deepEqual(one.items[0].shipped, { [platform]: '0.8.42' });
+      // CONTROL: a Mac-only and a Windows-only note may share a title; each platform sees one.
+      const split = { lastProd: '0.8.42', stampsFloor: { [platform]: '0.8.39' }, items: [
+        item('X', 1, 'pending', { since: '0.8.40', platforms: [platform] }), item('X', 2, 'pending', { since: '0.8.40', platforms: [platform === 'mac' ? 'windows' : 'mac'] })] };
+      assert.equal(tool.stampShipped(split, platform, '0.8.42', dir, c, null).stamped, 1, platform + ': a per-platform pair counted as a duplicate');
     }
   } finally { cleanup(dir); }
+});
+
+test('kosmos#9841 review 8: an unreadable commit stamps no shown note whose title another note shares, and names it', () => {
+  const h = history();
+  try {
+    const pool = { lastProd: '0.8.43', stampsFloor: { mac: '0.8.42' }, items: [
+      item('T', 1, 'shown', { since: '0.8.43', shownIn: '0.8.43' }), item('T', 2, 'shown', { since: '0.8.43', shownIn: '0.8.43' }),
+      item('U', 3, 'shown', { since: '0.8.43', shownIn: '0.8.43' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.43', h.dir, h.nopool, '0.8.42');
+    assert.deepEqual(pool.items.map((it) => it.shipped), [undefined, undefined, { mac: '0.8.43' }], 'one T may be merged after the cut: neither is stamped; U is');
+    assert.equal(st.stamped, 1);
+    assert.match(st.note, /\(more than one note has the title "T", so which it showed cannot be told: stamp by hand\)/);
+    assert.match(st.note, /, and the ones it marked shown file under the version each was written in until stamped by hand$/, 'the T notes do wait for a hand stamp');
+  } finally { cleanup(h.dir); }
 });

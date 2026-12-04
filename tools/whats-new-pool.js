@@ -206,9 +206,9 @@ function stampCommand(pool, platform, version, commit, before) {
 /* Review 7: what happens to a release's notes if they are never stamped, which depends on whether the platform has
    stamps yet (engine/releasenotes.js filedUnder). Review 8: recording the release marks its window's notes shown, and a
    shown note with no stamp files under since even after the floor; since kosmos#9841 an unreadable commit still stamps
-   the notes that release showed (stampShipped), so only its other notes wait. kosmos#9841 review 7: stampShipped passes
-   shownStamped, since every shown note it could stamp it has; one it could not (written after the release, or another
-   platform's) is not waiting on this release. */
+   the notes that release showed (stampShipped), so only its other notes wait. kosmos#9841 reviews 7 and 8: stampShipped passes
+   shownStamped unless a shown note was left for a hand stamp because its title is shared; one it could not stamp for
+   another reason (written after the release, or another platform's) is not waiting on this release. */
 function neverStamped(pool, platform, shownStamped) {
   return pool.stampsFloor && pool.stampsFloor[platform]
     ? 'the ones still pending are filed under each later build and stamped by the next release recorded here, one release'
@@ -233,7 +233,8 @@ function stampWords(st, version, where) {
     + (st.stampedTitles && st.stampedTitles.length ? '; stamped: ' + names(st.stampedTitles) : '')
     + (st.earlierTitles && st.earlierTitles.length ? '; stamped as shipped in the release that showed them: ' + names(st.earlierTitles) : '')
     + (st.legacyTitles && st.legacyTitles.length ? '; marked older and never shown (check these): ' + names(st.legacyTitles) : '')
-    + (st.missing && st.missing.length ? '; carried by ' + version + ' but not in the pool now (renamed or removed), so not stamped: ' + names(st.missing) : '');
+    + (st.missing && st.missing.length ? '; carried by ' + version + ' but not in the pool now (renamed or removed), so not stamped: ' + names(st.missing) : '')
+    + (st.ambiguous && st.ambiguous.length ? '; more than one note has the title, so which shipped cannot be told and none was stamped (stamp by hand): ' + names(st.ambiguous) : '');
 }
 /* Why `ref` cannot be taken as the commit `version` was built from on `platform`, or null when it can. A later main
    commit would stamp notes written after the cut, which files them early (review 5), and git alone cannot tell
@@ -274,12 +275,23 @@ function buildRefProblem(platform, version, ref, root) {
    The first stamp (reviews 3 and 4): pool.stampsFloor[platform] is set ONCE, at the first stamp on that platform, to
    `before` (that platform's last recorded release before this one), and each carried note written before it is marked
    "before-stamps" (it shipped in a release that predates the stamps; it files under since). After that the floor
-   decides nothing: every carried note with no stamp is this release's, whatever its since (but never more of a title
-   than the commit carried, the earliest added first, kosmos#9841 review 7). With no floor and no
+   decides nothing: every carried note with no stamp is this release's, whatever its since (but never a note whose
+   title another note shares: which shipped cannot be told, kosmos#9841 review 8). With no floor and no
    earlier release, nothing is stamped. The titles marked, stamped and carried-but-missing are listed in the note
-   (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing } or { stamped, note } */
+   (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing, ambiguous } or { stamped, note } */
 function stampShipped(pool, platform, version, root, commit, before) {
   const had = pool.stampsFloor && pool.stampsFloor[platform];
+  /* kosmos#9841 review 8: titles are not unique, and both the commit's notes (carried) and a release's shown mark
+     (markShown) are matched by title, so of two notes with one title which shipped cannot be told: nothing orders them
+     (the pool's order is a convention only). Neither is stamped by this, on either path, and both are named; late is
+     tolerated, early is not. Counted among this platform's notes only: a Mac-only and a Windows-only note may share one. */
+  const seenTitles = new Set(), dupTitles = new Set();
+  for (const it of pool.items) {
+    const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
+    if (tags && !tags.includes(platform)) continue;
+    if (seenTitles.has(it.title)) dupTitles.add(it.title);
+    seenTitles.add(it.title);
+  }
   const floor = had || before;
   if (!floor) {
     /* Review 6: with no earlier release there is no --after to give, so no command: the notes stay filed under the
@@ -300,14 +312,7 @@ function stampShipped(pool, platform, version, root, commit, before) {
   /* Review 1: exactly what that build's notes held (engine/releasenotes.notesFor at that commit: nothing held, nothing
      newer than it, this platform's only), not every title in the file. */
   let carried = null;
-  let slots = null;   // kosmos#9841 review 7: how many notes of each title that commit carried
-  try {
-    if (then && Array.isArray(then.items)) {
-      const held = require('../engine/releasenotes').notesFor(then, version, platform).map((n) => n.title);
-      carried = new Set(held); slots = new Map();
-      for (const t of held) slots.set(t, (slots.get(t) || 0) + 1);
-    }
-  } catch { carried = null; }
+  try { if (then && Array.isArray(then.items)) carried = new Set(require('../engine/releasenotes').notesFor(then, version, platform).map((n) => n.title)); } catch { carried = null; }
   if (!carried) {
     /* kosmos#9841 reviews 3 and 4: say why it could not be read. Only a commit this checkout lacks (or one whose pool
        file it lacks, a partial clone) is helped by a fetch; a commit here with no pool file, or one that does not parse,
@@ -324,10 +329,11 @@ function stampShipped(pool, platform, version, root, commit, before) {
        only shows what it carries (review 7), so those are stamped with it now; otherwise, once the platform has a floor,
        a shown note with no stamp files under since, which can be early. The rest wait for the commit. Only with a
        floor: before the first stamp a shown note files under since by design. */
-    const sure = [];
+    const sure = [], dupSure = [];
     if (had) {
       for (const it of pool.items) {
         if (it.status !== 'shown' || it.shownIn !== version || (platform === 'windows') !== windowsOnly(it)) continue;
+        if (dupTitles.has(it.title)) { if (!dupSure.includes(it.title)) dupSure.push(it.title); continue; }
         // Review 1: and written at or before this release, as notesFor requires (a hand mark or a --from file can say
         // shown in V for a note V could not have carried).
         if (typeof it.since !== 'string' || !require('../engine/whatsnew').VERSION_RE.test(it.since) || newerFirst(it.since, version) < 0) continue;
@@ -339,32 +345,27 @@ function stampShipped(pool, platform, version, root, commit, before) {
     return { stamped: sure.length, note: 'the pool at ' + commit + ' could not be read, so '
       + (sure.length ? 'only the ' + sure.length + ' note(s) ' + version + ' showed were stamped as shipped in it (' + sure.map((t) => JSON.stringify(t)).join(', ') + ')'
         : 'no note was stamped as shipped in ' + version)
+      + (dupSure.length ? ' (more than one note has the title ' + dupSure.map((t) => JSON.stringify(t)).join(', ') + ', so which it showed cannot be told: stamp by hand)' : '')
       + (why !== 'fetch' ? (why === 'none' ? '. That commit has no release/whats-new-pool.json' : '. That commit\'s release/whats-new-pool.json could not be read or parsed')
           + ', so its ' + (sure.length ? 'other ' : '') + 'notes cannot be told from it: '
-          + neverStamped(pool, platform, true)
+          + neverStamped(pool, platform, !dupSure.length)
         : (had ? '. Its ' + (sure.length ? 'other ' : '') + 'notes file under later builds than the one they shipped in until it is: fetch that commit, then '
           : '. Its ' + (sure.length ? 'other ' : '') + 'notes read as older than they are until it is: fetch that commit, then ') + stampCommand(pool, platform, version, commit, before)
-          + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, true) + ')') };   // review 2: the clause while any shown one is unstamped
+          + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, !dupSure.length) + ')') };   // review 8: the clause while a shown one waits for a hand stamp
   }
   let stamped = 0, legacy = 0;
-  const stampedTitles = [], legacyTitles = [], earlierTitles = [];
+  const stampedTitles = [], legacyTitles = [], earlierTitles = [], ambiguous = [];
   const now = new Set(pool.items.map((it) => it.title));
   const missing = [...carried].filter((t) => !now.has(t));   // review 5: renamed or removed since that commit
   for (const it of pool.items) {
     const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
     if (tags && !tags.includes(platform)) continue;
-    if (!carried.has(it.title)) continue;
-    /* kosmos#9841 reviews 2, 6 and 7: titles are not unique, so a note that shares a carried note's title is not
-       necessarily this release's. Only an item notesFor's own rule would carry (shown or pending, a since that parses
-       and is not newer) is a candidate, and no more of a title than that commit carried: the pool is in the order notes
-       were added, so a same-titled note merged after the cut (whose since can equal the release) comes after, and is
-       left. A slot is taken by a candidate already stamped too (it was carried as well). */
+    if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
+    // kosmos#9841 review 8: a title more than one note has is never stamped here (see dupTitles above).
+    if (dupTitles.has(it.title)) { if (!ambiguous.includes(it.title)) ambiguous.push(it.title); continue; }
+    // Review 6: the same rule as notesFor, item by item: shown or pending, with a since that parses and is not newer.
     if ((it.status !== 'shown' && it.status !== 'pending') || typeof it.since !== 'string' || !/^\d+\.\d+\.\d+$/.test(it.since)
       || newerFirst(it.since, version) < 0) continue;
-    const left = slots.get(it.title) || 0;
-    if (left <= 0) continue;
-    slots.set(it.title, left - 1);
-    if (it.shipped && it.shipped[platform]) continue;
     /* Review 4: only the FIRST stamp needs the floor. A carried note written before it shipped in a release that
        predates the stamps: it is marked so, once, and files under since. After that every carried note with no stamp
        is this release's, whatever its since (a note merged after a cut can carry any since). */
@@ -382,7 +383,7 @@ function stampShipped(pool, platform, version, root, commit, before) {
     stamped++; stampedTitles.push(it.title);
   }
   if (!had) pool.stampsFloor = Object.assign({}, pool.stampsFloor, { [platform]: floor });
-  return { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing };
+  return { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing, ambiguous };
 }
 
 function writePool(pool, poolFile) {
@@ -933,4 +934,4 @@ if (require.main === module) {
   }
   process.exit(code);
 }
-module.exports = { main, prodCheck, showedAt, choose, readPool, newerFirst, fromHistory, markShown, stampShipped, servedPointer, servedProd, syncWithProd, PROD_POINTER_URL, markShownWin, servedWinPointer, servedWinProd, syncWithWinProd, winPointerUrl, PROD_WIN_POINTER_URL };
+module.exports = { main, prodCheck, showedAt, choose, readPool, newerFirst, fromHistory, markShown, stampShipped, stampWords, servedPointer, servedProd, syncWithProd, PROD_POINTER_URL, markShownWin, servedWinPointer, servedWinProd, syncWithWinProd, winPointerUrl, PROD_WIN_POINTER_URL };
