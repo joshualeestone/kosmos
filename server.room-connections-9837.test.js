@@ -202,6 +202,7 @@ test('kosmos#9837 review 1: the route\'s sources are read with the board\'s own 
 
 test('kosmos#9837 review 1: GET /api/project/:id/overview hands those sources to the overview', () => {
   const src = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /overviewOf\(found, roster, \{ connections: projectConnectionSources\(found, roster\) \}\)/);
+  // kosmos#9843 hands the overview the project's files on the same call, so the pin is the connections option, first.
+  assert.match(src, /overviewOf\(found, roster, \{ connections: projectConnectionSources\(found, roster\)[,} ]/);
   assert.equal((src.match(/projectview'\)\.overviewOf\(found, roster/g) || []).length, 1, 'a second overviewOf(found, roster ...) call could be the one the route uses');
 });

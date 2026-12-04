@@ -441,6 +441,44 @@ const roomReachSeen9837 = async (page, some) => {
   if (!seen.open || !seen.onScreen) throw new Error('room reach: the section is not open on screen: ' + JSON.stringify(seen).slice(0, 200));
   if (some ? !/Connected for every member: GitHubKosmos could not tell: Vercel/.test(seen.text) : !/Nothing is connected on this computer yet/.test(seen.text)) throw new Error('room reach: the wrong state is showing');
 };
+/* kosmos#9843: a project's Documents view with rows that say who made a file and what it is. The board's own file
+   list is kept and only those facts are set on its first rows (the throwaway board has no record of who wrote what). */
+const roomFiles9843 = async (page, data) => {
+  await page.route('**/api/project/*/documents*', async (r) => {
+    try {
+      const res = await r.fetch();
+      let d = null;
+      try { d = await res.json(); } catch { d = null; }
+      if (!d || !Array.isArray(d.files)) { await r.fulfill({ response: res }); return; }
+      /* Design review asked for several rows: a long name, a file with no first words, a first line long enough to be
+         cut, two makers, one nobody made. The names and facts are made up; the answer keeps the board's own shape. No
+         row carries a fingerprint, so the four shots agree (it fills in a moment after a real list opens). */
+      const day = (n) => new Date(Date.UTC(2026, 10, 30 - n, 15, 0, 0)).toISOString();
+      d.files = [
+        { name: 'catalogue-plan.md', size: 4310, modified: day(0), by: 'Ada', made: true, line: 'Spring catalogue: the plan, the dates and who does what' },
+        { name: 'printer-quotes.txt', size: 1822, modified: day(1), by: 'Basil', made: true, line: 'What the three printers charge' },
+        { name: 'photo-shoot-schedule-and-location-notes-for-the-spring-catalogue-second-draft.md', size: 9120, modified: day(2), by: 'Ada', made: true, line: 'Where and when each product is photographed, who brings what, and what to do if it rains on the day of the outdoor shots' },
+        { name: 'price-list.pdf', size: 248000, modified: day(3), by: 'Basil', made: true },
+        { name: 'kickoff-notes.md', size: 2075, modified: day(5), by: 'Ada', made: false, changedBy: 'Basil', line: 'Notes from the kickoff call' },
+        { name: 'cover-photo.jpg', size: 1840000, modified: day(8) },
+      ];
+      d.names = d.files.map((f) => f.name); d.total = d.files.length;
+      await r.fulfill({ response: res, body: JSON.stringify(d) });
+    } catch { /* the page closed at teardown (#6022) */ }
+  });
+  await openTab(page, 'projects');
+  await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+  await page.waitForFunction(() => typeof openDocsView === 'function' && !!PJ_CURRENT, null, { timeout: 8000 });
+  await page.evaluate(() => openDocsView());
+  await page.waitForSelector('#docs-list .pj-doc', { state: 'visible', timeout: 8000 });
+  await page.waitForTimeout(300);
+};
+const roomFilesSeen9843 = async (page) => {
+  const seen = await page.evaluate(() => ({ rows: document.querySelectorAll('#docs-list .pj-doc').length, lines: [...document.querySelectorAll('#docs-list .pj-doc-l')].map((l) => l.textContent),
+    meta: [...document.querySelectorAll('#docs-list .pj-doc-w')].map((w) => w.textContent).join(' | ') }));
+  if (!seen.rows) throw new Error('room files: the Documents view shows no rows');
+  if (seen.rows !== 6 || seen.lines.length !== 4 || !/made by Ada/.test(seen.meta) || !/made by Basil/.test(seen.meta) || !/changed by Ada, then Basil/.test(seen.meta) || /fingerprint/.test(seen.meta)) throw new Error('room files: no row says who made it or what it is: ' + JSON.stringify(seen).slice(0, 300));
+};
 /* Deep links (web/index.html's ?tab / ?agent / ?project routing) reach a
    screen without depending on phone navigation; the frame shots use the ☰. */
 /* 'load', not 'networkidle': some screens hold a connection open (live
@@ -2229,6 +2267,9 @@ const SCREENS = [
     verify: (page) => roomReachSeen9837(page, true), after: async (page) => { await page.unroute('**/api/project/*/overview'); } },
   { name: 'room-reach-none-9837', owner: 'Renet Tilley', noServiceWorker: true, go: (page, data) => roomReach9837(page, data, false),
     verify: (page) => roomReachSeen9837(page, false), after: async (page) => { await page.unroute('**/api/project/*/overview'); } },
+  /* kosmos#9843: a project's Documents view, its rows saying who made each file and what it is (roomFiles9843). */
+  { name: 'room-files-9843', owner: 'Renet Tilley', noServiceWorker: true, go: (page, data) => roomFiles9843(page, data),
+    verify: (page) => roomFilesSeen9843(page), after: async (page) => { await page.unroute('**/api/project/*/documents*'); } },
   /* #6501: the project page with task 1 marked built, so its card reads "Task 1 (built)" and "Built, waiting for you to check
      it". Marked from the page (as the person) and cleared after, so no later screen shoots it built. */
   { name: 'project-built', owner: 'PigeonPete', go: async (page, data) => {
