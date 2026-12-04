@@ -21323,7 +21323,7 @@ window.kosmosMeasureScrollbarWidth();
           <!-- kosmos#7892: this Mac's admin key (/api/org/adminkey, plusAdminKeyMaybe). Shown only in a company, when this
                app can make one or one is kept here. -->
           <div id="plus-org-adminkey" hidden>
-            <p class="fhint" id="plus-org-adminkey-what">If you are one of your company's admins, make your admin key here. It stays inside this Mac and cannot be copied off it. Approving anything with it asks for Touch ID or this Mac's password.</p>
+            <p class="fhint" id="plus-org-adminkey-what">If you are one of your company's admins, make your admin key here. It stays inside this computer and cannot be copied off it. Approving anything with it asks for Touch ID or this computer's password.</p>
             <div class="frow" id="plus-org-adminkey-row"><button class="btn" type="button" id="plus-org-adminkey-make">Make admin key</button></div>
             <div id="plus-org-adminkey-made" hidden>
               <p class="fhint">Your admin key's code. Read it aloud to whoever sets up your company's admin list, and check they read the same code back to you:</p>
@@ -60505,7 +60505,7 @@ async function plusAdminKeyMake() {
   PLUS_ADMINKEY.made += 1;
   const left = PLUS_ADMINKEY.left;
   plusAdminKeyShow();
-  msg.textContent = 'Making your admin key on this Mac.';
+  msg.textContent = 'Making your admin key on this computer.';
   try {
     const r = await fetch('/api/org/adminkey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const j = await r.json().catch(() => null);
