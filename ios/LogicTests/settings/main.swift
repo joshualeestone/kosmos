@@ -155,9 +155,20 @@ do {
     check(!TextSize.canGoLarger(phone: ax5, step: 1), "a phone at the largest size gets no plus at all")
     check(!TextSize.canGoSmaller(phone: 0, step: 1), "a phone at the smallest size gets no minus")
     check((0..<12).allSatisfy { ph in (0..<5).allSatisfy { st in
-        (!TextSize.canGoLarger(phone: ph, step: st) || TextSize.place(phone: ph, step: st + 1) > TextSize.place(phone: ph, step: st)) &&
-        (!TextSize.canGoSmaller(phone: ph, step: st) || TextSize.place(phone: ph, step: st - 1) < TextSize.place(phone: ph, step: st)) } },
+        (TextSize.largerStep(phone: ph, step: st).map { TextSize.place(phone: ph, step: $0) > TextSize.place(phone: ph, step: st) } ?? true) &&
+        (TextSize.smallerStep(phone: ph, step: st).map { TextSize.place(phone: ph, step: $0) < TextSize.place(phone: ph, step: st) } ?? true) } },
           "every offered tap changes the size, at every phone size and step")
+    // Review 3: a size that exists in a direction is always reachable, and the tap lands on the nearest one.
+    check(TextSize.canGoSmaller(phone: ax5, step: 4) && TextSize.smallerStep(phone: ax5, step: 4) == 0,
+          "a phone at the largest size on the top step can still go smaller, straight to the first step that does")
+    check(TextSize.canGoLarger(phone: 0, step: 0) && TextSize.largerStep(phone: 0, step: 0) == 2,
+          "a phone at the smallest size on the bottom step can still go larger")
+    check((0..<12).allSatisfy { ph in (0..<5).allSatisfy { st in
+        let now = TextSize.place(phone: ph, step: st)
+        let below = (0..<st).contains { TextSize.place(phone: ph, step: $0) != now }
+        let above = (st + 1..<5).contains { TextSize.place(phone: ph, step: $0) != now }
+        return TextSize.canGoSmaller(phone: ph, step: st) == below && TextSize.canGoLarger(phone: ph, step: st) == above } },
+          "a button is on exactly when some step in its direction shows a different size")
     check(!TextSize.showsReset(1) && TextSize.showsReset(0) && TextSize.showsReset(4), "Reset to default shows only when not 100%")
 }
 

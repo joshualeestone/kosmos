@@ -30,7 +30,19 @@ PR says so. iOS 17's window traitOverrides would reach them; the floor is iOS 16
 Dead plus/minus taps at the ends and at the cap (logic, 4 rows); one adjustable VoiceOver control; the preview read
 as one label; the preview's bubble width from the chat's own function (ChatView.bubbleWidthShare); the guard widened.
 
+## Review 3, fixed
+A button is on whenever some step in its direction shows a different size, and a tap jumps to the nearest such step
+(logic, 3 rows; the old one-step rule fails them). A size change now redraws the chat's drawn cells (they get the size
+when configured; before, a Control Center change mid-chat left old bubbles at the old size). Guarded in the node test.
+
 ## Still to do (needs a simulator; not booted while Josh is active)
+- Review 3: measure on iOS 16 that sheets (the message-actions sheet and others) follow the root size, and do NOT
+  re-apply AppTextSize inside a sheet (it would compound). DotsRefresh's UIKit host holds no text, so it does not matter.
+- Review 3: Voice Control and Switch Control reach the size row only as one adjustable element ("Text size"); check
+  with Voice Control that it can be changed, else give the row an accessibilityRepresentation (a Stepper).
+- Review 3, accepted: when the phone's own size sits at or past the cap, the percentage label can overstate what is
+  shown; and the preview's bubble measures against the screen width, not the narrower Settings row, so its line breaks
+  can differ at accessibility sizes. Both noted for the design shots.
 - The UI test drives the size row (settings-text-size-row) with increment()/decrement(), one adjustable element.
 - Review 1: sections above Text size grow with each tap, so the row moves under the thumb. Fix to try: scroll the
   "text-size" anchor back after each change (or the section at the top), and add "text-size" to the Debug

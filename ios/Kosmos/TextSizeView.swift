@@ -47,7 +47,7 @@ struct TextSizeSection: View {
     var body: some View {
         Section {
             HStack(spacing: 16) {
-                Button { stored = step - 1 } label: {
+                Button { if let s = TextSize.smallerStep(phone: phone.place, step: step) { stored = s } } label: {
                     Image(systemName: "textformat.size.smaller").frame(width: 44, height: 44)
                 }
                 .disabled(!smaller)
@@ -57,7 +57,7 @@ struct TextSizeSection: View {
                     .monospacedDigit()
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the row's own label keeps the row's height fixed
                 Spacer()
-                Button { stored = step + 1 } label: {
+                Button { if let s = TextSize.largerStep(phone: phone.place, step: step) { stored = s } } label: {
                     Image(systemName: "textformat.size.larger").frame(width: 44, height: 44)
                 }
                 .disabled(!larger)
@@ -72,8 +72,8 @@ struct TextSizeSection: View {
             .accessibilityValue(valueText)
             .accessibilityAdjustableAction { dir in
                 switch dir {
-                case .increment: if larger { stored = step + 1 }
-                case .decrement: if smaller { stored = step - 1 }
+                case .increment: if let s = TextSize.largerStep(phone: phone.place, step: step) { stored = s }
+                case .decrement: if let s = TextSize.smallerStep(phone: phone.place, step: step) { stored = s }
                 @unknown default: break
                 }
             }
