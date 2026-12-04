@@ -4754,8 +4754,7 @@ section("native board loop: connecting")
         let asked = w.count("/v1/account/macs")
         c.retryUnderChat()
         for _ in 0..<200 { await Task.yield() }
-        check(c.heldRetries == limit && !c.heldGaveUp && !c.releasesHeldPage, "#9863: a step past the limit neither counts nor gives up, so the chat stays")
-        _ = asked
+        check(c.heldRetries == limit && !c.heldGaveUp && !c.releasesHeldPage && w.count("/v1/account/macs") == asked, "#9863: a step past the limit neither counts nor gives up, and nothing more is asked, so the chat stays")
         c.stop()
     }
     do {
