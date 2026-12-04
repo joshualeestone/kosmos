@@ -1,7 +1,7 @@
 ---
 method: challenge-loop
 branch: cloudterminal-9903
-diff_hash: 29aca754cade95e87710003785ed6223b834b3a32d7103a2049b6727e4e69983
+diff_hash: 3b6acaf85c203aca4d4082df4e53e9e872d10ab8ed11c937e29f5fff611bc228
 date: 2026-12-04 10:20 CST
 ---
 
@@ -20,3 +20,5 @@ Round 1 (blind, given the diff and card only):
 Converged: no BLOCKER raised; every WARNING fixed and its fix shown able to fail.
 Check: docs/browser-checks/render-cloud-restart-9903.js 23 of 23 on the branch.
 Unit: web.update-abort-2055.test.js and web.win32-board-copy.test.js 54 of 54.
+
+Update 11:46 CST: CI found two gate misses, both fixed: the browser-checks README did not list the new check (browser-checks-indexed.test.js, now 1 of 1), and the surface gate wanted per-check trailers for utoast/utxt reused in the Cloud-only branch (gate run locally: rc 0).
