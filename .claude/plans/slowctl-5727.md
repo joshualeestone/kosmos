@@ -10,14 +10,16 @@
 
 The test's child is one process holding both the board and the client that calls it, so they share one event loop.
 The client wrote the headers and set a timer to send the body 60 ms later; the board starts its clock when it reads
-the headers. When the loop was busy for longer than the delay, the timer was already due, the board read headers and
-body together, and rightly measured a fast request: no line.
+the headers. When the loop is busy for longer than the delay, the timer is already due, the board reads headers and
+body together, and rightly measures a fast request: no line. That this is what happened on CI is inferred from
+reproducing its message (see Weakest premise).
 
 ## The change
 
-One line in the child script: the body's delay starts when the board has seen the request
-(`srv.once('request', ...)`), not when the client wrote it. The board's own handler was added first, so its clock is
-running when the timer starts, and a timer does not fire early. Only the test file changes.
+One code line in the child script, with its comment: the body's delay starts when the board has seen the request
+(`srv.once('request', ...)`), not when the client wrote it. The board's own handler was added first and starts its
+clock before any await, so the clock is running when the timer starts. A Node timer can fire about a millisecond
+early; the margins are 50 ms and 300 ms. No product file changes.
 
 ## Measured
 
@@ -38,4 +40,11 @@ show what the runner was doing.
 
 ## Not measured
 
-Windows. The test file runs there too; `srv.once('request')` is plain Node and the same on every platform.
+Windows. The change rests on the flushed headers reaching the board before the body is sent, on every platform. That
+is reasoned from Node's http behaviour (no platform branch), not run there; the old test rested on the same thing.
+
+## Review round 1
+
+Nothing above minor; the loop ends. Read by the reviewer: the server exported is the one that emits the request, the
+board's listener runs first and starts its clock before any await, no other request can take the once-listener (the
+child listens on a port nothing else knows), and the third test keeps its margin. Taken: the wording above.
