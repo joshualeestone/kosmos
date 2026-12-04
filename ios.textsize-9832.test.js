@@ -18,7 +18,7 @@ function lookupsWithoutAppSize(files) {
     const lines = src.split('\n');
     lines.forEach((l, i) => {
       if (/^\s*\/\//.test(l)) return;
-      if (/preferredFont\(forTextStyle:/.test(l) && !/compatibleWith:/.test(l)) bad.push(`${f}:${i + 1}`);
+      if (/preferredFont\(forTextStyle:/.test(l) && (!/compatibleWith:/.test(l) || /compatibleWith:\s*(nil|\.current|UITraitCollection\.current)\b/.test(l))) bad.push(`${f}:${i + 1}`);   // review 6: traits that read the phone's own size count as none
       // Review 1: the other ways UIKit reads the phone's size, none in use today.
       else if (/UIFontMetrics\(|preferredContentSizeCategory(?!:)|adjustsFontForContentSizeCategory/.test(l)) bad.push(`${f}:${i + 1}`);
     });
@@ -35,6 +35,7 @@ test('#9832: every direct UIKit font lookup passes traits (compatibleWith:), and
   // CONTROL: a lookup without traits is caught.
   assert.deepEqual(lookupsWithoutAppSize([['X.swift', 'let h = UIFont.preferredFont(forTextStyle: .body).lineHeight']]), ['X.swift:1']);
   assert.deepEqual(lookupsWithoutAppSize([['Y.swift', 'let f = UIFontMetrics(forTextStyle: .body).scaledFont(for: x)']]), ['Y.swift:1']);
+  assert.deepEqual(lookupsWithoutAppSize([['Z.swift', 'let f = UIFont.preferredFont(forTextStyle: .body, compatibleWith: .current)']]), ['Z.swift:1']);
 });
 
 test('#9832: the app\'s root applies the size, and the chat\'s hosted cells carry it in', () => {
