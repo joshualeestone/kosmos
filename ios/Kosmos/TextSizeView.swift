@@ -52,19 +52,16 @@ struct TextSizeSection: View {
                 }
                 .disabled(!smaller)
                 .accessibilityLabel("Smaller text")
-                .accessibilityIdentifier("settings-text-smaller")
                 Spacer()
                 Text(valueText)
                     .monospacedDigit()
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the row's own label keeps the row's height fixed
-                    .accessibilityIdentifier("settings-text-size-value")
                 Spacer()
                 Button { stored = step + 1 } label: {
                     Image(systemName: "textformat.size.larger").frame(width: 44, height: 44)
                 }
                 .disabled(!larger)
                 .accessibilityLabel("Larger text")
-                .accessibilityIdentifier("settings-text-larger")
             }
             .buttonStyle(.borderless)
             .frame(height: 52)
@@ -80,6 +77,8 @@ struct TextSizeSection: View {
                 @unknown default: break
                 }
             }
+            // Review 2: the inner buttons are hidden from accessibility here, so a UI test drives this one element with
+            // increment() and decrement() and reads its value.
             .accessibilityIdentifier("settings-text-size-row")
             TextSizePreview()
                 .accessibilityIdentifier("settings-text-size-preview")
