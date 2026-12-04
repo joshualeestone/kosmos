@@ -28,7 +28,7 @@ struct ProjectInfoView: View {
     @State private var closedBySave = false
     @State private var openTask: TaskPageRef?
     @State private var chatWith: Board.Agent?
-    // Slice B, Settings: the boxes as typed, what they were filled with (Save compares against these, so a rename made
+    // Slice B, the name and purpose sheet (kosmos#8956): the boxes as typed, what they were filled with (Save compares against these, so a rename made
     // on the computer meanwhile is never undone by a description-only save), and the line under each save.
     @State private var nameText = ""
     @State private var descText = ""
@@ -74,23 +74,23 @@ struct ProjectInfoView: View {
             }
             page
         }
-            .background(Palette.ground)
-            .navigationBarTitleDisplayMode(.inline)
-            .kosmosSolidTopBar()
-            .onAppear { onScreen = true }   // review 3: see onScreen
-            .onDisappear { onScreen = false }
-            .navigationTitle(project.name)
-            .hidesTabBarInOneColumn()
-            .background(
-                NavigationLink(isActive: Binding(get: { openTask != nil }, set: { if !$0 { openTask = nil } })) {
-                    if let ref = openTask { TaskPageView(client: client, ref: ref) }
-                } label: { EmptyView() }.hidden()
-            )
-            .background(
-                NavigationLink(isActive: Binding(get: { chatWith != nil }, set: { if !$0 { chatWith = nil } })) {
-                    if let a = chatWith { chat(a) }
-                } label: { EmptyView() }.hidden()
-            )
+        .background(Palette.ground)
+        .navigationBarTitleDisplayMode(.inline)
+        .kosmosSolidTopBar()
+        .onAppear { onScreen = true }   // review 3: see onScreen
+        .onDisappear { onScreen = false }
+        .navigationTitle(project.name)
+        .hidesTabBarInOneColumn()
+        .background(
+            NavigationLink(isActive: Binding(get: { openTask != nil }, set: { if !$0 { openTask = nil } })) {
+                if let ref = openTask { TaskPageView(client: client, ref: ref) }
+            } label: { EmptyView() }.hidden()
+        )
+        .background(
+            NavigationLink(isActive: Binding(get: { chatWith != nil }, set: { if !$0 { chatWith = nil } })) {
+                if let a = chatWith { chat(a) }
+            } label: { EmptyView() }.hidden()
+        )
     }
 
     // The agent page's section label (AgentInfoView.label), so the two pages read the same side by side (final review).
@@ -213,8 +213,10 @@ struct ProjectInfoView: View {
         NavigationView {
             List {
                 Section {
+                    // Review 2: still while a save runs, so what closes the sheet is exactly what was saved.
                     TextField("Name", text: $nameText).foregroundColor(Palette.primary)
                         .accessibilityLabel("Name")
+                        .disabled(savingKind == "text")
                 } header: { label("Name") } footer: {
                     Text(nameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Board.projectNameNeeded : Board.projectRenameSafe)
                 }
@@ -223,6 +225,7 @@ struct ProjectInfoView: View {
                         .scrollContentBackground(.hidden)
                         .padding(.horizontal, -5)   // the editor's own inset, so its words line up with the name's
                         .accessibilityLabel("Description")
+                        .disabled(savingKind == "text")
                 } header: { label("Description") } footer: {
                     Text(Board.projectDescriptionLimit + " " + Board.projectDescriptionWho)
                 }
@@ -238,11 +241,11 @@ struct ProjectInfoView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editingText = false }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
-                    if savingKind == "text" { SweepDots(label: "Saving", scales: false) } else {
+                    if savingKind == "text" { SweepDots(label: "Loading", scales: false) } else {
                         Button("Save") {
                             Task {
                                 await save(.text(name: nameText, description: descText))
-                                if textLine?.ok == true { textLine = nil; closedBySave = true; editingText = false }
+                                if textLine?.ok == true && !textChanged { textLine = nil; closedBySave = true; editingText = false }
                             }
                         }
                         .disabled(!textChanged || saving)
@@ -390,7 +393,7 @@ struct ProjectInfoView: View {
 
     private func readTasks() async {
         await client.refreshTasks()
-        // Review 2: a read cut short (the segment switched away) has not answered, so it is not yet "cannot read".
+        // Review 2: a read cut short (the page left) has not answered, so it is not yet "cannot read".
         if !Task.isCancelled { tasksTried = true }
     }
 
