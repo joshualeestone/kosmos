@@ -39,9 +39,10 @@ function constBlock(name) {
 }
 
 /* eslint-disable-next-line no-new-func */
+// kosmos#9853: "remembered" shows only with Settings, Diagnostics, Show diagnostic messages on; SHOW stands for it.
 const lifted = new Function(
-  [constBlock('STATE_READ_SAY'), pageFnSource('esc'), pageFnSource('stateReadOf'), pageFnSource('stateReadAttrs'),
-    'return { STATE_READ_SAY, stateReadOf, stateReadAttrs };'].join('\n'),
+  ['let SHOW = true; function diagShown() { return SHOW; }', constBlock('STATE_READ_SAY'), pageFnSource('esc'), pageFnSource('stateReadOf'), pageFnSource('stateReadAttrs'),
+    'return { STATE_READ_SAY, stateReadOf, stateReadAttrs, show: (v) => { SHOW = v; } };'].join('\n'),
 )();
 
 test('#5949 a held reading: marked remembered, and the hover says why in plain words', () => {
@@ -89,4 +90,13 @@ test('#5949 with #6398: a remembered rate-limited pill has ONE title holding bot
   assert.match(both, / data-read="remembered" title="Paused by a rate limit\. Kosmos could not check on this agent just now/);
   assert.equal(lifted.stateReadAttrs({ state: 'rate_limited' }, 'Paused by a rate limit.'), ' title="Paused by a rate limit."', 'a fresh rate-limited pill keeps its own hover');
   assert.equal(lifted.stateReadAttrs({ state: 'idle' }, ''), '', 'nothing to say adds nothing');
+});
+
+test('kosmos#9853: with Show diagnostic messages off, a remembered reading is not marked; an unreadable one still is', () => {
+  try {
+    assert.match(lifted.stateReadAttrs({ state: 'working', stateRead: 'remembered' }), /data-read="remembered"/, 'CONTROL: on, it is marked');
+    lifted.show(false);
+    assert.equal(lifted.stateReadAttrs({ state: 'working', stateRead: 'remembered' }), '', 'off: no mark and no hover');
+    assert.match(lifted.stateReadAttrs({ state: 'unknown', stateRead: 'unreadable' }), /data-read="unreadable"/, 'Can\'t tell keeps its reason');
+  } finally { lifted.show(true); }
 });
