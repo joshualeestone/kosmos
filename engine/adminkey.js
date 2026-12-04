@@ -173,9 +173,8 @@ function moveAside(base, entries, now) {
 
 /**
  * kosmos#7892 slice 2: set this computer's admin key aside, so a new one can be made: the record (readable or not) and
- * every key file, moved together into a folder of their own under admin-key-set-aside. The record moves first, since
- * it is what blocks a new key; key files left behind by a failure after that block nothing (each attempt names its own
- * file). Refused while a key is being made. Returns { moved }, 0 when there was nothing to move.
+ * every key file, moved into a folder of their own under admin-key-set-aside, all or none (moveAside). Refused while a
+ * key is being made. Returns { moved }, 0 when there was nothing to move.
  */
 function setAside({ dataRoot, now = Date.now() } = {}) {
   if (making) throw new Error(SAY.busy);

@@ -60467,8 +60467,9 @@ function plusAdminKeyShow() {
   const s = PLUS_ADMINKEY.state;
   const key = s && s.key;
   const err = s && typeof s.error === 'string' ? s.error : '';
-  // Review 3: a line a press wrote keeps the block up too, so a success line is not hidden while its read is out or failed.
-  const pressLine = !PLUS_ADMINKEY.readSaid && document.getElementById('plus-org-adminkey-msg').textContent !== '';
+  // Review 3: with no state (a set-aside's read is out, or failed), a press's line keeps the block up. Once a read lands
+  // the state decides, as before (review 4).
+  const pressLine = !s && !PLUS_ADMINKEY.readSaid && document.getElementById('plus-org-adminkey-msg').textContent !== '';
   box.hidden = !((s && (s.offer === true || key || err || s.aside === true)) || pressLine);
   document.getElementById('plus-org-adminkey-what').hidden = !!key;
   document.getElementById('plus-org-adminkey-row').hidden = !(s && s.offer === true) || !!key;
