@@ -39,12 +39,24 @@ test('#9943: no text and no other agent\'s name reaches the digest', () => {
   assert.ok(text.includes('fleet 2'), 'CONTROL: the rows were read');
 });
 
-test('#9943: a held message logged again under its id when it goes counts once', () => {
+test('#9943: a message kept on a usage limit counts as sent, unless the log says it was dropped', () => {
+  // As engine/messages.js writes them: one message row (state held), then a separate held-delivered or held-dropped row.
   const held = { kind: 'message', id: 'k9', from: 'Dana', to: 'Zed', text: 'x', at: at(12, 0), state: 'held' };
-  const out = run([held, { ...held, state: 'sent', at: at(12, 1) }]);
-  assert.ok(out.includes('  Messages with other agents: 1 sent, 0 received'), out.join('\n'));
+  const went = run([held, { kind: 'held-delivered', of: 'k9', from: 'Dana', to: 'Zed', at: at(12, 5) }]);
+  assert.ok(went.includes('  Messages with other agents: 1 sent, 0 received'), went.join('\n'));
+  const lost = run([held, { kind: 'held-dropped', of: 'k9', from: 'Dana', to: 'Zed', at: at(12, 5) }]);
+  assert.ok(lost.includes('Rooms and other agents today: no room posts and no messages with other agents.'), lost.join('\n'));
+  const other = run([held, { kind: 'held-dropped', of: 'k8', from: 'Dana', to: 'Zed', at: at(12, 5) }]);
+  assert.ok(other.includes('  Messages with other agents: 1 sent, 0 received'), 'CONTROL: another message\'s drop does not hide this one');
+  const twice = run([held, held]);
+  assert.ok(twice.includes('  Messages with other agents: 1 sent, 0 received'), 'one id is one message');
   const two = run([held, { ...held, id: 'k10' }]);
   assert.ok(two.includes('  Messages with other agents: 2 sent, 0 received'), 'CONTROL: two ids are two messages');
+});
+
+test('#9943: a post the person deleted later still counts (the agent wrote it)', () => {
+  const out = run([ROWS[0], { kind: 'post-deleted', project: 'fleet', of: 'm1', at: at(9, 30), operator: true }]);
+  assert.ok(out.includes('  Room posts: 1 (fleet 1)'), out.join('\n'));
 });
 
 test('#9943: the agent\'s other spellings count as it (a session name and its card name)', () => {
@@ -70,10 +82,14 @@ test('#9943: an unreadable log says so, and is never read as an empty day', () =
 });
 
 test('#9943: a day spent only in rooms is not an empty day', () => {
-  const room = day.digest({ name: 'Dana', ...quiet, readLog: () => ({ ok: true, rows: [{ kind: 'post', id: 'r', project: 'fleet', from: 'Dana', to: [], text: 't', at: new Date().toISOString() }] }) }).join('\n');
+  // The pointer is for today only, so the day is today's, and the row is at noon of that same day (no midnight race).
+  const today = require('./feedback').today();
+  const [y, mo, d] = today.split('-').map(Number);
+  const noon = new Date(y, mo - 1, d, 12, 0).toISOString();
+  const room = day.digest({ name: 'Dana', date: today, ...quiet, readLog: () => ({ ok: true, rows: [{ kind: 'post', id: 'r', project: 'fleet', from: 'Dana', to: [], text: 't', at: noon }] }) }).join('\n');
   assert.ok(!room.includes('Nothing here today.'), room);
   assert.ok(room.includes('Room posts: 1 (fleet 1)'), room);
-  const empty = day.digest({ name: 'Dana', ...quiet, readLog: () => ({ ok: true, rows: [] }) }).join('\n');
+  const empty = day.digest({ name: 'Dana', date: today, ...quiet, readLog: () => ({ ok: true, rows: [] }) }).join('\n');
   assert.ok(empty.includes('Nothing here today.'), 'CONTROL: an empty day still points to the day before:\n' + empty);
   assert.ok(empty.includes('Rooms and other agents today: no room posts and no messages with other agents.'), empty);
 });

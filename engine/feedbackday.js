@@ -6,12 +6,14 @@
  * The once-a-day feedback ask (engine/feedbacknudge.js) can reach a session that started after the day's work, so its
  * report came out thin. This prints, on this computer only, what the agent and the person said to each other today
  * (the direct thread), which tasks the agent changed today (each task's transcript, engine/taskchat.js), and, since
- * kosmos#9943, how much it did in rooms and with other agents (the message log, as counts). Nothing here is sent anywhere; the report the agent then writes is scrubbed and sent by engine/feedbacksend.js as before.
+ * kosmos#9943, how much it did in rooms and with other agents (the message log, as counts). Nothing here is sent
+ * anywhere; the report the agent then writes is scrubbed and sent by engine/feedbacksend.js as before.
  *
  * Task titles and contents are left out: the report's own rules (feedbacknudge.nudgeText, question 4) forbid them, so
  * the digest gives the number and the project, and the agent can look a task up itself.
  *
- * The readers are injected (`o.readThread`, `o.listTaskFiles`, `o.readTask`) so tests drive it with fixtures.
+ * The readers are injected (`o.readThread`, `o.listTaskFiles`, `o.readTask`, `o.readNotesFile`, `o.readLog`) so tests drive
+ * it with fixtures.
  */
 
 const fs = require('node:fs');
@@ -64,13 +66,15 @@ function byAgent(r, name) {
 /*
  * kosmos#9943: this agent's room posts and its messages with other agents on `date`, from the message log
  * (engine/messages.js record()), as counts only: { posts: [{ project, count }] by project, sent, received }. No text and
- * no other agent's name. A row is counted once by its kind and id (a held message is logged again under the same id when
- * it goes). A message is sent when this agent wrote it, and received when another wrote it to this agent. null when the
- * log cannot be read.
+ * no other agent's name. A message is sent when this agent wrote it, and received when another wrote it to this agent;
+ * one kept on a usage limit counts on the day it was written, unless a `held-dropped` row says it never arrived. A post
+ * the person deleted later still counts: the agent did write it. A row is counted once by its kind and id. null when
+ * the log cannot be read.
  */
 function roomActivity(log, names, date, dateKey) {
   if (!log || log.ok !== true || !Array.isArray(log.rows)) return null;
   const seen = new Set();
+  const dropped = new Set(log.rows.filter((r) => r && r.kind === 'held-dropped' && r.of != null).map((r) => String(r.of)));
   const posts = new Map();
   let sent = 0;
   let received = 0;
@@ -85,7 +89,8 @@ function roomActivity(log, names, date, dateKey) {
       seen.add(key);
       const project = String(r.project == null ? '' : r.project) || '(no room)';
       posts.set(project, (posts.get(project) || 0) + 1);
-    } else if (mine) { seen.add(key); sent += 1; }
+    } else if (r.id != null && dropped.has(String(r.id))) continue;
+    else if (mine) { seen.add(key); sent += 1; }
     else if (toIt(r.to)) { seen.add(key); received += 1; }
   }
   return { posts: [...posts].sort((a, b) => a[0].localeCompare(b[0])).map(([project, count]) => ({ project, count })), sent, received };
