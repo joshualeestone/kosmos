@@ -1829,6 +1829,22 @@ function readPlistJob(name, worldId) {
  *
  * `accounts.share()` is the fix a caller offers instead of the move.
  */
+/* kosmos#9916: the model a Claude agent whose job names none is running, as a full id Kosmos offers, or null.
+   Read from its transcript (status.readModel, the reading register's repair already uses for the same gap), and kept
+   only when the catalogue knows it (modelFor), so a placeholder or a misread line can never be written into a job:
+   null leaves the job as it was, which is the behaviour before this card. */
+let runningModelReader = (name) => { const r = status.readModel(name); return r && r.model; };
+function carriedModel(name) {
+  let raw = null;
+  try { raw = runningModelReader(name); } catch { raw = null; }
+  if (typeof raw !== 'string' || !raw) return null;
+  const m = modelFor('anthropic', raw);
+  return m ? m.arg : null;
+}
+function setRunningModelReaderForTests(fn) {
+  runningModelReader = typeof fn === 'function' ? fn : (name) => { const r = status.readModel(name); return r && r.model; };
+}
+
 function setAccount(name, dir, opts) {
   const platform = opts && opts.platform;
   const clean = cleanName(name);
@@ -1905,8 +1921,13 @@ function setAccount(name, dir, opts) {
     };
   }
 
+  /* kosmos#9916: a job that names no model runs on its ACCOUNT's default, and the defaults differ (measured 12-04:
+     Haiku 5.5 on one account, Fable 5.2 on another, Opus 5.5 on three), so moving it silently changed its model
+     (PigeonPete, Opus to Haiku). So the move carries the model the agent is RUNNING and writes it into the job, so the
+     next move has it too. Not refused instead: a refused automatic move is the outage the mover exists to prevent. */
+  const model = job.model || carriedModel(clean);
   const unwritten = rewriteAgentJob(clean, spoken, {
-    runnerBin: job.claude, tmux: job.tmux, model: job.model, configDir: acct.isDefault ? null : acct.dir, runner: job.runner, accountChosen: true,   // kosmos#8478 round 6: a newly chosen account
+    runnerBin: job.claude, tmux: job.tmux, model, configDir: acct.isDefault ? null : acct.dir, runner: job.runner, accountChosen: true,   // kosmos#8478 round 6: a newly chosen account
   }, platform);
   if (unwritten) return unwritten;
 
@@ -8456,6 +8477,7 @@ module.exports = {
   writePlistFile,
   realLaunchAgentsDir,
   plannedModelArg,
+  setRunningModelReaderForTests,   // kosmos#9916
   plannedModelId, // #4416
   plannedModelOf, // #4416
   plannedModelOfJob, // #5811

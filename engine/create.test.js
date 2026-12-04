@@ -4509,6 +4509,58 @@ test('#1629: moving back to the default account trusts the folder in the default
   assert.equal(back.trust.ok, true, back.trust.because);
 });
 
+/* kosmos#9916: a job that names no model runs on its ACCOUNT's default, and the defaults differ (measured 12-04: Haiku 5.5
+   on one account, Opus 5.5 on another), so a move silently changed the agent's model. The move now carries the model the
+   agent is RUNNING into the job. A named model is never replaced (the control), and a reading Kosmos does not offer, or
+   no reading at all, leaves the job naming none, as before. */
+test('#9916: a move writes the running model into a job that names none, and never replaces a named one', WIN_TASK_STUB, (t) => {
+  const { home } = seedAccounts();
+  recorder();
+  create.setDryRun(false);
+  t.after(() => create.setRunningModelReaderForTests(null));
+  const target = nodePath.join(home, '.claude-work');
+  const jobModel = (name) => create.readJob(name).model;
+
+  create.setRunningModelReaderForTests(() => 'claude-opus-5-5');
+  assert.equal(create.createAgent({ ...BINS, name: 'mvnone', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  assert.equal(jobModel('mvnone'), null, 'PRECONDITION: the agent was made with a model, so this cannot show one being carried');
+  const out = create.setAccount('mvnone', target);
+  assert.equal(out.outcome, create.OUTCOME.CREATED, out.because);
+  assert.equal(jobModel('mvnone'), 'claude-opus-5-5',
+    'the move left the job naming no model, so the agent restarts on the new account\'s default (Opus became Haiku)');
+  const back = create.setAccount('mvnone', '');
+  assert.equal(back.outcome, create.OUTCOME.CREATED, back.because);
+  assert.equal(jobModel('mvnone'), 'claude-opus-5-5', 'the way back lost the model the first move wrote');
+
+  // The control: a job that names a model keeps it, whatever the agent was last seen running.
+  assert.equal(create.createAgent({ ...BINS, name: 'mvnamed', role: 'pm', model: 'haiku55' }).outcome, create.OUTCOME.CREATED);
+  assert.equal(jobModel('mvnamed'), 'claude-haiku-5-5', 'PRECONDITION: the named model never reached the job');
+  assert.equal(create.setAccount('mvnamed', target).outcome, create.OUTCOME.CREATED);
+  assert.equal(jobModel('mvnamed'), 'claude-haiku-5-5', 'the move replaced the model the job named with a reading');
+});
+
+test('#9916: a reading Kosmos does not offer, a placeholder, no reading, or a failed read writes no model, and the move still happens', WIN_TASK_STUB, (t) => {
+  const { home } = seedAccounts();
+  recorder();
+  create.setDryRun(false);
+  t.after(() => create.setRunningModelReaderForTests(null));
+  const target = nodePath.join(home, '.claude-work');
+  const readings = [
+    ['mvsynth', () => '<synthetic>'],
+    ['mvunknown', () => 'claude-not-a-model-9'],
+    ['mvnull', () => null],
+    ['mvthrows', () => { throw new Error('transcript unreadable'); }],
+  ];
+  for (const [name, reader] of readings) {
+    create.setRunningModelReaderForTests(reader);
+    assert.equal(create.createAgent({ ...BINS, name, role: 'pm' }).outcome, create.OUTCOME.CREATED);
+    const out = create.setAccount(name, target);
+    assert.equal(out.outcome, create.OUTCOME.CREATED, `${name}: the move was refused over a model reading: ${out.because}`);
+    assert.equal(create.readJob(name).configDir, target, `${name}: the move did not take`);
+    assert.equal(create.readJob(name).model, null, `${name}: a reading Kosmos does not offer was written into the job`);
+  }
+});
+
 /* #6063: Claude Code also asks "allow external imports?" per folder per account. The move carries the answer the
    person gave on the account the agent is leaving, and gives none of its own (the control arm). */
 test('#6063: a move carries the old account\'s external imports answer, and carries nothing when there was none', WIN_TASK_STUB, () => {
