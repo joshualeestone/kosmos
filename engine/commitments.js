@@ -146,7 +146,7 @@ const FUTURE_TOLERANCE_MS = 60 * 1000;
 const WIN_REFUSALS = new Set(['EPERM', 'EBUSY', 'EACCES']);
 const READ_DEFAULT = (file) => fs.readFileSync(file, 'utf8');
 const LSTAT_DEFAULT = (file) => fs.lstatSync(file);
-const PAUSE_DEFAULT = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const PAUSE_DEFAULT = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* no pause */ } };   // as win32presence.js
 let platformNow = process.platform;
 let readNow = READ_DEFAULT;
 let lstatNow = LSTAT_DEFAULT;
@@ -247,6 +247,12 @@ function parseRecord(agent) {
         ? 'this agent has never reported what it is holding'
         : 'its record exists but could not be opened',
     };
+  }
+
+  // kosmos#9450: a read retried after a refusal can have opened the file renamed in after the lstat above, so the
+  // size cap is checked again on what was read.
+  if (budget.used > 0 && Buffer.byteLength(raw, 'utf8') > MAX_RECORD_BYTES) {
+    return { ok: false, absent: false, because: 'its record is far larger than we can read' };
   }
 
   let parsed;
