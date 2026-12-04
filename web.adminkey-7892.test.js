@@ -126,7 +126,7 @@ test('#7892 review 8: a read that started before the view left the company is dr
 });
 
 /* kosmos#7892 slice 2: Set this key aside, offered only where the server says (aside), then a fresh read. */
-const OTHER = 'This computer already has an admin key for another company. Set it aside to make one for your company.';
+const OTHER = 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted) so you can make one for your company.';
 const ASIDE_OK = 'The admin key is set aside. You can make a new one.';
 
 test('#7892 slice 2: Set this key aside shows only when the read offers it, never beside a key (CONTROL: offered, it shows)', async () => {

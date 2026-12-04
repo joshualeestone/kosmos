@@ -44,7 +44,7 @@ const SAY = {
   badEmail: 'This computer\'s sign-in email cannot be used for an admin, so no key was made. Contact Kosmos support.',
   signIn: 'Finish signing in to Kosmos+ on this computer first, then make your admin key.',
   already: 'This computer already has an admin key for your company.',
-  otherOrg: 'This computer already has an admin key for another company. Set it aside to make one for your company.',
+  otherOrg: 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted) so you can make one for your company.',
   busy: 'An admin key is already being made on this computer. Finish that one first.',
   unreadable: 'The admin key saved on this computer could not be read. Set it aside to make a new one.',
   notSaved: 'A key was made, but it could not be saved on this computer, so it will not be used. Try again.',

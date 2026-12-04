@@ -238,3 +238,18 @@ test('#7892 slice 2: a working key, no key, or no company is never set aside; an
   assert.equal((await call('POST', '/api/org/adminkey', SCREEN, { setAside: true })).status, 200);
   assert.equal(fs.existsSync(recordFile()), false);
 });
+
+test('#7892 slice 2 review 7: files gone between the read and the move are not said as set aside (CONTROL: a real move is)', async (t) => {
+  t.after(clearAll);
+  const real = ak.setAside;
+  t.after(() => { ak.setAside = real; });
+  enroll();
+  fs.writeFileSync(recordFile(), 'not json');
+  ak.setAside = () => ({ moved: 0 });   // as if a second window moved them first
+  const r = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
+  assert.equal(r.status, 409, 'nothing moved, yet answered as done');
+  assert.equal(r.json.ok, false);
+  ak.setAside = real;
+  const done = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
+  assert.deepEqual([done.status, done.json], [200, { ok: true, because: ak.SAY.aside }]);
+});

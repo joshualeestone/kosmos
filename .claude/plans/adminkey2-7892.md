@@ -18,6 +18,8 @@ Stacked on slice 1 (PR #9931, head 66a7727eed). Rebase onto main once Baron's po
 ## Decisions
 - Moved, not deleted. Rejected deleting: irreversible, and the record of another company's key may be needed by support.
 - No confirm step on the button: the action is reversible (the files are moved, not removed).
+  Review 7: another company's key may still work for that company, so its sentence now says setting it aside takes
+  it out of use here and keeps it. Rejected a confirm step: the sentence beside the button already says what it does.
 - A working key for this company is never offered for setting aside. Rejected offering it: "make a new key" while one
   works is a different action (a key rotation) with roster consequences; not asked for.
 
@@ -26,5 +28,5 @@ That a rename inside the data root is always on one filesystem. It is (both path
 renameSync cannot fall back to a copy.
 
 ## Tests
-engine/adminkey-7892.test.js (20), server.adminkey-7892.test.js (11), web.adminkey-7892.test.js (14). Mutants: no
+engine/adminkey-7892.test.js (20), server.adminkey-7892.test.js (12), web.adminkey-7892.test.js (14). Mutants: no
 failed-save cleanup, aside always offered, record not moved, no busy guard: each turns the suite red.
