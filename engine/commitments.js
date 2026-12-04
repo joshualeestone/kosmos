@@ -134,7 +134,35 @@ function unknown(because) {
  */
 const FUTURE_TOLERANCE_MS = 60 * 1000;
 
+/* kosmos#9450: the read, retried briefly on win32 only. A writer replaces the record by rename (writeRecord), and on
+   Windows a read that opens the file at that instant is refused (EPERM, EBUSY or EACCES: a sharing violation; a scanner
+   holding the fresh file is the same refusal), though the file is whole before and after. Seen on the hosted Windows
+   runner as "its record exists but could not be opened" on a file that stat and a later open both found fine (1 in
+   73085 reads, 12-02). Read once, that made a holding agent read unknown for one poll. Three tries, 5 then 10 ms apart
+   (15 ms at most, inside the request handler, and only while refused); a read STILL refused after them is a real
+   refusal and is thrown, to be reported as before. Other platforms read once: a refusal there is not transient. */
+const WIN_REFUSALS = new Set(['EPERM', 'EBUSY', 'EACCES']);
+let platformNow = process.platform;
+let readNow = (file) => fs.readFileSync(file, 'utf8');
+let pauseNow = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function readRetrying(file) {
+  const tries = platformNow === 'win32' ? 3 : 1;
+  for (let i = 1; ; i++) {
+    try { return readNow(file); } catch (err) {
+      if (i >= tries || !WIN_REFUSALS.has(err && err.code)) throw err;
+      pauseNow(5 * i);
+    }
+  }
+}
+/* Tests only: the platform, the read and the pause readRetrying uses; no argument restores each. */
+function setReadForTests({ platform, read: r, pause } = {}) {
+  platformNow = platform || process.platform;
+  readNow = r || ((file) => fs.readFileSync(file, 'utf8'));
+  pauseNow = pause || ((ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms));
+}
+
 /**
+
  * Read and validate one record, separating "could not read it" from "read it
  * fine, but it is old".
  *
@@ -192,7 +220,7 @@ function parseRecord(agent) {
 
   let raw;
   try {
-    raw = fs.readFileSync(file, 'utf8');
+    raw = readRetrying(file);
   } catch (err) {
     // ENOENT is the only read failure that means "there is nothing here". Every
     // other one -- EACCES, EISDIR, EMFILE, ENAMETOOLONG -- means a record may
@@ -615,4 +643,4 @@ function readAll() {
   return out;
 }
 
-module.exports = { DIR, STATE, STALE_AFTER_MS, FUTURE_TOLERANCE_MS, MAX_COMMITMENTS, MAX_RECORD_BYTES, read, report, add, resolve, readAll, recordPath };
+module.exports = { DIR, STATE, STALE_AFTER_MS, FUTURE_TOLERANCE_MS, MAX_COMMITMENTS, MAX_RECORD_BYTES, read, report, add, resolve, readAll, recordPath, setReadForTests };

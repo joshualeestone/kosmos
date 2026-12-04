@@ -1,0 +1,24 @@
+# tornread-9450: a Windows sharing refusal is not a torn commitments record (kosmos#9450)
+
+## Finished looks like
+A read of an agent's commitments record on Windows that is refused for a moment while a writer renames over it
+reads the record, instead of reporting the agent "unknown" for that poll; engine/commitments.test.js's racing test
+stops counting that moment as a torn record. A refusal that lasts is still reported, as before.
+
+## Evidence
+12-02, PR #9721, run 46956897754: "reader observed 1 torn records out of 73085 reads on win32: unknown: its record
+exists but could not be opened (x1; the file: stat ok, open ok ...)". A failed open, not half-written bytes. The writer
+is write-then-rename (store.saveFlushed); on Windows an open at the rename instant is refused (EPERM/EBUSY/EACCES).
+
+## Decision
+Fix the reader, not the test's meaning of torn. Rejected: redefining torn in the test, because the product had the
+same flicker (a holding agent reads unknown for one poll, which the restart dialog treats as "could not read").
+Weakest premise: that the refusal is always shorter than 15 ms; if a scanner holds the file longer the read is still
+unknown (honest, and no data lost: add() treats it as not absent).
+
+## Steps
+1. engine/commitments.js: readRetrying, win32 only, 3 tries 5 then 10 ms (Atomics.wait, sync like the reader), only
+   on EPERM/EBUSY/EACCES; setReadForTests seam.
+2. engine/commitments-winread-9450.test.js: ridden-out refusal per code, last try, still refused, other code not
+   retried, not win32 read once, add() keeps a refused record.
+3. Control: tries forced to 1 fails the five win32 tests.
