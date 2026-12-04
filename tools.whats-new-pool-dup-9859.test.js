@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#9859: stampShipped matches the build's notes by TITLE. readPool already refuses a title twice in today's pool,
    but a title can be reused by a new note after a rename, the pool at the build's commit can hold one twice, and
    stampShipped also takes pools built in memory. In each case which note shipped cannot be told, so none is stamped and
