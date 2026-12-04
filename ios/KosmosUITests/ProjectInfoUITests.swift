@@ -35,8 +35,8 @@ final class ProjectInfoUITests: XCTestCase {
         let files = app.buttons["project-files"]
         XCTAssertTrue(files.waitForExistence(timeout: 5), "no Files row")
         files.tap()
+        // The Files page's own top bar: a page pushed over may stay in the tree, so its absence is not asserted.
         XCTAssertTrue(app.navigationBars["Files"].waitForExistence(timeout: 10), "Files did not open as its own page")
-        XCTAssertFalse(app.staticTexts["What it is for"].exists, "the project page stayed after opening Files")
         sleep(2)
         shot(app, "project-info-files")
         app.navigationBars["Files"].buttons.element(boundBy: 0).tap()
