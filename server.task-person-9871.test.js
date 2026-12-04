@@ -129,10 +129,11 @@ test('an agent let in on its agent token alone gets the same line (it names no s
 test('on an incomplete read of the roster, a name it did not find is not called no agent (it may be one it could not read)', () => {
   const hint = require('./server')._withAddMemberHintForTest;
   const MSG = 'that agent is not on this project, so the task cannot be given to it';
-  const roster = [{ sessionName: 'mara' }];
+  const roster = [{ sessionName: 'mara' }]; roster.complete = true;
   assert.equal(hint(MSG, 'Marla', roster, { projectId: 'p1' }), PERSON('p1', null, 'Marla'), 'CONTROL: a complete read says it');
   const partial = [{ sessionName: 'mara' }]; partial.complete = false;
   assert.equal(hint(MSG, 'Marla', partial, { projectId: 'p1' }), MSG);
+  assert.equal(hint(MSG, 'Marla', [{ sessionName: 'mara' }], { projectId: 'p1' }), MSG, 'a roster that does not say it is complete is not taken as complete');
 });
 
 test('a stopped agent Kosmos still knows (a profile, no pane) is not called no agent here', async () => {
