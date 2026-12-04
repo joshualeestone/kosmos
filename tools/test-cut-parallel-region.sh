@@ -128,7 +128,9 @@ run() {
     kosmos_failures_report_read(){ if [ -n "${REPORT_BAD:-}" ]; then echo "bad stub report unreadable"; elif [ -n "${REPORT_ZERO:-}" ]; then echo "ok 0"; else printf "ok 1\nstub-red.test.js\n"; fi; }
     kosmos_red_gates_read(){ echo "red stub-leak-guard"; }
     step(){ echo "STEP: $1" >&2; }
-    kosmos_isolation_rerun_verdict(){ return "${RERUN_RC:-0}"; }
+    # kosmos#9878: SHELL_RERUN writes what the rerun guard writes when the shell part first runs there (#9713): a failed
+    # attempt, then the passing one the verdict rests on.
+    kosmos_isolation_rerun_verdict(){ [ -z "${SHELL_RERUN:-}" ] || printf "=== shell part, attempt 1/2 ===\nshell-shard 1/1: FAILED (exit 1): bash tools/x.sh (its own output is between its [1/3] start and time lines)\n=== shell part, attempt 2/2 ===\nshell-shard 1/1: all 3 passed\n" > "$1.shell-part.log"; return "${RERUN_RC:-0}"; }
     source "'"$REGION"'"
     echo "REGION-COMPLETED-OK"
   ' 2>&1)"; rc=$?
@@ -182,6 +184,8 @@ run "parallel: page COULD-NOT-RUN (127) -> ABORTS"                  "$P YARN_EXI
 run "parallel: RED page names every check in its FAILED-LIST"       "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_LIST=chk-a|chk-b" 1 "2 failed, from the runner's FAILED-LIST"
 run "parallel: RED page with no FAILED-LIST says it cannot read it" "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0" 1 "WHICH checks failed cannot be read"
 run "parallel: the shell part's count is in the cut log"             "$P"                                  0 "shell part: all 3 of 3 test:shell commands passed (1 shard)"
+run "parallel: node red dismissed, the shell part's own run is counted" "$P YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1 SHELL_RERUN=1" 0 "shell part: all 3 of 3 test:shell commands passed (1 shard)"
+run "serial: node red names why the first run has no shell line"      "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1" 0 "(the suite exited 1: a red node part stops yarn test before test:shell starts; the rerun below runs it)"
 
 echo
 echo "FAILS: $fails"

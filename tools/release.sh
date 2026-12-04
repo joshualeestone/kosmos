@@ -1303,7 +1303,7 @@ fi
 grep -E '^ℹ (tests|pass|fail)' "$_suite_log" || true
 # kosmos#9878: and the shell part's own count beside it, on both arms (they meet here), so whether test:shell ran and
 # passed is read from a line, not reasoned from the source. It reports only; the exit and the rerun below decide.
-kosmos_shell_tally "$_suite_log" "$REPO" || true
+kosmos_shell_tally "$_suite_log" "$REPO" || { [ "$_suite_exit" -eq 0 ] || echo "  (the suite exited $_suite_exit: a red node part stops yarn test before test:shell starts; the rerun below runs it)"; }
 # 📌 AN AUDIT TRAIL, NOT A GUARD (Splinter, 2026-08-25 05:30; the guard reading
 # was withdrawn: this step cannot be skipped, it refuses a red on its own).
 # One line per cut naming the frozen sha and the exit, appended BEFORE the
@@ -1372,6 +1372,13 @@ if [ "$_suite_exit" -ne 0 ]; then
   if [ "$_rr_rc" -ne 0 ]; then
     echo "the suite is genuinely red: a failing file (or the whole gate) stayed red when re-run alone, the shell part was red on its first run after the node files were dismissed (#9713; its output, if it ran: $_suite_log.shell-part.log), or the failure could not be isolated. Aborting the cut. Full output: $_suite_log"
     exit 1
+  fi
+  # kosmos#9878: when the shell part ran here for the first time (#9713), its count is in its own log; read its last
+  # attempt, the one the verdict above rests on.
+  if [ -s "$_suite_log.shell-part.log" ]; then
+    awk '/^=== shell part, attempt /{n=0} {l[++n]=$0} END{for(i=1;i<=n;i++) print l[i]}' "$_suite_log.shell-part.log" > "$_suite_log.shell-last.log" 2>/dev/null || true
+    kosmos_shell_tally "$_suite_log.shell-last.log" "$REPO" || true
+    rm -f "$_suite_log.shell-last.log"
   fi
   echo "the suite red was CONTENTION, not the change: every failing file passed alone and the shell part was then green (#9713), or the whole gate passed alone. Continuing the cut (#2006)."
 fi
