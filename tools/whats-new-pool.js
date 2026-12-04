@@ -197,31 +197,22 @@ function markShown(pool, version, shownObj, from) {
   return { ok: true, marked };
 }
 
-/* kosmos#9829 item 5: which release shipped each note. When `build` records that a platform's prod serves `version`, cut
-   from `commit`, the pool AS IT WAS AT THAT COMMIT lists exactly the items that build carried: each of those for this
-   platform with no stamp yet gets shipped[platform] = version. Written once and never moved, so a note's release does
-   not change from one build to the next (feedback-9829 review 1). Best-effort: a pool this checkout cannot read at that
-   commit stamps nothing and says so; those items then read as unstamped (engine/releasenotes.js).
-   The first stamp (reviews 3 and 4): pool.stampsFloor[platform] is set ONCE, at the first stamp on that platform, to
-   `before` (that platform's last recorded release before this one), and each carried note written before it is marked
-   "before-stamps" (it shipped in a release that predates the stamps; it files under since). After that the floor
-   decides nothing: every carried note with no stamp is this release's, whatever its since. With no floor and no
-   earlier release, nothing is stamped. The titles marked, stamped and carried-but-missing are listed in the note
-   (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, note? } */
 function stampCommand(pool, platform, version, commit, before) {
   const floor = pool && pool.stampsFloor && pool.stampsFloor[platform];
   return 'node tools/whats-new-pool.js stamp ' + version + ' --platform=' + platform + ' --ref=' + commit
     + (floor ? '' : before && newerFirst(version, before) < 0 ? ' --after=' + before : ' --after=<the ' + platform + ' release before it>');
 }
-/* Review 4: what a refusal that sends a person to record a release by hand adds, with the real version and commit; the
-   release before it only when it is the very next one (otherwise a version in between may be it). */
 /* Review 7: what happens to a release's notes if they are never stamped, which depends on whether the platform has
-   stamps yet (engine/releasenotes.js filedUnder). */
+   stamps yet (engine/releasenotes.js filedUnder). Review 8: recording the release marks its window's notes shown, and a
+   shown note with no stamp files under since even after the floor (kosmos follow-up: a provisional stamp). */
 function neverStamped(pool, platform) {
   return pool.stampsFloor && pool.stampsFloor[platform]
-    ? 'they are filed under each later build, and the next release recorded here stamps them, one release late or more'
+    ? 'the ones still pending are filed under each later build and stamped by the next release recorded here, one release'
+      + ' late or more, and the ones it marked shown file under the version each was written in until stamped by hand'
     : 'they stay filed under the version each was written in';
 }
+/* Review 4: what a refusal that sends a person to record a release by hand adds, with the real version and commit; the
+   release before it only when it is the very next one (otherwise a version in between may be it). */
 function stampHint(pool, platform, served, unread) {
   const last = platform === 'windows' ? pool.lastProdWin : pool.lastProd;
   return '. Once ' + served.version + ' is recorded by hand' + (unread ? ' and that commit is fetched' : '') + ', stamp its notes: '
@@ -259,6 +250,17 @@ function buildRefProblem(platform, version, ref, root) {
   return refVersion ? 'package.json at ' + ref + ' says ' + refVersion + ', not ' + version + ': give the commit ' + version + ' was built from'
     : 'package.json at ' + ref + ' could not be read (fetch that commit), so it cannot be checked as the build of ' + version;
 }
+/* kosmos#9829 item 5: which release shipped each note. When `build` records that a platform's prod serves `version`, cut
+   from `commit`, the pool AS IT WAS AT THAT COMMIT lists exactly the items that build carried: each of those for this
+   platform with no stamp yet gets shipped[platform] = version. Written once and never moved, so a note's release does
+   not change from one build to the next (feedback-9829 review 1). Best-effort: a pool this checkout cannot read at that
+   commit stamps nothing and says so; those items then read as unstamped (engine/releasenotes.js).
+   The first stamp (reviews 3 and 4): pool.stampsFloor[platform] is set ONCE, at the first stamp on that platform, to
+   `before` (that platform's last recorded release before this one), and each carried note written before it is marked
+   "before-stamps" (it shipped in a release that predates the stamps; it files under since). After that the floor
+   decides nothing: every carried note with no stamp is this release's, whatever its since. With no floor and no
+   earlier release, nothing is stamped. The titles marked, stamped and carried-but-missing are listed in the note
+   (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing } or { stamped: 0, note } */
 function stampShipped(pool, platform, version, root, commit, before) {
   const had = pool.stampsFloor && pool.stampsFloor[platform];
   const floor = had || before;
@@ -807,7 +809,7 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
     if (!r.ok) { process.stderr.write(r.because + '\n'); return 3; }
     writePool(pool, poolFile);
     process.stdout.write('prod ' + version + ' recorded with no highlights shown. Its notes are not stamped as shipped in it: '
-      + stampCommand(pool, 'mac', version, '<the commit it was built from>', before) + '\n');   // kosmos#9829
+      + stampCommand(pool, 'mac', version, '<the commit it was built from>', before && nextPatch(before, version) ? before : null) + '\n');   // kosmos#9829
     return 0;
   }
   const fromHist = argv.includes('--from-history');
@@ -837,8 +839,8 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
      same check as `stamp` (a later main commit still shows V's What's New and would stamp notes written after the cut). */
   const refBad = fromHist ? buildRefProblem('mac', version, opt(argv, 'ref', ''), root) : null;
   const st = fromHist && !refBad ? stampShipped(pool, 'mac', version, root, opt(argv, 'ref', ''), prevProd)
-    : fromHist ? { note: 'no note was stamped as shipped in ' + version + ' (' + refBad + '): ' + stampCommand(pool, 'mac', version, '<the commit it was built from>', prevProd) }
-    : { note: 'no note was stamped as shipped in ' + version + ' (--from names no commit): ' + stampCommand(pool, 'mac', version, '<the commit it was built from>', prevProd) };
+    : fromHist ? { note: 'no note was stamped as shipped in ' + version + ' (' + refBad + '): ' + stampCommand(pool, 'mac', version, '<the commit it was built from>', prevProd && nextPatch(prevProd, version) ? prevProd : null) }
+    : { note: 'no note was stamped as shipped in ' + version + ' (--from names no commit): ' + stampCommand(pool, 'mac', version, '<the commit it was built from>', prevProd && nextPatch(prevProd, version) ? prevProd : null) };
   writePool(pool, poolFile);
   process.stdout.write(marked + ' highlight(s) marked shown in prod ' + version + ' (read from ' + from + ')'
     + (marked === 0 ? ': every one was already recorded (or is Windows-only)' : '')
