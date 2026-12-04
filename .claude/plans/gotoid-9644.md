@@ -66,6 +66,10 @@ so it rides here and costs no hosted Mac run of its own.
 - VoiceOver's focus after a go-to (left alone for one second, as after a jump to the newest; not tried with it on).
 - The kept ask (a list with no room yet): no test makes a list in that state.
 
+- The focus test's retry, forced by hand (12:09 CST): a throwaway copy of this branch with a 0.8 s stall before the
+  first delayed block, never committed. The test passed and reported "focus 314 ms after the jump, 1 jumps again,
+  moved 0". So one late focus is caught and the jump made again. Not tried: three late tries in a row.
+
 ## Weakest premise
 That four moves are enough for the row's place to settle. Each pass draws only the rows then on screen, so it should
 settle on the second; the trace line records the number of passes and whether the last measure agreed, and the UI tests
