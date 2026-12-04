@@ -238,16 +238,29 @@ function stampWords(st, version, where) {
    a sha (7 to 40 hex characters, as short as a manifest may name it, kosmos#9841) that resolves to a commit, which is
    then used resolved everywhere; while prod serves V, the commit its manifest names; prod must be readable to say which
    (review 7: a silent skip let a wrong ref through on a network failure); and package.json at it names V. */
-function buildRefProblem(platform, version, ref, root) {   // -> { problem } or { full }, the resolved sha (kosmos#9841)
-  /* kosmos#9841: a sha or a unique prefix of one (7 to 40 characters, as a manifest may name it), never a name. */
+/* kosmos#9841: a commit sha or a unique prefix of one (7 to 40 hex characters, as a manifest may name it), never a name,
+   resolved to the full sha. `need` says what it must be, for the refusal. -> { full } or { problem } */
+function resolveSha(ref, root, need) {
   ref = String(ref).toLowerCase();   // review 2: a pasted sha may be upper case
-  if (!/^[0-9a-f]{7,40}$/.test(ref)) return { problem: '--ref must be the commit ' + version + ' was built from (its manifest\'s app.commit, 7 to 40 hex characters), not a branch or a name' };
-  let full = null;
-  try {
-    full = require('node:child_process').execFileSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', ref + '^{commit}'],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) }).trim();
-  } catch { full = null; }
-  if (!full) return { problem: ref + ' is not a commit this checkout has (fetch it, or give more of the sha if it is ambiguous)' };
+  if (!/^[0-9a-f]{7,40}$/.test(ref)) return { problem: '--ref must be ' + need + ' (7 to 40 hex characters), not a branch or a name' };
+  const git = (args) => {
+    try {
+      return require('node:child_process').execFileSync('git', ['-C', root].concat(args),
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) }).trim();
+    } catch { return null; }
+  };
+  const full = git(['rev-parse', '--verify', '--quiet', ref + '^{commit}']);
+  // Review 4: a branch or tag with a hex name wins over a sha prefix in rev-parse; what it names must start with ref.
+  if (full && !full.startsWith(ref)) return { problem: ref + ' is the name of a branch or tag (it points at ' + full.slice(0, 12) + '), not a commit sha: give more of the sha' };
+  if (full) return { full };
+  const type = git(['cat-file', '-t', ref]);
+  if (type) return { problem: ref + ' is a ' + type + ', not a commit: give ' + need };   // review 4: not "fetch it"
+  return { problem: ref + ' is not a commit this checkout has (fetch it, or give more of the sha if it is ambiguous)' };
+}
+function buildRefProblem(platform, version, ref, root) {   // -> { problem } or { full }, the resolved sha (kosmos#9841)
+  const r = resolveSha(ref, root, 'the commit ' + version + ' was built from (its manifest\'s app.commit)');
+  if (r.problem) return r;
+  const full = r.full;
   const servedNow = platform === 'windows' ? servedWinProd() : servedProd();
   if (!servedNow || !servedNow.ok) return { problem: platform + ' prod could not be read (' + ((servedNow && servedNow.because) || 'no answer') + '), so ' + ref + ' cannot be checked as the build of ' + version + '; run it again when prod answers' };
   if (servedNow.version === version && !full.startsWith(servedNow.commit)) return { problem: platform + ' prod serves ' + version + ' built from ' + servedNow.commit + ', not ' + ref + ': give that commit' };
@@ -304,9 +317,10 @@ function stampShipped(pool, platform, version, root, commit, before) {
   const now = new Set(pool.items.map((it) => it.title));
   const missing = [...carried].filter((t) => !now.has(t));   // review 5: renamed or removed since that commit
   for (const it of pool.items) {
-    /* carried is this platform's notes already (notesFor at the build's commit), so no platform filter is needed for
-       filing (kosmos#9841). A note retagged for another platform since that commit can now get this platform's stamp:
-       extra data no build of this platform reads (notesFor drops it by its current tags). */
+    /* kosmos#9841 review 4: carried is this platform's notes at the build's commit; this skips a note retagged away from
+       the platform since then, which no build of it reads now, so it is neither stamped nor counted as stamped. */
+    const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
+    if (tags && !tags.includes(platform)) continue;
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
     /* Review 4: only the FIRST stamp needs the floor. A carried note written before it shipped in a release that
        predates the stamps: it is marked so, once, and files under since. After that every carried note with no stamp
@@ -842,8 +856,16 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
       + ' ~/.claude/logs/cut-suite-runs.log); nothing marked\n');
     return 2;
   }
-  const from = fromHist ? 'git history at ' + opt(argv, 'ref', '') : opt(argv, 'from', whatsnew.FILE);
-  const shownObj = fromHist ? fromHistory(version, root, opt(argv, 'ref', '')) : JSON.parse(fs.readFileSync(from, 'utf8'));
+  /* kosmos#9841 review 4: the frozen sha is resolved once, before anything is read or marked, so a hex-named branch or
+     tag cannot stand in for it. */
+  let histRef = null;
+  if (fromHist) {
+    const r = resolveSha(opt(argv, 'ref', ''), root, 'the cut\'s frozen sha');
+    if (r.problem) { process.stderr.write(r.problem + '; nothing marked\n'); return 2; }
+    histRef = r.full;
+  }
+  const from = fromHist ? 'git history at ' + histRef : opt(argv, 'from', whatsnew.FILE);
+  const shownObj = fromHist ? fromHistory(version, root, histRef) : JSON.parse(fs.readFileSync(from, 'utf8'));
   const prevProd = pool.lastProd || null;   // read before markShown moves it
   const r = markShown(pool, version, shownObj, from);
   if (!r.ok) { process.stderr.write(r.because + '\n'); return 3; }
@@ -851,7 +873,7 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
   // kosmos#9829 review 1: a promote recorded here stamps as build's does; with --from there is no commit to read.
   /* Review 7: --ref here is the cut's frozen sha, read for its What's New; it is stamped from only when it passes the
      same check as `stamp` (a later main commit still shows V's What's New and would stamp notes written after the cut). */
-  const chk = fromHist ? buildRefProblem('mac', version, opt(argv, 'ref', ''), root) : {};
+  const chk = fromHist ? buildRefProblem('mac', version, histRef, root) : {};
   const refBad = chk.problem || null;
   const st = fromHist && !refBad ? stampShipped(pool, 'mac', version, root, chk.full, prevProd)
     : fromHist ? { note: 'no note was stamped as shipped in ' + version + ' (' + refBad + '): ' + stampCommand(pool, 'mac', version, '<the commit it was built from>', prevProd && nextPatch(prevProd, version) ? prevProd : null) }
