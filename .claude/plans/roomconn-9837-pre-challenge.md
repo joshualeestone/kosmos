@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomconn-9837
-diff_hash: ac41a1494e4480d9ed02b96d5afd78016f01f663445d4103b1ea49398c2d0a38
+diff_hash: deda17cf791c1437cdc408e7b967c726acf3f6f4eea88a4fdb54257994e3c898
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T00:51:51Z
+timestamp: 2026-12-04T01:00:07Z
 iterations: 3
 converged: true
 ---
@@ -16,7 +16,7 @@ converged: true
 **Converged:** Yes. Round 3 found nothing above MINOR.
 **Fixed:** all four MAJOR findings of round 1, the one MAJOR of round 2, and the minors listed as fixed below.
 
-Final validation, through queued-heavy, on 820750beac: green. Page checks (the new one, 76 assertions, and four that read the project page), eight design shots with nothing flagged, and the validation helper (596 test files, 6,009 passed, 0 failed; CI runs the rest).
+Final validation, through queued-heavy, on 6dba0199e0: green. Page checks (the new one, 84 assertions, and four that read the project page), eight design shots with nothing flagged, and the validation helper (596 test files, 6,009 passed, 0 failed; CI runs the rest).
 
 ### Per-Iteration Breakdown
 
@@ -72,7 +72,9 @@ names everything on the branch.
   the closed line, each finding on its own line, the caveat and the not-listed paragraph as smaller notes, shorter
   member lines with the answer first, one line when every member has the same answer. The page check caught one miss
   of mine in that pass (the notes drew at a finding's size, because `.panel p` outranks a bare class); fixed and
-  pinned, and the check was red on it before the fix.
+  pinned, and the check was red on it before the fix. She passed the design at 820750beac and asked for the 12px note
+  colour to be measured against the card (4.5 to 1 or better): the page check now reads the drawn ink and card in
+  light and dark and computes it, with a control that the measure can fail.
 - **Who can read the names (Splinter, before merge):** measured by `server.room-connections-outside-9837.test.js`.
   A member on this computer reads them with its own token (control). No credential, or a token this board did not
   mint, is refused. Everything this board writes to a shared room is a post of from, kind and text; an outside post
