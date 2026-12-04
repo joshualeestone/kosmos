@@ -2713,7 +2713,8 @@ const UNMATCHED_SHOWN_MAX = 8;
 /* kosmos#9872: the @-words of a post, in order, each with its run (@-words joined only by a comma, spaces, or and / or
    / &) and whether that run reads as an address. Only a run of two or more is judged; a single @-word keeps the
    placement rule in unmatchedNote. A run is an address when it starts a clause (the post's opening, a line break, after
-   . ! ? ; : not after an abbreviation such as e.g., or a greeting such as hi, cc or please) and is followed, on the same
+   . ! ? ; : not after e.g. i.e. or cf., or a greeting such as hi, cc or please, each of which may be followed by a
+   short phrase and a comma: 'Hi all, @Marla and @Quist, can you') and is followed, on the same
    line, by ? or !, by a lower-case word, by a comma and any word or a line break, or, in a post of one line, by the end
    of the post; or, wherever it stands, by a colon. 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
    @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. One pass over the post
@@ -2722,9 +2723,9 @@ const UNMATCHED_SHOWN_MAX = 8;
    unmatchedNote's loop uses, so the n-th entry here is the n-th @-word there. */
 const AT_ADDR = /(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu;
 const AT_GAP = /^[ \t]*(?:,[ \t]*)?(?:(?:and|or|&)[ \t]+)?$/i;
-const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?$/i;
-const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?$/i;
-const NOT_CLAUSE_END = /\b(?:e\.g|i\.e|etc|cf|vs)\.[ \t]*$/i;   // an abbreviation's full stop ends no sentence
+const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?$/iu;
+const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so|cc|fyi|please|good morning|good afternoon|good evening)[,!]?[ \t]+)?(?:[\p{L}'][\p{L}' ]{0,23},[ \t]+)?$/iu;
+const NOT_CLAUSE_END = /\b(?:e\.g|i\.e|cf)\.[ \t]*$/i;   // an abbreviation's full stop ends no sentence
 function atRuns(text, oneLine) {
   const words = [];
   for (const m of text.matchAll(AT_ADDR)) {
