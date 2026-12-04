@@ -91,7 +91,8 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
     // Round 6: either end of a pasted block of lines.
     '@Published var x\nvar y = 1', 'add this:\n@Transactional', '@MainActor func f()\n{}',
     // kosmos#9872: a comma-separated list of annotations mid-sentence is code, not addresses.
-    'added @Transactional, @Cacheable and @Async to the service', 'marked it @MainActor, @Sendable for now']) {
+    'added @Transactional, @Cacheable and @Async to the service', 'marked it @MainActor, @Sendable for now',
+    'added @Transactional, @Cacheable and @Async', 'fix:\n@Transactional, @Cacheable\nclass X {}']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');
