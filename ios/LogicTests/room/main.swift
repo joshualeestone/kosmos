@@ -2060,7 +2060,25 @@ check(Board.projectTasksFooter(total: 0, shown: 0) == nil && Board.projectNoOpen
 check(Board.projectTaskState(infoTasks[0]) == "In progress", "a task's state in the Tasks tab's words")
 var decisionT = infoTasks[0]; decisionT = Board.TaskRow(projectId: "p1", projectName: "Launch", number: 9, sentence: "x", state: "decision")
 check(Board.projectTaskState(decisionT) == "Needs your decision", "in sentence case beside the page's other lines")
-check(Board.ProjectPart.allCases.map(\.rawValue) == ["About", "Settings", "Files"], "the segments, Files last as on the agent page")
+check(Board.projectEditTextTitle == "Edit name and purpose", "kosmos#8956: the one new phrase on the project page")
+// kosmos#8956 (Mona Lisa 12-03): the project page is one screen, in her order, with nothing on it twice. Read from the
+// source: the page's List, from its first section to its last.
+let infoSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectInfoView.swift"), encoding: .utf8)) ?? ""
+let infoPageAt = infoSource.range(of: "private var page: some View {")
+let infoPage = infoPageAt.map { String(infoSource[$0.upperBound...]) }.flatMap { p in p.range(of: "private var editSheet").map { String(p[..<$0.lowerBound]) } } ?? ""
+check(!infoPage.isEmpty, "the project page's body is where this check reads it")
+check(!infoSource.contains("Picker(\"Section\"") && !infoSource.contains("ProjectPart"), "no About, Settings and Files segments")
+// Each section by its first row (a section's header closure comes after its rows in the source).
+let infoOrder = ["Board.projectAbout(project)", "\"project-edit-text\"", "\"project-files\"", "project.members.isEmpty", "\"project-remove-member\"", "\"project-add-member\"",
+                 "outsideMembersRow", "tasksSection", "Picker(\"Notifications from this project\"", "\"Resume it\" : \"Pause it\"", "ArchiveProjectRow("]
+// The remove button's identifier is on RemoveMemberButton, which the page uses inside memberRow: read its use there instead.
+let infoSeq = infoOrder.map { $0 == "\"project-remove-member\"" ? "memberRow(m)" : $0 }
+let infoAt = infoSeq.map { infoPage.range(of: $0)?.lowerBound }
+check(infoAt.allSatisfy { $0 != nil } && zip(infoAt, infoAt.dropFirst()).allSatisfy { $0! < $1! },
+      "the page in Mona Lisa's order (what it is for, edit, Files, members, Remove, add, outside, tasks, notifications, pause, archive): \(zip(infoSeq, infoAt.map { $0 != nil }).filter { !$0.1 }.map(\.0))")
+check(infoSource.components(separatedBy: "TextField(\"Name\"").count == 2 && infoSource.components(separatedBy: "label(\"Members\")").count == 2,
+      "the name box and the members list each appear once")
+check(infoSource.contains("Text(\"Remove\").foregroundColor(Palette.secondary)"), "Remove is in the quiet ink, the question carries the red (Mona Lisa)")
 print("project settings (#7838 slice B)")
 check(Board.projectChangeBody(.text(name: " Launch ", description: "x"), shownName: "Launch", shownDescription: "x") == nil, "nothing changed: nothing to send")
 let renameBody = Board.projectChangeBody(.text(name: "Spring launch", description: "x"), shownName: "Launch", shownDescription: "x")

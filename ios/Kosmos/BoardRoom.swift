@@ -1383,8 +1383,9 @@ enum NewProject {
 // MARK: kosmos#7838, the project's own page (ProjectInfoView.swift): its words and choices, here so they are tested.
 
 extension Board {
-    // The segments, in the agent page's shape (AgentInfoView's Part). Settings follows as the third (#7838 slice B).
-    enum ProjectPart: String, CaseIterable { case about = "About", settings = "Settings", files = "Files" }
+    // kosmos#8956 (Mona Lisa 12-03): one screen, no About, Settings and Files segments. The row that opens the name and
+    // purpose sheet, and the sheet's title: the only new words on the page.
+    static let projectEditTextTitle = "Edit name and purpose"
 
     // A member's line under their name: what they said they do on THIS project, else their own role, else none.
     static func projectMemberLine(_ m: ProjectMember, agentRole: String?) -> String? {
