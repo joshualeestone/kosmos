@@ -27,7 +27,8 @@
 
 ## Weakest premise
 That a pasted line scrolls at 7 rows on every Claude Code version (measured on 2.1.302 and 2.1.304 at four pane
-heights). A version that scrolled later would make a longer box ambiguous in the same way. Second: that the box text
+heights). A version that scrolled later would make a longer box ambiguous in the same way. Mortals' 2.1.331 boxes drew
+13 rows, so they had not scrolled at 7, which fits but does not prove it. Second: that the box text
 squashes to exactly what was pasted. It does for a line pasted whole (composerIsAll relies on the
 same thing); if Claude Code ever drew a long paste differently (a fold), the box is left as before.
 
@@ -39,7 +40,13 @@ same thing); if Claude Code ever drew a long paste differently (a fold), the box
 | 1 | Sonnet | NIT: expired hashes stay on disk until evicted | FIXED: dropped on load, so the next save leaves them off |
 | 1 | Sonnet | NIT: wrap the record call in its own try | REJECTED: saveTyped already swallows the only throw; a second guard is unreachable. Test: a record that cannot be written leaves the delivery placed |
 | 1 | Sonnet | NIT: the comment overclaims for hidden text | FIXED with the first |
+| 1 | Sonnet | NIT: expired hashes dropped on load (above) | SUPERSEDED in round 2: dropped at every save, load filter removed as a duplicate |
+| 2 | Opus | WARNING: a box taller than the pane could hide a person's words above our line | NO CHANGE, premise recorded: the box is read from its last prompt row and the capture reads 40 rows of history, so a tall box's top is still read (reasoned from status.composerText) |
+| 2 | Opus | WARNING: no tests for the caps and eviction order, a person's words after our line, or that a failed save was tried | FIXED: three tests, mutants for each cap and the order |
+| 2 | Opus | NIT: a running board writes hashes past their days back to disk | FIXED: every save prunes |
+| 2 | Opus | NIT: two writers can lose each other's hashes | REJECTED: a lost hash fails safe (the box is left); same as the unsent store |
+| 2 | Opus | NIT: a hash stamped in the future (clock set back) outlives 14 days | REJECTED: fails safe, only a whole match is drafted |
 
 ## Tests
-engine/chat.stuckinput-6717.test.js: 40 (8 new). Mutants: no check in the sweep, nothing recorded, every long box ours,
-short lines recorded, no expiry, a 7-row box trusted, no prune on load, a save failure thrown: each turns it red. Every chat test and every test that reads chat.js: 1529 pass.
+engine/chat.stuckinput-6717.test.js: 43 (11 new). Mutants: no check in the sweep, nothing recorded, every long box ours,
+short lines recorded, no expiry, a 7-row box trusted, a save failure thrown, no per-pane cap, the wrong pane evicted, no prune on save: each turns it red. Every chat test and every test that reads chat.js: 1529 pass.

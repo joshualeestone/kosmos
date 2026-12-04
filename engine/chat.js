@@ -251,10 +251,9 @@ function loadTyped() {
   let raw = null;
   try { raw = JSON.parse(fs.readFileSync(TYPED_FILE(), 'utf8')); } catch { return; }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
-  const now = Date.now();   // a hash past its days is dropped here, so the next save leaves it off disk
   for (const [target, list] of Object.entries(raw)) {
     if (!Array.isArray(list)) continue;
-    const keep = list.filter((e) => e && typeof e.h === 'string' && /^[0-9a-f]{64}$/.test(e.h) && Number.isFinite(e.at) && now - e.at <= TYPED_KEEP_MS);
+    const keep = list.filter((e) => e && typeof e.h === 'string' && /^[0-9a-f]{64}$/.test(e.h) && Number.isFinite(e.at));
     if (keep.length) typedLines.set(target, keep.slice(-TYPED_PER_PANE));
   }
 }
@@ -270,9 +269,16 @@ function saveTyped() {
 function rememberTyped(target, wire) {
   if (squash(wire).length < TYPED_MIN) return;
   loadTyped();
+  const now = Date.now();
+  /* Every save drops what is past its days, so a board that runs for weeks keeps no older hash on disk either. */
+  for (const [t, l] of typedLines) {
+    const fresh = l.filter((e) => now - e.at <= TYPED_KEEP_MS);
+    if (!fresh.length) typedLines.delete(t);
+    else if (fresh.length !== l.length) typedLines.set(t, fresh);
+  }
   const h = typedHash(wire);
   const list = (typedLines.get(target) || []).filter((e) => e.h !== h);
-  list.push({ h, at: Date.now() });
+  list.push({ h, at: now });
   typedLines.delete(target);   // re-inserted last, so the pane typed into longest ago is the one dropped
   typedLines.set(target, list.slice(-TYPED_PER_PANE));
   while (typedLines.size > TYPED_PANES) typedLines.delete(typedLines.keys().next().value);
@@ -5929,6 +5935,7 @@ module.exports = {
   chunkUtf8, pasteToEnterMs, PASTE_CHUNK_BYTES,
   notPressedLine, composerText, composerHolds, SUBMIT_SETTLE_MS, SUBMIT_LOOK_MS, UNSENT_RETRY_MS, UNSENT_TAIL_MS,   // #6249, kosmos#6436
   setUnsentRetryScheduler, restartUnsentForTests, setRosterSource,   // kosmos#6436
+  typedForTests: { remember: rememberTyped, whole: typedWhole },   // kosmos#9947
   recoverStuckInput, setDraftSaver, withDraftRows, STUCK_INPUT_MS, stuckShrunk,   // kosmos#6717
   deliver, deliverAutomatic, deliverAutomaticAsync, deliverAsync, paneBusyVerdict, menuHeld, limitHeldVerdict, signinHeldVerdict, accountHeldVerdict, limitable, limitReleased, limitQueueReleased, interrupt, stopHelpers, WIN32_NO_KEYS_SENTENCE, NO_WINDOW_BECAUSE, answerGeminiQuotaStop, answerCodexHooks, answerQuestionMenu, closeQuestionMenu, permissionAnswerable, permissionDenyOnly, permissionCard, permissionRequestId, viewport, questionIn, optionsIn, questionAbove, waitingNote, spawnFailure, verifyAtSend,
   withQuestionRow,
