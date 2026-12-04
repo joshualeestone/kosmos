@@ -11,3 +11,9 @@ A check that stays red on Linux for a product reason moves class in mac-only.txt
 
 ## After
 Each check green on ubuntu comes off docs/browser-checks/mac-only.txt (lever 2's list, branch maconly-9889) in whichever PR merges second.
+
+## Result (probe run 47374203373, ubuntu-latest, the 8 only)
+Green on Linux, so off mac-only.txt: live-connect, render-made-before, render-model-change, render-personal-instr-4446, render-stale-auth-1930, render-switch-claude-5091.
+Still red, stay on the list with a new reason:
+- render-update-toast: with the Linux pointer served it got an offer, but a Linux board's offer is manual (#7938, #7935): the chip reads "An update is available in Settings, Updates" with no Update button, and the check drives that button. linux-board, not a fixture. The pointer change was reverted (it does not make the check green).
+- render-start-agent-3410: the REAL FOUND.NONE start runs systemctl on Linux and gets "systemd did not start its service"; on a Mac the sandbox makes launchctl a dry run, so the readiness wait shows "has not come back". The sandbox has no systemd dry run; stays mac-fixture with that cause.
