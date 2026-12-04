@@ -147,12 +147,14 @@ final class A11yFocusUITests: XCTestCase {
         XCTAssertTrue(r.agrees, "at the newest or not disagrees with where the list is: \(r.label)")
     }
 
-    // kosmos#9811: the same on a list that reads as still moving for 2.5 s after the scroll (a machine still settling), so
-    // every timed read of the end finds it moving. With the fix this passes as the check above does, by the read at the
+    // kosmos#9811: the same on a list that reads as still moving for 6 s after the scroll (a machine still settling), so
+    // every timed read of the end finds it moving (due 0.6, 1.2, 1.8 and 2.4 s after it; the report is at 2.0 s). 6 s and
+    // not just past the last read: a read run late by a stalled main thread would otherwise land after the list reads at
+    // rest and before the report, and the control below would fail for that alone. With the fix this passes as the check above does, by the read at the
     // next layout; it is here for its control, which shows the timed reads alone miss. Hosted Macs failed the check above
     // on its first try in three jobs of three on 12-04, with "at end false" while the list sat at its end.
     func testGoingBackToTheNewestOnAListStillSettlingPutsTheReaderAtTheNewestAgain() throws {
-        let r = try focus(mode: "back", busy: "2.5")
+        let r = try focus(mode: "back", busy: "6")
         XCTAssertTrue(r.found, "CONTROL: the newest message's element was not placed on its row: \(r.label)")
         XCTAssertTrue(r.onScreen, "CONTROL: the newest message is not on screen after the scroll to it: \(r.label)")
         XCTAssertTrue(r.atEnd, "back on the newest message on a list still settling, the reader is still counted higher up: \(r.label)")
@@ -161,7 +163,7 @@ final class A11yFocusUITests: XCTestCase {
 
     // Its control: with the timed reads alone, the same list leaves the reader counted higher up while it sits at its end.
     func testControlWithTimedReadsAloneAListStillSettlingLeavesTheReaderHigherUp() throws {
-        let r = try focus(mode: "back", ruleOff: "KOSMOS_SAMPLE_NOSETTLENEWEST", busy: "2.5")
+        let r = try focus(mode: "back", ruleOff: "KOSMOS_SAMPLE_NOSETTLENEWEST", busy: "6")
         XCTAssertTrue(r.found, "CONTROL: the newest message's element was not placed on its row: \(r.label)")
         XCTAssertTrue(r.onScreen, "CONTROL: the newest message is not on screen after the scroll to it: \(r.label)")
         XCTAssertFalse(r.atEnd, "CONTROL: the timed reads alone put the reader at the newest on a list still settling, so the check above proves nothing: \(r.label)")
