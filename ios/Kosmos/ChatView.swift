@@ -17,8 +17,6 @@ struct ChatView: View {
     // margins, and it changes only once a rotation has happened), for the header title's cap.
     @State private var contentWidth: CGFloat = UIScreen.main.bounds.width
     @TwoPanes private var twoPanes   // kosmos#9002
-    /// kosmos#8055 review 5: how many times this open chat has started the board again (Board.heldRetryWait).
-    @State private var heldRetries = 0
     private var bubbleWidth: CGFloat { twoPanes ? contentWidth : UIScreen.main.bounds.width }
     // kosmos#8246: the failed sends already seen here, so only a send that fails while the chat is open buzzes.
     @State private var failedSeen: Set<String> = []
@@ -305,19 +303,23 @@ struct ChatView: View {
         let _ = tick
         VStack(spacing: 0) {
             // kosmos#8055 review 5: an open chat covers the screen with Try again, so in a state waiting can cure it
-            // starts the board again by itself (Board.heldRetryWait). The start moves the phase, which ends this task;
-            // if the state comes back, the next one waits longer.
-            let _ = heldRetries
+            // starts the board again by itself (Board.heldRetryWait). Review 6: a loop, not one shot: a start that fails
+            // before SwiftUI sees the state leave would start no new task, and the line would say "keeps trying" for ever.
+            // Away from the front it looks again shortly and starts nothing.
             Color.clear.frame(height: 0)
                 .task(id: client.phase.retriesUnderChat) {
-                    guard client.phase.retriesUnderChat else { return }
-                    try? await Task.sleep(nanoseconds: UInt64(Board.heldRetryWait(done: heldRetries) * 1_000_000_000))
-                    guard !Task.isCancelled, client.phase.retriesUnderChat, UIApplication.shared.applicationState == .active else { return }
-                    heldRetries += 1
-                    NSLog("[Chat] an open chat starts the board again (%d), it was: %@", heldRetries, client.phase.word)
-                    client.start()
+                    while !Task.isCancelled, client.phase.retriesUnderChat {
+                        try? await Task.sleep(nanoseconds: UInt64(Board.heldRetryWait(done: client.heldRetries) * 1_000_000_000))
+                        while !Task.isCancelled, UIApplication.shared.applicationState != .active {
+                            try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        }
+                        guard !Task.isCancelled, client.phase.retriesUnderChat else { return }
+                        client.heldRetries += 1
+                        NSLog("[Chat] an open chat starts the board again (%d), it was: %@", client.heldRetries, client.phase.word)
+                        client.start()
+                    }
                 }
-                .onChange(of: client.phase) { if case .live = $0 { heldRetries = 0 } }
+                .onChange(of: client.phase) { if case .live = $0 { client.heldRetries = 0 } }
             if thread != nil, let note = bannerText { banner(note) }
             if let diagReport { diagLine(diagReport) }   // kosmos#7420
             if searchMode { searchBar }

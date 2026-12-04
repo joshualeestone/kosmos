@@ -50,18 +50,19 @@ final class BoardClient: ObservableObject {
             }
         }
 
-        /// kosmos#8055 review 5: the computer or Kosmos+ turned this phone away. An open chat closes on these, as before.
+        /// kosmos#8055 review 5: the computer's owner turned this phone away (Deny). An open chat closes on it, as before.
+        /// Review 6: only that. "The computer refused" and "Kosmos+ refused" can pass by themselves (a computer just
+        /// restarted refuses until it knows its account again; their own screens say "Try again in a moment"), so a chat
+        /// is held through them and retries.
         var revoked: Bool {
-            switch self {
-            case .denied, .macRefused, .kosmosPlusRefused: return true
-            default: return false
-            }
+            if case .denied = self { return true }
+            return false
         }
         /// Review 5: a state that ends the run and that waiting can cure; an open chat starts the board again in these
         /// (Board.heldRetryWait). Not `.unreachable`: its run keeps trying by itself.
         var retriesUnderChat: Bool {
             switch self {
-            case .kosmosPlusDown, .noMac, .macHeld: return true
+            case .kosmosPlusDown, .noMac, .macHeld, .macRefused, .kosmosPlusRefused: return true
             default: return false
             }
         }
@@ -77,10 +78,11 @@ final class BoardClient: ObservableObject {
             case .noMac: return "Not updating. Kosmos can't find your computer. Kosmos keeps trying."
             case .macHeld: return "Not updating. Your computer isn't taking sign-ins right now. Kosmos keeps trying."
             case .waitingForAllow: return "Not updating. Your computer is asking you to allow this phone." + (twoPanes ? "" : back + "see how.")
-            case .signInAgain, .signInHere: return "Not updating. This computer needs you to sign in again." + (twoPanes ? "" : back + "do it.")
+            case .signInAgain, .signInHere: return "Not updating. Your computer needs you to sign in again." + (twoPanes ? "" : back + "do it.")
             case .signedOut: return "Not updating. You are signed out."
-            case .denied, .macRefused: return "Not updating. Your computer did not let this phone in."
-            case .kosmosPlusRefused: return "Not updating. Kosmos+ did not let this phone in."
+            case .denied: return "Not updating. Your computer did not let this phone in."
+            case .macRefused: return "Not updating. Your computer did not let this phone in just now. Kosmos keeps trying."
+            case .kosmosPlusRefused: return "Not updating. Kosmos+ did not let this phone in just now. Kosmos keeps trying."
             }
         }
 
@@ -751,6 +753,10 @@ final class BoardClient: ObservableObject {
         forgetToday()
         start()
     }
+
+    /// kosmos#8055 review 6: how many times an open chat has started the board again since it was last live
+    /// (Board.heldRetryWait). Here, not in a chat, so two chats alive at once share one pace.
+    var heldRetries = 0
 
     func stop() {
         loop?.cancel()
