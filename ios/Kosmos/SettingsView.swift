@@ -37,7 +37,6 @@ struct SettingsView: View {
         case failed(String)
     }
 
-    @AppStorage(ChatView.uikitListKey) private var newChatList = true   // kosmos#8221 slice 5; on by default since build 79 (kosmos#7420)
     @Environment(\.openURL) private var openURL
     @State private var load: Load = .reading
     // The switch being saved and the value the person chose for it, shown until the computer answers.
@@ -71,7 +70,6 @@ struct SettingsView: View {
                     if KosmosConfig.requireBiometricUnlock { security }
                     plusComputers
                     account
-                    chat
                     blocked
                     board
                     about
@@ -98,9 +96,8 @@ struct SettingsView: View {
                 .onAppear {
                     #if DEBUG
                     // Screenshots of the lower sections (KOSMOS_SAMPLE_SCROLL=account, a Debug build only).
-                    // kosmos#8221 slice 5: =chat for the Chat section, which is below the screen at the largest text sizes.
                     // kosmos#9670 slice 3: =plus for the Kosmos+ computer list.
-                    if Self.sample, let to = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLL"], to == "account" || to == "chat" || to == "plus" || to == "delete" {
+                    if Self.sample, let to = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLL"], to == "account" || to == "plus" || to == "delete" {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { scroller.scrollTo(to, anchor: .top) }
                     }
                     #endif
@@ -339,22 +336,8 @@ struct SettingsView: View {
 
     // MARK: The board's own Settings
 
-    // kosmos#8221 slice 5: the UIKit chat list, chosen here. On by default since build 79 (kosmos#7420); ChatView reads it when a chat opens.
-    private var chat: some View {
-        Section {
-            Toggle("New chat list", isOn: $newChatList).foregroundColor(Palette.primary)
-                .accessibilityIdentifier("settings-new-chat-list")
-                // kosmos#9697: the phone's note of the last value seen moves with the switch (Board.listSwitchLaunch).
-                .onChange(of: newChatList) { on in
-                    Board.listSwitchChanged(UserDefaults.standard, on: on, app: Board.appVersion(Bundle.main.infoDictionary))
-                }
-        } header: {
-            Text("Chat").id("chat")
-        } footer: {
-            Text("Turn off to go back to the earlier chat list. Applies to the next chat you open.")
-                .font(.footnote).foregroundColor(Palette.secondary)
-        }
-    }
+    // kosmos#9857 (Josh 12-03, build 84): the Chat section held only the New chat list switch, which is gone; an agent's
+    // chat always opens on the new list (ChatView.uikitListChosen).
 
     // #8625 (App Store guideline 1.2): who is blocked, and Unblock. Shown once read; a failed read shows nothing rather
     // than an empty list that would read as "no one".

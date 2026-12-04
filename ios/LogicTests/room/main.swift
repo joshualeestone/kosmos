@@ -649,14 +649,13 @@ check(listGeometrySource.contains("Set(before[..<was]) != Set(now[..<at])"),
 check(chatSource.contains("else if !uikitList, case .page(let rows, _, _) = read, !rows.isEmpty { keepAnchor = anchor }"),
       "kosmos#8221 slice 7: keepAnchor stays the lazy list's")
 check(listGeometrySource.contains("\"y \\(Int(sv.contentOffset.y)), end \\(Int(maxY(sv))), size \\(Int(sv.contentSize.height)), height \\(Int(sv.bounds.height)), inset \\(Int(sv.adjustedContentInset.bottom))\""), "kosmos#8221: the UIKit list's geometry in the record is five point values and nothing else")
-// kosmos#8221 slice 5: Settings' "New chat list" switch. Default ON since build 79 (kosmos#7420: a phone that never touches it
-// gets the UIKit list; one that turned it off keeps the lazy list), one key read and written, the choice read once per chat
-// open (an @State, so the switch never swaps an open chat's list), and each open's record says which list drew it, in two
-// fixed words.
+// kosmos#9857 (build 84): the Settings "New chat list" switch is gone. An agent's chat always opens on the new list in a
+// Release build, whatever the phone stored; nothing reads or writes the old key, and the Chat section is gone.
 let settingsViewSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/SettingsView.swift"), encoding: .utf8)) ?? ""
-check(settingsViewSource.contains("@AppStorage(ChatView.uikitListKey) private var newChatList = true"), "kosmos#7420: the Settings switch is on by default and writes the key ChatView reads")
-check(chatSource.contains("static let uikitListKey = \"kosmos.chat.uikitlist\"") && chatSource.contains("return Board.uikitListChosen(UserDefaults.standard, key: uikitListKey)"), "kosmos#7420: ChatView reads the switch's key through Board.uikitListChosen")
-check(!chatSource.contains("return UserDefaults.standard.bool(forKey: uikitListKey)"), "kosmos#7420: no read of the switch that turns a never-set key into off")
+check(!settingsViewSource.contains("newChatList") && !settingsViewSource.contains("settings-new-chat-list") && !settingsViewSource.contains("Text(\"Chat\")"),
+      "kosmos#9857: no New chat list switch and no Chat section in Settings")
+check(!chatSource.contains("kosmos.chat.uikitlist") && !chatSource.contains("uikitListKey"), "kosmos#9857: the chat never reads the old switch's key")
+check(chatSource.contains("        #endif\n        return true\n    }"), "kosmos#9857: outside a Debug sample run the agent's chat chooses the new list")
 // kosmos#7420 (build 79, review 5): the new list's blank check never reports under a finger or a fling, at the look and after
 // its confirm wait, and looks again once the scroll rests, as the lazy list's does.
 check(chatSource.contains("if onScreen.isEmpty, visible, !diagDone, personScrolling || scrollBox.underFinger { diagLookAgain(); return }")
@@ -669,15 +668,6 @@ check(chatSource.contains("private var lazyListShowing: Bool { !(uikitList && th
       && chatSource.contains("boxMoved: Bool, again: Bool = false) {\n        guard lazyListShowing else {")
       && chatSource.contains("forceRebuild: Bool = false) {\n        guard lazyListShowing else {"),
       "kosmos#7420: the lazy list's settled looks and rebuild act only while the lazy list is drawn")
-// The app's own read (Board.uikitListChosen, which ChatView calls): a stored false, a stored true and no value.
-do {
-    let suite = "kosmos.logic.uikitdefault"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
-    let read = { Board.uikitListChosen(d, key: "kosmos.chat.uikitlist") }
-    check(read() == true, "kosmos#7420: never set reads on")
-    d.set(false, forKey: "kosmos.chat.uikitlist"); check(read() == false, "kosmos#7420: a person's off stays off")
-    d.set(true, forKey: "kosmos.chat.uikitlist"); check(read() == true, "kosmos#7420: on reads on")
-    d.removePersistentDomain(forName: suite)
-}
 check(chatSource.contains("@State private var uikitList = ChatView.uikitListChosen()") && !chatSource.contains("static let uikitList ="), "kosmos#8221 slice 5: the list is chosen once per chat open, not per draw")
 let listTraceAt = chatSource.range(of: "if uikitList { Self.trace(\"list chosen: uikit\") } else { Self.trace(\"list chosen: lazy\") }")
 let shownTraceAt = chatSource.range(of: "Self.trace(\"chat shown\")")
@@ -686,7 +676,7 @@ check(listTraceAt != nil && shownTraceAt != nil && shownTraceAt!.upperBound < li
 check(!chatSource.contains("guard !uikitList else { openCount.reset(); return }") && chatSource.contains("let client = self.client, sentAt = epoch, uikit = uikitList")
       && chatSource.contains("Board.chatOpenRequest(mac: $0, body: body, uikit: uikit)"),
       "kosmos#8221 slice 6: a UIKit-list showing is sent, to the UIKit path, and a lazy one to the lazy path")
-check(chatSource.contains("if env[\"KOSMOS_SAMPLE_AGENTS\"] == \"1\", env[\"KOSMOS_SAMPLE_UIKITLIST_SWITCH\"] != \"1\" { return false }"), "kosmos#8221 slice 5: a Debug sample run ignores a switch left on, unless the check asks for it")
+check(chatSource.contains("if env[\"KOSMOS_SAMPLE_AGENTS\"] == \"1\" { return false }"), "kosmos#9857: a Debug sample run without KOSMOS_SAMPLE_UIKITLIST keeps the lazy list its checks were written against")
 // kosmos#7420: Self.heightLine is admitted by name, so its body is pinned: Int(...) point values, a count and fixed words.
 check(chatSource.contains("\"content \\(Int(size)), y \\(Int(sv.contentOffset.y)), drawn \\(at.count), from \\(Int(first)) to \\(Int(last)), past last \\(Int(size - last))\""), "kosmos#7420: the height line in the record is points and a count and nothing else")
 // kosmos#7645: Self.numbers(sv) is admitted by name, so its body is pinned here: three Int(...) point values and fixed words. Change
