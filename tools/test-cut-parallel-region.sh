@@ -170,9 +170,9 @@ run "serial: RED suite with an unreadable report says so"           "YARN_EXIT=1
 # shard pass line in it, it says so (the control: the count is read, not printed regardless).
 run "serial: the shell part's count is in the cut log"               ""                                   0 "shell part: all 3 of 3 test:shell commands passed (1 shard)"
 run "serial: no shell pass line is said, not counted (control)"      "SHELL_NONE=1"                       0 "shell part: did not start: no shard line in the suite output (3 test:shell commands were due)"
-run "serial: node red names why the first run has no shell line"      "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1" 0 "(the suite exited 1 before test:shell started: a red node part, or a run that could not start, stops yarn test there; the rerun below decides)"
-run "serial: a red shell shard is named, with no node-red note"       "YARN_EXIT=1 RERUN_RC=1 SHELL_RED=1"  1 "shell part: red in this run: shard 1/1 (exit 1): bash tools/y.sh (its own output is between its [2/3] start and time lines)" "stops yarn test there"
-run "serial: a shell part killed after it started gets no node note"  "YARN_EXIT=1 RERUN_RC=1 SHELL_KILLED=1" 1 "shell part: started, but no shard printed its pass line, so it did not finish (3 test:shell commands were due)" "stops yarn test there"
+run "serial: node red names why the first run has no shell line"      "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1" 0 "(the suite exited 1 before test:shell started: a red node part, or a run that could not start, stops the suite there; the rerun below decides)"
+run "serial: a red shell shard is named, with no node-red note"       "YARN_EXIT=1 RERUN_RC=1 SHELL_RED=1"  1 "shell part: red in this run: shard 1/1 (exit 1): bash tools/y.sh (its own output is between its [2/3] start and time lines)" "stops the suite there"
+run "serial: a shell part killed after it started gets no node note"  "YARN_EXIT=1 RERUN_RC=1 SHELL_KILLED=1" 1 "shell part: started, but no shard printed its pass line, so it did not finish (3 test:shell commands were due)" "stops the suite there"
 run "serial: the whole-gate rerun says it keeps no shell count"        "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1 WHOLE_GATE=1" 0 "(isolation rerun) shell part: no count from the whole-suite rerun (it keeps no output); its exit 0 covers test:shell with the node part"
 
 echo "--- PARALLEL mode (opt-in + quiet box -> overlap) ---"

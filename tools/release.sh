@@ -1308,7 +1308,7 @@ printf '%s\n' "$_shell_line"
 # yarn test stops before test:shell when the node part is red (or the run could not start), so "did not start" after a
 # non-zero exit says so (126/127 has its own line just below). A shell part that started and did not finish, or was RED or short, stands as it is.
 case "$_shell_line" in
-  "shell part: did not start:"*) [ "$_suite_exit" -eq 0 ] || [ "$_suite_exit" -eq 126 ] || [ "$_suite_exit" -eq 127 ] || echo "  (the suite exited $_suite_exit before test:shell started: a red node part, or a run that could not start, stops yarn test there; the rerun below decides)" ;;
+  "shell part: did not start:"*) [ "$_suite_exit" -eq 0 ] || [ "$_suite_exit" -eq 126 ] || [ "$_suite_exit" -eq 127 ] || echo "  (the suite exited $_suite_exit before test:shell started: a red node part, or a run that could not start, stops the suite there; the rerun below decides)" ;;
 esac
 # 📌 AN AUDIT TRAIL, NOT A GUARD (Splinter, 2026-08-25 05:30; the guard reading
 # was withdrawn: this step cannot be skipped, it refuses a red on its own).
@@ -1383,9 +1383,9 @@ if [ "$_suite_exit" -ne 0 ]; then
   # attempt, the one the verdict above rests on.
   if [ -s "$_suite_log.shell-part.log" ]; then
     if awk '/^=== shell part, attempt /{n=0} {l[++n]=$0} END{for(i=1;i<=n;i++) print l[i]}' "$_suite_log.shell-part.log" > "$_suite_log.shell-last.log" 2>/dev/null; then
-    # Labelled: this is the rerun's run of the shell part, which can differ from the first run's line above.
-    _shell_line="$(kosmos_shell_tally "$_suite_log.shell-last.log" "$REPO")" || true
-    printf '(isolation rerun) %s\n' "$_shell_line"
+      # Labelled: this is the rerun's run of the shell part, which can differ from the first run's line above.
+      _shell_line="$(kosmos_shell_tally "$_suite_log.shell-last.log" "$REPO")" || true
+      printf '(isolation rerun) %s\n' "$_shell_line"
     else
       echo "(isolation rerun) shell part: its log could not be read"
     fi
