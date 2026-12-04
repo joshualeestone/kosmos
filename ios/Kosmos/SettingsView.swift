@@ -101,7 +101,8 @@ struct SettingsView: View {
                     // Screenshots of the lower sections (KOSMOS_SAMPLE_SCROLL=account, a Debug build only).
                     // kosmos#8221 slice 5: =chat for the Chat section, which is below the screen at the largest text sizes.
                     // kosmos#9670 slice 3: =plus for the Kosmos+ computer list.
-                    if Self.sample, let to = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLL"], to == "account" || to == "chat" || to == "plus" || to == "delete" {
+                    // kosmos#9832: =text-size for the Text size section (TextSizeUITests).
+                    if Self.sample, let to = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLL"], to == "account" || to == "chat" || to == "plus" || to == "delete" || to == "text-size" {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { scroller.scrollTo(to, anchor: .top) }
                     }
                     #endif
