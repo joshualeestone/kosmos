@@ -3616,7 +3616,8 @@ function becomeStuck(owner, because, tail) {
    * in front of somebody already stuck.
    */
   const claudeFile = claudeRunnableFile();
-  writeState({ phase: PHASE.STUCK, because, tail: stuckTail(tail), startedOnce: true, canRunClaude: claudeHatchAvailable(claudeFile), claudeSigninCommand: windowsClaudeSigninCommand(claudeFile) });
+  tail = stuckTail(tail);   // cleaned before it is stored; its own statement, the line below is pinned whole by a test
+  writeState({ phase: PHASE.STUCK, because, tail: tail || null, startedOnce: true, canRunClaude: claudeHatchAvailable(claudeFile), claudeSigninCommand: windowsClaudeSigninCommand(claudeFile) });
 }
 
 /**
