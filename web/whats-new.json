@@ -1,23 +1,20 @@
 {
-  "version": "0.8.45",
+  "version": "0.8.46",
   "highlights": [
     {
-      "icon": "chat",
-      "title": "Text size preview matches your messages",
-      "line": "In Settings, Text Size now previews a message at exactly the size your conversations draw it."
+      "icon": "shield",
+      "title": "Update from your other computers, no code",
+      "line": "Updating Kosmos from another of your own computers no longer asks for an authenticator or text code."
     },
     {
-      "icon": "swarm",
-      "title": "Agents are reminded of a message they missed",
-      "line": "If an agent has not answered your newest message, it is reminded a few times, and stops once it replies."
+      "icon": "list",
+      "title": "Diagnostic messages are off unless you ask",
+      "line": "Settings has a new switch, Show diagnostic messages, and it starts off. Technical lines about an agent's reports show only when it is on."
     },
     {
-      "icon": "phone",
-      "title": "Notifications when an agent messages you",
-      "line": "Kosmos shows a notification for each new agent message, and clicking it opens that conversation.",
-      "platforms": [
-        "mac"
-      ]
+      "icon": "spark",
+      "title": "A tidier file viewer and a louder message sound",
+      "line": "The file viewer's close button and page arrows are drawn icons in the middle of their circles. The message sound is a little louder."
     }
   ]
 }

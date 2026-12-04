@@ -4798,6 +4798,30 @@
       "shipped": {
         "mac": "0.8.45"
       }
+    },
+    {
+      "title": "Update from your other computers, no code",
+      "line": "Updating Kosmos from another of your own computers no longer asks for an authenticator or text code.",
+      "icon": "shield",
+      "rank": 187,
+      "since": "0.8.46",
+      "status": "pending"
+    },
+    {
+      "title": "Diagnostic messages are off unless you ask",
+      "line": "Settings has a new switch, Show diagnostic messages, and it starts off. Technical lines about an agent's reports show only when it is on.",
+      "icon": "list",
+      "rank": 188,
+      "since": "0.8.46",
+      "status": "pending"
+    },
+    {
+      "title": "A tidier file viewer and a louder message sound",
+      "line": "The file viewer's close button and page arrows are drawn icons in the middle of their circles. The message sound is a little louder.",
+      "icon": "spark",
+      "rank": 189,
+      "since": "0.8.46",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.45",
