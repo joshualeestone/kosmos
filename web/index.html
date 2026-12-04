@@ -21317,6 +21317,20 @@ window.kosmosMeasureScrollbarWidth();
             <div id="plus-org-recoveries-list"></div>
             <p class="fhint" id="plus-org-recoveries-more" hidden></p>
           </div>
+          <!-- kosmos#7892: this Mac's admin key (/api/org/adminkey, plusAdminKeyMaybe). Shown only in a company, when this
+               app can make one or one is kept here. -->
+          <div id="plus-org-adminkey" hidden>
+            <p class="fhint" id="plus-org-adminkey-what">If you are one of your company's admins, make your admin key here. It stays inside this Mac and cannot be copied off it. Making it asks for Touch ID or this Mac's password.</p>
+            <div class="frow" id="plus-org-adminkey-row"><button class="btn" type="button" id="plus-org-adminkey-make">Make admin key</button></div>
+            <div id="plus-org-adminkey-made" hidden>
+              <p class="fhint">Your admin key's code. Read it aloud to whoever sets up your company's admin list, and check they read the same code back to you:</p>
+              <p class="fhint"><code id="plus-org-adminkey-code"></code></p>
+              <p class="fhint">Send them this entry for the list. It holds no secret:</p>
+              <textarea class="tk-inp" id="plus-org-adminkey-entry" readonly rows="6" spellcheck="false" aria-label="Your admin list entry"></textarea>
+              <div class="frow"><button class="btn" type="button" id="plus-org-adminkey-copy">Copy entry</button></div>
+            </div>
+            <p class="fhint" id="plus-org-adminkey-msg" role="status"></p>
+          </div>
           <!-- kosmos#6239: a family's words not accepted on this computer wait for a parent; this opens them (plusOrgFamilyReview). -->
           <div class="frow" id="plus-org-words-row" hidden><button class="btn uprime" type="button" id="plus-org-words">Read the family's words</button></div>
           <div class="frow" id="plus-org-leave-row"><button class="btn" type="button" id="plus-org-leave">Leave company</button></div>
@@ -60434,6 +60448,70 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
     plusOrgPaint();   // once more, now the message is set: the block shows or folds to match it at once
   }).catch(() => { if (PLUS_ORG.reviewAccepted && askedAt >= PLUS_ORG.reviewAccepted) PLUS_ORG.reviewAccepted = 0; /* the next minute tries again */ });
 }
+/* kosmos#7892 slice 1: this Mac's admin key, in the joined company view. Read from /api/org/adminkey at most once a
+   minute while the view shows a company; a press makes the key (Touch ID or the Mac's password), and the request waits
+   for the person. Everything shown is set as text. */
+const PLUS_ADMINKEY = { at: 0, busy: false, state: null };
+function plusAdminKeyShow() {
+  const box = document.getElementById('plus-org-adminkey');
+  if (!box) return;
+  const s = PLUS_ADMINKEY.state;
+  const key = s && s.key;
+  const err = s && typeof s.error === 'string' ? s.error : '';
+  box.hidden = !(s && (s.offer === true || key || err));
+  document.getElementById('plus-org-adminkey-what').hidden = !!key;
+  document.getElementById('plus-org-adminkey-row').hidden = !(s && s.offer === true) || !!key;
+  document.getElementById('plus-org-adminkey-make').disabled = PLUS_ADMINKEY.busy;
+  document.getElementById('plus-org-adminkey-made').hidden = !key;
+  if (key) {
+    document.getElementById('plus-org-adminkey-code').textContent = String(key.code || '');
+    document.getElementById('plus-org-adminkey-entry').value = JSON.stringify(key.entry, null, 2);
+  }
+  if (err) document.getElementById('plus-org-adminkey-msg').textContent = err;
+}
+function plusAdminKeyMaybe(company) {
+  const box = document.getElementById('plus-org-adminkey');
+  if (!box) return;
+  if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; return; }
+  if (PLUS_ADMINKEY.busy || Date.now() - PLUS_ADMINKEY.at < 60000) { plusAdminKeyShow(); return; }
+  PLUS_ADMINKEY.at = Date.now();
+  fetch('/api/org/adminkey', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j || PLUS_ADMINKEY.busy) return;
+    PLUS_ADMINKEY.state = j;
+    plusAdminKeyShow();
+  }).catch(() => { /* the next minute tries again */ });
+}
+async function plusAdminKeyMake() {
+  if (PLUS_ADMINKEY.busy) return;
+  const msg = document.getElementById('plus-org-adminkey-msg');
+  PLUS_ADMINKEY.busy = true;
+  plusAdminKeyShow();
+  msg.textContent = 'Waiting for Touch ID or your password on this Mac.';
+  try {
+    const r = await fetch('/api/org/adminkey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const j = await r.json().catch(() => null);
+    if (j && j.ok === true && j.key) {
+      PLUS_ADMINKEY.state = { offer: false, key: j.key };
+      msg.textContent = 'Your admin key is made. It is not in use until it is on your company\'s admin list.';
+    } else {
+      msg.textContent = j && typeof j.because === 'string' ? j.because : (j && typeof j.error === 'string' ? j.error : 'No admin key was made. Try again.');
+    }
+  } catch { msg.textContent = 'Kosmos could not be reached, so no admin key was made. Try again.'; }
+  finally {
+    PLUS_ADMINKEY.busy = false;
+    PLUS_ADMINKEY.at = 0;   // the next paint reads what the board now holds
+    plusAdminKeyShow();
+  }
+}
+document.getElementById('plus-org-adminkey-make').addEventListener('click', plusAdminKeyMake);
+document.getElementById('plus-org-adminkey-copy').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  const el = document.getElementById('plus-org-adminkey-entry');
+  const msg = document.getElementById('plus-org-adminkey-msg');
+  const got = await copyTextOrdered(el.value, btn);
+  if (got) { msg.textContent = 'Copied.'; return; }
+  msg.textContent = copyRefusedLine(selectForCopy(el, btn));
+});
 function plusOrgPaint() {
   const st = PLUS_ORG.state || {};
   const here = st.enrolled === true && st.org;
@@ -60460,6 +60538,7 @@ function plusOrgPaint() {
   document.getElementById('plus-org-in').hidden = !here;
   document.getElementById('plus-org-out').hidden = !full || !!here;
   if (!here) plusOrgLeaveArm(false);   // a Leave confirmation never stays open under a view that is gone (review 31)
+  plusAdminKeyMaybe(!!here && st.org.kind !== 'family');   // kosmos#7892
   // A record whose company's words are not on record here sends nothing until the board re-accepts them on its own
   // (#5791), and the joined view says so (review 34).
   /* kosmos#6239: a family's words not accepted here wait for a parent (wordsNeeded, from /api/org): the joined view says so

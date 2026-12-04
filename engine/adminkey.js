@@ -1,0 +1,122 @@
+'use strict';
+
+/**
+ * kosmos#7892 slice 1: this Mac's Secure Enclave admin key, made from the app with a person at the screen.
+ *
+ * What it does, and why each part is here:
+ *   - make() asks this app's own kosmos-se (enrolsign.helperPath, never a path a page or the coordinator gives) for a
+ *     PRESENCE key, so every later signature needs Touch ID or the Mac's password. It runs off the event loop
+ *     (seadmin.createKey is async), because the helper waits for the person.
+ *   - It returns the same seed-roster entry and read-aloud code the console's "make your admin key" gives a passkey
+ *     admin (relay console-bundle roster-flow.js firstAdminEntry): adminId and personId are the signed-in email, the
+ *     key type is se-p256, there is no credential id, and the code is seadmin.adminFingerprint in four groups of 8 hex.
+ *     The operator seeds the list from that entry after reading the code back with the person (#8194's ceremony).
+ *   - It keeps a record of the key, owner-only, so a later approval on this Mac (slice 2) can sign with the right key
+ *     file, as the right admin id, and refuse a key file that holds any other key (seadmin.sign's expectedKey).
+ *
+ * Each attempt writes its own key file name, so a key made when the record could not be written is left unused and
+ * never blocks the next attempt (kosmos-se refuses to overwrite a key file).
+ *
+ * Errors are fixed sentences only: a helper error, a write error or a parse error never reaches the screen with a path
+ * or argv in it (#7892's last gate).
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const se = require('./seadmin');
+
+const RECORD = 'admin-key.json';
+const KEY_DIR = 'admin-key';
+// seed-roster's ids: 1 to 128 printable ASCII characters, no spaces (the console's SEED_ID, app.js), and no leading
+// hyphen for the company, which seed-roster would read as an option.
+const SEED_ID = /^[\x21-\x7e]{1,128}$/;
+
+const SAY = {
+  noHelper: 'This Kosmos cannot make an admin key: its admin key helper is not installed. Update Kosmos and try again.',
+  badOrg: 'This computer\'s company cannot be named on an admin list, so no key was made. Contact Kosmos support.',
+  badEmail: 'This computer\'s sign-in email cannot be used for an admin, so no key was made. Contact Kosmos support.',
+  already: 'This computer already has an admin key for your company.',
+  otherOrg: 'This computer already has an admin key for another company, so no key was made.',
+  busy: 'An admin key is already being made on this computer. Finish that one first.',
+  unreadable: 'The admin key saved on this computer could not be read.',
+  notSaved: 'A key was made, but it could not be saved on this computer, so it will not be used. Try again.',
+};
+
+function root(dataRoot) { return dataRoot || require('./store').ROOT; }   // store exposes ROOT, a string; there is no root()
+function recordFile(dataRoot) { return path.join(root(dataRoot), RECORD); }
+
+/** The record, or null when there is none. A record that is a link, not JSON, or the wrong shape is damage: refused. */
+function read({ dataRoot } = {}) {
+  const file = recordFile(dataRoot);
+  let raw;
+  try {
+    const st = fs.lstatSync(file);
+    if (!st.isFile()) throw new Error('damaged');
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return null;
+    throw new Error(SAY.unreadable);
+  }
+  let r;
+  try { r = JSON.parse(raw); } catch { throw new Error(SAY.unreadable); }
+  const ok = r && typeof r === 'object' && r.v === 1 && SEED_ID.test(r.org || '') && SEED_ID.test(r.adminId || '')
+    && r.personId === r.adminId && r.keyType === 'se-p256' && /^04[0-9a-f]{128}$/.test(r.key || '')
+    && /^admin-[0-9a-f]{16}\.key$/.test(r.keyFile || '') && Number.isFinite(r.createdAt);
+  if (!ok) throw new Error(SAY.unreadable);
+  return r;
+}
+
+function adminOf(r) {
+  return { adminId: r.adminId, personId: r.personId, keyType: r.keyType, key: Buffer.from(r.key, 'hex'), credentialId: Buffer.alloc(0) };
+}
+
+/** What the screen shows: the company, the admin id, the code to read aloud, and the entry the operator seeds. */
+function view(r) {
+  const a = adminOf(r);
+  return {
+    org: r.org,
+    adminId: r.adminId,
+    code: se.fingerprintDisplay(se.adminFingerprint(r.org, a)),
+    createdAt: r.createdAt,
+    // The console's firstAdminEntry shape, byte for byte: base64url key, empty credential id, empty fingerprint.
+    entry: { adminId: a.adminId, personId: a.personId, keyType: a.keyType, key: a.key.toString('base64url'), credentialId: '', fingerprint: '' },
+  };
+}
+
+let making = null;
+
+/**
+ * Make this Mac's admin key for `org` as `email`. `presence: false` exists for tests only (nobody can answer a prompt
+ * there); the board never passes it.
+ */
+async function make({ org, email, appDir, dataRoot, presence = true, now = Date.now() } = {}) {
+  if (typeof org !== 'string' || !SEED_ID.test(org) || org.startsWith('-')) throw new Error(SAY.badOrg);
+  if (typeof email !== 'string' || !SEED_ID.test(email)) throw new Error(SAY.badEmail);
+  if (making) throw new Error(SAY.busy);
+  const have = read({ dataRoot });
+  if (have) throw new Error(have.org === org ? SAY.already : SAY.otherOrg);
+  const helper = require('./enrolsign').helperPath(appDir);
+  if (!helper) throw new Error(SAY.noHelper);
+  const dir = path.join(root(dataRoot), KEY_DIR);
+  const name = 'admin-' + crypto.randomBytes(8).toString('hex') + '.key';
+  making = (async () => {
+    try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { throw new Error(SAY.notSaved); }
+    // seadmin's errors are already fixed sentences (helperSentence); they pass through as they are.
+    const pub = await se.createKey({ helper, keyFile: path.join(dir, name), presence });
+    const r = { v: 1, org, adminId: email, personId: email, keyType: 'se-p256', key: Buffer.from(pub).toString('hex'), keyFile: name, createdAt: now };
+    try { require('./securewrite').writeSecret(recordFile(dataRoot), JSON.stringify(r), 0o600, { atomicOnly: true }); }
+    catch { throw new Error(SAY.notSaved); }
+    return view(r);
+  })();
+  try { return await making; } finally { making = null; }
+}
+
+/** What seadmin.sign / enrolsign.approve take, for `org` only; null when this Mac holds no admin key for it. */
+function signingOpts(org, { dataRoot } = {}) {
+  const r = read({ dataRoot });
+  if (!r || r.org !== org) return null;
+  return { adminId: r.adminId, expectedKey: Buffer.from(r.key, 'hex'), keyFile: path.join(root(dataRoot), KEY_DIR, r.keyFile) };
+}
+
+module.exports = { SAY, SEED_ID, read, view, make, signingOpts };
