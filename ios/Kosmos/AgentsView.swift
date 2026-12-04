@@ -365,7 +365,7 @@ struct AgentsView: View {
         var live = false
         if case .live = client.phase { live = true }
         return Board.agentsPage(chatOpen: openAgent != nil, hasAgents: !client.agents.isEmpty, keepsList: client.phase.keepsList,
-                                passing: client.phase.passing, twoPanes: twoPanes, revoked: client.phase.revoked, live: live,
+                                passing: client.phase.passing, twoPanes: twoPanes, revoked: client.phase.revoked || client.heldGaveUp, live: live,
                                 stale: client.agentsListStale)
     }
 

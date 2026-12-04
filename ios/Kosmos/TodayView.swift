@@ -91,7 +91,7 @@ struct TodayView: View {
     private var shown: Bool? {
         // kosmos#8055: while a chat or a task is open on top, the page under it stays (swapping it closes what is open), in
         // every state in one column (Board.keepsPageUnderOpen); it is drawn as not updating rather than the connection screen.
-        if Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil, passing: client.phase.passing, twoPanes: false, revoked: client.phase.revoked) {   // review 3: Today is one column on every phone
+        if Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil, passing: client.phase.passing, twoPanes: false, revoked: client.phase.revoked || client.heldGaveUp) {   // review 3: Today is one column on every phone
             switch client.phase { case .live: return !client.fresh; default: return true }
         }
         switch client.phase {

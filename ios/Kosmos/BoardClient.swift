@@ -58,31 +58,46 @@ final class BoardClient: ObservableObject {
             if case .denied = self { return true }
             return false
         }
-        /// Review 5: a state that ends the run and that waiting can cure; an open chat starts the board again in these
-        /// (Board.heldRetryWait). Not `.unreachable`: its run keeps trying by itself.
+        /// Review 5: a state that ends the run and that waiting can cure; an open chat tries again in these
+        /// (Board.heldRetryWait). Not `.unreachable`: its run keeps trying by itself. Review 7: not a computer that said
+        /// why it is not taking sign-ins; that reason is shown, as its own screen shows it, and the person decides.
         var retriesUnderChat: Bool {
             switch self {
-            case .kosmosPlusDown, .noMac, .macHeld, .macRefused, .kosmosPlusRefused: return true
+            case .kosmosPlusDown, .noMac, .macRefused, .kosmosPlusRefused: return true
+            case .macHeld(_, let because): return because == nil
+            default: return false
+            }
+        }
+        /// Review 7 (Splinter's ruling 12-03 18:59): the two refusals. They can pass by themselves, and they are also what a
+        /// phone the computer no longer wants looks like from here, so they get fewer tries, and when those run out the
+        /// chat closes (BoardClient.heldGaveUp).
+        var refusal: Bool {
+            switch self {
+            case .macRefused, .kosmosPlusRefused: return true
             default: return false
             }
         }
         /// Review 5: the line above an open chat that has stopped reading, in a state where the computer not answering is
-        /// not the reason: what is wrong in the person's words (not `word`, which is for the log and the diagnostic note),
-        /// and "Go back" only where going back shows the screen that fixes it (not in two panes, where it is beside the
-        /// chat). nil: the chat's own line stands.
-        func heldChatLine(twoPanes: Bool) -> String? {
-            let back = twoPanes ? "" : " Go back to "
+        /// not the reason: what is wrong in the person's words (not `word`, which is for the log and the diagnostic note).
+        /// "Kosmos keeps trying." only while it does (`trying`: the tries have not run out); after that, and in the states
+        /// only the person can fix, "Go back to ...", left off in two panes, where that screen is beside the chat.
+        /// nil: the chat's own line stands.
+        func heldChatLine(twoPanes: Bool, trying: Bool = true) -> String? {
+            func back(_ what: String) -> String { twoPanes ? "" : " Go back to " + what }
+            let more = trying ? " Kosmos keeps trying." : back("try again.")
             switch self {
             case .starting, .connecting, .unreachable, .live: return nil
-            case .kosmosPlusDown: return "Not updating. Kosmos+ isn't answering. Kosmos keeps trying."
-            case .noMac: return "Not updating. Kosmos can't find your computer. Kosmos keeps trying."
-            case .macHeld: return "Not updating. Your computer isn't taking sign-ins right now. Kosmos keeps trying."
-            case .waitingForAllow: return "Not updating. Your computer is asking you to allow this phone." + (twoPanes ? "" : back + "see how.")
-            case .signInAgain, .signInHere: return "Not updating. Your computer needs you to sign in again." + (twoPanes ? "" : back + "do it.")
+            case .kosmosPlusDown: return "Not updating. Kosmos+ isn't answering." + more
+            case .noMac: return "Not updating. Kosmos can't find your computer." + more
+            case .macHeld(_, let because):
+                if let because, !because.isEmpty { return "Not updating. " + Board.gateSentence(because) + back("try again.") }
+                return "Not updating. Your computer isn't taking sign-ins right now." + more
+            case .waitingForAllow: return "Not updating. Your computer is asking you to allow this phone." + back("see how.")
+            case .signInAgain, .signInHere: return "Not updating. Your computer needs you to sign in again." + back("do it.")
             case .signedOut: return "Not updating. You are signed out."
             case .denied: return "Not updating. Your computer did not let this phone in."
-            case .macRefused: return "Not updating. Your computer did not let this phone in just now. Kosmos keeps trying."
-            case .kosmosPlusRefused: return "Not updating. Kosmos+ did not let this phone in just now. Kosmos keeps trying."
+            case .macRefused: return "Not updating. Your computer did not let this phone in just now." + more
+            case .kosmosPlusRefused: return "Not updating. Kosmos+ did not let this phone in just now." + more
             }
         }
 
@@ -160,7 +175,7 @@ final class BoardClient: ObservableObject {
             }
         }
 
-        /// kosmos#8055 (reviews 4, 5, 7): the states an open chat stays open through, the ones the client leaves by itself:
+        /// kosmos#8055 (reviews 4, 5, 7): the brief states, the ones the client leaves by itself:
         /// starting (a reconnect, often with no agents yet), connecting, the computer not answering (retried every 15 s), and
         /// live. Every other phase needs the person (Try again, Allow, sign in) on the connection screen. Since 12-03 those
         /// no longer close an open chat in one column (Board.keepsPageUnderOpen); in two panes, where the list has its own
@@ -209,7 +224,10 @@ final class BoardClient: ObservableObject {
             .appendingPathComponent("chat-threads", isDirectory: true)
     }
 
-    @Published private(set) var phase: Phase = .starting
+    @Published private(set) var phase: Phase = .starting {
+        // kosmos#8055 review 7: live again, the tries under a chat start over, whether or not a chat is open to see it.
+        didSet { if case .live = phase, heldRetries != 0 || heldGaveUp { heldRetries = 0; heldGaveUp = false } }
+    }
     @Published private(set) var agents: [Board.Agent] = []
     // kosmos#7342 review 1: whether the Agents list is shown as not updating (one rule for the list and its tab badge).
     // A list already read stays on screen while the app reconnects or the Mac does not answer, and a list from an
@@ -757,6 +775,24 @@ final class BoardClient: ObservableObject {
     /// kosmos#8055 review 6: how many times an open chat has started the board again since it was last live
     /// (Board.heldRetryWait). Here, not in a chat, so two chats alive at once share one pace.
     var heldRetries = 0
+    /// Review 7 (Splinter's ruling 12-03 18:59): a refusal outlasted its tries under an open chat. The page under the
+    /// chat is no longer kept (the list tabs read this beside `Phase.revoked`), which closes the chat and takes the
+    /// conversation off the screen, as a Deny does. Cleared when the board is live again.
+    @Published private(set) var heldGaveUp = false
+    /// An open chat's next try: what Try again does (`retry()`, so Kosmos+ is asked afresh for the computer, which is
+    /// where a phone that was removed meets its 401 and is signed out), or, for a refusal out of tries, giving up.
+    /// false: out of tries, nothing started.
+    @discardableResult func retryUnderChat() -> Bool {
+        guard heldRetries < Board.heldRetryLimit(refusal: phase.refusal) else {
+            if phase.refusal, !heldGaveUp { heldGaveUp = true }
+            return false
+        }
+        heldRetries += 1
+        NSLog("[Chat] an open chat tries again (%ld), it was: %@", heldRetries, phase.word)
+        retry()
+        return true
+    }
+    var heldStillTrying: Bool { heldRetries < Board.heldRetryLimit(refusal: phase.refusal) }
 
     func stop() {
         loop?.cancel()
