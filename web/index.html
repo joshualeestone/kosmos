@@ -48650,9 +48650,9 @@ function agentFileRow(f, compact = false, label = null) {   // #6724: `label` (t
   const w = document.createElement('span');
   w.className = 'pj-doc-w';
   const when = f.modified ? new Date(f.modified) : null;
-  const day = when && !isNaN(when) ? when.toLocaleDateString() : '';
-  const fp = fileFingerprint(f);   // #6761
-  w.textContent = (day && !compact ? day + ' · ' : '') + pjSize(f.size) + (fp && !compact ? ' · fingerprint ' + fp.slice(0, 12) : '');
+  const day = fileDay(when);   // kosmos#9847: the month as a word
+  const fp = fileFingerprint(f);   // #6761: on the hover and the spoken description only (kosmos#9847)
+  w.textContent = (day && !compact ? day + ' · ' : '') + pjSize(f.size);
   if (day && compact) b.title = f.name + ', changed ' + day;
   if (fp) b.title = (b.title || f.name) + ', fingerprint sha256 ' + fp;   // the whole value (the narrow panel shows it only here)
   /* Iteration 7: a title is also a button's spoken description, and 64 hex read aloud on every row is noise. The
@@ -48833,8 +48833,7 @@ function agentDirRow(d) {
   n.textContent = shown;
   const w = document.createElement('span');
   w.className = 'pj-doc-w';
-  const when = d.modified ? new Date(d.modified) : null;
-  w.textContent = when && !isNaN(when) ? when.toLocaleDateString() : '';
+  w.textContent = fileDay(d.modified);   // kosmos#9847: the month as a word
   b.setAttribute('aria-label', 'Folder ' + shown);
   b.append(n, w);
   return b;
@@ -80483,10 +80482,13 @@ let PJ_DOCS_TOTAL = 0;
 let PJ_DOCS_PAGE = 0;
 const PJ_DOCS_PER = 50;
 /* One Files row's small line: size, date, and (#5812) the agent that changed it last when the board recorded one. */
+/* kosmos#9847: the fingerprint (#6761) is no longer in this line: twelve hex characters a person cannot use, the longest
+   thing in it, and it filled in a moment after the list opened, so one row read two ways. It stays on the row's hover
+   (the whole value) and its spoken description (the short form), and the CLI prints it, where #6761 needs it found. */
 function pjDocMeta(f) {
-  return pjSize(f.size) + (f.modified ? ' · ' + new Date(f.modified).toLocaleDateString() : '')
-    + (typeof f.changedBy === 'string' && f.changedBy ? ' · changed by ' + f.changedBy : '')
-    + (fileFingerprint(f) ? ' · fingerprint ' + fileFingerprint(f).slice(0, 12) : '');   // #6761 (plain words; the hover says sha256)
+  const day = fileDay(f.modified);
+  return pjSize(f.size) + (day ? ' · ' + day : '')
+    + (typeof f.changedBy === 'string' && f.changedBy ? ' · changed by ' + f.changedBy : '');
 }
 /* #6761 iteration 1: the Documents view reads its list once, when it opens, and the board hashes files in the background,
    so a row is often sent before its fingerprint exists. While the same open is showing and a listed row has none, read
@@ -80516,6 +80518,14 @@ function docsFingerprintFill(forProject, openGen, tries) {
     }
     docsFingerprintFill(forProject, openGen, tries + 1);
   }, 2000);
+}
+/* kosmos#9847 (Mona's review of #9843): a file row's date names its month ("Dec 3"; "Dec 3, 2025" in another year), the
+   form the rest of the board uses. "12/3/2026" is 3 December here and 12 March elsewhere. '' for no date. */
+function fileDay(at) {
+  const d = at instanceof Date ? at : at ? new Date(at) : null;
+  if (!d || isNaN(d)) return '';
+  return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear()
+    ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' });
 }
 /* #6761 (a feedback report: a revised file handed over can be mistaken for an earlier version): a Files row's sha256,
    as the board sent it (hashed in the background, so a row may have none yet), or ''. Only a whole hex digest is shown;
@@ -82514,10 +82524,11 @@ document.addEventListener('focusin', (e) => {
   if (back && !pvCovered() && !back.contains(e.target)) { const box = back.querySelector('.pv-box'); if (box) box.focus(); }
 });
 
+/* kosmos#9847 (Mona's review of #9843): a size the way a person says it. "353 B" read as a typo. */
 function pjSize(bytes) {
   const n = Number(bytes);
   if (!Number.isFinite(n) || n < 0) return '';
-  if (n < 1024) return n + ' B';
+  if (n < 1024) return n + (n === 1 ? ' byte' : ' bytes');
   if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
   return (n / (1024 * 1024)).toFixed(1) + ' MB';
 }

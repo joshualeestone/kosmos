@@ -27,7 +27,7 @@ test.after(() => { try { BOARD.restore(); } catch { /* restored */ } fs.rmSync(S
 const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
 // #6724: the Files screen is the browser now: its row, path and folder helpers come with it.
-const FNS = page.liftAll(SCRIPT, ['agentFileRow', 'fileFingerprint', 'rowKey', 'focusedRowKey', 'refocusRow', 'paintAgentFiles', 'folderIcon', 'agentDirRow', 'agentFilesPath', 'paintAgentFilesAll', 'agentFileWithDownload', 'filesSortMode', 'filesSorted', 'agentFilesAllRows']);   // kosmos#7952: the Files screen's download button; kosmos#8627: its sort and its rows
+const FNS = page.liftAll(SCRIPT, ['agentFileRow', 'fileDay', 'fileFingerprint', 'rowKey', 'focusedRowKey', 'refocusRow', 'paintAgentFiles', 'folderIcon', 'agentDirRow', 'agentFilesPath', 'paintAgentFilesAll', 'agentFileWithDownload', 'filesSortMode', 'filesSorted', 'agentFilesAllRows']);   // kosmos#7952: the Files screen's download button; kosmos#8627: its sort and its rows
 
 test('the Files block sits directly under the four-pack, inside the left column, with the Explorer copy', () => {
   const navEnd = PAGE.indexOf('</nav>', PAGE.indexOf('id="d-nav"'));
@@ -108,7 +108,7 @@ test('files render as rows with name and size (#6497: the date is the hover text
   // #6497 (Mona's noise pass): the narrow panel shows the size only, so the names get the room; the date is kept as
   // the row's hover text. The Files screen (View All) keeps it on the row (below).
   assert.doesNotMatch(rows[0].parts[1].textContent, /·/, 'the narrow panel still shows a date on the row');
-  const day = new Date('2026-09-20T10:00:00Z').toLocaleDateString();
+  const day = new Function(page.lift(SCRIPT, 'fileDay') + '\nreturn fileDay;')()('2026-09-20T10:00:00Z');   // kosmos#9847: the month as a word
   assert.equal(rows[0].title, 'report.pdf, changed ' + day, 'the date is no longer anywhere on the row');
   const fs2 = harness(() => ({ ok: true, total: 1, files: [{ name: 'report.pdf', size: 2048, modified: '2026-09-20T10:00:00Z' }] }));
   await fs2.api.paintAgentFilesAll('ana');
