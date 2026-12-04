@@ -60467,7 +60467,7 @@ function plusAdminKeyShow() {
   const s = PLUS_ADMINKEY.state;
   const key = s && s.key;
   const err = s && typeof s.error === 'string' ? s.error : '';
-  box.hidden = !(s && (s.offer === true || key || err));
+  box.hidden = !(s && (s.offer === true || key || err || s.aside === true));
   document.getElementById('plus-org-adminkey-what').hidden = !!key;
   document.getElementById('plus-org-adminkey-row').hidden = !(s && s.offer === true) || !!key;
   document.getElementById('plus-org-adminkey-make').disabled = PLUS_ADMINKEY.busy;
@@ -60552,9 +60552,16 @@ async function plusAdminKeyAside() {
   } catch { if (left === PLUS_ADMINKEY.left) msg.textContent = 'Kosmos could not be reached, so the admin key was not set aside. Try again.'; }
   finally {
     PLUS_ADMINKEY.busy = false;
-    PLUS_ADMINKEY.at = 0;
-    if (done) PLUS_ADMINKEY.state = null;   // nothing old is shown while the next read is out
-    plusAdminKeyMaybe(PLUS_ADMINKEY.company);
+    if (done) {
+      PLUS_ADMINKEY.at = 0;
+      PLUS_ADMINKEY.state = null;   // nothing old is shown while the next read is out
+      plusAdminKeyMaybe(PLUS_ADMINKEY.company);
+    } else if (PLUS_ADMINKEY.state && left === PLUS_ADMINKEY.left) {
+      // Review 1: a failed press keeps its own line. No read now (the read's sentence would replace it); the button
+      // stays for another try, and the minute's read brings the block back in step.
+      PLUS_ADMINKEY.state = { ...PLUS_ADMINKEY.state, error: undefined };
+      plusAdminKeyShow();
+    } else plusAdminKeyShow();
   }
 }
 document.getElementById('plus-org-adminkey-make').addEventListener('click', plusAdminKeyMake);

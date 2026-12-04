@@ -15339,7 +15339,10 @@ const server = http.createServer(async (req, res) => {
           const why = stuck(org);
           if (!asideable(why)) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
           try { ak.setAside(); sendJson(res, 200, { ok: true, because: ak.SAY.aside }); }
-          catch (err) { const m = said(err); sendJson(res, m === ak.SAY.busy ? 409 : 500, { ok: false, because: m === ak.SAY.busy ? m : ak.SAY.asideFailed }); }
+          catch (err) {
+            const busy = String(err && err.message) === ak.SAY.busy;
+            sendJson(res, busy ? 409 : 500, { ok: false, because: busy ? ak.SAY.busy : ak.SAY.asideFailed });
+          }
           return;
         }
         if (!org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so no admin key was made.' }); return; }
