@@ -97,7 +97,7 @@ test('kosmos#9829: a commit whose pool cannot be read stamps nothing and says so
     // Review 7: once the platform has stamps, an unstamped release's notes are filed under later builds instead.
     const floored = { stampsFloor: { mac: '0.8.40' }, items: [item('P', 1, 'pending')] };
     const st = tool.stampShipped(floored, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
-    assert.match(st.note, /\(if that commit can never be fetched, they are filed under each later build, and the next release recorded here stamps them, one release late or more\)$/);
+    assert.match(st.note, /\(if that commit can never be fetched, the ones still pending are filed under each later build and stamped by the next release recorded here, one release late or more, and the ones it marked shown file under the version each was written in until stamped by hand\)$/);
     assert.match(mac.note, /node tools\/whats-new-pool\.js stamp 0\.8\.42 --platform=mac --ref=[0-9a-f]{40} --after=0\.8\.41/, 'review 1: says how to stamp it later');
     assert.equal(byTitle(pf.file).P, null);
     assert.equal(tool.readPool(pf.file).lastProd, '0.8.42', 'the release itself is recorded as before');
