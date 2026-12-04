@@ -170,14 +170,16 @@ test('kosmos#9874: in a post of several lines, a run before a lower-case word is
 });
 
 /* kosmos#9874: the note names the room's own id in the hold step, so it can be run as written; an id that is not a plain
-   one (a shell character, a space, empty, not a string) keeps the placeholder, so no command it prints runs anything
-   but the hold. */
+   one (a shell character, a space, a leading - read as an option, empty, over 128, not a string) keeps the placeholder,
+   so no command it prints runs anything but the hold. */
 test('kosmos#9874: the hold step names this room by its id, and only a plain id', () => {
   const roster = [];
   const note = (pid) => messages.unmatchedNote('@Marla: sign', ['kano'], roster, 'leo', '@Marla: sign', [], false, pid);
   assert.match(note('henderson-lease'), /kosmos task hold henderson-lease <task-number> --for-you/);
   assert.match(note('Fleet_2'), /kosmos task hold Fleet_2 <task-number>/);
-  for (const pid of ['a;rm -rf x', 'two words', '$(id)', '-x', '', undefined, null, 7, 'x'.repeat(65)]) {
+  assert.match(note('_x'), /kosmos task hold _x <task-number>/);
+  assert.ok(note('x'.repeat(128)).includes('kosmos task hold ' + 'x'.repeat(128) + ' <task-number>'), 'a 128-character id is printed');
+  for (const pid of ['a;rm -rf x', 'two words', '$(id)', '-x', '--help', '', undefined, null, 7, 'x'.repeat(129)]) {
     const n = note(pid);
     assert.match(n, /kosmos task hold <project-id> <task-number>/, 'kosmos#9874: ' + JSON.stringify(pid) + ': ' + n);
   }
