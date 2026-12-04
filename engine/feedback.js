@@ -166,6 +166,33 @@ function withLock(dest, fn) {
   try { return fn(); } finally { try { fs.rmdirSync(lock); } catch { /* gone */ } }
 }
 
+/** kosmos#9924: this install's Kosmos version, as package.json says; 'unknown' if unreadable (createdbeacon's rule). */
+function appVersion() {
+  try { return String(require('../package.json').version || 'unknown'); } catch { return 'unknown'; }
+}
+
+/** kosmos#9924: one word for where this install runs. A Kosmos Cloud machine says cloud (it is Linux underneath). */
+function platformWord(platform = process.platform, cloud) {
+  let isCloud = cloud;
+  if (isCloud === undefined) { try { isCloud = require('./cloudmachine').isCloudMachine({ platform }); } catch { isCloud = false; } }
+  if (isCloud) return 'cloud';
+  return platform === 'darwin' ? 'mac' : platform === 'win32' ? 'windows' : platform === 'linux' ? 'linux' : 'unknown';
+}
+
+/** kosmos#9924: the header's version and platform lines, stamped when the report is WRITTEN (and on every later
+ *  write), so a report written on 0.8.46 and sent after an overnight update still says 0.8.46. */
+function versionLines() { return ['version: ' + appVersion(), 'platform: ' + platformWord()]; }
+/** kosmos#9924: a kept header (`---\n...\n---\n`) with its version and platform lines replaced by this install's,
+ *  in one step: before generated_at, which stays last, or before the closing `---` when a header has none. A header
+ *  written before #9924 gains the lines; one that had them keeps exactly one of each. */
+function restampVersion(head) {
+  const lines = head.replace(/\n$/, '').split('\n').filter((l) => !/^(?:version|platform): /.test(l));
+  const gen = lines.findIndex((l) => /^generated_at: /.test(l));
+  const at = gen > 0 ? gen : lines.length - 1;   // the closing '---' is the last line
+  lines.splice(at, 0, ...versionLines());
+  return lines.join('\n') + '\n';
+}
+
 /**
  * Write a day's report for ONE writer. `body` is the agent-authored markdown; this wraps the day's file in a small
  * frontmatter header so the send layer and the reader can find the date and the install without parsing prose.
@@ -189,6 +216,7 @@ function write(body, opts) {
     '---',
     'date: ' + date,
     'install: ' + (install || 'unknown'),
+    ...versionLines(),   // kosmos#9924
     'generated_at: ' + new Date().toISOString(),
     '---',
     '',
@@ -249,7 +277,8 @@ function render(secs) {
 /**
  * kosmos#8896: add a short note to a report already written, without rewriting it. The note goes at the end of THIS
  * writer's section of that day (the same key match write() uses), after a line saying it was added later and when, in
- * UTC so it reads the same on every install. The day's frontmatter is kept as it was; another writer's section is
+ * UTC so it reads the same on every install. The day's frontmatter is kept as it was (but generated_at, and since
+ * kosmos#9924 the version and platform, which are restamped); another writer's section is
  * untouched. A later whole `write` still replaces the section, notes included, and since kosmos#8919 says so.
  * Returns { ok: true, path, date } or { ok: false, why }: 'none' (no report of this writer's that day), 'empty' (no
  * text), 'date' (not a real day, or after today). Nothing is saved on a refusal.
@@ -278,6 +307,8 @@ function note(from, text, date, now) {
        reports by it (feedback-triage freshSince), so a stale stamp would hide the corrected report from the digest. */
     let head = fm ? (fm[0].endsWith('\n') ? fm[0] : fm[0] + '\n') : '';
     if (head) head = head.replace(/^generated_at: .*$/m, 'generated_at: ' + new Date(t).toISOString());
+    /* kosmos#9924: this write is the version that last touched the report, as write() stamps it; generated_at stays last. */
+    if (head) head = restampVersion(head);
     const content = head + render(secs);
     require('./store').saveFlushed(dest, content);   // flushed before the rename, as write()
     return { ok: true, path: dest, date: day };
@@ -324,6 +355,18 @@ function frontmatterDate(raw) {
   if (!fm) return null;
   const m = fm[1].match(/(?:^|\n)date:\s*(\d{4}-\d{2}-\d{2})\s*(?:\n|$)/);
   return m ? m[1] : null;
+}
+
+/** kosmos#9924: the app version and platform a pulled report's header carries (feedbackpull writes them from the
+ *  send), or null each. Read only within the header, and only a well-formed value, so a body line cannot pass for
+ *  one. A report from before #9924 has neither: triage says "version not recorded", never a guess. */
+const PLATFORMS = ['mac', 'windows', 'linux', 'cloud'];   // the same list as chaoskosmos-site api/_feedbackcore.js; a new word needs both
+function frontmatterVersion(raw) {
+  const fm = String(raw == null ? '' : raw).match(/^---\n([\s\S]*?)\n---\n?/);
+  if (!fm) return { version: null, platform: null };
+  const v = fm[1].match(/(?:^|\n)version:[ \t]*([0-9][\w.+-]{0,39})[ \t]*(?:\n|$)/);
+  const p = fm[1].match(/(?:^|\n)platform:[ \t]*([a-z]+)[ \t]*(?:\n|$)/);
+  return { version: v ? v[1] : null, platform: p && PLATFORMS.includes(p[1]) ? p[1] : null };
 }
 
 /** kosmos#8260: what both CLIs say for a day with no report. */
@@ -417,7 +460,7 @@ function hasReports(folder) {
 function readOwn(since, reports) {
   for (const date of list()) {
     if (since && date < since) continue;
-    reports.push({ date, body: readBody(date) });
+    reports.push({ date, ...frontmatterVersion(read(date)), body: readBody(date) });   // kosmos#9924
   }
 }
 /* #6265: a path as a pasteable command argument for the shell that will read it: PowerShell on Windows (an inner '
@@ -447,7 +490,7 @@ function readFolder(folder, since, reports, notes) {
     try { raw = fs.readFileSync(path.join(folder, name), 'utf8'); } catch { notes.push('skipping unreadable report: ' + name); continue; }
     const date = /^\d{4}-\d{2}-\d{2}\.md$/.test(name) ? name.slice(0, -3) : frontmatterDate(raw);
     if (since && (date === null || date < since)) continue;
-    reports.push({ date, body: stripFrontmatter(raw) });
+    reports.push({ date, ...frontmatterVersion(raw), body: stripFrontmatter(raw) });   // kosmos#9924
   }
   return true;
 }
@@ -596,4 +639,5 @@ function mineLines(from) {
   const mine = daysOf(from);
   return mine.length ? mine : [noneOfYoursWords()];
 }
-module.exports = { showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, has, list, reportsForTriage, samePath, shellArg };
+module.exports = {
+  showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, frontmatterVersion, appVersion, platformWord, restampVersion, has, list, reportsForTriage, samePath, shellArg };

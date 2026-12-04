@@ -33,6 +33,8 @@ struct KosmosApp: App {
         // kosmos#7420 (build 79): KOSMOS_SAMPLE_UIKITLIST_UNSET=1 forgets the New chat list switch, so a check sees a phone that never
         // touched it (NewChatListSwitchUITests' default arm).
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_UIKITLIST_UNSET"] == "1" { UserDefaults.standard.removeObject(forKey: ChatView.uikitListKey) }
+        // kosmos#9833: KOSMOS_SAMPLE_DIAG_UNSET=1 forgets "Show diagnostic messages", so a check sees a phone that never set it.
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DIAG_UNSET"] == "1" { UserDefaults.standard.removeObject(forKey: Board.showDiagnosticsKey) }
         #endif
     }
 

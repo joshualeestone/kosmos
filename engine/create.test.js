@@ -4509,6 +4509,142 @@ test('#1629: moving back to the default account trusts the folder in the default
   assert.equal(back.trust.ok, true, back.trust.because);
 });
 
+/* kosmos#9916: a job that names no model runs on its ACCOUNT's default, and the defaults differ (measured 12-04: Haiku 5.5
+   on one account, Opus 5.5 on another), so a move silently changed the agent's model. The move now carries the model the
+   agent is RUNNING into the job. A named model is never replaced (the control), and a reading Kosmos does not offer, or
+   no reading at all, leaves the job naming none, as before. */
+test('#9916: a move writes the running model into a job that names none, and never replaces a named one', WIN_TASK_STUB, (t) => {
+  const { home } = seedAccounts();
+  recorder();
+  create.setDryRun(false);
+  t.after(() => create.setRunningModelReaderForTests(null));
+  const target = nodePath.join(home, '.claude-work');
+  const jobModel = (name) => create.readJob(name).model;
+
+  create.setRunningModelReaderForTests(() => 'claude-opus-5-5');
+  assert.equal(create.createAgent({ ...BINS, name: 'mvnone', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  assert.equal(jobModel('mvnone'), null, 'PRECONDITION: the agent was made with a model, so this cannot show one being carried');
+  const out = create.setAccount('mvnone', target);
+  assert.equal(out.outcome, create.OUTCOME.CREATED, out.because);
+  assert.equal(jobModel('mvnone'), 'claude-opus-5-5',
+    'the move left the job naming no model, so the agent restarts on the new account\'s default (Opus became Haiku)');
+  const back = create.setAccount('mvnone', '');
+  assert.equal(back.outcome, create.OUTCOME.CREATED, back.because);
+  assert.equal(jobModel('mvnone'), 'claude-opus-5-5', 'the way back lost the model the first move wrote');
+
+  // The control: a job that names a model keeps it, whatever the agent was last seen running.
+  assert.equal(create.createAgent({ ...BINS, name: 'mvnamed', role: 'pm', model: 'haiku55' }).outcome, create.OUTCOME.CREATED);
+  assert.equal(jobModel('mvnamed'), 'claude-haiku-5-5', 'PRECONDITION: the named model never reached the job');
+  assert.equal(create.setAccount('mvnamed', target).outcome, create.OUTCOME.CREATED);
+  assert.equal(jobModel('mvnamed'), 'claude-haiku-5-5', 'the move replaced the model the job named with a reading');
+});
+
+test('#9916: a reading Kosmos does not offer, a placeholder, no reading, or a failed read writes no model, and the move still happens', WIN_TASK_STUB, (t) => {
+  const { home } = seedAccounts();
+  recorder();
+  create.setDryRun(false);
+  t.after(() => create.setRunningModelReaderForTests(null));
+  const target = nodePath.join(home, '.claude-work');
+  const readings = [
+    ['mvsynth', () => '<synthetic>'],
+    ['mvunknown', () => 'claude-not-a-model-9'],
+    ['mvnull', () => null],
+    ['mvthrows', () => { throw new Error('transcript unreadable'); }],
+  ];
+  for (const [name, reader] of readings) {
+    create.setRunningModelReaderForTests(reader);
+    assert.equal(create.createAgent({ ...BINS, name, role: 'pm' }).outcome, create.OUTCOME.CREATED);
+    const out = create.setAccount(name, target);
+    assert.equal(out.outcome, create.OUTCOME.CREATED, `${name}: the move was refused over a model reading: ${out.because}`);
+    assert.equal(create.readJob(name).configDir, target, `${name}: the move did not take`);
+    assert.equal(create.readJob(name).model, null, `${name}: a reading Kosmos does not offer was written into the job`);
+  }
+});
+
+test('#9916: a running model the company policy refuses is not carried, and one it allows is (the control)', WIN_TASK_STUB, (t) => {
+  const { home } = seedAccounts();
+  recorder();
+  create.setDryRun(false);
+  const orgpolicy = require('./orgpolicy');
+  t.after(() => { create.setRunningModelReaderForTests(null); try { fs.rmSync(orgpolicy.APPLIED(), { force: true }); } catch { /* best effort */ } });
+  // Made before the policy is in force: a policy with a model list refuses creating an agent that names none.
+  assert.equal(create.createAgent({ ...BINS, name: 'mvpolicyno', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  assert.equal(create.createAgent({ ...BINS, name: 'mvpolicyok', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  fs.writeFileSync(orgpolicy.APPLIED(), JSON.stringify({ org: 'org-1', version: 1, applied_at: 1,
+    policy: { providers_allowed: ['anthropic'], models_allowed: { anthropic: ['claude-sonnet-5-5'] } } }));
+  const target = nodePath.join(home, '.claude-work');
+  create.setRunningModelReaderForTests(() => 'claude-haiku-5-5');
+  assert.equal(create.setAccount('mvpolicyno', target).outcome, create.OUTCOME.CREATED, 'the move was refused over a model reading');
+  assert.equal(create.readJob('mvpolicyno').model, null, 'a model the policy refuses was written into the job');
+  create.setRunningModelReaderForTests(() => 'claude-sonnet-5-5');
+  assert.equal(create.setAccount('mvpolicyok', target).outcome, create.OUTCOME.CREATED);
+  assert.equal(create.readJob('mvpolicyok').model, 'claude-sonnet-5-5', 'CONTROL: a model the policy allows was not carried');
+});
+
+/* kosmos#9916: the same carry through the REAL reader (status.readModel), seeded in a sandboxed config root. Arm 1: the
+   agent's own registered session replied on Opus and a registered `-discord` namesake on Haiku; Opus is carried. Arm 2:
+   its own session has not replied, so the only model is borrowed from an earlier session; nothing is carried. Arm 3:
+   no registry entry at all; the transcript is found by the worker folder and its model is carried. */
+test('#9916: the real reader carries the agent\'s own session\'s model, never a borrowed one or a namesake\'s', WIN_TASK_STUB, (t) => {
+  const { home } = seedAccounts();
+  recorder();
+  create.setDryRun(false);
+  create.setRunningModelReaderForTests(null);
+  const root = nodePath.join(SANDBOX, 'config-root-9916');
+  const before = process.env.AGENT_WORKFORCE_CONFIG_ROOT;
+  process.env.AGENT_WORKFORCE_CONFIG_ROOT = root;
+  t.after(() => { create.setRunningModelReaderForTests(null); if (before === undefined) delete process.env.AGENT_WORKFORCE_CONFIG_ROOT; else process.env.AGENT_WORKFORCE_CONFIG_ROOT = before; });
+  const target = nodePath.join(home, '.claude-work');
+  const launchidentity = require('./launchidentity');
+  const row = (cwd, type, model) => JSON.stringify(type === 'assistant'
+    ? { type, cwd, sessionId: 's', timestamp: new Date().toISOString(), message: { role: 'assistant', model, content: [{ type: 'text', text: 'ok' }] } }
+    : { type, cwd, sessionId: 's', timestamp: new Date().toISOString(), message: { role: 'user', content: 'hello' } });
+  const seed = (session, id, lines) => {
+    fs.mkdirSync(nodePath.join(root, 'agent-registry'), { recursive: true });
+    fs.writeFileSync(nodePath.join(root, 'agent-registry', `${session}_0.0.json`), JSON.stringify({ session_name: session, session_id: id }));
+    const dir = nodePath.join(root, 'projects', 'p9916');
+    fs.mkdirSync(dir, { recursive: true });
+    const f = nodePath.join(dir, `${id}.jsonl`);
+    fs.writeFileSync(f, lines.join('\n') + '\n');
+  };
+  const keyOf = (name) => launchidentity.launchKey(name, launchidentity.currentWorldId());
+
+  // Arm 1: its own session replied on Opus, and a namesake -discord session replied on Haiku.
+  assert.equal(create.createAgent({ ...BINS, name: 'mvreal', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  const cwd1 = fs.realpathSync.native(create.workerDir('mvreal'));
+  seed(keyOf('mvreal'), 'own-9916', [row(cwd1, 'user'), row(cwd1, 'assistant', 'claude-opus-5-5')]);
+  seed('mvreal-discord', 'namesake-9916', [row(cwd1, 'user'), row(cwd1, 'assistant', 'claude-haiku-5-5')]);
+  assert.equal(create.setAccount('mvreal', target).outcome, create.OUTCOME.CREATED);
+  assert.equal(create.readJob('mvreal').model, 'claude-opus-5-5',
+    'the move did not carry the model the agent\'s own session ran (Haiku means the namesake was read, null means nothing was)');
+
+  // Arm 2: its own newest session has not replied; the only model is an earlier session's, which is not carried.
+  assert.equal(create.createAgent({ ...BINS, name: 'mvborrow', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  const cwd2 = fs.realpathSync.native(create.workerDir('mvborrow'));
+  const dir2 = nodePath.join(root, 'projects', 'p9916b');
+  fs.mkdirSync(dir2, { recursive: true });
+  const earlier = nodePath.join(dir2, 'earlier-9916.jsonl');
+  fs.writeFileSync(earlier, [row(cwd2, 'user'), row(cwd2, 'assistant', 'claude-opus-5-5')].join('\n') + '\n');
+  const at = (Date.now() - 60000) / 1000; fs.utimesSync(earlier, at, at);
+  fs.writeFileSync(nodePath.join(dir2, 'newest-9916.jsonl'), row(cwd2, 'user') + '\n');
+  fs.writeFileSync(nodePath.join(root, 'agent-registry', `${keyOf('mvborrow')}_0.0.json`), JSON.stringify({ session_name: keyOf('mvborrow'), session_id: 'newest-9916' }));
+  const reading = require('./status').readModel('mvborrow', keyOf('mvborrow'));
+  assert.equal(reading.earlierSession, true, 'PRECONDITION: the fixture did not produce a borrowed reading, so this arm cannot show one refused');
+  assert.equal(create.setAccount('mvborrow', target).outcome, create.OUTCOME.CREATED);
+  assert.equal(create.readJob('mvborrow').model, null, 'a model borrowed from an earlier session was written into the job');
+
+  // Arm 3, a machine with no agent registry (a clean install): the transcript is found by the worker folder alone.
+  assert.equal(create.createAgent({ ...BINS, name: 'mvnoreg', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  const cwd3 = fs.realpathSync.native(create.workerDir('mvnoreg'));
+  const dir3 = nodePath.join(root, 'projects', cwd3.replace(/[^A-Za-z0-9]/g, '-'));
+  fs.mkdirSync(dir3, { recursive: true });
+  fs.writeFileSync(nodePath.join(dir3, 'noreg-9916.jsonl'), [row(cwd3, 'user'), row(cwd3, 'assistant', 'claude-sonnet-5-5')].join('\n') + '\n');
+  assert.equal(fs.existsSync(nodePath.join(root, 'agent-registry', `${keyOf('mvnoreg')}_0.0.json`)), false, 'PRECONDITION: this arm must have no registry entry');
+  assert.equal(require('./status').readModel('mvnoreg', keyOf('mvnoreg')).model, 'claude-sonnet-5-5', 'PRECONDITION: the reader did not find the folder transcript, so this arm cannot show a carry');
+  assert.equal(create.setAccount('mvnoreg', target).outcome, create.OUTCOME.CREATED);
+  assert.equal(create.readJob('mvnoreg').model, 'claude-sonnet-5-5', 'with no agent registry the move carried nothing, which is every clean install');
+});
+
 /* #6063: Claude Code also asks "allow external imports?" per folder per account. The move carries the answer the
    person gave on the account the agent is leaving, and gives none of its own (the control arm). */
 test('#6063: a move carries the old account\'s external imports answer, and carries nothing when there was none', WIN_TASK_STUB, () => {

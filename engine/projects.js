@@ -4194,6 +4194,13 @@ function blockRules(sessionName, cliShown) {
       /* #7429: say what the role changes, in the forms reviewOnlyHere matches. */
       'If you only review on a project, make that the whole role: "reviewer", "code reviewer", "QA", "review only" or',
       '"QA only", nothing more. Then the automatic Assigner hands you none of that project\'s tasks; your person still can.',
+      /* kosmos#9837 (a user's feedback): a room was asked for work in a tool no member reached, and nobody said so.
+         Three short lines: the boot file is near its size canary. It names the command and never this computer's
+         connections (engine/connections.test.js). */
+      '',
+      `When a request in a room needs an outside tool, run \`${cliShown} project show <project-id>\`: it names what is`,
+      'connected on this computer and what each member loads. Hand the request to a member listed with the tool, by name',
+      'in the room. If it is listed for nobody and nobody has asked yet, ask the room who has it; if nobody does, say so.',
     ],
   };
 }
@@ -4655,7 +4662,7 @@ module.exports = { heldOwnQuestion /* #7916 */, exactPathStat, windowsProjectFol
   BRIEF_DONE_PLACEHOLDER, BRIEF_DONE_PLACEHOLDERS, doneIsPending, doneWrittenIn, doneHeadingIsOwn, doneNotWrittenNote, doneMarkdown, DONE_PENDING_NOTE, BRIEF_AND_DONE_PENDING_NOTE, cleanDone, fillDone, WELCOME_DONE,
   findBlock, spliceBlock, removeBlock, blockBody, ourCard, heldExactly, tellAgent, syncAgent, groupBecause, healColleagues, membershipLine, speakOfMembership, speakOfMembershipAsync,
   projectsRoot, folderNameProblem, folderNameFor, folderPathFor,
-  folderPathPreview, makeFolder, revealFolder, revealFile, setRevealRunner, setRevealPlatform, setRevealEnv, setFsWorldForTests, listFiles, openFile, resolveListedFile, sameOpenedFile, sameListedPath,
+  folderPathPreview, makeFolder, revealFolder, revealFile, setRevealRunner, setRevealPlatform, setRevealEnv, setFsWorldForTests, listFiles, openFile, resolveListedFile, isScratchName /* kosmos#9836: replyfile's refusal */, sameOpenedFile, sameListedPath,
   resolveListedDir, listDir, walkListedDir, BROWSE_MAX_ENTRIES,
   isUnderTmpDir, tmpFolderRefused,
 };

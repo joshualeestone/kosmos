@@ -611,12 +611,13 @@ test('#7548: Settings\' recent() draws the mover\'s lines, newest first, and nev
   sweep.append(file, { kind: 'decision', at: NOW - 9000, moves: [{ agent: 'ada', from: '/u/.claude-work', to: '/u/.claude-spare', kind: 'usage' }], held: [], atRisk: [] });
   sweep.append(file, { ...base, kind: 'move', at: NOW - 8000, outcome: 'started' });
   sweep.append(file, { ...base, kind: 'move', at: NOW - 7000, outcome: 'changed' });
-  sweep.append(file, { ...base, kind: 'works', at: NOW - 6000, works: 'yes' });
+  sweep.append(file, { ...base, kind: 'works', at: NOW - 6000, works: 'no' });   // kosmos#9795: works yes is no longer drawn
   sweep.append(file, { ...base, kind: 'skipped', at: NOW - 5000 });
   sweep.append(file, { ...base, kind: 'released', at: NOW - 4000 });
   sweep.append(file, { kind: 'person', at: NOW - 3000, agent: 'bo' });
-  sweep.append(file, { kind: 'works', at: NOW - 2000, works: 'yes' });   // names no agent
-  assert.deepEqual(sweep.recent(file).map((l) => l.kind + (l.outcome ? ':' + l.outcome : '')), ['released', 'skipped', 'works', 'move:changed', 'decision']);
+  sweep.append(file, { kind: 'works', at: NOW - 2000, works: 'no' });   // names no agent (kosmos#9795: 'no', which is drawn, so the agent guard is what keeps it out)
+  /* kosmos#9795: a decision (what it would have moved) is no longer drawn, so it is not sent. */
+  assert.deepEqual(sweep.recent(file).map((l) => l.kind + (l.outcome ? ':' + l.outcome : '')), ['released', 'skipped', 'works', 'move:changed']);
 });
 
 test('#7548: the board wires the mover through the bulk move\'s own deps, and only a reported move says it moves', () => {
@@ -902,9 +903,9 @@ test('#7548 review round 6: the record\'s history is in time order and holds onl
     { kind: 'move', at: t + 3000, agent: 'cy', from: '/a', to: '/b', outcome: 'started' },
     { kind: 'move', at: t + 4000, agent: 'cy', from: '/a', to: '/b', outcome: 'something-new' },
     { kind: 'works', at: t + 5000, agent: 'cy', from: '/a', to: '/b', works: 'maybe' },
-    { kind: 'works', at: t + 6000, agent: 'bo', from: '/a', to: '/b', works: 'yes' },
+    { kind: 'works', at: t + 6000, agent: 'bo', from: '/a', to: '/b', works: 'no' },   // kosmos#9795: works yes is no longer drawn
   ]);
-  assert.deepEqual(sweep.recent(file).map((l) => l.agent + ' ' + (l.outcome || l.works)), ['bo yes', 'bo changed', 'ada unknown'],
+  assert.deepEqual(sweep.recent(file).map((l) => l.agent + ' ' + (l.outcome || l.works)), ['bo no', 'bo changed', 'ada unknown'],
     'the history is out of time order, or holds a line the page cannot draw');
 });
 
@@ -1273,3 +1274,20 @@ for (const [label, pct, expectMove] of [['the week full', 100, true], ['the week
     if (expectMove) assert.match(calls.tells[0][1], /stopped at its usage limit/, 'the moved agent was not told it was moved off its limit');
   });
 }
+
+test('kosmos#9795 challenge round 7: a move the trim kept only for Settings is never watched again on a rebuild', () => {
+  const file = fileFor();
+  const at = Date.now() - 60000;   // minutes old: inside the watch window
+  sweep.append(file, { kind: 'move', at, agent: 'ada', from: '/u/.claude-work', to: '/u/.claude-spare', outcome: 'changed' });
+  sweep.append(file, { kind: 'works', at: at + 1000, agent: 'ada', from: '/u/.claude-work', to: '/u/.claude-spare', works: 'yes' });
+  const filler = [];
+  for (let i = 0; i < sweep.KEEP_LINES + 5; i += 1) filler.push({ kind: 'decision', at: at + 2000 + i, moves: [], held: [], atRisk: [] });
+  sweep.appendAll(file, filler);
+  const kept = sweep.readLines(file);
+  assert.deepEqual([kept[0].agent, kept[0].keptFor], ['ada', 'settings'], 'CONTROL: the trim kept the move, marked, and dropped its works line');
+  assert.ok(!kept.some((l) => l.kind === 'works'), 'CONTROL: its closing line is gone');
+  assert.deepEqual(automove.create({ file, nowMs: Date.now() }).state.watching, [], 'a kept move was watched again');
+  const unmarked = fileFor();
+  sweep.appendAll(unmarked, [{ ...kept[0], keptFor: undefined }]);
+  assert.deepEqual(automove.create({ file: unmarked, nowMs: Date.now() }).state.watching.map((w) => w.agent), ['ada'], 'CONTROL: the same move unmarked is watched');
+});

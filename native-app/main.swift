@@ -2084,6 +2084,195 @@ final class DownloadMessageProxy: NSObject, WKScriptMessageHandler {
     }
 }
 
+/* kosmos#9827 (Josh 12-03 15:18: the ding on his Mac was the PHONE's push, mirrored by macOS, so a click opened iPhone
+   Mirroring): the page says an agent's message arrived, and the app posts its OWN notification, whose click brings this
+   window to the front on that conversation. Heard from the main frame of the board or of a Kosmos+ computer's page, the
+   same two places DownloadMessageProxy hears: Josh's app usually shows another computer's board (connect mode), and the
+   page's own poll is what sees the message there. The page sends {kind, session, agent, open}; never a message's words. */
+final class NoticeMessageProxy: NSObject, WKScriptMessageHandler {
+    weak var owner: AppDelegate?
+    init(_ owner: AppDelegate) { self.owner = owner }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let owner else { return }
+        let origin = message.frameInfo.securityOrigin
+        let page = URL(string: "\(origin.protocol)://\(origin.host)" + (origin.port > 0 ? ":\(origin.port)" : ""))
+        guard owner.isBoardOrigin(host: origin.host, port: origin.port, scheme: origin.protocol)
+                || (page.map(isKosmosPlusURL) ?? false) else { return }
+        owner.pageSaidNotice(message.body, from: pageOrigin(protocol: origin.protocol, host: origin.host, port: origin.port))
+    }
+}
+
+/// kosmos#9827: one notice the page asked for, read by AppDelegate.macNotice(from:) (PURE, for --kosmos-app-notice-selftest).
+struct MacNotice: Equatable {
+    let session: String
+    let title: String
+    let open: Bool   // the page has this agent's conversation open
+    var ring = false  // the page's own pop left this message out (it never pops for the open agent), so the notice rings
+}
+
+/// kosmos#9827: what a click on a notice does, from what the window shows (PURE, for --kosmos-app-notice-selftest).
+enum NoticeClick: Equatable { case open, hold, frontOnly }
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    /* The words are the phone's (relay coordinator/src/push.rs notice_text and KIND_VERBS): "<Agent> <verb>", an empty
+       name reads "An agent". A kind outside this list is refused here rather than given the phone's catch-all. The page
+       sends only `replied` today; the other three are the phone's words, kept for slice 2 (rooms, needs-you, ready). */
+    static let macNoticeVerbs: [String: String] = ["replied": "replied", "needs_you": "needs you", "posted": "posted",
+                                                   "ready": "has work ready for you"]
+    static func macNoticeSessionOK(_ s: String) -> Bool {
+        !s.isEmpty && s.count <= 200 && !s.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+    static func macNotice(from body: Any?) -> MacNotice? {
+        guard let d = body as? [String: Any],
+              let kind = d["kind"] as? String, let verb = macNoticeVerbs[kind],
+              let session = d["session"] as? String, macNoticeSessionOK(session) else { return nil }
+        let raw = (d["agent"] as? String) ?? ""
+        let clean = String(String.UnicodeScalarView(raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = clean.isEmpty ? "An agent" : String(clean.prefix(80))
+        // true only as a real boolean: 1 is an NSNumber too, and a page that sends a number has not said "open".
+        let open = (d["open"] as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false
+        let ring = (d["ring"] as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false
+        return MacNotice(session: session, title: "\(name) \(verb)", open: open, ring: ring)
+    }
+    /* A click opens the conversation only on the page that posted the notice, once it has loaded. A click that launched
+       Kosmos, or one made during a load, is held; and a page that finishes loading but is not that page (the own board,
+       or the Kosmos+ sign-in, before the remembered computer) keeps holding it: the right page may load next. A fully
+       loaded other page means the person is elsewhere now: Kosmos only comes to the front. */
+    static func noticeClickAction(showing: String?, loading: Bool, pageJustLoaded: Bool, asked: String) -> NoticeClick {
+        if showing == asked && (pageJustLoaded || !loading) { return .open }
+        if pageJustLoaded || showing == nil || loading { return .hold }
+        return .frontOnly
+    }
+    /// Whether to post: switched on, and not while the person is looking at that very conversation in Kosmos.
+    static func shouldPostMacNotice(on: Bool, appFront: Bool, open: Bool) -> Bool { on && !(appFront && open) }
+
+    /// Settings, "Notifications on this computer" (the box before Sounds); never set means on (the card: on by default).
+    static let macNoticesKey = "KosmosMacMessageNotices"
+    var macNoticesOn: Bool {
+        get { UserDefaults.standard.object(forKey: Self.macNoticesKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.macNoticesKey) }
+    }
+
+    /// Main thread (a script message). `origin` is the page that asked, so a click opens the conversation only there.
+    func pageSaidNotice(_ body: Any, from origin: String) {
+        // The page asks for the switch's state, or sets it (Settings, "Notifications on this computer").
+        if let d = body as? [String: Any] {
+            if let on = d["setting"] as? NSNumber, CFGetTypeID(on) == CFBooleanGetTypeID() { macNoticesOn = on.boolValue }
+            if d["setting"] != nil || d["ask"] != nil { tellPageNoticeSetting(); return }
+        }
+        // UNUserNotificationCenter needs a real bundle (as for the badge): a bare binary posts nothing.
+        guard Bundle.main.bundleIdentifier != nil, let notice = Self.macNotice(from: body) else { return }
+        let front = NSApp.isActive && (window?.isKeyWindow ?? false) && !(window?.isMiniaturized ?? true)
+        guard Self.shouldPostMacNotice(on: macNoticesOn, appFront: front, open: notice.open) else { return }
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .notDetermined:
+                /* Asked here, the first time a notice is due, and never at launch (a system dialog nobody asked for).
+                   .badge too: an app that has asked WITHOUT it reads badgeSetting .disabled, and badgesAllowed would
+                   then hide the Dock badge that shows today. Asked once: notices due while the question is open are
+                   dropped (the next message after an answer posts as usual). */
+                DispatchQueue.main.async {
+                    guard !self.noticeAskOpen else { return }
+                    self.noticeAskOpen = true
+                    center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                        DispatchQueue.main.async {
+                            self.noticeAskOpen = false
+                            logLine("#9827: macOS notification permission \(granted ? "given" : "not given")")
+                            if granted { self.postMacNotice(notice, from: origin) }
+                        }
+                    }
+                }
+            case .denied:
+                return
+            default:
+                DispatchQueue.main.async { self.postMacNotice(notice, from: origin) }
+            }
+        }
+    }
+
+    private func postMacNotice(_ notice: MacNotice, from origin: String) {
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        /* The page's own pop already rings for a new agent message (it follows Kosmos's Sounds switch and Do Not
+           Disturb), except for the agent left open in the window; for that one the page says ring, and the notice rings
+           instead, so one message rings once. */
+        if notice.ring { content.sound = .default }
+        content.threadIdentifier = notice.session
+        content.userInfo = ["session": notice.session, "origin": origin]
+        // One per agent name: a newer message from the same agent replaces the older notice rather than stacking. Two
+        // computers with an agent of the same name share it (a known limit of this slice; the plan says so).
+        let req = UNNotificationRequest(identifier: "kosmos-message-" + notice.session, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(req) { err in
+            if let err { DispatchQueue.main.async { logLine("#9827: the notice was not posted: \(err.localizedDescription)") } }
+        }
+    }
+
+    /// The switch, and whether macOS refuses Kosmos's notifications (a Don't Allow, or turned off in System Settings),
+    /// so Settings can say why nothing appears while the switch reads on.
+    private func tellPageNoticeSetting() {
+        let on = macNoticesOn ? "true" : "false"
+        let send: (Bool) -> Void = { refused in
+            self.webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('kosmos-notice-setting', { detail: { on: \(on), refused: \(refused ? "true" : "false") } }))", completionHandler: nil)
+        }
+        guard Bundle.main.bundleIdentifier != nil else { send(false); return }
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let refused = settings.authorizationStatus == .denied
+            DispatchQueue.main.async { send(refused) }
+        }
+    }
+
+    // Shown even while Kosmos is in front: the page already left out the conversation the person is reading.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list, .sound])   // .sound plays only a notice that has one (notice.ring)
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        let session = info["session"] as? String
+        let origin = info["origin"] as? String
+        DispatchQueue.main.async {
+            self.openFromNotice(session: session, origin: origin)
+            done()
+        }
+    }
+
+    /// The click: Kosmos to the front, and on the agent's conversation when the window still shows the page that asked.
+    /// `pageJustLoaded`: called from didFinish, where the page that asked has loaded, so a click is never held twice.
+    func openFromNotice(session: String?, origin: String?, pageJustLoaded: Bool = false) {
+        if !pageJustLoaded {
+            if let w = window {
+                if w.isMiniaturized { w.deminiaturize(nil) }
+                w.makeKeyAndOrderFront(nil)
+            }
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        guard let session, Self.macNoticeSessionOK(session), let origin,
+              let data = try? JSONSerialization.data(withJSONObject: [session]),
+              let arr = String(data: data, encoding: .utf8) else { pendingNoticeOpen = nil; return }
+        switch Self.noticeClickAction(showing: pageOrigin(of: webView?.url), loading: webView?.isLoading ?? true,
+                                      pageJustLoaded: pageJustLoaded, asked: origin) {
+        case .hold:
+            // Keep the first click's time, so a run of loads cannot hold it past its minute.
+            let at: TimeInterval
+            if let p = pendingNoticeOpen, p.session == session, p.origin == origin { at = p.at }
+            else { at = ProcessInfo.processInfo.systemUptime }
+            pendingNoticeOpen = (session, origin, at)
+            return
+        case .frontOnly:
+            pendingNoticeOpen = nil
+            logLine("#9827: a notice was clicked, but the window now shows another page; brought to the front only")
+            return
+        case .open:
+            pendingNoticeOpen = nil
+        }
+        webView?.evaluateJavaScript("typeof kosmosOpenFromNotice === 'function' && kosmosOpenFromNotice(\(arr)[0])", completionHandler: nil)
+    }
+}
+
 final class ModeMessageProxy: NSObject, WKScriptMessageHandler {
     weak var owner: AppDelegate?
     init(_ owner: AppDelegate) { self.owner = owner }
@@ -2495,6 +2684,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var tlsPinDismissedAt: TimeInterval = -1000   // kosmos#7193: when the person last dismissed one (any computer)
     private var tlsPinHeldSaid = false   // kosmos#7193 review 4: the held-back line is written once per alert on screen
     var webView: WKWebView!
+    /// kosmos#9827: a notice clicked while the page was still loading (a click that relaunched Kosmos), for didFinish.
+    var pendingNoticeOpen: (session: String, origin: String, at: TimeInterval)?
+    /// kosmos#9827: the macOS permission question is on screen (main thread), so it is asked once.
+    var noticeAskOpen = false
     /// #4409: the mic's bridge, so closing or minimising the window can turn the mic off.
     var voice: VoiceBridge?
     private var isActuallyQuitting = false
@@ -2609,6 +2802,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     fileprivate var badgeOrigin: (host: String, port: Int)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // kosmos#9827: a click on Kosmos's own notification comes back here (a bare binary has no notification center).
+        if Bundle.main.bundleIdentifier != nil { UNUserNotificationCenter.current().delegate = self }
         // #2124: single-instance. A fresh install could run this app from two bundle
         // PATHS (the installer's launched copy + the dragged /Applications copy), which
         // LaunchServices treats as separate apps. Dedup by bundle id: if another instance
@@ -2971,7 +3166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.delegate = self
         window.isReleasedWhenClosed = false // we hide, never dealloc, on close
 
-        webView = AppDelegate.makeWebView(frame: contentRect, delegate: self)
+        webView = AppDelegate.makeWebView(frame: contentRect, delegate: self, isMainWindow: true)
         window.contentView = webView
 
         window.makeKeyAndOrderFront(nil)
@@ -5080,8 +5275,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// navigation one wired and the UI one forgotten. That is not a
     /// hypothetical tidiness: it is exactly the bug this constructor was
     /// extracted to close.
-    static func makeWebView(frame: NSRect, delegate: AppDelegate) -> WKWebView {
+    static func makeWebView(frame: NSRect, delegate: AppDelegate, isMainWindow: Bool = false) -> WKWebView {
         let config = WKWebViewConfiguration()
+        /* kosmos#9827: the page's poll is what sees a message arrive, and WebKit slows the timers of a page nobody can
+           see (a window behind other apps, minimised, or closed, which here only hides it), so the notice would come
+           late or not at all exactly when the person is elsewhere. While message notifications are on, the page keeps
+           its pace hidden. Costs, said so they are weighed: a hidden window polls its board every 5 s as a visible one
+           does (through Kosmos+ on a connect computer), and macOS 13 has no such setting, so there a hidden window may
+           still lag. Read at launch: turning the switch on later takes full effect from the next start. */
+        if #available(macOS 14.0, *), delegate.macNoticesOn { config.preferences.inactiveSchedulingPolicy = .none }
         // #3996: the page hands the app its waiting count each time it polls the board.
         config.userContentController.add(BadgeMessageProxy(delegate), name: "kosmosBadge")
         // #6358: the page says this window's board session ended (the board restarted).
@@ -5090,6 +5292,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         config.userContentController.add(ModeMessageProxy(delegate), name: "kosmosMode")
         // kosmos#8120: the page hears a download start, save or fail, and can show a saved one in Finder.
         config.userContentController.add(DownloadMessageProxy(delegate), name: "kosmosDownload")
+        // kosmos#9827: the page says an agent's message arrived; the app posts its own notification.
+        config.userContentController.add(NoticeMessageProxy(delegate), name: "kosmosNotify")
+        // kosmos#9901: What's New cut short by the restart that started this process, shown again (carriedWhatsNewScript).
+        // The main window only: a self-test's web view would otherwise take it and the person would never see it.
+        if isMainWindow, let source = delegate.carriedWhatsNew() {
+            config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         // #4409: the mic button's bridge. Its presence is how the page knows it may draw the button.
         let voice = VoiceBridge(delegate)
         config.userContentController.add(voice, name: "kosmosVoice")
@@ -5955,7 +6164,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard Bundle.main.bundleIdentifier != nil else { done(true); return }
         if let last = badgeSettingAnswer, ProcessInfo.processInfo.systemUptime - last.at < 300 { done(last.allowed); return }
         UNUserNotificationCenter.current().getNotificationSettings { settings in
-            let allowed = settings.badgeSetting != .disabled
+            /* kosmos#9827: Kosmos asks for notification permission now, and a person who says Don't Allow reads badgeSetting
+               .disabled. They refused notices, not the Dock count, which showed before Kosmos ever asked, so a refusal keeps
+               it. Badges turned off by name in System Settings, with notices allowed, still hide it. A denial with badges also
+               switched off reads the same as a plain denial (macOS reports .disabled for both), so it keeps the count too. */
+            let allowed = settings.authorizationStatus == .denied || settings.badgeSetting != .disabled
             DispatchQueue.main.async { badgeSettingAnswer = (allowed, ProcessInfo.processInfo.systemUptime) }
             done(allowed)
         }
@@ -6114,13 +6327,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         /// Nothing would be lost, but not now: What's New is deciding or open, or the person just did
         /// something. Wait, and never ask the person about it.
         case hold
+        /// kosmos#9901: the only thing holding is What's New, open in a window the person has not used lately. The app
+        /// waits while the person is at the Mac (Kosmos in front, recent input), and otherwise restarts, carrying What's New
+        /// over to the new window.
+        case holdWhatsNew
     }
     /// What the window asks the page. A page still loading has not defined the function yet, so it
     /// answers "loading" (ask again), not "unknown" (ask the person). The name is pinned against the page's
     /// own assignment by native-app.stale-silences.test.js.
     static let relaunchPageQuestion = "(function(){ if (document.readyState !== 'complete') return 'loading';"
         + " if (typeof window.kosmosSafeToRestart !== 'function') return 'unknown';"
-        + " var v = window.kosmosSafeToRestart(); return v === true ? true : v === false ? false : v === 'hold' ? 'hold' : 'unknown'; })()"
+        + " var v = window.kosmosSafeToRestart(); return v === true ? true : v === false ? false : v === 'hold' ? ((typeof window.kosmosRestartHoldWhy === 'function' && window.kosmosRestartHoldWhy() === 'whatsnew') ? 'hold-whatsnew' : 'hold') : 'unknown'; })()"
+    /// kosmos#9901: asked just before a restart that cuts an open What's New short; the page keeps it for the new window.
+    static let carryWhatsNewQuestion = "(function(){ return (typeof window.kosmosCarryWhatsNew === 'function') ? window.kosmosCarryWhatsNew() : false; })()"
+    static let carryWhatsNewKey = "kosmos9901CarriedWhatsNew"
+    /// kosmos#9901: the page's answer at the hand-over. `false` means it took the hold back (someone came back or typed);
+    /// anything else that is not a What's New the app keeps ('nothing', no answer) restarts without one.
+    enum HandOver: Equatable { case kept(String), tookBack, restartWithout }
+    static func handOver(_ result: Any?) -> HandOver {
+        if let json = carriedWhatsNewJSON(fromPage: result) { return .kept(json) }
+        if let n = result as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID(), n.boolValue == false { return .tookBack }
+        return .restartWithout
+    }
+    /// What happens after the hand-over: the page taking the hold back, a person who came back to What's New, or a dialog
+    /// of the app's own that opened meanwhile each send it back to waiting; otherwise the restart goes ahead.
+    static func afterHandOver(_ answer: HandOver?, cameBack: Bool, dialogOpen: Bool) -> RelaunchStep {
+        if answer == .tookBack || cameBack || dialogOpen { return .wait }
+        return .relaunchNow
+    }
+    /// kosmos#9901: what the page handed over, re-checked and re-written so only a version and its highlights are kept.
+    static func carriedWhatsNewJSON(fromPage result: Any?) -> String? {
+        guard let text = result as? String, text.utf8.count <= 16_384, let data = text.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let version = obj["version"] as? String, version.range(of: #"\A[0-9]+\.[0-9]+\.[0-9]+\z"#, options: .regularExpression) != nil,
+              let list = obj["highlights"] as? [[String: Any]], !list.isEmpty, list.count <= 5 else { return nil }
+        let kept: [[String: String]] = list.map { h in
+            var out: [String: String] = [:]
+            for k in ["icon", "title", "line"] { if let v = h[k] as? String { out[k] = v } }
+            return out
+        }
+        guard kept.allSatisfy({ !($0["title"] ?? "").isEmpty && !($0["line"] ?? "").isEmpty }) else { return nil }   // no empty tiles
+        guard let back = try? JSONSerialization.data(withJSONObject: ["version": version, "highlights": kept], options: [.sortedKeys]) else { return nil }
+        return String(data: back, encoding: .utf8)
+    }
+    /// kosmos#9901: the script the new process puts in front of the page, from what an earlier process kept: only when
+    /// another process wrote it (a failed restart leaves this one running), and only when read within two hours of being
+    /// written. The page then shows it only for that same version.
+    static func carriedWhatsNewScript(record: Any?, now: TimeInterval, myPid: Int) -> String? {
+        guard let rec = record as? [String: Any], let json = rec["json"] as? String, let at = rec["at"] as? Double,
+              let pid = rec["pid"] as? Int, pid != myPid, now - at >= 0, now - at < 2 * 60 * 60,
+              carriedWhatsNewJSON(fromPage: json) == json else { return nil }
+        let until = Int64((at + 2 * 60 * 60) * 1000)   // the two hours hold on every load of this web view, not only at launch
+        // Only on this computer's board (the window loads http://127.0.0.1:<port>), never a page it navigates to.
+        return "try { if (location.hostname === '127.0.0.1' && Date.now() < \(until) && sessionStorage.getItem('kosmos-whatsnew-carried-shown') !== '1') window.kosmosWhatsNewCarried = \(json); } catch (e) {}"
+    }
     static let relaunchWaitLimit: TimeInterval = 180
     /// With another app in front: how long the whole Mac must have had no input before a silent restart.
     static let relaunchQuietSeconds: TimeInterval = 30
@@ -6136,9 +6396,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     static let relaunchPageReplyLimit: TimeInterval = 20
     /// With the new app ready, how long words left in a box hold the restart before the person is asked.
     static let relaunchAskAfter: TimeInterval = 600
+    /// kosmos#9901: an open What's New holds the restart only while the person is at the Mac: Kosmos in front and some
+    /// input on the Mac within this long. Otherwise the restart goes ahead and What's New is shown again in the new window.
+    static let relaunchWhatsNewAttended: TimeInterval = 300   // the page's 30 s rule only decides whether it says What's New
     static func relaunchStep(freshFound: Bool, waited: TimeInterval, freshFor: TimeInterval,
                              page: PageSays, toldGaveUp: Bool = false, askedBefore: Bool = false,
-                             seenFresh: Bool = false) -> RelaunchStep {
+                             seenFresh: Bool = false, attended: Bool = true) -> RelaunchStep {
         /* Give up only if the new app was never seen: one that was seen and is briefly unreadable (mid-swap) is
            waited for. Once the person has been told, keep looking quietly: a late app still wins. */
         guard freshFound else {
@@ -6147,6 +6410,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         switch page {
         case .safe: return .relaunchNow
         case .hold: return .wait
+        // kosmos#9901: never asks; waits only while someone is at the Mac (an unattended Mac used to wait for ever).
+        case .holdWhatsNew: return attended ? .wait : .relaunchNow
         // The person is asked at most once: after a Not Now, only the silent restart remains.
         case .cannotTell: return askedBefore ? .wait : .askPerson
         case .wouldLose, .noReply: return (!askedBefore && freshFor >= relaunchAskAfter) ? .askPerson : .wait
@@ -6169,7 +6434,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         let told = relaunchGaveUpAt == "\(mine)|\(theirs)"
         if told { logLine("relaunch: already told the person about \(mine) -> \(theirs); looking for the new app quietly") }
+        lastRelaunchLog = nil   // kosmos#9901: a new loop logs its first answer even if an earlier loop ended on the same one
         stepRelaunch(mine: mine, theirs: theirs, since: ProcessInfo.processInfo.systemUptime, freshSince: nil, toldGaveUp: told, askedBefore: told)
+    }
+
+    /// kosmos#9901: why the restart onto a new version is waiting, in words a person's Mac keeps (the unified log), so an
+    /// app left on an old version can be explained afterwards. nil unless both versions have the board's a.b.c shape:
+    /// only fixed words and those two versions reach the log (#5481).
+    static func relaunchLogLine(mine: String, theirs: String, step: RelaunchStep, page: PageSays?, dialogOpen: Bool,
+                                macBusy: Bool, carried: Bool? = nil, relaunchFailed: Bool = false) -> String? {
+        let shape = #"\A[0-9]+\.[0-9]+\.[0-9]+\z"#
+        guard mine.range(of: shape, options: .regularExpression) != nil,
+              theirs.range(of: shape, options: .regularExpression) != nil else { return nil }
+        let why: String
+        if relaunchFailed { why = "the new app did not open; staying on this version" }
+        else if dialogOpen { why = "waiting: a dialog of this app's own is open" }
+        else if macBusy { why = "waiting: another app is in front and the Mac is in use" }
+        else {
+            switch page {
+            case .none: why = step == .giveUp ? "no app on disk carries the new version" : "waiting: no app on disk carries the new version yet"
+            case .some(.safe): why = "the page says nothing would be lost"
+            case .some(.wouldLose): why = "the page says something would be lost"
+            case .some(.cannotTell): why = "the page cannot tell"
+            case .some(.noReply): why = "the page did not answer"
+            case .some(.hold): why = "the page says hold (What's New pending or open, or the person just used the window)"
+            case .some(.holdWhatsNew): why = step == .wait
+                ? (carried == false ? "the page took back What's New's hold at the hand-over" : "What's New is open and the person is at the Mac")
+                : carried == true ? "What's New was kept for the new window; restarting"
+                : carried == false ? "the page did not hand What's New over; restarting without it"
+                : "What's New is open and nobody is at the Mac; restarting, and keeping it for the new window if the page hands it over"
+            }
+        }
+        let next: String
+        switch step {
+        case .wait: next = "wait"
+        case .relaunchNow: next = "restart now"
+        case .askPerson: next = "ask the person"
+        case .giveUp: next = "give up and tell the person"
+        }
+        return "#9901: app \(mine), board \(theirs): \(why); next: \(next)"
+    }
+    /// The last line written, so a loop that asks every few seconds writes only when its answer changes.
+    private var lastRelaunchLog: String?
+    /// kosmos#9901: read once per process and removed, so a later start does not show it again; handed to the first web
+    /// view only, since a web view built later starts with empty sessionStorage and would show it a second time.
+    private var carriedWhatsNewRead = false
+    private var carriedWhatsNewSource: String?
+    func carriedWhatsNew() -> String? {
+        if !carriedWhatsNewRead {
+            carriedWhatsNewRead = true
+            let rec = UserDefaults.standard.object(forKey: Self.carryWhatsNewKey)
+            carriedWhatsNewSource = Self.carriedWhatsNewScript(record: rec, now: Date().timeIntervalSince1970, myPid: Int(getpid()))
+            if rec != nil { UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey) }
+        }
+        defer { carriedWhatsNewSource = nil }
+        // The test harness's file only (logLine writes nothing on a person's Mac): there, a carry lost this way leaves no trace.
+        if carriedWhatsNewSource != nil { logLine("#9901: a What's New kept by the restart that started this app was put in front of the first page") }
+        return carriedWhatsNewSource
+    }
+    /// The one way a restart decision reaches the unified log: the line is always built by relaunchLogLine (fixed words and
+    /// two a.b.c versions, #5481), never passed in, so no caller can put other text there.
+    private func noteRelaunch(mine: String, theirs: String, step: RelaunchStep, page: PageSays?, dialogOpen: Bool, macBusy: Bool,
+                              carried: Bool? = nil, relaunchFailed: Bool = false) {
+        let line = Self.relaunchLogLine(mine: mine, theirs: theirs, step: step, page: page, dialogOpen: dialogOpen, macBusy: macBusy,
+                                        carried: carried, relaunchFailed: relaunchFailed)
+        guard let line, line != lastRelaunchLog else { return }
+        lastRelaunchLog = line
+        logToSystem(line)
     }
 
     private var loggedRelaunchPageError = false
@@ -6198,6 +6529,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         /* A dialog, sheet or file picker of the app's own is open: do nothing now and look again later,
            without deciding anything, so no second dialog lands on top of it and no restart closes it. */
         if ownDialogOpen {
+            noteRelaunch(mine: mine, theirs: theirs, step: .wait, page: nil, dialogOpen: true, macBusy: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
                 self?.stepRelaunch(mine: mine, theirs: theirs, since: since, freshSince: freshSince,
                                    toldGaveUp: toldGaveUp, askedBefore: askedBefore)
@@ -6213,13 +6545,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let decide = { [weak self] (page: PageSays) in
             guard !decided, let self else { return }
             decided = true
+            // The same test as `cameBack` after the hand-over below; change both together, or the two disagree and it flaps.
+            let attended = NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchWhatsNewAttended
             var step = Self.relaunchStep(freshFound: target != nil, waited: waited, freshFor: freshFor, page: page,
-                                         toldGaveUp: toldGaveUp, askedBefore: askedBefore, seenFresh: freshAt != nil)
+                                         toldGaveUp: toldGaveUp, askedBefore: askedBefore, seenFresh: freshAt != nil,
+                                         attended: attended)
             // A dialog may have opened while the page was answering: never act under it.
-            if (step == .relaunchNow || step == .askPerson) && self.ownDialogOpen { step = .wait }
+            let underDialog = (step == .relaunchNow || step == .askPerson) && self.ownDialogOpen
+            if underDialog { step = .wait }
             /* The page only sees activity inside Kosmos. With another app in front, a restart would pull the new
                window in front of what the person is typing there, so it also waits for the whole Mac to be idle. */
-            if step == .relaunchNow && !NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchQuietSeconds { step = .wait }
+            let macBusy = step == .relaunchNow && !NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchQuietSeconds
+            if macBusy { step = .wait }
+            self.noteRelaunch(mine: mine, theirs: theirs, step: step, page: target == nil ? nil : page,
+                              dialogOpen: underDialog, macBusy: macBusy)
             switch step {
             case .wait:
                 let again = target != nil ? Self.relaunchPollForPage
@@ -6229,8 +6568,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                        askedBefore: askedBefore)
                 }
             case .relaunchNow:
-                self.relaunch(mine: mine, theirs: theirs, target: target!, waited: waited, asked: false,
-                              askedBefore: askedBefore)
+                /* kosmos#9901: What's New was open and was recorded as seen when it opened, so the new window would not show
+                   it. The app keeps it for the new process first (carryWhatsNewKey); a page that does not answer in 3 s does
+                   not hold the restart, and a dialog of the app's own that opened meanwhile sends it back to waiting. */
+                var kept = false   // set by the hand-over below, read when the restart goes ahead
+                let go = { [weak self] in
+                    guard let self else { return }
+                    /* Asked again after the up-to-3 s hand-over (a page that never answered gets here too): a dialog of the
+                       app's own, or a person who came back to a What's New hold, sends it back to waiting. */
+                    let cameBack = page == .holdWhatsNew && NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchWhatsNewAttended
+                    if Self.afterHandOver(nil, cameBack: cameBack, dialogOpen: self.ownDialogOpen) == .wait {
+                        // The restart logged as next is called off: say so, or the log's last word is a restart that never came.
+                        self.noteRelaunch(mine: mine, theirs: theirs, step: .wait, page: cameBack ? .holdWhatsNew : nil,
+                                          dialogOpen: self.ownDialogOpen, macBusy: false)
+                        // The kept What's New is for this restart only: a later restart may come after it was closed.
+                        UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
+                            self?.stepRelaunch(mine: mine, theirs: theirs, since: since, freshSince: freshAt, toldGaveUp: toldGaveUp,
+                                               askedBefore: askedBefore)
+                        }
+                        return
+                    }
+                    // Whether What's New went with it, which the decide-time line could not know yet.
+                    if page == .holdWhatsNew {
+                        self.noteRelaunch(mine: mine, theirs: theirs, step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false,
+                                          macBusy: false, carried: kept)
+                    }
+                    self.relaunch(mine: mine, theirs: theirs, target: target!, waited: waited, asked: false,
+                                  askedBefore: askedBefore)
+                }
+                if page == .holdWhatsNew, let web = self.webView {
+                    var went = false
+                    let once = { if !went { went = true; go() } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { once() }
+                    web.evaluateJavaScript(Self.carryWhatsNewQuestion) { [weak self] result, _ in
+                        DispatchQueue.main.async {
+                            guard !went, let self else { return }
+                            let answer = Self.handOver(result)
+                            if case .kept(let json) = answer {
+                                UserDefaults.standard.set(["json": json, "at": Date().timeIntervalSince1970, "pid": Int(getpid())],
+                                                          forKey: Self.carryWhatsNewKey)
+                                UserDefaults.standard.synchronize()   // on disk before the new process starts and this one exits
+                                kept = true
+                            } else if Self.afterHandOver(answer, cameBack: false, dialogOpen: false) == .wait {
+                                /* The page says What's New is no longer all that holds it (the person came back, or typed): back
+                                   to waiting rather than restart over them. Only a page that does not answer is restarted anyway. */
+                                went = true
+                                self.noteRelaunch(mine: mine, theirs: theirs, step: .wait, page: .holdWhatsNew, dialogOpen: false,
+                                                  macBusy: false, carried: false)
+                                DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
+                                    self?.stepRelaunch(mine: mine, theirs: theirs, since: since, freshSince: freshAt,
+                                                       toldGaveUp: toldGaveUp, askedBefore: askedBefore)
+                                }
+                                return
+                            }
+                            once()
+                        }
+                    }
+                } else { go() }
             case .askPerson:
                 let restarted = self.askToRestart(mine: mine, theirs: theirs, target: target!, waited: waited,
                                                   wordsWaiting: page != .cannotTell)
@@ -6273,6 +6668,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             else if (result as? String) == "unknown" { page = .cannotTell }
             else if (result as? String) == "loading" { page = .noReply }
             else if (result as? String) == "hold" { page = .hold }
+            else if (result as? String) == "hold-whatsnew" { page = .holdWhatsNew }
             else { page = .noReply }
             decide(page)
         }
@@ -6366,6 +6762,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     return
                 }
                 logLine("relaunch FAILED: \(err?.localizedDescription ?? "no app handle"); staying open")
+                // kosmos#9901: otherwise the unified log's last word is "restart now", and a retry's identical line is dropped.
+                let tellsPerson = asked || self.silentRelaunchFailures + 1 >= Self.silentRelaunchFailureLimit   // as decided below
+                self.noteRelaunch(mine: mine, theirs: theirs, step: tellsPerson ? .giveUp : .wait, page: nil, dialogOpen: false,
+                                  macBusy: false, relaunchFailed: true)
                 /* #2124: the fresh copy never launched, so nothing will consume the
                    handoff token, and THIS instance stays open (below). A lingering token
                    would let a manual reopen within its TTL skip the single-instance guard
@@ -6376,6 +6776,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 if let handoffURL = relaunchHandoffURL() {
                     try? FileManager.default.removeItem(at: handoffURL)
                 }
+                // kosmos#9901: no new process will show the carried What's New, and this window still has it open.
+                UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey)
                 /* #4347: nobody asked for a silent restart, so a failure is tried again quietly. Nothing reopened,
                    so the #1182 marker is cleared; after silentRelaunchFailureLimit the person is told, below. */
                 if !asked {
@@ -6471,6 +6873,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         recoverOnReloadFailure = false
         reloadNavigation = nil
         boardLoadNavigation = nil
+        // kosmos#9827: a notice clicked while this page loaded opens its conversation now, if this is the page that asked.
+        if let p = pendingNoticeOpen {
+            if ProcessInfo.processInfo.systemUptime - p.at < 60 {
+                openFromNotice(session: p.session, origin: p.origin, pageJustLoaded: true)   // opens, or keeps holding
+            } else {
+                pendingNoticeOpen = nil
+            }
+        }
         webView.evaluateJavaScript("document.title") { result, _ in
             logLine("PAGE LOADED, document.title=\(result ?? "<nil>")")
         }
@@ -8640,6 +9050,107 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 0, page: .safe, toldGaveUp: true), .relaunchNow,
               "an app that lands after the notice still gets the silent restart")
 
+    /* kosmos#9901: What's New open is a hold only while someone is at the Mac. On main an unattended Mac waited for ever. */
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .holdWhatsNew, attended: true), .wait,
+              "What's New open, the person at the Mac: wait, never ask")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 5, freshFor: 0, page: .holdWhatsNew, attended: false), .relaunchNow,
+              "What's New open on a Mac nobody is at: restart, with no question (it is shown again afterwards)")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .holdWhatsNew, askedBefore: true,
+                                       attended: false), .relaunchNow,
+              "after a Not Now, an unattended Mac still restarts silently")
+    stepCheck(AppDelegate.relaunchStep(freshFound: false, waited: 5, freshFor: 0, page: .holdWhatsNew, attended: false), .wait,
+              "no new app on disk yet: wait, whatever What's New is doing")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .hold, attended: false), .wait,
+              "CONTROL: any other hold (the person just used the window, What's New still deciding) is not cut short")
+
+    /* kosmos#9901: What's New carried across the restart: only a version and its highlights, only from another process,
+       only within two hours. */
+    let carryIn = #"{"version":"0.8.46","highlights":[{"icon":"spark","title":"A thing","line":"It does a thing.","x":1}],"extra":"no"}"#
+    let carryJSON = AppDelegate.carriedWhatsNewJSON(fromPage: carryIn)
+    stepCheck(carryJSON == #"{"highlights":[{"icon":"spark","line":"It does a thing.","title":"A thing"}],"version":"0.8.46"}"# ? .wait : .giveUp, .wait,
+              "the carry keeps only the version and each highlight's icon, title and line")
+    stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: #"{"version":"0.8.46\n","highlights":[{"icon":"spark"}]}"#) == nil ? .wait : .giveUp, .wait,
+              "a version of any other shape carries nothing")
+    stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: false) == nil ? .wait : .giveUp, .wait, "a page with nothing open carries nothing")
+    // The hand-over's answers and what each leads to.
+    stepCheck(AppDelegate.handOver(carryIn) == .kept(carryJSON ?? "") ? .wait : .giveUp, .wait, "a What's New handed over is kept")
+    stepCheck(AppDelegate.handOver(NSNumber(value: false)) == .tookBack ? .wait : .giveUp, .wait, "the page's false takes the hold back")
+    stepCheck(AppDelegate.handOver(NSNumber(value: 0)) == .restartWithout ? .wait : .giveUp, .wait, "CONTROL: a number 0 is not the page's false")
+    stepCheck(AppDelegate.handOver("nothing") == .restartWithout ? .wait : .giveUp, .wait, "nothing showable restarts without it, never waits for ever")
+    stepCheck(AppDelegate.handOver(nil) == .restartWithout ? .wait : .giveUp, .wait, "no answer restarts without it")
+    stepCheck(AppDelegate.afterHandOver(.tookBack, cameBack: false, dialogOpen: false), .wait, "a page that took the hold back is waited on")
+    stepCheck(AppDelegate.afterHandOver(.kept("x"), cameBack: true, dialogOpen: false), .wait, "a person who came back is waited on")
+    stepCheck(AppDelegate.afterHandOver(.kept("x"), cameBack: false, dialogOpen: true), .wait, "a dialog that opened meanwhile is waited on")
+    stepCheck(AppDelegate.afterHandOver(.kept("x"), cameBack: false, dialogOpen: false), .relaunchNow, "otherwise the restart goes ahead")
+    stepCheck(AppDelegate.afterHandOver(.restartWithout, cameBack: false, dialogOpen: false), .relaunchNow,
+              "with nothing to carry it goes ahead too (an open What's New with nothing showable never holds for ever)")
+    stepCheck(AppDelegate.afterHandOver(nil, cameBack: false, dialogOpen: false), .relaunchNow, "and when the page never answered")
+    stepCheck(AppDelegate.carriedWhatsNewJSON(fromPage: #"{"version":"0.8.46","highlights":[{"icon":"spark"}]}"#) == nil ? .wait : .giveUp, .wait,
+              "a highlight with no title or line is not carried (it would show an empty tile)")
+    let rec: [String: Any] = ["json": carryJSON ?? "", "at": 1000.0, "pid": 41]
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 42)?.contains("window.kosmosWhatsNewCarried = {") == true ? .wait : .giveUp, .wait,
+              "the new process puts it in front of the page")
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 42)?.contains("if (location.hostname === '127.0.0.1' && ") == true ? .wait : .giveUp,
+              .wait, "and only on this computer's board, not a page the window navigates to")
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 42)?.contains("Date.now() < 8200000 &&") == true ? .wait : .giveUp, .wait,
+              "and only until two hours after it was kept, on every load (a reload days later shows nothing)")
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1060, myPid: 41) == nil ? .wait : .giveUp, .wait,
+              "the process that wrote it (a restart that failed) does not show it again")
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: rec, now: 1000 + 2 * 60 * 60, myPid: 42) == nil ? .wait : .giveUp, .wait,
+              "two hours later it is not shown")
+    var tampered = rec; tampered["json"] = #"{"version":"0.8.46","highlights":[]};alert(1)//"#
+    stepCheck(AppDelegate.carriedWhatsNewScript(record: tampered, now: 1060, myPid: 42) == nil ? .wait : .giveUp, .wait,
+              "settings that are not exactly what the app wrote put nothing in front of the page")
+
+    /* kosmos#9901: the line a person's Mac keeps for each change in the restart loop's answer. */
+    func lineCheck(_ got: String?, _ want: String?, _ why: String) {
+        let ok = got == want
+        if !ok { stepBad += 1 }
+        print((ok ? "PASS  " : "FAIL  ") + "relaunch log line: \(why) -> \(got ?? "nil")")
+        ran += 1
+    }
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .hold, dialogOpen: false, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: the page says hold (What's New pending or open, or the person just used the window); next: wait",
+              "a page that holds names the hold and the wait")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: nil, dialogOpen: true, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: waiting: a dialog of this app's own is open; next: wait",
+              "a dialog of the app's own comes before anything the page says")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .safe, dialogOpen: false, macBusy: true),
+              "#9901: app 0.8.44, board 0.8.45: waiting: another app is in front and the Mac is in use; next: wait",
+              "a safe page held back by a Mac in use says so, not 'safe'")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .safe, dialogOpen: false, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: the page says nothing would be lost; next: restart now",
+              "the restart itself is recorded")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: nil, dialogOpen: false, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: waiting: no app on disk carries the new version yet; next: wait",
+              "no new app on disk yet")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: What's New is open and nobody is at the Mac; restarting, and keeping it for the new window if the page hands it over; next: restart now",
+              "the bounded What's New hold says why it restarted")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false, macBusy: false,
+                                          carried: true),
+              "#9901: app 0.8.44, board 0.8.45: What's New was kept for the new window; restarting; next: restart now",
+              "after the hand-over, the line says What's New went with the restart")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false, macBusy: false,
+                                          carried: false),
+              "#9901: app 0.8.44, board 0.8.45: the page did not hand What's New over; restarting without it; next: restart now",
+              "or that it did not")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: nil, dialogOpen: false, macBusy: false,
+                                          relaunchFailed: true),
+              "#9901: app 0.8.44, board 0.8.45: the new app did not open; staying on this version; next: wait",
+              "a restart that failed says so, so the log's last word is not 'restart now'")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .holdWhatsNew, dialogOpen: false, macBusy: false,
+                                          carried: false),
+              "#9901: app 0.8.44, board 0.8.45: the page took back What's New's hold at the hand-over; next: wait",
+              "a restart the page called off at the hand-over says so")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .holdWhatsNew, dialogOpen: false, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: What's New is open and the person is at the Mac; next: wait",
+              "and why it waits")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "http://127.0.0.1/?t=x", step: .wait, page: .hold, dialogOpen: false, macBusy: false),
+              nil, "a version of any other shape writes nothing (only fixed words and a.b.c reach the unified log)")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44\n", theirs: "0.8.45", step: .wait, page: .hold, dialogOpen: false, macBusy: false),
+              nil, "a version with a trailing line break writes nothing")
+
     /* #4347: a newer app than the board version we started waiting for is accepted: the board can
        move on again during the wait, and an exact match would then wait out the limit and wrongly
        say the app did not update. */
@@ -9564,6 +10075,64 @@ if CommandLine.arguments.contains("--kosmos-app-update-selftest") {
     if ran != expected { print("\nupdate-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
     if bad > 0 { print("\nupdate-check: \(bad) row(s) wrong"); exit(1) }
     print("\nupdate-check: all good (\(ran) rows)")
+    exit(0)
+}
+
+/* kosmos#9827: what the page's message becomes: the phone's words, and whether it is posted. */
+if CommandLine.arguments.contains("--kosmos-app-notice-selftest") {
+    var bad = 0
+    var ran = 0
+    func row(_ body: Any?, _ want: MacNotice?, _ why: String) {
+        ran += 1
+        let got = AppDelegate.macNotice(from: body)
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + why + (got == want ? "" : "  (got \(String(describing: got)))"))
+    }
+    row(["kind": "replied", "session": "angel", "agent": "Angel"], MacNotice(session: "angel", title: "Angel replied", open: false), "a reply reads as the phone's: <Agent> replied")
+    row(["kind": "replied", "session": "angel", "agent": "Angel", "open": true], MacNotice(session: "angel", title: "Angel replied", open: true), "open says the page shows that conversation")
+    row(["kind": "replied", "session": "angel", "agent": "Angel", "open": 1], MacNotice(session: "angel", title: "Angel replied", open: false), "a number is not open: only a real true")
+    row(["kind": "replied", "session": "angel", "agent": "   "], MacNotice(session: "angel", title: "An agent replied", open: false), "an empty name reads An agent, as on the phone")
+    row(["kind": "replied", "session": "angel"], MacNotice(session: "angel", title: "An agent replied", open: false), "no name reads An agent")
+    row(["kind": "needs_you", "session": "leo", "agent": "Leo"], MacNotice(session: "leo", title: "Leo needs you", open: false), "needs_you uses the phone's verb")
+    row(["kind": "replied", "session": "a", "agent": "Ang\u{0007}el\n"], MacNotice(session: "a", title: "Angel replied", open: false), "control characters are dropped from the name")
+    row(["kind": "replied", "session": "a", "agent": String(repeating: "x", count: 200)], MacNotice(session: "a", title: String(repeating: "x", count: 80) + " replied", open: false), "a name is cut at 80 characters")
+    row(["kind": "test", "session": "angel", "agent": "Angel"], nil, "a kind the phone has no verb for is refused")
+    row(["session": "angel", "agent": "Angel"], nil, "no kind is refused")
+    row(["kind": "replied", "agent": "Angel"], nil, "no session is refused")
+    row(["kind": "replied", "session": "", "agent": "Angel"], nil, "an empty session is refused")
+    row(["kind": "replied", "session": "an\ngel", "agent": "Angel"], nil, "a session with a control character is refused")
+    row(["kind": "replied", "session": String(repeating: "s", count: 201), "agent": "Angel"], nil, "a session over 200 characters is refused")
+    row("replied", nil, "a body that is not an object is refused")
+    row(nil, nil, "no body")
+    func post(_ on: Bool, _ front: Bool, _ open: Bool, _ want: Bool, _ why: String) {
+        ran += 1
+        let got = AppDelegate.shouldPostMacNotice(on: on, appFront: front, open: open)
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + why)
+    }
+    post(true, false, false, true, "Kosmos behind: posted")
+    post(true, false, true, true, "Kosmos behind, even on that conversation: posted (nobody is looking)")
+    post(true, true, false, true, "Kosmos in front on another conversation: posted")
+    post(true, true, true, false, "CONTROL: Kosmos in front on that conversation: not posted")
+    post(false, false, false, false, "switched off: never posted")
+    row(["kind": "replied", "session": "angel", "agent": "Angel", "ring": true], MacNotice(session: "angel", title: "Angel replied", open: false, ring: true), "ring: the page's pop left this one out, so the notice rings")
+    row(["kind": "replied", "session": "angel", "agent": "Angel", "ring": 1], MacNotice(session: "angel", title: "Angel replied", open: false), "ring only as a real true")
+    func click(_ showing: String?, _ loading: Bool, _ justLoaded: Bool, _ want: NoticeClick, _ why: String) {
+        ran += 1
+        let got = AppDelegate.noticeClickAction(showing: showing, loading: loading, pageJustLoaded: justLoaded, asked: "https://a.kosmosplus.com")
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + why + (got == want ? "" : "  (got \(got))"))
+    }
+    click("https://a.kosmosplus.com", false, false, .open, "the window shows the page that asked: open")
+    click("https://a.kosmosplus.com", false, true, .open, "that page just loaded: open")
+    click("https://a.kosmosplus.com", true, true, .open, "that page just loaded though WebKit still says loading: open, never held again")
+    click("https://a.kosmosplus.com", true, false, .hold, "that page still loading: hold")
+    click(nil, true, false, .hold, "a click that launched Kosmos (nothing shown yet): hold")
+    click("http://127.0.0.1:4317", false, true, .hold, "the own board loaded first, the computer comes next: keep holding")
+    click("https://login.kosmosplus.com", false, true, .hold, "the Kosmos+ sign-in loaded first: keep holding")
+    click("http://127.0.0.1:4317", false, false, .frontOnly, "CONTROL: a loaded other page, no load just finished: front only")
+    if bad > 0 { print("\nnotice: \(bad) row(s) wrong"); exit(1) }
+    print("\nnotice: all good (\(ran) rows)")
     exit(0)
 }
 

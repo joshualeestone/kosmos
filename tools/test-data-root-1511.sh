@@ -10,6 +10,10 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); printf 'PASS  %s\n' "$1"; }
 bad()  { FAIL=$((FAIL+1)); printf 'FAIL  %s\n     got: %s\n' "$1" "$2"; }
 
+# kosmos#9879: macOS hands every plain shell a TMPDIR that ends in a slash, so "${TMPDIR}/name" below carried a doubled
+# slash while the product prints the same folder with one. Four arms compared the two as text and failed on any local
+# run (CI's TMPDIR has no trailing slash). The folders this test makes are named without it; the arm at the end pins that.
+TMPDIR="${TMPDIR:-/tmp}"; while [ "${TMPDIR%/}" != "$TMPDIR" ] && [ "$TMPDIR" != / ]; do TMPDIR="${TMPDIR%/}"; done; export TMPDIR
 SETUP="$(cd "$(dirname "$0")/.." && pwd)/install/setup.sh"
 HELPER="$(mktemp "${TMPDIR:-/tmp}/test-data-root-1511.XXXXXXXXXX")"
 python3 - "$SETUP" "$HELPER" <<'PY'
@@ -359,6 +363,12 @@ if [ -n "$fn" ] && [ -n "$call" ] && [ -n "$del" ] && [ "$fn" -lt "$call" ] && [
 else
   bad "the one call sits inside uninstall() and above rm -rf KOSMOS_HOME" "uninstall=$fn call=$call delete=$del"
 fi
+
+# kosmos#9879: no folder this test made is named with a doubled slash, whatever TMPDIR it was handed.
+case "$HELPER|$PINNED_HOME|$FAKE" in
+  *//*) bad "no temp path of this test carries a doubled slash (kosmos#9879)" "$HELPER|$PINNED_HOME|$FAKE" ;;
+  *)    ok  "no temp path of this test carries a doubled slash (kosmos#9879)" ;;
+esac
 
 rm -rf "$FAKE" "$HELPER" "${PINNED_HOME:?}"
 printf '\n%s\n' "$([ "$FAIL" -eq 0 ] && echo "ALL PASS ($PASS arms)" || echo "$FAIL FAILED, $PASS passed")"

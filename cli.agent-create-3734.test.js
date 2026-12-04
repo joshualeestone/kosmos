@@ -48,9 +48,12 @@ function withStub(answer, fn) {
       res.writeHead(400, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ error: 'there is no folder at that path' }));
     }
-    if (req.method === 'GET' && req.url === '/api/agents/list') {
+    if (req.method === 'GET' && (req.url === '/api/agents/list' || req.url === '/api/agents/list?look=1')) {   // look=1: the list, kosmos#9829
       res.writeHead(200, { 'content-type': 'application/json' });
-      return res.end(JSON.stringify({ agents: [{ name: 'Ada', role: 'Writer', state: 'Idle' }, { name: 'Roo', role: null, state: 'Not running' }], partial: true }));
+      /* kosmos#9829: only a look (look=1) answers `recovered`, as the route does, so the list arm below also proves the
+         Mac CLI asks with look=1 and prints what comes back. */
+      const recovered = req.url.endsWith('?look=1') && stubWhole ? { recovered: [{ name: 'Ada', state: 'Idle' }] } : {};
+      return res.end(JSON.stringify({ agents: [{ name: 'Ada', role: 'Writer', state: 'Idle' }, { name: 'Roo', role: null, state: 'Not running' }], ...(stubWhole ? {} : { partial: true }), ...recovered }));
     }
     if (req.method === 'GET' && req.url.startsWith('/api/roles')) {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -79,6 +82,9 @@ async function cli(port, args, token, home = HOME) {
     return { code: 0, out: stdout + stderr };
   } catch (e) { return { code: e.code, out: String(e.stdout || '') + String(e.stderr || '') }; }
 }
+
+/* kosmos#9829: the stub's list answer is whole (with `recovered`) only while a test sets this. */
+let stubWhole = false;
 
 test('#3734 agent create asks for a one-member team with the token, and names the agent the board made', { skip: SKIP_POSIX_SHELL }, () => withStub(
   () => [200, { outcome: 'created', created: [{ name: 'pm', shownAs: 'PM one', id: 'a1' }], refused: [], creator: 'guidebot', purpose: 'x' }],
@@ -171,6 +177,12 @@ test('#7748 kosmos agent list names each agent, its role, and whether it runs', 
     assert.match(r.out, /^\s*Ada {2}Writer {2}Idle$/m);
     assert.match(r.out, /^\s*Roo {2}no role recorded {2}Not running$/m);
     assert.match(r.out, /may be incomplete/);
+    // kosmos#9829: a whole answer to a look carries `recovered`, as the route does (review 7: never beside partial).
+    stubWhole = true;
+    let whole;
+    try { whole = await cli(port, ['agent', 'list']); } finally { stubWhole = false; }
+    assert.match(whole.out, /^\s*No longer Can't tell since your last look: Ada \(Idle\)$/m, 'the Mac list asked with look=1 and printed the answer: ' + whole.out);
+    assert.doesNotMatch(r.out, /since your last look/, 'CONTROL: the partial answer carried none');
     const extra = await cli(port, ['agent', 'list', 'x']);
     assert.equal(extra.code, 2, extra.out);
     const opt = await cli(port, ['agent', 'roles', '--x']);

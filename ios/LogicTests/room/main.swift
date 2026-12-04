@@ -2563,5 +2563,53 @@ do {
     check(!heading.isEmpty && builder.contains("return [\"" + heading) && chatSource.contains("diagReport = \"" + heading),
           "kosmos#9634: the report the chat builds starts with the heading the board requires")
 }
+// kosmos#9644 slice 1: a project room's showing is counted on its own path, as a chat's (Board.ChatOpenCount), and every
+// place a chat feeds the count, the room feeds it too.
+do {
+    let req = Board.roomOpenRequest(mac: URL(string: "https://studio.kosmosplus.com")!, body: ["app": "1.4 (80)", "rebuilds": 1, "closedBlank": false])
+    check(req?.httpMethod == "POST" && req?.url?.absoluteString == "https://studio.kosmosplus.com/api/phone/room-open", "kosmos#9644: POST /api/phone/room-open")
+    let room = roomTraceSource
+    check(room.contains("@State private var openCount = Board.ChatOpenCount()"), "kosmos#9644: the room keeps a showing's count")
+    check(room.contains("            openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts"), "kosmos#9644: a showing starts when the room appears")
+    let sendAt = room.range(of: "if infoOpen { countedThroughInfo = true } else { sendOpenCount() }   // kosmos#9644"), hideAt = room.range(of: "visible = false; roomScrolling = false")
+    check(sendAt != nil && hideAt != nil && sendAt!.upperBound < hideAt!.lowerBound, "kosmos#9644: sent as the room leaves, before what excuses a blank is put away")
+    check(room.contains("if phase == .background, visible || countedThroughInfo { sendOpenCount(); endedInBackground = true; countedThroughInfo = false }"), "kosmos#9644: sent when the app goes to the background, the room's info page open or not")
+    check(room.contains("if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }"), "kosmos#9644 review 6: a new showing drops an earlier showing's banner unless it is still Sending")
+    check(room.contains("let excused = !visible || searchMode"), "kosmos#9644 review 7: a room under its own info page is never counted as left blank")
+    check(room.contains("countedThroughInfo = false   // review 5: back from the room's own page, the same showing goes on\n                ChatView.trace(Self.ringMark)"), "kosmos#9644 review 7: back from the info page, the ring is marked again")
+    check(room.contains("endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark)\n                    if roomDiagSendState != .sending { roomDiagReport = nil"), "kosmos#9644 review 4: coming back from the background is a new showing, with its own report and ring mark")
+    check(room.contains("roomRebuilds += 1\n            openCount.rebuilt()"), "kosmos#9644: a room's rebuild is counted")
+    check(room.contains("roomDrawn.insert(item.id); openCount.rows(empty: false)") && room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true) }"),
+          "kosmos#9644: posts drawn and the last one leaving reach the count")
+    check(room.contains("openCount.reset(); if visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }"), "kosmos#9644: another computer's room is never counted on this one's board, and the new showing starts from the posts drawn")
+    check(room.contains("Board.roomOpenRequest(mac: $0, body: body)") && !room.contains("Board.chatOpenRequest("), "kosmos#9644: a room's showing goes to the room path, never a chat's")
+}
+// kosmos#9644 slice 1: the room's banner keeps the chat's rule: the check mark only on the computer's answer.
+do {
+    let room = roomTraceSource
+    let sendAt = room.range(of: "roomDiagSendState = .sending")
+    let askAt = room.range(of: "if !sampled { answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) } }")
+    let resultAt = room.range(of: "let result = Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0)")
+    let setAt = room.range(of: "roomDiagSendState = result")
+    check(sendAt != nil && askAt != nil && resultAt != nil && setAt != nil
+          && sendAt!.upperBound < askAt!.lowerBound && askAt!.upperBound < resultAt!.lowerBound && resultAt!.upperBound < setAt!.lowerBound,
+          "kosmos#9644: the room's Sending comes before the request, and its state from the answer, after it")
+    check(!room.contains("roomDiagSendState = .sent"), "kosmos#9644: nothing marks the room's report sent without the computer's answer")
+    check(room.contains("guard roomDiagSendKey?.id == key.id else { return }"), "kosmos#9644: an answer for an older room report changes nothing")
+    check(room.contains("list: \"room\""), "kosmos#9644: the room's report is sent as list room")
+    // The board keeps only a report starting with its HEADING (engine/chatdiags.js): the room's report, and its sample, start with it.
+    let diags = (try? String(contentsOf: repo.appendingPathComponent("engine/chatdiags.js"), encoding: .utf8)) ?? ""
+    let heading = diags.components(separatedBy: "\n").first { $0.hasPrefix("const HEADING = '") }
+        .map { String($0.dropFirst("const HEADING = '".count).prefix { $0 != "'" }) } ?? ""
+    check(!heading.isEmpty && room.contains("return ([\"" + heading) && room.contains("roomDiagReport = \"" + heading),
+          "kosmos#9644: the room's report starts with the heading the board requires")
+    check(room.contains("if !roomDiagDone {\n                roomDiagDone = true\n                if roomDiagSendState != .sending {\n                    roomDiagReport = roomDiagText()"), "kosmos#9644: a room's rebuild is offered as a report, once per showing, never over one still Sending")
+    // kosmos#9644 review 1: counts and reports go only to the computer the showing was counted on, and a report carries
+    // only the ring since its showing started, with the rebuild line already in it.
+    check(room.contains("guard countEpoch == client.chatEpoch else { openCount.reset(); return }") && room.contains("sentAt = countEpoch\n") && room.contains("sentAt = countEpoch   //"), "kosmos#9644: a room count or report is sent only to the computer it was made on")
+    check(room.contains("ChatView.trace(Self.ringMark)") && room.contains("+ since).joined"), "kosmos#9644: a room report carries only its own showing's events")
+    let rebuiltAt = room.range(of: "ChatView.trace(\"room: no post drawn after the keyboard hold, list rebuilt\")"), madeAt = room.range(of: "roomDiagReport = roomDiagText()")
+    check(rebuiltAt != nil && madeAt != nil && rebuiltAt!.upperBound < madeAt!.lowerBound, "kosmos#9644: the rebuild line is in the ring before the report is made")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

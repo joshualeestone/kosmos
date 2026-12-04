@@ -60,13 +60,23 @@ if case .page(let p) = page(#"{"ok":true,"files":[{"name":"../etc/passwd"},{"nam
 
 section("the words")
 let f = Board.ListedFile(name: "a.pdf", size: 2_411_724, modified: Date(timeIntervalSince1970: 0), changedBy: "Maya")
-check(Board.filesMeta(f, date: { _ in "Jan 1" }) == "2.3 MB \u{00B7} Jan 1 \u{00B7} changed by Maya", "the board's pjDocMeta: size, date, who changed it")
+check(Board.filesMeta(f, date: { _ in "Jan 1" }) == "Jan 1 \u{00B7} 2.3 MB \u{00B7} changed by Maya", "the board's pjDocMeta: date, size, who changed it (kosmos#9847)")
 check(Board.filesMeta(Board.ListedFile(name: "b", size: nil, modified: nil, changedBy: "Maya"), date: { _ in "" }) == "changed by Maya", "no stray separator")
-check(Board.sizeText(0) == "0 B" && Board.sizeText(1023) == "1023 B" && Board.sizeText(1536) == "2 KB" && Board.sizeText(1_048_576) == "1.0 MB", "the board's pjSize")
+do {
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+    let us = Locale(identifier: "en_US")
+    let day = { (y: Int, m: Int, d: Int) in cal.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }
+    check(Board.fileDay(day(2026, 12, 3), now: day(2026, 12, 4), calendar: cal, locale: us) == "Dec 3", "the board's fileDay: this year, the month as a word and no year (kosmos#9847)")
+    check(Board.fileDay(day(2025, 12, 3), now: day(2026, 12, 4), calendar: cal, locale: us) == "Dec 3, 2025", "another year names it")
+}
+let filesView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/FilesView.swift"), encoding: .utf8)) ?? ""
+check(filesView.contains("Board.filesMeta(file) { Board.fileDay($0) }") && !filesView.contains(".formatted(date: .abbreviated, time: .omitted)"), "the phone's Files row writes its date with fileDay (kosmos#9847)")
+check(boardPage.contains("return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear()") && boardPage.contains("? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' });"), "the board's fileDay still")
+check(Board.sizeText(0) == "0 bytes" && Board.sizeText(1) == "1 byte" && Board.sizeText(1023) == "1023 bytes" && Board.sizeText(1536) == "2 KB" && Board.sizeText(1_048_576) == "1.0 MB", "the board's pjSize")
 check(Board.filesTooBigToOpen(Board.ListedFile(name: "big.mov", size: 100 * 1024 * 1024 + 1, modified: nil, changedBy: nil))
       && !Board.filesTooBigToOpen(Board.ListedFile(name: "ok.pdf", size: 100 * 1024 * 1024, modified: nil, changedBy: nil))
       && !Board.filesTooBigToOpen(Board.ListedFile(name: "unknown", size: nil, modified: nil, changedBy: nil)), "a file past 100 MB is not fetched (review 2)")
-check(boardPage.contains("if (n < 1024) return n + ' B';") && boardPage.contains("return (n / (1024 * 1024)).toFixed(1) + ' MB';") && boardPage.contains("' · changed by ' + f.changedBy"), "the board's sizes and line still")
+check(boardPage.contains("if (n < 1024) return n + (n === 1 ? ' byte' : ' bytes');") && boardPage.contains("return (day ? day + ' · ' : '') + pjSize(f.size)") && boardPage.contains("return (n / (1024 * 1024)).toFixed(1) + ' MB';") && boardPage.contains("' · changed by ' + f.changedBy"), "the board's sizes and line still")
 check(Board.filesEmpty(owner: .agent("c"), dir: "x") == "This folder is empty." && Board.filesEmpty(owner: .project("p"), dir: "") == Board.filesProjectEmpty, "the empty lines")
 check(boardPage.contains("(dir ? 'This folder is empty.' : 'This agent has no files yet.')"), "the board's agent empty lines still")
 check(boardPage.contains("'Nothing here yet. Files you or your agents put in this project\\u2019s folder show up here.'"), "the board's project empty line still")

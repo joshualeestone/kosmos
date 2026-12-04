@@ -119,7 +119,15 @@ test('by hand: the window the newest startup had, not what arrived since', async
       logRows([]);
       assert.equal((await get('/api/away?as=text', { 'x-kosmos-agent-token': tok })).text, 'Nothing arrived for you while you were not running.\n');
       reports('leo', [{ state: 'working', at: now - H }]);
-      assert.match((await get('/api/away?as=text', { 'x-kosmos-agent-token': tok })).text, /^Kosmos has no earlier report from you/);
+      // kosmos#9829: a report with nothing marking this session's start is said as that, not as "no earlier report".
+      assert.match((await get('/api/away?as=text', { 'x-kosmos-agent-token': tok })).text, /^Kosmos has reports from you, but none that marks when this session began/);
+      // kosmos#9829, the reported case: every report is from this session, after its `started`.
+      reports('leo', [{ state: 'started', at: now - H }, { state: 'working', at: now - 60000, by: 'agent' }]);
+      const t9829 = (await get('/api/away?as=text', { 'x-kosmos-agent-token': tok })).text;
+      assert.match(t9829, /^Kosmos has no report from you from before this session began \(\d{4}-\d\d-\d\dT[\d:]+Z\), so it cannot tell when you were last running\. kosmos report show shows your latest one\./, t9829);
+      assert.doesNotMatch(t9829, /no earlier report/, 'the reported contradiction is back');
+      fs.rmSync(selfreport.fileFor('leo'), { force: true });
+      assert.match((await get('/api/away?as=text', { 'x-kosmos-agent-token': tok })).text, /^Kosmos has no earlier report from you, so it cannot tell/, 'CONTROL: with no report at all the old sentence is still true');
     } finally { sendertoken.revoke('leo'); }
   });
 });

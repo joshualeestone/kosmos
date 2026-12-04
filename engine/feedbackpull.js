@@ -265,8 +265,9 @@ async function defaultGet(url, tok) {
   return res.text();
 }
 
-/** Reconstruct feedback.js's exact on-disk shape from a stored record, so triage
- *  reads a pulled report byte-compatibly with a locally-authored one. Header
+/** Reconstruct feedback.js's on-disk shape from a stored record, so triage
+ *  reads a pulled report as it reads a locally-authored one (kosmos#9924: with the version and platform lines
+ *  when the record has them, as a report written since #9924 does). Header
  *  VALUES are single-lined: a newline in a stored field (generated_at is only
  *  length-capped server-side, not charset-filtered) must not shift the
  *  `---`...`---` boundary stripFrontmatter/frontmatterDate later find. The body
@@ -277,6 +278,10 @@ function toMarkdown(rec) {
     '---',
     'date: ' + (rec && rec.date ? hdrValue(rec.date) : ''),
     'install: ' + (rec && rec.install ? hdrValue(rec.install) : 'unknown'),
+    /* kosmos#9924: the version and platform the send carried; left out (not blank, not guessed) on a record from
+       before them, so triage reads that report as "version not recorded". */
+    ...(rec && rec.version ? ['version: ' + hdrValue(rec.version)] : []),
+    ...(rec && rec.platform ? ['platform: ' + hdrValue(rec.platform)] : []),
     'generated_at: ' + (rec && rec.generated_at ? hdrValue(rec.generated_at) : ''),
     '---',
     '',

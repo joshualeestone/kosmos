@@ -61,7 +61,7 @@ test('#5481: logToSystem writes the unified log with a fixed format, and the har
 
 test('#5481: only the microphone permission lines, the tls-pin lines (kosmos#6589) and the failed-download line (kosmos#5167) go to the unified log, and none carries a URL, title, name or path', () => {
   const calls = systemCalls();
-  assert.equal(calls.length, 8, 'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
+  assert.equal(calls.length, 9, 'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: back from Settings (')), 'the return-from-Settings line is not one of them');
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: speech permission ')), 'the speech permission answer line is not one of them');
   // kosmos#6589 follow-up: an S-7c refusal and an unanswered pin ask, in fixed words (no host), so a person's Mac keeps them.
@@ -82,6 +82,17 @@ test('#5481: only the microphone permission lines, the tls-pin lines (kosmos#658
     const rest = c.replace('\\(code.map(String.init) ?? "none")', '');
     assert.doesNotMatch(rest, /\\\(|\+/, 'a tls-pin unified-log line interpolates or concatenates something besides the HTTP status: ' + c);
   }
+  // kosmos#9901: the restart-onto-a-new-version loop, one line per change of its answer, built by relaunchLogLine.
+  assert.ok(calls.some((c) => c === "logToSystem(line)"), "the #9901 restart line is not one of them");
+  // Its `line` is a local that only relaunchLogLine fills, inside noteRelaunch, which takes the parts and never a string;
+  // relaunchLogLine writes nothing unless both versions are a.b.c (its rows in the stale self-test).
+  const SRC = require('node:fs').readFileSync(require('node:path').join(__dirname, 'native-app', 'main.swift'), 'utf8');
+  const note = SRC.match(/private func noteRelaunch\(([^)]*)\) \{\n([\s\S]*?)\n    \}/);
+  assert.ok(note, 'noteRelaunch is gone');
+  assert.doesNotMatch(note[1], /: String\?|_ line/, 'noteRelaunch takes a line from its caller, so the caller decides what reaches the unified log');
+  assert.match(note[2], /let line = Self\.relaunchLogLine\(/, 'noteRelaunch logs something other than what relaunchLogLine built');
+  assert.equal((SRC.match(/logToSystem\(line\)/g) || []).length, 1, 'logToSystem(line) is called from somewhere other than noteRelaunch');
+  assert.ok(note[2].includes('logToSystem(line)'));
   for (const c of calls) {
     assert.doesNotMatch(c, /url|URL|absoluteString|title|Title|path|Path|name\b|token|Token|body\[/, 'a unified-log line carries something a page, a person or the board token could be in: ' + c);
   }

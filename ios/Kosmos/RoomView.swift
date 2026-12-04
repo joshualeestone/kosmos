@@ -56,6 +56,22 @@ struct RoomView: View {
     @State private var rowTops = RowTops()   // kosmos#7654 part 2: the DM's keyboard hold reads the reader's row by this
     @State private var roomListEpoch = 0   // kosmos#7957: a new epoch is a new list (roomBlankLook)
     @State private var roomRebuilds = 0   // kosmos#7957: since posts were last drawn
+    // kosmos#9644 slice 1: this showing of the room, for the board's count of blanks per build (its room block), as a chat's.
+    @State private var openCount = Board.ChatOpenCount()
+    // kosmos#9644 review 1: the computer this showing is counted on, as ChatView's epoch. A count or report is sent only
+    // while it is still the client's: a change not yet seen here means it belongs to another computer.
+    @State private var countEpoch = 0
+    // Review 4: a showing ended by the app going to the background, so the return to active starts a new one (its own
+    // report and ring mark), and a bare inactive-to-active (Control Centre) does not.
+    @State private var endedInBackground = false
+    // Review 5: the room's own info page does not end a showing, as the chat's does not (ChatView, if !infoOpen).
+    @State private var countedThroughInfo = false
+    // kosmos#9644 slice 1: a room's blank, offered to the person as the chat's (#9634): the report, once per showing; and
+    // its send, belonging to the report it was sent for (a retry is the same id).
+    @State private var roomDiagReport: String?
+    @State private var roomDiagDone = false
+    @State private var roomDiagSendKey: (report: String, id: String)?
+    @State private var roomDiagSendState: Board.ChatDiagSend = .ready
     @State private var roomDrawn: Set<String> = []   // kosmos#7957: the posts on screen, of this list only
     // On screen (not covered by a member's chat or another tab): the re-read loop runs only then, so a hidden room is
     // never marked seen.
@@ -156,6 +172,7 @@ struct RoomView: View {
                     .padding(.horizontal, 16).padding(.vertical, 8)
             }
             if let arch = archiveShown { archiveHead(arch) }
+            if let report = roomDiagReport { roomDiagLine(report) }   // kosmos#9644
             thread
                 .messagesVisibleArea()   // kosmos#7419 review 4: the lit message's hole stays in the posts' own area
                 .background(GeometryReader { g in Color.clear.onAppear { threadHeight = g.size.height }
@@ -267,6 +284,25 @@ struct RoomView: View {
         .onAppear {
             visible = true
             store.enterOwnCompare(project.id)   // kosmos#7137: this visit's own-compare read draws the line, never the last one's
+            if countedThroughInfo {
+                countedThroughInfo = false   // review 5: back from the room's own page, the same showing goes on
+                ChatView.trace(Self.ringMark)   // review 7: a member's chat opened from that page clears the shared ring
+            } else {
+                countEpoch = client.chatEpoch; endedInBackground = false
+                openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts
+                // kosmos#9644: one report per showing, so a room that blanks again after a member's chat may report again; a
+                // report still Sending is never replaced (roomBlankLook).
+                roomDiagDone = false
+                // Review 6: an earlier showing's banner is not this one's (the chat's goes with the chat); one still Sending
+                // stays, so its answer lands where the person can see it.
+                if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }
+                // kosmos#9644 review 1: where this showing starts in the shared ring, so its report carries only the room's events.
+                ChatView.trace(Self.ringMark)
+            }
+            #if DEBUG
+            // kosmos#9644: KOSMOS_SAMPLE_ROOM_DIAG=1 shows the banner with a sample report (RoomDiagSendUITests).
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_DIAG"] == "1" { roomDiagReport = "Kosmos iPhone chat diagnostic (kosmos#9644, a project room)\nwhat: sample" }
+            #endif
             // kosmos#7072: coming back to a room that is held says so, as the board does when it shows a held room.
             if store.held[project.id] != nil { Self.say(Board.heldAnnouncement) }
             // The box as the person left it (RoomStore.drafts), then anything handed back while they were away, and a
@@ -284,6 +320,10 @@ struct RoomView: View {
             #endif
         }
         .onDisappear {
+            // kosmos#9644: sent before the reading posture below is put away (it says what excuses a blank). A member's chat
+            // pushed over the room ends this showing (review 3: its return is a showing of its own); the room's own info page
+            // does not, as the chat's does not (review 5).
+            if infoOpen { countedThroughInfo = true } else { sendOpenCount() }   // kosmos#9644
             visible = false; roomScrolling = false; loop?.cancel(); loop = nil   // kosmos#7654: no idle phase may come once off screen
             // kosmos#7864 slice 2: no release of link preview pictures here. The room stays alive behind another tab, so a
             // release would also drop pictures a chat on that tab is showing; the cap (12) and the memory-warning drop bound them.
@@ -330,6 +370,13 @@ struct RoomView: View {
         // Signed out, another account or another Mac: the files this room showed belong to the one before (the chat's
         // reset, review 1).
         .onChange(of: client.chatEpoch) { _ in
+            // kosmos#9644: what one computer's room showed is never counted on another's board.
+            countEpoch = client.chatEpoch; countedThroughInfo = false
+            if visible { ChatView.trace(Self.ringMark) }   // review 5: a report made after this carries only this computer's events
+            // Review 2: seeded from the posts drawn now, as on appearing: rows the store has not swapped yet fire no new
+            // onAppear, so a fixed "not drawn" would stay and count the new computer's showing as left blank.
+            openCount.reset(); if visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }
+            roomDiagReport = nil; roomDiagDone = false; roomDiagSendKey = nil; roomDiagSendState = .ready   // kosmos#9644
             dictation.reset(); emojiOpen = false; trayOpen = false   // kosmos#7268: another account's room starts clean
             clears += 1   // a clear's delayed steps belong to the account before
             if filteredInMode { settledAtBottom = false }   // the next room settles as on opening, as onDisappear does
@@ -347,6 +394,16 @@ struct RoomView: View {
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background { loop?.cancel(); loop = nil } else if phase == .active && visible && loop == nil { start() }
+            // kosmos#9644: a showing ends when the app goes to the background, and a new one starts on coming back.
+            // Not visible: onDisappear already finished this room's count, so there is nothing to reset (the chat resets here).
+            // Review 6: with the room's info page open the showing is still the room's, so going to the background ends it too.
+            if phase == .background, visible || countedThroughInfo { sendOpenCount(); endedInBackground = true; countedThroughInfo = false } else if phase == .active, visible {
+                openCount.shown(rowsDrawn: !roomDrawn.isEmpty)
+                if endedInBackground {
+                    endedInBackground = false; roomDiagDone = false; ChatView.trace(Self.ringMark)
+                    if roomDiagSendState != .sending { roomDiagReport = nil; roomDiagSendKey = nil; roomDiagSendState = .ready }   // review 7, as onAppear
+                }
+            }
         }
         // Handed-back words go in when they arrive, if the box is empty then (the board's restoreUnsent); otherwise they
         // wait for the room's next opening, never for the box to empty (that is the moment Post is pressed).
@@ -357,6 +414,141 @@ struct RoomView: View {
         .onChange(of: store.kept[project.id]) { _ in applyKept() }
         .onChange(of: draft) { _ in keepDraft() }
         .onChange(of: replying?.id) { _ in keepDraft() }
+    }
+
+    // kosmos#9644 slice 1: one showing of the room, to the board's room block (as ChatView.sendOpenCount, on its road: one
+    // try, with a little background time, only to the computer it was counted on). A search, the archive and sends filling
+    // the screen draw no posts either, so a showing that closes on one of them is not counted as left blank.
+    private func sendOpenCount() {
+        let info = Bundle.main.infoDictionary
+        let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+        // Review 7: !visible is a room under its own info page (sent from the background), which no one can see go blank.
+        let excused = !visible || searchMode || archiveShown != nil || (endShown && !(store.pending[project.id] ?? []).isEmpty)
+        guard countEpoch == client.chatEpoch else { openCount.reset(); return }   // review 1: another computer's now
+        guard let body = openCount.finish(hasRows: !rows.isEmpty, excused: excused, app: app) else { return }
+        let client = self.client, sentAt = countEpoch
+        Task { @MainActor in
+            guard sentAt == client.chatEpoch else { return }
+            var task = UIBackgroundTaskIdentifier.invalid
+            task = UIApplication.shared.beginBackgroundTask(withName: "room-open") {
+                if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+            }
+            _ = await client.throughMac { Board.roomOpenRequest(mac: $0, body: body) }
+            if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+        }
+    }
+
+    // kosmos#9644 slice 1: the room's report, in the chat's shape (its heading is the one the board requires): what happened,
+    // versions, the list, the room's numbers, then the shared ring of recent events (numbers and event names only).
+    static let ringMark = "room: showing starts"
+    private func roomDiagText() -> String {
+        let info = Bundle.main.infoDictionary
+        // Review 1: the ring is shared with chats, so only the lines since this showing's mark. If the mark has scrolled out
+        // of the 80 lines, all of them, mostly the room's (chats alive in other tabs add only app active and background).
+        let ring = ChatView.diagRing
+        let since = ring.lastIndex(where: { $0.hasSuffix(Self.ringMark) }).map { Array(ring[$0...]) } ?? ring
+        let posts = items.filter { if case .row = $0.kind { return true } else { return false } }.count   // review 1: not day lines
+        return (["Kosmos iPhone chat diagnostic (kosmos#9644, a project room)",
+                 "what: no post drawn, list rebuilt",
+                 "app \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
+                 "list room",
+                 "posts \(posts), drawn \(roomDrawn.count), rebuilds \(roomRebuilds), searching \(searchMode), archive \(archiveShown != nil)",
+                 "recent events:"] + since).joined(separator: "\n")
+    }
+
+    // kosmos#9644 slice 1: the room's banner, as the chat's (ChatView.diagLine, #9634): one tap sends the report to the
+    // person's own computer; Sending, then a check mark and Sent only on the computer's answer (Board.chatDiagResult).
+    private func roomDiagLine(_ report: String) -> some View {
+        let close = Button { roomDiagReport = nil } label: {
+            Image(systemName: "xmark").font(.footnote).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundColor(Palette.secondary).accessibilityLabel("Dismiss").accessibilityIdentifier("room-diag-dismiss")
+        let state = roomDiagSendKey?.report == report ? roomDiagSendState : .ready
+        let failed = state == .failed || state == .refused
+        let words = Text(failed ? Board.roomDiagWords + " " + Board.chatDiagFailedWord : Board.roomDiagWords).font(.footnote).foregroundColor(Palette.primary)
+        let action = roomDiagAction(report, state: state)
+        return Group {
+            if needsTypeSize.isAccessibilitySize || failed {
+                VStack(alignment: .leading, spacing: 6) { HStack { words; Spacer(minLength: 0); close }; action }
+            } else {
+                HStack(spacing: 10) { words.frame(maxWidth: .infinity, alignment: .leading); action; close }
+            }
+        }
+        .padding(.leading, 12).padding(.vertical, 2)
+        .background(Palette.banner)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 16).padding(.top, 8)
+    }
+
+    @ViewBuilder private func roomDiagAction(_ report: String, state: Board.ChatDiagSend) -> some View {
+        switch state {
+        case .ready:
+            Button { sendRoomDiag(report) } label: { Text(Board.chatDiagSendWord).font(.footnote.weight(.semibold)) }
+                .accessibilityIdentifier("room-diag-send")
+        case .sending:
+            HStack(spacing: 6) { SweepDots(scales: false); Text(Board.chatDiagSendingWord).font(.footnote).foregroundColor(Palette.secondary) }
+                .accessibilityElement(children: .combine).accessibilityIdentifier("room-diag-sending")
+        case .sent:
+            Label(Board.chatDiagSentWord, systemImage: "checkmark").font(.footnote.weight(.semibold)).foregroundColor(Palette.primary)
+                .accessibilityIdentifier("room-diag-sent")
+        case .failed:
+            HStack(spacing: 10) {
+                Button { sendRoomDiag(report) } label: { Text(Board.chatDiagRetryWord).font(.footnote.weight(.semibold)) }
+                    .accessibilityIdentifier("room-diag-retry")
+                ShareLink(item: report, subject: Text("Kosmos room diagnostic")) { Text(Board.chatDiagShareWord).font(.footnote.weight(.semibold)) }
+                    .accessibilityIdentifier("room-diag-share")
+            }
+        case .refused:
+            ShareLink(item: report, subject: Text("Kosmos room diagnostic")) { Text(Board.chatDiagShareWord).font(.footnote.weight(.semibold)) }
+                .accessibilityIdentifier("room-diag-share")
+        }
+    }
+
+    // kosmos#9644 slice 1: as ChatView.sendDiag: one try per tap, only to the computer this room was read from, a little
+    // background time; the state moves to sent only on the computer's answer, and an answer for an older report changes nothing.
+    private func sendRoomDiag(_ report: String) {
+        if roomDiagSendKey?.report != report { roomDiagSendKey = (report, UUID().uuidString); roomDiagSendState = .ready }
+        guard let key = roomDiagSendKey, roomDiagSendState != .sending, roomDiagSendState != .sent, roomDiagSendState != .refused else { return }
+        roomDiagSendState = .sending
+        let info = Bundle.main.infoDictionary
+        let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+        let body = Board.chatDiagBody(id: key.id, report: report, rebuilt: true, list: "room", app: app,
+                                      ios: UIDevice.current.systemVersion, model: Board.deviceModel())
+        let client = self.client, sentAt = countEpoch   // review 1: the computer the report was made on
+        ChatView.trace("room diag: sending the report")
+        Task { @MainActor in
+            guard sentAt == client.chatEpoch else {
+                ChatView.trace("room diag: report not sent, the room changed")
+                if roomDiagSendKey?.id == key.id { roomDiagSendState = .failed }
+                return
+            }
+            var task = UIBackgroundTaskIdentifier.invalid
+            task = UIApplication.shared.beginBackgroundTask(withName: "room-diag") {
+                if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+            }
+            var answer: (Data, HTTPURLResponse)?
+            var sampled = false
+            #if DEBUG
+            // As the chat's: the sample board has no computer, so KOSMOS_SAMPLE_DIAG_ANSWER=kept or refused answers as a board would.
+            if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DIAG_ANSWER"], sample == "kept" || sample == "refused" {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                let kept = sample == "kept"
+                let url = URL(string: "https://sample.invalid/api/phone/chat-diag")!
+                answer = HTTPURLResponse(url: url, statusCode: kept ? 200 : 500, httpVersion: nil, headerFields: nil)
+                    .map { (Data((kept ? #"{"ok":true}"# : #"{"error":"we could not keep that report"}"#).utf8), $0) }
+                sampled = true
+            }
+            #endif
+            if !sampled { answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) } }
+            if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+            guard roomDiagSendKey?.id == key.id else { return }
+            let result = Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0)
+            roomDiagSendState = result
+            ChatView.trace(result == .sent ? "room diag: report sent" : "room diag: report not sent")
+            if visible, roomDiagReport == report {
+                UIAccessibility.post(notification: .announcement, argument: result == .sent ? Board.chatDiagSentWord : Board.chatDiagFailedWord)
+            }
+        }
     }
 
     // Re-read every 5 seconds while on screen, as the board's room does; seen on open and while new rows arrive.
@@ -742,7 +934,18 @@ struct RoomView: View {
             if !roomDrawn.isEmpty { roomRebuilds = 0; return }
             guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }
             roomRebuilds += 1
-            ChatView.trace("room: no post drawn after the keyboard hold, list rebuilt")
+            openCount.rebuilt()   // kosmos#9644
+            ChatView.trace("room: no post drawn after the keyboard hold, list rebuilt")   // review 1: before the report, so it carries it
+            // kosmos#9644: the first rebuild of a showing is offered as a report (numbers and event names, never a post's words).
+            // Review 1: never over a report still Sending, whose answer would then match nothing.
+            // Review 2: the showing counts as reported even then, so a later rebuild in it never replaces the sent report.
+            if !roomDiagDone {
+                roomDiagDone = true
+                if roomDiagSendState != .sending {
+                    roomDiagReport = roomDiagText()
+                    UIAccessibility.post(notification: .announcement, argument: Board.roomDiagWords + " A Send button above the posts sends the details to your computer, if you choose.")
+                }
+            }
             endJumps &+= 1; appMoves &+= 1
             rowTops.reset(); roomDrawn = []; settledAtBottom = false; endShown = false; holdAtEnd = true; atBottom = true
             roomPosition = nil
@@ -803,8 +1006,8 @@ struct RoomView: View {
                         } else { noMatch }
                     }
                     ForEach(items) { item in itemView(item).id(item.id).accessibilityFocused($focusedPost, equals: item.id).modifier(RowTop(id: item.id, rows: rowTops))
-                        .onAppear { if listAt == roomListEpoch { roomDrawn.insert(item.id) } }
-                        .onDisappear { if listAt == roomListEpoch { roomDrawn.remove(item.id) } } }
+                        .onAppear { if listAt == roomListEpoch { roomDrawn.insert(item.id); openCount.rows(empty: false) } }
+                        .onDisappear { if listAt == roomListEpoch { roomDrawn.remove(item.id); if roomDrawn.isEmpty { openCount.rows(empty: true) } } } }
                     if archiveShown == nil { ForEach(store.pending[project.id] ?? []) { p in pendingView(p) } }   // review 1: the live room's only
                     if archiveShown == nil && store.roomFailed.contains(project.id) {
                         Text("We cannot read this room right now. What is shown may be behind.")
@@ -891,6 +1094,7 @@ struct RoomView: View {
             }))
             .modifier(PersonScroll(scrolling: $roomScrolling) {})
             .onChange(of: roomScrolling) { s in if s { endJumps &+= 1 } }   // kosmos#7654: the person's scroll ends the opening retries
+            .onChange(of: rows.isEmpty) { empty in if !empty { openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty) } }   // kosmos#9644: a slow load is not a blank
             .onChange(of: rows.last?.id) { _ in
                 if rowsPart != (archiveShown != nil) { rowsPart = archiveShown != nil; return }   // the archive's handler places the reader
                 if !settledAtBottom {

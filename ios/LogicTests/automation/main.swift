@@ -225,7 +225,7 @@ check(page.contains("<option value=\"75\">75%</option>") && page.contains("<opti
 let stepUp = server.range(of: "const REMOTE_STEP_UP_EXACT = new Set([").flatMap { start in
     server.range(of: "]);", range: start.upperBound..<server.endIndex).map { String(server[start.upperBound..<$0.lowerBound]) }
 } ?? ""
-check(stepUp.contains("'POST /api/update'"), "the step-up list was found (control: it holds POST /api/update)")
+check(stepUp.contains("'POST /api/update/rollback'"), "the step-up list was found (control: it holds POST /api/update/rollback)")
 for b in Automation.Box.allCases {
     check(server.contains("pathname === '\(b.path)' && req.method === '\(b.writeMethod)'"), "\(b.rawValue): the computer has \(b.writeMethod) \(b.path)")
     check(!stepUp.contains(" \(b.path)'"), "\(b.rawValue): not a step-up route, so a phone session can change it")

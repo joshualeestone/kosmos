@@ -32,7 +32,8 @@ const cm = require('./engine/cloudmachine');
 let base;
 const calls = [];
 const real = { remove: remote.deviceRemove, deny: remote.deviceDeny, cloud: cm.isCloudMachine, v2: remote.boardV2, list: remote.devicesList, busy: remote.busy };
-remote.deviceRemove = async (id) => { calls.push(['remove', id]); return { ok: true }; };
+const removeOpts = [];   // kosmos#9767: what each remove was asked with (calls keeps its two-part rows)
+remote.deviceRemove = async (id, opts) => { calls.push(['remove', id]); removeOpts.push(opts); return { ok: true }; };
 remote.deviceDeny = async (id) => { calls.push(['deny', id]); return { ok: true }; };
 remote.boardV2 = () => false;   // the board-v2 rule for Not me is not under test here
 // The tunnel's list, as the board reads it (engine/remote.js devicesList): each row's device id and every key holding it.
@@ -245,5 +246,59 @@ test('kosmos#9731: Remove everywhere is for a person at a screen, never this com
   } finally {
     remote.ownDeviceIds = realOwn;
     remote.removesEverywhere = realEvery;
+  }
+});
+
+test('kosmos#9767: a remote Remove everywhere names the asking browser key to keep, only as one k1. id and only when the tunnel takes it', async () => {
+  const realEvery = remote.removesEverywhere; const realCaps = remote.connectorCapabilities; const realCloud = cm.isCloudMachine;
+  remote.removesEverywhere = () => true;
+  cm.isCloudMachine = () => false;
+  LIST = { ok: true, data: { devices: [] } };
+  const K = 'k1.' + 'A'.repeat(30) + '_-';
+  const ask = async (headers, everywhere = true) => {
+    removeOpts.length = 0;
+    const res = await fetch(base + '/api/remote/devices/remove', { method: 'POST', headers, body: JSON.stringify({ device_id: 'k1.lost-phone', everywhere }) });
+    assert.equal(res.status, 200, JSON.stringify(await res.json()));
+    assert.equal(removeOpts.length, 1);
+    return removeOpts[0];
+  };
+  const session = (key) => ({ ...VIA_PLUS, 'x-kosmos-session-device': 'd-mine', ...(key === undefined ? {} : { 'x-kosmos-session-key': key }) });
+  try {
+    remote.connectorCapabilities = () => new Set(['session-headers', 'remove-keep-key']);
+    assert.deepEqual(await ask(session(K)), { everywhere: true, keepKey: K });
+    assert.deepEqual(await ask(session(' ' + K + ' ')), { everywhere: true, keepKey: K }, 'spaces around the one id');
+    // Anything that is not exactly one k1. id names nothing; the removal still goes on, as it did before the flag.
+    for (const bad of [undefined, 'k1.mine', K + 'A', K.slice(0, -1), K + ',' + K, K + ', k1.other', 'K1.' + K.slice(3), K.replace('_', '/'), K.replace('_', '=')]) {
+      assert.deepEqual(await ask(session(bad)), { everywhere: true, keepKey: null }, 'kept a key for the header ' + JSON.stringify(bad));
+    }
+    // A window on this computer has no key at the gate; a visitor's header there is not one.
+    assert.deepEqual(await ask({ ...PAGE, 'x-kosmos-session-key': K }), { everywhere: true, keepKey: null }, 'a local request');
+    // A plain Remove never names one.
+    assert.deepEqual(await ask(session(K), false), { everywhere: false, keepKey: null }, 'a plain Remove');
+    // A tunnel without the capability is never handed the flag.
+    remote.connectorCapabilities = () => new Set(['session-headers', 'session-id']);
+    const realWrite = process.stderr.write; const realPending = remote.connectorCapabilitiesPending; const logged = [];
+    process.stderr.write = function (chunk, ...rest) { logged.push(String(chunk)); return realWrite.call(process.stderr, chunk, ...rest); };
+    const lines = () => logged.filter((l) => /without the asking browser's key to keep/.test(l));
+    try {
+      // Said in this computer's log each time a well-formed key is left out, without the key; "yet" only while the
+      // tunnel has not said what it does.
+      remote.connectorCapabilitiesPending = () => false;
+      assert.deepEqual(await ask(session(K)), { everywhere: true, keepKey: null }, 'a tunnel without remove-keep-key');
+      assert.equal(lines().length, 1, JSON.stringify(logged));
+      assert.match(lines()[0], /does not list remove-keep-key\n$/);
+      assert.ok(!lines()[0].includes(K), 'the log line carries the key');
+      remote.connectorCapabilitiesPending = () => true;
+      await ask(session(K));
+      assert.match(lines()[1], /does not list remove-keep-key yet\n$/);
+      // CONTROL: no line when there is no well-formed key to leave out, or when it is passed on.
+      await ask(session('k1.mine'));
+      remote.connectorCapabilities = () => new Set(['remove-keep-key']);
+      assert.deepEqual(await ask(session(K)), { everywhere: true, keepKey: K });
+      assert.equal(lines().length, 2, JSON.stringify(lines()));
+    } finally { process.stderr.write = realWrite; remote.connectorCapabilitiesPending = realPending; }
+    // (A board behind the person's own reverse proxy takes no key: server.remoteallow-proxy-9667.test.js.)
+  } finally {
+    remote.removesEverywhere = realEvery; remote.connectorCapabilities = realCaps; cm.isCloudMachine = realCloud;
   }
 });

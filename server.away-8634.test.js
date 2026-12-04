@@ -112,7 +112,7 @@ test('by hand (inside a session) the wait is not this: no reminder, and the text
     try {
       const text = await fetch(base + '/api/away?as=text', { headers: { 'x-kosmos-agent-token': tok } }).then((r) => r.text());
       assert.doesNotMatch(text, /waiting \(blocked/, 'a wait still on the board was described as replaced');
-      assert.match(text, /Kosmos has no earlier report from you|Nothing arrived for you while you were not running/, text);
+      assert.match(text, /Kosmos has no report from you from before this session began|Nothing arrived for you while you were not running/, text);   // kosmos#9829: the reports are all from this session
       const json = await fetch(base + '/api/away', { headers: { 'x-kosmos-agent-token': tok } }).then((r) => r.json());
       assert.equal(json.wait, null);
       // CONTROL: the same record on the startup path does carry it.

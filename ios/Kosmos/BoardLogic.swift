@@ -20,9 +20,63 @@ enum Board {
     }
 
     /// kosmos#8055: whether a tab keeps its page (never the connection screen) because a chat or task is open on top of it.
-    /// Swapping the page under the open link closes what is open, so it is kept through a brief state (Phase.passing);
-    /// a refusal, a sign-out or a wait for Allow still swap it and close what is open. Agents, Today and Tasks all ask this.
-    static func keepsPageUnderOpen(open: Bool, passing: Bool) -> Bool { open && passing }
+    /// In one column the open chat is a link over the page, and swapping the page closes it, so the page is kept in EVERY
+    /// phase (Josh 12-03 4:31 pm, dropped again one second after a return; before, only through the brief phases). A
+    /// phase that needs the person (Kosmos+ not answering, a wait for Allow, a refusal) waits under the chat, and its
+    /// connection screen shows when the person goes back. An account or computer change closes a chat in code; so do a Deny, a refusal out of tries, and a reopened chat's check.
+    /// In two panes (an unfolded Duo) the list has a pane of its own, so swapping it closes nothing and there is no
+    /// going back to it: there the page is kept through the brief phases only, as before, and the connection screen
+    /// (with its Allow code or Try again) shows beside the chat. Agents, Today and Tasks all ask this.
+    /// Review 5: not when the computer's owner has turned this phone away (`revoked`: Deny). That is a real computer
+    /// change, the one thing Josh's ruling says closes a chat, and it closed it before too.
+    static func keepsPageUnderOpen(open: Bool, passing: Bool, twoPanes: Bool, revoked: Bool) -> Bool {
+        open && (passing || (!twoPanes && !revoked))
+    }
+    /// Review 5: a chat held open in a state that ends the board's run and that waiting can cure (Kosmos+ not answering,
+    /// no computer found, the computer not taking sign-ins, a refusal that can pass) starts the board again by itself, since Try again is on the
+    /// screen the chat covers: after 15 s, then 30, 60, and every 120 s.
+    static func heldRetryWait(done: Int) -> Double { min(120, 15 * pow(2, Double(max(0, min(done, 10))))) }
+    /// Review 7: the tries stop. 20 (about 37 minutes) where the cause is plainly outside this phone, so a phone left on a
+    /// dead chat is not asking all night; 5 (about 6 minutes) for a refusal, which may be a computer that no longer
+    /// wants this phone, and each ask knocks on it.
+    static func heldRetryLimit(refusal: Bool) -> Int { refusal ? 5 : 20 }
+    /// Review 8: an open chat's next step in a state it tries again in: another try while tries remain; for a refusal out
+    /// of tries, giving up once (which closes the chat); otherwise nothing.
+    enum HeldStep: Equatable { case tryAgain, giveUp, rest }
+    static func heldStep(done: Int, refusal: Bool, gaveUp: Bool) -> HeldStep {
+        if done < heldRetryLimit(refusal: refusal) { return .tryAgain }
+        return refusal && !gaveUp ? .giveUp : .rest
+    }
+    /// Review 8: the line above a held chat while one of its own tries is in flight (the phase is starting or connecting
+    /// then, and the chat's fallback would say the computer isn't answering, which is not what is known).
+    static let heldTryingWords = "Not updating. Trying again."
+
+    /// kosmos#8055 review 1: what to do when the board says signed out. The sign-in screen replaces the whole app (tabs
+    /// and any open chat), so it comes up at once only when that is certain: Kosmos+ refused the session, or the person
+    /// signed out. When the run only found NO session to read, the Keychain may be unreadable for a moment (a return,
+    /// a phone not yet unlocked), so the session is read again first: back, the board starts again and nothing on
+    /// screen moved; still gone after the re-reads, the sign-in screen comes up. Away from the front it waits for the
+    /// return, so the app is never swapped behind the person's back.
+    /// Review 2: away from the front NOTHING is decided, a readable session included (no board restart in the
+    /// background). And a session this check can read while the board's own run keeps finding none is not restarted
+    /// without end: after `signedOutRestarts` starts in one episode the sign-in screen comes up.
+    enum SignedOutStep: Equatable { case raise, readAgain(after: Double), startAgain, wait }
+    static let signedOutRereads: [Double] = [1, 2]
+    static let signedOutRestarts = 2
+    static func signedOutStep(noSession: Bool, sessionRead: Bool, deliberate: Bool, inFront: Bool, rereadsDone: Int, restartsDone: Int) -> SignedOutStep {
+        if !noSession || deliberate { return .raise }
+        if !inFront { return .wait }
+        if sessionRead { return restartsDone < signedOutRestarts ? .startAgain : .raise }
+        return rereadsDone < signedOutRereads.count ? .readAgain(after: signedOutRereads[rereadsDone]) : .raise
+    }
+
+    /// What the Agents tab draws: nil is the connection screen, otherwise the list, true when marked not updating.
+    /// With a chat open and its page kept (keepsPageUnderOpen) it is a list, marked not updating unless live and fresh.
+    static func agentsPage(chatOpen: Bool, hasAgents: Bool, keepsList: Bool, passing: Bool, twoPanes: Bool, revoked: Bool, live: Bool, stale: Bool) -> Bool? {
+        if hasAgents && keepsList { return stale }
+        if keepsPageUnderOpen(open: chatOpen, passing: passing, twoPanes: twoPanes, revoked: revoked) { return live ? stale : true }
+        return nil
+    }
 
     /// kosmos#8055 (Josh 11-05: back from another app, the chat drops to the agents list): the line that says why an open
     /// chat closed without the person pressing back, so the next time it happens the screen names the cause.
@@ -36,6 +90,16 @@ enum Board {
     /// The open chat's name, kept in this phone's defaults; on a relaunch it only feeds a device-log line (a relaunch shows
     /// no line). Cleared on an account change.
     static let openChatKey = "kosmos.openChatName"
+    /// kosmos#9833 (Josh 12-03 4:34 pm): "Show diagnostic messages" in Settings. Off unless the person turned it on; kept in
+    /// this phone's defaults, so an app update keeps it and an account change does not touch it. It decides only what is
+    /// SHOWN: the device log and "Send what happened" record the same either way.
+    static let showDiagnosticsKey = "kosmos.showDiagnostics"
+    /// The value when the person never set it. Both views that read the switch start from this one constant.
+    static let showDiagnosticsDefault = false
+    static let diagnosticsSwitchWord = "Show diagnostic messages"
+    static let diagnosticsFooter = "Shows a short note on the Agents tab when the app closes a chat by itself. It is for finding problems, and you can leave it off."
+    /// The word over a diagnostic note, so the sentence under it is not read as an error the person caused.
+    static let diagnosticWord = "Diagnostic"
     /// How an open chat came to close, as the Agents tab sees it.
     enum ChatClose: Equatable {
         /// The chats were forgotten (an account or computer change); `byPerson` when the person chose it.
@@ -50,6 +114,14 @@ enum Board {
         /// The app started with a chat recorded as open: iOS ended it while away, or the person did. Writes no line
         /// (chatClosedCause): a launch may reopen the chat instead (launchChat); otherwise the list shows.
         case relaunched
+        /// kosmos#8055 (Angel's read, 12-04): a chat a launch reopened, closed by the app once the first list came in
+        /// (checkReopened), with which of reopenedGoneWhy's reasons. It used to write no line, so a chat that showed for a
+        /// second and then gave way to the list left no note at all.
+        case reopenGone(why: String)
+        /// Train 1 review 1: the app released the page under the chat itself, after a refusal ran out of tries (kosmos#8055's
+        /// give-up). Minutes after a return and with no touch, it would otherwise read as a press on back and write nothing.
+        /// `tries`: the client's own count of tries against a refusal.
+        case gaveUp(tries: Int)
     }
     /// A close within this many seconds of the app coming back is taken as the screen's, not a press on back.
     static let chatClosedSoonAfterReturn: Double = 3
@@ -60,7 +132,9 @@ enum Board {
             return byPerson ? nil : (why.isEmpty ? "the app did not record why" : why)
         case .popped(let seconds):
             guard let seconds, seconds >= 0, seconds < chatClosedSoonAfterReturn else { return nil }
-            return "the screen closed it \(seconds < 1 ? "under 1 s" : "\(Int(seconds)) s") after the app came back, probably not a press on back"
+            // Train 1 review 1: no verdict here. Whether it looks like a press on back is chatClosedSeen's to say, from the
+            // touch, so one line never says both "probably not a press on back" and "may be a press on back".
+            return "\(seconds < 1 ? "under 1 s" : "\(Int(seconds)) s") after the app came back"
         case .poppedAway:
             return "the screen closed it while the app was not in front"
         case .lostWithTab(let forgottenSince, let why, let byPerson):
@@ -70,7 +144,38 @@ enum Board {
             // Josh 11-07 (TestFlight, "kind of a weird error"): iOS ending the app while away is not a loss the person needs
             // told about. A launch may reopen the chat instead (launchChat); otherwise the list shows, with no line.
             return nil
+        case .reopenGone(let why):
+            return "the app reopened it after starting again, then closed it: " + why
+        case .gaveUp(let tries):
+            return "the app closed it after trying \(tries) times; the last answer was a refusal"
         }
+    }
+
+    /// kosmos#8055 (Angel's read, 12-04): which of checkReopened's conditions closed a reopened chat. Before, one device-log
+    /// line stood for all four, and none reached the screen.
+    static func reopenedGoneWhy(keptHost: String?, hostNow: String?, session: String, sessions: [String]) -> String {
+        if hostNow == nil { return "the first list came in with no computer address" }
+        if keptHost == nil { return "the computer's address was not known when it reopened" }
+        if hostNow != keptHost { return "the first list came from a different computer address" }
+        if sessions.isEmpty { return "the first list came in empty" }
+        return sessions.contains(session) ? "the app did not record why" : "its agent was not on the first list"
+    }
+
+    /// kosmos#8055 (Angel's read, 12-04): what the screen saw just before an open chat's link closed in front, added to the
+    /// line, so a press on back (which always touches) and the screen's own close (which never does) no longer read the
+    /// same. `touchSecondsBefore`: since the last touch BEGAN anywhere on the window (nil: none this run). Train 1 review 1:
+    /// only the beginning of a touch is seen, so the words say "began" and give the number: a held press or a slow swipe
+    /// begins earlier than it closes, and a touch that began just before can be a scroll. `assistive`: VoiceOver or Switch
+    /// Control is on, whose presses may not be touches. `watching`: a recognizer is on a window at all; with none, no
+    /// touch seen means nothing, and the words say so.
+    static let chatClosedTouchWindow: Double = 3
+    static func chatClosedSeen(touchSecondsBefore: Double?, watching: Bool, assistive: Bool = false) -> String {
+        let aid = assistive ? "; VoiceOver or Switch Control is on, and a press made with them may not be seen as a touch" : ""
+        guard watching else { return "touches were not being watched" + aid }
+        guard let t = touchSecondsBefore, t >= 0 else { return "no touch was seen before it" + aid }
+        let ago = t < 1 ? "under 1 s" : "\(Int(t)) s"
+        if t <= chatClosedTouchWindow { return "a touch began \(ago) before it, so it may be a press on back" + aid }
+        return "the last touch began \(ago) before it, so probably not a press on back" + aid
     }
 
     /// kosmos#8055: the open chat kept across a cold start, as "<hash of the computer's host>\n<agent session>\n<name>\n<seconds
@@ -150,11 +255,19 @@ enum Board {
         return nil
     }
 
+    /// The words under a list that is not being refreshed, when the computer itself is not the reason (that has its own
+    /// line): "Checking for updates." while the client is working on it by itself, and "Not updating." in a phase that
+    /// needs the person, where nothing is being checked (review 1: such a list now shows under an open chat).
+    static func listNotFreshWords(keepsList: Bool) -> String { keepsList ? "Checking for updates." : "Not updating." }
+
     /// A cause, with the last thing that changed the tabs (the Tasks tab coming or going, the sign-in screen, the lock, the
     /// app coming back) when it came at most 10 s before, so the screen names what redrew it, not only that it was redrawn.
-    static func chatClosedWhy(_ why: String, lastChange: String?, secondsBefore: Double?) -> String {
-        guard let lastChange, !lastChange.isEmpty, let s = secondsBefore, s >= 0, s <= 10 else { return why }
-        return why + "; just before (\(s < 1 ? "under 1 s" : "\(Int(s)) s")), " + lastChange
+    /// `connection` (kosmos#8055, Josh 12-03): the connection's state at the close, in its own short word ("live", "Kosmos+
+    /// not answering"), so the note itself names the state a close happened in. Left out when empty.
+    static func chatClosedWhy(_ why: String, lastChange: String?, secondsBefore: Double?, connection: String = "") -> String {
+        let state = connection.isEmpty ? "" : "; the connection was: " + connection
+        guard let lastChange, !lastChange.isEmpty, let s = secondsBefore, s >= 0, s <= 10 else { return why + state }
+        return why + "; just before (\(s < 1 ? "under 1 s" : "\(Int(s)) s")), " + lastChange + state
     }
 
     /// The words for an account change, by which part reported it and what it said. A deliberate sign-out and one the
@@ -1079,6 +1192,17 @@ enum Board {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
         return uikit ? chatOpenUIKitRequest(mac: mac, data: data) : chatOpenLazyRequest(mac: mac, data: data)
     }
+    // kosmos#9644 slice 1: a project room's showing, counted in its build's room block. Its own path, as the UIKit list's:
+    // a board older than the route answers 404, so the showing is lost there rather than counted as a chat's.
+    static func roomOpenRequest(mac: URL, body: [String: Any]) -> URLRequest? {
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/phone/room-open", relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.httpBody = data
+        return r
+    }
     private static func chatOpenLazyRequest(mac: URL, data: Data) -> URLRequest {
         var r = URLRequest(url: URL(string: "/api/phone/chat-open", relativeTo: mac)!.absoluteURL)
         r.httpMethod = "POST"
@@ -1150,8 +1274,13 @@ enum Board {
     // (Angel's ask: from build 79 there are two lists), whether it was rebuilt, versions and model, and the text exactly
     // as the chat built it.
     static func chatDiagBody(id: String, report: String, rebuilt: Bool, uikit: Bool, app: String, ios: String, model: String) -> [String: Any] {
-        ["id": id, "report": report, "rebuilt": rebuilt, "list": uikit ? "uikit" : "lazy", "app": app, "ios": ios, "model": model]
+        chatDiagBody(id: id, report: report, rebuilt: rebuilt, list: uikit ? "uikit" : "lazy", app: app, ios: ios, model: model)
     }
+    // kosmos#9644 slice 1: a project room's report says list "room" (engine/chatdiags.js LISTS).
+    static func chatDiagBody(id: String, report: String, rebuilt: Bool, list: String, app: String, ios: String, model: String) -> [String: Any] {
+        ["id": id, "report": report, "rebuilt": rebuilt, "list": list, "app": app, "ios": ios, "model": model]
+    }
+    static let roomDiagWords = "This room went blank and was rebuilt."
 
     // POST /api/phone/chat-diag with the report. nil when the body cannot be made.
     static func chatDiagRequest(mac: URL, body: [String: Any]) -> URLRequest? {
@@ -2379,7 +2508,7 @@ enum Board {
     // pjSize.
     static func sizeText(_ bytes: Int?) -> String {
         guard let n = bytes, n >= 0 else { return "" }
-        if n < 1024 { return "\(n) B" }
+        if n < 1024 { return "\(n) " + (n == 1 ? "byte" : "bytes") }   // kosmos#9847: the board's pjSize, as a person says it
         if n < 1024 * 1024 { return "\(Int((Double(n) / 1024).rounded())) KB" }
         return String(format: "%.1f MB", Double(n) / (1024 * 1024))
     }

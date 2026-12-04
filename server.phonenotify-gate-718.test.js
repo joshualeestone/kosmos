@@ -56,6 +56,7 @@ let base;
 const sent = [];
 test.before(async () => {
   await start(0);
+  phonenotify.setBadgeSource(null);   // kosmos#9773: these arms test the ship gate; the icon number is server.phonenotify-badge-9773.test.js's
   base = `http://127.0.0.1:${server.address().port}`;
   boardAuthState.on = false;
   phonenotify.setSender((url, headers, body) => sent.push(JSON.parse(body)));

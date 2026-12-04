@@ -179,8 +179,9 @@ test('#7152 slice 3: Settings is told the sweep does not record under a test, an
   assert.equal(first.recording, false, 'a board under a test said its sweep records (the sweep cannot run here)');
   assert.equal('movesOn' in first, false, 'the route still reports a move switch, and nothing in this slice moves');
   assert.deepEqual(first.recent, [], 'a record was shown before anything was recorded');
-  sweep.append(file, { kind: 'decision', at: 1, moves: [{ agent: 'ada', from: '/a', to: '/b', why: 'x' }], held: [], atRisk: [] });
-  sweep.append(file, { kind: 'decision', at: 2, moves: [{ agent: 'bo', from: '/a', to: '/b', why: 'x' }], held: [], atRisk: [] });
+  /* kosmos#9795: the mover's lines, which Settings draws (decision lines are recorded but no longer sent). */
+  sweep.append(file, { kind: 'move', at: 1, agent: 'ada', from: '/a', to: '/b', outcome: 'changed' });
+  sweep.append(file, { kind: 'skipped', at: 2, agent: 'bo', from: '/a', to: '/b' });
   const recent = (await call('GET', '/api/accounts?agents=1')).json.autobalance.recent;
   assert.deepEqual(recent.map((e) => e.at), [2, 1], 'the record did not reach Settings newest first');
   /* Review 13: with the switch off the page shows no record, so the route does not read it. */

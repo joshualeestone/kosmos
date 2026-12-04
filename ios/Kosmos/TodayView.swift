@@ -89,9 +89,9 @@ struct TodayView: View {
 
     // As the Agents tab: a list once the Mac has answered, marked not updating while it does not.
     private var shown: Bool? {
-        // kosmos#8055: while a chat or a task is open on top through a brief state, the page under it stays (swapping it
-        // closes what is open); live and not yet read, it is drawn as not updating rather than the connection screen.
-        if Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil, passing: client.phase.passing) {
+        // kosmos#8055: while a chat or a task is open on top, the page under it stays (swapping it closes what is open), in
+        // every state in one column (Board.keepsPageUnderOpen); it is drawn as not updating rather than the connection screen.
+        if Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil, passing: client.phase.passing, twoPanes: false, revoked: client.phase.revoked || client.releasesHeldPage) {   // review 3: Today is one column on every phone
             switch client.phase { case .live: return !client.fresh; default: return true }
         }
         switch client.phase {
@@ -202,7 +202,7 @@ struct TodayView: View {
         // kosmos#7416: not answering, the line says when the Mac was last heard from; "Last checked" stays unless it
         // says the same minute (Shell.saysLastChecked).
         let heard = client.phase.isUnreachable ? client.failingMacLastHeard : nil
-        return Text((client.phase.isUnreachable ? Shell.notUpdatingLine(client.failingMacName, lastHeard: heard) : "Checking for updates.")
+        return Text((client.phase.isUnreachable ? Shell.notUpdatingLine(client.failingMacName, lastHeard: heard) : Board.listNotFreshWords(keepsList: client.phase.keepsList))
              + (Shell.saysLastChecked(client.updatedAt, lastHeard: heard)
                 ? client.updatedAt.map { " Last checked \($0.formatted(date: .omitted, time: .shortened))." } ?? "" : ""))
             .font(.footnote)

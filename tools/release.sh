@@ -445,6 +445,8 @@ SITE="${KOSMOS_SITE:-$HOME/work/chaoskosmos-site}"
 # kosmos#9785: the page layer's failed checks, read from the runner's FAILED-LIST line, so the cut log names every one
 # (a search for one per-check phrase found two of four and cost a cut). Sourced UNguarded under set -e, as above.
 . "$REPO/tools/lib/page-failed-list.sh"
+# kosmos#9878: the shell part's own count, printed beside the node tally in step 3.
+. "$REPO/tools/lib/shell-tally.sh"
 # #2860: the ONE board deploy-shape classifier, shared with tools/restart-local-board.sh
 # so the cut's step-10a refresh decision and the restart's decision cannot drift. Sourced
 # HERE (before the freeze), so the functions are in memory and unaffected if the shared
@@ -1299,6 +1301,15 @@ _suite_exit=0
 ( cd "$REPO" && cut_suite_env KOSMOS_TEST_FAILURES_REPORT="$_suite_log.failures.json" yarn test >"$_suite_log" 2>&1 ) || _suite_exit=$?   # #7363
 fi
 grep -E '^ℹ (tests|pass|fail)' "$_suite_log" || true
+# kosmos#9878: and the shell part's own count beside it, on both arms (they meet here), so whether test:shell ran and
+# passed is read from a line, not reasoned from the source. It reports only; the exit and the rerun below decide.
+_shell_line="$(kosmos_shell_tally "$_suite_log" "$REPO")" || true
+printf '%s\n' "$_shell_line"
+# yarn test stops before test:shell when the node part is red (or the run could not start), so "did not start" after a
+# non-zero exit says so (126/127 has its own line just below). A shell part that started and did not finish, or was RED or short, stands as it is.
+case "$_shell_line" in
+  "shell part: did not start:"*) [ "$_suite_exit" -eq 0 ] || [ "$_suite_exit" -eq 126 ] || [ "$_suite_exit" -eq 127 ] || echo "  (the suite exited $_suite_exit before test:shell started: a red node part, or a run that could not start, stops the suite there; the rerun below decides)" ;;
+esac
 # 📌 AN AUDIT TRAIL, NOT A GUARD (Splinter, 2026-08-25 05:30; the guard reading
 # was withdrawn: this step cannot be skipped, it refuses a red on its own).
 # One line per cut naming the frozen sha and the exit, appended BEFORE the
@@ -1367,6 +1378,21 @@ if [ "$_suite_exit" -ne 0 ]; then
   if [ "$_rr_rc" -ne 0 ]; then
     echo "the suite is genuinely red: a failing file (or the whole gate) stayed red when re-run alone, the shell part was red on its first run after the node files were dismissed (#9713; its output, if it ran: $_suite_log.shell-part.log), or the failure could not be isolated. Aborting the cut. Full output: $_suite_log"
     exit 1
+  fi
+  # kosmos#9878: when the shell part ran here for the first time (#9713), its count is in its own log; read its last
+  # attempt, the one the verdict above rests on.
+  if [ -s "$_suite_log.shell-part.log" ]; then
+    if awk '/^=== shell part, attempt /{n=0} {l[++n]=$0} END{for(i=1;i<=n;i++) print l[i]}' "$_suite_log.shell-part.log" > "$_suite_log.shell-last.log" 2>/dev/null; then
+      # Labelled: this is the rerun's run of the shell part, which can differ from the first run's line above.
+      _shell_line="$(kosmos_shell_tally "$_suite_log.shell-last.log" "$REPO")" || true
+      printf '(isolation rerun) %s\n' "$_shell_line"
+    else
+      echo "(isolation rerun) shell part: its log could not be read"
+    fi
+    rm -f "$_suite_log.shell-last.log"
+  else
+    # The whole-gate route (cut-rerun-guard.sh) keeps no output, so there is no count to read; say what it does show.
+    case "$_rr_out" in *"whole suite: PASSED alone"*) echo "(isolation rerun) shell part: no count from the whole-suite rerun (it keeps no output); its exit 0 covers test:shell with the node part" ;; esac
   fi
   echo "the suite red was CONTENTION, not the change: every failing file passed alone and the shell part was then green (#9713), or the whole gate passed alone. Continuing the cut (#2006)."
 fi

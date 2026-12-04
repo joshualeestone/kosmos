@@ -532,9 +532,9 @@ const LINES = [
   'your name on it. The folder is where that project keeps its files; a short',
   'quoted description after the folder is optional.',
   '',
-  'It prints the new project id when it works, or the reason it could not, such',
-  'as the hourly cap on how many one agent makes. Once it exists you post to it',
-  'and hand it work the same way as any other project.',
+  'Once it exists you post to it and hand it work the same way as any other project.',
+  'Cannot place a project the person names? Run `kosmos project find "<name>"` before',
+  'searching the disk.',
   '',
   '**A project can keep one shared list of the things it tracks** (accounts, leads,',
   'vendors): `kosmos records <project-id>` reads it, and `kosmos records set',
@@ -1363,8 +1363,16 @@ function block() {
  *     every brief.
  *     WEAKEST PREMISES, NAMED: that an agent about to run a long job reads this section; and that an agent sure it
  *     has found a Kosmos bug still reads "never change the files" as covering a fix.
+ * 64. kosmos#9761 (outside-user feedback, 12-02: an agent searched a person's disk by hand for a project they named
+ *     by a nickname). "Making a project" names `kosmos project find "<name>"`; the command's own output says to work
+ *     with a folder's own agent setup, when it finds one. To pay for it under #8735's ceiling, the sentence on what
+ *     `project create` prints goes: the command prints its id or its reason every time it runs. "Once it exists you
+ *     post to it and hand it work the same way as any other project" stays, since server.js cites it as the reason
+ *     process-made projects keep taking tasks.
+ *     WEAKEST PREMISE, NAMED: that an agent reads "Making a project" when the person names an unknown project rather
+ *     than when it means to make one; `kosmos project --help` lists the verb too.
  */
-const DOCTRINE_VERSION = 63;
+const DOCTRINE_VERSION = 64;
 
 /**
  * The block as named sections (#539): the `##` preamble first, then each

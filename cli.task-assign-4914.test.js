@@ -38,6 +38,8 @@ const tasks = require('./engine/tasks');
 const sendertoken = require('./engine/sendertoken');
 const fleet = require('./test-support/fleet');
 const cli = require('./tools/windows/kosmos-cli');
+// kosmos#9871: zed is no agent on this board, and this board's roster (fleet.install) reads complete on every platform.
+const ZED_NOT_AGENT = /zed is not an agent on this computer/;
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
 
 let base;
@@ -131,7 +133,7 @@ test('both CLIs refuse bad forms before the board (exit 2), and pass the board\'
     }
     const zed = await run(['task', 'assign', projectId, String(n), 'zed'], mara);
     assert.equal(zed.code, 1, label + ': ' + zed.text);
-    assert.match(zed.text, /not on this project/, label);
+    assert.match(zed.text, ZED_NOT_AGENT, label + ': kosmos#9871, zed is no agent on this board');
     const unnamed = await run(['task', 'assign', projectId, String(n), 'me']);
     assert.equal(unnamed.code, 1, label + ': ' + unnamed.text);
     assert.match(unnamed.text, /could not tell which agent you are/, label);

@@ -41,7 +41,9 @@ test('openRestartModal resets the third button every open', () => {
   const src = page.lift(SCRIPT, 'openRestartModal');
   assert.match(src, /rst-handoff-go/, 'openRestartModal touches the third button');
   // It must un-hide AND re-enable it, or a prior run that disabled it leaves it dead.
-  assert.match(src, /hgo\.hidden = false/);
+  // kosmos#9817: set on every open from the form asked for: shown for a restart, hidden only for "Start a new conversation"
+  // (render-muse-newconv-9817.js opens a plain Restart after that form and reads the button shown again).
+  assert.match(src, /hgo\.hidden = newConv;/);
   assert.match(src, /hgo\.disabled = false/);
 });
 

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * #7206: providers whose own endpoint speaks Claude Code's API (DeepSeek first; GLM and MiniMax are later rows of the
+ * #7206: providers whose own endpoint speaks Claude Code's API (DeepSeek first; GLM, MiniMax and Kimi are later rows of the
  * same table). An agent on one runs on the claude runner, pointed at the vendor's address with the person's key,
  * the way a Qwen agent (#5977, engine/qwenaccounts.js) runs on the codex runner pointed at its endpoint.
  *
@@ -67,6 +67,21 @@ const VENDORS = Object.freeze({
     checkUrl: 'https://api.minimax.io/v1/models',
     models: Object.freeze(['MiniMax-M3.1-Flash']),
     keyPage: 'https://platform.minimax.io/console/plan',
+  }),
+  /* #9793: Kimi (Moonshot's platform). From Moonshot's platform guide for Claude Code
+     (platform.kimi.ai/docs/guide/claude-code-kimi, read 2026-12-03): ANTHROPIC_BASE_URL https://api.moonshot.ai/anthropic,
+     the key as ANTHROPIC_AUTH_TOKEN, and kimi-k3 as the model it sets (kimi-k3.1-pro is named there too). Not the
+     Kimi Code membership (kimi.com), which has another address and another kind of key; the form says which key this
+     is. No real key's model list has been read: the ids are on the switch-on checklist (.claude/plans/kimi-9793.md).
+     Measured 2026-12-03 with a made-up key only: 401 at checkUrl with a Bearer key. Off until its own switch
+     (compat-kimi-on) exists. */
+  kimi: Object.freeze({
+    id: 'kimi',
+    name: 'Kimi',
+    baseUrl: 'https://api.moonshot.ai/anthropic',
+    checkUrl: 'https://api.moonshot.ai/v1/models',
+    models: Object.freeze(['kimi-k3', 'kimi-k3.1-pro']),
+    keyPage: 'https://platform.kimi.ai/console/api-keys',
   }),
 });
 

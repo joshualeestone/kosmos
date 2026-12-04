@@ -4,7 +4,8 @@
  *
  * Measured in a feedback report: an agent typed a plural (`kosmos tasks`) and was told it was unknown, while the
  * real command was the singular with a list verb (`kosmos task list`). The answer listed every command, so the agent
- * had to find the right one itself. Now the answer starts with one suggestion, or none when nothing is close.
+ * had to find the right one itself. Now the answer starts with a suggestion (two when two
+ * commands are equally near, kosmos#9829), or none when nothing is close.
  *
  * Both CLIs call this one module, as engine/howhint.js is called: install/kosmos runs it as a program with the
  * unknown word and its own command names (read from kosmos_command_list, the list --help prints), and the Windows CLI
@@ -16,25 +17,29 @@
    CLI's SUBCOMMANDS and to install/kosmos's dispatch), so a plural of one suggests the list. */
 const LISTABLE = Object.freeze(['task', 'project', 'agent', 'feedback']);
 
-/* The number of single-character edits between two short words (Levenshtein). */
+/* The number of single-character edits between two short words, a swap of two neighbouring letters counting as ONE
+   (kosmos#9829: `pots` for post, `tsak` for task and `lsit` for list are one slip of the fingers, and plain Levenshtein
+   counted each as two, more than a short word allows). This is the optimal-string-alignment distance. */
 function distance(a, b) {
   const m = a.length;
   const n = b.length;
-  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  const d = Array.from({ length: m + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
   for (let i = 1; i <= m; i++) {
-    const cur = [i];
     for (let j = 1; j <= n; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
     }
-    prev = cur;
   }
-  return prev[n];
+  return d[m][n];
 }
 
 /* The command meant by `word`, as `kosmos <command>[ list]`, or null. `verbs` are the CLI's own command names.
    - A plural of a real command: that command, with ` list` when it takes one.
-   - Otherwise the one nearest command within two edits (one edit for a word under five letters), if exactly one is
-     nearest. A tie, or nothing close, suggests nothing: a wrong guess costs more than the full list below it. */
+   - Otherwise the nearest command within two edits (one edit for a word under five letters). When exactly TWO are
+     equally near, both are named, `kosmos a or kosmos b` (kosmos#9829: naming both is not a guess, and the person
+     picks; #8948 had suggested nothing). Three or more equally near, or nothing close, suggests nothing: that many
+     is no better than the full list below it. */
 /* kosmos#9068: `group` (a command such as `community` or `task`) suggests one of that group's own subcommands,
    `kosmos <group> <verb>`, from `verbs` (its subcommand names). A plural there suggests the singular when the singular
    is a subcommand (no ` list`: that belongs to the top level). */
@@ -54,15 +59,14 @@ function suggest(word, verbs, listable = LISTABLE, group) {
       return 'kosmos ' + g + one + (!g && lists.has(one) ? ' list' : '');
     }
     const limit = w.length < 5 ? 1 : 2;
-    let best = null;
+    let best = [];
     let bestD = Infinity;
-    let tie = false;
-    for (const v of names) {
+    for (const v of [...new Set(names)]) {
       const d = distance(w, v);
-      if (d < bestD) { best = v; bestD = d; tie = false; } else if (d === bestD) tie = true;
+      if (d < bestD) { best = [v]; bestD = d; } else if (d === bestD) best.push(v);
     }
-    if (best === null || bestD > limit || tie) return null;
-    return 'kosmos ' + g + best;
+    if (!best.length || bestD > limit || best.length > 2) return null;
+    return best.map((v) => 'kosmos ' + g + v).join(' or ');
   } catch { return null; }
 }
 

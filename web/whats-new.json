@@ -1,28 +1,20 @@
 {
-  "version": "0.8.43",
+  "version": "0.8.46",
   "highlights": [
     {
       "icon": "shield",
-      "title": "Allow a device from another computer",
-      "line": "Allow a new device from any of your computers connected through Kosmos+, after comparing the code it shows with the device."
-    },
-    {
-      "icon": "spark",
-      "title": "Delete no longer leaves another computer",
-      "line": "In the Mac app, pressing Delete outside a text box while you look at another computer keeps you there.",
-      "platforms": [
-        "mac"
-      ]
-    },
-    {
-      "icon": "swarm",
-      "title": "An agent says when part of its brief is missing",
-      "line": "If an agent's instructions point to a file outside its folder that was left out, its card and page now say which file, and how to fix it."
+      "title": "Update from your other computers, no code",
+      "line": "Updating Kosmos from another of your own computers no longer asks for an authenticator or text code."
     },
     {
       "icon": "list",
-      "title": "Agent page title on one line",
-      "line": "On an agent's page, a long title stays on one line beside the search instead of wrapping."
+      "title": "Diagnostic messages are off unless you ask",
+      "line": "Settings has a new switch, Show diagnostic messages, and it starts off. Technical lines about an agent's reports show only when it is on."
+    },
+    {
+      "icon": "spark",
+      "title": "A tidier file viewer and a louder message sound",
+      "line": "The file viewer's close button and page arrows are drawn icons in the middle of their circles. The message sound is a little louder."
     }
   ]
 }

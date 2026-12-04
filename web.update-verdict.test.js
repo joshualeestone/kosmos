@@ -74,3 +74,16 @@ test('failed outranks everything, including a version that looks changed', () =>
   const failed = { startedAt: base.myStart, endedAt: '2026-08-24T16:00:09.000Z', code: 2, log: null };
   assert.equal(v({ attempt: failed, now: '0.5.13' }), 'failed');
 });
+
+test('#9881: an end with no exit code and the board back on another version is done; on the same version it is still failed', () => {
+  // The install-started marker as the new board reads it while setup.sh is still finishing (engine/update.js
+  // readStartedRecord): ended, no code, this press's stamp.
+  const noCode = { startedAt: base.myStart, endedAt: '2026-08-24T16:00:09.000Z', code: null, because: 'the update was interrupted before it could finish', log: null };
+  assert.equal(v({ attempt: noCode, now: '0.5.13' }), 'done');
+  assert.equal(v({ attempt: noCode, now: '0.5.13', bootNow: 'boot-B' }), 'done');
+  // Controls: no exit code and nothing changed is still failed; a board not reached keeps the record.
+  assert.equal(v({ attempt: noCode }), 'failed');
+  assert.equal(v({ attempt: noCode, reached: false, now: null }), 'failed');
+  // Another press's no-code record decides nothing for this one.
+  assert.equal(v({ attempt: { ...noCode, startedAt: '2026-08-24T15:00:00.000Z' } }), 'waiting');
+});

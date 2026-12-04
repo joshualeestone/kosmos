@@ -644,6 +644,21 @@ case "$_badge_out" in
 esac
 echo "==> native app: the Dock badge reads the board's waiting count (#3996)"
 
+# ---- the app's own message notification (kosmos#9827) ------------------------
+# What the page's message becomes (the phone's words, never the message's) and whether it is posted at all (never
+# while Kosmos is in front on that conversation) are pure functions with their own rows. Posting and the click need a
+# window server and a bundle, so they are checked on an installed app, not here. A verdict line must be there: a
+# selftest that ran no rows, or died before its last line, is not a pass.
+_notice_rc=0
+_notice_out="$(perl -e 'alarm 20; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-notice-selftest 2>&1)" || _notice_rc=$?
+case "$_notice_out" in *"notice: all good ("*) ;; *) [ "$_notice_rc" -ne 0 ] || _notice_rc=1 ;; esac
+if [ "$_notice_rc" -ne 0 ]; then
+  printf '%s\n' "the native app's message notification (#9827) is wrong, or its selftest did not finish (exit $_notice_rc):" "$_notice_out" >&2
+  exit 1
+fi
+printf '%s\n' "$_notice_out" | tail -1 | sed 's/^/    /'
+echo "==> native app: its own message notification reads as the phone's (#9827)"
+
 # ---- this computer's mode (kosmos#4356) ---------------------------------------
 # A computer either runs agents or connects to agents on another computer. The app reads that from
 # $KOSMOS_HOME/mode the way the installer does, and a connect computer's window keeps to Kosmos Plus.

@@ -96,7 +96,8 @@ function runMuseTurn(opts) {
     },
     onModel: (m) => { if (typeof cwd === 'string') front.keepModel(cwd, m); },
   })).then((r) => {
-    const signedOut = !!(r && !r.ok && r.because === require('./muserun').NOT_SIGNED_IN);
+    const muserun = require('./muserun');
+    const signedOut = !!(r && !r.ok && r.because === muserun.NOT_SIGNED_IN);
     if (r && r.model && typeof cwd === 'string') front.keepModel(cwd, r.model);
     if (r && r.ok) return { ok: true, response: String(r.text || '').trim(), sessionId };
     return {
@@ -105,6 +106,10 @@ function runMuseTurn(opts) {
       response: r && typeof r.text === 'string' ? r.text.trim() : '',
       signedOut: signedOut || undefined,
       error: signedOut ? SIGNED_OUT_WORDS : String((r && r.because) || 'Muse Code did not finish the turn'),
+      /* kosmos#9820: what the supervisor counts a failing run by, as the Mac front does (#9817): Meta's refusal of the
+         conversation for good ('sealed') or a usage limit ('quota'), and a turn the supervisor stopped (no failure). */
+      refused: r && (r.refused === 'sealed' || r.refused === 'quota') ? r.refused : undefined,
+      personStopped: r && r.because === muserun.STOPPED ? true : undefined,
     };
   }, () => ({ ok: false, sessionId, error: 'Kosmos could not run Muse Code just now' }));
 }

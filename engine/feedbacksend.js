@@ -11,8 +11,10 @@
  *
  * The contract with the collector (kosmos#2246, Ice Cream Kitty) is exactly:
  *   POST <endpoint>  application/json
- *   { install, date, generated_at, body, consent: { given, version } }
+ *   { install, date, generated_at, version, platform, body, consent: { given, version } }
  *   200 { ok: true, id: "<server-id>" }
+ * kosmos#9924: `version` and `platform` (mac, windows, linux or cloud) are the report header's, stamped when it was
+ * written, and are left out for a report written before them. Neither identifies anyone.
  * payload() below is the single source of that shape; a test pins the keys so
  * the two sides cannot drift.
  *
@@ -415,6 +417,11 @@ function generatedAt(rawReport) {
   return m ? m[1].trim() : null;
 }
 
+function versionFields(raw) {
+  const v = feedback.frontmatterVersion(raw);
+  return { ...(v.version ? { version: v.version } : {}), ...(v.platform ? { platform: v.platform } : {}) };
+}
+
 /**
  * The payload for a day, matching the #2246 collect contract EXACTLY. Returns
  * null when there is no report for that day (nothing to send). `consent.given`
@@ -431,6 +438,9 @@ function payload(date) {
     install: install || 'unknown',
     date: d,
     generated_at: generatedAt(raw) || new Date().toISOString(),
+    /* kosmos#9924: as the report's header says, stamped when it was written; a report written before #9924 sends
+       neither (its digest line reads "version not recorded"), never the version it happens to go out from. */
+    ...versionFields(raw),
     body: scrub(feedback.sendBody(d)),   // kosmos#5317: no writer names in the headings, built from the stored sections
     consent: { given: true, version: CONSENT_VERSION },
   };

@@ -10,7 +10,7 @@
  *
  * ⚠️ THE SERVER RUNS IN THIS PROCESS WITH A FIXTURE FLEET, and every state
  * root is a temp dir, INCLUDING the launch dir: the recorded-agent control
- * writes a plist into the sandboxed AGENT_WORKFORCE_LAUNCH, never the real
+ * writes a job file into the sandboxed AGENT_WORKFORCE_LAUNCH, never the real
  * ~/Library/LaunchAgents. The check clicks nav pills and reads text: no Save,
  * no Restart, no Remove, no model change.
  *
@@ -40,6 +40,7 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
 const { chromium } = require('playwright');
 const fleet = require('../../test-support/fleet');
 const create = require('../../engine/create');
+const jobfixture = require('../../test-support/jobfixture'); // kosmos#9889: the job file this platform reads (a plist on a Mac, a systemd unit on Linux)
 const srv = require('../../server.js');
 
 const OUT = process.env.SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'mb-shots-'));
@@ -55,9 +56,9 @@ function chk(ok, label, extra) {
     fleet.agent('bob', { state: 'idle', displayName: 'Bob', role: 'a bookkeeper' }),
   ]);
   /* The control: Bob has a launch file in the SANDBOXED launch dir. */
-  fs.writeFileSync(create.plistPath('bob'),
-    create.plistFor('bob', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-opus-5'), 'utf8');
-  /* And the STOPPED half: a profile with no pane and no plist makes a
+  fs.writeFileSync(jobfixture.jobPath('bob'),
+    jobfixture.jobFor('bob', '/bin/echo', process.env.AGENT_WORKFORCE_TMUX_BIN, 'claude-opus-5'), 'utf8');
+  /* And the STOPPED half: a profile with no pane and no job file makes a
      stopped known row, the state the review found dead behind a pctOf
      throw. Everything it writes is under the sandboxed data root. */
   require('../../engine/store').writeProfile('gone', { displayName: 'Gone' });
@@ -84,8 +85,8 @@ function chk(ok, label, extra) {
         bob: shown(document.querySelector('[data-agent="bob"] .amodel')),
       };
     });
-    chk(cards.rick === 'Made before Kosmos recorded this', 'the no-plist card wears the sentence', cards.rick);
-    chk(cards.bob !== 'Made before Kosmos recorded this', 'CONTROL: the with-plist card does not', cards.bob);
+    chk(cards.rick === 'Made before Kosmos recorded this', 'the no-job-file card wears the sentence', cards.rick);
+    chk(cards.bob !== 'Made before Kosmos recorded this', 'CONTROL: the with-job-file card does not', cards.bob);
     /* The sentence is 2.5x the old label; a text-equality pin cannot see an
        ellipsis or an overflowed row, so measure the fit where it renders. */
     const fit = await page.evaluate(() => {
@@ -157,7 +158,7 @@ function chk(ok, label, extra) {
     }));
     chk(bob.whyH === 0, 'CONTROL: the explainer is off Bob’s screen', String(bob.whyH));
     chk(bob.msg === '', 'CONTROL: Rick’s refusal did not linger on Bob’s panel', bob.msg);
-    chk(bob.disabled === false, 'CONTROL: the with-plist picker is usable');
+    chk(bob.disabled === false, 'CONTROL: the with-job-file picker is usable');
     chk(bob.modelBlock === true, 'CONTROL #5491: a recorded agent still shows its model block (it came back after Rick)', String(bob.modelBlock));
     chk(bob.restartHint === true, 'CONTROL #5491: and its line about changing the model', String(bob.restartHint));
     await page.screenshot({ path: path.join(OUT, 'made-before-bob-control.png'), fullPage: false });

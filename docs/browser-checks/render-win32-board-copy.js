@@ -56,7 +56,9 @@ const MAC_ONLY = {
   'S3 Accessibility gate row': '.s3-gate-row[data-gate="tmux"]',
   'S7 Dock drawing': '#fr-success',
   'Settings Accessibility button': '#set-a11y-open',
-  'Settings tmux box': 'section.dbox[data-win-hide]:not(:has(#wb-row))',
+  // kosmos#9827: :not(#mn-box), so the Mac app's Notifications box (also data-win-hide, and hidden in any page that is
+  // not the Mac app) can never be the box this finds.
+  'Settings tmux box': 'section.dbox[data-win-hide]:not(:has(#wb-row)):not(#mn-box)',
   // #4025: the App icon switch, until a Windows taskbar count exists to switch.
   'Settings App icon box': 'section.dbox[data-win-hide]:has(#wb-row)',
   'Update Kosmos automatically': '#auto-row',
@@ -103,7 +105,9 @@ const LINUX_HIDDEN = {
   'Settings Show me where it is': '#set-reveal',
   'Settings Accessibility sentence': '#set-a11y-say',
   'Settings Accessibility button': '#set-a11y-open',
-  'Settings tmux box': 'section.dbox[data-win-hide]:not(:has(#wb-row))',
+  // kosmos#9827: :not(#mn-box), so the Mac app's Notifications box (also data-win-hide, and hidden in any page that is
+  // not the Mac app) can never be the box this finds.
+  'Settings tmux box': 'section.dbox[data-win-hide]:not(:has(#wb-row)):not(#mn-box)',
   'Open Terminal': '.field:has(> #d-open-terminal)',
   'agent Files: Open in Finder': '#d-files-finder',
   'project docs: Open this folder in Finder': '#docs-finder',

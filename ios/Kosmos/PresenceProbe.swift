@@ -10,20 +10,25 @@ import UIKit.UIGestureRecognizerSubclass
 // unproven here and is on the device check.
 struct PresenceProbe: UIViewRepresentable {
     let onInput: () -> Void
+    /// Train 1 review 3 (kosmos#8055): told true when the recognizer goes onto a window and false when it comes off, so a
+    /// reader of "no input seen" can tell that from "nothing was watching".
+    var onWatching: ((Bool) -> Void)? = nil
 
     func makeUIView(context: Context) -> ProbeView {
         let v = ProbeView()
         v.onInput = onInput
+        v.onWatching = onWatching
         v.isUserInteractionEnabled = false
         return v
     }
 
-    func updateUIView(_ v: ProbeView, context: Context) { v.onInput = onInput }
+    func updateUIView(_ v: ProbeView, context: Context) { v.onInput = onInput; v.onWatching = onWatching }
 
     static func dismantleUIView(_ v: ProbeView, coordinator: ()) { v.detach() }
 
     final class ProbeView: UIView {
         var onInput: (() -> Void)?
+        var onWatching: ((Bool) -> Void)?
         private var recognizer: InputRecognizer?
 
         override func didMoveToWindow() {
@@ -34,10 +39,11 @@ struct PresenceProbe: UIViewRepresentable {
             r.onInput = { [weak self] in self?.onInput?() }
             window.addGestureRecognizer(r)
             recognizer = r
+            onWatching?(true)
         }
 
         func detach() {
-            if let r = recognizer { r.view?.removeGestureRecognizer(r) }
+            if let r = recognizer { r.view?.removeGestureRecognizer(r); onWatching?(false) }
             recognizer = nil
         }
     }

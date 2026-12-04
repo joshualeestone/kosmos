@@ -122,7 +122,7 @@ const USAGE = {
   heavy: 'Usage: kosmos heavy | kosmos heavy start "<what the job is>" [--pid N] | kosmos heavy end [--pid N] | kosmos heavy take "<what the job is>" [--pid N] | kosmos heavy release [--pid N]   (shows other agents and the person that a heavy job, such as a long test run, is running on this computer; it clears itself when the process you name, or you, are gone; a job started with --pid ends with that --pid. take is the turn (exit 0) when nobody has one and nobody is ahead of you, else it keeps your place in line and exits 10: ask again at least once a minute to keep it (a place not asked for in 30 minutes is gone), and take a free turn within 2 minutes or go to the back of the line (out on a second miss). Run the job only when take exits 0; on any other exit (Kosmos not up, a refusal) you do not have the turn. With --pid, name a wrapper that runs the whole wait and the job, not the shell of your tool call; a take with --pid while you hold the turn with no process moves that turn to the process. release ends your turn or gives up your place)',
   'reply-channel': 'Usage: kosmos reply-channel <where you answer the person>   (for an agent whose instructions say to answer somewhere other than kosmos reply, Discord say: Kosmos then stops reminding you that nothing reached them, and their thread with you says you answer there, since it cannot see that channel; kosmos reply-channel --clear goes back to kosmos reply)',
   reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 2000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
-  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
+  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
   react: 'Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])',
   claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status]   (plain claim TAKES the post; --status only says who holds it; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
   records: 'Usage: kosmos records <project-id> | kosmos records set <project-id> "<name>" [--status "<status>"] [--confirmed YYYY-MM-DD] [--source "<link or file>"] | kosmos records remove <project-id> "<name>" | kosmos records label <project-id> "<what the rows are>". A name can be up to 200 characters, a status 80, a source 500 and a label 40.',
@@ -192,9 +192,10 @@ const USAGE = {
     '  (project ids are in your instructions\' Your projects section.)',
   ].join('\n'),
   project: [
-    'Usage: kosmos project <list|show|who|create|pause|test|role|remove-member>',
+    'Usage: kosmos project <list|show|find|who|create|pause|test|role|remove-member>',
     '  kosmos project list                                             every project: members, model families, tasks',
     '  kosmos project show <project-id>                                one project: folder, goal and done, tasks, last activity, each member\'s family and summary',
+    '  kosmos project find "<name>"                                    folders on this computer that could be the project a person names: path, git remote, package manager, its own agent setup, and how to make it a project',
     '  kosmos project create "<name>" <folder> ["<description>"] [--test]   make a new project (it shows on your board, tagged as made by you); --test makes it a test project',
     '  kosmos project pause <project-id>                               pause it when your person asks: nobody is nudged about it or handed its tasks (it is resumed on the screen)',
     '  kosmos project test <project-id> on|off                         a test project: its agents do only what they are asked (Kosmos asks none of them to add tasks for it)',
@@ -272,6 +273,7 @@ const USAGE = {
     + '       kosmos connections --how   (how connecting a provider, a plugin or a service works here)\n'
     + '       kosmos connections --found [service]   (which actions agents found work or do not, kosmos#8519)\n'
     + '       kosmos connections found [--outside] <service> <action> <works|not-offered|needs-scope|needs-permission|off-by-policy|failed> [note]   (record one; --outside: a plugin from the person\'s own app)',
+  attachments: 'Usage: kosmos attachments   (what you have attached to replies and room posts in the last 24 hours, how much of the 200 MB a day is left, and when more frees)',   // kosmos#9836
   find: 'Usage: kosmos find "<words>"   (find files made before on this board by name: which project or agent has one, and when it changed; names and places only, never what is in them)',
   'start-check': 'Usage: kosmos start-check   (what this start\'s check of Kosmos\'s own files found: how many it looked at, which are damaged and what each holds, and whether a good copy is kept; it reads the board\'s answer and changes nothing)',   // kosmos#8865
   'whats-new': 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)',
@@ -844,7 +846,7 @@ const replyFileTaught = () => true;
 /* What --help prints for a verb: its usage, and for reply the --file line too where it is taught, as install/kosmos's
    help does on a Mac. */
 function helpFor(verb, rules = path) {
-  const said = verb === 'reply' && replyFileTaught(rules) ? USAGE.reply + '\n' + USAGE_REPLY_FILE : USAGE[verb];
+  const said = verb === 'reply' ? USAGE.reply + (replyFileTaught(rules) ? '\n' + USAGE_REPLY_FILE : '') + '\n' + USAGE_REPLY_STATUS : USAGE[verb];   // kosmos#9810
   const note = said && psHelpNote(verb);
   return note ? said + '\n' + note : said;
 }
@@ -861,6 +863,7 @@ function psHelpNote(verb) { return Object.prototype.hasOwnProperty.call(PS_HELP_
 const REPLY_FILE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const REPLY_FILE_CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;
 const REPLY_FILE_CONTROL_SAYS = 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then send it again.';
+const USAGE_REPLY_STATUS = '       kosmos reply --status   (whether your last reply reached them, and whether they opened the conversation since)';   // kosmos#9810, as install/kosmos
 const USAGE_REPLY_FILE_NEEDS_PATH = '--file needs the path of the file to attach, so nothing was sent: kosmos reply --file <path> "what it is"';
 /* #6726 and kosmos#9242: take --file <path> (or --file=<path>) out of args before `--`, wherever it sits (past `--` it is
    words), make a relative path absolute, and refuse one that cannot be sent as written. Shared by reply and post, so the
@@ -909,6 +912,18 @@ function takeFileArg(ctx, args, words) {
 const POST_FILE_WORDS = { twice: '--file was given twice, so nothing was posted. Attach one file per post.', needsPath: '--file needs the path of the file to attach, so nothing was posted: kosmos post <project-id> --file <path> "what it is"', control: 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then post it again.', nothing: 'nothing was posted' };
 const REPLY_FILE_WORDS = { twice: '--file was given twice, so nothing was sent. Attach one file per reply.', needsPath: USAGE_REPLY_FILE_NEEDS_PATH, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
 async function verbReply(ctx, args) {
+  /* kosmos#9810, as install/kosmos _reply_status: --status says whether your last answer reached the person. */
+  if (args[0] === '--status') {
+    if (args.length !== 1) { ctx.err('kosmos reply --status takes nothing else, so nothing was sent.'); return 2; }
+    const r = await ctx.call('GET', '/api/inbox?as=text&status=1&from_pane=');
+    if (!r.reached) return ctx.unreachable('check whether your reply reached them');
+    const said = String(r.text || '').replace(/\n$/, '');
+    if (r.status >= 400) { ctx.out(said); tokenRefusedHint(ctx, r); return 1; }
+    // Review round 5, as install/kosmos: a board older than --status answers with the inbox; say so rather than print it.
+    if (!/^(Sent: |Not sent: |You have not replied )/.test(said)) { ctx.err('This Kosmos is older than kosmos reply --status, so it showed your messages instead. To see whether a reply reached them, read the newest lines: kosmos inbox --unanswered lists what you have not answered.'); return 1; }
+    ctx.out(said);
+    return 0;
+  }
   /* #4582: --stdin (leading) reads the reply from standard input, as msg and post do (#2909), via
      the shared readPipedMessage; every failure after the read keeps the piped reply in a private
      file, since it may have no other copy. Parity with install/kosmos. */
@@ -934,7 +949,7 @@ async function verbReply(ctx, args) {
     if (got.code !== undefined) return got.code;
     text = got.text;
   }
-  if (!text && !file) { ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); return 2; }
+  if (!text && !file) { ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); ctx.err(USAGE_REPLY_STATUS); return 2; }   // kosmos#9810: as install/kosmos
   const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
   const body = file ? { text, from_pane: '', file } : { text, from_pane: '' };
   /* The board drops a request body over its read limit, which would read as unreachable. */
@@ -1044,6 +1059,24 @@ async function verbPost(ctx, args) {
   const project = args.shift();
   /* kosmos#8769, as install/kosmos: a lone --stdin after the project has one reading only, so it is the flag. */
   if (!fromStdin && args.length === 1 && args[0] === '--stdin') { fromStdin = true; args.shift(); }
+  /* kosmos#9803 item 2, as install/kosmos: with the message on stdin, leading flags given after the project are flags,
+     when every word left is one of them. */
+  if (args.length) {
+    let ok = true; let s = fromStdin; let nr = noReply; let irt = inReplyTo; let nw = newPost;
+    for (let i = 0; i < args.length && ok; i += 1) {
+      const a = args[i];
+      if (a === '--stdin') s = true;
+      else if (a === '--no-reply') nr = true;
+      else if (a === '--new') nw = true;
+      else if (a === '--in-reply-to') { i += 1; irt = args[i] || ''; if (!irt || irt.startsWith('--')) ok = false; }
+      else if (typeof a === 'string' && a.startsWith('--in-reply-to=')) { irt = a.slice('--in-reply-to='.length); if (!irt) ok = false; }
+      else ok = false;
+    }
+    if (ok && s) {
+      fromStdin = true; noReply = nr; inReplyTo = irt; newPost = nw; args = [];
+      if (newPost && inReplyTo) { ctx.err('Use --new or --in-reply-to, not both: a reply is already bound to the room its message came from.'); return 2; }
+    }
+  }
   let text = args.join(' ');
   /* #2909: a --stdin after the project, beside other words, would post the literal word and drop the piped message. */
   if (!fromStdin && args.includes('--stdin')) { ctx.err('--stdin must come before the project id: kosmos post --stdin <project-id>, with the message piped in.'); return 2; }
@@ -1797,8 +1830,13 @@ async function taskList(ctx, args) {
        one line, so it can never print this line, and so cannot forge a set-by mark (a check's brackets are folded too). */
     /* #8464 item 2, as install/kosmos: how many checks agents have reported met (kosmos task check), after them. */
     const rs = Array.isArray(x.doneWhen) && Array.isArray(x.doneWhenResults) ? x.doneWhenResults.slice(0, x.doneWhen.length).filter((r) => r && typeof r.met === 'boolean' && typeof r.how === 'string') : [];
-    const rmet = rs.filter((r) => r.met === true).length;
-    const rw = rs.length ? ' [' + rmet + ' of ' + x.doneWhen.length + ' checks reported met' + (rs.length > rmet ? ', ' + (rs.length - rmet) + ' reported not met' : '') + ']' : '';
+    // kosmos#9803: a report made before a delivered file was replaced is counted apart, never as met.
+    const rold = (r) => !!(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.at === 'string' && r.replaced.at);
+    const rmet = rs.filter((r) => r.met === true && !rold(r)).length;
+    const rnot = rs.filter((r) => r.met === false && !rold(r)).length;
+    const rrep = rs.filter(rold).length;
+    const rw = rs.length ? ' [' + rmet + ' of ' + x.doneWhen.length + ' checks reported met' + (rnot ? ', ' + rnot + ' reported not met' : '')
+      + (rrep ? ', ' + rrep + ' reported before a file was replaced' : '') + ']' : '';
     const dw = Array.isArray(x.doneWhen) && x.doneWhen.length ? '    done when' + setBy + ': ' + x.doneWhen.map((c, i) => (i + 1) + ') ' + fold(c)).join(' ') + rw : '';
     ctx.out('[' + (x.number != null ? x.number : '?') + '] ' + (x.isClosed ? (Number.isInteger(x.replacedBy) ? '[replaced by ' + x.replacedBy + '] ' : x.closedUnrun === true ? '[not run] ' : '[done] ') :   /* #6923 */ (x.onHold === true ? '[on hold' + holdUntilWords(x) + '] ' + (x.builtAt ? builtTag(x) : '')   // #5864: the marks name the group first; kosmos#8934: and what built waits on
       : x.builtAt ? builtTag(x) + (x.projectPaused === true ? '[project paused] ' : '')
@@ -2961,6 +2999,8 @@ async function projectCreate(ctx, args) {
   const id = r.json && (r.json.id || (r.json.project && r.json.project.id));
   if (id) {
     ctx.out('Created project "' + name + '" (id: ' + id + '). It\'s on your board now.');
+    // kosmos#9761: what the folder already is, in the board's words (the same lines the Mac CLI prints). An older board sends none.
+    if (typeof r.json.detectedNote === 'string' && r.json.detectedNote) for (const line of r.json.detectedNote.split('\n')) ctx.out(line);
     // kosmos#8236: an older board ignores the field, so the answer says whether it took.
     if (test) ctx.out(r.json.project && r.json.project.testOnly === true ? 'It is a test project: its agents do only what they are asked.'
       : 'This Kosmos did not make it a test project (it may be older than --test). Update it, then run: kosmos project test ' + id + ' on');
@@ -3257,6 +3297,25 @@ async function projectList(ctx, args) {
   if (args.length) { ctx.err('Usage: kosmos project list   (no arguments; for one project: kosmos project show <project-id>)'); return 2; }
   return projectRead(ctx, '/api/projects/overview', 'renderList');
 }
+/* kosmos#9761: folders on this computer that could be the project a person names (GET /api/projects/find, which writes
+   the words, engine/projectfind.js), as install/kosmos cmd_project_find. */
+async function projectFind(ctx, args) {
+  const raw = args.join(' ');
+  const name = raw.trim();
+  /* As install/kosmos: a leading dash (read before any trim) or nothing at all is a usage answer here; whether the rest
+     holds a letter or digit is the board's to say, so both CLIs answer a name of only punctuation the same way. */
+  if (!name || /^-/.test(raw)) { ctx.err('Usage: kosmos project find "<name>"   (the name the person calls the project; folders that could be it, best first)'); return 2; }
+  const r = await ctx.call('GET', '/api/projects/find?as=text&name=' + encodeURIComponent(name), undefined, { timeoutMs: 30000 });
+  if (!r.reached) return ctx.unreachable('look for that project');
+  if (r.status >= 400) {
+    ctx.err(ctx.refusedBy(r) ? 'Kosmos refused that: ' + ctx.refusedBy(r) + '.' : String(r.text || 'Kosmos could not look.').trim());
+    tokenRefusedHint(ctx, r);
+    return 1;
+  }
+  ctx.out(String(r.text || '').replace(/\n$/, ''));
+  return 0;
+}
+
 async function projectShow(ctx, args) {
   const id = args[0];
   if (!id || args.length !== 1) { ctx.err('Usage: kosmos project show <project-id>   (ids are in kosmos project list)'); return 2; }
@@ -3352,14 +3411,14 @@ async function agentCreate(ctx, args) {
 /* #7748, as install/kosmos: every agent, its role, whether it is running, and the stuck states Kosmos has seen. The words are engine/clilists.js, once. */
 async function agentList(ctx, args) {
   if (tooManyWords(ctx, 'agent list', 0, 'Usage: kosmos agent list', args)) return 2;
-  const r = await ctx.call('GET', '/api/agents/list', undefined, { timeoutMs: 25000 });
+  const r = await ctx.call('GET', '/api/agents/list?look=1', undefined, { timeoutMs: 25000 });   // look=1: kosmos#9829, a list look
   if (!r.reached) return ctx.unreachable('list the agents');
   if (ctx.refusedBy(r)) { ctx.err('Kosmos could not list the agents: ' + ctx.refusedBy(r) + '.'); return 1; }
   const agents = r.json && Array.isArray(r.json.agents) ? r.json.agents : null;
   if (!agents) { ctx.err('Kosmos gave an answer we could not read when listing the agents.'); return 1; }
   let lists;
   try { lists = ctx.engine('clilists'); } catch { ctx.err('Kosmos could not find its own list reader; this install looks incomplete.'); return 1; }
-  const out = lists.agentLines(agents, r.json.partial === true);
+  const out = lists.agentLines(agents, r.json.partial === true, r.json.recovered);   // kosmos#9829: recovered rows
   for (const l of out.lines) ctx.out(l);
   return out.code;
 }
@@ -4109,9 +4168,13 @@ async function feedbackTriage(ctx, args) {
       return 2;
     }
     cardsText = piped.text;
+    // kosmos#9803 item 3: an empty list that ended is said plainly, never used (every item would read as new).
+    if (!/\S/.test(cardsText || '')) { ctx.err('Nothing was triaged: the card list piped in was empty, so every item would show as new. Leave out --cards, or pass the titles in a file: --cards <file>'); return 2; }
   }
   else if (o.cards) {
     try { cardsText = fs.readFileSync(o.cards, 'utf8'); } catch { ctx.err('could not read cards file: ' + o.cards); return 2; }
+    // kosmos#9803 review 1: an empty file (a failed redirect) is said plainly too, as an empty pipe is.
+    if (!/\S/.test(cardsText)) { ctx.err('Nothing was triaged: the cards file ' + o.cards + ' is empty, so every item would show as new. Leave out --cards, or put the titles in it.'); return 2; }
   }
   const got = ctx.engine('feedback').reportsForTriage({ since: o.since, dir: o.dir });
   for (const note of got.notes) ctx.err(note);
@@ -4628,6 +4691,19 @@ async function communityUnendorse(ctx, args) {
   return endorseCall(ctx, { name: String(args[0]), takeBack: true });
 }
 
+async function verbAttachments(ctx, args) {   // kosmos#9836, as install/kosmos cmd_attachments
+  if (args.length) { ctx.err(USAGE.attachments); return 2; }
+  const r = await ctx.call('GET', '/api/attachments/allowance?as=text', undefined, { timeoutMs: 15000 });
+  if (!r.reached) return ctx.unreachable('count what you attached');
+  if (r.status >= 400) {
+    ctx.err(ctx.refusedBy(r) ? 'Kosmos refused that: ' + ctx.refusedBy(r) + '.' : String(r.text || 'Kosmos could not count what you attached.').trim());
+    tokenRefusedHint(ctx, r);
+    return 1;
+  }
+  ctx.out(String(r.text || '').replace(/\n$/, ''));
+  return 0;
+}
+
 async function verbFind(ctx, args) {   // kosmos#9488, as install/kosmos cmd_find
   const q = args.join(' ');
   if (!q.trim()) { ctx.err(USAGE.find); return 2; }
@@ -5069,6 +5145,7 @@ const VERB_HANDLERS = {
   preview: verbPreview,
   inbox: verbInbox,
   find: verbFind,   // kosmos#9488
+  attachments: verbAttachments,   // kosmos#9836
   'file-notices': verbFileNotices,
   away: verbAway,
   room: verbRoom,
@@ -5097,7 +5174,7 @@ const SUBCOMMAND_HANDLERS = {
   heavy: { start: heavySend('start'), end: heavySend('end'), take: heavySend('take'), release: heavySend('release') },   // kosmos#9217
   records: { set: recordsWrite('set'), remove: recordsWrite('remove'), label: recordsWrite('label') },
   task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
-  project: { list: projectList, show: projectShow, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
+  project: { list: projectList, show: projectShow, find: projectFind, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
   agent: { list: agentList, check: agentCheck, create: agentCreate, roles: agentRoles, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
   feedback: { write: feedbackWrite, note: feedbackNote, show: feedbackShow, list: feedbackList, day: feedbackDay, pull: feedbackPull, triage: feedbackTriage },
   community: { post: communityPost, read: communityRead, comment: communityComment,
@@ -5126,6 +5203,7 @@ const DESCRIBE = {
   heavy: 'say a heavy job (a long test run) is running on this computer, take turns on one, or list them',
   inbox: 'read your recent messages with the person (a notice can arrive without them)',
   find: 'find files made before on this board, by any agent, by name (where they are, not what is in them)',
+  attachments: 'what you attached in the last 24 hours, what is left of 200 MB a day, and when more frees',   // kosmos#9836
   'file-notices': 'take the notices Kosmos kept for you when another agent was about to change a file of yours',
   away: 'what reached you while you were not running',
   post: 'post in a project room (--how: what a room shows)',
@@ -5529,7 +5607,7 @@ function clause(s) { return s ? String(s).replace(/[.\s]+$/, '') : ''; }
 /* A "maybe" is exit 3, never 1: 1 invites the retry that duplicates the send. */
 function maybe(err, sentence) { err(sentence); return 3; }
 
-module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
+module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, USAGE_REPLY_STATUS, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
   taskList, // #1307: the task list's rendering (the webhook mark), for cli.task-webhook-1307.test.js
   listeningOn, // kosmos#6970: its netstat reading, for tools.windows-kosmos-cli-refused-6970.test.js
 };

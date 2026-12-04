@@ -2,8 +2,11 @@ import XCTest
 
 // kosmos#8055 (Josh 11-17 12:52, real iPhone): coming back to the app from another app, the open chat closed by itself
 // about 2 s after the return. An open chat stays open across a return to the front: plainly, and when the connection
-// reconnects with no agents yet on the way back (KOSMOS_SAMPLE_RETURN_FLIP). That flip is SYNTHETIC: it proves that
-// swapping the page closes an open chat, but no real warm-return path is known to empty the list this way.
+// reconnects with no agents yet on the way back (KOSMOS_SAMPLE_RETURN_FLIP). That flip is SYNTHETIC: no real warm-return
+// path is known to empty the list this way, and on the simulator swapping the page does not close the chat (measured
+// 12-03 20:22). So (kosmos#9856) the tests read the page under the chat from two Debug marks, not only the chat staying.
+// The marks say what the Agents tab decided to draw in one column, not what is on the glass; the Today and Tasks tabs ask
+// the same rule and are not marked.
 final class WarmReturnChatUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
@@ -12,10 +15,13 @@ final class WarmReturnChatUITests: XCTestCase {
         app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Message Cleo")).firstMatch
     }
 
-    private func returnKeepsTheChat(flip: Bool) {
+    private func mark(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
+    /// kosmos#9856: `pageKept` checks what the fix DOES (the page under the chat never became the connection screen), read
+    /// from the Debug mark sample-page-swapped, since the chat staying open does not depend on the fix on the simulator.
+    private func returnKeepsTheChat(flip: Bool, kind: String = "1", pageKept: Bool = false) {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo"]
-        if flip { app.launchEnvironment["KOSMOS_SAMPLE_RETURN_FLIP"] = "1" }
+        if flip { app.launchEnvironment["KOSMOS_SAMPLE_RETURN_FLIP"] = kind }
         app.launch()
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "the chat did not open")
         XCUIDevice.shared.press(.home)
@@ -27,14 +33,34 @@ final class WarmReturnChatUITests: XCTestCase {
         // Review 3: the flip really happened, so the flip test cannot pass by not testing. For the plain return this is only a
         // sanity check (the switch is not set there, so it cannot fire).
         let fired = app.descendants(matching: .any)["sample-flip-fired"].exists
-        XCTAssertEqual(fired, flip, flip ? "the reconnect with no agents never happened on the return" : "a flip happened on a plain return")
+        XCTAssertEqual(fired, flip, flip ? "the sample flip (\(kind)) never happened on the return" : "a flip happened on a plain return")
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = flip ? "after-return-flip" : "after-return"; a.lifetime = .keepAlways; add(a)
-        XCTAssertTrue(composer(app).exists, "the open chat closed after the return\(flip ? " (with the brief wait)" : "")")
+        XCTAssertTrue(composer(app).exists, "the open chat closed after the return\(flip ? " (sample flip \(kind))" : "")")
+        if pageKept {
+            // The mark is there at all (so its absence below means something): the page under the chat is reported.
+            XCTAssertTrue(mark(app, "sample-page-under-chat").waitForExistence(timeout: 2), "the page under the open chat is not reported")
+            XCTAssertEqual(mark(app, "sample-page-under-chat").value as? String, "list", "the page under the open chat is not reported as the list")
+            XCTAssertFalse(mark(app, "sample-page-swapped").exists, "the page under the open chat became the connection screen during the return (sample flip \(kind))")
+        }
     }
+
+    // kosmos#8055 (Josh 12-03 4:31 pm: dropped again, one second after the return). The return passes through a phase that
+    // needs the person (Kosmos+ not answering) with the list still read, and the chat stays.
+    // kosmos#9856: the chat staying open cannot fail on the simulator (measured 12-03 20:22: it stays with no page kept at
+    // all), so this checks what the fix does: the page under the chat never became the connection screen.
+    // NOT CHECKED HERE: the chat's "Not updating. Kosmos+ isn't answering." line. It shows only after the chat's own reads
+    // have failed three times (ChatView.lost), and the sample chat's reads never fail (measured 12-04 00:07: a 4 s hold
+    // showed no line). It does not show that the swap closed his chat on a real phone; nothing on the simulator can.
+    func testAReturnThroughKosmosPlusNotAnsweringKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "down", pageKept: true) }
+
+    // Review 1: the return finds no session to read for a second (the Keychain not readable yet). The app used to put the
+    // sign-in screen up at once, in place of the tabs and the chat on them; it now reads again first.
+    // PROVEN BOTH WAYS: with the fix switched off this fails, "the chat was not there on the return" (control 12-03 19:12).
+    func testAReturnThatCannotReadTheSessionForAMomentKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "nosession") }
 
     // Review 5: opening a chat while the page shows the first connect with no agents yet (KOSMOS_SAMPLE_REACHING) now swaps
     // the page to a list as the chat opens; the chat opens and stays. A guard against the fix's own swap, not proof of the
-    // fix (it passes with the fix off too).
+    // fix. kosmos#9856: it now reads that swap itself (the mark says "list" under the open chat).
     func testAChatOpenedDuringTheFirstConnectStaysOpen() throws {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_REACHING": "1"]
@@ -43,8 +69,15 @@ final class WarmReturnChatUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 4)
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = "opened-while-reaching"; a.lifetime = .keepAlways; add(a)
         XCTAssertTrue(composer(app).exists, "the chat opened during the first connect closed again")
+        XCTAssertTrue(mark(app, "sample-page-under-chat").waitForExistence(timeout: 2), "the page under the open chat is not reported")
+        XCTAssertEqual(mark(app, "sample-page-under-chat").value as? String, "list", "the page under a chat opened during the first connect is not the list")
+        XCTAssertFalse(mark(app, "sample-page-swapped").exists, "the page under a chat opened during the first connect was the connection screen for a moment")
     }
 
-    func testAReturnKeepsTheOpenChat() throws { returnKeepsTheChat(flip: false) }
-    func testAReturnThroughABriefWaitKeepsTheOpenChat() throws { returnKeepsTheChat(flip: true) }
+    // A plain return: no page swap at all. It guards that a return does not close a chat by some other route, and
+    // (kosmos#9856) that the page under the chat is never the connection screen on the way.
+    func testAReturnKeepsTheOpenChat() throws { returnKeepsTheChat(flip: false, pageKept: true) }
+    // kosmos#9856: a brief reconnect with the list emptied. Checks the page was kept (the mark), not only that the chat
+    // stayed. The rule before kosmos#8055 (open and passing) already kept the brief phases, so this guards that behaviour.
+    func testAReturnThroughABriefWaitKeepsTheOpenChat() throws { returnKeepsTheChat(flip: true, pageKept: true) }
 }

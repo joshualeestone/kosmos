@@ -274,6 +274,7 @@ struct ChatList: UIViewRepresentable {
             var target = ids[ids.count - 25]
             var element: Any?
             var kind = "list"
+            var lateWords = ""   // kosmos#9811: "afterjump" only
             // Whether the element was traced to its row, read as the focus is posted: a list element's frame is fixed, so once
             // the list moves it names another row.
             var found = false
@@ -304,6 +305,25 @@ struct ChatList: UIViewRepresentable {
             func voiceOverScroll() {
                 guard let ip = source.indexPath(for: target), let a = list.layoutAttributesForItem(at: ip) else { return }
                 list.setContentOffset(CGPoint(x: 0, y: min(max(a.frame.midY - list.bounds.height / 2, -list.adjustedContentInset.top), maxY(list))), animated: true)
+            }
+            // A layout pass after the focus, as any change in the chat makes (a list that would put the reader back does it
+            // there), then the report. Counted from the focus: kosmos#9811, a jump made again moves both with it.
+            func thenReport(layoutIn: Double, reportIn: Double) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + layoutIn) { [weak list] in list?.setNeedsLayout(); list?.layoutIfNeeded() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + reportIn) { [weak self] in
+                    guard let self, let list = self.list, let source = self.source else { return }
+                    var onScreen = false
+                    var whereRow = ""
+                    if let ip = source.indexPath(for: target), let a = list.layoutAttributesForItem(at: ip) {
+                        let inset = list.adjustedContentInset
+                        onScreen = a.frame.minY >= list.contentOffset.y + inset.top - 0.5
+                            && a.frame.maxY <= list.contentOffset.y + list.bounds.height - inset.bottom + 0.5
+                        whereRow = ", row \(Int(a.frame.minY)) to \(Int(a.frame.maxY)), shows \(Int(list.contentOffset.y + inset.top)) to \(Int(list.contentOffset.y + list.bounds.height - inset.bottom)), height \(Int(list.bounds.height)), end \(Int(self.maxY(list)))"
+                    }
+                    // Whether atEnd agrees with where the list is, as scrolled() and hold() read it.
+                    let agrees = self.atEnd == self.endReached(list)
+                    report?("focus found \(found), at end \(self.atEnd), on screen \(onScreen), agrees \(agrees), pins \(self.debugPins), moved \(Int(y0 - list.contentOffset.y)), kind \(kind)\(whereRow)\(lateWords), newest shown \(newestWasShown), from the end \(wasAtEnd)")
+                }
             }
             switch mode {
             case "visible":
@@ -363,8 +383,20 @@ struct ChatList: UIViewRepresentable {
                 }
             case "afterjump":
                 // A jump to the newest (a send, New messages), then 0.3 s later a focus above the screen: VoiceOver's own.
-                self.toNewest()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { y0 = list.contentOffset.y; element = listElement(); focus() }
+                // kosmos#9811: asyncAfter runs "not before" 0.3 s, and the rule under test ends 1.0 s after the jump, so a main
+                // thread held up for 0.7 s made this a focus the list should follow (hosted Mac, 12-04, moved 811). A block
+                // that runs later than 0.9 s after its jump makes the jump again, three times at most; the delay is reported.
+                func jumpThenFocus(_ triesLeft: Int) {
+                    self.toNewest()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        let late = CACurrentMediaTime() - self.toNewestAt
+                        if late > 0.9, triesLeft > 0 { jumpThenFocus(triesLeft - 1); return }
+                        lateWords = ", focus \(Int((late * 1000).rounded())) ms after the jump, \(3 - triesLeft) jumps again"
+                        y0 = list.contentOffset.y; element = listElement(); focus()
+                        thenReport(layoutIn: 1.7, reportIn: 2.9)   // 2.0 s and 3.2 s after the jump, as before, whichever jump it was
+                    }
+                }
+                jumpThenFocus(3)
             case "clipped":
                 // At the newest, an element whose top is 20 pt under the top bar (VoiceOver stepping up to a message only just
                 // cut off): it comes down 20 pt plus the list's 12 pt top padding, 32 pt in all, inside the 40 pt slack at the end.
@@ -380,23 +412,8 @@ struct ChatList: UIViewRepresentable {
             default:
                 element = listElement(); focus()
             }
-            // A layout pass after the focus, as any change in the chat makes: a list that would put the reader back does it here.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak list] in list?.setNeedsLayout(); list?.layoutIfNeeded() }
             ChatView.trace("uikit list: debug assistive focus, from the end \(wasAtEnd)", ring: false)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
-                guard let self, let list = self.list, let source = self.source else { return }
-                var onScreen = false
-                var whereRow = ""
-                if let ip = source.indexPath(for: target), let a = list.layoutAttributesForItem(at: ip) {
-                    let inset = list.adjustedContentInset
-                    onScreen = a.frame.minY >= list.contentOffset.y + inset.top - 0.5
-                        && a.frame.maxY <= list.contentOffset.y + list.bounds.height - inset.bottom + 0.5
-                    whereRow = ", row \(Int(a.frame.minY)) to \(Int(a.frame.maxY)), shows \(Int(list.contentOffset.y + inset.top)) to \(Int(list.contentOffset.y + list.bounds.height - inset.bottom)), height \(Int(list.bounds.height)), end \(Int(self.maxY(list)))"
-                }
-                // Whether atEnd agrees with where the list is, as scrolled() and hold() read it.
-                let agrees = self.atEnd == self.endReached(list)
-                report?("focus found \(found), at end \(self.atEnd), on screen \(onScreen), agrees \(agrees), pins \(self.debugPins), moved \(Int(y0 - list.contentOffset.y)), kind \(kind)\(whereRow), newest shown \(newestWasShown), from the end \(wasAtEnd)")
-            }
+            if mode != "afterjump" { thenReport(layoutIn: 2.0, reportIn: 3.2) }
         }
 
         // kosmos#8221 slice 2: KOSMOS_SAMPLE_SCROLLUP on this list, a fixed place to start a check from. It sets atEnd itself

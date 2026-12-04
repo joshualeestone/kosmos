@@ -1816,6 +1816,30 @@ function readPlistJob(name, worldId) {
   };
 }
 
+/* kosmos#9916: the model a Claude agent whose job names none last ran, as a full id the catalogue offers, or null
+   (the job is then left as it was). Asked for by the agent's launch key (status.js kosmos#8605; with no registry entry
+   for it, status.js finds the transcript by worker folder), and a reading borrowed from an earlier session is not
+   used (status.js splitModelReading, called here, keeps those out of anything that acts). Once written, a carried model
+   is the job's model like one a person chose: later moves keep it and an account default no longer applies. Guarded by
+   the #9916 tests in create.test.js. */
+function defaultRunningModelReader(name) {
+  const r = status.readModel(name, launchidentity.launchKey(name, launchidentity.currentWorldId()));
+  return status.splitModelReading(r).model;
+}
+let runningModelReader = defaultRunningModelReader;
+function carriedModel(name) {
+  let raw = null;
+  try { raw = runningModelReader(name); } catch { raw = null; }
+  if (typeof raw !== 'string' || !raw) return null;
+  const m = modelFor('anthropic', raw);
+  if (!m) return null;
+  // A model the company policy in force refuses is not written: the job keeps naming none, as before.
+  return policyAllows('anthropic', m.arg).ok === false ? null : m.arg;
+}
+function setRunningModelReaderForTests(fn) {
+  runningModelReader = typeof fn === 'function' ? fn : defaultRunningModelReader;
+}
+
 /**
  * Point an existing agent at a different Claude account.
  *
@@ -1828,6 +1852,9 @@ function readPlistJob(name, worldId) {
  * cannot keep the promise is not an account we will move anybody to.
  *
  * `accounts.share()` is the fix a caller offers instead of the move.
+ *
+ * opts.carryModel === false (kosmos#9916): leave a job that names no model naming none, rather than writing in the
+ * model the agent last ran. setProvider passes it; create.switch-claude-5091.test.js goes red without it.
  */
 function setAccount(name, dir, opts) {
   const platform = opts && opts.platform;
@@ -1905,8 +1932,12 @@ function setAccount(name, dir, opts) {
     };
   }
 
+  /* kosmos#9916: a job that names no model runs on its account's default, so a move can change the model. Here the
+     move writes the model the agent last ran into the job instead. Not on a provider switch (`carryModel: false` from
+     setProvider): there "no model" is the person's choice, written a moment earlier. */
+  const model = job.model || (opts && opts.carryModel === false ? null : carriedModel(clean));
   const unwritten = rewriteAgentJob(clean, spoken, {
-    runnerBin: job.claude, tmux: job.tmux, model: job.model, configDir: acct.isDefault ? null : acct.dir, runner: job.runner, accountChosen: true,   // kosmos#8478 round 6: a newly chosen account
+    runnerBin: job.claude, tmux: job.tmux, model, configDir: acct.isDefault ? null : acct.dir, runner: job.runner, accountChosen: true,   // kosmos#8478 round 6: a newly chosen account
   }, platform);
   if (unwritten) return unwritten;
 
@@ -2940,7 +2971,7 @@ function setProvider(name, provider, opts) {
   /* #5091: the picked Claude account, through the Move path. The switch above is written (on the main account), so
      a refusal here is PARTIAL, said as such: it runs on Claude, on the main account, not the one picked. */
   if (claudePick && !claudePick.isDefault) {
-    const moved = setAccount(clean, claudePick.dir, { ...(opts || {}), carryImports: false });   // #6063: see setAccount
+    const moved = setAccount(clean, claudePick.dir, { ...(opts || {}), carryImports: false, carryModel: false });   // #6063, kosmos#9916: see setAccount
     if (moved && moved.outcome === OUTCOME.REFUSED) {
       const why = String(moved.because || '').replace(/[.\s]+$/, '');
       return { outcome: OUTCOME.PARTIAL, because: `${spoken} is switched to Claude, on your main Claude account: it could not be moved to ${claudePick.email || 'the account you picked'} (${why}).`, provider, openaiAccount: null, account: null, dropped: { model: job.model || null, account: Boolean(job.configDir) }, carried, losesConversation };
@@ -8456,6 +8487,7 @@ module.exports = {
   writePlistFile,
   realLaunchAgentsDir,
   plannedModelArg,
+  setRunningModelReaderForTests,   // kosmos#9916
   plannedModelId, // #4416
   plannedModelOf, // #4416
   plannedModelOfJob, // #5811

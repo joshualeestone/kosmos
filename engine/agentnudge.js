@@ -204,9 +204,14 @@ function nudgeText(part) {
        matches found" and an apostrophe opens a quote, and double quotes are kept to the two around the task sentence. */
     + 'say so: on another agent, a deploy or a review, kosmos report blocked --on <what> --owner <who>; '
     + 'on a person (a decision, a meeting, an answer), kosmos report needs_you \'<your question>\', which Kosmos follows up and blocked never is'
+    /* kosmos#9810 piece 4: a task waiting on the person is parked on THEM, where it shows in what is waiting on them and
+       this nudge skips it (openParts skips any task tasks.isOnHold reads as held). The flag existed and nothing an agent read named it.
+       kosmos#9871: also a task that waits on someone outside Kosmos, whom only the person can reach: an agent kept
+       addressing them in a room, where nobody could receive it, and the task looked like an agent yet to answer. */
+    + (id ? '; when this task cannot go on until they decide or do something only they can, or until someone outside Kosmos answers (no room or message reaches that someone), park it on them: kosmos task hold ' + id + ' ' + part.n + ' --for-you --because \'<what you need from them>\'' : '')
     /* #6683: an agent told to hold a task wrote "on hold" into its title, which nothing reads, and was nudged again;
        the held state it asked for exists. Named here, where an agent meets the nudge. */
-    + (id ? '. Only if your person asked to hold this task: kosmos task hold ' + id + ' ' + part.n + ' (Kosmos then stops nudging you about it)' : '')
+    + (id ? '. Only if your person asked to hold this task (a plain hold, not waiting on them): kosmos task hold ' + id + ' ' + part.n + ' (Kosmos then stops nudging you about it)' : '')
     + (id ? '. Only if your person asked (in the room or to you) to pause this project: kosmos project pause ' + id + ' (the room is told you paused it)' : '');
 }
 
@@ -285,7 +290,17 @@ function sweepOnce(o) {
         // clear (churn with no push). `bound` fires every idle sweep it stays given up, keeping the clock fresh.
         if (p.gaveUp && bound && card.state === 'idle') { try { bound(session, p.because); } catch { /* best-effort: a board-signal failure never breaks the sweep */ } }
         if (p.act !== 'nudge') continue;
-        const text = nudgeText(p.part);
+        /* kosmos#9810 piece 3: when the agent also owes its person a reply, this one nudge says so, and its delivery spends
+           the later-reply reminder's slot, so a stalled agent is not sent two messages for one stall. Optional deps. */
+        let lo = null;
+        if (typeof o.owed === 'function') { try { lo = o.owed(session); } catch { lo = null; } }
+        const fr = lo && lo.state === 'owes' && Number.isFinite(Date.parse(lo.heardAt)) ? require('./firstreply-nudge') : null;
+        // Round 3: only when the reminder itself is due now (its bound, cap and schedule), so a reminder just sent is not
+        // repeated by this nudge, and old chatter is not raised here and put back on the schedule.
+        // No book, no line: it could not be spent. Round 7: an agent that never replied is the first-contact reminder's and
+        // the later one's (which wait on each other); the nudge carries no owed line for it, so it cannot race them.
+        const owes = Boolean(fr && o.laterBook instanceof Map && !lo.neverReplied && fr.laterGate(o.laterBook, session, lo, now).due);
+        const text = nudgeText(p.part) + (owes ? fr.laterLine(lo, now) : '');
         if (sent.length >= cap) { say({ name: display, session, act: 'held', because: 'Agent Communication\'s limit of ' + cap + ' an hour is reached' }); continue; }
         let state = null;
         let held = false;
@@ -300,7 +315,8 @@ function sweepOnce(o) {
         const tries = ((entry && Number.isInteger(entry.tries)) ? entry.tries : 0) + 1;
         book.set(session, { nudgedAt: mayHaveReached ? now : null, tries, delivery: state, ...(seen.waiting ? { waited: seen.waiting } : {}) });
         if (mayHaveReached) sent.push(now);
-        results.push({ session, name: display, act: 'nudge', delivered, delivery: state, because: p.because, task: p.part.n });
+        if (mayHaveReached && owes) { fr.laterSpend(o.laterBook, session, lo, now); if (typeof o.persistLater === 'function') { try { o.persistLater(); } catch { /* best-effort */ } } }
+        results.push({ session, name: display, act: 'nudge', delivered, delivery: state, because: p.because, task: p.part.n, ...(owes ? { owedReply: true } : {}) });
         // Logged when it may have reached the pane, on the first try, and when given up on (firstreply-nudge's rule).
         if (mayHaveReached || tries === 1 || tries >= MAX_TRIES) say({ name: display, session, act: 'nudge', delivered, delivery: state, because: p.because + ' (task #' + p.part.n + ')' });
       } catch (err) {
@@ -366,6 +382,7 @@ function prompterTick(o) {
         toAsk, next: o.outcome.next, roster: o.roster, projects: records, book: o.book, sent: o.sent,
         now: Number.isFinite(o.now) ? o.now : Date.now(), intervalMs: Number(setting.intervalMinutes) * 60 * 1000, limit,
         deliver: o.deliver, DELIVERY: o.DELIVERY, log: o.log, bound: o.bound,   // #5154 slice B: give-up -> board
+        owed: o.owed, laterBook: o.laterBook, persistLater: o.persistLater,   // kosmos#9810 piece 3
       }).results;
     }
   } catch { /* never throws into the tick */ }

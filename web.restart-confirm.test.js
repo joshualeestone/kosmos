@@ -126,7 +126,8 @@ test('the dialog is its own, and both entry points go through it', () => {
      one somebody already uses. */
   const opener = SCRIPT.slice(SCRIPT.indexOf("closest('[data-restart-agent]')"));
   const body = opener.slice(0, opener.indexOf('\n});'));
-  assert.match(body, /openRestartModal\(btn, name\)/, 'the shared handler no longer opens the dialog');
+  // kosmos#9817: a third argument (the new-conversation form) may follow.
+  assert.match(body, /openRestartModal\(btn, name[,)]/, 'the shared handler no longer opens the dialog');
   assert.ok(!/fetch\(/.test(body), 'the shared handler still restarts directly, skipping the confirmation');
 });
 

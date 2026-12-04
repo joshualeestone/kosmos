@@ -70,8 +70,11 @@ done
 # kosmos#7348: SendMovesOnceUITests, a send paced as a real Mac answers does not step as it settles, nor as the agent picks it up (3 checks).
 # kosmos#8072: EndPullUITests, pulling a chat past its newest message: the dots, ending, staying put, a second pull (6 checks).
 # kosmos#8053: BlankRingUITests, the ring's real timing with the blank held back, and a normal open never showing it (5 checks).
-# kosmos#8055: WarmReturnChatUITests, an open chat stays open across a return to the front, plainly and through a brief
-#   Kosmos+ outage (the second fails without the fix), and one opened during the first connect stays open (3 checks).
+# kosmos#8055: WarmReturnChatUITests, an open chat stays open across a return to the front: plainly; through a brief
+#   reconnect with no agents; through Kosmos+ not answering; through a moment with no session to read; and one opened during
+#   the first connect stays open (5 checks). The no-session one fails with the fix off by the chat closing (control
+#   12-03). kosmos#9856: the plain, Kosmos+, brief-wait and first-connect ones read Debug marks for the page under the
+#   chat, and not only the chat staying open, since that does not depend on the fix here.
 # kosmos#8221 slice 5: NewChatListSwitchUITests, Settings' "New chat list" switch choosing the list for the next chat,
 #   and (kosmos#7420) a never-touched switch on by default (2 checks;
 #   it sets no list by environment, so it runs in this lazy-arm run only).
@@ -87,7 +90,7 @@ done
 #   app back on the same Settings with nothing pushed over it (2 checks; no chat list, so this lazy-arm run only).
 # kosmos#9815: a class in ios/KosmosUITests/ that is not on this list (or the --uikit one) must be on
 #   ios/tools/ui-not-on-ci.txt with its reason, or ios.ui-classes-on-ci-9815.test.js fails.
-classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:3 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 NewChatListSwitchUITests:2 WarmReturnChatUITests:3 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
+classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:3 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 NewChatListSwitchUITests:2 WarmReturnChatUITests:5 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
 # kosmos#7609: AttachMenuUITests.testTheRowFitsAtTheLargestText skips itself in this run (TEST_RUNNER_KOSMOS_UI_SAMPLE) and is named as skipped.
 #   Alone on a Mac it runs: TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/AttachMenuUITests/testTheRowFitsAtTheLargestText
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest
@@ -160,6 +163,18 @@ classes="$classes TableBubbleUITests:2"
 # kosmos#9634: ChatDiagSendUITests, the blank chat's banner sends its report with one tap: Sending, then Sent with a check
 #   mark (KOSMOS_SAMPLE_DIAG_ANSWER=kept), or the failure with Try again and Share instead (refused) (2 checks).
 classes="$classes ChatDiagSendUITests:2"
+# kosmos#9644: RoomDiagSendUITests, a project room's blank banner sends its report (Sent, or the failure with Try again and
+#   Share instead) (2 checks). Lazy arm only: rooms draw with the lazy list.
+classes="$classes RoomDiagSendUITests:2"
+# kosmos#9833: DiagnosticSwitchUITests, a diagnostic note shows only while "Show diagnostic messages" is on: off shows
+# nothing, the same launch with it on shows the note under the word Diagnostic (the control), and a phone that never set
+# it shows none until the switch is turned on in Settings, keeps that through a restart, and shows none once it is turned
+# off again (3 checks).
+classes="$classes DiagnosticSwitchUITests:3"
+# kosmos#8055 (Angel's read, 12-04): ChatCloseSeenUITests, the note a close soon after a return writes says whether the
+# screen was touched just before it: a press on back names the touch, the screen's own close says no touch, and a refusal
+# out of tries closes the chat with its own line (3 checks).
+classes="$classes ChatCloseSeenUITests:3"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then

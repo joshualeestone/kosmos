@@ -181,7 +181,9 @@ const EXPECTED = {
   'engine/filepreview.js': { moves: 1, flushed: /writeSecret\([^;]*0o600/ },
   'engine/instructionreread.js': { moves: 0, flushed: /saveFlushed\(/ },
   'engine/musestatus.js': { moves: 0, flushed: /writeSecret\([^;]*0o600/ },
-  'engine/musefront.js': { moves: 1, flushed: /ownTempsOnly: true/ },   // #5636: the turn log's rotation to .1, a diagnostic needing no flush
+  // #5636: the turn log's rotation to .1, a diagnostic needing no flush. kosmos#9817: setSessionAside moves the saved
+  // session id aside whole (a rename of a file already on disk, not a save), so there is nothing to flush.
+  'engine/musefront.js': { moves: 2, flushed: /ownTempsOnly: true/ },
   'engine/pagecontext.js': { moves: 0, flushed: /writeSecret\([^;]*0o600[^;]*ownTempsOnly: true/ },
   'engine/prompternudge.js': { moves: 0, flushed: /writeSecret\([^;]*0o600/ },
   'engine/replynudge.js': { moves: 0, flushed: /saveFlushed\(/ },

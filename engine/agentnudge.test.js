@@ -362,7 +362,7 @@ test('#4771 review 2: the nudge names the pause verb with the project id, so a r
   const text = nudge.nudgeText({ n: 3, projectId: 'kosmosgrowth', project: 'Kosmos Growth', sentence: 'grow' });
   assert.match(text, /Only if your person asked \(in the room or to you\) to pause this project: kosmos project pause kosmosgrowth \(the room is told you paused it\)$/);
   // #6683: the task's own hold verb, with this task's project id and number, before the project's.
-  assert.match(text, /\. Only if your person asked to hold this task: kosmos task hold kosmosgrowth 3 \(Kosmos then stops nudging you about it\)\. Only if your person asked \(in the room or to you\) to pause/);
+  assert.match(text, /\. Only if your person asked to hold this task \(a plain hold, not waiting on them\): kosmos task hold kosmosgrowth 3 \(Kosmos then stops nudging you about it\)\. Only if your person asked \(in the room or to you\) to pause/);
   assert.equal((text.match(/"/g) || []).length, 2, 'the hint added a quote');
   // CONTROL: a part with no project id (an older caller) gets the old text, with no half-written hint.
   assert.doesNotMatch(nudge.nudgeText({ n: 3, project: 'Kosmos Growth', sentence: 'grow' }), /project pause|task hold/);

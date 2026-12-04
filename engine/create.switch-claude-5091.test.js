@@ -187,3 +187,15 @@ test('#5091 round 1: an account that is gone by the time it is applied is a PART
   assert.equal(configDirOf(h), null, 'a partial must leave it on the main account, not half-pinned');
   assert.equal(store.readProfile(h).provider, 'anthropic');
 });
+
+test('kosmos#9916: a provider switch onto a picked Claude account with no model chosen pins no model, whatever the agent last ran', (t) => {
+  /* The switch writes "no model" on purpose and then moves to the pick through setAccount, which carries the running model
+     into a job that names none. The reader says Opus here, so a pinned model can only come from that carry. */
+  create.setRunningModelReaderForTests(() => 'claude-opus-5-5');
+  t.after(() => create.setRunningModelReaderForTests(null));
+  const m = bornOnCodex('sw9916-nomodel');
+  const r = create.setProvider(m, 'anthropic', { ...BINS, accountDir: ARIA, pickedByPerson: true });
+  assert.equal(r.outcome, create.OUTCOME.CREATED, r.because);
+  assert.equal(configDirOf(m), ARIA, 'PRECONDITION: the switch reached the picked account through the move');
+  assert.equal(create.readJob(m).model, null, 'the switch pinned a model the person did not choose');
+});

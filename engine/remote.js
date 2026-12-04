@@ -3000,6 +3000,8 @@ async function deviceDeny(id) {
   }
   return r;
 }
+/* kosmos#9767: the one shape of a k1. id (kosmos-relay devkey.rs: the prefix and 32 base64url characters). */
+const KEEP_KEY = /^k1\.[A-Za-z0-9_-]{32}$/;
 /** Take it back: off this Mac's list at once, and the tunnel drops any live
     session for it on the next request. #4824: with the coordinator, the connector also ends the
     device's current sign-ins at the sign-in site and on the account's other computers (kosmos#4803),
@@ -3010,8 +3012,14 @@ async function deviceDeny(id) {
     page (removedWords) says as how an older connector works.
     kosmos#9731: with { everywhere: true } it also passes --everywhere (Kosmos+ takes the device off every computer of
     the account). Refused before the tunnel is asked unless the snapshot says removes_everywhere; a tunnel that refuses
-    --everywhere or --coordinator is refused in words, never retried as a Remove here only. */
-async function deviceRemove(id, { everywhere = false } = {}) {
+    --everywhere or --coordinator is refused in words, never retried as a Remove here only.
+    kosmos#9767: with { keepKey } beside everywhere it also passes --keep-key <k1. id>, the key of the browser asking,
+    so the account's other computers keep that key and take only the removed device off it. The CALLER decides whether
+    this tunnel takes the flag (its capability remove-keep-key); here only the shape is checked, and anything that is
+    not one k1. id is left out, which is a Remove everywhere as it was before. A tunnel that refuses the flag all the
+    same (clap, exit 2, nothing done) is asked once more without it, with a line in this computer's log: still
+    everywhere, never here only. */
+async function deviceRemove(id, { everywhere = false, keepKey = null } = {}) {
   { const b = busy(); if (b) return b; }
   const bad = checkId(id); if (bad) return bad;
   if (!enrolled()) return { ok: false, because: 'finish the Plus sign-up first' };
@@ -3023,9 +3031,20 @@ async function deviceRemove(id, { everywhere = false } = {}) {
   if (everywhere && !removesEverywhere()) return { ok: false, because: NO_EVERYWHERE_WORDS };
   const args = deviceArgs('remove', id, true);
   if (everywhere) args.push('--everywhere');
-  const r = await tracked(setupRun(args, null, retireTimeoutMs()));
+  const keep = everywhere && typeof keepKey === 'string' && KEEP_KEY.test(keepKey) ? keepKey : null;
+  let r = await tracked(setupRun(keep ? args.concat('--keep-key', keep) : args, null, retireTimeoutMs()));
   // ANSI colour codes out first: a CLICOLOR_FORCE environment makes clap colour the argument.
-  const said = (String(r.stderr || '') + '\n' + String(r.because || '')).replace(/\x1b\[[0-9;]*m/g, '');
+  const saidBy = (x) => (String(x.stderr || '') + '\n' + String(x.because || '')).replace(/\x1b\[[0-9;]*m/g, '');
+  // Only clap's own refusal, which comes at once: a run killed on the timeout has no exit code (setupRun), so the
+  // second ask never follows a full wait.
+  if (keep && !r.ok && r.code === 2 && /unexpected argument '--keep-key'/.test(saidBy(r))) {
+    // A Forget may have started between the two spawns; the same refusal as the first call then.
+    { const b = busy(); if (b) return b; }
+    // In this computer's log (never the key): the one case where the board meant the key kept and it was not sent.
+    process.stderr.write('remote: Kosmos+ here refused --keep-key, so the Remove everywhere is asked again without the asking browser\'s key to keep (kosmos#9767)\n');
+    r = await tracked(setupRun(args, null, retireTimeoutMs()));
+  }
+  const said = saidBy(r);
   // A tunnel without the verb (rolled back under a newer snapshot) refuses it before doing anything: nothing removed.
   if (everywhere && !r.ok && r.code === 2 && /unexpected argument '--everywhere'/.test(said)) return { ok: false, because: NO_EVERYWHERE_WORDS };
   if (!r.ok && r.code === 2 && /unexpected argument '--coordinator'/.test(said)) {
@@ -4579,7 +4598,7 @@ module.exports = {
   deviceDeny,
   deviceRemove,
   removesEverywhere,
-  NO_EVERYWHERE_WORDS,
+  NO_EVERYWHERE_WORDS, KEEP_KEY /* kosmos#9767: the one shape of a k1. id, for server.js too */,
   NO_EVERYWHERE_COMPUTER_WORDS,
   /* #988: ONE derivation of each of these, for the same reason the #790 comment
      above gives. engine/updating.js speaks to the coordinator directly and must

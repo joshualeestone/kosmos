@@ -57,6 +57,7 @@ function enrol() {
 test.before(async () => {
   phonenotify.setAvailableForTests(true);
   await start(0);
+  phonenotify.setBadgeSource(null);   // kosmos#9773: these arms count sends; the icon number is server.phonenotify-badge-9773.test.js's
   base = `http://127.0.0.1:${server.address().port}`;
   boardAuthState.on = false;
   enrol();

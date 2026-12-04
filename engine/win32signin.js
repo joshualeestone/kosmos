@@ -225,6 +225,16 @@ function redactSentPieces(text, pieces) {
   return out;
 }
 
+/**
+ * Sign-in screen text as it may be kept or shown: Anthropic credentials and every whole sent piece replaced. The ONE
+ * cleaning on every platform: this module's `capture()` uses it on its screen, and connect.js's `stuckTail` uses it on
+ * the last lines it keeps (never on the tmux capture itself, which the driver reads a wrapped link out of). Safe to
+ * apply twice.
+ */
+function cleanCaptured(text, pieces) {
+  return redactSentPieces(redactSecrets(text), pieces || []);
+}
+
 /** A suffix of a sent piece (SENT_PARTIAL_MIN_CHARS or longer) at the very start, masked. */
 function maskLeadingSentPartial(text, pieces) {
   let out = String(text || '');
@@ -769,7 +779,7 @@ function createSigninHost() {
     if (!session) return { ok: false, stdout: '', stderr: 'the sign-in is not running' };
     /* The keepers already redacted what arrived after each send, before the cap. This
        second pass covers whole pieces in text kept BEFORE the code was sent. */
-    const redact = (text) => redactSentPieces(text, session.sentFragments);
+    const redact = (text) => cleanCaptured(text, session.sentFragments);
     /* The FIRST read after the program ends still returns its final screen, so a
        "Login successful." printed just before exiting is seen (it sets
        connect.js's sawLoginDone). Every later read fails, which is how a closed
@@ -828,5 +838,5 @@ module.exports = {
   UNSAFE_ON_COMMAND_LINE,   // also guards the OpenAI device page openaiaccounts opens with openInDefaultBrowser
   SIGNIN_ARGS, SIGNIN_OUTPUT_LIMIT_CHARS, STDERR_TAIL_LINES, SENT_FRAGMENT_MIN_CHARS,
   REDACTION_MARKER,
-  normaliseSignInText, redactSecrets, createTextKeeper,
+  normaliseSignInText, redactSecrets, cleanCaptured, sentFragmentsOf, createTextKeeper,
 };

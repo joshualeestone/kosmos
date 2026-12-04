@@ -21,6 +21,10 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  setRunningModelReaderForTests: 'test seam (kosmos#9916): engine/create.js setAccount reads the model a moving agent last ran from its transcripts; engine/create.test.js and create.switch-claude-5091.test.js stand a fixed reading in for it (or one that throws), to show which readings are carried. Production leaves the real reader in place.',
+  overWordsForTests: 'test seam (kosmos#9836): engine/replyfile.js builds an over-the-day refusal from a day it is handed; server.attachallow-9836.test.js gives it sizes that round alike, which a real send would need tens of MB on disk to reach. Production calls overWords inside attach.',
+  spendRetriesForTests: 'test seam (kosmos#9773): engine/phonenotify.js counts a number again at most BADGE_RETRIES times in a row; engine.phonenotify-badge-9773.test.js spends that run so an arm can show a seen number is counted again without it. Production never calls it.',
+  resetBadgeForTests: 'test seam (kosmos#9773): engine/phonenotify.js keeps the icon number the phones were last sent, its timers and its retries in memory; engine.phonenotify-badge-9773.test.js clears them so each case starts clean. Production never clears them; a board restart does.',
   setPersonEnvRegistryReadForTests: 'test seam (kosmos#9444): engine/childenv.bgread-9444.test.js stands a fake with a chosen delay in for the PowerShell registry read, to show a read slower than the wait still fills the cache, on every platform',
   setPersonEnvReadTimeoutForTests: 'test seam (kosmos#9440): engine/childenv.win32-8369.test.js gives the real Windows registry read 30 s instead of the 8 s a person open waits, because a cold PowerShell on a loaded CI runner once took past 8 s',
   lastPersonEnvReadForTests: 'test seam (kosmos#9440): engine/childenv.win32-8369.test.js names how the last registry read went (ok, how long, why it failed) in its failure message',

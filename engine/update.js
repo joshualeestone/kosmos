@@ -859,6 +859,7 @@ function autoGatesBesidesOwner() {
   // kosmos#8786: canSelfInstall, NOT canPressUpdate: swapping them would install automatically on every Linux board.
   if (!platformGate.canSelfInstall(updatePlatform())) return false;
   if (!(autoPref() || {}).on) return false;
+  seedAutoFailure();   // kosmos#9915: a failure the LAST board life recorded holds this one back too
   if (autoFailedAt && Date.now() - autoFailedAt < AUTO_RETRY_AFTER) return false;
   /* #6173: not while an account move restarts agents; the install restarts the board, and a board restarted between
      an agent's bootout and bootstrap leaves it unloaded. The next look installs. */
@@ -925,9 +926,56 @@ function liveInstallerPause() {
     try { process.kill(Number(m[1]), 0); return true; } catch (e) { return Boolean(e && e.code === 'EPERM'); }
   });
 }
+/* kosmos#9915: the hour's backoff after a failed automatic install lived only in memory (autoFailedAt), and on a Mac a
+   failed install ends the board's life (setup.sh puts the OLD board back), so the next board installed again on its
+   first look. The record noteAutoStart leaves names the version it was installing; one naming a version this board
+   is neither running nor newer than did not land, so the backoff runs from that attempt's start. The boot line
+   removes the record, so the backoff is also kept in its own file (install.auto.failed) for later board lives in the
+   same hour. The stamp means an automatic attempt that had not landed (it is also written while an installer is
+   still running, and removed once the new version boots). Read once per board life, by the first of the gate and
+   the boot line, whichever runs first; a hold it applies is written to the board log once, as noteOwnerHold does.
+   Versions that do not parse (a dev build, a record written with no offer) read as landed here, as sameVersion reads
+   them: no backoff, which is the behaviour before this change. */
+let autoFailureSeeded = false;
+function autoFailedFile() { const r = absoluteRoot(); return r ? path.join(r, 'logs', 'install.auto.failed') : null; }
+function notLanded(to) { return typeof to === 'string' && !sameVersion(to, RUNNING) && !newer(RUNNING, to); }
+function seedAutoFailure() {
+  if (autoFailureSeeded) return;
+  const stampFile = autoFailedFile();
+  if (!stampFile) return;   // no install folder resolved yet: read on a later call
+  autoFailureSeeded = true;
+  const now = Date.now();
+  let rec = null;
+  try { rec = JSON.parse(fs.readFileSync(autoRecordFile(), 'utf8')); } catch { /* none */ }
+  const recT = rec && typeof rec === 'object' && notLanded(rec.to) ? Date.parse(rec.startedAt) : null;
+  const recAt = recT === null ? null : (Number.isFinite(recT) && recT <= now ? recT : now);   // no usable or a future stamp: from now
+  if (recAt !== null && now - recAt < AUTO_RETRY_AFTER) {
+    if (recAt > autoFailedAt) autoFailedAt = recAt;
+    if (!liveInstallerPause()) noteKeptHold(rec.to, recAt);   // a live installer: the boot line says it is still installing
+    try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(recAt).toISOString() }) + '\n'); } catch { /* this life still holds */ }
+    return;
+  }
+  let st = null;
+  try { st = JSON.parse(fs.readFileSync(stampFile, 'utf8')); } catch (e) {
+    if (!(e && e.code === 'ENOENT')) { try { fs.unlinkSync(stampFile); } catch { /* gone */ } }
+    return;
+  }
+  const t = st && typeof st === 'object' ? Date.parse(st.at) : NaN;
+  if (!notLanded(st && st.to) || !Number.isFinite(t) || t > now || now - t >= AUTO_RETRY_AFTER) {   // written at or before its time, so a later one means the clock went back
+    try { fs.unlinkSync(stampFile); } catch { /* gone */ }
+    return;
+  }
+  if (t > autoFailedAt) autoFailedAt = t;
+  noteKeptHold(st.to, t);
+}
+function noteKeptHold(to, at) {
+  if (!(autoPref() || {}).on) return;   // automatic updates are off: there is no automatic install to hold
+  autoLog(`[update] automatic installs held until ${new Date(at + AUTO_RETRY_AFTER).toISOString()}: the automatic attempt to install ${to} at ${new Date(at).toISOString()} did not land.`);
+}
 /** kosmos#8421: once, at boot (server.js, after the update-check line): if the last board started an automatic
     update, say whether this board is the version it was installing, and remove the record. */
 function noteAutoUpdateAtBoot() {
+  seedAutoFailure();   // kosmos#9915: before the record below is removed
   const file = autoRecordFile();
   if (!file) return null;
   let rec;
@@ -952,7 +1000,7 @@ function noteAutoUpdateAtBoot() {
      installer pauses it hears "did not finish", and the board the installer later starts says nothing. */
   const stillRunning = Boolean(rec.startedAt) && marker === String(rec.startedAt) && markerAge > -60000 && markerAge < AUTO_STILL_RUNNING_MS
     && !(st && String(st.startedAt) === String(rec.startedAt)) && liveInstallerPause();
-  if (stillRunning && !sameVersion(rec.to, RUNNING) && !newer(RUNNING, rec.to)) {
+  if (stillRunning && notLanded(rec.to)) {
     const line = `Kosmos started on ${RUNNING} while its automatic update to ${rec.to} (${channel} channel) is still installing; the installer stops this board again when it is ready.`;
     autoLog(line);
     return line;
@@ -1288,9 +1336,21 @@ function readStartedRecord() {
   if (!startedAt) return null;
   const s = readStatusRaw();
   if (s && String(s.startedAt) === String(startedAt)) return null; // same attempt finished; marker is residue
-  let endedAt = null;
-  try { endedAt = fs.statSync(file).mtime.toISOString(); } catch { endedAt = new Date().toISOString(); }
-  return { startedAt, endedAt, code: null, because: 'the update was interrupted before it could finish', log: installLog() };
+  let mtime = null;
+  try { mtime = fs.statSync(file).mtime; } catch { /* read below as now */ }
+  /* kosmos#9884, Splinter 12-04: a FRESH marker with no status for its start is an install still finishing, not an
+     interrupted one. The board an install starts answers while setup.sh is on its last steps (measured on a Cloud box,
+     0.8.45 to 0.8.46: new board up 18:08:03, the press's page read it 18:08:04), and the page that pressed Update is
+     the OLD page: it reads "ended, no code" as a failure on its first poll and stops polling. So it is served as
+     under way (endedAt null, the shape of a press record in flight), and that old page goes on to see the new
+     version and reload. A marker older than AUTO_STILL_RUNNING_MS (or written more than a minute in the future) is
+     an interrupted install, as before; the re-read in lastAttemptView turns one into the other as it ages. */
+  const age = Date.now() - (mtime ? mtime.getTime() : Date.now());
+  if (age > -60000 && age < AUTO_STILL_RUNNING_MS) {
+    return { startedAt, endedAt: null, code: null, because: null, log: installLog(), fromMarker: true };
+  }
+  const endedAt = (mtime || new Date()).toISOString();
+  return { startedAt, endedAt, code: null, because: 'the update was interrupted before it could finish', log: installLog(), fromMarker: true };
 }
 function seedFromDisk() {
   /* Two durable witnesses; the more recent attempt (by ISO start stamp, which
@@ -1305,6 +1365,16 @@ function seedFromDisk() {
              : !fromMarker ? fromStatus
              : (String(fromMarker.startedAt) > String(fromStatus.startedAt) ? fromMarker : fromStatus);
   if (pick) lastAttempt = pick;
+}
+/* kosmos#9884: a record built from the marker is a guess, not an outcome. The board the installer starts reads the
+   marker while setup.sh is still on its last steps (the shell removes it only after its status write), so the guess
+   is usually "interrupted" about an install that is about to finish. Re-read the disk on every view while the record
+   is that guess: once the status for that start lands, the outcome replaces it (a failure shows, a success clears
+   it), a marker that stays with no status keeps reading as interrupted, and a marker removed with no status for its start
+   falls back to whatever older record the disk holds (another start stamp, which the overlay does not count). */
+function reseedFromMarker() {
+  lastAttempt = null;
+  seedFromDisk();
 }
 /* 🪟 S4: where the win32 updater keeps its journal and status record. anchorDir reads LOCALAPPDATA;
    the tests point APPDATA/LOCALAPPDATA at scratch dirs, so this never reads the real anchor there. */
@@ -1367,9 +1437,11 @@ function windowsStatusRecord() {
 }
 function lastAttemptView() {
   if (!lastAttempt) seedFromDisk();
+  else if (lastAttempt.fromMarker) reseedFromMarker();
   if (!lastAttempt && updatePlatform() === 'win32') { const w = windowsStatusRecord(); if (w) return w; }
   if (!lastAttempt) return null;
   const view = { ...lastAttempt };
+  delete view.fromMarker;
   /* #6149 point 8: a FAILED attempt is told why when the installer refused it before removing anything, so the
      board can name what to unlock. Only a refusal stamped at or after this attempt's start (a second's slack: the
      installer's stamp has no fraction) explains it; an older record never explains a newer failure. */
@@ -1900,7 +1972,7 @@ function installPointer() {
   return cache && cache.channel === sub && (cache.pointer === 'prod' || cache.pointer === 'staging') ? cache.pointer : sub;
 }
 function setRecordedChannel(f) { recordedChannelFn = f; }   // #2969: null restores the real stamp
-function resetCache() { cache = emptyCache(); inFlight = null; installStarted = false; inFlightKindVar = null; autoFailedAt = 0; lastAttempt = null; linuxPressMemo = null; }
+function resetCache() { cache = emptyCache(); inFlight = null; installStarted = false; inFlightKindVar = null; autoFailedAt = 0; autoFailureSeeded = false; lastAttempt = null; linuxPressMemo = null; }
 
 /**
  * #2934: has the build this box is RUNNING been published on prod?

@@ -3,7 +3,9 @@
  * kosmos#7411: release notes an agent (or a person) can read for every version, and which fixes need a running agent
  * restarted. `kosmos whats-new [--since <version>] [--json]` prints them.
  *
- * The source is release/whats-new-pool.json, every highlight with the version it shipped in (`since`). The app does
+ * The source is release/whats-new-pool.json: every highlight with the version it was written in (`since`) and, once
+ * a release that carried it is recorded as prod, the version that shipped it (`shipped`, kosmos#9829; filedUnder
+ * below says which a note is filed under). The app does
  * NOT ship the pool itself: it also holds `held` items (features Josh held or dropped) and pending ones newer than a
  * build, which must not reach users. Each build writes app/release-notes.json with notesFor(pool, its version), and a
  * source checkout with no such file derives the same list from the pool (the same filter, so the two cannot differ).
@@ -33,23 +35,76 @@ function compareVersions(a, b) {
 // never a tag, so a Linux build keeps only the untagged items.
 const BUILD_PLATFORMS = ['mac', 'windows', 'linux'];
 
-/** The notes a build of `version` for `platform` contains: every pool item not held, shipped at or before it, and
+/** The notes a build of `version` for `platform` contains: every pool item not held, written at or before it, and
  *  for that platform (an untagged item is for all), oldest first (rank within a version). Only the fields a reader
- *  needs; nothing about status, shownIn or rank leaves. */
+ *  needs; nothing about status, shownIn or rank leaves.
+ *  kosmos#9829 item 5: each note's version is the release that shipped it, as filedUnder says. Two keys, on purpose:
+ *  WHETHER a build carries a note is decided by since (written at or before it); WHICH version it is filed and sorted
+ *  under is filedUnder's. */
 function notesFor(pool, version, platform) {
   if (!parseVersion(version)) throw new Error('not a version: ' + JSON.stringify(version));
   if (!BUILD_PLATFORMS.includes(platform)) throw new Error('not a build platform: ' + JSON.stringify(platform) + ' (' + BUILD_PLATFORMS.join(', ') + ')');
   const items = (pool && Array.isArray(pool.items)) ? pool.items : [];
   const forPlatform = (it) => !(Array.isArray(it.platforms) && it.platforms.length) || it.platforms.includes(platform);
+  const filed = (it) => filedUnder(pool, it, version, platform);
   return items
     .filter((it) => it && SHIPS.includes(it.status) && parseVersion(it.since) && compareVersions(it.since, version) <= 0 && forPlatform(it))
-    .sort((a, b) => compareVersions(a.since, b.since) || ((a.rank || 0) - (b.rank || 0)))
+    .sort((a, b) => compareVersions(filed(a), filed(b)) || ((a.rank || 0) - (b.rank || 0)))
     .map((it) => {
-      const n = { version: it.since, title: it.title, line: it.line || '' };
+      const n = { version: filed(it), title: it.title, line: it.line || '' };
       if (Array.isArray(it.platforms) && it.platforms.length) n.platforms = it.platforms.slice();
       if (RESTART.includes(it.restart)) n.restart = it.restart;
       return n;
     });
+}
+
+/** kosmos#9829 item 5: the release a note belongs to, in a build of `version` for `platform` (Linux reads the Mac's).
+ *  1. Stamped (tools/whats-new-pool.js `build` writes shipped[platform] when it records that platform's prod release):
+ *     that release; or the build itself when the stamp is newer than it (an older build carries it unreleased).
+ *  2. Unstamped and not yet shown on this platform (a shown item was released there): once the platform has stamps
+ *     (pool.stampsFloor), the build; before any stamp, the build only when written at or after the last recorded
+ *     release. A note the first stamp found older is marked "before-stamps" and files under since.
+ *     The item is in this build and not yet released; its promote stamps it, so it does not move later. An aborted
+ *     cut leaves it unstamped, so the next build files it under itself, which is right: the aborted one never shipped.
+ *  2b. Unstamped and shown on this platform in a release after the floor (kosmos#9841: the release was recorded without a
+ *     stamp): the release that showed it (shownIn, or since when that is newer), or the build, when the build is older.
+ *  3. Otherwise `since`, as before the stamps (items older than them). */
+function filedUnder(pool, it, version, platform) {
+  const key = platform === 'windows' ? 'windows' : 'mac';
+  const stamp = it.shipped && typeof it.shipped === 'object' ? it.shipped[key] : null;
+  if (stamp === 'before-stamps') return it.since;   // review 4: shipped in a release older than the platform's first stamp
+  if (parseVersion(stamp)) return compareVersions(stamp, version) <= 0 ? stamp : version;
+  const lastRaw = pool ? (key === 'windows' ? (pool.lastProdWin || pool.lastProd) : pool.lastProd) : null;
+  /* Review 3: once a platform has stamps, its floor (the release before the first one) is the line, not the last
+     release: a note merged after a cut with an older since was not in that release, so it is the build's. */
+  const floor = pool && pool.stampsFloor && typeof pool.stampsFloor === 'object' ? pool.stampsFloor[key] : null;
+  /* Review 1 (wnshipped): `shown` says what the MAC showed, except for a Windows-only item, which Windows showed. So an
+     item counts as released on this platform only by its own platform's record; a Mac promote never makes a Windows
+     build file a note under a release Windows never had. (notesFor keeps only since <= version, so since >= lastRaw
+     already means the build is past the last release.) */
+  // The same rule as tools/whats-new-pool.js windowsOnly (review 6): tagged for Windows and not for the Mac.
+  const windowsOnly = Array.isArray(it.platforms) && it.platforms.includes('windows') && !it.platforms.includes('mac');
+  const releasedHere = it.status === 'shown' && (key === 'windows' ? windowsOnly : !windowsOnly);
+  /* Review 4: once the platform has stamps, every note the first stamp found older is marked, so a note with no stamp
+     and not released here is in no release yet: the build's, whatever its since. Before any stamp, the last release. */
+  if (!releasedHere && parseVersion(floor)) return version;
+  /* kosmos#9841: after the stamps began, a note a release showed but nobody stamped (its build commit could not be read)
+     files under the release that showed it: read from that build's own window, a release only shows what it carries,
+     so never early (unless its platform tags changed after it was shown: shownIn does not say which platform's
+     release showed it, review 7; the old rule, since, was earlier still). It is the LATEST release the note can have shipped in (the window holds 5 of the notes a release
+     carries, so an earlier release may have carried it unshown): a later stamp of that earlier release moves it
+     earlier, never later (review 5). since could be older than any release that carried it.
+     A promote recorded with `shown --from` reads a file, which can list a note merged after the cut; such a note files
+     under shownIn here, never earlier than since would have filed it (review 1; not a regression). A note shown at or before
+     the floor keeps since (in the old history shownIn trails shipping by up to 80 versions, measured on #9829). */
+  // Only a note released here reaches this line once a floor exists (the line above returns for the rest).
+  if (parseVersion(floor) && parseVersion(it.shownIn) && compareVersions(it.shownIn, floor) > 0) {
+    // Review 2: never before it was written (a window can trail a version bump, so shownIn can be older than since).
+    const shown = compareVersions(it.shownIn, it.since) >= 0 ? it.shownIn : it.since;
+    return compareVersions(shown, version) <= 0 ? shown : version;
+  }
+  if (!releasedHere && parseVersion(lastRaw) && compareVersions(it.since, lastRaw) >= 0) return version;
+  return it.since;
 }
 
 /** The notes this install holds: app/release-notes.json when built, else derived from a source checkout's pool.

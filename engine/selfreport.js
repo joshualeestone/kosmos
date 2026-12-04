@@ -179,7 +179,10 @@ function isAutoPermissionWait(standing) {
    max_output_tokens and unknown, so server_error is the one that matches today; the others here are defensive, for a
    version that names an overload or a timeout. `unknown` and the hook's fallback ("an api error") are not on the list:
    they may need someone to act, so they keep their block (a stated residual). */
-const TRANSIENT_PROVIDER_BLOCK = /^provider api \((server_error|overloaded_error|overloaded|timeout|api_error|network_error|connection_error)\)$/i;
+/* kosmos#9817: turns_failing and conversation_refused are the Muse front's (bin/agy-report-bridge.js): two turns in a row
+   failed, or Meta refused the conversation for good. Its idle is sent after a turn that completed, or by a front that
+   has just started and kept no refusal for its session (review 1: so a plain restart reads Idle until turns fail again). */
+const TRANSIENT_PROVIDER_BLOCK = /^provider api \((server_error|overloaded_error|overloaded|timeout|api_error|network_error|connection_error|turns_failing|conversation_refused)\)$/i;
 
 /* #6209: an AUTOMATIC provider block (Claude Code's StopFailure hook: blocked on "provider api (...)", by auto). A turn
    that then ends normally (the Stop hook's automatic idle) proves the provider answered again, so that idle clears it;
@@ -193,6 +196,12 @@ function isAutoProviderBlock(standing) {
        network failure). Everything else (a usage limit or a sign-in, held by #5805 and #5948; billing; a bad request)
        needs someone to act, and whether a turn ending on it fires Stop is not measured, so it keeps its block. */
     && TRANSIENT_PROVIDER_BLOCK.test(String(standing.on || ''));
+}
+
+/* kosmos#9817: one of the Muse front's own two kinds (see TRANSIENT_PROVIDER_BLOCK). */
+function isMuseFrontBlock(standing) {
+  return !!standing && standing.found === true && standing.state === 'blocked' && standing.by === 'auto'
+    && /^provider api \((turns_failing|conversation_refused)\)$/i.test(String(standing.on || ''));
 }
 
 /* kosmos#8782: the `on` of any automatic provider block, whatever its kind (the StopFailure hook's "provider api (...)"). */
@@ -437,7 +446,11 @@ function record(sessionName, entry) {
     if (providerBlockEnds) {
       /* kosmos#8782: the gone run's walk only for a kind #6209 keeps; a transient block keeps #6209's walk, so a gone
          run never makes a block harder to clear than main does. */
-      const under = lineUnderProviderBlock(sessionName, fromGoneRun);
+      /* kosmos#9817 review 1: the Muse front's two kinds end at its idle whatever lay under them. That idle is sent only
+         by a front that has just started (a new conversation, after "Start a new conversation") or after a turn that
+         completed, and a block kept over an earlier wait left the card blocked, and the button up, over a conversation
+         that works. The wait it covered is not put back (the #6209 review 7 residual, unchanged). */
+      const under = isMuseFrontBlock(standing) ? { unknown: false, wait: null } : lineUnderProviderBlock(sessionName, fromGoneRun);
       if (under.unknown) {
         return { recorded: false, skipped: 'waiting', because: 'it is blocked on the provider and Kosmos could not tell what that block replaced, so an automatic idle did not overwrite it' };
       }
@@ -897,5 +910,5 @@ function withdrawnLine(question, why) {
   return (asked ? 'No longer asking: ' + asked : 'No longer asking my last question.') + '\nWhy: ' + reason;
 }
 
-module.exports = { lostReportsOf /* kosmos#9539 */, missedOf, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
+module.exports = { isMuseFrontBlock /* kosmos#9820 */, lostReportsOf /* kosmos#9539 */, missedOf, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
   blockedOwnerNote, BLOCKED_PERSON_NOTE, NEEDS_YOU_ASK_NOTE, NEEDS_YOU_HELD_NOTE /* #7915 */, replacedQuestionNote /* kosmos#9320 */ };

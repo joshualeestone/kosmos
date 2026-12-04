@@ -410,6 +410,37 @@ const mediaDoors = async (page, on) => {
     } catch { /* the page closed under the route (#6022) */ }
   });
 };
+/* kosmos#9837: open a project with "What this room can reach" open. The board's own overview answer is kept and only
+   its connections part is set (the throwaway board has no connections and no plugins). `some`: one stored connection
+   pair, the first member found a service working, the second runs on its own account; otherwise nothing connected. */
+const roomReach9837 = async (page, data, some) => {
+  await page.route('**/api/project/*/overview', async (r) => {
+    try {
+      const res = await r.fetch();
+      let d = null;
+      try { d = await res.json(); } catch { d = null; }
+      if (!d || !d.project) { await r.fulfill({ response: res }); return; }
+      d.project.connections = { computer: some ? ['GitHub'] : [], unsure: some ? ['Vercel'] : [] };
+      (d.project.members || []).forEach((m, i) => {
+        m.connections = !some ? { plugins: 'unknown', found: [] }
+          : i === 0 ? { plugins: 'yes', loads: ['notion', 'linear'], found: ['Trello'] } : i === 1 ? { plugins: 'no', why: 'account', loads: [], found: [] } : { plugins: 'na', found: [] };
+      });
+      await r.fulfill({ response: res, body: JSON.stringify(d) });
+    } catch { /* the page closed at teardown (#6022) */ }
+  });
+  await openTab(page, 'projects');
+  await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+  await page.waitForSelector('#pj-reach details', { state: 'attached', timeout: 8000 });
+  await page.evaluate(() => { const d = document.querySelector('#pj-reach details'); d.open = true; d.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(300);
+};
+const roomReachSeen9837 = async (page, some) => {
+  const seen = await page.evaluate(() => { const el = document.querySelector('#pj-reach details');
+    const b = el ? el.getBoundingClientRect() : null;
+    return { open: !!(el && el.open), onScreen: !!b && b.height > 0 && b.top < innerHeight && b.bottom > 0, text: el ? el.textContent : '' }; });
+  if (!seen.open || !seen.onScreen) throw new Error('room reach: the section is not open on screen: ' + JSON.stringify(seen).slice(0, 200));
+  if (some ? !/Connected for every member: GitHubKosmos could not tell: Vercel/.test(seen.text) : !/Nothing is connected on this computer yet/.test(seen.text)) throw new Error('room reach: the wrong state is showing');
+};
 /* Deep links (web/index.html's ?tab / ?agent / ?project routing) reach a
    screen without depending on phone navigation; the frame shots use the ☰. */
 /* 'load', not 'networkidle': some screens hold a connection open (live
@@ -611,6 +642,48 @@ async function pbPlansShot(page, refuse) {
 /* #5359: a restart note made seven minutes ago, on this page's own route (engine/restartnote.js makes the real one). */
 /* kosmos#8719: the status read with the shot agent's window untied (isNamedOurs false), and the label check its tile and
    list-row screens share. */
+/* kosmos#9817: the sample board's chat agent, shown as a Meta Muse agent whose conversation Meta will not continue
+   (the card fields the Muse front's report gives it), and the screens that follow from it. Nothing is restarted: the
+   confirm is only opened. `stage`: 'notice' (its page), 'confirm' (the dialog), 'signin' (the warning before a sign-in). */
+async function museRefused9817(page, data, stage) {
+  await page.route('**/api/status*', async (r) => {
+    try {
+      if (r.request().method() !== 'GET') { await r.continue(); return; }
+      const res = await r.fetch();
+      let body = null;
+      try { body = await res.json(); } catch { body = null; }
+      if (!body || !Array.isArray(body.agents)) { await r.fulfill({ response: res }); return; }
+      for (const c of body.agents) {
+        if (c.sessionName !== data.chatAgent) continue;
+        c.runner = 'muse';
+        if (stage === 'signin') continue;
+        c.state = 'blocked'; c.stateReported = true; c.stateReportedBy = 'auto'; c.conversationRefused = true;
+        c.because = 'It cannot go on with this conversation, so it is not answering: Meta would not continue this conversation: its saved reasoning belongs to a different Muse sign-in, so Muse Code stopped. Meta said: API error 400: reasoning encrypted_content was not issued to this caller';
+      }
+      await r.fulfill({ response: res, body: JSON.stringify(body) });
+    } catch { /* the page closed at teardown (#6022) */ }
+  });
+  if (stage === 'signin') {
+    await page.route((u) => new URL(u).pathname === '/api/muse', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ enabled: true, installed: true, signedIn: false }) }));
+    await at(page, '?tab=settings&sec=accounts');
+    await page.waitForFunction(() => Array.isArray(LAST) && LAST.some((a) => a && a.runner === 'muse'), null, { timeout: 12000 });
+    await page.evaluate(async () => { openAcctAdd(); await museAsk(); acctPick('meta'); });
+    await page.waitForFunction(() => { const w = document.getElementById('acct-muse-warn'); if (!w || w.hidden) return false; const b = w.getBoundingClientRect();
+      return /Meta Muse conversation on this computer/.test(w.textContent || '') && b.width > 0 && b.height > 0; }, null, { timeout: 8000 });
+    return;
+  }
+  await at(page, '?agent=' + data.chatAgent);
+  // On screen, not merely un-hidden: on a phone the rail that holds it may be folded.
+  const shown = () => page.evaluate(() => { const n = document.getElementById('d-newconv'); if (!n || n.hidden) return false; const b = n.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
+  await page.waitForFunction(() => { const n = document.getElementById('d-newconv'); return !!n && !n.hidden; }, null, { timeout: 12000 });
+  if (!(await shown())) { const fold = page.locator('#d-rail-fold'); if (await fold.count()) await fold.click({ timeout: 3000 }).catch(() => {}); }
+  if (!(await shown())) throw new Error('the new-conversation notice is un-hidden but not on screen');
+  await page.locator('#d-newconv').scrollIntoViewIfNeeded();
+  if (stage === 'notice') return;
+  await page.click('#d-newconv-go', { timeout: 5000 });
+  await page.waitForFunction(() => !document.getElementById('rst-modal').hidden && /^Start a new conversation with /.test(document.getElementById('rst-title').textContent || ''), null, { timeout: 5000 });
+}
 async function stubUntied8719(page, data) {
   await page.route('**/api/status*', async (r) => {
     try {
@@ -1248,6 +1321,32 @@ async function navBadge9741(page, n) {
   }
   await page.waitForSelector('#nav-badge-projects', { state: 'visible', timeout: 5000 });
 }
+/* kosmos#9795: the auto-balance row's two screens (one call each, so each entry stays a literal). */
+async function abShot9795(page, open) {
+    const H = 3600000, now = Date.now();
+    const row = (email, dir, extra) => ({ provider: 'anthropic', providerName: 'Anthropic / Claude', email, label: email, dir,
+      organization: null, isDefault: false, keyTail: null, memoryShared: true, offerable: true, apiKey: false, bulkTargetable: true,
+      connection: { state: 'connected', badge: 'working', checkedLive: true, plan: null }, agentsHere: { names: [], complete: true }, ...extra });
+    const accounts = [
+      row('work@example.com', '/home/.claude-work', { connection: { state: 'connected', badge: 'working', checkedLive: true, plan: null, loginEnded: true }, weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H } }),
+      row('spare@example.com', '/home/.claude-spare', { weekly: { usedPct: 30, resetsAt: now + 90 * H, at: now - H } }),
+    ];
+    const day = 24 * H, mv = (k, at, extra) => ({ kind: k, at: now - at, agent: 'echo', from: '/home/.claude-work', to: '/home/.claude-spare', ...extra });
+    const autobalance = { on: true, ok: true, eligible: 2, moves: [], held: [], short: [], recording: true, moving: true, armed: true,
+      atRisk: [{ from: '/home/.claude-work', why: 'its login has stopped working', kind: 'login' }],
+      outside: { count: 18, on: { '/home/.claude-work': 7 }, unread: 7 }, lastTick: 'gap',
+      recent: [mv('works', 4 * day - H, { works: 'yes' }), mv('move', 4 * day, { outcome: 'changed', why: 'it was at 86% of its weekly limit' }),
+        { kind: 'decision', at: now - 4 * day - H, moves: [{ agent: 'echo', from: '/home/.claude-work', to: '/home/.claude-spare', why: 'x', kind: 'usage' }] },
+        mv('skipped', 5 * day, { because: 'it was working' }), mv('move', 6 * day, { outcome: 'refused' })] };
+    await page.route((u) => new URL(u).pathname === '/api/accounts', (route) => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ accounts, autobalance }) }));
+    await at(page, '?tab=settings&sec=accounts');
+    await page.waitForFunction(() => { const r = document.getElementById('ab-recent'); return r && /Moved/.test(r.textContent); }, null, { timeout: 12000 });
+    if (open) await page.locator('#ab-recent details.ab-history > summary').click();
+    await page.evaluate(() => document.getElementById('ab-row').scrollIntoView({ block: 'center' }));
+    await page.mouse.move(1, 1);
+}
+
 const SCREENS = [
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
@@ -2096,6 +2195,11 @@ const SCREENS = [
     await page.evaluate(() => document.getElementById('pjs-cost-field').scrollIntoView({ block: 'center' }));
     await page.waitForTimeout(300);
   }, after: async (page) => { await page.unroute('**/api/project/*/receipts'); } },
+  /* kosmos#9837: "What this room can reach", open, with something connected and with nothing (roomReach9837). */
+  { name: 'room-reach-9837', owner: 'Renet Tilley', noServiceWorker: true, go: (page, data) => roomReach9837(page, data, true),
+    verify: (page) => roomReachSeen9837(page, true), after: async (page) => { await page.unroute('**/api/project/*/overview'); } },
+  { name: 'room-reach-none-9837', owner: 'Renet Tilley', noServiceWorker: true, go: (page, data) => roomReach9837(page, data, false),
+    verify: (page) => roomReachSeen9837(page, false), after: async (page) => { await page.unroute('**/api/project/*/overview'); } },
   /* #6501: the project page with task 1 marked built, so its card reads "Task 1 (built)" and "Built, waiting for you to check
      it". Marked from the page (as the person) and cleared after, so no later screen shoots it built. */
   { name: 'project-built', owner: 'PigeonPete', go: async (page, data) => {
@@ -2729,27 +2833,11 @@ const SCREENS = [
     await page.waitForFunction(() => { const w = document.querySelector('#set-accounts .acct-box[data-acct-dir="/home/.claude-work"] .acct-move-warn'); return w && /cannot run there/.test(w.textContent); }, null, { timeout: 5000 });
     await page.mouse.move(1, 1);
   } },
-  /* kosmos#8048 slice B: AI Models, the auto-balance row when agents here were not started by Kosmos: the count, and how
-     many sit on the account that is running out. Only the account list is stubbed (example.com accounts). */
-  { name: 'settings-autobalance-outside-8048', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
-    const H = 3600000, now = Date.now();
-    const row = (email, dir, extra) => ({ provider: 'anthropic', providerName: 'Anthropic / Claude', email, label: email, dir,
-      organization: null, isDefault: false, keyTail: null, memoryShared: true, offerable: true, apiKey: false, bulkTargetable: true,
-      connection: { state: 'connected', badge: 'working', checkedLive: true, plan: null }, agentsHere: { names: [], complete: true }, ...extra });
-    const accounts = [
-      row('work@example.com', '/home/.claude-work', { weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 7, outsideUnread: 7 } }),
-      row('spare@example.com', '/home/.claude-spare', { weekly: { usedPct: 30, resetsAt: now + 90 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 4, outsideUnread: 7 } }),
-    ];
-    const autobalance = { on: true, ok: true, eligible: 2, moves: [], held: [], short: [], recent: [], recording: true, moving: true, armed: true,
-      atRisk: [{ from: '/home/.claude-work', why: 'it has used 84% of its weekly limit and does not reset for 2 days', kind: 'usage' }],
-      outside: { count: 18, on: { '/home/.claude-work': 7, '/home/.claude-spare': 4 }, unread: 7 } };
-    await page.route((u) => new URL(u).pathname === '/api/accounts', (route) => route.fulfill({
-      status: 200, contentType: 'application/json', body: JSON.stringify({ accounts, autobalance }) }));
-    await at(page, '?tab=settings&sec=accounts');
-    await page.waitForFunction(() => { const l = document.getElementById('ab-lines'); const o = document.getElementById('ab-outside'); return l && o && /not started by Kosmos/.test(o.textContent); }, null, { timeout: 12000 });
-    await page.evaluate(() => document.getElementById('ab-row').scrollIntoView({ block: 'center' }));
-    await page.mouse.move(1, 1);
-  } },
+  /* kosmos#9795 (Josh, 12-03 08:03: "What is all this text?"): AI Models, the auto-balance row as it now reads: one line
+     of description, the one status line (an account whose login expired, with Sign in again), the last real move, and Show history
+     closed; the second screen opens it. Only the account list is stubbed (example.com accounts). */
+  { name: 'settings-autobalance-9795', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => { await abShot9795(page, false); } },
+  { name: 'settings-autobalance-history-9795', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => { await abShot9795(page, true); } },
   /* #5977: Add a provider, Qwen picked: the address and model fields (labelled), and the panel for Qwen on this
      computer. The Ollama route is stubbed (needs_model: Ollama has qwen2.5:7b, Kosmos's 16k copy is not made yet), so
      the shot never depends on this Mac's own Ollama. */
@@ -3091,6 +3179,25 @@ const SCREENS = [
     await page.waitForSelector('#d-files-all', { state: 'visible', timeout: 8000 });
     await page.click('#d-files-all');
     await page.waitForSelector('#d-filesall-list .pj-doc', { state: 'visible', timeout: 5000 });
+  } },
+  /* kosmos#9847: the file preview's bar with the short fingerprint under the name (the row's line no longer shows it).
+     The board hashes files in the background, so the list is opened again until a row carries one. A Markdown file,
+     because it previews as text with the name visible (the seed's pictures are not drawable, so they show the card). */
+  { name: 'files-preview-fp-9847', owner: 'Ice Cream Kitty', go: async (page, data) => {
+    const row = '#d-filesall-list .pj-doc[data-fp][data-doc$=".md"]';
+    for (let i = 0; ; i++) {
+      await at(page, '?tab=detail&agent=' + data.chatAgent);
+      await page.locator('#d-nav button[data-go="profile"]').first().click({ timeout: 5000 });
+      await page.waitForSelector('#d-files-all', { state: 'visible', timeout: 8000 });
+      await page.click('#d-files-all');
+      await page.waitForSelector('#d-filesall-list .pj-doc', { state: 'visible', timeout: 5000 });
+      if (await page.locator(row).count()) break;
+      if (i >= 14) throw new Error('no Markdown file in the Files list has a fingerprint after 15 tries');
+      await page.waitForTimeout(2000);
+    }
+    await page.locator(row).first().click({ timeout: 5000 });
+    await page.waitForSelector('#pv-preview .pv-fp', { state: 'visible', timeout: 8000 });
+    await page.waitForSelector('#pv-preview .pv-text', { state: 'visible', timeout: 15000 });   // the text, so the name shows
   } },
   /* kosmos#8637: the file preview of a three-page PDF, flipped to page 2 with the next arrow: the arrows and
      "Page 2 of 3" under the page. */
@@ -3938,6 +4045,9 @@ const SCREENS = [
     await at(page, '?tab=settings&sec=text');
     await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });
   } },
+  { name: 'agent-muse-conversation-refused-9817', owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => { await museRefused9817(page, data, 'notice'); } },
+  { name: 'agent-muse-new-conversation-confirm-9817', owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => { await museRefused9817(page, data, 'confirm'); } },
+  { name: 'settings-accounts-muse-signin-warning-9817', owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => { await museRefused9817(page, data, 'signin'); } },
   { name: 'settings-text-chosen', owner: 'PigeonPete', go: async (page) => {
     await at(page, '?tab=settings&sec=text');
     await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });

@@ -50,7 +50,58 @@ final class BoardClient: ObservableObject {
             }
         }
 
-        /// kosmos#8055: the phase in a few plain words, no computer's name, for the device log.
+        /// kosmos#8055 review 5: the computer's owner turned this phone away (Deny). An open chat closes on it, as before.
+        /// Review 6: only that. "The computer refused" and "Kosmos+ refused" can pass by themselves (a computer just
+        /// restarted refuses until it knows its account again; their own screens say "Try again in a moment"), so a chat
+        /// is held through them and retries.
+        var revoked: Bool {
+            if case .denied = self { return true }
+            return false
+        }
+        /// Review 5: a state that ends the run and that waiting can cure; an open chat tries again in these
+        /// (Board.heldRetryWait). Not `.unreachable`: its run keeps trying by itself. Review 7: not a computer that said
+        /// why it is not taking sign-ins; that reason is shown, as its own screen shows it, and the person decides.
+        var retriesUnderChat: Bool {
+            switch self {
+            case .kosmosPlusDown, .noMac, .macRefused, .kosmosPlusRefused: return true
+            case .macHeld(_, let because): return because == nil
+            default: return false
+            }
+        }
+        /// Review 7 (Splinter's ruling 12-03 18:59): the two refusals. They can pass by themselves, and they are also what a
+        /// phone the computer no longer wants looks like from here, so they get fewer tries, and when those run out the
+        /// chat closes (BoardClient.heldGaveUp).
+        var refusal: Bool {
+            switch self {
+            case .macRefused, .kosmosPlusRefused: return true
+            default: return false
+            }
+        }
+        /// Review 5: the line above an open chat that has stopped reading, in a state where the computer not answering is
+        /// not the reason: what is wrong in the person's words (not `word`, which is for the log and the diagnostic note).
+        /// "Kosmos keeps trying." only while it does (`trying`: the tries have not run out); after that, and in the states
+        /// only the person can fix, "Go back to ...", left off in two panes, where that screen is beside the chat.
+        /// nil: the chat's own line stands.
+        func heldChatLine(twoPanes: Bool, trying: Bool = true) -> String? {
+            func back(_ what: String) -> String { twoPanes ? "" : " Go back to " + what }
+            let more = trying ? " Kosmos keeps trying." : back("try again.")
+            switch self {
+            case .starting, .connecting, .unreachable, .live: return nil
+            case .kosmosPlusDown: return "Not updating. Kosmos+ isn't answering." + more
+            case .noMac: return "Not updating. Kosmos can't find your computer." + more
+            case .macHeld(_, let because):
+                if let because, !because.isEmpty { return "Not updating. " + Board.gateSentence(because) + back("try again.") }
+                return "Not updating. Your computer isn't taking sign-ins right now." + more
+            case .waitingForAllow: return "Not updating. Your computer is asking you to allow this phone." + back("see how.")
+            case .signInAgain, .signInHere: return "Not updating. Your computer needs you to sign in again." + back("do it.")
+            case .signedOut: return "Not updating. You are signed out."
+            case .denied: return "Not updating. Your computer did not let this phone in."
+            case .macRefused: return "Not updating. Your computer did not let this phone in just now." + more
+            case .kosmosPlusRefused: return "Not updating. Kosmos+ did not let this phone in just now." + more
+            }
+        }
+
+        /// kosmos#8055: the phase in a few plain words, no computer's name, for the device log and the diagnostic note.
         var word: String {
             switch self {
             case .starting: return "starting"
@@ -124,10 +175,11 @@ final class BoardClient: ObservableObject {
             }
         }
 
-        /// kosmos#8055 (reviews 4, 5, 7): the states an open chat stays open through, the ones the client leaves by itself:
+        /// kosmos#8055 (reviews 4, 5, 7): the brief states, the ones the client leaves by itself:
         /// starting (a reconnect, often with no agents yet), connecting, the computer not answering (retried every 15 s), and
-        /// live. Every other phase needs the person (Try again, Allow, sign in) on the connection screen, so it still closes
-        /// an open chat, as before: Kosmos+ not answering, a wait for Allow, a refusal, signed out, no computer.
+        /// live. Every other phase needs the person (Try again, Allow, sign in) on the connection screen. Since 12-03 those
+        /// no longer close an open chat in one column (Board.keepsPageUnderOpen); in two panes, where the list has its own
+        /// pane, the page is still kept through these brief ones only.
         var passing: Bool {
             switch self {
             case .starting, .connecting, .unreachable, .live: return true
@@ -172,7 +224,10 @@ final class BoardClient: ObservableObject {
             .appendingPathComponent("chat-threads", isDirectory: true)
     }
 
-    @Published private(set) var phase: Phase = .starting
+    @Published private(set) var phase: Phase = .starting {
+        // kosmos#8055 review 7: live again, the tries under a chat start over, whether or not a chat is open to see it.
+        didSet { if case .live = phase, heldAnyTries || heldGaveUp { heldRefusalTries = 0; heldOutageTries = 0; heldGaveUp = false } }
+    }
     @Published private(set) var agents: [Board.Agent] = []
     // kosmos#7342 review 1: whether the Agents list is shown as not updating (one rule for the list and its tab badge).
     // A list already read stays on screen while the app reconnects or the Mac does not answer, and a list from an
@@ -411,7 +466,23 @@ final class BoardClient: ObservableObject {
     private var sampleFlipDone = false   // kosmos#8055: KOSMOS_SAMPLE_RETURN_FLIP flips once, on the first return
     /// kosmos#8055 review 3: set when that flip has happened, so WarmReturnChatUITests can see it did (ContentView marks it).
     @Published private(set) var sampleFlipped = false
+    /// kosmos#9856: what the Agents tab draws under an open chat, for WarmReturnChatUITests (ContentView marks it): "list"
+    /// or "screen" while a chat is open, nil with none. A page under a pushed chat is not in what a UI test can read.
+    @Published private(set) var samplePageUnderChat: String?
+    /// kosmos#9856: the page under an open chat has been the connection screen at some point in this launch. Sticky, so a
+    /// one-second swap between two looks of the test cannot be missed. One column only: in two panes the list has its own
+    /// column and may rightly be the connection screen beside a chat, so a two-pane test must not read this mark.
+    @Published private(set) var samplePageSwapped = false
+    func samplePage(open: Bool, list: Bool) {
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_AGENTS"] == "1" else { return }
+        let now: String? = open ? (list ? "list" : "screen") : nil
+        if samplePageUnderChat != now { samplePageUnderChat = now }
+        if open, !list, !samplePageSwapped { samplePageSwapped = true }
+    }
     #endif
+    /// kosmos#8055: why the phase is signed out. true when the run found NO session to read (really signed out, or the
+    /// Keychain could not be read for a moment); false when Kosmos+ refused the session it was given (a 401).
+    private(set) var signedOutNoSession = false
     // The Mac this client holds a session for and the Kosmos+ session it was opened under: a sign-out or another
     // account in the board's web tabs drops it (start()).
     private var admitted: (mac: Board.Mac, url: URL, session: String)? {
@@ -506,7 +577,48 @@ final class BoardClient: ObservableObject {
             // with no agents for one second before the board answers again, the flip that closed an open chat, for
             // WarmReturnChatUITests.
             // gen > 1 skips the launch's own start; cameBackAt is set only once the app has really come back.
-            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_RETURN_FLIP"] == "1", gen > 1, cameBackAt != nil, !sampleFlipDone {
+            // kosmos#8055 (Josh 12-03): KOSMOS_SAMPLE_RETURN_FLIP=down is the same return, but through a phase that needs the
+            // person (Kosmos+ not answering) with the list still read, the kind of phase that still closed an open chat.
+            let flipKind = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_RETURN_FLIP"]
+            // Train 1 review 5: KOSMOS_SAMPLE_RETURN_FLIP=refused is that return into a refusal that stays, and one second
+            // later the state a fifth failed try leaves (the tries used, given up), so ChatCloseSeenUITests can see the Agents
+            // tab close the chat and say why. The counting itself is the logic suite's.
+            if flipKind == "refused", gen > 1, cameBackAt != nil, !sampleFlipDone {
+                sampleFlipDone = true
+                sampleFlipped = true
+                phase = .kosmosPlusRefused
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    self.heldRefusalTries = Board.heldRetryLimit(refusal: true)
+                    self.heldGaveUp = true
+                }
+                return
+            }
+            if flipKind == "down", gen > 1, cameBackAt != nil, !sampleFlipDone {
+                sampleFlipDone = true
+                sampleFlipped = true
+                phase = .kosmosPlusDown
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    self.start()
+                }
+                return
+            }
+            // KOSMOS_SAMPLE_RETURN_FLIP=nosession: the return finds no session to read for one second (the Keychain not
+            // readable yet), as run() reports it: nothing from the last session shown, signed out with no session.
+            if flipKind == "nosession", gen > 1, cameBackAt != nil, !sampleFlipDone {
+                sampleFlipDone = true
+                sampleFlipped = true
+                agents = []
+                signedOutNoSession = true
+                phase = .signedOut
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    self.start()
+                }
+                return
+            }
+            if flipKind == "1", gen > 1, cameBackAt != nil, !sampleFlipDone {
                 sampleFlipDone = true
                 sampleFlipped = true
                 // review 7: a reconnect with the list not read yet (the client empties it and starts again), the state an
@@ -632,6 +744,12 @@ final class BoardClient: ObservableObject {
     // have slept); after a refusal the Macs are asked for afresh, so a Mac that went away or came online counts.
     // A second Try again in a row asks Kosmos+ afresh even then, so a Mac that was retired or replaced is never stuck.
     func retry() {
+        // kosmos#8055 review 8: the person's own Try again starts the tries under a chat over (a chat opened after it gets
+        // its full count, and a refusal's give-up no longer stands).
+        heldStartOver()
+        tryAgain()
+    }
+    private func tryAgain() {
         if case .unreachable = phase, !retriedUnreachable {
             retriedUnreachable = true
         } else {
@@ -686,6 +804,50 @@ final class BoardClient: ObservableObject {
         forgetToday()
         start()
     }
+
+    /// kosmos#8055 review 6: how many times an open chat has started the board again since it was last live
+    /// (Board.heldRetryWait). Here, not in a chat, so two chats alive at once share one count.
+    /// Train 1 review 4: two counts, one for refusals and one for every other held state (Kosmos+ not answering and the
+    /// like), so tries spent in an outage are not a refusal's (a first refusal after an outage gets its own five), and a
+    /// connection that alternates between the two still reaches each limit. Both start over when the board is live again
+    /// or the person presses Try again.
+    private(set) var heldRefusalTries = 0
+    private(set) var heldOutageTries = 0
+    /// The count for the state the phase is in now: what the next step, the wait and the chat's line go by.
+    var heldRetries: Int { phase.refusal ? heldRefusalTries : heldOutageTries }
+    /// Train 1 review 5: the counts and a give-up start over, with nothing asked. Called by Try again, when the chats are
+    /// forgotten (another computer or account: the last one's refusals are not this one's), and when a chat comes on
+    /// screen, so a chat the person has just opened gets its own tries and is never closed for an earlier chat's give-up.
+    func heldStartOver() {
+        heldRefusalTries = 0; heldOutageTries = 0
+        if heldGaveUp { heldGaveUp = false }
+    }
+    /// Any try made under a chat since the board was last live (the phase between tries is not a held one).
+    var heldAnyTries: Bool { heldRefusalTries != 0 || heldOutageTries != 0 }
+    /// Review 7 (Splinter's ruling 12-03 18:59): a refusal outlasted its tries under an open chat. The page under the
+    /// chat is no longer kept (`releasesHeldPage`, read by the list tabs beside `Phase.revoked`), and the Agents tab closes
+    /// the chat in code when this turns true (train 1 review 3: the page swap alone does not reliably pop it). Agents only:
+    /// a chat open from the Today or Tasks tab gets the page swap alone, as before. A give-up stands until the board is
+    /// live again, Try again, the chats being forgotten, or a chat coming on screen (heldStartOver). Cleared when the board is live again, or by Try again.
+    @Published private(set) var heldGaveUp = false
+    /// Review 8: only while the phase IS a refusal. In another held state a refusal's give-up releases nothing.
+    var releasesHeldPage: Bool { heldGaveUp && phase.refusal }
+    /// An open chat's next step (Board.heldStep): what Try again does (so Kosmos+ is asked afresh for the computer, which is
+    /// where a phone that was removed meets its 401 and is signed out), giving up on a refusal, or nothing.
+    func retryUnderChat() {
+        switch Board.heldStep(done: heldRetries, refusal: phase.refusal, gaveUp: heldGaveUp) {
+        case .tryAgain:
+            let n: Int
+            if phase.refusal { heldRefusalTries += 1; n = heldRefusalTries } else { heldOutageTries += 1; n = heldOutageTries }
+            NSLog("[Chat] an open chat tries again (%ld), it was: %@", n, phase.word)
+            tryAgain()
+        case .giveUp: heldGaveUp = true
+        case .rest: break
+        }
+    }
+    var heldStillTrying: Bool { Board.heldStep(done: heldRetries, refusal: phase.refusal, gaveUp: heldGaveUp) == .tryAgain }
+    /// Whether the chat's loop has a step left to take in this phase (a try, or a refusal's give-up).
+    var heldHasStep: Bool { phase.retriesUnderChat && Board.heldStep(done: heldRetries, refusal: phase.refusal, gaveUp: heldGaveUp) != .rest }
 
     func stop() {
         loop?.cancel()
@@ -1576,6 +1738,7 @@ final class BoardClient: ObservableObject {
     private func forgetChats(why: String, byPerson: Bool = false) {
         chatsForgottenWhy = why
         chatsForgottenByPerson = byPerson
+        heldStartOver()
         starNote = nil   // kosmos#7034: a star note was about the other computer's list
         starBurst = nil   // kosmos#8706: and so was a burst
         starring = []   // kosmos#7034 review 3: a save still out was for the other computer; its answer is dropped
@@ -2172,7 +2335,10 @@ final class BoardClient: ObservableObject {
 
     private func run(_ gen: Int) async {
         if admitted == nil {
-            guard let session = sessionStore.load() else { set(.signedOut, gen); return }
+            guard let session = sessionStore.load() else {
+                if gen == generation { signedOutNoSession = true }   // review 4: a stale run never rewrites what a 401 set
+                set(.signedOut, gen); return
+            }
             guard let mac = await chooseMac(session: session, gen), gen == generation else { return }
             guard let url = Board.macURL(address: mac.address, coordinator: coordinator) else { set(.noMac, gen); return }
             guard await openSession(session: session, mac: mac, url: url, gen), gen == generation else {
@@ -2215,6 +2381,7 @@ final class BoardClient: ObservableObject {
             macStore.delete()
             cookies.removeCookies(since: .distantPast)
             forgetToday()   // kosmos#7030: a dead session's badge and tasks are not shown under "Sign in"
+            signedOutNoSession = false
             set(.signedOut, gen)
         }
         else if status == 403 { forgetToday(clearIcon: false); set(.kosmosPlusRefused, gen) }   // kosmos#9745 review 3: refused is not signed out

@@ -689,7 +689,7 @@ function publicView(s, platform = process.platform) {
     noOpener: s.noOpener === true,
     plan: s.plan || null,
     because: s.because || null,
-    tail: s.tail || null,
+    tail: stuckTail(s.tail),
     /* #1595: the STUCK screen's one way out ("open Terminal, type claude, follow
        its sign-in") is gated on this flag in web/index.html. becomeStuck computes
        and writes it, but it was never in this serving contract, so the page read
@@ -1498,16 +1498,31 @@ async function tmux(args, opts) {
  * optional and the tmux host never sets it, so the Mac's failure sentence is the
  * one it always was.
  */
+/* The pieces of every code typed into this sign-in's pane, longest first, so stuckTail can clean them out of the lines
+   kept for the board. In memory only; emptied when a sign-in window is opened. */
+let tmuxSentPieces = [];
+/* The last lines of a sign-in kept for the board, on every platform: cleaned by the function the Windows host cleans
+   its own screen with (Anthropic credentials, and each piece of a code typed here), so the two cannot drift. Used
+   where the lines are stored and again where they are answered. */
+function stuckTail(tail) {
+  return typeof tail === 'string' && tail ? require('./win32signin').cleanCaptured(tail, tmuxSentPieces) : null;
+}
 const tmuxSigninHost = {
   async open(launch) {
+    tmuxSentPieces = [];
     return tmux(['new-session', '-d', '-s', SESSION, '-x', '220', '-y', '50', ...tmuxLaunchCommand(launch)]);
   },
   async capture() {
+    // Answered as it is: the driver reads the link out of this text across wrapped lines, and a replacement in the
+    // middle of it would cut the link short. What is KEPT of it for the board is cleaned in stuckTail.
     return tmux(['capture-pane', '-p', '-J', '-t', PANE_TARGET]);
   },
   async sendCode(code) {
     // ⚠️ `--` ends option parsing: the allowed charset includes `-`, and a
     // code starting with one would otherwise be read by tmux as flags.
+    // Remembered BEFORE it is typed, so a screen read racing the keys is cleaned too.
+    for (const piece of require('./win32signin').sentFragmentsOf(code)) if (!tmuxSentPieces.includes(piece)) tmuxSentPieces.push(piece);
+    tmuxSentPieces.sort((a, b) => b.length - a.length);
     const typed = await tmux(['send-keys', '-t', PANE_TARGET, '-l', '--', code]);
     const entered = typed.ok ? await tmux(['send-keys', '-t', PANE_TARGET, 'Enter']) : typed;
     return { ok: Boolean(typed.ok && entered.ok), stderr: `${typed.stderr || ''}\n${entered.stderr || ''}` };
@@ -3601,6 +3616,7 @@ function becomeStuck(owner, because, tail) {
    * in front of somebody already stuck.
    */
   const claudeFile = claudeRunnableFile();
+  tail = stuckTail(tail);   // cleaned before it is stored; its own statement, the line below is pinned whole by a test
   writeState({ phase: PHASE.STUCK, because, tail: tail || null, startedOnce: true, canRunClaude: claudeHatchAvailable(claudeFile), claudeSigninCommand: windowsClaudeSigninCommand(claudeFile) });
 }
 
@@ -3731,6 +3747,7 @@ module.exports = {
   PHASE, SESSION, ACTIVE_PHASES,
   state, publicView, start, submitCode, cancel,
   classifyPane, extractOauthUrl, tailOf, validCode, redirectDowngrades,
+  tmuxSigninHost, stuckTail /* for their test */,
   download, platformKey, installEnvFor, installClaudeCode,
   setRunner, setDryRun, setTickInterval, setUnknownGrace, setAbandonedSigninMs, setFreshnessForTests, resetForTests,
   STATE_FILE,

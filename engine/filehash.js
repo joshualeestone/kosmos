@@ -1,7 +1,8 @@
 'use strict';
 /**
  * #6761 (a feedback report: a revised file handed over by an agent can be mistaken for an earlier version): the
- * sha256 FINGERPRINT shown beside a file in a Files list.
+ * sha256 FINGERPRINT a Files list carries for each file (since kosmos#9847 on the row's hover, its spoken
+ * description and the file preview's bar, not in the row's line).
  *
  * A Files list is read on every 5-second poll, so a fingerprint is never computed on the request: `known(path, st)`
  * answers only what is already cached and `want(path, st)` queues the file to be hashed in the background, one file at

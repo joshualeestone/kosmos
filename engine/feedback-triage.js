@@ -376,18 +376,27 @@ function matchOpenCard(text, cardTitles, threshold) {
   return best ? { title: best, score: Number(bestScore.toFixed(2)) } : null;
 }
 
+/** kosmos#9924: what one report says about the install that sent it: "0.8.45 mac", or "version not recorded" for a
+ *  report from before the send carried it (never a guess). */
+function versionLabel(r) {
+  if (!r || !r.version) return 'version not recorded';
+  return r.version + (r.platform ? ' ' + r.platform : '');
+}
+
 /**
  * The whole triage pass over a set of reports.
  *
- * reports: [{ date, body }] (body already frontmatter-stripped by the caller).
+ * reports: [{ date, version?, platform?, body }] (body already frontmatter-stripped by the caller; kosmos#9924:
+ *   version and platform from the report's header, absent on a report from before them).
  * opts: { openCards?: [title...], signalThreshold?, dupThreshold?, cardThreshold? }
  *
  * Returns a DRAFT digest object:
  *   candidates: worth review -- deduped clusters that clear the bar and do not
- *     match an open card. Each { text, dates:[...], count, score, reasons }.
+ *     match an open card. Each { text, dates:[...], versions:[...], count, score, reasons } (versions: the
+ *     versionLabel of each report it came from, numerically ordered; not paired with dates).
  *   duplicatesOfOpenCards: cleared-the-bar items that resemble an open card,
- *     each { text, dates, matchesCard:{title,score} } -- flagged, not re-filed.
- *   noise: items below the bar, each { text, date, reasons }.
+ *     each { text, dates, versions, matchesCard:{title,score} } -- flagged, not re-filed.
+ *   noise: items below the bar, each { text, date, on, reasons } (on: its report's versionLabel).
  *   summary: { reports, items, candidates, duplicatesOfOpenCards, noise }.
  * No card is created; this is input to a human review step.
  */
@@ -400,7 +409,7 @@ function triage(reports, opts) {
   const entries = [];
   for (const r of reports || []) {
     for (const text of parseItems(r && r.body)) {
-      entries.push({ text, date: (r && r.date) || null });
+      entries.push({ text, date: (r && r.date) || null, on: versionLabel(r) });
     }
   }
 
@@ -411,7 +420,7 @@ function triage(reports, opts) {
   for (const e of entries) {
     const c = classify(e.text);
     if (c.score >= signalThreshold) kept.push({ ...e, ...c });
-    else noise.push({ text: e.text, date: e.date, reasons: c.reasons });
+    else noise.push({ text: e.text, date: e.date, on: e.on, reasons: c.reasons });
   }
 
   const clusters = groupDuplicates(kept, o.dupThreshold);
@@ -427,6 +436,8 @@ function triage(reports, opts) {
     const record = {
       text: rep.text,
       dates,
+      // kosmos#9924: the versions it was reported on, numerically (0.8.9 before 0.8.10)
+      versions: [...new Set(members.map((m) => m.on))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })),
       count: members.length,
       score: Math.max(...members.map((m) => m.score)),
       reasons,
@@ -480,6 +491,7 @@ function renderDigest(result, meta) {
     const seen = c.count > 1 ? ' (raised ' + c.count + ' times: ' + c.dates.join(', ') + ')' : (c.dates[0] ? ' (' + c.dates[0] + ')' : '');
     out.push((i + 1) + '. ' + c.text + seen);
     out.push('   - why: ' + c.reasons.join('; '));
+    out.push('   - last written on: ' + ((c.versions && c.versions.length) ? c.versions.join(', ') : 'version not recorded'));
   });
   out.push('');
 
@@ -488,13 +500,15 @@ function renderDigest(result, meta) {
   result.duplicatesOfOpenCards.forEach((c) => {
     out.push('- ' + c.text);
     out.push('   - resembles open card: "' + c.matchesCard.title + '" (overlap ' + c.matchesCard.score + ')');
+    out.push('   - last written on: ' + ((c.versions && c.versions.length) ? c.versions.join(', ') : 'version not recorded'));
   });
   out.push('');
 
   out.push('## Below the bar (' + result.noise.length + ')');
   if (!result.noise.length) out.push('_none_');
   result.noise.forEach((n) => {
-    out.push('- ' + n.text + (n.date ? ' (' + n.date + ')' : ''));
+    const on = n.on || 'version not recorded';   // kosmos#9924
+    out.push('- ' + n.text + (n.date ? ' (' + n.date + ', ' + on + ')' : ' (' + on + ')'));
     out.push('   - ' + n.reasons.join('; '));
   });
   out.push('');
@@ -536,7 +550,7 @@ function freshSince(files, sinceSec, nowSec) {
      stamp ahead of this run (a report arriving mid-run, or an install whose clock runs fast) is DEFERRED to the digest
      whose window reaches it, never dropped and never posted twice. */
   const latest = Number.isFinite(Number(nowSec)) ? Number(nowSec) : Date.now() / 1000;
-  const { stripFrontmatter } = require('./feedback');
+  const { stripFrontmatter, frontmatterVersion } = require('./feedback');
   const out = [];
   for (const f of Array.isArray(files) ? files : []) {
     const body = String((f && f.body) || '');
@@ -545,7 +559,7 @@ function freshSince(files, sinceSec, nowSec) {
     if (Number.isFinite(at) && Number.isFinite(since) && at / 1000 > since && at / 1000 <= latest) {
       /* The pulled frontmatter (date, install, generated_at) comes off here, as the CLI's reportsForTriage does:
          left in, it was glued onto the first item and put an install id into #admin. */
-      out.push({ date: String((f && f.name) || '').slice(0, 10), body: stripFrontmatter(body) });
+      out.push({ date: String((f && f.name) || '').slice(0, 10), ...frontmatterVersion(body), body: stripFrontmatter(body) });   // kosmos#9924
     }
   }
   return out;
@@ -582,4 +596,5 @@ module.exports = {
   normalize, tokens, parseItems, classify, similarity,
   groupDuplicates, matchOpenCard, triage, renderDigest, digestFor,
   freshSince, adminSummary, FORM_QUESTIONS, // kosmos#4415
+  versionLabel, // kosmos#9924
 };

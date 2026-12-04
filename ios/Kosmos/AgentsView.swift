@@ -27,12 +27,20 @@ struct AgentsView: View {
     var create: () -> Void = {}
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
+    @TwoPanes private var twoPanes
     @State private var visible = false
     @State private var wasBackground = false
     // The agent whose chat is open (kosmos#7008), as it was tapped (the chat follows the list for its status).
     @State private var openAgent: Board.Agent?
     /// kosmos#8055: why a chat closed without the person pressing back, shown once on the list until dismissed.
     @State private var closedNote: String?
+    /// A Debug sample run only: the sample close below was reported, so a test can tell "no note" from "nothing happened".
+    @State private var sampleClosedFired = false
+    // kosmos#9833, a Debug build only: KOSMOS_SAMPLE_CLOSED_NOTE=1 reports one closed chat as the tab first appears, through
+    // noteClosed itself (review 3: the real path, so its switch guard is what the UI test exercises). Once per launch.
+    #if DEBUG
+    private static var sampleClosedDone = false
+    #endif
     /// kosmos#8055: this tab's own id, so a close while away it already said is not said again by it, but is by a new tab.
     @State private var tabID = UUID()
     /// kosmos#8055: the chat a launch reopened, and the computer it was reopened on, until the first completed list read.
@@ -42,6 +50,7 @@ struct AgentsView: View {
     private static var sampleOpened = false
     #endif
 
+    @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = Board.showDiagnosticsDefault   // kosmos#9833: the closed-chat note shows only while on
     // kosmos#7343: the order the list is in, kept on this phone: as the computer orders them (who needs you first), or by
     // name.
     @AppStorage(Board.agentSortKey) private var agentSort = Board.agentSortDefault.rawValue
@@ -99,7 +108,26 @@ struct AgentsView: View {
     // The list, with its bar. ListAndOpen (kosmos#9002) shows the open chat over it or beside it.
     private var listPage: some View {
         content
+            // Train 1 review 3: a refusal that ran out of tries closes the chat HERE, in code, with its own line. The page
+            // under it is released too, but that swap alone does not reliably pop the chat, and a close inferred later from
+            // the phase could be the person's own. One column only: in two panes the chat stays beside the connection screen.
+            .onChange(of: client.releasesHeldPage) { released in
+                guard released, !twoPanes, let a = openAgent else { return }
+                NSLog("[Chat] the open chat is closed: a refusal ran out of tries")
+                noteClosed(a.name, .gaveUp(tries: client.heldRefusalTries))
+                openAgent = nil
+            }
             .safeAreaInset(edge: .bottom) { if let closedNote { closedLine(closedNote) } }
+            // kosmos#9833 review 7: a note is kept in ONE place, noteClosed, which keeps none while the switch is off; here it
+            // is only cleared. Turned off while a note shows (not reachable in today's tab layout, where leaving this tab clears the note; a
+            // defence for a second window or a later layout): the note goes.
+            .onChange(of: showDiagnostics) { if !$0 { closedNote = nil } }
+            .overlay(alignment: .topLeading) {
+                if sampleClosedFired {   // set by the Debug sample hook only
+                    Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("sample close")
+                        .accessibilityIdentifier("sample-closed-fired")
+                }
+            }
             .navigationTitle("Agents")
             // kosmos#7343 (Josh 10-27, Mona Lisa's design): one bar on Agents, Projects and Tasks, no big title (the
             // tab bar names the screen): the Kosmos mark, the computer switcher, then order and + in one capsule.
@@ -131,9 +159,14 @@ struct AgentsView: View {
     var body: some View {
         // The link sits on the page, not on a row, so a row that stops being drawn does not close the chat. The page's
         // content being swapped (the connection screen for the list) closes it too, so shownList keeps the list while a
-        // chat is open through a brief state (kosmos#8055).
+        // chat is open, in every state in one column (kosmos#8055, Board.keepsPageUnderOpen).
         ListAndOpen(isOpen: Binding(get: { openAgent != nil }, set: { if !$0 { linkClosed(); openAgent = nil } }),
                     nothingOpen: "Choose an agent") { listPage } open: { openChatPage }
+        // kosmos#8055 (Angel's read, 12-04): notes when a touch begins on this window, for the line a close writes. The app's
+        // window recognizer (PresenceProbe, kosmos#7074), which fails at once and takes nothing; it also notes a hardware key
+        // press that reaches the window. Train 1 review 4: here, around the list AND the open chat, not on the list page,
+        // which leaves the window while a chat is pushed over it (the watcher would come off just when it is needed).
+        .background(PresenceProbe(onInput: { ChatTouch.last = Date() }, onWatching: { ChatTouch.watching = $0 }))
         // Signed out, another account or another Mac: the open chat was the previous one's, so it closes.
         .onChange(of: client.chatEpoch) { _ in
             // After an account change forget() has blanked the kept name: the line then names no agent (another account's).
@@ -166,7 +199,7 @@ struct AgentsView: View {
         }
         .onChange(of: agentRequest) { _ in openRequested() }
         // kosmos#8055 review 1: a chat reopened on a launch whose agent the first list read does not have (removed while
-        // away) closes quietly, back to the list.
+        // away) closes, back to the list, with a diagnostic note saying which check closed it.
         .onChange(of: client.fresh) { _ in checkReopened() }
         .onChange(of: client.agents.map(\.session)) { _ in checkReopened() }
         // kosmos#7421: the chosen order goes to the list at once, and on each visit; By project first reads each agent's
@@ -190,6 +223,19 @@ struct AgentsView: View {
             // kosmos#7222: a change made in iOS Settings is seen here, and a yes given there registers (review 1).
             push.refreshPermission(registerIfAllowed: true)
             #if DEBUG
+            // kosmos#9833: KOSMOS_SAMPLE_CLOSED_NOTE=1 reports one closed chat through noteClosed, once a launch; "each"
+            // reports one every time the tab appears (the test that turns the switch on in Settings and comes back). Half
+            // a second in and only while the tab is still showing (review 4: a tab that appears and leaves during launch
+            // would clear the note for good). 1 s after a return is under Board.chatClosedSoonAfterReturn, so a note is made.
+            let sampleClose = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSED_NOTE"]
+            if sampleClose == "each" || (sampleClose == "1" && !Self.sampleClosedDone) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    guard visible, sampleClose == "each" || !Self.sampleClosedDone else { return }
+                    Self.sampleClosedDone = true
+                    noteClosed("Cleo", .popped(secondsSinceReturn: 1))
+                    sampleClosedFired = true
+                }
+            }
             // The sample chat's screenshots (a Debug build only): KOSMOS_SAMPLE_OPEN=<agent> opens that chat, once a launch.
             if !Self.sampleOpened, let open = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_OPEN"], !open.isEmpty {
                 Self.sampleOpened = true
@@ -202,34 +248,53 @@ struct AgentsView: View {
             }
             #endif
         }
-        .onDisappear { visible = false; wasBackground = false; client.hide(BoardClient.agentsViewer); closedNote = nil }   // kosmos#8055: the line goes once the person has left the list
+        .onDisappear { visible = false; wasBackground = false; client.hide(BoardClient.agentsViewer); closedNote = nil; sampleClosedFired = false }   // kosmos#8055: the line goes once the person has left the list
         // kosmos#8055 (Josh 11-17 12:52: the screen closed a chat 2 s after the app came back): the list giving way to the
         // connection screen, and coming back.
-        // In the device log only: with a chat open through a brief state the swap no longer happens, so it is not named as a
-        // chat's cause (a refusal still swaps it and closes the chat, as before).
+        // In the device log only: with a chat open in one column the swap no longer happens in any state, so it is not named
+        // as a chat's cause.
         .onChange(of: shownList == nil) { gone in
             let why = client.phase.word + ", " + String(client.agents.count) + " agents"
             let chat = openAgent == nil ? "no chat open" : "a chat open"
             NSLog("[Chat] %@", gone ? "the list gave way to the connection screen (" + why + ", " + chat + ")" : "the list is shown (" + why + ", " + chat + ")")
         }
+        #if DEBUG
+        // kosmos#9856: the same answer as a mark a UI test can read (the page under a pushed chat is not in its tree).
+        .onChange(of: [openAgent != nil, shownList != nil]) { now in client.samplePage(open: now[0], list: now[1]) }
+        .onAppear { client.samplePage(open: openAgent != nil, list: shownList != nil) }
+        #endif
         // No polling in the background: stop when the app leaves the screen, resume when it comes back.
         .onChange(of: scenePhase) { phase in
             guard visible else { return }
             // Only a return from the background restarts it, not a passing Face ID prompt or Control Center.
             if phase == .background { wasBackground = true; client.stop() }
-            else if phase == .active && wasBackground { wasBackground = false; client.start(); push.refreshPermission(registerIfAllowed: true) }
+            else if phase == .active && wasBackground {
+                wasBackground = false; client.start(); push.refreshPermission(registerIfAllowed: true)
+                #if DEBUG
+                // kosmos#8055 (Angel's read, 12-04), KOSMOS_SAMPLE_SCREENCLOSE=1: one second after a return, what the link's own
+                // setter does when the screen closes the chat (linkClosed, then closed), so a UI test can read the line a close
+                // with no touch writes. A Debug sample run only.
+                if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCREENCLOSE"] == "1", openAgent != nil {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if openAgent != nil { linkClosed(); openAgent = nil } }
+                }
+                #endif
+            }
         }
     }
 
-    // kosmos#8055 review 2: once a list read this run has come in (client.fresh), a reopened chat closes quietly, back to
+    // kosmos#8055 review 2: once a list read this run has come in (client.fresh), a reopened chat closes (with a diagnostic note), back to
     // the list, when that list is another computer's or lacks its agent (removed while away, an empty list included).
     private func checkReopened() {
         guard let s = reopenedSession,
               let stays = Board.reopenedChatStays(session: s, keptHost: reopenedHost, hostNow: client.macURL?.host, listRead: client.fresh,
                                                   sessions: client.agents.map(\.session)) else { return }
+        let reopenedHostWas = reopenedHost
         reopenedSession = nil; reopenedHost = nil
         guard !stays, openAgent?.session == s else { return }
-        NSLog("[Chat] a reopened chat's agent is not on this computer's list: back to the list")
+        let gone = Board.reopenedGoneWhy(keptHost: reopenedHostWas, hostNow: client.macURL?.host, session: s,
+                                         sessions: client.agents.map(\.session))
+        NSLog("[Chat] a reopened chat closed: %@", gone)
+        noteClosed(openAgent?.name ?? "", .reopenGone(why: gone))
         // The record goes here, not only in the open chat's change handler, which a same-turn open and close may skip.
         UserDefaults.standard.removeObject(forKey: Board.openChatKey)
         UserDefaults.standard.removeObject(forKey: Board.openChatKeptKey)
@@ -288,35 +353,64 @@ struct AgentsView: View {
             noteClosed(a.name, .poppedAway)
             return
         }
-        let seconds = client.cameBackAt.map { Date().timeIntervalSince($0) }
+        let sinceReturn = client.cameBackAt.map { Date().timeIntervalSince($0) }
+        #if DEBUG
+        // KOSMOS_SAMPLE_CLOSE_SOON=1 (ChatCloseSeenUITests): a close after a return counts as soon after it however long a
+        // loaded simulator took to get there, so the test reads the touch words and not a race with the 3 s window.
+        let seconds = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CLOSE_SOON"] == "1" ? sinceReturn.map { min($0, 2) } : sinceReturn
+        #else
+        let seconds = sinceReturn
+        #endif
         // Every link close goes to the device log with its timing, line or not, so the log can rule the screen in or out.
         NSLog("[Chat] the open chat's link closed, %@", seconds.map { String(format: "%.1f s after the app came back", $0) } ?? "with no return seen since the app last left")
-        noteClosed(a.name, .popped(secondsSinceReturn: seconds))
+        // kosmos#8055 (Angel's read, 12-04): a press on back or the edge swipe always touches the screen, and the screen's own
+        // close does not, so the line says which it saw.
+        let touch = ChatTouch.last.map { Date().timeIntervalSince($0) }
+        NSLog("[Chat] at the close: last touch %@", touch.map { String(format: "%.1f s before", $0) } ?? "none this run")
+        let assistive = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+        noteClosed(a.name, .popped(secondsSinceReturn: seconds), seen: Board.chatClosedSeen(touchSecondsBefore: touch, watching: ChatTouch.watching, assistive: assistive))
     }
 
     // kosmos#8055: shows the line, and logs the cause to the device log too, so it survives a dismissed line.
-    private func noteClosed(_ name: String, _ close: Board.ChatClose, noticedLater: Bool = false) {
+    private func noteClosed(_ name: String, _ close: Board.ChatClose, noticedLater: Bool = false, seen: String? = nil) {
         guard let cause = Board.chatClosedCause(close) else {
             // kosmos#8055 review 6: a relaunch shows no line, but the device log still records it.
             if close == .relaunched { NSLog("[Chat] the app had started again with a chat recorded open (no line shown)") }
             return
         }
         let change = client.lastTabsChange
-        let why = Board.chatClosedWhy(cause, lastChange: change?.what, secondsBefore: change.map { Date().timeIntervalSince($0.at) })
+        let why = Board.chatClosedWhy(cause, lastChange: change?.what, secondsBefore: change.map { Date().timeIntervalSince($0.at) },
+                                     // Review 1: a close found later happened in a state nobody recorded, so none is named.
+                                     connection: noticedLater ? "" : client.phase.word) + (seen.map { "; " + $0 } ?? "")
         NSLog("[Chat] an open chat closed: %@", why)
+        // kosmos#9833 review 2: with the switch off the note is never kept, only logged, so turning the switch on later
+        // cannot bring back a note that was already passed over. Review 8: a close FOUND later (recorded while this tab
+        // was away) follows the switch as it is when found, so one found after the switch was turned on is shown, as
+        // "Found at".
+        guard showDiagnostics else { return }
         closedNote = Board.chatClosedLine(name: name, why: why, at: Date().formatted(date: .omitted, time: .shortened), noticedLater: noticedLater)
     }
 
-    // kosmos#8055: one line over the tab bar, with its own close.
+    // kosmos#8055: a note over the tab bar, with its own close. kosmos#9833: shown only while "Show diagnostic messages" is
+    // on, as a small card in the chat banner's shape, under the word "Diagnostic".
     private func closedLine(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(text).font(.footnote).foregroundColor(Palette.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Board.diagnosticWord).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
+                Text(text).font(.footnote).foregroundColor(Palette.primary).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+            .accessibilityElement(children: .combine).accessibilityIdentifier("chat-closed-note")
+            .onAppear { UIAccessibility.post(notification: .announcement, argument: Board.diagnosticWord + ". " + text) }
+            .onChange(of: text) { UIAccessibility.post(notification: .announcement, argument: Board.diagnosticWord + ". " + $0) }
             Button { closedNote = nil } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44) }
-                .accessibilityLabel("Dismiss")
+                .accessibilityLabel("Dismiss diagnostic note").accessibilityIdentifier("chat-closed-note-dismiss")
         }
-        .padding(.leading, 16).padding(.trailing, 4)
-        .background(Palette.ground)
+        .padding(.leading, 12)
+        .background(Palette.banner)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 16).padding(.bottom, 8)
+        .background(Palette.ground)   // review 1: the strip around the card is the page, not list rows showing through
     }
 
     // kosmos#7034: the row's star control, for the swipe and the long press.
@@ -355,24 +449,15 @@ struct AgentsView: View {
     // from a single place: a list drawn from several switch branches is a new list at every phase change, which throws
     // the person back to the top and cancels a pull in progress.
     private var shownList: Bool? {
-        // kosmos#8055 review 1, 4, 5: while a chat is open through a brief state (Phase.passing) the page under it stays a
-        // list, even an empty one (the first start after a return can show no agents yet). Not covered (review 5): a Keychain
-        // read that misses on a return reads as signed out, which is not brief, so that still closes the chat.
-        // (Phase.passing is today the same set as keepsList, so only an empty list reaches here; a logic test pins it.)
-        if Board.keepsPageUnderOpen(open: openAgent != nil, passing: client.phase.passing), client.agents.isEmpty {
-            if case .live = client.phase { return client.agentsListStale }
-            return true
-        }
-        guard !client.agents.isEmpty else { return nil }
-        // The reaching spinner is only for a first connect with nothing to show yet (spec frame 3); the rule for "not
-        // updating" is the client's, shared with the tab badge (kosmos#7342 review 1).
-        /* kosmos#8055 (Josh 11-17 12:52): swapping the page for the connection screen closed an open chat (measured: a
-           reconnect with no agents on a return did it; WarmReturnChatUITests). An open chat through a brief state with no
-           list is kept above; an open chat in a phase that needs the person (Allow, Try again, sign in) still reaches the
-           guard below and closes, as before. Back on the list a wait shows as before; pressing Back during one is expected to show the list
-           while the chat slides away, then the connection screen (not measured). */
-        guard client.phase.keepsList else { return nil }
-        return client.agentsListStale
+        // kosmos#8055: swapping the page under an open chat closes it (measured 11-17: a reconnect with no agents on a return
+        // did it; WarmReturnChatUITests). Since Josh's 12-03 drop the page is kept under an open chat in every phase in one
+        // column, not only the brief ones: a phase that needs the person waits under the chat and shows when they go back.
+        // kosmos#8055 (Josh 12-03): the decision is Board.agentsPage, so a logic test walks every phase with a chat open.
+        var live = false
+        if case .live = client.phase { live = true }
+        return Board.agentsPage(chatOpen: openAgent != nil, hasAgents: !client.agents.isEmpty, keepsList: client.phase.keepsList,
+                                passing: client.phase.passing, twoPanes: twoPanes, revoked: client.phase.revoked || client.releasesHeldPage, live: live,
+                                stale: client.agentsListStale)
     }
 
     // kosmos#7120, a Debug build only: KOSMOS_SAMPLE_STALE=1 shows the list as not updating, for its screenshots.
@@ -550,7 +635,7 @@ struct AgentsView: View {
     private var notUpdatingHeard: Double? { if case .unreachable = client.phase { return client.failingMacLastHeard }; return nil }
     private var notUpdatingWords: String {
         if case .unreachable = client.phase { return Shell.notUpdatingLine(client.failingMacName, lastHeard: notUpdatingHeard) }   // kosmos#7197: named; #7416: when
-        return "Checking for updates."
+        return Board.listNotFreshWords(keepsList: client.phase.keepsList)
     }
 
 }
@@ -619,7 +704,8 @@ struct BoardStates<Empty: View>: View {
                 .navigationBarHidden(true)
         case .signedOut:
             // kosmos#9727 (Josh 12-02): never a "Sign in to Kosmos+" screen here. A signed-out app is on the sign-in
-            // screen (ContentView turns it on as the phase arrives), so this shows only for that moment.
+            // screen (ContentView turns it on as the phase arrives, or up to about 3 s later when no session could be read,
+            // kosmos#8055), so this shows only until then.
             SweepDots(scales: false).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .noMac:
             message("No computer to connect to.", detail: "Turn on remote access in Kosmos on your computer, then try again.", retry: true)
@@ -1232,4 +1318,11 @@ private struct StarSparks: View {
         .allowsHitTesting(false)
         .onAppear { withAnimation(.easeOut(duration: 0.55)) { flown = true } }
     }
+}
+
+/// kosmos#8055 (Angel's read, 12-04): when a touch last began on the Agents tab's window, and whether anything was
+/// watching for one, for the line a close writes (Board.chatClosedSeen). Written by the Agents tab's PresenceProbe, around the list and the open chat.
+enum ChatTouch {
+    static var last: Date?
+    static var watching = false
 }

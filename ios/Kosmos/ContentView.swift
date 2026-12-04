@@ -51,6 +51,12 @@ struct ContentView: View {
     // Whether the app has really been in the background, for the bar's Tasks check on return (tracked apart from the
     // biometric gate's didBackground, which only runs when that gate is on).
     @State private var tabsBackgrounded = false
+    /// kosmos#8055 review 1: how many times the session was read again since the board last said signed out.
+    @State private var signedOutRereads = 0
+    /// Review 2: the episode the re-reads belong to, and how many times the board was started again because the session
+    /// read here while its own run found none (zeroed when the board goes live, and on each return to the front).
+    @State private var signedOutEpisode = 0
+    @State private var signedOutRestarts = 0
     // kosmos#7032: a room the Projects tab should open (a tapped room notification), cleared once it is open. Outside the
     // screenshot switch: both builds read it.
     @State private var roomRequest: PushBridge.RoomTarget?
@@ -117,7 +123,8 @@ struct ContentView: View {
 
     // kosmos#7042: not signed in, the native sign-in shows instead of the board's sign-in page. Since kosmos#9727 (Josh
     // 12-02) nothing turns it off but a finished sign-in: no web page takes over, and a signed-out app always comes back
-    // here (board.phase below), so the Agents tab's signed-out screen is never reached.
+    // here (board.phase below). kosmos#8055: with no session read, up to about 3 s late (signedOutCheck); the Agents tab
+    // shows its loading dots until then.
     @State private var nativeSignIn = ContentView.startsSignedOut
     @StateObject private var signIn = SignInModel(client: SignInClient())
     /// kosmos#9111: the board's run was started from the sign-in screen's wait for the Mac (knockIfWaiting).
@@ -257,6 +264,50 @@ struct ContentView: View {
         #endif
     }
 
+    // kosmos#8055 review 1: the board is signed out; raise the sign-in screen, or read the session again first
+    // (Board.signedOutStep). Runs again by itself after a re-read's wait, and on each return to the front.
+    // Review 2: `fresh` starts a new episode (the board just said signed out, or the app just came back): its number
+    // makes any re-read still waiting from an earlier episode stand down, so two chains never run at once. Whether the
+    // app is in front is read from UIKit at that moment, never from this view's own (captured) scenePhase.
+    private func signedOutCheck(fresh: Bool, inFront: Bool? = nil, episode: Int? = nil) {
+        #if !KOSMOS_STORE_SHOTS
+        // Review 5: only a signed-out board starts an episode. A second caller on the same return (the scenePhase
+        // change and the became-active notice both run this) finds the board already starting and must not retire the
+        // follow-up look the first one scheduled.
+        guard case .signedOut = board.phase, Self.sampleFailure == nil, !nativeSignIn else { return }
+        if fresh { signedOutEpisode += 1; signedOutRereads = 0 }
+        // Review 3: each return to the front may start the board again afresh. The cap is against a loop inside one
+        // stay in front (until the app next becomes active: a return, or a system sheet closing), not a count for the day; kept across returns it raised the sign-in screen over a readable
+        // session on the third brief miss, and then again on every return after.
+        if fresh, inFront == true { signedOutRestarts = 0 }
+        if let episode, episode != signedOutEpisode { return }
+        let front = inFront ?? (UIApplication.shared.applicationState == .active)
+        switch Board.signedOutStep(noSession: board.signedOutNoSession, sessionRead: SessionKeychain.live.load() != nil,
+                                   deliberate: pushManager.lastChangeSignedOut, inFront: front,
+                                   rereadsDone: signedOutRereads, restartsDone: signedOutRestarts) {
+        case .raise:
+            // Review 5: a refused session reached here without the phase change that clears it is cleared here too, or
+            // the next return would take the sign-in screen down for a session Kosmos+ no longer honours.
+            if !board.signedOutNoSession, SessionKeychain.live.load() != nil { pushManager.signedOutByKosmosPlus() }
+            signIn.restart(); nativeSignIn = true
+        case .startAgain:
+            signedOutRestarts += 1
+            NSLog("[Chat] the session could be read again after a signed-out read; the board starts again (%ld)", signedOutRestarts)
+            board.start()
+            // Review 4: the start can read no session again before SwiftUI has seen the phase leave "signed out", and
+            // then no phase change arrives to run this check. One more look in this episode, so that never ends with
+            // nothing pending (it stands down by itself when the board is no longer signed out).
+            let mine = signedOutEpisode
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { signedOutCheck(fresh: false, episode: mine) }
+        case .readAgain(let after):
+            signedOutRereads += 1
+            let mine = signedOutEpisode
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { signedOutCheck(fresh: false, episode: mine) }
+        case .wait: break
+        }
+        #endif
+    }
+
     var body: some View {
         Group {
             if isUnlocked && nativeSignIn {
@@ -302,6 +353,19 @@ struct ContentView: View {
                     if board.sampleFlipped {
                         Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("sample flip")
                             .accessibilityIdentifier("sample-flip-fired")
+                    }
+                }
+                // kosmos#9856: what the Agents tab draws under an open chat (BoardClient.samplePage), as two more marks.
+                .overlay(alignment: .topTrailing) {
+                    if let page = board.samplePageUnderChat {
+                        Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("page under chat")
+                            .accessibilityValue(page).accessibilityIdentifier("sample-page-under-chat").allowsHitTesting(false)
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if board.samplePageSwapped {
+                        Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("page swapped")
+                            .accessibilityIdentifier("sample-page-swapped").allowsHitTesting(false)
                     }
                 }
                 #endif
@@ -487,9 +551,13 @@ struct ContentView: View {
             // past the sign-in screen with no session (startsSignedOut), so the board is signed out by design, and the
             // sign-in screen would cover the screen being photographed (the pool's UI run on #9762, 12-03).
             if case .signedOut = phase, Self.sampleFailure == nil {
-                if SessionKeychain.live.load() != nil { pushManager.signedOutByKosmosPlus() }
-                if !nativeSignIn { signIn.restart(); nativeSignIn = true }
+                // kosmos#8055 review 1: a session Kosmos+ refused goes at once, as before. No session READ is not yet
+                // "signed out" (the Keychain can be unreadable for a moment on a return): signedOutCheck reads again
+                // before the sign-in screen replaces the tabs and whatever chat is open on them.
+                if !board.signedOutNoSession, SessionKeychain.live.load() != nil { pushManager.signedOutByKosmosPlus() }
+                signedOutCheck(fresh: true)
             }
+            if case .live = phase { signedOutRestarts = 0 }
             #endif
         }
         // kosmos#8791/#8795: the fresh sign-in's new session goes to the app as the main sign-in's does; a session it
@@ -547,6 +615,11 @@ struct ContentView: View {
             if !on, Self.sampleFailure == nil, signIn.step != .done, case .signedOut = board.phase, SessionKeychain.live.load() == nil { signIn.restart(); nativeSignIn = true }
             #endif
         }
+        // kosmos#8055 review 3: a no-session read decided before the app was in front waits for the return, and the
+        // launch's own first move to the front is not a scenePhase change. This is, so a wait never ends with nothing pending.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            signedOutCheck(fresh: true, inFront: true)
+        }
         .onChange(of: isUnlocked) { open in NSLog("[Chat] the lock is %@", open ? "open" : "shut"); board.noteTabsChange(open ? "the lock opened" : "the lock shut") }
         .onChange(of: web.tasksTab) { shown in
             NSLog("[Chat] the tab bar's Tasks tab is now %@", shown == true ? "shown" : "hidden")   // kosmos#8055: a redraw trigger
@@ -588,6 +661,10 @@ struct ContentView: View {
             // be showing to someone signed in. Still on its first step, it goes once the session can be read.
             if newPhase == .active, nativeSignIn, signIn.step == .email, signIn.issued == nil,
                SessionKeychain.live.load() != nil { nativeSignIn = false }
+            // kosmos#8055 review 1: a signed-out read that waited for the front (Board.signedOutStep's .wait) is decided now.
+            // After the line above (review 2), so a sign-in screen it just took down for a session that is readable
+            // again also starts the board again, here.
+            if newPhase == .active { signedOutCheck(fresh: true, inFront: true) }
             // kosmos#7050 slice C: only while the native sign-in is on (after the line above may have turned it off for
             // someone signed in), so a signed-in launch never asks Kosmos+ about passkeys.
             if newPhase == .active, nativeSignIn { signIn.appReturned() }

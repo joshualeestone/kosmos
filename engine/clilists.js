@@ -33,6 +33,7 @@ function cardModelLine(a) {
   if (prov === 'deepseek') return name ? (/deepseek/i.test(name) ? name : 'DeepSeek ' + name) : 'DeepSeek';
   if (prov === 'glm') return name ? (/glm/i.test(name) ? name : 'Z.ai GLM ' + name) : 'Z.ai GLM';
   if (prov === 'minimax') return name ? (/minimax/i.test(name) ? name : 'MiniMax ' + name) : 'MiniMax';
+  if (prov === 'kimi') return name ? (/kimi/i.test(name) ? name : 'Kimi ' + name) : 'Kimi';   // #9793
   if (a.runner === 'gemini' && name && !notRunning && a.settingModelName) return name + ' (set to ' + a.settingModelName + ')';
   if (a.runner === 'gemini' || a.runner === 'grok') return name || (a.runner === 'gemini' ? 'Gemini' : 'Grok');
   if (a.runner === 'antigravity') return name || 'Gemini (Google subscription)';
@@ -147,10 +148,48 @@ function agentLine(a) {
 /* A model name comes from a transcript or a job file; it is printed on one line, never as a line break it carries. */
 function oneLine(s) { return String(s).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim(); }
 
-/* `partial`: the board could not read every agent, so a stopped one may be missing and an empty list proves nothing. */
-function agentLines(agents, partial) {
+/* kosmos#9829 item 4: the agents that were "Can't tell" at this caller's last look and are not now, so a shrinking list
+   reads as shrinking (one that recovered otherwise just leaves it, which looks the same as one that was never there).
+   `before`: the names of the caller's own Can't tell agents at its last look (rows rosterRow marked cantTell). `rows`: this answer's rows. -> [{ name, state }], in the
+   order of `rows`; a name gone from the board entirely is not listed (it did not recover, it left). */
+function recoveredSince(before, rows) {
+  const was = new Set(Array.isArray(before) ? before : []);
+  const list = (Array.isArray(rows) ? rows : []).filter((a) => a && typeof a.name === 'string');
+  /* Review 2: a row that still reads Can't tell is not recovered, whether or not rosterRow marked it cantTell (it does
+     so only for a card that is ours), and a name with any such row is skipped, so two rows sharing a name never read
+     as one recovered. Each name once. */
+  const stillCantTell = (a) => a.cantTell || a.state === CANT_TELL;
+  const still = new Set(list.filter(stillCantTell).map((a) => a.name));
+  const seen = new Set();
+  return list
+    .filter((a) => was.has(a.name) && !still.has(a.name) && !seen.has(a.name) && seen.add(a.name))
+    .map((a) => ({ name: a.name, state: typeof a.state === 'string' && a.state ? a.state : 'state not known' }));
+}
+
+/* kosmos#9829 item 4: one list look by one caller. `store`: a Map, caller -> the names that caller's last look showed
+   as Can't tell. `who`: the caller's key, null for a caller with no look of its own (nothing read, nothing kept). A
+   partial answer neither lists nor records, since an agent missing from it proves nothing. Otherwise answers
+   recoveredSince and keeps this look as the caller's last, the most recent caller last, at most `cap` callers (the
+   oldest look is dropped first). -> recoveredSince's answer, [] when nothing was compared. */
+function takeLook(store, who, rows, partial, cap = 500) {
+  if (!(store instanceof Map) || typeof who !== 'string' || !who || partial) return [];
+  const recovered = recoveredSince(store.get(who), rows);
+  store.delete(who);   // re-inserted last, so the oldest caller is the one the cap drops
+  store.set(who, (Array.isArray(rows) ? rows : []).filter((r) => r && r.cantTell && typeof r.name === 'string').map((r) => r.name));
+  while (store.size > cap) store.delete(store.keys().next().value);
+  return recovered;
+}
+
+/* `partial`: the board could not read every agent, so a stopped one may be missing and an empty list proves nothing.
+   `recovered` (kosmos#9829): recoveredSince's answer, as the route sends it; a board too old to send it says nothing. */
+function agentLines(agents, partial, recovered) {
   const rows = (Array.isArray(agents) ? agents : []).filter((a) => a && typeof a.name === 'string' && a.name);
   const lines = rows.flatMap((a) => [agentLine(a), ...stateLines(a)]);
+  // Review 7: never beside a partial list (the route sends none then, and a partial list proves nothing).
+  const back = (!partial && Array.isArray(recovered) ? recovered : []).filter((r) => r && typeof r.name === 'string' && r.name);
+  if (back.length) {
+    lines.push('No longer Can\'t tell since your last look: ' + back.map((r) => r.name + ' (' + oneLine(typeof r.state === 'string' && r.state ? r.state : 'state not known') + ')').join(', '));
+  }
   if (partial) lines.push('This list may be incomplete: Kosmos could not read every agent just now, so a stopped one may be missing.');
   else if (!rows.length) lines.push('There are no agents on this board yet.');
   return { lines, code: 0 };
@@ -182,4 +221,4 @@ function roleLines(roles, word) {
   return { lines, code: 0 };
 }
 
-module.exports = { agentLines, roleLines, rosterRow, modelWordsOf };
+module.exports = { agentLines, recoveredSince, takeLook, roleLines, rosterRow, modelWordsOf };

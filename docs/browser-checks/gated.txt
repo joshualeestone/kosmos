@@ -57,6 +57,7 @@ render-checkresults-8464
 render-chip-filters-3423
 render-claude-connect-choice-2433
 render-claude-login-green-3997
+render-cloud-restart-9903
 render-cloud-signin-4903
 render-cluster-reorder-2929
 render-codex-account-picker-2811
@@ -88,6 +89,7 @@ render-detail-header-1841
 render-detail-openai-model-2140
 render-detail-ring-1915
 render-device-remove-4824
+render-diagshow-9853
 render-dialog-gutter-4506
 render-disconnect-stop-2570
 render-dlkey-8790
@@ -180,6 +182,7 @@ render-movefolder-5340
 render-msg-counter-3403
 render-msgdelete-7614
 render-msgref-4631
+render-muse-newconv-9817
 render-muse-signin-3939
 render-my-agents-8303
 render-nav-badges-3216
@@ -281,6 +284,7 @@ render-room-archive-7365
 render-room-block-8631
 render-room-busy-scope-2882
 render-room-msgbox-2806
+render-room-reach-9837
 render-room-reply-3745
 render-room-scroll
 render-room-send-shows-now-6168

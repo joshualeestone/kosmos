@@ -2703,13 +2703,17 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
 }
 
 /* kosmos#8566: the sentence for a post that woke no member, whose own arrow header ("Leo -> Josh:") named someone no
-   member is, saying which name and the members' exact handles. It says only what is true whoever the name meant: the
+   member is (kosmos#9871: or that @-named one, placed as an address, capitalised and not a code word), saying which name and the members' exact handles. It says only what is true whoever the name meant: the
    person reads every post here (so it never says "did not reach them"). Silent for a name that may mean a member: one a
    member or the poster answers to, a word of one, or a run of three or more letters inside one ("Kitty" in
    icecreamkitty, "Mona" in MonaLisa, "Renet" in renet-tilley); for a name outsidersNote names; and for a part that is not name-shaped (letters,
    . ' - and single spaces, one to three words). The caller asks only when the post woke no member, and not in a room
    shared with another computer or for a person's post. Never throws; '' when there is nothing to say. */
 const UNMATCHED_SHOWN_MAX = 8;
+// kosmos#9871: words that follow @ in code (Java and TypeScript annotations, JSDoc tags, CSS at-rules), never a name.
+const AT_CODE_WORDS = new Set(['override', 'deprecated', 'param', 'returns', 'return', 'throws', 'see', 'since', 'author', 'type',
+  'media', 'import', 'keyframes', 'font-face', 'supports', 'test', 'before', 'after', 'component', 'injectable', 'input',
+  'output', 'inject', 'autowired', 'entity', 'bean', 'get', 'post', 'put', 'delete', 'prop', 'watch', 'ignore', 'all', 'everyone']);
 function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reachHint) {
   try {
     const nameKey = require('./agentnames').nameKey;
@@ -2736,6 +2740,33 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       const key = nameKey(shown);
       if (shown && !unmatched.some((u) => nameKey(u) === key)) unmatched.push(shown);
     }
+    /* kosmos#9871: an @-name is the other way to address someone, and an @-name that named nobody here said nothing at
+       all (feedback 12-04: an agent @-named a person outside Kosmos in a room for two weeks). Read more strictly than
+       outsidersNote reads an @-word, and over a wider alphabet: not in a code span, not an e-mail address, not a package
+       path (@scope/name), one word, capitalised, not a code word, and placed as an address. */
+    const said = String(cleaned || '').replace(/`[^`]*`/g, ' ');
+    for (const m of said.matchAll(/(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu)) {
+      if (m[3]) continue;   // @scope/name: a package, not a name
+      // Only an @-word placed as an address counts: followed by a comma, a colon, a ? or !; or, in a post of one line,
+      // at its end or opening it before a lower-case word ('@Marla can you sign it'). Anywhere else, and at either end
+      // of a pasted block of lines, it is as often code (@Transactional, @Published var x) as a person, and no list of
+      // code words is complete.
+      const at = m.index + m[1].length;
+      const after = said.slice(at + 1 + m[2].length);
+      const oneLine = !/\n/.test(String(raw || ''));
+      const opens = oneLine && /^[ \t>*-]*$/.test(said.slice(0, at)) && /^[ \t]+\p{Ll}/u.test(after);
+      const ends = oneLine && /^[.]?\s*$/.test(after);
+      if (!opens && !ends && !/^[ \t]*[,:?!]/.test(after)) continue;
+      const bare = m[2].replace(/[._'-]+$/, '');
+      // A person's name is written capitalised, which keeps @media or @param silent; the commonest capitalised code
+      // words after @ (@Override, @Deprecated) are excluded by name.
+      if (!/^\p{Lu}[\p{L}.'-]*$/u.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase()) || mayMean(bare)) continue;
+      if (outsiderNamed(nameKey(bare.replace(/'s$/i, '')), outside, roster)) continue;
+      if (personInTarget(bare, personKeys)) continue;
+      const shown = '@' + bare.replace(/'s$/i, '').slice(0, 60);
+      const key = nameKey(shown) || shown.toLowerCase();   // a name in another script has no a-z key of its own
+      if (!unmatched.some((u) => (nameKey(u) || u.toLowerCase()) === key)) unmatched.push(shown);
+    }
     if (!unmatched.length) return '';
     const handle = (m) => (/^[A-Za-z0-9._-]+$/.test(m) ? m : '');
     const label = (m) => {
@@ -2752,6 +2783,9 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
     return (unmatched.length === 1 ? names + ' is not the name of any member of this project, so this post woke no one by it'
       : names + ' are not names of any member of this project, so this post woke no one by them')
       + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '')
+      /* kosmos#9871: someone outside Kosmos is never reached by a room, however often it is said; the wait is made visible
+         by parking the task on the person who runs this computer, which the idle nudge then leaves alone. */
+      + " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'."
       /* kosmos#8699: the name may be the person's, unsaved in About you, and a room never reaches them. Review 1: only when
          About you has no name (with one saved, a name that is not it is someone else) and the post did not name the
          person (personNote then says it), so the pointer is given once. */
@@ -3217,7 +3251,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   /* kosmos#8270: an agent's post that addressed someone off the project is told so, in the same sentence slot. */
   const note4653 = [ambiguous.size ? ambiguousNote(ambiguous, atNamed.mentioned, shown) : '',
     operator === true ? '' : outsidersNote(cleaned, recipients, roster, from, text),
-    // kosmos#8566: a header name that named no one here; not for a name outsidersNote just named, nor in a shared room.
+    // kosmos#8566: a header name (kosmos#9871: or an @-name) that named no one here; not for a name outsidersNote just named, nor in a shared room.
     // Only for a post that woke no member at all, which is when nothing else tells the poster why: no @-name, header
     // name or @all reached anyone, and it is not a reply (a reply can wake the author it answers; skipping every reply
     // is broader than that rule, the quiet side). Not in a room with no member but the poster, where there is no one.
