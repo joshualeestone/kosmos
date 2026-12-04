@@ -2717,10 +2717,10 @@ const UNMATCHED_SHOWN_MAX = 8;
    placement rule in unmatchedNote. A run is an address when it starts a clause (the post's opening, a line break, after
    . ! ? ; : or a greeting) and is followed, on the same line, by : ? or !, by a lower-case word, or, in a post of one
    line, by the end of the post. 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
-   @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. One pass over the post:
-   each gap between two @-words (16 characters at most) and a 64-character tail before each run are the only text
-   matched, so the cost is linear in the post. AT_ADDR must be the pattern unmatchedNote's loop uses, so the n-th entry
-   here is the n-th @-word there. */
+   @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. One pass over the post
+   finds the @-words; each regex then reads a bounded slice (a gap of 16 characters at most, 64 characters either side
+   of a run), and the end-of-post test trims the rest of a one-line post once per run. AT_ADDR must be the pattern
+   unmatchedNote's loop uses, so the n-th entry here is the n-th @-word there. */
 const AT_ADDR = /(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu;
 const AT_GAP = /^[ \t]*(?:,[ \t]*)?(?:(?:and|or|&)[ \t]+)?$/i;
 const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so)[,!]?[ \t]+)?$/i;
@@ -2745,9 +2745,9 @@ function atRuns(text) {
     const before = text.slice(Math.max(0, at - 64), at);
     const startsClause = at <= 64 ? CLAUSE_START.test(before) : CLAUSE_START_MID.test(before);
     const rest = text.slice(words[r].end, words[r].end + 64);
-    const afterComma = rest.replace(/^[ \t]*,[ \t]*/, '');
-    const addressed = startsClause && (/^[ \t]*[:?!]/.test(rest) || /^\p{Ll}/u.test(afterComma)
-      || (oneLine && /^[ \t]*[.]?[ \t]*$/.test(text.slice(words[r].end))));
+    const left = oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
+    const addressed = startsClause && (/^[ \t]*[:?!]/.test(rest) || /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest)
+      || left === '' || left === '.');
     for (let k = l; k <= r; k += 1) out[k] = { size: r - l + 1, addressed };
     l = r + 1;
   }
@@ -2790,8 +2790,9 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
     const said = String(cleaned || '').replace(/`[^`]*`/g, ' ');
     const rawText = String(raw || '').replace(/`[^`]*`/g, ' ');
     const oneLine = !/\n/.test(String(raw || ''));
-    // kosmos#9872: runs are read in the raw text, which keeps its line breaks, when it holds the same @-words in the
-    // same order (the cleaned text only collapses whitespace); otherwise in the cleaned text.
+    // kosmos#9872: runs are read in the raw text, which keeps its line breaks. The cleaned text only collapses
+    // whitespace and trims, which no @-word contains, so both hold the same @-words in order; the count check is a
+    // backstop that falls back to the cleaned text if that ever stops being true.
     const saidRuns = atRuns(said);
     const rawRuns = atRuns(rawText);
     const runs = rawRuns.length === saidRuns.length ? rawRuns : saidRuns;

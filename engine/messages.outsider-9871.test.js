@@ -78,6 +78,8 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
   assert.match(send({ text: 'mail bob@x.com, @Marla: please' }).ambiguousNote, /^@Marla is not the name/, 'kosmos#9872: an e-mail domain is no @-word of a run');
   assert.match(send({ text: 'see @Marla. @Quist: please' }).ambiguousNote, /@Quist/, 'kosmos#9872: a full stop ends a run');
   assert.match(send({ text: '@Marla AND @Quist: please' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a joining word in capitals');
+  assert.match(send({ text: '@Marla and @Quist please sign it' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run before a lower-case word');
+  assert.match(send({ text: 'Thanks. @Marla, @Quist can you sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: after a sentence, before a lower-case word');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
 });
@@ -116,7 +118,8 @@ test('kosmos#9872: the @-names of a post are read in time linear in the post (pa
   // Every word followed by a comma reaches the run reading, the case a quadratic loop pays for. The time at the post's
   // length cap is checked against the time at a tenth of it. Measured 12-04: this code 1.4x to 2.4x (the small run is
   // under the 1 ms floor); the same code reading the runs once per word 27x to 39x.
-  const time = (n, sep) => { const text = ('@Ab' + sep).repeat(n) + 'x @Zed, hi'; const t0 = process.hrtime.bigint(); send({ text }); return Number(process.hrtime.bigint() - t0) / 1e6; };
+  const once = (n, sep, end) => { const text = ('@Ab' + sep).repeat(n) + end; const t0 = process.hrtime.bigint(); send({ text }); return Number(process.hrtime.bigint() - t0) / 1e6; };
+  const time = (n, sep, end = 'x @Zed, hi') => Math.min(once(n, sep, end), once(n, sep, end), once(n, sep, end));   // the best of three, so a pause on a busy machine is not read as growth
   for (const sep of [', ', ',  ', '  ', ' and ']) {
     const n = Math.floor(9000 / (3 + sep.length));
     time(n, sep);   // warm
