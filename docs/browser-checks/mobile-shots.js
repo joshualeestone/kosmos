@@ -3181,9 +3181,10 @@ const SCREENS = [
     await page.waitForSelector('#d-filesall-list .pj-doc', { state: 'visible', timeout: 5000 });
   } },
   /* kosmos#9847: the file preview's bar with the short fingerprint under the name (the row's line no longer shows it).
-     The board hashes files in the background, so the list is opened again until a picture's row carries one. */
+     The board hashes files in the background, so the list is opened again until a row carries one. A Markdown file,
+     because it previews as text with the name visible (the seed's pictures are not drawable, so they show the card). */
   { name: 'files-preview-fp-9847', owner: 'Ice Cream Kitty', go: async (page, data) => {
-    const row = '#d-filesall-list .pj-doc[data-fp][data-doc$=".png"]';
+    const row = '#d-filesall-list .pj-doc[data-fp][data-doc$=".md"]';
     for (let i = 0; ; i++) {
       await at(page, '?tab=detail&agent=' + data.chatAgent);
       await page.locator('#d-nav button[data-go="profile"]').first().click({ timeout: 5000 });
@@ -3191,14 +3192,12 @@ const SCREENS = [
       await page.click('#d-files-all');
       await page.waitForSelector('#d-filesall-list .pj-doc', { state: 'visible', timeout: 5000 });
       if (await page.locator(row).count()) break;
-      if (i >= 14) throw new Error('no picture in the Files list has a fingerprint after 15 tries');
+      if (i >= 14) throw new Error('no Markdown file in the Files list has a fingerprint after 15 tries');
       await page.waitForTimeout(2000);
     }
     await page.locator(row).first().click({ timeout: 5000 });
     await page.waitForSelector('#pv-preview .pv-fp', { state: 'visible', timeout: 8000 });
-    // The stage settles on the picture, or on the file's card when the fixture is not a picture the board can draw;
-    // the bar's line is the subject either way.
-    await page.waitForFunction(() => { const img = document.querySelector('#pv-preview .pv-media'); return (img && img.complete && img.naturalWidth > 0) || document.querySelector('#pv-preview .pv-file'); }, null, { timeout: 15000 });
+    await page.waitForSelector('#pv-preview .pv-text', { state: 'visible', timeout: 15000 });   // the text, so the name shows
   } },
   /* kosmos#8637: the file preview of a three-page PDF, flipped to page 2 with the next arrow: the arrows and
      "Page 2 of 3" under the page. */
