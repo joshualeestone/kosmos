@@ -391,6 +391,13 @@ function matchOpenCard(text, cardTitles, threshold) {
  *   summary: { reports, items, candidates, duplicatesOfOpenCards, noise }.
  * No card is created; this is input to a human review step.
  */
+/** kosmos#9924: what one report says about the install that sent it: "0.8.45 mac", or "version not recorded" for a
+ *  report from before the send carried it (never a guess). */
+function versionLabel(r) {
+  if (!r || !r.version) return 'version not recorded';
+  return r.version + (r.platform ? ' ' + r.platform : '');
+}
+
 function triage(reports, opts) {
   const o = opts || {};
   const signalThreshold = typeof o.signalThreshold === 'number' ? o.signalThreshold : 1;
@@ -400,7 +407,7 @@ function triage(reports, opts) {
   const entries = [];
   for (const r of reports || []) {
     for (const text of parseItems(r && r.body)) {
-      entries.push({ text, date: (r && r.date) || null });
+      entries.push({ text, date: (r && r.date) || null, on: versionLabel(r) });
     }
   }
 
@@ -411,7 +418,7 @@ function triage(reports, opts) {
   for (const e of entries) {
     const c = classify(e.text);
     if (c.score >= signalThreshold) kept.push({ ...e, ...c });
-    else noise.push({ text: e.text, date: e.date, reasons: c.reasons });
+    else noise.push({ text: e.text, date: e.date, on: e.on, reasons: c.reasons });
   }
 
   const clusters = groupDuplicates(kept, o.dupThreshold);
@@ -427,6 +434,7 @@ function triage(reports, opts) {
     const record = {
       text: rep.text,
       dates,
+      versions: [...new Set(members.map((m) => m.on))].sort(),   // kosmos#9924: the versions it was reported on
       count: members.length,
       score: Math.max(...members.map((m) => m.score)),
       reasons,
@@ -480,6 +488,7 @@ function renderDigest(result, meta) {
     const seen = c.count > 1 ? ' (raised ' + c.count + ' times: ' + c.dates.join(', ') + ')' : (c.dates[0] ? ' (' + c.dates[0] + ')' : '');
     out.push((i + 1) + '. ' + c.text + seen);
     out.push('   - why: ' + c.reasons.join('; '));
+    out.push('   - reported on: ' + (c.versions || []).join(', '));
   });
   out.push('');
 
@@ -488,13 +497,14 @@ function renderDigest(result, meta) {
   result.duplicatesOfOpenCards.forEach((c) => {
     out.push('- ' + c.text);
     out.push('   - resembles open card: "' + c.matchesCard.title + '" (overlap ' + c.matchesCard.score + ')');
+    out.push('   - reported on: ' + (c.versions || []).join(', '));
   });
   out.push('');
 
   out.push('## Below the bar (' + result.noise.length + ')');
   if (!result.noise.length) out.push('_none_');
   result.noise.forEach((n) => {
-    out.push('- ' + n.text + (n.date ? ' (' + n.date + ')' : ''));
+    out.push('- ' + n.text + (n.date ? ' (' + n.date + ', ' + n.on + ')' : ' (' + n.on + ')'));
     out.push('   - ' + n.reasons.join('; '));
   });
   out.push('');
@@ -582,4 +592,5 @@ module.exports = {
   normalize, tokens, parseItems, classify, similarity,
   groupDuplicates, matchOpenCard, triage, renderDigest, digestFor,
   freshSince, adminSummary, FORM_QUESTIONS, // kosmos#4415
+  versionLabel, // kosmos#9924
 };

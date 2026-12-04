@@ -129,7 +129,9 @@ test('payload matches the #2246 collect contract exactly, with a scrubbed body',
   feedback.write('the + button did nothing at /Users/someagent/proj', { date: '2026-09-04' });
   const p = feedbacksend.payload('2026-09-04');
   assert.deepEqual(Object.keys(p).sort(),
-    ['body', 'consent', 'date', 'generated_at', 'install']);
+    ['body', 'consent', 'date', 'generated_at', 'install', 'platform', 'version']);
+  assert.equal(p.version, require('../package.json').version, 'kosmos#9924: the version is this install\'s own');
+  assert.ok(['mac', 'windows', 'linux', 'cloud'].includes(p.platform), 'kosmos#9924: platform is one known word, got ' + p.platform);
   assert.equal(p.date, '2026-09-04');
   assert.ok(typeof p.install === 'string' && p.install.length > 0);
   assert.match(p.generated_at, /^\d{4}-\d{2}-\d{2}T/);
@@ -180,7 +182,7 @@ test('maybeSend POSTs the contract payload as JSON once opted in', () => {
   assert.equal(seen.init.method, 'POST');
   assert.match(seen.init.headers['content-type'], /application\/json/);
   assert.deepEqual(Object.keys(JSON.parse(seen.init.body)).sort(),
-    ['body', 'consent', 'date', 'generated_at', 'install']);
+    ['body', 'consent', 'date', 'generated_at', 'install', 'platform', 'version']);
   assert.ok(seen.init.signal, 'the request has no timeout');
 });
 
@@ -794,7 +796,7 @@ test('#5294 sendNow sends the scrubbed contract payload once and reports sent; t
   const r = await feedbacksend.sendNow('2026-09-04', 1000);
   assert.equal(r.state, 'sent');
   assert.equal(seen.length, 1, 'expected exactly one POST');
-  assert.deepEqual(Object.keys(seen[0].body).sort(), ['body', 'consent', 'date', 'generated_at', 'install'], 'not the #2246 contract');
+  assert.deepEqual(Object.keys(seen[0].body).sort(), ['body', 'consent', 'date', 'generated_at', 'install', 'platform', 'version'], 'not the #2246 contract (+ #9924)');
   assert.equal(seen[0].body.date, '2026-09-04');
   const st = feedbacksend.read();
   assert.equal(st.sent, '2026-09-04'); assert.equal(st.sentAt, 1000);

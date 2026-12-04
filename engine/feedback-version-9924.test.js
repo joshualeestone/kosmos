@@ -1,0 +1,70 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#9924: a pulled feedback report recorded its date, install and time, and not the Kosmos version that sent it,
+   so a report saying a fault is "still present" could not be told from an install that had not updated. The send now
+   carries the version and platform, the pull writes them into the report's header, and triage shows them beside each
+   item. A report from before has neither and reads "version not recorded", never a guess. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-fbversion-9924-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+const feedback = require('./feedback');
+const feedbacksend = require('./feedbacksend');
+const feedbackpull = require('./feedbackpull');
+const triage = require('./feedback-triage');
+test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
+
+test('platformWord: one word per platform, cloud over linux, unknown for anything else', () => {
+  assert.equal(feedbacksend.platformWord('darwin', false), 'mac');
+  assert.equal(feedbacksend.platformWord('win32', false), 'windows');
+  assert.equal(feedbacksend.platformWord('linux', false), 'linux');
+  assert.equal(feedbacksend.platformWord('linux', true), 'cloud');
+  assert.equal(feedbacksend.platformWord('freebsd', false), 'unknown');
+  assert.equal(feedbacksend.appVersion(), require('../package.json').version);
+});
+
+test('the pull writes version and platform into the header, and leaves both out of a record from before', () => {
+  const md = feedbackpull.toMarkdown({ install: 'inst', date: '2026-12-04', generated_at: '2026-12-04T10:00:00Z', version: '0.8.45', platform: 'mac', body: 'b' });
+  const header = md.split('\n---\n')[0];
+  assert.match(header, /\nversion: 0\.8\.45\n/);
+  assert.match(header, /\nplatform: mac\n/);
+  assert.match(header, /\ngenerated_at: 2026-12-04T10:00:00Z$/, 'generated_at stays the last header line');
+  const old = feedbackpull.toMarkdown({ install: 'inst', date: '2026-12-01', generated_at: '2026-12-01T10:00:00Z', body: 'b' });
+  assert.doesNotMatch(old, /version:|platform:/, 'a record from before #9924 gets no blank or guessed lines');
+  assert.deepEqual(feedback.frontmatterVersion(md), { version: '0.8.45', platform: 'mac' });
+  assert.deepEqual(feedback.frontmatterVersion(old), { version: null, platform: null });
+});
+
+test('frontmatterVersion reads only the header and only a well-formed value', () => {
+  assert.deepEqual(feedback.frontmatterVersion('---\ndate: 2026-12-04\n---\nversion: 9.9.9\nplatform: mac\n'), { version: null, platform: null }, 'body lines are not the header');
+  assert.deepEqual(feedback.frontmatterVersion('---\nversion: not a version\nplatform: toaster\n---\nb\n'), { version: null, platform: null });
+  assert.deepEqual(feedback.frontmatterVersion('no header at all'), { version: null, platform: null });
+});
+
+test('triage shows the version each item was reported on, and "version not recorded" for an old report', () => {
+  const dir = path.join(SANDBOX, 'pulled');
+  fs.mkdirSync(dir, { recursive: true });
+  const item = 'The task list never refreshes after I add a task, I have to reload the page every time.';
+  fs.writeFileSync(path.join(dir, '2026-12-04__a.md'), feedbackpull.toMarkdown({ install: 'a', date: '2026-12-04', generated_at: '2026-12-04T10:00:00Z', version: '0.8.45', platform: 'mac', body: '- ' + item + '\n' }));
+  fs.writeFileSync(path.join(dir, '2026-12-01__b.md'), feedbackpull.toMarkdown({ install: 'b', date: '2026-12-01', generated_at: '2026-12-01T10:00:00Z', body: '- ' + item + '\n' }));
+  const r = feedback.reportsForTriage({ dir });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.reports.map((x) => [x.date, x.version, x.platform]).sort(), [['2026-12-01', null, null], ['2026-12-04', '0.8.45', 'mac']]);
+  const result = triage.triage(r.reports);
+  const all = result.candidates.concat(result.duplicatesOfOpenCards);
+  assert.equal(all.length, 1, 'the same item from two reports is one cluster: ' + JSON.stringify(result));
+  assert.deepEqual(all[0].versions, ['0.8.45 mac', 'version not recorded']);
+  const digest = triage.renderDigest(result, {});
+  assert.match(digest, /- reported on: 0\.8\.45 mac, version not recorded/);
+});
+
+test('versionLabel never guesses', () => {
+  assert.equal(triage.versionLabel({ version: '0.8.46', platform: 'cloud' }), '0.8.46 cloud');
+  assert.equal(triage.versionLabel({ version: '0.8.46', platform: null }), '0.8.46');
+  assert.equal(triage.versionLabel({ platform: 'mac' }), 'version not recorded');
+  assert.equal(triage.versionLabel(null), 'version not recorded');
+});

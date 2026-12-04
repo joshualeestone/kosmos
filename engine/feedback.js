@@ -326,6 +326,18 @@ function frontmatterDate(raw) {
   return m ? m[1] : null;
 }
 
+/** kosmos#9924: the app version and platform a pulled report's header carries (feedbackpull writes them from the
+ *  send), or null each. Read only within the header, and only a well-formed value, so a body line cannot pass for
+ *  one. A report from before #9924 has neither: triage says "version not recorded", never a guess. */
+const PLATFORMS = ['mac', 'windows', 'linux', 'cloud'];
+function frontmatterVersion(raw) {
+  const fm = String(raw == null ? '' : raw).match(/^---\n([\s\S]*?)\n---\n?/);
+  if (!fm) return { version: null, platform: null };
+  const v = fm[1].match(/(?:^|\n)version:[ \t]*([0-9][\w.+-]{0,39})[ \t]*(?:\n|$)/);
+  const p = fm[1].match(/(?:^|\n)platform:[ \t]*([a-z]+)[ \t]*(?:\n|$)/);
+  return { version: v ? v[1] : null, platform: p && PLATFORMS.includes(p[1]) ? p[1] : null };
+}
+
 /** kosmos#8260: what both CLIs say for a day with no report. */
 function noReportWords(date) { return 'No product-feedback report for ' + date + ' yet.'; }
 /* kosmos#8462: kosmos feedback list's answer when no day has a report (both CLIs, on stdout). */
@@ -447,7 +459,7 @@ function readFolder(folder, since, reports, notes) {
     try { raw = fs.readFileSync(path.join(folder, name), 'utf8'); } catch { notes.push('skipping unreadable report: ' + name); continue; }
     const date = /^\d{4}-\d{2}-\d{2}\.md$/.test(name) ? name.slice(0, -3) : frontmatterDate(raw);
     if (since && (date === null || date < since)) continue;
-    reports.push({ date, body: stripFrontmatter(raw) });
+    reports.push({ date, ...frontmatterVersion(raw), body: stripFrontmatter(raw) });   // kosmos#9924
   }
   return true;
 }
@@ -596,4 +608,5 @@ function mineLines(from) {
   const mine = daysOf(from);
   return mine.length ? mine : [noneOfYoursWords()];
 }
-module.exports = { showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, has, list, reportsForTriage, samePath, shellArg };
+module.exports = {
+  frontmatterVersion, showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, has, list, reportsForTriage, samePath, shellArg };
