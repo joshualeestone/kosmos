@@ -1,0 +1,58 @@
+# kosmos#9889: page checks that run on macOS, not in the Linux pull request job. ROUTED, never dropped: when the
+# fixed allowlist or a diff's selection names one of these, it runs in browser-checks.yml's browser-checks-macos
+# job instead, and the nightly full run (browser-checks-full.yml) still runs every check on macOS.
+#
+# Format: <check name><TAB><class><TAB><why, citing a card>. Sorted, one per name. The classes:
+#   linux-board  the board is correctly a Linux board and the check asserts the Mac board (the card that made it so)
+#   mac-fixture  the check's own setup assumes a Mac (a launchd plist, Homebrew tmux, the Mac update pointer);
+#                fixing the check takes the name off this list
+#   font         a width, wrap or height that follows the runner's fonts; the board is drawn by the viewer's
+#                browser, never the server's, so it is a runner difference, not what a Linux or Cloud user sees
+#   webkit       Playwright's WebKit on Linux differs from the Mac's
+#   touch        Linux headless does not deliver a synthetic touch gesture
+#   untraced     red on Linux for a reason nobody has read yet; it must name a card that will read it
+# tools.browser-checks-mac-only.test.js fails on a line that breaks this format, a name the runner cannot run,
+# a class not listed here, or a line with no card. Never add a name to make a Linux red go away without a cause:
+# a red nobody has read is `untraced` with its own card.
+#
+# Measured 2026-12-04 (#9889): every check on ubuntu-latest (run 47340872074, 38 red) against the same 445 on
+# macos-latest (run 47307360826, 0 red). Each of these is red twice on Linux and green
+# on the Mac.
+click-first-run	linux-board	waits for the Success pane, which a Linux board's first run drops (#5877)
+live-connect	mac-fixture	looks for tmux at /opt/homebrew/bin/tmux ("no runnable tmux"), #9889
+render-agent-files-3614	linux-board	a Linux board offers a download for a file, not Open in Finder (#5881)
+render-agent-lines	font	name-to-title gap 5px against 3.5: an inline box measures the font's own height (#5052)
+render-board-signin-403-2023	linux-board	the Linux sign-in panel leads with its own sentence (#6358)
+render-create-made	linux-board	a Linux agent's create has a sixth step, systemd linger (#4918)
+render-detail-header-1841	font	the agent page header measures taller than the Mac's (inferred from its sizes, #9889)
+render-dm-chatfirst-718	font	the phone chat-first layout wraps where the Mac's does not (inferred from its sizes, #9889)
+render-file-preview-4930	webkit	its WebKit arm P8122; the chromium P8120 reds were timing (#9889)
+render-files-preview-4997	linux-board	a Linux board downloads a file from its row, no Finder preview (#5881)
+render-firstrun-access-onebox	font	the access box wraps at its width (inferred from its sizes, #9889)
+render-firstrun-wizard-flow	linux-board	a Linux board's first run has no panes 2, 3, 4 and 7 (#5877)
+render-gated-next	linux-board	asserts the Mac first-run gate panes a Linux board drops (#5877)
+render-made-before	mac-fixture	writes its agent's job as a launchd plist; a Linux board looks for a systemd unit and reads the agent as never recorded (#9889)
+render-model-change	mac-fixture	writes its agent's job as a launchd plist, so the agent reads as never recorded and the model picker never fills (#9889)
+render-newlook-4470	font	the Off control's measured boxes and the 320 Projects head differ by a few px (inferred from its sizes, #9889)
+render-offline-note	linux-board	the offline note gives the Linux remedy, kosmos restart over SSH (#5862)
+render-orgchart-phone-718	touch	a synthetic touch swipe does not scroll the chart (66 to 66); the same gesture as a mouse does (#5052)
+render-permission-slider-2620	linux-board	the permission step is one of the first-run panes a Linux board drops (#5877)
+render-personal-instr-4446	mac-fixture	writes its agent's job as a launchd plist, so the board never reads it as Kosmos's and the tool read answers null (#9889)
+render-phone-offline-718	linux-board	the phone note names "The computer running Kosmos", not the Mac (#5865)
+render-picture-fit-4885	webkit	WebKit on Linux does not apply the picture's eXIf orientation (F10), #9889
+render-pjsettings	linux-board	#pjs-reveal is data-linux-hide (Finder reveal), #9889
+render-plus-panel-3829	font	the Kosmos+ sentence wraps to 2 lines at 600 and 640 wide (#4744 widths, inferred, #9889)
+render-room-msgbox-2806	font	at 16px the repeat field measures past its column on a tablet (inferred from its sizes, #9889)
+render-settings-agy-3874	font	at 320px the Gemini row's mark and name do not fit one line (inferred from its sizes, #9889)
+render-settings-nav	linux-board	the auto-update row is data-linux-hide-unless-cloud (#7935)
+render-stale-auth-1930	mac-fixture	writes its agent's job as a launchd plist, so the agent reads as never recorded and the stale sign-in is not set aside (#9889)
+render-start-agent-3410	mac-fixture	writes its agent's job as a launchd plist, so the board says it did not start the agent (#9889)
+render-switch-claude-5091	mac-fixture	writes its agent's job as a launchd plist, so the provider picker never fills (#9889)
+render-switch-states	linux-board	the auto-update row is data-linux-hide-unless-cloud (#7935)
+render-task-taps-5200	linux-board	#tk-chats-reveal is data-linux-hide (Finder reveal), #9889
+render-tasks	linux-board	#tk-chats-reveal is data-linux-hide (Finder reveal), #9889
+render-teamcreate-4557	font	the name box keeps 131px beside Another against the Mac's room (inferred from its sizes, #9889)
+render-titletrunc-9608	font	a medium name measures wider than the row allows at 730px (inferred from its sizes, #9889)
+render-token-usage-2617	font	the usage row's text measures wider than the Mac's (inferred from its sizes, #9889)
+render-update-abort-2055	linux-board	the update-abort note has its own Linux words (onLinux(), the #4918 remedy)
+render-update-toast	mac-fixture	its fake release host serves only /dist/latest.json; a Linux board asks for latest-linux.json, gets no offer, and the chip never shows (#7281)

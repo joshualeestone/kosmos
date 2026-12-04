@@ -104,6 +104,17 @@ or a `web/` file other than `index.html` still runs the allowlist only:
 
     node tools/bc-pr-select.js origin/main HEAD
 
+**Which OS runs a check in a pull request (kosmos#9889).** The browser-checks job runs on ubuntu-latest. A check
+measured red on Linux and green on a Mac is listed in `mac-only.txt` with its class and cause, and runs in the
+separate browser-checks-macos job instead, which is skipped when a pull request runs none of them. The nightly
+full run still runs every check on macOS. If your check is red only on Linux, find out why before listing it;
+a red nobody has read goes in as `untraced` with a card that will read it. To see the split for a branch:
+
+    node tools/bc-mac-only.js split "$(node tools/bc-pr-select.js origin/main HEAD | cut -f1)"
+
+`tools.browser-checks-mac-only.test.js` fails on a line with no class or card, or one naming a check the
+runner cannot run. A check fixed to pass on Linux comes off the list in the same pull request.
+
 ## The composition check
 
 `regress-a-night.js` is the odd one here and worth knowing about. Every other

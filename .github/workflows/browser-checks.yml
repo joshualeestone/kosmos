@@ -43,8 +43,8 @@
 # ADVISORY, like test.yml: kosmos has no required branch protection (a deliberate
 # beta "merge fast" call, #835), so this cannot block a merge. It is the second
 # visible signal create-pr's CI-watch already honors, and it is the signal a page
-# change should read before merging. macos-latest matches test.yml AND the cut's own
-# 3b environment.
+# change should read before merging. Since #9889 it runs on ubuntu-latest, with the
+# Mac-only checks in browser-checks-macos (see the #9889 note above).
 #
 # 🛑 IF THIS IS EVER MADE A REQUIRED STATUS CHECK, DO NOT LEAVE IT PATH-FILTERED. A
 # required check that is path-filtered NEVER REPORTS on a PR that touches none of the
@@ -103,6 +103,21 @@
 #      path. So the ONE genuinely uncovered leak is the engine/server DATA the checks
 #      render, left open deliberately on the cost trade (broad = fires on most PRs).
 
+# 🔑 kosmos#9889: THE PAGE CHECKS RUN ON LINUX, AND ONLY THE MAC-ONLY ONES ON A MAC. On 12-04 the five hosted
+# Macs held every merge for 80 minutes, and this job held one for 39 min at the median (84 at p90). The same
+# 445 checks were run on both (runs 47340872074 ubuntu-latest, 47307360826 macos-latest): 38 red on Linux,
+# none on the Mac, and on the 407 green on both Linux took 0.79x the time. Each of the 38 is in
+# docs/browser-checks/mac-only.txt with its class and cause (16 the board correctly being a Linux board, 8 the
+# check's own Mac setup, 11 fonts, 2 WebKit on Linux, 1 synthetic touch). So:
+#   - `select` (ubuntu) works out the names this PR runs (the fixed allowlist plus the checks its diff selects)
+#     and splits them with tools/bc-mac-only.js;
+#   - `browser-checks` (ubuntu, the check name merge watchers read) runs every name not on the list;
+#   - `browser-checks-macos` (macos-latest) runs the listed names only, and is SKIPPED when the PR runs none,
+#     so it holds no Mac at all then.
+# The full layer still runs on macOS every night (browser-checks-full.yml) and in every cut on Mortals, so a
+# check that is green on Linux and red on a Mac is caught before anything is served (Baron's ruling on #9889).
+# Where the caveats below say macos-latest, that is now true of browser-checks-macos and the nightly only.
+
 name: browser-checks
 
 # Only PRs that touch the rendered surface or the check tooling. web/index.html is
@@ -136,6 +151,8 @@ on:
       - 'tools/bc-pr-select.js'
       - 'tools/bc-surface-map.sh'
       - 'tools/lib/browser-check-surface-lib.sh'
+      # kosmos#9889: the split decides which OS runs each check.
+      - 'tools/bc-mac-only.js'
 
 # Least privilege: reads the repo, runs the checks, needs no write scope. Uses
 # pull_request (not pull_request_target), so untrusted PR code never runs elevated.
@@ -157,58 +174,25 @@ env:
   AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
 
 jobs:
-  browser-checks:
-    # 🛑 macos-latest, matching test.yml AND the cut's 3b: a green here must mean
-    # what a green 3b means, so it runs in the same OS family the release gate does.
-    runs-on: macos-latest
-    # provision-pw (npm i + chromium+webkit builds) is ~2-4 min; the CI ALLOWLIST
-    # subset (the headless-robust DOM-state checks named in the run step -- the list
-    # grows batch by batch under #835, so this comment states no fixed count; most
-    # launch one headless chromium, and at least one -- render-firstrun-connect-fires
-    # -- also launches webkit) plus a macOS runner being slower than a dev Mac puts a
-    # real run in the several-minutes range. 40 is generous headroom for provision +
-    # a hung run + further allowlist growth, without clipping an honest slow one. (The
-    # FULL page-check suite never runs in this job; it runs at the cut's 3b and nightly
-    # in browser-checks-full.yml, #2518.)
-    # #4119: 60, up from 40, for the checks the diff selects on top of the allowlist (cost on the #4119
-    # card); 120, up from 60 (2026-10-08), because a page diff touching widely shared functions
-    # (openDetail, showTab, PJ_CURRENT) selected 146 checks and #5634's run was cut at 60:27 with 185
-    # passed and 0 failed. A cut-off run gives the PR no verdict, so the selected checks never report.
-    # The worst case is every check selected, which is the whole page layer: the nightly full step took 84 to 94 min
-    # (10-03 to 10-08) and over 120 by 10-16 (browser-checks-full.yml, #6312), so no limit here covers it.
-    # 150, up from 120 (2026-12-01): #9548 changes web/index.html and the agent-card fixture most page checks load,
-    # so it selected 338 checks (366 with the allowlist). Run 46581951378 was cut at 120:22 with 330 started,
-    # about 15,300 PASS and 0 FAIL, at about 21 s a check, so the 36 left needed about 13 minutes more. A selection
-    # near the whole layer can still run past 150; the nightly full step (browser-checks-full.yml) runs all of it.
-    timeout-minutes: 150
+  # kosmos#9889: which checks this PR runs, and on which OS. Its own small Linux job, so the macOS job can be
+  # skipped (no Mac held) when the PR runs no Mac-only check, and so both check jobs start from one answer.
+  select:
+    name: browser-checks-select
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      linux: ${{ steps.split.outputs.linux }}
+      mac: ${{ steps.split.outputs.mac }}
+      select_failed: ${{ steps.selected.outputs.select_failed }}
     steps:
       # #4119: full history, so the selection step below can diff the PR against its merge
       # base (base.sha...HEAD). A shallow clone has no merge base and the diff would fail.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Match test.yml's node pin: the checks boot node fixture servers, and the
-      # suite is written for node 26 (the developer Macs). Drift arrives here as a
-      # legible line rather than later as an unrelated red.
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: which node is this
-        run: |
-          echo "node: $(node --version 2>&1 || echo ABSENT)"
-          echo "npm:  $(npm --version 2>&1 || echo ABSENT)"
-      # Pin + install Playwright the blessed way (tools/provision-pw.sh, #1594):
-      # exact playwright@1.62.1 + chromium/webkit builds into ~/work/pw-runtime,
-      # where browser-checks.sh finds it with no env needed. Idempotent,
-      # non-interactive -- CI-safe.
-      - name: provision the pinned Playwright runtime (#1594)
-        run: bash tools/provision-pw.sh
-      # #4119: tmux, as browser-checks-full.yml installs it (#3973). render-talk's reopen arm reads
-      # the real status.snapshot(), which throws without tmux; on the runner that read as a check
-      # failure every night until #4076. A selected render-talk needs it here too.
-      - name: 'install tmux (#3973, #4119)'
-        timeout-minutes: 10
-        run: brew install tmux
       # #4119: WHICH CHECKS THIS DIFF TOUCHES, beyond the fixed allowlist below. On 2026-09-26 two
       # page PRs passed this job and broke a check outside the allowlist, found only at the 0.7.01
       # cut (about 3 hours of release): #3985 broke render-talk, #4095 broke render-fields.
@@ -217,10 +201,12 @@ jobs:
       # A selected check that goes red fails this job, like an allowlisted one: the point is that
       # the PR author sees it, not the cut.
       - name: 'the checks this page diff touches (tools/bc-pr-select.js, #4119)'
+        id: selected
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         # A selector failure must not cost the allowlist its run: it is recorded here and turns the
-        # job red AFTER the checks step, so the DOM-state gate still reports for this PR.
+        # job red AFTER the checks step, so the DOM-state gate still reports for this PR. (#9889: browser-checks reads
+        # select_failed from this job and goes red after its own checks step.)
         run: |
           set -o pipefail
           if node tools/bc-pr-select.js "$BASE_SHA" HEAD | tee "$RUNNER_TEMP/bc-selected.tsv"; then
@@ -230,39 +216,13 @@ jobs:
           else
             echo "::error::tools/bc-pr-select.js failed; running the allowlist only, and this job will fail after it"
             echo "KOSMOS_BC_PR_SELECT_FAILED=1" >> "$GITHUB_ENV"
+            echo "select_failed=1" >> "$GITHUB_OUTPUT"
           fi
-      # The page gate itself, exactly as the cut runs it at 3b: strict version so a
-      # drifted runtime is a hard stop, not a silent lie. Its exit code gates this
-      # job -- non-zero fails the PR check, which is the whole point. 126/127 means
-      # bash/node/a program is missing (the runner is broken, not the page), and it
-      # is still correct for the job to go red so the breakage is visible.
-      #
-      # 🔑 CI RUNS ONLY THE TIMING-INSENSITIVE, HEADLESS-ROBUST DOM-STATE SUBSET
-      # (#2445). The full 3b suite has many timing/animation/paint checks ("within
-      # 20s a progress row appeared", "the mark drew") that FLAKE on the slow,
-      # headless macos-latest runner -- they are both slow-runner-fragile AND
-      # headless-weak (SwiftShader software rendering), so in CI they are
-      # false-RED-prone and low-confidence. KOSMOS_BC_CI_ALLOWLIST names the
-      # DOM-state gate class this card exists for (the #2085 class: element
-      # present / hidden / clickable / labeled), which is timing-robust and
-      # headless-fine. browser-checks.sh runs ONLY these and HARD-FAILS if the
-      # list matches nothing (no green from zero checks). The timing/animation/
-      # paint coverage stays at the cut-time 3b (headless too, on a dev Mac) -- so
-      # a GREEN HERE IS THE DOM-STATE GATE, NOT FULL 3b COVERAGE.
-      #
-      # ✅ click-first-run IS here again as of #2445-followup, and the earlier
-      # "headless-WEAK, the Welcome->Next transition never paints under SwiftShader"
-      # rationale for dropping it was WRONG (corrected here so it is not re-cited).
-      # The failing markup was `<button hidden="" id="fr-next">Next</button>` --
-      # `hidden` is a DOM attribute, not a paint state. #fr-next is DETERMINISTICALLY
-      # hidden by the Model step (S5): frPaintSubscription's non-connected arm calls
-      # frActions(null, { alt }), so on a machine that is NOT signed into Claude
-      # (every clean CI runner) only the forward #fr-alt "Skip connecting a model"
-      # link shows, while the walk only clicked #fr-next -- so it passed on the
-      # signed-in build box and timed out on the runner (a false-green machine). The
-      # fix (this PR) makes advanceToAnchor click whichever control is actually
-      # forward, so it is now headless-ROBUST and rejoins the DOM-state subset.
-      - name: 'the page layer, headless DOM-state subset (tools/browser-checks.sh, #39/#2445)'
+      # kosmos#9889: the fixed allowlist PLUS the checks the selection step named, split by
+      # docs/browser-checks/mac-only.txt. A malformed list makes bc-mac-only.js throw, which fails this job
+      # and so both check jobs (they need it): a list that cannot be read routes nothing silently.
+      - name: 'which checks run on Linux and which on macOS (docs/browser-checks/mac-only.txt, #9889)'
+        id: split
         env:
           # The #2085 gate class: install-flow permission/gate DOM-state checks +
           # the settings/telemetry DOM-state checks (present/hidden/clickable/
@@ -333,16 +293,124 @@ jobs:
             render-fed-plus-gate
             render-waiting-badge-4025
             render-muse-signin-3939
-        # #4119: the fixed allowlist PLUS the checks the selection step named, deduplicated. The
-        # driver's never-ran guard covers both: a named check that did not run reds the job.
         run: |
-          extra=""
-          for n in ${KOSMOS_BC_PR_SELECTED:-}; do
-            case " $KOSMOS_BC_CI_ALLOWLIST $extra " in *" $n "*) ;; *) extra="$extra $n" ;; esac
-          done
-          echo "running the allowlist plus$( [ -n "$extra" ] && echo "$extra" || echo ' nothing else' )"
-          KOSMOS_BC_CI_ALLOWLIST="$KOSMOS_BC_CI_ALLOWLIST$extra" KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh
+          set -o pipefail
+          node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" ${KOSMOS_BC_PR_SELECTED:-} | tee -a "$GITHUB_OUTPUT"
+
+  browser-checks:
+    needs: select
+    # kosmos#9889: ubuntu-latest. The Mac-only checks (docs/browser-checks/mac-only.txt) run in
+    # browser-checks-macos below; every other check this PR runs is green on Linux (measured on #9889).
+    runs-on: ubuntu-latest
+    # #4119: 60, then 120 (2026-10-08, a page diff selecting 146 checks was cut at 60:27), then 150
+    # (2026-12-01, #9548 selected 338 checks and run 46581951378 was cut at 120:22). A selection near the whole
+    # layer can still run past 150; the nightly full step (browser-checks-full.yml) runs all of it.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      # Match test.yml's node pin: the checks boot node fixture servers, and the
+      # suite is written for node 26 (the developer Macs). Drift arrives here as a
+      # legible line rather than later as an unrelated red.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: which node is this
+        run: |
+          echo "node: $(node --version 2>&1 || echo ABSENT)"
+          echo "npm:  $(npm --version 2>&1 || echo ABSENT)"
+      # Pin + install Playwright the blessed way (tools/provision-pw.sh, #1594):
+      # exact playwright@1.62.1 + chromium/webkit builds into ~/work/pw-runtime,
+      # where browser-checks.sh finds it with no env needed. Idempotent,
+      # non-interactive -- CI-safe.
+      - name: provision the pinned Playwright runtime (#1594)
+        run: bash tools/provision-pw.sh
+      # #4119: tmux, as browser-checks-full.yml installs it (#3973). render-talk's reopen arm reads
+      # the real status.snapshot(), which throws without tmux. #9889: on ubuntu it comes from apt, and
+      # Playwright's own install-deps adds the system libraries its chromium and webkit builds need.
+      - name: 'install tmux and the system libraries the browsers need (#3973, #4119, #9889)'
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tmux
+          npx --yes playwright@1.62.1 install-deps chromium webkit
+      # The page gate itself, exactly as the cut runs it at 3b: strict version so a
+      # drifted runtime is a hard stop, not a silent lie. Its exit code gates this
+      # job -- non-zero fails the PR check, which is the whole point. 126/127 means
+      # bash/node/a program is missing (the runner is broken, not the page), and it
+      # is still correct for the job to go red so the breakage is visible.
+      #
+      # 🔑 CI RUNS ONLY THE TIMING-INSENSITIVE, HEADLESS-ROBUST DOM-STATE SUBSET
+      # (#2445). The full 3b suite has many timing/animation/paint checks ("within
+      # 20s a progress row appeared", "the mark drew") that FLAKE on the slow,
+      # headless macos-latest runner -- they are both slow-runner-fragile AND
+      # headless-weak (SwiftShader software rendering), so in CI they are
+      # false-RED-prone and low-confidence. KOSMOS_BC_CI_ALLOWLIST names the
+      # DOM-state gate class this card exists for (the #2085 class: element
+      # present / hidden / clickable / labeled), which is timing-robust and
+      # headless-fine. browser-checks.sh runs ONLY these and HARD-FAILS if the
+      # list matches nothing (no green from zero checks). The timing/animation/
+      # paint coverage stays at the cut-time 3b (headless too, on a dev Mac) -- so
+      # a GREEN HERE IS THE DOM-STATE GATE, NOT FULL 3b COVERAGE.
+      #
+      # ✅ click-first-run IS here again as of #2445-followup, and the earlier
+      # "headless-WEAK, the Welcome->Next transition never paints under SwiftShader"
+      # rationale for dropping it was WRONG (corrected here so it is not re-cited).
+      # The failing markup was `<button hidden="" id="fr-next">Next</button>` --
+      # `hidden` is a DOM attribute, not a paint state. #fr-next is DETERMINISTICALLY
+      # hidden by the Model step (S5): frPaintSubscription's non-connected arm calls
+      # frActions(null, { alt }), so on a machine that is NOT signed into Claude
+      # (every clean CI runner) only the forward #fr-alt "Skip connecting a model"
+      # link shows, while the walk only clicked #fr-next -- so it passed on the
+      # signed-in build box and timed out on the runner (a false-green machine). The
+      # fix (this PR) makes advanceToAnchor click whichever control is actually
+      # forward, so it is now headless-ROBUST and rejoins the DOM-state subset.
+      - name: 'the page layer, headless DOM-state subset (tools/browser-checks.sh, #39/#2445)'
+        env:
+          # kosmos#9889: the select job's Linux share of the fixed allowlist plus this diff's checks.
+          KOSMOS_BC_CI_ALLOWLIST: ${{ needs.select.outputs.linux }}
+          KOSMOS_BC_PR_SELECT_FAILED: ${{ needs.select.outputs.select_failed }}
+        run: |
+          echo "running on Linux: $KOSMOS_BC_CI_ALLOWLIST"
+          KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh
           if [ "${KOSMOS_BC_PR_SELECT_FAILED:-0}" = 1 ]; then
-            echo "::error::the checks this diff touches were NOT selected (tools/bc-pr-select.js failed above); only the allowlist ran"
+            echo "::error::the checks this diff touches were NOT selected (tools/bc-pr-select.js failed in the select job); only the allowlist ran"
             exit 1
           fi
+
+  # kosmos#9889: the checks measured red on Linux and green on a Mac, each with its cause in
+  # docs/browser-checks/mac-only.txt, run here and only when this PR runs one of them.
+  browser-checks-macos:
+    needs: select
+    if: needs.select.outputs.mac != ''
+    # macos-latest, matching the nightly full run (browser-checks-full.yml) these checks were measured on.
+    runs-on: macos-latest
+    # The 38 listed checks took 1,414 s on macos-latest in the full run (#9889); 60 is that with room for setup
+    # and a slow runner, well under the Linux job's limit.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # Match test.yml's node pin: the checks boot node fixture servers, and the
+      # suite is written for node 26 (the developer Macs). Drift arrives here as a
+      # legible line rather than later as an unrelated red.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: which node is this
+        run: |
+          echo "node: $(node --version 2>&1 || echo ABSENT)"
+          echo "npm:  $(npm --version 2>&1 || echo ABSENT)"
+      # Pin + install Playwright the blessed way (tools/provision-pw.sh, #1594):
+      # exact playwright@1.62.1 + chromium/webkit builds into ~/work/pw-runtime,
+      # where browser-checks.sh finds it with no env needed. Idempotent,
+      # non-interactive -- CI-safe.
+      - name: provision the pinned Playwright runtime (#1594)
+        run: bash tools/provision-pw.sh
+      # live-connect and render-talk read a real tmux (#3973); macos-latest ships none.
+      - name: 'install tmux (#3973)'
+        timeout-minutes: 10
+        run: brew install tmux
+      - name: 'the Mac-only page checks this PR runs (docs/browser-checks/mac-only.txt, #9889)'
+        env:
+          KOSMOS_BC_CI_ALLOWLIST: ${{ needs.select.outputs.mac }}
+        run: |
+          echo "running on macOS: $KOSMOS_BC_CI_ALLOWLIST"
+          KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh

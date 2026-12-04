@@ -78,11 +78,13 @@ for p in 'web/index\.html' 'docs/browser-checks/' 'tools/browser-checks\.sh' 'to
 done
 pass "the paths filter LISTS every trigger surface (rendered page, checks, driver, runtime pin, test-support deps, self)"
 
-# 5. It runs where a green means what a green 3b means: macos-latest, matching
-#    test.yml and the cut's own 3b environment.
+# 5. kosmos#9889: the page checks run on ubuntu-latest, and the Mac-only ones (docs/browser-checks/mac-only.txt)
+#    on macos-latest; the per-job invariants below pin which job is which.
+grep -qE 'runs-on:[[:space:]]*ubuntu-latest' "$WF" \
+  || fail "the workflow runs nothing on ubuntu-latest (#9889: the page checks run on Linux)"
 grep -qE 'runs-on:[[:space:]]*macos-latest' "$WF" \
-  || fail "the workflow does not run on macos-latest (it must match the cut's 3b environment)"
-pass "the workflow runs on macos-latest, matching the cut"
+  || fail "the workflow runs nothing on macos-latest (#9889: the Mac-only checks need a Mac)"
+pass "the workflow runs on ubuntu-latest, with a macos-latest job for the Mac-only checks (#9889)"
 
 # 6. Sanity: the gate the workflow calls actually exists and parses, so a green
 #    workflow is not calling a missing/broken script.
@@ -142,22 +144,54 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the allowlist job sets no KOSMOS_BC_CI_ALLOWLIST" unless envs.(g).any? { |e| e.key?("KOSMOS_BC_CI_ALLOWLIST") }
     abort "the allowlist job does not run browser-checks.sh with the strict pin" unless runs.(g) =~ /KOSMOS_PW_STRICT_VERSION=1 bash tools\/browser-checks\.sh/
     abort "the allowlist job does not provision Playwright" unless runs.(g).include?("tools/provision-pw.sh")
-    abort "the allowlist job is not on macos-latest" unless g["runs-on"] == "macos-latest"
-    # kosmos#4119: the PR job also runs the checks the page diff touches. Without the selection
-    # step, or with its names never reaching the run line, the job silently falls back to the
-    # fixed allowlist that let #3985 (render-talk) and #4095 (render-fields) through on 09-26.
+    # kosmos#9889: the job merge watchers read by name runs on Linux, from the select job (Linux share).
+    abort "the browser-checks job is not on ubuntu-latest (#9889)" unless g["runs-on"] == "ubuntu-latest"
+    abort "the browser-checks job must need select (#9889)" unless Array(g["needs"]).include?("select")
     gs = g["steps"] || []
-    gco = gs.find { |st| st["uses"].to_s.start_with?("actions/checkout") } or abort "the allowlist job has no checkout"
-    abort "the allowlist job checkout needs fetch-depth: 0 (the selection diffs against the merge base)" unless (gco["with"] || {})["fetch-depth"].to_s == "0"
-    si = gs.index { |st| st["run"].to_s.include?("node tools/bc-pr-select.js") }
     gi = gs.index { |st| st["run"].to_s =~ /KOSMOS_PW_STRICT_VERSION=1 bash tools\/browser-checks\.sh/ }
-    gti = gs.index { |st| st["run"].to_s =~ /\bbrew install tmux\b/ }
-    abort "the allowlist job does not run tools/bc-pr-select.js (#4119)" unless si
-    abort "the selection step must come BEFORE the checks step" unless gi && si < gi
-    abort "the selection step does not export KOSMOS_BC_PR_SELECTED" unless gs[si]["run"].to_s.include?("KOSMOS_BC_PR_SELECTED=") && gs[si]["run"].to_s.include?("GITHUB_ENV")
-    abort "the selection step must diff against the PR base sha" unless (gs[si]["env"] || {})["BASE_SHA"].to_s.gsub(/\s+/, "") == "${{github.event.pull_request.base.sha}}"
-    abort "the checks step does not add KOSMOS_BC_PR_SELECTED to the allowlist" unless gs[gi]["run"].to_s.include?("KOSMOS_BC_PR_SELECTED") && gs[gi]["run"].to_s =~ /KOSMOS_BC_CI_ALLOWLIST="\$KOSMOS_BC_CI_ALLOWLIST\$extra"/
+    abort "the browser-checks job must run the select job (Linux share), got #{(gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].inspect}" unless (gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.linux}}"
+    gti = gs.index { |st| st["run"].to_s =~ /\bapt-get install\b.*\btmux\b/ }
     abort "the allowlist job must install tmux BEFORE the checks step (render-talk, #3973/#4119)" unless gti && gti < gi
+    abort "the browser-checks job must install the system libraries the browsers need (#9889)" unless gs[gti]["run"].to_s.include?("install-deps chromium webkit")
+    # #4119: a failed selection still lets the allowlist run, then turns this job red after it.
+    abort "the browser-checks job must read select_failed from the select job" unless (gs[gi]["env"] || {})["KOSMOS_BC_PR_SELECT_FAILED"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.select_failed}}"
+    abort "the checks step must go red after the run when the selection failed" unless gs[gi]["run"].to_s =~ /KOSMOS_BC_PR_SELECT_FAILED:-0\}" = 1 \]; then.*exit 1/m
+    # kosmos#4119 + #9889: the select job names the checks the page diff touches and splits them. Without the
+    # selection step, or with its names never reaching the split, the PR silently falls back to the fixed
+    # allowlist that let #3985 (render-talk) and #4095 (render-fields) through on 09-26.
+    sj = (d["jobs"] || {})["select"] or abort "no select job (#9889)"
+    abort "the select job is not on ubuntu-latest" unless sj["runs-on"] == "ubuntu-latest"
+    ss = sj["steps"] || []
+    sco = ss.find { |st| st["uses"].to_s.start_with?("actions/checkout") } or abort "the select job has no checkout"
+    abort "the select job checkout needs fetch-depth: 0 (the selection diffs against the merge base)" unless (sco["with"] || {})["fetch-depth"].to_s == "0"
+    si = ss.index { |st| st["run"].to_s.include?("node tools/bc-pr-select.js") }
+    pi = ss.index { |st| st["id"] == "split" }
+    abort "the select job does not run tools/bc-pr-select.js (#4119)" unless si
+    abort "the select job has no split step (id: split)" unless pi
+    abort "the selection step must come BEFORE the split step" unless si < pi
+    abort "the selection step does not export KOSMOS_BC_PR_SELECTED" unless ss[si]["run"].to_s.include?("KOSMOS_BC_PR_SELECTED=") && ss[si]["run"].to_s.include?("GITHUB_ENV")
+    abort "the selection step must diff against the PR base sha" unless (ss[si]["env"] || {})["BASE_SHA"].to_s.gsub(/\s+/, "") == "${{github.event.pull_request.base.sha}}"
+    abort "the selection step must have id: selected and write select_failed on a failure" unless ss[si]["id"] == "selected" && ss[si]["run"].to_s.include?("select_failed=1") && ss[si]["run"].to_s.include?("GITHUB_OUTPUT")
+    abort "the split step must hold the fixed allowlist (KOSMOS_BC_CI_ALLOWLIST)" unless (ss[pi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].to_s.split.include?("render-gated-next")
+    abort "the split step must split the allowlist PLUS the selection with tools/bc-mac-only.js" unless ss[pi]["run"].to_s.include?(%q(node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" ${KOSMOS_BC_PR_SELECTED:-}))
+    abort "the split step pipes into tee, so it must set -o pipefail (a throwing split would read green)" unless ss[pi]["run"].to_s.include?("set -o pipefail")
+    so = sj["outputs"] || {}
+    { "linux" => "${{steps.split.outputs.linux}}", "mac" => "${{steps.split.outputs.mac}}", "select_failed" => "${{steps.selected.outputs.select_failed}}" }.each do |k, v|
+      abort "the select job must export #{k} as #{v}, got #{so[k].inspect}" unless so[k].to_s.gsub(/\s+/, "") == v
+    end
+    # kosmos#9889: the Mac-only checks, on a Mac, only when the PR runs one.
+    mj = (d["jobs"] || {})["browser-checks-macos"] or abort "no browser-checks-macos job (#9889)"
+    abort "browser-checks-macos is not on macos-latest" unless mj["runs-on"] == "macos-latest"
+    abort "browser-checks-macos must need select" unless Array(mj["needs"]).include?("select")
+    abort "browser-checks-macos must be skipped when the PR runs no Mac-only check, got if: #{mj["if"].inspect}" unless mj["if"].to_s.gsub(/\s+/, " ").strip == "needs.select.outputs.mac != \x27\x27"
+    abort "browser-checks-macos is continue-on-error; its red must fail the run" if mj["continue-on-error"]
+    ms = mj["steps"] || []
+    mi = ms.index { |st| st["run"].to_s =~ /KOSMOS_PW_STRICT_VERSION=1 bash tools\/browser-checks\.sh/ }
+    abort "browser-checks-macos does not run browser-checks.sh with the strict pin" unless mi
+    abort "browser-checks-macos must run the select job (Mac share)" unless (ms[mi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.mac}}"
+    abort "browser-checks-macos does not provision Playwright" unless runs.(mj).include?("tools/provision-pw.sh")
+    mti = ms.index { |st| st["run"].to_s =~ /\bbrew install tmux\b/ }
+    abort "browser-checks-macos must install tmux BEFORE the checks step (#3973)" unless mti && mti < mi
     f = YAML.load_file(ARGV[1])
     on = f["on"] || f[true] || {}
     trig = on.is_a?(Hash) ? on.keys.map(&:to_s).sort : Array(on).map(&:to_s).sort
