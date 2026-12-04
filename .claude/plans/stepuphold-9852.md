@@ -61,3 +61,27 @@ does (ten minutes slows a held window, it does not stop one that makes an agent 
 written for a full sign-in); a second code in one session is now the newest kept entry, not the first pruned; the
 allow test pins ten minutes by value. Left, and said to Splinter: turning personal backup on answers its recovery
 code once to the window, and that route is now open for the held day like every other gated route.
+
+## After the loop: the rule, after Splinter's ruling (2026-12-03 21:57)
+
+A typed code holds for the window's day for everything that **ends with the window**. Anything that **outlives it** asks for a code from the last ten minutes: a route that hands the window something it can carry away, or lets another party in.
+
+**Ask for a recent code (three routes):**
+
+- `POST /api/remote/devices/allow`: lets another device in (held in `remoteAllowCheck`).
+- `POST /api/personal-backup/on` and `POST /api/personal-backup/key`: answer the recovery code (`REMOTE_STEP_UP_OUTLIVES` in `server.js`). Read: the code is answered on the first call and again on every call until the person confirms they saved it; after that neither route ever answers a code. So a held window could have collected it in that stretch; now it cannot without a fresh code.
+
+**Routes read and found to end with the window (43), so the next reader does not redo it.** For each, the handler's answer was read; none hands back a secret or lets another party in:
+
+- Updates and files: `/api/board/damaged-files/restore`, `/api/update`, `/api/update/rollback`, `/api/update/check`, `/api/update/old-builds/remove`, `PUT /api/autoupdate`.
+- Installs: `/api/antigravity/install`, `/api/muse/install`, `/api/runners/<x>/install`.
+- Keys and tokens the person types IN (the answer is a state, at most the key's last four characters): `/api/accounts/openai`, `/api/accounts/claude/apikey`, `/api/accounts/gemini/apikey`, `/api/accounts/grok/apikey`, `/api/accounts/qwen`, `/api/cloudflare/token`, `/api/svc/<x>/token`.
+- Provider sign-ins started on this computer (the answer is the provider's own page or device code; it gives the board the caller's provider account, not the caller the board): `/api/connect/start`, `/api/accounts/openai/subscription/start`, `/api/accounts/grok/subscription/start`, `/api/antigravity/signin`, `/api/antigravity/win32signin`, `/api/muse/signin`, `/api/muse/signin/retry`, `/api/github/start`, `/api/github-device/start`, `/api/vercel/start`.
+- Agents (no token, pairing code or connection string in any answer): `/api/agents`, `/api/team`, `/api/connect-agent`, `/api/worlds`, `/api/worlds/import`, `/api/register`, `/api/register/hide`, `/api/agent/<name>/restore`, `/api/agent/<name>/link`.
+- Personal backup, the rest: `preview`, `saved`, `restore` (the code goes in), `off`, `backups`, `files`, `stop`, `checkout` (a Stripe payment page: it can be carried away, but it grants nothing).
+
+**Not opened by a typed code at all, before or after (14):** the routes in `REMOTE_RECENT_ONLY` and project webhooks.
+
+**Read less than fully, said so nobody takes it as more:** field names were read, not every string, in the answers of `/api/agents` (its steps), `/api/register` (its results), `/api/agent/<name>/restore`, `/api/svc/<x>/token` and `/api/update/check`; and what `/api/connect/start` puts in its captured sign-in output was not read. None showed a secret in what was read.
+
+**Still true, and not fixed by any of this:** a held window can make an agent, and an agent's own shell reaches the board from the computer itself. Ten minutes slows a held window; it does not stop one.

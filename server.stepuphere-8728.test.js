@@ -54,6 +54,25 @@ test('a ticket session is asked for the code here, and passes once it gave it', 
   assert.equal(remoteStepUpRefusal(req(ticket), '/api/connect/start', now(), CAPS), REMOTE_STEP_UP_HERE);
 });
 
+test('kosmos#9852: a code typed earlier in the session opens what ends with the window, and not what outlives it', async () => {
+  const { REMOTE_STEP_UP_OUTLIVES } = require('./server.js');
+  assert.deepEqual([...REMOTE_STEP_UP_OUTLIVES].sort(), ['/api/personal-backup/key', '/api/personal-backup/on'], 'the routes that ask for a recent code changed: say why in the plan');
+  const macRequest = async (m, route) => (route.endsWith('start') ? { ok: true, data: { second: 'totp', challenge: 'c', expires_in: 600 } } : { ok: true, data: { ok: true } });
+  const elevenAgo = () => Date.now() - 11 * 60 * 1000;
+  await stepup.start(ticket, { macRequest, now: elevenAgo });
+  const old = (await stepup.verify(ticket, '123456', { macRequest, now: elevenAgo })).cookie.split(';')[0];
+  const held = req({ ...ticket, cookie: old });
+  assert.equal(remoteStepUpRefusal(held, '/api/connect/start', now(), CAPS), null, 'CONTROL: the hold is still there after ten minutes');
+  assert.equal(remoteStepUpRefusal(held, '/api/personal-backup/off', now(), CAPS), null, 'CONTROL: a backup route that hands nothing back');
+  for (const route of REMOTE_STEP_UP_OUTLIVES) {
+    assert.equal(remoteStepUpRefusal(held, route, now(), CAPS), REMOTE_STEP_UP_HERE, route + ' handed its answer to a code eleven minutes old');
+  }
+  const fresh = await raisedCookie();   // typed again, as the page asks
+  for (const route of REMOTE_STEP_UP_OUTLIVES) {
+    assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie: fresh }), route, now(), CAPS), null, route + ' still refused a code just typed');
+  }
+});
+
 test('a sign-in with no second step is asked the same way', () => {
   const plain = { ...ticket, 'x-kosmos-session-iat': String(now() - 30), 'x-kosmos-session-second': '0' };
   assert.equal(remoteStepUpRefusal(req(plain), '/api/connect/start', now(), CAPS), REMOTE_STEP_UP_HERE);
