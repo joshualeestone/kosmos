@@ -66,10 +66,12 @@ final class WarmReturnChatUITests: XCTestCase {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = "opened-while-reaching"; a.lifetime = .keepAlways; add(a)
         XCTAssertTrue(composer(app).exists, "the chat opened during the first connect closed again")
         XCTAssertEqual(mark(app, "sample-page-under-chat").value as? String, "list", "the page under a chat opened during the first connect is not the list")
+        XCTAssertFalse(mark(app, "sample-page-swapped").exists, "the page under a chat opened during the first connect was the connection screen for a moment")
     }
 
-    // A plain return: no page swap at all, so it guards only that a return does not close a chat by some other route.
-    func testAReturnKeepsTheOpenChat() throws { returnKeepsTheChat(flip: false) }
+    // A plain return: no page swap at all. It guards that a return does not close a chat by some other route, and
+    // (kosmos#9856) that the page under the chat is never the connection screen on the way.
+    func testAReturnKeepsTheOpenChat() throws { returnKeepsTheChat(flip: false, pageKept: true) }
     // kosmos#9856: a brief reconnect with the list emptied. Checks the page was kept (the mark), not only that the chat
     // stayed. The brief phases were already kept before kosmos#8055, so this guards that older behaviour.
     func testAReturnThroughABriefWaitKeepsTheOpenChat() throws { returnKeepsTheChat(flip: true, pageKept: true) }
