@@ -2710,29 +2710,40 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
    . ' - and single spaces, one to three words). The caller asks only when the post woke no member, and not in a room
    shared with another computer or for a person's post. Never throws; '' when there is nothing to say. */
 const UNMATCHED_SHOWN_MAX = 8;
-/* kosmos#9872: whether the run of @-words that the @-word at `at` belongs to reads as an address. The run must start a
-   clause (the post's opening, a line break, after . ! ? ; : or a greeting) and be followed, on the same line, by : ? or !,
-   by a lower-case word, or by the end of the post. 'Hi @Marla, can you' and '@Marla, @Quist: please' are addresses;
-   'added @Transactional, @Cacheable and @Async' and a line of annotations above code are not. Line breaks are read in
-   `raw`, at the same occurrence of the same word (the cleaned text, `said`, only collapses whitespace and trims, and code
-   spans are blanked in both, so the occurrence lines up); `said` is used when the word is not found in `raw`. */
-const AT_RUN_TAIL = /(?:@[\p{L}\p{N}._'-]+[ \t]*,?[ \t]*(?:(?:and|or|&)[ \t]+)?)+$/u;
-const AT_RUN_HEAD = /^(?:@[\p{L}\p{N}._'-]+[ \t]*,?[ \t]*(?:(?:and|or|&)[ \t]+)?)+/u;
+/* kosmos#9872: the run of @-words that the @-word at `at` belongs to (@-words joined only by a comma, spaces, or and /
+   or / &), and whether that run reads as an address. Only a run of two or more is judged here; a single @-word keeps the
+   placement rule above. A run is an address when it starts a clause (the post's opening, a line break, after
+   . ! ? ; : or a greeting) and is followed, on the same line, by : ? or !, by a lower-case word, or, in a post of one
+   line, by the end of the post. 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
+   @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. Line breaks are read in
+   `raw` at the same occurrence of the same word (the cleaned text, `said`, only collapses whitespace and trims, and code
+   spans are blanked in both, so the occurrence lines up); `said` is used when the word is not found in `raw`. Linear in
+   the post: one pass finds the @-words, and only the short gap between two of them, and a bounded tail before the run,
+   are matched (a $-anchored repeated pattern here backtracked exponentially, review round 2 of kosmos#9872). */
+const AT_WORD = /@[\p{L}\p{N}._'-]+/gu;
+const AT_GAP = /^[ \t]*(?:,[ \t]*)?(?:(?:and|or|&)[ \t]+)?$/;
 const CLAUSE_START = /(?:^|\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so)[,!]?[ \t]+)?$/i;
+const CLAUSE_START_MID = /(?:\n|[.!?;:])[ \t>*-]*(?:(?:hi|hey|hello|thanks|thank you|dear|ok|okay|so)[,!]?[ \t]+)?$/i;
 function atRun(said, raw, at, word) {
   const nth = said.slice(0, at).split('@' + word).length - 1;
   let from = -1;
   for (let i = 0; i <= nth; i += 1) { from = raw.indexOf('@' + word, from + 1); if (from < 0) break; }
   const text = from >= 0 ? raw : said;
   const pos = from >= 0 ? from : at;
-  const before = text.slice(0, pos);
-  const tail = (before.match(AT_RUN_TAIL) || [''])[0];
-  const head = (text.slice(pos).match(AT_RUN_HEAD) || [''])[0];
-  const rest = text.slice(pos + head.length);
-  const size = (tail + head).split('@').length - 1;
-  const addressed = CLAUSE_START.test(before.slice(0, before.length - tail.length))
-    && (/^[ \t]*[:?!]/.test(rest) || /^\p{Ll}/u.test(rest) || /^\s*$/.test(rest));
-  return { size, addressed };
+  const words = [...text.matchAll(AT_WORD)];
+  let k = words.findIndex((w) => w.index === pos);
+  if (k < 0) return { size: 1, addressed: true };
+  const joined = (a, b) => { const gap = text.slice(a.index + a[0].length, b.index); return gap.length <= 16 && AT_GAP.test(gap); };
+  let l = k; while (l > 0 && joined(words[l - 1], words[l])) l -= 1;
+  let r = k; while (r < words.length - 1 && joined(words[r], words[r + 1])) r += 1;
+  const before = text.slice(Math.max(0, words[l].index - 64), words[l].index);
+  const startsClause = words[l].index <= 64 ? CLAUSE_START.test(before) : CLAUSE_START_MID.test(before);
+  const rest = text.slice(words[r].index + words[r][0].length);
+  const afterComma = rest.replace(/^[ \t]*,[ \t]*/, '');
+  const oneLine = !/\n/.test(text);
+  const addressed = startsClause
+    && (/^[ \t]*[:?!]/.test(rest) || /^\p{Ll}/u.test(afterComma) || (oneLine && /^[ \t]*[.]?[ \t]*$/.test(rest)));
+  return { size: r - l + 1, addressed };
 }
 // kosmos#9871: words that follow @ in code (Java and TypeScript annotations, JSDoc tags, CSS at-rules), never a name.
 const AT_CODE_WORDS = new Set(['override', 'deprecated', 'param', 'returns', 'return', 'throws', 'see', 'since', 'author', 'type',
@@ -2782,9 +2793,9 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       const opens = oneLine && /^[ \t>*-]*$/.test(said.slice(0, at)) && /^[ \t]+\p{Ll}/u.test(after);
       const ends = oneLine && /^[.]?\s*$/.test(after);
       if (!opens && !ends && !/^[ \t]*[,:?!]/.test(after)) continue;
-      // kosmos#9872: a comma alone, or a run of several @-words, is an address only as atRun reads it.
+      // kosmos#9872: a run of several @-words (a list) is an address only as atRun reads it.
       const run = atRun(said, rawText, at, m[2]);
-      if ((run.size > 1 || (!opens && !ends && !/^[ \t]*[:?!]/.test(after))) && !run.addressed) continue;
+      if (run.size > 1 && !run.addressed) continue;
       const bare = m[2].replace(/[._'-]+$/, '');
       // A person's name is written capitalised, which keeps @media or @param silent; the commonest capitalised code
       // words after @ (@Override, @Deprecated) are excluded by name.
