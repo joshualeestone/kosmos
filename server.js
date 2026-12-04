@@ -8299,7 +8299,7 @@ function notAnAgentRefusal(typed, projectId, number) {
   // Cut first, then drop a high surrogate the cut left alone, so no half of a character shows (kosmos#9874).
   const shown = typeof typed === 'string' ? oneLinePlain(typed.trim().slice(0, 40).replace(/[\uD800-\uDBFF]$/, '')).replace(/["'`$\\]/g, '').trim() : '';
   if (!shown || /^(me|nobody)$/i.test(shown)) return null;
-  const pid = typeof projectId === 'string' && /^[A-Za-z0-9._-]+$/.test(projectId) ? projectId : '<project-id>';
+  const pid = messages.holdStepId(projectId);   // kosmos#9874: the note's own rule, so a leading - is never printed
   // task assign names a task that exists; a refused task add made none, so it is added first (to the caller).
   const given = Number.isSafeInteger(number) && number > 0;
   return shown + ' is not an agent on this computer, so this work cannot be given to them: it goes only to an agent on the project.'

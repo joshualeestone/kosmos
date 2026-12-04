@@ -29,3 +29,9 @@ No BLOCKER or WARNING.
 No BLOCKER or WARNING.
 - NIT, raised for the second time: upper case is allowed, though no room id has it; the test used `Fleet_2`. FIXED: the check is now chat.js's PROJECT_ID shape, lower case only (with no leading -). The test prints `fleet_2` and refuses `Fleet`.
 - NIT: the comment did not say where 128 comes from. FIXED: it names PROJECT_ID.
+
+### Round 4 (opus, whole branch, no plan file)
+No BLOCKER or WARNING.
+- NIT: the comment read as if safeKey set the 128 limit. FIXED: holdStepId's comment says PROJECT_ID sets the limit and safeKey makes the character set.
+- CONVENTION (outside the diff): server.js's not-an-agent refusal (#9871) built the same hold step with a check that allowed a leading -. FIXED: both sites now call one exported `messages.holdStepId`, so they cannot drift. Server test: a project named `-draft` gets the placeholder, with a control on a plain id from the same roster. A mutant putting back the old server check fails the test.
+- NIT: the two CLI fixtures are stubs, so they cannot catch an engine change. Accepted: the engine tests carry that.
