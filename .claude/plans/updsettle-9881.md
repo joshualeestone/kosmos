@@ -11,27 +11,30 @@ killed by a signal, or its spawn error fired) reads as "could not be started", e
 another version, which shows the install ran.
 
 ## Change
-- `updateVerdict`: an attempt of this press ended with NO exit code, with the board back on another version, is a
-  new verdict `cut-off`. Only the interrupted-install marker can make that pair (review 1 traced every source of
-  `code: null`): the installer started the new board and was then stopped, so setup's last steps (the login job or
-  unit hand-over, the Cloud nightly timer, cleanup) may not have run.
-- `updateSettleText` `cut-off`: "Kosmos is on X now, but the update stopped before it finished. Some of its last
-  steps may not have run." plus the installer's notes. The overlay shows it with its one Reload button, like the
-  other settled sentences.
-- Decided against plain `done` (round 1 WARNING): it reloads into the finished board and nothing else on screen
-  shows the interruption, since `updateAttempt` is read only by this overlay.
-- Kept: a REAL non-zero exit still outranks a changed version, as #553 pins. Its reason is not recorded; the likely
-  one is an installer that stopped after the files were swapped.
-- Tests: the verdict (cut-off with and without a seen reboot; controls: same version still failed, a board not
-  reached keeps the record, another press's record decides nothing) and the sentence (names the version and the
-  notes, says nothing failed to start; the failed arm unchanged). Both arms mutation-checked.
+- `updateVerdict`: an attempt of this press ended with NO exit code no longer outranks a board back on another
+  version; that pair reads `done`.
+- Why that pair is a working update (review 3, from the code): the only producer of a no-code record that can meet a
+  changed version is the install-started marker (engine/update.js `readStartedRecord`). setup.sh starts the new board
+  about 950 lines before it ends, and the shell removes the marker only after run-setup returns, so the NEW board's
+  first status reads the marker as "interrupted" while the install is still finishing. The board then keeps that
+  record for its life (`seedFromDisk` runs once).
+- Kept: a REAL non-zero exit still outranks a changed version, as #553 pins.
+- Test (web.update-verdict.test.js, mutation-checked): no code with a changed version is done, with and without a
+  seen reboot; controls: same version still failed, a board not reached keeps the record, another press's record
+  decides nothing.
+
+## Rejected in review
+- Round 1 (WARNING): plain done could hide an installer really stopped after starting the board. Rounds 1 and 2 added
+  a `cut-off` verdict and sentence ("the update stopped before it finished"). Round 3 (BLOCKER) showed that sentence
+  is false on the ordinary path above: every Mac or Linux update whose new board answers before setup.sh ends would
+  read it. Removed. A real interruption cannot be told apart from a finishing install by this record; telling them
+  apart needs the engine to stop caching the marker record, which is #9884.
 
 ## Not changed
-- Why the Cloud box recorded an end with no code (probably the user unit's restart signalling the installer). The
-  wording is now right either way; the cause is noted on the card, not measured.
-- Windows' own sentences and the rollback arm.
+- The engine's cached marker record (#9884): it misreports a finishing install as interrupted for the board's life.
+  Only this overlay reads it today (review 1), so the overlay fix is enough for what a person sees.
+- Windows' own sentences and the rollback arm (Windows writes no marker; its status record carries code 1).
 
 ## Weakest premise
-That the Cloud box's no-code end really was a cut-off installer, not a finished one whose end was lost. If the box's
-install finished every step, "some of its last steps may not have run" is a needless worry, though still true as a
-"may". Measuring why the shell ended without a code on a Cloud box is follow-up work, named on #9881.
+That no other path pairs a no-code end with a changed version. Reviews 1 to 3 each traced every producer in
+engine/update.js and found only the marker; a new producer added later would read as done.

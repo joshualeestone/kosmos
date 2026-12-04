@@ -75,32 +75,15 @@ test('failed outranks everything, including a version that looks changed', () =>
   assert.equal(v({ attempt: failed, now: '0.5.13' }), 'failed');
 });
 
-test('#9881: an end with no exit code and the board back on another version is cut-off, not failed or done', () => {
-  const noCode = { startedAt: base.myStart, endedAt: '2026-08-24T16:00:09.000Z', code: null, log: null };
-  assert.equal(v({ attempt: noCode, now: '0.5.13' }), 'cut-off');
-  assert.equal(v({ attempt: noCode, now: '0.5.13', bootNow: 'boot-B' }), 'cut-off');
+test('#9881: an end with no exit code and the board back on another version is done; on the same version it is still failed', () => {
+  // The install-started marker as the new board reads it while setup.sh is still finishing (engine/update.js
+  // readStartedRecord): ended, no code, this press's stamp.
+  const noCode = { startedAt: base.myStart, endedAt: '2026-08-24T16:00:09.000Z', code: null, because: 'the update was interrupted before it could finish', log: null };
+  assert.equal(v({ attempt: noCode, now: '0.5.13' }), 'done');
+  assert.equal(v({ attempt: noCode, now: '0.5.13', bootNow: 'boot-B' }), 'done');
   // Controls: no exit code and nothing changed is still failed; a board not reached keeps the record.
   assert.equal(v({ attempt: noCode }), 'failed');
   assert.equal(v({ attempt: noCode, reached: false, now: null }), 'failed');
   // Another press's no-code record decides nothing for this one.
   assert.equal(v({ attempt: { ...noCode, startedAt: '2026-08-24T15:00:00.000Z' } }), 'waiting');
-});
-
-test('#9881: the cut-off sentence names the version running now and the notes, and says nothing failed to start', () => {
-  const page = require('./test-support/page');
-  const SCRIPT = page.scriptOf(raw);
-  // eslint-disable-next-line no-new-func
-  const updateSettleText = new Function(page.liftAll(SCRIPT, [...page.PLATFORM_COPY_FNS, 'esc', 'updateRefusedText', 'updateSettleText'])
-    + '\nreturn updateSettleText;')();
-  const text = updateSettleText('cut-off', '0.8.45', { code: null }, '/home/k/logs/install.log', 'linux', false);
-  assert.match(text, /^<b>Kosmos is on 0\.8\.45 now, but the update stopped before it finished\.<\/b>/);
-  assert.match(text, /last steps may not have run/);
-  assert.match(text, /<code>\/home\/k\/logs\/install\.log<\/code>/);
-  assert.doesNotMatch(text, /did not take|could not be started|still on/);
-  // Control: the failed arm for the same record still says what it said.
-  assert.match(updateSettleText('failed', '0.8.45', { code: null }, null, 'linux', false), /could not be started/);
-  // A rollback or a Windows board never reads the update-only cut-off sentence; each keeps its own failed wording.
-  assert.equal(updateSettleText('cut-off', '0.8.45', { code: null }, null, 'linux', true), updateSettleText('failed', '0.8.45', { code: null }, null, 'linux', true));
-  assert.equal(updateSettleText('cut-off', '0.8.45', { code: null }, null, 'win32', false), updateSettleText('failed', '0.8.45', { code: null }, null, 'win32', false));
-  assert.doesNotMatch(updateSettleText('cut-off', '0.8.45', { code: null }, null, 'win32', false), /stopped before it finished/);
 });
