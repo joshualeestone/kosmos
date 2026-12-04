@@ -19,6 +19,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$HERE/.." && pwd)"
 GUARD="$REPO_ROOT/tools/lib/cut-load-guard.sh"
 PFL="$REPO_ROOT/tools/lib/page-failed-list.sh"   # kosmos#9785: the region's page-red abort reads the failed list with it
+SHT="$REPO_ROOT/tools/lib/shell-tally.sh"   # kosmos#9878: step 3 prints the shell part's count with it
 RELEASE="$REPO_ROOT/tools/release.sh"
 
 fails=0
@@ -109,8 +110,10 @@ run() {
   # the suite stub: print the tally lines the region greps for, then exit YARN_EXIT.
   {
     printf '%s\n' '#!/usr/bin/env bash'
-    printf '%s\n' 'echo "ℹ tests 1"; echo "ℹ pass 1"; echo "ℹ fail 0"; exit "${YARN_EXIT:-0}"'
+    printf '%s\n' 'echo "ℹ tests 1"; echo "ℹ pass 1"; echo "ℹ fail 0"; [ -n "${SHELL_NONE:-}" ] || { echo "shell-shard 1/1: 3 of 3 test:shell commands"; echo "shell-shard 1/1: all 3 passed"; }; exit "${YARN_EXIT:-0}"'
   } > "$bin/yarn"; chmod +x "$bin/yarn"
+  # kosmos#9878: the shell part's due count is asked of shell-shard.js (list 1 1); this stand-in lists three commands.
+  printf '%s\n' 'if (process.argv[2] === "list") console.log("a\nb\nc");' > "$repo/tools/shell-shard.js"
 
   # TMPDIR="$WORK" (#6799): the region's bare `mktemp` logs land in $TMPDIR, which is /tmp on Linux, and the region
   # leaves removing them to release.sh's own exit; inside $WORK the trap above removes them (run-tests.sh's #4273 leak
@@ -120,6 +123,7 @@ run() {
     . "'"$GUARD"'"
     . "'"$HELPERS"'"
     . "'"$PFL"'"
+    . "'"$SHT"'"
     # kosmos#9785: the suite-red abort names the failing files from the failures report; stubbed like the verdict.
     kosmos_failures_report_read(){ if [ -n "${REPORT_BAD:-}" ]; then echo "bad stub report unreadable"; elif [ -n "${REPORT_ZERO:-}" ]; then echo "ok 0"; else printf "ok 1\nstub-red.test.js\n"; fi; }
     kosmos_red_gates_read(){ echo "red stub-leak-guard"; }
@@ -156,6 +160,10 @@ run "serial: page REFUSED to start: its 🛑 line reaches the cut log" "YARN_EXI
 run "serial: page REFUSED to start: no guessed cause, the reader's"  "YARN_EXIT=0 PAGE_EXIT=2 PAGE_REFUSE=1" 1 "printed no summary (it refused to start or was cut short"
 run "serial: RED suite with no failing node file says where to look" "YARN_EXIT=1 RERUN_RC=1 REPORT_ZERO=1" 1 "no failing test file was named: the red is node's own exit (no test named), a later stage of the suite, or a leak guard (leak guards: red stub-leak-guard)"
 run "serial: RED suite with an unreadable report says so"           "YARN_EXIT=1 RERUN_RC=1 REPORT_BAD=1" 1 "which test files failed cannot be read: stub report unreadable (the isolation rerun below decides"
+# kosmos#9878: step 3 prints the shell part's own count beside the node tally, read from the suite's output; with no
+# shard pass line in it, it says so (the control: the count is read, not printed regardless).
+run "serial: the shell part's count is in the cut log"               ""                                   0 "shell part: all 3 of 3 test:shell commands passed (1 shard)"
+run "serial: no shell pass line is said, not counted (control)"      "SHELL_NONE=1"                       0 "shell part: no shard printed its pass line, so it did not run or did not finish (3 test:shell commands were due)"
 
 echo "--- PARALLEL mode (opt-in + quiet box -> overlap) ---"
 # Pin BOTH cores and max-load so the parallel arms take the overlap branch on ANY host,
@@ -173,6 +181,7 @@ run "parallel: green suite + RED page -> ABORTS"                    "$P YARN_EXI
 run "parallel: page COULD-NOT-RUN (127) -> ABORTS"                  "$P YARN_EXIT=0 PAGE_EXIT=127 RERUN_RC=0" 1
 run "parallel: RED page names every check in its FAILED-LIST"       "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_LIST=chk-a|chk-b" 1 "2 failed, from the runner's FAILED-LIST"
 run "parallel: RED page with no FAILED-LIST says it cannot read it" "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0" 1 "WHICH checks failed cannot be read"
+run "parallel: the shell part's count is in the cut log"             "$P"                                  0 "shell part: all 3 of 3 test:shell commands passed (1 shard)"
 
 echo
 echo "FAILS: $fails"

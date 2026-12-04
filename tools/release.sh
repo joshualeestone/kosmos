@@ -445,6 +445,8 @@ SITE="${KOSMOS_SITE:-$HOME/work/chaoskosmos-site}"
 # kosmos#9785: the page layer's failed checks, read from the runner's FAILED-LIST line, so the cut log names every one
 # (a search for one per-check phrase found two of four and cost a cut). Sourced UNguarded under set -e, as above.
 . "$REPO/tools/lib/page-failed-list.sh"
+# kosmos#9878: the shell part's own count, printed beside the node tally in step 3.
+. "$REPO/tools/lib/shell-tally.sh"
 # #2860: the ONE board deploy-shape classifier, shared with tools/restart-local-board.sh
 # so the cut's step-10a refresh decision and the restart's decision cannot drift. Sourced
 # HERE (before the freeze), so the functions are in memory and unaffected if the shared
@@ -1299,6 +1301,9 @@ _suite_exit=0
 ( cd "$REPO" && cut_suite_env KOSMOS_TEST_FAILURES_REPORT="$_suite_log.failures.json" yarn test >"$_suite_log" 2>&1 ) || _suite_exit=$?   # #7363
 fi
 grep -E '^ℹ (tests|pass|fail)' "$_suite_log" || true
+# kosmos#9878: and the shell part's own count beside it, on both arms (they meet here), so whether test:shell ran and
+# passed is read from a line, not reasoned from the source. It reports only; the exit and the rerun below decide.
+kosmos_shell_tally "$_suite_log" "$REPO" || true
 # 📌 AN AUDIT TRAIL, NOT A GUARD (Splinter, 2026-08-25 05:30; the guard reading
 # was withdrawn: this step cannot be skipped, it refuses a red on its own).
 # One line per cut naming the frozen sha and the exit, appended BEFORE the
