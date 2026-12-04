@@ -200,8 +200,9 @@ computer running Kosmos on that account that we keep online for the whole
 review. On first sign-in the computer is asked to allow the new phone; we
 approve it from our side, so nothing is needed from you beyond signing in.
 
-Signing in: tap "Sign in with a password", enter the demo email and password
-given below, and the app connects to the demo computer.
+Signing in: tap "Sign in with password" (under the email field), enter the demo
+email and password given below, and tap Sign in. The app connects to the demo
+computer, which lets the phone in by itself.
 
 Demo email and password: (Josh to paste here in App Store Connect; never
 committed to this file)
