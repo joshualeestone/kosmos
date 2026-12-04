@@ -147,9 +147,9 @@ struct AccountView: View {
             load = .reading
             Task { await read() }
         }
-        .sheet(isPresented: Binding(get: { retiring != nil }, set: { if !$0 { closeRetire() } })) { retireSheet }
-        .sheet(isPresented: Binding(get: { setup != nil }, set: { if !$0 { closeSetup() } })) { setupSheet }
-        .sheet(isPresented: Binding(get: { naming }, set: { if !$0 { closeName() } })) { nameSheet }
+        .sheet(isPresented: Binding(get: { retiring != nil }, set: { if !$0 { closeRetire() } })) { Group { retireSheet }.appTextSize() }
+        .sheet(isPresented: Binding(get: { setup != nil }, set: { if !$0 { closeSetup() } })) { Group { setupSheet }.appTextSize() }
+        .sheet(isPresented: Binding(get: { naming }, set: { if !$0 { closeName() } })) { Group { nameSheet }.appTextSize() }
         .confirmationDialog("Sign out everywhere?", isPresented: $askEverywhere, titleVisibility: .visible) {
             Button("Sign out everywhere", role: .destructive) { Task { await signOutEverywhere(for: everywhereFor) } }
             Button("Cancel", role: .cancel) {}
