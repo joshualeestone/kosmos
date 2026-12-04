@@ -36,13 +36,19 @@ enum TextSize {
         return max(p, min(moved, largestAllowed))      // larger: up to the cap, never below the phone's own
     }
 
-    /// Review 1: a step that would show the same size is not offered. At the ends of the ladder, or against the #8200
-    /// cap, more than one step can give the same size, and a button that changes only the label is a dead tap.
-    static func canGoSmaller(phone: Int, step: Int) -> Bool {
-        step > 0 && place(phone: phone, step: step - 1) != place(phone: phone, step: step)
+    /// The step a tap moves to: the nearest step in that direction that shows a different size, or nil when none does.
+    /// Review 1: a button that changes only the label is a dead tap, so it is off. Review 3: but it must not be off while a
+    /// step further along would change the size (the phone's own size can move after a step was chosen), so a tap skips
+    /// steps that the cap or the end of the ladder make equal.
+    static func smallerStep(phone: Int, step: Int) -> Int? {
+        let now = place(phone: phone, step: step)
+        return stride(from: step - 1, through: 0, by: -1).first { place(phone: phone, step: $0) != now }
     }
-    static func canGoLarger(phone: Int, step: Int) -> Bool {
-        step < moves.count - 1 && place(phone: phone, step: step + 1) != place(phone: phone, step: step)
+    static func largerStep(phone: Int, step: Int) -> Int? {
+        let now = place(phone: phone, step: step)
+        return stride(from: step + 1, to: moves.count, by: 1).first { place(phone: phone, step: $0) != now }
     }
+    static func canGoSmaller(phone: Int, step: Int) -> Bool { smallerStep(phone: phone, step: step) != nil }
+    static func canGoLarger(phone: Int, step: Int) -> Bool { largerStep(phone: phone, step: step) != nil }
     static func showsReset(_ step: Int) -> Bool { step != defaultStep }
 }
