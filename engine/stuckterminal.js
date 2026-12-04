@@ -127,7 +127,9 @@ function peek(key, state, now) {
 /* Wipe every anchor. Called once at board boot so a RESTART re-anchors from the live state (the plan's
    intended property): the anchor is a derived clock, not ground truth, so a board that was down must not
    judge an agent stuck on a clock from before the downtime. Never throws. */
-function clearAll() {
+let bootAt = null;   // kosmos#7446 review 3: when this board process started (clearAll's time), or null before it ran
+function clearAll(now) {
+  bootAt = Number.isFinite(now) ? now : Date.now();
   try { for (const f of fs.readdirSync(dir())) { try { fs.unlinkSync(path.join(dir(), f)); } catch { /* already gone */ } } }
   catch { /* no dir yet: nothing to clear */ }
 }
@@ -211,8 +213,11 @@ function tellStuck({ rows, told, now, tell }) {
     if (r.stuck) {
       if (!told.has(row.key)) {
         told.add(row.key);
-        // told before this board started, within the day: not again this episode
-        if (onDisk && onDisk.state === r.state && onDisk.toldAt !== null && onDisk.toldAt <= now && now - onDisk.toldAt < TOLD_HOLD_MS) continue;
+        // Told by an EARLIER board process (before this one's clearAll), within the day: not again this episode. Review 3:
+        // only a record from before this boot quiets a push; inside one process the in-memory told set governs, as it
+        // did before, so a second episode after an 'unknown' stretch (which keeps the record) is still told.
+        if (onDisk && onDisk.state === r.state && onDisk.toldAt !== null && bootAt !== null && onDisk.toldAt < bootAt
+            && onDisk.toldAt <= now && now - onDisk.toldAt < TOLD_HOLD_MS) continue;
         // tell writes stdout + fires a phone push; wrap it exactly as crashloop.tellLoops does, so a throw
         // (EPIPE on stdout, a phonenotify error) for one agent neither aborts this tick's remaining rows and
         // the two prune loops below, nor is retried this episode (told is already set -- the sibling's choice).
