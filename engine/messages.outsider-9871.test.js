@@ -70,6 +70,7 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
   }
   assert.match(send({ text: '@Marla, @Quist: please' }).ambiguousNote, /^@Marla and @Quist are not names of any member/, 'two are said together');
   assert.match(send({ text: "@O'Brien, can you sign it" }).ambiguousNote, /^@O'Brien is not the name/, 'an apostrophe is part of a name');
+  assert.match(send({ text: '@José, can you sign it' }).ambiguousNote, /^@José is not the name/, 'a letter outside ASCII is part of a name');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
 });
@@ -80,7 +81,10 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
     // A lower-case word and the commonest code words after @ are not taken for a person (review round 1).
     '@marla can you', 'use @media for it', 'add @Override there', 'the @param line', 'tag it @Deprecated',
     // Round 2: an @-word mid-sentence is not placed as an address; code annotations are endless, a list is not.
-    'fixed the @Transactional handler', 'it runs on @MainActor now', 'I asked @Marla about it yesterday']) {
+    'fixed the @Transactional handler', 'it runs on @MainActor now', 'I asked @Marla about it yesterday',
+    // Round 4: an annotation inside a post, or before a bracket or a capitalised word, is code. (One that OPENS the post
+    // before a lower-case word reads as '@Marla can you' does and is told: a known residual, written in the plan.)
+    'the fix:\n@Transactional\npublic void x() {}', '@GetMapping("/x")\nhandler', '@RestController Foo', 'fixed it\n@State private var x']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');

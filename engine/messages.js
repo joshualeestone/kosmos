@@ -2745,19 +2745,19 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
        name, on the word as outsidersNote reads it: not in a code span, not an e-mail address, not a package path
        (@scope/name), and one word only, since an @-name is. */
     const said = String(cleaned || '').replace(/`[^`]*`/g, ' ');
-    for (const m of said.matchAll(/(^|[^A-Za-z0-9._-])@([A-Za-z0-9._'-]+)(\/?)/g)) {
+    for (const m of said.matchAll(/(^|[^\p{L}\p{N}._-])@([\p{L}\p{N}._'-]+)(\/?)/gu)) {
       if (m[3]) continue;   // @scope/name: a package, not a name
-      // Round 2 of review: only an @-word placed as an address counts, at the start of a line, or followed by a comma, a
-      // colon, a ? or !, or the end of the post. Mid-sentence it is more often code (@Transactional, @MainActor) than a
-      // person, and no list of code words is complete.
+      // Only an @-word placed as an address counts: followed by a comma, a colon, a ? or !, or the end of the post, or
+      // opening the post before a lower-case word ('@Marla can you sign it'). Anywhere else it is as often code
+      // (@Transactional, @GetMapping("/x")) as a person, and no list of code words is complete (review rounds 2 and 4).
       const at = m.index + m[1].length;
       const after = said.slice(at + 1 + m[2].length);
-      const lineStart = /(^|\n)[ \t>*-]*$/.test(said.slice(0, at));
-      if (!lineStart && !/^\s*([,:?!]|[.]?\s*$)/.test(after)) continue;
+      const opens = /^[ \t>*-]*$/.test(said.slice(0, at)) && /^[ \t]+\p{Ll}/u.test(after);
+      if (!opens && !/^[ \t]*([,:?!]|[.]?\s*$)/.test(after)) continue;
       const bare = m[2].replace(/[._'-]+$/, '');
       // A person's name is written capitalised, and the commonest code words after @ are excluded, so prose about
       // @media, @param or @Override outside backticks is not told it named nobody (round 1 of review).
-      if (!/^[A-Z][A-Za-z.'-]*$/.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase()) || mayMean(bare)) continue;
+      if (!/^\p{Lu}[\p{L}.'-]*$/u.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase()) || mayMean(bare)) continue;
       if (outsiderNamed(nameKey(bare.replace(/'s$/i, '')), outside, roster)) continue;
       if (personInTarget(bare, personKeys)) continue;
       const shown = '@' + bare.replace(/'s$/i, '').slice(0, 60);

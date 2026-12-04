@@ -217,7 +217,7 @@ test('#8270: nothing is said about anyone it cannot identify (review 1: a false 
   /* kosmos#8566: a header name of the poster's own that names no member gets that sentence, which is true whoever it
      meant; never the outsider sentence, which would not be. */
   // kosmos#9871: a capitalised @-name of no member gets the same sentence, as the header name does (lower case stays silent above).
-  for (const text of ['Leo -> Josh: done', 'Leo -> Dana: over on the other computer', 'Leo -> the team: the numbers', 'Leo -> The team: the numbers', '@Notanagent please']) {
+  for (const text of ['Leo -> Josh: done', 'Leo -> Dana: over on the other computer', 'Leo -> the team: the numbers', 'Leo -> The team: the numbers', '@Notanagent, please']) {
     const note = post(text, WITH_OUTSIDER()).note;
     assert.match(note, /is not the name of any member of this project/, text);
     assert.doesNotMatch(note, /is not on this project/, text);

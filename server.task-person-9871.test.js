@@ -135,6 +135,21 @@ test('on an incomplete read of the roster, a name it did not find is not called 
   assert.equal(hint(MSG, 'Marla', partial, { projectId: 'p1' }), MSG);
 });
 
+test('a stopped agent Kosmos still knows (a profile, no pane) is not called no agent here', async () => {
+  zedOff();
+  const dir = require('./engine/store').PROFILES;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'homer.json');
+  fs.writeFileSync(file, '{}');
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'homer' });
+    assert.equal(r.code, 400, r.text);
+    assert.doesNotMatch(r.json.error, /is not an agent on this computer/, r.json.error);
+    const c = await post('/tasks', { sentence: 'x', who: 'Marla' });
+    assert.equal(c.json.error, PERSON(projectId, null, 'Marla'), 'CONTROL: with a profile on disk, a name nobody has still is');
+  } finally { fs.rmSync(file, { force: true }); }
+});
+
 // Last: it installs a fleet of its own, and the token test above failed (no agent matched its token) when it ran before it.
 test('a name two agents answer to, or an agent\'s shown name, is no stranger: it keeps the old line', async () => {
   zedOff();
