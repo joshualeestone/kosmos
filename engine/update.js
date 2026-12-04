@@ -949,7 +949,7 @@ function seedAutoFailure() {
     const at = Number.isFinite(t) && t <= now ? t : now;   // no usable stamp, or one from the future: from now
     if (at > autoFailedAt) autoFailedAt = at;
     if (stampFile) {
-      try { fs.writeFileSync(stampFile, JSON.stringify({ to: rec.to, at: new Date(at).toISOString() }) + '\n'); } catch { /* this life still holds */ }
+      try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(at).toISOString() }) + '\n'); } catch { /* this life still holds */ }
     }
     return;
   }
