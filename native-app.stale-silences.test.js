@@ -146,11 +146,17 @@ test('#4347: the name the Mac window asks the page for is the name the page defi
   const WEB = require('node:fs').readFileSync(require('node:path').join(__dirname, 'web', 'index.html'), 'utf8');
   const asked = SRC.match(/static let relaunchPageQuestion = ([\s\S]*?)\n\s*static let/);
   assert.ok(asked, 'relaunchPageQuestion is gone');
-  const names = [...asked[1].matchAll(/window\.(\w+)/g)].map((m) => m[1]);
-  assert.ok(names.length >= 2 && names.every((n) => n === names[0]), 'the question calls more than one name: ' + names);
-  assert.match(WEB, new RegExp('^if \\(typeof window !== \'undefined\'\\) window\\.' + names[0] + ' = ', 'm'),
-    'the page no longer defines window.' + names[0] + ': every update would fall back to the dialog');
-  for (const word of ['loading', 'unknown', 'hold']) {
+  /* kosmos#9901: two names now (kosmosSafeToRestart, and kosmosRestartHoldWhy for why it holds), and the carry asked before a
+     restart that cuts What's New short. Every name the window calls must be one the page defines. */
+  const carry = SRC.match(/static let carryWhatsNewQuestion = ([^\n]*)/);
+  assert.ok(carry, 'carryWhatsNewQuestion is gone');
+  const names = [...new Set([...(asked[1] + carry[1]).matchAll(/window\.(\w+)/g)].map((m) => m[1]))];
+  assert.deepEqual(names.sort(), ['kosmosCarryWhatsNew', 'kosmosRestartHoldWhy', 'kosmosSafeToRestart'], 'the window asks for other names: ' + names);
+  for (const n of names) {
+    assert.match(WEB, new RegExp('^if \\(typeof window !== \'undefined\'\\) window\\.' + n + ' = ', 'm'),
+      'the page no longer defines window.' + n + ': every update would fall back to the dialog');
+  }
+  for (const word of ['loading', 'unknown', 'hold', 'hold-whatsnew']) {
     assert.ok(asked[1].includes("'" + word + "'"), 'the question no longer answers ' + word);
     assert.ok(SRC.includes('(result as? String) == "' + word + '"'), 'the window no longer maps the answer ' + word);
   }

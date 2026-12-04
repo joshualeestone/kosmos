@@ -26726,6 +26726,17 @@ function restartHold() {
 if (typeof window !== 'undefined') window.kosmosSafeToRestart = () => {
   try { return restartHold() ? 'hold' : updateNothingToLose(); } catch { return 'unknown'; }
 };
+/* kosmos#9901: why the page holds, for the Mac window. 'whatsnew' only when the What's New window is open and the person
+   has not used the window lately: the app may then restart anyway on a Mac nobody is at, and What's New is shown again in
+   the new window (kosmosCarryWhatsNew). Anything else that holds (the person just active, What's New still deciding)
+   is 'other', which the app treats as before. */
+function restartHoldWhy() {
+  if (Date.now() - (window.kosmosLastActivity || 0) < RESTART_QUIET_MS) return 'other';
+  return document.getElementById('whatsnew') ? 'whatsnew' : 'other';
+}
+if (typeof window !== 'undefined') window.kosmosRestartHoldWhy = () => {
+  try { return restartHoldWhy(); } catch { return 'other'; }
+};
 /* #4408: the board is restarting itself onto the code on disk. While set, the stale toast stays as
    "Restarting" and the did-not-answer screen stands down (the board is away on purpose, as in an update). */
 let ENGINE_RESTARTING = false;
@@ -52021,6 +52032,7 @@ function wnOpen(version, highlights) {
     document.body.appendChild(back);
     wnWire(back);
   }
+  WN_SHOWING = { version, highlights };
   document.getElementById('wn-title').textContent = 'Kosmos has been updated to ' + version;
   const tiles = document.getElementById('wn-tiles');
   const list = Array.isArray(highlights) ? highlights.filter((h) => h && typeof h === 'object').slice(0, WN_MAX_TILES) : [];
@@ -52033,6 +52045,25 @@ function wnOpen(version, highlights) {
   // The window itself: no ring on open; Tab goes to the X. Never from under a screen drawn over it (round 15).
   if (!wnCovered()) back.querySelector('.wn-box').focus();
 }
+/* kosmos#9901: What's New carried across a restart of the Mac window. The window asks kosmosCarryWhatsNew just before a
+   restart that cuts an open What's New short; the new page takes it back once, for the same version, within two hours. */
+const WN_CARRY_KEY = 'kosmos-whatsnew-again';
+let WN_SHOWING = null;   // { version, highlights } while What's New is open
+function wnCarry() {
+  if (!WN_SHOWING || !document.getElementById('whatsnew')) return false;
+  try {
+    localStorage.setItem(WN_CARRY_KEY, JSON.stringify({ version: WN_SHOWING.version, highlights: WN_SHOWING.highlights, at: Date.now() }));
+    return true;
+  } catch { return false; }
+}
+function wnTakeCarried(current) {
+  let rec = null;
+  try { rec = JSON.parse(localStorage.getItem(WN_CARRY_KEY) || 'null'); localStorage.removeItem(WN_CARRY_KEY); } catch { return null; }
+  if (!rec || rec.version !== current || !Array.isArray(rec.highlights) || !rec.highlights.length) return null;
+  if (!(Date.now() - Number(rec.at) < 2 * 60 * 60 * 1000)) return null;
+  return rec.highlights;
+}
+if (typeof window !== 'undefined') window.kosmosCarryWhatsNew = () => { try { return wnCarry(); } catch { return false; } };
 function wnClose() {
   const back = document.getElementById('whatsnew');
   if (!back) return;
@@ -52177,6 +52208,10 @@ async function whatsNewCheck() {
     if (!res.ok) return;
     const got = await res.json();
     if (!got || typeof got.current !== 'string') return;
+    /* kosmos#9901: the Mac window restarted with What's New open on a Mac nobody was at. It was recorded as seen when it
+       opened, so the board no longer offers it: the old window kept it here, and this window shows it again. */
+    const carried = typeof wnTakeCarried === 'function' ? wnTakeCarried(got.current) : null;   // typeof: tests lift this function alone
+    if (carried) got.highlights = carried;
     /* ⚠️ THE RESPONSE IS READ, AND NOT AS TIDINESS (#39, measured): a fetch whose body nobody
        consumes leaves the connection counted as in-flight, and the browser checks' networkidle
        waited on it (the seen POST below reads its body for the same reason). */
@@ -52184,11 +52219,11 @@ async function whatsNewCheck() {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ version: got.current }),
     }).then((r) => r.text()).catch(() => { /* tried again next load */ });
-    if (!got.seen) { record(); return; }          // a fresh install: installed, not updated
-    if (got.seen === got.current) return;
+    if (!carried && !got.seen) { record(); return; }          // a fresh install: installed, not updated
+    if (!carried && got.seen === got.current) return;
     /* Only a move UP is an update (review round 1): a rollback or a channel switch to an older
        version is recorded quietly, never announced as new with the old version's highlights. */
-    if (wnNewer(got.current, got.seen) !== true) { record(); return; }
+    if (!carried && wnNewer(got.current, got.seen) !== true) { record(); return; }
     const baked = bakedVersion();
     if (baked && baked !== got.current) return;   // an old page: the chip says Reload first
     /* A release with no highlights (a hotfix cut with KOSMOS_CUT_NO_WHATS_NEW=1) shows no window
