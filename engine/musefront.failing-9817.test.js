@@ -197,7 +197,9 @@ test('kosmos#9817: the refusal is kept for its session only, read back bounded, 
   // A `.kosmos` that is a link is never written through.
   const linked = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-refused-link-'));
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-refused-target-'));
-  fs.symlinkSync(target, path.join(linked, '.kosmos'));
+  // kosmos#9941: a junction on Windows (a folder symlink there needs admin rights or Developer Mode; a junction does not,
+  // and lstat reads it as a link too, which is what is refused). Elsewhere a plain folder link, as before.
+  fs.symlinkSync(target, path.join(linked, '.kosmos'), process.platform === 'win32' ? 'junction' : undefined);
   assert.equal(front.keepRefused(linked, SID, SEALED), false);
   assert.deepEqual(fs.readdirSync(target), []);
 });
@@ -226,7 +228,9 @@ test('kosmos#9817: setSessionAside renames the saved conversation, never deletes
   const linked = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-link-'));
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-target-'));
   fs.writeFileSync(path.join(target, 'muse-session'), first + '\n');
-  fs.symlinkSync(target, path.join(linked, '.kosmos'));
+  // kosmos#9941: a junction on Windows (a folder symlink there needs admin rights or Developer Mode; a junction does not,
+  // and lstat reads it as a link too, which is what is refused). Elsewhere a plain folder link, as before.
+  fs.symlinkSync(target, path.join(linked, '.kosmos'), process.platform === 'win32' ? 'junction' : undefined);
   assert.equal(front.setSessionAside(linked, at).ok, false);
   assert.deepEqual(fs.readdirSync(target), ['muse-session'], 'nothing behind the link moved');
   const odd = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-aside-odd-'));

@@ -17,3 +17,8 @@ Weakest part: selection rides on the `win32` text in the file; a later edit that
 
 ## Tests
 On the Windows box (no-schtasks preload): the file 19/19 (on origin/main: 18 pass, 1 fail); engine/windows-tests-1777, engine.reachable, separator guard, coupling audit, fixture-discipline, no-name-refs: all green, 94/94 together.
+
+## Review round 1 (blind)
+- WARNING (fixed): the file's two link arms used a plain folder symlink, which on Windows needs admin rights or Developer Mode (this box has Developer Mode on, which is why they passed here). They now use a junction on Windows (the repo's convention), which needs neither; measured here that Node's lstat reads a junction as a link, and the test's "never written through a link" arms pass with it. Unmeasured: a Windows machine without Developer Mode (none here).
+- NIT (taken): the file is now also named in tools/windows-tests.js ALSO, so it stays selected even if a later edit removes its Windows text (the time-table guard only catches a drop after the next rebuild).
+Tests after the fix: the file 19/19, policy tests green, 94/94 together.

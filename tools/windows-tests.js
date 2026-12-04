@@ -205,6 +205,7 @@ const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on 
   'machine.agentautostart-4479.test.js',   // kosmos#8378: the Windows autostart row runs there (through platform win32); the arms that drive the macOS arm through launchctl skip
   'disconnect-agent.test.js',   // kosmos#9271: undoing an add against the stand-in Task Scheduler (test-support/jobfixture.js): the Scheduled Task goes too, so the agent can be added again
   'musefront.test.js',   // kosmos#9270: the Muse front on Windows, its turn log rotation included; only its file-mode checks skip there (POSIX modes)
+  'musefront.failing-9817.test.js',   // kosmos#9941: the Muse front's failing and refused reports; its one file-mode check runs only off Windows, its link arms use a junction there. Named so it stays selected even if its text loses the Windows signal
   'feedback-note-8896.test.js'];   // kosmos#9286: fixed for Windows in #8378 with no Windows branch or fixture left, so only this line runs it there
 // test-support.remove-tree.test.js (#5074): the shared win32 cleanup retry's own tests, which ran here inside the
 // shims file before the helper moved.
