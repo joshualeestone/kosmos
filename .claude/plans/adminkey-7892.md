@@ -20,10 +20,10 @@ seed-roster entry and read-aloud code the console gives a passkey admin, so the 
 - engine/enrolsign.js: codesFile read store.root(), which does not exist; now store.ROOT.
 
 ## Tests
-- engine/adminkey-7892.test.js (10): the console's first-admin vector codes; presence asked; entry shape; record mode;
+- engine/adminkey-7892.test.js (12): the console's first-admin vector codes; presence asked; entry shape; record mode;
   key file holds the entry's key; refusals before any helper run; one key per computer; concurrent make; no helper;
   helper failure says no path and does not block a retry; damaged and linked records; key file name outside its folder.
-- server.adminkey-7892.test.js (5): screen vs agent token, family / other company / no company with a control, a damaged
+- server.adminkey-7892.test.js (7): screen vs agent token, family / other company / no company with a control, a damaged
   record, POST refusals, and the default data root for both adminkey and enrolsign (red on the old enrolsign line).
 - Perturbations: four mutations of adminkey.js each turned the engine suite red (presence default, key-file check,
   busy guard, entry fingerprint field).
@@ -39,4 +39,5 @@ seed-roster entry and read-aloud code the console gives a passkey admin, so the 
 - The page's message bookkeeping (a read's line cleared by a later read, a press's line kept) has no automated test;
   it is reasoned from source.
 - A real presence key made in the app with a person at the screen (gate 6, a person's check).
-- The page block in a browser: design shots are owed before merge (needs the shared browser).
+- Design shots of the block (offer, made) were taken with docs/browser-checks/mobile-shots.js; they show it, they do not
+  test its behaviour.
