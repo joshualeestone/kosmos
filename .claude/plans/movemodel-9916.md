@@ -25,8 +25,9 @@ codex / gemini / grok / vendor / qwen account moves (their own setters; the card
 The CLI create naming no model (kosmos agent create): a separate question, noted on the card.
 
 ## Proof
-- Unit: two tests in engine/create.test.js (#9916). Red when the fix is removed (perturbation 1) and when the
-  catalogue guard is removed (perturbation 2); both restored.
+- Unit: three #9916 tests in engine/create.test.js and one in engine/create.switch-claude-5091.test.js. Each was
+  perturbed red and restored: the carry removed; the catalogue filter removed; the session argument dropped; the
+  earlierSession check dropped; carryModel: false removed from setProvider.
 - Live: a no-model throwaway on stuff.io, moved to main and back, with the named one as the control, after merge.
 
 ## Review round 1 (Opus), decisions
@@ -62,6 +63,15 @@ The CLI create naming no model (kosmos agent create): a separate question, noted
 
 ## Review round 4 (Sonnet), decisions
 - WARNING, carryModel is opt-out and undocumented at setAccount: one JSDoc line added beside the function.
-- WARNING, a 64 KB transcript tail read per move of a job naming no model: accepted, bounded, and a throw is caught.
+- WARNING, transcript reading per move of a job naming no model: accepted. It is a 64 KB tail, plus a whole-file
+  scan for a first reply when the tail names no model, plus up to five sibling tails; a throw is caught.
 - NIT, other test files calling setAccount might read real data: measured. Every file calling the real setAccount sets
   AGENT_WORKFORCE_HOME to a sandbox; accountmove-6173 only stubs it.
+
+## Review round 5 (Opus), decisions
+- BLOCKER, team.newrole-4474.test.js scans create.js for every opts field and failed on carryModel (run and seen red):
+  added to its NOT_FROM_AN_AGENT list beside carryImports. Green after.
+- WARNING, with no registry entry the folder fallback takes the newest transcript in the worker folder, so a namesake
+  session running in the SAME folder could be read: the comments now claim only what the code asks for. Two live
+  sessions in one folder is the launcher-plus-job collision the #9535 switch steps end by booting the launcher out first.
+- NITs, the Proof section and the I/O wording above: corrected.
