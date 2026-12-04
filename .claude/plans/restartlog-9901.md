@@ -18,10 +18,16 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
   question maps that to a new answer, 'hold-whatsnew'. An old page has no such name, so it answers 'hold' as before.
 - Rejected: no hold at all (Splinter: a person reading What's New must not be cut off). Rejected: a time limit on the
   hold alone (an attended Mac would then be interrupted mid-read).
-- Carry: seen-version.json is written when What's New opens, so the board will not offer it again. The old page keeps
-  { version, highlights } in localStorage (the app window's data store is persistent), and the new page shows it once,
-  same version only, within two hours. Weakest premise: that localStorage survives the restart in the app window; it
-  is the default persistent store, and the theme setting already relies on it.
+- Carry: seen-version.json is written when What's New opens, so the board will not offer it again. Just before the
+  restart the old page hands { version, highlights } to the app, which keeps it in its own settings (UserDefaults,
+  shared with the new process through cfprefsd at once). The new process reads and removes it at launch and puts it in
+  window.kosmosWhatsNewCarried before the page loads; the page shows it once (sessionStorage), same version only, within
+  two hours, and never in the process that wrote it (a failed restart also removes it). Review 1 rejected the first
+  version, page localStorage: WebKit flushes it lazily and the new process starts while the old one is still running.
+  Weakest premise now: that the new process's first web view is built after the old one wrote the setting. The old one
+  writes it before it launches the new one, so that holds unless the write itself fails.
+- board.log's "who recorded it seen": this computer means a loopback peer with no forwarder headers (Kosmos+ remote
+  access is loopback too); the app window is matched positively (AppleWebKit and no browser name).
 - What would change this: a design review that wants What's New to resume where it was, or Josh preferring a time cap.
 
 ## Checks run (local)

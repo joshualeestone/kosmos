@@ -52034,23 +52034,24 @@ function wnOpen(version, highlights) {
   // The window itself: no ring on open; Tab goes to the X. Never from under a screen drawn over it (round 15).
   if (!wnCovered()) back.querySelector('.wn-box').focus();
 }
-/* kosmos#9901: What's New carried across a restart of the Mac window. The window asks kosmosCarryWhatsNew just before a
-   restart that cuts an open What's New short; the new page takes it back once, for the same version, within two hours. */
-const WN_CARRY_KEY = 'kosmos-whatsnew-again';
+/* kosmos#9901: What's New carried across a restart of the Mac window. Just before a restart that cuts an open What's New
+   short, the window asks kosmosCarryWhatsNew for it and keeps it in the app's own settings (which the new app process
+   reads at once; a page's storage is flushed later and could be read before it lands). The new app puts it in
+   window.kosmosWhatsNewCarried before the page loads, until this page records it as shown (WN_CARRIED_SHOWN). */
+const WN_CARRIED_SHOWN = 'kosmos-whatsnew-carried-shown';
 let WN_SHOWING = null;   // { version, highlights } while What's New is open
 function wnCarry() {
   if (!WN_SHOWING || !document.getElementById('whatsnew')) return false;
-  try {
-    localStorage.setItem(WN_CARRY_KEY, JSON.stringify({ version: WN_SHOWING.version, highlights: WN_SHOWING.highlights, at: Date.now() }));
-    return true;
-  } catch { return false; }
+  return JSON.stringify({ version: WN_SHOWING.version, highlights: WN_SHOWING.highlights });
 }
 function wnTakeCarried(current) {
-  let rec = null;
-  try { rec = JSON.parse(localStorage.getItem(WN_CARRY_KEY) || 'null'); localStorage.removeItem(WN_CARRY_KEY); } catch { return null; }
+  const rec = window.kosmosWhatsNewCarried;
   if (!rec || rec.version !== current || !Array.isArray(rec.highlights) || !rec.highlights.length) return null;
-  if (!(Date.now() - Number(rec.at) < 2 * 60 * 60 * 1000)) return null;
   return rec.highlights;
+}
+function wnCarriedShown() {
+  window.kosmosWhatsNewCarried = null;
+  try { sessionStorage.setItem(WN_CARRIED_SHOWN, '1'); } catch { /* shown again on a reload at worst */ }
 }
 if (typeof window !== 'undefined') window.kosmosCarryWhatsNew = () => { try { return wnCarry(); } catch { return false; } };
 function wnClose() {
@@ -52237,6 +52238,7 @@ async function whatsNewCheck() {
     /* Round 12: a newer Kosmos landed while it waited: this page is old now (the chip says Reload), so
        nothing opens and nothing is recorded; the new page announces the new version. */
     if (typeof SERVED_VERSION !== 'undefined' && SERVED_VERSION && SERVED_VERSION !== got.current) return;
+    if (carried && typeof wnCarriedShown === 'function') wnCarriedShown();
     record();
     wnOpen(got.current, got.highlights);
   } catch { /* news can wait */ } finally {

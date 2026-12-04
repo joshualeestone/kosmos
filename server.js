@@ -24809,7 +24809,7 @@ const server = http.createServer(async (req, res) => {
           // #5434 slice 23: flushed before the rename
           store.saveFlushed(path.join(store.ROOT, 'seen-version.json'), JSON.stringify(highlightsFor ? { version: v, highlightsFor } : { version: v }) + '\n');
           // kosmos#9901: which kind of window recorded it, in fixed words (no address, no user agent text).
-          try { process.stderr.write('whats-new: ' + v + ' recorded as seen by ' + require('./engine/whatsnew').seenBy(isLoopbackPeer(req), req.headers['user-agent']) + '\n'); } catch { /* the record stands */ }
+          try { process.stderr.write('whats-new: ' + v + ' recorded as seen by ' + require('./engine/whatsnew').seenBy(isLoopbackPeer(req) && !isRemoteRequest(req), req.headers['user-agent']) + '\n'); } catch { /* the record stands */ }
           sendJson(res, 200, { seen: v });
         } catch { sendJson(res, 500, { error: 'we could not record that' }); }
       })
