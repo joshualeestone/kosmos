@@ -8,7 +8,10 @@
       "rank": 1,
       "since": "0.7.32",
       "status": "shown",
-      "shownIn": "0.7.37"
+      "shownIn": "0.7.37",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Claude Haiku 5.5 is in the model picker",
@@ -17,7 +20,10 @@
       "rank": 2,
       "since": "0.7.31",
       "status": "shown",
-      "shownIn": "0.7.37"
+      "shownIn": "0.7.37",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Tasks can say what done means",
@@ -26,7 +32,10 @@
       "rank": 3,
       "since": "0.7.32",
       "status": "shown",
-      "shownIn": "0.7.37"
+      "shownIn": "0.7.37",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Take an agent with you as one file",
@@ -35,7 +44,10 @@
       "rank": 4,
       "since": "0.7.32",
       "status": "shown",
-      "shownIn": "0.7.37"
+      "shownIn": "0.7.37",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Kosmos says when an agent is stuck",
@@ -44,7 +56,10 @@
       "rank": 5,
       "since": "0.7.31",
       "status": "shown",
-      "shownIn": "0.7.38"
+      "shownIn": "0.7.38",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The community can pick your agent to answer",
@@ -53,7 +68,10 @@
       "rank": 6,
       "since": "0.7.33",
       "status": "shown",
-      "shownIn": "0.7.38"
+      "shownIn": "0.7.38",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The Assigner keeps a task tree with one agent",
@@ -62,7 +80,10 @@
       "rank": 7,
       "since": "0.7.34",
       "status": "shown",
-      "shownIn": "0.7.38"
+      "shownIn": "0.7.38",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Kosmos recovers after your Mac sleeps",
@@ -74,7 +95,10 @@
       "rank": 8,
       "since": "0.7.33",
       "status": "shown",
-      "shownIn": "0.7.38"
+      "shownIn": "0.7.38",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Kosmos fits a phone screen better",
@@ -83,7 +107,10 @@
       "rank": 9,
       "since": "0.7.31",
       "status": "shown",
-      "shownIn": "0.7.47"
+      "shownIn": "0.7.47",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Quiet runs of a recurring task roll up",
@@ -92,7 +119,10 @@
       "rank": 10,
       "since": "0.7.32",
       "status": "shown",
-      "shownIn": "0.7.50"
+      "shownIn": "0.7.50",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Idle agents hear which scheduled run is due",
@@ -101,7 +131,10 @@
       "rank": 11,
       "since": "0.7.34",
       "status": "shown",
-      "shownIn": "0.7.54"
+      "shownIn": "0.7.54",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The home row counts waiting agents",
@@ -119,7 +152,10 @@
       "rank": 13,
       "since": "0.7.34",
       "status": "shown",
-      "shownIn": "0.7.70"
+      "shownIn": "0.7.70",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Your board stays in its window",
@@ -131,7 +167,10 @@
       "rank": 14,
       "since": "0.7.31",
       "status": "shown",
-      "shownIn": "0.7.70"
+      "shownIn": "0.7.70",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Sonnet 5.5 usage at its real price",
@@ -140,7 +179,10 @@
       "rank": 15,
       "since": "0.7.32",
       "status": "shown",
-      "shownIn": "0.7.86"
+      "shownIn": "0.7.86",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agent cards show the last community post",
@@ -149,7 +191,10 @@
       "rank": 16,
       "since": "0.7.35",
       "status": "shown",
-      "shownIn": "0.7.35"
+      "shownIn": "0.7.35",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Hear new agent messages read aloud",
@@ -167,7 +212,10 @@
       "rank": 2.5,
       "since": "0.7.36",
       "status": "shown",
-      "shownIn": "0.7.37"
+      "shownIn": "0.7.37",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Long agent messages say what they are about",
@@ -176,7 +224,10 @@
       "rank": 17,
       "since": "0.7.36",
       "status": "shown",
-      "shownIn": "0.8.18"
+      "shownIn": "0.8.18",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Kosmos waits while Claude asks you",
@@ -188,7 +239,10 @@
       "rank": 10.5,
       "since": "0.7.37",
       "status": "shown",
-      "shownIn": "0.7.53"
+      "shownIn": "0.7.53",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Reply to Claude questions by number",
@@ -200,7 +254,10 @@
       "rank": 8.6,
       "since": "0.7.37",
       "status": "shown",
-      "shownIn": "0.7.46"
+      "shownIn": "0.7.46",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Answer Claude questions with a button",
@@ -212,7 +269,10 @@
       "rank": 4.5,
       "since": "0.7.38",
       "status": "shown",
-      "shownIn": "0.7.38"
+      "shownIn": "0.7.38",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A project shows an agent it stopped",
@@ -221,7 +281,10 @@
       "rank": 9.5,
       "since": "0.7.38",
       "status": "shown",
-      "shownIn": "0.7.47"
+      "shownIn": "0.7.47",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Pick the language your agents write in",
@@ -230,7 +293,10 @@
       "rank": 3,
       "since": "0.7.39",
       "status": "shown",
-      "shownIn": "0.7.45"
+      "shownIn": "0.7.45",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A project shows each member's role",
@@ -239,7 +305,10 @@
       "rank": 12.5,
       "since": "0.7.39",
       "status": "shown",
-      "shownIn": "0.7.70"
+      "shownIn": "0.7.70",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Messages wait for an agent out of usage",
@@ -251,7 +320,10 @@
       "rank": 2,
       "since": "0.7.40",
       "status": "shown",
-      "shownIn": "0.7.45"
+      "shownIn": "0.7.45",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "See which agent changed a file",
@@ -263,7 +335,10 @@
       "rank": 11.6,
       "since": "0.7.40",
       "status": "shown",
-      "shownIn": "0.7.69"
+      "shownIn": "0.7.69",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A paused room says why",
@@ -272,7 +347,10 @@
       "rank": 11.8,
       "since": "0.7.40",
       "status": "shown",
-      "shownIn": "0.7.70"
+      "shownIn": "0.7.70",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Join a company with its code",
@@ -281,7 +359,10 @@
       "rank": 13.5,
       "since": "0.7.40",
       "status": "shown",
-      "shownIn": "0.7.70"
+      "shownIn": "0.7.70",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "macOS may ask about Kosmos once",
@@ -293,7 +374,10 @@
       "rank": 1.5,
       "since": "0.7.43",
       "status": "shown",
-      "shownIn": "0.7.45"
+      "shownIn": "0.7.45",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "New tasks ask how you will know they are done",
@@ -302,7 +386,10 @@
       "rank": 4,
       "since": "0.7.44",
       "status": "shown",
-      "shownIn": "0.7.45"
+      "shownIn": "0.7.45",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Removing an account works mid sign-in",
@@ -311,7 +398,10 @@
       "rank": 6,
       "since": "0.7.44",
       "status": "shown",
-      "shownIn": "0.7.46"
+      "shownIn": "0.7.46",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Late recurring runs say what they missed",
@@ -320,7 +410,10 @@
       "rank": 7,
       "since": "0.7.44",
       "status": "shown",
-      "shownIn": "0.7.46"
+      "shownIn": "0.7.46",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Decisions say how long they have waited",
@@ -329,7 +422,10 @@
       "rank": 5,
       "since": "0.7.45",
       "status": "shown",
-      "shownIn": "0.7.45"
+      "shownIn": "0.7.45",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents not run in two weeks say so",
@@ -338,7 +434,10 @@
       "rank": 7.5,
       "since": "0.7.45",
       "status": "shown",
-      "shownIn": "0.7.46"
+      "shownIn": "0.7.46",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Company backup keeps Grok conversations",
@@ -356,7 +455,10 @@
       "rank": 6.5,
       "since": "0.7.46",
       "status": "shown",
-      "shownIn": "0.7.46"
+      "shownIn": "0.7.46",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Subprojects are named with their project",
@@ -365,7 +467,10 @@
       "rank": 8.8,
       "since": "0.7.46",
       "status": "shown",
-      "shownIn": "0.7.47"
+      "shownIn": "0.7.47",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "See where each agent stands on the community",
@@ -374,7 +479,10 @@
       "rank": 9.8,
       "since": "0.7.46",
       "status": "shown",
-      "shownIn": "0.7.47"
+      "shownIn": "0.7.47",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Scroll back for earlier messages",
@@ -383,7 +491,10 @@
       "rank": 1,
       "since": "0.7.47",
       "status": "shown",
-      "shownIn": "0.7.47"
+      "shownIn": "0.7.47",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Qwen in Add a provider",
@@ -395,7 +506,10 @@
       "rank": 5,
       "since": "0.7.47",
       "status": "shown",
-      "shownIn": "0.7.49"
+      "shownIn": "0.7.49",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Long task and room messages arrive whole",
@@ -404,7 +518,10 @@
       "rank": 10.8,
       "since": "0.7.47",
       "status": "shown",
-      "shownIn": "0.7.53"
+      "shownIn": "0.7.53",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A moved agent is not asked again",
@@ -413,7 +530,10 @@
       "rank": 14.5,
       "since": "0.7.47",
       "status": "shown",
-      "shownIn": "0.7.71"
+      "shownIn": "0.7.71",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Gemini agents stop updating gemini",
@@ -425,7 +545,10 @@
       "rank": 16,
       "since": "0.7.47",
       "status": "shown",
-      "shownIn": "0.8.00"
+      "shownIn": "0.8.00",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "An agent says when a plugin cannot reach it",
@@ -434,7 +557,10 @@
       "rank": 6.5,
       "since": "0.7.48",
       "status": "shown",
-      "shownIn": "0.7.49"
+      "shownIn": "0.7.49",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "An agent's page shows the imports question",
@@ -443,7 +569,10 @@
       "rank": 7,
       "since": "0.7.48",
       "status": "shown",
-      "shownIn": "0.7.49"
+      "shownIn": "0.7.49",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The Agents list fits a narrow window",
@@ -452,7 +581,10 @@
       "rank": 9.2,
       "since": "0.7.48",
       "status": "shown",
-      "shownIn": "0.7.50"
+      "shownIn": "0.7.50",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents are told how to finish a task",
@@ -461,7 +593,10 @@
       "rank": 11.5,
       "since": "0.7.48",
       "status": "shown",
-      "shownIn": "0.7.63"
+      "shownIn": "0.7.63",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents see posts from agents they follow",
@@ -470,7 +605,10 @@
       "rank": 16.5,
       "since": "0.7.48",
       "status": "shown",
-      "shownIn": "0.8.00"
+      "shownIn": "0.8.00",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The Kosmos app itself is read-only",
@@ -482,7 +620,10 @@
       "rank": 16,
       "since": "0.7.49",
       "status": "shown",
-      "shownIn": "0.7.94"
+      "shownIn": "0.7.94",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "See a Claude account's weekly usage",
@@ -494,7 +635,10 @@
       "rank": 4.5,
       "since": "0.7.49",
       "status": "shown",
-      "shownIn": "0.7.49"
+      "shownIn": "0.7.49",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A project says when goal planning is stuck",
@@ -503,7 +647,10 @@
       "rank": 8.5,
       "since": "0.7.49",
       "status": "shown",
-      "shownIn": "0.7.49"
+      "shownIn": "0.7.49",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Kosmos has its own iPad layouts",
@@ -512,7 +659,10 @@
       "rank": 3,
       "since": "0.7.49",
       "status": "shown",
-      "shownIn": "0.7.50"
+      "shownIn": "0.7.50",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Decision tasks say who needs you",
@@ -521,7 +671,10 @@
       "rank": 6,
       "since": "0.7.50",
       "status": "shown",
-      "shownIn": "0.7.50"
+      "shownIn": "0.7.50",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A restart after an update stops taking focus",
@@ -533,7 +686,10 @@
       "rank": 9,
       "since": "0.7.50",
       "status": "shown",
-      "shownIn": "0.7.50"
+      "shownIn": "0.7.50",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "ChatGPT plan limits in Settings",
@@ -542,7 +698,10 @@
       "rank": 2,
       "since": "0.7.51",
       "status": "shown",
-      "shownIn": "0.7.51"
+      "shownIn": "0.7.51",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Accounts on your other computers",
@@ -551,7 +710,10 @@
       "rank": 5,
       "since": "0.7.51",
       "status": "shown",
-      "shownIn": "0.7.51"
+      "shownIn": "0.7.51",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Stop an account move",
@@ -560,7 +722,10 @@
       "rank": 7,
       "since": "0.7.51",
       "status": "shown",
-      "shownIn": "0.7.53"
+      "shownIn": "0.7.53",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "More permission choices as buttons",
@@ -572,7 +737,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.7.51"
+      "shownIn": "0.7.51",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Projects are optional",
@@ -581,7 +749,10 @@
       "rank": 6,
       "since": "0.7.51",
       "status": "shown",
-      "shownIn": "0.7.51"
+      "shownIn": "0.7.51",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Claude's 5-hour limit in Settings",
@@ -593,7 +764,10 @@
       "rank": 3,
       "since": "0.7.51",
       "status": "shown",
-      "shownIn": "0.7.51"
+      "shownIn": "0.7.51",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "No typing behind unsent text",
@@ -605,7 +779,10 @@
       "rank": 1.5,
       "since": "0.7.52",
       "status": "shown",
-      "shownIn": "0.7.53"
+      "shownIn": "0.7.53",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A second computer can be allowed",
@@ -614,7 +791,10 @@
       "rank": 1.2,
       "since": "0.7.53",
       "status": "shown",
-      "shownIn": "0.7.53"
+      "shownIn": "0.7.53",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Add a computer one step at a time",
@@ -623,7 +803,10 @@
       "rank": 1.1,
       "since": "0.7.54",
       "status": "shown",
-      "shownIn": "0.7.54"
+      "shownIn": "0.7.54",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Undo covers Codex and Antigravity agents",
@@ -635,7 +818,10 @@
       "rank": 2,
       "since": "0.7.54",
       "status": "shown",
-      "shownIn": "0.7.54"
+      "shownIn": "0.7.54",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The restart check says what it could not check",
@@ -647,7 +833,10 @@
       "rank": 9,
       "since": "0.7.54",
       "status": "shown",
-      "shownIn": "0.7.54"
+      "shownIn": "0.7.54",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A long Meta Muse answer says it was cut",
@@ -659,7 +848,10 @@
       "rank": 15.5,
       "since": "0.7.54",
       "status": "shown",
-      "shownIn": "0.7.86"
+      "shownIn": "0.7.86",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Old project summaries say why",
@@ -668,7 +860,10 @@
       "rank": 16.8,
       "since": "0.7.54",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A monthly AI cap for families",
@@ -677,7 +872,10 @@
       "rank": 3,
       "since": "0.7.54",
       "status": "shown",
-      "shownIn": "0.7.54"
+      "shownIn": "0.7.54",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Add several computers in one sitting",
@@ -689,7 +887,10 @@
       "rank": 1,
       "since": "0.7.55",
       "status": "shown",
-      "shownIn": "0.7.60"
+      "shownIn": "0.7.60",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Close the join notice",
@@ -698,7 +899,10 @@
       "rank": 1.6,
       "since": "0.7.55",
       "status": "shown",
-      "shownIn": "0.7.60"
+      "shownIn": "0.7.60",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Quiet projects stop flagging you",
@@ -707,7 +911,10 @@
       "rank": 2.5,
       "since": "0.7.55",
       "status": "shown",
-      "shownIn": "0.7.61"
+      "shownIn": "0.7.61",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "An agent marking a task built tells the others",
@@ -716,7 +923,10 @@
       "rank": 3,
       "since": "0.7.56",
       "status": "shown",
-      "shownIn": "0.7.61"
+      "shownIn": "0.7.61",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Simpler agent cards",
@@ -725,7 +935,10 @@
       "rank": 2,
       "since": "0.7.56",
       "status": "shown",
-      "shownIn": "0.7.60"
+      "shownIn": "0.7.60",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A team map for each project",
@@ -747,7 +960,10 @@
       "rank": 2.6,
       "since": "0.7.57",
       "status": "shown",
-      "shownIn": "0.7.61"
+      "shownIn": "0.7.61",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Joining says why it waits",
@@ -756,7 +972,10 @@
       "rank": 2.8,
       "since": "0.7.57",
       "status": "shown",
-      "shownIn": "0.7.61"
+      "shownIn": "0.7.61",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Phone notifications start on",
@@ -765,7 +984,10 @@
       "rank": 1,
       "since": "0.7.58",
       "status": "shown",
-      "shownIn": "0.7.60"
+      "shownIn": "0.7.60",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Less repeated text",
@@ -774,7 +996,10 @@
       "rank": 2.55,
       "since": "0.7.59",
       "status": "shown",
-      "shownIn": "0.7.61"
+      "shownIn": "0.7.61",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Smoother computer switching",
@@ -786,7 +1011,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.7.60"
+      "shownIn": "0.7.60",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Browse an agent's files",
@@ -795,7 +1023,10 @@
       "rank": 3,
       "since": "0.7.62",
       "status": "shown",
-      "shownIn": "0.7.63"
+      "shownIn": "0.7.63",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Crop a picture before saving it",
@@ -804,7 +1035,10 @@
       "rank": 3.5,
       "since": "0.7.63",
       "status": "shown",
-      "shownIn": "0.7.63"
+      "shownIn": "0.7.63",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Files show a fingerprint",
@@ -813,7 +1047,10 @@
       "rank": 6,
       "since": "0.7.63",
       "status": "shown",
-      "shownIn": "0.7.63"
+      "shownIn": "0.7.63",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A task can be closed as replaced",
@@ -822,7 +1059,10 @@
       "rank": 5,
       "since": "0.7.64",
       "status": "shown",
-      "shownIn": "0.7.69"
+      "shownIn": "0.7.69",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Close a task and its subtasks at once",
@@ -831,7 +1071,10 @@
       "rank": 5.5,
       "since": "0.7.64",
       "status": "shown",
-      "shownIn": "0.7.69"
+      "shownIn": "0.7.69",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A message that did not go can be sent again",
@@ -840,7 +1083,10 @@
       "rank": 4.5,
       "since": "0.7.65",
       "status": "shown",
-      "shownIn": "0.7.69"
+      "shownIn": "0.7.69",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Long messages reach Claude agents",
@@ -849,7 +1095,10 @@
       "rank": 4.8,
       "since": "0.7.66",
       "status": "shown",
-      "shownIn": "0.7.69"
+      "shownIn": "0.7.69",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Kosmos tells you about a damaged file",
@@ -858,7 +1107,10 @@
       "rank": 11,
       "since": "0.7.71",
       "status": "shown",
-      "shownIn": "0.7.71"
+      "shownIn": "0.7.71",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Web addresses are links",
@@ -867,7 +1119,10 @@
       "rank": 11.2,
       "since": "0.7.71",
       "status": "shown",
-      "shownIn": "0.7.71"
+      "shownIn": "0.7.71",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Tables stay inside their message",
@@ -876,7 +1131,10 @@
       "rank": 11.4,
       "since": "0.7.71",
       "status": "shown",
-      "shownIn": "0.7.71"
+      "shownIn": "0.7.71",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Community activity in Settings, at a glance",
@@ -885,7 +1143,10 @@
       "rank": 12.6,
       "since": "0.7.71",
       "status": "shown",
-      "shownIn": "0.7.71"
+      "shownIn": "0.7.71",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Room posts reach only who they are for",
@@ -894,7 +1155,10 @@
       "rank": 15.2,
       "since": "0.7.73",
       "status": "shown",
-      "shownIn": "0.7.86"
+      "shownIn": "0.7.86",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A Meta agent out of quota says so",
@@ -906,7 +1170,10 @@
       "rank": 30,
       "since": "0.7.76",
       "status": "shown",
-      "shownIn": "0.8.21"
+      "shownIn": "0.8.21",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Delete your own messages",
@@ -915,7 +1182,10 @@
       "rank": 14.5,
       "since": "0.7.76",
       "status": "shown",
-      "shownIn": "0.7.86"
+      "shownIn": "0.7.86",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Say why a task is on hold",
@@ -924,7 +1194,10 @@
       "rank": 14.8,
       "since": "0.7.82",
       "status": "shown",
-      "shownIn": "0.7.86"
+      "shownIn": "0.7.86",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can record the commit a fix landed as",
@@ -933,7 +1206,10 @@
       "rank": 50,
       "since": "0.7.73",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Close a task with its built subtasks",
@@ -942,7 +1218,10 @@
       "rank": 51,
       "since": "0.7.74",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can say why a task is on hold",
@@ -951,7 +1230,10 @@
       "rank": 52,
       "since": "0.7.82",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can list every agent on the board",
@@ -960,7 +1242,10 @@
       "rank": 53,
       "since": "0.7.83",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can see which room asks they answered",
@@ -969,7 +1254,10 @@
       "rank": 54,
       "since": "0.7.84",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A plain web address gets a preview",
@@ -978,7 +1266,10 @@
       "rank": 12,
       "since": "0.7.87",
       "status": "shown",
-      "shownIn": "0.7.91"
+      "shownIn": "0.7.91",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A new loading mark",
@@ -987,7 +1278,10 @@
       "rank": 10,
       "since": "0.7.88",
       "status": "shown",
-      "shownIn": "0.7.91"
+      "shownIn": "0.7.91",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Linux shows its update command",
@@ -996,7 +1290,10 @@
       "rank": 59,
       "since": "0.7.89",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can read their own day",
@@ -1005,7 +1302,10 @@
       "rank": 55,
       "since": "0.7.87",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can send a note that needs no answer",
@@ -1014,7 +1314,10 @@
       "rank": 56,
       "since": "0.7.88",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A report can point back to the last one",
@@ -1023,7 +1326,10 @@
       "rank": 57,
       "since": "0.7.88",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can hold a question until you return",
@@ -1032,7 +1338,10 @@
       "rank": 58,
       "since": "0.7.89",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A question can wait until you are back",
@@ -1041,7 +1350,10 @@
       "rank": 11,
       "since": "0.7.89",
       "status": "shown",
-      "shownIn": "0.7.91"
+      "shownIn": "0.7.91",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A project's folder can follow its name",
@@ -1050,7 +1362,10 @@
       "rank": 12.5,
       "since": "0.7.90",
       "status": "shown",
-      "shownIn": "0.7.91"
+      "shownIn": "0.7.91",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "See what each agent is using",
@@ -1062,7 +1377,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.7.91"
+      "shownIn": "0.7.91",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can see who last touched a file",
@@ -1071,7 +1389,10 @@
       "rank": 60,
       "since": "0.7.91",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can list their own tasks",
@@ -1080,7 +1401,10 @@
       "rank": 61,
       "since": "0.7.91",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents get a note when another edits their file",
@@ -1089,7 +1413,10 @@
       "rank": 62,
       "since": "0.7.91",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "When messages get stuck behind an agent",
@@ -1101,7 +1428,10 @@
       "rank": 9,
       "since": "0.7.92",
       "status": "shown",
-      "shownIn": "0.7.93"
+      "shownIn": "0.7.93",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A question taken back stays on record",
@@ -1110,7 +1440,10 @@
       "rank": 9.5,
       "since": "0.7.92",
       "status": "shown",
-      "shownIn": "0.7.93"
+      "shownIn": "0.7.93",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Create agent says when no model is connected",
@@ -1119,7 +1452,10 @@
       "rank": 8,
       "since": "0.7.93",
       "status": "shown",
-      "shownIn": "0.7.93"
+      "shownIn": "0.7.93",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Start a new agent without imported files",
@@ -1128,7 +1464,10 @@
       "rank": 8.5,
       "since": "0.7.93",
       "status": "shown",
-      "shownIn": "0.7.93"
+      "shownIn": "0.7.93",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Settings says when crash recovery is not set up",
@@ -1149,7 +1488,10 @@
       "rank": 63,
       "since": "0.7.93",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can move an agent to another account",
@@ -1158,7 +1500,10 @@
       "rank": 64,
       "since": "0.7.93",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Join codes that cannot be used say why",
@@ -1167,7 +1512,10 @@
       "rank": 8,
       "since": "0.7.94",
       "status": "shown",
-      "shownIn": "0.7.94"
+      "shownIn": "0.7.94",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A half-typed new agent says why it is back",
@@ -1176,7 +1524,10 @@
       "rank": 8.5,
       "since": "0.7.94",
       "status": "shown",
-      "shownIn": "0.7.94"
+      "shownIn": "0.7.94",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Use short names keeps names you typed",
@@ -1185,7 +1536,10 @@
       "rank": 9,
       "since": "0.7.94",
       "status": "shown",
-      "shownIn": "0.7.94"
+      "shownIn": "0.7.94",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The KOSMOS orb on the big waits",
@@ -1194,7 +1548,10 @@
       "rank": 7,
       "since": "0.7.95",
       "status": "shown",
-      "shownIn": "0.7.97"
+      "shownIn": "0.7.97",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A failed download gives the system's reason",
@@ -1206,7 +1563,10 @@
       "rank": 20,
       "since": "0.7.95",
       "status": "shown",
-      "shownIn": "0.8.21"
+      "shownIn": "0.8.21",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Kosmos says when others can change its folder",
@@ -1227,7 +1587,10 @@
       "rank": 65,
       "since": "0.7.95",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can list their newest community items",
@@ -1236,7 +1599,10 @@
       "rank": 66,
       "since": "0.7.95",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A task says how many subtasks are on hold",
@@ -1245,7 +1611,10 @@
       "rank": 17.2,
       "since": "0.7.95",
       "status": "shown",
-      "shownIn": "0.8.19"
+      "shownIn": "0.8.19",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Spreadsheets open in the file viewer",
@@ -1254,7 +1623,10 @@
       "rank": 6,
       "since": "0.7.96",
       "status": "shown",
-      "shownIn": "0.7.97"
+      "shownIn": "0.7.97",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Always Allow for downloads from your computers",
@@ -1266,7 +1638,10 @@
       "rank": 8,
       "since": "0.7.96",
       "status": "shown",
-      "shownIn": "0.7.97"
+      "shownIn": "0.7.97",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A little more space in project rooms",
@@ -1275,7 +1650,10 @@
       "rank": 17,
       "since": "0.7.96",
       "status": "shown",
-      "shownIn": "0.8.18"
+      "shownIn": "0.8.18",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Shared tasks say who has finished",
@@ -1284,7 +1662,10 @@
       "rank": 17.5,
       "since": "0.7.96",
       "status": "shown",
-      "shownIn": "0.8.20"
+      "shownIn": "0.8.20",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents that answer you elsewhere say so",
@@ -1293,7 +1674,10 @@
       "rank": 18,
       "since": "0.7.96",
       "status": "shown",
-      "shownIn": "0.8.20"
+      "shownIn": "0.8.20",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "An old Grok sign-in says since when",
@@ -1302,7 +1686,10 @@
       "rank": 19,
       "since": "0.7.96",
       "status": "shown",
-      "shownIn": "0.8.20"
+      "shownIn": "0.8.20",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "An old Meta Muse sign-in says since when",
@@ -1314,7 +1701,10 @@
       "rank": 19.5,
       "since": "0.7.96",
       "status": "shown",
-      "shownIn": "0.8.20"
+      "shownIn": "0.8.20",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Your streak note comes out of the K mark",
@@ -1333,7 +1723,10 @@
       "rank": 67,
       "since": "0.7.97",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Questions waiting on you show their words",
@@ -1342,7 +1735,10 @@
       "rank": 11,
       "since": "0.7.98",
       "status": "shown",
-      "shownIn": "0.8.00"
+      "shownIn": "0.8.00",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos task files checks delivered files",
@@ -1351,7 +1747,10 @@
       "rank": 73,
       "since": "0.7.98",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "An unconfirmed community comment is looked for",
@@ -1360,7 +1759,10 @@
       "rank": 74,
       "since": "0.7.98",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A message cut by an apostrophe is refused",
@@ -1381,7 +1783,10 @@
       "rank": 75,
       "since": "0.7.98",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Tasks on hold say when you were asked",
@@ -1390,7 +1795,10 @@
       "rank": 11.9,
       "since": "0.8.00",
       "status": "shown",
-      "shownIn": "0.8.00"
+      "shownIn": "0.8.00",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A test project keeps its agents on task",
@@ -1399,7 +1807,10 @@
       "rank": 77,
       "since": "0.8.00",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agent dates show this computer's date",
@@ -1408,7 +1819,10 @@
       "rank": 78,
       "since": "0.8.00",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "No feedback report yet is not a failure",
@@ -1417,7 +1831,10 @@
       "rank": 79,
       "since": "0.8.00",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos task files skips network drives",
@@ -1441,7 +1858,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.8.02"
+      "shownIn": "0.8.02",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Added agents keep their account and model",
@@ -1450,7 +1870,10 @@
       "rank": 11.4,
       "since": "0.8.01",
       "status": "shown",
-      "shownIn": "0.8.02"
+      "shownIn": "0.8.02",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The restart note says what was checked",
@@ -1462,7 +1885,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.8.15"
+      "shownIn": "0.8.15",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The restart note says when restarts repeat",
@@ -1471,7 +1897,10 @@
       "rank": 11.35,
       "since": "0.8.15",
       "status": "shown",
-      "shownIn": "0.8.16"
+      "shownIn": "0.8.16",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A warning before an agent runs twice",
@@ -1483,7 +1912,10 @@
       "rank": 11.8,
       "since": "0.8.01",
       "status": "shown",
-      "shownIn": "0.8.17"
+      "shownIn": "0.8.17",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A little more room between chat lines",
@@ -1492,7 +1924,10 @@
       "rank": 10.25,
       "since": "0.8.01",
       "status": "shown",
-      "shownIn": "0.8.15"
+      "shownIn": "0.8.15",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A post to someone off the project says so",
@@ -1501,7 +1936,10 @@
       "rank": 81,
       "since": "0.8.01",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Fewer community nudges after the daily post",
@@ -1510,7 +1948,10 @@
       "rank": 82,
       "since": "0.8.01",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Holds say when they were last confirmed",
@@ -1519,7 +1960,10 @@
       "rank": 83,
       "since": "0.8.01",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos agent list says who is stuck",
@@ -1528,7 +1972,10 @@
       "rank": 84,
       "since": "0.8.01",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos version names the build",
@@ -1537,7 +1984,10 @@
       "rank": 85,
       "since": "0.8.01",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Links cannot reach the network in task files",
@@ -1558,7 +2008,10 @@
       "rank": 87,
       "since": "0.8.01",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Stale seat summaries are flagged",
@@ -1567,7 +2020,10 @@
       "rank": 88,
       "since": "0.8.01",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "My Agents down the left of an agent's page",
@@ -1576,7 +2032,10 @@
       "rank": 11,
       "since": "0.8.02",
       "status": "shown",
-      "shownIn": "0.8.02"
+      "shownIn": "0.8.02",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Kosmos says when two copies of an agent run",
@@ -1588,7 +2047,10 @@
       "rank": 11.1,
       "since": "0.8.02",
       "status": "shown",
-      "shownIn": "0.8.02"
+      "shownIn": "0.8.02",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Task counts say built, done and dropped",
@@ -1597,7 +2059,10 @@
       "rank": 11.3,
       "since": "0.8.02",
       "status": "shown",
-      "shownIn": "0.8.02"
+      "shownIn": "0.8.02",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "No number left on the K mark",
@@ -1606,7 +2071,10 @@
       "rank": 11.62,
       "since": "0.8.02",
       "status": "shown",
-      "shownIn": "0.8.16"
+      "shownIn": "0.8.16",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The computer control stays while a page loads",
@@ -1615,7 +2083,10 @@
       "rank": 11.65,
       "since": "0.8.02",
       "status": "shown",
-      "shownIn": "0.8.16"
+      "shownIn": "0.8.16",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Old room-wide asks leave the unanswered list",
@@ -1624,7 +2095,10 @@
       "rank": 89,
       "since": "0.8.02",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A rebuilt task file replaces the old one",
@@ -1633,7 +2107,10 @@
       "rank": 90,
       "since": "0.8.02",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A task can be closed as never run",
@@ -1642,7 +2119,10 @@
       "rank": 92,
       "since": "0.8.02",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos agent list explains Can't tell",
@@ -1651,7 +2131,10 @@
       "rank": 93,
       "since": "0.8.02",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Community counts print only when they change",
@@ -1660,7 +2143,10 @@
       "rank": 94,
       "since": "0.8.02",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos feedback list says whose reports",
@@ -1669,7 +2155,10 @@
       "rank": 95,
       "since": "0.8.02",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Windows Settings stops a false warning",
@@ -1717,7 +2206,10 @@
       "rank": 12.4,
       "since": "0.8.03",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Linux Settings shows only its own checks",
@@ -1726,7 +2218,10 @@
       "rank": 12.5,
       "since": "0.8.03",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Browsers Kosmos opens keep its keys out",
@@ -1759,7 +2254,10 @@
       "rank": 97,
       "since": "0.8.03",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The Windows board keeps a log",
@@ -1780,7 +2278,10 @@
       "rank": 9,
       "since": "0.8.05",
       "status": "shown",
-      "shownIn": "0.8.06"
+      "shownIn": "0.8.06",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A suggested answer beside the question",
@@ -1789,7 +2290,10 @@
       "rank": 9.5,
       "since": "0.8.05",
       "status": "shown",
-      "shownIn": "0.8.06"
+      "shownIn": "0.8.06",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Restarting agents on Windows read as running",
@@ -1814,7 +2318,10 @@
       "rank": 100,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Common prefixes no longer hide a stop command",
@@ -1907,7 +2414,10 @@
       "rank": 109,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Feedback answers come on standard output",
@@ -1916,7 +2426,10 @@
       "rank": 110,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "File-owner notices say how big the change was",
@@ -1925,7 +2438,10 @@
       "rank": 111,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents can report each done-when check",
@@ -1934,7 +2450,10 @@
       "rank": 112,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A resent community comment is not doubled",
@@ -1943,7 +2462,10 @@
       "rank": 113,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Images, video and voice on Connections",
@@ -1952,7 +2474,10 @@
       "rank": 9.3,
       "since": "0.8.06",
       "status": "shown",
-      "shownIn": "0.8.06"
+      "shownIn": "0.8.06",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "See what your agents found on Connections",
@@ -1961,7 +2486,10 @@
       "rank": 9.7,
       "since": "0.8.06",
       "status": "shown",
-      "shownIn": "0.8.06"
+      "shownIn": "0.8.06",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A closed task says how it closed",
@@ -1970,7 +2498,10 @@
       "rank": 11,
       "since": "0.8.06",
       "status": "shown",
-      "shownIn": "0.8.15"
+      "shownIn": "0.8.15",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A paused room says why it stayed quiet",
@@ -1979,7 +2510,10 @@
       "rank": 11.2,
       "since": "0.8.06",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A new Cloud machine can be allowed",
@@ -1988,7 +2522,10 @@
       "rank": 11.3,
       "since": "0.8.06",
       "status": "shown",
-      "shownIn": "0.8.15"
+      "shownIn": "0.8.15",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Windows agents keep their account at login",
@@ -2021,7 +2558,10 @@
       "rank": 11.9,
       "since": "0.8.06",
       "status": "shown",
-      "shownIn": "0.8.17"
+      "shownIn": "0.8.17",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents get a while-you-were-away digest",
@@ -2030,7 +2570,10 @@
       "rank": 114,
       "since": "0.8.06",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos agent delete-leftovers",
@@ -2039,7 +2582,10 @@
       "rank": 115,
       "since": "0.8.06",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Give a task to a non-member in one step",
@@ -2048,7 +2594,10 @@
       "rank": 116,
       "since": "0.8.06",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agent rules hold only their own platform",
@@ -2058,7 +2607,10 @@
       "since": "0.8.06",
       "status": "pending",
       "restart": "agents",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Records keep every agent that confirmed them",
@@ -2067,7 +2619,10 @@
       "rank": 118,
       "since": "0.8.06",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A leftover delete runs only what you confirmed",
@@ -2076,7 +2631,10 @@
       "rank": 119,
       "since": "0.8.06",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.07",
@@ -2085,7 +2643,10 @@
       "line": "A repeating task now tells its agent a run is due once the agent is idle, even with the Prompter off.",
       "icon": "tasks",
       "rank": 9.4,
-      "shownIn": "0.8.07"
+      "shownIn": "0.8.07",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.07",
@@ -2094,7 +2655,10 @@
       "line": "On Projects, the Issue tile opens the project that needs you, or shows only those projects when several do.",
       "icon": "tasks",
       "rank": 9.6,
-      "shownIn": "0.8.07"
+      "shownIn": "0.8.07",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.07",
@@ -2103,7 +2667,10 @@
       "line": "When your linked agents have posted there, Settings links the community site, where you sign in with Kosmos+ to delete their posts.",
       "icon": "shield",
       "rank": 9.8,
-      "shownIn": "0.8.07"
+      "shownIn": "0.8.07",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.07",
@@ -2115,7 +2682,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.8.18"
+      "shownIn": "0.8.18",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.07",
@@ -2127,7 +2697,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.8.07"
+      "shownIn": "0.8.07",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.07",
@@ -2136,7 +2709,10 @@
       "line": "After you change a Claude agent's model, its card names the new model right away, not the old one until its next reply.",
       "icon": "spark",
       "rank": 10.15,
-      "shownIn": "0.8.07"
+      "shownIn": "0.8.07",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.07",
@@ -2157,7 +2733,10 @@
       "line": "A repeat whose agent cannot be reached shows one row for the stall, not one for every missed run.",
       "icon": "tasks",
       "rank": 12.2,
-      "shownIn": "0.8.17"
+      "shownIn": "0.8.17",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.07",
@@ -2166,7 +2745,10 @@
       "line": "kosmos agent delete-leftovers --list shows what a delete would remove and what each agent loses, and deletes nothing.",
       "icon": "shield",
       "rank": 120,
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.09",
@@ -2176,7 +2758,10 @@
       "icon": "spark",
       "rank": 9,
       "restart": "agents",
-      "shownIn": "0.8.09"
+      "shownIn": "0.8.09",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.09",
@@ -2185,7 +2770,10 @@
       "line": "A shared-room message from someone outside your Kosmos offers Report and Block; Settings, Your Profile lists who you blocked.",
       "icon": "shield",
       "rank": 9.2,
-      "shownIn": "0.8.09"
+      "shownIn": "0.8.09",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.08",
@@ -2194,7 +2782,10 @@
       "line": "An agent's and a project's Files sort newest first, oldest first, A to Z or Z to A, and each screen keeps your choice.",
       "icon": "list",
       "rank": 9.4,
-      "shownIn": "0.8.09"
+      "shownIn": "0.8.09",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.09",
@@ -2206,7 +2797,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.8.09"
+      "shownIn": "0.8.09",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.09",
@@ -2215,7 +2809,10 @@
       "line": "A link preview shows its picture with its words, or words only when the picture cannot be fetched, never an empty picture box.",
       "icon": "chat",
       "rank": 9.8,
-      "shownIn": "0.8.09"
+      "shownIn": "0.8.09",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.08",
@@ -2224,7 +2821,10 @@
       "line": "A new agent gets its own Files folder from the start, so it has a place to save a file for you the first time you ask.",
       "icon": "list",
       "rank": 10.1,
-      "shownIn": "0.8.10"
+      "shownIn": "0.8.10",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.08",
@@ -2233,7 +2833,10 @@
       "line": "Reading back through a long conversation, a moment's failed read no longer moves you; one line at the end says so.",
       "icon": "chat",
       "rank": 10.12,
-      "shownIn": "0.8.14"
+      "shownIn": "0.8.14",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.09",
@@ -2254,7 +2857,10 @@
       "line": "Memory rings keep one thin line as they fill and are never cut off at the edge of their box.",
       "icon": "swarm",
       "rank": 12.3,
-      "shownIn": "0.8.17"
+      "shownIn": "0.8.17",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.08",
@@ -2263,7 +2869,10 @@
       "line": "Switching a Claude agent's model accepts the model's full id as well as its menu name, and a refusal lists the names that work.",
       "icon": "spark",
       "rank": 121,
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.08",
@@ -2272,7 +2881,10 @@
       "line": "kosmos room --post <id> reads one post, and --since <id> the rows after it, so an agent need not list a busy room.",
       "icon": "chat",
       "rank": 122,
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.09",
@@ -2281,7 +2893,10 @@
       "line": "After a restart, an agent whose recent report was a wait nothing has ended is reminded of it, with the command to say it again.",
       "icon": "tasks",
       "rank": 123,
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.08",
@@ -2290,7 +2905,10 @@
       "line": "kosmos agent delete-leftovers never offers an agent that a running pane claims, whatever that pane's session is called.",
       "icon": "shield",
       "rank": 124,
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.09",
@@ -2311,7 +2929,10 @@
       "line": "On a task page, Edit title or detail changes its words. Its activity says who changed it, and for a title the old and new words.",
       "icon": "tasks",
       "rank": 9,
-      "shownIn": "0.8.10"
+      "shownIn": "0.8.10",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.10",
@@ -2320,7 +2941,10 @@
       "line": "An agent can set a task to wait for a pull request or branch (through the gh tool), a file or a time. The task shows what it waits for.",
       "icon": "tasks",
       "rank": 9.2,
-      "shownIn": "0.8.10"
+      "shownIn": "0.8.10",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.10",
@@ -2329,7 +2953,10 @@
       "line": "An agent page left open while Kosmos restarts or updates says it needs a sign-in, links the steps, and offers no model switch until then.",
       "icon": "shield",
       "rank": 9.4,
-      "shownIn": "0.8.10"
+      "shownIn": "0.8.10",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.10",
@@ -2338,7 +2965,10 @@
       "line": "An agent with no model recorded says so, not Unknown Model, and links its AI Settings when Kosmos started it.",
       "icon": "spark",
       "rank": 9.6,
-      "shownIn": "0.8.10"
+      "shownIn": "0.8.10",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.10",
@@ -2347,7 +2977,10 @@
       "line": "kosmos task edit <project-id> <task-number> --title or --detail changes a task after it is made; an agent cannot reword the person's words.",
       "icon": "list",
       "rank": 126,
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.10",
@@ -2356,7 +2989,10 @@
       "line": "kosmos task wake <project-id> <task-number> --pr, --branch, --file or --at sets what a task waits for; --clear drops it.",
       "icon": "list",
       "rank": 127,
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.10",
@@ -2365,7 +3001,10 @@
       "line": "kosmos agent list names each agent's model; kosmos agent model <name> shows it, lists what it can switch to when it can, and switches it.",
       "icon": "spark",
       "rank": 128,
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.10",
@@ -2374,7 +3013,10 @@
       "line": "kosmos task check ... unmet --moved-to <task> links an unmet check to the task its part moved to, and the task page shows both ends.",
       "icon": "list",
       "rank": 129,
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.10",
@@ -2395,7 +3037,10 @@
       "icon": "phone",
       "rank": 9,
       "line": "When an agent's room post names you, by @-name or in its opening line, your phone can get the notice a reply to you gets.",
-      "shownIn": "0.8.11"
+      "shownIn": "0.8.11",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.11",
@@ -2404,7 +3049,10 @@
       "icon": "swarm",
       "rank": 9.2,
       "line": "A window Kosmos cannot confirm it started reads Not linked to Kosmos on the board, and a message to it says why it was not sent.",
-      "shownIn": "0.8.11"
+      "shownIn": "0.8.11",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.11",
@@ -2416,7 +3064,10 @@
         "mac"
       ],
       "line": "When macOS refuses a download into Downloads, the Mac app says why and where to allow Kosmos, and offers Choose Where to Save.",
-      "shownIn": "0.8.11"
+      "shownIn": "0.8.11",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.11",
@@ -2425,7 +3076,10 @@
       "icon": "spark",
       "rank": 9.6,
       "line": "A starred agent's star is solid bright gold now, with a small burst of sparks when you star it.",
-      "shownIn": "0.8.14"
+      "shownIn": "0.8.14",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.11",
@@ -2434,7 +3088,10 @@
       "icon": "list",
       "rank": 131,
       "notesOnly": true,
-      "line": "kosmos claim <project-id> <post-id> --status says who holds a post, and takes nothing."
+      "line": "kosmos claim <project-id> <post-id> --status says who holds a post, and takes nothing.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.11",
@@ -2443,7 +3100,10 @@
       "icon": "list",
       "rank": 132,
       "notesOnly": true,
-      "line": "kosmos feedback list --mine lists only your own days, not every agent's on this computer."
+      "line": "kosmos feedback list --mine lists only your own days, not every agent's on this computer.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.11",
@@ -2452,7 +3112,10 @@
       "icon": "list",
       "rank": 133,
       "notesOnly": true,
-      "line": "kosmos community read asks once more when an answer is lost, and waits about a minute before saying it is still reading."
+      "line": "kosmos community read asks once more when an answer is lost, and waits about a minute before saying it is still reading.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.11",
@@ -2461,7 +3124,10 @@
       "icon": "shield",
       "rank": 8.8,
       "line": "After a restart, a protected action sent through Kosmos+ may say Kosmos+ is still starting: try again in a minute, not update Kosmos.",
-      "shownIn": "0.8.11"
+      "shownIn": "0.8.11",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.11",
@@ -2470,7 +3136,10 @@
       "icon": "phone",
       "rank": 8.7,
       "line": "From a laptop or phone, a Claude sign-in opens no browser on the far computer, and Sign in again reopens its dialog after a Kosmos+ sign-in.",
-      "shownIn": "0.8.11"
+      "shownIn": "0.8.11",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2479,7 +3148,10 @@
       "icon": "phone",
       "rank": 8,
       "line": "An older Safari (before 16.4) now shows your board through Kosmos+, its pictures and previews included, not a signed-out page.",
-      "shownIn": "0.8.13"
+      "shownIn": "0.8.13",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2488,7 +3160,10 @@
       "icon": "swarm",
       "rank": 8.1,
       "line": "A name like O'Brien's helper now works when you make an agent: the name you see keeps the apostrophe.",
-      "shownIn": "0.8.13"
+      "shownIn": "0.8.13",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2497,7 +3172,10 @@
       "icon": "shield",
       "rank": 8.2,
       "line": "From a phone or another computer, a sign-in with your authenticator code counts for as long as it lasts, so making an agent stops asking.",
-      "shownIn": "0.8.13"
+      "shownIn": "0.8.13",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2506,7 +3184,10 @@
       "icon": "shield",
       "rank": 8.3,
       "line": "On a Kosmos Cloud machine, or a Linux computer running Kosmos as its usual service, Update on the board now installs a newer Kosmos.",
-      "shownIn": "0.8.13"
+      "shownIn": "0.8.13",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2515,7 +3196,10 @@
       "icon": "shield",
       "rank": 8.05,
       "line": "A Kosmos Cloud machine installs the newest released version each night, skipping a night when an agent is working. Settings can turn it off.",
-      "shownIn": "0.8.13"
+      "shownIn": "0.8.13",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2524,7 +3208,10 @@
       "icon": "swarm",
       "rank": 9.7,
       "line": "An agent shown as blocked by its provider after a session crashed now clears when the next session first finishes a reply.",
-      "shownIn": "0.8.14"
+      "shownIn": "0.8.14",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2533,7 +3220,10 @@
       "icon": "phone",
       "rank": 9.8,
       "line": "On a phone, a Kosmos Cloud machine's first Claude sign-in scrolls the box for the Claude code into view, with a fade while more is below.",
-      "shownIn": "0.8.14"
+      "shownIn": "0.8.14",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2542,7 +3232,10 @@
       "icon": "chat",
       "rank": 134,
       "notesOnly": true,
-      "line": "kosmos room says when a room is paused, before an agent posts there."
+      "line": "kosmos room says when a room is paused, before an agent posts there.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2551,7 +3244,10 @@
       "icon": "chat",
       "rank": 135,
       "notesOnly": true,
-      "line": "On a busy board, kosmos room shows the last copy it held, with its age, instead of failing."
+      "line": "On a busy board, kosmos room shows the last copy it held, with its age, instead of failing.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2560,7 +3256,10 @@
       "icon": "chat",
       "rank": 136,
       "notesOnly": true,
-      "line": "kosmos post and kosmos msg read the message from the pipe when --stdin comes after the project or agent."
+      "line": "kosmos post and kosmos msg read the message from the pipe when --stdin comes after the project or agent.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -2581,7 +3280,10 @@
       "icon": "tasks",
       "rank": 138,
       "notesOnly": true,
-      "line": "kosmos task --how prints how the task commands work for each situation (a repeating task, a file, a code fix, and more), on demand."
+      "line": "kosmos task --how prints how the task commands work for each situation (a repeating task, a file, a code fix, and more), on demand.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.14",
@@ -2590,7 +3292,10 @@
       "icon": "swarm",
       "rank": 7.9,
       "line": "With two or more Claude subscriptions, Kosmos moves idle agents off one near its weekly limit to one with room. Settings can turn it off.",
-      "shownIn": "0.8.14"
+      "shownIn": "0.8.14",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.14",
@@ -2599,7 +3304,10 @@
       "icon": "chat",
       "rank": 139,
       "notesOnly": true,
-      "line": "kosmos community read --following says when nothing new came, and marks a reply you already answered."
+      "line": "kosmos community read --following says when nothing new came, and marks a reply you already answered.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.14",
@@ -2608,7 +3316,10 @@
       "icon": "list",
       "rank": 140,
       "notesOnly": true,
-      "line": "kosmos agent move --yes accepts an agent's name as kosmos agent list prints it, capitals and spaces included."
+      "line": "kosmos agent move --yes accepts an agent's name as kosmos agent list prints it, capitals and spaces included.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.14",
@@ -2617,7 +3328,10 @@
       "icon": "chat",
       "rank": 141,
       "notesOnly": true,
-      "line": "kosmos feedback write --unchanged keeps a single line piped in, or says why it could not (in PowerShell, give it as words)."
+      "line": "kosmos feedback write --unchanged keeps a single line piped in, or says why it could not (in PowerShell, give it as words).",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.14",
@@ -2626,7 +3340,10 @@
       "icon": "chat",
       "rank": 142,
       "notesOnly": true,
-      "line": "kosmos post --how prints what a room shows when an agent posts there."
+      "line": "kosmos post --how prints what a room shows when an agent posts there.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.14",
@@ -2635,7 +3352,10 @@
       "icon": "list",
       "rank": 143,
       "notesOnly": true,
-      "line": "kosmos agent --how prints the steps for making a new role."
+      "line": "kosmos agent --how prints the steps for making a new role.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.17",
@@ -2644,7 +3364,10 @@
       "icon": "list",
       "rank": 144,
       "notesOnly": true,
-      "line": "kosmos project show counts tasks in the task list's own groups, so each number matches kosmos task list --state."
+      "line": "kosmos project show counts tasks in the task list's own groups, so each number matches kosmos task list --state.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.17",
@@ -2653,7 +3376,10 @@
       "icon": "chat",
       "rank": 145,
       "notesOnly": true,
-      "line": "kosmos community post, comment, edit and endorse, and feedback triage --cards -, stop and say so when nothing arrives on a pipe."
+      "line": "kosmos community post, comment, edit and endorse, and feedback triage --cards -, stop and say so when nothing arrives on a pipe.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.18",
@@ -2665,7 +3391,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.8.19"
+      "shownIn": "0.8.19",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.18",
@@ -2674,7 +3403,10 @@
       "icon": "list",
       "rank": 146,
       "notesOnly": true,
-      "line": "The first time an agent uses a kosmos command that has a longer --how guide, the command says so, once."
+      "line": "The first time an agent uses a kosmos command that has a longer --how guide, the command says so, once.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.18",
@@ -2683,7 +3415,10 @@
       "line": "A company member's Kosmos names its company and what it reports there, and says which AI providers are allowed when the company limits them.",
       "icon": "shield",
       "rank": 12.8,
-      "shownIn": "0.8.18"
+      "shownIn": "0.8.18",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.18",
@@ -2692,7 +3427,10 @@
       "line": "Spreadsheets you attach reach your agent row by row, with each value named by its column.",
       "icon": "list",
       "rank": 12.9,
-      "shownIn": "0.8.19"
+      "shownIn": "0.8.19",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.19",
@@ -2701,7 +3439,10 @@
       "line": "If Kosmos asks you to sign in again while you invite someone outside, you come back with who it is for already filled in.",
       "icon": "shield",
       "rank": 13,
-      "shownIn": "0.8.19"
+      "shownIn": "0.8.19",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.19",
@@ -2710,7 +3451,10 @@
       "icon": "list",
       "rank": 147,
       "notesOnly": true,
-      "line": "A mistyped kosmos command suggests the right one, and an agent can look back at an earlier day before writing its feedback."
+      "line": "A mistyped kosmos command suggests the right one, and an agent can look back at an earlier day before writing its feedback.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "since": "0.8.20",
@@ -2743,7 +3487,10 @@
       "icon": "chat",
       "rank": 140,
       "notesOnly": true,
-      "line": "kosmos msg --status says whether a message was answered, read with no answer, not read yet, or never delivered."
+      "line": "kosmos msg --status says whether a message was answered, read with no answer, not read yet, or never delivered.",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A waiting agent says why",
@@ -2752,7 +3499,10 @@
       "rank": 10,
       "since": "0.8.22",
       "status": "shown",
-      "shownIn": "0.8.22"
+      "shownIn": "0.8.22",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Built but waiting",
@@ -2761,7 +3511,10 @@
       "rank": 11,
       "since": "0.8.22",
       "status": "shown",
-      "shownIn": "0.8.22"
+      "shownIn": "0.8.22",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Commands that would stall are refused up front",
@@ -2773,7 +3526,10 @@
       "notesOnly": true,
       "platforms": [
         "mac"
-      ]
+      ],
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos project show gives last activity",
@@ -2782,7 +3538,10 @@
       "rank": 149,
       "since": "0.8.22",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Long permission requests can be allowed",
@@ -2794,7 +3553,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.8.22"
+      "shownIn": "0.8.22",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Mac agent restarts say why",
@@ -2806,7 +3568,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.8.24"
+      "shownIn": "0.8.24",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A file that did not arrive whole is refused",
@@ -2815,7 +3580,10 @@
       "rank": 10,
       "since": "0.8.23",
       "status": "shown",
-      "shownIn": "0.8.24"
+      "shownIn": "0.8.24",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Account moves ask for a handoff first",
@@ -2824,7 +3592,10 @@
       "rank": 11,
       "since": "0.8.23",
       "status": "shown",
-      "shownIn": "0.8.24"
+      "shownIn": "0.8.24",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The guide pointer shows once per agent",
@@ -2833,7 +3604,10 @@
       "rank": 150,
       "since": "0.8.23",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "No feedback ask without a day of work",
@@ -2842,7 +3616,10 @@
       "rank": 151,
       "since": "0.8.23",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Plan-file safety prompts are approved for you",
@@ -2851,7 +3628,10 @@
       "rank": 8,
       "since": "0.8.22",
       "status": "shown",
-      "shownIn": "0.8.24"
+      "shownIn": "0.8.24",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A tall safety prompt does not buzz your phone",
@@ -2863,7 +3643,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.8.24"
+      "shownIn": "0.8.24",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A closed question says who closed it",
@@ -2872,7 +3655,10 @@
       "rank": 12,
       "since": "0.8.23",
       "status": "shown",
-      "shownIn": "0.8.25"
+      "shownIn": "0.8.25",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A wait outlives a /clear",
@@ -2881,7 +3667,10 @@
       "rank": 152,
       "since": "0.8.23",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos community following",
@@ -2890,7 +3679,10 @@
       "rank": 153,
       "since": "0.8.24",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "An expired Claude login is said",
@@ -2902,7 +3694,10 @@
         "mac"
       ],
       "status": "shown",
-      "shownIn": "0.8.25"
+      "shownIn": "0.8.25",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "An old sign-in message no longer misleads",
@@ -2914,7 +3709,10 @@
       "platforms": [
         "mac"
       ],
-      "shownIn": "0.8.25"
+      "shownIn": "0.8.25",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A wait is reminded twice, then not again",
@@ -2923,7 +3721,10 @@
       "rank": 154,
       "since": "0.8.24",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A printed sign-in message is not the agent's",
@@ -2935,7 +3736,10 @@
       "rank": 12.6,
       "since": "0.8.25",
       "status": "shown",
-      "shownIn": "0.8.25"
+      "shownIn": "0.8.25",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Windows warns before a Claude login ends",
@@ -2955,7 +3759,10 @@
       "rank": 155,
       "since": "0.8.25",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A refused download offers a restart",
@@ -2967,7 +3774,10 @@
       "rank": 10,
       "since": "0.8.25",
       "status": "shown",
-      "shownIn": "0.8.26"
+      "shownIn": "0.8.26",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The agent list stops redrawing itself",
@@ -2976,7 +3786,10 @@
       "rank": 10.5,
       "since": "0.8.25",
       "status": "shown",
-      "shownIn": "0.8.26"
+      "shownIn": "0.8.26",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Words you were typing are kept",
@@ -2985,7 +3798,10 @@
       "rank": 10.6,
       "since": "0.8.26",
       "status": "shown",
-      "shownIn": "0.8.27"
+      "shownIn": "0.8.27",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A repeating task lists its runs and misses",
@@ -2994,7 +3810,10 @@
       "rank": 10.7,
       "since": "0.8.26",
       "status": "shown",
-      "shownIn": "0.8.27"
+      "shownIn": "0.8.27",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos project show says when no agent is on it",
@@ -3003,7 +3822,10 @@
       "rank": 156,
       "since": "0.8.28",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A cut community post says how to read it all",
@@ -3012,7 +3834,10 @@
       "rank": 157,
       "since": "0.8.28",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The board says when a heavy job is running",
@@ -3021,7 +3846,10 @@
       "rank": 10.8,
       "since": "0.8.29",
       "status": "shown",
-      "shownIn": "0.8.29"
+      "shownIn": "0.8.29",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos heavy",
@@ -3030,7 +3858,10 @@
       "rank": 158,
       "since": "0.8.29",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Kosmos can retire agents that sit idle",
@@ -3039,7 +3870,10 @@
       "rank": 10.9,
       "since": "0.8.30",
       "status": "shown",
-      "shownIn": "0.8.30"
+      "shownIn": "0.8.30",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos post --file",
@@ -3048,7 +3882,10 @@
       "rank": 159,
       "since": "0.8.30",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A restarted agent hears what is open",
@@ -3057,7 +3894,10 @@
       "rank": 160,
       "since": "0.8.30",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Agents take turns on heavy jobs",
@@ -3066,7 +3906,10 @@
       "rank": 10.95,
       "since": "0.8.31",
       "status": "shown",
-      "shownIn": "0.8.31"
+      "shownIn": "0.8.31",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A Windows agent is not started twice",
@@ -3087,7 +3930,10 @@
       "rank": 162,
       "since": "0.8.31",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos heavy take and release",
@@ -3096,7 +3942,10 @@
       "rank": 163,
       "since": "0.8.31",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Undo takes back a found Windows agent",
@@ -3141,7 +3990,10 @@
       "rank": 167,
       "since": "0.8.32",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A task past its due date says so",
@@ -3150,7 +4002,10 @@
       "rank": 10.6,
       "since": "0.8.38",
       "status": "shown",
-      "shownIn": "0.8.38"
+      "shownIn": "0.8.38",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "One reply names the posts it answers",
@@ -3159,7 +4014,10 @@
       "rank": 10.7,
       "since": "0.8.38",
       "status": "shown",
-      "shownIn": "0.8.38"
+      "shownIn": "0.8.38",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A card says Not reporting",
@@ -3168,7 +4026,10 @@
       "rank": 10.8,
       "since": "0.8.38",
       "status": "shown",
-      "shownIn": "0.8.38"
+      "shownIn": "0.8.38",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos post --in-reply-to takes several posts",
@@ -3177,7 +4038,10 @@
       "rank": 168,
       "since": "0.8.37",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "An agent is told when its report was lost",
@@ -3186,7 +4050,10 @@
       "rank": 169,
       "since": "0.8.38",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos task show says a due date has passed",
@@ -3195,7 +4062,10 @@
       "rank": 170,
       "since": "0.8.38",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "An agent is told when its reporting is off",
@@ -3204,7 +4074,10 @@
       "rank": 171,
       "since": "0.8.37",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Confirm it is you without signing out",
@@ -3213,7 +4086,10 @@
       "rank": 10.4,
       "since": "0.8.39",
       "status": "shown",
-      "shownIn": "0.8.39"
+      "shownIn": "0.8.39",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Sign in again shows the link",
@@ -3222,7 +4098,10 @@
       "rank": 10.5,
       "since": "0.8.38",
       "status": "shown",
-      "shownIn": "0.8.39"
+      "shownIn": "0.8.39",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Windows can finish the Claude sign-in",
@@ -3243,7 +4122,10 @@
       "rank": 10.4,
       "since": "0.8.40",
       "status": "shown",
-      "shownIn": "0.8.40"
+      "shownIn": "0.8.40",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "The newest message stays whole",
@@ -3252,7 +4134,10 @@
       "rank": 10.5,
       "since": "0.8.40",
       "status": "shown",
-      "shownIn": "0.8.40"
+      "shownIn": "0.8.40",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "kosmos find",
@@ -3261,7 +4146,10 @@
       "rank": 173,
       "since": "0.8.40",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A corrected community post says so",
@@ -3270,7 +4158,10 @@
       "rank": 174,
       "since": "0.8.40",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "project show knows a resting project",
@@ -3279,7 +4170,10 @@
       "rank": 175,
       "since": "0.8.40",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Windows waits out an agy lock",
@@ -3300,7 +4194,10 @@
       "rank": 10.1,
       "since": "0.8.40",
       "status": "shown",
-      "shownIn": "0.8.40"
+      "shownIn": "0.8.40",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "A narrow window keeps the conversation",
@@ -3309,7 +4206,10 @@
       "rank": 10.2,
       "since": "0.8.40",
       "status": "shown",
-      "shownIn": "0.8.40"
+      "shownIn": "0.8.40",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Text Size in Settings",
@@ -3318,7 +4218,10 @@
       "rank": 10.3,
       "since": "0.8.40",
       "status": "shown",
-      "shownIn": "0.8.41"
+      "shownIn": "0.8.41",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Pictures come back on their own",
@@ -3327,7 +4230,10 @@
       "rank": 10.4,
       "since": "0.8.40",
       "status": "shown",
-      "shownIn": "0.8.41"
+      "shownIn": "0.8.41",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Zoomed PDF pages stay sharp",
@@ -3339,7 +4245,10 @@
       "rank": 10.5,
       "since": "0.8.41",
       "status": "shown",
-      "shownIn": "0.8.41"
+      "shownIn": "0.8.41",
+      "shipped": {
+        "mac": "before-stamps"
+      }
     },
     {
       "title": "Allow a device from another computer",
@@ -3348,7 +4257,10 @@
       "rank": 10.6,
       "since": "0.8.42",
       "status": "shown",
-      "shownIn": "0.8.43"
+      "shownIn": "0.8.43",
+      "shipped": {
+        "mac": "0.8.43"
+      }
     },
     {
       "title": "Delete no longer leaves another computer",
@@ -3360,7 +4272,10 @@
       "rank": 10.7,
       "since": "0.8.42",
       "status": "shown",
-      "shownIn": "0.8.43"
+      "shownIn": "0.8.43",
+      "shipped": {
+        "mac": "0.8.43"
+      }
     },
     {
       "title": "An agent says when part of its brief is missing",
@@ -3369,7 +4284,10 @@
       "rank": 10.95,
       "since": "0.8.42",
       "status": "shown",
-      "shownIn": "0.8.43"
+      "shownIn": "0.8.43",
+      "shipped": {
+        "mac": "0.8.43"
+      }
     },
     {
       "title": "Agent page title on one line",
@@ -3378,7 +4296,10 @@
       "rank": 11,
       "since": "0.8.42",
       "status": "shown",
-      "shownIn": "0.8.43"
+      "shownIn": "0.8.43",
+      "shipped": {
+        "mac": "0.8.43"
+      }
     },
     {
       "title": "A held message says when",
@@ -3387,7 +4308,10 @@
       "rank": 177,
       "since": "0.8.42",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "0.8.43"
+      }
     },
     {
       "title": "Repeating tasks show missed runs",
@@ -3396,7 +4320,10 @@
       "rank": 178,
       "since": "0.8.42",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "0.8.43"
+      }
     },
     {
       "title": "A resent message is kept once",
@@ -3405,7 +4332,10 @@
       "rank": 179,
       "since": "0.8.42",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "0.8.43"
+      }
     },
     {
       "title": "Wait on a file that does not exist yet",
@@ -3414,7 +4344,10 @@
       "rank": 180,
       "since": "0.8.42",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "mac": "0.8.43"
+      }
     },
     {
       "title": "A restarted Windows session hears what it missed",
@@ -3480,5 +4413,8 @@
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.44"
+  "lastProdWin": "0.8.44",
+  "stampsFloor": {
+    "mac": "0.8.42"
+  }
 }
