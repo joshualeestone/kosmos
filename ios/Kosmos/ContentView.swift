@@ -287,6 +287,11 @@ struct ContentView: View {
             signedOutRestarts += 1
             NSLog("[Chat] the session could be read again after a signed-out read; the board starts again (%d)", signedOutRestarts)
             board.start()
+            // Review 4: the start can read no session again before SwiftUI has seen the phase leave "signed out", and
+            // then no phase change arrives to run this check. One more look in this episode, so that never ends with
+            // nothing pending (it stands down by itself when the board is no longer signed out).
+            let mine = signedOutEpisode
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { signedOutCheck(fresh: false, episode: mine) }
         case .readAgain(let after):
             signedOutRereads += 1
             let mine = signedOutEpisode

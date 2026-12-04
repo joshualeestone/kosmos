@@ -2203,7 +2203,10 @@ final class BoardClient: ObservableObject {
 
     private func run(_ gen: Int) async {
         if admitted == nil {
-            guard let session = sessionStore.load() else { signedOutNoSession = true; set(.signedOut, gen); return }
+            guard let session = sessionStore.load() else {
+                if gen == generation { signedOutNoSession = true }   // review 4: a stale run never rewrites what a 401 set
+                set(.signedOut, gen); return
+            }
             guard let mac = await chooseMac(session: session, gen), gen == generation else { return }
             guard let url = Board.macURL(address: mac.address, coordinator: coordinator) else { set(.noMac, gen); return }
             guard await openSession(session: session, mac: mac, url: url, gen), gen == generation else {

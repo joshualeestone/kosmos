@@ -7177,8 +7177,9 @@ do {
     check(Board.listNotFreshWords(keepsList: true) == "Checking for updates." && Board.listNotFreshWords(keepsList: false) == "Not updating.",
           "8055: a list held in a phase that needs the person does not say it is checking")
     // Review 1: signed out. The sign-in screen replaces the whole app, so it waits while "no session read" may pass.
-    check(Board.chatNotUpdatingWords(state: "Kosmos+ not answering", computerIsReason: false) == "Not updating: Kosmos+ not answering. Go back to Agents to fix it."
-          && Board.chatNotUpdatingWords(state: "live", computerIsReason: true) == nil && Board.chatNotUpdatingWords(state: "", computerIsReason: false) == nil,
+    check(Board.chatNotUpdatingWords(state: "Kosmos+ not answering", computerIsReason: false, twoPanes: false) == "Not updating: Kosmos+ not answering. Go back to fix it."
+          && Board.chatNotUpdatingWords(state: "Kosmos+ not answering", computerIsReason: false, twoPanes: true) == "Not updating: Kosmos+ not answering."
+          && Board.chatNotUpdatingWords(state: "live", computerIsReason: true, twoPanes: false) == nil && Board.chatNotUpdatingWords(state: "", computerIsReason: false, twoPanes: false) == nil,
           "8055 review 3: a held chat names the state and the way back; the computer's own line stands when it is the reason")
     func so(_ noSession: Bool, _ read: Bool, deliberate: Bool = false, front: Bool = true, rereads: Int = 0, restarts: Int = 0) -> Board.SignedOutStep {
         Board.signedOutStep(noSession: noSession, sessionRead: read, deliberate: deliberate, inFront: front, rereadsDone: rereads, restartsDone: restarts)
