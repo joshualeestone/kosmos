@@ -56,7 +56,6 @@ struct TextSizeSection: View {
                 Spacer()
                 Text(valueText)
                     .monospacedDigit()
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // as the row's own cap below (kept for the label alone)
                 Spacer()
                 Button { if let s = TextSize.largerStep(phone: phone.place, step: step) { stored = s } } label: {
                     Image(systemName: "textformat.size.larger").frame(width: 44, height: 44)
@@ -90,7 +89,7 @@ struct TextSizeSection: View {
         } header: {
             Text("Text size").id("text-size")
         } footer: {
-            Text("Changes the text in Kosmos's own screens on this phone, on top of the text size set for the phone.")
+            Text("Changes the size of most text in Kosmos on this phone, on top of the text size set for the phone.")
                 .font(.footnote).foregroundColor(Palette.secondary)
         }
     }
