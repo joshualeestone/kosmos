@@ -166,13 +166,13 @@ jobs:
                 [ "${rec%% *}" = "$key" ] || continue
                 # The record names its run. It counts only while that run is finished and green NOW: a
                 # "Re-run all jobs" still going, or one that went red and could not write its failure, makes main
-                # test. The address is taken only in this repo's own shape, so nothing else in a status is printed.
+                # test. It must be a run of THIS workflow: another workflow's green run of that head tested no iPhone code. The address is taken only in this repo's own shape, so nothing else in a status is printed.
                 case "$rec" in *" "*) url=${rec#* } ;; *) url='' ;; esac
                 id=${url##*/}
                 case "$id" in ''|*[!0-9]*) continue ;; esac
                 [ "$url" = "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id" ] || continue
-                now=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '[.status, .conclusion, .event, .head_sha] | map(. // "") | join(" ")' 2>/dev/null) || continue
-                if [ "$now" = "completed success pull_request $h" ]; then hit=$h; run=$url; break; fi
+                now=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '[.status, .conclusion, .event, .head_sha, .path] | map(. // "") | join(" ")' 2>/dev/null) || continue
+                if [ "$now" = "completed success pull_request $h .github/workflows/ios.yml" ]; then hit=$h; run=$url; break; fi
                 echo "main: the record on $h holds this key, but its run is not finished and green now ($now), so it does not count (kosmos#9889)"
               done
               if [ -n "$hit" ]; then
@@ -776,7 +776,7 @@ jobs:
             # Not all green (a failure, a cancel, a skipped job): say so over any earlier green on this head.
             gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=failure -f context=ios-tested-tree \
               -f description="not recorded as tested: not all green in this run (kosmos#9889)" -f target_url="$url" --jq .state \
-              || { echo "::warning::an earlier green record on this head could not be replaced; main asks that run itself (kosmos#9889)"; exit 0; }
+              || { echo "::warning::an earlier green record on this head could not be replaced; main asks the run that record names, which may be an earlier run than this one (kosmos#9889)"; exit 0; }
             echo "recorded: not all green ($RESULTS), so main tests this merge (kosmos#9889)"; exit 0
           fi
           if ! hex "${KEY%%.*}" || ! hex "${KEY#*.}" || [ "${#KEY}" != 81 ]; then

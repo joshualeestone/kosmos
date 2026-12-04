@@ -19,7 +19,7 @@ change merged in between, main's run repeats the pull request's run file for fil
   commit (the key), finds the merged pull requests the commit belongs to, and reads the status `ios-tested-tree` on each
   one's head. A success status whose description is exactly the key: `skip=true`, with a notice and a summary line
   naming the run in the status target. A later attempt ("Re-run all jobs") always tests. The record counts only while
-  the run it names reads finished, green, a pull_request run of that head, at the moment main asks (review 3): a
+  the run it names reads finished, green, a pull_request run of that head by this workflow, at the moment main asks (review 3): a
   re-run still going, or one that went red and could not write its failure, makes main test. The step gives up
   after two minutes and fails nothing; the run then tests.
 - `build` and `uibuild` run only when `needs.route.outputs.skip != 'true'` (and still when route failed: its outputs
@@ -45,7 +45,7 @@ change merged in between, main's run repeats the pull request's run file for fil
 ## Tests
 - `tools/test-ci-ios-treeskip-9889.sh` (in `test:shell`): the real bodies of both steps, from the parsed workflow, under
   GitHub's shell flags, against a stub gh that answers with GitHub-shaped JSON run through the step's own --jq filter.
-  71 checks: the skip case; each way to not skip (another event, another branch, a later attempt, another ios tree,
+  72 checks: the skip case; each way to not skip (another event, another branch, a later attempt, another ios tree,
   another ios.yml, a red or pending record, another context, no record, an unmerged pull request, failed lookups, ios as
   a file, an answer that is not a sha, a record one character longer); the record step for all green and for seven
   not-green results; that what one half writes the other accepts; the wiring, by class (every job on a Mac); what the record's run reads now; six controls.
@@ -61,8 +61,9 @@ change merged in between, main's run repeats the pull request's run file for fil
   matrices, and the status write with this token. This pull request's own run exercises the pull request half (route
   says "tests", the record job writes after the UI jobs). Main's run after its merge is the first real skip: it must
   show the notice and no Mac job. I read both and put the result on the card.
-- How GitHub lists the two halves of a skipped matrix job (by half, or once under its unexpanded name):
-  `ui-flaky-count.sh` words both; the first real skip shows which, and I correct the words then.
+- How GitHub lists the halves of a matrix job skipped by its condition. Cancelled runs 47329608919 and 47322324964
+  list each matrix once under its unexpanded name; I expect a skip to read the same, and `ui-flaky-count.sh` words
+  that case. The first real skip confirms it.
 - `commits/<sha>/pulls` for a rebase-merged commit: the relay relies on the same call daily; not re-measured here.
 
 ## Weakest premise

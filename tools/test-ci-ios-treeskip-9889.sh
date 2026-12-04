@@ -31,6 +31,7 @@ if ! ruby -ryaml -e '
   # the record needs every one of them and is told the result of each. A Mac job added later must join all three.
   mac = j.select { |n, x| x["runs-on"].to_s !~ /\Aubuntu/ }.keys.sort
   raise "the Mac jobs are build, ui, uibuild, uikit (a new one must be gated, needed by the record and in RESULTS; then add it here): #{mac}" unless mac == %w[build ui uibuild uikit]
+  mac.each { |n| raise "#{n} must not be continue-on-error: its failure would read as success to the record" if j[n]["continue-on-error"] }
   mac.each { |n| raise "#{n} is in the record'"'"'s needs and its RESULTS" unless Array(j["tested"]["needs"]).include?(n) && j["tested"]["steps"][0]["env"]["RESULTS"].include?("needs.#{n}.result") }
   raise "the tested step reads the default branch through env" unless t["env"]["DEFAULT_BRANCH"] == "${{ github.event.repository.default_branch }}"
   want = "${{ !cancelled() && needs.route.outputs.skip != '"'"'true'"'"' }}"
@@ -109,9 +110,9 @@ world() { # a fresh stub world where main's commit came from one merged pull req
   status "$HEAD" success "$IOS.$WFB"
   run 77 completed success pull_request "$HEAD"
 }
-run() { # <id> <status> <conclusion or null> <event> <head sha>: what GitHub says of that run now
+run() { # <id> <status> <conclusion or null> <event> <head sha> [<workflow path>]: what GitHub says of that run now
   local c="\"$3\""; [ "$3" = null ] && c=null
-  stub "repos/owner/kosmos/actions/runs/$1" "{\"id\":$1,\"status\":\"$2\",\"conclusion\":$c,\"event\":\"$4\",\"head_sha\":\"$5\",\"run_attempt\":1}"
+  stub "repos/owner/kosmos/actions/runs/$1" "{\"id\":$1,\"status\":\"$2\",\"conclusion\":$c,\"event\":\"$4\",\"head_sha\":\"$5\",\"path\":\"${6:-.github/workflows/ios.yml}\",\"run_attempt\":1}"
 }
 ATTEMPT=1
 decide() { # <event> <ref name> -> "skip=<x>" as the REAL body wrote it (its key line goes to $T/key), its log in $T/log
@@ -196,6 +197,8 @@ world; run 77 completed success push "$HEAD"
 expect "the record names a green run that was not a pull_request run: tests" "skip=false" push main
 world; run 77 completed success pull_request "$HEAD2"
 expect "the record names a green run of another head: tests" "skip=false" push main
+world; run 77 completed success pull_request "$HEAD" .github/workflows/test.yml
+expect "the record names a green pull_request run of that head by ANOTHER workflow: tests" "skip=false" push main
 world; rm -f "$S/repos_owner_kosmos_actions_runs_77"
 expect "the record's run cannot be read: tests" "skip=false" push main
 world; status "$HEAD" success "$IOS.$WFB" ios-tested-tree "https://github.com/other/repo/actions/runs/77"
@@ -277,7 +280,7 @@ else world; pulls "$HEAD" null
     || fail "CONTROL: a filter with no merged test still refused the unmerged pull request"
 fi
 # CONTROL: the real body no longer asking the run itself accepts a record whose run is going again.
-sed 's/if \[ "\$now" = "completed success pull_request \$h" \]; then hit/if true; then hit/' "$T/tested.real" > "$T/tested.sh"
+sed 's/if \[ "\$now" = "completed success pull_request \$h \.github\/workflows\/ios\.yml" \]; then hit/if true; then hit/' "$T/tested.real" > "$T/tested.sh"
 if cmp -s "$T/tested.real" "$T/tested.sh"; then fail "CONTROL: the body without its run check is the real one; this control proves nothing"
 else world; run 77 in_progress null pull_request "$HEAD"
   [ "$(decide push main)" = "skip=true" ] && pass "CONTROL: with the run check taken out, a record whose run is going again is accepted, so that case can fail" \
