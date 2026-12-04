@@ -39,9 +39,13 @@ struct AppTextSize: ViewModifier {
 /// drawn by the chat's own bubble; then "Reset to default" only when not 100%.
 struct TextSizeSection: View {
     static let rowId = "text-size-row"
-    /// Called after the size changed (a tap, the stepper, or Reset), so the list holding the row can keep it in view.
-    var stepped: () -> Void = {}
+    static let listSpace = "settings-list"
+    /// Called when the size changes (a tap, the stepper, or Reset) with where the row was just before, in the list's own
+    /// space (.null when unknown), so the list can put it back at the same height.
+    var stepped: (CGRect) -> Void = { _ in }
     @AppStorage(TextSize.storeKey) private var stored = TextSize.defaultStep
+    @State private var place = RowPlace()   // a reference: reading the row's place never redraws the section
+    final class RowPlace { var frame: CGRect = .null }
     @Environment(\.phoneTypeSize) private var phone
     private var step: Int { TextSize.step(stored: stored) }
     private var smaller: Bool { TextSize.canGoSmaller(phone: phone.place, step: step) }
@@ -84,7 +88,12 @@ struct TextSizeSection: View {
                 .accessibilityIdentifier("settings-text-size-row")
             }
             .id(Self.rowId)
-            .onChange(of: stored) { _ in stepped() }
+            .background(GeometryReader { g in
+                Color.clear.preference(key: TextSizeRowFrameKey.self, value: g.frame(in: .named(Self.listSpace)))
+            })
+            .onPreferenceChange(TextSizeRowFrameKey.self) { place.frame = $0 }
+            // Read before the new size is laid out: the frame still says where the finger is.
+            .onChange(of: stored) { _ in stepped(place.frame) }
             TextSizePreview()
                 .accessibilityIdentifier("settings-text-size-preview")
             if TextSize.showsReset(step) {
@@ -98,6 +107,11 @@ struct TextSizeSection: View {
                 .font(.footnote).foregroundColor(Palette.secondary)
         }
     }
+}
+
+struct TextSizeRowFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .null
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { let n = nextValue(); if !n.isNull { value = n } }
 }
 
 /// Two message bubbles drawn by ChatBubble, the chat's own view, so the preview and a real message share one rule.

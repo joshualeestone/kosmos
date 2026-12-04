@@ -51,4 +51,15 @@ enum TextSize {
     static func canGoSmaller(phone: Int, step: Int) -> Bool { smallerStep(phone: phone, step: step) != nil }
     static func canGoLarger(phone: Int, step: Int) -> Bool { largerStep(phone: phone, step: step) != nil }
     static func showsReset(_ step: Int) -> Bool { step != defaultStep }
+
+    /// Where the Settings list puts the size row back after a step (Mona Lisa, 12-03): at the height it had before the
+    /// step, so nothing moves under the finger. A scroll anchor y of `a` lines the row's point at a of its height up with
+    /// the list's point at a of its height, so a row whose top was `top` points down a list `viewport` high, `height`
+    /// tall, holds its place at a = top / (viewport - height). nil when the row's place is unknown or not on screen, and
+    /// the caller then uses the middle (Mona's fallback).
+    static func holdAnchorY(rowTop top: Double, rowHeight height: Double, viewport: Double) -> Double? {
+        guard top.isFinite, height.isFinite, viewport.isFinite, height > 0, viewport > height else { return nil }
+        guard top >= 0, top + height <= viewport else { return nil }
+        return top / (viewport - height)
+    }
 }
