@@ -83,7 +83,7 @@ struct SettingsView: View {
                         guard !was.isNull else { return }   // not a tap on this row: nothing to hold
                         // kosmos#9873: hold it exactly where it was, frame by frame; the nearest place below only when the
                         // row's list cannot be found.
-                        if TextSizeRowHold.start(top: was.minY) { return }
+                        if TextSizeRowHold.start() { return }
                         let to = TextSize.holdPlace(rowTop: Double(was.minY), rowHeight: Double(was.height), viewport: Double(listHeight.value))
                         let anchor: UnitPoint = to == .top ? .top : (to == .bottom ? .bottom : .center)
                         DispatchQueue.main.async {

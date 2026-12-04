@@ -69,7 +69,7 @@ struct TextSizeSection: View {
     final class RowPlace { var frame: CGRect = .null; var before: CGRect = .null }
     /// Every change of size goes through here, so the row's place is taken in the action itself, before the new size is
     /// laid out (SwiftUI does not promise onChange runs before a fresh frame arrives).
-    private func set(_ s: Int) { place.before = place.frame; stored = s }
+    private func set(_ s: Int) { place.before = place.frame; TextSizeRowHold.mark(); stored = s }
     @Environment(\.phoneTypeSize) private var phone
     private var step: Int { TextSize.step(stored: stored) }
     private var smaller: Bool { TextSize.canGoSmaller(phone: phone.place, step: step) }

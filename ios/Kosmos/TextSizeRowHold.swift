@@ -14,17 +14,34 @@ enum TextSizeRowHold {
     private static var target: CGFloat = 0
     private static var frames = 0
     private static var stillFor = 0
+    /// Where the row was at the tap, read from the probe itself, so the target and every later reading are in one space.
+    private static var marked: CGFloat?
+    /// The last correction and where the row was before it, to see that a correction moves the row at all.
+    private static var lastShift: CGFloat = 0
+    private static var lastTop: CGFloat?
+
+    /// Called in the tap's own action, before the new size is laid out: remembers where the row is on screen.
+    static func mark() {
+        marked = probe.flatMap { p in scrollView(of: p).map { visibleTop(p, in: $0) } }
+    }
+
+    static func visibleTop(_ p: UIView, in sv: UIScrollView) -> CGFloat {
+        p.convert(p.bounds.origin, to: sv).y - sv.bounds.origin.y
+    }
 
     /// Frames with the row within half a point of its place before the hold ends, and the most frames it may run.
     static let stillFrames = 8
     static let maxFrames = 75
 
-    /// Starts holding the row at `top` (its top in the list's visible space, as it was before the step). Returns false
+    /// Starts holding the row where mark() found it at the tap. Returns false
     /// when there is nothing to hold with (no probe, or it is not in a scroll view), so the caller can fall back.
     @discardableResult
-    static func start(top: CGFloat) -> Bool {
-        guard top.isFinite, let p = probe, scrollView(of: p) != nil else { return false }
+    static func start() -> Bool {
+        guard let top = marked, top.isFinite, let p = probe, scrollView(of: p) != nil else { marked = nil; return false }
+        marked = nil
         target = top
+        lastShift = 0
+        lastTop = nil
         frames = 0
         stillFor = 0
         link?.invalidate()
@@ -42,9 +59,13 @@ enum TextSizeRowHold {
         // The person took the list: their scroll wins.
         if sv.isTracking || sv.isDragging || sv.isDecelerating { stop(); return }
         sv.layoutIfNeeded()
-        let now = p.convert(p.bounds.origin, to: sv).y - sv.bounds.origin.y
+        let now = visibleTop(p, in: sv)
+        // A correction that did not move the row by at least half of itself is moving something else (a probe left in an
+        // old cell): stop rather than keep scrolling the list away.
+        if let was = lastTop, abs(lastShift) >= 1, abs((was - now) - lastShift) > abs(lastShift) / 2 { stop(); return }
         let off = now - target
         if abs(off) < 0.5 {
+            lastShift = 0; lastTop = nil
             stillFor += 1
             if stillFor >= stillFrames { stop() }
             return
@@ -54,6 +75,8 @@ enum TextSizeRowHold {
         let hi = max(lo, sv.contentSize.height + sv.adjustedContentInset.bottom - sv.bounds.height)
         let y = min(max(sv.contentOffset.y + off, lo), hi)
         if y == sv.contentOffset.y { stillFor += 1; if stillFor >= stillFrames { stop() }; return }   // at an end: as close as it goes
+        lastShift = y - sv.contentOffset.y
+        lastTop = now
         sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: y), animated: false)
     }
 
