@@ -10971,17 +10971,21 @@ html:not([data-fed-ui="show"]) #pj-fed-outside,html:not([data-fed-ui="show"]) #a
 .fedout:empty { display: none; }
 /* kosmos#9837: what this room's members reach. A closed line under the members; its words wrap, never clip. */
 .pjreach:empty { display: none; }
+/* Design review (Mona Lisa): the closed line is the app's own chevron (as the Settings connection folds), at the
+   text's size, and the whole line is the press target (44px). Findings stand above; the two notes under them are
+   small and muted. */
 .pjreach > details > summary { cursor: pointer; color: var(--label-2); font-size: .8125rem; padding: 10px 0; min-height: 44px; box-sizing: border-box;
-  display: flex; align-items: center; width: fit-content; max-width: 100%; }
-.pjreach > details > summary { list-style: none; }
+  display: flex; align-items: center; gap: 6px; list-style: none; }
 .pjreach > details > summary::-webkit-details-marker { display: none; }
-/* The plain line first: a browser without the alt-text form keeps the mark (as .tkact-roll). */
-.pjreach > details > summary::before { content: '\25B8\00A0'; content: '\25B8\00A0' / ''; }
-.pjreach > details[open] > summary::before { content: '\25BE\00A0'; content: '\25BE\00A0' / ''; }
+.pjreach .pjreach-chev { flex: none; width: 1em; height: 1em; color: var(--label-2); transition: transform .12s ease; }
+.pjreach > details[open] .pjreach-chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .pjreach .pjreach-chev { transition: none; } }
 .pjreach > details > summary:hover { color: var(--label); }
 .pjreach > details > summary:focus-visible { outline: 2px solid #7ea0f0; outline-offset: 2px; border-radius: 4px; }
-.pjreach .fhint { margin: 0 0 8px; overflow-wrap: anywhere; }
-.pjreach-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.pjreach-line { margin: 0 0 4px; font-size: .8125rem; line-height: 1.4; color: var(--label); overflow-wrap: anywhere; }
+.pjreach-line b { font-weight: 600; }
+.pjreach-note { margin: 6px 0 8px; font-size: .75rem; line-height: 1.4; color: var(--label-2); overflow-wrap: anywhere; }
+.pjreach-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .pjreach-list li { font-size: .8125rem; line-height: 1.4; padding: 4px 0; overflow-wrap: anywhere; }
 .pjreach-list b { font-weight: 600; }
 .pjreach-list span { color: var(--label-2); }
@@ -92291,39 +92295,52 @@ const PJ_REACH_WAIT_MS = 15000;       // an answer that never comes must not sto
 let PJ_REACH = null;        // { project, computer: [names] | null, unsure: [names], members: [{ name, plugins, why, loads, loadsMore, found }], at } | null
 let PJ_REACH_ASKING = null; // the project id being asked about now
 const PJ_REACH_WORDS = {
-  yes: () => 'the plugins and connectors in your own Claude or Codex app reach it',
-  no: (m) => 'the plugins and connectors in your own Claude or Codex app do not reach it'
-    + (m.why === 'codex' ? ' (Codex keeps them out)' : m.why === 'account' ? ' (it runs on a separate account)' : ''),
-  same: () => 'nothing your own Claude or Codex app has is missing for it',
-  na: () => 'it runs on another AI, which does not load your Claude or Codex plugins',
-  unknown: () => 'Kosmos could not tell whether your own app plugins reach it',
+  yes: (m, it) => 'your Claude and Codex plugins reach ' + it,
+  no: (m, it) => 'your Claude and Codex plugins do not reach ' + it
+    + (m.why === 'codex' ? ' (Codex keeps them out)' : m.why === 'account' ? ' (separate account)' : ''),
+  same: (m, it) => 'nothing in your Claude or Codex app is missing for ' + it,
+  na: () => 'another AI, which does not load your Claude or Codex plugins',
+  unknown: (m, it) => 'Kosmos could not tell whether the plugins and connectors in your own Claude or Codex app reach ' + it,
 };
+const PJ_REACH_CHEV = '<svg class="pjreach-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// One member's sentence, answer first: the reach, then what it loads, then what it found working. Pure.
+function pjReachSentence(m, it) {
+  const names = (list) => (Array.isArray(list) ? list.filter((n) => typeof n === 'string' && n) : []);
+  const word = Object.prototype.hasOwnProperty.call(PJ_REACH_WORDS, m.plugins) ? PJ_REACH_WORDS[m.plugins] : PJ_REACH_WORDS.unknown;
+  const loads = Array.isArray(m.loads) ? names(m.loads) : null;
+  const more = loads !== null && Number.isSafeInteger(m.loadsMore) && m.loadsMore > 0 ? m.loadsMore : 0;
+  const found = names(m.found);
+  return word(m, it) + '.'
+    + (loads === null ? '' : loads.length ? ' Loads ' + loads.join(', ') + (more ? ', and ' + more + ' more that Kosmos does not name' : '') + '.'
+      : more ? ' Loads ' + more + ' that Kosmos does not name.' : ' Loads no plugin or connector.')
+    + (found.length ? ' Found working: ' + found.join(', ') + '.' : '');
+}
 // Pure over its input: the markup for one answer. '' when there is none for this project.
 function pjReachHtml(r, current, open) {
   if (!r || !current || r.project !== current) return '';
   const names = (list) => (Array.isArray(list) ? list.filter((n) => typeof n === 'string' && n) : []);
   const computer = r.computer === null ? null : names(r.computer);
   const unsure = computer === null ? [] : names(r.unsure);
-  let h = '<details' + (open ? ' open' : '') + '><summary>What this room can reach</summary>'
-    + '<p class="fhint">' + (computer === null ? 'Kosmos could not read the connections on this computer just now.'
-      : computer.length ? 'Connected on this computer, for every member: <b>' + esc(computer.join(', ')) + '</b>.'
-        : unsure.length ? 'Kosmos knows of no stored connection on this computer.' : 'Nothing is connected on this computer yet.')
-    + (unsure.length ? ' Kosmos cannot tell without asking the service: <b>' + esc(unsure.join(', ')) + '</b>.' : '')
-    + ' Connected means a sign-in or key is stored. Kosmos has not checked that it still works.</p>';
-  const members = Array.isArray(r.members) ? r.members : [];
+  let h = '<details' + (open ? ' open' : '') + '><summary>' + PJ_REACH_CHEV + '<span>What this room can reach</span></summary>';
+  // Each finding on its own line; the caveat once, under them, and only when something is connected.
+  if (computer === null) h += '<p class="pjreach-line">Kosmos could not read the connections on this computer just now.</p>';
+  else if (computer.length) h += '<p class="pjreach-line">Connected for every member: <b>' + esc(computer.join(', ')) + '</b></p>';
+  else if (!unsure.length) h += '<p class="pjreach-line">Nothing is connected on this computer yet.</p>';
+  if (unsure.length) h += '<p class="pjreach-line">Kosmos could not tell: <b>' + esc(unsure.join(', ')) + '</b></p>';
+  if (computer && computer.length) h += '<p class="pjreach-note">Connected means a sign-in or key is stored. Kosmos has not checked that it still works.</p>';
+  const members = (Array.isArray(r.members) ? r.members : []).filter((m) => m && typeof m === 'object');
   if (members.length) {
-    h += '<ul class="pjreach-list">' + members.map((m) => {
-      const found = names(m.found);
-      const loads = Array.isArray(m.loads) ? names(m.loads) : null;
-      const more = loads !== null && Number.isSafeInteger(m.loadsMore) && m.loadsMore > 0 ? m.loadsMore : 0;
-      const word = Object.prototype.hasOwnProperty.call(PJ_REACH_WORDS, m.plugins) ? PJ_REACH_WORDS[m.plugins] : PJ_REACH_WORDS.unknown;
-      return '<li><b>' + esc(String(m.name || '')) + ':</b> <span>' + esc(word(m)
-        + (loads === null ? '' : loads.length ? '. Its Claude folder loads: ' + loads.join(', ') + (more ? ', and ' + more + ' more that Kosmos does not name here' : '')
-          : more ? '. Its Claude folder loads ' + more + ' that Kosmos does not name here' : '. Its Claude folder loads no plugin or MCP server')
-        + (found.length ? '. It has found working: ' + found.join(', ') : '') + '.') + '</span></li>';
-    }).join('') + '</ul>';
+    const said = members.map((m) => pjReachSentence(m, 'it'));
+    // Every member with the same answer: said once, for all of them.
+    if (members.length > 1 && said.every((x) => x === said[0])) {
+      const who = members.map((m) => String(m.name || ''));
+      const all = who.length === 2 ? who.join(' and ') : who.slice(0, -1).join(', ') + ' and ' + who[who.length - 1];
+      h += '<ul class="pjreach-list"><li><b>' + esc(all) + ':</b> <span>' + esc(pjReachSentence(members[0], 'them')) + '</span></li></ul>';
+    } else {
+      h += '<ul class="pjreach-list">' + members.map((m, i) => '<li><b>' + esc(String(m.name || '')) + ':</b> <span>' + esc(said[i]) + '</span></li>').join('') + '</ul>';
+    }
   }
-  return h + '<p class="fhint">Not listed: a connector you added only in your claude.ai account, which Kosmos cannot read. Kosmos connections are added under Settings, Connections; a plugin or connector, in your own Claude or Codex app.</p></details>';
+  return h + '<p class="pjreach-note">Not listed: a connector you added only in your claude.ai account, which Kosmos cannot read. Kosmos connections are added under Settings, Connections; a plugin or connector, in your own Claude or Codex app.</p></details>';
 }
 function pjReachPaint() {
   const el = document.getElementById('pj-reach');
