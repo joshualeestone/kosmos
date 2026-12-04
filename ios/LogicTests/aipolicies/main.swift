@@ -141,7 +141,7 @@ let stepUp = server.range(of: "const REMOTE_STEP_UP_EXACT = new Set([").flatMap 
     server.range(of: "]);", range: s.upperBound..<server.endIndex).map { String(server[s.upperBound..<$0.lowerBound]) } } ?? ""
 let patterns = server.range(of: "const REMOTE_STEP_UP_PATTERNS = [").flatMap { s in
     server.range(of: "];", range: s.upperBound..<server.endIndex).map { String(server[s.upperBound..<$0.lowerBound]) } } ?? ""
-check(stepUp.contains("'POST /api/update'") && !stepUp.contains("/api/policy"), "not on the exact step-up list (control: it holds POST /api/update)")
+check(stepUp.contains("'POST /api/update/rollback'") && !stepUp.contains("/api/policy"), "not on the exact step-up list (control: it holds POST /api/update/rollback)")
 check(patterns.contains("svc") && !patterns.contains("policy"), "nor matched by a step-up pattern")
 check(repoText("engine/projects.js").contains("TOLD: 'told',"), "the engine's told state is \"told\"")
 

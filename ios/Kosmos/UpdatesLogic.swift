@@ -8,8 +8,9 @@ import Foundation
 // version, the offer, the last look, the manual offer, the channel, the last attempt, the boot, and since this slice
 // the platform and whether it is a cloud computer, which the page reads from its own <meta> tags), POST
 // /api/update/check, POST /api/update, GET and PUT /api/autoupdate.
-// Measured on the card: every write here is in server.js's REMOTE_STEP_UP_EXACT, so from a phone the computer may refuse
-// it with 403 remote_step_up and its own sentence, which is shown as it is.
+// PUT /api/autoupdate is in server.js's REMOTE_STEP_UP_EXACT, so from a phone the computer may refuse it with 403
+// remote_step_up and its own sentence, which is shown as it is. Updating and checking are not (kosmos#9852, Josh
+// 2026-12-03: no risk in updating remotely); a refusal of those is still shown as it comes.
 // Not here, on purpose: Roll back (Windows only, its own confirm; noted for D2), the "this page is older" arm (the
 // phone is not a page the board serves), and the Linux command and Windows download, which are done at the computer.
 enum Updates {

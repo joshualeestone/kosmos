@@ -222,7 +222,7 @@ test('kosmos#8785: the identity-change routes still need a RECENT full sign-in; 
   }
 });
 
-test('R01: the gate passes update and agent creation for a fresh remote session and for a local one (function only)', () => {
+test('R01: the gate passes going back a version and agent creation for a fresh remote session and for a local one (function only)', () => {
   const t = now();
   const req = (headers) => ({ method: 'POST', headers });
   for (const route of ['/api/update/rollback', '/api/agents', '/api/team', '/api/connect-agent', '/api/connect/start']) {

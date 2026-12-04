@@ -8821,7 +8821,8 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 403, { error: remoteRefusal });
     return;
   }
-  // kosmos#6595 (R01): a key, an update or a new agent from a remote session needs a fresh second-factor sign-in.
+  // kosmos#6595 (R01): a key, an install or a new agent from a remote session needs a fresh second-factor sign-in
+  // (updating itself does not, kosmos#9852).
   // Before board auth on purpose: a forwarded request to a gated route is refused the same way signed in or not, and
   // reveals only which routes are gated, which the docs already say.
   const stepUp = remoteStepUpRefusal(req, pathname, Math.floor(Date.now() / 1000));

@@ -127,7 +127,7 @@ let stepUp = server.range(of: "const REMOTE_STEP_UP_EXACT = new Set([").flatMap 
     server.range(of: "]);", range: s.upperBound..<server.endIndex).map { String(server[s.upperBound..<$0.lowerBound]) } } ?? ""
 let patterns = server.range(of: "const REMOTE_STEP_UP_PATTERNS = [").flatMap { s in
     server.range(of: "];", range: s.upperBound..<server.endIndex).map { String(server[s.upperBound..<$0.lowerBound]) } } ?? ""
-check(stepUp.contains("'POST /api/update'") && !stepUp.contains("/api/skills"), "not on the exact step-up list (control: the list holds POST /api/update)")
+check(stepUp.contains("'POST /api/update/rollback'") && !stepUp.contains("/api/skills"), "not on the exact step-up list (control: the list holds POST /api/update/rollback)")
 check(patterns.contains("svc") && !patterns.contains("skills"), "nor matched by a step-up pattern (control: the patterns hold the svc token route)")
 
 print("")

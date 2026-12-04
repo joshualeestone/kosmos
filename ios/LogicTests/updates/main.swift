@@ -182,8 +182,13 @@ let server = repoText("server.js")
 check(server.contains("platform: process.platform, cloudMachine: cloudMachine.isCloudMachine(),"), "/api/status says the platform and whether it is a cloud computer")
 let stepUp = server.range(of: "const REMOTE_STEP_UP_EXACT = new Set([").flatMap { s in
     server.range(of: "]);", range: s.upperBound..<server.endIndex).map { String(server[s.upperBound..<$0.lowerBound]) } } ?? ""
-for w in ["'POST /api/update'", "'POST /api/update/check'", "'PUT /api/autoupdate'"] {
+// kosmos#9852 (Josh 2026-12-03): updating and checking are never asked again from a remote session; switching
+// automatic updates still is (control: the list was found and still holds it and going back a version).
+for w in ["'PUT /api/autoupdate'", "'POST /api/update/rollback'"] {
     check(stepUp.contains(w), "\(w) needs the remote step-up, so a refusal is expected and shown as is")
+}
+for w in ["'POST /api/update'", "'POST /api/update/check'"] {
+    check(!stepUp.contains(w), "\(w) does not need the remote step-up (kosmos#9852)")
 }
 check(!stepUp.contains("/api/status") && !stepUp.contains("'GET /api/autoupdate'"), "the reads do not (control: the list was found)")
 
