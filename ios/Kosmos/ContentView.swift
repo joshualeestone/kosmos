@@ -292,7 +292,7 @@ struct ContentView: View {
             signIn.restart(); nativeSignIn = true
         case .startAgain:
             signedOutRestarts += 1
-            NSLog("[Chat] the session could be read again after a signed-out read; the board starts again (%d)", signedOutRestarts)
+            NSLog("[Chat] the session could be read again after a signed-out read; the board starts again (%ld)", signedOutRestarts)
             board.start()
             // Review 4: the start can read no session again before SwiftUI has seen the phase leave "signed out", and
             // then no phase change arrives to run this check. One more look in this episode, so that never ends with

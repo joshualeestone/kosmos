@@ -36,6 +36,10 @@ enum Board {
     /// no computer found, the computer not taking sign-ins, a refusal that can pass) starts the board again by itself, since Try again is on the
     /// screen the chat covers: after 15 s, then 30, 60, and every 120 s.
     static func heldRetryWait(done: Int) -> Double { min(120, 15 * pow(2, Double(max(0, min(done, 10))))) }
+    /// Review 7: the tries stop. 20 (about 37 minutes) where the cause is plainly outside this phone, so a phone left on a
+    /// dead chat is not asking all night; 5 (about 6 minutes) for a refusal, which may be a computer that no longer
+    /// wants this phone, and each ask knocks on it.
+    static func heldRetryLimit(refusal: Bool) -> Int { refusal ? 5 : 20 }
 
     /// kosmos#8055 review 1: what to do when the board says signed out. The sign-in screen replaces the whole app (tabs
     /// and any open chat), so it comes up at once only when that is certain: Kosmos+ refused the session, or the person

@@ -7136,7 +7136,8 @@ do {
           "CONTROL: live or on its first connect, the tab's own list or wait")
 }
 
-// kosmos#8055 review 5: the brief states an open chat stays open through (AgentsView, Today and Tasks keep their page).
+// kosmos#8055: the brief states (in two panes, the only ones an open chat's page is kept through), then the page kept in
+// every state but a Deny in one column, the sign-in re-read, and the tries under a held chat.
 do {
     let mac = Board.Mac(name: "Studio", address: "studio.kosmosplus.com", usable: true)
     let all: [BoardClient.Phase] = [.starting, .live(mac: mac), .signedOut, .noMac, .waitingForAllow(mac: "Studio", code: "7K3Q"),
@@ -7165,14 +7166,24 @@ do {
           "8055 review 5 CONTROL: the computer or Kosmos+ turning this phone away still closes an open chat, as before")
     check(closing.filter { !$0.revoked }.allSatisfy { page($0, open: true, hasAgents: true) == true },
           "8055: under an open chat, a phase that needs the person draws the list marked not updating")
-    check(all.filter { $0.retriesUnderChat }.count == 5 && !BoardClient.Phase.unreachable(mac: "Studio").retriesUnderChat && !BoardClient.Phase.signedOut.retriesUnderChat,
-          "8055 review 5: an open chat starts the board again in the five states waiting can cure, not where the run retries itself or the person must act")
+    let heldWhy = BoardClient.Phase.macHeld(mac: "Studio", because: "this computer cannot check sign-ins right now")
+    check(all.filter { $0.retriesUnderChat }.count == 5 && !BoardClient.Phase.unreachable(mac: "Studio").retriesUnderChat && !BoardClient.Phase.signedOut.retriesUnderChat
+          && !heldWhy.retriesUnderChat,
+          "8055 review 5: an open chat tries again in the five states waiting can cure, not where the run retries itself, the person must act, or the computer said why")
+    check(all.filter { $0.refusal }.count == 2 && all.filter { $0.refusal }.allSatisfy { $0.retriesUnderChat && !$0.revoked },
+          "8055 review 7: the two refusals are held and tried again, with their own shorter limit")
     check([0, 1, 2, 3, 4, 50].map { Board.heldRetryWait(done: $0) } == [15, 30, 60, 120, 120, 120], "8055 review 5: the retry under a chat waits 15, 30, 60 then 120 s")
+    check(Board.heldRetryLimit(refusal: true) == 5 && Board.heldRetryLimit(refusal: false) == 20, "8055 review 7: the tries stop, sooner for a refusal")
     check(all.allSatisfy { ($0.heldChatLine(twoPanes: false) == nil) == $0.passing } && all.allSatisfy { !($0.heldChatLine(twoPanes: true) ?? "").contains("Go back") }
+          && all.allSatisfy { !($0.heldChatLine(twoPanes: true, trying: false) ?? "").contains("Go back") }
           && all.allSatisfy { ($0.heldChatLine(twoPanes: false) ?? "Not updating.").hasPrefix("Not updating.") }
           && all.filter { $0.retriesUnderChat }.allSatisfy { $0.heldChatLine(twoPanes: false)!.hasSuffix("Kosmos keeps trying.") }
-          && all.filter { !$0.retriesUnderChat }.allSatisfy { !($0.heldChatLine(twoPanes: false) ?? "").contains("keeps trying") },
-          "8055 review 5: a held chat's line: none in the brief states, never Go back in two panes, keeps trying only where it does")
+          && all.filter { !$0.retriesUnderChat }.allSatisfy { !($0.heldChatLine(twoPanes: false) ?? "").contains("keeps trying") }
+          && all.allSatisfy { !($0.heldChatLine(twoPanes: false, trying: false) ?? "").contains("keeps trying") }
+          && all.filter { $0.retriesUnderChat }.allSatisfy { $0.heldChatLine(twoPanes: false, trying: false)!.hasSuffix("Go back to try again.") },
+          "8055 review 5: a held chat's line: none in the brief states, never Go back in two panes, keeps trying only while it does")
+    check(heldWhy.heldChatLine(twoPanes: false) == "Not updating. This computer cannot check sign-ins right now. Go back to try again.",
+          "8055 review 7: a computer that said why it is not taking sign-ins has its reason shown, and no promise to keep trying")
     check(closing.allSatisfy { page($0, open: false, hasAgents: true) == nil && page($0, open: false, hasAgents: false) == nil },
           "8055 CONTROL: with no chat open, the same phases still show the connection screen")
     check(page(.live(mac: mac), open: false, hasAgents: true) == false && page(.starting, open: false, hasAgents: false) == nil,

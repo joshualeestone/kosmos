@@ -29,7 +29,7 @@ struct TasksTab: View {
                 // kosmos#8055: not while a chat or a task is open on top (swapping the page closes what is open), in every
                 // state in one column (Board.keepsPageUnderOpen).
                 if !Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil, passing: client.phase.passing, twoPanes: twoPanes,
-                                             revoked: client.phase.revoked),
+                                             revoked: client.phase.revoked || client.heldGaveUp),
                    Board.showsConnectionScreen(liveOrStarting: client.phase.liveOrStarting, keepsList: client.phase.keepsList,
                                                hasList: client.tasksList != nil) {
                     BoardStates(client: client, openBoard: openBoard,
