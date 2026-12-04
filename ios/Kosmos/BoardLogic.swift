@@ -1939,10 +1939,19 @@ enum Board {
     static let tooLongLine = "This message is too long to send. Shorten it or send it in two."
     static let sendWaitWords = "Waiting for the last words."
     static let sendStopDictating = "Stop dictating first."
+    // kosmos#9923: a file's address on this phone, pasted as words. Paste puts the address in the box whenever the
+    // clipboard holds it (measured on iOS 27: a PDF with its file URL pastes as file:///var/mobile/...), and the file
+    // itself is dropped. The agent's Mac cannot open that address, so it never goes as if it were the file. Only phone
+    // folders: a file:///Users/... path names a file on a Mac, which the agent can open.
+    static let phoneFileLine = "This is where a file sits on your phone, not the file, so your agent cannot open it. Take it out, and send the file from a computer for now."
+    static func holdsPhoneFileAddress(_ s: String) -> Bool {
+        s.range(of: #"file://(/private)?/var/(mobile|containers)/"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
     static func dmSendBlocked(said: String, files: Int, uploading: Int, dictating: Bool, finishing: Bool) -> String? {
         guard !sameWords(said).isEmpty else { return nil }
         if finishing { return sendWaitWords }
         if dictating { return sendStopDictating }
+        if holdsPhoneFileAddress(said) { return phoneFileLine }
         if files > 0 && uploading > 0 { return stillAddingLine }
         if !fitsBoard(said) { return tooLongLine }
         return nil
@@ -1954,6 +1963,7 @@ enum Board {
         guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         if finishing { return sendWaitWords }
         if dictating { return sendStopDictating }
+        if holdsPhoneFileAddress(words) { return phoneFileLine }
         if files > 0 && uploading > 0 { return stillAddingLine }
         if !read { return roomNotReadLine }
         if mentionOnly { return roomOnlyMentionLine }

@@ -1431,6 +1431,16 @@ do {
         check(Board.roomPostBlocked(words: "@ann ", mentionOnly: true, read: true, files: 0, uploading: 0, dictating: false, finishing: false) == Board.roomOnlyMentionLine, "a room post of only the @name asks for words")
         check(Board.roomPostBlocked(words: "hello", mentionOnly: false, read: false, files: 0, uploading: 0, dictating: false, finishing: false) == Board.roomNotReadLine, "a room not read yet says it is loading")
         check(Board.roomPostBlocked(words: "hello", mentionOnly: false, read: true, files: Board.maxFiles + 1, uploading: 0, dictating: false, finishing: false) != nil, "too many files says so")
+        // kosmos#9923: a file's address on the phone, pasted as words, is held with a reason (both composers).
+        let sms = "file:///var/mobile/Library/SMS/Attachments/ab/11/ABC/report.pdf"
+        check(Board.dmSendBlocked(said: sms, files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: a pasted SMS attachment address is held")
+        check(Board.dmSendBlocked(said: "here it is " + sms + " thanks", files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: held among other words too")
+        check(Board.dmSendBlocked(said: "FILE:///private/var/mobile/Library/Mobile%20Documents/x.pdf", files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: the /private form and any case are held")
+        check(Board.dmSendBlocked(said: "file:///private/var/containers/Shared/AppGroup/X/File%20Provider%20Storage/a.pdf", files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: an app container's file is held")
+        check(Board.roomPostBlocked(words: sms, mentionOnly: false, read: true, files: 0, uploading: 0, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: a room post is held the same way")
+        check(Board.dmSendBlocked(said: "open file:///Users/me/notes.md please", files: 0, uploading: 0, dictating: false, finishing: false) == nil, "CONTROL kosmos#9923: a Mac path goes; the agent can open it")
+        check(Board.dmSendBlocked(said: "the folder /var/mobile/ on a phone", files: 0, uploading: 0, dictating: false, finishing: false) == nil, "CONTROL kosmos#9923: words about the folder, with no address, go")
+        check(Board.roomPostBlocked(words: "file:///private/var/folders/x/T/a.txt", mentionOnly: false, read: true, files: 0, uploading: 0, dictating: false, finishing: false) == nil, "CONTROL kosmos#9923: a Mac temp folder is not a phone folder")
         check(Board.roomPostBlocked(words: "hello", mentionOnly: false, read: true, files: 1, uploading: 0, dictating: false, finishing: false) == nil, "CONTROL: a room post that can go has no reason")
         check(Board.roomPostBlocked(words: "", mentionOnly: false, read: false, files: 0, uploading: 0, dictating: false, finishing: false) == nil, "an empty room box says nothing")
         check(Board.dmSendBlocked(said: long, files: 1, uploading: 1, dictating: true, finishing: true) == Board.sendWaitWords, "the last words landing comes first, before every other reason")
