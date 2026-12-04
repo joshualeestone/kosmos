@@ -148,10 +148,33 @@ test('a stopped agent Kosmos still knows (a profile, no pane) is not called no a
   try {
     const r = await post('/tasks', { sentence: 'x', who: 'homer' });
     assert.equal(r.code, 400, r.text);
-    assert.doesNotMatch(r.json.error, /is not an agent on this computer/, r.json.error);
+    assert.match(r.json.error, /^that agent is not on this project/, 'the old line, not some earlier refusal: ' + r.json.error);
     const c = await post('/tasks', { sentence: 'x', who: 'Marla' });
     assert.equal(c.json.error, PERSON(projectId, null, 'Marla'), 'CONTROL: with a profile on disk, a name nobody has still is');
   } finally { fs.rmSync(file, { force: true }); }
+});
+
+test('kosmos#9874: the lookup does not read every agent\'s startup job (register.survey), so a made-up name is cheap', async () => {
+  zedOff();
+  const register = require('./engine/register');
+  const real = register.survey;
+  let calls = 0;
+  register.survey = (...a) => { calls += 1; return real(...a); };
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'Marla' });
+    assert.equal(r.json.error, PERSON(projectId, null, 'Marla'));
+    assert.equal(calls, 0, 'register.survey was called ' + calls + ' times');
+  } finally { register.survey = real; }
+});
+
+test('kosmos#9874: a long name is cut before it is made well formed, so no half of a surrogate pair is left', async () => {
+  zedOff();
+  const who = 'M' + 'a'.repeat(38) + '\u{1F600}tail';   // the emoji straddles the 40-character cut
+  const r = await post('/tasks', { sentence: 'x', who });
+  assert.equal(r.code, 400, r.text);
+  assert.match(r.json.error, /is not an agent on this computer/, r.json.error);
+  assert.equal(r.json.error.isWellFormed(), true, 'no lone surrogate in: ' + r.json.error);
+  assert.doesNotMatch(r.json.error, /\uFFFD/u, 'no replacement character either: ' + r.json.error);
 });
 
 // Last: it installs a fleet of its own, and the token test above failed (no agent matched its token) when it ran before it.
