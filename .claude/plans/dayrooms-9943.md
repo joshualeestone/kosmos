@@ -5,7 +5,7 @@
 **Measured before:** `engine/feedbackday.js digest` lists the direct conversation with the person, tasks changed, and day notes. `hadDay` (#9033) already reads the message log for room posts and agent messages, to decide whether to ask for a report at all, but `digest` never showed them.
 
 ## Change
-- `roomActivity(log, names, date, dateKey)`: from `messages.record()`, this agent's `post` rows by project, and its `message` rows sent and received, on that day. Counts only. A row is counted once by kind and id (a held message is logged again under its id when it goes). Received means another agent wrote it to this agent; a message between two other agents is not counted.
+- `roomActivity(log, names, date, dateKey)`: from `messages.record()`, this agent's `post` rows by project, and its `message` rows sent and received, on that day. Counts only, one per kind and id. Received means another agent wrote it to this agent; a message between two other agents is not counted. A message kept on a usage limit is one `message` row (state held) followed later by a separate `held-delivered` or `held-dropped` row (engine/messages.js); it counts as sent on the day it was written, unless a `held-dropped` row says it never arrived. A post the person deleted later (`post-deleted`) still counts: the agent wrote it.
 - `digest` gains a section after the tasks: `Rooms and other agents today (counts only; read a room with kosmos room <project>):`, then `Room posts: N (project n, ...)` and `Messages with other agents: S sent, R received`. Empty: one line saying none. Unreadable: says Kosmos could not read them, never "none".
 - The "Nothing here today, read the day before" pointer now also needs no room or message activity (a room-only day is a day), and an unreadable log suppresses it, as the other readers do.
 - `readLog` is injectable, like the other readers; the three existing digest test files inject an empty log so none reads a live store.
@@ -19,7 +19,10 @@
 That project ids in the digest are acceptable, since the report must not contain project names. The digest already prints project ids for tasks, with the same warning line at its top; this follows it.
 
 ## Tests
-`engine/feedbackday-rooms-9943.test.js` (8 tests): counts by room, today only, this agent only; no text or other agent's name in the output (with a control that the rows were read); a held-then-sent message counts once (control: two ids count twice); other spellings of the agent count; messages-only day; unreadable log three ways, never an empty day; a room-only day is not empty (control: an empty day still points back); an asked-for earlier day. One mutant (counting other agents' posts) fails 3 of them.
+`engine/feedbackday-rooms-9943.test.js` (9 tests): counts by room, today only, this agent only; no text or other agent's name in the output (with a control that the rows were read); a kept message counts as sent unless dropped (controls: another message's drop does not hide it; two ids count twice); a deleted post still counts; other spellings of the agent count; messages-only day; unreadable log three ways, never an empty day; a room-only day is not empty (control: an empty day still points back); an asked-for earlier day. One mutant (counting other agents' posts) fails 3 of them.
+
+## Cost
+`kosmos feedback day` now reads the message log in its own short-lived process, with no warm cache. Measured on this Mac's real log (8 MB, 9,956 rows after filtering): 53 ms for `messages.record()`.
 
 ## Validation
 Focused (Splinter 11-30): the four feedbackday and feedbacknudge test files (48 tests), and the repo-wide meta tests (288 files that list and read files, plus audits and guards): 0 failures. CI runs the suite.
