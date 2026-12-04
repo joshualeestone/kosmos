@@ -6,6 +6,9 @@ kosmos#9863 item 2 (the client's own retry counters had no test). Sits on top of
 ## What finished looks like
 - Each of the three fix tests in `WarmReturnChatUITests` (the returns through Kosmos+ not answering and the brief wait,
   and the chat opened during the first connect) fails when the page-keeping rule is switched off, and passes with it on.
+  "Switched off" differs by test: for Kosmos+ not answering it is the rule from before kosmos#8055 (page kept only in
+  the brief phases); for the brief wait and the first connect it is no page kept at all. So the brief-wait test guards
+  the older behaviour and is not proof of the kosmos#8055 fix.
 - The client's retry counters under a held chat are driven through the client itself in the logic suite: counted,
   reset by Try again, reset by the board answering, and the give-up; each check fails on a client broken on purpose.
 
