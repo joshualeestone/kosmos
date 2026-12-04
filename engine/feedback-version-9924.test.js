@@ -111,7 +111,7 @@ test('triage shows the version each item was reported on, and "version not recor
   assert.equal(all.length, 1, 'the same item from two reports is one cluster: ' + JSON.stringify(result));
   assert.deepEqual(all[0].versions, ['0.8.45 mac', 'version not recorded']);
   const digest = triage.renderDigest(result, {});
-  assert.match(digest, /- reported on: 0\.8\.45 mac, version not recorded/);
+  assert.match(digest, /- last written on: 0\.8\.45 mac, version not recorded/);
 });
 
 test('versionLabel never guesses', () => {

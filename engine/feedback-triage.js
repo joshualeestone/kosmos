@@ -489,7 +489,7 @@ function renderDigest(result, meta) {
     const seen = c.count > 1 ? ' (raised ' + c.count + ' times: ' + c.dates.join(', ') + ')' : (c.dates[0] ? ' (' + c.dates[0] + ')' : '');
     out.push((i + 1) + '. ' + c.text + seen);
     out.push('   - why: ' + c.reasons.join('; '));
-    out.push('   - reported on: ' + ((c.versions && c.versions.length) ? c.versions.join(', ') : 'version not recorded'));
+    out.push('   - last written on: ' + ((c.versions && c.versions.length) ? c.versions.join(', ') : 'version not recorded'));
   });
   out.push('');
 
@@ -498,7 +498,7 @@ function renderDigest(result, meta) {
   result.duplicatesOfOpenCards.forEach((c) => {
     out.push('- ' + c.text);
     out.push('   - resembles open card: "' + c.matchesCard.title + '" (overlap ' + c.matchesCard.score + ')');
-    out.push('   - reported on: ' + ((c.versions && c.versions.length) ? c.versions.join(', ') : 'version not recorded'));
+    out.push('   - last written on: ' + ((c.versions && c.versions.length) ? c.versions.join(', ') : 'version not recorded'));
   });
   out.push('');
 
