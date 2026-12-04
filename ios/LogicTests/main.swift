@@ -2357,6 +2357,12 @@ final class FakeBoardWorld {
     // Each status read waits the first count's yields before it is sent; statusStarted counts the status reads begun.
     var statusYields: [Int] = []
     var statusStarted = 0
+    // kosmos#9869: an order a test needs is held by what has happened, not by yield counts alone (how many turns one
+    // task gets before another is not fixed on a busy runner). After its yields, the next stars read also waits until
+    // starsUntil is true, and the status read begun as number N waits until statusUntil[N] is; each at most HOLD_TURNS.
+    var starsUntil: (() -> Bool)? = nil
+    var statusUntil: [Int: () -> Bool] = [:]
+    static let HOLD_TURNS = 200_000
     var admitted = 0
     // The Mac cookie each status request carried, as the real session would send it from the jar.
     var presented: [String] = []
@@ -2579,7 +2585,7 @@ func boardLoopTests() async {
                                                 if r.httpMethod == "POST" { for _ in 0..<world.postYields { await Task.yield() } }
                                                 else if r.url?.path.hasSuffix("/thread") == true { for _ in 0..<world.threadYields { await Task.yield() } }
                                                 if r.url?.path == "/api/agent-stars", r.httpMethod == "PUT" { for _ in 0..<world.starWriteYields { await Task.yield() } }
-                                                else if r.url?.path == "/api/agent-stars", r.httpMethod != "PUT", !world.starsYields.isEmpty { for _ in 0..<world.starsYields.removeFirst() { await Task.yield() } }
+                                                else if r.url?.path == "/api/agent-stars", r.httpMethod != "PUT", (!world.starsYields.isEmpty || world.starsUntil != nil) { if !world.starsYields.isEmpty { for _ in 0..<world.starsYields.removeFirst() { await Task.yield() } }; if let until = world.starsUntil { world.starsUntil = nil; for _ in 0..<FakeBoardWorld.HOLD_TURNS { if until() { break }; await Task.yield() } } }
                                                 else if r.url?.path == "/v1/account/macs", !world.macsQueue.isEmpty {
                                                     let (n, body) = world.macsQueue.removeFirst()
                                                     _ = world.send(r)   // recorded as asked
@@ -2587,7 +2593,7 @@ func boardLoopTests() async {
                                                     world.macsAnswered += 1
                                                     return body.map { (Data($0.utf8), HTTPURLResponse(url: r.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!) }
                                                 }
-                                                else if r.url?.path == "/api/status" { world.statusStarted += 1; if !world.statusYields.isEmpty { for _ in 0..<world.statusYields.removeFirst() { await Task.yield() } } }
+                                                else if r.url?.path == "/api/status" { world.statusStarted += 1; let nth = world.statusStarted; if !world.statusYields.isEmpty { for _ in 0..<world.statusYields.removeFirst() { await Task.yield() } }; if let until = world.statusUntil.removeValue(forKey: nth) { for _ in 0..<FakeBoardWorld.HOLD_TURNS { if until() { break }; await Task.yield() } } }
                                                 else if r.url?.path.hasPrefix("/api/attachment/") == true || r.url?.path == "/api/unfurl/image" { world.attachmentStarted.append(r.url!.path); for _ in 0..<world.attachmentYields { await Task.yield() } }
                                                 return world.send(r)
                                             },
@@ -2905,9 +2911,16 @@ section("native board loop: connecting")
         let inAir = await settle { w.statusStarted > started }
         w.statusQueue = [(500, "{}")]
         w.starsYields = [1100]
+        // kosmos#9869: the yield counts above are only the usual pace. The order itself is held: the pull's stars answer
+        // only once the read in the air has landed and the loop's next read (the third begun from here) has begun, and
+        // that third read answers only once the pull has ended.
+        var pullEnded = false
+        w.starsUntil = { c.agents.first(where: { $0.session == "wes" })?.state == "needs_you" && w.statusStarted >= started + 3 }
+        w.statusUntil[started + 3] = { pullEnded }
         // Dana is starred meanwhile: the loop read begun during the pull reads that, but its re-sort is withdrawn.
         w.starsAnswer = (200, #"{"names":["dana"],"ok":true}"#)
         await c.refreshNow()
+        pullEnded = true
         check(inAir && c.agents.first(where: { $0.session == "wes" })?.state == "needs_you", "CONTROL: the read in the air landed while the pull waited")
         let reads = w.statusStarted
         _ = await settle { w.statusStarted > reads + 2 }
