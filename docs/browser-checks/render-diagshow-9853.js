@@ -31,6 +31,7 @@ async function openPage(browser, readOk) {
   page.on('pageerror', (e) => errs.push('pageerror ' + e.message));
   await page.addInitScript((ok) => {
     window.__posts = [];
+    window.__readOk = ok;
     window.__stored = false;
     const enc = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } });
     window.setInterval = () => 0;
@@ -43,7 +44,7 @@ async function openPage(browser, readOk) {
           if ('showDiagnostics' in body) window.__stored = body.showDiagnostics;
           return enc({ ok: true, showDiagnostics: window.__stored });
         }
-        return ok ? enc({ timezone: null, showDiagnostics: window.__stored }) : enc({ error: 'no' }, 500);
+        return window.__readOk ? enc({ timezone: null, showDiagnostics: window.__stored }) : enc({ error: 'no' }, 500);
       }
       return enc({});
     };
@@ -100,6 +101,10 @@ const reveal = () => {
   await n.q(reveal); await n.q(settle);
   const d = await n.q(L);
   chk(d.hidden && d.aria === null && /could not read/.test(d.msg) && !/did not arrive/.test(d.line), 'control: a failed read leaves no switch, says so, and shows no line', JSON.stringify(d));
+  // Settings opened again once the board answers: the switch comes back with what the board holds (review round 1).
+  await n.q(() => { window.__stored = true; window.__readOk = true; return paintDiagShow(); }); await n.q(settle);
+  const e = await n.q(L);
+  chk(!e.hidden && e.aria === 'true' && e.on && e.msg === '' && /did not arrive/.test(e.line), 'opening Settings again re-reads: the switch returns On and the line shows', JSON.stringify(e));
   chk(n.errs.length === 0, 'no page errors (failed read)', n.errs.join(' | '));
   await browser.close();
   if (fail.length) { for (const x of fail) console.error('  FAIL  ' + x); process.exit(1); }

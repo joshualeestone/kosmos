@@ -31175,6 +31175,7 @@ async function paintSettings() {
   paintSwitch('snd-toggle', soundMasterOn());
   paintWaitingBadge();   // #4025
   macNoticePaint();   // kosmos#9827
+  paintDiagShow();   // kosmos#9853
   const loc = document.getElementById('set-applocation');
   const mach = document.getElementById('set-machine');
   try {
@@ -51336,33 +51337,65 @@ document.getElementById('tsz-save').addEventListener('click', saveTextSize);
 const bootTextSize = TSZ_EPOCH;   // the section opened or saved meanwhile: its answer is the newer one
 readTextSize().then((size) => { if (bootTextSize === TSZ_EPOCH) applyTextSize(size === null ? 100 : size); }).catch(() => { /* this browser's copy stays */ });
 
-/* kosmos#9853: Show diagnostic messages. Read once at load and painted into Settings; the cards read DIAG_SHOW on their
-   next paint (the poll repaints every few seconds). A failed read leaves it off. */
-function paintDiagShow() { paintSwitch('diagshow-toggle', DIAG_SHOW === true); }
-/* The switch stays hidden until the board's answer is read (#4025's rule: an unread setting is never drawn as a confident
-   Off); the cards stay off either way. */
-fetch('/api/settings', { cache: 'no-store' })
-  .then((r) => { if (!r.ok) throw new Error('unread'); return r.json(); })
-  .then((s) => { if (!s || typeof s.showDiagnostics !== 'boolean') throw new Error('unread'); DIAG_SHOW = s.showDiagnostics; paintDiagShow(); })
-  .catch(() => { const n = document.getElementById('diagshow-note'); if (n) n.textContent = 'We could not read this setting just now. Open Settings again to retry.'; });
-(function () {
-  const b = document.getElementById('diagshow-toggle');
-  if (!b) return;
-  b.addEventListener('click', async () => {
-    const want = !DIAG_SHOW;
-    const note = document.getElementById('diagshow-note');
+/* kosmos#9853: Show diagnostic messages, #4025's App icon switch's shape (review round 1): painted only from what the
+   board holds (a failed read hides it with a sentence, never a guessed Off), read at load for the cards and again each
+   time Settings opens, and a click saves and draws the board's answer. One epoch for reads and saves, so an older answer
+   never paints over a newer one; DIAG_SHOW only ever takes a value the board said. The cards read DIAG_SHOW on their
+   next paint (the poll repaints every few seconds). */
+let DS_EPOCH = 0;
+let DS_SAVING = false;
+async function paintDiagShow() {
+  if (DS_SAVING) return;   // a save in flight paints the board's answer itself
+  await readDiagShow();
+}
+async function readDiagShow() {
+  const mine = ++DS_EPOCH;
+  const note = document.getElementById('diagshow-note');
+  try {
+    const res = await fetch('/api/settings', { cache: 'no-store' });
+    if (mine !== DS_EPOCH) return;
+    if (!res.ok) throw new Error('not ok');
+    const r = await res.json();
+    if (mine !== DS_EPOCH) return;
+    if (!r || typeof r.showDiagnostics !== 'boolean') throw new Error('no setting');   // an older board
+    DIAG_SHOW = r.showDiagnostics;
+    paintSwitch('diagshow-toggle', DIAG_SHOW);
     if (note) note.textContent = '';
-    try {
-      const r = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ showDiagnostics: want }) });
-      const out = await r.json().catch(() => null);
-      if (!r.ok || !out || typeof out.showDiagnostics !== 'boolean') throw new Error('not saved');
-      DIAG_SHOW = out.showDiagnostics;   // what the board stored, not what was pressed
-    } catch {
-      if (note) note.textContent = 'Kosmos could not save that just now. Try again in a moment.';
+  } catch {
+    if (mine !== DS_EPOCH) return;
+    const tog = document.getElementById('diagshow-toggle');
+    const hadFocus = !!tog && document.activeElement === tog;
+    paintSwitch('diagshow-toggle', null);   // DIAG_SHOW keeps the last value the board said (off until it says one)
+    if (note) note.textContent = 'We could not read this setting just now. Open Settings again to retry.';
+    if (hadFocus && note && typeof note.focus === 'function') note.focus();
+  }
+}
+async function saveDiagShow() {
+  const tog = document.getElementById('diagshow-toggle');
+  if (!tog || DS_SAVING || !tog.hasAttribute('aria-checked')) return;   // not loaded: never write over a stored value
+  DS_SAVING = true;
+  const mine = ++DS_EPOCH;
+  const note = document.getElementById('diagshow-note');
+  try {
+    const res = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ showDiagnostics: tog.getAttribute('aria-checked') !== 'true' }) });
+    const out = await res.json().catch(() => null);
+    if (mine !== DS_EPOCH) return;
+    if (!res.ok || !out || typeof out.showDiagnostics !== 'boolean') throw new Error('not saved');
+    DIAG_SHOW = out.showDiagnostics;   // what the board stored, not the click
+    paintSwitch('diagshow-toggle', DIAG_SHOW);
+    if (note) note.textContent = '';
+  } catch {
+    if (mine === DS_EPOCH) {
+      /* The board may have stored it and only the answer was lost: draw what it holds, then say the save did not come back. */
+      await readDiagShow();
+      const t = document.getElementById('diagshow-toggle');
+      if (note && t && !t.hidden) note.textContent = 'We could not save that just now. Try again in a moment.';
     }
-    paintDiagShow();
-  });
-})();
+  } finally { DS_SAVING = false; }
+}
+document.getElementById('diagshow-toggle') && document.getElementById('diagshow-toggle').addEventListener('click', saveDiagShow);
+paintDiagShow();
 /* One door for opening a Settings section by name: the nav click and the
    boot-time address (#725) both come through here, so a section's painter
    runs the same way whichever way it was reached. */
