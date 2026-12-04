@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: projcreate-9761
-diff_hash: f3c24d770121095f7d05fb3ea6ba9197b6670a4a266c0bebae2d72e99fde514c
+diff_hash: fea169b4675d3d08ad00603bd8f2f852cb5d096360c385ec518cc16191408897
 validation: passed (Mortals, dae46f106, hash b274d4f2c969, base f519cbde6a, 2026-12-03T06:33Z)
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
 timestamp: 2026-12-03T14:21:31Z
@@ -74,3 +74,6 @@ One blind review (Sonnet) of the fixes: 0 BLOCKER, 1 WARNING, 0 CONVENTION, 3 NI
 at its first line on Windows, so its later assertions have never run there; the Windows job on this push is the proof.
 Two NITs fixed (the backslash pin, the recorder's control and host name); one kept (a second lstat walk on create).
 The test file passes on the Mac (projfind 32, projcreate 40, findleft 55). diff_hash recomputed.
+
+### Rebase onto main 35d0550406 after #9774 merged (2026-12-03 21:30 CST)
+#9774 went in as a rebase merge, so this branch was moved with `git rebase --onto origin/main 8aa2fa7d49` (the old #9774 tip): its own 17 commits, no conflicts. Its added and removed lines are byte-for-byte the same as before (compared with the old base's diff). Only index lines and the base changed, so diff_hash was recomputed. The reviewed content is unchanged; no new review round.
