@@ -57,8 +57,6 @@ const note = (text, agents, members) => send({ text }, agents, members).ambiguou
 test.beforeEach(() => { chat.resetForTests(); messages.resetForTests(); roomloop.resetForTests(); try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ } });
 test.after(() => { chat.setRunner(null); chat.setDryRun(true); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
-
-
 const OUTSIDE = " If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'.";
 
 test('an @-name no member has is told, as a header name is, alone or inside a sentence', () => {
@@ -71,6 +69,8 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
   assert.match(send({ text: '@Marla, @Quist: please' }).ambiguousNote, /^@Marla and @Quist are not names of any member/, 'two are said together');
   assert.match(send({ text: "@O'Brien, can you sign it" }).ambiguousNote, /^@O'Brien is not the name/, 'an apostrophe is part of a name');
   assert.match(send({ text: '@José, can you sign it' }).ambiguousNote, /^@José is not the name/, 'a letter outside ASCII is part of a name');
+  assert.match(send({ text: '@Иван, @Пётр: sign it' }).ambiguousNote, /^@Иван and @Пётр are not names/, 'two names in another script stay two');
+  assert.match(send({ text: 'the lease is ready\n@Marla, can you sign it' }).ambiguousNote, /^@Marla is not the name/, 'a post of lines still speaks before a comma');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
 });
@@ -84,7 +84,9 @@ test('CONTROL: an @-name that is not a name, or may mean a member, or woke someo
     'fixed the @Transactional handler', 'it runs on @MainActor now', 'I asked @Marla about it yesterday',
     // Round 4: an annotation inside a post, or before a bracket or a capitalised word, is code. (One that OPENS the post
     // before a lower-case word reads as '@Marla can you' does and is told: a known residual, written in the plan.)
-    'the fix:\n@Transactional\npublic void x() {}', '@GetMapping("/x")\nhandler', '@RestController Foo', 'fixed it\n@State private var x']) {
+    'the fix:\n@Transactional\npublic void x() {}', '@GetMapping("/x")\nhandler', '@RestController Foo', 'fixed it\n@State private var x',
+    // Round 6: either end of a pasted block of lines.
+    '@Published var x\nvar y = 1', 'add this:\n@Transactional', '@MainActor func f()\n{}']) {
     assert.equal(send({ text }).ambiguousNote, undefined, text);
   }
   assert.ok(send({ text: '@Marla x' }).ambiguousNote, 'CONTROL: the same room speaks of @Marla');

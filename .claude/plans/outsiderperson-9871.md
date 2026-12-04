@@ -42,3 +42,9 @@ updated expectations in messages.unmatched-8566 (the new sentence) and messages.
 - Round 5 (fixed): the line needs a roster that says it is complete (=== true); both callers pass safeRoster's, which
   always carries the flag. Deferred: prose like "ping @Foo!" before punctuation is told it named no member; the
   sentence is conditional and the plan already accepts the noisy side there, since placement is the only signal.
+- Round 6 (fixed): in a post of more than one line (read from the raw text, since the cleaned text loses its line
+  breaks) an @-word counts only before , : ? or !, so a pasted block that opens or ends on an annotation stays silent.
+  Names in another script get their own dedup key. The refusal's first step reads for a caller with no card too
+  ("add it for an agent on the project (--who me, when you are one)"). Comments now say what the loop reads.
+  Not taken: dropping the apostrophe from O'Brien in the refusal is kept, since the name sits inside a single-quoted
+  --because; the test-order note in server.task-person-9871 stays, as a comment beside the test it governs.
