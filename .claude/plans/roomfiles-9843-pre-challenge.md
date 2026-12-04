@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomfiles-9843
-diff_hash: b4ebb275c600bd9ecd15b2932166d4f6ce28e423d964b9f3712c1ef0c010307a
+diff_hash: 9f4293bb8c0cd258f7cfe951be1fb374e64316816ad1c68d8334e80c2b501687
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T03:30:57Z
+timestamp: 2026-12-04T03:37:13Z
 iterations: 8
 converged: true
 ---
@@ -17,14 +17,15 @@ converged: true
 **Fixed:** the BLOCKER and four MAJOR findings of round 1, the three MAJOR of round 2, the one MAJOR of round 3, and
 the minors listed as fixed below.
 
-Final validation, through queued-heavy, on 48fb98fb03 (the head adds only this proof): the page check
+Final validation, through queued-heavy, on 6d1d23fade (this proof restamped on top), after a rebase onto main: the page check
 `render-room-files-9843.js` (68 assertions) and five others that read these rows (the phone tap sizes among them);
 the validation helper, 573 test files, 4,869 passed, 0 failed; the shots, nothing flagged.
 
 After the loop: the second design pass (Mona Lisa) came after round 8 and is page only: a quieter ink for the small
 line, the icon level with the name on a phone, and the wording "changed by" for a file not seen being made. No
 review round read those two commits; the page check measures all three, and caught the icon the first time (it was
-not level; fixed).
+not level; fixed). The rebase joined one pinned count with kosmos#9761, which
+raised the same one: eight call sites of the token-only narrowing, not seven.
 
 Rounds 1 to 4 ran before the pull request was opened. Rounds 5 to 8 ran after it, on the commits that hold the PM's
 ruling (a file's line must not show a secret) and the design review's changes. Round 8 was the cap and found
