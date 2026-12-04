@@ -35,3 +35,13 @@ No BLOCKER or WARNING.
 - NIT: the comment read as if safeKey set the 128 limit. FIXED: holdStepId's comment says PROJECT_ID sets the limit and safeKey makes the character set.
 - CONVENTION (outside the diff): server.js's not-an-agent refusal (#9871) built the same hold step with a check that allowed a leading -. FIXED: both sites now call one exported `messages.holdStepId`, so they cannot drift. Server test: a project named `-draft` gets the placeholder, with a control on a plain id from the same roster. A mutant putting back the old server check fails the test.
 - NIT: the two CLI fixtures are stubs, so they cannot catch an engine change. Accepted: the engine tests carry that.
+
+### Round 5 (sonnet, whole branch, no plan file): CONVERGED
+No BLOCKER, WARNING or new actionable finding. NITs, each deferred as deliberate:
+- The server refusal now prints the placeholder for an id with `.` or upper case. No real id has them (safeKey, idFor, PROJECT_ID), and the placeholder is the safe direction.
+- holdStepId refuses a leading `-` that PROJECT_ID accepts. Deliberate and pinned by the server test.
+- sendPost's own check is looser than holdStepId. Anything outside the stricter set prints the placeholder.
+Every test file naming `kosmos task hold` (10 files, 247 tests) passes.
+
+## Next
+Pre-pr validation and the proof file come after #9877, #9872 and #9874 merge and this branch is rebased onto main; the PR opens then.
