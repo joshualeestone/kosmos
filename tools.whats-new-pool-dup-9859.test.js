@@ -36,7 +36,7 @@ test('kosmos#9859: a same-titled note merged after the cut, its since equal to t
       assert.deepEqual(pool.items[1].shipped, { [platform]: '0.8.42' }, platform + ': CONTROL: a title one note has is stamped');
       assert.equal(st.stamped, 1);
       assert.deepEqual(st.ambiguous, ['X']);
-      assert.match(tool.stampWords(st, '0.8.42'), /which note shipped cannot be told and the ones with no stamp were left: set "shipped" on the right one in release\/whats-new-pool\.json by hand: "X"$/);
+      assert.match(tool.stampWords(st, '0.8.42'), /which note shipped cannot be told and the ones with no stamp were left; until "shipped" is set on the right one in release\/whats-new-pool\.json by hand, they file under a later release: "X"$/);
     }
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
@@ -55,17 +55,18 @@ test('kosmos#9859: a held note is never stamped, and a held twin does not hand i
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
 
-test('kosmos#9859: a note written after the release is never stamped with it, even under a carried title alone in the pool', () => {
+test('kosmos#9859: a note written after the release under a carried title, alone in the pool, is not the carried note: never stamped', () => {
   const r = buildRepo([item('X', 1, 'pending', { since: '0.8.40' })]);
   try {
     // The carried X was renamed away since; a new X written in 0.8.44 is the only X now.
     const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [item('X', 5, 'pending', { since: '0.8.44' })] };
-    tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
     assert.equal(pool.items[0].shipped, undefined, 'a note written in 0.8.44 was stamped as shipped in 0.8.42');
+    assert.deepEqual(st.ambiguous, ['X']);
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
 
-test('kosmos#9859: a Mac-only and a Windows-only note may share a title; each platform stamps its own', () => {
+test('kosmos#9859: a Mac-only and a Windows-only note sharing a title (a pool built in memory; readPool refuses it) stamp per platform', () => {
   const r = buildRepo([item('X', 1, 'pending', { since: '0.8.40', platforms: ['mac'] }), item('X', 2, 'pending', { since: '0.8.40', platforms: ['windows'] })]);
   try {
     for (const platform of ['mac', 'windows']) {
@@ -113,4 +114,27 @@ test('kosmos#9859: CONTROL: readPool already refuses a title twice, so markShown
     fs.writeFileSync(f, JSON.stringify({ items: [item('X', 1, 'pending', { platforms: ['mac'] }), item('X', 2, 'pending', { platforms: ['windows'] })] }));
     assert.throws(() => tool.readPool(f), /the title "X" appears twice/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859 review 2: a carried note with its since copied but its line changed (a split) is not the carried note', () => {
+  const r = buildRepo([item('X', 1, 'pending', { since: '0.8.40' })]);
+  try {
+    // After the cut X was split: the old one renamed X2, and a new X written with the same since and a new line.
+    const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [
+      item('X2', 1, 'pending', { since: '0.8.40' }), item('X', 5, 'pending', { since: '0.8.40', line: 'A different note, in one sentence.' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
+    assert.equal(pool.items[1].shipped, undefined, 'the new X was stamped as shipped in the release that carried the old one');
+    assert.deepEqual(st.ambiguous, ['X']);
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859 review 2: a note carried then and held now is not stamped, and is named', () => {
+  const r = buildRepo([item('H', 1, 'pending', { since: '0.8.40' })]);
+  try {
+    const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [item('H', 1, 'held', { since: '0.8.40' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
+    assert.equal(pool.items[0].shipped, undefined);
+    assert.deepEqual(st.held, ['H']);
+    assert.match(tool.stampWords(st, '0.8.42'), /; carried by 0\.8\.42 but held now, so not stamped .*: "H"$/);
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
