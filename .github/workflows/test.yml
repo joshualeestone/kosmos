@@ -287,12 +287,12 @@ jobs:
       # default; #1025's "a range is reduced to its base" resolves a git range,
       # which needs the history a depth-1 clone truncates. The other #1025 arms
       # (plain ref, cutoff filtering) pass shallow; only the range-base one needs it.
-      # #9889 lever 5: blob:none, as the scope job does: full history, but past file contents download only when a
-      # test reads one (on demand, with the credentials checkout leaves).
+      # #9889 lever 5: the shell macOS job only checks out as a partial clone (blob:none, as the scope job does):
+      # full history, past file contents fetched when read. The node and Linux shell jobs keep every blob.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          filter: blob:none
+          filter: ${{ matrix.platform == 'mac' && 'blob:none' || '' }}
       # #1794: install tmux. run-tests.sh boots boards, and last-look's healthy test
       # starts its own tmux server (#5073) and reads it through status.snapshot();
       # macos-latest ships no tmux, so without this that test cannot start a server.
