@@ -101,6 +101,7 @@ final class TextSizeUITests: XCTestCase {
         resetIfNeeded(app)
         XCTAssertTrue(waitValue(row, "100% (default)"), "the row's value at the default")
         let win = app.windows.firstMatch.frame
+        var settledAt: [String: CGFloat] = [:]
         for (name, f) in [("top", CGFloat(0.2)), ("middle", CGFloat(0.5)), ("bottom", CGFloat(0.78))] {
             for _ in 0..<5 {
                 let dy = win.minY + win.height * f - row.frame.midY
@@ -108,15 +109,30 @@ final class TextSizeUITests: XCTestCase {
                 let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.4)
             }
+            // Review 14: the case runs from the place it names, or it fails (never "bottom" quietly testing the middle).
+            XCTAssertLessThan(abs(win.minY + win.height * f - row.frame.midY), 20, "\(name): the row could not be dragged to its start place (it is at \(row.frame.midY))")
             let from = row.frame.minY
             press(row, up: true, in: app)
             XCTAssertTrue(waitValue(row, "112.5%"), "\(name): a tap on plus did not read 112.5%")
             Thread.sleep(forTimeInterval: 0.6)
             let settled = row.frame.minY
             print("TEXTSIZE settle \(name) start=\(from) first-step=\(settled)")
-            if name == "top", app.navigationBars.firstMatch.exists {
-                let bar = app.navigationBars.firstMatch.frame.maxY
-                XCTAssertGreaterThanOrEqual(row.frame.minY, bar - 1, "top: the row is under the top bar (row top \(row.frame.minY), bar bottom \(bar))")
+            settledAt[name] = settled
+            // Review 14: the first step lands at the place it names (an always-centre scroll fails here): the top and
+            // bottom quarters of the screen for the ends, and within a tenth of the screen of the middle for the middle.
+            let mid = settled + row.frame.height / 2
+            switch name {
+            case "top": XCTAssertLessThan(mid, win.minY + win.height * 0.25, "top: the first step did not put the row near the top (\(settled))")
+            case "bottom": XCTAssertGreaterThan(mid, win.minY + win.height * 0.75, "bottom: the first step did not put the row near the bottom (\(settled))")
+            default: XCTAssertLessThan(abs(mid - (win.minY + win.height / 2)), win.height * 0.1, "middle: the first step did not put the row in the middle (\(settled))")
+            }
+            // Settings hides its navigation bar (review 14), so "below the top bar" is: clear of the status bar and
+            // the Dynamic Island, which end 54 points down on the iPhone 17 Pro these runs use. The screenshots let a
+            // person check the top fade and the tab bar too.
+            if name == "top" { XCTAssertGreaterThanOrEqual(row.frame.minY, win.minY + 54, "top: the row is under the status bar (\(row.frame.minY))") }
+            if name != "middle" {
+                let shot = XCTAttachment(screenshot: app.screenshot())
+                shot.name = "textsize-row-\(name)"; shot.lifetime = .keepAlways; add(shot)
             }
             if name == "bottom" {
                 let tabs = app.tabBars.firstMatch
@@ -130,6 +146,9 @@ final class TextSizeUITests: XCTestCase {
             XCTAssertTrue(waitValue(row, "112.5%"), "\(name): a third tap did not read 112.5%")
             XCTAssertTrue(heldAt(row, settled), "\(name): the third step moved the row \(row.exists ? "\(row.frame.minY - settled)" : "off screen") points")
             print("TEXTSIZE hold \(name) settled=\(settled) after-three=\(row.frame.minY)")
+            if let t = settledAt["top"], let b = settledAt["bottom"], let m = settledAt["middle"] {
+                XCTAssertTrue(t < m && m < b, "the three places are not in order: top \(t), middle \(m), bottom \(b)")
+            }
             press(row, up: false, in: app)
             XCTAssertTrue(waitValue(row, "100% (default)"), "\(name): back to the default")
         }
