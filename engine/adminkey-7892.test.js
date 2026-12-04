@@ -295,3 +295,31 @@ test('#7892 slice 2: a key whose record could not be saved is set aside at once,
   // And the next attempt is not blocked.
   assert.equal((await ak.make({ org: ORG, email: EMAIL, appDir: app, dataRoot })).org, ORG);
 });
+
+test('#7892 slice 2 review 2: a set-aside that fails part way puts back what it moved, so the next try can work', (t) => {
+  const dataRoot = fresh();
+  fs.writeFileSync(path.join(dataRoot, 'admin-key.json'), 'not json');
+  fs.mkdirSync(path.join(dataRoot, 'admin-key'));
+  fs.writeFileSync(path.join(dataRoot, 'admin-key', 'admin-00000000000000aa.key'), 'k');
+  const real = fs.renameSync;
+  fs.renameSync = (from, to) => { if (path.basename(from) === 'admin-key') { const e = new Error('busy'); e.code = 'EBUSY'; throw e; } return real(from, to); };
+  t.after(() => { fs.renameSync = real; });
+  assert.throws(() => ak.setAside({ dataRoot }), { message: ak.SAY.asideFailed });
+  fs.renameSync = real;
+  assert.equal(fs.readFileSync(path.join(dataRoot, 'admin-key.json'), 'utf8'), 'not json', 'the record was not put back');
+  assert.equal(fs.existsSync(path.join(dataRoot, 'admin-key', 'admin-00000000000000aa.key')), true);
+  assert.deepEqual(asideFiles(dataRoot), []);
+  // The next try, with nothing failing, moves both together.
+  assert.deepEqual(ak.setAside({ dataRoot }), { moved: 2 });
+  assert.deepEqual(asideFiles(dataRoot), ['admin-key.json', 'admin-key/admin-00000000000000aa.key']);
+});
+
+test('#7892 slice 2 review 2: a set-aside folder that is a link is refused and nothing moves', { skip: NO_SYMLINK }, () => {
+  const dataRoot = fresh();
+  const elsewhere = fresh();
+  fs.symlinkSync(elsewhere, path.join(dataRoot, ak.ASIDE_DIR));
+  fs.writeFileSync(path.join(dataRoot, 'admin-key.json'), 'not json');
+  assert.throws(() => ak.setAside({ dataRoot }), { message: ak.SAY.asideFailed });
+  assert.deepEqual(fs.readdirSync(elsewhere), [], 'files went through the link');
+  assert.equal(fs.existsSync(path.join(dataRoot, 'admin-key.json')), true);
+});
