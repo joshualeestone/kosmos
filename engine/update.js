@@ -951,7 +951,7 @@ function seedAutoFailure() {
   const recAt = recT === null ? null : (Number.isFinite(recT) && recT <= now ? recT : now);   // no usable or a future stamp: from now
   if (recAt !== null && now - recAt < AUTO_RETRY_AFTER) {
     if (recAt > autoFailedAt) autoFailedAt = recAt;
-    noteKeptHold(rec.to, recAt);
+    if (!liveInstallerPause()) noteKeptHold(rec.to, recAt);   // a live installer: the boot line says it is still installing
     try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(recAt).toISOString() }) + '\n'); } catch { /* this life still holds */ }
     return;
   }
@@ -961,13 +961,12 @@ function seedAutoFailure() {
     return;
   }
   const t = st && typeof st === 'object' ? Date.parse(st.at) : NaN;
-  if (!notLanded(st && st.to) || !Number.isFinite(t) || now - t >= AUTO_RETRY_AFTER) {
+  if (!notLanded(st && st.to) || !Number.isFinite(t) || t > now || now - t >= AUTO_RETRY_AFTER) {   // written at or before its time, so a later one means the clock went back
     try { fs.unlinkSync(stampFile); } catch { /* gone */ }
     return;
   }
-  const at = t <= now ? t : now;
-  if (at > autoFailedAt) autoFailedAt = at;
-  noteKeptHold(st.to, at);
+  if (t > autoFailedAt) autoFailedAt = t;
+  noteKeptHold(st.to, t);
 }
 function noteKeptHold(to, at) {
   autoLog(`[update] automatic install of ${to} held until ${new Date(at + AUTO_RETRY_AFTER).toISOString()}: an automatic attempt at ${new Date(at).toISOString()} did not land.`);
