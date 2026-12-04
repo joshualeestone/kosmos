@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomfiles-9843
-diff_hash: 9f4293bb8c0cd258f7cfe951be1fb374e64316816ad1c68d8334e80c2b501687
+diff_hash: 2ea62925618c2d30a6f4e6fe3a28c45713a19ad06045adbf7e96ff32d16d3435
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-04T03:37:13Z
+timestamp: 2026-12-04T04:01:00Z
 iterations: 8
 converged: true
 ---
@@ -26,6 +26,11 @@ line, the icon level with the name on a phone, and the wording "changed by" for 
 review round read those two commits; the page check measures all three, and caught the icon the first time (it was
 not level; fixed). The rebase joined one pinned count with kosmos#9761, which
 raised the same one: eight call sites of the token-only narrowing, not seven.
+
+After CI: one shard was red on the iPhone files suite, which reads the page source for the row's words; the
+second design pass had renamed a variable in that line. The suite's pin follows the page (the words shown are
+unchanged). On cdcea4d00b: ios.board-parity-7084 passes with the files suite among those it ran, and the validation
+helper again, 573 test files, 0 failed. No review round read that one-line change to a test.
 
 Rounds 1 to 4 ran before the pull request was opened. Rounds 5 to 8 ran after it, on the commits that hold the PM's
 ruling (a file's line must not show a secret) and the design review's changes. Round 8 was the cap and found
