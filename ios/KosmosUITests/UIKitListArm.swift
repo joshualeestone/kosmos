@@ -56,9 +56,10 @@ enum EarlierStart {
         return false
     }
     // Near the top: the app says when its start place has been taken and has come to rest ("sample-scroll-rested", 3.6 s
-    // after the chat opens). Asserted, so a start place that is never taken is a red that says so, not a silent climb by
+    // after the list is made). Asserted, so a start place that is never taken is a red that says so, not a silent climb by
     // hand at the old cost, and so no check drags while the jump is still to come.
     static func arrived(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        UIKitListArm.assertDrawn(app, file: file, line: line)   // the chat is open and this list draws it: no other screen's text counts
         let rested = app.descendants(matching: .any).matching(identifier: "sample-scroll-rested").firstMatch
         XCTAssertTrue(rested.waitForExistence(timeout: 20), "CONTROL: the start place (KOSMOS_SAMPLE_SCROLLUP) was never taken", file: file, line: line)
         XCTAssertTrue(label(app, "Message 6").waitForExistence(timeout: 5), "CONTROL: the start place is not in the sixties", file: file, line: line)
