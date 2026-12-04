@@ -6499,6 +6499,11 @@ const REMOTE_STEP_UP_PATTERNS = [
   /^\/api\/agent\/[^/]+\/link$/,
   /^\/api\/project\/[^/]+\/webhooks$/,
 ];
+/* kosmos#9852 (Splinter's ruling, 2026-12-03): a typed code holds for the window's day for everything that ENDS with
+   the window. What OUTLIVES it asks for a code from the last ten minutes: a route that hands the window something it
+   can carry away, or lets another party in. Letting in a device is held to that in remoteAllowCheck; these are the
+   others. Turning personal backup on, or making its key again, answers the recovery code. */
+const REMOTE_STEP_UP_OUTLIVES = new Set(['/api/personal-backup/on', '/api/personal-backup/key']);
 function needsRemoteStepUp(pathname, method) {
   if (REMOTE_STEP_UP_EXACT.has(method + ' ' + pathname)) return true;
   // A gated path is gated for every writing method but DELETE, so a later PUT or PATCH handler on it is covered too.
@@ -6666,7 +6671,7 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
      says how it ends). Below the time-bounded
      answer and only where no such bound applies, so it never opens one of those routes. */
   if (recentOnly === undefined && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers)) {
-    if (stepup.passes(req.headers)) return null;
+    if (stepup.passes(req.headers, Date.now(), REMOTE_STEP_UP_OUTLIVES.has(pathname) ? stepup.FRESH_MS : undefined)) return null;
     // Not on a cloud machine, which Kosmos+ refuses to check a code for (its sessions are sign-ins): as before there.
     if (!second && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_HERE;
   }
@@ -34160,7 +34165,7 @@ module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyM
   madeOnThisComputer, ticketCallerHere, boardCookieHere, // kosmos#6406: the ticket route's "on this computer" rule
   remoteAllowCheck, REMOTE_ALLOW_WORDS, // kosmos#9667
   cameThroughForwarder, isRemoteRequest, REMOTE_NOT_ALLOWED, // kosmos#6595: a request through a forwarder, and the refusals
-  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
+  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
   nameCheckFleet, // #5957: the name check's fleet, so its Windows arm is tested on any computer
   claudeObservationsFor, overlayStuckCards, // #7212 slice 3 reviews 6-7: the badge's evidence and the route's step, for their test
   safeRoster, // #5811: its rows carry no geminiSeen, for its test
