@@ -118,6 +118,9 @@ enum Board {
         /// (checkReopened), with which of reopenedGoneWhy's reasons. It used to write no line, so a chat that showed for a
         /// second and then gave way to the list left no note at all.
         case reopenGone(why: String)
+        /// Train 1 review 1: the app released the page under the chat itself, after a refusal ran out of tries (kosmos#8055's
+        /// give-up). Minutes after a return and with no touch, it would otherwise read as a press on back and write nothing.
+        case gaveUp(tries: Int)
     }
     /// A close within this many seconds of the app coming back is taken as the screen's, not a press on back.
     static let chatClosedSoonAfterReturn: Double = 3
@@ -128,7 +131,9 @@ enum Board {
             return byPerson ? nil : (why.isEmpty ? "the app did not record why" : why)
         case .popped(let seconds):
             guard let seconds, seconds >= 0, seconds < chatClosedSoonAfterReturn else { return nil }
-            return "the screen closed it \(seconds < 1 ? "under 1 s" : "\(Int(seconds)) s") after the app came back, probably not a press on back"
+            // Train 1 review 1: no verdict here. Whether it looks like a press on back is chatClosedSeen's to say, from the
+            // touch, so one line never says both "probably not a press on back" and "may be a press on back".
+            return "the chat's screen closed \(seconds < 1 ? "under 1 s" : "\(Int(seconds)) s") after the app came back"
         case .poppedAway:
             return "the screen closed it while the app was not in front"
         case .lostWithTab(let forgottenSince, let why, let byPerson):
@@ -140,6 +145,8 @@ enum Board {
             return nil
         case .reopenGone(let why):
             return "the app reopened it after starting again, then closed it: " + why
+        case .gaveUp(let tries):
+            return "the app closed it after this phone was refused \(tries) times in a row"
         }
     }
 
@@ -147,20 +154,24 @@ enum Board {
     /// line stood for all four, and none reached the screen.
     static func reopenedGoneWhy(keptHost: String?, hostNow: String?, session: String, sessions: [String]) -> String {
         if hostNow == nil { return "the first list came in with no computer address" }
-        if hostNow != keptHost { return "the first list came from another computer" }
+        if hostNow != keptHost { return "the first list came from a different computer address" }
         if sessions.isEmpty { return "the first list came in empty" }
         return sessions.contains(session) ? "the app did not record why" : "its agent was not on the first list"
     }
 
     /// kosmos#8055 (Angel's read, 12-04): what the screen saw just before an open chat's link closed in front, added to the
     /// line, so a press on back (which always touches) and the screen's own close (which never does) no longer read the
-    /// same. `touchSecondsBefore`: since the last touch began anywhere on the window (nil: none this run).
+    /// same. `touchSecondsBefore`: since the last touch BEGAN anywhere on the window (nil: none this run). Train 1 review 1:
+    /// only the beginning of a touch is seen, so the words say "began" and give the number: a held press or a slow swipe
+    /// begins earlier than it closes, and a touch that began just before can be a scroll. `assistive`: VoiceOver or Switch
+    /// Control is on, whose presses are not touches.
     static let chatClosedTouchWindow: Double = 3
-    static func chatClosedSeen(touchSecondsBefore: Double?) -> String {
-        if let t = touchSecondsBefore, t >= 0, t <= chatClosedTouchWindow {
-            return "the last touch on the screen was \(t < 1 ? "under 1 s" : "\(Int(t)) s") before it (a press on back looks like this)"
-        }
-        return "no touch on the screen in the \(Int(chatClosedTouchWindow)) s before it"
+    static func chatClosedSeen(touchSecondsBefore: Double?, assistive: Bool = false) -> String {
+        let aid = assistive ? "; VoiceOver or Switch Control is on, and a press made with them is not seen as a touch" : ""
+        guard let t = touchSecondsBefore, t >= 0 else { return "no touch was seen before it" + aid }
+        let ago = t < 1 ? "under 1 s" : "\(Int(t)) s"
+        if t <= chatClosedTouchWindow { return "a touch began \(ago) before it, so it may be a press on back" + aid }
+        return "the last touch began \(ago) before it, so probably not a press on back" + aid
     }
 
     /// kosmos#8055: the open chat kept across a cold start, as "<hash of the computer's host>\n<agent session>\n<name>\n<seconds
