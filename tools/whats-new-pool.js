@@ -273,13 +273,15 @@ function buildRefProblem(platform, version, ref, root) {
    from `commit`, the pool AS IT WAS AT THAT COMMIT lists exactly the items that build carried: each of those for this
    platform with no stamp yet gets shipped[platform] = version. Written once and never moved, so a note's release does
    not change from one build to the next (feedback-9829 review 1). Best-effort: a pool this checkout cannot read at that
-   commit stamps nothing and says so; those items then read as unstamped (engine/releasenotes.js).
+   commit says so and stamps only, once the platform has a floor, the notes this release showed (kosmos#9841); the rest
+   read as unstamped (engine/releasenotes.js).
    The first stamp (reviews 3 and 4): pool.stampsFloor[platform] is set ONCE, at the first stamp on that platform, to
    `before` (that platform's last recorded release before this one), and each carried note written before it is marked
    "before-stamps" (it shipped in a release that predates the stamps; it files under since). After that the floor
-   decides nothing: every carried note with no stamp is this release's, whatever its since. With no floor and no
+   decides nothing: every carried note with no stamp is this release's, whatever its since (but never one written after
+   this release that shares a carried note's title, kosmos#9841 review 2). With no floor and no
    earlier release, nothing is stamped. The titles marked, stamped and carried-but-missing are listed in the note
-   (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing } or { stamped: 0, note } */
+   (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing } or { stamped, note } */
 function stampShipped(pool, platform, version, root, commit, before) {
   const had = pool.stampsFloor && pool.stampsFloor[platform];
   const floor = had || before;
@@ -307,7 +309,9 @@ function stampShipped(pool, platform, version, root, commit, before) {
     /* kosmos#9841 reviews 3 and 4: say why it could not be read. Only a commit this checkout lacks (or one whose pool
        file it lacks, a partial clone) is helped by a fetch; a commit here with no pool file, or one that does not parse,
        is not. */
-    const git = (...a) => { try { return require('node:child_process').execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000 }); } catch { return null; } };
+    // Review 5: never prompts and never fetches (a partial clone would fetch the blob lazily): a probe only looks.
+    const git = (...a) => { try { return require('node:child_process').execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000,
+      env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' }) }); } catch { return null; } };
     const listed = git('ls-tree', commit, '--', 'release/whats-new-pool.json');   // the tree entry, no blob needed
     const why = git('cat-file', '-e', commit + '^{commit}') === null ? 'fetch'
       : !listed ? 'none'
@@ -334,7 +338,8 @@ function stampShipped(pool, platform, version, root, commit, before) {
       + (why !== 'fetch' ? (why === 'none' ? '. That commit has no release/whats-new-pool.json' : '. That commit\'s release/whats-new-pool.json is not a pool this tool can read')
           + ', so its other notes cannot be told from it: '
           + neverStamped(pool, platform, !shownLeft(pool, platform, version))
-        : '. Its other notes read as older than they are until it is: fetch that commit, then ' + stampCommand(pool, platform, version, commit, before)
+        : (had ? '. Its other notes file under later builds than the one they shipped in until it is: fetch that commit, then '
+          : '. Its other notes read as older than they are until it is: fetch that commit, then ') + stampCommand(pool, platform, version, commit, before)
           + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, !shownLeft(pool, platform, version)) + ')') };   // review 2: the clause while any shown one is unstamped
   }
   let stamped = 0, legacy = 0;
@@ -526,7 +531,7 @@ function syncWithProd(pool, poolFile, env = process.env, root = ROOT) {
     // Review 5: `shown` refuses a version older than lastProd, which the pool now records, so the way is by hand.
     + (before && !nextPatch(before, served.version) ? '. If a version between ' + before + ' and ' + served.version + ' also reached prod and showed a What\'s New,'
       + ' set its lines that are not Windows-only to "status": "shown", "shownIn": "<that version>" in release/whats-new-pool.json by hand (one that showed none needs nothing).'
-      + (st.stamped ? (st.note ? ' The notes ' + served.version + ' showed were just stamped with it; any that version also showed shipped there, one release earlier: correct their "shipped" by hand'
+      + (st.stamped ? (st.note ? ' The notes ' + served.version + ' showed were just stamped with it; any that an earlier unrecorded version carried shipped before it: correct their "shipped" by hand'
         : ' Notes that version carried were just stamped as shipped in ' + served.version + ', one release late; correct their "shipped" by hand') : '') : '')
     + (env.KOSMOS_PROD_POINTER_URL ? ' [prod read from ' + env.KOSMOS_PROD_POINTER_URL + ']' : '') };
 }
@@ -637,7 +642,7 @@ function syncWithWinProd(pool, poolFile, env = process.env, root = ROOT) {
     : ': ' + r.marked + ' Windows-only highlight(s) marked shown there') + ', and the pool now records it'
     + (st.note ? '. ' + st.note : '; ' + stampWords(st, served.version, ' on Windows'))
     + (before && !nextPatch(before, served.version) ? '. If a Windows version between ' + before + ' and ' + served.version + ' also reached Windows prod, set the Windows-only lines its window showed to "status": "shown", "shownIn": "<that version>" by hand'
-      + (st.stamped ? (st.note ? '. The notes ' + served.version + ' showed on Windows were just stamped with it; any that version also showed shipped there, one release earlier: correct their "shipped" by hand'
+      + (st.stamped ? (st.note ? '. The notes ' + served.version + ' showed on Windows were just stamped with it; any that an earlier unrecorded version carried shipped before it: correct their "shipped" by hand'
         : '. Notes that version carried were just stamped as shipped in ' + served.version + ' on Windows, one release late; correct their "shipped" by hand') : '') : '')   // review 5
     + (env.KOSMOS_PROD_WIN_POINTER_URL || env.KOSMOS_PROD_POINTER_URL ? ' [Windows prod read from ' + winPointerUrl(env) + ']' : '') };
 }
@@ -766,9 +771,9 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
     }
     const full = fullRef(ref, root);   // kosmos#9841: a manifest's short commit, in full
     const bad = buildRefProblem(platform, positional[1], full, root);
-    if (bad) { process.stderr.write(bad + '; nothing stamped\n'); return 2; }
-    const st = stampShipped(pool, platform, positional[1], root, full, after || null);
     const said = full !== ref ? '--ref ' + ref + ' is ' + full + ': ' : '';   // kosmos#9841 review 1: a wrong expansion is seen
+    if (bad) { process.stderr.write(said + bad + '; nothing stamped\n'); return 2; }
+    const st = stampShipped(pool, platform, positional[1], root, full, after || null);
     // kosmos#9841 reviews 1 and 4: a stamp with no note writes as it always did (a floor or an earlier stamp alone is a
     // change); one with a note writes only the shown notes it still stamped.
     if (!st.note || st.stamped) writePool(pool, poolFile);

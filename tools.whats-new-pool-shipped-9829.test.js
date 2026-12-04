@@ -587,7 +587,7 @@ test('kosmos#9841 review 1: two promotes before one build still say the stamps a
     const mac = tool.syncWithProd(tool.readPool(r.pool), r.pool, r.env, r.dir);
     assert.equal(mac.ok, true, mac.because);
     assert.match(mac.note, /only the 1 note\(s\) 0\.8\.43 showed/);
-    assert.match(mac.note, /The notes 0\.8\.43 showed were just stamped with it; any that version also showed shipped there, one release earlier: correct their "shipped" by hand/, 'the in-between warning was dropped when the commit could not be read');
+    assert.match(mac.note, /The notes 0\.8\.43 showed were just stamped with it; any that an earlier unrecorded version carried shipped before it: correct their "shipped" by hand/, 'the in-between warning was dropped when the commit could not be read');
     assert.doesNotMatch(mac.note, /Notes that version carried were just stamped/, 'review 2: it says carried, of notes stamped because they were shown');
   } finally { cleanup(r.dir, r.p); }
 });
@@ -631,6 +631,11 @@ test('kosmos#9841 review 3: a commit this checkout does not have says fetch it; 
     const st = tool.stampShipped(pool, 'mac', '0.8.42', h.dir, 'e'.repeat(40), '0.8.41');
     assert.equal(st.stamped, 1);
     assert.match(st.note, /: fetch that commit, then node tools\/whats-new-pool\.js stamp 0\.8\.42 --platform=mac --ref=e{40} \(if that commit can never be fetched, /);
+    // Review 5: with a floor an unstamped note files under a LATER build, so it never says older there.
+    assert.match(st.note, /Its other notes file under later builds than the one they shipped in until it is: fetch/);
+    assert.doesNotMatch(st.note, /older than they are/);
+    const nofloor = tool.stampShipped({ lastProd: '0.8.42', items: [item('Q', 1, 'pending', { since: '0.8.41' })] }, 'mac', '0.8.42', h.dir, 'e'.repeat(40), '0.8.41');
+    assert.match(nofloor.note, /read as older than they are until it is: fetch/, 'CONTROL: before the floor they do file under since');
     const st2 = tool.stampShipped({ lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [] }, 'mac', '0.8.42', h.dir, h.nopool, '0.8.41');
     assert.doesNotMatch(st2.note, /fetch/, 'CONTROL: the commit is here, only its pool file is missing');
   } finally { cleanup(h.dir); }
@@ -702,4 +707,39 @@ test('kosmos#9841 review 4: a pool file that is here but does not parse is named
     assert.match(st.note, /That commit's release\/whats-new-pool\.json is not a pool this tool can read, so its other notes cannot be told from it: /);
     assert.doesNotMatch(st.note, /fetch|has no release/);
   } finally { cleanup(dir); }
+});
+
+test('kosmos#9841 review 5: a partial clone missing the pool blob says fetch, and the probe never fetches', () => {
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-pc5-'));
+  const src = path.join(top, 'src'), pc = path.join(top, 'pc');
+  const run = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    fs.mkdirSync(src); run(src, 'init', '-q'); run(src, 'config', 'user.email', 'test@example.invalid'); run(src, 'config', 'user.name', 'test');
+    run(src, 'config', 'uploadpack.allowFilter', 'true');
+    fs.mkdirSync(path.join(src, 'release')); fs.writeFileSync(path.join(src, 'release', 'whats-new-pool.json'), JSON.stringify({ items: [] }));
+    run(src, 'add', '.'); run(src, 'commit', '-q', '-m', 'c'); const c = run(src, 'rev-parse', 'HEAD');
+    execFileSync('git', ['clone', '-q', '--no-checkout', '--filter=blob:none', require('node:url').pathToFileURL(src).href, pc], { stdio: 'ignore' });
+    fs.renameSync(src, src + '-gone');   // the remote is unreachable: a fetch can only fail
+    assert.notEqual(run(pc, 'ls-tree', c, '--', 'release/whats-new-pool.json'), '', 'CONTROL: the tree lists the file');
+    const st = tool.stampShipped({ lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [] }, 'mac', '0.8.42', pc, c, '0.8.41');
+    assert.match(st.note, /: fetch that commit, then /, 'a missing blob is helped by a fetch');
+    assert.doesNotMatch(st.note, /is not a pool this tool can read|has no release/);
+  } finally { cleanup(top); }
+});
+
+test('kosmos#9841 review 5: a refused stamp says what a short --ref became', () => {
+  const h = history(); const p = prod(h.nopool);
+  const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  process.env.KOSMOS_PROD_POINTER_URL = p.env.KOSMOS_PROD_POINTER_URL;
+  try {
+    const pf = poolFile(); const j = JSON.parse(fs.readFileSync(pf.file, 'utf8')); j.lastProd = '0.8.42'; fs.writeFileSync(pf.file, JSON.stringify(j));
+    // h.cut builds 0.8.42 in this history but prod says it was built from h.nopool: refused, naming the expansion.
+    const r = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.cut.slice(0, 10), '--after=0.8.41', '--pool=' + pf.file], h.dir));
+    assert.equal(r.code, 2, r.said);
+    assert.match(r.said, new RegExp('^--ref ' + h.cut.slice(0, 10) + ' is ' + h.cut + ': mac prod serves 0\\.8\\.42 built from '));
+    cleanup(pf.dir);
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(h.dir, p.dir);
+  }
 });
