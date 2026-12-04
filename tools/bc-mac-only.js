@@ -6,7 +6,7 @@
  * class and cause (the file's header says the format). browser-checks.yml's select job hands this the names a
  * pull request runs (the fixed allowlist plus the checks its diff selects) and writes what it prints to
  * $GITHUB_OUTPUT: `linux=` the names for the ubuntu job, `mac=` the names for the macos job (empty when none,
- * so that job is skipped and holds no Mac).
+ * and that job is then skipped).
  *
  *   node tools/bc-mac-only.js split <name>...
  *

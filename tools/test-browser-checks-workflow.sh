@@ -72,7 +72,7 @@ grep -qE "^[[:space:]]*paths:" "$WF" || fail "the workflow has no paths filter"
 # checks assert against, and the self-path re-runs the job when the workflow itself
 # changes (also how THIS PR triggers it). Pinning every entry means a dropped path
 # reds here rather than silently narrowing the trigger.
-for p in 'web/index\.html' 'docs/browser-checks/' 'tools/browser-checks\.sh' 'tools/provision-pw\.sh' 'test-support/' '\.github/workflows/browser-checks\.yml'; do
+for p in 'web/index\.html' 'docs/browser-checks/' 'tools/browser-checks\.sh' 'tools/provision-pw\.sh' 'test-support/' '\.github/workflows/browser-checks\.yml' 'tools/bc-pr-select\.js' 'tools/bc-mac-only\.js'; do
   grep -qE "^[[:space:]]*-[[:space:]]*'${p}" "$WF" \
     || fail "the paths filter has no list entry for '${p}'; a change there would not trigger the gate (the #2445 defect)"
 done
@@ -153,6 +153,11 @@ if command -v ruby >/dev/null 2>&1; then
     gti = gs.index { |st| st["run"].to_s =~ /\bapt-get install\b.*\btmux\b/ }
     abort "the allowlist job must install tmux BEFORE the checks step (render-talk, #3973/#4119)" unless gti && gti < gi
     abort "the browser-checks job must install the system libraries the browsers need (#9889)" unless gs[gti]["run"].to_s.include?("install-deps chromium webkit")
+    abort "the install-deps step must use the provisioned Playwright, not a second pinned version (provision-pw.sh is the one pin)" if gs[gti]["run"].to_s =~ /playwright@/
+    abort "the install-deps step must come AFTER provision-pw.sh (it runs the binary that installed)" unless (pvi = gs.index { |st| st["run"].to_s.include?("tools/provision-pw.sh") }) && pvi < gti
+    # A skipped browser-checks reads as a pass; when select fails it must run and go red instead.
+    abort "browser-checks must run unless cancelled (if: !cancelled()), got #{g["if"].inspect}" unless g["if"].to_s.gsub(/\s+/, "") == "${{!cancelled()}}"
+    abort "browser-checks first step must fail unless needs.select.result is success" unless (gs[0]["env"] || {})["SELECT_RESULT"].to_s.gsub(/\s+/, "") == "${{needs.select.result}}" && gs[0]["run"].to_s =~ /"\$SELECT_RESULT" != success.*exit 1/m
     # #4119: a failed selection still lets the allowlist run, then turns this job red after it.
     abort "the browser-checks job must read select_failed from the select job" unless (gs[gi]["env"] || {})["KOSMOS_BC_PR_SELECT_FAILED"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.select_failed}}"
     abort "the checks step must go red after the run when the selection failed" unless gs[gi]["run"].to_s =~ /KOSMOS_BC_PR_SELECT_FAILED:-0\}" = 1 \]; then.*exit 1/m
@@ -175,6 +180,7 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the split step must hold the fixed allowlist (KOSMOS_BC_CI_ALLOWLIST)" unless (ss[pi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].to_s.split.include?("render-gated-next")
     abort "the split step must split the allowlist PLUS the selection with tools/bc-mac-only.js" unless ss[pi]["run"].to_s.include?(%q(node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" ${KOSMOS_BC_PR_SELECTED:-}))
     abort "the split step pipes into tee, so it must set -o pipefail (a throwing split would read green)" unless ss[pi]["run"].to_s.include?("set -o pipefail")
+    abort "the split step passes names unquoted, so it must set -f (no name may expand as a glob)" unless ss[pi]["run"].to_s =~ /^set -f$/
     so = sj["outputs"] || {}
     { "linux" => "${{steps.split.outputs.linux}}", "mac" => "${{steps.split.outputs.mac}}", "select_failed" => "${{steps.selected.outputs.select_failed}}" }.each do |k, v|
       abort "the select job must export #{k} as #{v}, got #{so[k].inspect}" unless so[k].to_s.gsub(/\s+/, "") == v

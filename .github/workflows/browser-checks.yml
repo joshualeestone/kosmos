@@ -112,8 +112,11 @@
 #   - `select` (ubuntu) works out the names this PR runs (the fixed allowlist plus the checks its diff selects)
 #     and splits them with tools/bc-mac-only.js;
 #   - `browser-checks` (ubuntu, the check name merge watchers read) runs every name not on the list;
-#   - `browser-checks-macos` (macos-latest) runs the listed names only, and is SKIPPED when the PR runs none,
-#     so it holds no Mac at all then.
+#   - `browser-checks-macos` (macos-latest) runs the listed names only, and is skipped when the PR runs none.
+#     Today it runs on every PR that runs this workflow: 4 checks in the fixed allowlist are on the list
+#     (all linux-board), so it holds a Mac for those 4 plus any listed check the diff selects.
+#   - If `select` does not succeed, `browser-checks` still runs and goes red at its first step, so the check name
+#     merge watchers read never shows a skip (which reads as a pass) for a broken selection.
 # The full layer still runs on macOS every night (browser-checks-full.yml) and in every cut on Mortals, so a
 # check that is green on Linux and red on a Mac is caught before anything is served (Baron's ruling on #9889).
 # Where the caveats below say macos-latest, that is now true of browser-checks-macos and the nightly only.
@@ -174,8 +177,7 @@ env:
   AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
 
 jobs:
-  # kosmos#9889: which checks this PR runs, and on which OS. Its own small Linux job, so the macOS job can be
-  # skipped (no Mac held) when the PR runs no Mac-only check, and so both check jobs start from one answer.
+  # kosmos#9889: which checks this PR runs, and on which OS, worked out once for both check jobs.
   select:
     name: browser-checks-select
     runs-on: ubuntu-latest
@@ -219,8 +221,9 @@ jobs:
             echo "select_failed=1" >> "$GITHUB_OUTPUT"
           fi
       # kosmos#9889: the fixed allowlist PLUS the checks the selection step named, split by
-      # docs/browser-checks/mac-only.txt. A malformed list makes bc-mac-only.js throw, which fails this job
-      # and so both check jobs (they need it): a list that cannot be read routes nothing silently.
+      # docs/browser-checks/mac-only.txt. A malformed list makes bc-mac-only.js throw and fails this job, and
+      # browser-checks then goes red at its first step.
+      # set -f: the names are passed unquoted so they split into words; no name may expand as a glob.
       - name: 'which checks run on Linux and which on macOS (docs/browser-checks/mac-only.txt, #9889)'
         id: split
         env:
@@ -295,10 +298,14 @@ jobs:
             render-muse-signin-3939
         run: |
           set -o pipefail
+          set -f
           node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" ${KOSMOS_BC_PR_SELECTED:-} | tee -a "$GITHUB_OUTPUT"
 
   browser-checks:
     needs: select
+    # kosmos#9889: runs even when select failed (not when the run was cancelled), so this name goes red rather
+    # than showing a skip; its first step stops before an empty list could make browser-checks.sh run everything.
+    if: ${{ !cancelled() }}
     # kosmos#9889: ubuntu-latest. The Mac-only checks (docs/browser-checks/mac-only.txt) run in
     # browser-checks-macos below; every other check this PR runs is green on Linux (measured on #9889).
     runs-on: ubuntu-latest
@@ -307,6 +314,14 @@ jobs:
     # layer can still run past 150; the nightly full step (browser-checks-full.yml) runs all of it.
     timeout-minutes: 150
     steps:
+      - name: 'the select job succeeded (#9889)'
+        env:
+          SELECT_RESULT: ${{ needs.select.result }}
+        run: |
+          if [ "$SELECT_RESULT" != success ]; then
+            echo "::error::browser-checks-select did not succeed ($SELECT_RESULT), so no check list exists for this PR"
+            exit 1
+          fi
       - uses: actions/checkout@v4
       # Match test.yml's node pin: the checks boot node fixture servers, and the
       # suite is written for node 26 (the developer Macs). Drift arrives here as a
@@ -325,13 +340,14 @@ jobs:
       - name: provision the pinned Playwright runtime (#1594)
         run: bash tools/provision-pw.sh
       # #4119: tmux, as browser-checks-full.yml installs it (#3973). render-talk's reopen arm reads
-      # the real status.snapshot(), which throws without tmux. #9889: on ubuntu it comes from apt, and
-      # Playwright's own install-deps adds the system libraries its chromium and webkit builds need.
+      # the real status.snapshot(), which throws without tmux. #9889: on ubuntu it comes from apt, and the
+      # Playwright provision-pw.sh just installed adds the system libraries its chromium and webkit need (its
+      # own binary, so the version stays pinned in provision-pw.sh alone).
       - name: 'install tmux and the system libraries the browsers need (#3973, #4119, #9889)'
         timeout-minutes: 10
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq tmux
-          npx --yes playwright@1.62.1 install-deps chromium webkit
+          "$HOME/work/pw-runtime/node_modules/.bin/playwright" install-deps chromium webkit
       # The page gate itself, exactly as the cut runs it at 3b: strict version so a
       # drifted runtime is a hard stop, not a silent lie. Its exit code gates this
       # job -- non-zero fails the PR check, which is the whole point. 126/127 means
@@ -377,7 +393,8 @@ jobs:
           fi
 
   # kosmos#9889: the checks measured red on Linux and green on a Mac, each with its cause in
-  # docs/browser-checks/mac-only.txt, run here and only when this PR runs one of them.
+  # docs/browser-checks/mac-only.txt, run here and only when this PR runs one of them (today every PR that runs
+  # this workflow: 4 fixed-allowlist checks are on the list).
   browser-checks-macos:
     needs: select
     if: needs.select.outputs.mac != ''
