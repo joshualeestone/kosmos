@@ -15,7 +15,7 @@ same size at every step, by construction.
   iOS 17's window traitOverrides would do this in one line, but the floor is iOS 16.
 
 ## Built
-- TextSizeLogic.swift (pure, in the Settings logic suite, 80 rows with holdAnchorY's); a copy with the cap at 11 instead of 10 fails 2 of them.
+- TextSizeLogic.swift (pure, in the Settings logic suite, the Settings suite passes 80/80, holdAnchorY's rows included); a copy with the cap at 11 instead of 10 fails 2 of them.
 - TextSizeView.swift: AppTextSize, TextSizeSection, TextSizePreview (ChatBubble).
 - ios.textsize-9832.test.js: every preferredFont lookup has traits; the root applies the size; ChatList carries it
   (control: removing the carry-in fails); the preview is ChatBubble with no font of its own.
@@ -56,10 +56,13 @@ every row on screen on each update, after the new environment is stored, so no e
 
 ## Decided (12-04, Angel): Voice Control and Switch Control are a device check before the card closes, not a PR gate
 Review 7 made them a PR gate. They cannot run in XCUITest (increment() and decrement() are macOS only, and Voice
-Control is not scriptable on the simulator). The row's accessibility is an accessibilityRepresentation holding a
-standard Stepper, which is the control both drive. Rejected: holding a finished change for a check no tool here can
-run. Weakest premise: that the representation exposes the stepper's adjustable actions to Voice Control as it does to
-VoiceOver. Would change my mind: the first device try failing, which reopens this before the card closes.
+Control is not scriptable on the simulator). To accessibility the row is ONE adjustable element (a SwiftUI Stepper in
+an accessibilityRepresentation; the UI test sees no child buttons), and the visible buttons' own labels ("Smaller
+text", "Larger text") do not reach assistive tech under it. Switch Control's adjustable menu drives such an element.
+Rejected: holding a finished change for a check no tool here can run. Weakest premise, and it is a real risk (review
+12): that Voice Control can adjust a single adjustable element by voice; "Tap Larger text" has no target. If the device
+try fails, the fix is named targets for Voice Control (accessibilityInputLabels, or the two buttons kept as children
+beside the adjustable action), before the card closes.
 
 ## Still to do
 - Voice Control and Switch Control on a device (above). Tables (#9619, #9639) and the composer at the smallest and
