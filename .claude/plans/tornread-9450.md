@@ -21,4 +21,9 @@ unknown (honest, and no data lost: add() treats it as not absent).
    on EPERM/EBUSY/EACCES; setReadForTests seam.
 2. engine/commitments-winread-9450.test.js: ridden-out refusal per code, last try, still refused, other code not
    retried, not win32 read once, add() keeps a refused record.
+2b. (From review.) The default read opens the record once, with O_NONBLOCK and O_NOFOLLOW (0 on Windows), and checks
+   fstat on that handle (a regular file, under the size cap) before reading, so a file, folder, pipe or symlink renamed
+   in after the lstat is refused, not read: NOT_FILE and TOO_LARGE sentinels name the reason. Tests: oversized
+   (retried and not), folder, FIFO, symlink. EACCES stays retried: Node reports some Windows sharing refusals (a file
+   pending delete) as EACCES, and the cost of a lasting denial is stated in the comment.
 3. Controls: with no retries the win32 refusal tests fail; a fresh budget for the read fails the shared-budget test; the lstat without the retry fails the two lstat tests.
