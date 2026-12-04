@@ -27,7 +27,8 @@ trap puts the old board back), so the new process starts at 0 and installs on it
   `logs/install.auto.failed` (`{to, at}`, written with `store.saveFlushed`). A later board life in the same hour with
   no record (or a record over an hour old, or one that landed) reads it; a stamp over an hour old, naming a version
   that landed, unreadable, or later than now, is removed instead. A hold it applies is written to the board log once
-  per board life, except while a live installer still runs (the boot line then says it is still installing).
+  per board life, except while a live installer still runs (the boot line then says it is still installing) or
+  automatic updates are off. It names the attempt, not a version, since the hold covers any version.
 - The read waits until the install folder resolves, so a call before that does not use up the board life's one read.
 - Called from `autoGatesBesidesOwner()` just before the backoff check, and at the top of `noteAutoUpdateAtBoot()` before
   it removes the record (the first look is async, so either may come first).
@@ -35,10 +36,10 @@ trap puts the old board back), so the new process starts at 0 and installs on it
 
 ## Tests
 
-`engine/update-autoretry-9915.test.js` (13 tests): the measured case across a simulated restart (red before the
+`engine/update-autoretry-9915.test.js` (14 tests): the measured case across a simulated restart (red before the
 change); both boot orders; a third board life inside the hour after the record is gone (red with the stamp write
 disabled); the stamp at 59 and 61 minutes and naming the running version; a record stamped in the future; a live
-installer still running; controls (no record, a record of the update that landed); a record with no stamp; an expired record with a stale stamp; a first call before the folder resolves; a kept stamp from the future (the clock went back) is removed; after an install lands the new board removes the stamp. All 19
+installer still running; controls (no record, a record of the update that landed); a record with no stamp; an expired record with a stale stamp; a first call before the folder resolves; a kept stamp from the future (the clock went back) is removed; after an install lands the new board removes the stamp; no hold line with automatic updates off. All 19
 `engine/update*.test.js` files run, and `yarn test:pre-pr`.
 
 ## Known limits (deliberate)
@@ -49,7 +50,6 @@ installer still running; controls (no record, a record of the update that landed
   the board, so its in-memory hour holds in that same board life; it is lost only if something else restarts the board.
 - Versions that do not parse (a dev build, a record written with no offer) read as landed, as `sameVersion` reads
   them: no hold, the behaviour before this change.
-
 - Mac only. On Windows `noteAutoStart` writes no record (#8421 left the Windows half to its card), so a swap that
   fails after the helper stopped the board, and is rolled back, still starts the next board with no hold. A download
   failure there happens with the board still running, so its in-memory hour holds. Read on the card (comment
