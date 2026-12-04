@@ -82,9 +82,9 @@ const STATE_FOR_EVENT = Object.freeze({
   Stop: 'idle',
   /* A turn that ends without a genuine completion fires StopCancelled (interrupt /
      declined permission / --max-turns / no-progress) or StopFailure (API error)
-     INSTEAD of Stop. Both mean the turn is over and the agent is alive and idle;
-     mapping them to idle is what keeps an interrupted agent from showing "working"
-     forever. auto:true means neither can erase a deliberate blocked the agent filed. */
+     INSTEAD of Stop. Both mean the turn is over; reporting them at all is what keeps
+     an interrupted agent from showing "working" forever. An interrupt is an idle;
+     auto:true means it cannot erase a deliberate blocked the agent filed. */
   StopCancelled: 'idle',
   /* kosmos#9880: a turn that ended on an API error is not a turn that finished. It read Idle, so an agent whose
      provider refused every turn looked at rest and nobody was told. It is now the same automatic provider block
@@ -170,8 +170,9 @@ function reportFor(event, env) {
   if (state === 'idle') {
     /* Grok's Stop payload carries the last assistant message as `lastAssistantMessage`
        (camelCase in the measured payload); accept a snake_case spelling too in case a
-       future grok build adds it. StopCancelled/StopFailure carry no last words, so the
-       card simply shows an empty idle for those, which is correct. */
+       future grok build adds it. StopCancelled carries no last words, so the card
+       simply shows an empty idle for it, which is correct (StopFailure is not an idle:
+       see the blocked arm below). */
     const last = event.lastAssistantMessage != null ? event.lastAssistantMessage : event.last_assistant_message;
     text = typeof last === 'string' ? last : '';
   } else if (state === 'needs_you') {
