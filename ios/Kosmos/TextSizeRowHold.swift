@@ -23,6 +23,9 @@ enum TextSizeRowHold {
     /// Called in the tap's own action, before the new size is laid out: remembers where the row is on screen.
     static func mark() {
         marked = probe.flatMap { p in scrollView(of: p).map { visibleTop(p, in: $0) } }
+        #if DEBUG
+        NSLog("HOLD9873 mark=%@ probe=%@ window=%d", String(describing: marked), String(describing: probe.map { ObjectIdentifier($0) }), probe?.window != nil ? 1 : 0)
+        #endif
     }
 
     static func visibleTop(_ p: UIView, in sv: UIScrollView) -> CGFloat {
@@ -60,6 +63,9 @@ enum TextSizeRowHold {
         if sv.isTracking || sv.isDragging || sv.isDecelerating { stop(); return }
         sv.layoutIfNeeded()
         let now = visibleTop(p, in: sv)
+        #if DEBUG
+        NSLog("HOLD9873 f=%d now=%.1f target=%.1f off=%.1f inset=%.1f size=%.1f h=%.1f probes=%@ cell=%@", frames, now, target, sv.contentOffset.y, sv.adjustedContentInset.top, sv.contentSize.height, sv.bounds.height, String(describing: ObjectIdentifier(p)), String(describing: type(of: p.superview ?? p)))
+        #endif
         // A correction that did not move the row by at least half of itself is moving something else (a probe left in an
         // old cell): stop rather than keep scrolling the list away.
         if let was = lastTop, abs(lastShift) >= 1, abs((was - now) - lastShift) > abs(lastShift) / 2 { stop(); return }
@@ -98,6 +104,9 @@ struct TextSizeRowProbe: UIViewRepresentable {
         override func didMoveToWindow() {
             super.didMoveToWindow()
             if window != nil { TextSizeRowHold.probe = self }
+            #if DEBUG
+            NSLog("HOLD9873 probe %@ window=%d", String(describing: ObjectIdentifier(self)), window != nil ? 1 : 0)
+            #endif
         }
     }
     func makeUIView(context: Context) -> Probe {
