@@ -26,6 +26,7 @@ struct RoomView: View {
     @State private var lastSent: (text: String, at: Date)?
     // kosmos#7346 review: the reason a Send could not post, and the box text it was about; any other text clears it.
     @State private var blocked: (text: String, note: String)?
+    @State private var phoneWarned: String?   // kosmos#9923: the words the phone-file line was shown for
     @State private var replying: Board.RoomRow?
     // The @name the last Reply put at the front of the box, so the next Reply swaps it and Post refuses it alone.
     @State private var replyMention: String?
@@ -1649,7 +1650,7 @@ struct RoomView: View {
         Board.roomPostBlocked(words: postWords, mentionOnly: Board.isOnlyMention(postWords, mention: replyMention),
                               read: store.rows[project.id] != nil, files: attachedHere.count, uploading: uploadingHere,
                               dictating: dictation.busy, finishing: dictation.finishing,
-                              warned: Board.phoneFileWarned(held: blocked, text: draft))
+                              warned: Board.phoneFileWarned(warnedText: phoneWarned, text: postWords))
     }
 
     // MARK: Adding files (kosmos#7093: the board's + on the room's composer, through the chat's upload, #7071)
@@ -2017,7 +2018,10 @@ struct RoomView: View {
     // the box changes.
     private func postOrSayWhy() {
         if canPost { send(); return }
-        if let why = postBlocked { client.attachLine[attachKey] = why; blocked = (draft, why); Self.say(why) }
+        if let why = postBlocked {
+            client.attachLine[attachKey] = why; blocked = (draft, why); Self.say(why)
+            if why == Board.phoneFileLine { phoneWarned = postWords }
+        }
     }
 
     // The box clears at once, so the person can keep typing. A refused or not-confirmed post's words come back through

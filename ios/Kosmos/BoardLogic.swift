@@ -1943,14 +1943,12 @@ enum Board {
     // clipboard holds it (measured on iOS 27: a PDF with its file URL pastes as file:///var/mobile/...), and the file
     // itself is dropped. The first Send is held with this line; Send again on the same words sends them (`warned`), for
     // words that only quote such an address, such as a crash report.
-    static let phoneFileLine = "This is a file's place on your phone, not the file, so your agent cannot open it. Add the file with + and Files instead; from Messages, save it to Files first. Or Send again to send these words."
-    // Whether this Send follows the phone-file line shown for these same words. `held` is the composer's last held
-    // Send (its text and line); any edit clears it there.
-    static func phoneFileWarned(held: (text: String, note: String)?, text: String) -> Bool {
-        held?.text == text && held?.note == phoneFileLine
-    }
+    static let phoneFileLine = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with + and Files instead; from Messages, save it to Files first. Or Send again to send these words."
+    // Whether this Send follows the phone-file line shown for these same words. `warnedText` is the words that line was
+    // last shown for; the composer keeps it apart from its other held reasons, so a later reason does not undo it.
+    static func phoneFileWarned(warnedText: String?, text: String) -> Bool { warnedText == text }
     static func holdsPhoneFileAddress(_ s: String) -> Bool {
-        s.range(of: #"(?i:file)://(/private)?/var/(mobile|containers)/"#, options: .regularExpression) != nil
+        s.range(of: #"(?<![A-Za-z0-9+.-])(?i:file)://(/private)?/var/(mobile|containers)/"#, options: .regularExpression) != nil
     }
     static func dmSendBlocked(said: String, files: Int, uploading: Int, dictating: Bool, finishing: Bool,
                               warned: Bool = false) -> String? {

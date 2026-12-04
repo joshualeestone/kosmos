@@ -169,6 +169,7 @@ struct ChatView: View {
     @State private var composerNote: String?
     // kosmos#7346 review: the reason a Send could not go, and the box text it was about; any other text clears it.
     @State private var blocked: (text: String, note: String)?
+    @State private var phoneWarned: String?   // kosmos#9923: the words the phone-file line was shown for
     // kosmos#7136: the refusal a Try again wrote there, so a later one that works clears only its own line (dmRetrySend).
     @State private var retryNote: String?
     // kosmos#7136: rows sent again whose answer is in but whose next read is not: still drawn "sending…", so the stale
@@ -2871,6 +2872,7 @@ struct ChatView: View {
         if let why = sendBlocked {
             composerNote = why
             blocked = (draftText, why)
+            if why == Board.phoneFileLine { phoneWarned = Board.sendWords(draftText, files: attachedHere) }
         }
     }
 
@@ -2882,7 +2884,7 @@ struct ChatView: View {
     private var sendBlocked: String? {
         Board.dmSendBlocked(said: Board.sendWords(draftText, files: attachedHere), files: attachedHere.count,
                             uploading: uploadingHere, dictating: dictation.busy, finishing: dictation.finishing,
-                            warned: Board.phoneFileWarned(held: blocked, text: draftText))
+                            warned: Board.phoneFileWarned(warnedText: phoneWarned, text: Board.sendWords(draftText, files: attachedHere)))
     }
 
     // The bubble appears at once (60% while it sends) and the field clears (spec, "while it sends").
