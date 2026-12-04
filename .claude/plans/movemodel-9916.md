@@ -25,9 +25,10 @@ codex / gemini / grok / vendor / qwen account moves (their own setters; the card
 The CLI create naming no model (kosmos agent create): a separate question, noted on the card.
 
 ## Proof
-- Unit: three #9916 tests in engine/create.test.js and one in engine/create.switch-claude-5091.test.js. Each was
+- Unit: four #9916 tests in engine/create.test.js (carry with a named control, the readings table, company policy, the
+  real reader with three arms) and one in engine/create.switch-claude-5091.test.js. Each was
   perturbed red and restored: the carry removed; the catalogue filter removed; the session argument dropped; the
-  earlierSession check dropped; carryModel: false removed from setProvider.
+  earlierSession check dropped; carryModel: false removed from setProvider; the policy check removed.
 - Live: a no-model throwaway on stuff.io, moved to main and back, with the named one as the control, after merge.
 
 ## Review round 1 (Opus), decisions
@@ -83,3 +84,16 @@ The CLI create naming no model (kosmos agent create): a separate question, noted
 - WARNING, a carried model was not checked against company policy: now it is. A model the policy in force refuses is
   not carried (the job keeps naming none). Test with an allowed-model control; red when the check is removed.
 - NITs (dry run still reads; test arms share one root): no change.
+
+## Review round 7 (Opus), decisions
+- WARNING, the destination account may not serve the carried model: measured, not a risk today. The fleet usage
+  reading (latest.json) shows Fable use on all six accounts, and recent transcripts show Opus, Sonnet, Haiku and
+  Fable running across them. Weakest premise, kept: every account here is on a plan that serves the whole range; an
+  account that cannot serve a model would fail the agent's start, the same as a named model does today.
+- WARNING, the real reader might read the operator's CLAUDE_CONFIG_DIR from a test: measured, refuted. With the data
+  folder sandboxed (every file calling the real setAccount does; accountmove-6173 uses only stubs) status.configRoots
+  returns an empty sandbox root; a control without that sandbox lists the real folders, so the probe can see a leak.
+- WARNING, a [1m] context suffix would be lost: measured, not reachable today. 0 of the model rows in 400 recent
+  transcripts carry a suffix, and no account's settings.json names a model, so no account defaults to one. Premise
+  kept: if an account ever defaults to a suffixed model, a carry pins the base id.
+- CONVENTION, Proof count: corrected. NITs (unused ageMs, missing reader reset): fixed.
