@@ -43,7 +43,7 @@ them; when the session was readable again the tabs came back on the agents list.
 - Review 3: the restart cap is per stay in front (zeroed on each return and when the board goes live); the check
   also runs when the app becomes active, so a wait at launch never ends with nothing pending; Today keeps its page as
   one column on every phone; a chat held in a state where the computer is not the reason says the state and the way
-  back ("Not updating: Kosmos+ not answering. Go back to fix it."; no "Go back" in two panes).
+  back (reworded in review 5, see Decisions).
 - Review 4: after starting the board again, one more look a second later, so a start that reads no session again
   without a visible phase change is still decided; a stale run never rewrites the no-session flag.
 - Kept after review 4: at the restart cap with a readable session the sign-in screen comes up, and the next return
@@ -70,10 +70,19 @@ them; when the session was readable again the tabs came back on the agents list.
 - Weakest premise: that a page swap is the only thing that closes the link one second after a return. If something else
   does (the tab view rebuilt, the two-pane layout flipping), this does not fix it; the note's state word will show
   "live" for such a close, which is how we would know.
-- What the chat shows while a state that needs the person waits under it (read in ChatView.bannerText, not run): its own
-  reads fail, so it shows its existing "not updating" banner with the last checked time. It does not say "sign in again"
-  or show the Allow code; the person sees that screen on going back. Accepted for now: the chat stays readable, and a
-  banner that names the state inside the chat is a design follow-up, not part of stopping the drop.
+- What the chat shows while a state that needs the person waits under it (review 5): once its own reads fail, a line
+  in that state's own words (BoardClient.Phase.heldChatLine), with "Go back to see how" or "do it" where going back
+  shows the screen that fixes it, and "Kosmos keeps trying." in the three states waiting can cure (Kosmos+ not
+  answering, no computer found, the computer not taking sign-ins). In those three the open chat starts the board again
+  by itself after 15, 30, 60 and then every 120 s, in front only, because Try again is on the screen the chat covers.
+  These words have had no copy pass from Josh.
+- A chat still closes when the computer or Kosmos+ turns this phone away (not allowed, the computer refused, Kosmos+
+  refused). Josh's ruling keeps the page in every state but "a real account or computer change"; I read a turning-away
+  as that change, and main closed the chat there too. Weakest premise: that none of the three is ever a passing blip
+  on a return. If the note ever shows one of them at a drop, this is the line to move.
+- Not covered by a UI test: the board starting again once the session reads (the simulator has no stored session, so
+  the sample recovers by its own start), and the sign-in screen coming up when the session never returns. Both are in
+  the logic table only.
 
 ## Not done here
 - Sending the cause and state to the computer without a tap (Splinter 12-03): a follow-up; the send can fail in exactly

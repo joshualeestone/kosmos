@@ -271,18 +271,25 @@ struct ContentView: View {
     // app is in front is read from UIKit at that moment, never from this view's own (captured) scenePhase.
     private func signedOutCheck(fresh: Bool, inFront: Bool? = nil, episode: Int? = nil) {
         #if !KOSMOS_STORE_SHOTS
+        // Review 5: only a signed-out board starts an episode. A second caller on the same return (the scenePhase
+        // change and the became-active notice both run this) finds the board already starting and must not retire the
+        // follow-up look the first one scheduled.
+        guard case .signedOut = board.phase, Self.sampleFailure == nil, !nativeSignIn else { return }
         if fresh { signedOutEpisode += 1; signedOutRereads = 0 }
         // Review 3: each return to the front may start the board again afresh. The cap is against a loop inside one
-        // stay in front, not a count for the day; kept across returns it raised the sign-in screen over a readable
+        // stay in front (until the app next becomes active: a return, or a system sheet closing), not a count for the day; kept across returns it raised the sign-in screen over a readable
         // session on the third brief miss, and then again on every return after.
         if fresh, inFront == true { signedOutRestarts = 0 }
         if let episode, episode != signedOutEpisode { return }
-        guard case .signedOut = board.phase, Self.sampleFailure == nil, !nativeSignIn else { return }
         let front = inFront ?? (UIApplication.shared.applicationState == .active)
         switch Board.signedOutStep(noSession: board.signedOutNoSession, sessionRead: SessionKeychain.live.load() != nil,
                                    deliberate: pushManager.lastChangeSignedOut, inFront: front,
                                    rereadsDone: signedOutRereads, restartsDone: signedOutRestarts) {
-        case .raise: signIn.restart(); nativeSignIn = true
+        case .raise:
+            // Review 5: a refused session reached here without the phase change that clears it is cleared here too, or
+            // the next return would take the sign-in screen down for a session Kosmos+ no longer honours.
+            if !board.signedOutNoSession, SessionKeychain.live.load() != nil { pushManager.signedOutByKosmosPlus() }
+            signIn.restart(); nativeSignIn = true
         case .startAgain:
             signedOutRestarts += 1
             NSLog("[Chat] the session could be read again after a signed-out read; the board starts again (%d)", signedOutRestarts)

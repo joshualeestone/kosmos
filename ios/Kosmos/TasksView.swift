@@ -28,7 +28,8 @@ struct TasksTab: View {
                 // kosmos#8054: the list is read only through a computer this phone is let into (BoardClient.refreshTasks).
                 // kosmos#8055: not while a chat or a task is open on top (swapping the page closes what is open), in every
                 // state in one column (Board.keepsPageUnderOpen).
-                if !Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil, passing: client.phase.passing, twoPanes: twoPanes),
+                if !Board.keepsPageUnderOpen(open: openAgent != nil || openTask != nil, passing: client.phase.passing, twoPanes: twoPanes,
+                                             revoked: client.phase.revoked),
                    Board.showsConnectionScreen(liveOrStarting: client.phase.liveOrStarting, keepsList: client.phase.keepsList,
                                                hasList: client.tasksList != nil) {
                     BoardStates(client: client, openBoard: openBoard,

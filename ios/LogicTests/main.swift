@@ -7154,12 +7154,25 @@ do {
     func page(_ p: BoardClient.Phase, open: Bool, hasAgents: Bool, twoPanes: Bool = false, stale: Bool = false) -> Bool? {
         var live = false
         if case .live = p { live = true }
-        return Board.agentsPage(chatOpen: open, hasAgents: hasAgents, keepsList: p.keepsList, passing: p.passing, twoPanes: twoPanes, live: live, stale: stale)
+        return Board.agentsPage(chatOpen: open, hasAgents: hasAgents, keepsList: p.keepsList, passing: p.passing, twoPanes: twoPanes, revoked: p.revoked, live: live, stale: stale)
     }
-    check(all.allSatisfy { page($0, open: true, hasAgents: true) != nil && page($0, open: true, hasAgents: false) != nil },
-          "8055: in one column with a chat open, every phase keeps a list under it (none swaps the page and closes the chat)")
-    check(closing.allSatisfy { page($0, open: true, hasAgents: true) == true },
+    let turnedAway = all.filter { $0.revoked }
+    check(turnedAway.count == 3 && turnedAway.allSatisfy { !$0.passing && !$0.retriesUnderChat },
+          "8055 review 5: not allowed, the computer refused and Kosmos+ refused are the three states that turn this phone away")
+    check(all.filter { !$0.revoked }.allSatisfy { page($0, open: true, hasAgents: true) != nil && page($0, open: true, hasAgents: false) != nil },
+          "8055: in one column with a chat open, every phase but a turning-away keeps a list under it (none swaps the page and closes the chat)")
+    check(turnedAway.allSatisfy { page($0, open: true, hasAgents: true) == nil },
+          "8055 review 5 CONTROL: the computer or Kosmos+ turning this phone away still closes an open chat, as before")
+    check(closing.filter { !$0.revoked }.allSatisfy { page($0, open: true, hasAgents: true) == true },
           "8055: under an open chat, a phase that needs the person draws the list marked not updating")
+    check(all.filter { $0.retriesUnderChat }.count == 3 && !BoardClient.Phase.unreachable(mac: "Studio").retriesUnderChat && !BoardClient.Phase.signedOut.retriesUnderChat,
+          "8055 review 5: an open chat starts the board again in the three states waiting can cure, not where the run retries itself or the person must act")
+    check([0, 1, 2, 3, 4, 50].map { Board.heldRetryWait(done: $0) } == [15, 30, 60, 120, 120, 120], "8055 review 5: the retry under a chat waits 15, 30, 60 then 120 s")
+    check(all.allSatisfy { ($0.heldChatLine(twoPanes: false) == nil) == $0.passing } && all.allSatisfy { !($0.heldChatLine(twoPanes: true) ?? "").contains("Go back") }
+          && all.allSatisfy { ($0.heldChatLine(twoPanes: false) ?? "Not updating.").hasPrefix("Not updating.") }
+          && all.filter { $0.retriesUnderChat }.allSatisfy { $0.heldChatLine(twoPanes: false)!.hasSuffix("Kosmos keeps trying.") }
+          && all.filter { !$0.retriesUnderChat }.allSatisfy { !($0.heldChatLine(twoPanes: false) ?? "").contains("keeps trying") },
+          "8055 review 5: a held chat's line: none in the brief states, never Go back in two panes, keeps trying only where it does")
     check(closing.allSatisfy { page($0, open: false, hasAgents: true) == nil && page($0, open: false, hasAgents: false) == nil },
           "8055 CONTROL: with no chat open, the same phases still show the connection screen")
     check(page(.live(mac: mac), open: false, hasAgents: true) == false && page(.starting, open: false, hasAgents: false) == nil,
@@ -7171,16 +7184,12 @@ do {
           "8055: in two panes a phase that needs the person shows its connection screen beside the open chat")
     check(all.filter { $0.passing }.allSatisfy { page($0, open: true, hasAgents: false, twoPanes: true) != nil },
           "8055: in two panes the list is still kept under an open chat through the brief phases, as before")
-    check(Board.keepsPageUnderOpen(open: true, passing: false, twoPanes: false) && !Board.keepsPageUnderOpen(open: true, passing: false, twoPanes: true)
-          && !Board.keepsPageUnderOpen(open: false, passing: true, twoPanes: false),
+    check(Board.keepsPageUnderOpen(open: true, passing: false, twoPanes: false, revoked: false) && !Board.keepsPageUnderOpen(open: true, passing: false, twoPanes: true, revoked: false)
+          && !Board.keepsPageUnderOpen(open: false, passing: true, twoPanes: false, revoked: false) && !Board.keepsPageUnderOpen(open: true, passing: false, twoPanes: false, revoked: true),
           "Agents, Today and Tasks keep their page while a chat or task is open (one column: always; two panes: brief phases), never with nothing open")
     check(Board.listNotFreshWords(keepsList: true) == "Checking for updates." && Board.listNotFreshWords(keepsList: false) == "Not updating.",
           "8055: a list held in a phase that needs the person does not say it is checking")
     // Review 1: signed out. The sign-in screen replaces the whole app, so it waits while "no session read" may pass.
-    check(Board.chatNotUpdatingWords(state: "Kosmos+ not answering", computerIsReason: false, twoPanes: false) == "Not updating: Kosmos+ not answering. Go back to fix it."
-          && Board.chatNotUpdatingWords(state: "Kosmos+ not answering", computerIsReason: false, twoPanes: true) == "Not updating: Kosmos+ not answering."
-          && Board.chatNotUpdatingWords(state: "live", computerIsReason: true, twoPanes: false) == nil && Board.chatNotUpdatingWords(state: "", computerIsReason: false, twoPanes: false) == nil,
-          "8055 review 3: a held chat names the state and the way back; the computer's own line stands when it is the reason")
     func so(_ noSession: Bool, _ read: Bool, deliberate: Bool = false, front: Bool = true, rereads: Int = 0, restarts: Int = 0) -> Board.SignedOutStep {
         Board.signedOutStep(noSession: noSession, sessionRead: read, deliberate: deliberate, inFront: front, rereadsDone: rereads, restartsDone: restarts)
     }
