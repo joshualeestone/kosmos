@@ -39,3 +39,6 @@ updated expectations in messages.unmatched-8566 (the new sentence) and messages.
   before , : ? ! or the end of the post, or opening the post before a lower-case word; names may carry letters outside
   ASCII (@José). Residual: a post that OPENS with an unlisted annotation before a lower-case word (@Transactional public)
   is told, as '@Marla can you' is; the two cannot be told apart by placement. The 4653 CLI fixtures carry the new sentence.
+- Round 5 (fixed): the line needs a roster that says it is complete (=== true); both callers pass safeRoster's, which
+  always carries the flag. Deferred: prose like "ping @Foo!" before punctuation is told it named no member; the
+  sentence is conditional and the plan already accepts the noisy side there, since placement is the only signal.
