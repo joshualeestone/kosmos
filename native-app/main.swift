@@ -6424,12 +6424,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// app left on an old version can be explained afterwards. nil unless both versions have the board's a.b.c shape:
     /// only fixed words and those two versions reach the log (#5481).
     static func relaunchLogLine(mine: String, theirs: String, step: RelaunchStep, page: PageSays?, dialogOpen: Bool,
-                                macBusy: Bool, carried: Bool? = nil) -> String? {
+                                macBusy: Bool, carried: Bool? = nil, relaunchFailed: Bool = false) -> String? {
         let shape = #"\A[0-9]+\.[0-9]+\.[0-9]+\z"#
         guard mine.range(of: shape, options: .regularExpression) != nil,
               theirs.range(of: shape, options: .regularExpression) != nil else { return nil }
         let why: String
-        if dialogOpen { why = "waiting: a dialog of this app's own is open" }
+        if relaunchFailed { why = "the new app did not open; staying on this version" }
+        else if dialogOpen { why = "waiting: a dialog of this app's own is open" }
         else if macBusy { why = "waiting: another app is in front and the Mac is in use" }
         else {
             switch page {
@@ -6468,16 +6469,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             if rec != nil { UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey) }
         }
         defer { carriedWhatsNewSource = nil }
-        // Diagnostic file only: a carry handed to a web view that then never loads the board is lost, and this says it was handed.
+        // The test harness's file only (logLine writes nothing on a person's Mac): there, a carry lost this way leaves no trace.
         if carriedWhatsNewSource != nil { logLine("#9901: a What's New kept by the restart that started this app was put in front of the first page") }
         return carriedWhatsNewSource
     }
     /// The one way a restart decision reaches the unified log: the line is always built by relaunchLogLine (fixed words and
     /// two a.b.c versions, #5481), never passed in, so no caller can put other text there.
     private func noteRelaunch(mine: String, theirs: String, step: RelaunchStep, page: PageSays?, dialogOpen: Bool, macBusy: Bool,
-                              carried: Bool? = nil) {
+                              carried: Bool? = nil, relaunchFailed: Bool = false) {
         let line = Self.relaunchLogLine(mine: mine, theirs: theirs, step: step, page: page, dialogOpen: dialogOpen, macBusy: macBusy,
-                                        carried: carried)
+                                        carried: carried, relaunchFailed: relaunchFailed)
         guard let line, line != lastRelaunchLog else { return }
         lastRelaunchLog = line
         logToSystem(line)
@@ -6738,6 +6739,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     return
                 }
                 logLine("relaunch FAILED: \(err?.localizedDescription ?? "no app handle"); staying open")
+                // kosmos#9901: otherwise the unified log's last word is "restart now", and a retry's identical line is dropped.
+                self.noteRelaunch(mine: mine, theirs: theirs, step: asked ? .giveUp : .wait, page: nil, dialogOpen: false, macBusy: false,
+                                  relaunchFailed: true)
                 /* #2124: the fresh copy never launched, so nothing will consume the
                    handoff token, and THIS instance stays open (below). A lingering token
                    would let a manual reopen within its TTL skip the single-instance guard
@@ -9088,6 +9092,10 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
                                           carried: false),
               "#9901: app 0.8.44, board 0.8.45: the page did not hand What's New over in time; restarting without it; next: restart now",
               "or that it did not")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: nil, dialogOpen: false, macBusy: false,
+                                          relaunchFailed: true),
+              "#9901: app 0.8.44, board 0.8.45: the new app did not open; staying on this version; next: wait",
+              "a restart that failed says so, so the log's last word is not 'restart now'")
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .holdWhatsNew, dialogOpen: false, macBusy: false),
               "#9901: app 0.8.44, board 0.8.45: What's New is open and the person is at the Mac; next: wait",
               "and why it waits")

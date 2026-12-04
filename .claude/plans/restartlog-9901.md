@@ -13,6 +13,11 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
 
 ## Decided
 
+- It works from the release AFTER the one that ships it: the old app is what decides, so a Mac on 0.8.44 or 0.8.45
+  (this one) still asks the old question, hears 'hold', and waits until someone closes What's New. Its first restart
+  onto a version with this code is by that old route; every later one is bounded. Rejected: having the new page answer
+  'safe' to an old app, because the old app cannot carry What's New over, so it would be lost (the "no hold" option).
+
 - The bound lives in the app, not the page: only the app can see whether Kosmos is in front and how long the whole Mac
   has been idle. The page adds one name (kosmosRestartHoldWhy) to say What's New is the only thing holding it, and the
   question maps that to a new answer, 'hold-whatsnew'. An old page has no such name, so it answers 'hold' as before.
@@ -37,7 +42,7 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
 
 ## Checks run (local)
 
-- Stale self-test: 91 of 91 (both arms of the bounded hold, the log lines, and the carry's checks).
+- Stale self-test: 92 of 92 (both arms of the bounded hold, the log lines, and the carry's checks).
 - node: native-app.whatsnew-hold-9901 (red first on main: 'hold' where 'hold-whatsnew' was expected), stale-silences,
   applog-5481, quiet-relaunch-6158, reload-toast, whatsnew-3955, whatsnew-phone-7839, download-5167,
   engine/whatsnew-seenby-9901, server.test.js What's New tests, and the repo-wide lints.
