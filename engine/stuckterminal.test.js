@@ -324,3 +324,19 @@ test('#7446 review 1: an unreadable screen (unknown) right after a boot keeps th
   sweepOnce(told, rows, t1 + 1);
   assert.deepEqual(sweepOnce(told, rows, t1 + 1 + RATE), [], 'not told again');
 });
+
+test('#7446 review 2: a push the tell refused (false) is not recorded, so a restart tries it again', () => {
+  const t0 = 27_000_000;
+  const rows = [{ key: 'rs9', state: 'auth_failed', shown: 'Zed' }];
+  let told = new Set();
+  const calls = [];
+  const sweep = (tl, now, answer) => st.tellStuck({ rows, told: tl, now, tell: (k) => { calls.push(k); return answer; } });
+  sweep(told, t0, false); sweep(told, t0 + AUTH, false);
+  assert.equal(calls.length, 1, 'tried once');
+  assert.equal(st.readTold('rs9'), null, 'refused: no record');
+  st.clearAll(); told = new Set();
+  const t1 = t0 + AUTH + 1;
+  sweep(told, t1, true); sweep(told, t1 + AUTH, true);
+  assert.equal(calls.length, 2, 'after the restart it is tried again');
+  assert.equal(st.readTold('rs9').state, 'auth_failed', 'and recorded once it went');
+});
