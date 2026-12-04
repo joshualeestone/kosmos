@@ -1,17 +1,23 @@
-# nolistheight-9955: the blank-list diagnostic does not fire on a list with no height (kosmos#9955)
+# nolistheight-9955: the blank-list checks do not count a list the keyboard leaves no height (kosmos#9955)
 
 ## Finished looks like
-A chat whose list has no height (landscape with the keyboard up: Josh's 12-04 17:28 capture read "list 814x0") never
-raises the "no message on screen" diagnostic, on either list; a list with any height is checked exactly as before.
+A chat or room whose list the keyboard squeezes under 1 pt (landscape with the keyboard up: Josh's 12-04 17:28 capture
+read "list 814x0, keyboard 309") raises neither the "no message on screen" diagnostic nor the blank-list ring
+(#8053); once the list has height again, the chat's check runs again. A list with no height and the keyboard DOWN is
+still checked, since a collapse there is a fault.
 
 ## Decision
-Skip the check when the list's own height (diagViewport, the size the detector already traces as "viewport WxH") is
-under 1 pt, at both arms' first look and their delayed re-check, with one trace line so a capture says why.
-Rejected: a landscape layout change (capping the message box): see the card, ~100 pt total is left by the keyboard on
-a 15 Pro Max, so a cap buys a sliver of one bubble at the cost of the person's own long text.
-Weakest premise: that diagViewport is the list's height at the moment of the check. It is set from the list's own
-GeometryReader onChange, the same value the capture printed as 814x0.
+One rule, Board.squeezedByKeyboard(listHeight:keyboardUp:), at four sites: the chat's two diagnostic arms (first look
+and delayed re-check), the chat's ring, and the room's ring. The chat reads diagViewport (the size the capture prints)
+and diagKeyboard; the room reads threadHeight and a keyboard flag set by will-show / will-hide.
+Rejected: keying on height alone (would silence a genuine collapse); a landscape layout change (see the card: about
+100 pt is left by the keyboard on a 15 Pro Max, so a cap buys a sliver of one bubble).
+Weakest premise: that diagViewport / threadHeight are the list's height at the moment of the check. Each is written
+by the list's own GeometryReader on every size change. The call sites themselves are not unit-tested (SwiftUI views);
+the logic tests pin the rule, and the app was compiled with the change.
 
 ## Steps
-1. BoardLogic.listHasRoom(height:) with logic tests and a control (always true fails the two no-room checks).
-2. ChatView diagCheck and diagCheckUIKit: return with a trace when the list has no room; the delayed re-checks require room.
+1. BoardLogic.squeezedByKeyboard with logic tests and controls (no keyboard: still checked; any height: checked).
+2. ChatView: both arms return with one trace line when squeezed; their re-checks require not squeezed; the ring skips
+   it; a viewport change that ends a squeeze with no row on screen bumps diagTick so the check runs again.
+3. RoomView: roomKeyboardUp from will-show / will-hide; the ring skips a squeezed list.

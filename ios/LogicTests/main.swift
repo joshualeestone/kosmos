@@ -7069,10 +7069,11 @@ do {
     check(!blankFor(drawn: 1), "CONTROL: a message drawn is not a blank")
     check(!blankFor(end: true, sending: true), "CONTROL: a pending bubble can fill a list whose end is showing, and is not counted as a row")
     check(!blankFor(visible: false) && !blankFor(searching: true), "CONTROL: not under another screen, and not over a search with no results")
-    // kosmos#9955: Josh's 12-04 capture, landscape with the keyboard up: "list 814x0".
-    check(!Board.listHasRoom(height: 0), "a list with no height (landscape, keyboard up) can show no row: not a blank")
-    check(!Board.listHasRoom(height: 0.5), "under a point is no room")
-    check(Board.listHasRoom(height: 1) && Board.listHasRoom(height: 270), "CONTROL: a list with any height is checked as before (270: his list with the keyboard down)")
+    // kosmos#9955: Josh's 12-04 capture, landscape with the keyboard up: "list 814x0, keyboard 309".
+    check(Board.squeezedByKeyboard(listHeight: 0, keyboardUp: true), "the keyboard leaving the list no height (landscape): not a blank")
+    check(Board.squeezedByKeyboard(listHeight: 0.5, keyboardUp: true), "under a point is no height")
+    check(!Board.squeezedByKeyboard(listHeight: 0, keyboardUp: false), "CONTROL: a list with no height and no keyboard is still checked (a collapse is a fault)")
+    check(!Board.squeezedByKeyboard(listHeight: 1, keyboardUp: true) && !Board.squeezedByKeyboard(listHeight: 270, keyboardUp: false), "CONTROL: a list with any height is checked as before (270: his list with the keyboard down)")
     check(Board.blankRing(blankFor: 0.75) == .none, "the slowest normal open in the 11-05 captures, 0.76 s, rounded to a tick: no ring")
     check(Board.blankRing(blankFor: 1) == .ring && Board.blankRing(blankFor: 9.75) == .ring, "the ring, from a second")
     check(Board.blankRing(blankFor: 10) == .failed, "it does not spin for ever")

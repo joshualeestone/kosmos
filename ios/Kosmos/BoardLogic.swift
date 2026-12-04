@@ -1026,9 +1026,8 @@ enum Board {
     }
     // A showing end counts only with a send on its way, whose bubble can fill the list and is not counted as a row; otherwise the end
     // flag can read as showing with nothing drawn.
-    // kosmos#9955: a list under 1 pt tall (landscape with the keyboard up, Josh 12-04) can show no row, so no row on screen there
-    // is not a blank; both blank checks skip it.
-    static func listHasRoom(height: Double) -> Bool { height >= 1 }
+    // kosmos#9955 (Josh 12-04, landscape: "list 814x0, keyboard 309"): a list the keyboard leaves under 1 pt can show no row.
+    static func squeezedByKeyboard(listHeight: Double, keyboardUp: Bool) -> Bool { listHeight < 1 && keyboardUp }
     static func listBlank(rows: Int, drawn: Int, endShowing: Bool, sending: Bool, visible: Bool, searching: Bool) -> Bool {
         rows > 0 && drawn == 0 && !(endShowing && sending) && visible && !searching
     }

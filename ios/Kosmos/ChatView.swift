@@ -234,6 +234,7 @@ struct ChatView: View {
     @State private var diagThreadAt: Date?
     @State private var diagEverDrew = false
     @State private var diagTick = 0   // bumped when the last row leaves the screen (review 1)
+    private var squeezed: Bool { Board.squeezedByKeyboard(listHeight: Double(diagViewport.height), keyboardUp: diagKeyboard > 0) }   // kosmos#9955
     private var diagWide: Bool { diagViewport.width > 0 && diagContentWidth > diagViewport.width + 1 }
     // kosmos#7016 part 2: each file card's state, and the file open in Quick Look.
     @State private var fileStates: [String: FileCardState] = [:]
@@ -794,7 +795,7 @@ struct ChatView: View {
         // its own, so a capture from here never reads "0x0" or "keyboard 0" with the keyboard up.
         .background(GeometryReader { g in
             Color.clear.onAppear { diagViewport = g.size; diagContentWidth = g.size.width }
-                .onChange(of: g.size) { now in diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))") }
+                .onChange(of: g.size) { now in let back = squeezed && now.height >= 1; diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); if back, onScreen.isEmpty { diagTick &+= 1 } }
         })
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
             guard visible else { return }
@@ -1009,7 +1010,7 @@ struct ChatView: View {
                 // kosmos#7420 diagnostic: the list's size, and a check whenever no message is on screen.
                 .background(GeometryReader { g in
                     Color.clear.onAppear { diagViewport = g.size }
-                        .onChange(of: g.size) { now in diagViewport = now; Self.trace("viewport \(Int(now.width))x\(Int(now.height))") }
+                        .onChange(of: g.size) { now in let back = squeezed && now.height >= 1; diagViewport = now; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); if back, onScreen.isEmpty { diagTick &+= 1 } }
                 })
                 // Review 1: driven by a tick bumped only when the last row leaves (row()), never by reading onScreen here,
                 // which would redraw the whole chat on every row that scrolls in or out. Checked at 0.5 s and again at 1.5 s.
@@ -1024,7 +1025,7 @@ struct ChatView: View {
                 }
                 // kosmos#8053: the dots read the state and write none of it; Try again, on a tap, is the one write.
                 .modifier(BlankListRing(isBlank: {
-                    !personScrolling && !scrollBox.underFinger && Board.listBlank(rows: self.thread?.rows.count ?? 0, drawn: onScreen.count, endShowing: endSeen && endVisible, sending: !pending.isEmpty, visible: visible, searching: searchMode)
+                    !personScrolling && !scrollBox.underFinger && !squeezed && Board.listBlank(rows: self.thread?.rows.count ?? 0, drawn: onScreen.count, endShowing: endSeen && endVisible, sending: !pending.isEmpty, visible: visible, searching: searchMode)
                 }, tryAgain: {
                     rebuilds = []; atBottom = true
                     recoverEmpty(proxy, forceRebuild: true)   // the person asked, and what else it does has just failed for 10 s
@@ -1442,8 +1443,8 @@ struct ChatView: View {
     // kosmos#7265 debug: KOSMOS_SAMPLE_TRACE=1 appends the chat's scroll state to Documents/trace.txt.
     // kosmos#7420 diagnostic: no message on screen for half a second while the conversation has some (the black list).
     private func diagCheck(_ proxy: ScrollViewProxy, count: Int, newest: [String]) {
-        if onScreen.isEmpty, visible, count > 0, !Board.listHasRoom(height: Double(diagViewport.height)) {   // kosmos#9955
-            if Self.diagRing.last?.contains("diag: list has no height") != true { Self.trace("diag: list has no height, not acting") }
+        if onScreen.isEmpty, visible, count > 0, squeezed {   // kosmos#9955: a look again comes when the list has height (diagViewport)
+            if Self.diagRing.last?.contains("diag: keyboard leaves the list no height") != true { Self.trace("diag: keyboard leaves the list no height, not acting") }
             return
         }
         // Review 1: only for the chat on screen with the app in front: under the info page, another tab or Quick Look every
@@ -1470,7 +1471,7 @@ struct ChatView: View {
         if neverShown, diagEverDrew {
             let chatAt = epoch, listAt = listEpoch
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
-                guard epoch == chatAt, listEpoch == listAt, visible, onScreen.isEmpty, !endSeen, Board.listHasRoom(height: Double(diagViewport.height)),
+                guard epoch == chatAt, listEpoch == listAt, visible, onScreen.isEmpty, !endSeen, !squeezed,
                       scenePhase == .active, !searchMode, !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false) else { return }
                 if personScrolling || scrollBox.underFinger { diagLookAgain(); return }   // nothing else looks again once a scroll ends
                 diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
@@ -1520,8 +1521,8 @@ struct ChatView: View {
     // messages to have been here over endNeverShownAfter. onScreen counts hosted cells' onAppear, which prefetching can keep
     // set off screen, so this check can miss a blank.
     private func diagCheckUIKit(count: Int, newest: [String]) {
-        if onScreen.isEmpty, visible, count > 0, !Board.listHasRoom(height: Double(diagViewport.height)) {   // kosmos#9955
-            if Self.diagRing.last?.contains("diag: list has no height") != true { Self.trace("diag: list has no height, not acting") }
+        if onScreen.isEmpty, visible, count > 0, !diagDone, squeezed {   // kosmos#9955: a look again comes when the list has height (diagViewport)
+            if Self.diagRing.last?.contains("diag: keyboard leaves the list no height") != true { Self.trace("diag: keyboard leaves the list no height, not acting") }
             return
         }
         // Review 1: not endNeverShown, which needs endSeen false; this list's atEnd can set endSeen before any row draws, and a
@@ -1541,7 +1542,7 @@ struct ChatView: View {
         let chatAt = epoch
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
             guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(endVisible && !pending.isEmpty),
-                  Board.listHasRoom(height: Double(diagViewport.height)),
+                  !squeezed,
                   !(thread?.rows.isEmpty ?? true) else { return }
             guard !(personScrolling || scrollBox.underFinger) else { diagLookAgain(); return }   // a finger that arrived during the wait
             diagDone = true

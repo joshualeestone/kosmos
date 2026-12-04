@@ -1086,7 +1086,7 @@ struct RoomView: View {
             #endif
             // kosmos#8053: the dots read the state and write none of it; Try again, on a tap, is the one write.
             .modifier(BlankListRing(isBlank: {
-                roomDrawn.isEmpty && !roomScrolling && Board.listBlank(rows: items.count, drawn: roomDrawn.count, endShowing: endShown,
+                roomDrawn.isEmpty && !roomScrolling && !Board.squeezedByKeyboard(listHeight: Double(threadHeight), keyboardUp: roomKeyboardUp) && Board.listBlank(rows: items.count, drawn: roomDrawn.count, endShowing: endShown,
                                                                        sending: !(store.pending[project.id] ?? []).isEmpty, visible: visible, searching: searchMode)
             }, tryAgain: {
                 roomRebuilds = 0
@@ -1155,8 +1155,10 @@ struct RoomView: View {
             // kosmos#7654 (iOS 27, measured 10-31): a reader at the newest post stays there when the keyboard comes up,
             // as the DM's keepNewestInView: read before the keyboard shrinks the room (holdAtEnd, which iOS 26's ~20 ms end-marker
             // flash does not set), acted on once it is up. Not animated under the anchor, as the DM.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in roomKeyboardUp = false }   // kosmos#9955
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 keepNewestOnKeyboard = visible && holdAtEnd && !searchMode
+                roomKeyboardUp = true   // kosmos#9955
                 #if DEBUG
                 // kosmos#7645 review 4: what decided it, so a lost newest post can be read from the trace (the Debug file only:
                 // ring false keeps it out of the shareable diagnostic, where it would push a scroll event out, review 5).
@@ -1814,6 +1816,7 @@ struct RoomView: View {
     // only while the box has focus. Everyone who matches, as on the board, in a list that scrolls once it would cover
     // more than about half of the thread, so at any text size the first rows stay on screen (review 1).
     @State private var threadHeight: CGFloat = 0
+    @State private var roomKeyboardUp = false   // kosmos#9955: the blank ring does not count a list the keyboard leaves no height
     // The rows' own height, measured, so the list is exactly as tall as its rows up to the cap (review 2: a maximum
     // under fixedSize is never offered more than the content, so it capped nothing).
     @State private var mentionRowsHeight: CGFloat = 0
