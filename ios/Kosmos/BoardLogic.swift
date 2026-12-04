@@ -1025,6 +1025,8 @@ enum Board {
         return true
     }
     // kosmos#9955 (Josh 12-04, landscape: "list 814x0, keyboard 309"): a list the keyboard leaves under 1 pt can show no row.
+    // "Keyboard up" is a will-show end frame above 0 pt; a hardware keyboard's shortcut bar counts too, so a list that collapses
+    // with one attached reads as squeezed (rare on iPhone, and the ring and the look after the squeeze still cover it).
     static func squeezedByKeyboard(listHeight: Double, keyboardUp: Bool) -> Bool { listHeight < 1 && keyboardUp }
     // The squeeze ending, by the list growing or the keyboard going down: the chat then looks at the list again.
     static func squeezeEnded(before: Bool, after: Bool) -> Bool { before && !after }

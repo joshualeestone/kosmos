@@ -1822,7 +1822,7 @@ struct RoomView: View {
     // only while the box has focus. Everyone who matches, as on the board, in a list that scrolls once it would cover
     // more than about half of the thread, so at any text size the first rows stay on screen (review 1).
     @State private var threadHeight: CGFloat = 0
-    @State private var roomKeyboardUp = false   // kosmos#9955: the blank ring does not count a list the keyboard leaves no height
+    @State private var roomKeyboardUp = false   // kosmos#9955: the ring and the keyboard hold's blank look skip a list it leaves no height; will-hide looks again
     // The rows' own height, measured, so the list is exactly as tall as its rows up to the cap (review 2: a maximum
     // under fixedSize is never offered more than the content, so it capped nothing).
     @State private var mentionRowsHeight: CGFloat = 0

@@ -24,7 +24,9 @@ the logic tests pin the rule, and the app was compiled with the change.
    on screen, so a stale value never reads as a squeeze.
 3. RoomView: roomKeyboardUp from will-show (end frame height above 0, as the chat) / will-hide; the ring skips a
    squeezed list, and so does the keyboard hold's blank look (roomBlankLook: no rebuild, no #9644 report).
-4. ChatView's keyboard-settled look spends no rebuild on a squeezed list; the look after the squeeze checks it.
+4. ChatView's keyboard-settled look spends no rebuild on a squeezed list, at its look and in both delayed arms, and so
+   does diagCapture's later-blank arm; the look after the squeeze checks it. Both lists' will-show handlers record
+   the keyboard (uikit and lazy).
    The keyboard value is recorded on will-show whether or not the chat is on screen, so a keyboard that rises while the
    chat exists but is not yet on screen counts. A chat created with the keyboard already up never hears will-show and
    reads 0 (checked as before: the false alarm, not a missed blank).

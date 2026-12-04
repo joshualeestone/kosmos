@@ -1171,8 +1171,8 @@ struct ChatView: View {
                     kbSettleTick &+= 1
                     // kosmos#7609: a chat kept alive under another tab records nothing to keep, so the flag can only ever
                     // say "keep" for the chat on screen, as the handler below that acts on it requires.
+                    diagKeyboard = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0   // kosmos#9955: on screen or not
                     guard visible else { keepNewestInView = false; return }
-                    diagKeyboard = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
                     Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
                     keepNewestInView = atBottom || (searchOpen && openedAtNewest && !searching)
                 }
@@ -1583,7 +1583,7 @@ struct ChatView: View {
             let chatAt = epoch, listAt = listEpoch
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
                 guard epoch == chatAt, listEpoch == listAt, visible, scenePhase == .active, !searchMode, onScreen.isEmpty,
-                      !endVisible, !topVisible, !(thread?.rows.isEmpty ?? true)
+                      !endVisible, !topVisible, !(thread?.rows.isEmpty ?? true), !squeezed   // kosmos#9955
                 else { return }
                 // Review 6: a finger that arrived during the wait is the same as one at the look: come back.
                 if personScrolling || scrollBox.underFinger { diagLookAgain(); return }
@@ -1714,7 +1714,8 @@ struct ChatView: View {
                             DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
                                 guard tick == kbSettleTick, epoch == chatAt, listEpoch == listAt, visible, !searching, onScreen.isEmpty, !endSeen,
                                       !personScrolling, !scrollBox.underFinger, scenePhase == .active,
-                                      !(thread?.rows.isEmpty ?? true), !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false)
+                                      !(thread?.rows.isEmpty ?? true), !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false),
+                                      !squeezed   // kosmos#9955: the look after the squeeze checks it
                                 else { return }
                                 Self.trace("keyboard settled: within, nothing drawn, no end yet, rebuilt")
                                 recoverEmpty(proxy)
@@ -1729,7 +1730,8 @@ struct ChatView: View {
                                 // Review 2: every guard the immediate arm has, read again.
                                 guard tick == kbSettleTick, epoch == chatAt, listEpoch == listAt, visible, !searching, onScreen.isEmpty,
                                       !endVisible, !personScrolling, !scrollBox.underFinger, scenePhase == .active,
-                                      !(thread?.rows.isEmpty ?? true), !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false)
+                                      !(thread?.rows.isEmpty ?? true), !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false),
+                                      !squeezed   // kosmos#9955: the look after the squeeze checks it
                                 else { return }
                                 Self.trace("keyboard settled: within, nothing drawn, still blank, rebuilt")
                                 recoverEmpty(proxy, keepPlace: true)
