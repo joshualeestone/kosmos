@@ -4561,6 +4561,60 @@ test('#9916: a reading Kosmos does not offer, a placeholder, no reading, or a fa
   }
 });
 
+/* kosmos#9916: the same carry through the REAL reader (status.readModel), seeded in a sandboxed config root: a registry
+   entry for the agent's own session and its transcript. Three arms: its own session replied on Opus (carried); its own
+   session has not replied yet, so the only model is borrowed from an earlier session (not carried); and a namesake
+   `-discord` session that replied on Haiku must never be read for it. */
+test('#9916: the real reader carries the agent\'s own session\'s model, never a borrowed one or a namesake\'s', WIN_TASK_STUB, (t) => {
+  const { home } = seedAccounts();
+  recorder();
+  create.setDryRun(false);
+  create.setRunningModelReaderForTests(null);
+  const root = nodePath.join(SANDBOX, 'config-root-9916');
+  const before = process.env.AGENT_WORKFORCE_CONFIG_ROOT;
+  process.env.AGENT_WORKFORCE_CONFIG_ROOT = root;
+  t.after(() => { if (before === undefined) delete process.env.AGENT_WORKFORCE_CONFIG_ROOT; else process.env.AGENT_WORKFORCE_CONFIG_ROOT = before; });
+  const target = nodePath.join(home, '.claude-work');
+  const launchidentity = require('./launchidentity');
+  const row = (cwd, type, model) => JSON.stringify(type === 'assistant'
+    ? { type, cwd, sessionId: 's', timestamp: new Date().toISOString(), message: { role: 'assistant', model, content: [{ type: 'text', text: 'ok' }] } }
+    : { type, cwd, sessionId: 's', timestamp: new Date().toISOString(), message: { role: 'user', content: 'hello' } });
+  const seed = (session, id, lines, ageMs = 0) => {
+    fs.mkdirSync(nodePath.join(root, 'agent-registry'), { recursive: true });
+    fs.writeFileSync(nodePath.join(root, 'agent-registry', `${session}_0.0.json`), JSON.stringify({ session_name: session, session_id: id }));
+    const dir = nodePath.join(root, 'projects', 'p9916');
+    fs.mkdirSync(dir, { recursive: true });
+    const f = nodePath.join(dir, `${id}.jsonl`);
+    fs.writeFileSync(f, lines.join('\n') + '\n');
+    if (ageMs) { const at = (Date.now() - ageMs) / 1000; fs.utimesSync(f, at, at); }
+  };
+  const keyOf = (name) => launchidentity.launchKey(name, launchidentity.currentWorldId());
+
+  // Arm 1: its own session replied on Opus, and a namesake -discord session replied on Haiku more recently.
+  assert.equal(create.createAgent({ ...BINS, name: 'mvreal', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  const cwd1 = fs.realpathSync.native(create.workerDir('mvreal'));
+  seed(keyOf('mvreal'), 'own-9916', [row(cwd1, 'user'), row(cwd1, 'assistant', 'claude-opus-5-5')]);
+  seed('mvreal-discord', 'namesake-9916', [row(cwd1, 'user'), row(cwd1, 'assistant', 'claude-haiku-5-5')]);
+  assert.equal(create.setAccount('mvreal', target).outcome, create.OUTCOME.CREATED);
+  assert.equal(create.readJob('mvreal').model, 'claude-opus-5-5',
+    'the move did not carry the model the agent\'s own session ran (Haiku means the namesake was read, null means nothing was)');
+
+  // Arm 2: its own newest session has not replied; the only model is an earlier session's, which is not carried.
+  assert.equal(create.createAgent({ ...BINS, name: 'mvborrow', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  const cwd2 = fs.realpathSync.native(create.workerDir('mvborrow'));
+  const dir2 = nodePath.join(root, 'projects', 'p9916b');
+  fs.mkdirSync(dir2, { recursive: true });
+  const earlier = nodePath.join(dir2, 'earlier-9916.jsonl');
+  fs.writeFileSync(earlier, [row(cwd2, 'user'), row(cwd2, 'assistant', 'claude-opus-5-5')].join('\n') + '\n');
+  const at = (Date.now() - 60000) / 1000; fs.utimesSync(earlier, at, at);
+  fs.writeFileSync(nodePath.join(dir2, 'newest-9916.jsonl'), row(cwd2, 'user') + '\n');
+  fs.writeFileSync(nodePath.join(root, 'agent-registry', `${keyOf('mvborrow')}_0.0.json`), JSON.stringify({ session_name: keyOf('mvborrow'), session_id: 'newest-9916' }));
+  const reading = require('./status').readModel('mvborrow', keyOf('mvborrow'));
+  assert.equal(reading.earlierSession, true, 'PRECONDITION: the fixture did not produce a borrowed reading, so this arm cannot show one refused');
+  assert.equal(create.setAccount('mvborrow', target).outcome, create.OUTCOME.CREATED);
+  assert.equal(create.readJob('mvborrow').model, null, 'a model borrowed from an earlier session was written into the job');
+});
+
 /* #6063: Claude Code also asks "allow external imports?" per folder per account. The move carries the answer the
    person gave on the account the agent is leaving, and gives none of its own (the control arm). */
 test('#6063: a move carries the old account\'s external imports answer, and carries nothing when there was none', WIN_TASK_STUB, () => {

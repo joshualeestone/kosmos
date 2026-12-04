@@ -1829,11 +1829,15 @@ function readPlistJob(name, worldId) {
  *
  * `accounts.share()` is the fix a caller offers instead of the move.
  */
-/* kosmos#9916: the model a Claude agent whose job names none is running, as a full id Kosmos offers, or null.
-   Read from its transcript (status.readModel, the reading register's repair already uses for the same gap), and kept
-   only when the catalogue knows it (modelFor), so a placeholder or a misread line can never be written into a job:
-   null leaves the job as it was, which is the behaviour before this card. */
-let runningModelReader = (name) => { const r = status.readModel(name); return r && r.model; };
+/* kosmos#9916: the model a Claude agent whose job names none last ran, as a full id the catalogue offers, or null
+   (the job is then left as it was). Read from the agent's own session (its launch key, per status.js kosmos#8605),
+   and a reading borrowed from an earlier session is not used (status.js splitModelReading keeps those out of
+   anything that acts). Guarded by the #9916 tests in create.test.js. */
+function defaultRunningModelReader(name) {
+  const r = status.readModel(name, launchidentity.launchKey(name, launchidentity.currentWorldId()));
+  return r && !r.earlierSession ? r.model : null;
+}
+let runningModelReader = defaultRunningModelReader;
 function carriedModel(name) {
   let raw = null;
   try { raw = runningModelReader(name); } catch { raw = null; }
@@ -1842,7 +1846,7 @@ function carriedModel(name) {
   return m ? m.arg : null;
 }
 function setRunningModelReaderForTests(fn) {
-  runningModelReader = typeof fn === 'function' ? fn : (name) => { const r = status.readModel(name); return r && r.model; };
+  runningModelReader = typeof fn === 'function' ? fn : defaultRunningModelReader;
 }
 
 function setAccount(name, dir, opts) {
@@ -1921,11 +1925,10 @@ function setAccount(name, dir, opts) {
     };
   }
 
-  /* kosmos#9916: a job that names no model runs on its ACCOUNT's default, and the defaults differ (measured 12-04:
-     Haiku 5.5 on one account, Fable 5.2 on another, Opus 5.5 on three), so moving it silently changed its model
-     (PigeonPete, Opus to Haiku). So the move carries the model the agent is RUNNING and writes it into the job, so the
-     next move has it too. Not refused instead: a refused automatic move is the outage the mover exists to prevent. */
-  const model = job.model || carriedModel(clean);
+  /* kosmos#9916: a job that names no model runs on its account's default, so a move can change the model. Here the
+     move writes the model the agent last ran into the job instead. Not on a provider switch (`carryModel: false` from
+     setProvider): there "no model" is the person's choice, written a moment earlier. */
+  const model = job.model || (opts && opts.carryModel === false ? null : carriedModel(clean));
   const unwritten = rewriteAgentJob(clean, spoken, {
     runnerBin: job.claude, tmux: job.tmux, model, configDir: acct.isDefault ? null : acct.dir, runner: job.runner, accountChosen: true,   // kosmos#8478 round 6: a newly chosen account
   }, platform);
@@ -2961,7 +2964,7 @@ function setProvider(name, provider, opts) {
   /* #5091: the picked Claude account, through the Move path. The switch above is written (on the main account), so
      a refusal here is PARTIAL, said as such: it runs on Claude, on the main account, not the one picked. */
   if (claudePick && !claudePick.isDefault) {
-    const moved = setAccount(clean, claudePick.dir, { ...(opts || {}), carryImports: false });   // #6063: see setAccount
+    const moved = setAccount(clean, claudePick.dir, { ...(opts || {}), carryImports: false, carryModel: false });   // #6063, kosmos#9916: see setAccount
     if (moved && moved.outcome === OUTCOME.REFUSED) {
       const why = String(moved.because || '').replace(/[.\s]+$/, '');
       return { outcome: OUTCOME.PARTIAL, because: `${spoken} is switched to Claude, on your main Claude account: it could not be moved to ${claudePick.email || 'the account you picked'} (${why}).`, provider, openaiAccount: null, account: null, dropped: { model: job.model || null, account: Boolean(job.configDir) }, carried, losesConversation };
