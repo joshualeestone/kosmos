@@ -208,7 +208,8 @@ function stampCommand(pool, platform, version, commit, before) {
 function neverStamped(pool, platform) {
   return pool.stampsFloor && pool.stampsFloor[platform]
     ? 'the ones still pending are filed under each later build and stamped by the next release recorded here, one release'
-      + ' late or more, and the ones it marked shown file under the release that showed them'
+      + ' late or more, and the ones it marked shown file under the release that showed them (or the version each was'
+      + ' written in, when that is later)'
     : 'they stay filed under the version each was written in';
 }
 /* Review 4: what a refusal that sends a person to record a release by hand adds, with the real version and commit; the
@@ -314,9 +315,12 @@ function stampShipped(pool, platform, version, root, commit, before) {
     /* Review 2: shown on this platform in an earlier release (shown is the Mac's record, except for a Windows-only
        item), so it shipped no later than that: a stamp of this version would be late. Review 7: it is stamped with the
        release that showed it, not left to since, which can be older than any release that carried it (a release
-       recorded without a stamp in between). A release only shows what it carries, so that is never early. */
+       recorded without a stamp in between). A release only shows what it carries, so that is never early (and never
+       before since: kosmos#9841 review 3). */
     if (it.status === 'shown' && (platform === 'windows') === windowsOnly(it) && it.shownIn && newerFirst(it.shownIn, version) > 0) {
-      it.shipped = Object.assign({}, it.shipped, { [platform]: it.shownIn }); earlierTitles.push(it.title); continue;
+      // kosmos#9841 review 3: never before it was written (a window can trail a version bump), as filedUnder files it.
+      const shipped = newerFirst(it.shownIn, it.since) > 0 ? it.since : it.shownIn;   // since newer than shownIn: since
+      it.shipped = Object.assign({}, it.shipped, { [platform]: shipped }); earlierTitles.push(it.title); continue;
     }
     it.shipped = Object.assign({}, it.shipped, { [platform]: version });
     stamped++; stampedTitles.push(it.title);

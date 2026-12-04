@@ -21,10 +21,13 @@ own window (build's sync, `shown --from-history`). A promote recorded with `show
 after the cut (main keeps reading V and rebuilds its list), which then files under shownIn, early; the old code filed
 it under since, which is no later, so this is not a regression (review 1). Refusing --from after the floor would close
 it; left for now because --from is the documented fallback when history cannot be read.
-Item 2 uses the resolved sha for every read (package.json, the pool at the build): pinned by a git on PATH that records
-its arguments (review 2), on both `stamp` and `shown --from-history`. No test builds a commit and a tree sharing a
+Item 2 uses the resolved sha for the reads `stamp` and `shown --from-history` make to check and stamp (package.json,
+the pool at the build): pinned by a git on PATH that records its arguments (review 2). Not resolved (review 3): the
+What's New read at a --from-history ref, and the build sync's reads at the manifest's commit. An ambiguous short sha
+there gives a refusal that blames fetching, never a wrong filing, and prod's manifests carry 40 characters today. No test builds a commit and a tree sharing a
 7-character prefix (the reason it matters); the recorded arguments show the short form never reaches a <sha>:<path>.
-Item 1 never files a shown note before it was written: the newer of shownIn and since (review 2).
+Item 1 never files a shown note before it was written: the newer of shownIn and since (review 2), and a later stamp of
+such a note writes the same value, so it does not move (review 3).
 
 ## Done when
 Each item has a test that fails before its fix; the 9 related test files and the repo's pre-PR selection pass.
