@@ -2769,6 +2769,13 @@ function atRuns(text, oneLine) {
 const AT_CODE_WORDS = new Set(['override', 'deprecated', 'param', 'returns', 'return', 'throws', 'see', 'since', 'author', 'type',
   'media', 'import', 'keyframes', 'font-face', 'supports', 'test', 'before', 'after', 'component', 'injectable', 'input',
   'output', 'inject', 'autowired', 'entity', 'bean', 'get', 'post', 'put', 'delete', 'prop', 'watch', 'ignore', 'all', 'everyone']);
+/* kosmos#9874: the project id to print in a `kosmos task hold <id> ...` step, or the placeholder. Only chat.js's
+   PROJECT_ID shape (lower-case letters, digits, - and _, up to 128; store.safeKey makes the set) and never a leading -,
+   which the command would read as an option. So a printed command carries no shell character and runs only the hold.
+   Shared by this note and server.js's not-an-agent refusal, so the two steps cannot drift. */
+function holdStepId(projectId) {
+  return typeof projectId === 'string' && /^[a-z0-9_][a-z0-9_-]{0,127}$/.test(projectId) ? projectId : '<project-id>';
+}
 function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reachHint, projectId) {
   try {
     const nameKey = require('./agentnames').nameKey;
@@ -2857,12 +2864,9 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '')
       /* kosmos#9871: someone outside Kosmos is never reached by a room, however often it is said; the wait is made visible
          by parking the task on the person who runs this computer, which the idle nudge then leaves alone. */
-      /* kosmos#9874: the room's own id when it is a plain one: chat.js's PROJECT_ID (lower-case letters, digits, - and
-         _, up to 128, as store.safeKey makes them), so the step can be run as written. Anything else keeps the
-         placeholder, so a printed command carries no shell character; so does an id starting with -, which the command
-         would read as an option. */
+      /* kosmos#9874: the room's own id, so the step can be run as written (holdStepId). */
       + ' If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold '
-      + (typeof projectId === 'string' && /^[a-z0-9_][a-z0-9_-]{0,127}$/.test(projectId) ? projectId : '<project-id>')
+      + holdStepId(projectId)
       + " <task-number> --for-you --because '<what you need>'."
       /* kosmos#8699: the name may be the person's, unsaved in About you, and a room never reaches them. Review 1: only when
          About you has no name (with one saved, a name that is not it is someone else) and the post did not name the
@@ -5622,5 +5626,5 @@ module.exports = { MAX_BODY /* kosmos#10148 */,
   suspectedMisrouteCount, confirmedNewPostCount,
   resolveSender, paneSession, paneClaim, send, sendAsync, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
   unreadAll, unread, markSeen, seenRead, SEEN,
-  setRunner, resetForTests, mentionedMembers, addressedMembers, reachedCount, ambiguousNote, outsidersNote, unmatchedNote,
+  setRunner, resetForTests, mentionedMembers, addressedMembers, reachedCount, ambiguousNote, outsidersNote, unmatchedNote, holdStepId,
 };
