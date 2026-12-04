@@ -60,6 +60,9 @@ struct SettingsView: View {
         #endif
     }
 
+    final class HeightBox { var value: CGFloat = 0 }
+    @State private var listHeight = HeightBox()   // kosmos#9832: a reference, so a size change never redraws Settings
+
     var body: some View {
         NavigationView {
             ScrollViewReader { scroller in
@@ -74,8 +77,16 @@ struct SettingsView: View {
                     account
                     // kosmos#9832: above Chat (Mona's design). A step re-lays every section at the new size, and the list
                     // does not keep the row where it was: on the simulator, after a few taps on plus, the row had left the
-                    // top of the screen. So each step brings the row back to the middle, under the finger that tapped it.
-                    TextSizeSection(stepped: { DispatchQueue.main.async { scroller.scrollTo(TextSizeSection.rowId, anchor: .center) } })
+                    // top of the screen. So each step puts the row back at the height it had (Mona Lisa: nothing moves
+                    // under the finger), or the middle when that is unknown, with no animation (a settle under a
+                    // repeating tap reads as wobble).
+                    TextSizeSection(stepped: { was in
+                        let y = TextSize.holdAnchorY(rowTop: Double(was.minY), rowHeight: Double(was.height), viewport: Double(listHeight.value))
+                        DispatchQueue.main.async {
+                            var quiet = Transaction(); quiet.disablesAnimations = true
+                            withTransaction(quiet) { scroller.scrollTo(TextSizeSection.rowId, anchor: y.map { UnitPoint(x: 0.5, y: $0) } ?? .center) }
+                        }
+                    })
                     chat
                     blocked
                     board
@@ -84,6 +95,12 @@ struct SettingsView: View {
                     deleteAccount
                 }
                 .listStyle(.insetGrouped)
+                // kosmos#9832: the Text size row's place is read in the list's own space, against the list's height.
+                .coordinateSpace(name: TextSizeSection.listSpace)
+                .background(GeometryReader { g in
+                    Color.clear.onAppear { listHeight.value = g.size.height }
+                        .onChange(of: g.size.height) { listHeight.value = $0 }
+                })
                 .scrollContentBackground(.hidden)
                 .modifier(TopOnTheBarLine())
                 // A switch that is on reads as on in both modes: the app's ink tint made it black in light and
