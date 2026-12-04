@@ -4640,6 +4640,7 @@ test('#9916: the real reader carries the agent\'s own session\'s model, never a 
   fs.mkdirSync(dir3, { recursive: true });
   fs.writeFileSync(nodePath.join(dir3, 'noreg-9916.jsonl'), [row(cwd3, 'user'), row(cwd3, 'assistant', 'claude-sonnet-5-5')].join('\n') + '\n');
   assert.equal(fs.existsSync(nodePath.join(root, 'agent-registry', `${keyOf('mvnoreg')}_0.0.json`)), false, 'PRECONDITION: this arm must have no registry entry');
+  assert.equal(require('./status').readModel('mvnoreg', keyOf('mvnoreg')).model, 'claude-sonnet-5-5', 'PRECONDITION: the reader did not find the folder transcript, so this arm cannot show a carry');
   assert.equal(create.setAccount('mvnoreg', target).outcome, create.OUTCOME.CREATED);
   assert.equal(create.readJob('mvnoreg').model, 'claude-sonnet-5-5', 'with no agent registry the move carried nothing, which is every clean install');
 });
