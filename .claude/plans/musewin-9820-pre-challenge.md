@@ -1,4 +1,15 @@
-# musewin-9820 review record
+---
+pre_challenge: true
+method: challenge-loop
+branch: musewin-9820
+diff_hash: 8ced7252957c862ac71275901bbfa948f88c145c31e8e0d2ba8d4af48bb69693
+validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by running every affected test file and the policy tests with the no-schtasks preload, listed below)
+subdir_audit: passed
+timestamp: 2026-12-04T14:28:17Z
+iterations: 4
+converged: true
+---
+
 
 Blind review rounds: 4 (fresh reviewer each round, given the code and the plan, never my conclusions).
 - Round 1: 2 WARNING (no start-up idle after "Start a new conversation"; bridge spawned without windowsHide), 3 NIT. All fixed or answered in the plan.
