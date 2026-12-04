@@ -132,6 +132,11 @@ function noteWrite(file, who, { now = Date.now(), projects } = {}) {
        has none, and reads as "first changed by". */
     if (!prev) { let there = true; try { fs.lstatSync(abs); } catch (e) { there = !(e && e.code === 'ENOENT'); } if (!there) entry.made = true; }
     else if (prev.made === true && first) entry.made = true;
+    /* Review 1: `made` is stamped BEFORE the write, so on its own it is a claim nobody checked (a write that never
+       landed; a file deleted and another put at its name). `firstAt` keeps when the owner was first seen, and `owned`
+       holds `made` to the file's own birth time. */
+    if (!prev) entry.firstAt = entry.at;
+    else if (typeof prev.firstAt === 'string' && first) entry.firstAt = prev.firstAt;
     /* kosmos#7989: another agent about to change an owned file is said in the project's room, at most once per writer and
        owner per NOTICE_EVERY_MS (NOTICES_KEY keeps when each pair was last said, stamped before the note is written, so a
        note that fails silences that pair for the hour, the quiet direction), and at most NOTICE_ROOM_MAX pairs per project
@@ -258,17 +263,32 @@ function annotate(projectId, files, nameOf = (s) => s) {
    made. `files` are listFiles rows (so a file that is gone, hidden or outside the listing is not here). Each answer
    row is { name, modified, by, made }: `by` is the owner as `nameOf` shows it, `made` is true only when the file did
    not exist at that first write. A file with no record, or a record with no owner, is left out: nobody is named for a
-   file the person put there and no agent has touched. The input order is kept. Never throws. */
-function owned(projectId, files, nameOf = (s) => s) {
+   file the person put there and no agent has touched. The input order is kept. Never throws.
+
+   Review 1: the record is written before the write, so it is held to the file as it is now. `birthOf(name)` gives the
+   file's birth time in ms (or null when the platform or the read cannot say):
+     - born more than WRITE_WINDOW_MS after any agent was last seen about to write it: the file on disk is not one an
+       agent wrote (the recorded write never landed, or the file was replaced since), and it is left out;
+     - `made` only when it was born within the window of the owner's first record;
+     - birth time unknown: listed, never as made.
+   Not seen: a file replaced within WRITE_WINDOW_MS of an agent's write to that name. */
+function owned(projectId, files, nameOf = (s) => s, opts = null) {
   const rec = readRecord(projectId);
+  const birthOf = opts && typeof opts.birthOf === 'function' ? opts.birthOf : null;
   const out = [];
   for (const f of (Array.isArray(files) ? files : [])) {
     if (!f || typeof f.name !== 'string' || f.name === NOTICES_KEY) continue;
     const e = rec[f.name];
     if (!e || typeof e !== 'object' || typeof e.first !== 'string' || !SESSION_NAME_RE.test(e.first)) continue;
+    let birth = null;
+    if (birthOf) { try { const b = birthOf(f.name); birth = Number.isFinite(b) && b > 0 ? b : null; } catch { birth = null; } }
+    const lastAt = Date.parse(e.at);
+    const firstAt = Date.parse(e.firstAt);
+    if (birth !== null && Number.isFinite(lastAt) && birth - lastAt > WRITE_WINDOW_MS) continue;
+    const made = e.made === true && birth !== null && Number.isFinite(firstAt) && birth - firstAt <= WRITE_WINDOW_MS && firstAt - birth <= SLACK_MS;
     let shown = e.first;
     try { shown = nameOf(e.first) || e.first; } catch { shown = e.first; }
-    out.push({ name: f.name, modified: f.modified, by: String(shown), made: e.made === true });
+    out.push({ name: f.name, modified: f.modified, by: String(shown), made });
   }
   return out;
 }

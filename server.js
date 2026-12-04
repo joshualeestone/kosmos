@@ -25723,8 +25723,20 @@ const server = http.createServer(async (req, res) => {
       if (!found) { sendJson(res, 404, { error: 'there is no project by that name' }); return; }
       let view;
       // kosmos#9837: what the members reach (projectConnectionSources: disk only, each source on its own).
-      // kosmos#9843: the files its agents wrote (projectAgentFiles).
-      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: projectConnectionSources(found, roster), files: projectAgentFiles(found) }); } catch (err) {
+      /* kosmos#9843 review 1: a file's name and first line are a person's work, so an agent held to its own token gets
+         them only for a project it is on, as GET /api/find narrows it (agentTokenOnlyCaller, tokenOnlyOnProject). The
+         rest of the overview is unchanged for it (#4581: membership is not a boundary for a project's shape). A caller
+         Kosmos cannot name is told nothing of the files. */
+      let files;
+      try {
+        const tokenOnly = agentTokenOnlyCaller(req);
+        let stored = null;
+        if (tokenOnly) { try { stored = projects.readAll().find((x) => x && x.id === found.id) || null; } catch { stored = null; } }
+        files = tokenOnly === null || (tokenOnly && stored && tokenOnlyOnProject(stored, tokenOnly)) ? projectAgentFiles(found) : { withheld: true };
+      } catch { files = { withheld: true }; }
+      let sharedRoom = false;
+      try { sharedRoom = federation.sharedRoomOf(federation.linkFor(found.id)) === true; } catch { sharedRoom = false; }
+      try { view = require('./engine/projectview').overviewOf(found, roster, { connections: projectConnectionSources(found, roster), files, sharedRoom }); } catch (err) {
         sendJson(res, 500, { error: 'we could not put that project together: ' + String((err && err.message) || err) });
         return;
       }
@@ -31625,10 +31637,21 @@ function projectAgentFiles(project, deps) {
       if (!names.has(s)) names.set(s, require('./engine/status').readIdentity(s).displayName || s);
       return names.get(s);
     });
-    const owned = require('./engine/filewriters').owned(project.id, listed.files, nameOf);
+    const owned = require('./engine/filewriters').owned(project.id, listed.files, nameOf, { birthOf: d.birthOf || listedBirthOf(project.folder) });
     const rows = owned.slice(0, AGENT_FILES_SHOWN).map((r) => ({ name: r.name, by: r.by, made: r.made === true, line: listedFileLine(project.folder, r.name) }));
-    return { rows, more: Math.max(0, owned.length - rows.length) };
+    // A folder too big to list whole (listFiles' budget): the count is a floor, and says so.
+    return { rows, more: Math.max(0, owned.length - rows.length), ...(listed.truncated === true ? { partial: true } : {}) };
   } catch { return null; }
+}
+/* A listed file's birth time in ms, for filewriters.owned (review 1: "made by" is held to when the file on disk was
+   born). Only its metadata is read, by a name the listing gave, never through a link. null when it cannot be said. */
+function listedBirthOf(folder) {
+  return (name) => {
+    try {
+      const st = fs.lstatSync(path.join(folder, ...String(name).split('/')));
+      return st.isFile() && Number.isFinite(st.birthtimeMs) && st.birthtimeMs > 0 ? st.birthtimeMs : null;
+    } catch { return null; }
+  };
 }
 /* One listed file's line (engine/fileline.js), read through resolveListedFile's `listed` rules: a file swapped for a
    link between the listing and this read is refused, not followed. '' when the kind has no line. Never throws. */
@@ -31637,7 +31660,8 @@ function listedFileLine(folder, name) {
     const fileline = require('./engine/fileline');
     if (!fileline.kindOf(name)) return '';
     const at = projects.resolveListedFile(folder, name, 'this project', { listed: true });
-    return at && at.ok && typeof at.target === 'string' ? fileline.lineOf(at.target) : '';
+    // The stat the walk took is handed on: the file read must be that one (a swap after the walk gives no line).
+    return at && at.ok && typeof at.target === 'string' ? fileline.lineOf(at.target, at.st ? { st: at.st, same: projects.sameOpenedFile } : undefined) : '';
   } catch { return ''; }
 }
 /* kosmos#9843: the same facts on the rows of the project's file list (GET /api/project/<id>/documents), so the page's
@@ -31647,14 +31671,15 @@ function listedFileLine(folder, name) {
 const DOC_LINES_MAX = 60;
 function withAgentFileFacts(project, files, nameOf) {
   try {
-    const owned = new Map(require('./engine/filewriters').owned(project.id, files, nameOf).map((r) => [r.name, r]));
+    const owned = new Map(require('./engine/filewriters').owned(project.id, files, nameOf, { birthOf: listedBirthOf(project.folder) }).map((r) => [r.name, r]));
     if (!owned.size) return files;
     let read = 0;
     return files.map((f) => {
       const o = f && typeof f.name === 'string' ? owned.get(f.name) : null;
       if (!o) return f;
       const out = { ...f, by: o.by, made: o.made === true };
-      if (read < DOC_LINES_MAX) { read += 1; const line = listedFileLine(project.folder, f.name); if (line) out.line = line; }
+      // Only a kind that has a line costs a read, so rows of other kinds do not use up the budget (review 1).
+      if (read < DOC_LINES_MAX && require('./engine/fileline').kindOf(f.name)) { read += 1; const line = listedFileLine(project.folder, f.name); if (line) out.line = line; }
       return out;
     });
   } catch { return files; }

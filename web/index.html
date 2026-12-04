@@ -8928,7 +8928,12 @@ html.has-speak .asp-speak { display: grid; }
 .pj-doc:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
 .pj-doc-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-doc-w { flex: 0 0 auto; font: var(--text-caption) var(--font-ui); color: var(--k-ink-2); }
-.pj-doc-l { margin-left: 6px; font: var(--text-caption) var(--font-ui); color: var(--k-ink-2); }   /* kosmos#9843: the file's own first words, quieter than its name */
+/* kosmos#9843: the file's own first words, quieter than its name. A row with a line lays its name and the line side by
+   side: the line gives way long before the name does, and each shortens inside the row (an inline line ran 2px past a
+   phone's edge in the shots). */
+.pj-doc-n.pj-doc-hasl { display: flex; align-items: baseline; gap: 6px; }
+.pj-doc-t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-doc-l { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-caption) var(--font-ui); color: var(--k-ink-2); }
 .pj-doc-w.att-bad { flex: 0 1 auto; white-space: normal; color: var(--warn-ink); }   /* kosmos#9016: long words, so they wrap and the name keeps room */
 .pj-doc-line { display: flex; align-items: center; gap: var(--space-2); }   /* kosmos#7952: a file row and its download button */
 .pj-doc-line .pj-doc { flex: 1; min-width: 0; }
@@ -80448,11 +80453,12 @@ function pjDocsPaintPage() {
     b.type = 'button'; b.className = 'pj-doc'; b.dataset.doc = f.name;
     b.insertAdjacentHTML('afterbegin', fileIcon(f.name));
     const n = document.createElement('span'); n.className = 'pj-doc-n'; n.textContent = f.name;
-    /* kosmos#9843: what the file is, in its own first words, beside its name (text, never markup; it shortens with the
-       name when the row is narrow). */
+    /* kosmos#9843: what the file is, in its own first words, beside its name (text, never markup; the name keeps its
+       width and the line shortens first when the row is narrow). */
     if (typeof f.line === 'string' && f.line.trim()) {
+      const t = document.createElement('span'); t.className = 'pj-doc-t'; t.textContent = f.name;
       const l = document.createElement('span'); l.className = 'pj-doc-l'; l.textContent = f.line.trim();
-      n.append(' ', l);
+      n.textContent = ''; n.classList.add('pj-doc-hasl'); n.append(t, l);
     }
     const w = document.createElement('span'); w.className = 'pj-doc-w';
     w.textContent = pjDocMeta(f);

@@ -24,9 +24,10 @@ wrote the list of documents by hand: `kosmos find` finds a file by name, not by 
    counted), which `kosmos project show` prints on Mac and Windows through the one renderer. The project page's
    Documents view shows the line beside each file's name and "made by" in its small line (the rows of
    `GET /api/project/<id>/documents` carry `by`, `made`, `line`).
-4. **Who can read it.** The person, and agents on this computer (the overview is readable with an agent's own token;
-   every agent here can already read the folder). The documents route stays the person's. Nothing of it is sent to
-   another person's Kosmos in a shared room: tested with a control and a failing arm, as kosmos#9837 was.
+4. **Who can read it.** The person; and an agent on this computer only for a project it is on (see review round 1:
+   my first version gave it to any agent, and said otherwise). The documents route stays the person's. Nothing of it
+   is sent by the board to another person's Kosmos in a shared room: tested with a control and a failing arm, as
+   kosmos#9837 was. A post does leave, so `project show` tells the agent when the room is shared.
 
 ## Rejected
 
@@ -37,6 +38,31 @@ wrote the list of documents by hand: `kosmos find` finds a file by name, not by 
   the folder file; joining them is a guess by name.
 - **The line on the narrow Files card.** A name rarely leaves room there; the Documents view has the width.
 - **A new agent-token route for the file list.** The overview already is one, and `project show` already prints it.
+
+## Review round 1: one blocker and four majors, all taken
+
+- **Blocker: a heading pattern that backtracked.** A 4 KB line of mixed spaces took 10 s, and the board reads on its
+  one thread. A heading is now taken apart by position, no line is looked at past 600 characters, and a test bounds
+  the time of fourteen hostile inputs in each kind.
+- **"Made by" was a claim nobody checked.** The record is stamped before the write. A write that never landed, or a
+  file deleted and another put at its name, read "made by" the agent. The list now holds the record to the file's own
+  birth time: born long after any recorded write, the file is not listed as an agent's at all; "made" only when it
+  was born at the owner's first record; birth time unknown, listed and never "made".
+- **A straight double quote ended the quoting** in `project show`. Every kind of double quote in a file's words is now
+  a single one.
+- **Any agent's token read any project's list.** I wrote that an agent "can already read the folder"; a sandboxed
+  agent cannot always, and `kosmos find` already narrows an agent to its own projects. The overview now withholds the
+  list from an agent that is not on the project and says so ("listed for the agents on this project"), which reads
+  differently from "none". The rest of the overview is unchanged for it.
+- **The shared-room test could not see an agent typing the list into a post.** That is true and no test of the board
+  can. `project show` now says, under the list, that the room is shared and a post there leaves this computer.
+- Minors taken: underscores and stars inside words stay; a table row is not a line; the file read must be the file
+  the listing walked (the same-file rule the previews use), opened without waiting on a FIFO; rows of a kind with no
+  line do not use up the reads; a folder too big to list whole says "at least"; no lone half of a character.
+
+A cost of the birth-time rule, accepted: an editor that saves by writing a new file and renaming it gives the file a
+new birth time, so a file an agent made and the person later saved that way drops off the list (rather than keeping
+a "made by" Kosmos can no longer stand behind). Not seen: a file replaced within two minutes of an agent's write.
 
 ## Weakest premise
 

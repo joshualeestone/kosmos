@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#9843: the project page's Documents view says who made a file and what it is (pjDocMeta and the row painter).
  *   node --test web.room-files-9843.test.js */
 const test = require('node:test');
@@ -32,7 +33,7 @@ test('kosmos#9843: "changed by" is left out when it only repeats the maker, and 
 
 test('kosmos#9843: the Documents view puts the file\'s line beside its name as text, in its own quieter style', () => {
   const painter = page.lift(SCRIPT, 'pjDocsPaintPage');
-  assert.match(painter, /if \(typeof f\.line === 'string' && f\.line\.trim\(\)\) \{\s*const l = document\.createElement\('span'\); l\.className = 'pj-doc-l'; l\.textContent = f\.line\.trim\(\);/);
+  assert.match(painter, /if \(typeof f\.line === 'string' && f\.line\.trim\(\)\) \{\s*const t = document\.createElement\('span'\); t\.className = 'pj-doc-t'; t\.textContent = f\.name;\s*const l = document\.createElement\('span'\); l\.className = 'pj-doc-l'; l\.textContent = f\.line\.trim\(\);/);
   assert.equal(/innerHTML[^;]*f\.line|insertAdjacentHTML\([^)]*f\.line/.test(painter), false, 'the line reaches the page as markup');
   assert.match(PAGE, /\n\.pj-doc-l \{[^}]*color: var\(--k-ink-2\);/);
 });

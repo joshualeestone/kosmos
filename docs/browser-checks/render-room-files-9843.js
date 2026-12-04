@@ -1,4 +1,4 @@
-// Browser-check-surface: pj-doc-l pjDocMeta pjDocsPaintPage docs-list pj-docs-all
+// Browser-check-surface: pj-doc-l pj-doc-t pjDocMeta pjDocsPaintPage docs-list pj-docs-all
 'use strict';
 /**
  * kosmos#9843 (a user's feedback): a person asked a project's room what to read, and an agent had to write the list of
@@ -38,6 +38,7 @@ const srv = require('../../server.js');
 const projects = require('../../engine/projects');
 const create = require('../../engine/create');
 const filewriters = require('../../engine/filewriters');
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 
 const fail = [];
 function chk(ok, label, extra) {
@@ -64,7 +65,7 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(process.env.AGENT_WORKFORCE_PROJECTS, 'files-')));
   const project = projects.create({ name: 'Reading Room', folder, agents: ['ada', 'basil'] });
   const roots = [{ id: project.id, folder }];
-  const T = Date.now() - 3600000;
+  const T = Date.now() - 8000;   // just now: the list holds a record to its file's birth time
   // An agent's write as the hook sees it: the board is told just before the write, then the file appears.
   const agentWrites = (rel, who, text, at) => {
     const abs = path.join(folder, rel);
@@ -89,7 +90,7 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
   const boot = async (page) => {
     await page.goto(URL + '/', { waitUntil: 'load' });
     await page.waitForFunction(() => typeof openDocsView === 'function');
-    if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
+    await pastFirstRun(page);
   };
   const openProjectFiles = async (page) => {
     if (await page.isVisible('#burger')) {
@@ -107,7 +108,7 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
     const rows = {};
     for (const b of document.querySelectorAll('#docs-list .pj-doc')) {
       const l = b.querySelector('.pj-doc-l');
-      const n = b.querySelector('.pj-doc-n');
+      const n = b.querySelector('.pj-doc-t') || b.querySelector('.pj-doc-n');
       let g = b; let ground = null;
       while (g && !ground) { const c = getComputedStyle(g).backgroundColor; const m = c.match(/[\d.]+/g) || []; if (m.length >= 3 && (m.length === 3 || Number(m[3]) === 1)) ground = c; g = g.parentElement; }
       rows[b.dataset.doc] = {
@@ -118,7 +119,9 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
         nameSize: parseFloat(getComputedStyle(n).fontSize),
         ink: l ? getComputedStyle(l).color : null,
         ground,
-        right: Math.round(b.getBoundingClientRect().right),
+        right: Math.round(Math.max(b.getBoundingClientRect().right, l ? l.getBoundingClientRect().right : 0, n.getBoundingClientRect().right)),
+        name: n.textContent,
+        lineWide: l ? Math.round(l.getBoundingClientRect().width) : 0,
       };
     }
     return { rows, vw: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth, imgs: document.querySelectorAll('#docs-list img').length };
@@ -150,7 +153,9 @@ const LONG = 'A very long first heading that says what the plan is about, in mor
             `${E} CONTROL: the person's file an agent then edited reads "first changed by", never "made by"`, JSON.stringify(r['person-then-agent.md']));
           chk(!!r['markup.md'] && r['markup.md'].elements === 0 && got.imgs === 0 && /Not markup$/.test(r['markup.md'].line || ''),
             `${E} a heading holding markup is drawn as words, never as an element`, JSON.stringify({ row: r['markup.md'], imgs: got.imgs }));
+          chk(Object.entries(r).every(([k, x]) => x.name === k), `${E} every row still shows its file's name`, JSON.stringify(Object.entries(r).map(([k, x]) => [k, x.name])));
           const p = r['pricing-plan.md'] || {};
+          chk(p.lineWide > 20, `${E} the line has room on its row`, String(p.lineWide));
           chk(p.lineSize !== null && p.lineSize < p.nameSize, `${E} the line is smaller than the name`, JSON.stringify({ line: p.lineSize, name: p.nameSize }));
           const ratio = p.ink && p.ground ? contrast(p.ink, p.ground) : 0;
           chk(ratio >= 4.5, `${E} the line reads at 4.5 to 1 or better on its row`, JSON.stringify({ ink: p.ink, ground: p.ground, ratio: Math.round(ratio * 100) / 100 }));

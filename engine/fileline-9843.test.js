@@ -100,6 +100,10 @@ fs.mkdirSync(folder, { recursive: true });
 const roots = [{ id: 'club', folder }];
 const T0 = Date.parse('2026-12-03T12:00:00Z');
 const row = (name) => ({ name, modified: new Date(T0).toISOString() });
+// When each file on disk was born, as the caller reads it (review 1: `made` is held to it). The agents' files just
+// after their first record; the person's file a day before.
+const born = { 'plan.md': T0 + 300, 'notes/research.md': T0 + 1300, 'brief-from-person.md': T0 - 86400000, 'old.md': T0 + 300 };
+const B = { birthOf: (n) => (Object.prototype.hasOwnProperty.call(born, n) ? born[n] : null) };
 
 test('kosmos#9843: a file that did not exist at its first write is MADE by that agent; one already there is only changed', () => {
   // ada is about to write a file that is not there yet; basil one of his own; the person's file is edited by ada.
@@ -110,7 +114,7 @@ test('kosmos#9843: a file that did not exist at its first write is MADE by that 
   assert.equal(fw.noteWrite(path.join(folder, 'brief-from-person.md'), 'ada', { now: T0 + 2000, projects: roots }), true);
   fs.writeFileSync(path.join(folder, 'untouched.md'), '# Nobody\n');
 
-  const got = fw.owned('club', [row('plan.md'), row('notes/research.md'), row('brief-from-person.md'), row('untouched.md')]);
+  const got = fw.owned('club', [row('plan.md'), row('notes/research.md'), row('brief-from-person.md'), row('untouched.md')], undefined, B);
   assert.deepEqual(got.map((r) => [r.name, r.by, r.made]), [
     ['plan.md', 'ada', true],
     ['notes/research.md', 'basil', true],
@@ -125,7 +129,7 @@ test('kosmos#9843: "made" stays with the file when the same or another agent wri
   assert.equal(fw.noteWrite(path.join(folder, 'plan.md'), 'basil', { now: T0 + 60000, projects: roots }), true);
   assert.equal(fw.noteWrite(path.join(folder, 'plan.md'), 'ada', { now: T0 + 120000, projects: roots }), true);
   assert.equal(fw.noteWrite(path.join(folder, 'brief-from-person.md'), 'basil', { now: T0 + 180000, projects: roots }), true);
-  const got = fw.owned('club', [row('plan.md'), row('brief-from-person.md')]);
+  const got = fw.owned('club', [row('plan.md'), row('brief-from-person.md')], undefined, B);
   assert.deepEqual(got.map((r) => [r.name, r.by, r.made]), [['plan.md', 'ada', true], ['brief-from-person.md', 'ada', false]]);
 });
 
@@ -145,4 +149,69 @@ test('kosmos#9843: a record from before this change has an owner and no "made", 
 test('kosmos#9843: the name shown is the one nameOf gives, and a nameOf that throws falls back to the session name', () => {
   assert.equal(fw.owned('club', [row('plan.md')], (s) => (s === 'ada' ? 'Ada Lovelace' : s))[0].by, 'Ada Lovelace');
   assert.equal(fw.owned('club', [row('plan.md')], () => { throw new Error('boom'); })[0].by, 'ada');
+});
+
+/* ---- review 1 ---- */
+test('kosmos#9843 review 1: "made" is held to the file on disk: a write that never landed, or a file replaced, is not an agent\'s', () => {
+  // State 1: ada is recorded about to write ghost.md; the write never lands; a day later the person puts a file there.
+  assert.equal(fw.noteWrite(path.join(folder, 'ghost.md'), 'ada', { now: T0, projects: roots }), true);
+  const later = { birthOf: () => T0 + 86400000 };
+  assert.deepEqual(fw.owned('club', [row('ghost.md')], undefined, later), [], 'a file born a day after the only recorded write is listed as an agent\'s');
+  // State 2: plan.md (made by ada, last written at T0 + 120000) is deleted and the person puts their own there.
+  assert.deepEqual(fw.owned('club', [row('plan.md')], undefined, later), [], 'a replaced file still reads as the agent\'s');
+  // CONTROL: the same records, with the file born at its first record, are listed and made.
+  assert.deepEqual(fw.owned('club', [row('ghost.md'), row('plan.md')], undefined, { birthOf: () => T0 + 300 }).map((r) => [r.name, r.made]), [['ghost.md', true], ['plan.md', true]]);
+  // Re-created by an agent's later write (born within the window of the LAST record, not the first): listed, not made.
+  assert.deepEqual(fw.owned('club', [row('plan.md')], undefined, { birthOf: () => T0 + 120000 + 500 }).map((r) => [r.name, r.made]), [['plan.md', false]]);
+  // Born before the first record (the file was there already, whatever the record says): not made.
+  assert.equal(fw.owned('club', [row('plan.md')], undefined, { birthOf: () => T0 - 60000 })[0].made, false);
+});
+
+test('kosmos#9843 review 1: a birth time nobody can say lists the file and never calls it made', () => {
+  for (const opts of [undefined, null, {}, { birthOf: () => null }, { birthOf: () => NaN }, { birthOf: () => 0 }, { birthOf: () => { throw new Error('boom'); } }]) {
+    const got = fw.owned('club', [row('plan.md')], undefined, opts);
+    assert.deepEqual(got.map((r) => [r.name, r.made]), [['plan.md', false]], JSON.stringify(opts));
+  }
+});
+
+test('kosmos#9843 review 1: no line takes long, whatever the file holds (the board reads on its one thread)', () => {
+  const hostile = [
+    '# a' + ' \t'.repeat(2045) + 'x',            // measured at 10 s before the fix
+    '#'.repeat(4000), '# ' + '#'.repeat(4000), '# a ' + '# '.repeat(2000),
+    ' '.repeat(4090) + 'x', '\t '.repeat(2000), '- '.repeat(2000), '[a]('.repeat(1000), '!['.repeat(2000),
+    '*_'.repeat(2000) + 'a', 'a' + '_*'.repeat(2000), '<'.repeat(4000), '&#x'.repeat(1300), '---\ntitle: ' + ' \t'.repeat(2000),
+  ];
+  for (const name of ['x.md', 'x.txt', 'x.html']) {
+    for (const text of hostile) {
+      const t = process.hrtime.bigint();
+      const line = fl.lineOfText(name, text);
+      const ms = Number(process.hrtime.bigint() - t) / 1e6;
+      assert.ok(ms < 250, name + ' took ' + Math.round(ms) + ' ms on ' + JSON.stringify(text.slice(0, 12)));
+      assert.ok(line.length <= fl.MAX_LINE, 'a line longer than the cap');
+    }
+  }
+  assert.equal(fl.lineOfText('x.md', '# a' + ' \t'.repeat(2045) + 'x'), 'a', 'what is past the scanned part of a line is not read');
+});
+
+test('kosmos#9843 review 1: a heading keeps its own words: names with underscores, sums, and a closing run of #', () => {
+  assert.equal(fl.lineOfText('x.md', '# my_file_name and 2 * 3 ~ ok'), 'my_file_name and 2 * 3 ~ ok');
+  assert.equal(fl.lineOfText('x.md', '## **Plan** for _Q3_ and `code` ##'), 'Plan for Q3 and code');
+  assert.equal(fl.lineOfText('x.md', '# C# and F#'), 'C# and F#');
+  assert.equal(fl.lineOfText('x.md', '#hashtag is not a heading\n\n####### seven\nwords'), '#hashtag is not a heading');
+  assert.equal(fl.lineOfText('x.md', '| a | b |\n|---|---|\n\nAfter the table'), 'After the table', 'a table row was taken as the line');
+});
+
+test('kosmos#9843 review 1: a lone half of a character never reaches the line', () => {
+  const line = fl.lineOfText('x.html', '<title>a&#xD800;b</title>');
+  assert.equal(/[\ud800-\udfff]/.test(line), false, JSON.stringify(line));
+  const long = fl.lineOfText('x.txt', 'x'.repeat(fl.MAX_LINE - 2) + '\u{1F600}'.repeat(4));
+  assert.equal(typeof long.isWellFormed !== 'function' || long.isWellFormed(), true, 'the cut split a character');
+});
+
+test('kosmos#9843 review 1: the file read must be the file that was looked at (a swap in between gives no line)', { skip: process.platform === 'win32' }, () => {
+  const a = path.join(SB, 'swap-a.md'); const b = path.join(SB, 'swap-b.md');
+  fs.writeFileSync(a, '# The listed file\n'); fs.writeFileSync(b, '# Another file\n');
+  assert.equal(fl.lineOf(a, { st: fs.lstatSync(a) }), 'The listed file', 'CONTROL: the same file has its line');
+  assert.equal(fl.lineOf(a, { st: fs.lstatSync(b) }), '', 'a file other than the one looked at was read');
+  assert.equal(fl.lineOf(a, { st: fs.lstatSync(SB) }), '', 'a look that was not at a file gave a line');
 });

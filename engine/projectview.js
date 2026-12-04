@@ -523,6 +523,7 @@ function overviewOf(p, roster, o) {
     records: recordsSummary(p.id),
     activity: activityOf(p, opts),   // kosmos#8996
     ...(opts.files !== undefined ? { agentFiles: agentFilesOf(opts.files) } : {}),   // kosmos#9843
+    ...(opts.sharedRoom === true ? { sharedRoom: true } : {}),   // kosmos#9843: its room is shared with another Kosmos
   };
 }
 
@@ -534,6 +535,9 @@ function overviewOf(p, roster, o) {
    "not asked". */
 const AGENT_FILES_MAX = 20;
 function agentFilesOf(files) {
+  /* Review 1: withheld from an agent that is not on the project (the caller decides; see the overview route). Said, so
+     the reader can tell it from "none". */
+  if (files && typeof files === 'object' && files.withheld === true) return { rows: [], more: 0, withheld: true };
   if (!files || typeof files !== 'object' || !Array.isArray(files.rows)) return null;
   const rows = [];
   for (const r of files.rows) {
@@ -543,7 +547,7 @@ function agentFilesOf(files) {
   }
   const dropped = files.rows.length - rows.length;
   const more = (Number.isSafeInteger(files.more) && files.more > 0 ? files.more : 0) + (dropped > 0 ? dropped : 0);
-  return { rows, more };
+  return { rows, more, ...(files.partial === true ? { partial: true } : {}) };   // partial: the folder was too big to list whole
 }
 
 /* kosmos#8996: when anything last happened on the project, and whether it has been quiet long enough to tell the person.
@@ -933,18 +937,23 @@ function renderShow(payload) {
      sends no `agentFiles`, and says nothing here. */
   if (Object.prototype.hasOwnProperty.call(p, 'agentFiles')) {
     const af = p.agentFiles;
-    const say = (t) => '"' + one(t).replace(/[\u201C\u201D]/g, "'") + '"';
+    // Every double quote in the file's words becomes a single one, straight ones too: nothing ends the quoting early.
+    const say = (t) => '"' + one(t).replace(/["\u201C\u201D\u201E\u201F\u00AB\u00BB\uFF02]/g, "'") + '"';
     if (!af || !Array.isArray(af.rows)) out.push('Files its agents wrote: Kosmos could not read the folder just now');
+    else if (af.withheld === true) out.push('Files its agents wrote: listed for the agents on this project (you are not on it)');
     else if (!af.rows.length) out.push('Files its agents wrote: none seen yet (Kosmos sees a file when an agent writes it with its edit tool; one made by a shell command is not seen)');
     else {
       const more = Number.isSafeInteger(af.more) && af.more > 0 ? af.more : 0;
-      out.push('Files its agents wrote (' + (af.rows.length + more) + ', newest first; the words in quotes are each file' + "'" + 's own first heading or line):');
+      out.push('Files its agents wrote or changed (' + (af.partial === true ? 'at least ' : '') + (af.rows.length + more) + ', newest first; the words in quotes are each file' + "'" + 's own first heading or line, not Kosmos' + "'" + 's):');
       for (const r of af.rows) {
         if (!r || typeof r.name !== 'string') continue;
         out.push('  ' + pathText(r.name) + ', ' + (r.made === true ? 'made by ' : 'first changed by ') + one(r.by)
           + (typeof r.line === 'string' && one(r.line) ? ': ' + say(r.line) : ''));
       }
-      if (more) out.push('  and ' + more + ' more. Find one by name: kosmos find <words>');
+      if (more) out.push('  and ' + (af.partial === true ? 'at least ' : '') + more + ' more. Find one by name: kosmos find <words>');
+      /* Review 1: the board sends none of this to another person's Kosmos, but a post does leave, so the agent is told
+         the room is shared before it types these into one. */
+      if (p.sharedRoom === true) out.push('  This project' + "'" + 's room is shared with another person' + "'" + 's Kosmos, and a post there leaves this computer: do not post these names or lines there unless your person asks you to.');
     }
   }
   const members = Array.isArray(p.members) ? p.members : [];

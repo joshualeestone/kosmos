@@ -22,6 +22,15 @@ const path = require('node:path');
 
 const HEAD_BYTES = 4096;
 const MAX_LINE = 120;
+/* Review 1 (a blocker, measured): a pattern that backtracks over a long line stops the whole board, which reads these
+   files on its one thread (a 4 KB line of mixed spaces took 10 s). No line is looked at past this many characters,
+   and a heading is taken apart by position, not by a pattern with a lazy middle. */
+const LINE_SCAN = 600;
+/* Undefined on win32 (#1732 fs-const-platform-flag): captured here and ORed in undefined-safe. The identity check in
+   lineOf (the opened file is a regular file and the one that was looked at) refuses a swapped link or FIFO on every
+   platform; the kernel flags are a second guard where they exist. */
+const NOFOLLOW = fs.constants.O_NOFOLLOW;
+const NONBLOCK = fs.constants.O_NONBLOCK;
 const KINDS = { '.md': 'markdown', '.markdown': 'markdown', '.mdx': 'markdown', '.txt': 'text', '.text': 'text', '.html': 'html', '.htm': 'html' };
 
 function kindOf(name) {
@@ -33,25 +42,50 @@ function kindOf(name) {
    that speaks in Kosmos's voice), runs of space made one, cut to MAX_LINE on a whole word where one is near. */
 function tidy(raw) {
   const s = String(raw == null ? '' : raw)
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]|\udb40[\udc00-\udc7f]/g, ' ')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]|\udb40[\udc00-\udc7f]/g, ' ')
     .replace(/\s+/g, ' ').trim();
-  if (s.length <= MAX_LINE) return s;
-  const cut = s.slice(0, MAX_LINE - 1);
+  if (s.length <= MAX_LINE) return wellFormed(s);
+  let cut = s.slice(0, MAX_LINE - 1);
+  if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1);   // never half of a character
   const at = cut.lastIndexOf(' ');
-  return (at > MAX_LINE * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.-]+$/, '') + '\u2026';
+  return wellFormed((at > MAX_LINE * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.-]+$/, '')) + '\u2026';
+}
+// A lone half of a surrogate pair (from a numeric HTML entity, say) is not text: it is replaced, as quotedName does.
+function wellFormed(s) {
+  return typeof s.toWellFormed === 'function' ? s.toWellFormed() : s.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '\ufffd');
 }
 
-// Markdown's inline marks around words, so "# **Plan** for `Q3`" reads "Plan for Q3". Links keep their words.
+// Markdown's inline marks around words, so "# **Plan** for `Q3`" reads "Plan for Q3". Links keep their words. Only
+// marks at a word's edge go: "my_file_name" and "2 * 3" are the heading's own words (review 1).
 function plainMarkdown(s) {
   return String(s)
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/[*_`~]+/g, '')
+    .replace(/`+|~~/g, '')
+    .replace(/(^|[\s(["'])[*_]{1,3}(?=\S)/g, '$1')
+    .replace(/(\S)[*_]{1,3}(?=$|[\s.,;:!?)\]"'])/g, '$1')
     .replace(/<[^>]{0,200}>/g, ' ');
+}
+/* A heading line's words ("## Title ##" gives "Title"), or null when the line is not one. Taken apart by position:
+   up to three spaces, one to six #, a space or tab, then the rest with a closing run of # removed when a space
+   comes before it. */
+function headingWords(l) {
+  let i = 0;
+  while (i < 3 && l[i] === ' ') i += 1;
+  let n = 0;
+  while (l[i + n] === '#') n += 1;
+  if (n < 1 || n > 6) return null;
+  const after = l[i + n];
+  if (after !== ' ' && after !== '\t') return null;
+  let rest = l.slice(i + n).trim();
+  let end = rest.length;
+  while (end > 0 && rest[end - 1] === '#') end -= 1;
+  if (end < rest.length && (end === 0 || rest[end - 1] === ' ' || rest[end - 1] === '\t')) rest = rest.slice(0, end).trim();
+  return rest;
 }
 
 function markdownLine(text) {
-  const lines = String(text).split(/\r?\n/);
+  const lines = String(text).split(/\r?\n/).map((l) => (l.length > LINE_SCAN ? l.slice(0, LINE_SCAN) : l));
   let i = 0;
   // Front matter (--- ... ---) at the very top is settings, not what the file is; a `title:` in it is.
   if (lines[0] !== undefined && /^---\s*$/.test(lines[0])) {
@@ -68,14 +102,14 @@ function markdownLine(text) {
     const l = lines[i];
     if (/^\s*(```|~~~)/.test(l)) { fence = !fence; continue; }
     if (fence) continue;
-    const h = l.match(/^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/);
-    if (h) { const said = tidy(plainMarkdown(h[1])); if (said) return said; continue; }
+    const h = headingWords(l);
+    if (h !== null) { const said = tidy(plainMarkdown(h)); if (said) return said; continue; }
     // A line underlined with === or --- is a heading too.
     if (l.trim() && lines[i + 1] !== undefined && /^\s{0,3}(=+|-{2,})\s*$/.test(lines[i + 1]) && !/^\s*([-*+]|\d+\.)\s/.test(l)) {
       const said = tidy(plainMarkdown(l)); if (said) return said;
     }
-    if (!first) {
-      // Not a rule, a comment, a table's edge or a bare list mark: the first line with words in it.
+    if (!first && !/^\s*\|/.test(l)) {
+      // Not a rule, a table's row or a bare list mark: the first line with words in it.
       const words = tidy(plainMarkdown(l.replace(/^\s*(>+|[-*+]|\d+\.)\s+/, '')));
       if (words && /[\p{L}\p{N}]/u.test(words)) first = words;
     }
@@ -85,7 +119,7 @@ function markdownLine(text) {
 
 function textLine(text) {
   for (const l of String(text).split(/\r?\n/)) {
-    const words = tidy(l);
+    const words = tidy(l.length > LINE_SCAN ? l.slice(0, LINE_SCAN) : l);
     if (words && /[\p{L}\p{N}]/u.test(words)) return words;
   }
   return '';
@@ -122,17 +156,23 @@ function lineOfText(name, text) {
   return kind === 'markdown' ? markdownLine(body) : kind === 'html' ? htmlLine(body) : textLine(body);
 }
 
-/* The line for the file at `abs`, read from its first HEAD_BYTES. Only a regular file is opened, and never through a
-   link (O_NOFOLLOW where the platform has it): the caller's listing already left links out, and this does not rely on
-   that. Never throws. */
+/* The line for the file at `abs`, read from its first HEAD_BYTES. Only a regular file is read, and never through a
+   link: the open does not follow one or wait on a FIFO where the platform has those flags, and on every platform the
+   file that was OPENED must be a regular file and the same one that was looked at (`deps.st`, the caller's own walk of
+   the listing, or else this function's own look), so a file swapped between the look and the open gives no line
+   (review 1). Never throws. */
 function lineOf(abs, deps) {
   const io = (deps && deps.fs) || fs;
   if (typeof abs !== 'string' || !path.isAbsolute(abs) || !kindOf(abs)) return '';
   let fd = null;
   try {
-    const st = io.lstatSync(abs);
-    if (!st.isFile()) return '';
-    fd = io.openSync(abs, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    const looked = (deps && deps.st) || io.lstatSync(abs);
+    if (!looked || typeof looked.isFile !== 'function' || !looked.isFile()) return '';
+    fd = io.openSync(abs, fs.constants.O_RDONLY | (NOFOLLOW || 0) | (NONBLOCK || 0));
+    const st = io.fstatSync(fd);
+    // The caller's own same-file rule where it has one (projects.sameOpenedFile knows Windows' file ids).
+    const same = deps && typeof deps.same === 'function' ? deps.same : (a, b) => a.ino === b.ino && a.dev === b.dev;
+    if (!st.isFile() || !same(looked, st)) return '';
     const buf = Buffer.alloc(HEAD_BYTES);
     const n = io.readSync(fd, buf, 0, HEAD_BYTES, 0);
     if (!(n > 0)) return '';
@@ -145,4 +185,4 @@ function lineOf(abs, deps) {
   }
 }
 
-module.exports = { lineOf, lineOfText, kindOf, HEAD_BYTES, MAX_LINE };
+module.exports = { lineOf, lineOfText, kindOf, HEAD_BYTES, MAX_LINE, LINE_SCAN };
