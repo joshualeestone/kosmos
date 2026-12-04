@@ -112,3 +112,15 @@ test('#7892: a press with no offer up (a read said why not) sends nothing and le
   w.asked.pop().answer({ ok: true, key: KEY });
   await pressed;
 });
+
+test('#7892 review 8: a read that started before the view left the company is dropped when it lands in the next one', async () => {
+  const w = world();
+  w.ctx.maybe(true);
+  const stale = w.asked.pop();   // the first company's read, in flight
+  w.ctx.maybe(false);            // the view leaves
+  await w.read({ offer: true, key: null });   // and enters another company, whose read answers first
+  stale.answer({ offer: false, key: KEY });   // then the first company's answer lands
+  await w.settle(); await w.settle();
+  assert.equal(w.el('plus-org-adminkey-made').hidden, true, 'the first company\'s key was shown in the next view');
+  assert.equal(w.el('plus-org-adminkey-row').hidden, false);
+});

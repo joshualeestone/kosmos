@@ -39,6 +39,10 @@ seed-roster entry and read-aloud code the console gives a passkey admin, so the 
   governs USE of the key, and a prompt at creation is unmeasured (gate 6). The copy says approving asks for Touch ID.
 - A GET whose enrolment cannot be read answers no key and no line: the block lives inside the company view, which reads
   the same enrolment record, so there is no company view for a line to appear in.
+- The key is this computer's, not the signed-in person's: a later sign-in by someone else in the same company still
+  shows the kept key. Setting it aside is slice 2's.
+- POST is in REMOTE_STEP_UP_EXACT, not REMOTE_STEP_UP_OUTLIVES: it hands a remote window nothing it can carry away (the
+  entry is public, seeding is the operator's ceremony) and every signature needs a person at this Mac.
 - Deferred to slice 2: setting aside a key (another company's, a damaged record, a missing file) with its own confirm;
   cleaning up a key file left when its record could not be saved.
 

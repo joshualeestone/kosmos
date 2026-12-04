@@ -60488,10 +60488,11 @@ function plusAdminKeyMaybe(company) {
   if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; document.getElementById('plus-org-adminkey-msg').textContent = ''; return; }
   if (PLUS_ADMINKEY.busy || Date.now() - PLUS_ADMINKEY.at < 60000) { plusAdminKeyShow(); return; }
   PLUS_ADMINKEY.at = Date.now();
-  const made = PLUS_ADMINKEY.made;
+  const made = PLUS_ADMINKEY.made, left = PLUS_ADMINKEY.left;
   fetch('/api/org/adminkey', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
-    // Review 4: a read that started before a press says nothing about the key that press made.
-    if (!j || PLUS_ADMINKEY.busy || made !== PLUS_ADMINKEY.made) return;
+    // Review 4: a read that started before a press says nothing about the key that press made. Review 8: nor does one
+    // that started before the view left the company, about whatever view is there now.
+    if (!j || PLUS_ADMINKEY.busy || made !== PLUS_ADMINKEY.made || left !== PLUS_ADMINKEY.left) return;
     PLUS_ADMINKEY.state = j;
     plusAdminKeyShow();
   }).catch(() => { /* the next minute tries again */ });
