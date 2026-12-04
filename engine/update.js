@@ -1288,8 +1288,20 @@ function readStartedRecord() {
   if (!startedAt) return null;
   const s = readStatusRaw();
   if (s && String(s.startedAt) === String(startedAt)) return null; // same attempt finished; marker is residue
-  let endedAt = null;
-  try { endedAt = fs.statSync(file).mtime.toISOString(); } catch { endedAt = new Date().toISOString(); }
+  let mtime = null;
+  try { mtime = fs.statSync(file).mtime; } catch { /* read below as now */ }
+  /* kosmos#9884, Splinter 12-04: a FRESH marker with no status for its start is an install still finishing, not an
+     interrupted one. The board an install starts answers while setup.sh is on its last steps (measured on a Cloud box,
+     0.8.45 to 0.8.46: new board up 18:08:03, the press's page read it 18:08:04), and the page that pressed Update is
+     the OLD page: it reads "ended, no code" as a failure on its first poll and stops polling. So it is served as
+     under way (endedAt null, the shape of a press record in flight), and that old page goes on to see the new
+     version and reload. A marker older than AUTO_STILL_RUNNING_MS (or written more than a minute in the future) is
+     an interrupted install, as before; the re-read in lastAttemptView turns one into the other as it ages. */
+  const age = Date.now() - (mtime ? mtime.getTime() : Date.now());
+  if (age > -60000 && age < AUTO_STILL_RUNNING_MS) {
+    return { startedAt, endedAt: null, code: null, because: null, log: installLog(), fromMarker: true };
+  }
+  const endedAt = (mtime || new Date()).toISOString();
   return { startedAt, endedAt, code: null, because: 'the update was interrupted before it could finish', log: installLog(), fromMarker: true };
 }
 function seedFromDisk() {
