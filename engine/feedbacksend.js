@@ -11,7 +11,10 @@
  *
  * The contract with the collector (kosmos#2246, Ice Cream Kitty) is exactly:
  *   POST <endpoint>  application/json
- *   { install, date, generated_at, body, consent: { given, version } }
+ *   { install, date, generated_at, version, platform, body, consent: { given, version } }
+ *
+ * kosmos#9924: `version` (this install's Kosmos version) and `platform` (mac, windows, linux or cloud) let a
+ * report saying a fault is "still present" be told from an install that has not updated. Neither identifies anyone.
  *   200 { ok: true, id: "<server-id>" }
  * payload() below is the single source of that shape; a test pins the keys so
  * the two sides cannot drift.
@@ -415,6 +418,19 @@ function generatedAt(rawReport) {
   return m ? m[1].trim() : null;
 }
 
+/** kosmos#9924: this install's Kosmos version, as package.json says; 'unknown' if unreadable (createdbeacon's rule). */
+function appVersion() {
+  try { return String(require('../package.json').version || 'unknown'); } catch { return 'unknown'; }
+}
+
+/** kosmos#9924: one word for where this install runs. A Kosmos Cloud machine says cloud (it is Linux underneath). */
+function platformWord(platform = process.platform, cloud) {
+  let isCloud = cloud;
+  if (isCloud === undefined) { try { isCloud = require('./cloudmachine').isCloudMachine({ platform }); } catch { isCloud = false; } }
+  if (isCloud) return 'cloud';
+  return platform === 'darwin' ? 'mac' : platform === 'win32' ? 'windows' : platform === 'linux' ? 'linux' : 'unknown';
+}
+
 /**
  * The payload for a day, matching the #2246 collect contract EXACTLY. Returns
  * null when there is no report for that day (nothing to send). `consent.given`
@@ -431,6 +447,8 @@ function payload(date) {
     install: install || 'unknown',
     date: d,
     generated_at: generatedAt(raw) || new Date().toISOString(),
+    version: appVersion(),    // kosmos#9924: read at send, so it is the version the report goes out from
+    platform: platformWord(),
     body: scrub(feedback.sendBody(d)),   // kosmos#5317: no writer names in the headings, built from the stored sections
     consent: { given: true, version: CONSENT_VERSION },
   };
@@ -847,7 +865,7 @@ function setSender(f) { sender = f; }
 
 module.exports = {
   sweepTick,
-  FILE, read, setOn, write, scrub, payload, maybeSend, sendDailyOnce, markSent,
+  FILE, read, setOn, write, scrub, payload, appVersion, platformWord, maybeSend, sendDailyOnce, markSent,
   setSender, underTest, DEFAULT_ENDPOINT, CONSENT_VERSION,
   leftoverRoots,   // kosmos#9652
   sendNow, writeMessage, WRITE_MESSAGES, loopback, sandboxed, RETRY_MIN_MS,   // kosmos#5294

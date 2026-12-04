@@ -277,6 +277,10 @@ function toMarkdown(rec) {
     '---',
     'date: ' + (rec && rec.date ? hdrValue(rec.date) : ''),
     'install: ' + (rec && rec.install ? hdrValue(rec.install) : 'unknown'),
+    /* kosmos#9924: the version and platform the send carried; left out (not blank, not guessed) on a record from
+       before them, so triage reads that report as "version not recorded". */
+    ...(rec && rec.version ? ['version: ' + hdrValue(rec.version)] : []),
+    ...(rec && rec.platform ? ['platform: ' + hdrValue(rec.platform)] : []),
     'generated_at: ' + (rec && rec.generated_at ? hdrValue(rec.generated_at) : ''),
     '---',
     '',
