@@ -19,7 +19,7 @@ Triage matches items to OPEN card titles only. A shipped fix's card is closed, a
 The collector ignores fields it does not know, so the app change is safe before or after the collector change. Reports carry a version from the first app release after both are live.
 
 ## Validation (focused, per 11-30)
-New engine/feedback-version-9924.test.js (5 tests). Every test that reads the changed feedback files: 48 node files plus the 3 meta tests, 1081 pass, 0 fail; test-feedback-triage.sh and test-cli-epipe-8599.sh rc 0 (queued-heavy). Collector: its whole suite 490/490.
+New engine/feedback-version-9924.test.js (11 tests by the end of review). Every test that reads the changed feedback files: 48 node files plus the 3 meta tests, 1081 pass, 0 fail; test-feedback-triage.sh and test-cli-epipe-8599.sh rc 0 (queued-heavy). Collector: its whole suite 490/490.
 
 ## Review iteration 1 (fixed)
 - Stamp at write, not at send (above), which also gives this computer's own reports a version.
@@ -31,3 +31,8 @@ New engine/feedback-version-9924.test.js (5 tests). Every test that reads the ch
 - `note()` restamps through `restampVersion()`, one step: before `generated_at`, or before the closing `---` if a header has none. Tested on a header from before #9924 (the upgrade path every install takes) and on a hostile stored value through the pull.
 - **Weakest premise, named:** the header holds the version that LAST touched the report. On a day with two writers across an update, the earlier writer's items are labelled with the newer version. A per-section version would be exact; it is not built because the report is one day's note, an update mid-day is rare, and the label then errs towards "the fault was seen on the newer version", which the second writer's touch makes at least partly true. If triage shows this misleading in practice, stamp per section.
 - How the focused set was chosen: every `*.test.js` and `tools/test-*.sh` that names feedback.js, feedbackpull, feedbacksend, feedback-triage, renderDigest, reportsForTriage or `feedback triage` (50 files), plus the three repo-wide meta tests.
+
+## Review iteration 3 (fixed)
+- `CONSENT_VERSION` bumped to 2026-12-04: the privacy page now names what travels with the report, and the tag says which wording a report went out under. The tag only travels; nothing asks the person again when it changes.
+- The below-the-bar line is tested for both branches; `freshSince` (the #admin digest) keeps each report's version; a result without `on` prints "version not recorded".
+- The helpers moved above write()'s doc comment.

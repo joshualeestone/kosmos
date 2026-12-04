@@ -166,17 +166,6 @@ function withLock(dest, fn) {
   try { return fn(); } finally { try { fs.rmdirSync(lock); } catch { /* gone */ } }
 }
 
-/**
- * Write a day's report for ONE writer. `body` is the agent-authored markdown; this wraps the day's file in a small
- * frontmatter header so the send layer and the reader can find the date and the install without parsing prose.
- * kosmos#5317: the day's file holds one section per writer (`opts.from`: an agent's name, or null for this computer).
- * Writing again REPLACES ONLY THAT WRITER'S SECTION, so a re-run regenerates rather than appending duplicates, and
- * another agent's report the same day is kept. A day with only an unknown writer is stored bare, exactly as before
- * #5317, and a report from before #5317 reads as that writer's section.
- *
- * Write-then-rename (the store.js pattern): an interrupted write cannot leave
- * a half-file that a later read treats as a real, truncated report.
- */
 /** kosmos#9924: this install's Kosmos version, as package.json says; 'unknown' if unreadable (createdbeacon's rule). */
 function appVersion() {
   try { return String(require('../package.json').version || 'unknown'); } catch { return 'unknown'; }
@@ -204,6 +193,17 @@ function restampVersion(head) {
   return lines.join('\n') + '\n';
 }
 
+/**
+ * Write a day's report for ONE writer. `body` is the agent-authored markdown; this wraps the day's file in a small
+ * frontmatter header so the send layer and the reader can find the date and the install without parsing prose.
+ * kosmos#5317: the day's file holds one section per writer (`opts.from`: an agent's name, or null for this computer).
+ * Writing again REPLACES ONLY THAT WRITER'S SECTION, so a re-run regenerates rather than appending duplicates, and
+ * another agent's report the same day is kept. A day with only an unknown writer is stored bare, exactly as before
+ * #5317, and a report from before #5317 reads as that writer's section.
+ *
+ * Write-then-rename (the store.js pattern): an interrupted write cannot leave
+ * a half-file that a later read treats as a real, truncated report.
+ */
 function write(body, opts) {
   const o = opts || {};
   const date = o.date ? assertDate(o.date) : today();

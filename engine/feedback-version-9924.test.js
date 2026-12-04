@@ -126,3 +126,22 @@ test('versionLabel never guesses', () => {
   const all = res.candidates.concat(res.duplicatesOfOpenCards);
   assert.deepEqual(all[0].versions, ['0.8.9 mac', '0.8.10 mac'], 'numeric order');
 });
+
+test('below the bar: each line names its version, or "version not recorded"', () => {
+  const res = triage.triage([
+    { date: '2026-12-04', version: '0.8.46', platform: 'linux', body: '- ok\n' },
+    { date: '2026-12-01', body: '- fine\n' },
+  ]);
+  assert.equal(res.noise.length, 2, JSON.stringify(res));
+  const digest = triage.renderDigest(res, {});
+  assert.match(digest, /^- ok \(2026-12-04, 0\.8\.46 linux\)$/m);
+  assert.match(digest, /^- fine \(2026-12-01, version not recorded\)$/m);
+});
+
+test('freshSince (the daily #admin digest) keeps each pulled report\'s version', () => {
+  const md = feedbackpull.toMarkdown({ install: 'i', date: '2026-12-04', generated_at: '2026-12-04T12:00:00Z', version: '0.8.46', platform: 'mac', body: '- x\n' });
+  const at = Date.parse('2026-12-04T12:00:00Z') / 1000;
+  const [r] = triage.freshSince([{ name: '2026-12-04__i.md', body: md }], at - 60, at + 60);
+  assert.deepEqual([r.version, r.platform], ['0.8.46', 'mac']);
+  assert.doesNotMatch(r.body, /version:|platform:/, 'the header is stripped from the body as before');
+});

@@ -505,7 +505,8 @@ function renderDigest(result, meta) {
   out.push('## Below the bar (' + result.noise.length + ')');
   if (!result.noise.length) out.push('_none_');
   result.noise.forEach((n) => {
-    out.push('- ' + n.text + (n.date ? ' (' + n.date + ', ' + n.on + ')' : ' (' + n.on + ')'));
+    const on = n.on || 'version not recorded';   // kosmos#9924
+    out.push('- ' + n.text + (n.date ? ' (' + n.date + ', ' + on + ')' : ' (' + on + ')'));
     out.push('   - ' + n.reasons.join('; '));
   });
   out.push('');
@@ -547,7 +548,7 @@ function freshSince(files, sinceSec, nowSec) {
      stamp ahead of this run (a report arriving mid-run, or an install whose clock runs fast) is DEFERRED to the digest
      whose window reaches it, never dropped and never posted twice. */
   const latest = Number.isFinite(Number(nowSec)) ? Number(nowSec) : Date.now() / 1000;
-  const { stripFrontmatter } = require('./feedback');
+  const { stripFrontmatter, frontmatterVersion } = require('./feedback');
   const out = [];
   for (const f of Array.isArray(files) ? files : []) {
     const body = String((f && f.body) || '');
@@ -556,7 +557,7 @@ function freshSince(files, sinceSec, nowSec) {
     if (Number.isFinite(at) && Number.isFinite(since) && at / 1000 > since && at / 1000 <= latest) {
       /* The pulled frontmatter (date, install, generated_at) comes off here, as the CLI's reportsForTriage does:
          left in, it was glued onto the first item and put an install id into #admin. */
-      out.push({ date: String((f && f.name) || '').slice(0, 10), body: stripFrontmatter(body) });
+      out.push({ date: String((f && f.name) || '').slice(0, 10), ...frontmatterVersion(body), body: stripFrontmatter(body) });   // kosmos#9924
     }
   }
   return out;
