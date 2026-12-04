@@ -21587,7 +21587,7 @@ window.kosmosMeasureScrollbarWidth();
       <div class="setrow" id="diagshow-row">
         <div><b>Show diagnostic messages</b>
           <p class="dhint" style="margin:2px 0 0;">Shows a short note on an agent's card when Kosmos missed some of its reports or could not check on it just now. It is for finding problems, and you can leave it off.</p></div>
-        <button class="toggle" id="diagshow-toggle" role="switch" aria-label="Show diagnostic messages" aria-checked="false"><i></i></button>
+        <button class="toggle" id="diagshow-toggle" role="switch" aria-label="Show diagnostic messages" hidden><i></i></button>
       </div>
       <p class="dhint" id="diagshow-note" role="status" style="margin:4px 0 0;"></p>
       <div class="setrow" id="diag-row">
@@ -51339,7 +51339,12 @@ readTextSize().then((size) => { if (bootTextSize === TSZ_EPOCH) applyTextSize(si
 /* kosmos#9853: Show diagnostic messages. Read once at load and painted into Settings; the cards read DIAG_SHOW on their
    next paint (the poll repaints every few seconds). A failed read leaves it off. */
 function paintDiagShow() { paintSwitch('diagshow-toggle', DIAG_SHOW === true); }
-fetch('/api/settings', { cache: 'no-store' }).then((r) => r.json()).then((s) => { DIAG_SHOW = !!(s && s.showDiagnostics === true); paintDiagShow(); }).catch(() => { /* stays off */ });
+/* The switch stays hidden until the board's answer is read (#4025's rule: an unread setting is never drawn as a confident
+   Off); the cards stay off either way. */
+fetch('/api/settings', { cache: 'no-store' })
+  .then((r) => { if (!r.ok) throw new Error('unread'); return r.json(); })
+  .then((s) => { if (!s || typeof s.showDiagnostics !== 'boolean') throw new Error('unread'); DIAG_SHOW = s.showDiagnostics; paintDiagShow(); })
+  .catch(() => { const n = document.getElementById('diagshow-note'); if (n) n.textContent = 'We could not read this setting just now. Open Settings again to retry.'; });
 (function () {
   const b = document.getElementById('diagshow-toggle');
   if (!b) return;
