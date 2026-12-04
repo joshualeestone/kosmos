@@ -225,6 +225,5 @@ test('any platform: a folder renamed in after the lstat is "not a file we can re
   t.after(() => c.setReadForTests());
   const got = c.read('swapdir');
   assert.equal(got.state, c.STATE.UNKNOWN);
-  // Windows refuses to open a folder (could not be opened); elsewhere it opens and fstat says it is not a file.
-  assert.match(got.because, process.platform === 'win32' ? /could not be opened/ : /not a file we can read/);
+  assert.match(got.because, /not a file we can read/);
 });
