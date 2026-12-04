@@ -206,6 +206,19 @@ test('kosmos#9874: a stopped agent typed by the shown name its profile records i
   } finally { fs.rmSync(file, { force: true }); }
 });
 
+test('kosmos#9874: a stopped agent with a shown-name override (claudebot shows as Splinter) is no stranger, whatever its profile records', async () => {
+  zedOff();
+  const dir = require('./engine/store').PROFILES;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'claudebot.json');
+  fs.writeFileSync(file, JSON.stringify({ displayName: 'Something Else' }));
+  try {
+    const r = await post('/tasks', { sentence: 'x', who: 'Splinter' });
+    assert.equal(r.code, 400, r.text);
+    assert.match(r.json.error, /^that agent is not on this project/, r.json.error);
+  } finally { fs.rmSync(file, { force: true }); }
+});
+
 // Last: it installs a fleet of its own, and the token test above failed (no agent matched its token) when it ran before it.
 test('a name two agents answer to, or an agent\'s shown name, is no stranger: it keeps the old line', async () => {
   zedOff();
