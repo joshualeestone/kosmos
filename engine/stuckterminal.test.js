@@ -354,3 +354,18 @@ test('#7446 review 3: inside ONE board process, an unknown stretch then a new ep
   sweepOnce(told, rl, t1);
   assert.equal(sweepOnce(told, rl, t1 + RATE).length, 1, 'second episode in the same process: told');
 });
+
+test('#7446 review 4: after a restart, a carried-over record does not quiet a NEW episode later in the same process', () => {
+  const t0 = 29_000_000;
+  const rl = [{ key: 'rs11', state: 'rate_limited', shown: 'gleep' }];
+  let told = new Set();
+  sweepOnce(told, rl, t0);
+  assert.equal(sweepOnce(told, rl, t0 + RATE).length, 1, 'board A tells');
+  const b = t0 + RATE + 1;
+  st.clearAll(b); told = new Set();   // restart
+  sweepOnce(told, rl, b + 1);
+  assert.deepEqual(sweepOnce(told, rl, b + 1 + RATE), [], 'the restart is quiet (control)');
+  sweepOnce(told, [{ key: 'rs11', state: 'unknown', shown: 'gleep' }], b + 2 * RATE);   // the episode ends here
+  sweepOnce(told, rl, b + 3 * RATE);
+  assert.equal(sweepOnce(told, rl, b + 4 * RATE + 1).length, 1, 'the new episode in this process is told');
+});
