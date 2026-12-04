@@ -282,7 +282,20 @@ function superviseCodexStreaming(spec, opts) {
       let id = '';
       try { id = fs.readFileSync(front.sessionFile(s.cwd), 'utf8').trim(); } catch { id = ''; }
       const refused = id ? front.readRefused(s.cwd, id) : null;
-      if (!refused) { front.forgetRefused(s.cwd); return; }
+      if (!refused) {
+        /* Review 1: and say Idle, as main() does (`report('idle')`): that idle is what ends a failing or refused block a
+           restart left standing (selfreport TRANSIENT_PROVIDER_BLOCK: the Muse front's kinds end at an idle from a front
+           that has just started). Without it "Start a new conversation" left the card blocked, still offering the button,
+           over a conversation that works. Automatic, so it never overwrites a block or question the agent filed itself. */
+        front.forgetRefused(s.cwd);
+        /* Only when there is such a block to end (the agent's standing report is one of the Muse front's two automatic
+           kinds): every other start stays exactly as it was (no report until the first turn), and an idle is never sent
+           over anything else. */
+        let said = null;
+        try { said = lastReport(); } catch { said = null; }
+        if (require('./selfreport').isMuseFrontBlock(said)) Promise.resolve(reportIdle(turnEnv)).catch(() => {});
+        return;
+      }
       museFail.sealed = true;
       museFail.sealedWhy = refused;
       museFail.lastWhy = refused;
@@ -358,6 +371,7 @@ function superviseCodexStreaming(spec, opts) {
        claude one. */
     stream.wrote();
     const turnAt = Date.now();   // #5949: an idle the agent's own hook reports after this belongs to this turn
+    let museCounted = false;     // kosmos#9820 review 1: a turn is counted once, even if code after the count throws
     /* kosmos#8593: a Codex turn waits while the managed Codex is being swapped for a newer version (runners.waitForSwap,
        capped; past the cap it runs as before), so it never starts on a tree that is being taken away. */
     Promise.resolve(runner === 'codex' ? swapWait(binNow())
@@ -402,6 +416,7 @@ function superviseCodexStreaming(spec, opts) {
          standing blocked or needs_you, exactly as Claude's is), and not when the agent's own hook already said idle
          during this turn, so its last words stay on its card. */
       /* kosmos#9820: a Muse agent's failing run is reported as failing (blocked), not idle; it then carries the held answer. */
+      museCounted = true;
       const museFailing = front ? museTurnEnded(r, queue.length === 0) : false;
       if (museFailing) { /* reported above */ }
       else if (r && r.ok && queue.length === 0) {
@@ -423,8 +438,9 @@ function superviseCodexStreaming(spec, opts) {
       turning = false;
       if (dmAt) dmAnswer = null;   // review 1 of 4b: a DM turn that threw answered nothing, and an older answer is not this DM's
       if (running) {
-        // kosmos#9820: a Muse turn that threw is a failed turn too.
-        if (!(front && museTurnEnded(null, queue.length === 0))) sendHeld();
+        // kosmos#9820: a Muse turn that threw is a failed turn too (counted once: not again when the throw came after
+        // this turn's end had already been counted above).
+        if (!(front && !museCounted && museTurnEnded(null, queue.length === 0))) sendHeld();
         pump();
       }
     });

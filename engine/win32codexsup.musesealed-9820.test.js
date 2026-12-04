@@ -54,7 +54,8 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) 
 const send = (h, text) => new Promise((res) => h.send(text, () => res()));
 
 /* A Muse (or other runner's) supervisor over `cwd` whose turns answer from `answers` in turn. Every report is recorded:
-   ['idle'] from reportIdle, ['failing', why, kind] from reportFailing. */
+   ['idle'] from reportIdle, ['failing', why, kind] from reportFailing. What the supervisor reported as it STARTED (a
+   Muse agent's start-up idle or kept refusal, review 1) is moved to `start`, so `reports` holds the turns' reports. */
 function sup(cwd, answers, over, runner = 'muse') {
   const reports = [];
   const h = superviseCodexStreaming({ name: 'muser', cwd, runner }, opts(Object.assign({
@@ -62,7 +63,8 @@ function sup(cwd, answers, over, runner = 'muse') {
     reportIdle: () => { reports.push(['idle']); },
     reportFailing: (env, final, why, kind) => { reports.push(kind ? ['failing', why, kind] : ['failing', why]); },
   }, over || {})));
-  return { h, reports };
+  const start = reports.splice(0);   // museStartup reports synchronously, inside superviseCodexStreaming
+  return { h, reports, start };
 }
 const BAD = (why, sid, extra) => ({ ok: false, sessionId: sid || crypto.randomUUID(), error: why, ...(extra || {}) });
 const OK = (sid) => ({ ok: true, response: 'done', sessionId: sid || crypto.randomUUID() });
@@ -123,14 +125,15 @@ test('kosmos#9820 4: a restart over a refused conversation reports it blocked at
   fs.mkdirSync(path.join(cwd, '.kosmos'), { recursive: true });
   fs.writeFileSync(front.sessionFile(cwd), sid + '\n');
   assert.equal(front.keepRefused(cwd, sid, SEALED), true);
-  const { reports } = sup(cwd, []);
+  const { start: reports } = sup(cwd, []);
   await settle();
   assert.equal(reports.length, 1, JSON.stringify(reports));
   assert.equal(reports[0][0], 'failing');
   assert.equal(reports[0][2], 'sealed');
   assert.ok(reports[0][1].startsWith(muserun.SEALED_HEAD), reports[0][1]);
 
-  // Control: the record names another conversation (the saved one is new), so it is old: no report, and it is forgotten.
+  // Control: the record names another conversation (the saved one is new), so it is old: forgotten, and the start says
+  // Idle only over a Muse block left standing (review 1; that idle is what ends it): with no such block, nothing at all.
   const cwd2 = workspace();
   fs.mkdirSync(path.join(cwd2, '.kosmos'), { recursive: true });
   fs.writeFileSync(front.sessionFile(cwd2), crypto.randomUUID() + '\n');
@@ -138,8 +141,18 @@ test('kosmos#9820 4: a restart over a refused conversation reports it blocked at
   assert.equal(front.keepRefused(cwd2, other, SEALED), true);
   const second = sup(cwd2, []);
   await settle();
-  assert.deepEqual(second.reports, [], 'a refusal kept for another conversation was reported');
+  assert.deepEqual(second.start, [], 'a refusal kept for another conversation was reported, or an idle went out over nothing');
   assert.equal(fs.existsSync(front.refusedFile(cwd2)), false, 'the old record was not forgotten');
+  // ...and with the card still blocked on turns_failing from before the restart, the start says Idle to end it.
+  const cwd3 = workspace();
+  const third = sup(cwd3, [], { lastReport: () => ({ found: true, state: 'blocked', by: 'auto', on: 'provider api (turns_failing)' }) });
+  await settle();
+  assert.deepEqual(third.start, [['idle']], 'a restart left the old turns_failing block standing');
+  // Control: a block the agent filed itself is never answered with an idle.
+  const cwd4 = workspace();
+  const fourth = sup(cwd4, [], { lastReport: () => ({ found: true, state: 'blocked', by: 'agent', on: 'provider api (turns_failing)' }) });
+  await settle();
+  assert.deepEqual(fourth.start, [], 'an idle went out over a block the agent filed itself');
 });
 
 test('kosmos#9820 3: "Start a new conversation" works here: the saved one is set aside (not deleted) and the next turn makes a new one', async () => {
@@ -153,17 +166,26 @@ test('kosmos#9820 3: "Start a new conversation" works here: the saved one is set
   assert.equal(aside.ok, true);
   assert.ok(fs.existsSync(path.join(cwd, '.kosmos', aside.kept)), 'the old conversation was not kept');
 
-  // The restarted supervisor: no saved conversation, so nothing is reported and the stale record is forgotten.
-  const { h, reports } = sup(cwd, [OK()]);
+  // The restarted supervisor: no saved conversation, so the stale record is forgotten and the start says Idle, which
+  // ends the old conversation_refused block on the card (review 1).
+  const ran = [];
+  const reports = [];
+  const h = superviseCodexStreaming({ name: 'muser', cwd, runner: 'muse' }, opts({
+    // The real Windows turn (win32muse.runMuseTurn) with only Muse itself faked, so the conversation it picks is real.
+    runTurn: (t) => win32muse.runMuseTurn({ ...t, runTurn: async (m) => { ran.push(m.sessionId); return { ok: true, text: 'ok' }; } }),
+    // The card as the restart found it: blocked on Meta's refusal, the block the page offered the button on.
+    lastReport: () => ({ found: true, state: 'blocked', by: 'auto', on: 'provider api (conversation_refused)' }),
+    reportIdle: () => { reports.push(['idle']); },
+    reportFailing: (env, final, why, kind) => { reports.push(['failing', why, kind]); },
+  }));
   await settle();
-  assert.deepEqual(reports, []);
+  assert.deepEqual(reports, [['idle']], 'the restart did not say Idle over the set-aside conversation');
   assert.equal(front.refusedNow(cwd), null, 'the old refusal still reads as current after the restart');
 
-  // Its first turn (through win32muse, the Windows turn) runs a NEW conversation, not the set-aside one.
-  let ran = null;
-  const r = await win32muse.runMuseTurn({ cwd, message: 'hi', runTurn: async (t) => { ran = t.sessionId; return { ok: true, text: 'ok' }; } });
-  assert.equal(r.ok, true);
-  assert.ok(ran && ran !== sid, 'the turn did not start a new conversation: ' + ran);
+  // Its first turn, through the supervisor, runs a NEW conversation, not the set-aside one.
+  await send(h, 'hi'); await settle();
+  assert.equal(ran.length, 1);
+  assert.ok(ran[0] && ran[0] !== sid, 'the turn did not start a new conversation: ' + ran[0]);
   h.stop();
 });
 
@@ -185,4 +207,62 @@ test('kosmos#9820: a Codex agent\'s failures are untouched (no failing report, n
   for (const m of ['a', 'b', 'c']) { await send(h, m); await settle(); }
   assert.deepEqual(reports, []);
   assert.equal(fs.existsSync(front.refusedFile(cwd)), false);
+});
+
+test('kosmos#9820 review 1: a turn that threw counts as failed; a stop during a failing run reports failing again', async () => {
+  const cwd = workspace();
+  const { h, reports } = sup(cwd, [() => { throw new Error('boom'); }, BAD('Muse Code timed out'), BAD(muserun.STOPPED, null, { personStopped: true })]);
+  await send(h, 'a'); await settle();
+  assert.deepEqual(reports, [], 'one thrown turn alone reported failing');
+  await send(h, 'b'); await settle();
+  assert.deepEqual(reports, [['failing', 'Muse Code timed out']], 'a thrown turn was not counted');
+  await send(h, 'c'); await settle();
+  assert.deepEqual(reports.at(-1), ['failing', 'Muse Code timed out'], 'a stop during a failing run did not say it again (or said Idle)');
+});
+
+test('kosmos#9820 review 1: a queued message holds the failing report back until the queue is empty', async () => {
+  const cwd = workspace();
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { h, reports } = sup(cwd, [BAD('x1'), async () => { await gate; return BAD('x2'); }, BAD('x3')]);
+  await send(h, 'a'); await settle();
+  h.send('b', () => {}); await settle();   // the second turn is running, held at the gate
+  h.send('c', () => {}); await settle();   // queued behind it
+  release(); await settle();
+  assert.deepEqual(reports, [['failing', 'x3']], 'a failing report went out while a message waited: ' + JSON.stringify(reports));
+});
+
+test('kosmos#9820 review 1: a held DM answer rides on the failing report, as on the Mac (final)', async () => {
+  const cwd = workspace();
+  const DM = '[message from your operator Josh in Kosmos; to answer, run: kosmos reply] hi';
+  let open1; let open2;
+  const gate1 = new Promise((r) => { open1 = r; });
+  const gate2 = new Promise((r) => { open2 = r; });
+  const sid = crypto.randomUUID();
+  // The DM's turn answers while a message waits behind it, so its answer is HELD (no idle while a message waits). That
+  // message's turn fails while another waits behind it (still held), and the last one fails too: the run is failing,
+  // and the failing report carries the answer.
+  const { h, reports } = sup(cwd, [
+    async () => { await gate1; return { ok: true, response: 'Here you go.', sessionId: sid }; },
+    async () => { await gate2; return BAD('t1', sid); },
+    BAD('t2', sid),
+  ], {
+    reportIdle: (env, final) => { reports.push(['idle', final ? final.text : null]); },
+    reportFailing: (env, final, why) => { reports.push(['failing', final ? final.text : null, why]); },
+  });
+  h.send(DM, () => {}); await settle();
+  h.send('room post one', () => {}); await settle();
+  open1(); await settle();
+  h.send('room post two', () => {}); await settle();
+  open2(); await settle(); await settle();
+  assert.deepEqual(reports, [['failing', 'Here you go.', 't2']], JSON.stringify(reports));
+});
+
+test('kosmos#9820 review 1: the report process is started hidden (Windows runs it from a hidden task)', () => {
+  const seen = [];
+  const fake = (cmd, args, o) => { seen.push({ args, o }); return { on() {}, stdin: { on() {}, end() {} }, unref() {} }; };
+  front.makeReporter({ spawn: fake, env: {}, bridge: 'B' })('failing', null, null, SEALED, 'sealed');
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].args, ['B', bridge.TURNS_FAILING_EVENT]);
+  assert.equal(seen[0].o.windowsHide, true, 'the report would open a console window');
 });

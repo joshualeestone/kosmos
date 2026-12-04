@@ -803,7 +803,9 @@ function makeReporter(o = {}) {
     const ev = EVENT[state];
     if (!ev) return;
     try {
-      const child = spawn(o.node || process.execPath, [bridge, ev], { stdio: ['pipe', 'ignore', 'ignore'], env });
+      // windowsHide (kosmos#9820 review 1): on Windows the per-turn supervisor reports through this too, from a hidden task;
+      // without it each report could flash a console window on the person's screen. No effect elsewhere.
+      const child = spawn(o.node || process.execPath, [bridge, ev], { stdio: ['pipe', 'ignore', 'ignore'], env, windowsHide: true });
       child.on('error', () => { /* a missed report must never stop a turn */ });
       // #4569 fix 4: the queue rides in the payload; agy's own payloads never carry this field.
       const payload = {};

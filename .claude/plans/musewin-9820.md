@@ -22,3 +22,10 @@ What would change my mind: a live Windows run where the bridge's report does not
 ## Tests
 `engine/win32codexsup.musesealed-9820.test.js` (9 tests). Against origin/main's two files: 7 fail, the 2 guard tests (quota/stop not counted, Codex untouched) pass on both.
 Related + policy tests on this box: 278 tests, 261 pass, 15 skipped, 2 fail, both failing identically on untouched main: `musefront.failing-9817` "kept for its session only" asserts mode 0600 (Windows reports 0666), and `win32musesignin.test.js` hits EPERM in its temp folder on this box.
+
+## Review round 1 (blind)
+- W1 (fixed): a restart with no kept refusal sent nothing, so after "Start a new conversation" the card stayed blocked (the Mac main() sends idle at every start). Now museStartup sends an automatic idle when, and only when, the agent's standing report is one of the Muse front's two automatic blocks (selfreport.isMuseFrontBlock, now exported); every other start is unchanged, so no other Windows Muse start gains a report. Tests: the set-aside restart says idle over a conversation_refused block; a turns_failing block left standing is cleared; controls: nothing standing -> nothing sent; a block the agent filed itself -> nothing sent. Both fail against round 0.
+- W2 (fixed): musefront.makeReporter spawned the bridge without windowsHide; now set (no effect off Windows). Test through its spawn seam; fails against round 0.
+- NIT (fixed): a throw after a turn's count in .then made .catch count it again; guarded with museCounted.
+- NIT (tests added): a thrown turn, a stop during a failing run, a queued message holding the report back, the held DM answer riding on the failing report, "new conversation" through the restarted supervisor itself.
+- NIT (accepted, as on the Mac): the failing report is a separate process and the next idle in-process, so a very late failing report could land after a quick recovery's idle. The Mac has the same race between two spawned reports.
