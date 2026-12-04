@@ -233,7 +233,9 @@ function stampWords(st, version, where) {
     + (st.legacyTitles && st.legacyTitles.length ? '; marked older and never shown (check these): ' + names(st.legacyTitles) : '')
     + (st.missing && st.missing.length ? '; carried by ' + version + ' but not in the pool now (renamed or removed), so not stamped: ' + names(st.missing) : '')
     // kosmos#9859: named, since each needs a hand stamp.
-    + (st.ambiguous && st.ambiguous.length ? '; more than one note has the title, so which shipped cannot be told and none was stamped (stamp by hand): ' + names(st.ambiguous) : '');
+    + (st.ambiguous && st.ambiguous.length ? '; carried under a title that is not one note\'s alone (duplicated, or reused after a rename), so'
+      + ' which note shipped cannot be told and the ones with no stamp were left: set "shipped" on the right one in'
+      + ' release/whats-new-pool.json by hand: ' + names(st.ambiguous) : '');
 }
 /* kosmos#9841: a commit sha or a unique prefix of one (7 to 40 hex characters, as a manifest may name it), never a name,
    resolved to the full sha. `need` says what it must be, for the refusal. -> { full } or { problem } */
@@ -328,17 +330,23 @@ function stampShipped(pool, platform, version, root, commit, before) {
   let stamped = 0, legacy = 0;
   const stampedTitles = [], legacyTitles = [], earlierTitles = [], ambiguous = [];
   const now = new Set(pool.items.map((it) => it.title));
-  /* kosmos#9859: carried is a set of TITLES, and titles are not unique. Of two of this platform's notes with one title,
-     which the build carried cannot be told (a same-titled note merged after the cut can have a since equal to the
-     release, and nothing orders the pool), so neither is stamped here and both are named for a hand stamp: late is
-     tolerated, early is not. Counted among this platform's notes only: a Mac-only and a Windows-only note may share one. */
-  const seenTitles = new Set(), dupTitles = new Set();
-  for (const it of pool.items) {
-    const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
-    if (tags && !tags.includes(platform)) continue;
-    if (seenTitles.has(it.title)) dupTitles.add(it.title);
-    seenTitles.add(it.title);
+  /* kosmos#9859: carried is a set of TITLES. A title is only proof of which note shipped when one note of this platform
+     has it, in the pool now AND at the build's commit, and it is the same note: same since (a note's since is never
+     reworded; its line can be). Otherwise (a duplicate, or a title reused by a new note after a rename) which shipped
+     cannot be told, so it is not stamped here and is named for a hand edit: late is tolerated, early is not. readPool
+     already refuses a title twice in today's pool (the "appears twice" check); the pool at the commit was never read
+     through it, and stampShipped is called with pools built in memory too, so both are counted here, per platform. */
+  const onPlatform = (it) => it && (!Array.isArray(it.platforms) || !it.platforms.length || it.platforms.includes(platform));
+  const dupTitles = new Set(), thenSince = new Map();
+  for (const list of [pool.items, then.items]) {
+    const seen = new Set();
+    for (const it of list) {
+      if (!onPlatform(it)) continue;
+      if (seen.has(it.title)) dupTitles.add(it.title);
+      seen.add(it.title);
+    }
   }
+  for (const it of then.items) if (onPlatform(it) && carried.has(it.title)) thenSince.set(it.title, it.since);
   const missing = [...carried].filter((t) => !now.has(t));   // review 5: renamed or removed since that commit
   for (const it of pool.items) {
     /* kosmos#9841 review 4: carried is this platform's notes at the build's commit; this skips a note retagged away from
@@ -346,7 +354,7 @@ function stampShipped(pool, platform, version, root, commit, before) {
     const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
     if (tags && !tags.includes(platform)) continue;
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
-    if (dupTitles.has(it.title)) { if (!ambiguous.includes(it.title)) ambiguous.push(it.title); continue; }
+    if (dupTitles.has(it.title) || thenSince.get(it.title) !== it.since) { if (!ambiguous.includes(it.title)) ambiguous.push(it.title); continue; }
     /* kosmos#9859: and only a note notesFor's own rule could have carried: shown or pending (never held), with a since
        that is not newer than this release. */
     if ((it.status !== 'shown' && it.status !== 'pending') || typeof it.since !== 'string' || !/^\d+\.\d+\.\d+$/.test(it.since)
