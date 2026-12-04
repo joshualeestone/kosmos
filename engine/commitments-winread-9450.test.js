@@ -227,3 +227,15 @@ test('any platform: a folder renamed in after the lstat is "not a file we can re
   assert.equal(got.state, c.STATE.UNKNOWN);
   assert.match(got.because, /not a file we can read/);
 });
+
+test('a named pipe renamed in after the lstat is refused as not a file, without blocking the read (not on Windows)', { skip: process.platform === 'win32' ? 'Windows has no named pipe at a file path' : false, timeout: 5000 }, (t) => {
+  c.report('swapfifo', ITEMS);
+  const small = fs.lstatSync(c.recordPath('swapfifo'));
+  fs.rmSync(c.recordPath('swapfifo'));
+  require('node:child_process').execFileSync('mkfifo', [c.recordPath('swapfifo')]);
+  c.setReadForTests({ platform: process.platform, lstat: () => small });
+  t.after(() => c.setReadForTests());
+  const got = c.read('swapfifo');
+  assert.equal(got.state, c.STATE.UNKNOWN);
+  assert.match(got.because, /not a file we can read/);
+});
