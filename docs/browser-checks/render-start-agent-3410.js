@@ -40,6 +40,7 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
 const { chromium } = require('playwright');
 const fleet = require('../../test-support/fleet');
 const create = require('../../engine/create');
+const jobfixture = require('../../test-support/jobfixture'); // kosmos#9889: the job file this platform reads (a plist on a Mac, a systemd unit on Linux)
 const store = require('../../engine/store');
 const srv = require('../../server.js');
 
@@ -57,8 +58,8 @@ function chk(ok, label, extra) {
   ]);
   // Plists so both agents have a recorded model and the panel renders fully.
   for (const n of ['nyx', 'bea']) {
-    fs.writeFileSync(create.plistPath(n),
-      create.plistFor(n, '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
+    fs.writeFileSync(jobfixture.jobPath(n),
+      jobfixture.jobFor(n, '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
   }
   // A genuinely-OFFLINE agent for Part 7: a profile + worker folder + a plist (job)
   // but NO pane, which the server builds as state:'stopped' with session:null, i.e.
@@ -70,8 +71,8 @@ function chk(ok, label, extra) {
   // render-made-before.js: writeProfile + workerDir make a known offline row.)
   store.writeProfile('ghost', { displayName: 'Ghost' });
   fs.mkdirSync(create.workerDir('ghost'), { recursive: true });
-  fs.writeFileSync(create.plistPath('ghost'),
-    create.plistFor('ghost', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
+  fs.writeFileSync(jobfixture.jobPath('ghost'),
+    jobfixture.jobFor('ghost', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
 
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;

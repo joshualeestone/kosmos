@@ -8,6 +8,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile, execFileSync } = require('node:child_process');
 const { killServerAt } = require(path.join(__dirname, '..', '..', 'test-support', 'tmux-kill.js'));
+/* kosmos#9889: the real tmux this check drives. AGENT_WORKFORCE_TMUX_BIN wins; otherwise Homebrew's (a Mac, as before),
+   then the system's (/usr/bin/tmux, where apt puts it on a Linux runner). The first that exists is used; a path that
+   exists but does not run still fails below as "no runnable tmux". */
+const TMUX = process.env.AGENT_WORKFORCE_TMUX_BIN
+  || ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'].find((p) => fs.existsSync(p))
+  || '/opt/homebrew/bin/tmux';
 
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'connect-live-'));
 console.log('SANDBOX', SB);
@@ -33,7 +39,7 @@ process.on('exit', () => {
       /* kosmos#6857: by the socket's path, through the one helper. With TMUX_TMPDIR alone, a folder that is gone by now
          (a /tmp sweep) makes tmux fall back to /tmp/tmux-<uid>/default, the machine's own server, and kill-server ends
          every session on it. The helper never runs tmux for a socket that is not there, and refuses the machine's own. */
-      killServerAt(process.env.AGENT_WORKFORCE_TMUX_BIN || '/opt/homebrew/bin/tmux', path.join(TMUX_DIR, 'tmux-' + process.getuid(), name), { stdio: ['ignore', 'ignore', 'pipe'], timeout: 5000 });
+      killServerAt(TMUX, path.join(TMUX_DIR, 'tmux-' + process.getuid(), name), { stdio: ['ignore', 'ignore', 'pipe'], timeout: 5000 });
     } catch (e) {
       const why = (String((e && e.stderr) || '').trim() || String((e && e.message) || '')).trim();
       if (e && e.code !== 'ENOENT' && !/no server running|error connecting to .*\(no such file or directory\)/i.test(why)) console.error('WARN could not stop the private tmux server', name, 'in', TMUX_DIR, '-', why.slice(0, 200));
@@ -110,7 +116,7 @@ const pass = (m) => console.log('PASS', m);
   });
 
   /* ── stage 3: the real driver, to the paste prompt and no further ─────── */
-  const tmux = process.env.AGENT_WORKFORCE_TMUX_BIN || '/opt/homebrew/bin/tmux';
+  const tmux = TMUX;
   /* #1616: runnable, not present. A folder at the tmux path passed this and the
      driver would then fail later inside connect.start() with a worse message
      (the shape the card measured for the engine gates; not measured for this driver). */

@@ -71,6 +71,12 @@ const RELPORT = freePort();
     if (req.url === '/dist/latest.json') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ version: served }));
+    } else if (req.url === '/dist/latest-linux.json') {
+      /* kosmos#9889: a Linux x64 board reads the Linux pointer (engine/update.js pointerFor), and this layout's
+         runtime/bin/node is a regular file, so it counts as running the Linux family and never falls back to the Mac
+         pointer (#7281). The Linux pointer must name the versioned tarball and carry a sha256 (readManifest). */
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ version: served, sha256: 'a'.repeat(64), versioned: `kosmos-${served}-linux-x64.tar.gz` }));
     } else { res.writeHead(404); res.end(); }
   }).listen(RELPORT, '127.0.0.1');
 

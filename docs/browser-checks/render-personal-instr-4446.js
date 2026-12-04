@@ -43,6 +43,7 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
 const { chromium } = require('playwright');
 const fleet = require('../../test-support/fleet');
 const create = require('../../engine/create');
+const jobfixture = require('../../test-support/jobfixture'); // kosmos#9889: the job file this platform reads (a plist on a Mac, a systemd unit on Linux)
 const srv = require('../../server.js');
 
 const fail = [];
@@ -90,8 +91,8 @@ function readNote(page) {
     fleet.agent('marlow', { state: 'idle', displayName: 'Marlow', role: 'Records Clerk' }),
   ]);
   for (const a of ['beatrix', 'marlow']) {
-    fs.writeFileSync(create.plistPath(a),
-      create.plistFor(a, '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
+    fs.writeFileSync(jobfixture.jobPath(a),
+      jobfixture.jobFor(a, '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
     const dir = path.join(process.env.AGENT_WORKFORCE_WORKERS, a);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'You are ' + a + '.\n');

@@ -51,6 +51,7 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const ROOT = path.join(__dirname, '..', '..');
 const { chromium } = require('playwright');
 const fleet = require(path.join(ROOT, 'test-support', 'fleet'));
+const jobfixture = require(path.join(ROOT, 'test-support', 'jobfixture')); // kosmos#9889: the job file this platform reads (a plist on a Mac, a systemd unit on Linux)
 const firstrun = require(path.join(ROOT, 'engine', 'firstrun'));
 const srv = require(path.join(ROOT, 'server.js'));
 const fail = [];
@@ -107,7 +108,7 @@ const oaiStub = require('node:http').createServer((q, r) => {
      seam (2026-08-25 03:20). */
   const create = require(path.join(ROOT, 'engine', 'create'));
   fs.mkdirSync(create.AGENTS_DIR, { recursive: true });
-  fs.writeFileSync(create.plistPath('mara'), create.plistFor('mara', '/bin/echo', process.env.AGENT_WORKFORCE_TMUX_BIN, null, null, 'claude'));
+  fs.writeFileSync(jobfixture.jobPath('mara'), jobfixture.jobFor('mara', '/bin/echo', process.env.AGENT_WORKFORCE_TMUX_BIN, null, null, 'claude'));
   try { firstrun.complete(); } catch { /* fine */ }
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;
