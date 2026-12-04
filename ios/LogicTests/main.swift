@@ -7257,6 +7257,25 @@ do {
     check(Board.chatClosedCause(.lostWithTab(forgottenSince: false, why: "old reason", byPerson: false)) == Board.chatClosedRebuilt
           && Board.chatClosedCause(.lostWithTab(forgottenSince: true, why: "", byPerson: false)) == Board.chatClosedRebuilt, "otherwise, the tab drawn again")
     check(Board.chatClosedCause(.relaunched) == nil, "a relaunch writes no line (Josh 11-07: it read as an error); the chat is reopened instead")
+    // kosmos#8055 (Angel's read, 12-04): a press on back and the screen's own close no longer read the same.
+    check(Board.chatClosedSeen(touchSecondsBefore: 0.3, listRemade: false) == "the last touch on the screen was under 1 s before it (a press on back looks like this)",
+          "a touch just before the close is named")
+    check(Board.chatClosedSeen(touchSecondsBefore: 2.5, listRemade: false) == "the last touch on the screen was 2 s before it (a press on back looks like this)"
+          && Board.chatClosedSeen(touchSecondsBefore: 3, listRemade: false).hasPrefix("the last touch"), "a touch up to 3 s before counts")
+    check(Board.chatClosedSeen(touchSecondsBefore: 3.1, listRemade: false) == "no touch on the screen in the 3 s before it"
+          && Board.chatClosedSeen(touchSecondsBefore: nil, listRemade: false) == "no touch on the screen in the 3 s before it"
+          && Board.chatClosedSeen(touchSecondsBefore: -1, listRemade: false) == "no touch on the screen in the 3 s before it", "no recent touch, none this run, or a clock step back says no touch")
+    check(Board.chatClosedSeen(touchSecondsBefore: nil, listRemade: true) == "no touch on the screen in the 3 s before it; the list under it had been made again",
+          "a page made again is named")
+    check(Board.reopenedGoneWhy(keptHost: "a", hostNow: nil, session: "s", sessions: ["s"]) == "the first list came in with no computer address"
+          && Board.reopenedGoneWhy(keptHost: "a", hostNow: "b", session: "s", sessions: ["s"]) == "the first list came from another computer"
+          && Board.reopenedGoneWhy(keptHost: "a", hostNow: "a", session: "s", sessions: []) == "the first list came in empty"
+          && Board.reopenedGoneWhy(keptHost: "a", hostNow: "a", session: "s", sessions: ["t"]) == "its agent was not on the first list",
+          "a reopened chat's close names which of the four conditions it was")
+    check(Board.chatClosedCause(.reopenGone(why: "the first list came in empty")) == "the app reopened it after starting again, then closed it: the first list came in empty",
+          "a reopened chat's close writes a line (it wrote none before)")
+    check(!Board.chatClosedSeen(touchSecondsBefore: 0.2, listRemade: true).contains("\u{2014}") && !Board.reopenedGoneWhy(keptHost: nil, hostNow: nil, session: "", sessions: []).contains("\u{2014}"),
+          "no em dash in the new words")
     // kosmos#8055: the chat kept across a cold start reopens on the same computer and account only, and not long after.
     let keptAt = Date(timeIntervalSince1970: 1_000_000)
     let keptAda = Board.keptChat(host: "mac1.example", session: "ada", name: "Ada", at: keptAt, owner: "own1")
