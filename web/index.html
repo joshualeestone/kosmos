@@ -27790,7 +27790,10 @@ function updateVerdict(v) {
 function updateSettleText(verdict, versionNow, attempt, logAt, platform, rollback) {
   const still = versionNow ? ' Kosmos is still on ' + esc(versionNow) + '.' : '';
   const notes = logAt ? ' The installer\'s notes are at <code>' + esc(logAt) + '</code>.' : '';
-  /* kosmos#9881: the new version runs, but the installer was stopped before its last steps. */
+  /* kosmos#9881: the new version runs, but the installer was stopped before its last steps. Worded for an update on a
+     Mac or Linux board only (the marker that makes it is theirs); a rollback or a Windows board keeps its own failed
+     sentences, should the pair ever reach them. */
+  if (verdict === 'cut-off' && (rollback || onWindows(platform))) verdict = 'failed';
   if (verdict === 'cut-off') {
     return '<b>Kosmos is on ' + (versionNow ? esc(versionNow) : 'the new version') + ' now, but the update stopped before it finished.</b>'
       + ' Some of its last steps may not have run.' + notes;
