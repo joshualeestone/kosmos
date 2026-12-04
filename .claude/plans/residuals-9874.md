@@ -12,9 +12,11 @@ Stacked on commalist-9872 (kosmos#9872), itself on outsiderperson-9871 (kosmos#9
   (pinned, with a mutant). That is wider than survey's rule (which also asks the create log) and narrower in two
   ways: a leftover folder typed by its shown name, and a job alone with no folder, are not found. Weakest premise:
   such a leftover, stopped, is no agent a task can go to (a running one is on the roster, which is read first).
-  Unreadable still counts as named. Cost: one small profile read per agent, plus one stat.
+  Unreadable still counts as named. Cost: the profile listing, the removed list, one small profile read per agent
+  (plus register.shownName for a profile with no displayName), and one stat.
 - Small: the refusal cuts the typed name at 40 characters first, drops a high surrogate the cut left alone, then makes
-  it one plain line (the previous order could show half a character as U+FFFD).
+  it one plain line (the previous order could show half a character as U+FFFD). Whitespace the cut kept is collapsed
+  after it, so a name padded with spaces shows fewer than 40 characters.
 - Item 2: for a run in a post of several lines, a lower-case word after it counts only after a comma; a line of code
   ('@Service @Transactional public class Foo') is silent. Quiet-side cost, pinned as accepted: 'Hi all' then a line
   '@Marla and @Quist please sign' with no comma is silent, the same as a single @-name there under #9871 (measured on
@@ -46,3 +48,4 @@ one-line condition fails); the per-word mutant still fails the timing test at 41
   directory stat under the workers root, and the plan says how it differs from survey. removal is reused. The accepted
   quiet-side post moved out of the code-word controls into its own named test, beside the single-name case and a
   comma control. Header wording: a comma and a letter or a line break.
+- Round 3: NITs only; the cost and cut wording above were made complete.
