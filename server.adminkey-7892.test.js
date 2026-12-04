@@ -81,7 +81,8 @@ test('#7892: a family, another company\'s key, and no company each show no key (
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
   enroll();
   keep({ ...REC, org: 'org_2' });
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
+  // Review 2: the block says why no key is offered, rather than staying hidden.
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrg });
   fs.rmSync(enrollmentFile(), { force: true });
   keep(REC);
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
@@ -108,7 +109,7 @@ test('#7892: POST outside a company is refused, and in one it reaches the engine
   // This board is signed in to no account, so the email is empty: the engine refuses it before any key is made.
   const r = await call('POST', '/api/org/adminkey', SCREEN, {});
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { ok: false, because: ak.SAY.badEmail });
+  assert.deepEqual(r.json, { ok: false, because: ak.SAY.signIn });
   assert.deepEqual(JSON.parse(fs.readFileSync(recordFile(), 'utf8')), REC, 'the kept record changed');
 });
 
@@ -124,4 +125,19 @@ test('#7892: the admin key record and the kept invite codes live in this board\'
   es.keepJoinCode('org_1', 'member-1', code);
   assert.ok(fs.existsSync(codes), 'the code was not kept in the data root');
   assert.ok(es.joinCodeFor('org_1', 'member-1'), 'the kept code was not found again');
+});
+
+test('#7892 review 2: the email names the admin only once sign-in has finished on this computer', async (t) => {
+  const remote = require('./engine/remote');
+  const was = { enrolled: remote.enrolled, read: remote.read };
+  t.after(() => { remote.enrolled = was.enrolled; remote.read = was.read; clear(); });
+  remote.read = () => ({ ...was.read(), email: 'Ada@Example.com' });
+  enroll();
+  keep(REC);
+  // The email step has written an address, but its code was never checked: no admin is named from it.
+  remote.enrolled = () => false;
+  assert.deepEqual((await call('POST', '/api/org/adminkey', SCREEN, {})).json, { ok: false, because: ak.SAY.signIn });
+  // Control: signed in, the same address passes the engine's checks and reaches its one-key rule.
+  remote.enrolled = () => true;
+  assert.deepEqual((await call('POST', '/api/org/adminkey', SCREEN, {})).json, { ok: false, because: ak.SAY.already });
 });

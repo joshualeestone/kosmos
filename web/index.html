@@ -12773,10 +12773,10 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* kosmos#6752 (Mona Lisa's review): each grant reads as a line of the block, the sentence's size and colour, 4px apart,
    and the block's paragraph gap before Leave company. */
 #s-sec-plus #plus-org-reviewers-list p.fhint { margin: 0 0 4px; }
-#s-sec-plus #plus-org-reviewers-list { margin-bottom: var(--space-6); }
+#s-sec-plus #plus-org-reviewers-list { margin-bottom: var(--space-6); }   /* the sentences' gap reads as about 16px with their leading; the button has none */
 /* kosmos#7892: the admin key block's last button (Make, or Copy entry) keeps the same gap above Leave company. */
 #s-sec-plus #plus-org-adminkey { margin-bottom: var(--space-6); }
-#s-sec-plus #plus-org-adminkey-entry { width: 100%; box-sizing: border-box; font-family: var(--mono, ui-monospace, monospace); }   /* the sentences' gap reads as about 16px with their leading; the button has none */
+#s-sec-plus #plus-org-adminkey-entry { width: 100%; box-sizing: border-box; font-family: var(--mono, ui-monospace, monospace); }
 #s-sec-plus .plus-lost-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 #s-sec-plus .plus-foot .plus-signin-link { font-weight: 600; }
 /* states 2 (paid sign-in gate) & 3 (connected) — the blue premium card. The
@@ -60515,9 +60515,11 @@ document.getElementById('plus-org-adminkey-copy').addEventListener('click', asyn
   const btn = e.currentTarget;
   const el = document.getElementById('plus-org-adminkey-entry');
   const msg = document.getElementById('plus-org-adminkey-msg');
-  const got = await copyTextOrdered(el.value, btn);
+  // Review 2: the line names the entry (a code is shown just above it), and a write that lands late takes it back.
+  const got = await copyTextOrdered(el.value, btn, () => { msg.textContent = 'Copied.'; });
   if (got) { msg.textContent = 'Copied.'; return; }
-  msg.textContent = copyRefusedLine(selectForCopy(el, btn));
+  msg.textContent = selectForCopy(el, btn) ? 'Kosmos could not copy it. Select the entry and press ' + copyKeysWord() + '.'
+    : 'Kosmos could not copy it. Click the entry, press ' + selectAllKeysWord() + ', then ' + copyKeysWord() + '.';
 });
 function plusOrgPaint() {
   const st = PLUS_ORG.state || {};

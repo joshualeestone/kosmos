@@ -7,9 +7,9 @@
  *   - make() asks this app's own kosmos-se (enrolsign.helperPath, never a path a page or the coordinator gives) for a
  *     PRESENCE key, so every later signature needs Touch ID or the Mac's password. It runs off the event loop
  *     (seadmin.createKey is async), because the helper waits for the person.
- *   - It returns the same seed-roster entry and read-aloud code the console's "make your admin key" gives a passkey
- *     admin (relay console-bundle roster-flow.js firstAdminEntry): adminId and personId are the signed-in email, the
- *     key type is se-p256, there is no credential id, and the code is seadmin.adminFingerprint in four groups of 8 hex.
+ *   - It returns a seed-roster entry in the shape of the console's firstAdminEntry (relay console-bundle
+ *     roster-flow.js), with key type se-p256 and no credential id, and the code is seadmin.adminFingerprint in four
+ *     groups of 8 hex. adminId and personId are the email the caller passes, trimmed and lowercased.
  *     The operator seeds the list from that entry after reading the code back with the person (#8194's ceremony).
  *   - It keeps a record of the key, owner-only, so a later approval on this Mac (slice 2) can sign with the right key
  *     file, as the right admin id, and refuse a key file that holds any other key (seadmin.sign's expectedKey).
@@ -36,6 +36,7 @@ const SAY = {
   noHelper: 'This Kosmos cannot make an admin key: its admin key helper is not installed. Update Kosmos and try again.',
   badOrg: 'This computer\'s company cannot be named on an admin list, so no key was made. Contact Kosmos support.',
   badEmail: 'This computer\'s sign-in email cannot be used for an admin, so no key was made. Contact Kosmos support.',
+  signIn: 'Finish signing in to Kosmos+ on this computer first, then make your admin key.',
   already: 'This computer already has an admin key for your company.',
   otherOrg: 'This computer already has an admin key for another company, so no key was made.',
   busy: 'An admin key is already being made on this computer. Finish that one first.',
@@ -102,7 +103,10 @@ let making = null;
  */
 async function make({ org, email, appDir, dataRoot, presence = true, now = Date.now() } = {}) {
   if (typeof org !== 'string' || !SEED_ID.test(org) || org.startsWith('-')) throw new Error(SAY.badOrg);
-  if (typeof email !== 'string' || !SEED_ID.test(email)) throw new Error(SAY.badEmail);
+  if (typeof email !== 'string' || !email.trim()) throw new Error(SAY.signIn);
+  // As kosmos-relay coordinator/src/util.rs normalize_email does: trim, then ASCII lowercase only.
+  email = email.trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+  if (!SEED_ID.test(email)) throw new Error(SAY.badEmail);
   if (making) throw new Error(SAY.busy);
   const have = read({ dataRoot });
   if (have) throw new Error(have.org === org ? SAY.already : SAY.otherOrg);

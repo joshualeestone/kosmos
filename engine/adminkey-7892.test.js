@@ -102,8 +102,12 @@ test('#7892 slice 1: ids seed-roster would refuse are refused before any key is 
   for (const org of ['-org', 'a b', '', 'x'.repeat(129), 'é']) {
     await assert.rejects(ak.make({ org, email: EMAIL, appDir: app, dataRoot }), { message: ak.SAY.badOrg });
   }
-  for (const email of ['a b@example.com', '', 'x'.repeat(129)]) {
+  for (const email of ['a b@example.com', 'x'.repeat(129), 'ada@exämple.com']) {
     await assert.rejects(ak.make({ org: ORG, email, appDir: app, dataRoot }), { message: ak.SAY.badEmail });
+  }
+  // No email means sign-in has not finished: said as that, not as a fault to take to support.
+  for (const email of ['', '   ', undefined]) {
+    await assert.rejects(ak.make({ org: ORG, email, appDir: app, dataRoot }), { message: ak.SAY.signIn });
   }
   assert.equal(argv().length, 0);
   assert.equal(ak.read({ dataRoot }), null);
@@ -193,4 +197,14 @@ test('#7892 review 1: only phrases seadmin is known to write reach the screen; a
     assert.equal(said(m), 'No admin key was made: the admin key helper failed.', m);
   }
   assert.equal(ak.helperSaid(null), 'No admin key was made: the admin key helper failed.');
+});
+
+test('#7892 review 2: the email is trimmed and ASCII-lowercased, as the coordinator normalizes it, before it names the admin', { skip: NO_SE_STUB }, async () => {
+  const { app } = appWithHelper();
+  const dataRoot = fresh();
+  const made = await ak.make({ org: ORG, email: '  Ada@Example.COM ', appDir: app, dataRoot });
+  assert.equal(made.adminId, 'ada@example.com');
+  assert.equal(made.entry.personId, 'ada@example.com');
+  const again = { adminId: 'ada@example.com', personId: 'ada@example.com', keyType: 'se-p256', key: Buffer.from(made.entry.key, 'base64url'), credentialId: Buffer.alloc(0) };
+  assert.equal(made.code, se.fingerprintDisplay(se.adminFingerprint(ORG, again)));
 });
