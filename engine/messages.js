@@ -2717,8 +2717,9 @@ const UNMATCHED_SHOWN_MAX = 8;
    placement rule in unmatchedNote. A run is an address when it starts a clause (the post's opening, a line break, after
    . ! ? ; : not after e.g. i.e. or cf., or a greeting such as hi, cc or please, each of which may be followed by a
    short phrase and a comma: 'Hi all, @Marla and @Quist, can you') and is followed, on the same
-   line, by ? or !, by a lower-case word, by a comma and any word or a line break, or, in a post of one line, by the end
-   of the post; or, wherever it stands, by a colon. 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
+   line, by ? or !, by a comma and any word or a line break, or, in a post of one line, by a lower-case word or the end
+   of the post; or, wherever it stands, by a colon. (In a pasted block, '@Service @Transactional public class Foo' is a
+   line of code before a lower-case keyword, kosmos#9874.) 'Thanks. @Marla, @Quist, can you' and '@Marla, @Quist: please' are addresses; 'added
    @Transactional, @Cacheable and @Async' and a line of annotations in a pasted block are not. One pass over the post
    finds the @-words; each regex then reads a bounded slice (a gap of 16 characters at most, 64 characters either side
    of a run), and the end-of-post test trims the rest of a one-line post once per run. AT_ADDR must be the pattern
@@ -2751,7 +2752,7 @@ function atRuns(text, oneLine) {
     const left = r > l && oneLine && startsClause ? text.slice(words[r].end).trim() : null;   // trim is linear; a regex here was not
     // A colon straight after the run addresses it wherever it stands ('Hi team, @Marla and @Quist: sign'); the other
     // signals count only at a clause start.
-    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest) || /^[ \t]*,?[ \t]*\p{Ll}/u.test(rest)
+    const addressed = /^[ \t]*:/.test(rest) || (startsClause && (/^[ \t]*[?!]/.test(rest) || (oneLine ? /^[ \t]*,?[ \t]*\p{Ll}/u : /^[ \t]*,[ \t]*\p{Ll}/u).test(rest)
       || /^[ \t]*,[ \t]*(?:\p{Lu}|\r?\n)/u.test(rest) || left === '' || left === '.'));
     for (let k = l; k <= r; k += 1) out[k] = { size: r - l + 1, addressed };
     l = r + 1;
@@ -2821,13 +2822,15 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       const bare = m[2].replace(/[._'-]+$/, '');
       // A person's name is written capitalised, which keeps @media or @param silent; the commonest capitalised code
       // words after @ (@Override, @Deprecated) are excluded by name.
-      if (!/^\p{Lu}[\p{L}.'-]*$/u.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase()) || mayMean(bare)) continue;
-      if (outsiderNamed(nameKey(bare.replace(/'s$/i, '')), outside, roster)) continue;
-      if (personInTarget(bare, personKeys)) continue;
+      if (!/^\p{Lu}[\p{L}.'-]*$/u.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase())) continue;
       const shown = '@' + bare.replace(/'s$/i, '').slice(0, 60);
       const key = nameKey(shown) || shown.toLowerCase();   // a name in another script has no a-z key of its own
+      // kosmos#9874: one name is judged once, before the roster lookups below, which a repeated @-word would repeat.
       if (seen.has(key)) continue;
       seen.add(key);
+      if (mayMean(bare)) continue;
+      if (outsiderNamed(nameKey(bare.replace(/'s$/i, '')), outside, roster)) continue;
+      if (personInTarget(bare, personKeys)) continue;
       unmatched.push(shown);
     }
     if (!unmatched.length) return '';

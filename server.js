@@ -8358,14 +8358,19 @@ function rosterNameFor(name, roster) {
   return byKey.length === 1 ? byKey[0] : null;
 }
 /* kosmos#9871: the roster holds only running agents, so a stopped agent Kosmos still knows is looked
-   up among the registered ones too. Unreadable counts as named: a refusal must never call a real agent no agent. */
+   up among the registered ones too. Unreadable counts as named: a refusal must never call a real agent no agent.
+   kosmos#9874: from the profiles and the removed list only, not register.survey, which also reads every agent's
+   startup job (plutil, schtasks) synchronously; any agent could repeat that with a made-up name. survey's other rows,
+   a folder or job with no profile, can take no work, and a running one is on the roster, which is read first. */
 function registeredAnyNamed(name) {
   if (typeof name !== 'string' || !name.trim()) return true;
   const typed = name.trim();
   try {
-    const known = register.survey();
-    if (!known || !known.ok || !Array.isArray(known.agents)) return true;
-    return known.agents.some((k) => k && !k.removed && [k.name, k.shownAs].some((v) => typeof v === 'string' && v && sameAgentName(v, typed, true)));
+    const known = register.known();
+    const rem = require('./engine/remove').removedNames();
+    if (!known || !known.ok || !Array.isArray(known.names) || !rem || !rem.ok || !Array.isArray(rem.names)) return true;
+    const removed = new Set(rem.names);
+    return known.names.some((n) => !removed.has(n) && [n, register.shownName(n)].some((v) => typeof v === 'string' && v && sameAgentName(v, typed, true)));
   } catch { return true; }
 }
 /* kosmos#9871: whether any agent on the roster answers to the name, even ambiguously (two agents share it), so a name
@@ -8476,7 +8481,8 @@ function withAddMemberHint(msg, typed, roster, { tokenOnly = false, viaScreen = 
    what waits on them, and the idle nudge skips a held task). Null when the name is not printable, so the old line stays.
    No double quote in it: the Mac CLI reads `error` with sed up to the first one. */
 function notAnAgentRefusal(typed, projectId, number) {
-  const shown = typeof typed === 'string' ? oneLinePlain(typed.trim()).replace(/["'`$\\]/g, '').slice(0, 40).trim() : '';
+  // Cut first, then drop a high surrogate the cut left alone, so no half of a character shows (kosmos#9874).
+  const shown = typeof typed === 'string' ? oneLinePlain(typed.trim().slice(0, 40).replace(/[\uD800-\uDBFF]$/, '')).replace(/["'`$\\]/g, '').trim() : '';
   if (!shown || /^(me|nobody)$/i.test(shown)) return null;
   const pid = typeof projectId === 'string' && /^[A-Za-z0-9._-]+$/.test(projectId) ? projectId : '<project-id>';
   // task assign names a task that exists; a refused task add made none, so it is added first (to the caller).
