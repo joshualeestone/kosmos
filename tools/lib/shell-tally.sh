@@ -37,6 +37,7 @@ kosmos_shell_tally() {
     m="${line##*: all }"; m="${m% passed}"
     d="${line#shell-shard }"; d="${d%%:*}"; i="$d"; d="${d#*/}"
     seen=$((seen + 1)); sum=$((sum + m))
+    # idx holds each line's whole "i/n", to tell a repeated line from a different shard.
     case " $idx " in *" $i "*) ;; *) idx="${idx:+$idx }$i" ;; esac
     case " $shards " in *" $d "*) ;; *) shards="${shards:+$shards }$d" ;; esac
   done <<< "$passes"

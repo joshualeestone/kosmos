@@ -98,7 +98,7 @@ pg_distinct=$(grep 'bash tools/browser-checks.sh >"$_page_log"' "$RELEASE" | sed
 # $1 desc  $2 extra-env (space-separated VAR=val)  $3 expect (0=completes / 1=aborts)
 #   optional $4 = a label the run's STEP output MUST contain (branch-taken proof)
 run() {
-  local desc="$1" extraenv="$2" expect="$3" wantstep="${4:-}"
+  local desc="$1" extraenv="$2" expect="$3" wantstep="${4:-}" notwant="${5:-}"
   local repo bin out rc got
   repo="$(mktemp -d "$WORK/repo.XXXXXX")"; bin="$(mktemp -d "$WORK/bin.XXXXXX")"
   local fhome; fhome="$(mktemp -d "$WORK/home.XXXXXX")"
@@ -110,7 +110,7 @@ run() {
   # the suite stub: print the tally lines the region greps for, then exit YARN_EXIT.
   {
     printf '%s\n' '#!/usr/bin/env bash'
-    printf '%s\n' 'echo "ℹ tests 1"; echo "ℹ pass 1"; echo "ℹ fail 0"; [ -n "${SHELL_NONE:-}" ] || { echo "shell-shard 1/1: 3 of 3 test:shell commands"; echo "shell-shard 1/1: all 3 passed"; }; exit "${YARN_EXIT:-0}"'
+    printf '%s\n' 'echo "ℹ tests 1"; echo "ℹ pass 1"; echo "ℹ fail 0"; [ -n "${SHELL_NONE:-}" ] || { echo "shell-shard 1/1: 3 of 3 test:shell commands"; if [ -n "${SHELL_RED:-}" ]; then echo "shell-shard 1/1: FAILED (exit 1): bash tools/y.sh (its own output is between its [2/3] start and time lines)"; else echo "shell-shard 1/1: all 3 passed"; fi; }; exit "${YARN_EXIT:-0}"'
   } > "$bin/yarn"; chmod +x "$bin/yarn"
   # kosmos#9878: the shell part's due count is asked of shell-shard.js (list 1 1); this stand-in lists three commands.
   printf '%s\n' 'if (process.argv[2] === "list") console.log("a\nb\nc");' > "$repo/tools/shell-shard.js"
@@ -130,7 +130,7 @@ run() {
     step(){ echo "STEP: $1" >&2; }
     # kosmos#9878: SHELL_RERUN writes what the rerun guard writes when the shell part first runs there (#9713): a failed
     # attempt, then the passing one the verdict rests on.
-    kosmos_isolation_rerun_verdict(){ [ -z "${SHELL_RERUN:-}" ] || printf "=== shell part, attempt 1/2 ===\nshell-shard 1/1: FAILED (exit 1): bash tools/x.sh (its own output is between its [1/3] start and time lines)\n=== shell part, attempt 2/2 ===\nshell-shard 1/1: all 3 passed\n" > "$1.shell-part.log"; return "${RERUN_RC:-0}"; }
+    kosmos_isolation_rerun_verdict(){ [ -z "${SHELL_RERUN:-}" ] || printf "=== shell part, attempt 1/2 ===\nshell-shard 1/1: FAILED (exit 1): bash tools/x.sh (its own output is between its [1/3] start and time lines)\n=== shell part, attempt 2/2 ===\nshell-shard 1/1: all 3 passed\n" > "$1.shell-part.log"; [ -z "${WHOLE_GATE:-}" ] || echo "  whole suite: PASSED alone on attempt 1/1 -> contention, not a defect. Dismissed."; return "${RERUN_RC:-0}"; }
     source "'"$REGION"'"
     echo "REGION-COMPLETED-OK"
   ' 2>&1)"; rc=$?
@@ -143,6 +143,10 @@ run() {
   fi
   if [ -n "$wantstep" ]; then
     if printf '%s\n' "$out" | grep -qF "$wantstep"; then ok "  ^ took the expected branch ($wantstep)"; else bad "  ^ wrong branch: STEP output did not contain [$wantstep]"; fi
+  fi
+  # kosmos#9878: optional $5, a line the run must NOT print (the control for a line that only some shapes earn).
+  if [ -n "$notwant" ]; then
+    if printf '%s\n' "$out" | grep -qF "$notwant"; then bad "  ^ printed what it must not: [$notwant]"; else ok "  ^ and did not print [$notwant]"; fi
   fi
   rm -rf "$repo" "$bin" "$fhome"
 }
@@ -185,7 +189,9 @@ run "parallel: RED page names every check in its FAILED-LIST"       "$P YARN_EXI
 run "parallel: RED page with no FAILED-LIST says it cannot read it" "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0" 1 "WHICH checks failed cannot be read"
 run "parallel: the shell part's count is in the cut log"             "$P"                                  0 "shell part: all 3 of 3 test:shell commands passed (1 shard)"
 run "parallel: node red dismissed, the shell part's own run is counted" "$P YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1 SHELL_RERUN=1" 0 "shell part: all 3 of 3 test:shell commands passed (1 shard)"
-run "serial: node red names why the first run has no shell line"      "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1" 0 "(the suite exited 1: a red node part stops yarn test before test:shell starts; the rerun below runs it)"
+run "serial: node red names why the first run has no shell line"      "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1" 0 "(the suite exited 1 before any shard printed its pass line: a red node part stops yarn test before test:shell starts; the rerun below decides)"
+run "serial: a red shell shard is named, with no node-red note"       "YARN_EXIT=1 RERUN_RC=1 SHELL_RED=1"  1 "shell part: RED: shell-shard 1/1: FAILED (exit 1): bash tools/y.sh (its own output is between its [2/3] start and time lines)" "a red node part stops yarn test"
+run "serial: the whole-gate rerun says it keeps no shell count"        "YARN_EXIT=1 RERUN_RC=0 PAGE_EXIT=0 SHELL_NONE=1 WHOLE_GATE=1" 0 "shell part: no count from the whole-suite rerun (it keeps no output); its exit 0 covers test:shell with the node part"
 
 echo
 echo "FAILS: $fails"
