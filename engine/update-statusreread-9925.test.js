@@ -5,7 +5,9 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * was never seen without a restart. A Kosmos Cloud nightly that stops with exit 96 or 97 does not restart the board
  * (it stops before setup.sh), and the board's own nightly check (cloudnightly decide) has cached the older record by
  * then. So the owner's note (web paintCloudUpdateFailed) read last night's record, and an abort marker from last night
- * hid tonight's failure. A status whose start is newer than the cached one now replaces it on the next view.
+ * hid tonight's failure. A record read from install.status is now replaced on the next view when the file holds a
+ * DIFFERENT start (not a newer-sorting one: the cached record came from this same file, so any other start is a later
+ * write, and stamps can sort wrong, test 3). A press under way, or ended with no status of its own, is never replaced.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
