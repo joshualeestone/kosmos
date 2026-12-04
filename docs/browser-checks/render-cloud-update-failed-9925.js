@@ -62,7 +62,12 @@ async function arm(browser, kind, ctxOpts) {
     };
     const out = {};
     for (const n of Object.keys(SHAPES)) out[n] = read(SHAPES[n], OFFER, null, null);
-    out.manualOnly = read(SHAPES.code1, null, { version: '0.8.47', held: null }, null);
+    // The two shapes engine/update.js manualOffer gives a Linux board with no button: a command, or a hold.
+    out.manualCmd = read(SHAPES.code1, null, { version: '0.8.47', command: 'kosmos update' }, null);
+    out.manualHeld = read(SHAPES.code1, null, { version: '0.8.47', held: 'another computer owns this install' }, null);
+    // An abort marker from an EARLIER night does not hide a newer failure; one from the same attempt or later does.
+    out.olderAbort = read(SHAPES.code1, OFFER, null, { count: 1, reason: 'board-would-not-pause', same: 1, port: 16180, ts: '2026-12-04T08:20:00Z' });
+    out.newerAbort = read(SHAPES.code1, OFFER, null, { count: 1, reason: 'board-would-not-pause', same: 1, port: 16180, ts: '2026-12-05T08:50:00Z' });
     out.success = read(null, OFFER, null, null);
     out.current = read(SHAPES.code1, null, null, null);
     out.withAbort = read(SHAPES.code1, OFFER, null, { count: 1, reason: 'board-would-not-pause', same: 1, port: 16180, ts: '' });
@@ -92,7 +97,12 @@ async function arm(browser, kind, ctxOpts) {
       check(`cloud, ${n}: what happens next, in the viewer's time, and the press`, /tries again by itself each night between .+ and .+ your time/.test(t) && /press Update in Settings, Updates/.test(t), t);
       check(`cloud, ${n}: no terminal, no SSH, no log path or code`, !TERMINAL.test(t), t);
     }
-    check('cloud: a newer version known only as a manual offer still counts', c.manualOnly.shown && /did not finish/.test(c.manualOnly.text), c.manualOnly.text);
+    for (const n of ['manualCmd', 'manualHeld']) {
+      check(`cloud, ${n}: no button, so the note still shows and never says press Update`, c[n].shown && /did not finish/.test(c[n].text) && !/press Update/.test(c[n].text) && !TERMINAL.test(c[n].text), c[n].text);
+    }
+    check('cloud: the headline names no version (the record carries none)', /^The last update did not finish\./.test(c.code1.text) && !/0\.8\.47/.test(c.code1.text), c.code1.text);
+    check('cloud: an abort marker from an earlier night does not hide a newer failure', c.olderAbort.shown, c.olderAbort.text);
+    check('CONTROL cloud: an abort marker from the same attempt or later hides it', !c.newerAbort.shown, c.newerAbort.text);
     check('cloud: announced politely (role=status)', c.code1.role === 'status', String(c.code1.role));
     // Hard-coded, so the check cannot agree with the product by sharing its code: 08:00 and 10:00 UTC in Kolkata.
     check('cloud, en-GB in Kolkata: "between 13:30 and 15:30 your time"', /between 13:30 and 15:30 your time/.test(cin.code1.text), cin.code1.text);
