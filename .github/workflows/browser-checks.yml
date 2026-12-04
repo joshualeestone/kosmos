@@ -115,7 +115,8 @@
 #   - `select` (ubuntu) works out the names this PR runs (the fixed allowlist plus the checks its diff selects)
 #     and splits them with tools/bc-mac-only.js;
 #   - `browser-checks` (ubuntu) runs every name not on the list;
-#   - `browser-checks-macos` (macos-latest) runs the listed names only, and is skipped when the PR runs none.
+#   - `browser-checks-macos` (macos-latest) runs the listed names only. It is skipped ONLY when select succeeded
+#     and chose no Mac-only check; when select did not succeed it runs and goes red at its first step.
 #     As of 2026-12-04 it runs on every PR that runs this workflow: 4 checks in the fixed allowlist were on the
 #     list then (all linux-board), so it holds a Mac for those 4 plus any listed check the diff selects.
 #   - If `select` does not succeed, `browser-checks` still runs and goes red at its first step, so that name never
@@ -123,8 +124,7 @@
 #   - 🛑 browser-checks-macos IS A GATE OF THE SAME WEIGHT, not an extra. The #2085 keystone pair this workflow exists
 #     for (render-gated-next, click-first-run) is on the Mac-only list (a Linux board drops those first-run panes,
 #     #5877), so on a PR it runs ONLY there. A reader or merge watcher that reads only `browser-checks` would merge
-#     with the keystone red or pending: read both names. And a SKIPPED browser-checks-macos beside a red
-#     browser-checks-select means the keystone did not run at all, not that it passed.
+#     with the keystone red or pending: read both names. A failed select turns BOTH check jobs red, never a skip.
 # The full layer still runs on macOS every night (browser-checks-full.yml) and in every cut on Mortals, so a
 # check that is green on Linux and red on a Mac is caught before anything is served (Baron's ruling on #9889).
 # Where the caveats below say macos-latest, that is now true of browser-checks-macos and the nightly only.
@@ -410,13 +410,23 @@ jobs:
   # that runs this workflow: 4 fixed-allowlist checks were on the list then).
   browser-checks-macos:
     needs: select
-    if: needs.select.outputs.mac != ''
+    # Splinter m9667: runs when select did not succeed too, and fails, so the ONLY skipped-and-green state is a select
+    # that succeeded and chose no Mac-only check. Nothing has to remember that a skip beside a red select is not a pass.
+    if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.mac != '') }}
     # macos-latest, matching the nightly full run (browser-checks-full.yml) these checks were measured on.
     runs-on: macos-latest
     # The 38 listed checks took 1,414 s on macos-latest in the full run (#9889); 60 is that with room for setup
     # and a slow runner, well under the Linux job's limit.
     timeout-minutes: 60
     steps:
+      - name: 'the select job succeeded (#9889)'
+        env:
+          SELECT_RESULT: ${{ needs.select.result }}
+        run: |
+          if [ "$SELECT_RESULT" != success ]; then
+            echo "::error::browser-checks-select did not succeed ($SELECT_RESULT): no check list was made, so the Mac-only checks (the #2085 keystone pair among them) did not run"
+            exit 1
+          fi
       - uses: actions/checkout@v4
       # Match test.yml's node pin: the checks boot node fixture servers, and the
       # suite is written for node 26 (the developer Macs). Drift arrives here as a

@@ -190,7 +190,9 @@ if command -v ruby >/dev/null 2>&1; then
     mj = (d["jobs"] || {})["browser-checks-macos"] or abort "no browser-checks-macos job (#9889)"
     abort "browser-checks-macos is not on macos-latest" unless mj["runs-on"] == "macos-latest"
     abort "browser-checks-macos must need select" unless Array(mj["needs"]).include?("select")
-    abort "browser-checks-macos must be skipped when the PR runs no Mac-only check, got if: #{mj["if"].inspect}" unless mj["if"].to_s.gsub(/\s+/, " ").strip == "needs.select.outputs.mac != \x27\x27"
+    abort "browser-checks-macos must run (and fail) when select did not succeed, and be skipped only when select succeeded with no Mac-only check, got if: #{mj["if"].inspect}" unless mj["if"].to_s.gsub(/\s+/, " ").strip == "${{ !cancelled() && (needs.select.result != \x27success\x27 || needs.select.outputs.mac != \x27\x27) }}"
+    ms = mj["steps"] || []
+    abort "browser-checks-macos first step must fail unless needs.select.result is success (a red select is a red Mac job, never a skip)" unless (ms[0]["env"] || {})["SELECT_RESULT"].to_s.gsub(/\s+/, "") == "${{needs.select.result}}" && ms[0]["run"].to_s =~ /"\$SELECT_RESULT" != success.*exit 1/m
     abort "browser-checks-macos is continue-on-error; its red must fail the run" if mj["continue-on-error"]
     ms = mj["steps"] || []
     mi = ms.index { |st| st["run"].to_s =~ /KOSMOS_PW_STRICT_VERSION=1 bash tools\/browser-checks\.sh/ }
