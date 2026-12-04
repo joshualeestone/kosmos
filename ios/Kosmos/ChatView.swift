@@ -67,18 +67,17 @@ struct ChatView: View {
     // switch chooses it (slice 5). ON by default since build 79 (kosmos#7420, 12-01: five build-78 captures showed the lazy list
     // blanking on every route into its height estimate, which this list does not use); a person who turns it off keeps the lazy
     // list (Splinter 12-01: kept at least through build 79; its removal is a decision for after the new list's phone counts).
-    // Kept in an @State, so the switch never swaps the list under an open chat.
-    // Debug: KOSMOS_SAMPLE_UIKITLIST, when set, wins over the switch ("1" UIKit, anything else lazy), and a sample run
-    // (KOSMOS_SAMPLE_AGENTS=1) reads the switch only with KOSMOS_SAMPLE_UIKITLIST_SWITCH=1, so a switch a check left on
-    // never moves another check onto the UIKit list. A Debug run with neither variable (your own phone) reads the switch.
-    static let uikitListKey = "kosmos.chat.uikitlist"
+    // kosmos#9857 (Josh 12-03, build 84): an agent's chat always opens on the new (UIKit) list; the Settings switch is gone
+    // and the value it stored is no longer read (the key is left in storage). The old (lazy) list stays for project rooms (#9644).
+    // Debug only, for UI checks: KOSMOS_SAMPLE_UIKITLIST picks a list ("1" UIKit, anything else lazy), and a sample run
+    // (KOSMOS_SAMPLE_AGENTS=1) without it keeps the lazy list the checks were written against (moving them is its own card).
     static func uikitListChosen() -> Bool {
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if let v = env["KOSMOS_SAMPLE_UIKITLIST"] { return v == "1" }
-        if env["KOSMOS_SAMPLE_AGENTS"] == "1", env["KOSMOS_SAMPLE_UIKITLIST_SWITCH"] != "1" { return false }
+        if env["KOSMOS_SAMPLE_AGENTS"] == "1" { return false }
         #endif
-        return Board.uikitListChosen(UserDefaults.standard, key: uikitListKey)   // never set: on (build 79)
+        return true
     }
     @State private var uikitList = ChatView.uikitListChosen()
     // kosmos#8221: bumped to send the UIKit list to the newest message (a send, New messages).
@@ -486,7 +485,6 @@ struct ChatView: View {
                 diagShownOnce = true; Self.diagRing = []; Self.trace("chat shown")
                 // kosmos#8221 slice 5: which list this open chose (the chat is drawn by it once its rows have come).
                 if uikitList { Self.trace("list chosen: uikit") } else { Self.trace("list chosen: lazy") }
-                sendListSwitchOnce()
             } else { Self.trace("chat back") }
             rebuilds = []   // kosmos#7420: the rebuild budget is per showing, so a chat kept alive under another tab gets it again
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { diagTick &+= 1 }
@@ -1826,29 +1824,6 @@ struct ChatView: View {
                 }
                 _ = await client.throughMac { Board.chatShiftRequest(mac: $0, body: body) }
                 if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
-            }
-        }
-    }
-
-    // kosmos#9697: the report of whether the New chat list switch came through an update (Board.listSwitchLaunch), set by
-    // KosmosApp.init at a launch that could read storage (never before the first unlock). Sent from the first chat shown,
-    // to the computer the phone is on then. What each answer means is Board.listSwitchOutcome: undelivered, the report
-    // stays stored and goes at the next chat or a later run.
-    static var listSwitchReport: [String: String]?
-    private enum ListSwitchSend { case unsent, sending, sent }
-    private static var listSwitchSend = ListSwitchSend.unsent
-    private func sendListSwitchOnce() {
-        guard Self.listSwitchSend == .unsent, let report = Self.listSwitchReport else { return }
-        Self.listSwitchSend = .sending
-        let client = self.client
-        Task { @MainActor in
-            let got = await client.throughMac { Board.listSwitchRequest(mac: $0, report: report) }
-            switch Board.listSwitchOutcome(status: got?.1.statusCode, contentType: got?.1.value(forHTTPHeaderField: "Content-Type")) {
-            case .nextChat: Self.listSwitchSend = .unsent
-            case .laterRun: Self.listSwitchSend = .sent
-            case .delivered, .dropped:
-                Board.listSwitchDelivered(UserDefaults.standard, report: report)
-                Self.listSwitchSend = .sent
             }
         }
     }
