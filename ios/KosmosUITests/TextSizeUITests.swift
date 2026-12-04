@@ -106,6 +106,61 @@ final class TextSizeUITests: XCTestCase {
         return (words.frame.height, value)
     }
 
+    // A real chat, on the new list as every phone has it: the newest message, one just off screen (UIKit may have built it
+    // ahead) and one further up, read after the size changed with the chat open, against the same messages in a chat opened
+    // at that size (plan reviews 3 to 5: drawn, prefetched and off-screen rows all take the new size).
+    private func chatLaunch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1",
+                                 "KOSMOS_SAMPLE_UIKITLIST": "1"]
+        app.launch()
+        return app
+    }
+    private func message(_ app: XCUIApplication, _ n: Int) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Message \(n) of 260")).firstMatch
+    }
+    private func height(_ app: XCUIApplication, _ n: Int) -> CGFloat? {
+        let m = message(app, n)
+        for _ in 0..<20 where !m.isHittable { app.swipeDown() }
+        return m.isHittable ? m.frame.height : nil
+    }
+    private func inSettings(_ app: XCUIApplication, _ act: (XCUIElement) -> Void) {
+        app.tabBars.buttons["Settings"].tap()
+        let row = element(app, "settings-text-size-row")
+        for _ in 0..<12 where !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(row.isHittable, "no Text size row in Settings")
+        act(row)
+        app.tabBars.buttons["Agents"].tap()
+    }
+
+    func testAChatFollowsASizeChangeMadeWhileItIsOpen() {
+        var app = chatLaunch()
+        XCTAssertTrue(message(app, 260).waitForExistence(timeout: 30), "the sample chat did not open at its newest message")
+        inSettings(app) { _ in resetIfNeeded(app) }
+        XCTAssertTrue(message(app, 260).waitForExistence(timeout: 10), "the chat is not there after Settings")
+        let newestBefore = message(app, 260).frame.height
+        inSettings(app) { row in press(row, up: true, in: app); Thread.sleep(forTimeInterval: 0.4); press(row, up: true, in: app)
+            XCTAssertTrue(waitValue(row, "125%"), "two taps on plus did not read 125%") }
+        XCTAssertTrue(message(app, 260).waitForExistence(timeout: 10), "the chat is not there after the change")
+        let newestAfter = message(app, 260).frame.height
+        let nearAfter = height(app, 252), farAfter = height(app, 230)
+        app.terminate()
+
+        app = chatLaunch()   // the step is kept on the simulator: this chat opens at 125%
+        XCTAssertTrue(message(app, 260).waitForExistence(timeout: 30), "the sample chat did not open again")
+        let newestFresh = message(app, 260).frame.height
+        let nearFresh = height(app, 252), farFresh = height(app, 230)
+        inSettings(app) { _ in resetIfNeeded(app) }   // leave the default for the next test
+        app.terminate()
+
+        print("TEXTSIZE chat newest default=\(newestBefore) changed=\(newestAfter) fresh=\(newestFresh) near changed=\(nearAfter ?? -1) fresh=\(nearFresh ?? -1) far changed=\(farAfter ?? -1) fresh=\(farFresh ?? -1)")
+        XCTAssertGreaterThan(newestAfter, newestBefore, "the open chat's newest message did not grow with the size")
+        XCTAssertEqual(newestAfter, newestFresh, accuracy: 1, "the drawn message is not the size a chat opened at 125% draws")
+        guard let nearAfter, let nearFresh, let farAfter, let farFresh else { return XCTFail("an older message could not be reached") }
+        XCTAssertEqual(nearAfter, nearFresh, accuracy: 1, "a message just off screen kept a size from before the change")
+        XCTAssertEqual(farAfter, farFresh, accuracy: 1, "a message further up kept a size from before the change")
+    }
+
     func testASheetFollowsTheAppSize() {
         let (normal, _) = retireSentenceHeight(taps: 0)
         let (large, value) = retireSentenceHeight(taps: 3)
