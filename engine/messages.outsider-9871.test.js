@@ -146,12 +146,13 @@ test('kosmos#9872: the @-names of a post are read in time linear in the post (pa
     const small = Math.max(time(Math.floor(n / 10), sep), 5);   // a 5 ms floor: below it, send's own cost is noise
     const big = time(n, sep);
     assert.ok(big < 1000, 'separator ' + JSON.stringify(sep) + ': ' + n + ' words took ' + big.toFixed(0) + ' ms');
+    // 20, not 12: linear code on a slow runner was projected at about 10.6x once the small sample clears the floor.
     assert.ok(big / small < 20, 'separator ' + JSON.stringify(sep) + ': ' + (big / small).toFixed(1) + 'x for 10x the words');
   }
 });
 
-test('kosmos#9874: an accepted quiet-side cost, pinned so a change to it is a decision: in a post of several lines, a run opening a line before a lower-case word with no comma is silent, as a single @-name there was under #9871', () => {
-  assert.equal(send({ text: 'Hi all\n@Marla and @Quist please sign' }).ambiguousNote, undefined);
-  assert.equal(send({ text: 'Hi all\n@Marla please sign' }).ambiguousNote, undefined, 'the single @-name, as #9871 left it');
-  assert.match(send({ text: 'Hi all\n@Marla, @Quist, please sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'CONTROL: with a comma it is told');
+test('kosmos#9874: in a post of several lines, a run before a lower-case word is told unless that word is a code keyword', () => {
+  assert.match(send({ text: 'Hi all\n@Marla and @Quist please sign' }).ambiguousNote, /^@Marla and @Quist are not names/);
+  assert.match(send({ text: '@Marla and @Quist can you sign this?\nThanks' }).ambiguousNote, /^@Marla and @Quist are not names/);
+  assert.equal(send({ text: 'see this:\n@Service @Transactional public class Foo {\n}' }).ambiguousNote, undefined, 'CONTROL: a line of code');
 });
