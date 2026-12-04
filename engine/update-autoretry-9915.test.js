@@ -82,7 +82,7 @@ test('kosmos#9915: the hour holds whichever comes first at boot, the boot line o
     await update.refresh();
     assert.equal(next.children.length, 0, 'the record was removed by the boot line before the backoff was taken from it');
     // ...and that same board life keeps it: a later look is still inside the hour.
-    await update.checkNow().catch(() => {});
+    await update.checkNow();
     assert.equal(next.children.length, 0, 'a second look in the same board life installed');
   } finally { clear(); }
 });
@@ -120,5 +120,71 @@ test('kosmos#9915: a record with no usable start time still backs off, from now'
     fs.writeFileSync(b.record, JSON.stringify({ from: RUNNING, to: '99.0.0', channel: 'prod' }) + '\n');
     await update.refresh();
     assert.equal(b.children.length, 0, 'a failed record with no stamp did not hold the install back');
+  } finally { clear(); }
+});
+
+test('kosmos#9915: a further restart inside the hour still holds, after the boot line removed the record', async () => {
+  try {
+    const first = boardLife();
+    await failedAutomaticInstall(first);
+    boardLife(first.root);
+    update.noteAutoUpdateAtBoot();   // life 2: the boot line removes install.auto
+    await update.refresh();
+    const third = boardLife(first.root);   // life 3: a person's restart, an account move, a crash
+    assert.equal(fs.existsSync(third.record), false, 'control: the record is gone, so only the kept stamp can hold');
+    await update.refresh();
+    assert.equal(third.children.length, 0, 'a third board life inside the hour installed again');
+  } finally { clear(); }
+});
+
+test('kosmos#9915: the kept stamp stops holding after the hour, and once the update has landed', async () => {
+  try {
+    const b = boardLife();
+    const failed = path.join(b.root, 'logs', 'install.auto.failed');
+    fs.mkdirSync(path.dirname(failed), { recursive: true });
+    fs.writeFileSync(failed, JSON.stringify({ to: '99.0.0', at: new Date(Date.now() - 59 * 60 * 1000).toISOString() }) + '\n');
+    await update.refresh();
+    assert.equal(b.children.length, 0, 'control: a stamp 59 minutes old did not hold the install back');
+
+    const old = boardLife(b.root);
+    fs.writeFileSync(failed, JSON.stringify({ to: '99.0.0', at: new Date(Date.now() - 61 * 60 * 1000).toISOString() }) + '\n');
+    await update.refresh();
+    assert.equal(old.children.length, 1, 'a stamp 61 minutes old still held the install back');
+
+    const landed = boardLife(b.root);
+    fs.rmSync(landed.record, { force: true });
+    fs.writeFileSync(failed, JSON.stringify({ to: RUNNING, at: new Date().toISOString() }) + '\n');
+    await update.refresh();
+    assert.equal(landed.children.length, 1, 'a stamp naming the version this board runs held the install back');
+  } finally { clear(); }
+});
+
+test('kosmos#9915: a record stamped in the future backs off from now, not from the future', async () => {
+  try {
+    const b = boardLife();
+    fs.mkdirSync(path.dirname(b.record), { recursive: true });
+    const future = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
+    fs.writeFileSync(b.record, JSON.stringify({ from: RUNNING, to: '99.0.0', channel: 'prod', startedAt: future }) + '\n');
+    await update.refresh();
+    assert.equal(b.children.length, 0, 'control: the failed record did not hold the install back');
+    const kept = JSON.parse(fs.readFileSync(path.join(b.root, 'logs', 'install.auto.failed'), 'utf8'));
+    assert.ok(Date.parse(kept.at) <= Date.now(), 'the kept stamp is in the future, which would hold the install back for more than an hour');
+  } finally { clear(); }
+});
+
+test('kosmos#9915: while the installer that started it is still running, the next board does not start another', async () => {
+  try {
+    const first = boardLife();
+    await update.refresh();
+    assert.equal(first.children.length, 1, 'control: the first look did not start the automatic install');
+    // the installer is still running: its pause name with a live pid (this process), no install.status yet
+    const pause = path.join(first.root, `board.stopped.by-install.${process.pid}.tok`);
+    fs.writeFileSync(pause, '');
+    const next = boardLife(first.root);
+    const line = update.noteAutoUpdateAtBoot();
+    assert.match(line || '', /still installing/, 'control: the boot line no longer sees a live installer');
+    assert.equal(fs.existsSync(next.record), true, 'control: the record was removed while the installer runs');
+    await update.refresh();
+    assert.equal(next.children.length, 0, 'a second automatic install started over a live one');
   } finally { clear(); }
 });
