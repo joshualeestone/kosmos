@@ -1,0 +1,13 @@
+# fixtureos-9889: the 8 page checks whose own setup assumed a Mac (kosmos#9889, Splinter's item 2)
+
+On ubuntu-latest (run 47340872074) these were red twice and green on macos-latest (47307360826), and the cause was the check, not the board:
+- render-made-before, render-stale-auth-1930, render-start-agent-3410, render-personal-instr-4446, render-model-change, render-switch-claude-5091: wrote the agent's job as a launchd plist (create.plistPath/plistFor). A Linux board reads a systemd unit, so the agent read as never recorded. Now test-support/jobfixture.js jobPath/jobFor (#5432), which returns exactly plistPath/plistFor on a Mac.
+- live-connect: defaulted to /opt/homebrew/bin/tmux. Now the first that exists of Homebrew's, /usr/local/bin, /usr/bin (AGENT_WORKFORCE_TMUX_BIN still wins).
+- render-update-toast: its fake release host served only /dist/latest.json. Its install layout's runtime/bin/node is a regular file, so a Linux x64 board counts as the Linux family (manifest-verify ownsLinuxNode) and reads only latest-linux.json (#7281). The host now serves that too, with the sha256 and versioned name readManifest requires.
+
+## Proof
+ubuntu-latest run of exactly these 8 (probe branch, not for merge), each green twice is the bar. The Mac arm is unchanged by construction (jobfixture is identity on darwin; the tmux list starts with Homebrew's; the Mac board never asks for the Linux pointer), with run 47307360826 as its control.
+A check that stays red on Linux for a product reason moves class in mac-only.txt (linux-board) rather than off the list.
+
+## After
+Each check green on ubuntu comes off docs/browser-checks/mac-only.txt (lever 2's list, branch maconly-9889) in whichever PR merges second.

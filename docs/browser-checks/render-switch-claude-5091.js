@@ -30,6 +30,7 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const ROOT = path.join(__dirname, '..', '..');
 const { chromium } = require('playwright');
 const fleet = require(path.join(ROOT, 'test-support', 'fleet'));
+const jobfixture = require(path.join(ROOT, 'test-support', 'jobfixture')); // kosmos#9889: the job file this platform reads (a plist on a Mac, a systemd unit on Linux)
 const firstrun = require(path.join(ROOT, 'engine', 'firstrun'));
 const srv = require(path.join(ROOT, 'server.js'));
 const fail = [];
@@ -66,8 +67,8 @@ const CODEX_OUT_OF_CREDITS = [
   ]);
   const create = require(path.join(ROOT, 'engine', 'create'));
   fs.mkdirSync(create.AGENTS_DIR, { recursive: true });
-  fs.writeFileSync(create.plistPath('liu'), create.plistFor('liu', '/bin/echo', process.env.AGENT_WORKFORCE_TMUX_BIN, null, null, 'codex'));
-  fs.writeFileSync(create.plistPath('kang'), create.plistFor('kang', '/bin/echo', process.env.AGENT_WORKFORCE_TMUX_BIN, null, null, 'antigravity'));
+  fs.writeFileSync(jobfixture.jobPath('liu'), jobfixture.jobFor('liu', '/bin/echo', process.env.AGENT_WORKFORCE_TMUX_BIN, null, null, 'codex'));
+  fs.writeFileSync(jobfixture.jobPath('kang'), jobfixture.jobFor('kang', '/bin/echo', process.env.AGENT_WORKFORCE_TMUX_BIN, null, null, 'antigravity'));
   try { firstrun.complete(); } catch { /* fine */ }
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;

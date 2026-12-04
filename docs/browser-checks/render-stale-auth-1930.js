@@ -53,6 +53,7 @@ const srv = require('../../server.js');
 const authprobe = require('../../engine/authprobe');
 const subscription = require('../../engine/subscription');
 const create = require('../../engine/create');
+const jobfixture = require('../../test-support/jobfixture'); // kosmos#9889: the job file this platform reads (a plist on a Mac, a systemd unit on Linux)
 /* Before the server can tick, replace the real account check (a live `claude auth status` against
    this machine's account) with a harmless one: nothing here may ever read the host's real sign-in
    (#3675). Each arm below installs its own answer. */
@@ -77,7 +78,7 @@ const SCREEN = 'Working on the report\n' + OLD_401 + '\n\nWorked for 1m 02s\n> \
   /* The account check is asked only for an agent whose launch job Kosmos can read (it names the
      agent's account); with no job the engine leaves a scraped auth_failed standing. A real agent
      always has one, so write it, as render-chip-filters-3423 does. */
-  fs.writeFileSync(create.plistPath('testy'), create.plistFor('testy', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
+  fs.writeFileSync(jobfixture.jobPath('testy'), jobfixture.jobFor('testy', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-sonnet-5'), 'utf8');
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
