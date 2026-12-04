@@ -19,7 +19,7 @@ Triage matches items to OPEN card titles only. A shipped fix's card is closed, a
 Either order is safe (the collector ignores fields it does not know). **Prefer the chaoskosmos-site PR first**, so the privacy page names the two fields before any released app sends them. Reports carry a version from the first app release after both are live.
 
 ## Validation (focused, per 11-30)
-New engine/feedback-version-9924.test.js (11 tests by the end of review). Every test that reads the changed feedback files: 48 node files plus the 3 meta tests, 1081 pass, 0 fail; test-feedback-triage.sh and test-cli-epipe-8599.sh rc 0 (queued-heavy). Collector: its whole suite 491/491 (three new tests).
+New engine/feedback-version-9924.test.js (12 tests by the end of review). Every test that reads the changed feedback files: 48 node files plus the 3 meta tests, 1081 pass, 0 fail; test-feedback-triage.sh and test-cli-epipe-8599.sh rc 0 (queued-heavy). Collector: its whole suite 491/491 (three new tests).
 
 ## Review iteration 1 (fixed)
 - Stamp at write, not at send (above), which also gives this computer's own reports a version.
