@@ -1816,19 +1816,6 @@ function readPlistJob(name, worldId) {
   };
 }
 
-/**
- * Point an existing agent at a different Claude account.
- *
- * 🛑 IT REFUSES WHEN THE ACCOUNT'S HISTORY IS NOT THE SHARED ONE, and that
- * refusal is the feature rather than a safety rail around it. Transcripts live
- * under the config directory, so an agent moved to an account with its own tree
- * comes up with no memory and NOTHING ON SCREEN SAYS SO: it looks like a working
- * agent and behaves like a blank one. Josh's rule is the opposite of that --
- * *"her memory should follow her everywhere she goes"* -- so an account that
- * cannot keep the promise is not an account we will move anybody to.
- *
- * `accounts.share()` is the fix a caller offers instead of the move.
- */
 /* kosmos#9916: the model a Claude agent whose job names none last ran, as a full id the catalogue offers, or null
    (the job is then left as it was). Read from the agent's own session (its launch key, per status.js kosmos#8605),
    and a reading borrowed from an earlier session is not used (status.js splitModelReading keeps those out of
@@ -1849,6 +1836,19 @@ function setRunningModelReaderForTests(fn) {
   runningModelReader = typeof fn === 'function' ? fn : defaultRunningModelReader;
 }
 
+/**
+ * Point an existing agent at a different Claude account.
+ *
+ * 🛑 IT REFUSES WHEN THE ACCOUNT'S HISTORY IS NOT THE SHARED ONE, and that
+ * refusal is the feature rather than a safety rail around it. Transcripts live
+ * under the config directory, so an agent moved to an account with its own tree
+ * comes up with no memory and NOTHING ON SCREEN SAYS SO: it looks like a working
+ * agent and behaves like a blank one. Josh's rule is the opposite of that --
+ * *"her memory should follow her everywhere she goes"* -- so an account that
+ * cannot keep the promise is not an account we will move anybody to.
+ *
+ * `accounts.share()` is the fix a caller offers instead of the move.
+ */
 function setAccount(name, dir, opts) {
   const platform = opts && opts.platform;
   const clean = cleanName(name);

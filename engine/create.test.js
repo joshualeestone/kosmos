@@ -4613,6 +4613,16 @@ test('#9916: the real reader carries the agent\'s own session\'s model, never a 
   assert.equal(reading.earlierSession, true, 'PRECONDITION: the fixture did not produce a borrowed reading, so this arm cannot show one refused');
   assert.equal(create.setAccount('mvborrow', target).outcome, create.OUTCOME.CREATED);
   assert.equal(create.readJob('mvborrow').model, null, 'a model borrowed from an earlier session was written into the job');
+
+  // Arm 3, a machine with no agent registry (a clean install): the transcript is found by the worker folder alone.
+  assert.equal(create.createAgent({ ...BINS, name: 'mvnoreg', role: 'pm' }).outcome, create.OUTCOME.CREATED);
+  const cwd3 = fs.realpathSync.native(create.workerDir('mvnoreg'));
+  const dir3 = nodePath.join(root, 'projects', cwd3.replace(/[^A-Za-z0-9]/g, '-'));
+  fs.mkdirSync(dir3, { recursive: true });
+  fs.writeFileSync(nodePath.join(dir3, 'noreg-9916.jsonl'), [row(cwd3, 'user'), row(cwd3, 'assistant', 'claude-sonnet-5-5')].join('\n') + '\n');
+  assert.equal(fs.existsSync(nodePath.join(root, 'agent-registry', `${keyOf('mvnoreg')}_0.0.json`)), false, 'PRECONDITION: this arm must have no registry entry');
+  assert.equal(create.setAccount('mvnoreg', target).outcome, create.OUTCOME.CREATED);
+  assert.equal(create.readJob('mvnoreg').model, 'claude-sonnet-5-5', 'with no agent registry the move carried nothing, which is every clean install');
 });
 
 /* #6063: Claude Code also asks "allow external imports?" per folder per account. The move carries the answer the
