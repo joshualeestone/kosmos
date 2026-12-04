@@ -62,7 +62,8 @@ test('#9901: the controls: closed What\'s New restarts at once, a person using t
 function carryPage({ open = false, carried, session = new Map(), activeAgo = 10 * 60 * 1000, nothingToLose = true } = {}) {
   const win = { kosmosWhatsNewCarried: carried, kosmosLastActivity: Date.now() - activeAgo };
   const sessionStorage = { getItem: (k) => (session.has(k) ? session.get(k) : null), setItem: (k, v) => session.set(k, String(v)) };
-  const src = page.liftConst(SCRIPT, 'WN_CARRIED_SHOWN') + '\n' + page.liftConst(SCRIPT, 'RESTART_QUIET_MS') + '\nlet WN_SHOWING = null;\n'
+  const src = ['WN_CARRIED_SHOWN', 'RESTART_QUIET_MS', 'RESTART_WN_HOLD_MS', 'WN_MAX_TILES'].map((n) => page.liftConst(SCRIPT, n)).join('\n')
+    + '\nlet WN_SHOWING = null;\n'
     + page.liftAll(SCRIPT, ['restartHoldWhy', 'wnCarry', 'wnTakeCarried', 'wnCarriedShown']);
   const api = new Function('window', 'sessionStorage', 'document', 'updateNothingToLose', src
     + '\nreturn { wnCarry, wnTakeCarried, wnCarriedShown, show(v, h) { WN_SHOWING = { version: v, highlights: h }; } };')(
@@ -78,6 +79,15 @@ test('#9901: an open What\'s New is handed to the app, and the new page shows it
   assert.deepEqual(JSON.parse(handed), { version: '0.8.46', highlights: H }, 'the open What\'s New was not handed over');
   const fresh = carryPage({ carried: JSON.parse(handed) });
   assert.deepEqual(fresh.api.wnTakeCarried('0.8.46'), H, 'the new page did not get it back');
+  // Handed in the shape the app keeps, so the app never refuses the lot: no empty tiles, no extra keys, at most five.
+  const odd = carryPage({ open: true });
+  const tile = (i) => ({ icon: 'spark', title: 'T' + i, line: 'L' + i, extra: 1 });
+  odd.api.show('0.8.46', [{ icon: 'spark', title: 'No line' }, tile(1), tile(2), tile(3), tile(4), tile(5), tile(6)]);
+  assert.deepEqual(JSON.parse(odd.api.wnCarry()).highlights, [1, 2, 3, 4, 5].map((i) => ({ icon: 'spark', title: 'T' + i, line: 'L' + i })),
+    'the page hands over what the app would refuse');
+  const empty = carryPage({ open: true });
+  empty.api.show('0.8.46', [{ icon: 'spark' }]);
+  assert.equal(empty.api.wnCarry(), false, 'nothing showable is handed over as nothing');
   fresh.api.wnCarriedShown();
   assert.equal(fresh.win.kosmosWhatsNewCarried, null);
   assert.equal(fresh.session.get('kosmos-whatsnew-carried-shown'), '1', 'a reload would show it again');

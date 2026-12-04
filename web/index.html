@@ -52054,7 +52054,11 @@ let WN_SHOWING = null;   // { version, highlights } while What's New is open
 function wnCarry() {
   // Asked again at the last moment: someone who came back and started typing since the app decided keeps the window.
   if (!WN_SHOWING || restartHoldWhy() !== 'whatsnew') return false;
-  return JSON.stringify({ version: WN_SHOWING.version, highlights: WN_SHOWING.highlights });
+  // Only what the app keeps (main.swift carriedWhatsNewJSON), or it refuses the lot and What's New is lost.
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const highlights = (WN_SHOWING.highlights || []).filter((h) => h && str(h.title) && str(h.line)).slice(0, WN_MAX_TILES)
+    .map((h) => (str(h.icon) ? { icon: h.icon, title: h.title, line: h.line } : { title: h.title, line: h.line }));
+  return highlights.length ? JSON.stringify({ version: WN_SHOWING.version, highlights }) : false;
 }
 function wnTakeCarried(current) {
   const rec = window.kosmosWhatsNewCarried;

@@ -26,7 +26,8 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
 - Accepted cost of "at the Mac" = Kosmos in front plus input in the last 5 minutes (Splinter's m9642 shape): someone
   reading What's New for over 5 minutes without touching the mouse or keys counts as away, and the window restarts
   under them. What's New then opens again in the new window, so they lose their place, not the words. If that proves
-  annoying, the lever is relaunchWhatsNewAttended (300 s).
+  annoying, the lever is relaunchWhatsNewAttended (300 s). The page's own 30 s rule is a second, stricter gate: the
+  page says What's New is the only hold only after 30 s without use of the window, and says it again at the hand-over.
 - Carry: seen-version.json is written when What's New opens, so the board will not offer it again. Just before the
   restart the old page hands { version, highlights } to the app, which keeps it in its own settings (UserDefaults,
   shared with the new process through cfprefsd at once). The new process reads and removes it at launch and puts it in
