@@ -99,7 +99,7 @@ const STALE = [
   ['a malformed time', { 'x-kosmos-session-iat': '1e9', 'x-kosmos-session-second': '1' }],
 ];
 /* 🛑 Only these routes are sent real requests, and with an unreadable body: each reads and parses its body before it
-   acts, so even with the gate broken they answer 400 and change nothing. The rest (update, installs, sign-ins, new
+   acts, so even with the gate broken they answer 400 and change nothing. The rest (going back a version, installs, sign-ins, new
    agents, webhooks) are never sent a request from here, because a broken gate would run them for real (13:10
    2026-10-19: one started a real GitHub sign-in). Their refusal is tested on the function below. */
 const SAFE_OVER_HTTP = ['/api/accounts/gemini/apikey', '/api/accounts/grok/apikey', '/api/accounts/claude/apikey',
@@ -215,9 +215,9 @@ test('kosmos#8785: the identity-change routes still need a RECENT full sign-in; 
   assert.equal('via' in viaFresh, false);
   assert.match(viaFresh.error, /within 10 minutes/);
   assert.equal(REMOTE_STEP_UP_RECENT.signInAgain, true);
-  // CONTROL: the same day-old sign-in makes an agent, updates, enters a key and makes a backup key: the owner's own work.
+  // CONTROL: the same day-old sign-in makes an agent, goes back a version, enters a key and makes a backup key: the owner's own work.
   const post = (headers) => ({ method: 'POST', headers });
-  for (const route of ['/api/agents', '/api/update', '/api/accounts/gemini/apikey', '/api/svc/brave-search/token', '/api/personal-backup/key']) {
+  for (const route of ['/api/agents', '/api/update/rollback', '/api/accounts/gemini/apikey', '/api/svc/brave-search/token', '/api/personal-backup/key']) {
     assert.equal(remoteStepUpRefusal(post(full(24 * 3600)), route, t, caps), null, route);
   }
 });

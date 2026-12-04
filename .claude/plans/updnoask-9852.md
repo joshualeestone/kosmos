@@ -50,3 +50,10 @@ fail in `ios.board-parity-7084.test.js` and in the next iOS pull request. Their 
 (`POST /api/update/rollback`), and the updates suite asserts the two freed routes are absent. Two stale comments
 fixed. The reviewer traced both handlers: no body, query or header is read, no route writes the channel or the
 release base, and an update installs only a strictly newer version, so going back cannot be reached through them.
+
+## Review round 2
+
+Nothing above minor. Taken: one control in the gate's test still used the update route, which now passes for any
+session and so controlled nothing; it uses going back a version. Left, and said: the page and the phone keep a
+generic arm that shows the computer's sentence for a refused check; it can no longer be reached from the check or
+update routes and is still reached by going back and by the automatic-updates switch.
