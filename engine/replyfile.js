@@ -964,7 +964,7 @@ function allowanceOf(key, now = Date.now()) {
   let used = 0;
   if (key) {
     if (!ledger) seed(now);
-    const held = ledger.get(key) || new Map();   // a read adds no entry for a key that has none
+    const held = ledger.get(key) || new Map();   // a read adds no entry for a key that has none; it drops expired ones, as attach does
     for (const [id, e] of held) {
       if (now - e.at >= DAY_MS) { held.delete(id); continue; }
       used += e.size;
@@ -990,7 +990,7 @@ function fitsAt(day, size) {
 
 /* A time on this computer's clock, as HH:MM, "tomorrow" when it is; rounded UP to the minute, so the time said is one
    at which the copy has already stopped counting (17:20:30 is said 17:21, never 17:20). Every time here is within 24
-   hours, so it is today or tomorrow. */
+   hours (and a minute, after rounding), so it is today or tomorrow. */
 function clockWords(ms, now) {
   const d = new Date(Math.ceil(ms / 60000) * 60000);
   const n = new Date(now);
@@ -1026,7 +1026,11 @@ function allowanceText(day) {
    usually one just made, at the top. */
 function overWords(day, size, where, real) {
   const w = attachments.sizeWords;
-  const head = 'you have attached ' + w(day.used) + ' to your replies and posts in the last 24 hours, and an agent can attach up to ' + DAILY_WORDS + ' a day, so ' + w(day.left) + ' is left and this file is ' + w(size)
+  /* Challenge (rebase) iteration 1: both sizes are rounded, so a file just over what is left can read the same size as
+     it; then the words say so rather than seem to refuse a file that fits. */
+  const leftWords = w(day.left); const sizeWordsNow = w(size);
+  const compare = leftWords === sizeWordsNow ? ' is left and this file is just over that' : ' is left and this file is ' + sizeWordsNow;
+  const head = 'you have attached ' + w(day.used) + ' to your replies and posts in the last 24 hours, and an agent can attach up to ' + DAILY_WORDS + ' a day, so ' + leftWords + compare
     + '. It fits from ' + clockWords(fitsAt(day, size), day.now) + ' (this computer\'s time; kosmos attachments shows the day). ';
   let listed = false;
   try {
@@ -1106,5 +1110,5 @@ function searchFiles(name) {
   try { return filesRoot(name); } catch { return null; }
 }
 
-module.exports = { attach, discard, searchFolders, searchFiles, typeOf, readOwn, seed, allowance, allowanceOf, allowanceText, fitsAt, clockWords, setRealpathForTests, OPEN_FLAGS, DAILY_BYTES, NOT_YOURS, HARD_LINK, KEPT_FOR_KOSMOS, WIDE_PROJECT, HIDDEN_IN_HOME, IN_LIBRARY, ON_NETWORK, DEVICE_NAME, UNREADABLE_LINK, STREAM, LONG_FORM, TOO_MANY_LINKS, DEAD_LINK, OTHER_FOLDER_UNPLACED,
+module.exports = { overWordsForTests: overWords, attach, discard, searchFolders, searchFiles, typeOf, readOwn, seed, allowance, allowanceOf, allowanceText, fitsAt, clockWords, setRealpathForTests, OPEN_FLAGS, DAILY_BYTES, NOT_YOURS, HARD_LINK, KEPT_FOR_KOSMOS, WIDE_PROJECT, HIDDEN_IN_HOME, IN_LIBRARY, ON_NETWORK, DEVICE_NAME, UNREADABLE_LINK, STREAM, LONG_FORM, TOO_MANY_LINKS, DEAD_LINK, OTHER_FOLDER_UNPLACED,
   winSpellingRefusalForTests: winSpellingRefusal };
