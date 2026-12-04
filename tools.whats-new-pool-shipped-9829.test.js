@@ -664,3 +664,42 @@ test('kosmos#9841 review 3: the shown clause is about the notes THIS release mar
     assert.doesNotMatch(st.note, /the ones it marked shown/, 'it says 0.8.44\u2019s shown notes wait, and none do');
   } finally { cleanup(h.dir); }
 });
+
+test('kosmos#9841 review 4: stamp writes a floor and before-stamps marks even when no note is stamped with the release', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-floor4-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const pd = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-floor4p-'));
+  const env0 = process.env.KOSMOS_PROD_POINTER_URL;
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: '0.8.42' })); fs.mkdirSync(path.join(dir, 'release'));
+    const items = [item('OldP', 1, 'pending', { since: '0.8.30' })];
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify({ lastProd: '0.8.42', items }));
+    git('add', '.'); git('commit', '-q', '-m', 'c'); const c = git('rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(pd, 'latest.json'), JSON.stringify({ version: '0.8.42', manifest: 'm.json' }));
+    fs.writeFileSync(path.join(pd, 'm.json'), JSON.stringify({ app: { commit: c, dirty: false } }));
+    process.env.KOSMOS_PROD_POINTER_URL = require('node:url').pathToFileURL(path.join(pd, 'latest.json')).href;
+    const pf = path.join(pd, 'pool.json'); fs.writeFileSync(pf, JSON.stringify({ lastProd: '0.8.42', items }));
+    const r = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + c.slice(0, 9), '--after=0.8.41', '--pool=' + pf], dir));
+    assert.equal(r.code, 0, r.said);
+    const back = JSON.parse(fs.readFileSync(pf, 'utf8'));
+    assert.deepEqual(back.stampsFloor, { mac: '0.8.41' }, 'stamp said it began the stamps and did not write the floor');
+    assert.deepEqual(back.items[0].shipped, { mac: 'before-stamps' });
+  } finally {
+    if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;
+    cleanup(dir, pd);
+  }
+});
+
+test('kosmos#9841 review 4: a pool file that is here but does not parse is named as such, never "fetch"', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-shipped-bad4-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    fs.mkdirSync(path.join(dir, 'release')); fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), '{ not json');
+    git('add', '.'); git('commit', '-q', '-m', 'c');
+    const st = tool.stampShipped({ lastProd: '0.8.42', stampsFloor: { mac: '0.8.40' }, items: [] }, 'mac', '0.8.42', dir, git('rev-parse', 'HEAD'), '0.8.41');
+    assert.match(st.note, /That commit's release\/whats-new-pool\.json is not a pool this tool can read, so its other notes cannot be told from it: /);
+    assert.doesNotMatch(st.note, /fetch|has no release/);
+  } finally { cleanup(dir); }
+});

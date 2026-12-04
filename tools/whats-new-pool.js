@@ -299,16 +299,19 @@ function stampShipped(pool, platform, version, root, commit, before) {
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20, timeout: 60000,
         env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) }));
   } catch { then = null; }
-  // kosmos#9841 review 3: a commit this checkout has whose pool file is missing needs no fetch, so say which it is.
-  let have = false;
-  if (!then) {
-    try { require('node:child_process').execFileSync('git', ['-C', root, 'cat-file', '-e', commit + '^{commit}'], { stdio: 'ignore', timeout: 60000 }); have = true; } catch { have = false; }
-  }
   /* Review 1: exactly what that build's notes held (engine/releasenotes.notesFor at that commit: nothing held, nothing
      newer than it, this platform's only), not every title in the file. */
   let carried = null;
   try { if (then && Array.isArray(then.items)) carried = new Set(require('../engine/releasenotes').notesFor(then, version, platform).map((n) => n.title)); } catch { carried = null; }
   if (!carried) {
+    /* kosmos#9841 reviews 3 and 4: say why it could not be read. Only a commit this checkout lacks (or one whose pool
+       file it lacks, a partial clone) is helped by a fetch; a commit here with no pool file, or one that does not parse,
+       is not. */
+    const git = (...a) => { try { return require('node:child_process').execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000 }); } catch { return null; } };
+    const listed = git('ls-tree', commit, '--', 'release/whats-new-pool.json');   // the tree entry, no blob needed
+    const why = git('cat-file', '-e', commit + '^{commit}') === null ? 'fetch'
+      : !listed ? 'none'
+        : git('cat-file', '-e', commit + ':release/whats-new-pool.json') === null ? 'fetch' : 'unreadable';
     /* kosmos#9841 (#9840 review 8): the release has just marked its window's notes shown in this version, and a release
        only shows what it carries (review 7), so those are stamped with it now; otherwise, once the platform has a floor,
        a shown note with no stamp files under since, which can be early. The rest wait for the commit. Only with a
@@ -328,7 +331,8 @@ function stampShipped(pool, platform, version, root, commit, before) {
     return { stamped: sure.length, note: 'the pool at ' + commit + ' could not be read, so '
       + (sure.length ? 'only the ' + sure.length + ' note(s) ' + version + ' showed were stamped as shipped in it (' + sure.map((t) => JSON.stringify(t)).join(', ') + ')'
         : 'no note was stamped as shipped in ' + version)
-      + (have ? '. That commit has no release/whats-new-pool.json, so its other notes cannot be told from it: '
+      + (why !== 'fetch' ? (why === 'none' ? '. That commit has no release/whats-new-pool.json' : '. That commit\'s release/whats-new-pool.json is not a pool this tool can read')
+          + ', so its other notes cannot be told from it: '
           + neverStamped(pool, platform, !shownLeft(pool, platform, version))
         : '. Its other notes read as older than they are until it is: fetch that commit, then ' + stampCommand(pool, platform, version, commit, before)
           + ' (if that commit can never be fetched, ' + neverStamped(pool, platform, !shownLeft(pool, platform, version)) + ')') };   // review 2: the clause while any shown one is unstamped
@@ -765,8 +769,9 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
     if (bad) { process.stderr.write(bad + '; nothing stamped\n'); return 2; }
     const st = stampShipped(pool, platform, positional[1], root, full, after || null);
     const said = full !== ref ? '--ref ' + ref + ' is ' + full + ': ' : '';   // kosmos#9841 review 1: a wrong expansion is seen
-    // kosmos#9841 review 1: a note with stamps (the release's shown notes, its commit's pool unreadable) still writes them.
-    if (st.stamped) writePool(pool, poolFile);
+    // kosmos#9841 reviews 1 and 4: a stamp with no note writes as it always did (a floor or an earlier stamp alone is a
+    // change); one with a note writes only the shown notes it still stamped.
+    if (!st.note || st.stamped) writePool(pool, poolFile);
     if (st.note) { process.stderr.write(said + st.note + (st.stamped ? '. The stamps above are written to the pool: commit it' : '') + '\n'); return 3; }
     process.stdout.write(said + stampWords(st, positional[1], ' on ' + platform) + ': commit release/whats-new-pool.json on a branch and merge it to main\n');
     return 0;
