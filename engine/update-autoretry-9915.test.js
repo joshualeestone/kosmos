@@ -244,3 +244,20 @@ test('kosmos#9915: a kept stamp from the future (the clock went back) is removed
     assert.equal(fs.existsSync(failed), false, 'a stamp from the future was left on disk, to hold again after every restart');
   } finally { clear(); }
 });
+
+test('kosmos#9915: after the install lands, the new board removes the stamp its predecessor kept and installs normally', async () => {
+  try {
+    const b = boardLife();   // the new board: it IS the version the record and the stamp name
+    const failed = path.join(b.root, 'logs', 'install.auto.failed');
+    fs.mkdirSync(path.dirname(b.record), { recursive: true });
+    const at = new Date(Date.now() - 60 * 1000).toISOString();
+    fs.writeFileSync(b.record, JSON.stringify({ from: '0.0.1', to: RUNNING, channel: 'prod', startedAt: at }) + '\n');
+    fs.writeFileSync(failed, JSON.stringify({ to: RUNNING, at }) + '\n');
+    const line = update.noteAutoUpdateAtBoot();
+    assert.match(line || '', /started again on/, 'control: the boot line does not read the record as landed');
+    assert.equal(fs.existsSync(failed), false, 'the stamp of an install that landed was left on disk');
+    await update.refresh();
+    assert.equal(b.children.length, 1, 'a board on the version it installed did not take the next automatic update');
+    assert.equal(b.said.filter((l) => l.includes(' held until ')).length, 0, 'a hold was written after an install that landed');
+  } finally { clear(); }
+});

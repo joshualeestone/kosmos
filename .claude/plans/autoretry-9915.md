@@ -35,10 +35,10 @@ trap puts the old board back), so the new process starts at 0 and installs on it
 
 ## Tests
 
-`engine/update-autoretry-9915.test.js` (12 tests): the measured case across a simulated restart (red before the
+`engine/update-autoretry-9915.test.js` (13 tests): the measured case across a simulated restart (red before the
 change); both boot orders; a third board life inside the hour after the record is gone (red with the stamp write
 disabled); the stamp at 59 and 61 minutes and naming the running version; a record stamped in the future; a live
-installer still running; controls (no record, a record of the update that landed); a record with no stamp; an expired record with a stale stamp; a first call before the folder resolves; a kept stamp from the future (the clock went back) is removed. All 19
+installer still running; controls (no record, a record of the update that landed); a record with no stamp; an expired record with a stale stamp; a first call before the folder resolves; a kept stamp from the future (the clock went back) is removed; after an install lands the new board removes the stamp. All 19
 `engine/update*.test.js` files run, and `yarn test:pre-pr`.
 
 ## Known limits (deliberate)
@@ -49,6 +49,11 @@ installer still running; controls (no record, a record of the update that landed
   the board, so its in-memory hour holds in that same board life; it is lost only if something else restarts the board.
 - Versions that do not parse (a dev build, a record written with no offer) read as landed, as `sameVersion` reads
   them: no hold, the behaviour before this change.
+
+- Mac only. On Windows `noteAutoStart` writes no record (#8421 left the Windows half to its card), so a swap that
+  fails after the helper stopped the board, and is rolled back, still starts the next board with no hold. A download
+  failure there happens with the board still running, so its in-memory hour holds. Read on the card (comment
+  7421690603); proving and fixing it needs a Windows box.
 
 ## Not in this change (said on the card)
 
