@@ -66,7 +66,7 @@ check(Board.sizeText(0) == "0 B" && Board.sizeText(1023) == "1023 B" && Board.si
 check(Board.filesTooBigToOpen(Board.ListedFile(name: "big.mov", size: 100 * 1024 * 1024 + 1, modified: nil, changedBy: nil))
       && !Board.filesTooBigToOpen(Board.ListedFile(name: "ok.pdf", size: 100 * 1024 * 1024, modified: nil, changedBy: nil))
       && !Board.filesTooBigToOpen(Board.ListedFile(name: "unknown", size: nil, modified: nil, changedBy: nil)), "a file past 100 MB is not fetched (review 2)")
-check(boardPage.contains("if (n < 1024) return n + ' B';") && boardPage.contains("return (n / (1024 * 1024)).toFixed(1) + ' MB';") && boardPage.contains("' · changed by ' + f.changedBy"), "the board's sizes and line still")
+check(boardPage.contains("if (n < 1024) return n + ' B';") && boardPage.contains("return (n / (1024 * 1024)).toFixed(1) + ' MB';") && boardPage.contains("' · changed by ' + last"), "the board's sizes and line still (kosmos#9843: the page names who changed a file last through `last`, with the same words)")
 check(Board.filesEmpty(owner: .agent("c"), dir: "x") == "This folder is empty." && Board.filesEmpty(owner: .project("p"), dir: "") == Board.filesProjectEmpty, "the empty lines")
 check(boardPage.contains("(dir ? 'This folder is empty.' : 'This agent has no files yet.')"), "the board's agent empty lines still")
 check(boardPage.contains("'Nothing here yet. Files you or your agents put in this project\\u2019s folder show up here.'"), "the board's project empty line still")
