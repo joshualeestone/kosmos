@@ -121,6 +121,21 @@ What this costs: an agent whose real answer begins with exactly "Turn failed: " 
 turn. Also taken: a test value shaped like a code in `errorDetails`, the read order when both fields are codes, and
 an assertion that could not fail was replaced by ones on the `Stop` path.
 
+Round 4: one MAJOR (reasoned), decided and stated, not "fixed". The board keeps the newest automatic block, so where
+a `Stop` with the failure line follows the `StopFailure`, the second block replaces the first and the card loses the
+short code ("invalid_request") while keeping the state. The other choice was to drop that `Stop`: the code would
+stay, and a failure line arriving with no `StopFailure` before it would read as Working for good. I kept the block:
+a right state without its detail is better than a wrong state. What would change my mind: a measurement showing the
+`Stop` after a failure always follows a `StopFailure`, on every grok that Kosmos supports. Taken from the same
+round: the line is matched through leading white space and without the space after the colon (each miss printed the
+sentence); an empty camelCase last-words field no longer hides the snake_case one. Still open, in the unsafe
+direction: text before the line, another capitalisation, a grok that words the line differently. Each of those
+prints the sentence as an idle, as before round 3. Also from round 4: after a failed headless turn the idle that
+used to follow no longer arrives, so the room-post flush and the turn-end count that key on it wait for the next
+prompt; and a `StopCancelled` or a later `Stop` that repeats the failure line as its last words keeps the block,
+which is unmeasured either way. The loop stops here by my call, at four rounds: the round 4 changes are a pattern
+and a fallback, each with a mutation that fails.
+
 Stated, not changed (round 3): every failed turn is filed as `api_error`, a kind the next completed turn clears.
 The measured case, a wrong key, is one a person must fix, and Claude's own hook keeps that kind blocked. Here a turn
 the person interrupts (`StopCancelled`) or any later good `Stop` clears it, and the next refused turn sets it again.
@@ -136,5 +151,6 @@ one sample.
 - Mutations run, each red: the event back to idle; an unknown kind in `on`; the hook not passing `on` and owner;
   the reason read only from `reason` (the first version); the sentence printed again; any string passed as a code.
   Round 3, run by `mut9880.py` against `engine/groksettings.test.js`, each exit 1 with one failing test: the
-  failure-line arm removed; `errorDetails` read as a third field; `reason` read before `error`; the failure line
-  matched anywhere in the words instead of at their start.
+  failure-line arm removed; `errorDetails` read as a third field; `reason` read before `error`. Round 4 added, each
+  red: the line matched anywhere (same case); no leading white space allowed; the space after the colon required;
+  an empty camelCase field hiding the snake_case one.

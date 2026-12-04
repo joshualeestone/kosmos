@@ -121,7 +121,7 @@ const FAILED_TURN_OWNER = 'provider';
 const FAILED_CODE = /^[a-z][a-z0-9_]{0,39}$/;
 const FAILED_WORDS = 'Its last turn failed, so it is not answering';
 /* grok's own last words for a turn the provider refused (measured: "Turn failed: API error (status 400 ...)"). */
-const FAILED_LINE = /^Turn failed: /;
+const FAILED_LINE = /^\s*Turn failed:/;
 function failedReason(event) {
   for (const k of ['error', 'reason']) {
     const x = event && event[k];
@@ -194,13 +194,17 @@ function reportFor(event, env) {
        future grok build adds it. StopCancelled carries no last words, so the card
        simply shows an empty idle for it, which is correct (StopFailure is not an idle:
        see the blocked arm below). */
-    const last = event.lastAssistantMessage != null ? event.lastAssistantMessage : event.last_assistant_message;
-    text = typeof last === 'string' ? last : '';
+    const camel = event.lastAssistantMessage;
+    const last = (typeof camel === 'string' && camel) ? camel : event.last_assistant_message;
+    text = typeof last === 'string' ? last : (typeof camel === 'string' ? camel : '');
     /* kosmos#9880 review 3: a Stop whose last words are grok's own failure line ("Turn failed: " and then the
        provider's sentence, measured on 1.0.77) is not a turn that completed. As an idle it would print the very
        sentence the blocked arm keeps off the card, and clear the block a moment after it was set (headless, a Stop
        follows the failure as the process exits). It is the same failed turn, so it is the same report, with no
-       code: this event's `reason` is why the process stopped ("shutdown"), not why the turn failed. */
+       code: this event's `reason` is why the process stopped ("shutdown"), not why the turn failed. The board
+       keeps the newest automatic block, so where this follows a StopFailure the card loses the short code and
+       keeps the state (review 4: chosen over dropping the event, which would leave a failure line that arrives
+       with no StopFailure before it reading as Working). */
     if (FAILED_LINE.test(text)) return { state: 'blocked', text: FAILED_WORDS, on: FAILED_TURN_ON, owner: FAILED_TURN_OWNER };
   } else if (state === 'needs_you') {
     text = (typeof event.message === 'string' && event.message.trim())
