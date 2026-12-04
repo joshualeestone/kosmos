@@ -27764,12 +27764,12 @@ async function waitForUnansweredPress(rollingBack, gen, hadFocus, pressedOn) {
 function updateVerdict(v) {
   const mine = v.attempt && v.myStart && v.attempt.startedAt === v.myStart;
   const changed = !!(v.reached && v.before && v.now && v.now !== v.before);
-  /* kosmos#9881: an end with NO exit code and the board back on another version is 'cut-off': the new version runs,
-     but the installer was stopped after it started the new board (only the interrupted-install marker can make that
-     pair), so its last steps may not have run. It is neither failed ("could not be started", which a Cloud box said
-     after an update that worked) nor plain done (which would hide the interruption). A real non-zero exit still
+  /* kosmos#9881: an attempt with NO exit code does not outrank a board back on another version. Its one source that
+     can meet a changed version is the install-started marker, which the NEW board reads while setup.sh is still on
+     its last steps (the shell removes the marker only after run-setup returns): the ordinary state of an update
+     that is working. A Cloud box said "did not take ... still on 0.8.45" on exactly that. A real non-zero exit still
      outranks a changed version, as #553 pins. */
-  if (mine && v.attempt.endedAt && v.attempt.code !== 0) return v.attempt.code == null && changed ? 'cut-off' : 'failed';
+  if (mine && v.attempt.endedAt && v.attempt.code !== 0 && !(v.attempt.code == null && changed)) return 'failed';
   if (changed) return 'done';
   /* "Went away and came back" is a CHANGE OF BOOT IDENTITY, never a
      client-side fetch throw: a wifi toggle or a sleep aborts a localhost
@@ -27790,14 +27790,6 @@ function updateVerdict(v) {
 function updateSettleText(verdict, versionNow, attempt, logAt, platform, rollback) {
   const still = versionNow ? ' Kosmos is still on ' + esc(versionNow) + '.' : '';
   const notes = logAt ? ' The installer\'s notes are at <code>' + esc(logAt) + '</code>.' : '';
-  /* kosmos#9881: the new version runs, but the installer was stopped before its last steps. Worded for an update on a
-     Mac or Linux board only (the marker that makes it is theirs); a rollback or a Windows board keeps its own failed
-     sentences, should the pair ever reach them. */
-  if (verdict === 'cut-off' && (rollback || onWindows(platform))) verdict = 'failed';
-  if (verdict === 'cut-off') {
-    return '<b>Kosmos is on ' + (versionNow ? esc(versionNow) : 'the new version') + ' now, but the update stopped before it finished.</b>'
-      + ' Some of its last steps may not have run.' + notes;
-  }
   if (verdict === 'failed' || verdict === 'did-not-take') {
     /* win32-update-rollback (S5): a failed roll back reads as a failed roll back, not a failed update;
        it too leaves the box exactly where it was. Rollback is win32-only, so this arm is win32-only. */
