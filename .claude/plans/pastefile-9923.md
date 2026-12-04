@@ -22,6 +22,9 @@ text and drops the file. Both iPhone composers use that field.
   failed send count as an edit and are held once more: one extra press, in the safe direction, kept on
   purpose rather than carrying the warning across a send. Adding or removing a file can change the
   checked words without an edit to the box; they no longer match, so the next Send is held again.
+  In a room, adding a file to a box that has words takes the line off screen (as the room does for
+  every new file) without clearing the warning: the person did what the line asked, so the next Post
+  goes.
 - The view wiring (setting and clearing `phoneWarned`) has no unit test: `LogicTests` covers the
   UIKit-free code only. The decision itself is the pure, tested `phoneFileWarned` / `warned:`.
 - Not held: `file://localhost/...` and a bare `/var/mobile/...` path with no scheme (rare; words about
