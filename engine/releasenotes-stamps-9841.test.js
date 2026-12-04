@@ -26,6 +26,8 @@ test('kosmos#9841: CONTROLS: before the stamps began, and for a note shown at or
   const old = item({ title: 'Old', since: '0.7.30', status: 'shown', shownIn: '0.8.10' });   // shownIn can trail by 80 versions
   assert.deepEqual(versions({ lastProd: '0.8.43', items: [old] }, '0.8.44', 'mac'), ['Old@0.7.30'], 'no floor: since');
   assert.deepEqual(versions({ lastProd: '0.8.43', stampsFloor: { mac: '0.8.42' }, items: [old] }, '0.8.44', 'mac'), ['Old@0.7.30'], 'shown before the stamps: since');
+  const atFloor = item({ title: 'AtFloor', since: '0.8.40', status: 'shown', shownIn: '0.8.42' });
+  assert.deepEqual(versions({ lastProd: '0.8.43', stampsFloor: { mac: '0.8.42' }, items: [atFloor] }, '0.8.44', 'mac'), ['AtFloor@0.8.40'], 'shown in the floor release itself: since');
   // A stamp still wins.
   const stamped = item({ title: 'S', since: '0.8.42', status: 'shown', shownIn: '0.8.44', shipped: { mac: '0.8.43' } });
   assert.deepEqual(versions({ lastProd: '0.8.44', stampsFloor: { mac: '0.8.42' }, items: [stamped] }, '0.8.45', 'mac'), ['S@0.8.43']);

@@ -236,26 +236,26 @@ function stampWords(st, version, where) {
    (review 6: main keeps reading V until the next bump, and a build is cut from main some commits past its bump). So:
    a sha that resolves to one commit, never a name (kosmos#9841: as short as a manifest may name it); while prod serves V, the commit its manifest names; prod must be readable to say which (review 7: a
    silent skip let a wrong ref through on a network failure); and package.json at it names V. */
-function buildRefProblem(platform, version, ref, root) {
+function buildRefProblem(platform, version, ref, root) {   // -> { problem } or { full }, the resolved sha (kosmos#9841)
   /* kosmos#9841: a sha or a unique prefix of one (7 to 40 characters, as a manifest may name it), never a name. */
-  if (!/^[0-9a-f]{7,40}$/.test(ref)) return '--ref must be the commit ' + version + ' was built from (its manifest\'s app.commit, 7 to 40 hex characters), not a branch or a name';
+  if (!/^[0-9a-f]{7,40}$/.test(ref)) return { problem: '--ref must be the commit ' + version + ' was built from (its manifest\'s app.commit, 7 to 40 hex characters), not a branch or a name' };
   let full = null;
   try {
     full = require('node:child_process').execFileSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', ref + '^{commit}'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) }).trim();
   } catch { full = null; }
-  if (!full) return ref + ' is not a commit this checkout has (fetch it, or give more of the sha if it is ambiguous)';
+  if (!full) return { problem: ref + ' is not a commit this checkout has (fetch it, or give more of the sha if it is ambiguous)' };
   const servedNow = platform === 'windows' ? servedWinProd() : servedProd();
-  if (!servedNow || !servedNow.ok) return platform + ' prod could not be read (' + ((servedNow && servedNow.because) || 'no answer') + '), so ' + ref + ' cannot be checked as the build of ' + version + '; run it again when prod answers';
-  if (servedNow.version === version && !full.startsWith(servedNow.commit)) return platform + ' prod serves ' + version + ' built from ' + servedNow.commit + ', not ' + ref + ': give that commit';
+  if (!servedNow || !servedNow.ok) return { problem: platform + ' prod could not be read (' + ((servedNow && servedNow.because) || 'no answer') + '), so ' + ref + ' cannot be checked as the build of ' + version + '; run it again when prod answers' };
+  if (servedNow.version === version && !full.startsWith(servedNow.commit)) return { problem: platform + ' prod serves ' + version + ' built from ' + servedNow.commit + ', not ' + ref + ': give that commit' };
   let refVersion = null;
   try {
-    refVersion = JSON.parse(require('node:child_process').execFileSync('git', ['-C', root, 'show', ref + ':package.json'],
+    refVersion = JSON.parse(require('node:child_process').execFileSync('git', ['-C', root, 'show', full + ':package.json'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) })).version;
   } catch { refVersion = null; }
-  if (refVersion === version) return null;
-  return refVersion ? 'package.json at ' + ref + ' says ' + refVersion + ', not ' + version + ': give the commit ' + version + ' was built from'
-    : 'package.json at ' + ref + ' could not be read (fetch that commit), so it cannot be checked as the build of ' + version;
+  if (refVersion === version) return { full };
+  return { problem: refVersion ? 'package.json at ' + ref + ' says ' + refVersion + ', not ' + version + ': give the commit ' + version + ' was built from'
+    : 'package.json at ' + ref + ' could not be read (fetch that commit), so it cannot be checked as the build of ' + version };
 }
 /* kosmos#9829 item 5: which release shipped each note. When `build` records that a platform's prod serves `version`, cut
    from `commit`, the pool AS IT WAS AT THAT COMMIT lists exactly the items that build carried: each of those for this
@@ -301,7 +301,9 @@ function stampShipped(pool, platform, version, root, commit, before) {
   const now = new Set(pool.items.map((it) => it.title));
   const missing = [...carried].filter((t) => !now.has(t));   // review 5: renamed or removed since that commit
   for (const it of pool.items) {
-    // carried is this platform's notes already (notesFor), so no platform filter is needed here (kosmos#9841).
+    /* carried is this platform's notes already (notesFor at the build's commit), so no platform filter is needed for
+       filing (kosmos#9841). A note retagged for another platform since that commit can now get this platform's stamp:
+       extra data no build of this platform reads (notesFor drops it by its current tags). */
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
     /* Review 4: only the FIRST stamp needs the floor. A carried note written before it shipped in a release that
        predates the stamps: it is marked so, once, and files under since. After that every carried note with no stamp
@@ -715,9 +717,9 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
       process.stderr.write(platform + ' has no stamp yet, so give --after=<the ' + platform + ' release before ' + positional[1] + '>; nothing stamped\n');
       return 2;
     }
-    const bad = buildRefProblem(platform, positional[1], ref, root);
-    if (bad) { process.stderr.write(bad + '; nothing stamped\n'); return 2; }
-    const st = stampShipped(pool, platform, positional[1], root, ref, after || null);
+    const chk = buildRefProblem(platform, positional[1], ref, root);
+    if (chk.problem) { process.stderr.write(chk.problem + '; nothing stamped\n'); return 2; }
+    const st = stampShipped(pool, platform, positional[1], root, chk.full, after || null);   // the resolved sha: a short one can be ambiguous as <sha>:<path>
     if (st.note) { process.stderr.write(st.note + '\n'); return 3; }
     writePool(pool, poolFile);
     process.stdout.write(stampWords(st, positional[1], ' on ' + platform) + ': commit release/whats-new-pool.json on a branch and merge it to main\n');
@@ -843,8 +845,9 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
   // kosmos#9829 review 1: a promote recorded here stamps as build's does; with --from there is no commit to read.
   /* Review 7: --ref here is the cut's frozen sha, read for its What's New; it is stamped from only when it passes the
      same check as `stamp` (a later main commit still shows V's What's New and would stamp notes written after the cut). */
-  const refBad = fromHist ? buildRefProblem('mac', version, opt(argv, 'ref', ''), root) : null;
-  const st = fromHist && !refBad ? stampShipped(pool, 'mac', version, root, opt(argv, 'ref', ''), prevProd)
+  const chk = fromHist ? buildRefProblem('mac', version, opt(argv, 'ref', ''), root) : {};
+  const refBad = chk.problem || null;
+  const st = fromHist && !refBad ? stampShipped(pool, 'mac', version, root, chk.full, prevProd)
     : fromHist ? { note: 'no note was stamped as shipped in ' + version + ' (' + refBad + '): ' + stampCommand(pool, 'mac', version, '<the commit it was built from>', prevProd && nextPatch(prevProd, version) ? prevProd : null) }
     : { note: 'no note was stamped as shipped in ' + version + ' (--from names no commit): ' + stampCommand(pool, 'mac', version, '<the commit it was built from>', prevProd && nextPatch(prevProd, version) ? prevProd : null) };
   writePool(pool, poolFile);

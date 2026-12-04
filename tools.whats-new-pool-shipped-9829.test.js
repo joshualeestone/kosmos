@@ -167,11 +167,12 @@ test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the 
       // Review 4: once there is a floor, --after would be ignored, so it is refused; nothing at or below the floor.
       [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut, '--after=0.7.1'], /mac has had stamps since 0\.8\.41, so --after is not used/],
       [['stamp', '0.8.41', '--platform=mac', '--ref=' + h.cut], /0\.8\.41 is not newer than mac's stamp floor 0\.8\.41/],
-      // Review 6: a branch name or a short sha cannot be checked as the build; a sha prod does not name is refused.
+      // Review 6 and kosmos#9841: a name cannot be checked as the build, nor a sha under 7 characters; a sha prod does not name is refused.
       [['stamp', '0.8.43', '--platform=mac', '--ref=main'], /--ref must be the commit 0\.8\.43 was built from .*not a branch or a name/],
       // kosmos#9841: a short sha is resolved, and still checked (here package.json at it says 0.8.42).
       [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut.slice(0, 10)], /package\.json at [0-9a-f]{10} says 0\.8\.42, not 0\.8\.43/],
       [['stamp', '0.8.43', '--platform=mac', '--ref=' + 'f'.repeat(12)], /f{12} is not a commit this checkout has/],
+      [['stamp', '0.8.43', '--platform=mac', '--ref=' + h.cut.slice(0, 6)], /--ref must be the commit 0\.8\.43 was built from .*7 to 40 hex characters/],
     ];
     const before = fs.readFileSync(pf.file, 'utf8');
     for (const [args, said] of refused) {
@@ -189,8 +190,10 @@ test('kosmos#9829 review 2: `stamp` stamps by hand what build would, writes the 
     const p2 = prod(h.nopool);   // prod names the commit whose pool cannot be read
     try {
       process.env.KOSMOS_PROD_POINTER_URL = p2.env.KOSMOS_PROD_POINTER_URL;
-      const unread = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.nopool, '--pool=' + pf.file], h.dir));
+      const unread = quiet(() => tool.main(['stamp', '0.8.42', '--platform=mac', '--ref=' + h.nopool.slice(0, 10), '--pool=' + pf.file], h.dir));
       assert.equal(unread.code, 3, 'an unreadable pool is a failure, not a silent 0: ' + unread.said);
+      // kosmos#9841 review 1: the resolved sha is what is read (a short one can be ambiguous as <sha>:<path>).
+      assert.match(unread.said, new RegExp('the pool at ' + h.nopool + ' could not be read'));
     } finally { cleanup(p2.dir); }
   } finally {
     if (env0 === undefined) delete process.env.KOSMOS_PROD_POINTER_URL; else process.env.KOSMOS_PROD_POINTER_URL = env0;

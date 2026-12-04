@@ -8,15 +8,21 @@ Stacked on wnshipped-9829 (#9840).
    platform has a stampsFloor, a shown unstamped note with shownIn newer than the floor files under shownIn (clamped to
    the build). A release only shows what it carries, so never early; shownIn is fixed, so it does not move; the next
    readable stamp writes shownIn anyway (#9840 review 7). Chosen over a provisional stamp at record time: no new pool
-   field, no write path, and it also covers notes recorded with --from.
+   field and no write path.
 2. A manifest naming a short app.commit printed a `stamp --ref` the full-sha check refused. `stamp` (and the history
    path) now take a 7 to 40 character sha, resolve it with git rev-parse --verify, and compare the resolved sha with
    the manifest's commit. A name (a branch, HEAD) is still refused.
-3. stampShipped's platform filter was redundant (carried is per platform already): removed.
+3. stampShipped's platform filter was redundant for filing (carried is per platform already): removed. A note retagged
+   since its build can now get a stamp for a platform that no longer reads it: extra data, never read.
 
 ## Weakest premise
-Item 1 trusts shownIn to be a release that carried the note. markShown sets it only when a promote of that release is
-recorded with its own What's New, so it holds unless someone edits shownIn by hand.
+Item 1 trusts shownIn to be a release that carried the note. That holds when the promote is recorded from the build's
+own window (build's sync, `shown --from-history`). A promote recorded with `shown --from <file>` can name a note merged
+after the cut (main keeps reading V and rebuilds its list), which then files under shownIn, early; the old code filed
+it under since, which is no later, so this is not a regression (review 1). Refusing --from after the floor would close
+it; left for now because --from is the documented fallback when history cannot be read.
+Item 2's package.json read uses the resolved sha; a test cannot easily build a commit and a tree sharing a 7-character
+prefix, so that line is pinned by reasoning, not by a test (the stampShipped handoff is pinned).
 
 ## Done when
 Each item has a test that fails before its fix; the 9 related test files and the repo's pre-PR selection pass.
