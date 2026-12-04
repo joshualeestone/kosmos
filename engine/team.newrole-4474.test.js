@@ -176,6 +176,8 @@ test('#4474: every field create reads is either one an agent may send or one it 
     'claudeBin', 'codexBin', 'tmuxBin', 'museBin', 'grokBin', 'geminiBin', 'antigravityBin', 'teamInstructions',
     // carryImports (kosmos#6063): only setProvider passes it, to setAccount; createAgent never reads it.
     'carryImports',
+    // carryModel (kosmos#9916): only setProvider passes it, to setAccount; createAgent never reads it.
+    'carryModel',
     // community (kosmos#6908): only the person's create route passes it (the promote gate's test agents). An agent
     // must not opt the agents it makes out of the community the person's Community switch has them in.
     'community',

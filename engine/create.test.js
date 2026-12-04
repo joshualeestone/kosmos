@@ -4561,10 +4561,10 @@ test('#9916: a reading Kosmos does not offer, a placeholder, no reading, or a fa
   }
 });
 
-/* kosmos#9916: the same carry through the REAL reader (status.readModel), seeded in a sandboxed config root: a registry
-   entry for the agent's own session and its transcript. Three arms: its own session replied on Opus (carried); its own
-   session has not replied yet, so the only model is borrowed from an earlier session (not carried); and a namesake
-   `-discord` session that replied on Haiku must never be read for it. */
+/* kosmos#9916: the same carry through the REAL reader (status.readModel), seeded in a sandboxed config root. Arm 1: the
+   agent's own registered session replied on Opus and a registered `-discord` namesake on Haiku; Opus is carried. Arm 2:
+   its own session has not replied, so the only model is borrowed from an earlier session; nothing is carried. Arm 3:
+   no registry entry at all; the transcript is found by the worker folder and its model is carried. */
 test('#9916: the real reader carries the agent\'s own session\'s model, never a borrowed one or a namesake\'s', WIN_TASK_STUB, (t) => {
   const { home } = seedAccounts();
   recorder();
