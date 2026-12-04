@@ -23,7 +23,8 @@ no state closes the chat any more. The note now names the state, so the next rep
 - `Board.agentsPage(...)`: what the Agents tab draws, as one function, so a logic test walks every phase.
 - Under an open chat a phase that needs the person draws the list marked "Not updating." (not "Checking for updates.",
   which was untrue there); the connection screen shows when the person goes back.
-- Only an account or computer change closes a chat in code (the existing forgotten path).
+- A chat is closed by an account or computer change in code (the existing forgotten path), by the page swap on a
+  Deny, by the sign-in screen, and by a refusal that outlasts its tries (below).
 - The closed-chat note ends with the connection's state at the close ("the connection was: Kosmos+ not answering"). A
   close found later names no state: nobody recorded the one it happened in.
 - `KOSMOS_SAMPLE_RETURN_FLIP=down` and `=nosession`, sample hooks for the two UI tests.
@@ -50,7 +51,7 @@ them; when the session was readable again the tabs came back on the agents list.
   takes it down and tries again (once per return, not a loop). Tasks with no list read draws its loading state under
   a held page.
 - Open after review 3: no test toggles the Tasks tab on a return (Josh's 4:31 pm note named the return as the last
-  change, which counts against it for that drop, not for every drop); no retry on a timer under a held chat.
+  change, which counts against it for that drop, not for every drop).
 - Not covered by a test: the scheduling itself (the delays, the episode number). The decision table is; the UI test
   covers the one-second case end to end.
 - Josh's 4:31 pm drop was on build 81, which has none of this (Splinter, by ancestry), so this is not what he saw. In 81
@@ -67,6 +68,16 @@ them; when the session was readable again the tabs came back on the agents list.
 
 ## Decisions
 - Rejected: adding more phases to the brief list one by one. That is how the Keychain case stayed "not covered".
+- CAUSE OF THE 12-03 DROP NOT FOUND. The fix-off control (12-03 19:12, the branch with keepsPageUnderOpen and
+  signedOutStep switched off, the same five return tests on one simulator, iOS 27.0): the no-session return FAILED, as
+  it should (the sign-in screen replaced the app), so that half is proven both ways. The return through "Kosmos+ not
+  answering" PASSED with the fix off, and its screenshot shows the chat open: a one-second swap to the connection
+  screen with the list read did not close the chat there. So keeping the page in the states that need the person is
+  not shown to be what closed Josh's chat on build 81. It stays in the branch because it is his ruling (12-03 4:34 pm:
+  "an open chat keeps its page in every state"), not because it is a measured fix. His phone's note for 4:31 pm says
+  the screen itself closed the chat 1 s after the return, with the return as the last change (so not an account
+  change, a rebuilt tab, the Tasks tab, the sign-in screen or the lock); build 81 did not record the connection's
+  state, and the board holds no record of it either: not covered by any record we hold.
 - Weakest premise: that a page swap is the only thing that closes the link one second after a return. If something else
   does (the tab view rebuilt, the two-pane layout flipping), this does not fix it; the note's state word will show
   "live" for such a close, which is how we would know.
@@ -77,12 +88,29 @@ them; when the session was readable again the tabs came back on the agents list.
   by itself after 15, 30, 60 and then every 120 s, in front only, because Try again is on the screen the chat covers.
   These words have had no copy pass from Josh.
 - A chat still closes on Deny (the computer's owner turned this phone away). Josh's ruling keeps the page in every
-  state but "a real account or computer change", and Deny is that change; main closed the chat there too. Review 6:
-  "the computer refused" and "Kosmos+ refused" are NOT in that set: the app's own screens say they can pass ("Try again
-  in a moment"; a computer just restarted refuses until it knows its account again), so a chat is held through them and
-  retries. Cost, accepted: after a real removal that arrives as a refusal, the conversation already on this phone stays
-  readable until the person goes back; sends fail and say so. Weakest premise: that a refusal is more often a blip than
-  a removal.
+  state but "a real account or computer change", and Deny is that change; main closed the chat there too.
+- The two refusals ("the computer refused", "Kosmos+ refused") are held and tried again, because the app's own screens
+  say they can pass ("Try again in a moment"; a computer just restarted refuses until it knows its account again).
+  Splinter's ruling (12-03 18:59): a phone that was really removed must not keep a conversation on screen because the
+  removal looked like a passing refusal. Two parts:
+  (a) Can a removal be told apart? Kitty read the relay (12-03 19:02): at Kosmos+ a removed phone gets a 401, the same
+  as any sign-out, never a passing refusal; at the computer's gate it gets the same 403 as a passing refusal, with the
+  reason only in the gate's log. So it CAN be told apart, by asking Kosmos+. The chat's try is Try again's own call
+  (`retry()`), which asks Kosmos+ for the computer afresh: a removed phone meets the 401 there, is signed out, and the
+  sign-in screen closes the chat, 15 s after the refusal. A passing refusal gets its answer and the chat stays. Read
+  from the code on both sides, not run on a device. Not known: what Kosmos+ answers for a deleted or suspended
+  account; if that is a 403, part (b) is what closes the chat.
+  (b) Either way, a refusal gets 5 tries (15, 30, 60, 120, 120 s), then the page under the chat is released
+  (`heldGaveUp`), which closes the chat and takes the conversation off the screen, as a Deny does. Not covered: in two
+  panes and in a chat opened from a project room, where no page is held, the chat is not closed by this.
+- What stops the tries under a held chat, all of it: the chat closing or leaving the screen (the loop is the chat's
+  own task); the state clearing; the app not being in front (locked, backgrounded, behind a system sheet: nothing is
+  started, it looks again every 2 s); and a limit, 20 tries (about 37 minutes) in the states plainly outside this
+  phone and 5 for a refusal. After the limit the line says "Go back to try again." instead of "Kosmos keeps trying."
+  The count starts over only when the board is live again. So a phone left unlocked on a dead chat overnight stops
+  asking after about 37 minutes.
+- A computer that says why it is not taking sign-ins is not tried again: its reason is shown in the chat, as its own
+  screen shows it.
 - The retry's pace is one counter on the board client, so two chats alive at once do not double it.
 - Not covered by a UI test: the board starting again once the session reads (the simulator has no stored session, so
   the sample recovers by its own start), and the sign-in screen coming up when the session never returns. Both are in

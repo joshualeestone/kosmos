@@ -33,12 +33,15 @@ final class WarmReturnChatUITests: XCTestCase {
     }
 
     // kosmos#8055 (Josh 12-03 4:31 pm: dropped again, one second after the return). The return passes through a phase that
-    // needs the person (Kosmos+ not answering) with the list still read. That phase swapped the page and closed the chat;
-    // the chat now stays, and the phase waits under it.
+    // needs the person (Kosmos+ not answering) with the list still read, and the chat stays.
+    // A GUARD, NOT PROOF: with the fix switched off this still passes (control run 12-03 19:12: the chat stayed open through
+    // the one-second swap to the connection screen). So it does not show that this swap closed his chat, and the cause of
+    // the 12-03 drop is not found. It guards that keeping the page breaks nothing on such a return.
     func testAReturnThroughKosmosPlusNotAnsweringKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "down") }
 
     // Review 1: the return finds no session to read for a second (the Keychain not readable yet). The app used to put the
     // sign-in screen up at once, in place of the tabs and the chat on them; it now reads again first.
+    // PROVEN BOTH WAYS: with the fix switched off this fails, "the chat was not there on the return" (control 12-03 19:12).
     func testAReturnThatCannotReadTheSessionForAMomentKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "nosession") }
 
     // Review 5: opening a chat while the page shows the first connect with no agents yet (KOSMOS_SAMPLE_REACHING) now swaps

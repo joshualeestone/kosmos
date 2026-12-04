@@ -303,23 +303,21 @@ struct ChatView: View {
         let _ = tick
         VStack(spacing: 0) {
             // kosmos#8055 review 5: an open chat covers the screen with Try again, so in a state waiting can cure it
-            // starts the board again by itself (Board.heldRetryWait). Review 6: a loop, not one shot: a start that fails
-            // before SwiftUI sees the state leave would start no new task, and the line would say "keeps trying" for ever.
-            // Away from the front it looks again shortly and starts nothing.
+            // tries again by itself (Board.heldRetryWait, BoardClient.retryUnderChat). Review 7: one loop for as long as
+            // the chat is on screen, deciding at each wake, so it does not depend on SwiftUI seeing the state leave and
+            // come back. It starts nothing away from the front, and stops when the tries run out (Board.heldRetryLimit).
             Color.clear.frame(height: 0)
-                .task(id: client.phase.retriesUnderChat) {
-                    while !Task.isCancelled, client.phase.retriesUnderChat {
-                        try? await Task.sleep(nanoseconds: UInt64(Board.heldRetryWait(done: client.heldRetries) * 1_000_000_000))
-                        while !Task.isCancelled, UIApplication.shared.applicationState != .active {
-                            try? await Task.sleep(nanoseconds: 2_000_000_000)
+                .task {
+                    while !Task.isCancelled {
+                        guard client.phase.retriesUnderChat, client.heldStillTrying || (client.phase.refusal && !client.heldGaveUp),
+                              UIApplication.shared.applicationState == .active else {
+                            try? await Task.sleep(nanoseconds: 2_000_000_000); continue
                         }
-                        guard !Task.isCancelled, client.phase.retriesUnderChat else { return }
-                        client.heldRetries += 1
-                        NSLog("[Chat] an open chat starts the board again (%d), it was: %@", client.heldRetries, client.phase.word)
-                        client.start()
+                        try? await Task.sleep(nanoseconds: UInt64(Board.heldRetryWait(done: client.heldRetries) * 1_000_000_000))
+                        guard !Task.isCancelled, client.phase.retriesUnderChat, UIApplication.shared.applicationState == .active else { continue }
+                        client.retryUnderChat()
                     }
                 }
-                .onChange(of: client.phase) { if case .live = $0 { client.heldRetries = 0 } }
             if thread != nil, let note = bannerText { banner(note) }
             if let diagReport { diagLine(diagReport) }   // kosmos#7420
             if searchMode { searchBar }
@@ -645,7 +643,7 @@ struct ChatView: View {
         // kosmos#7416: when the Mac was last heard from only while the Mac itself is not answering (a chat can stop
         // reading on its own); the chat's own "Last checked" stays unless it says the same minute (Shell.saysLastChecked).
         // kosmos#8055 review 5: in a state where the computer is not the reason, the state's own line.
-        if let held = client.phase.heldChatLine(twoPanes: twoPanes) { return held }
+        if let held = client.phase.heldChatLine(twoPanes: twoPanes, trying: client.heldStillTrying) { return held }
         var heard: Double? = nil
         if case .unreachable = client.phase { heard = client.failingMacLastHeard }   // not phase.isUnreachable: fileprivate to TodayView
         let time = Shell.saysLastChecked(lastRead, lastHeard: heard)
