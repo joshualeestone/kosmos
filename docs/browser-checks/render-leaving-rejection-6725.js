@@ -120,6 +120,9 @@ const chk = (ok, label, extra) => {
   const lineOf = (f) => (fs.readFileSync(path.join(__dirname, f), 'utf8').match(/^const cutOffByReload = [\s\S]*?;$/m) || [''])[0];
   chk(lineOf('render-leaving-rejection-6725.js') !== '' && lineOf('render-leaving-rejection-6725.js') === lineOf('render-shell-noscroll-4872.js'),
     '3 render-shell-noscroll-4872 uses the same predicate line (arm 3 pins the predicate in both; its reload window is not pinned here)');
+  // kosmos#9875: render-acct-modal-trap-7202 carries the same line for its navigations (its window is pinned there).
+  chk(lineOf('render-leaving-rejection-6725.js') === lineOf('render-acct-modal-trap-7202.js'),
+    '3 render-acct-modal-trap-7202 uses the same predicate line');
   // 3. The predicate, with its controls: only this board's own address, only WebKit's cancelled-request message.
   const own = 'Fetch API cannot load ' + BASE + '/api/tips due to access control checks.';
   chk(cutOffByReload(own, BASE), '3 the board\'s own cancelled request is recognised', own);

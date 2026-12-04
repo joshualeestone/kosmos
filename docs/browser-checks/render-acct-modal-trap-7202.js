@@ -81,12 +81,26 @@ const fail = [];
    to access control checks." and Playwright 1.62 passes that on as a page error, though no page code raised it: its
    WebKit page turns every console error from source "javascript" into one, and cuts the text at the first colon (seen
    on a hosted runner: "/127.0.0.1:50925/api/remote/waiting due to ..."; the board's own read of that route is caught).
-   Ignored only for THIS board's own address and only while a navigation this check started is in flight; a
-   cross-origin failure, or one at any other moment, still counts. Same match as render-leaving-rejection-6725.js. */
-const cutOffByNavigation = (msg, base) => /due to access control checks\.?$/.test(msg)
+   Ignored only for THIS board's own address, and only from the start of the check's 2nd or 3rd navigation (the 1st
+   starts from about:blank, which has no request to cut off) until 250 ms after the next page commits. That window
+   also covers the new page's first requests, including its first poll of the same route, so a same-origin failure of
+   that one poll is ignored too; a cross-origin failure, any other error, or one at any other moment still counts. The
+   predicate line is the one render-leaving-rejection-6725.js tests (arm 3), and that check compares this file's copy
+   to its own. */
+const cutOffByReload = (msg, base) => /due to access control checks\.?$/.test(msg)
   && new RegExp('^(?:Fetch API cannot load )?(?:https?:)?/{0,2}' + base.replace(/^https?:\/\//, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/').test(msg);
 
 const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : '')); if (!ok) fail.push(label); };
+/* kosmos#9875: the gate, named so its controls below run without a browser. */
+const ignoredPageError = (msg, leaving, base) => leaving && cutOffByReload(msg, base);
+{
+  const B = 'http://127.0.0.1:50925';
+  const cut = '/127.0.0.1:50925/api/remote/waiting due to access control checks.';   // the hosted runner's exact text
+  say(ignoredPageError(cut, true, B), 'kosmos#9875: the board\'s own cut-off request, during a navigation, is ignored');
+  say(!ignoredPageError(cut, false, B), 'kosmos#9875 CONTROL: the same text outside a navigation still counts');
+  say(!ignoredPageError('/127.0.0.1:50926/api/remote/waiting due to access control checks.', true, B)
+    && !ignoredPageError('TypeError: Load failed', true, B), 'kosmos#9875 CONTROL: another address, or another error, still counts during a navigation');
+}
 
 /* The Tab stops in page order, worked out here rather than read from the page's helper, so the check runs (and reds)
    on a page that has no trap at all: the dialog's shown, enabled controls, then the Sign in again ask's buttons when
@@ -189,7 +203,7 @@ async function walk(p) {
         const errors = [];
         let leaving = false;
         let ignored = 0;   // kosmos#9875: printed, so a CI log shows whether the filter is what kept the arm green
-        p.on('pageerror', (e) => { if (leaving && cutOffByNavigation(String(e.message), URL)) ignored += 1; else errors.push(String(e.message)); });
+        p.on('pageerror', (e) => { if (ignoredPageError(String(e.message), leaving, URL)) ignored += 1; else errors.push(String(e.message)); });
         await p.addInitScript(INSTALL);
 
         for (const [where, url, ready] of [
@@ -197,7 +211,7 @@ async function walk(p) {
           ['an agent page', '/?tab=detail&agent=mara', '#panel-detail:not([hidden])'],
           ['Settings, AI Models', '/?tab=settings', '#panel-settings:not([hidden])'],
         ]) {
-          leaving = true;   // kosmos#9875: only until the next page commits, so a failure while it loads still counts
+          leaving = where !== 'the board';   // kosmos#9875: not on the 1st navigation; until 250 ms after the commit
           await p.goto(URL + url, { waitUntil: 'commit' });
           await p.waitForTimeout(250);   // a page error crosses its own channel and may land just after the commit (#4872)
           leaving = false;

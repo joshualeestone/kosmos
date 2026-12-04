@@ -18,9 +18,15 @@ every other page error still does.
 
   So the exact trigger needs what a loaded hosted runner supplies.
 
-**Built:** `docs/browser-checks/render-acct-modal-trap-7202.js` ignores that text only for the board's own address and
-only from the start of each of its own `p.goto` until the new page commits plus 250 ms. This is the #6725 match and
-the #4872 window. The ignored count is printed as INFO, so a CI log shows whether the filter is what kept it green.
+**Built:**
+- `docs/browser-checks/render-acct-modal-trap-7202.js` ignores that text only for the board's own address, and only from
+  the start of the check's 2nd or 3rd navigation until 250 ms after the next page commits. The 1st navigation starts
+  from about:blank, so it opens no window. The window also covers the new page's first requests, so one failed
+  same-origin first poll of that route is ignored too; that is stated in the code.
+- The gate is a named function with three controls in the check: the exact CI text is ignored during a navigation; it
+  counts outside one; another address, or another error, counts during one. The ignored count is printed as INFO.
+- The predicate line is byte-identical to the one render-leaving-rejection-6725.js tests (arm 3). That check now
+  compares this file's copy to its own, so the copies cannot drift apart (measured: a one-character mutant fails it).
 
 **Rejected:**
 - The broad `/due to access control checks/` filter that most checks use: it is wider than the evidence.
