@@ -37,12 +37,21 @@ check "a shard missing its pass line is short, never all" \
 check "a red shard is named" \
   'shell-shard 1/4: all 3 passed\nshell-shard 2/4: FAILED (exit 1): bash tools/test-x.sh (its own output is between its [2/3] start and time lines)\n' \
   1 "shell part: RED: shell-shard 2/4: FAILED (exit 1): bash tools/test-x.sh (its own output is between its [2/3] start and time lines)"
-check "no pass line: did not run or did not finish" \
+check "no shard line at all: did not start" \
   'ℹ tests 5\nℹ pass 5\nℹ fail 0\n' \
-  1 "shell part: no shard printed its pass line, so it did not run or did not finish (10 test:shell commands were due)"
+  1 "shell part: did not start: no shard line in the suite output (10 test:shell commands were due)"
+check "a shard that started and printed no pass line: did not finish" \
+  'ℹ tests 5\nshell-shard 1/1: 10 of 10 test:shell commands\nshell-shard 1/1 [1/10] start: bash -n x.sh\n' \
+  1 "shell part: started, but no shard printed its pass line, so it did not finish (10 test:shell commands were due)"
+check "a count with a leading zero is base ten" \
+  'shell-shard 1/2: all 08 passed\nshell-shard 2/2: all 02 passed\n' \
+  0 "shell part: all 10 of 10 test:shell commands passed (2 shards)"
+check "a shard number outside 1..n is no shard of that run" \
+  'shell-shard 1/2: all 5 passed\nshell-shard 5/2: all 5 passed\n' \
+  1 "shell part: 10 of 10 test:shell commands shown passing (2 pass line(s), shards of 2): not the whole part"
 check "a pass line quoted inside a longer line is not counted" \
   '  ok 3 - the guard wants "shell-shard 1/1: all 10 passed"\nshell-shard 1/1: all 10 passed (stub)\n' \
-  1 "shell part: no shard printed its pass line, so it did not run or did not finish (10 test:shell commands were due)"
+  1 "shell part: did not start: no shard line in the suite output (10 test:shell commands were due)"
 check "the same shard twice is not two shards" \
   'shell-shard 1/4: all 3 passed\nshell-shard 1/4: all 3 passed\nshell-shard 3/4: all 2 passed\nshell-shard 4/4: all 2 passed\n' \
   1 "shell part: 10 of 10 test:shell commands shown passing (4 pass line(s), shards of 4): not the whole part"
@@ -54,7 +63,7 @@ check "more passing than due is not all either" \
   1 "shell part: 12 of 10 test:shell commands shown passing (1 pass line(s), shards of 1): not the whole part"
 check "the due count cannot be read: says so, never all" \
   'shell-shard 1/1: all 10 passed\n' \
-  1 "shell part: 10 test:shell commands shown passing in 1 shard(s); how many were due could not be read (tools/shell-shard.js list 1 1)" "$T/norepo"
+  1 "shell part: 10 test:shell commands shown passing in 1 pass line(s); how many were due could not be read (tools/shell-shard.js list 1 1)" "$T/norepo"
 out="$(kosmos_shell_tally "$T/nothing-here" "$T/repo")" && rc=0 || rc=$?
 [ "$rc" = 1 ] && [ "$out" = "shell part: cannot be read: no readable suite output was given" ] && ok "no suite output: cannot be read" || { bad "no suite output: cannot be read"; echo "         got rc=$rc: $out"; }
 

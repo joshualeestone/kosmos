@@ -1305,10 +1305,10 @@ grep -E '^ℹ (tests|pass|fail)' "$_suite_log" || true
 # passed is read from a line, not reasoned from the source. It reports only; the exit and the rerun below decide.
 _shell_line="$(kosmos_shell_tally "$_suite_log" "$REPO")" || true
 printf '%s\n' "$_shell_line"
-# A red node part stops yarn test before test:shell starts, so "did not run" after a red exit says why; any other
-# shell line (RED, short) stands as it is.
+# yarn test stops before test:shell when the node part is red (or the run could not start), so "did not start" after a
+# non-zero exit says so. A shell part that started and did not finish, or was RED or short, stands as it is.
 case "$_shell_line" in
-  "shell part: no shard printed its pass line"*) [ "$_suite_exit" -eq 0 ] || echo "  (the suite exited $_suite_exit before any shard printed its pass line: a red node part stops yarn test before test:shell starts; the rerun below decides)" ;;
+  "shell part: did not start:"*) [ "$_suite_exit" -eq 0 ] || echo "  (the suite exited $_suite_exit before test:shell started: a red node part, or a run that could not start, stops yarn test there; the rerun below decides)" ;;
 esac
 # 📌 AN AUDIT TRAIL, NOT A GUARD (Splinter, 2026-08-25 05:30; the guard reading
 # was withdrawn: this step cannot be skipped, it refuses a red on its own).
