@@ -8156,7 +8156,7 @@ function rosterNameFor(name, roster) {
   const byKey = names.filter((x) => sameAgentName(x, name.trim(), true));
   return byKey.length === 1 ? byKey[0] : null;
 }
-/* kosmos#9871 (review round 4): the roster holds only running agents, so a stopped agent Kosmos still knows is looked
+/* kosmos#9871: the roster holds only running agents, so a stopped agent Kosmos still knows is looked
    up among the registered ones too. Unreadable counts as named: a refusal must never call a real agent no agent. */
 function registeredAnyNamed(name) {
   if (typeof name !== 'string' || !name.trim()) return true;

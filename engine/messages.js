@@ -2750,7 +2750,7 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       // Only an @-word placed as an address counts: followed by a comma, a colon, a ? or !; or, in a post of one line,
       // at its end or opening it before a lower-case word ('@Marla can you sign it'). Anywhere else, and at either end
       // of a pasted block of lines, it is as often code (@Transactional, @Published var x) as a person, and no list of
-      // code words is complete (review rounds 2, 4 and 6).
+      // code words is complete.
       const at = m.index + m[1].length;
       const after = said.slice(at + 1 + m[2].length);
       const oneLine = !/\n/.test(String(raw || ''));
@@ -2759,7 +2759,7 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       if (!opens && !ends && !/^[ \t]*[,:?!]/.test(after)) continue;
       const bare = m[2].replace(/[._'-]+$/, '');
       // A person's name is written capitalised, which keeps @media or @param silent; the commonest capitalised code
-      // words after @ (@Override, @Deprecated) are excluded by name (round 1 of review).
+      // words after @ (@Override, @Deprecated) are excluded by name.
       if (!/^\p{Lu}[\p{L}.'-]*$/u.test(bare) || AT_CODE_WORDS.has(bare.toLowerCase()) || mayMean(bare)) continue;
       if (outsiderNamed(nameKey(bare.replace(/'s$/i, '')), outside, roster)) continue;
       if (personInTarget(bare, personKeys)) continue;
