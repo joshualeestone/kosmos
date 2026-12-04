@@ -43,7 +43,7 @@ test('#9901: the board writes the line where a seen record is saved, with nothin
   // Kosmos+ remote access reaches the board over loopback, so loopback alone would call a phone "this computer".
   assert.match(line, /seenBy\(isLoopbackPeer\(req\) && !isRemoteRequest\(req\), req\.headers\['user-agent'\]\)/,
     'the line does not tell this computer from remote access by the forwarder headers');
-  assert.ok(route.indexOf('saveFlushed') < route.indexOf(line), 'the line comes before the record is saved');
+  assert.ok(route.indexOf('saveFlushed') < route.indexOf(line), 'the line is written before the record is saved, so it can claim a save that failed');
   // v is the version the route has already checked against a.b.c; nothing else a page sent is written.
   assert.doesNotMatch(line.replace("require('./engine/whatsnew').seenBy(isLoopbackPeer(req) && !isRemoteRequest(req), req.headers['user-agent'])", ''), /req\.|body\./,
     'the line writes something from the request besides the checked version');

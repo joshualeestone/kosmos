@@ -6589,6 +6589,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                             if let json = Self.carriedWhatsNewJSON(fromPage: result) {
                                 UserDefaults.standard.set(["json": json, "at": Date().timeIntervalSince1970, "pid": Int(getpid())],
                                                           forKey: Self.carryWhatsNewKey)
+                                UserDefaults.standard.synchronize()   // on disk before the new process starts and this one exits
                                 kept = true
                             } else if (result as? Bool) == false {
                                 /* The page says What's New is no longer all that holds it (the person came back, or typed): back
