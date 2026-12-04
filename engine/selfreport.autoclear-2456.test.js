@@ -141,7 +141,7 @@ test('kosmos#9880: the Grok bridge\'s failed turn lands as a provider block, and
   const bridge = require('../bin/grok-report-bridge.js');
   const who = 'grok-failed-turn-9880';
   const send = (event) => { const r = bridge.reportFor(event); const b = bridge.buildBody(r.state, r.text, {}, r.on, r.owner); return selfreport.record(who, { state: b.state, because: b.text, on: b.on, owner: b.owner, auto: b.auto }); };
-  assert.equal(send({ hook_event_name: 'StopFailure', reason: '400 Bad Request' }).recorded, true);
+  assert.equal(send({ hook_event_name: 'StopFailure', error: 'invalid_request', errorDetails: 'API error (status 400 Bad Request)' }).recorded, true);
   const blocked = selfreport.read(who);
   assert.equal(blocked.state, 'blocked', 'a failed turn read as an agent at rest');
   assert.equal(blocked.by, 'auto');
@@ -150,7 +150,7 @@ test('kosmos#9880: the Grok bridge\'s failed turn lands as a provider block, and
   assert.equal(send({ hook_event_name: 'UserPromptSubmit', prompt: 'hi' }).recorded, false);
   assert.equal(selfreport.read(who).state, 'blocked');
   // ...a second failed turn keeps it...
-  assert.equal(send({ hook_event_name: 'StopFailure', reason: '400 Bad Request' }).recorded, true);
+  assert.equal(send({ hook_event_name: 'StopFailure', error: 'invalid_request', errorDetails: 'API error (status 400 Bad Request)' }).recorded, true);
   assert.equal(selfreport.read(who).state, 'blocked');
   // ...and a turn that completes ends it. Were the kind not one the board clears, this agent would read blocked for good (#6209).
   assert.equal(send({ hook_event_name: 'Stop', lastAssistantMessage: 'done' }).recorded, true, 'a completed turn did not clear the failed-turn block');
