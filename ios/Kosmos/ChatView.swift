@@ -2904,7 +2904,7 @@ struct ChatView: View {
     private var sendBlocked: String? {
         Board.dmSendBlocked(said: Board.sendWords(draftText, files: attachedHere), files: attachedHere.count,
                             uploading: uploadingHere, dictating: dictation.busy, finishing: dictation.finishing,
-                            warned: blocked?.text == draftText && blocked?.note == Board.phoneFileLine)
+                            warned: Board.phoneFileWarned(held: blocked, text: draftText))
     }
 
     // The bubble appears at once (60% while it sends) and the field clears (spec, "while it sends").
