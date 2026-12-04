@@ -23,9 +23,9 @@ updates, #9539's line and the others like it behind it, wording from Mona Lisa's
 
 - `server.js`: GET and POST `/api/settings` carry `showDiagnostics` (boolean, false unless stored true).
 - `web/index.html`: the switch row and note in the Diagnostics section; `DIAG_SHOW` and `diagShown()`; a read at load
-  that reveals the switch; a click that saves and draws what the board stored; the two gates (stateReason's #9539
-  branch and stateReadOf's `remembered`). Both gates are typeof-guarded so page tests that lift one function read
-  the switch as off.
+  that reveals the switch (and again on each Settings open), a click that saves and draws what the board stored, on
+  #4025's App icon switch's pattern; the one gate, on stateReason's #9539 branch, typeof-guarded so page tests that
+  lift stateReason alone read the switch as off. Cards pick up a change on the board's next 5-second poll.
 - Tests: `server.diagshow-9853.test.js` (new); `server.lostreports-roster-9539.test.js` gains an off arm and lifts with
   the switch on for its existing arms. The off arm fails with the gate removed (measured).
 - `docs/browser-checks/render-diagshow-9853.js` (new, hermetic, file://), listed in `docs/browser-checks/gated.txt`.
