@@ -52,11 +52,6 @@ enum TextSize {
     static func canGoLarger(phone: Int, step: Int) -> Bool { largerStep(phone: phone, step: step) != nil }
     static func showsReset(_ step: Int) -> Bool { step != defaultStep }
 
-    /// Where the Settings list puts the size row back after a step (Mona Lisa, 12-03): at the height it had before the
-    /// step, so nothing moves under the finger. A scroll anchor y of `a` lines the row's point at a of its height up with
-    /// the list's point at a of its height, so a row whose top was `top` points down a list `viewport` high, `height`
-    /// tall, holds its place at a = top / (viewport - height). nil when the row's place is unknown or not on screen, and
-    /// the caller then uses the middle (Mona's fallback).
     /// Where the list puts the row back after a step (Mona Lisa and Splinter, 12-04, option (ii) on the card): the nearest
     /// of top, middle and bottom, because the list's scrollTo honours only those three (runs 14 and 15: a row held at 11%
     /// down landed in the middle, a 320-point jump). A row near the top moves a short way to the top once, then holds.
@@ -70,6 +65,10 @@ enum TextSize {
         guard let y = holdAnchorY(rowTop: top, rowHeight: height, viewport: viewport) else { return nil }
         return y < 0.25 ? .top : (y > 0.75 ? .bottom : .middle)
     }
+    /// How far down the list the row sits, as a scroll anchor y. An anchor y of `a` lines the row's point at a of its
+    /// height up with the list's point at a of its height, so a row whose top was `top` points down a list `viewport`
+    /// high, `height` tall, sits at a = top / (viewport - height). nil when the row's place is unknown or not wholly on
+    /// screen; holdPlace reads it as top, middle or bottom.
     static func holdAnchorY(rowTop top: Double, rowHeight height: Double, viewport: Double) -> Double? {
         guard top.isFinite, height.isFinite, viewport.isFinite, height > 0, viewport > height else { return nil }
         guard top >= 0, top + height <= viewport else { return nil }
