@@ -839,3 +839,15 @@ test('kosmos#9947: a paste tmux refused is not recorded (only a line it took who
   chat.deliver('al', NOTICE, roster);
   assert.ok([...panes].some((t) => chat.typedForTests.whole(t, NOTICE)), 'recorded when the paste lands');
 }));
+
+test('kosmos#9947: a line of 399 letters is not kept and one of 400 is (spaces not counted)', () => {
+  chat.resetForTests();
+  const T = chat.typedForTests;
+  const of = (n) => ('a b ').repeat(n).slice(0, 2 * n);   // n letters, a space after each
+  assert.equal(of(399).replace(/\s/g, '').length, 399, 'PRECONDITION');
+  assert.equal(of(400).replace(/\s/g, '').length, 400, 'PRECONDITION');
+  T.remember('s:0.0', of(399));
+  T.remember('s:0.0', of(400));
+  assert.equal(T.whole('s:0.0', of(399)), false);
+  assert.equal(T.whole('s:0.0', of(400)), true);
+});
