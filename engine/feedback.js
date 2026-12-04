@@ -360,7 +360,7 @@ function frontmatterDate(raw) {
 /** kosmos#9924: the app version and platform a pulled report's header carries (feedbackpull writes them from the
  *  send), or null each. Read only within the header, and only a well-formed value, so a body line cannot pass for
  *  one. A report from before #9924 has neither: triage says "version not recorded", never a guess. */
-const PLATFORMS = ['mac', 'windows', 'linux', 'cloud'];
+const PLATFORMS = ['mac', 'windows', 'linux', 'cloud'];   // the same list as chaoskosmos-site api/_feedbackcore.js; a new word needs both
 function frontmatterVersion(raw) {
   const fm = String(raw == null ? '' : raw).match(/^---\n([\s\S]*?)\n---\n?/);
   if (!fm) return { version: null, platform: null };
