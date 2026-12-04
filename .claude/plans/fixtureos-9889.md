@@ -6,7 +6,7 @@ On ubuntu-latest (run 47340872074) these were red twice and green on macos-lates
 - (REVERTED, see Result) render-update-toast: its fake release host served only /dist/latest.json. Its install layout's runtime/bin/node is a regular file, so a Linux x64 board counts as the Linux family (manifest-verify ownsLinuxNode) and reads only latest-linux.json (#7281). The host now serves that too, with the sha256 and versioned name readManifest requires.
 
 ## Proof
-ubuntu-latest run of exactly these 8 (probe branch, not for merge), each green twice is the bar. The Mac arm is unchanged by construction (jobfixture is identity on darwin; connect.tmuxBinPath() returns Homebrew's tmux on a Mac, as the old default did; the Mac board never asks for the Linux pointer), with run 47307360826 as its control.
+ubuntu-latest run of exactly these 8 (probe branch, not for merge), each green twice is the bar. The Mac arm is measured, not assumed: all seven changed checks green on this Mac at 998b02318b (queued-heavy, 13:10) returns Homebrew's tmux on a Mac, as the old default did; the Mac board never asks for the Linux pointer), with run 47307360826 as its control.
 A check that stays red on Linux for a product reason moves class in mac-only.txt (linux-board) rather than off the list.
 
 ## After
@@ -33,3 +33,6 @@ Still red, stay on the list with a new reason:
 ## Challenge loop, iteration 3
 - render-start-agent-3410's cause corrected on the list: a sandboxed Linux board refuses the systemd step before systemctl runs (SANDBOX_REFUSED). systemdStub is named as the next step.
 - The changed checks say "job file", not "plist", and pass AGENT_WORKFORCE_TMUX_BIN to jobFor (all set it to /bin/echo), like render-model-change. The update-toast pointer bullet is marked reverted.
+
+## Challenge loop, iteration 4
+- The Mac arm's job file contents changed in iteration 3 (the tmux argument), so "unchanged by construction" no longer held. Measured instead: live-connect, render-made-before, render-model-change, render-personal-instr-4446, render-stale-auth-1930, render-switch-claude-5091 and render-start-agent-3410 all green on this Mac at 998b02318b. The Linux arm is measured by the PR's own browser-checks run, which selects these changed checks.
