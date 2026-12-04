@@ -1023,7 +1023,7 @@ struct ChatList: UIViewRepresentable {
         config.backgroundColor = .clear
         let list = List(frame: .zero, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: config))
         list.backgroundColor = .clear
-        // kosmos#8221 slice 5: how a UI check tells which list drew the chat (the UIKit list, or the lazy list rooms still use).
+        // kosmos#8221 slice 5: how a UI check tells which list drew the chat (the UIKit list, or the lazy list Debug sample runs still draw).
         list.accessibilityIdentifier = "chat-list-uikit"
         list.keyboardDismissMode = .interactive
         list.alwaysBounceHorizontal = false
