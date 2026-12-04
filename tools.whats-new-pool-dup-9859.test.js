@@ -49,6 +49,7 @@ test('kosmos#9859: a held note (H) is never stamped, and a duplicate title with 
     const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
     assert.deepEqual(pool.items.map((it) => it.shipped), [undefined, undefined, undefined], 'a held note, or the later twin of one, was stamped');
     assert.equal(st.stamped, 0);
+    assert.deepEqual([st.held, st.ambiguous], [['X', 'H'], ['X']]);
     // CONTROL: the same H, pending, is stamped (so the held refusal is what kept it out).
     const ok = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [item('H', 3, 'pending', { since: '0.8.40' })] };
     assert.equal(tool.stampShipped(ok, 'mac', '0.8.42', r.dir, r.commit, null).stamped, 1);
@@ -135,7 +136,7 @@ test('kosmos#9859 review 2: a note carried then and held now is not stamped, and
     const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
     assert.equal(pool.items[0].shipped, undefined);
     assert.deepEqual(st.held, ['H']);
-    assert.match(tool.stampWords(st, '0.8.42'), /; carried by 0\.8\.42 but held now, so not stamped .*: "H"$/);
+    assert.match(tool.stampWords(st, '0.8.42'), /; its title was carried by 0\.8\.42 but the note is held now, so not stamped .*: "H"$/);
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
 
@@ -199,5 +200,15 @@ test('kosmos#9859 review 5: a carried note held now is named held, even when rew
     const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, '0.8.41');
     assert.deepEqual([st.held, st.ambiguous, st.olderReworded], [['H'], [], []]);
     assert.equal(pool.items[0].shipped, undefined);
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859 review 6: a note shown here earlier under a duplicated title is named, not stamped from its record', () => {
+  const r = buildRepo([item('X', 1, 'pending', { since: '0.8.40' }), item('X', 2, 'pending', { since: '0.8.40', platforms: ['mac'] })]);
+  try {
+    const pool = { lastProd: '0.8.43', stampsFloor: { mac: '0.8.39' }, items: [item('X', 1, 'shown', { since: '0.8.40', shownIn: '0.8.41' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
+    assert.equal(pool.items[0].shipped, undefined);
+    assert.deepEqual(st.ambiguous, ['X']);
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
