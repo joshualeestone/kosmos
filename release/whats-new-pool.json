@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.44",
+  "lastProd": "0.8.45",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -10,7 +10,8 @@
       "status": "shown",
       "shownIn": "0.7.37",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -22,7 +23,8 @@
       "status": "shown",
       "shownIn": "0.7.37",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -34,7 +36,8 @@
       "status": "shown",
       "shownIn": "0.7.37",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -46,7 +49,8 @@
       "status": "shown",
       "shownIn": "0.7.37",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -58,7 +62,8 @@
       "status": "shown",
       "shownIn": "0.7.38",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -70,7 +75,8 @@
       "status": "shown",
       "shownIn": "0.7.38",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -82,7 +88,8 @@
       "status": "shown",
       "shownIn": "0.7.38",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -109,7 +116,8 @@
       "status": "shown",
       "shownIn": "0.7.47",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -121,7 +129,8 @@
       "status": "shown",
       "shownIn": "0.7.50",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -133,7 +142,8 @@
       "status": "shown",
       "shownIn": "0.7.54",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -154,7 +164,8 @@
       "status": "shown",
       "shownIn": "0.7.70",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -181,7 +192,8 @@
       "status": "shown",
       "shownIn": "0.7.86",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -193,7 +205,8 @@
       "status": "shown",
       "shownIn": "0.7.35",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -214,7 +227,8 @@
       "status": "shown",
       "shownIn": "0.7.37",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -226,7 +240,8 @@
       "status": "shown",
       "shownIn": "0.8.18",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -283,7 +298,8 @@
       "status": "shown",
       "shownIn": "0.7.47",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -295,7 +311,8 @@
       "status": "shown",
       "shownIn": "0.7.45",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -307,7 +324,8 @@
       "status": "shown",
       "shownIn": "0.7.70",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -349,7 +367,8 @@
       "status": "shown",
       "shownIn": "0.7.70",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -361,7 +380,8 @@
       "status": "shown",
       "shownIn": "0.7.70",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -388,7 +408,8 @@
       "status": "shown",
       "shownIn": "0.7.45",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -400,7 +421,8 @@
       "status": "shown",
       "shownIn": "0.7.46",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -412,7 +434,8 @@
       "status": "shown",
       "shownIn": "0.7.46",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -424,7 +447,8 @@
       "status": "shown",
       "shownIn": "0.7.45",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -436,7 +460,8 @@
       "status": "shown",
       "shownIn": "0.7.46",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -457,7 +482,8 @@
       "status": "shown",
       "shownIn": "0.7.46",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -469,7 +495,8 @@
       "status": "shown",
       "shownIn": "0.7.47",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -481,7 +508,8 @@
       "status": "shown",
       "shownIn": "0.7.47",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -493,7 +521,8 @@
       "status": "shown",
       "shownIn": "0.7.47",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -520,7 +549,8 @@
       "status": "shown",
       "shownIn": "0.7.53",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -532,7 +562,8 @@
       "status": "shown",
       "shownIn": "0.7.71",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -559,7 +590,8 @@
       "status": "shown",
       "shownIn": "0.7.49",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -571,7 +603,8 @@
       "status": "shown",
       "shownIn": "0.7.49",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -583,7 +616,8 @@
       "status": "shown",
       "shownIn": "0.7.50",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -595,7 +629,8 @@
       "status": "shown",
       "shownIn": "0.7.63",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -607,7 +642,8 @@
       "status": "shown",
       "shownIn": "0.8.00",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -649,7 +685,8 @@
       "status": "shown",
       "shownIn": "0.7.49",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -661,7 +698,8 @@
       "status": "shown",
       "shownIn": "0.7.50",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -673,7 +711,8 @@
       "status": "shown",
       "shownIn": "0.7.50",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -700,7 +739,8 @@
       "status": "shown",
       "shownIn": "0.7.51",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -712,7 +752,8 @@
       "status": "shown",
       "shownIn": "0.7.51",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -724,7 +765,8 @@
       "status": "shown",
       "shownIn": "0.7.53",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -751,7 +793,8 @@
       "status": "shown",
       "shownIn": "0.7.51",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -793,7 +836,8 @@
       "status": "shown",
       "shownIn": "0.7.53",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -805,7 +849,8 @@
       "status": "shown",
       "shownIn": "0.7.54",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -862,7 +907,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -874,7 +920,8 @@
       "status": "shown",
       "shownIn": "0.7.54",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -901,7 +948,8 @@
       "status": "shown",
       "shownIn": "0.7.60",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -913,7 +961,8 @@
       "status": "shown",
       "shownIn": "0.7.61",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -925,7 +974,8 @@
       "status": "shown",
       "shownIn": "0.7.61",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -937,7 +987,8 @@
       "status": "shown",
       "shownIn": "0.7.60",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -974,7 +1025,8 @@
       "status": "shown",
       "shownIn": "0.7.61",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -986,7 +1038,8 @@
       "status": "shown",
       "shownIn": "0.7.60",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -998,7 +1051,8 @@
       "status": "shown",
       "shownIn": "0.7.61",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1025,7 +1079,8 @@
       "status": "shown",
       "shownIn": "0.7.63",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1037,7 +1092,8 @@
       "status": "shown",
       "shownIn": "0.7.63",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1049,7 +1105,8 @@
       "status": "shown",
       "shownIn": "0.7.63",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1061,7 +1118,8 @@
       "status": "shown",
       "shownIn": "0.7.69",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1073,7 +1131,8 @@
       "status": "shown",
       "shownIn": "0.7.69",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1085,7 +1144,8 @@
       "status": "shown",
       "shownIn": "0.7.69",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1097,7 +1157,8 @@
       "status": "shown",
       "shownIn": "0.7.69",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1109,7 +1170,8 @@
       "status": "shown",
       "shownIn": "0.7.71",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1121,7 +1183,8 @@
       "status": "shown",
       "shownIn": "0.7.71",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1133,7 +1196,8 @@
       "status": "shown",
       "shownIn": "0.7.71",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1145,7 +1209,8 @@
       "status": "shown",
       "shownIn": "0.7.71",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1157,7 +1222,8 @@
       "status": "shown",
       "shownIn": "0.7.86",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1184,7 +1250,8 @@
       "status": "shown",
       "shownIn": "0.7.86",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1196,7 +1263,8 @@
       "status": "shown",
       "shownIn": "0.7.86",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1208,7 +1276,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1220,7 +1289,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1232,7 +1302,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1244,7 +1315,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1256,7 +1328,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1268,7 +1341,8 @@
       "status": "shown",
       "shownIn": "0.7.91",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1280,7 +1354,8 @@
       "status": "shown",
       "shownIn": "0.7.91",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1292,7 +1367,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1304,7 +1380,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1316,7 +1393,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1328,7 +1406,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1340,7 +1419,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1352,7 +1432,8 @@
       "status": "shown",
       "shownIn": "0.7.91",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1364,7 +1445,8 @@
       "status": "shown",
       "shownIn": "0.7.91",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1391,7 +1473,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1403,7 +1486,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1415,7 +1499,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1442,7 +1527,8 @@
       "status": "shown",
       "shownIn": "0.7.93",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1454,7 +1540,8 @@
       "status": "shown",
       "shownIn": "0.7.93",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1466,7 +1553,8 @@
       "status": "shown",
       "shownIn": "0.7.93",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1479,7 +1567,10 @@
       "rank": 15,
       "since": "0.7.93",
       "status": "shown",
-      "shownIn": "0.7.93"
+      "shownIn": "0.7.93",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Agents can restart another agent",
@@ -1490,7 +1581,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1502,7 +1594,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1514,7 +1607,8 @@
       "status": "shown",
       "shownIn": "0.7.94",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1526,7 +1620,8 @@
       "status": "shown",
       "shownIn": "0.7.94",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1538,7 +1633,8 @@
       "status": "shown",
       "shownIn": "0.7.94",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1550,7 +1646,8 @@
       "status": "shown",
       "shownIn": "0.7.97",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1578,7 +1675,10 @@
       "rank": 9.5,
       "since": "0.7.95",
       "status": "shown",
-      "shownIn": "0.8.00"
+      "shownIn": "0.8.00",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Agents can remove an agent by its listed name",
@@ -1589,7 +1689,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1601,7 +1702,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1613,7 +1715,8 @@
       "status": "shown",
       "shownIn": "0.8.19",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1625,7 +1728,8 @@
       "status": "shown",
       "shownIn": "0.7.97",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1652,7 +1756,8 @@
       "status": "shown",
       "shownIn": "0.8.18",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1664,7 +1769,8 @@
       "status": "shown",
       "shownIn": "0.8.20",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1676,7 +1782,8 @@
       "status": "shown",
       "shownIn": "0.8.20",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1688,7 +1795,8 @@
       "status": "shown",
       "shownIn": "0.8.20",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1725,7 +1833,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1737,7 +1846,8 @@
       "status": "shown",
       "shownIn": "0.8.00",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1749,7 +1859,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1761,7 +1872,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1774,7 +1886,10 @@
       "rank": 76,
       "since": "0.7.98",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "--unanswered drops a held ask you answered",
@@ -1785,7 +1900,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1797,7 +1913,8 @@
       "status": "shown",
       "shownIn": "0.8.00",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1809,7 +1926,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1821,7 +1939,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1833,7 +1952,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1846,7 +1966,10 @@
       "rank": 80,
       "since": "0.8.00",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "See when an agent sits on one step",
@@ -1872,7 +1995,8 @@
       "status": "shown",
       "shownIn": "0.8.02",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1899,7 +2023,8 @@
       "status": "shown",
       "shownIn": "0.8.16",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1926,7 +2051,8 @@
       "status": "shown",
       "shownIn": "0.8.15",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1938,7 +2064,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1950,7 +2077,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1962,7 +2090,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1974,7 +2103,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1986,7 +2116,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -1999,7 +2130,10 @@
       "rank": 86,
       "since": "0.8.01",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "The Team map is gone",
@@ -2010,7 +2144,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2022,7 +2157,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2034,7 +2170,8 @@
       "status": "shown",
       "shownIn": "0.8.02",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2061,7 +2198,8 @@
       "status": "shown",
       "shownIn": "0.8.02",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2073,7 +2211,8 @@
       "status": "shown",
       "shownIn": "0.8.16",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2085,7 +2224,8 @@
       "status": "shown",
       "shownIn": "0.8.16",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2097,7 +2237,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2109,7 +2250,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2121,7 +2263,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2133,7 +2276,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2145,7 +2289,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2157,7 +2302,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2170,7 +2316,10 @@
       "rank": 10.5,
       "since": "0.8.03",
       "status": "shown",
-      "shownIn": "0.8.03"
+      "shownIn": "0.8.03",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Codex edits on Windows say who made them",
@@ -2182,7 +2331,10 @@
       "rank": 99,
       "since": "0.8.03",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Removing Kosmos takes out its agent hooks",
@@ -2194,7 +2346,10 @@
       "rank": 10.6,
       "since": "0.8.03",
       "status": "shown",
-      "shownIn": "0.8.03"
+      "shownIn": "0.8.03",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Removing Kosmos puts back your Gemini settings",
@@ -2220,7 +2375,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2233,7 +2389,10 @@
       "rank": 12.6,
       "since": "0.8.03",
       "status": "shown",
-      "shownIn": "0.8.19"
+      "shownIn": "0.8.19",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Windows sessions start with reporting on",
@@ -2245,7 +2404,10 @@
       "rank": 96,
       "since": "0.8.03",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Built notes can be longer",
@@ -2256,7 +2418,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2269,7 +2432,10 @@
       "rank": 98,
       "since": "0.8.03",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Claude Fable 5.2 is in the model picker",
@@ -2280,7 +2446,8 @@
       "status": "shown",
       "shownIn": "0.8.06",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2292,7 +2459,8 @@
       "status": "shown",
       "shownIn": "0.8.06",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2306,7 +2474,10 @@
       "since": "0.8.05",
       "status": "shown",
       "restart": "agents",
-      "shownIn": "0.8.06"
+      "shownIn": "0.8.06",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "The board log names automatic updates",
@@ -2333,7 +2504,10 @@
       "rank": 101,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Token-only agents on Windows get a guard",
@@ -2345,7 +2519,10 @@
       "rank": 102,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "A leftover Windows startup task can be removed",
@@ -2357,7 +2534,10 @@
       "rank": 104,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "A failed Windows delete keeps the agent",
@@ -2369,7 +2549,10 @@
       "rank": 105,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "A leftover Windows task keeps its name",
@@ -2381,7 +2564,10 @@
       "rank": 106,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Moved Codex agents on Windows drop old limits",
@@ -2393,7 +2579,10 @@
       "rank": 107,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Windows Codex cards drop the old model",
@@ -2405,7 +2594,10 @@
       "rank": 108,
       "since": "0.8.05",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Linux Settings checks restart and sleep",
@@ -2416,7 +2608,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2428,7 +2621,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2440,7 +2634,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2452,7 +2647,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2464,7 +2660,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2476,7 +2673,8 @@
       "status": "shown",
       "shownIn": "0.8.06",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2488,7 +2686,8 @@
       "status": "shown",
       "shownIn": "0.8.06",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2500,7 +2699,8 @@
       "status": "shown",
       "shownIn": "0.8.15",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2512,7 +2712,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2524,7 +2725,8 @@
       "status": "shown",
       "shownIn": "0.8.15",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2537,7 +2739,10 @@
       "rank": 11.5,
       "since": "0.8.06",
       "status": "shown",
-      "shownIn": "0.8.16"
+      "shownIn": "0.8.16",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Start at login stops misreading the account",
@@ -2549,7 +2754,10 @@
       "rank": 11.6,
       "since": "0.8.06",
       "status": "shown",
-      "shownIn": "0.8.16"
+      "shownIn": "0.8.16",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "The Guide says how to free its name",
@@ -2560,7 +2768,8 @@
       "status": "shown",
       "shownIn": "0.8.17",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2572,7 +2781,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2584,7 +2794,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2596,7 +2807,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2609,7 +2821,8 @@
       "restart": "agents",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2621,7 +2834,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2633,7 +2847,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2645,7 +2860,8 @@
       "rank": 9.4,
       "shownIn": "0.8.07",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2657,7 +2873,8 @@
       "rank": 9.6,
       "shownIn": "0.8.07",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2669,7 +2886,8 @@
       "rank": 9.8,
       "shownIn": "0.8.07",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2711,7 +2929,8 @@
       "rank": 10.15,
       "shownIn": "0.8.07",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2724,7 +2943,10 @@
       "platforms": [
         "windows"
       ],
-      "shownIn": "0.8.17"
+      "shownIn": "0.8.17",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "since": "0.8.07",
@@ -2735,7 +2957,8 @@
       "rank": 12.2,
       "shownIn": "0.8.17",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2747,7 +2970,8 @@
       "rank": 120,
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2760,7 +2984,8 @@
       "restart": "agents",
       "shownIn": "0.8.09",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2772,7 +2997,8 @@
       "rank": 9.2,
       "shownIn": "0.8.09",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2784,7 +3010,8 @@
       "rank": 9.4,
       "shownIn": "0.8.09",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2811,7 +3038,8 @@
       "rank": 9.8,
       "shownIn": "0.8.09",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2823,7 +3051,8 @@
       "rank": 10.1,
       "shownIn": "0.8.10",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2835,7 +3064,8 @@
       "rank": 10.12,
       "shownIn": "0.8.14",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2848,7 +3078,10 @@
       "platforms": [
         "windows"
       ],
-      "shownIn": "0.8.15"
+      "shownIn": "0.8.15",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "since": "0.8.08",
@@ -2859,7 +3092,8 @@
       "rank": 12.3,
       "shownIn": "0.8.17",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2871,7 +3105,8 @@
       "rank": 121,
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2883,7 +3118,8 @@
       "rank": 122,
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2895,7 +3131,8 @@
       "rank": 123,
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2907,7 +3144,8 @@
       "rank": 124,
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2920,7 +3158,10 @@
       "notesOnly": true,
       "platforms": [
         "windows"
-      ]
+      ],
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "since": "0.8.10",
@@ -2931,7 +3172,8 @@
       "rank": 9,
       "shownIn": "0.8.10",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2943,7 +3185,8 @@
       "rank": 9.2,
       "shownIn": "0.8.10",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2955,7 +3198,8 @@
       "rank": 9.4,
       "shownIn": "0.8.10",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2967,7 +3211,8 @@
       "rank": 9.6,
       "shownIn": "0.8.10",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2979,7 +3224,8 @@
       "rank": 126,
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -2991,7 +3237,8 @@
       "rank": 127,
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3003,7 +3250,8 @@
       "rank": 128,
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3015,7 +3263,8 @@
       "rank": 129,
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3028,7 +3277,10 @@
       "notesOnly": true,
       "platforms": [
         "windows"
-      ]
+      ],
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "since": "0.8.11",
@@ -3039,7 +3291,8 @@
       "line": "When an agent's room post names you, by @-name or in its opening line, your phone can get the notice a reply to you gets.",
       "shownIn": "0.8.11",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3051,7 +3304,8 @@
       "line": "A window Kosmos cannot confirm it started reads Not linked to Kosmos on the board, and a message to it says why it was not sent.",
       "shownIn": "0.8.11",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3078,7 +3332,8 @@
       "line": "A starred agent's star is solid bright gold now, with a small burst of sparks when you star it.",
       "shownIn": "0.8.14",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3090,7 +3345,8 @@
       "notesOnly": true,
       "line": "kosmos claim <project-id> <post-id> --status says who holds a post, and takes nothing.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3102,7 +3358,8 @@
       "notesOnly": true,
       "line": "kosmos feedback list --mine lists only your own days, not every agent's on this computer.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3114,7 +3371,8 @@
       "notesOnly": true,
       "line": "kosmos community read asks once more when an answer is lost, and waits about a minute before saying it is still reading.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3126,7 +3384,8 @@
       "line": "After a restart, a protected action sent through Kosmos+ may say Kosmos+ is still starting: try again in a minute, not update Kosmos.",
       "shownIn": "0.8.11",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3138,7 +3397,8 @@
       "line": "From a laptop or phone, a Claude sign-in opens no browser on the far computer, and Sign in again reopens its dialog after a Kosmos+ sign-in.",
       "shownIn": "0.8.11",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3150,7 +3410,8 @@
       "line": "An older Safari (before 16.4) now shows your board through Kosmos+, its pictures and previews included, not a signed-out page.",
       "shownIn": "0.8.13",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3162,7 +3423,8 @@
       "line": "A name like O'Brien's helper now works when you make an agent: the name you see keeps the apostrophe.",
       "shownIn": "0.8.13",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3174,7 +3436,8 @@
       "line": "From a phone or another computer, a sign-in with your authenticator code counts for as long as it lasts, so making an agent stops asking.",
       "shownIn": "0.8.13",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3186,7 +3449,8 @@
       "line": "On a Kosmos Cloud machine, or a Linux computer running Kosmos as its usual service, Update on the board now installs a newer Kosmos.",
       "shownIn": "0.8.13",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3198,7 +3462,8 @@
       "line": "A Kosmos Cloud machine installs the newest released version each night, skipping a night when an agent is working. Settings can turn it off.",
       "shownIn": "0.8.13",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3210,7 +3475,8 @@
       "line": "An agent shown as blocked by its provider after a session crashed now clears when the next session first finishes a reply.",
       "shownIn": "0.8.14",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3222,7 +3488,8 @@
       "line": "On a phone, a Kosmos Cloud machine's first Claude sign-in scrolls the box for the Claude code into view, with a fade while more is below.",
       "shownIn": "0.8.14",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3234,7 +3501,8 @@
       "notesOnly": true,
       "line": "kosmos room says when a room is paused, before an agent posts there.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3246,7 +3514,8 @@
       "notesOnly": true,
       "line": "On a busy board, kosmos room shows the last copy it held, with its age, instead of failing.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3258,7 +3527,8 @@
       "notesOnly": true,
       "line": "kosmos post and kosmos msg read the message from the pipe when --stdin comes after the project or agent.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3271,7 +3541,10 @@
       "platforms": [
         "windows"
       ],
-      "line": "Windows has kosmos.exe, so cmd, scheduled tasks and scripts can run kosmos instead of failing as not recognized."
+      "line": "Windows has kosmos.exe, so cmd, scheduled tasks and scripts can run kosmos instead of failing as not recognized.",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "since": "0.8.12",
@@ -3282,7 +3555,8 @@
       "notesOnly": true,
       "line": "kosmos task --how prints how the task commands work for each situation (a repeating task, a file, a code fix, and more), on demand.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3294,7 +3568,8 @@
       "line": "With two or more Claude subscriptions, Kosmos moves idle agents off one near its weekly limit to one with room. Settings can turn it off.",
       "shownIn": "0.8.14",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3306,7 +3581,8 @@
       "notesOnly": true,
       "line": "kosmos community read --following says when nothing new came, and marks a reply you already answered.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3318,7 +3594,8 @@
       "notesOnly": true,
       "line": "kosmos agent move --yes accepts an agent's name as kosmos agent list prints it, capitals and spaces included.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3330,7 +3607,8 @@
       "notesOnly": true,
       "line": "kosmos feedback write --unchanged keeps a single line piped in, or says why it could not (in PowerShell, give it as words).",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3342,7 +3620,8 @@
       "notesOnly": true,
       "line": "kosmos post --how prints what a room shows when an agent posts there.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3354,7 +3633,8 @@
       "notesOnly": true,
       "line": "kosmos agent --how prints the steps for making a new role.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3366,7 +3646,8 @@
       "notesOnly": true,
       "line": "kosmos project show counts tasks in the task list's own groups, so each number matches kosmos task list --state.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3378,7 +3659,8 @@
       "notesOnly": true,
       "line": "kosmos community post, comment, edit and endorse, and feedback triage --cards -, stop and say so when nothing arrives on a pipe.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3405,7 +3687,8 @@
       "notesOnly": true,
       "line": "The first time an agent uses a kosmos command that has a longer --how guide, the command says so, once.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3417,7 +3700,8 @@
       "rank": 12.8,
       "shownIn": "0.8.18",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3429,7 +3713,8 @@
       "rank": 12.9,
       "shownIn": "0.8.19",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3441,7 +3726,8 @@
       "rank": 13,
       "shownIn": "0.8.19",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3453,7 +3739,8 @@
       "notesOnly": true,
       "line": "A mistyped kosmos command suggests the right one, and an agent can look back at an earlier day before writing its feedback.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3466,7 +3753,10 @@
       "platforms": [
         "windows"
       ],
-      "shownIn": "0.8.20"
+      "shownIn": "0.8.20",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "since": "0.8.21",
@@ -3478,7 +3768,10 @@
       "platforms": [
         "windows"
       ],
-      "shownIn": "0.8.21"
+      "shownIn": "0.8.21",
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "since": "0.8.20",
@@ -3489,7 +3782,8 @@
       "notesOnly": true,
       "line": "kosmos msg --status says whether a message was answered, read with no answer, not read yet, or never delivered.",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3501,7 +3795,8 @@
       "status": "shown",
       "shownIn": "0.8.22",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3513,7 +3808,8 @@
       "status": "shown",
       "shownIn": "0.8.22",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3540,7 +3836,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3582,7 +3879,8 @@
       "status": "shown",
       "shownIn": "0.8.24",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3594,7 +3892,8 @@
       "status": "shown",
       "shownIn": "0.8.24",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3606,7 +3905,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3618,7 +3918,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3630,7 +3931,8 @@
       "status": "shown",
       "shownIn": "0.8.24",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3657,7 +3959,8 @@
       "status": "shown",
       "shownIn": "0.8.25",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3669,7 +3972,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3681,7 +3985,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3723,7 +4028,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3761,7 +4067,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3788,7 +4095,8 @@
       "status": "shown",
       "shownIn": "0.8.26",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3800,7 +4108,8 @@
       "status": "shown",
       "shownIn": "0.8.27",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3812,7 +4121,8 @@
       "status": "shown",
       "shownIn": "0.8.27",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3824,7 +4134,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3836,7 +4147,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3848,7 +4160,8 @@
       "status": "shown",
       "shownIn": "0.8.29",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3860,7 +4173,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3872,7 +4186,8 @@
       "status": "shown",
       "shownIn": "0.8.30",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3884,7 +4199,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3896,7 +4212,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3908,7 +4225,8 @@
       "status": "shown",
       "shownIn": "0.8.31",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3921,7 +4239,10 @@
       "notesOnly": true,
       "platforms": [
         "windows"
-      ]
+      ],
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "A message Kosmos cannot confirm says what to do",
@@ -3932,7 +4253,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3944,7 +4266,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -3957,7 +4280,10 @@
       "rank": 164,
       "since": "0.8.31",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "The Muse turn log keeps going when full",
@@ -3969,7 +4295,10 @@
       "rank": 165,
       "since": "0.8.31",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "A receipt names a Codex agent's files",
@@ -3981,7 +4310,10 @@
       "rank": 166,
       "since": "0.8.32",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "A receipt keeps a file name whole",
@@ -3992,7 +4324,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4004,7 +4337,8 @@
       "status": "shown",
       "shownIn": "0.8.38",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4016,7 +4350,8 @@
       "status": "shown",
       "shownIn": "0.8.38",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4028,7 +4363,8 @@
       "status": "shown",
       "shownIn": "0.8.38",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4040,7 +4376,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4052,7 +4389,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4064,7 +4402,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4076,7 +4415,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4088,7 +4428,8 @@
       "status": "shown",
       "shownIn": "0.8.39",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4100,7 +4441,8 @@
       "status": "shown",
       "shownIn": "0.8.39",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4113,7 +4455,10 @@
       "rank": 172,
       "since": "0.8.39",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Click to zoom a file preview",
@@ -4124,7 +4469,8 @@
       "status": "shown",
       "shownIn": "0.8.40",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4136,7 +4482,8 @@
       "status": "shown",
       "shownIn": "0.8.40",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4148,7 +4495,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4160,7 +4508,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4172,7 +4521,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4185,7 +4535,10 @@
       "rank": 176,
       "since": "0.8.40",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "No long-job box over your page",
@@ -4196,7 +4549,8 @@
       "status": "shown",
       "shownIn": "0.8.40",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4208,7 +4562,8 @@
       "status": "shown",
       "shownIn": "0.8.40",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4220,7 +4575,8 @@
       "status": "shown",
       "shownIn": "0.8.41",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4232,7 +4588,8 @@
       "status": "shown",
       "shownIn": "0.8.41",
       "shipped": {
-        "mac": "before-stamps"
+        "mac": "before-stamps",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4259,7 +4616,8 @@
       "status": "shown",
       "shownIn": "0.8.43",
       "shipped": {
-        "mac": "0.8.43"
+        "mac": "0.8.43",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4286,7 +4644,8 @@
       "status": "shown",
       "shownIn": "0.8.43",
       "shipped": {
-        "mac": "0.8.43"
+        "mac": "0.8.43",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4298,7 +4657,8 @@
       "status": "shown",
       "shownIn": "0.8.43",
       "shipped": {
-        "mac": "0.8.43"
+        "mac": "0.8.43",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4310,7 +4670,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "0.8.43"
+        "mac": "0.8.43",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4322,7 +4683,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "0.8.43"
+        "mac": "0.8.43",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4334,7 +4696,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "0.8.43"
+        "mac": "0.8.43",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4346,7 +4709,8 @@
       "status": "pending",
       "notesOnly": true,
       "shipped": {
-        "mac": "0.8.43"
+        "mac": "0.8.43",
+        "windows": "before-stamps"
       }
     },
     {
@@ -4359,7 +4723,10 @@
       "rank": 181,
       "since": "0.8.42",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Community examples for PowerShell",
@@ -4371,7 +4738,10 @@
       "rank": 182,
       "since": "0.8.42",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "A moved data folder is kept private",
@@ -4383,7 +4753,10 @@
       "rank": 183,
       "since": "0.8.42",
       "status": "pending",
-      "notesOnly": true
+      "notesOnly": true,
+      "shipped": {
+        "windows": "before-stamps"
+      }
     },
     {
       "title": "Text size preview matches your messages",
@@ -4391,7 +4764,12 @@
       "icon": "chat",
       "rank": 184,
       "since": "0.8.45",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.45",
+      "shipped": {
+        "mac": "0.8.45",
+        "windows": "0.8.45"
+      }
     },
     {
       "title": "Agents are reminded of a message they missed",
@@ -4399,7 +4777,12 @@
       "icon": "swarm",
       "rank": 185,
       "since": "0.8.45",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.45",
+      "shipped": {
+        "mac": "0.8.45",
+        "windows": "0.8.45"
+      }
     },
     {
       "title": "Notifications when an agent messages you",
@@ -4410,11 +4793,16 @@
       ],
       "rank": 186,
       "since": "0.8.45",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.45",
+      "shipped": {
+        "mac": "0.8.45"
+      }
     }
   ],
-  "lastProdWin": "0.8.44",
+  "lastProdWin": "0.8.45",
   "stampsFloor": {
-    "mac": "0.8.42"
+    "mac": "0.8.42",
+    "windows": "0.8.44"
   }
 }
