@@ -76,6 +76,6 @@ final class WarmReturnChatUITests: XCTestCase {
     // (kosmos#9856) that the page under the chat is never the connection screen on the way.
     func testAReturnKeepsTheOpenChat() throws { returnKeepsTheChat(flip: false, pageKept: true) }
     // kosmos#9856: a brief reconnect with the list emptied. Checks the page was kept (the mark), not only that the chat
-    // stayed. The brief phases were already kept before kosmos#8055, so this guards that older behaviour.
+    // stayed. The rule before kosmos#8055 (open and passing) already kept the brief phases, so this guards that behaviour.
     func testAReturnThroughABriefWaitKeepsTheOpenChat() throws { returnKeepsTheChat(flip: true, pageKept: true) }
 }
