@@ -37,6 +37,8 @@ final class WarmReturnChatUITests: XCTestCase {
     // A GUARD, NOT PROOF: with the fix switched off this still passes (control run 12-03 19:12: the chat stayed open through
     // the one-second swap to the connection screen). So it does not show that this swap closed his chat, and the cause of
     // the 12-03 drop is not found. It guards that keeping the page breaks nothing on such a return.
+    // CANNOT FAIL ON THE SIMULATOR (measured 12-03 20:22, iOS 27.0: with no page kept under a chat at all, it still passes).
+    // Kept as a guard against a compile-level regression only. Do not count it as coverage.
     func testAReturnThroughKosmosPlusNotAnsweringKeepsTheChat() { returnKeepsTheChat(flip: true, kind: "down") }
 
     // Review 1: the return finds no session to read for a second (the Keychain not readable yet). The app used to put the
@@ -47,6 +49,7 @@ final class WarmReturnChatUITests: XCTestCase {
     // Review 5: opening a chat while the page shows the first connect with no agents yet (KOSMOS_SAMPLE_REACHING) now swaps
     // the page to a list as the chat opens; the chat opens and stays. A guard against the fix's own swap, not proof of the
     // fix (it passes with the fix off too).
+    // Not run with the page keeping off, so not shown able to fail either; treat as the same kind of guard.
     func testAChatOpenedDuringTheFirstConnectStaysOpen() throws {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_REACHING": "1"]
@@ -57,6 +60,9 @@ final class WarmReturnChatUITests: XCTestCase {
         XCTAssertTrue(composer(app).exists, "the chat opened during the first connect closed again")
     }
 
+    // A plain return: no page swap at all, so it guards only that a return does not close a chat by some other route.
     func testAReturnKeepsTheOpenChat() throws { returnKeepsTheChat(flip: false) }
+    // CANNOT FAIL ON THE SIMULATOR (measured 12-03 20:22, iOS 27.0: with no page kept under a chat at all, it still passes).
+    // Kept as a guard against a compile-level regression only. Do not count it as coverage.
     func testAReturnThroughABriefWaitKeepsTheOpenChat() throws { returnKeepsTheChat(flip: true) }
 }
