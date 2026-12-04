@@ -355,6 +355,19 @@ struct ContentView: View {
                             .accessibilityIdentifier("sample-flip-fired")
                     }
                 }
+                // kosmos#9856: what the Agents tab draws under an open chat (BoardClient.samplePage), as two more marks.
+                .overlay(alignment: .topTrailing) {
+                    if let page = board.samplePageUnderChat {
+                        Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("page under chat")
+                            .accessibilityValue(page).accessibilityIdentifier("sample-page-under-chat")
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if board.samplePageSwapped {
+                        Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("page swapped")
+                            .accessibilityIdentifier("sample-page-swapped")
+                    }
+                }
                 #endif
                 // kosmos#7266 (Josh 10-28): the tab bar shrinks while a list scrolls down and comes back on scrolling up,
                 // the system's own behaviour on iOS 26 (Instagram-style). Earlier systems keep the bar as it is.

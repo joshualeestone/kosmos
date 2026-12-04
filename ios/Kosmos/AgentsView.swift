@@ -246,6 +246,11 @@ struct AgentsView: View {
             let chat = openAgent == nil ? "no chat open" : "a chat open"
             NSLog("[Chat] %@", gone ? "the list gave way to the connection screen (" + why + ", " + chat + ")" : "the list is shown (" + why + ", " + chat + ")")
         }
+        #if DEBUG
+        // kosmos#9856: the same answer as a mark a UI test can read (the page under a pushed chat is not in its tree).
+        .onChange(of: [openAgent != nil, shownList != nil]) { now in client.samplePage(open: now[0], list: now[1]) }
+        .onAppear { client.samplePage(open: openAgent != nil, list: shownList != nil) }
+        #endif
         // No polling in the background: stop when the app leaves the screen, resume when it comes back.
         .onChange(of: scenePhase) { phase in
             guard visible else { return }
