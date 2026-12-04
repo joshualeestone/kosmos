@@ -518,7 +518,7 @@ Sb2="$(make_site)"; bash "$PUBLISH" "$Sb2" >/dev/null 2>&1
 LOGD_B="$T/render-verify-log"; rm -rf "$LOGD_B"
 out="$(KOSMOS_PLUS_VERIFY_DIR="$LOGD_B" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 RENDER_RC_WANT=2 bash "$PROMOTE" "$Sb2" 2>&1)"; rc=$?
 RLOG="$LOGD_B/promote-render-unverified.log"
-SHA_B="$(sed -n 's/.*"sha256": *"\([^"]*\)".*/\1/p' "$Sb2/dist/latest-staging.json" | head -1)"
+SHA_B="$(sed -n 's/.*"sha256": *"\([^"]*\)".*/\1/p' "$Sb2/dist/latest-staging.json")"
 [ "$rc" = 0 ] && has "$out" "WARNING board-renders gate could not confirm" && [ -f "$Sb2/dist/latest.json" ] \
   && [ "$(grep -c 'version=9.9.9' "$RLOG" 2>/dev/null)" = 1 ] && [ -n "$SHA_B" ] && grep -q "sha256=$SHA_B" "$RLOG" \
   && grep -q 'reason=render-gate-version:9.9.9' "$RLOG" && has "$out" "NOTE no real browser was shown to run 9.9.9" \
