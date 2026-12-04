@@ -941,20 +941,18 @@ function autoFailedFile() { const r = absoluteRoot(); return r ? path.join(r, 'l
 function notLanded(to) { return typeof to === 'string' && !sameVersion(to, RUNNING) && !newer(RUNNING, to); }
 function seedAutoFailure() {
   if (autoFailureSeeded) return;
+  const stampFile = autoFailedFile();
+  if (!stampFile) return;   // no install folder resolved yet: read on a later call
   autoFailureSeeded = true;
   const now = Date.now();
-  const stampFile = autoFailedFile();
   let rec = null;
   try { rec = JSON.parse(fs.readFileSync(autoRecordFile(), 'utf8')); } catch { /* none */ }
-  if (rec && typeof rec === 'object' && notLanded(rec.to)) {
-    const t = Date.parse(rec.startedAt);
-    const at = Number.isFinite(t) && t <= now ? t : now;   // no usable stamp, or one from the future: from now
-    if (now - at >= AUTO_RETRY_AFTER) return;
-    if (at > autoFailedAt) autoFailedAt = at;
-    noteKeptHold(rec.to, at);
-    if (stampFile) {
-      try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(at).toISOString() }) + '\n'); } catch { /* this life still holds */ }
-    }
+  const recT = rec && typeof rec === 'object' && notLanded(rec.to) ? Date.parse(rec.startedAt) : null;
+  const recAt = recT === null ? null : (Number.isFinite(recT) && recT <= now ? recT : now);   // no usable or a future stamp: from now
+  if (recAt !== null && now - recAt < AUTO_RETRY_AFTER) {
+    if (recAt > autoFailedAt) autoFailedAt = recAt;
+    noteKeptHold(rec.to, recAt);
+    try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(recAt).toISOString() }) + '\n'); } catch { /* this life still holds */ }
     return;
   }
   let st = null;

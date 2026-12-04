@@ -203,3 +203,31 @@ test('kosmos#9915: while the installer that started it is still running, the nex
     assert.equal(next.children.length, 0, 'a second automatic install started over a live one');
   } finally { clear(); }
 });
+
+test('kosmos#9915: a record over an hour old leaves no stale stamp behind and holds nothing', async () => {
+  try {
+    const b = boardLife();
+    const failed = path.join(b.root, 'logs', 'install.auto.failed');
+    fs.mkdirSync(path.dirname(b.record), { recursive: true });
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    fs.writeFileSync(b.record, JSON.stringify({ from: RUNNING, to: '99.0.0', channel: 'prod', startedAt: old }) + '\n');
+    fs.writeFileSync(failed, JSON.stringify({ to: '99.0.0', at: old }) + '\n');
+    await update.refresh();
+    assert.equal(b.children.length, 1, 'a failure two hours old held the automatic install back');
+    assert.equal(fs.existsSync(failed), false, 'the stale stamp was left on disk');
+  } finally { clear(); }
+});
+
+test('kosmos#9915: a first call before the install folder resolves does not use up the board life\'s one read', async () => {
+  try {
+    const first = boardLife();
+    await failedAutomaticInstall(first);
+    const next = boardLife(first.root);
+    let root = null;
+    update.setInstalledRoot(() => root);
+    update.noteAutoUpdateAtBoot();   // no folder yet: nothing to read
+    root = first.root;
+    await update.refresh();
+    assert.equal(next.children.length, 0, 'the read was spent while no folder resolved, so the failure was never seen');
+  } finally { clear(); }
+});
