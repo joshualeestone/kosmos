@@ -4593,20 +4593,19 @@ test('#9916: the real reader carries the agent\'s own session\'s model, never a 
   const root = nodePath.join(SANDBOX, 'config-root-9916');
   const before = process.env.AGENT_WORKFORCE_CONFIG_ROOT;
   process.env.AGENT_WORKFORCE_CONFIG_ROOT = root;
-  t.after(() => { if (before === undefined) delete process.env.AGENT_WORKFORCE_CONFIG_ROOT; else process.env.AGENT_WORKFORCE_CONFIG_ROOT = before; });
+  t.after(() => { create.setRunningModelReaderForTests(null); if (before === undefined) delete process.env.AGENT_WORKFORCE_CONFIG_ROOT; else process.env.AGENT_WORKFORCE_CONFIG_ROOT = before; });
   const target = nodePath.join(home, '.claude-work');
   const launchidentity = require('./launchidentity');
   const row = (cwd, type, model) => JSON.stringify(type === 'assistant'
     ? { type, cwd, sessionId: 's', timestamp: new Date().toISOString(), message: { role: 'assistant', model, content: [{ type: 'text', text: 'ok' }] } }
     : { type, cwd, sessionId: 's', timestamp: new Date().toISOString(), message: { role: 'user', content: 'hello' } });
-  const seed = (session, id, lines, ageMs = 0) => {
+  const seed = (session, id, lines) => {
     fs.mkdirSync(nodePath.join(root, 'agent-registry'), { recursive: true });
     fs.writeFileSync(nodePath.join(root, 'agent-registry', `${session}_0.0.json`), JSON.stringify({ session_name: session, session_id: id }));
     const dir = nodePath.join(root, 'projects', 'p9916');
     fs.mkdirSync(dir, { recursive: true });
     const f = nodePath.join(dir, `${id}.jsonl`);
     fs.writeFileSync(f, lines.join('\n') + '\n');
-    if (ageMs) { const at = (Date.now() - ageMs) / 1000; fs.utimesSync(f, at, at); }
   };
   const keyOf = (name) => launchidentity.launchKey(name, launchidentity.currentWorldId());
 
