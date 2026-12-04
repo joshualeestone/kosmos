@@ -66,8 +66,9 @@ struct ChatView: View {
     // kosmos#8221: the chat drawn by the UIKit list (ChatList) instead of the lazy SwiftUI one (kosmos#7420, 12-01: five
     // build-78 captures showed the lazy list blanking on every route into its height estimate, which this list does not use).
     // kosmos#9857 (Josh 12-03, build 84): an agent's chat always opens on the new (UIKit) list; the Settings switch is gone
-    // and the value it stored is no longer read (the key is left in storage). The old (lazy) list
-    // still draws a chat that has no thread yet, and Debug sample runs (rooms draw with RoomView's own list).
+    // and the value it stored is no longer read (the key is left in storage). Before the first read a
+    // chat shows conversationLazy's no-thread branch (Loading, or why it cannot load), which draws no list; the lazy list
+    // itself is drawn only in Debug sample runs (rooms draw with RoomView's own list).
     // Debug only, for UI checks: KOSMOS_SAMPLE_UIKITLIST picks a list ("1" UIKit, anything else lazy), and a sample run
     // (KOSMOS_SAMPLE_AGENTS=1) without it keeps the lazy list the checks were written against (moving them is its own card).
     static func uikitListChosen() -> Bool {
