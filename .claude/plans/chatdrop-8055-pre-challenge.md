@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: chatdrop-8055
-diff_hash: 0c10483de460e01b89f82144af4feb3a799403bfb38b6c04e73e8e44b969179f
+diff_hash: de8dec059a2744ca712452652d3d6d0edd558974f1348f859425acbf5c4a3fee
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-04T01:29:22Z
@@ -14,8 +14,8 @@ converged: false
 
 **Iterations:** 8 blind reviews, one at a time, sonnet and opus alternating, the last (round 8) on sonnet reading the whole branch.
 **Converged:** No. Round 8 raised no BLOCKER and four WARNINGs plus a wrong comment; they were fixed or kept in writing, and no ninth review read those answers. The loop stopped at the standing cap of 8 rounds (Splinter 2026-10-22: past 8 only while a BLOCKER is open).
-**Final validation:** validation helper PASSED on 750008f7e5 (rc 0, 2026-12-03 19:28 CST, hash 0c10483de460), subdir audit rc 0. All 30 iPhone logic suites passed on that tree (main suite 3037 of 3037, 19:25), the runner's own tests 28 of 28, and build-for-testing passed (19:22).
-**UI tests:** WarmReturnChatUITests on the final tree (the build of 19:22 CST, the same source as 750008f7e5): Executed 5 tests, with 0 failures, on one simulator (iPhone 17e, iOS 27.0), 19:45 CST, each on its first try.
+**Final validation:** the branch was then rebased onto diagswitch-9833 (kosmos#9833, pull request #9845) with no conflicts, since both touch the same files; this proof and its hash cover the rebased branch against main, so the diff includes that branch too. On the rebased tree 27dbb8bc99: validation helper PASSED (rc 0, 2026-12-03 20:03 CST, hash de8dec059a27), subdir audit rc 0, all 30 iPhone logic suites passed (main suite 3040 of 3040), build-for-testing passed. Before the rebase, on 750008f7e5: validation PASSED 19:28 and the runner's tests 28 of 28.
+**UI tests:** WarmReturnChatUITests, 5 tests with 0 failures on one simulator (iPhone 17e, iOS 27.0), 19:45 CST, on the tree BEFORE the rebase (the build of 19:22). Not yet rerun on the rebased tree; CI runs them on the pull request.
 **CAUSE OF THE 12-03 DROP NOT FOUND.** Control with the fix switched off (same five tests, one simulator, iOS 27.0, 19:12 CST): the return that cannot read the session FAILED as it should (the sign-in screen replaced the app), so that fix is proven both ways. The return through Kosmos+ not answering PASSED with the fix off, so that test is a guard, not proof, and keeping the page in the states that need the person is not shown to be what closed the owner's chat on build 81. It ships as his ruling (12-03: an open chat keeps its page in every state). The card closes on his own use, not on this merge.
 **What the tries under a chat stop on:** 20 tries (15, 30, 60 s, then every 120 s), 5 for a refusal, after which the chat closes; the app leaving the front; the chat leaving the screen; a sign-out; a state the tries do not run in. Try again starts the count over.
 **Splinter's (a), a removed phone:** it can be told apart by asking Kosmos+, which answers 401 after Remove everywhere; each try is Try again's own call and asks Kosmos+ afresh. Read from the code on both sides (the relay by its owner); not run on a device.
