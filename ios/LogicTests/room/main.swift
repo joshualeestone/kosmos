@@ -655,7 +655,10 @@ let settingsViewSource = (try? String(contentsOf: repo.appendingPathComponent("i
 check(!settingsViewSource.contains("newChatList") && !settingsViewSource.contains("settings-new-chat-list") && !settingsViewSource.contains("Text(\"Chat\")"),
       "kosmos#9857: no New chat list switch and no Chat section in Settings")
 check(!chatSource.contains("kosmos.chat.uikitlist") && !chatSource.contains("uikitListKey"), "kosmos#9857: the chat never reads the old switch's key")
-check(chatSource.contains("        #endif\n        return true\n    }"), "kosmos#9857: outside a Debug sample run the agent's chat chooses the new list")
+let chosenAt = chatSource.range(of: "static func uikitListChosen() -> Bool {")
+let chosenBody = chosenAt.map { String(chatSource[$0.upperBound...].prefix(400)) } ?? ""
+check(chosenAt != nil && chosenBody.contains("        #endif\n        return true\n    }") && !chosenBody.contains("UserDefaults"),
+      "kosmos#9857: uikitListChosen reads no storage, and outside a Debug sample run it chooses the new list")
 // kosmos#7420 (build 79, review 5): the new list's blank check never reports under a finger or a fling, at the look and after
 // its confirm wait, and looks again once the scroll rests, as the lazy list's does.
 check(chatSource.contains("if onScreen.isEmpty, visible, !diagDone, personScrolling || scrollBox.underFinger { diagLookAgain(); return }")
