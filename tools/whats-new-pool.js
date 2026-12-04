@@ -231,7 +231,9 @@ function stampWords(st, version, where) {
     + (st.stampedTitles && st.stampedTitles.length ? '; stamped: ' + names(st.stampedTitles) : '')
     + (st.earlierTitles && st.earlierTitles.length ? '; stamped as shipped in the release that showed them (or the version each was written in, when that is later): ' + names(st.earlierTitles) : '')
     + (st.legacyTitles && st.legacyTitles.length ? '; marked older and never shown (check these): ' + names(st.legacyTitles) : '')
-    + (st.missing && st.missing.length ? '; carried by ' + version + ' but not in the pool now (renamed or removed), so not stamped: ' + names(st.missing) : '');
+    + (st.missing && st.missing.length ? '; carried by ' + version + ' but not in the pool now (renamed or removed), so not stamped: ' + names(st.missing) : '')
+    // kosmos#9859: named, since each needs a hand stamp.
+    + (st.ambiguous && st.ambiguous.length ? '; more than one note has the title, so which shipped cannot be told and none was stamped (stamp by hand): ' + names(st.ambiguous) : '');
 }
 /* kosmos#9841: a commit sha or a unique prefix of one (7 to 40 hex characters, as a manifest may name it), never a name,
    resolved to the full sha. `need` says what it must be, for the refusal. -> { full } or { problem } */
@@ -291,9 +293,10 @@ function buildRefProblem(platform, version, ref, root) {   // -> { problem } or 
    "before-stamps" (it shipped in a release that predates the stamps; it files under since). After that every carried
    note with no stamp is this release's, whatever its since, except a note shown in an earlier release: it is stamped
    as filedUnder files it (kosmos#9841: the newer of shownIn and since, or, shown at or before the floor, since or
-   before-stamps), so a stamp never moves a note later. With no floor and no
+   before-stamps), so a stamp never moves a note later. Never a held note, one written after this release, or one whose
+   title another of this platform's notes has (kosmos#9859: which shipped cannot be told; named instead). With no floor and no
    earlier release, nothing is stamped. The titles marked, stamped and carried-but-missing are listed in the note
-   (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing } or { stamped: 0, note } */
+   (review 5), so a wrong guess can be seen and corrected by hand. -> { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing, ambiguous } or { stamped: 0, note } */
 function stampShipped(pool, platform, version, root, commit, before) {
   const had = pool.stampsFloor && pool.stampsFloor[platform];
   const floor = had || before;
@@ -323,8 +326,19 @@ function stampShipped(pool, platform, version, root, commit, before) {
       + ' (if that commit can never be fetched, ' + neverStamped(pool, platform) + ')' };
   }
   let stamped = 0, legacy = 0;
-  const stampedTitles = [], legacyTitles = [], earlierTitles = [];
+  const stampedTitles = [], legacyTitles = [], earlierTitles = [], ambiguous = [];
   const now = new Set(pool.items.map((it) => it.title));
+  /* kosmos#9859: carried is a set of TITLES, and titles are not unique. Of two of this platform's notes with one title,
+     which the build carried cannot be told (a same-titled note merged after the cut can have a since equal to the
+     release, and nothing orders the pool), so neither is stamped here and both are named for a hand stamp: late is
+     tolerated, early is not. Counted among this platform's notes only: a Mac-only and a Windows-only note may share one. */
+  const seenTitles = new Set(), dupTitles = new Set();
+  for (const it of pool.items) {
+    const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
+    if (tags && !tags.includes(platform)) continue;
+    if (seenTitles.has(it.title)) dupTitles.add(it.title);
+    seenTitles.add(it.title);
+  }
   const missing = [...carried].filter((t) => !now.has(t));   // review 5: renamed or removed since that commit
   for (const it of pool.items) {
     /* kosmos#9841 review 4: carried is this platform's notes at the build's commit; this skips a note retagged away from
@@ -332,6 +346,11 @@ function stampShipped(pool, platform, version, root, commit, before) {
     const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
     if (tags && !tags.includes(platform)) continue;
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
+    if (dupTitles.has(it.title)) { if (!ambiguous.includes(it.title)) ambiguous.push(it.title); continue; }
+    /* kosmos#9859: and only a note notesFor's own rule could have carried: shown or pending (never held), with a since
+       that is not newer than this release. */
+    if ((it.status !== 'shown' && it.status !== 'pending') || typeof it.since !== 'string' || !/^\d+\.\d+\.\d+$/.test(it.since)
+      || newerFirst(it.since, version) < 0) continue;
     /* Review 4: only the FIRST stamp needs the floor. A carried note written before it shipped in a release that
        predates the stamps: it is marked so, once, and files under since. After that every carried note with no stamp
        is this release's, whatever its since (a note merged after a cut can carry any since). */
@@ -358,7 +377,7 @@ function stampShipped(pool, platform, version, root, commit, before) {
     stamped++; stampedTitles.push(it.title);
   }
   if (!had) pool.stampsFloor = Object.assign({}, pool.stampsFloor, { [platform]: floor });
-  return { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing };
+  return { stamped, legacy, stampedTitles, legacyTitles, earlierTitles, missing, ambiguous };
 }
 
 function writePool(pool, poolFile) {
@@ -911,4 +930,4 @@ if (require.main === module) {
   }
   process.exit(code);
 }
-module.exports = { main, prodCheck, showedAt, choose, readPool, newerFirst, fromHistory, markShown, stampShipped, servedPointer, servedProd, syncWithProd, PROD_POINTER_URL, markShownWin, servedWinPointer, servedWinProd, syncWithWinProd, winPointerUrl, PROD_WIN_POINTER_URL };
+module.exports = { main, prodCheck, showedAt, choose, readPool, newerFirst, fromHistory, markShown, stampShipped, stampWords, servedPointer, servedProd, syncWithProd, PROD_POINTER_URL, markShownWin, servedWinPointer, servedWinProd, syncWithWinProd, winPointerUrl, PROD_WIN_POINTER_URL };
