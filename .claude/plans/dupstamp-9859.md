@@ -9,7 +9,7 @@ The card's first case cannot reach the real paths: `readPool` already refuses a 
 ## The call
 
 `stampShipped` matches the build's notes by title. Titles are not unique, so:
-- a note is stamped only when its title is one note's alone on this platform, in the pool now and at the build's commit, and it is the same note as far as the pool can show: the same `since` and the same `line`. A line-only change looks the same as a split, so it is left for a hand stamp (late, never early) and named. Replaying the releases since 2026-10-01 (review 3): 0 to 3 carried notes per release had a reworded line, none a changed since. On the first stamp of a platform, an old note reworded since is named apart, with `before-stamps` as the value to set;
+- a note is stamped only when its title is one note's alone on this platform, in the pool now and at the build's commit, and it is the same note as far as the pool can show: the same `since` and the same `line`. A line-only change looks the same as a split, so it is left for a hand stamp (late, never early) and named. Review 3 replayed the pool's history since 2026-10-01 and found reworded lines rare (a few per release at most) and no changed since. A note shown on this platform is exempt from the line check (review 4): it is stamped from its own shown record, since the release that showed it carried it. On the first stamp of a platform, an old note reworded since is named apart, with `before-stamps` as the value to set;
 - a carried note now held is not stamped, and is named;
 - only a note `notesFor` itself could have carried is stamped: shown or pending (never held), with a `since` not newer than the release.
 

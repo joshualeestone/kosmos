@@ -36,12 +36,12 @@ test('kosmos#9859: a same-titled note merged after the cut, its since equal to t
       assert.deepEqual(pool.items[1].shipped, { [platform]: '0.8.42' }, platform + ': CONTROL: a title one note has is stamped');
       assert.equal(st.stamped, 1);
       assert.deepEqual(st.ambiguous, ['X']);
-      assert.match(tool.stampWords(st, '0.8.42'), /the ones with no stamp were left \(the note that shipped may now have another title\)\. Set "shipped" on the right one in release\/whats-new-pool\.json by hand; until then a shown one stays under the release that showed it and a pending one files under each later build, and may be stamped a release late: "X"$/);
+      assert.match(tool.stampWords(st, '0.8.42'), /the ones with no stamp were left \(the note that shipped may now have another title\)\. Set "shipped" on the right one in release\/whats-new-pool\.json by hand; until then each files under every later build, and may be stamped a release late: "X"$/);
     }
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
 
-test('kosmos#9859: a held note is never stamped, and a held twin does not hand its stamp to a later note', () => {
+test('kosmos#9859: a held note (H) is never stamped, and a duplicate title with a held twin (X) is not stamped either', () => {
   const r = buildRepo([item('X', 1, 'pending', { since: '0.8.40' }), item('H', 3, 'pending', { since: '0.8.40' })]);
   try {
     const pool = { lastProd: '0.8.42', stampsFloor: { mac: '0.8.39' }, items: [
@@ -147,10 +147,33 @@ test('kosmos#9859 review 3: on the first stamp, an old note reworded since is na
     assert.equal(pool.items[0].shipped, undefined);
     assert.deepEqual(st.olderReworded, ['Old']);
     assert.deepEqual(st.ambiguous, []);
-    assert.match(tool.stampWords(st, '0.8.42'), /reworded since, so not marked older: if each is the same note reworded, set its "shipped" to "before-stamps" by hand, or it files under each later build: "Old"$/);
+    assert.match(tool.stampWords(st, '0.8.42'), /reworded since, so not marked older: if each is the same note reworded, set its "shipped" to "before-stamps" by hand, or it files under every later build: "Old"$/);
     // CONTROL: unreworded, it is marked before-stamps.
     const same = { lastProd: '0.8.42', items: [item('Old', 1, 'pending', { since: '0.8.20' })] };
     tool.stampShipped(same, 'mac', '0.8.42', r.dir, r.commit, '0.8.41');
     assert.deepEqual(same.items[0].shipped, { mac: 'before-stamps' });
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859 review 4: a note shown here and only reworded since is stamped from its shown record, not named', () => {
+  const r = buildRepo([item('S', 1, 'pending', { since: '0.8.40' })]);
+  try {
+    const pool = { lastProd: '0.8.43', stampsFloor: { mac: '0.8.39' }, items: [
+      item('S', 1, 'shown', { since: '0.8.40', shownIn: '0.8.41', line: 'Copy-edited after it was shown, in one sentence.' })] };
+    const st = tool.stampShipped(pool, 'mac', '0.8.42', r.dir, r.commit, null);
+    assert.deepEqual(pool.items[0].shipped, { mac: '0.8.41' }, 'a reworded shown note was not stamped with the release that showed it');
+    assert.deepEqual(st.ambiguous, []);
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('kosmos#9859 review 4: on Windows, a note the Mac showed and reworded since is named, and the words say on Windows', () => {
+  const r = buildRepo([item('S', 1, 'pending', { since: '0.8.40' })]);
+  try {
+    const pool = { lastProd: '0.8.43', stampsFloor: { windows: '0.8.39' }, items: [
+      item('S', 1, 'shown', { since: '0.8.40', shownIn: '0.8.41', line: 'Copy-edited after it was shown, in one sentence.' })] };
+    const st = tool.stampShipped(pool, 'windows', '0.8.42', r.dir, r.commit, null);
+    assert.equal(pool.items[0].shipped, undefined, 'the Mac\u2019s shown record was used to stamp a Windows release');
+    assert.deepEqual(st.ambiguous, ['S']);
+    assert.match(tool.stampWords(st, '0.8.42', ' on Windows'), /until then each files under every later build on Windows, and may be stamped a release late: "S"$/);
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });

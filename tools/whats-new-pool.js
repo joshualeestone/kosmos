@@ -236,11 +236,11 @@ function stampWords(st, version, where) {
     + (st.ambiguous && st.ambiguous.length ? '; carried under a title that is not one note\'s alone, or by a note edited since (duplicated,'
       + ' reused after a rename, or its since or line changed), so which note shipped cannot be told and the ones with no stamp'
       + ' were left (the note that shipped may now have another title). Set "shipped" on the right one in'
-      + ' release/whats-new-pool.json by hand; until then a shown one stays under the release that showed it and a pending one'
-      + ' files under each later build, and may be stamped a release late: ' + names(st.ambiguous) : '')
+      + ' release/whats-new-pool.json by hand; until then each files under every later build' + (where || '') + ', and may be'
+      + ' stamped a release late: ' + names(st.ambiguous) : '')
     + (st.olderReworded && st.olderReworded.length ? '; written before the stamps began and reworded since, so not marked older:'
       + ' if each is the same note reworded, set its "shipped" to "before-stamps" by hand, or it files'
-      + ' under each later build: ' + names(st.olderReworded) : '')
+      + ' under every later build' + (where || '') + ': ' + names(st.olderReworded) : '')
     + (st.held && st.held.length ? '; carried by ' + version + ' but held now, so not stamped (the first release that carries it'
       + ' after it is released will be stamped on it, late): ' + names(st.held) : '');
 }
@@ -357,7 +357,11 @@ function stampShipped(pool, platform, version, root, commit, before) {
     }
   }
   for (const it of then.items) if (onPlatform(it) && carried.has(it.title)) thenNote.set(it.title, it);
-  const same = (it) => { const t = thenNote.get(it.title); return !!t && t.since === it.since && t.line === it.line; };
+  const same = (it) => { const t = thenNote.get(it.title); return !!t && t.since === it.since && (t.line || '') === (it.line || ''); };
+  /* Review 4: a note shown on THIS platform is stamped from its own shown record (the release that showed it carried
+     it), never from the title match, so a reworded one needs no identity check; a duplicate title still does, since
+     marking it shown matched by title. */
+  const shownHere = (it) => it.status === 'shown' && (platform === 'windows') === windowsOnly(it) && !!it.shownIn;
   const held = [], olderReworded = [];
   const missing = [...carried].filter((t) => !now.has(t));   // review 5: renamed or removed since that commit
   for (const it of pool.items) {
@@ -366,10 +370,10 @@ function stampShipped(pool, platform, version, root, commit, before) {
     const tags = Array.isArray(it.platforms) && it.platforms.length ? it.platforms : null;
     if (tags && !tags.includes(platform)) continue;
     if (!carried.has(it.title) || (it.shipped && it.shipped[platform])) continue;
-    if (dupTitles.has(it.title) || !same(it)) {
+    if (dupTitles.has(it.title) || (!shownHere(it) && !same(it))) {
       /* Review 3: on the first stamp, a note written before the floor whose since is unchanged and only its line differs
          would have been marked before-stamps; named apart, with that value, or the floor makes it file under every
-         later build. */
+         later build. (A note shown here never reaches this: it took the line above's exception.) */
       const t = thenNote.get(it.title);
       if (!had && !dupTitles.has(it.title) && t && t.since === it.since && newerFirst(it.since, floor) > 0) olderReworded.push(it.title);
       else if (!ambiguous.includes(it.title)) ambiguous.push(it.title);
