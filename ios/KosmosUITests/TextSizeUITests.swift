@@ -55,7 +55,7 @@ final class TextSizeUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Text size row in Settings")
         resetIfNeeded(app)
         XCTAssertTrue(waitValue(row, "100% (default)"), "the row's value at the default")
-        XCTAssertFalse(element(app, "settings-text-size-reset").exists, "Reset shows at the default")
+        XCTAssertTrue(element(app, "settings-text-size-reset").waitForNonExistence(timeout: 3), "Reset shows at the default")
         let preview = element(app, "settings-text-size-preview")
         XCTAssertTrue(preview.exists, "no preview")
         let before = preview.frame.height
