@@ -1503,7 +1503,7 @@ async function tmux(args, opts) {
 let tmuxSentPieces = [];
 /* The last lines of a sign-in kept for the board, on every platform: cleaned by the function the Windows host cleans
    its own screen with (Anthropic credentials, and each piece of a code typed here), so the two cannot drift. Used
-   where the lines are stored and again where they are answered, so a record kept before this is cleaned too. */
+   where the lines are stored and again where they are answered. */
 function stuckTail(tail) {
   return typeof tail === 'string' && tail ? require('./win32signin').cleanCaptured(tail, tmuxSentPieces) : null;
 }
