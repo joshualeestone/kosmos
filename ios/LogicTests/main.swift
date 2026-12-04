@@ -4721,8 +4721,9 @@ section("native board loop: connecting")
         check(eachAsked && c.heldRetries == limit, "#9863: each try under the chat is counted and really asks Kosmos+ again (\(c.heldRetries) of \(limit))")
         check(!c.heldStillTrying && c.heldHasStep && !c.heldGaveUp && !c.releasesHeldPage, "#9863: out of tries, one step is left (giving up) and the page is still kept")
         c.retryUnderChat()
+        let stillRefused = c.phase == .kosmosPlusRefused   // read at once: a try would have set the phase to starting
         for _ in 0..<200 { await Task.yield() }
-        check(c.heldGaveUp && c.releasesHeldPage && c.heldRetries == limit && !c.heldHasStep && w.count("/v1/account/macs") == asked,
+        check(stillRefused && c.heldGaveUp && c.releasesHeldPage && c.heldRetries == limit && !c.heldHasStep && w.count("/v1/account/macs") == asked,
               "#9863: the next step gives up: the page is released, nothing more is asked, nothing is left to do (asked \(w.count("/v1/account/macs")) vs \(asked))")
         c.retryUnderChat()
         check(c.heldRetries == limit && c.heldGaveUp, "#9863: a further step after giving up changes nothing")
@@ -4753,8 +4754,9 @@ section("native board loop: connecting")
         check(ok && c.heldRetries == limit && !c.heldStillTrying && !c.heldHasStep && !c.heldGaveUp, "#9863: not answering stops at \(limit) tries with nothing left to do (\(c.heldRetries))")
         let asked = w.count("/v1/account/macs")
         c.retryUnderChat()
+        let stillDown = c.phase == .kosmosPlusDown   // read at once: a try would have set the phase to starting
         for _ in 0..<200 { await Task.yield() }
-        check(c.heldRetries == limit && !c.heldGaveUp && !c.releasesHeldPage && w.count("/v1/account/macs") == asked, "#9863: a step past the limit neither counts nor gives up, and nothing more is asked, so the chat stays")
+        check(stillDown && c.heldRetries == limit && !c.heldGaveUp && !c.releasesHeldPage && w.count("/v1/account/macs") == asked, "#9863: a step past the limit neither counts nor gives up, and nothing more is asked, so the chat stays")
         c.stop()
     }
     do {

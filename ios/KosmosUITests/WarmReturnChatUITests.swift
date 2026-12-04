@@ -2,8 +2,9 @@ import XCTest
 
 // kosmos#8055 (Josh 11-17 12:52, real iPhone): coming back to the app from another app, the open chat closed by itself
 // about 2 s after the return. An open chat stays open across a return to the front: plainly, and when the connection
-// reconnects with no agents yet on the way back (KOSMOS_SAMPLE_RETURN_FLIP). That flip is SYNTHETIC: it proves that
-// swapping the page closes an open chat, but no real warm-return path is known to empty the list this way.
+// reconnects with no agents yet on the way back (KOSMOS_SAMPLE_RETURN_FLIP). That flip is SYNTHETIC: no real warm-return
+// path is known to empty the list this way, and on the simulator swapping the page does not close the chat (measured
+// 12-03 20:22). So (kosmos#9856) the tests read the page under the chat from two Debug marks, not only the chat staying.
 final class WarmReturnChatUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
