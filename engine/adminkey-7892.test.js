@@ -142,6 +142,7 @@ test('#7892 slice 1: a helper failure reaches the screen as a fixed sentence wit
   const dataRoot = fresh();
   await assert.rejects(ak.make({ org: ORG, email: EMAIL, appDir: bad.app, dataRoot }), (err) => {
     assert.doesNotMatch(err.message, /\/Users|secret|path|kosmos-se:/);
+    assert.equal(err.message, 'No admin key was made: the admin key helper failed.');
     return true;
   });
   assert.equal(ak.read({ dataRoot }), null);
@@ -182,4 +183,14 @@ test('#7892 slice 1: a record naming a key file outside its folder is refused', 
     fs.writeFileSync(path.join(dataRoot, 'admin-key.json'), JSON.stringify({ ...good, keyFile }));
     assert.throws(() => ak.read({ dataRoot }), { message: ak.SAY.unreadable });
   }
+});
+
+test('#7892 review 1: only phrases seadmin is known to write reach the screen; a path never does', () => {
+  const said = (m) => ak.helperSaid(new Error(m));
+  assert.equal(said('this Mac has no Secure Enclave'), 'No admin key was made: this Mac has no Secure Enclave.');   // control: a known phrase is kept
+  assert.equal(said('the Secure Enclave refused to make a key (OSStatus -25293 at /private/x)'), 'No admin key was made: the Secure Enclave refused to make a key.');
+  for (const m of ["ENOENT: no such file or directory, open '/Users/someone/.kosmos/admin-key/x'", 'cannot create the key file at /Users/someone', '', "Cannot read properties of undefined (reading 'x')"]) {
+    assert.equal(said(m), 'No admin key was made: the admin key helper failed.', m);
+  }
+  assert.equal(ak.helperSaid(null), 'No admin key was made: the admin key helper failed.');
 });

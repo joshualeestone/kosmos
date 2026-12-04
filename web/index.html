@@ -60451,7 +60451,7 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
 /* kosmos#7892 slice 1: this Mac's admin key, in the joined company view. Read from /api/org/adminkey at most once a
    minute while the view shows a company; a press makes the key (Touch ID or the Mac's password), and the request waits
    for the person. Everything shown is set as text. */
-const PLUS_ADMINKEY = { at: 0, busy: false, state: null };
+const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0 };   // made: a count of presses, so a read from before one is dropped
 function plusAdminKeyShow() {
   const box = document.getElementById('plus-org-adminkey');
   if (!box) return;
@@ -60472,11 +60472,14 @@ function plusAdminKeyShow() {
 function plusAdminKeyMaybe(company) {
   const box = document.getElementById('plus-org-adminkey');
   if (!box) return;
-  if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; return; }
+  // Review 3: a line about one company's key never waits under the next company's view.
+  if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; document.getElementById('plus-org-adminkey-msg').textContent = ''; return; }
   if (PLUS_ADMINKEY.busy || Date.now() - PLUS_ADMINKEY.at < 60000) { plusAdminKeyShow(); return; }
   PLUS_ADMINKEY.at = Date.now();
+  const made = PLUS_ADMINKEY.made;
   fetch('/api/org/adminkey', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
-    if (!j || PLUS_ADMINKEY.busy) return;
+    // Review 4: a read that started before a press says nothing about the key that press made.
+    if (!j || PLUS_ADMINKEY.busy || made !== PLUS_ADMINKEY.made) return;
     PLUS_ADMINKEY.state = j;
     plusAdminKeyShow();
   }).catch(() => { /* the next minute tries again */ });
@@ -60485,6 +60488,7 @@ async function plusAdminKeyMake() {
   if (PLUS_ADMINKEY.busy) return;
   const msg = document.getElementById('plus-org-adminkey-msg');
   PLUS_ADMINKEY.busy = true;
+  PLUS_ADMINKEY.made += 1;
   plusAdminKeyShow();
   msg.textContent = 'Waiting for Touch ID or your password on this Mac.';
   try {
