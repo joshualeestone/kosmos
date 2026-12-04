@@ -21,7 +21,9 @@
  * --use-mock-keychain and --password-store=basic, so no keychain dialog can reach a person, kosmos#9254); the browser
  * binary is never started directly.
  *
- * Exit: 0 the record says pass; 1 it says fail; 2 nothing was recorded (no Playwright, bad arguments, no browser).
+ * Exit: 0 the record says pass; 1 it says fail; 2 nothing was recorded (no Playwright, bad arguments, no browser, or
+ * the build was not MEASURED: the page never answered, the JS-off control never loaded, or a page that ran showed no
+ * first-run Next for this checker to click; see unmeasured()).
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -63,12 +65,36 @@ function judge(obs) {
   else {
     if (!(Number.isInteger(a.routeStatus) && a.routeStatus >= 200 && a.routeStatus < 300)) aWhy.push('the page asked ' + ACTION_ROUTE + (a.routeStatus == null ? ' nothing (no request after the click)' : ' and got HTTP ' + a.routeStatus));
     if (!a.movedOn) aWhy.push('the first-run stayed on its first pane');
+    const ae = (a.errors || []).slice(0, 3); const ab = (a.badRequests || []).slice(0, 3);
+    if (ae.length) aWhy.push('page errors after the click: ' + ae.join(' | '));
+    if (ab.length) aWhy.push('failed same-origin requests after the click: ' + ab.join(' | '));
   }
   steps.push({ id: 'action', result: aWhy.length ? 'fail' : 'pass', ...(aWhy.length ? { detail: aWhy.join('; ') } : {}) });
   const c = o.control || {};
   const cPass = c.coverShown === true;
   steps.push({ id: 'control', result: cPass ? 'pass' : 'fail', ...(cPass ? {} : { detail: c.why || 'with JavaScript off ' + COVER + ' was not showing, so the check cannot tell a running page from a static one' }) });
   return steps;
+}
+
+/**
+ * Why nothing can be recorded, or null. A run that could not MEASURE the build writes no record (the gate then says
+ * cannot tell, exit 2), so a slow machine or a checker older than the build's markup never leaves an unforceable FAIL
+ * (review 1). What stays a measured fail: a page that loaded and did not run, or ran and then failed the action.
+ */
+function unmeasured(obs) {
+  const o = obs || {};
+  if (o.pageStatus === null || o.pageStatus === undefined) return 'the page never answered (' + ((o.errors || [])[0] || 'no response') + ')';
+  const pageRan = o.coverHidden === true && !(o.errors || []).length && !(o.badRequests || []).length;
+  if (pageRan && o.action && o.action.unmeasured) return o.action.unmeasured + '; this checker may not know this build\'s first-run';
+  if (o.control && o.control.unmeasured) return o.control.unmeasured;
+  return null;
+}
+
+function checkerSha() {
+  try {
+    const r = require('node:child_process').spawnSync('git', ['-C', __dirname, 'rev-parse', '--short=10', 'HEAD'], { encoding: 'utf8' });
+    return r.status === 0 ? r.stdout.trim() || null : null;
+  } catch { return null; }
 }
 
 function resolvePlaywright(env = process.env) {
@@ -94,28 +120,40 @@ async function drive(pw, url, { timeoutMs = 30000 } = {}) {
       const f = (r.failure() || {}).errorText || '';
       if (r.url().startsWith(origin) && !IGNORED_FAILURES.test(f)) obs.badRequests.push(r.method() + ' ' + r.url().slice(origin.length) + ' ' + f);
     });
-    let watching = false; let routeStatus = null;
     page.on('response', (r) => {
       if (!r.url().startsWith(origin)) return;
       if (r.status() >= 400) obs.badRequests.push(r.request().method() + ' ' + r.url().slice(origin.length) + ' HTTP ' + r.status());
-      if (watching && routeStatus === null && new URL(r.url()).pathname === ACTION_ROUTE) routeStatus = r.status();
     });
     const res = await page.goto(url, { waitUntil: 'load', timeout: timeoutMs }).catch((e) => { obs.errors.push('navigation: ' + String(e.message || e).split('\n')[0]); return null; });
     obs.pageStatus = res ? res.status() : null;
     if (res) {
       obs.coverHidden = await page.waitForSelector(COVER, { state: 'hidden', timeout: timeoutMs }).then(() => true, () => false);
-      try {
-        await page.waitForSelector(NEXT, { state: 'visible', timeout: timeoutMs });
-        watching = true;
-        await page.click(NEXT, { timeout: timeoutMs });
-        obs.action.clicked = true;
-        const deadline = Date.now() + timeoutMs;
-        while (routeStatus === null && Date.now() < deadline) await page.waitForTimeout(100);
-        obs.action.routeStatus = routeStatus;
-        obs.action.movedOn = await page.waitForSelector(FIRST_PANE, { state: 'hidden', timeout: 5000 }).then(() => true, () => false);
-      } catch (e) {
-        obs.action.clicked = obs.action.clicked || false;
-        obs.action.why = 'could not click ' + NEXT + ' on the first-run (' + String(e.message || e).split('\n')[0].slice(0, 160) + ')';
+      /* The first-run's markup is this checker's, not the build's (review 1): a page that ran and shows no Next, or no
+         first pane, is a checker that may not know this build, so it is NOT MEASURED (no record), never a fail. */
+      const seen = await page.waitForSelector(NEXT, { state: 'visible', timeout: timeoutMs }).then(() => true, () => false);
+      const pane1 = seen && await page.isVisible(FIRST_PANE).catch(() => false);
+      if (!seen) obs.action.unmeasured = 'the first-run showed no ' + NEXT;
+      else if (!pane1) obs.action.unmeasured = 'the first-run showed ' + NEXT + ' but not ' + FIRST_PANE;
+      else {
+        // What fired before the click belongs to `rendered`; what fires after it, to `action` (review 1).
+        const e0 = obs.errors.length; const b0 = obs.badRequests.length;
+        try {
+          // The response the click itself causes: the wait is armed before the click, so a load-time answer that
+          // landed earlier cannot be taken for it.
+          const [resp] = await Promise.all([
+            page.waitForResponse((r) => r.request().method() === 'GET' && r.url().startsWith(origin) && new URL(r.url()).pathname === ACTION_ROUTE, { timeout: timeoutMs }).catch(() => null),
+            page.click(NEXT, { timeout: timeoutMs }),
+          ]);
+          obs.action.clicked = true;
+          obs.action.routeStatus = resp ? resp.status() : null;
+          obs.action.movedOn = await page.waitForSelector(FIRST_PANE, { state: 'hidden', timeout: 5000 }).then(() => true, () => false);
+        } catch (e) {
+          obs.action.clicked = false;
+          obs.action.why = 'could not click ' + NEXT + ' on the first-run (' + String(e.message || e).split('\n')[0].slice(0, 160) + ')';
+        }
+        await page.waitForTimeout(500);
+        obs.action.errors = obs.errors.splice(e0);
+        obs.action.badRequests = obs.badRequests.splice(b0);
       }
     }
     await ctx.close();
@@ -123,7 +161,7 @@ async function drive(pw, url, { timeoutMs = 30000 } = {}) {
     const off = await browser.newContext({ javaScriptEnabled: false });
     const p2 = await off.newPage();
     const r2 = await p2.goto(url, { waitUntil: 'load', timeout: timeoutMs }).catch(() => null);
-    if (!r2) obs.control.why = 'the page did not load with JavaScript off';
+    if (!r2) obs.control.unmeasured = 'the page did not load with JavaScript off';
     else obs.control.coverShown = await p2.isVisible(COVER).catch(() => false);
     await off.close();
   } finally {
@@ -151,17 +189,22 @@ async function main(argv) {
   if (!pw) { console.log('board-render-check: no Playwright found (KOSMOS_PW_NODE_PATH, or provision it: bash tools/provision-pw.sh): nothing recorded'); return 2; }
   let obs;
   try { obs = await drive(pw, a.url); } catch (e) { console.log('board-render-check: the browser could not run (' + String(e.message || e).split('\n')[0] + '): nothing recorded'); return 2; }
+  const why = unmeasured(obs);
+  if (why) { console.log('board-render-check: not measured, nothing recorded: ' + why); return 2; }
   const steps = judge(obs);
   const rec = { version: ptr.version, sha256: ptr.sha256, board: a.board, at: new Date().toISOString(), browser: obs.browser || null,
-    steps, result: steps.every((s) => s.result === 'pass') ? 'pass' : 'fail' };
+    checker: checkerSha(), steps, result: steps.every((s) => s.result === 'pass') ? 'pass' : 'fail' };
   const v = record.validate(rec, ptr);
   if (!v.ok) { console.log('board-render-check: refusing to write a record that does not describe this pointer (' + v.why + ')'); return 2; }
+  let prior = null;
+  try { prior = JSON.parse(fs.readFileSync(record.recordPath(ptr.sha256), 'utf8')); } catch { /* none */ }
   const f = record.write(rec);
+  if (prior && prior.result === 'pass' && rec.result !== 'pass') console.log('board-render-check: NOTE this FAIL replaces a PASS recorded ' + prior.at + ' by checker ' + (prior.checker || 'unknown'));
   for (const s of steps) console.log('board-render-check: ' + s.id + ' ' + s.result + (s.detail ? ': ' + s.detail : ''));
   console.log('board-render-check: ' + rec.result.toUpperCase() + ' on ' + ptr.version + ', recorded at ' + f);
   return rec.result === 'pass' ? 0 : 1;
 }
 
-module.exports = { judge, IGNORED_FAILURES, COVER, NEXT, FIRST_PANE, ACTION_ROUTE };
+module.exports = { judge, unmeasured, IGNORED_FAILURES, COVER, NEXT, FIRST_PANE, ACTION_ROUTE };
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.log('board-render-check: ' + (e && e.message || e)); process.exit(2); });
