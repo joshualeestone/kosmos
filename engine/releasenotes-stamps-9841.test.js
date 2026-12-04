@@ -102,3 +102,31 @@ test('kosmos#9841 review 5: shownIn is the latest a note can have shipped in; a 
     assert.deepEqual(versions(pool, '0.8.45', 'mac'), ['N@0.8.43'], 'moved earlier, to the release that carried it');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('kosmos#9841 review 6: a shown note with no shownIn (a hand edit) files under since and does not crash', () => {
+  const pool = { lastProd: '0.8.43', stampsFloor: { mac: '0.8.42' }, items: [item({ title: 'H', since: '0.8.40', status: 'shown' })] };
+  delete pool.items[0].shownIn;
+  assert.deepEqual(versions(pool, '0.8.44', 'mac'), ['H@0.8.40']);
+});
+
+test('kosmos#9841 review 6: stamping a note shown at or before the floor keeps its filing (since), never later', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
+  const tool = require('../tools/whats-new-pool');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnstamps-6-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    git('init', '-q'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'test');
+    const mk = () => ({ lastProd: '0.8.43', stampsFloor: { mac: '0.8.42' }, items: [
+      item({ title: 'Old', since: '0.8.30', status: 'shown', shownIn: '0.8.42' }),
+      item({ title: 'New', since: '0.8.43', status: 'shown', shownIn: '0.8.41' })] });
+    fs.mkdirSync(path.join(dir, 'release'));
+    fs.writeFileSync(path.join(dir, 'release', 'whats-new-pool.json'), JSON.stringify(mk()));
+    git('add', '.'); git('commit', '-q', '-m', 'cut 0.8.44');
+    const pool = mk();
+    const before = versions(pool, '0.8.45', 'mac');
+    assert.deepEqual(before, ['Old@0.8.30', 'New@0.8.43']);
+    tool.stampShipped(pool, 'mac', '0.8.44', dir, git('rev-parse', 'HEAD'), '0.8.43');
+    assert.deepEqual(pool.items.map((it) => it.shipped), [{ mac: 'before-stamps' }, { mac: '0.8.43' }]);
+    assert.deepEqual(versions(pool, '0.8.45', 'mac'), before, 'the stamp does not move either note');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

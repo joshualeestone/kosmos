@@ -229,7 +229,7 @@ function stampWords(st, version, where) {
        Review 7: every one, except the marked notes already shown (only counted: a release before the stamps showed
        them, so they shipped by then); the marked notes never shown are the ones a person may need to move. */
     + (st.stampedTitles && st.stampedTitles.length ? '; stamped: ' + names(st.stampedTitles) : '')
-    + (st.earlierTitles && st.earlierTitles.length ? '; stamped as shipped in the release that showed them: ' + names(st.earlierTitles) : '')
+    + (st.earlierTitles && st.earlierTitles.length ? '; stamped as shipped in the release that showed them (or the version each was written in, when that is later): ' + names(st.earlierTitles) : '')
     + (st.legacyTitles && st.legacyTitles.length ? '; marked older and never shown (check these): ' + names(st.legacyTitles) : '')
     + (st.missing && st.missing.length ? '; carried by ' + version + ' but not in the pool now (renamed or removed), so not stamped: ' + names(st.missing) : '');
 }
@@ -237,6 +237,7 @@ function stampWords(st, version, where) {
    resolved to the full sha. `need` says what it must be, for the refusal. -> { full } or { problem } */
 function resolveSha(ref, root, need) {
   ref = String(ref).toLowerCase();   // review 2: a pasted sha may be upper case
+  if (/^[0-9a-f]{1,6}$/.test(ref)) return { problem: ref + ' is too short: --ref must be ' + need + ' (7 to 40 hex characters)' };   // review 6
   if (!/^[0-9a-f]{7,40}$/.test(ref)) return { problem: '--ref must be ' + need + ' (7 to 40 hex characters), not a branch or a name' };
   const git = (args) => {
     try {
@@ -246,7 +247,11 @@ function resolveSha(ref, root, need) {
   };
   const full = git(['rev-parse', '--verify', '--quiet', ref + '^{commit}']);
   // Review 4: a branch or tag with a hex name wins over a sha prefix in rev-parse; what it names must start with ref.
-  if (full && !full.startsWith(ref)) return { problem: ref + ' is the name of a branch or tag (it points at ' + full.slice(0, 12) + '), not a commit sha: give more of the sha' };
+  if (full && !full.startsWith(ref)) {
+    // Review 6: an annotated tag's own sha peels to its commit; say so rather than "give more of the sha".
+    if (git(['cat-file', '-t', ref]) === 'tag') return { problem: ref + ' is a tag object, not a commit: give the commit it points at, ' + full };
+    return { problem: ref + ' is the name of a branch or tag (it points at ' + full.slice(0, 12) + '), not a commit sha: give more of the sha' };
+  }
   if (full) return { full };
   const type = git(['cat-file', '-t', ref]);
   if (type) return { problem: ref + ' is a ' + type + ', not a commit: give ' + need };   // review 4: not "fetch it"
@@ -335,6 +340,13 @@ function stampShipped(pool, platform, version, root, commit, before) {
     if (it.status === 'shown' && (platform === 'windows') === windowsOnly(it) && it.shownIn && newerFirst(it.shownIn, version) > 0) {
       // kosmos#9841 review 3: never before it was written (a window can trail a version bump), as filedUnder files it.
       const shipped = newerFirst(it.shownIn, it.since) > 0 ? it.since : it.shownIn;   // since newer than shownIn: since
+      /* Review 6: shown at or before the floor, filedUnder keeps since (shownIn trails shipping in the old history), so
+         the stamp must too, or it would move the note later: since itself, or before-stamps when since is not newer. */
+      if (had && newerFirst(floor, it.shownIn) <= 0) {   // the first stamp's shown notes: stamped with shownIn (#9840 review 7)
+        if (newerFirst(floor, it.since) > 0) it.shipped = Object.assign({}, it.shipped, { [platform]: it.since });
+        else { it.shipped = Object.assign({}, it.shipped, { [platform]: BEFORE_STAMPS }); legacy++; }
+        continue;
+      }
       it.shipped = Object.assign({}, it.shipped, { [platform]: shipped }); earlierTitles.push(it.title); continue;
     }
     it.shipped = Object.assign({}, it.shipped, { [platform]: version });
@@ -857,7 +869,7 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
       + ' ~/.claude/logs/cut-suite-runs.log); nothing marked\n');
     return 2;
   }
-  /* kosmos#9841 review 4: the frozen sha is resolved once, before anything is read or marked, so a hex-named branch or
+  /* kosmos#9841 review 4: the frozen sha is resolved before anything is read or marked (buildRefProblem checks it again), so a hex-named branch or
      tag cannot stand in for it. */
   let histRef = null;
   if (fromHist) {
