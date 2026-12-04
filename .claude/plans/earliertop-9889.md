@@ -16,7 +16,10 @@ minutes a run, and most of each is swiping up through about 200 rows of the long
   place, `KOSMOS_SAMPLE_SCROLLUP=200` (the 200th row from the end at the top, 3 s after the chat opens: in the
   sixties, where the swipes used to stop). No app code changes.
 - Each check waits for the chat to open (its newest message, or the sixties if the start place was already taken),
-  then for the sixties. The swipe loop stays: with the start place it does nothing, without it it climbs as before.
+  then asserts the app's own marker that the start place was taken and has come to rest (`sample-scroll-rested`), and
+  that the sixties show. A start place never taken is a red that says so (review 1). The swipe loop stays and has
+  nothing to do.
+- A red earlier-pages check's printed trace now includes the start place's lines (`debug scroll-up`).
 - Everything each check is about is unchanged and still done by hand: the slow drags into the top, the page asked
   for, the place kept, the delete, the drop.
 - `EarlierPagesUITests.testReachingTheTopLoadsEarlierMessagesAndKeepsThePlace` keeps the whole climb by hand.
@@ -28,11 +31,13 @@ minutes a run, and most of each is swiping up through about 200 rows of the long
 
 ## What is given up
 Nine checks no longer scroll through 200 rows first. What that scroll exercised incidentally (a long fling through
-estimated rows before the top) is still exercised by the one check that keeps it, and by ChatDragUITests.
+estimated rows before the top) is still exercised by the one check that keeps it. That check is also now the only one of the ten that asserts the long
+chat opened at its newest message on this list; the other nine accept the sixties, since on a slow machine the start
+place can be taken before the first look.
 
 ## Weakest premise
-That the start place leaves the list in the state a person's scroll would. The switch sets `atEnd` itself and skips the
-scroll delegate (its own comment says so). The checks then drag by hand for about twenty rows, which is a person's
+That the start place leaves the list in the state a person's scroll would. The switch sets `atEnd` itself; its scroll is not
+a person's, so the person's branch (atEnd and the top decided from the scroll) and every scroll end are skipped. The checks then drag by hand for about twenty rows, which is a person's
 scroll, before anything is asserted. What would change my mind: any of the nine reading differently from its by-hand
 run on the same simulator.
 

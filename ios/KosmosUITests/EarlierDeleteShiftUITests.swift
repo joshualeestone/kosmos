@@ -57,7 +57,7 @@ final class EarlierDeleteShiftUITests: XCTestCase {
         UIKitListArm.assertDrawn(app)
         let loading = Self.label(app, "Loading earlier messages")
         let near = Self.label(app, "Message 6")   // Message 60 to 69: near the top of the latest messages
-        EarlierStart.arrived(app)   // kosmos#9889: the start place; without it the swipes below climb as before
+        EarlierStart.arrived(app)   // kosmos#9889: the start place, asserted; the swipes below then have nothing to do
         var swipes = 0
         while !near.exists && swipes < 60 { app.swipeDown(); swipes += 1 }
         XCTAssertTrue(near.exists, "never came near the top (\(swipes) swipes)")
