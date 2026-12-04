@@ -7,11 +7,9 @@ import XCTest
 final class TextSizeUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
-    private func launch(step: Int?, scroll: String) -> XCUIApplication {
+    private func launch(scroll: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": scroll]
-        // The stored step, through the arguments domain (UserDefaults reads it before anything the app stored).
-        app.launchArguments = ["-kosmos.textSizeStep", String(step ?? 1)]
         app.launch()
         return app
     }
@@ -20,17 +18,18 @@ final class TextSizeUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    // A stepper on iOS is driven by its two buttons (XCUIElement's increment() is macOS only): by name when the system
-    // names them, else first is minus and second is plus. A missing button is a failure, never a skipped step.
+    // The row is one stepper to accessibility, with no child buttons a test can reach, so the test taps the real minus
+    // (left end) and plus (right end) where a finger would. Its value is read from the stepper.
     private func press(_ row: XCUIElement, up: Bool) {
-        let named = row.buttons[up ? "Increment" : "Decrement"]
-        let button = named.exists ? named : row.buttons.element(boundBy: up ? 1 : 0)
-        XCTAssertTrue(button.exists, "the stepper has no \(up ? "Increment" : "Decrement") button (children: \(row.buttons.count))")
-        button.tap()
+        row.coordinate(withNormalizedOffset: CGVector(dx: up ? 0.94 : 0.06, dy: 0.5)).tap()
+    }
+
+    private func waitValue(_ row: XCUIElement, _ value: String) -> Bool {
+        XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: row)], timeout: 5) == .completed
     }
 
     func testTheRowIsOneStepperAndAStepGrowsThePreview() {
-        let app = launch(step: 1, scroll: "text-size")
+        let app = launch(scroll: "text-size")
         defer { app.terminate() }
         let row = element(app, "settings-text-size-row")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Text size row in Settings")
@@ -41,28 +40,31 @@ final class TextSizeUITests: XCTestCase {
         let before = preview.frame.height
 
         press(row, up: true)
-        let grown = NSPredicate(format: "value == '112.5%'")
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: grown, evaluatedWith: row)], timeout: 5), .completed,
-                       "one step up did not read 112.5% (it reads \(row.value as? String ?? "nothing"))")
+        XCTAssertTrue(waitValue(row, "112.5%"), "one tap on plus did not read 112.5% (it reads \(row.value as? String ?? "nothing"))")
         XCTAssertTrue(element(app, "settings-text-size-reset").waitForExistence(timeout: 5), "no Reset once off the default")
         let after = preview.frame.height
         print("TEXTSIZE preview-height default=\(before) up-one=\(after)")
         XCTAssertGreaterThan(after, before, "the preview's bubble did not grow with a step up")
 
         press(row, up: false); press(row, up: false)
-        let shrunk = NSPredicate(format: "value == '87.5%'")
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: shrunk, evaluatedWith: row)], timeout: 5), .completed,
-                       "two steps down did not read 87.5%")
+        XCTAssertTrue(waitValue(row, "87.5%"), "two taps on minus did not read 87.5%")
         XCTAssertLessThan(preview.frame.height, before, "the preview's bubble did not shrink below the default")
     }
 
-    // The sheet's sentence, measured at the default and at the largest step, in two launches.
-    private func retireSentenceHeight(step: Int) -> CGFloat {
-        let app = launch(step: step, scroll: "account")
+    // The sheet's sentence, measured at the default and after taps on plus, in two launches. The size is set in Settings
+    // the way a person sets it (a stored step given at launch arrives as text, which the app rightly ignores), and the
+    // value is asserted before the sheet is measured, so an unchanged size cannot pass as "the sheet did not follow".
+    private func retireSentenceHeight(taps: Int) -> (CGFloat, String) {
+        let app = launch(scroll: "text-size")
         defer { app.terminate() }
+        let size = element(app, "settings-text-size-row")
+        XCTAssertTrue(size.waitForExistence(timeout: 20), "no Text size row in Settings")
+        for _ in 0..<taps { press(size, up: true); Thread.sleep(forTimeInterval: 0.4) }
+        let value = size.value as? String ?? ""
+        if taps > 0 { XCTAssertNotEqual(value, "100% (default)", "taps on plus did not change the size") }
         let row = app.buttons["settings-account"]
-        XCTAssertTrue(row.waitForExistence(timeout: 20), "no Your Kosmos+ account row in Settings")
-        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+        for _ in 0..<10 where !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(row.isHittable, "no Your Kosmos+ account row in Settings")
         row.tap()
         let retire = app.buttons["Retire studio"]
         XCTAssertTrue(retire.waitForExistence(timeout: 10), "no Retire on the account screen")
@@ -70,13 +72,13 @@ final class TextSizeUITests: XCTestCase {
         retire.tap()
         let words = app.staticTexts["Type K7QX to retire studio; it will stop answering and its name is free again after a day."]
         XCTAssertTrue(words.waitForExistence(timeout: 5), "the Retire sheet did not open")
-        return words.frame.height
+        return (words.frame.height, value)
     }
 
     func testASheetFollowsTheAppSize() {
-        let normal = retireSentenceHeight(step: 1)
-        let large = retireSentenceHeight(step: 4)
-        print("TEXTSIZE retire-sheet-sentence default=\(normal) largest-step=\(large)")
-        XCTAssertGreaterThan(large, normal, "the Retire sheet's sentence is the same size at the largest step: sheets do not follow the app's size")
+        let (normal, _) = retireSentenceHeight(taps: 0)
+        let (large, value) = retireSentenceHeight(taps: 3)
+        print("TEXTSIZE retire-sheet-sentence default=\(normal) at-\(value)=\(large)")
+        XCTAssertGreaterThan(large, normal, "the Retire sheet's sentence is the same size at \(value): sheets do not follow the app's size")
     }
 }
