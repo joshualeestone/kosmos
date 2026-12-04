@@ -1306,9 +1306,9 @@ grep -E '^ℹ (tests|pass|fail)' "$_suite_log" || true
 _shell_line="$(kosmos_shell_tally "$_suite_log" "$REPO")" || true
 printf '%s\n' "$_shell_line"
 # yarn test stops before test:shell when the node part is red (or the run could not start), so "did not start" after a
-# non-zero exit says so. A shell part that started and did not finish, or was RED or short, stands as it is.
+# non-zero exit says so (126/127 has its own line just below). A shell part that started and did not finish, or was RED or short, stands as it is.
 case "$_shell_line" in
-  "shell part: did not start:"*) [ "$_suite_exit" -eq 0 ] || echo "  (the suite exited $_suite_exit before test:shell started: a red node part, or a run that could not start, stops yarn test there; the rerun below decides)" ;;
+  "shell part: did not start:"*) [ "$_suite_exit" -eq 0 ] || [ "$_suite_exit" -eq 126 ] || [ "$_suite_exit" -eq 127 ] || echo "  (the suite exited $_suite_exit before test:shell started: a red node part, or a run that could not start, stops yarn test there; the rerun below decides)" ;;
 esac
 # 📌 AN AUDIT TRAIL, NOT A GUARD (Splinter, 2026-08-25 05:30; the guard reading
 # was withdrawn: this step cannot be skipped, it refuses a red on its own).
@@ -1391,7 +1391,7 @@ if [ "$_suite_exit" -ne 0 ]; then
   fi
   echo "the suite red was CONTENTION, not the change: every failing file passed alone and the shell part was then green (#9713), or the whole gate passed alone. Continuing the cut (#2006)."
 fi
-rm -f "$_suite_log" "$_suite_log.failures.json" "$_suite_log.shell-part.log"
+rm -f "$_suite_log" "$_suite_log.failures.json" "$_suite_log.shell-part.log" "$_suite_log.shell-last.log"
 rm -f "$_suite_log.failures.json.gates"   # kosmos#9708: the leak guards' record
 
 if [ "$_cut_parallel" != 1 ]; then
