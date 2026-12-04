@@ -356,7 +356,9 @@ jobs:
       - name: 'install tmux and the system libraries the browsers need (#3973, #4119, #9889)'
         timeout-minutes: 10
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq tmux
+          # Separate lines: under bash -e a failure before the last command of an && list does not stop the step.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tmux
           "${KOSMOS_PW_RUNTIME_DIR:-$HOME/work/pw-runtime}/node_modules/.bin/playwright" install-deps chromium webkit
       # The page gate itself, the same driver the cut runs at 3b (here on Linux, with this job's list): strict version so a
       # drifted runtime is a hard stop, not a silent lie. Its exit code gates this
