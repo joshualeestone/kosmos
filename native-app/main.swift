@@ -6440,7 +6440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             case .some(.noReply): why = "the page did not answer"
             case .some(.hold): why = "the page says hold (What's New pending or open, or the person just used the window)"
             case .some(.holdWhatsNew): why = step == .wait ? "What's New is open and the person is at the Mac"
-                : "What's New is open and nobody is at the Mac; it is shown again after the restart"
+                : "What's New is open and nobody is at the Mac; restarting, and keeping it for the new window if the page hands it over"
             }
         }
         let next: String
@@ -6552,6 +6552,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                        app's own, or a person who came back to a What's New hold, sends it back to waiting. */
                     let cameBack = page == .holdWhatsNew && NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchWhatsNewAttended
                     if self.ownDialogOpen || cameBack {
+                        // The restart logged as next is called off: say so, or the log's last word is a restart that never came.
+                        self.noteRelaunch(mine: mine, theirs: theirs, step: .wait, page: cameBack ? .holdWhatsNew : nil,
+                                          dialogOpen: self.ownDialogOpen, macBusy: false)
                         // The kept What's New is for this restart only: a later restart may come after it was closed.
                         UserDefaults.standard.removeObject(forKey: Self.carryWhatsNewKey)
                         DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
@@ -6567,9 +6570,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     var went = false
                     let once = { if !went { went = true; go() } }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { once() }
-                    web.evaluateJavaScript(Self.carryWhatsNewQuestion) { result, _ in
+                    web.evaluateJavaScript(Self.carryWhatsNewQuestion) { [weak self] result, _ in
                         DispatchQueue.main.async {
-                            guard !went else { return }
+                            guard !went, let self else { return }
                             if let json = Self.carriedWhatsNewJSON(fromPage: result) {
                                 UserDefaults.standard.set(["json": json, "at": Date().timeIntervalSince1970, "pid": Int(getpid())],
                                                           forKey: Self.carryWhatsNewKey)
@@ -6577,6 +6580,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                 /* The page says What's New is no longer all that holds it (the person came back, or typed): back
                                    to waiting rather than restart over them. Only a page that does not answer is restarted anyway. */
                                 went = true
+                                self.noteRelaunch(mine: mine, theirs: theirs, step: .wait, page: .hold, dialogOpen: false, macBusy: false)
                                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.relaunchPollForPage) { [weak self] in
                                     self?.stepRelaunch(mine: mine, theirs: theirs, since: since, freshSince: freshAt,
                                                        toldGaveUp: toldGaveUp, askedBefore: askedBefore)
@@ -9063,7 +9067,7 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
               "#9901: app 0.8.44, board 0.8.45: waiting: no app on disk carries the new version yet; next: wait",
               "no new app on disk yet")
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false, macBusy: false),
-              "#9901: app 0.8.44, board 0.8.45: What's New is open and nobody is at the Mac; it is shown again after the restart; next: restart now",
+              "#9901: app 0.8.44, board 0.8.45: What's New is open and nobody is at the Mac; restarting, and keeping it for the new window if the page hands it over; next: restart now",
               "the bounded What's New hold says why it restarted")
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .holdWhatsNew, dialogOpen: false, macBusy: false),
               "#9901: app 0.8.44, board 0.8.45: What's New is open and the person is at the Mac; next: wait",

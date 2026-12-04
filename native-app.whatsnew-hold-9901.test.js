@@ -130,11 +130,18 @@ test('#9901: the app keeps the carry only for this restart, and drops it wheneve
   const go = SWIFT.slice(SWIFT.lastIndexOf('let go = {', at), at);
   assert.match(go, /let cameBack = page == \.holdWhatsNew && NSApp\.isActive && Self\.systemIdleSeconds\(\) < Self\.relaunchWhatsNewAttended/,
     'a person who came back during the hand-over is not asked about again');
-  assert.match(go, /if self\.ownDialogOpen \|\| cameBack \{\s*\/\/[^\n]*\n\s*UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
+  assert.match(go, /if self\.ownDialogOpen \|\| cameBack \{[^}]*?UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
     'a restart sent back to waiting by a dialog leaves the carry for a later restart');
   const failed = SWIFT.slice(SWIFT.indexOf('logLine("relaunch FAILED:'), SWIFT.indexOf('/* #4347: nobody asked for a silent restart'));
   assert.match(failed, /UserDefaults\.standard\.removeObject\(forKey: Self\.carryWhatsNewKey\)/,
     'a failed restart leaves the carry, so a reopen within two hours shows What\'s New again');
   assert.match(SWIFT, /if let source = delegate\.carriedWhatsNew\(\) \{\s*config\.userContentController\.addUserScript\(WKUserScript\(source: source, injectionTime: \.atDocumentStart/,
     'the new process does not put the carry in front of the page');
+  // The page records the carry as shown under one name; the app's script must read the same one, or every reload shows it.
+  const key = page.liftConst(SCRIPT, 'WN_CARRIED_SHOWN').match(/'([^']+)'/)[1];
+  assert.ok(SWIFT.includes("sessionStorage.getItem('" + key + "') !== '1'"), 'the app checks a different shown-name from the page\'s ' + key);
+  // A restart called off at the hand-over is logged, so the log's last word is not a restart that never came.
+  assert.match(block, /went = true\s*\n\s*self\.noteRelaunch\(mine: mine, theirs: theirs, step: \.wait/, 'a page that says no is not logged');
+  assert.match(go, /if self\.ownDialogOpen \|\| cameBack \{\s*\/\/[^\n]*\n\s*self\.noteRelaunch\(mine: mine, theirs: theirs, step: \.wait/,
+    'a restart called off by a dialog or a returning person is not logged');
 });

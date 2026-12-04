@@ -22,7 +22,8 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
   restart the old page hands { version, highlights } to the app, which keeps it in its own settings (UserDefaults,
   shared with the new process through cfprefsd at once). The new process reads and removes it at launch and puts it in
   window.kosmosWhatsNewCarried before the page loads; the page shows it once (sessionStorage), same version only, within
-  two hours, and never in the process that wrote it (a failed restart also removes it). Review 1 rejected the first
+  two hours, and never in the process that wrote it (a failed restart also removes it). Accepted cost: if the new process
+  never builds a web view, the setting stays, and a manual launch within two hours shows that version's What's New once. Review 1 rejected the first
   version, page localStorage: WebKit flushes it lazily and the new process starts while the old one is still running.
   Weakest premise now: that the new process's first web view is built after the old one wrote the setting. The old one
   writes it before it launches the new one, so that holds unless the write itself fails.
@@ -32,7 +33,7 @@ Card: kosmos#9901. Asked by Splinter (m9642, m9644), 2026-12-04.
 
 ## Checks run (local)
 
-- Stale self-test: 82 of 82 (new rows for both arms of the bounded hold and the log lines).
+- Stale self-test: 89 of 89 (both arms of the bounded hold, the log lines, and the carry's checks).
 - node: native-app.whatsnew-hold-9901 (red first on main: 'hold' where 'hold-whatsnew' was expected), stale-silences,
   applog-5481, quiet-relaunch-6158, reload-toast, whatsnew-3955, whatsnew-phone-7839, download-5167,
   engine/whatsnew-seenby-9901, server.test.js What's New tests, and the repo-wide lints.
