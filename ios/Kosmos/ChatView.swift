@@ -309,12 +309,14 @@ struct ChatView: View {
             Color.clear.frame(height: 0)
                 .task {
                     while !Task.isCancelled {
-                        guard client.phase.retriesUnderChat, client.heldStillTrying || (client.phase.refusal && !client.heldGaveUp),
-                              UIApplication.shared.applicationState == .active else {
+                        guard client.heldHasStep, UIApplication.shared.applicationState == .active else {
                             try? await Task.sleep(nanoseconds: 2_000_000_000); continue
                         }
-                        try? await Task.sleep(nanoseconds: UInt64(Board.heldRetryWait(done: client.heldRetries) * 1_000_000_000))
-                        guard !Task.isCancelled, client.phase.retriesUnderChat, UIApplication.shared.applicationState == .active else { continue }
+                        // A refusal out of tries gives up at once: its last wait has already passed.
+                        if client.heldStillTrying {
+                            try? await Task.sleep(nanoseconds: UInt64(Board.heldRetryWait(done: client.heldRetries) * 1_000_000_000))
+                        }
+                        guard !Task.isCancelled, client.heldHasStep, UIApplication.shared.applicationState == .active else { continue }
                         client.retryUnderChat()
                     }
                 }
@@ -644,6 +646,11 @@ struct ChatView: View {
         // reading on its own); the chat's own "Last checked" stays unless it says the same minute (Shell.saysLastChecked).
         // kosmos#8055 review 5: in a state where the computer is not the reason, the state's own line.
         if let held = client.phase.heldChatLine(twoPanes: twoPanes, trying: client.heldStillTrying) { return held }
+        // Review 8: one of this chat's own tries is in flight.
+        switch client.phase {
+        case .starting, .connecting: if client.heldRetries > 0 { return Board.heldTryingWords }
+        default: break
+        }
         var heard: Double? = nil
         if case .unreachable = client.phase { heard = client.failingMacLastHeard }   // not phase.isUnreachable: fileprivate to TodayView
         let time = Shell.saysLastChecked(lastRead, lastHeard: heard)

@@ -40,6 +40,16 @@ enum Board {
     /// dead chat is not asking all night; 5 (about 6 minutes) for a refusal, which may be a computer that no longer
     /// wants this phone, and each ask knocks on it.
     static func heldRetryLimit(refusal: Bool) -> Int { refusal ? 5 : 20 }
+    /// Review 8: an open chat's next step in a state it tries again in: another try while tries remain; for a refusal out
+    /// of tries, giving up once (which closes the chat); otherwise nothing.
+    enum HeldStep: Equatable { case tryAgain, giveUp, rest }
+    static func heldStep(done: Int, refusal: Bool, gaveUp: Bool) -> HeldStep {
+        if done < heldRetryLimit(refusal: refusal) { return .tryAgain }
+        return refusal && !gaveUp ? .giveUp : .rest
+    }
+    /// Review 8: the line above a held chat while one of its own tries is in flight (the phase is starting or connecting
+    /// then, and the chat's fallback would say the computer isn't answering, which is not what is known).
+    static let heldTryingWords = "Not updating. Trying again."
 
     /// kosmos#8055 review 1: what to do when the board says signed out. The sign-in screen replaces the whole app (tabs
     /// and any open chat), so it comes up at once only when that is certain: Kosmos+ refused the session, or the person

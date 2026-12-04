@@ -71,8 +71,9 @@ done
 # kosmos#8072: EndPullUITests, pulling a chat past its newest message: the dots, ending, staying put, a second pull (6 checks).
 # kosmos#8053: BlankRingUITests, the ring's real timing with the blank held back, and a normal open never showing it (5 checks).
 # kosmos#8055: WarmReturnChatUITests, an open chat stays open across a return to the front: plainly; through a brief
-#   reconnect with no agents; through Kosmos+ not answering; through a moment with no session to read (the last three fail
-#   without their fixes); and one opened during the first connect stays open (5 checks).
+#   reconnect with no agents; through Kosmos+ not answering; through a moment with no session to read; and one opened during
+#   the first connect stays open (5 checks). Only the no-session one is proven both ways (it fails with the fix off,
+#   control 12-03); the Kosmos+ one passes with the fix off too and is a guard.
 # kosmos#8221 slice 5: NewChatListSwitchUITests, Settings' "New chat list" switch choosing the list for the next chat,
 #   and (kosmos#7420) a never-touched switch on by default (2 checks;
 #   it sets no list by environment, so it runs in this lazy-arm run only).
