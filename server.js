@@ -6447,8 +6447,11 @@ const REMOTE_STEP_UP_EXACT = new Set([
   // Updating, and anything that downloads and runs software here. PUT /api/autoupdate is gated whole, off as well as
   // on: telling them apart needs the body, which the gate does not read, and asking once more to switch it off costs
   // little.
-  // POST /api/update/check too: with automatic updates on (the default) a check can start an install (#5084).
-  'POST /api/update', 'POST /api/update/rollback', 'POST /api/update/check', 'POST /api/update/old-builds/remove' /* kosmos#5960: it deletes */, 'PUT /api/autoupdate', 'POST /api/connect/start',
+  // kosmos#9852, Josh 2026-12-03 9:12 PM: "i dont see a risk in remote updating the app.. if anything it potentially
+  // fixes security bugs". So POST /api/update and POST /api/update/check (a check can start an install with automatic
+  // updates on, #5084) are NOT here: no remote session is asked again to update. Going BACK a version, switching
+  // automatic updates and deleting old builds stay: none of them is "updating", and going back can undo a fix.
+  'POST /api/update/rollback', 'POST /api/update/old-builds/remove' /* kosmos#5960: it deletes */, 'PUT /api/autoupdate', 'POST /api/connect/start',
   'POST /api/antigravity/install', 'POST /api/muse/install',
   // A key, a token, or a sign-in that leaves a provider's or a service's credential on this computer.
   'POST /api/accounts/openai', 'POST /api/accounts/claude/apikey', 'POST /api/accounts/gemini/apikey',

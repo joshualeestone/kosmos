@@ -73,7 +73,7 @@ const post = async (route, headers, raw, method = 'POST') => {
 };
 
 const STEP_UP_ROUTES = [
-  '/api/update', '/api/update/rollback', '/api/update/check', '/api/connect/start', '/api/antigravity/install', '/api/muse/install',
+  '/api/update/rollback', '/api/update/old-builds/remove', '/api/connect/start', '/api/antigravity/install', '/api/muse/install',
   '/api/accounts/openai', '/api/accounts/claude/apikey', '/api/accounts/gemini/apikey', '/api/accounts/grok/apikey',
   '/api/accounts/qwen', '/api/cloudflare/token', '/api/svc/brave-search/token', '/api/runners/openai/install',
   '/api/accounts/openai/subscription/start', '/api/accounts/grok/subscription/start', '/api/antigravity/signin',
@@ -144,7 +144,12 @@ test('R01: taking things away is not gated (forget a token, sign a provider out)
   assert.equal(needsRemoteStepUp('/api/accounts/gemini', 'DELETE'), false);
   assert.equal(needsRemoteStepUp('/api/accounts/qwen', 'DELETE'), false);
   assert.equal(needsRemoteStepUp('/api/accounts', 'GET'), false);
-  assert.equal(needsRemoteStepUp('/api/update/check', 'POST'), true, 'a check can start an install while automatic updates are on');
+  // kosmos#9852 (Josh 12-03): updating is never asked again from a remote session. A check can start an install, and
+  // that is an update too. Going back, automatic updates and deleting old builds still ask (CONTROL).
+  assert.equal(needsRemoteStepUp('/api/update', 'POST'), false);
+  assert.equal(needsRemoteStepUp('/api/update/check', 'POST'), false);
+  assert.equal(needsRemoteStepUp('/api/update/rollback', 'POST'), true);
+  assert.equal(needsRemoteStepUp('/api/update/old-builds/remove', 'POST'), true);
   for (const route of STEP_UP_ROUTES) assert.equal(needsRemoteStepUp(route, 'POST'), true, route);
   assert.equal(needsRemoteStepUp('/api/autoupdate', 'PUT'), true);
   assert.equal(needsRemoteStepUp('/api/autoupdate', 'GET'), false);
@@ -220,7 +225,7 @@ test('kosmos#8785: the identity-change routes still need a RECENT full sign-in; 
 test('R01: the gate passes update and agent creation for a fresh remote session and for a local one (function only)', () => {
   const t = now();
   const req = (headers) => ({ method: 'POST', headers });
-  for (const route of ['/api/update', '/api/agents', '/api/team', '/api/connect-agent', '/api/connect/start']) {
+  for (const route of ['/api/update/rollback', '/api/agents', '/api/team', '/api/connect-agent', '/api/connect/start']) {
     assert.equal(remoteStepUpRefusal(req({ ...VIA_PLUS, ...fresh() }), route, t), null, route + ' fresh remote');
     // kosmos#8785: a cloud owner's evening. A full sign-in from yesterday still makes agents.
     const dayOld = { ...VIA_PLUS, 'x-kosmos-session-iat': String(t - 24 * 3600), 'x-kosmos-session-second': '1' };
@@ -229,6 +234,11 @@ test('R01: the gate passes update and agent creation for a fresh remote session 
     assert.equal(remoteStepUpRefusal(req(VIA_PLUS), route, t), REMOTE_STEP_UP, route + ' stale remote');
   }
   assert.equal(remoteStepUpRefusal(req(VIA_PLUS), '/api/agents/x/messages', t), null, 'an ungated route is never asked');
+  // kosmos#9852: a remote session with no second step at all, and a stale one, update without being asked.
+  for (const route of ['/api/update', '/api/update/check']) {
+    assert.equal(remoteStepUpRefusal(req(VIA_PLUS), route, t), null, route + ' stale remote');
+    assert.equal(remoteStepUpRefusal(req({ ...VIA_PLUS, 'x-kosmos-session-iat': String(t - 30 * 24 * 3600) }), route, t), null, route + ' a month-old session with no second step');
+  }
   // A sign-in from more than a minute ahead of this clock is told apart: signing in again cannot help.
   const ahead = { ...VIA_PLUS, 'x-kosmos-session-iat': String(t + 600), 'x-kosmos-session-second': '1' };
   assert.equal(remoteStepUpRefusal(req(ahead), '/api/agents', t), REMOTE_STEP_UP_CLOCK);
@@ -242,6 +252,8 @@ test('R01: the gate passes update and agent creation for a fresh remote session 
    reason. A new such route that forgets the gate turns this red. And every gated route is a real route, so a rename
    cannot leave the gate guarding a path nothing serves. */
 const EXEMPT = {
+  'POST /api/update': 'Josh 2026-12-03 (kosmos#9852): no risk in updating remotely; if anything it fixes security bugs',
+  'POST /api/update/check': 'the same ruling: a check can start an install, which is an update (kosmos#9852)',
   'POST /api/register/show': 'brings a closed restart notice back; nothing is started or silenced (#6714)',
   'POST /api/agent-import': 'parses a file into instructions; the create it feeds is gated',
   'POST /api/agent-import-file': 'parses a file; the create it feeds is gated',
