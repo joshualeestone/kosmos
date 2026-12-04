@@ -15,9 +15,10 @@ write took under 5000 ms. The bug it exists for is a spin: before the fix the lo
 20 ms for good (15 seconds measured, stopped by hand).
 
 A clock cannot tell a spin from slow file calls. The lock's own wait is at most 2 seconds
-(`filelock.js` `LOCK_WAIT_MS`), so 7663 ms was not the lock loop running long: by reading, the only way past 2
-seconds there is the file calls themselves being slow (the steal, the removal of the stolen folder, the write).
-That is a busy Windows runner, not a spin.
+(`filelock.js` `LOCK_WAIT_MS`; no override is set for this file or in the suite's runners), so 7663 ms was not the
+lock loop running long: by reading, the only way past 2 seconds there is the file calls themselves being slow (the
+steal, the write, and two removals that sit outside the deadline and retry with sleeps on Windows by design: the
+stolen folder's, and the lock's own at release). That is a busy Windows runner, not a spin.
 
 **Not shown:** that the Windows runner's file calls were slow in that run. I have its message only, and no Windows
 computer. This is the reading that fits the code.
@@ -65,6 +66,12 @@ exactly the lock's path on every platform, `filelock.js` calls `mkdir` through t
 `appendMessage` takes one lock, no wait override is set for this file, and the wrap is undone before any assertion.
 The reviewer also notes two removals outside the lock's deadline that retry with sleeps on Windows by design: slow,
 not a spin.
+
+Round 2: nothing above minor. The reviewer traced a steal that always fails to `recorded: false` with no fallback
+write and no throw, and found old and new tests alike on a loop with no deadline (both hang; neither asserts).
+Taken: the comment's turn count (14 or 15, as measured), and the two removals and the no-override condition above.
+Named by the reviewer as the one thing lost: an engine that records but holds the board's thread for 5 to 15
+seconds would now pass. None exists today.
 
 ## Not measured
 

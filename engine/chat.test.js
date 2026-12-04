@@ -2168,7 +2168,7 @@ test('a leftover lock that cannot be REMOVED does not spin forever', () => {
      recorded; with a steal that fails on a non-empty folder the loop turns until its 2-second wait runs out and
      answers "busy", so nothing is recorded. So that is asserted first. The clock stays only as a ceiling for a real
      hang (15 s was measured before the fix). The turns at the lock are counted for the messages alone: every turn
-     of the loop begins with a mkdir of the lock (2 here on the fixed engine, 15 with the old bug), but a Windows
+     of the loop begins with a mkdir of the lock (2 here on the fixed engine, 14 or 15 with the old bug), but a Windows
      runner may honestly take more (a refused rename or mkdir is a turn), so the count is not a bound. */
   const lockDir = file + '.lock';
   const realMkdir = fs.mkdirSync;
