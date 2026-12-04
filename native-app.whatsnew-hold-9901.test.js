@@ -1,0 +1,103 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/* kosmos#9901: a Mac app was left on 0.8.44 for hours on a 0.8.45 board. The page answers the app's restart question
+   with 'hold' for as long as What's New is open, and the app then waits for ever and never asks anyone (#4347's rule).
+   The fix: the page says when What's New is the ONLY thing holding it, and the app restarts anyway when nobody is at
+   the Mac, carrying What's New over to the new window.
+
+   This file runs the APP's own question (relaunchPageQuestion, read from native-app/main.swift) against the PAGE's own
+   restart code (lifted from web/index.html), so the two halves are tested where they meet. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const page = require('./test-support/page');
+
+const SWIFT = fs.readFileSync(path.join(__dirname, 'native-app', 'main.swift'), 'utf8');
+const SCRIPT = page.scriptOf(fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8'));
+
+/* The question exactly as the app sends it: the Swift string literals of `static let relaunchPageQuestion`, joined. */
+function appQuestion() {
+  const at = SWIFT.indexOf('static let relaunchPageQuestion = ');
+  assert.ok(at > 0, 'CONTROL: the app no longer has relaunchPageQuestion');
+  const end = SWIFT.indexOf('\n    static', at + 10);
+  const stmt = SWIFT.slice(at, end);
+  const parts = [...stmt.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\'));
+  assert.ok(parts.length >= 2, 'CONTROL: the question was not read');
+  return parts.join('');
+}
+
+/* The page's restart answer, published as the page publishes it, with nothing typed or sent (updateNothingToLose true).
+   whatsNewOpen: the What's New window is in the document. lastActivity: ms ago the person last used the window. */
+function ask({ whatsNewOpen = false, pending = false, lastActivityAgo = 10 * 60 * 1000, loading = false } = {}) {
+  const win = { kosmosLastActivity: Date.now() - lastActivityAgo, kosmosWhatsNewPending: pending, kosmosWhatsNewSince: Date.now() };
+  const doc = { readyState: loading ? 'interactive' : 'complete', getElementById: (id) => (id === 'whatsnew' && whatsNewOpen ? {} : null) };
+  const pubs = SCRIPT.match(/^if \(typeof window !== 'undefined'\) window\.kosmos(SafeToRestart|RestartHoldWhy) = \(\) => \{\n[\s\S]*?\n\};$/mg) || [];
+  assert.ok(pubs.some((p) => p.includes('kosmosSafeToRestart')), 'CONTROL: the page no longer publishes kosmosSafeToRestart');
+  const lifted = page.liftAll(SCRIPT, ['restartHold'].concat(SCRIPT.includes('function restartHoldWhy(') ? ['restartHoldWhy'] : []));
+  new Function('window', 'document', 'updateNothingToLose',
+    'const RESTART_QUIET_MS = 30000; const RESTART_WN_HOLD_MS = 65 * 60 * 1000;\n' + lifted + '\n' + pubs.join('\n'))(win, doc, () => true);
+  return new Function('window', 'document', 'return ' + appQuestion() + ';')(win, doc);
+}
+
+test('#9901: What\'s New open on a window nobody is using: the page tells the app that What\'s New is all that holds it', () => {
+  assert.equal(ask({ whatsNewOpen: true }), 'hold-whatsnew',
+    'the app hears only "hold", so an unattended Mac stays on the old app for as long as What\'s New is open');
+});
+
+test('#9901: the controls: closed What\'s New restarts at once, a person using the window still holds it, and so does a check in flight', () => {
+  assert.equal(ask(), true, 'CONTROL: nothing open and nothing to lose: the restart goes ahead');
+  assert.equal(ask({ whatsNewOpen: true, lastActivityAgo: 5 * 1000 }), 'hold', 'the person just used the window: a plain hold, never cut short');
+  assert.equal(ask({ pending: true }), 'hold', 'What\'s New still deciding (not yet open): a plain hold, as before');
+  assert.equal(ask({ loading: true }), 'loading', 'a page still loading says so');
+});
+
+/* The carry: the old window keeps an open What's New, and the new window shows it once, for the same version only. */
+function carryPair() {
+  const store = new Map();
+  const localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const src = page.liftConst(SCRIPT, 'WN_CARRY_KEY') + '\nlet WN_SHOWING = null;\n' + page.liftAll(SCRIPT, ['wnCarry', 'wnTakeCarried']);
+  const make = (open) => new Function('localStorage', 'document', src + '\nreturn { wnCarry, wnTakeCarried, show(v, h) { WN_SHOWING = { version: v, highlights: h }; } };')(
+    localStorage, { getElementById: (id) => (id === 'whatsnew' && open ? {} : null) });
+  return { store, make };
+}
+const H = [{ icon: 'spark', title: 'A thing', line: 'It does a thing.' }];
+
+test('#9901: an open What\'s New is kept for the new window, and shown there once', () => {
+  const { make } = carryPair();
+  const old = make(true);
+  old.show('0.8.46', H);
+  assert.equal(old.wnCarry(), true, 'the open What\'s New was not kept');
+  const fresh = make(false);
+  assert.deepEqual(fresh.wnTakeCarried('0.8.46'), H, 'the new window did not get it back');
+  assert.equal(fresh.wnTakeCarried('0.8.46'), null, 'it is shown a second time');
+});
+
+test('#9901: the carry\'s controls: nothing open keeps nothing, and another version is not shown', () => {
+  const { make } = carryPair();
+  const closed = make(false);
+  closed.show('0.8.46', H);
+  assert.equal(closed.wnCarry(), false, 'a closed What\'s New was kept');
+  assert.equal(make(false).wnTakeCarried('0.8.46'), null);
+  const old = make(true);
+  old.show('0.8.46', H);
+  old.wnCarry();
+  assert.equal(make(false).wnTakeCarried('0.8.47'), null, 'last version\'s words shown under a newer number');
+});
+
+test('#9901: whatsNewCheck opens the carried words even though the board says they were seen', async () => {
+  let opened = null;
+  const posts = [];
+  const fetch = async (url, opts) => {
+    if (opts && opts.method === 'POST') { posts.push(url); return { ok: true, text: async () => '' }; }
+    return { ok: true, json: async () => ({ current: '0.8.46', seen: '0.8.46', highlights: null }) };
+  };
+  const run = (carried) => new Function('fetch', 'window', 'document', 'wnTakeCarried', 'wnOpen', 'wnNewer', 'bakedVersion',
+    page.liftAll(SCRIPT, ['whatsNewCheck']) + '\nreturn whatsNewCheck();')(
+    fetch, {}, { querySelector: () => null }, () => carried, (v, h) => { opened = { v, h }; }, () => true, () => null);
+  await run(null);
+  assert.equal(opened, null, 'CONTROL: seen already and nothing carried: nothing opens');
+  await run(H);
+  assert.deepEqual(opened, { v: '0.8.46', h: H }, 'the carried What\'s New did not open in the new window');
+});

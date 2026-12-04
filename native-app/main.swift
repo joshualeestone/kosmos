@@ -6322,13 +6322,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         /// Nothing would be lost, but not now: What's New is deciding or open, or the person just did
         /// something. Wait, and never ask the person about it.
         case hold
+        /// kosmos#9901: the only thing holding is What's New, open in a window the person has not used lately. The app
+        /// waits while the person is at the Mac (Kosmos in front, recent input), and otherwise restarts, carrying What's New
+        /// over to the new window.
+        case holdWhatsNew
     }
     /// What the window asks the page. A page still loading has not defined the function yet, so it
     /// answers "loading" (ask again), not "unknown" (ask the person). The name is pinned against the page's
     /// own assignment by native-app.stale-silences.test.js.
     static let relaunchPageQuestion = "(function(){ if (document.readyState !== 'complete') return 'loading';"
         + " if (typeof window.kosmosSafeToRestart !== 'function') return 'unknown';"
-        + " var v = window.kosmosSafeToRestart(); return v === true ? true : v === false ? false : v === 'hold' ? 'hold' : 'unknown'; })()"
+        + " var v = window.kosmosSafeToRestart(); return v === true ? true : v === false ? false : v === 'hold' ? ((typeof window.kosmosRestartHoldWhy === 'function' && window.kosmosRestartHoldWhy() === 'whatsnew') ? 'hold-whatsnew' : 'hold') : 'unknown'; })()"
+    /// kosmos#9901: asked just before a restart that cuts an open What's New short; the page keeps it for the new window.
+    static let carryWhatsNewQuestion = "(function(){ return (typeof window.kosmosCarryWhatsNew === 'function') ? window.kosmosCarryWhatsNew() : false; })()"
     static let relaunchWaitLimit: TimeInterval = 180
     /// With another app in front: how long the whole Mac must have had no input before a silent restart.
     static let relaunchQuietSeconds: TimeInterval = 30
@@ -6344,9 +6350,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     static let relaunchPageReplyLimit: TimeInterval = 20
     /// With the new app ready, how long words left in a box hold the restart before the person is asked.
     static let relaunchAskAfter: TimeInterval = 600
+    /// kosmos#9901: an open What's New holds the restart only while the person is at the Mac: Kosmos in front and some
+    /// input on the Mac within this long. Otherwise the restart goes ahead and What's New is shown again in the new window.
+    static let relaunchWhatsNewAttended: TimeInterval = 300
     static func relaunchStep(freshFound: Bool, waited: TimeInterval, freshFor: TimeInterval,
                              page: PageSays, toldGaveUp: Bool = false, askedBefore: Bool = false,
-                             seenFresh: Bool = false) -> RelaunchStep {
+                             seenFresh: Bool = false, attended: Bool = true) -> RelaunchStep {
         /* Give up only if the new app was never seen: one that was seen and is briefly unreadable (mid-swap) is
            waited for. Once the person has been told, keep looking quietly: a late app still wins. */
         guard freshFound else {
@@ -6355,6 +6364,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         switch page {
         case .safe: return .relaunchNow
         case .hold: return .wait
+        // kosmos#9901: never asks; waits only while someone is at the Mac (an unattended Mac used to wait for ever).
+        case .holdWhatsNew: return attended ? .wait : .relaunchNow
         // The person is asked at most once: after a Not Now, only the silent restart remains.
         case .cannotTell: return askedBefore ? .wait : .askPerson
         case .wouldLose, .noReply: return (!askedBefore && freshFor >= relaunchAskAfter) ? .askPerson : .wait
@@ -6399,6 +6410,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             case .some(.cannotTell): why = "the page cannot tell"
             case .some(.noReply): why = "the page did not answer"
             case .some(.hold): why = "the page says hold (What's New pending or open, or the person just used the window)"
+            case .some(.holdWhatsNew): why = step == .wait ? "What's New is open and the person is at the Mac"
+                : "What's New is open and nobody is at the Mac; it is shown again after the restart"
             }
         }
         let next: String
@@ -6460,8 +6473,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let decide = { [weak self] (page: PageSays) in
             guard !decided, let self else { return }
             decided = true
+            let attended = NSApp.isActive && Self.systemIdleSeconds() < Self.relaunchWhatsNewAttended
             var step = Self.relaunchStep(freshFound: target != nil, waited: waited, freshFor: freshFor, page: page,
-                                         toldGaveUp: toldGaveUp, askedBefore: askedBefore, seenFresh: freshAt != nil)
+                                         toldGaveUp: toldGaveUp, askedBefore: askedBefore, seenFresh: freshAt != nil,
+                                         attended: attended)
             // A dialog may have opened while the page was answering: never act under it.
             let underDialog = (step == .relaunchNow || step == .askPerson) && self.ownDialogOpen
             if underDialog { step = .wait }
@@ -6480,8 +6495,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                        askedBefore: askedBefore)
                 }
             case .relaunchNow:
-                self.relaunch(mine: mine, theirs: theirs, target: target!, waited: waited, asked: false,
-                              askedBefore: askedBefore)
+                let go = { [weak self] in
+                    self?.relaunch(mine: mine, theirs: theirs, target: target!, waited: waited, asked: false,
+                                   askedBefore: askedBefore)
+                }
+                /* kosmos#9901: What's New was open and was recorded as seen when it opened, so the new window would not show
+                   it. The page keeps it for the new window first; a page that does not answer in 3 s does not hold the restart. */
+                if page == .holdWhatsNew, let web = self.webView {
+                    var went = false
+                    let once = { if !went { went = true; go() } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { once() }
+                    web.evaluateJavaScript(Self.carryWhatsNewQuestion) { _, _ in DispatchQueue.main.async { once() } }
+                } else { go() }
             case .askPerson:
                 let restarted = self.askToRestart(mine: mine, theirs: theirs, target: target!, waited: waited,
                                                   wordsWaiting: page != .cannotTell)
@@ -6524,6 +6549,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             else if (result as? String) == "unknown" { page = .cannotTell }
             else if (result as? String) == "loading" { page = .noReply }
             else if (result as? String) == "hold" { page = .hold }
+            else if (result as? String) == "hold-whatsnew" { page = .holdWhatsNew }
             else { page = .noReply }
             decide(page)
         }
@@ -8899,6 +8925,19 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 0, page: .safe, toldGaveUp: true), .relaunchNow,
               "an app that lands after the notice still gets the silent restart")
 
+    /* kosmos#9901: What's New open is a hold only while someone is at the Mac. On main an unattended Mac waited for ever. */
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .holdWhatsNew, attended: true), .wait,
+              "What's New open, the person at the Mac: wait, never ask")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 5, freshFor: 0, page: .holdWhatsNew, attended: false), .relaunchNow,
+              "What's New open on a Mac nobody is at: restart, with no question (it is shown again afterwards)")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .holdWhatsNew, askedBefore: true,
+                                       attended: false), .relaunchNow,
+              "after a Not Now, an unattended Mac still restarts silently")
+    stepCheck(AppDelegate.relaunchStep(freshFound: false, waited: 5, freshFor: 0, page: .holdWhatsNew, attended: false), .wait,
+              "no new app on disk yet: wait, whatever What's New is doing")
+    stepCheck(AppDelegate.relaunchStep(freshFound: true, waited: 9999, freshFor: 9999, page: .hold, attended: false), .wait,
+              "CONTROL: any other hold (the person just used the window, What's New still deciding) is not cut short")
+
     /* kosmos#9901: the line a person's Mac keeps for each change in the restart loop's answer. */
     func lineCheck(_ got: String?, _ want: String?, _ why: String) {
         let ok = got == want
@@ -8921,6 +8960,12 @@ if CommandLine.arguments.contains("--kosmos-app-stale-selftest") {
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: nil, dialogOpen: false, macBusy: false),
               "#9901: app 0.8.44, board 0.8.45: waiting: no app on disk carries the new version yet; next: wait",
               "no new app on disk yet")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .relaunchNow, page: .holdWhatsNew, dialogOpen: false, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: What's New is open and nobody is at the Mac; it is shown again after the restart; next: restart now",
+              "the bounded What's New hold says why it restarted")
+    lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "0.8.45", step: .wait, page: .holdWhatsNew, dialogOpen: false, macBusy: false),
+              "#9901: app 0.8.44, board 0.8.45: What's New is open and the person is at the Mac; next: wait",
+              "and why it waits")
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44", theirs: "http://127.0.0.1/?t=x", step: .wait, page: .hold, dialogOpen: false, macBusy: false),
               nil, "a version of any other shape writes nothing (only fixed words and a.b.c reach the unified log)")
     lineCheck(AppDelegate.relaunchLogLine(mine: "0.8.44\n", theirs: "0.8.45", step: .wait, page: .hold, dialogOpen: false, macBusy: false),
