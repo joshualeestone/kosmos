@@ -29,7 +29,7 @@ if ! ruby -ryaml -e '
   b = j["build"]
   raise "build needs route" unless Array(b["needs"]) == ["route"]
   raise "build takes route'"'"'s choice, macos-latest if route gave none" unless b["runs-on"] == %q{${{ fromJSON(needs.route.outputs.build_runner || '"'"'"macos-latest"'"'"') }}}
-  raise "build runs even when route failed (it then falls back), never when the run is cancelled" unless b["if"] == "${{ !cancelled() }}"
+  raise "build runs even when route failed (it then falls back), never when the run is cancelled, and not when route found the tree already tested (kosmos#9889)" unless b["if"] == "${{ !cancelled() && needs.route.outputs.skip != '"'"'true'"'"' }}"
   pre = b["steps"].find { |x| x["name"].to_s.include?("self-hosted Mac can build") } or raise "a self-hosted preflight step"
   raise "the preflight runs only on a self-hosted runner" unless pre["if"] == "${{ runner.environment == '"'"'self-hosted'"'"' }}"
   %w[xcodebuild\ -version -checkFirstLaunchStatus simctl\ list\ runtimes KOSMOS_CI_IOS_JOBS].each { |w| raise "the preflight checks #{w}" unless pre["run"].include?(w.delete("\\")) }
