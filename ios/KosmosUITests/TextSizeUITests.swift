@@ -40,7 +40,11 @@ final class TextSizeUITests: XCTestCase {
         let before = preview.frame.height
 
         press(row, up: true)
-        XCTAssertTrue(waitValue(row, "112.5%"), "one tap on plus did not read 112.5% (it reads \(row.value as? String ?? "nothing"))")
+        if !waitValue(row, "112.5%") {
+            print("TEXTSIZE-TREE after one tap on plus:\n\(app.debugDescription)")
+            XCTFail("one tap on plus did not read 112.5% (the row \(row.exists ? "reads \(row.value as? String ?? "nothing")" : "is gone"))")
+            return
+        }
         XCTAssertTrue(element(app, "settings-text-size-reset").waitForExistence(timeout: 5), "no Reset once off the default")
         let after = preview.frame.height
         print("TEXTSIZE preview-height default=\(before) up-one=\(after)")
@@ -63,7 +67,8 @@ final class TextSizeUITests: XCTestCase {
         let value = size.value as? String ?? ""
         if taps > 0 { XCTAssertNotEqual(value, "100% (default)", "taps on plus did not change the size") }
         let row = app.buttons["settings-account"]
-        for _ in 0..<10 where !row.isHittable { app.swipeUp() }
+        for _ in 0..<8 where !row.isHittable { app.swipeUp() }
+        for _ in 0..<14 where !row.isHittable { app.swipeDown() }
         XCTAssertTrue(row.isHittable, "no Your Kosmos+ account row in Settings")
         row.tap()
         let retire = app.buttons["Retire studio"]
