@@ -149,7 +149,7 @@ const WIN_REFUSALS = new Set(['EPERM', 'EBUSY', 'EACCES']);
 const TOO_LARGE = Symbol('too large');
 const NOT_FILE = Symbol('not a file');
 const READ_DEFAULT = (file) => {
-  const fd = fs.openSync(file, 'r');
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));   // a FIFO renamed in cannot block the open
   try {
     const st = fs.fstatSync(fd);
     if (!st.isFile()) return NOT_FILE;
