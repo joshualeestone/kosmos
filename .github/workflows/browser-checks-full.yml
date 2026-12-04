@@ -82,7 +82,8 @@ env:
 
 jobs:
   browser-checks-full:
-    runs-on: macos-latest
+    # kosmos#9889 PROBE BRANCH, NOT FOR MERGE: the 8 fixture checks on ubuntu-latest.
+    runs-on: ubuntu-latest
     # #6312: the checks step's time on this runner, from the jobs API: 97 min (10-13), 101 (10-14),
     # 110 (10-15), then cut off at its 120-minute limit (10-16) with 8192 PASS and 0 FAIL. The
     # step limit is about twice that, a guard against a hung run rather than a deadline: billing
@@ -116,7 +117,9 @@ jobs:
       # found no runnable tmux. brew tmux with no server started is the hermetic no-server path.
       - name: install tmux (#3973)
         timeout-minutes: 10
-        run: brew install tmux
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tmux
+          npx --yes playwright@1.62.1 install-deps chromium webkit
       - name: 'the FULL page layer, headless, every check (tools/browser-checks.sh, #2518)'
         id: checks
         timeout-minutes: 240
@@ -124,7 +127,7 @@ jobs:
           set -o pipefail
           # SKIP forced OFF: with it on, a missing Playwright or an engine that cannot launch exits
           # 0, and a green scheduled run would close the card.
-          KOSMOS_SKIP_BROWSER_CHECKS=0 KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh 2>&1 | tee "$RUNNER_TEMP/browser-checks.log"
+          KOSMOS_BC_CI_ALLOWLIST='render-made-before render-stale-auth-1930 render-start-agent-3410 render-personal-instr-4446 render-model-change render-switch-claude-5091 live-connect render-update-toast' KOSMOS_SKIP_BROWSER_CHECKS=0 KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh 2>&1 | tee "$RUNNER_TEMP/browser-checks.log"
       # The labels of the checks that went red, for the card. Read from the driver's own
       # summary (`FAILED-LIST:  a|b (why)|c`, one entry per "|", since entries can contain
       # spaces), not from FAIL lines, which the individual checks also print.
