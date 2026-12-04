@@ -35,6 +35,8 @@ final class ReviewSignInUITests: XCTestCase {
         XCTAssertTrue(signIn.exists, "no Sign in button on the password step")
         let started = Date()
         signIn.tap()
+        // The clock time of the tap, so a reviewer-board record of the allow can be matched to this run.
+        print("TIMING signin-tapped \(ISO8601DateFormatter().string(from: started))")
         func since() -> String { String(format: "%.1f", Date().timeIntervalSince(started)) }
 
         let agentsTab = app.tabBars.buttons["Agents"]

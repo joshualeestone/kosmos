@@ -48,7 +48,7 @@ log="$work/xcodebuild.log"
     -only-testing:KosmosUITests/ReviewSignInUITests/testReviewPasswordSignInReachesTheAgentsList \
     -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" > "$log" 2>&1 )
 rc=$?
-grep -m1 -o 'TIMING .*' "$log" || echo "TIMING none printed"
+grep -o 'TIMING .*' "$log" | sort -u | head -2 | grep . || echo "TIMING none printed"
 if [ "$rc" -eq 0 ] && grep -q "Test Case .*testReviewPasswordSignInReachesTheAgentsList.* passed" "$log"; then
   echo "PASS  ui-review-signin: the review account signed in with its password on a fresh simulator and the Agents list loaded"
   exit 0
