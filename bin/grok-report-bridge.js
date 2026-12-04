@@ -119,6 +119,9 @@ const FAILED_TURN_OWNER = 'provider';
    (review 2). Claude's own failed-turn hook prints only a kind of this shape too (engine/kosmos-report-hook.js). A
    value that is not a plain lower-case code is not printed at all. */
 const FAILED_CODE = /^[a-z][a-z0-9_]{0,39}$/;
+const FAILED_WORDS = 'Its last turn failed, so it is not answering';
+/* grok's own last words for a turn the provider refused (measured: "Turn failed: API error (status 400 ...)"). */
+const FAILED_LINE = /^Turn failed: /;
 function failedReason(event) {
   for (const k of ['error', 'reason']) {
     const x = event && event[k];
@@ -193,6 +196,12 @@ function reportFor(event, env) {
        see the blocked arm below). */
     const last = event.lastAssistantMessage != null ? event.lastAssistantMessage : event.last_assistant_message;
     text = typeof last === 'string' ? last : '';
+    /* kosmos#9880 review 3: a Stop whose last words are grok's own failure line ("Turn failed: " and then the
+       provider's sentence, measured on 1.0.77) is not a turn that completed. As an idle it would print the very
+       sentence the blocked arm keeps off the card, and clear the block a moment after it was set (headless, a Stop
+       follows the failure as the process exits). It is the same failed turn, so it is the same report, with no
+       code: this event's `reason` is why the process stopped ("shutdown"), not why the turn failed. */
+    if (FAILED_LINE.test(text)) return { state: 'blocked', text: FAILED_WORDS, on: FAILED_TURN_ON, owner: FAILED_TURN_OWNER };
   } else if (state === 'needs_you') {
     text = (typeof event.message === 'string' && event.message.trim())
       ? event.message
@@ -201,7 +210,7 @@ function reportFor(event, env) {
   /* kosmos#9880: StopFailure. The words say what happened; `on` and `owner` make it the automatic provider block. */
   if (state === 'blocked') {
     const why = failedReason(event);
-    return { state, text: 'Its last turn failed, so it is not answering' + (why ? ': ' + why : ''), on: FAILED_TURN_ON, owner: FAILED_TURN_OWNER };
+    return { state, text: FAILED_WORDS + (why ? ': ' + why : ''), on: FAILED_TURN_ON, owner: FAILED_TURN_OWNER };
   }
   return { state, text };
 }
