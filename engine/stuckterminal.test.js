@@ -240,7 +240,7 @@ test('#5154-C review 6 (W2): a throwing tell for one agent does NOT abort the sw
 
 test('#7446: a board restart does NOT tell a still-stuck agent again', () => {
   const t0 = 20_000_000;
-  const rows = [{ key: 'rs1', state: 'rate_limited', shown: 'Nora' }];
+  const rows = [{ key: 'rs1', state: 'rate_limited', shown: 'roo' }];
   let told = new Set();
   sweepOnce(told, rows, t0);
   assert.equal(sweepOnce(told, rows, t0 + RATE).length, 1, 'control: told once before the restart');
@@ -253,12 +253,12 @@ test('#7446: a board restart does NOT tell a still-stuck agent again', () => {
 
 test('#7446: after a restart, an agent that recovered and fails again IS told (a new episode)', () => {
   const t0 = 21_000_000;
-  const stuck = [{ key: 'rs2', state: 'auth_failed', shown: 'Theo' }];
+  const stuck = [{ key: 'rs2', state: 'auth_failed', shown: 'pixel' }];
   let told = new Set();
   sweepOnce(told, stuck, t0);
   assert.equal(sweepOnce(told, stuck, t0 + AUTH).length, 1);
   st.clearAll(t0 + AUTH + 1); told = new Set();
-  sweepOnce(told, [{ key: 'rs2', state: 'working', shown: 'Theo' }], t0 + AUTH + 1);   // recovered
+  sweepOnce(told, [{ key: 'rs2', state: 'working', shown: 'pixel' }], t0 + AUTH + 1);   // recovered
   assert.equal(st.readTold('rs2'), null, 'recovery clears the told record');
   const t1 = t0 + AUTH + 2;
   sweepOnce(told, stuck, t1);
@@ -268,10 +268,10 @@ test('#7446: after a restart, an agent that recovered and fails again IS told (a
 test('#7446: a DIFFERENT terminal error after a restart is a new episode and is told', () => {
   const t0 = 22_000_000;
   let told = new Set();
-  sweepOnce(told, [{ key: 'rs3', state: 'rate_limited', shown: 'Ada' }], t0);
-  assert.equal(sweepOnce(told, [{ key: 'rs3', state: 'rate_limited', shown: 'Ada' }], t0 + RATE).length, 1);
+  sweepOnce(told, [{ key: 'rs3', state: 'rate_limited', shown: 'fizz' }], t0);
+  assert.equal(sweepOnce(told, [{ key: 'rs3', state: 'rate_limited', shown: 'fizz' }], t0 + RATE).length, 1);
   st.clearAll(t0 + RATE + 1); told = new Set();
-  const auth = [{ key: 'rs3', state: 'auth_failed', shown: 'Ada' }];
+  const auth = [{ key: 'rs3', state: 'auth_failed', shown: 'fizz' }];
   const t1 = t0 + RATE + 1;
   sweepOnce(told, auth, t1);
   assert.equal(sweepOnce(told, auth, t1 + AUTH).length, 1, 'switched error: told');
@@ -279,7 +279,7 @@ test('#7446: a DIFFERENT terminal error after a restart is a new episode and is 
 
 test('#7446: the told record goes when the agent leaves the roster or is forgotten', () => {
   const t0 = 23_000_000;
-  const rows = [{ key: 'rs4', state: 'auth_failed', shown: 'Ben' }, { key: 'rs5', state: 'auth_failed', shown: 'Kai' }];
+  const rows = [{ key: 'rs4', state: 'auth_failed', shown: 'mote' }, { key: 'rs5', state: 'auth_failed', shown: 'zorp' }];
   const told = new Set();
   sweepOnce(told, rows, t0);
   assert.equal(sweepOnce(told, rows, t0 + AUTH).length, 2);
@@ -292,7 +292,7 @@ test('#7446: the told record goes when the agent leaves the roster or is forgott
 
 test('#7446: clearAll leaves the told folder alone (it wipes anchors only)', () => {
   const told = new Set(); const t0 = 24_000_000;
-  const rows = [{ key: 'rs6', state: 'auth_failed', shown: 'Ivy' }];
+  const rows = [{ key: 'rs6', state: 'auth_failed', shown: 'quill' }];
   sweepOnce(told, rows, t0); sweepOnce(told, rows, t0 + AUTH);
   st.clearAll();
   assert.equal(st.readAnchor('rs6'), null, 'control: the anchor is gone');
@@ -301,7 +301,7 @@ test('#7446: clearAll leaves the told folder alone (it wipes anchors only)', () 
 
 test('#7446 review 1: a told record older than TOLD_HOLD_MS does not quiet a restart (a new episode may hide in the downtime)', () => {
   const t0 = 25_000_000;
-  const rows = [{ key: 'rs7', state: 'rate_limited', shown: 'Lea' }];
+  const rows = [{ key: 'rs7', state: 'rate_limited', shown: 'blip' }];
   let told = new Set();
   sweepOnce(told, rows, t0);
   assert.equal(sweepOnce(told, rows, t0 + RATE).length, 1);
@@ -313,13 +313,13 @@ test('#7446 review 1: a told record older than TOLD_HOLD_MS does not quiet a res
 
 test('#7446 review 1: an unreadable screen (unknown) right after a boot keeps the told record', () => {
   const t0 = 26_000_000;
-  const rows = [{ key: 'rs8', state: 'rate_limited', shown: 'Max' }];
+  const rows = [{ key: 'rs8', state: 'rate_limited', shown: 'nib' }];
   let told = new Set();
   sweepOnce(told, rows, t0);
   assert.equal(sweepOnce(told, rows, t0 + RATE).length, 1);
   const t1 = t0 + RATE + 1;
   st.clearAll(t1); told = new Set();
-  sweepOnce(told, [{ key: 'rs8', state: 'unknown', shown: 'Max' }], t1);
+  sweepOnce(told, [{ key: 'rs8', state: 'unknown', shown: 'nib' }], t1);
   assert.notEqual(st.readTold('rs8'), null, 'unknown kept the record');
   sweepOnce(told, rows, t1 + 1);
   assert.deepEqual(sweepOnce(told, rows, t1 + 1 + RATE), [], 'not told again');
@@ -327,7 +327,7 @@ test('#7446 review 1: an unreadable screen (unknown) right after a boot keeps th
 
 test('#7446 review 2: a push the tell refused (false) is not recorded, so a restart tries it again', () => {
   const t0 = 27_000_000;
-  const rows = [{ key: 'rs9', state: 'auth_failed', shown: 'Zed' }];
+  const rows = [{ key: 'rs9', state: 'auth_failed', shown: 'wisp' }];
   let told = new Set();
   const calls = [];
   const sweep = (tl, now, answer) => st.tellStuck({ rows, told: tl, now, tell: (k) => { calls.push(k); return answer; } });
@@ -344,11 +344,11 @@ test('#7446 review 2: a push the tell refused (false) is not recorded, so a rest
 test('#7446 review 3: inside ONE board process, an unknown stretch then a new episode IS told (the disk record bridges only a restart)', () => {
   const t0 = 28_000_000;
   st.clearAll(t0 - 1);   // this process booted before everything below
-  const rl = [{ key: 'rs10', state: 'rate_limited', shown: 'Uma' }];
+  const rl = [{ key: 'rs10', state: 'rate_limited', shown: 'tock' }];
   const told = new Set();
   sweepOnce(told, rl, t0);
   assert.equal(sweepOnce(told, rl, t0 + RATE).length, 1, 'first episode told');
-  sweepOnce(told, [{ key: 'rs10', state: 'unknown', shown: 'Uma' }], t0 + RATE + 1);
+  sweepOnce(told, [{ key: 'rs10', state: 'unknown', shown: 'tock' }], t0 + RATE + 1);
   assert.notEqual(st.readTold('rs10'), null, 'unknown kept the record');
   const t1 = t0 + RATE + 5 * 3600_000;
   sweepOnce(told, rl, t1);
