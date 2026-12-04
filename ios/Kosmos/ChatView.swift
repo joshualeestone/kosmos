@@ -169,7 +169,7 @@ struct ChatView: View {
     @State private var composerNote: String?
     // kosmos#7346 review: the reason a Send could not go, and the box text it was about; any other text clears it.
     @State private var blocked: (text: String, note: String)?
-    @State private var phoneWarned: String?   // kosmos#9923: the words the phone-file line was shown for
+    @State private var phoneWarned: String?   // kosmos#9923: the words the phone-file line was shown for; an edit or a send clears it
     // kosmos#7136: the refusal a Try again wrote there, so a later one that works clears only its own line (dmRetrySend).
     @State private var retryNote: String?
     // kosmos#7136: rows sent again whose answer is in but whose next read is not: still drawn "sending…", so the stale
@@ -2639,6 +2639,7 @@ struct ChatView: View {
         .onDisappear { dictation.reset(); emojiOpen = false }
         .onDisappear { trayOpen = false }
         .onChange(of: draftText) { [was = draftText] now in
+            phoneWarned = nil
             // The person changed what Send was refused for: the reason no longer applies to it.
             if let b = blocked, now != b.text {
                 if composerNote == b.note { composerNote = nil }
@@ -2890,6 +2891,7 @@ struct ChatView: View {
     // The bubble appears at once (60% while it sends) and the field clears (spec, "while it sends").
     private func send() {
         guard canSend else { return }
+        phoneWarned = nil
         // A press in the air: the words wait in the box, and the line says why (dmChoiceBlocksSend).
         if client.pressing.contains(agent.session) { composerNote = Board.choiceWaitLine; return }
         composerNote = nil
