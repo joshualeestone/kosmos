@@ -193,6 +193,16 @@ function platformWord(platform = process.platform, cloud) {
 /** kosmos#9924: the header's version and platform lines, stamped when the report is WRITTEN (and on every later
  *  write), so a report written on 0.8.46 and sent after an overnight update still says 0.8.46. */
 function versionLines() { return ['version: ' + appVersion(), 'platform: ' + platformWord()]; }
+/** kosmos#9924: a kept header (`---\n...\n---\n`) with its version and platform lines replaced by this install's,
+ *  in one step: before generated_at, which stays last, or before the closing `---` when a header has none. A header
+ *  written before #9924 gains the lines; one that had them keeps exactly one of each. */
+function restampVersion(head) {
+  const lines = head.replace(/\n$/, '').split('\n').filter((l) => !/^(?:version|platform): /.test(l));
+  const gen = lines.findIndex((l) => /^generated_at: /.test(l));
+  const at = gen > 0 ? gen : lines.length - 1;   // the closing '---' is the last line
+  lines.splice(at, 0, ...versionLines());
+  return lines.join('\n') + '\n';
+}
 
 function write(body, opts) {
   const o = opts || {};
@@ -298,7 +308,7 @@ function note(from, text, date, now) {
     let head = fm ? (fm[0].endsWith('\n') ? fm[0] : fm[0] + '\n') : '';
     if (head) head = head.replace(/^generated_at: .*$/m, 'generated_at: ' + new Date(t).toISOString());
     /* kosmos#9924: this write is the version that last touched the report, as write() stamps it; generated_at stays last. */
-    if (head) head = head.replace(/^(?:version|platform): .*\n/gm, '').replace(/^generated_at: /m, versionLines().join('\n') + '\ngenerated_at: ');
+    if (head) head = restampVersion(head);
     const content = head + render(secs);
     require('./store').saveFlushed(dest, content);   // flushed before the rename, as write()
     return { ok: true, path: dest, date: day };
@@ -630,4 +640,4 @@ function mineLines(from) {
   return mine.length ? mine : [noneOfYoursWords()];
 }
 module.exports = {
-  showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, frontmatterVersion, appVersion, platformWord, has, list, reportsForTriage, samePath, shellArg };
+  showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, frontmatterVersion, appVersion, platformWord, restampVersion, has, list, reportsForTriage, samePath, shellArg };

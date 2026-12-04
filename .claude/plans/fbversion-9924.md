@@ -26,3 +26,8 @@ New engine/feedback-version-9924.test.js (5 tests). Every test that reads the ch
 - The collector repo's privacy page names the two new fields in its daily-report paragraph.
 - Numeric version order; "version not recorded" when a result has no versions; comments corrected.
 - Not done here: /admin's Reports rows could show each report's own version. A follow-up on the card.
+
+## Review iteration 2 (fixed, and one premise named)
+- `note()` restamps through `restampVersion()`, one step: before `generated_at`, or before the closing `---` if a header has none. Tested on a header from before #9924 (the upgrade path every install takes) and on a hostile stored value through the pull.
+- **Weakest premise, named:** the header holds the version that LAST touched the report. On a day with two writers across an update, the earlier writer's items are labelled with the newer version. A per-section version would be exact; it is not built because the report is one day's note, an update mid-day is rare, and the label then errs towards "the fault was seen on the newer version", which the second writer's touch makes at least partly true. If triage shows this misleading in practice, stamp per section.
+- How the focused set was chosen: every `*.test.js` and `tools/test-*.sh` that names feedback.js, feedbackpull, feedbacksend, feedback-triage, renderDigest, reportsForTriage or `feedback triage` (50 files), plus the three repo-wide meta tests.
