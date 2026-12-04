@@ -3000,6 +3000,8 @@ async function deviceDeny(id) {
   }
   return r;
 }
+/* kosmos#9767: the one shape of a k1. id (kosmos-relay devkey.rs: the prefix and 32 base64url characters). */
+const KEEP_KEY = /^k1\.[A-Za-z0-9_-]{32}$/;
 /** Take it back: off this Mac's list at once, and the tunnel drops any live
     session for it on the next request. #4824: with the coordinator, the connector also ends the
     device's current sign-ins at the sign-in site and on the account's other computers (kosmos#4803),
@@ -3017,7 +3019,6 @@ async function deviceDeny(id) {
     not one k1. id is left out, which is a Remove everywhere as it was before. A tunnel that refuses the flag all the
     same (clap, exit 2, nothing done) is asked once more without it, with a line in this computer's log: still
     everywhere, never here only. */
-const KEEP_KEY = /^k1\.[A-Za-z0-9_-]{32}$/;
 async function deviceRemove(id, { everywhere = false, keepKey = null } = {}) {
   { const b = busy(); if (b) return b; }
   const bad = checkId(id); if (bad) return bad;
@@ -3034,6 +3035,8 @@ async function deviceRemove(id, { everywhere = false, keepKey = null } = {}) {
   let r = await tracked(setupRun(keep ? args.concat('--keep-key', keep) : args, null, retireTimeoutMs()));
   // ANSI colour codes out first: a CLICOLOR_FORCE environment makes clap colour the argument.
   const saidBy = (x) => (String(x.stderr || '') + '\n' + String(x.because || '')).replace(/\x1b\[[0-9;]*m/g, '');
+  // Only clap's own refusal, which comes at once: a run killed on the timeout has no exit code (setupRun), so the
+  // second ask never follows a full wait.
   if (keep && !r.ok && r.code === 2 && /unexpected argument '--keep-key'/.test(saidBy(r))) {
     // A Forget may have started between the two spawns; the same refusal as the first call then.
     { const b = busy(); if (b) return b; }
