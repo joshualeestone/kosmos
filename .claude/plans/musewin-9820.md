@@ -1,5 +1,7 @@
 # musewin-9820: #9817 on Windows (a Muse agent whose conversation Meta refuses)
 
+**Posture:** production
+
 ## Finished looks like
 1. Two failed Muse turns in a row on Windows report blocked `provider api (turns_failing)`; a completed turn's idle clears it.
 2. Meta's refusal of the conversation (muserun `refused: 'sealed'`) reports blocked `provider api (conversation_refused)` at the first turn and is kept (`musefront.keepRefused`), so the page offers "Start a new conversation".
