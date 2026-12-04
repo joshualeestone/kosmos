@@ -52,7 +52,6 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 const authprobe = require('../../engine/authprobe');
 const subscription = require('../../engine/subscription');
-const create = require('../../engine/create');
 const jobfixture = require('../../test-support/jobfixture'); // kosmos#9889: the job file this platform reads (a plist on a Mac, a systemd unit on Linux)
 /* Before the server can tick, replace the real account check (a live `claude auth status` against
    this machine's account) with a harmless one: nothing here may ever read the host's real sign-in

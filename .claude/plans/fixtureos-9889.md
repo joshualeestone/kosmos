@@ -2,7 +2,7 @@
 
 On ubuntu-latest (run 47340872074) these were red twice and green on macos-latest (47307360826), and the cause was the check, not the board:
 - render-made-before, render-stale-auth-1930, render-start-agent-3410, render-personal-instr-4446, render-model-change, render-switch-claude-5091: wrote the agent's job as a launchd plist (create.plistPath/plistFor). A Linux board reads a systemd unit, so the agent read as never recorded. Now test-support/jobfixture.js jobPath/jobFor (#5432), which returns exactly plistPath/plistFor on a Mac.
-- live-connect: defaulted to /opt/homebrew/bin/tmux. Now the first that exists of Homebrew's, /usr/local/bin, /usr/bin (AGENT_WORKFORCE_TMUX_BIN still wins).
+- live-connect: defaulted to /opt/homebrew/bin/tmux. Now `connect.tmuxBinPath()`, the driver's pick (Homebrew's on a Mac, PATH then the system folders on Linux; AGENT_WORKFORCE_TMUX_BIN still wins). The probe run below measured an earlier hand list that picked the same /usr/bin/tmux on ubuntu.
 - render-update-toast: its fake release host served only /dist/latest.json. Its install layout's runtime/bin/node is a regular file, so a Linux x64 board counts as the Linux family (manifest-verify ownsLinuxNode) and reads only latest-linux.json (#7281). The host now serves that too, with the sha256 and versioned name readManifest requires.
 
 ## Proof
@@ -22,3 +22,7 @@ Still red, stay on the list with a new reason:
 - Rebased onto main. Took the 6 now-green names off `docs/browser-checks/mac-only.txt` (38 to 32 lines). `render-start-agent-3410` stays: its cause is a real systemctl start, which this branch does not touch.
 - Fixed the workflow header's class counts, which read 16/8 on main where the list says 17/7 (update-toast moved to linux-board, #7938), and said the six came off.
 - Focused: tools.browser-checks-mac-only.test.js plus the three meta tests 30/30; workflow invariants hold.
+
+## Challenge loop, iteration 1
+- live-connect now takes tmux from `connect.tmuxBinPath()`, the driver's own pick, instead of a hand list, so the runnable check and the exit-time kill use the binary the driver runs. The exit handler kills nothing when the check ended before stage 3 picked one (no server was started then).
+- Dropped the now-unused `create` requires in render-personal-instr-4446 and render-stale-auth-1930.
