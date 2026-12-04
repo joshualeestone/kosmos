@@ -317,7 +317,9 @@ test('#9737 item 8: presenceByName fills `written` with each record file\'s writ
   const file = presence.presencePath('zz9737');
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ v: presence.PRESENCE_VERSION, pid: 999999, pipe: 'x' }));
+    /* A pipe name of Kosmos's own shape: on Windows readPresence takes no other as a record (win32presence.js), so 'x'
+       read as "decides nothing" (null) there and never reached the dead-pid answer this test is about. */
+    fs.writeFileSync(file, JSON.stringify({ v: presence.PRESENCE_VERSION, pid: 999999, pipe: presence.PIPE_PREFIX + 'test9737' }));
     const at = Date.parse('2026-11-30T00:00:00Z');
     fs.utimesSync(file, at / 1000, at / 1000);
     const written = new Map();

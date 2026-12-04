@@ -33,12 +33,16 @@ const { _resetCache } = require('./engine/pluginreach');
 const rc = require('./engine/roomconnections');
 
 const enoent = (m) => Object.assign(new Error(m), { code: 'ENOENT' });
+// The map keys are written with forward slashes; the product builds its paths with path.join, which uses backslashes
+// on Windows (kosmos#8378). A key matches the path it names in this platform's spelling; on the Mac that is the key
+// itself. As web.pluginreach-5309.test.js's fakeFs.
 function fakeFs(files) {
-  const has = (p) => Object.prototype.hasOwnProperty.call(files, p);
+  const own = (p) => Object.prototype.hasOwnProperty.call(files, p);
+  const at = (p) => (own(p) ? p : Object.keys(files).find((k) => nodePath.normalize(k) === p));
   return {
-    readFileSync(p) { if (!has(p)) throw enoent('read ' + p); return files[p]; },
-    statSync(p) { if (!has(p)) throw enoent('stat ' + p); return { mtimeMs: 1 }; },
-    readdirSync(p) { if (!has(p)) throw enoent('readdir ' + p); return files[p]; },
+    readFileSync(p) { const k = at(p); if (k === undefined) throw enoent('read ' + p); return files[k]; },
+    statSync(p) { if (at(p) === undefined) throw enoent('stat ' + p); return { mtimeMs: 1 }; },
+    readdirSync(p) { const k = at(p); if (k === undefined) throw enoent('readdir ' + p); return files[k]; },
   };
 }
 // The person's app has a plugin and a connector; the separate account has neither.
