@@ -17,7 +17,8 @@ text and drops the file. Both iPhone composers use that field.
   so the composer note says why (existing `sendOrSayWhy` path) and nothing is sent.
 - Send again on the same words sends them (`warned`, from `Board.phoneFileWarned`): words that only
   quote such an address, such as a crash report, can still go. Each composer keeps the words the line
-  was shown for (`phoneWarned`), apart from its other held reasons; changed words are held again.
+  was shown for (`phoneWarned`), apart from its other held reasons; an edit or a send clears it, so
+  the next Send of changed or new words is held again.
 - Not held: `file://localhost/...` and a bare `/var/mobile/...` path with no scheme (rare; words about
   the folder must still go).
 - The line points at the + menu's Files, which both composers already offer.
