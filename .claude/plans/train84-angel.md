@@ -47,7 +47,8 @@ Each card has its own plan and its own converged proof under .claude/plans/; thi
   card-touched tests 12/12).
 - TextSizeUITests on the combined build: the one test where two cards meet with no textual conflict. Its "top" case
   drags the row to 20% of the screen, which needs list below the row, and #9857 removed the Chat section that sat
-  there in #9832's own branch. Result recorded here when the run finishes.
+  there in #9832's own branch. Run on a fresh simulator, 08:39 to 08:47: all four tests pass. The "top" case reached
+  its start (row at 124 points), settled at the top (62) and held through three more steps; middle and bottom held too.
 - The full iPhone suites run on the simulator queue after the rebase onto train 1, before the pull request opens.
 
 ## Weakest premise
