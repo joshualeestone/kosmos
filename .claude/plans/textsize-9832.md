@@ -23,7 +23,7 @@ same size at every step, by construction.
 
 ## What does NOT follow the control (iOS 16 SwiftUI cannot reach UIKit's own views)
 The board pages the app shows in a web view (Today where it is on, the board's remaining Settings sections and other
-deeper pages) do not follow it either: nothing passes the size into the page. The footer says "Kosmos's own screens".
+deeper pages) do not follow it either: nothing passes the size into the page. The footer says "most text in Kosmos".
 Alerts and confirmation dialogs, navigation bar titles and the tab bar, UIKit screens the app presents (share sheet,
 QuickLook, camera), and the notification extension (a separate process): these stay at the phone's own size. The
 PR says so. iOS 17's window traitOverrides would reach them; the floor is iOS 16.
@@ -46,7 +46,7 @@ every row on screen on each update, after the new environment is stored, so no e
   before this merges.
 - Review 3: measure on iOS 16 that sheets (the message-actions sheet and others) follow the root size, and do NOT
   re-apply AppTextSize inside a sheet (it would compound). DotsRefresh's UIKit host holds no text, so it does not matter.
-- Review 3: Voice Control and Switch Control reach the size row only as one adjustable element ("Text size"); check
+- Ship gate (review 6), with the sheets check: Voice Control and Switch Control reach the size row only as one adjustable element ("Text size"); check
   with Voice Control that it can be changed, else give the row an accessibilityRepresentation (a Stepper).
 - Review 3, accepted: when the phone's own size sits at or past the cap, the percentage label can overstate what is
   shown; and the preview's bubble measures against the screen width, not the narrower Settings row, so its line breaks
