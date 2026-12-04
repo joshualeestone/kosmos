@@ -8149,6 +8149,12 @@ function notOnProjectRefusal(who, id, verb, notDone, doing) {
 /* kosmos#8501: the agent this board runs that a typed name means: the one named exactly so, else the one agent whose
    store key it matches (the rule project membership uses, sameAgentName by key), so a remote member stored by its key
    is found by its shown name too. Null when there is none, or more than one by key. */
+/* kosmos#9871: whether any agent on the roster answers to the name, even ambiguously (two agents share it), so a name
+   that is some agent's is never told it is no agent here. */
+function rosterAnyNamed(name, roster) {
+  if (typeof name !== 'string' || !name.trim() || !Array.isArray(roster)) return false;
+  return roster.some((a) => a && typeof a.sessionName === 'string' && (a.sessionName === name || sameAgentName(a.sessionName, name.trim(), true)));
+}
 function rosterNameFor(name, roster) {
   if (typeof name !== 'string' || !name.trim() || !Array.isArray(roster)) return null;
   const names = roster.map((a) => a && a.sessionName).filter((x) => typeof x === 'string' && x);
@@ -8236,12 +8242,13 @@ async function sayJoinedForTask(id, name, roster) {
   } catch { /* the membership stands; the line is a courtesy */ }
 }
 /* kosmos#8501: the non-member refusal, with the one step that fixes it when the name is an agent this board runs. Not
-   for the page (it has no command to run) or for a caller on an agent token alone (it would only meet the 403). */
+   for the page (it has no command to run); the --add-member step is not offered to a caller on an agent token alone (it
+   would only meet the 403). kosmos#9871: a name that matches no agent at all gets notAnAgentRefusal instead, token or not. */
 const NOT_ON_PROJECT_GIVE_RE = /^that agent is not on this project, so the (?:task|part) cannot be given to it$/;
 function withAddMemberHint(msg, typed, roster, { tokenOnly = false, viaScreen = false, projectId = null, number = null } = {}) {
   if (viaScreen || !NOT_ON_PROJECT_GIVE_RE.test(String(msg))) return msg;
   const name = rosterNameFor(typed, roster);
-  if (!name) return Array.isArray(roster) ? notAnAgentRefusal(typed, projectId, number) || msg : msg;
+  if (!name) return Array.isArray(roster) && !rosterAnyNamed(typed, roster) ? notAnAgentRefusal(typed, projectId, number) || msg : msg;
   if (tokenOnly) return msg;
   return msg + '. To put ' + oneLinePlain(name) + ' on the project and give it the task in one step, run the same command again with --add-member';
 }

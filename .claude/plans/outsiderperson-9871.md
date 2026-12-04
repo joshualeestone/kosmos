@@ -19,3 +19,11 @@ nothing told the agent. Its task looked like an agent that had not answered.
 engine/messages.outsider-9871.test.js, server.task-person-9871.test.js (each fails against a mutant removing its branch);
 updated expectations in messages.unmatched-8566 and messages.mention-4642 (@notanagent and @cream now get the
 no-member sentence, never the off-project one, as #8566 did for headers); agentnudge-foryou-9810 wording.
+
+## Review decisions
+- Round 1 W1 (deferred): an @-name of no member beside a member who WAS woken (`@Kano and @Marla`) says nothing,
+  as #8566 decided for the header form: the note speaks only when the post woke nobody, since a woken member can answer
+  or point the poster at the gap. Widening it would change #8566's rule for headers too; a separate card if wanted.
+- Round 1 W2 (fixed): only a capitalised @-word counts, and common code words after @ (annotations, JSDoc tags, CSS
+  at-rules) never do, so a lower-case @-name stays silent (a false negative, the quiet side, as #8270 chose).
+- Round 1 W3 (fixed): a name some agent answers to, even ambiguously, keeps the old refusal (rosterAnyNamed).
