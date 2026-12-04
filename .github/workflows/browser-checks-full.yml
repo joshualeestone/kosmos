@@ -120,11 +120,31 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq tmux
           npx --yes playwright@1.62.1 install-deps chromium webkit
+      # kosmos#9899 PROBE, NOT FOR MERGE: every board this run starts is a Kosmos cloud machine the way the box makes
+      # one (engine/cloudmachine.js: an empty regular file `hosted` in the tunnel state dir, Linux only). The control
+      # run is #9889's plain Linux probe 47340872074 at the same tree.
+      - name: 'kosmos#9899: make every board a cloud machine, and prove the stamp both ways'
+        run: |
+          set -o pipefail
+          st="$RUNNER_TEMP/cloud-tunnel-state"; mkdir -p "$st"; : > "$st/hosted"
+          echo "AGENT_WORKFORCE_TUNNEL_STATE=$st" >> "$GITHUB_ENV"
+          stamp() {   # $1 = tunnel state dir or empty; prints the served kosmos-cloud-machine content
+            local d; d="$(mktemp -d)"; local port=$((20000 + RANDOM % 20000))
+            if [ -n "$1" ]; then AGENT_WORKFORCE_TUNNEL_STATE="$1" AGENT_WORKFORCE_DATA="$d" PORT=$port node server.js > "$d.log" 2>&1 &
+            else AGENT_WORKFORCE_DATA="$d" PORT=$port node server.js > "$d.log" 2>&1 & fi
+            local pid=$!; local i; for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/" -o "$d.html" 2>/dev/null && break; sleep 0.5; done
+            kill "$pid" 2>/dev/null || true
+            grep -o 'name="kosmos-cloud-machine" content="[^"]*"' "$d.html" || echo 'NO PAGE'
+          }
+          on="$(stamp "$st")"; off="$(stamp '')"
+          echo "with the latch: $on"; echo "control, no latch: $off"
+          [ "$on" = 'name="kosmos-cloud-machine" content="1"' ] && [ "$off" = 'name="kosmos-cloud-machine" content="0"' ] || { echo "::error::the cloud stamp is not as designed; the run would measure nothing"; exit 1; }
       - name: 'the FULL page layer, headless, every check (tools/browser-checks.sh, #2518)'
         id: checks
         timeout-minutes: 240
         run: |
           set -o pipefail
+          echo "kosmos#9899: AGENT_WORKFORCE_TUNNEL_STATE=$AGENT_WORKFORCE_TUNNEL_STATE ($(ls "$AGENT_WORKFORCE_TUNNEL_STATE"))"
           # SKIP forced OFF: with it on, a missing Playwright or an engine that cannot launch exits
           # 0, and a green scheduled run would close the card.
           KOSMOS_SKIP_BROWSER_CHECKS=0 KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh 2>&1 | tee "$RUNNER_TEMP/browser-checks.log"
