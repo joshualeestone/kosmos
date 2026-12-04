@@ -8152,6 +8152,17 @@ function notOnProjectRefusal(who, id, verb, notDone, doing) {
 /* kosmos#8501: the agent this board runs that a typed name means: the one named exactly so, else the one agent whose
    store key it matches (the rule project membership uses, sameAgentName by key), so a remote member stored by its key
    is found by its shown name too. Null when there is none, or more than one by key. */
+/* kosmos#9871 (review round 4): the roster holds only running agents, so a stopped agent Kosmos still knows is looked
+   up among the registered ones too. Unreadable counts as named: a refusal must never call a real agent no agent. */
+function registeredAnyNamed(name) {
+  if (typeof name !== 'string' || !name.trim()) return true;
+  const typed = name.trim();
+  try {
+    const known = register.survey();
+    if (!known || !known.ok || !Array.isArray(known.agents)) return true;
+    return known.agents.some((k) => k && !k.removed && [k.name, k.shownAs].some((v) => typeof v === 'string' && v && sameAgentName(v, typed, true)));
+  } catch { return true; }
+}
 function rosterNameFor(name, roster) {
   if (typeof name !== 'string' || !name.trim() || !Array.isArray(roster)) return null;
   const names = roster.map((a) => a && a.sessionName).filter((x) => typeof x === 'string' && x);
@@ -8255,7 +8266,7 @@ const NOT_ON_PROJECT_GIVE_RE = /^that agent is not on this project, so the (?:ta
 function withAddMemberHint(msg, typed, roster, { tokenOnly = false, viaScreen = false, projectId = null, number = null } = {}) {
   if (viaScreen || !NOT_ON_PROJECT_GIVE_RE.test(String(msg))) return msg;
   const name = rosterNameFor(typed, roster);
-  if (!name) return Array.isArray(roster) && roster.complete !== false && !rosterAnyNamed(typed, roster) ? notAnAgentRefusal(typed, projectId, number) || msg : msg;
+  if (!name) return Array.isArray(roster) && roster.complete !== false && !rosterAnyNamed(typed, roster) && !registeredAnyNamed(typed) ? notAnAgentRefusal(typed, projectId, number) || msg : msg;
   if (tokenOnly) return msg;
   return msg + '. To put ' + oneLinePlain(name) + ' on the project and give it the task in one step, run the same command again with --add-member';
 }

@@ -34,3 +34,8 @@ updated expectations in messages.unmatched-8566 (the new sentence) and messages.
   may be a typo; a refused task add says to add it with --who me first (no task number exists yet); an agent's shown
   name (Ice Cream for icecreamkitty) is matched too. Residual, written at the code: a member on another computer typed
   by a shown name this roster does not hold also gets the line (it says "on this computer", which stays true).
+- Round 4 (fixed): a stopped agent Kosmos still knows (a profile, no pane) is looked up among the registered agents
+  before the line is given, and an unreadable survey counts as named (registeredAnyNamed). An @-word counts only
+  before , : ? ! or the end of the post, or opening the post before a lower-case word; names may carry letters outside
+  ASCII (@José). Residual: a post that OPENS with an unlisted annotation before a lower-case word (@Transactional public)
+  is told, as '@Marla can you' is; the two cannot be told apart by placement. The 4653 CLI fixtures carry the new sentence.

@@ -105,7 +105,7 @@ test('kosmos#7414: a post the room could not record says it is not in the room a
 });
 
 /* kosmos#8566 parity with install/kosmos: the sentence for a header name no member has follows the woke-no-one verdict. */
-const UNMATCHED = 'Josh is not the name of any member of this project, so this post woke no one by it (the person still sees every post here). Members you can address: @kano, Sub-Zero (@subzero), @mara. The person who runs this computer is never a member of a room: to reach them, use kosmos reply.';   // kosmos#8699: as the engine sends it with no About-you name saved
+const UNMATCHED = 'Josh is not the name of any member of this project, so this post woke no one by it (the person still sees every post here). Members you can address: @kano, Sub-Zero (@subzero), @mara. If it is someone outside Kosmos, no room reaches them: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because \'<what you need>\'. The person who runs this computer is never a member of a room: to reach them, use kosmos reply.';   // kosmos#8699, kosmos#9871: as the engine sends it with no About-you name saved
 test('kosmos#8566: a post addressed to a name no member has prints the verdict, then that sentence', async () => {
   const r = await post({ state: 'placed', id: 'm1', outcomes: { kano: 'quiet', subzero: 'quiet', mara: 'quiet' }, ambiguousNote: UNMATCHED });
   assert.equal(r.code, 0);
