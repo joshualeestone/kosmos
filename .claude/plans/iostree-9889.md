@@ -14,15 +14,18 @@ minutes (13%) over 55 runs, 12-02 to 12-04 (my measurement on the card, comment 
 change merged in between, main's run repeats the pull request's run file for file.
 
 ## How
-- `route` (ubuntu, seconds) gains a step `tested` and an output `skip`. On a push to the default branch it reads, from
-  GitHub, the tree of `ios/` and the blob of `.github/workflows/ios.yml` at the pushed commit (the key), finds the
-  merged pull requests the commit belongs to, and reads the status `ios-tested-tree` on each one's head. A success
-  status whose description is exactly the key: `skip=true`, with a notice naming the run in the status target.
+- `route` (ubuntu, seconds) gains a step `tested` and an output `skip`. On the FIRST attempt of a push run on the
+  default branch it reads, from GitHub, the tree of `ios/` and the blob of `.github/workflows/ios.yml` at the pushed
+  commit (the key), finds the merged pull requests the commit belongs to, and reads the status `ios-tested-tree` on each
+  one's head. A success status whose description is exactly the key: `skip=true`, with a notice and a summary line
+  naming the run in the status target. A later attempt ("Re-run all jobs") always tests.
 - `build` and `uibuild` run only when `needs.route.outputs.skip != 'true'` (and still when route failed: its outputs
-  are then empty). `ui` and `uikit` need `uibuild`, so they are skipped with it.
-- A new last job `tested` (ubuntu) runs only in this repo's own pull_request runs and only when build, uibuild, ui and
-  uikit all passed. It writes the status on the pull request's head: the key in the description, the run in the target.
-  It is the only job that may write a status; a failure there fails nothing.
+  are then empty). `ui` and `uikit` follow uibuild's own result, so they are skipped with it and run when it passed.
+- `nottested` (ubuntu) runs only on a skip. Its name is "NOT TESTED IN THIS RUN (...)", so the commit's list of checks
+  says it, not only the inside of a green run.
+- `tested` (ubuntu, last) runs at the end of every pull_request run of this repo's own code: success with the key when
+  build, uibuild, ui and uikit all passed, failure otherwise, so a later red replaces an earlier green. It is the only
+  job that may write a status; a failure there fails nothing in the run.
 - The same guard as the relay's (kosmos#8827), narrowed from the whole tree to what this workflow's path filter names.
 
 ## Rejected
@@ -30,15 +33,22 @@ change merged in between, main's run repeats the pull request's run file for fil
   so it would almost never match, and the workflow already says by its path filter that only ios/ and itself matter.
 - Recording from inside the last Mac job: there are four last jobs (two matrices); a job that needs all of them is the
   only place that knows every one was green.
-- A red record when a later run on the same head fails: not built. See the weakest premise.
+- Refusing a green reached by "Re-run failed jobs": the merge is decided on that same green, so main's run would be
+  kept only as a second sample of a flaky test, which is not what it is for.
+- More files in the key (web/index.html, engine/, server.js, test-support/): a change to any of them starts no ios run
+  today, so main's run met them only by chance. The node suite's parity test is the net, and is widened here.
 
 ## Tests
 - `tools/test-ci-ios-treeskip-9889.sh` (in `test:shell`): the real bodies of both steps, from the parsed workflow, under
-  GitHub's shell flags, against a stub gh. 30 checks: the one skip case and each way to not skip (another event, another
-  branch, another ios tree, another ios.yml, no record, unreadable record, no pull request, failed lookups, an answer
-  that is not a sha, a record one character longer); the record step's write and its refusals; that what one half
-  writes the other accepts; the wiring; three controls (a body that never skips, one that always skips, a prefix match).
+  GitHub's shell flags, against a stub gh that answers with GitHub-shaped JSON run through the step's own --jq filter.
+  46 checks: the skip case; each way to not skip (another event, another branch, a later attempt, another ios tree,
+  another ios.yml, a red or pending record, another context, no record, an unmerged pull request, failed lookups, ios as
+  a file, an answer that is not a sha, a record one character longer); the record step for all green and for seven
+  not-green results; that what one half writes the other accepts; the wiring; five controls.
 - `tools/test-ci-ios-route-8993.sh`: its pinned condition on `build` updated.
+- `ios.board-parity-7084.test.js`: now also takes the top-level suite (it reads web/index.html and was outside the
+  folder scan) and counts server.js and test-support reads.
+- `ios/tools/ui-flaky-count.sh`: says what a skipped job can now mean.
 - Checked against GitHub by hand, 12-04: the tree and blob lookups return what `git rev-parse <sha>:ios` returns, for a
   main commit and for a pull request's merge commit.
 
@@ -50,11 +60,15 @@ change merged in between, main's run repeats the pull request's run file for fil
 - `commits/<sha>/pulls` for a rebase-merged commit: the relay relies on the same call daily; not re-measured here.
 
 ## Weakest premise
-That a green record stays true. The status is written once, by a green run, and never withdrawn: if a later run on the
-same head and the same key goes red (a real intermittent failure, not a slow Mac), main still skips. The relay has the
-same property. What would change my mind: one case where main's run caught a failure that a green pull request run on
-the same tree had passed; then the record should carry the run attempt and be cleared by a red.
+That the pull request's green is as good as main's would have been. Two things main's run did that a skip does not:
+it was a second sample of every UI test (an intermittent failure retried away on the pull request is not met again),
+and it met a new runner image or a web, engine or server.js change that landed in between. The first is what the flaky
+counter is for, and it now has fewer main samples: a stated cost. The second is the parity test's job. What would
+change my mind: a red that only main's run would have caught, twice in a month.
 
 ## What is given up, said plainly
-The logic suites also read `web/index.html` and `engine/*.js`. Those are not in the key, exactly as they are not in the
-workflow's path filter; kosmos#7084 covers them in the board's node suite on every validation.
+- The logic suites also read `web/index.html`, `engine/*.js`, `server.js` and `test-support/mdtable-cases.json`, and
+  their runners source `tools/ios-logic-build-cache.sh`. None is in the key, exactly as none is in the path filter.
+- `ui-flaky-count.sh` reads main's runs only; skipped runs give it nothing.
+- The record job reads the merge commit up to an hour after the run began; if GitHub no longer serves it, nothing is
+  recorded and main tests (a red job of its own on the pull request, the run's result unchanged).
