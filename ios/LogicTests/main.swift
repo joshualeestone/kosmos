@@ -4699,6 +4699,65 @@ section("native board loop: connecting")
         check(ok33, "Kosmos+ answering 403: its own refusal, not the Mac's")
         c.stop()
     }
+    // kosmos#9863: the tries under an open chat, counted in the client itself (BoardClient.heldRetries, heldGaveUp), not only
+    // through the pure functions they feed. A counter that never counted, never stopped or never reset would pass those.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsStatus = 403
+        c.start()
+        let refused = { await settle { c.phase == .kosmosPlusRefused } }
+        var ok = await refused()
+        check(ok && c.heldRetries == 0 && c.heldStillTrying && c.heldHasStep && !c.releasesHeldPage, "#9863: a refusal under a chat starts with every try left")
+        let limit = Board.heldRetryLimit(refusal: true)
+        var asked = w.count("/v1/account/macs")
+        var eachAsked = true
+        for n in 1...limit {
+            c.retryUnderChat()
+            ok = await settle { w.count("/v1/account/macs") > asked }
+            eachAsked = eachAsked && ok && c.heldRetries == n
+            asked = w.count("/v1/account/macs")
+            _ = await refused()
+        }
+        check(eachAsked && c.heldRetries == limit, "#9863: each try under the chat is counted and really asks Kosmos+ again (\(c.heldRetries) of \(limit))")
+        check(!c.heldStillTrying && c.heldHasStep && !c.heldGaveUp && !c.releasesHeldPage, "#9863: out of tries, one step is left (giving up) and the page is still kept")
+        c.retryUnderChat()
+        for _ in 0..<200 { await Task.yield() }
+        check(c.heldGaveUp && c.releasesHeldPage && c.heldRetries == limit && !c.heldHasStep && w.count("/v1/account/macs") == asked,
+              "#9863: the next step gives up: the page is released, nothing more is asked, nothing is left to do (asked \(w.count("/v1/account/macs")) vs \(asked))")
+        c.retryUnderChat()
+        check(c.heldRetries == limit && c.heldGaveUp, "#9863: a further step after giving up changes nothing")
+        // The person's own Try again starts the count over and the give-up no longer stands.
+        c.retry()
+        check(c.heldRetries == 0 && !c.heldGaveUp && !c.releasesHeldPage, "#9863: Try again resets the count and the give-up")
+        ok = await refused()
+        check(ok && c.heldStillTrying && c.heldHasStep, "#9863: and a refusal after it has every try again")
+        // Live again resets it too, with nobody pressing anything.
+        c.retryUnderChat(); _ = await refused(); c.retryUnderChat(); _ = await refused()
+        check(c.heldRetries == 2, "#9863 premise: two tries counted before the board answers (\(c.heldRetries))")
+        w.macsStatus = 200
+        c.retryUnderChat()
+        ok = await settle { isLive(c) }
+        check(ok && c.heldRetries == 0 && !c.heldGaveUp, "#9863: the board answering again starts the tries over (live \(ok), count \(c.heldRetries))")
+        c.stop()
+    }
+    // kosmos#9863: where the cause is outside this phone (Kosmos+ not answering) the tries stop at their limit and never give up.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsStatus = 503
+        c.start()
+        let down = { await settle { c.phase == .kosmosPlusDown } }
+        var ok = await down()
+        let limit = Board.heldRetryLimit(refusal: false)
+        for _ in 0..<limit { c.retryUnderChat(); _ = await settle { c.phase != .kosmosPlusDown }; _ = await down() }
+        ok = await down()
+        check(ok && c.heldRetries == limit && !c.heldStillTrying && !c.heldHasStep && !c.heldGaveUp, "#9863: not answering stops at \(limit) tries with nothing left to do (\(c.heldRetries))")
+        let asked = w.count("/v1/account/macs")
+        c.retryUnderChat()
+        for _ in 0..<200 { await Task.yield() }
+        check(c.heldRetries == limit && !c.heldGaveUp && !c.releasesHeldPage, "#9863: a step past the limit neither counts nor gives up, so the chat stays")
+        _ = asked
+        c.stop()
+    }
     do {
         let (c, w, _, _) = make("kst1")
         w.sessionAnswer = (403, #"{"pending":false,"denied":true}"#)
