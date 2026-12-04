@@ -41,6 +41,7 @@ TMUX_BIN="$(command -v tmux || true)"
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-linux-restart-async-live-6183.XXXXXXXXXX")"
 # A private tmux server, as test-linux-systemd-live-4918 does (#6851): this test's kill-server can reach nothing else.
 export TMUX_TMPDIR="$ROOT/tmux"; mkdir -p "$TMUX_TMPDIR"; unset TMUX TMUX_PANE
+TMUX_SOCK="$TMUX_TMPDIR/tmux-$(id -u)/default"   # kosmos#9898: the line that ends the server names its socket
 export AGENT_WORKFORCE_WORKERS="$ROOT/workers"
 export AGENT_WORKFORCE_DATA="$ROOT/data"
 export AGENT_WORKFORCE_TMUX_BIN="$TMUX_BIN"   # as a real board has it (see the header)
@@ -50,7 +51,7 @@ cleanup() {
   systemctl --user disable "kosmos-agent-$NAME.service" >/dev/null 2>&1 || true
   rm -f "$HOME/.config/systemd/user/kosmos-agent-$NAME.service" || true
   systemctl --user daemon-reload >/dev/null 2>&1 || true
-  "$TMUX_BIN" kill-server >/dev/null 2>&1 || true   # private server (TMUX_TMPDIR above)
+  "$TMUX_BIN" -S "$TMUX_SOCK" kill-server >/dev/null 2>&1 || true   # this test's own server, or nothing
   rm -rf "$ROOT"
 }
 trap cleanup EXIT
