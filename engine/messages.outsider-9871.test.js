@@ -81,10 +81,13 @@ test('an @-name no member has is told, as a header name is, alone or inside a se
   assert.match(send({ text: '@Marla and @Quist please sign it' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run before a lower-case word');
   assert.match(send({ text: 'Thanks. @Marla, @Quist can you sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: after a sentence, before a lower-case word');
   assert.match(send({ text: '@Marla, @Quist, I need you to sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: a run, a comma and a capitalised word');
-  assert.match(send({ text: 'Hi @Marla, @Quist,\nCan you both sign the lease?' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + 'Hi @Marla, @Quist,\nCan you both sign the lease?');
-  assert.match(send({ text: 'cc @Marla, @Quist' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + 'cc @Marla, @Quist');
-  assert.match(send({ text: 'Hi team, @Marla and @Quist: sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + 'Hi team, @Marla and @Quist: sign');
-  assert.match(send({ text: 'Good morning @Marla and @Quist, can you sign' }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + 'Good morning @Marla and @Quist, can you sign');
+  { const text = 'Hi @Marla, @Quist,\nCan you both sign the lease?'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'cc @Marla, @Quist'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'Hi team, @Marla and @Quist: sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'Good morning @Marla and @Quist, can you sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'Hi all, @Marla and @Quist, can you sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'Team, @Marla and @Quist please sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
+  { const text = 'bump deps, etc. @Marla, @Quist can you sign'; assert.match(send({ text }).ambiguousNote, /^@Marla and @Quist are not names/, 'kosmos#9872: ' + text); }
   assert.match(send({ text: '@Marla, @scope/pkg: please' }).ambiguousNote, /^@Marla is not the name/, 'kosmos#9872: a package joins no run');
   assert.match(send({ text: 'Leo -> Marla: and @Marla' }).ambiguousNote, /^Marla is not the name/, 'one name said both ways is said once');
   assert.match(send({ text: 'Leo -> Marla: sign it' }).ambiguousNote, new RegExp(OUTSIDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the header form says the outside sentence too');
@@ -122,14 +125,14 @@ test('a room with no member but the poster says nothing (as for a header name)',
 
 test('kosmos#9872: the @-names of a post are read in time linear in the post (patterns that backtracked or rescanned took seconds)', () => {
   // Every word followed by a comma reaches the run reading, the case a quadratic loop pays for. The time at the post's
-  // length cap is checked against the time at a tenth of it. Measured 12-04: this code 1.4x to 2.4x (the small run is
-  // under the 1 ms floor); the same code reading the runs once per word 27x to 39x.
+  // length cap is checked against the time at a tenth of it, floored at 5 ms. Measured 12-04: this code about 9 ms at the
+  // cap, under 2x; the same code reading the runs once per word about 200 ms, about 40x.
   const once = (n, sep, end) => { const text = ('@Ab' + sep).repeat(n) + end; const t0 = process.hrtime.bigint(); send({ text }); return Number(process.hrtime.bigint() - t0) / 1e6; };
   const time = (n, sep, end = 'x @Zed, hi') => Math.min(once(n, sep, end), once(n, sep, end), once(n, sep, end));   // the best of three, so a pause on a busy machine is not read as growth
   for (const sep of [', ', ',  ', '  ', ' and ']) {
     const n = Math.floor(9000 / (3 + sep.length));
     time(n, sep);   // warm
-    const small = Math.max(time(Math.floor(n / 10), sep), 1);
+    const small = Math.max(time(Math.floor(n / 10), sep), 5);   // a 5 ms floor: below it, send's own cost is noise
     const big = time(n, sep);
     assert.ok(big < 1000, 'separator ' + JSON.stringify(sep) + ': ' + n + ' words took ' + big.toFixed(0) + ' ms');
     assert.ok(big / small < 12, 'separator ' + JSON.stringify(sep) + ': ' + (big / small).toFixed(1) + 'x for 10x the words');
