@@ -93,7 +93,7 @@ test('each lifecycle event maps to its state, over stdin, end to end', async () 
   }
 });
 
-test('#249: an interrupted or API-failed turn reports idle, so an agent never sticks on "working"', async () => {
+test('#249: an interrupted turn reports idle and an API-failed turn a provider block, so an agent never sticks on "working"', async () => {
   // StopCancelled fires INSTEAD of Stop on interrupt/declined/max-turns (measured:
   // reason "user_interrupt"); StopFailure on an API error. Both MUST map to a
   // non-working state or an interrupted grok agent shows "working" forever -- the
@@ -103,7 +103,13 @@ test('#249: an interrupted or API-failed turn reports idle, so an agent never st
   assert.equal(JSON.parse(cancelled[0].body).state, 'idle');
   const failed = await drive(JSON.stringify({ hook_event_name: 'StopFailure', reason: 'api_error' }));
   assert.equal(failed.length, 1, 'StopFailure reported nothing');
-  assert.equal(JSON.parse(failed[0].body).state, 'idle');
+  // kosmos#9880: a failed turn is not a finished one. It is a provider block (still not "working"), with the reason.
+  const fb = JSON.parse(failed[0].body);
+  assert.equal(fb.state, 'blocked');
+  assert.equal(fb.on, 'provider api (api_error)');
+  assert.equal(fb.owner, 'provider');
+  assert.equal(fb.auto, true);
+  assert.equal(fb.text, 'Its last turn failed, so it is not answering: api_error');
 });
 
 test('#4006: a Notification reports NOTHING, so a quiet grok agent is never painted needs_you (and never auto-restarted)', async () => {
