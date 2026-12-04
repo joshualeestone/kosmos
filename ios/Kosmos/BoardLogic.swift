@@ -2008,10 +2008,10 @@ enum Board {
     static let sendWaitWords = "Waiting for the last words."
     static let sendStopDictating = "Stop dictating first."
     // kosmos#9923: a file's address on this phone, pasted as words. Paste puts the address in the box when the
-    // clipboard holds a file's address (measured on iOS 27: a PDF with its file URL pastes as file:///var/mobile/...),
-    // and the file itself is dropped. The first Send is held with this line; Send again on the same words sends them
+    // clipboard holds a file's address, and the file itself is dropped (measured on an iOS 27 simulator with a PDF and
+    // its file URL on the clipboard; the reported address was under /var/mobile/Library/SMS). The first Send is held with this line; Send again on the same words sends them
     // (`warned`), for words that only quote such an address, such as a crash report.
-    static let phoneFileLine = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with + and Files instead; from Messages, save it to Files first. Or Send again to send these words."
+    static let phoneFileLine = "This is a file's place on your phone, not the file, so agents cannot open it. Add the file with + and Files instead; from Messages, save it to Files first. Or try again to send these words as they are."
     // Whether this Send follows the phone-file line shown for these same words. `warnedText` is the words that line was
     // last shown for; the composer keeps it apart from its other held reasons, so a later reason does not undo it, and clears it on an edit or a send.
     static func phoneFileWarned(warnedText: String?, text: String) -> Bool { warnedText == text }

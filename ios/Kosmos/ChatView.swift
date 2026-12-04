@@ -2913,10 +2913,10 @@ struct ChatView: View {
     // The bubble appears at once (60% while it sends) and the field clears (spec, "while it sends").
     private func send() {
         guard canSend else { return }
-        phoneWarned = nil
         // A press in the air: the words wait in the box, and the line says why (dmChoiceBlocksSend).
         if client.pressing.contains(agent.session) { composerNote = Board.choiceWaitLine; return }
         composerNote = nil
+        phoneWarned = nil
         Haptics.sent()   // kosmos#8246: taps once past this view's guards; a press in the air or nothing to send taps nothing
         if trayOpen { PhotoTrayMotion.change(overKeyboard: false) { trayOpen = false } }   // kosmos#8045: sent, back to reading
         dictation.stop()   // kosmos#7268 review 1: before the box is cleared, so no late result brings the words back
