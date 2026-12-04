@@ -1449,6 +1449,8 @@ do {
         check(Board.dmSendBlocked(said: sms, files: 1, uploading: 1, dictating: false, finishing: false) == Board.phoneFileLine, "kosmos#9923: the phone-file line comes before still adding")
         check(Board.dmSendBlocked(said: sms, files: 1, uploading: 1, dictating: false, finishing: false, warned: true) == Board.stillAddingLine, "kosmos#9923: once warned, a file on its way still holds")
         check(!Board.holdsPhoneFileAddress("file://localhost/var/mobile/x"), "CONTROL kosmos#9923: the localhost form is not held (rare; in the plan)")
+        check(Board.holdsPhoneFileAddress("file:///private/var/containers/Bundle/Application/X/App.app/a.pdf"), "kosmos#9923: an app bundle's file under /var/containers is held")
+        check(!Board.holdsPhoneFileAddress("file:///private/var/Containers/Bundle/a.pdf"), "CONTROL kosmos#9923: /var/containers is matched as written too")
         check(!Board.holdsPhoneFileAddress("myfile:///var/mobile/x"), "kosmos#9923: file:// inside a longer scheme is not an address")
         check(Board.holdsPhoneFileAddress("(file:///var/mobile/x)"), "kosmos#9923: an address in brackets is still held")
         check(Board.roomPostBlocked(words: sms, mentionOnly: false, read: false, files: 0, uploading: 0, dictating: false, finishing: false, warned: true) == Board.roomNotReadLine, "kosmos#9923: being warned does not lift the room's loading hold")
