@@ -872,27 +872,46 @@ test('cancel while the part-file open is still queued leaves nothing behind (#45
     delete process.env.AGENT_WORKFORCE_CLAUDE_BIN;
   });
 
-  // Saturate the libuv pool (default four threads; crypto and fs share it)
-  // BEFORE the flow starts, so the .part open queues behind all of them.
-  // Held as promises: "every job finished" is the proof the queued open
-  // has landed, which is the only moment the final assertion is meaningful.
-  const saturation = Promise.all(Array.from({ length: 8 }, () =>
-    new Promise((r) => { crypto.pbkdf2('load', 'salt', 800_000, 64, 'sha512', r); })));
-
-  await connect.start();
-  await until(() => {
-    const st = connect.state();
-    return st.phase === connect.PHASE.DOWNLOADING && st.progress && st.progress.got > 0;
-  }, 10000);
-
   const dir = nodePath.join(process.env.AGENT_WORKFORCE_DATA, store.APP, 'downloads');
   const listing = () => {
     try { return fs.readdirSync(dir); } catch { return []; }
   };
-  // The race precondition, asserted rather than assumed: bytes have
-  // arrived but the file does not exist yet, because its open is queued.
-  assert.deepEqual(listing(), [],
-    'the .part open was expected to still be queued behind the saturated pool');
+  // Saturate the libuv pool (default four threads; crypto and fs share it)
+  // BEFORE the flow starts, so the .part open queues behind all of them.
+  // Held as promises: "every job finished" is the proof the queued open
+  // has landed, which is the only moment the final assertion is meaningful.
+  /* kosmos#5727: how long the pool stays busy is a fixed amount of work, and when the first bytes arrive depends on
+     this process's event loop. Measured here: bytes at about 65 ms, the pool busy for about 320 ms. On a runner whose
+     loop is held longer than that margin the open has already run when the test looks, and the precondition below
+     went red on pull requests that do not touch this file (twice on CI, once locally). That is the harness missing
+     its window, not the engine: so a missed window is tried again with the pool held four times longer, and only a
+     window that cannot be opened at all is a failure. */
+  const HOLDS = [800_000, 3_200_000, 12_800_000];
+  let saturation = null;
+  let missed = [];
+  for (const iterations of HOLDS) {
+    saturation = Promise.all(Array.from({ length: 8 }, () =>
+      new Promise((r) => { crypto.pbkdf2('load', 'salt', iterations, 64, 'sha512', r); })));
+    await connect.start();
+    await until(() => {
+      const st = connect.state();
+      return st.phase === connect.PHASE.DOWNLOADING && st.progress && st.progress.got > 0;
+    }, 10000);
+    // The race precondition, asserted rather than assumed: bytes have
+    // arrived but the file does not exist yet, because its open is queued.
+    missed = listing();
+    if (missed.length === 0) break;
+    // The open had already run: put everything back as it was before start(), and hold the pool longer.
+    await connect.cancel();
+    await saturation;
+    await until(() => listing().length === 0 && connect.state().phase === connect.PHASE.IDLE, 5000);
+    connect.resetForTests();
+    subscription.resetCache();
+    connect.setRunner(() => ({ ok: true, stdout: '' }));
+    connect.setDryRun(false);
+  }
+  assert.deepEqual(missed, [],
+    'the .part open was expected to still be queued behind the saturated pool (tried ' + HOLDS.length + ' holds, the longest ' + HOLDS[HOLDS.length - 1] + ' iterations)');
 
   const st = await connect.cancel();
   assert.equal(st.phase, connect.PHASE.IDLE);
