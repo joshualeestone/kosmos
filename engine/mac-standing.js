@@ -62,6 +62,43 @@ function logFailure(because) {
 }
 function clearFailure() { lastLogged = null; }
 
+/* kosmos#9909: a Kosmos Cloud machine says which version it runs and how its last update went, on this call it
+   already makes, so we, who host it, can see a box whose nightly update keeps failing. Its owner has no terminal, and
+   the board shows them nothing after a failure past the pause (#9881 comment 7419119549).
+   🔒 CLOUD ONLY. A person's own Mac or PC sends nothing new: what we collect from a computer we do not host is not
+   widened by this card. The Cloud answer is the board's one source, engine/cloudmachine.js (the `hosted` latch).
+   Bookkeeping only: the coordinator decides nothing from it. Every field is read best-effort and a read that throws
+   leaves that field null; the whole report never costs the standing call (fetchStanding sends without it). */
+let cloudCheck = null;   // test seam: () => boolean
+function setCloudCheck(fn) { cloudCheck = typeof fn === 'function' ? fn : null; }
+function clip(v, n) { return typeof v === 'string' && v ? v.slice(0, n) : null; }
+function kosmosReport(updateModule) {
+  let cloud = false;
+  try { cloud = (cloudCheck || (() => require('./cloudmachine').isCloudMachine()))() === true; } catch { cloud = false; }
+  if (!cloud) return null;
+  let u = updateModule;
+  if (!u) { try { u = require('./update'); } catch { u = null; } }
+  const version = clip(u && u.RUNNING, 40);
+  let update = null;
+  try {
+    const a = u && typeof u.lastAttempt === 'function' ? u.lastAttempt() : null;
+    if (a && typeof a === 'object') {
+      update = {
+        startedAt: clip(a.startedAt, 40),
+        endedAt: clip(a.endedAt, 40),
+        code: Number.isInteger(a.code) ? a.code : null,
+        because: clip(a.because, 200),
+      };
+    }
+  } catch { update = null; }
+  let abort = null;
+  try {
+    const b = u && typeof u.updateAbort === 'function' ? u.updateAbort() : null;
+    if (b && typeof b === 'object' && Number.isInteger(b.count)) abort = { count: b.count, reason: clip(b.reason, 60) };
+  } catch { abort = null; }
+  return { version, update, abort };
+}
+
 /* fetchStanding() -- best effort, never throws. Resolves to the standing string or null. */
 async function fetchStanding() {
   /* 🛑 SUITE GUARD FIRST, before any require(). Under node's test runner NEVER run
@@ -95,6 +132,10 @@ async function fetchStanding() {
     /* kosmos#4743: on, with no report built, still says on, so a computer the coordinator has
        marked off is cleared at once. */
     const body = report ? { remote: report } : { remote: { on } };
+    /* kosmos#9909: a Cloud machine adds its version and last update; anything else sends exactly what it did. */
+    let kosmos = null;
+    try { kosmos = kosmosReport(); } catch { kosmos = null; }
+    if (kosmos) body.kosmos = kosmos;
     const r = await remote.macRequest('POST', ROUTE, body);
     if (!r || !r.ok) { logFailure(r && r.because); return null; }
     // The report went out: its heal baseline counts now, not before (a failed send keeps it).
@@ -109,4 +150,4 @@ async function fetchStanding() {
   }
 }
 
-module.exports = { ROUTE, fetchStanding, parseStanding };
+module.exports = { ROUTE, fetchStanding, parseStanding, kosmosReport, setCloudCheck };
