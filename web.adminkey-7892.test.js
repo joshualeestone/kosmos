@@ -193,6 +193,7 @@ test('#7892 slice 2 review 2: a 409 (nothing left to set aside) reads again at o
   await w.settle(); await w.settle();
   assert.equal(w.el('plus-org-adminkey-asiderow').hidden, true);
   assert.equal(w.el('plus-org-adminkey-row').hidden, false, 'Make did not come back');
+  assert.equal(w.el('plus-org-adminkey-msg').textContent, '', 'the refusal stayed over a Make that works');
 });
 
 test('#7892 slice 2 review 2: the minute\'s tick during a press does not put the read\'s sentence over the press\'s line', async () => {

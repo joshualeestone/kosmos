@@ -60699,9 +60699,11 @@ async function plusAdminKeyAside() {
     const j = await r.json().catch(() => null);
     if (left !== PLUS_ADMINKEY.left) { msg.textContent = ''; }
     else {
-      // Review 2: a 409 means the state changed under the page (nothing left to set aside), so read again as on success.
-      done = !!(j && j.ok === true) || r.status === 409;
-      msg.textContent = j && typeof j.because === 'string' ? j.because : 'The admin key could not be set aside. Try again.';
+      // Review 2: a 409 means the state changed under the page, so read again as on success. Review 6: and leave the line
+      // to that read, which says the state as it is now; the refusal would sit over a Make that works.
+      const stale = r.status === 409;
+      done = !!(j && j.ok === true) || stale;
+      msg.textContent = stale ? '' : j && typeof j.because === 'string' ? j.because : 'The admin key could not be set aside. Try again.';
     }
   } catch { if (left === PLUS_ADMINKEY.left) msg.textContent = 'Kosmos could not be reached, so the admin key was not set aside. Try again.'; }
   finally {
