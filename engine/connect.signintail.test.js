@@ -5,6 +5,7 @@
  * shows them. The kept lines go through win32signin.cleanCaptured on every platform, where they are stored and where
  * they are answered. The tmux capture itself stays as it is: the driver reads a wrapped link out of it.
  */
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const connect = require('./connect');
@@ -81,11 +82,11 @@ test('one cleaning function, and the stuck record is stored through it', () => {
   assert.equal(win32signin.cleanCaptured(win32signin.cleanCaptured(SCREEN, [CODE]), [CODE]), win32signin.cleanCaptured(SCREEN, [CODE]), 'cleaning twice changed the text');
   const src = require('node:fs').readFileSync(require.resolve('./connect'), 'utf8');
   assert.doesNotMatch(src, /sk-ant-\[redacted\]|\[redacted code\]/, 'connect.js carries its own copy of the replacement text');
-  assert.match(src, /writeState\(\{ phase: PHASE\.STUCK, because, tail: stuckTail\(tail\),/, 'the stuck record no longer stores its last lines through stuckTail');
+  assert.match(src, /\n  tail = stuckTail\(tail\);[^\n]*\n  writeState\(\{ phase: PHASE\.STUCK, because, tail: tail \|\| null,/, 'the stuck record no longer stores its last lines through stuckTail');
   /* Every line of code that sets a `tail` field is one of the three known ones: answered through stuckTail, stored
      through stuckTail, or the classifier's own (which only ever goes to becomeStuck). A new one must be added here. */
   const setters = src.split('\n').filter((l) => /\btail\s*:/.test(l) && !/^\s*(\*|\/\/|\/\*)/.test(l)).map((l) => l.trim());
-  const known = [/^tail: stuckTail\(s\.tail\),$/, /^writeState\(\{ phase: PHASE\.STUCK, because, tail: stuckTail\(tail\),/, /^return \{ kind: 'unknown', tail: tailOf\(t\) \};$/];
+  const known = [/^tail: stuckTail\(s\.tail\),$/, /^writeState\(\{ phase: PHASE\.STUCK, because, tail: tail \|\| null,/, /^return \{ kind: 'unknown', tail: tailOf\(t\) \};$/];
   assert.deepEqual(setters.filter((l) => !known.some((re) => re.test(l))), [], 'a tail is set somewhere new: clean it with stuckTail, then list it here');
   assert.equal(setters.length, 3, 'CONTROL: the three setters were found');
 });
