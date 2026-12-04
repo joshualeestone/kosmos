@@ -8,12 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile, execFileSync } = require('node:child_process');
 const { killServerAt } = require(path.join(__dirname, '..', '..', 'test-support', 'tmux-kill.js'));
-/* kosmos#9889: the real tmux this check drives. AGENT_WORKFORCE_TMUX_BIN wins; otherwise Homebrew's (a Mac, as before),
-   then the system's (/usr/bin/tmux, where apt puts it on a Linux runner). The first that exists is used; a path that
-   exists but does not run still fails below as "no runnable tmux". */
-const TMUX = process.env.AGENT_WORKFORCE_TMUX_BIN
-  || ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'].find((p) => fs.existsSync(p))
-  || '/opt/homebrew/bin/tmux';
+/* kosmos#9889: the tmux the driver runs, connect.tmuxBinPath(), set in stage 3. Null until then. */
+let TMUX = null;
 
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'connect-live-'));
 console.log('SANDBOX', SB);
@@ -34,7 +30,7 @@ const SIGNIN_SOCKET = require(path.join(__dirname, '..', '..', 'engine', 'tmuxsi
 process.on('exit', () => {
   // KOSMOS_KEEP_SANDBOX=1 keeps the session too, so a red run can still be looked at.
   if (KEEP) { console.log('tmux kept: attach with TMUX_TMPDIR=' + TMUX_DIR + ' tmux -L ' + SIGNIN_SOCKET + ' attach'); return; }
-  for (const name of [SIGNIN_SOCKET, 'default']) {
+  for (const name of TMUX ? [SIGNIN_SOCKET, 'default'] : []) {
     try {
       /* kosmos#6857: by the socket's path, through the one helper. With TMUX_TMPDIR alone, a folder that is gone by now
          (a /tmp sweep) makes tmux fall back to /tmp/tmux-<uid>/default, the machine's own server, and kill-server ends
@@ -116,7 +112,7 @@ const pass = (m) => console.log('PASS', m);
   });
 
   /* ── stage 3: the real driver, to the paste prompt and no further ─────── */
-  const tmux = TMUX;
+  const tmux = TMUX = connect.tmuxBinPath();
   /* #1616: runnable, not present. A folder at the tmux path passed this and the
      driver would then fail later inside connect.start() with a worse message
      (the shape the card measured for the engine gates; not measured for this driver). */

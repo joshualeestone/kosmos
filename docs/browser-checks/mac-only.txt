@@ -19,7 +19,7 @@
 #
 # Measured 2026-12-04 (#9889): every check on ubuntu-latest (run 47340872074, 38 red) against the same 445 on
 # macos-latest (run 47307360826, 0 red). Each of these is red twice on Linux and green
-# on the Mac.
+# on the Mac. Six of the 38 (mac-fixture) were fixed and taken off on fixtureos-9889.
 click-first-run	linux-board	waits for the Success pane, which a Linux board's first run drops (#5877)
 render-agent-files-3614	linux-board	a Linux board offers a download for a file, not Open in Finder (#5881)
 render-agent-lines	font	name-to-title gap 5px against 3.5: an inline box measures the font's own height (#5052)

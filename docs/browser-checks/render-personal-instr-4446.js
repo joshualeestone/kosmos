@@ -42,7 +42,6 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
 
 const { chromium } = require('playwright');
 const fleet = require('../../test-support/fleet');
-const create = require('../../engine/create');
 const jobfixture = require('../../test-support/jobfixture'); // kosmos#9889: the job file this platform reads (a plist on a Mac, a systemd unit on Linux)
 const srv = require('../../server.js');
 
