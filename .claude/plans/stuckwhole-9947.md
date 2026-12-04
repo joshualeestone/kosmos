@@ -22,13 +22,17 @@
 - Rejected raising STUCK_ROWS_MAX, and clearing any box that reads like a Kosmos notice (a person can paste one).
 
 ## Not here
+- The four boxes on Mortals today: their lines were typed before any record existed, so they are still left. The
+  21:00 restart of those agents clears them.
 - A `left` text reaching the card or the phone, not only the log; and the list's "since" starting again at every
   board restart. Both noted on the card.
 
 ## Weakest premise
 That a pasted line scrolls at 7 rows on every Claude Code version (measured on 2.1.302 and 2.1.304 at four pane
 heights). A version that scrolled later would make a longer box ambiguous in the same way. Mortals' 2.1.331 boxes drew
-13 rows, so they had not scrolled at 7, which fits but does not prove it. Third: that a person's own long message,
+13 rows of about 1,000 characters, which a paste that long would have folded into a chip, so those lines most likely
+came back by restore (Claude Code putting the line back after Enter), which grows the box as typing does. The hash
+still matches that route: the restored text is the line pasted. Third: that a person's own long message,
 sent through Kosmos and later recalled from the box's history, is only touched once it sits 10 minutes detached and
 unchanged (recalling it needs a terminal attached, and an attached box is left); it is then saved as a draft first. Second: that the box text
 squashes to exactly what was pasted. It does for a line pasted whole (composerIsAll relies on the
@@ -54,7 +58,14 @@ same thing); if Claude Code ever drew a long paste differently (a fold), the box
 | 3 | Sonnet | NIT: require('node:crypto') per call | REJECTED: the file already requires it inline at its other sha256 use |
 | 3 | Sonnet | NIT: loadTyped does not cap or prune | REJECTED: fails safe; typedWhole checks age and the next save prunes and caps |
 | 3 | Sonnet | NIT: plan's test count | FIXED: the count is for the stuck-input file alone, now said so |
+| 4 | Opus | WARNING: the four Mortals boxes are not cleared by this (no record for lines typed before it) | NO CODE: said under "Not here" and on the card; the 21:00 restart clears them tonight |
+| 4 | Opus | WARNING: 13-row boxes of about 1,000 characters were probably restored, not pasted (a paste that long folds) | NO CODE: plan names restore as the likely route; the hash still matches, the restored text being the line pasted |
+| 4 | Opus | NIT: "whole in the box" overclaims | FIXED: "tmux took every chunk" |
+| 4 | Opus | NIT: nothing pins the paste-succeeded condition | FIXED: test with a control; mutant M12 |
+| 4 | Opus | NIT: a synchronous save between paste and Enter | REJECTED: the unsent store saves the same way at the same point, and the Enter delay is applied after it |
+| 4 | Opus | NIT: an unsalted hash could confirm which notice went to which pane | REJECTED: owner-only file; templated notices are not secret |
+| 4 | Opus | NIT: rendering differences turn a match into a miss | REJECTED: fails safe (left as before) |
 
 ## Tests
-engine/chat.stuckinput-6717.test.js alone: 43 (11 new); with rawwrites-8718: 45. Mutants: no check in the sweep, nothing recorded, every long box ours,
-short lines recorded, no expiry, a 7-row box trusted, a save failure thrown, no per-pane cap, the wrong pane evicted, no prune on save: each turns it red. Every chat test and every test that reads chat.js: 1529 pass.
+engine/chat.stuckinput-6717.test.js alone: 44 (12 new); with rawwrites-8718: 46. Mutants: no check in the sweep, nothing recorded, every long box ours,
+short lines recorded, no expiry, a 7-row box trusted, a save failure thrown, no per-pane cap, the wrong pane evicted, no prune on save, recorded on a failed paste: each turns it red. Every chat test and every test that reads chat.js: 1529 pass.

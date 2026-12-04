@@ -824,3 +824,18 @@ test('kosmos#9947: a running board drops a hash past its days from disk at its n
   const kept = JSON.parse(fs.readFileSync(TYPED_FILE(), 'utf8'));
   assert.deepEqual(Object.keys(kept), ['b:0.0']);
 });
+
+test('kosmos#9947: a paste tmux refused is not recorded (only a line it took whole can match a box)', () => withAgent(async (roster) => {
+  const p = pane('');
+  const fn = (args) => (args[0] === 'paste-buffer' ? { ran: true, spawnFailed: false, status: 1, out: '', err: 'no pane' } : p(args));
+  chat.setRunner(fn);
+  const v = chat.deliver('al', NOTICE, roster);
+  assert.notEqual(v.state, chat.DELIVERY.PLACED, 'PRECONDITION: the paste failed');
+  const panes = new Set(p.calls.filter((c) => c[0] === 'display-message' || c[0] === 'capture-pane').map((c) => c[c.indexOf('-t') + 1]).filter(Boolean));
+  assert.ok(panes.size > 0, 'PRECONDITION: the pane is known');
+  for (const t of panes) assert.equal(chat.typedForTests.whole(t, NOTICE), false, 'recorded on a failed paste: ' + t);
+  // CONTROL: the same line pasted whole into the same pane is recorded.
+  chat.setRunner(p);
+  chat.deliver('al', NOTICE, roster);
+  assert.ok([...panes].some((t) => chat.typedForTests.whole(t, NOTICE)), 'recorded when the paste lands');
+}));

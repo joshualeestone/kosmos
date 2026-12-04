@@ -2993,7 +2993,8 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   // atomically in UTF-8-safe chunks. The raw `wire` is pasted unescaped: a paste
   // delivers a trailing `;` literally, so no escaping is needed.
   const typed = pasteWire(target, wire);
-  // kosmos#9947: whole in the box, before any Enter. A record that cannot be saved is swallowed in saveTyped.
+  // kosmos#9947: tmux took every chunk (only that, never a fold or a dialog: a box that is not the whole line does not
+  // match). A record that cannot be saved is swallowed in saveTyped.
   if (typed.ran && typed.status === 0) rememberTyped(target, wire);
   // ⚠️ A MULTI-CHUNK PASTE THAT FAILED PART-WAY is UNCONFIRMED, not COULD_NOT,
   // and this branch must come first because the failure below it would otherwise
