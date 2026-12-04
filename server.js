@@ -8241,11 +8241,28 @@ async function sayJoinedForTask(id, name, roster) {
 /* kosmos#8501: the non-member refusal, with the one step that fixes it when the name is an agent this board runs. Not
    for the page (it has no command to run) or for a caller on an agent token alone (it would only meet the 403). */
 const NOT_ON_PROJECT_GIVE_RE = /^that agent is not on this project, so the (?:task|part) cannot be given to it$/;
-function withAddMemberHint(msg, typed, roster, { tokenOnly = false, viaScreen = false } = {}) {
-  if (tokenOnly || viaScreen || !NOT_ON_PROJECT_GIVE_RE.test(String(msg))) return msg;
+function withAddMemberHint(msg, typed, roster, { tokenOnly = false, viaScreen = false, projectId = null, number = null } = {}) {
+  if (viaScreen || !NOT_ON_PROJECT_GIVE_RE.test(String(msg))) return msg;
   const name = rosterNameFor(typed, roster);
-  if (!name) return msg;
+  if (!name) return Array.isArray(roster) ? notAnAgentRefusal(typed, projectId, number) || msg : msg;
+  if (tokenOnly) return msg;
   return msg + '. To put ' + oneLinePlain(name) + ' on the project and give it the task in one step, run the same command again with --add-member';
+}
+/* kosmos#9871: the give refusal for a name that is no agent this board runs at all, which is usually a person outside
+   Kosmos. 'that agent is not on this project' called them an agent and said nothing to do; an agent then kept addressing
+   them in the room, where nobody can receive it, and the task sat looking like an agent that had not answered. This says
+   what the name is not, and the one step that makes the wait visible: the task stays with an agent and is parked on the
+   person who runs this computer, who is the only one who can reach someone outside Kosmos (task hold --for-you shows in
+   what waits on them, and the idle nudge skips a held task). Null when the name is not printable, so the old line stays.
+   No double quote in it: the Mac CLI reads `error` with sed up to the first one. */
+function notAnAgentRefusal(typed, projectId, number) {
+  const shown = typeof typed === 'string' ? oneLinePlain(typed.trim()).replace(/["'`$\\]/g, '').slice(0, 40).trim() : '';
+  if (!shown || /^(me|nobody)$/i.test(shown)) return null;
+  const pid = typeof projectId === 'string' && /^[A-Za-z0-9._-]+$/.test(projectId) ? projectId : '<project-id>';
+  const n = Number.isSafeInteger(number) && number > 0 ? String(number) : '<task-number>';
+  return shown + ' is not an agent on this computer, so the task cannot be given to them: a task goes only to an agent on the project.'
+    + ' If it waits on someone outside Kosmos, keep it with an agent (--who me) and park it on the person who runs this computer:'
+    + ' kosmos task hold ' + pid + ' ' + n + " --for-you --because '<what you need from " + shown + ">'";
 }
 /* #4887, shared with #4914's `task assign`: the agent a CLI's `who` names on project `id`. For an agent caller
    (`card`), `me` is that agent unless a member is named exactly what was typed; the page sends member names, so
@@ -28930,7 +28947,7 @@ const server = http.createServer(async (req, res) => {
           // the person's input (400).
           const code = (err && err.code === 'UNREADABLE') ? 500
             : (/no project by that name/.test(String(err && err.message)) ? 404 : 400);
-          const msg = withAddMemberHint(String((err && err.message) || 'we could not add that task'), whoAsked, roster, { tokenOnly: agentTokenOnlyCaller(req) !== null, viaScreen });
+          const msg = withAddMemberHint(String((err && err.message) || 'we could not add that task'), whoAsked, roster, { tokenOnly: agentTokenOnlyCaller(req) !== null, viaScreen, projectId: id });
           // kosmos#8501: a member added for this task is taken off again unless it holds work there by now.
           sendJson(res, code, joinFailure(joined, joined ? undoJoinForTask(id, joined, viaScreen, heldAtAdd) : 'off', msg, 'the task was not added'));
         }
@@ -30666,7 +30683,7 @@ const server = http.createServer(async (req, res) => {
       // A member added above for a task that is then not moved is taken off again unless it holds work there by now.
       const failed = (code, msg, extra = {}) => sendJson(res, code,
         { ...joinFailure(joined, joined ? undoJoinForTask(id, joined, viaScreen, heldAtAdd) : 'off', msg, 'the task was not moved'), ...extra });
-      const hintOpts = { tokenOnly: agentTokenOnlyCaller(req) !== null, viaScreen };
+      const hintOpts = { tokenOnly: agentTokenOnlyCaller(req) !== null, viaScreen, projectId: id, number: task && task.number };
       try {
         partId = Number(partId);
         const g = await givePart(id, task.number, partId, asked.who, { screen: viaScreen, roster, asyncDelivery: true, noPage: toSelf, by: caller.card ? caller.card.sessionName : null });

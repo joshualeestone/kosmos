@@ -2736,6 +2736,20 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
       const key = nameKey(shown);
       if (shown && !unmatched.some((u) => nameKey(u) === key)) unmatched.push(shown);
     }
+    /* kosmos#9871: an @-name is the other way to address someone, and an @-name that named nobody here said nothing at
+       all (feedback 12-04: an agent @-named a person outside Kosmos in a room for two weeks). The same filters as a header
+       name, on the word as outsidersNote reads it: not in a code span, not an e-mail address, not a package path
+       (@scope/name), and one word only, since an @-name is. */
+    for (const m of String(cleaned || '').replace(/`[^`]*`/g, ' ').matchAll(/(^|[^A-Za-z0-9._-])@([A-Za-z0-9._-]+)(\/?)/g)) {
+      if (m[3]) continue;   // @scope/name: a package, not a name
+      const bare = m[2].replace(/[._-]+$/, '');
+      if (!/^[A-Za-z][A-Za-z.'-]*$/.test(bare) || /^(all|everyone)$/i.test(bare) || mayMean(bare)) continue;
+      if (outsiderNamed(nameKey(bare.replace(/'s$/i, '')), outside, roster)) continue;
+      if (personInTarget(bare, personKeys)) continue;
+      const shown = '@' + bare.replace(/'s$/i, '').slice(0, 60);
+      const key = nameKey(shown);
+      if (!unmatched.some((u) => nameKey(u) === key)) unmatched.push(shown);
+    }
     if (!unmatched.length) return '';
     const handle = (m) => (/^[A-Za-z0-9._-]+$/.test(m) ? m : '');
     const label = (m) => {
@@ -2752,6 +2766,9 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reach
     return (unmatched.length === 1 ? names + ' is not the name of any member of this project, so this post woke no one by it'
       : names + ' are not names of any member of this project, so this post woke no one by them')
       + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '')
+      /* kosmos#9871: someone outside Kosmos is never reached by a room, however often it is said; the wait is made visible
+         by parking the task on the person who runs this computer, which the idle nudge then leaves alone. */
+      + " No room reaches someone outside Kosmos: for a task that waits on them, use kosmos task hold <project-id> <task-number> --for-you --because '<what you need>'."
       /* kosmos#8699: the name may be the person's, unsaved in About you, and a room never reaches them. Review 1: only when
          About you has no name (with one saved, a name that is not it is someone else) and the post did not name the
          person (personNote then says it), so the pointer is given once. */
