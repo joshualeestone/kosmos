@@ -23,7 +23,8 @@ change merged in between, main's run repeats the pull request's run file for fil
   are then empty). `ui` and `uikit` follow uibuild's own result, so they are skipped with it and run when it passed.
 - `nottested` (ubuntu) runs only on a skip. Its name is "NOT TESTED IN THIS RUN (...)", so the commit's list of checks
   says it, not only the inside of a green run.
-- `tested` (ubuntu, last) runs at the end of every pull_request run of this repo's own code: success with the key when
+- `tested` (ubuntu, last) runs at the end of every pull_request run of this repo's own code: success with the key (the
+  one route read at the start of that run, from GitHub, for the merge commit it tests) when
   build, uibuild, ui and uikit all passed, failure otherwise, so a later red replaces an earlier green. It is the only
   job that may write a status; a failure there fails nothing in the run.
 - The same guard as the relay's (kosmos#8827), narrowed from the whole tree to what this workflow's path filter names.
@@ -41,7 +42,7 @@ change merged in between, main's run repeats the pull request's run file for fil
 ## Tests
 - `tools/test-ci-ios-treeskip-9889.sh` (in `test:shell`): the real bodies of both steps, from the parsed workflow, under
   GitHub's shell flags, against a stub gh that answers with GitHub-shaped JSON run through the step's own --jq filter.
-  46 checks: the skip case; each way to not skip (another event, another branch, a later attempt, another ios tree,
+  58 checks: the skip case; each way to not skip (another event, another branch, a later attempt, another ios tree,
   another ios.yml, a red or pending record, another context, no record, an unmerged pull request, failed lookups, ios as
   a file, an answer that is not a sha, a record one character longer); the record step for all green and for seven
   not-green results; that what one half writes the other accepts; the wiring; five controls.
@@ -70,5 +71,5 @@ change my mind: a red that only main's run would have caught, twice in a month.
 - The logic suites also read `web/index.html`, `engine/*.js`, `server.js` and `test-support/mdtable-cases.json`, and
   their runners source `tools/ios-logic-build-cache.sh`. None is in the key, exactly as none is in the path filter.
 - `ui-flaky-count.sh` reads main's runs only; skipped runs give it nothing.
-- The record job reads the merge commit up to an hour after the run began; if GitHub no longer serves it, nothing is
-  recorded and main tests (a red job of its own on the pull request, the run's result unchanged).
+- Nothing else: the key is read by route at the start of the pull request run and handed to the record job (review 2),
+  so a run that ends hours later does not depend on GitHub still serving its merge commit.

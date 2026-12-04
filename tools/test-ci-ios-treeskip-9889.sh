@@ -2,7 +2,7 @@
 # kosmos#9889 (lever 4, C): ios.yml skips every Mac job of a push run on main ONLY when the commit came from a merged
 # pull request whose green pull_request run recorded exactly main's key (the tree of ios/ plus the blob of ios.yml), and
 # a green pull_request run records that key on the pull request's head. Everything else tests, as before. This runs the
-# REAL bodies of both steps, taken from the parsed workflow, under GitHub's own shell flags, against a stub `gh` that
+# REAL bodies of both steps, taken from the parsed workflow, under the shell flags GitHub uses for `shell: bash` (pinned below), against a stub `gh` that
 # answers with JSON shaped as GitHub's and runs the step's OWN --jq filter on it (review 1: a stub that handed back the
 # reduced value never ran a filter); and pins the wiring: which jobs the skip reaches, and what the record needs.
 # Modelled on tools/test-ci-ios-route-8993.sh and the relay's deploy/test-ci-treeskip-8827.sh.
@@ -31,7 +31,9 @@ if ! ruby -ryaml -e '
   nt = j["nottested"] or raise "a nottested job"
   raise "nottested runs only on a skip, on ubuntu, and its name says NOT TESTED IN THIS RUN" unless Array(nt["needs"]) == ["route"] && nt["if"] == "${{ needs.route.outputs.skip == '"'"'true'"'"' }}" && nt["runs-on"] == "ubuntu-latest" && nt["name"].start_with?("NOT TESTED IN THIS RUN")
   rec = j["tested"] or raise "a tested job"
-  raise "the record needs every Mac job" unless Array(rec["needs"]).sort == %w[build ui uibuild uikit]
+  raise "the record needs every Mac job, and route for the key" unless Array(rec["needs"]).sort == %w[build route ui uibuild uikit]
+  raise "route hands on the key it read" unless r["outputs"]["key"] == "${{ steps.tested.outputs.key }}"
+  raise "both steps say shell: bash, so GitHub runs them with -eo pipefail as this test does" unless t["shell"] == "bash" && rec["steps"][0]["shell"] == "bash"
   raise "the record is written at the end of every own-repo pull_request run, green or not, never for Dependabot" unless rec["if"] == "${{ always() && github.event_name == '"'"'pull_request'"'"' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != '"'"'dependabot[bot]'"'"' }}"
   raise "a failed record fails nothing" unless rec["continue-on-error"] == true
   raise "only the record job may write statuses" unless rec["permissions"] == {"contents" => "read", "statuses" => "write"}
@@ -39,6 +41,7 @@ if ! ruby -ryaml -e '
   s = rec["steps"][0]
   raise "the record step never pastes a value into its script" if s["run"].include?("${{")
   raise "the record goes on the pull request head" unless s["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+  raise "the record step takes the key route read at the start" unless s["env"]["KEY"] == "${{ needs.route.outputs.key }}"
   raise "the record step is told all four results, in order" unless s["env"]["RESULTS"] == "${{ needs.build.result }} ${{ needs.uibuild.result }} ${{ needs.ui.result }} ${{ needs.uikit.result }}"
   File.write(ARGV[1], t["run"]); File.write(ARGV[2], s["run"])
 ' "$WF" "$T/tested.sh" "$T/record.sh" 2>"$T/rb.err"; then
@@ -98,12 +101,12 @@ world() { # a fresh stub world where main's commit came from one merged pull req
   status "$HEAD" success "$IOS.$WFB"
 }
 ATTEMPT=1
-decide() { # <event> <ref name> -> "skip=<x>" as the REAL body wrote it, then its log in $T/log
+decide() { # <event> <ref name> -> "skip=<x>" as the REAL body wrote it (its key line goes to $T/key), its log in $T/log
   : > "$T/out"; : > "$T/summary"
   (cd "$T/cwd" && STUB="$S" GITHUB_EVENT_NAME="$1" GITHUB_REF_NAME="$2" DEFAULT_BRANCH=main GITHUB_REPOSITORY=owner/kosmos \
     GITHUB_SHA="$MAIN" GITHUB_RUN_ATTEMPT="$ATTEMPT" GITHUB_OUTPUT="$T/out" GITHUB_STEP_SUMMARY="$T/summary" GH_TOKEN=x PATH="$T/bin:/usr/bin:/bin" \
     bash --noprofile --norc -eo pipefail "$T/tested.sh" > "$T/log" 2>&1) || echo "EXIT $?" >> "$T/out"
-  tr '\n' ' ' < "$T/out" | sed 's/ $//'
+  grep '^key=' "$T/out" > "$T/key"; grep -v '^key=' "$T/out" | tr '\n' ' ' | sed 's/ $//'
 }
 expect() { # <label> <want> <event> <ref>
   local got; got="$(decide "$3" "$4")"
@@ -116,6 +119,10 @@ grep -q "SKIPPED, NOT TESTED IN THIS RUN" "$T/log" && grep -q "$RUN_URL" "$T/log
   && pass "the skip is said as a notice and in the run's summary, in the words NOT TESTED IN THIS RUN, with the run it relied on" \
   || fail "the skip did not name itself and the run it relied on: $(cat "$T/log")"
 world; expect "a pull_request run never skips" "skip=false" pull_request 9845/merge
+[ "$(cat "$T/key")" = "key=$IOS.$WFB" ] && pass "a pull_request run hands on the key of the merge it tests" || fail "a pull_request run's key: $(cat "$T/key")"
+world; rm -f "$S/repos_owner_kosmos_git_trees_${MAIN}"; expect "a pull_request run whose tree cannot be read still tests" "skip=false" pull_request 9845/merge
+[ "$(cat "$T/key")" = "key=" ] && grep -q '^::warning::' "$T/log" && pass "and hands on no key, with a warning" || fail "an unreadable tree on a pull request: $(cat "$T/key") $(cat "$T/log")"
+world; decide push main > /dev/null; [ "$(cat "$T/key")" = "key=" ] && pass "a push run hands on no key (only a pull_request run records)" || fail "a push run's key: $(cat "$T/key")"
 world; expect "a push to another branch never skips" "skip=false" push somebranch
 world; expect "another event (workflow_dispatch) never skips" "skip=false" workflow_dispatch main
 world; ATTEMPT=2; expect "a second attempt of main's run (Re-run all jobs) tests, even with a matching record" "skip=false" push main; ATTEMPT=1
@@ -155,6 +162,8 @@ expect "the workflow file's answer holds no sha: tests" "skip=false" push main
 world; pulls "$HEAD2" "$MERGED" "$HEAD" "$MERGED"
 status "$HEAD2" success "5555555555555555555555555555555555555555.$WFB"
 expect "two merged pull requests name the commit, the second one's record matches: skip" "skip=true" push main
+world; pulls "$HEAD2" "$MERGED" "$HEAD" "$MERGED"
+expect "two merged pull requests, the first one's record cannot be read, the second matches: skip (the loop goes on)" "skip=true" push main
 world; pulls "$HEAD2" null "$HEAD" "$MERGED"; status "$HEAD2" success "$IOS.$WFB"; status "$HEAD" failure "x"
 expect "the matching record is on an UNMERGED pull request, the merged one's is red: tests" "skip=false" push main
 world; status "$HEAD" success "$IOS.$WFB" ios-tested-tree null
@@ -164,8 +173,8 @@ world; status "$HEAD" success "$IOS.${WFB}0"
 expect "a record one character longer than the key: tests (whole key only)" "skip=false" push main
 
 # The record step: what the end of a pull_request run writes.
-record() { # <head> <results> -> exit code; what it posted is in $S/posted
-  (cd "$T/cwd" && STUB="$S" GITHUB_REPOSITORY=owner/kosmos GITHUB_SHA="$MAIN" HEAD_SHA="$1" RESULTS="$2" GITHUB_SERVER_URL=https://github.com \
+record() { # <head> <results> [<key>] -> exit code; what it posted is in $S/posted
+  (cd "$T/cwd" && STUB="$S" GITHUB_REPOSITORY=owner/kosmos GITHUB_SHA="$MAIN" HEAD_SHA="$1" RESULTS="$2" KEY="${3-$IOS.$WFB}" GITHUB_SERVER_URL=https://github.com \
     GITHUB_RUN_ID=77 GH_TOKEN=x PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/record.sh" > "$T/log" 2>&1); echo $?
 }
 GREEN="success success success success"
@@ -183,8 +192,13 @@ for r in "failure success success success" "success success failure success" "su
     pass "results [$r]: a failure is recorded over any earlier green, with no key in it"
   else fail "results [$r]: not recorded as a failure: $(cat "$S/posted" 2>/dev/null) log: $(cat "$T/log")"; fi
 done
-world; rm -f "$S/repos_owner_kosmos_git_trees_${MAIN}"
-[ "$(record "$HEAD" "$GREEN")" != 0 ] && [ ! -e "$S/posted" ] && pass "a tree that cannot be read records nothing and says so" || fail "an unreadable tree still recorded: $(cat "$S/posted" 2>/dev/null)"
+for k in "" "$IOS" "$IOS." ".$WFB" "$IOS.${WFB}0" "$IOS.$WFB.x" "not a key"; do
+  world
+  [ "$(record "$HEAD" "$GREEN" "$k")" != 0 ] && [ ! -e "$S/posted" ] && grep -q '^::warning::' "$T/log" && pass "all green but the key is [$k]: nothing is recorded, with a warning" \
+    || fail "key [$k] still recorded: $(cat "$S/posted" 2>/dev/null)"
+done
+world; rm -rf "$S"/repos_*
+[ "$(record "$HEAD" "$GREEN")" = 0 ] && grep -q "description=$IOS.$WFB " "$S/posted" && pass "the record step reads nothing from GitHub: it writes the key route handed it" || fail "the record step needed a lookup: $(cat "$T/log")"
 world
 [ "$(record "not-a-sha" "$GREEN")" != 0 ] && [ ! -e "$S/posted" ] && pass "a head that is not a sha records nothing" || fail "a bad head still recorded"
 world; : > "$S/post-fails"

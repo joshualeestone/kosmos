@@ -21,6 +21,10 @@
 # certify running on a simulator or device, a signed build or export, or APNs
 # delivery.
 #
+# ON MAIN A GREEN RUN CAN BE A SKIP (kosmos#9889): when its only Mac-free job is
+# named "NOT TESTED IN THIS RUN", nothing above ran here; a green pull request
+# run tested this exact ios tree, and the route job's notice names that run.
+#
 # The asset catalog (icon, launch colour) only compiles on a Mac with an iOS
 # simulator runtime installed. The runner has one, so this workflow is where the
 # icon and launch screen are proven (#4089).
@@ -83,6 +87,7 @@ jobs:
     outputs:
       build_runner: ${{ steps.decide.outputs.build_runner }}
       skip: ${{ steps.tested.outputs.skip }}
+      key: ${{ steps.tested.outputs.key }}
     steps:
       - id: decide
         name: where the logic build runs (KOSMOS_CI_IOS_JOBS)
@@ -130,11 +135,12 @@ jobs:
       # Macs is met by the next run that tests. Guarded by tools/test-ci-ios-treeskip-9889.sh.
       - id: tested
         name: has a green pull request run already tested this ios tree (kosmos#9889)
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          skip=false
+          skip=false; key=''
           hex() { case "$1" in *[!0-9a-f]*|'') return 1 ;; esac; [ "${#1}" = 40 ]; }
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ] && [ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ]; then
             # "Re-run all jobs" decides again. A run that tested and went red must not come back green by skipping,
@@ -165,9 +171,18 @@ jobs:
             else
               echo "::warning::main's ios tree or workflow file could not be read (ios '$ios', workflow '$wf'); testing (kosmos#9889)"
             fi
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The key of the merge this run tests, read NOW for the `tested` job at the end (review 2): hours later,
+            # after main or the head has moved, GitHub may no longer serve this merge commit. No key, no record.
+            ios=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$GITHUB_SHA" --jq '[.tree[] | select(.path == "ios" and .type == "tree") | .sha][0] // ""' 2>/dev/null) || ios=''
+            wf=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/ios.yml?ref=$GITHUB_SHA" --jq '.sha // ""' 2>/dev/null) || wf=''
+            if hex "$ios" && hex "$wf"; then key="$ios.$wf"; echo "pull request: this run tests ios tree $key (kosmos#9889)"
+            else echo "::warning::this merge's ios tree or workflow file could not be read (ios '$ios', workflow '$wf'), so main will test it again (kosmos#9889)"; fi
           else
             echo "not a push to $DEFAULT_BRANCH: this run tests (kosmos#9889)"
           fi
+          [ "$GITHUB_EVENT_NAME" = pull_request ] || key=''
+          echo "key=$key" >> "$GITHUB_OUTPUT"
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
 
   build:
@@ -715,12 +730,13 @@ jobs:
   # (a "Re-run all jobs" that fails) replaces an earlier green, and main then tests (review 1). A green reached by
   # "Re-run failed jobs" IS recorded: the merge is decided on that same green, and main's run is not a second sample
   # of a flaky test. A fork's run is not this repo's own code and Dependabot's token cannot write a status, so neither
-  # records and their merges are tested on main. The key is read from GitHub for the merge commit this run checked
-  # out, never from a checkout the pull request's own code ran in. A failure here fails nothing in the run (it shows
-  # as a red job of its own): main then tests that merge, as it did before.
+  # records and their merges are tested on main. The key is the one route read from GitHub at the start, for the merge
+  # commit this run checked out: never from a checkout the pull request's own code ran in, and not read again here,
+  # hours later, when GitHub may no longer serve that commit (review 2). A failure here does not change the run's
+  # result: main then tests that merge, as it did before.
   tested:
     name: record the tested ios tree
-    needs: [build, uibuild, ui, uikit]
+    needs: [route, build, uibuild, ui, uikit]
     if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -730,9 +746,11 @@ jobs:
       statuses: write
     steps:
       - name: record what this pull_request run found for its ios tree (kosmos#9889)
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          KEY: ${{ needs.route.outputs.key }}
           RESULTS: ${{ needs.build.result }} ${{ needs.uibuild.result }} ${{ needs.ui.result }} ${{ needs.uikit.result }}
         run: |
           hex() { case "$1" in *[!0-9a-f]*|'') return 1 ;; esac; [ "${#1}" = 40 ]; }
@@ -745,11 +763,11 @@ jobs:
               || { echo "::warning::an earlier green record on this head could not be replaced (kosmos#9889)"; exit 1; }
             echo "recorded: not all green ($RESULTS), so main tests this merge (kosmos#9889)"; exit 0
           fi
-          ios=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$GITHUB_SHA" --jq '[.tree[] | select(.path == "ios" and .type == "tree") | .sha][0] // ""') || ios=''
-          wf=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/ios.yml?ref=$GITHUB_SHA" --jq '.sha // ""') || wf=''
-          if ! hex "$ios" || ! hex "$wf"; then
-            echo "::warning::the tested ios tree could not be read (ios '$ios', workflow '$wf'), so main will test this merge again (kosmos#9889)"; exit 1
+          if ! hex "${KEY%%.*}" || ! hex "${KEY#*.}" || [ "${#KEY}" != 81 ]; then
+            # All green but route read no key: an earlier green on this head may hold another merge's key, which main
+            # compares for itself, so nothing is written over it.
+            echo "::warning::route read no key for this merge ('$KEY'), so nothing is recorded and main will test it again (kosmos#9889)"; exit 1
           fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=success -f context=ios-tested-tree \
-            -f description="$ios.$wf" -f target_url="$url" --jq .description \
+            -f description="$KEY" -f target_url="$url" --jq .description \
             || { echo "::warning::the tested ios tree was not recorded, so main will test this merge again (kosmos#9889)"; exit 1; }

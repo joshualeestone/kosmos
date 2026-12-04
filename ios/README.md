@@ -296,7 +296,8 @@ macOS with the tests and runs them. It ends with one
 to run the suite against a modified copy of those files (how the suite was
 shown able to fail). CI runs it, plus a simulator-SDK build, in
 `.github/workflows/ios.yml` on any change under `ios/` (advisory, like the
-Android job).
+Android job). On main, a green run with a job named "NOT TESTED IN THIS RUN" ran
+none of it: the pull request's green run tested that exact `ios/` tree (kosmos#9889).
 
 If the person declines notification permission, the app never asks APNs for a
 token, so the device is never registered and receives no pushes. That is logged.
