@@ -7649,11 +7649,13 @@ do {
           && Board.centredOffset(rowTop: 2000, rowHeight: 700, height: 800, insetTop: 100, insetBottom: 60, end: 5000, padTop: 12) == 1900,
           "kosmos#9644: the start still counts the padding, and a tall row keeps it above its top")
     check(at(2000, 640) == 1900 && at(2000, 900) == 1900, "kosmos#9644: a row as tall as what shows, or taller, shows from its top")
+    check(Board.centredOffset(rowTop: 2000, rowHeight: 652, height: 800, insetTop: 100, insetBottom: 60, end: 5000, padTop: 12) == 1900,
+          "kosmos#9644: a row exactly as tall as what shows, with padding, shows from its top (centred would be 1912)")
     check(at(2000, 639) == 1899.5, "kosmos#9644: a row one point shorter than what shows is still centred")
     check(at(20, 80) == -100, "kosmos#9644: a row near the start: the list stays at its start, not above it")
     check(at(5500, 80) == 5000, "kosmos#9644: a row near the end: the list goes to its end, not past it")
     check(at(300, 80, end: -100) == -100 && at(300, 80, end: -400) == -100, "kosmos#9644: a list shorter than what shows stays at its start")
-    check(Board.centredOffset(rowTop: 500, rowHeight: 50, height: 100, insetTop: 80, insetBottom: 80, end: 900) == 420, "kosmos#9644: bars taller than the list leave nothing showing; the row goes to the top, no negative middle")
+    check(Board.centredOffset(rowTop: 500, rowHeight: 50, height: 100, insetTop: 80, insetBottom: 80, end: 900) == 420, "kosmos#9644: bars taller than the list leave nothing showing; the row goes to the top")
 }
 // kosmos#9644 slice 1: a room's report names its list.
 do {
