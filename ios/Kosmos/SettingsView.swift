@@ -83,6 +83,9 @@ struct SettingsView: View {
                     TextSizeSection(stepped: { was in
                         guard !was.isNull else { return }   // not a tap on this row: nothing to hold
                         let y = TextSize.holdAnchorY(rowTop: Double(was.minY), rowHeight: Double(was.height), viewport: Double(listHeight.value))
+                        #if DEBUG
+                        NSLog("TEXTSIZE-HOLD top=%.1f height=%.1f viewport=%.1f anchor=%@", was.minY, was.height, listHeight.value, y.map { String(format: "%.3f", $0) } ?? "nil")
+                        #endif
                         DispatchQueue.main.async {
                             var quiet = Transaction(); quiet.disablesAnimations = true
                             withTransaction(quiet) { scroller.scrollTo(TextSizeSection.rowId, anchor: y.map { UnitPoint(x: 0.5, y: $0) } ?? .center) }
