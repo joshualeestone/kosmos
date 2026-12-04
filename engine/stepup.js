@@ -1,5 +1,5 @@
 'use strict';
-/* kosmos#8728: which remote sessions have just typed the account's second step on this board.
+/* kosmos#8728: which remote sessions have typed the account's second step on this board.
  *
  * A window opened from another of the person's computers is let in by that computer's ticket, so the Kosmos+ gate has no
  * sign-in to vouch for and every gated route refused it with nothing the person could do there. Here the person types the
@@ -133,6 +133,7 @@ async function verify(headers, code, { macRequest, now = Date.now } = {}) {
     }
     pending.delete(sid);
     const value = crypto.randomBytes(32).toString('base64url');
+    raised.delete(sid);   // so a second code in one session is the newest entry, not the first one pruned
     prune(raised, now());
     raised.set(sid, { hash: hashOf(value), at: now(), until: now() + HELD_MS });
     return { ok: true, cookie: setCookie(value) };
