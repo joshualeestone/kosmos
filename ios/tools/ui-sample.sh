@@ -126,7 +126,7 @@ classes="$classes AllowListUITests:2"
 #   iPhone, Ask on one not allowed, one at a time, light and dark (1 check; lazy arm only). Its own line, as above.
 classes="$classes SettingsComputersUITests:1"
 # kosmos#9832: TextSizeUITests, Settings' Text size row as one stepper with its value, a step growing and shrinking
-#   the preview's bubble, the Retire sheet following the app's size, and an open chat's messages taking a change
+#   the preview's bubble, the Retire sheet following the app's size, and a chat opened again after a change
 #   (3 checks; lazy arm only, the chat check picks the new list itself). Its own line, as above.
 classes="$classes TextSizeUITests:3"
 # kosmos#8959 slice D1c2a: UsageUITests, Settings' Token usage row opening the native figures, the hero, the model
